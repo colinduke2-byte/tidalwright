@@ -17,6 +17,8 @@
 //   touch.cut(o, x, z, dt)                          a line, a chain or a leg standing in moving water: o is a small object the caller keeps
 //   touch.squeeze(id, x, z, nx, nz, v)              two hulls, or a hull and a quay or ice, closing at v m/s: the water between them is thrown up
 //   touch.boat(boat, dt)                            the boat you sail, once a frame: the sea over her deck and out of her scuppers, her anchor and chain, a touch of the ground
+//   touch.silt(n, x, y, z, v, size)                sand lifted off the bottom by a fin, a hand or a landing (critters.js puffs)
+//   touch.source({ x, z, dx, dz, w, kind }) -> off  where fresh water comes into the sea: a 'run' over a beach, or the foot of a 'fall'
 //   touch.body(o, m, x, y, z, yaw, speed, dt, opts)     a whole person from the outside (a co-op friend): goes in, swims, wades, comes out dripping
 import { SEA, WK, createAnimalWater } from './animalwater.js';
 import { HULL } from './ocean.js';
@@ -26,8 +28,9 @@ import { onShift } from './origin.js';
 import * as THREE from 'three';
 
 const TAU = Math.PI * 2, clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
-let D = null, own = null, T = 0, seed = 7177;
+let D = null, own = null, late = null, T = 0, seed = 7177;
 const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, rr = (a, b) => a + (b - a) * r();
+const sources = [];   // stream mouths and the feet of falls that stand built now
 const NF = 40, falls = Array.from({ length: NF }, () => ({ t: 0, x: 0, z: 0, r: 0 })); let fallI = 0;   // drops on their way down to the sea: each leaves a ring where it lands
 /** The pool: the animals' own when it is there (encounters.js makes it), else one made here at the first splash. */
 const water = () => SEA || own || (D ? (own = createAnimalWater({ scene: D.scene, ocean: D.ocean, camera: D.camera, n: 1400 })) : null);
@@ -37,16 +40,35 @@ const surf = (x, z) => D.ocean.heightAt(x, z, T);
 export const touch = {
   stats: { calls: 0 },
   get on() { return !!D; },
+  /** footmarks.js, made by player.js: a friend's feet mark the same sand. */
+  set marks(m) { if (D) D.marks = m; else late = m; },
   init(d) {
-    D = d; onShift((dx, dz) => { for (const f of falls) { f.x -= dx; f.z -= dz; } if (own) own.shift(dx, dz); }, 'watertouch');
+    D = d; if (late) D.marks = late; onShift((dx, dz) => { for (const f of falls) { f.x -= dx; f.z -= dz; } for (const q of sources) { q.x -= dx; q.z -= dz; } if (own) own.shift(dx, dz); }, 'watertouch');
     return touch;
   },
   update(dt, t) {
     T = t; if (!D || !(dt > 0)) return;
     for (const f of falls) if (f.t > 0 && (f.t -= dt) <= 0) touch.ring(f.x, f.z, f.r, 0.8, 0.8);
+    for (const q of sources) {
+      if (far(q.x, q.z, q.kind === 'fall' ? 200 : 110)) continue; const W = water(); if (!W) break; const fall = q.kind === 'fall';
+      for (q.acc += dt * (fall ? 7 : 2.6); q.acc > 1; q.acc--) {
+        q.n++; const side = rr(-1, 1);
+        if (fall) {
+          const a = r() * TAU, d = q.w * Math.sqrt(r()), x = q.x + Math.sin(a) * d, z = q.z + Math.cos(a) * d; W.fx.spawn(WK.foam, x, surf(x, z) + 0.07, z, Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5, rr(0.5, 1.1), rr(2.5, 5), 0.7, 0, 0.25, -1e9, r());
+          if (q.n % 3 === 0) touch.drops(5, x, surf(x, z), z, 0.4, rr(1.5, 3.2), 0.9, 0.022); if (q.n % 5 === 0) W.mist(1, x, surf(x, z) + 0.3, z, q.w * 0.4, 1.1, 1.1, 2.4, 0.2); if (q.n % 9 === 0) touch.ring(q.x, q.z, q.w * 1.8, 2.6, 0.7);
+        } else {
+          const front = q.n % 3 === 0, out = front ? rr(0.7, 1) * q.w * 3 : rr(0, 1) * q.w, spread = side * (q.w * 0.8 + out * 0.35), x = q.x + q.dx * out + q.dz * spread, z = q.z + q.dz * out - q.dx * spread, v = (front ? 0.22 : 0.7) * rr(0.7, 1.2);
+          W.fx.spawn(WK.foam, x, surf(x, z) + 0.07, z, q.dx * v + q.dz * side * v * 0.35, 0, q.dz * v - q.dx * side * v * 0.35, rr(0.12, front ? 0.42 : 0.24), rr(2, front ? 5 : 3), front ? 0.6 : 0.5, 0, 0.12, -1e9, r());
+          if (q.n % 4 === 0) touch.ring(q.x + q.dx * q.w + q.dz * spread, q.z + q.dz * q.w - q.dx * spread, q.w * rr(0.5, 0.9), 1.6, 0.6);
+        }
+      }
+    }
     if (own && SEA === own) own.update(dt, t);
   },
   ring(x, z, rad, life = 1.3, k = 1) { if (!D || far(x, z, 120)) return; const R = D.ripples && D.ripples(); if (R && R.soft) { touch.stats.calls++; R.soft(x, z, rad, life, k); } },
+  silt(n, x, y, z, v = 0.5, size = 0.4) { if (!D || !D.silt || far(x, z, 40)) return; touch.stats.calls++; D.silt(x, y, z, n, v, size); },
+  /** (dx, dz): the way the water runs, unit; w: half its width, m. The stream pushes out over the sea in tongues, with lace where the two meet; a fall beats it white. */
+  source(o) { const q = { w: 1.5, dx: 0, dz: 0, kind: 'run', acc: 0, n: 0, ...o }; sources.push(q); return () => { const i = sources.indexOf(q); if (i >= 0) sources.splice(i, 1); }; },
   drops(n, x, y, z, rad, up, out, size = 0.018, vx = 0, vz = 0) { if (!D || far(x, z, 160)) return; const W = water(); if (W && n > 0) { touch.stats.calls++; W.crown(Math.round(n), x, y, z, rad, up, out, size, vx, vz); } },
   foam(n, x, z, rad, size, life, a = 0.7, drift = 0.25) { if (!D || far(x, z, 160)) return; const W = water(); if (W) { touch.stats.calls++; for (let i = 0; i < n; i++) W.foamAt(x, z, rad, size, life, a, drift); } },
   bubbles(n, x, y, z, rad, size = 0.03) { if (!D || far(x, z, 40)) return; const W = water(); if (W) W.bubbles(n, x, y, z, rad, size); },
@@ -93,6 +115,14 @@ export const touch = {
     const wet = m === 'swim' || m === 'dive', first = !o.on; o.vy = first ? 0 : (o.vy || 0) + ((y - o.y) / dt - (o.vy || 0)) * Math.min(1, dt * 12);
     if (!first && m === 'swim' && o.m !== 'swim' && o.m !== 'dive' && o.vy < -2.5) touch.entry(x, z, -o.vy, 0.6, Math.sin(yaw) * speed * 0.5, Math.cos(yaw) * speed * 0.5);
     else if (!first && m !== o.m && wet) touch.ring(x, z, 1.4, 1.5);
+    if (!first && m === 'swim' && o.m === 'dive') { touch.ring(x, z, 1.6, 1.5, 0.9); touch.drops(10, x, surf(x, z), z, 0.2, 1.3, 0.5, 0.012); touch.foam(2, x, z, 0.25, 0.2, 1.8, 0.55); }   // up again
+    if (!first && m === 'dive' && o.m === 'swim') { touch.drops(10, x - Math.sin(yaw) * 0.5, surf(x, z), z - Math.cos(yaw) * 0.5, 0.15, 1.7, 0.5, 0.012); touch.foam(2, x, z, 0.15, 0.2, 1.8, 0.6); }   // the fins flick under
+    if (m === 'dive') { o.air = (o.air ?? 2) - dt; if (o.air <= 0) { o.air = rr(2.6, 4); touch.bubbles(5, x + Math.sin(yaw) * 0.4, y + 0.15, z + Math.cos(yaw) * 0.4, 0.1); } }
+    if (m === 'dive' && speed > 0.5 && D.marks) { o.fin = (o.fin || 0) + dt * 1.6; if (o.fin > 1) { o.fin = 0; const gx = x - Math.sin(yaw) * 1.1, gz = z - Math.cos(yaw) * 1.1, g = D.marks.ground(gx, gz), k = 1 - (y - g - 0.25) / 1.3; if (k > 0) touch.silt(1 + Math.round(3 * Math.min(1, k)), gx, g, gz, 0.25 + 0.35 * k, 0.35 + 0.4 * k); } }
+    if (m === 'swim' && speed > 0.5) touch.cut(o.vee || (o.vee = {}), x + Math.sin(yaw) * 0.5, z + Math.cos(yaw) * 0.5, dt, 0.16);
+    else if (m === 'walk' && wade > 0.15) touch.cut(o.vee || (o.vee = {}), x, z, dt, 0.12); else if (o.vee) o.vee.on = false;
+    if (m === 'walk' && D.marks && wade < 0.03) { o.foot = (o.foot || 0) + speed * dt; if (o.foot > 0.72) { o.foot = 0; o.fs = -(o.fs || 1); D.marks.walk(x, y, z, yaw, o.fs, o.soak || 0); } }
+    if (m === 'swim' && speed > 2.4) { o.beat = (o.beat || 0) + dt * 9; if (o.beat > 1) { o.beat = 0; const bx = x - Math.sin(yaw) * 1.25, bz = z - Math.cos(yaw) * 1.25; touch.drops(3, bx, surf(bx, bz), bz, 0.16, 1.5, 0.45, 0.012); if (r() < 0.45) touch.foam(1, bx, bz, 0.16, 0.2, 1.7, 0.6); } }
     if (wet) o.soak = 1; o.on = true; o.m = m; o.y = y;
     const fx = Math.sin(yaw), fz = Math.cos(yaw); o.acc = (o.acc || 0) + dt * (m === 'swim' ? 0.7 + speed * 0.7 : wade > 0.12 ? speed * 0.9 : 0);
     if (o.acc > 1) { o.acc = 0; o.side = -(o.side || 1); if (m === 'swim' && speed > 0.8) touch.stroke(x + fx * 0.85 + fz * 0.3 * o.side, z + fz * 0.85 - fx * 0.3 * o.side, fx, fz, speed > 2.4); else touch.ring(x + fx * 0.3, z + fz * 0.3, 0.6 + 0.6 * wade, 1.2, 0.8); }
@@ -122,6 +152,9 @@ export const touch = {
       if (a.state !== 'up' && ry > s) {
         const k = clamp((ry - s) / Math.max(0.3, ry - a.y), 0, 1), cx = rx + (a.x - rx) * k, cz = rz + (a.z - rz) * k;   // where it goes under
         if (a.y < s) touch.cut(B.chain, cx, cz, dt, 0.05);
+        // she surges back on a wave: the chain lifts out of the sea and lets its water go
+        const run = Math.hypot(rx - a.x, rz - a.z), pull = dt > 0 ? (run - B.run) / dt : 0; B.run = run; B.tight += (clamp(pull * 1.6, 0, 1) - B.tight) * Math.min(1, dt * (pull > 0.1 ? 5 : 0.8));
+        if (a.state === 'set' && B.tight > 0.12 && far(rx, rz, 45) === false) { B.drip += dt * 16 * B.tight; for (; B.drip > 1; B.drip--) { const q = k * (0.35 + 0.65 * r()); touch.drip(rx + (a.x - rx) * q, ry + (a.y - ry) * q, rz + (a.z - rz) * q, null, 0, 0, 0.13); } }
         if (a.state === 'raising') { B.drip += dt * 14; for (; B.drip > 1; B.drip--) { const q = r() * k; touch.drip(rx + (a.x - rx) * q, ry + (a.y - ry) * q, rz + (a.z - rz) * q); } }
       } else B.chain.on = false;
     }
@@ -144,5 +177,5 @@ export const touch = {
     for (; n > 0; n--) { const a = r() * TAU, h = rr(0.35, 1.35), q = h > 0.9 ? 0.24 : 0.14; touch.drip(x + Math.sin(a) * q, y + h, z + Math.cos(a) * q, over ? null : y + 0.01); }
   },
 };
-const P0 = new THREE.Vector3(), B = { out: 0, ancY: 1e3, chain: {}, drip: 0, bump: 0, v: 0, work: 0 };
+const P0 = new THREE.Vector3(), B = { out: 0, ancY: 1e3, chain: {}, drip: 0, run: 0, tight: 0, bump: 0, v: 0, work: 0 };
 const squeezed = { id: null, t: -9 };

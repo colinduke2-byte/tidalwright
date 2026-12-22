@@ -120,6 +120,18 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   // ------------------------------------------------------------------ rings on the water (watertouch.js)
   const ring = (x, z, size, k = 0.5, life = 1.2) => touch.ring(x, z, size, life * 1.2, k * 1.3);
 
+  // the line and the water: it picks water up where it lies, throws it off in the first false casts, cuts the sea where a fish takes it down
+  const cutE = {}, cutF = {}, cutL = {}; let wetLine = 0, flyAir = false;
+  function lineWater(dt, t) {
+    if (raw === 'fishing' || raw === 'take' || raw === 'fight' || raw === 'lay') wetLine = 1;
+    else if (wetLine > 0) {
+      wetLine = Math.max(0, wetLine - dt / 3.2);
+      if (raw === 'false' || raw === 'shoot') { let n = dt * 46 * wetLine * wetLine; n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); for (; n > 0; n--) { const k = (ROD_N + 2 + Math.floor(Math.random() * (LINE_N - 3))) * 3; touch.drip(P[k], P[k + 1], P[k + 2], null, Math.sin(castYaw) * 1.2 * (Math.random() - 0.5), Math.cos(castYaw) * 1.2 * (Math.random() - 0.5), 0.12); } }
+    }
+    if (raw === 'fight') { for (let j = 2; j < LINE_N; j++) { const k = (ROD_N + j) * 3; if (P[k + 1] <= surf(P[k], P[k + 2], t) + 0.01) { touch.cut(cutE, P[k], P[k + 2], dt, 0.02); break; } } } else cutE.on = false;
+    if (raw === 'fishing') touch.cut(cutL, fl.x, fl.z, dt, 0.015); else if (raw === 'retract' && lineLen > 0.5) { const k = clamp(stT() / 0.6, 0, 1); touch.cut(cutL, lerp(fl.x, tip.x, k), lerp(fl.z, tip.z, k), dt, 0.02); } else cutL.on = false;
+  }
+
   // ------------------------------------------------------------------ fish meshes: one instanced mesh per species, a slot per fish
   const meshes = new Map();
   function meshOf(id) {
@@ -637,6 +649,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     // fish
     spawnT -= dt; if (spawnT <= 0) { spawnT = rand(FLY.spawn.every[0], FLY.spawn.every[1]); trySpawn(t); }
     updateFish(dt, t);
+    lineWater(dt, t);
     if (ctx.cancel && raw !== 'idle' && raw !== 'landed' && raw !== 'retract') {
       if (raw === 'fight') { const f = hook.fish; if (f) { f.mode = 'spooked'; f.speed = 3; f.gone = 0.3; } hook.fish = null; hook.sp = null; say('You let the fish go', 2); dbg.lastEnd = 'cancel'; }
       setRaw('retract');
@@ -685,7 +698,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
         waterLine(cast.tx, surf(cast.tx, cast.tz, t), cast.tz, 0.6 * (cast.kind === 'clean' ? 0.3 : 1), t);
         for (let j = 0; j < LINE_N; j++) { const q = (ROD_N + j) * 3; P[q] = lerp(layFrom[j * 3], P[q], k); P[q + 1] = lerp(layFrom[j * 3 + 1], P[q + 1], k); P[q + 2] = lerp(layFrom[j * 3 + 2], P[q + 2], k); }
         lineColours(vis, 2);
-        if (k >= 1) present(t);
+        if (k >= 1) { for (let j = 12; j < LINE_N; j += 3) { const q = (ROD_N + j) * 3; touch.ring(P[q], P[q + 2], 0.14 + 0.1 * cast.splash, 0.9, 0.6); } if (cast.splash > 0.5) touch.splash(cast.tx, surf(cast.tx, cast.tz, t), cast.tz, 5, 0.8, 0.5, 0.05); present(t); }
         api.active = true; break;
       }
       case 'fishing': {
@@ -725,7 +738,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
       }
       case 'fight': {
         env.ox = hand.x; env.oz = hand.z; env.drag = dragSet;
-        rodHand.update(dt, true, ctx, Math.atan2(F.x - hand.x, F.z - hand.z)); env.side = rodHand.side; env.lift = rodHand.lift;
+        rodHand.update(dt, true, ctx, Math.atan2(F.x - hand.x, F.z - hand.z)); env.side = rodHand.side; env.lift = rodHand.lift; if (stT() < dt) flyAir = false;
         const ev = stepFight(F, held, dt, env);
         if (ev) { lastEv = ev; note('ev:' + ev); }
         if (ev === 'jump') { ring(F.x, F.z, 1.6, 0.9, 1.3); try { sfx.splash(0.7); } catch (e) { /* sound is a nicety */ } say('It jumps! Let go', 1.4, 'warn'); }
@@ -737,6 +750,8 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
         let y = sy - Math.min(F.dep, Math.max(0.15, wd - 0.12)), pitch = 0, roll = 0;
         if (F.jump >= 0) { const u = F.jump / F.jumpDur; y = sy + 4 * u * (1 - u) * F.jumpH; pitch = 0.9 * (1 - 2 * u); roll = 0.6 * Math.sin(u * 7); }
         hook.y = y;
+        { const air = F.jump >= 0; if (air !== flyAir) { flyAir = air; touch.splash(F.x, sy, F.z, 14 + Math.round(24 * F.k), 1.6 + 1.4 * F.k, 0.8, 0.12 + 0.2 * F.k); if (!air) ring(F.x, F.z, 1.2 + F.k, 0.8, 1.2); }
+          if (!air && F.dep < 0.8) { touch.cut(cutF, F.x, F.z, dt, 0.06 + 0.12 * F.k); if (F.phase === 'run' && Math.random() < dt * (4 + 5 * F.k)) touch.splash(F.x, sy, F.z, 3 + Math.round(4 * F.k), 1.2 + F.k, 0.5, 0.06); } else cutF.on = false; }
         if (f) { const a = F.phase === 'run' ? Math.atan2(F.rdx, F.rdz) : Math.atan2(hand.x - F.x, hand.z - F.z) + (F.face || 0) * (1.15 - 0.5 * Math.max(0, F.opp)) * clamp(F.stam * 1.6, 0, 1); f.yaw += wrap(a - f.yaw) * Math.min(1, dt * 5); f.x = F.x; f.z = F.z; drawFish(f.m, f.slot, F.x, y, F.z, f.yaw, pitch, roll, f.len, F.phase === 'run' ? 1.5 : 0.8, f.ph += dt * 9); }
         if (Math.random() < dt * (F.phase === 'run' ? 6 : 1.5)) ring(F.x, F.z, 0.5 + F.k, 0.35, 0.9);
         elevT = F.phase === 'run' || F.jump >= 0 ? 0.75 : 1.15 - 0.3 * F.T;

@@ -21,6 +21,7 @@ import { TAU, N, sm, mix, mulberry } from './islands/common.js';
 import { makeChannel, LANDFORMS } from './islands/landform.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import * as SH from './shore.js';
+import { touch } from './watertouch.js';   // the fresh water meeting the sea
 
 // =====================================================================================================================
 // The table. pts: [bearing (rad, 0 = +z, pi/2 = +x), distance from the island centre (m)] from the source to the mouth.
@@ -296,6 +297,8 @@ export function* streamsBuild(K) {
         K.group.add(p.obj); K.updaters.push((dt, t) => p.update(dt, t)); K.disposers.push(() => p.dispose());
       }
     }
+    let e = C.n - 1; for (let i = 1; i < C.n; i++) if (C.bed[i] + C.water < 0.1) { e = i; break; }   // where it runs out into the sea
+    { const p = C.P[Math.max(0, e - 2)], q = C.P[e], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; K.disposers.push(touch.source({ x: q[0], z: q[1], dx: (q[0] - p[0]) / l, dz: (q[1] - p[1]) / l, w: C.W[e] })); }
     const Q = C.pools[0], F = C.falls[0], k = F ? F.i : Q ? Q.i : (C.n / 2) | 0;
     K.landmarks.push({ name: C.def.name, x: C.P[k][0], y: C.bed[k] + C.water, z: C.P[k][1] });
   }

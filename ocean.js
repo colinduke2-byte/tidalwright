@@ -2829,8 +2829,10 @@ export function createBoat(scene, ocean, world) {
         const wk = 0.022 * Math.min(wsp, 10);   // windage on hull and bare rig
         let au = wk * (wx * fx + wz * fz), al = wk * (wx * lx + wz * lz), yawAcc = 0;
         const rx = anc.x - (pos.x + fx * ROLLER.z), rz = anc.z - (pos.z + fz * ROLLER.z), rd = Math.hypot(rx, rz);
-        if (anc.state !== 'dropping' && rd > anc.scope) {
-          const T = Math.min(anc.state === 'raising' ? RAISE_PULL : 7, (rd - anc.scope) * 2.2) / rd, tl = T * (rx * lx + rz * lz);
+        // The chain's weight takes the load first: it lifts off the bottom link by link, so the pull grows softly and never snatches (`soft` m each side of taut).
+        const soft = anc.state === 'set' ? 0.14 * anc.scope : 0, over = rd - anc.scope + soft;
+        if (anc.state !== 'dropping' && over > 0) {
+          const T = Math.min(anc.state === 'raising' ? RAISE_PULL : 7, 2.2 * (over < 2 * soft ? over * over / (4 * soft) : over - soft)) / rd, tl = T * (rx * lx + rz * lz);
           au += T * (rx * fx + rz * fz); al += tl; yawAcc = tl * 0.9;
         }
         if (ocean.force) { ocean.force.currentAt(pos.x, pos.z, t, seaCur); au += 0.5 * (seaCur.x * fx + seaCur.z * fz); al += 0.7 * (seaCur.x * lx + seaCur.z * lz); }   // the stream and the wash of the surf pull at her; her cable holds (0 in open water)

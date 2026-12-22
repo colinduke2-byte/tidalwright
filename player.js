@@ -255,8 +255,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // ---------------- small effects: the water round the swimmer (watertouch.js draws them), wet feet and prints ----------------
   const ring = (x, z, t, r0, r1, life, a = 0.6) => touch.ring(x, z, r1, life * 1.4, a * 1.5);
   const bubbles = (n, x, y, z, spread) => touch.bubbles(n, x, y, z, spread * 0.5);
+  const soft = (x, z) => { const g = (a, b) => world.groundAt(x + a, z + b); return Math.abs(g(0.6, 0) - g(-0.6, 0)) + Math.abs(g(0, 0.6) - g(0, -0.6)) < 0.7; };   // sand lies here, not a rock's side
   const spray = (n, x, y, z, spread, up, out) => touch.drops(n, x, y, z, spread, up, out);
-  const wetO = { soak: 0 }, legCut = {}, marks = createFootmarks({ scene, boat, ground: (x, z) => world.groundAt(x, z) }), seaAt = (x, z, t) => ocean.heightAt(x, z, t) + (ocean.feelAt && ocean.force ? clamp(0.75 * (ocean.feelAt(x, z, t) - ocean.heightAt(x, z, t)), -0.18, 0.18) : 0), surfS = { k: 0, x: 0, z: 0, u: 0, r: 0 };
+  const wetO = { soak: 0 }, legCut = {}, marks = createFootmarks({ scene, boat, ground: (x, z) => world.groundAt(x, z), sea: (x, z, t) => ocean.heightAt(x, z, t) }), seaAt = (x, z, t) => ocean.heightAt(x, z, t) + (ocean.feelAt && ocean.force ? clamp(0.75 * (ocean.feelAt(x, z, t) - ocean.heightAt(x, z, t)), -0.18, 0.18) : 0), surfS = { k: 0, x: 0, z: 0, u: 0, r: 0 };
+  touch.marks = marks;   // (a friend's feet mark the same sand)
   /** The front of a breaking wave going by at (x, z): how big it is (0..1) in the frame it arrives, else 0. S: { u } the caller's. */
   function breakerAt(x, z, t, S) { if (!ocean.force) return 0; surfS.u = surfS.r = 0; ocean.force.surfAt(x, z, t, surfS); const was = S.surfU ?? 0; S.surfU = surfS.u; return surfS.r > 0.12 && was > 0.6 && surfS.u < 0.3 ? surfS.r : 0; }
   // A key cap that floats where E would take you out of the water (the boat's rail, the dock's edge): the prompt, in the world.
@@ -1644,6 +1646,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         else if (position.y - gy < 0.12 && gy < 1.6 && !onDeck(x, z)) marks.step(x, gy, z, st.yaw, side, 'sand');
         else marks.step(x, position.y, z, st.yaw, side, 'floor', wetO.soak);
       }
+    } else if (m === 'dive' && half !== st.strokeHalf) {
+      st.strokeHalf = half;   // a fin beat close over the bottom lifts the sand behind it; the closer and harder, the more
+      const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), x = position.x - fx * 1.1, z = position.z - fz * 1.1, gy = world.groundAt(x, z), k = 1 - (position.y - gy - 0.25) / 1.3;
+      if (hs > 0.5 && k > 0 && soft(x, z)) touch.silt(1 + Math.round(3 * Math.min(k, 1) * clamp(hs / 2.4, 0.4, 1.3)), x, gy, z, 0.25 + 0.35 * k, 0.35 + 0.4 * k);
     } else if (m === 'swim' && half !== st.strokeHalf) {
       st.strokeHalf = half;
       const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
