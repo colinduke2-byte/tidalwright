@@ -25,7 +25,7 @@ export const WAYS_LOOK = {
   soft: 0.14,                    // the edge fades over this far either side
   wander: [0.55, 0.3, 0.2], freq: [0.75, 2.9, 9.5],   // the edge wanders by up to half of these, in bumps of these many a metre
   fine: [0.04, 0.12],            // the finest of them only where a pixel covers less ground than this
-  fringe: 0.7, worn: 0.42,        // how far out the grass is worn, and how much
+  fringe: 0.7, worn: 0.3,        // how far out the grass is worn, and how much
   cover: 0.94,                   // how much of the ground's own colour the way hides
   far: [8, 30],                  // it fades out where one pixel covers this much ground lengthways
 };
@@ -48,14 +48,14 @@ const FRAG = () => { const L = WAYS_LOOK; return `
           float twYe = texture2D(uTwWayTex, twYp * uTwWayRect.zw).r * ${f(L.hi - L.lo)} + ${f(L.lo)};              // m outside the path's edge
           vec2 twYx = dFdx(twYp), twYz = dFdy(twYp);
           float twYl = sqrt(max(dot(twYx, twYx), dot(twYz, twYz))), twYw = max(fwidth(twYe), 0.12 * twYl);   // m of ground a pixel covers: lengthways, across the edge
-          if (twYe < ${f(L.fringe + 1)} && vTwWorld.y > -0.05) {
+          if (twYe < ${f(L.fringe + 1.4)} && vTwWorld.y > -0.05) {
             float twYa = twFsNoise(twYp * ${f(L.freq[0])}), twYb = twFsNoise(twYp * ${f(L.freq[1])} + 5.0), twYn = 1.0 - smoothstep(0.35, 1.2, twYw);
             float twYf = 1.0 - smoothstep(${f(L.fine[0])}, ${f(L.fine[1])}, twYl), twYc = twYf > 0.0 ? (twFsNoise(twYp * ${f(L.freq[2])}) - 0.5) * twYf : 0.0;
             float twYd = twYe + twYn * ((twYa - 0.5) * ${f(L.wander[0])} + (twYb - 0.5) * ${f(L.wander[1])}) + twYc * ${f(L.wander[2])}, twYs = ${f(L.soft)} + 0.5 * twYw;
             float twYk = (1.0 - smoothstep(-twYs, twYs, twYd)) * min(1.0, 1.7 / max(twYw, 0.01)) * (1.0 - smoothstep(${f(L.far[0])}, ${f(L.far[1])}, twYl));
-            twYk *= smoothstep(-0.05, 0.15, vTwWorld.y);
+            twYk *= smoothstep(-0.05, 0.15, vTwWorld.y); twWayK = twYk;
             // beside it the turf is worn thin and dry
-            float twYg = smoothstep(0.0, 0.06, diffuseColor.g - diffuseColor.r) * (1.0 - smoothstep(0.0, ${f(L.fringe)}, twYd + twYn * (twYb - 0.5) * 0.7 + twYc * 0.9));
+            float twYg = smoothstep(0.0, 0.06, diffuseColor.g - diffuseColor.r) * (1.0 - smoothstep(0.0, ${f(L.fringe)}, twYd + twYn * (twYb - 0.5) * 0.4 + twYc * 0.9));
             vec3 twYt = vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(1.3, 1.1, 0.58) * 0.75 + uTwWaySide * 0.25;
             diffuseColor.rgb = mix(diffuseColor.rgb, twYt, twYg * twYn * ${f(L.worn)});
             // the way: palest where most feet go, a little darker to the sides, never one flat colour

@@ -679,7 +679,8 @@ function patchWetSand(material) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + FAR_SHORE_VERT + TILE_MORPH.vert());
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + WET_GLSL + FAR_SHORE_FRAG_HEAD + ROCK_HEAD() + GROUND_DETAIL.fragHead() + GROUND_WAYS.fragHead())
-      .replace('#include <color_fragment>', `#include <color_fragment>${GROUND_WAYS.frag()}${ROCK_FRAG()}${GROUND_DETAIL.frag()}
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float twWayK = 0.0;   // how much of the pixel is a footpath (ground-ways.js), for ground-detail.js${GROUND_WAYS.frag()}${ROCK_FRAG()}${GROUND_DETAIL.frag()}
         float twWetK = 0.0;
         if (uWet.z > 0.0) {
           float twLand = 1.0 - smoothstep(0.0, 0.07, diffuseColor.g - diffuseColor.r);        // not on grass

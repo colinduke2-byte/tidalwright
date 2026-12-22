@@ -12,6 +12,7 @@
 // of side only shows as strokes that end. Every read is a textureGrad with derivatives taken outside the branches.
 // GROUND_DETAIL.on = false before the world is built: the shader text is as it was.
 import { groundTex } from './ground-tex.js';
+import { ROCK_LOOK } from './rock-look.js';
 
 /** Every number of the look. Distances in m; colours are linear multipliers. */
 export const GROUND_LOOK = {
@@ -51,7 +52,7 @@ const FRAG = () => { const L = GROUND_LOOK; return `
           float twGw = smoothstep(0.24, 0.14, twGs) * smoothstep(0.42, 0.58, twGl);
           float twGo = textureGrad(uTwGdTex, ${m2(L.mottle)} * vTwWorld.xz, ${m2(L.mottle)} * twGx.xz, ${m2(L.mottle)} * twGy.xz).a - 0.5;
           vec3 twGt = 1.0 + ${v3(L.mottleTint)} * twGo * mix(${f(L.mottleSand)}, 1.0, twGg) * (1.0 - 0.8 * twGw) * (1.0 - smoothstep(${f(L.far[0])}, ${f(L.far[1])}, twGd));
-          float twGf = 1.0 - smoothstep(${f(L.near[0])}, ${f(L.near[1])}, twGd);
+          float twGf = (1.0 - smoothstep(${f(L.near[0])}, ${f(L.near[1])}, twGd))${ROCK_LOOK.on && ROCK_LOOK.v === 2 ? ' * (1.0 - 0.9 * twRockK)' : ''};   // (bare rock has its own marks: rock-look.js)
           if (twGf > 0.0) {
             // from above, or from the side the slope faces
             vec2 twGp = vTwWorld.xz, twGa = twGx.xz, twGb = twGy.xz;
@@ -71,7 +72,7 @@ const FRAG = () => { const L = GROUND_LOOK; return `
             // bare ground: grain, or slabs where it is grey and not a beach
             float twGz = smoothstep(0.42, 0.24, twGs) * smoothstep(1.5, 3.5, vTwWorld.y) * (1.0 - twGw);
             float twGy1 = (twG1.g - 0.5) * ${f(L.sand)} + (twG2.g - 0.5) * ${f(L.sandBroad)}; twGy1 *= mix(${f(L.sandDark)}, 1.0, smoothstep(0.04, 0.3, twGl));
-            float twGi = smoothstep(${f(L.rippleFlat[0])}, ${f(L.rippleFlat[1])}, twGn) * smoothstep(${f(L.rippleH[0])}, ${f(L.rippleH[1])}, vTwWorld.y) * (1.0 - smoothstep(${f(L.rippleH[2])}, ${f(L.rippleH[3])}, vTwWorld.y)) * smoothstep(0.3, 0.42, twGs);
+            float twGi = smoothstep(${f(L.rippleFlat[0])}, ${f(L.rippleFlat[1])}, twGn) * smoothstep(${f(L.rippleH[0])}, ${f(L.rippleH[1])}, vTwWorld.y) * (1.0 - smoothstep(${f(L.rippleH[2])}, ${f(L.rippleH[3])}, vTwWorld.y)) * smoothstep(0.3, 0.42, twGs) * (1.0 - twWayK);   // (no wind ripples where feet go)
             if (twGi > 0.0) {
               float twGj = max(length(twGx.xz), length(twGy.xz)) / ${f(L.rippleLen)};      // crests a pixel covers
               twGy1 += ${f(L.ripple)} * twGi * (1.0 - smoothstep(0.12, 0.4, twGj)) * smoothstep(-0.25, 0.2, twGo) * sin(dot(vTwWorld.xz, vec2(${f(6.28319 * 0.8 / L.rippleLen)}, ${f(6.28319 * 0.6 / L.rippleLen)})) + twGo * 26.0 + (twG2.a - 0.5) * 9.0);
