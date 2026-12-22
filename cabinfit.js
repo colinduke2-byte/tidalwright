@@ -294,6 +294,16 @@ function crewBunks(c, t, out = null) {
     const xc = xin0 - 0.24, cz = [z0 + 0.8, z1 - 0.9];
     t.chest(xc, cz[0], sole2, FIT.chest, Math.PI / 2); t.chest(-xc, cz[1], sole2, FIT.chestB, Math.PI / 2);
     out.blocks.push({ x0: xc - 0.2, x1: xin0 + 0.1, z0: cz[0] - 0.33, z1: cz[0] + 0.33 }, { x0: -xin0 - 0.1, x1: -xc + 0.2, z0: cz[1] - 0.33, z1: cz[1] + 0.33 });
+    if (xin0 > 1.35) {   // the barque's wide half deck: the apprentices' mess table down the middle, a bench each side, a game of draughts left on it
+      const { B, COL, codes: K } = c, zc = (z0 + z1) / 2 + 0.35, y = sole2 + 0.74, L = 1.5;
+      t.box(0.62, 0.04, L, COL.wood, 0, y, zc, K.PANEL); for (const k of [-1, 1]) t.box(0.02, 0.05, L, COL.woodDark, k * 0.31, y + 0.015, zc, K.PANEL);
+      for (const k of [-1, 1]) { t.box(0.5, 0.05, 0.09, COL.woodDark, 0, sole2 + 0.03, zc + k * 0.52, K.PANEL); t.box(0.09, 0.66, 0.07, COL.woodDark, 0, sole2 + 0.38, zc + k * 0.52, K.PANEL);
+        t.box(0.24, 0.035, L - 0.1, COL.wood, k * 0.56, sole2 + 0.44, zc, K.PANEL); for (const q of [-1, 1]) t.box(0.2, 0.42, 0.04, COL.woodDark, k * 0.56, sole2 + 0.21, zc + q * 0.55, K.PANEL); }
+      t.box(0.03, 0.05, 1.04, COL.woodDark, 0, sole2 + 0.2, zc, K.PANEL);
+      t.box(0.32, 0.012, 0.32, '#e2d2a8', 0.02, y + 0.027, zc - 0.1, K.PAINT, 0, 0.12, 0); for (let i = 0; i < 4; i++) for (let j = i % 2; j < 4; j += 2) t.box(0.07, 0.003, 0.07, '#5a3a26', -0.09 + i * 0.074, y + 0.034, zc - 0.21 + j * 0.074, K.PAINT, 0, 0, 0);
+      for (const [mx, mz, col] of [[0.2, 0.32, '#3f6f93'], [-0.19, 0.42, '#e4ddca'], [-0.2, -0.5, '#8c2f2a']]) B.geo(new THREE.CylinderGeometry(0.036, 0.032, 0.08, 8), col, B.at(mx, y + 0.06, zc + mz), K.PAINT);
+      out.blocks.push({ x0: -0.7, x1: 0.7, z0: zc - L / 2 - 0.05, z1: zc + L / 2 + 0.05 });
+    }
   } else t.chest(0, z1 - 0.3, sole2, FIT.chest, 0.05);   // (one at the forward end, the way between the bunks kept clear)
   for (const [k, col] of [[0, FIT.oilskin], [1, '#2f3a42']]) t.oilskin(besideDoor(c, k), c.yd(zf) - 0.12, zf + 0.014, 1, col);
   t.lantern(0, (z0 + z1) / 2, 0.11);
