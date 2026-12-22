@@ -35,7 +35,7 @@ import { buildTrader, trimTrader } from './trader-boat.js';
 import { LEGENDS } from './rarity.js';
 import { BARKS } from './barks-data.js';   // Phase 7 (barks.js): talk lines of the townsfolk who have no talk of their own
 import { greenOf, buildGreenSteps, buildGreenFar } from './town-green.js';   // trees, hedgebanks and the working ground along the shore
-import { createTownLights, bakeLamplight, lamplightMaterial, stormDark } from './town-light.js';   // the town at night: windows by the hour, lamplight on the streets and walls
+import { createTownLights, bakeLamplight, lamplightMaterial, lampWave, duskPhase, stormDark } from './town-light.js';   // the town at night: windows by the hour, lamplight on the streets and walls
 import { SITES as BAIT_SITES } from './sealife.js';
 import { isAction, held, tokensFor, kbd } from './controls-settings.js';   // the player's chosen keys
 const SCOPE_MOVE = ['forward', 'back', 'left', 'right'];   // the telescope turns on the move keys
@@ -294,25 +294,32 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const inSq = (x, z, pad) => { const [u, v] = toUV(x, z); return Math.abs(u - square.u) < square.hu + pad && Math.abs(v - square.v) < square.hv + pad; };
     const lampOK = (x, z) => edgeD(x, z) > VERGE - 0.1 && !inSq(x, z, 0.5) && !placed.some((b) => inQuad(TP.corners(b, 0.9), x, z)) && !lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 6) && H(x, z) > 0.4
       && Math.hypot(qx0 + dv[0] * 1.5 - x, qz0 + dv[1] * 1.5 - z) > 3.6 && !ways.some((w) => TP.nearestOnLine(w, x, z).d < 1.1) && !TP.STANDING.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1) && !trailPts.some((p) => Math.hypot(p[0] - x, p[1] - z) < 2) && !inQuad(TP.corners(slipBox, 1), x, z) && Math.hypot(slip.stand.x - x, slip.stand.z - z) > 3;
-    const streetLamps = (S1, every, first = 1) => {
-      for (let i = first; i < S1.pts.length; i += every) {
-        const a = S1.pts[Math.max(0, i - 1)], c = S1.pts[Math.min(S1.pts.length - 1, i + 1)], l = Math.hypot(c.x - a.x, c.z - a.z) || 1, tx = (c.x - a.x) / l, tz = (c.z - a.z) / l, q = S1.pts[i];
-        if (Math.hypot(q.x - square.x, q.z - square.z) < Math.max(square.hu, square.hv) + 2) continue;   // the square has its own
-        // on the verge by the street's point, or the nearest good place a few steps along it
-        place: for (const da of [0, 1.2, -1.2, 2.4, -2.4, 3.6, -3.6]) for (const sd of i % 2 ? [1, -1] : [-1, 1]) {
-          const near = TP.nearestOnLine(S1.pts, q.x + tx * da - tz * sd * 0.5, q.z + tz * da + tx * sd * 0.5), A = S1.pts[near.i], C = S1.pts[near.i + 1], m = Math.hypot(C.x - A.x, C.z - A.z), x = near.x - (C.z - A.z) / m * sd * (S1.hw + VERGE), z = near.z + (C.x - A.x) / m * sd * (S1.hw + VERGE);
-          if (lampOK(x, z)) { lamps.push({ x, z, y: H(x, z) }); break place; }
-        }
+    // on the verge by a place q on the street (heading tx, tz), or the nearest good place a few steps along it
+    const lampBy = (S1, q, tx, tz, odd) => {
+      for (const da of [0, 1.2, -1.2, 2.4, -2.4, 3.6, -3.6]) for (const sd of odd ? [1, -1] : [-1, 1]) {
+        const near = TP.nearestOnLine(S1.pts, q.x + tx * da - tz * sd * 0.5, q.z + tz * da + tx * sd * 0.5), A = S1.pts[near.i], C = S1.pts[near.i + 1], m = Math.hypot(C.x - A.x, C.z - A.z), x = near.x - (C.z - A.z) / m * sd * (S1.hw + VERGE), z = near.z + (C.x - A.x) / m * sd * (S1.hw + VERGE);
+        if (lampOK(x, z)) { lamps.push({ x, z, y: H(x, z) }); return; }
       }
     };
+    const streetLamps = (S1, every, first = 1) => {
+      for (let i = first; i < S1.pts.length; i += every) {
+        const a = S1.pts[Math.max(0, i - 1)], c = S1.pts[Math.min(S1.pts.length - 1, i + 1)], l = Math.hypot(c.x - a.x, c.z - a.z) || 1, q = S1.pts[i];
+        if (Math.hypot(q.x - square.x, q.z - square.z) < Math.max(square.hu, square.hv) + 2) continue;   // the square has its own
+        lampBy(S1, q, (c.x - a.x) / l, (c.z - a.z) / l, i % 2);
+      }
+    };
+    // one more in the long stretches with no point of their own: the two sides of the hard at the head of the inlet, and the steep combe above the square
+    const lampAt = (S1, u, v, odd) => { const w = W(u, v), n = TP.nearestOnLine(S1.pts, w.x, w.z), A = S1.pts[n.i], C = S1.pts[n.i + 1], m = Math.hypot(C.x - A.x, C.z - A.z) || 1; lampBy(S1, n, (C.x - A.x) / m, (C.z - A.z) / m, odd); };
     streetLamps(streets.quay, 3);
     lamps.push({ x: qx1 - dv[0] * 1.2 + sideA[0] * 1.6, z: qz1 - dv[1] * 1.2 + sideA[1] * 1.6, y: QY }, { x: (qx0 + qx1) / 2 - sideA[0] * 1.6, z: (qz0 + qz1) / 2 - sideA[1] * 1.6, y: QY });
     for (const k of ['tavern', 'office', 'chandlery']) if (B[k]) {   // by the corner of the front (at the office past the end of the notice board, which it lights), back from the street far enough to stand behind its kerb
       const f = B[k]; const at = f.w / 2 + (k === 'office' ? 1.05 : -0.4); let x = f.front.x + Math.cos(f.ry) * at, z = f.front.z - Math.sin(f.ry) * at; for (let i = 0; i < 8 && edgeD(x, z) < VERGE - 0.1; i++) { x += f.nx * 0.1; z += f.nz * 0.1; }
       lamps.push({ x, z, y: H(x, z) });
     }
-    for (const [su0, sv0] of [[-1, -1], [1, 1]]) { const w = W(square.u + su0 * (square.hu - 0.6), square.v + sv0 * (square.hv - 0.6)); lamps.push({ x: w.x, z: w.z, y: H(w.x, w.z) }); }
+    for (const [su0, sv0] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) { const w = W(square.u + su0 * (square.hu - 0.6), square.v + sv0 * (square.hv - 0.6)); lamps.push({ x: w.x, z: w.z, y: H(w.x, w.z) }); }
     streetLamps(streets.combe, 3, 2); streetLamps(streets.lane, 3, 2); streetLamps(streets.stepsN, 9, 1); streetLamps(streets.stepsS, 9, 1);
+    lampAt(streets.quay, 2, -21, 0); lampAt(streets.quay, -0.5, 18, 0); lampAt(streets.combe, -71.5, -0.3, 1);
+    for (const l of lamps) l.ph = duskPhase(toUV(l.x, l.z)[0]);   // when it is lit in the dusk (town-light.js)
     // named spots for the townsfolk and the interactables
     const spot = (o) => (o ? { x: o.x, z: o.z, y: H(o.x, o.z) } : null);
     const spots = {
@@ -387,9 +394,16 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function lampPost(b, g, x, y, z) {
     const quay = L && y >= L.quay.y - 0.01, P = KT.P;
     if (quay) P.at(x, y, z, 0); else Kit.onGround(KT, x, z, 0, 0.2, 0);
-    Kit.prop.lantern(P, KT.G);
-    Kit.lampLight(KT, x, y, z);
-    KT.posts.push({ x, y, z, wet: 0 });   // its light on the street and the walls is baked from the finished town (bakeLamplight)
+    KT.G.at(0, 0, 0, 0); KT.G.m.copy(P.m);   // (the glass has a frame of its own: without this the panes stood wherever the last house had left it, and the lantern was empty)
+    const m0 = Kit.markOf(KT), ph = duskPhase(L.toUV(x, z)[0]); Kit.prop.lantern(P, KT.G);
+    Kit.lampLight(KT, x, y, z); Kit.lampRange(KT, m0, ph);
+    KT.posts.push({ x, y, z, wet: 0, ph });   // its light on the street and the walls is baked from the finished town (bakeLamplight)
+  }
+  /** A small lantern on a bracket out in the town (not a house's): lit with the street lamps near it. The bracket's foot at (x, y, z), facing ry. */
+  function hangLantern(x, y, z, ry, reach = 4, k = 0.9) {
+    const m0 = Kit.markOf(KT), ph = duskPhase(L.toUV(x, z)[0]); KT.P.at(x, y, z, ry); KT.G.at(x, y, z, ry); Kit.prop.doorLantern(KT.P, KT.G);
+    const p = KT.P.W([0, 0.02, 0.27]); Kit.lightPoint(KT, p[0], p[1], p[2], 0.42, Kit.LIGHTS.lamp.map((c) => c * 0.7)); Kit.assign(KT, m0, -1); Kit.lampRange(KT, m0, ph);
+    KT.hung.push({ x: p[0], y: p[1], z: p[2], reach, k });
   }
   // the sign atlas: every painted board in the town on one canvas, one mesh
   const SIGNS = { office: ['Harbour office', 'Gullhaven', '#2c4a5e'], tavern: ['The Gull and Anchor', 'ales · rumours · warm fire', '#5a2e26'], chandlery: ['Chandlery', 'rope · bait · lamp oil', '#34503e'],
@@ -500,7 +514,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     add('icehouse', Bs.icehouse, { garden: false, storeys: 1, ridge: 'z', wall: lin('#a8a397'), roof: R.slateD, door: lin('#2b3d5c'), blind: true, chimney: false, rh: 1.3, sign: { u: -1.6, y: 2.45, w: 1.0, h: 0.55, id: 'icehouse' }, moss: 0.8, fade: 0.05, grime: 0.8 });
     add('school', Bs.school, { storeys: 1, ridge: 'x', wall: lin('#efe6cf'), roof: R.slate, door: lin('#7a3a33'), porch: true, turret: true, chimneys: [-1, 1], sign: { u: 3.4, y: 2.5, w: 1.1, h: 0.6, id: 'school' }, shutters: lin('#2f5f7a'), moss: 0.4 });
     add('museum', Bs.museum, { storeys: 2, ridge: 'x', hip: true, wall: lin('#cfc9bb'), roof: R.slateD, door: lin('#2b3d5c'), porch: true, quoins: true, chimneys: [-1, 1], board: { y: 3.95, w: 2.8, h: 0.62, id: 'museum' }, shutters: null, moss: 0.3, fade: 0.06 });
-    add('aquarium', Bs.aquarium, { storeys: 1, ridge: 'x', wall: lin('#9fc0cf'), roof: R.green, door: lin('#2f5f7a'), awning: { u: 2.6, w: 1.8, col: lin('#2f5f7a') }, sign: { u: -3.3, y: 2.6, w: 1.2, h: 0.6, id: 'aquarium' }, chimneys: [1], dormers: [-2.2, 2.2], shutters: lin('#e8e4d8'), moss: 0.45 });
+    add('aquarium', Bs.aquarium, { storeys: 1, ridge: 'x', wall: lin('#9fc0cf'), roof: R.green, door: lin('#2f5f7a'), tanks: true, awning: { u: 2.6, w: 1.8, col: lin('#2f5f7a') }, sign: { u: -3.3, y: 2.6, w: 1.2, h: 0.6, id: 'aquarium' }, chimneys: [1], dormers: [-2.2, 2.2], shutters: lin('#e8e4d8'), moss: 0.45 });
     const kinds = [{ ridge: 'x', storeys: 1, dormers: 'one' }, { ridge: 'x', storeys: 2, chimneys: [-1, 1] }, { ridge: 'x', storeys: 1, hip: true }, { ridge: 'z', storeys: 1, leanTo: true }, { ridge: 'z', storeys: 2 }, { ridge: 'x', storeys: 1, dormers: 'two', chimneys: [1] }, { ridge: 'x', storeys: 2, dormers: 'one' }];
     const roofs = [R.slate, R.pantile, R.slateD, R.shingle, R.pantile, R.slate, R.slateD];
     L.cottages.forEach((c, i) => {
@@ -529,7 +543,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (!L) { const l0 = yield* layoutGen(); if (!L) L = l0; }   // the far and near builds may both start from nothing: the first layout stays
     yield 'layout';
     const H = groundMemo(), rng = mulberry(4242), Q = L.quay;
-    const Kt = Kit.makeKit(H); KT = Kt; Kt.wins = []; Kt.posts = []; Kt.doorLamps = []; const b = Kt.solid, g = Kt.glass, P = Kt.P;
+    const Kt = Kit.makeKit(H); KT = Kt; Kt.wins = []; Kt.posts = []; Kt.hung = []; Kt.doorLamps = []; const b = Kt.solid, g = Kt.glass, P = Kt.P;
     const obstacles = Kt.obstacles, boxes = [], walk = [];
     doorsAcc = [];
     for (const k in L.doors) { const D = L.doors[k]; D.open = 0; D.idle = 0; D.idx = -1; D.inside = 0; delete D.gv; }
@@ -548,7 +562,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       put(9.5, -berth, 1.0, 0.4, 0.6, (p) => { Kit.prop.pot(p, 1); p.push(0.8, 0, 0.1, 0.5); Kit.prop.pot(p, 2); p.pop(); p.push(0.3, 0.38, 0.0, 0.8); Kit.prop.pot(p, 3); p.pop(); });
       put(12.4, berth, 1.0, 1.0, 0.7, (p) => Kit.prop.netHeap(p, 2));
       put(14.2, berth, 1.1, 0.4, 0.5, (p) => { for (let i = 0; i < 3; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i); p.pop(); } });
-      if (Q.len > 20) { const [x, z] = at(17.5, -berth, 1.0); const dx = -sa[0] * -berth, dz = -sa[1] * -berth; P.at(x, Q.y, z, Math.atan2(sa[0] * berth, sa[1] * berth)); Kit.stall(P, Kt.G, 5); for (const da of [-1, 0, 1]) { const [ox, oz] = at(17.5 + da, -berth, 1.0); obstacles.push({ x: ox, z: oz, r: 0.75 }); } void dx; void dz; }
+      if (Q.len > 20) { const [x, z] = at(17.5, -berth, 1.0); const dx = -sa[0] * -berth, dz = -sa[1] * -berth; P.at(x, Q.y, z, Math.atan2(sa[0] * berth, sa[1] * berth)); Kit.stall(P, Kt.G, 5); { const p = P.W([1.15, 1.72, 0.66]); hangLantern(p[0], p[1], p[2], Math.atan2(sa[0] * berth, sa[1] * berth), 4.5, 0.95); } for (const da of [-1, 0, 1]) { const [ox, oz] = at(17.5 + da, -berth, 1.0); obstacles.push({ x: ox, z: oz, r: 0.75 }); } void dx; void dz; }
       L.stallAt = Q.len > 20 ? { x: at(17.5, -berth, 0.4)[0], z: at(17.5, -berth, 0.4)[1] } : null;
     }
     yield 'quay';
@@ -580,7 +594,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     let h;
     if ((h = house('office'))) {
       const f = h.f, cs = h.cs, sn = h.sn;
-      const bx = f.front.x + 2.4 * cs, bz = f.front.z - 2.4 * sn; noticeBoard(b, g, bx, H(bx, bz), bz, f.ry); for (const e of [-0.3, 0.3]) obstacles.push({ x: bx + e * cs, z: bz - e * sn, r: 0.3 });
+      const bx = f.front.x + 2.4 * cs, bz = f.front.z - 2.4 * sn; noticeBoard(b, g, bx, H(bx, bz), bz, f.ry); hangLantern(bx + 0.1 * sn, H(bx, bz) + 2.32, bz + 0.1 * cs, f.ry, 4.2, 0.95); for (const e of [-0.3, 0.3]) obstacles.push({ x: bx + e * cs, z: bz - e * sn, r: 0.3 });
       L.boardAt = { x: bx + 0.9 * sn, z: bz + 0.9 * cs };
       own(h);
     }
@@ -781,7 +795,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const mesh = new THREE.Mesh(yield* solidGeo(b), S.mats().solid2); mesh.name = 'town-buildings'; mesh.castShadow = false; mesh.receiveShadow = true;   // (not the twin: the doors lie flush on its walls, and their draw order decides the few pixels where the two meet exactly)
     yield 'mesh:town';
     // which lamps stand by the water, and how far from it (m): they may take the slot that lights it (town-light.js)
-    for (const p of Kt.posts) { for (const d of p.y < 2.2 ? [1.5, 4.5, 7.5, 10.5, 13.5] : []) { for (let k = 0; k < 12 && !p.wet; k++) if (H(p.x + Math.cos(k * 0.5236) * d, p.z + Math.sin(k * 0.5236) * d) < -0.15) p.wet = d; } if (over()) yield 'lamplight:shore'; }
+    for (const p of Kt.posts) { for (const d of p.y < 1.75 ? [1.5, 4.5, 7.5, 10.5, 13.5] : []) { for (let k = 0; k < 12 && !p.wet; k++) if (H(p.x + Math.cos(k * 0.5236) * d, p.z + Math.sin(k * 0.5236) * d) < -0.15) p.wet = d; } if (over()) yield 'lamplight:shore'; }
     // the lamplight on all of it (whatever stands in the solid target by now), and the door lanterns' into the glow
     Kt.doorFaces = doorsAcc.map(({ f, col }) => ({ key: f.door.key, x: f.door.x, y: f.door.y, z: f.door.z, nx: f.door.nx, nz: f.door.nz, col: [col.r, col.g, col.b] }));
     const lampGeo = yield* bakeLamplight(Kt, Kt.posts, boxes, over); yield 'lamplight:done';
@@ -803,10 +817,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (over()) yield 'lights';
     // the lights as points: the lanterns, and the far town's window points, which come in with distance (Kit.LIGHTS.fade), so
     // the town seen from a few hundred metres is as lit as the far version that takes over (S-09: it used to go darker)
-    const sprL = nearLights(Kt, Ks, specs);
+    const ride0 = Kt.spr.size.length, m0R = Kit.markOf(Kt); for (let i = 0; i < 3; i++) Kit.lightPoint(Kt, Q.root.x, -20, Q.root.z, 0.5, Kit.LIGHTS.lamp.map((c) => c * 0.75)); Kit.lampRange(Kt, m0R, 0.12);   // the riding lights of the moored crabbers: put over their wheelhouses once they lie at their moorings (rideLights)
+    const sprL = nearLights(Kt, Ks, specs); sprL.ride0 = ride0;
     const glass = glassL.mesh, glassCols = glassL.attr, hidKey = (id) => (houses[id] ? houses[id].key : null);
     if (over()) yield 'lights:chans';
-    TL.layer(glassL, TL.chans(glassL.owner.length, Kt.owner.glass, Kt.wins, 'glass', hidKey)); TL.layer(glowL, TL.chans(glowL.owner.length, Kt.owner.glow, Kt.wins, 'glow', hidKey));
+    glassL.dim = 0.62; TL.layer(glassL, TL.chans(glassL.owner.length, Kt.owner.glass, Kt.wins, 'glass', hidKey)); TL.layer(glowL, TL.chans(glowL.owner.length, Kt.owner.glow, Kt.wins, 'glow', hidKey));
     // the kits' plain arrays (about 25 MB) are in the meshes now: let them go before the townsfolk are made, not after
     const solidTris = b.tris, allTris = b.tris + Kt.glass.tris + Kt.glow.tris;
     for (const B of [Kt.solid, Kt.glass, Kt.glow, Ks.solid, Ks.glass, Ks.glow]) { B.pos = []; B.col = []; B.sway = []; if (B.lit) B.lit = []; }
@@ -864,10 +879,10 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     for (let i = 0; i < n0; i++) take(A, i, 0, aOwn[i]);
     for (let i = 0; i < B.size.length; i++) if (B.kind[i] !== 1 && bOwn[i] >= 0) take(B, i, 1, bOwn[i]);
     const Ly = Kit.lightsLayer(M, 'town-lights'); Ly.owner = Int16Array.from(own); TL.layer(Ly, Int16Array.from(ch));
-    // the streaks on the harbour water under the low lights, as the far town has them; they come in from about 200 m, so
-    // nothing changes where the far town takes over
+    // the streaks on the harbour water under the low lights, as the far town has them; they come in from about 50 m, where
+    // the sea's own glitter under the borrowed lamp (ocean.js) is no longer enough, and nothing changes where the far town takes over
     const rOwn = Kit.lightsOwner({ idx: B.size.map((_, i) => i) }, Ks.owner.spr, (id) => (id < 0 ? -1 : near(id)));
-    const R = Kit.lightsLayer(B, 'town-lights-reflect', { water: true, k: REFL_K, keep: (i) => B.kind[i] !== 2 && B.pos[i * 3 + 1] < 14 && rOwn[i] !== -2, sizeAdd: reflLen, sizeK: 0, fade: () => 1.5 });
+    const R = Kit.lightsLayer(B, 'town-lights-reflect', { water: true, k: REFL_K, keep: (i) => B.kind[i] !== 2 && B.pos[i * 3 + 1] < 14 && rOwn[i] !== -2, sizeAdd: reflLen, sizeK: 0, fade: () => 0.3 });
     R.owner = Int16Array.from(R.idx, (i) => rOwn[i]); TL.layer(R, Int16Array.from(R.idx, (i) => chB[i]));
     Ly.refl = R;
     return Ly;
@@ -1268,7 +1283,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   // The hours, the easing and the slots are town-light.js's. A house is lit while somebody is up in it (updateFolk sets D.lit and
   // D.inside), and by its own hours, window by window; every lamp post glows with the dusk. In a storm by day the lamps and a few
   // windows come on too, dimmer (the weather's dark: stormDark).
-  const LO = { dt: 0, h: 0, glow: 0, storm: 0, doors: null }, SO = { dt: 0, glow: 0, camera, lamps: null };
+  const LO = { dt: 0, h: 0, glow: 0, storm: 0, doors: null, dusk: 0, base: 0 }, SO = { dt: 0, glow: 0, camera, lamps: null };
   let stormK = 0;
   /** The share of light that the haze lets through from the town at d metres (shared.js: the toon materials' haze, for one height), to nothing at NEAR_VIS. */
   function airOf(d, y) {
@@ -1276,14 +1291,22 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const u = clamp((d * m - HAZE.near.value) / Math.max(1e-3, HAZE.far.value - HAZE.near.value), 0, 1), hk = clamp(u * u * (3 - 2 * u) * HAZE.p.value.z, 0, 1), v = clamp((NEAR_VIS - 10 - d) / 240, 0, 1);
     return (1 - hk) * v * v * (3 - 2 * v);
   }
+  /** The moored crabbers' riding lights: each point over its wheelhouse (on the turning axis, so the swing does not leave it behind), and a lamp the slots may borrow. */
+  function rideLights(B) {
+    B.lampsAll = [...B.posts]; let i = B.sprL.ride0; const A = B.sprL.geo.attributes.position;
+    for (const q of B.boats) if (q.len > 6 && i < B.sprL.ride0 + 3) { A.setXYZ(i++, q.x, 3.35, q.z); B.lampsAll.push({ x: q.x, y: 0.55, z: q.z, wet: 1.5, ph: 0.12, weak: 0.6 }); }
+    A.needsUpdate = true; B.signs = B.grp.getObjectByName('town-signs'); lampWave(lampMat, L);
+  }
   function updateLights(dt = 0) {
     if (!built && !far) return;
     const W = get('weather'), sd = stormDark(W && W.state); stormK += clamp(sd - stormK, -dt * 0.25, dt * 0.25); if (dt === 0 && LO.h === 0) stormK = sd;
     const night = clamp((SHARED.night.value - 0.15) / 0.5, 0, 1), glow = Math.max(night, stormK);
-    LO.dt = dt; LO.h = state.hour(); LO.glow = glow; LO.storm = night > 0.5 ? 0 : stormK; LO.doors = built ? L.doors : null;
+    LO.dt = dt; LO.h = state.hour(); LO.glow = glow; LO.storm = night > 0.5 ? 0 : stormK; LO.doors = built ? L.doors : null; LO.dusk = night; LO.base = stormK;
     TL.update(LO);
     if (far) far.glowL.mesh.visible = far.reflL.mesh.visible = glow > 0;
     if (!built) return;
+    if (!built.lampsAll) rideLights(built);
+    const U = lampMat.userData.wave; U.x.value = night; U.y.value = stormK; if (built.signs) built.signs.material.color.setScalar(1 - 0.42 * night);   // (the boards take no light: by night they are as bright as a board in lamplight, not as by day)
     // by day none of it is drawn (four draws fewer): the light on the walls, the spill, the points and their streaks
     const cx = camera.position.x, cz = camera.position.z, d = Math.hypot(cx - L.centre.x, cz - L.centre.z);
     built.lampMesh.visible = glow > 0; built.glowL.mesh.visible = built.sprL.mesh.visible = built.sprL.refl.mesh.visible = glow > 0;
@@ -1293,7 +1316,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     lampMat.color.setScalar(glow * air); glowMat.color.setScalar(air);
     // pools of lamplight on what moves and on the water: borrow the home island's lamp slots (1 to 3) while we are far from home
     if (glow <= 0 || Math.hypot(cx, cz) <= 1200) return;   // (sky.js puts them out again itself)
-    SO.dt = dt; SO.glow = glow; SO.lamps = built.posts; TL.slots(SO);
+    SO.dt = dt; SO.glow = glow; SO.lamps = built.lampsAll; SO.dusk = night; SO.base = stormK; TL.slots(SO);
   }
 
   // ───────────────────────── trading sails ─────────────────────────

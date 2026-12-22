@@ -78,6 +78,23 @@ ok(count[6] > 4 && count[6] < count[21], 'at six the early risers', count[6]);
   let was = null, most = 0, changes = 0; for (let h = 20.5; h < 25; h += 0.1) { const s = TL.wins.map((w) => TL.winLit(w, h % 24)); if (was) { let c = 0; s.forEach((v, i) => { if (v !== was[i]) c++; }); most = Math.max(most, c); changes += c; } was = s; }
   ok(most < 16 && changes > 60, 'windows go on and off one by one', { most, changes });
 }
+// the lamps are lit one after another, the quay first and the school last, and put out the other way about; the borrowed slots with them
+{
+  const val = (p) => {   // (the lantern's own panes, on its post)
+    const c = B.glassL.ch, P0 = B.glassL.geo.attributes.position.array; for (let i = 0; i < c.length; i++) if (Math.hypot(P0[i * 3] - p.x, P0[i * 3 + 2] - p.z) < 0.25 && P0[i * 3 + 1] > p.y + 2.8) return TL.valueOf(c[i]); return -1; };
+  const row = [...B.posts].sort((a, b) => a.ph - b.ph), on = new Map(); let odd = 0, half = 0;
+  settle(19.7); const day = row.every((p) => val(p) === 0);
+  for (let h = 19.8; h < 21.05; h += 0.02) { settle(h, 0.2); const v = row.map(val); v.forEach((x, i) => { if (x > 0.5 && !on.has(i)) on.set(i, h); if (i && x > v[i - 1] + 0.01) odd++; }); if (v[0] > 0.9 && v[v.length - 1] < 0.1) half++; }
+  const hs = [...on.values()]; if (!hs.length) hs.push(0);
+  ok(day && on.size === row.length && odd === 0 && half > 2 && hs[hs.length - 1] - hs[0] > 0.2, 'the lamps come on one after another in the dusk', { first: +hs[0].toFixed(2), last: +hs[hs.length - 1].toFixed(2), odd });
+  const U = M.material.userData.wave, u = (p) => p.x * U.ax.value.x + p.z * U.ax.value.y + U.ax.value.z; ok(row.every((p) => Math.abs(Math.min(1, Math.max(0, (82 - u(p)) / 180)) - p.ph) < 1e-3), 'the lamplight on the walls follows the same front');
+  settle(22); ok(row.every((p) => val(p) === 1), 'by night every lamp is lit');
+}
+// no stretch of the town's streets without a lamp in reach
+{
+  let far = 0, at_ = ''; for (const [k, S1] of Object.entries(T.layout.streets)) for (let i = 0; i + 1 < S1.pts.length; i++) for (let t = 0; t < 1; t += 0.1) { const a = S1.pts[i], b = S1.pts[i + 1], x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, d = Math.min(...B.posts.map((p) => Math.hypot(p.x - x, p.z - z))); if (d > far) { far = d; at_ = k + ' ' + i; } }
+  ok(far < 14, 'every step of the streets has a lamp within 14 m', { far: +far.toFixed(1), at: at_ });
+}
 // a storm at noon
 { settle(12); wx = { state: { storm: 0.85, rain: 0.8, cloud: 1, kind: 'storm' } }; settle(12, 6); const lit = TL.stats.lit, v = M.visible, k = M.material.color.r; wx = null; settle(12, 6);
   ok(v && lit > 5 && lit < all * 0.6 && k > 0.2 && k < 0.65 && !M.visible, 'a storm by day brings out the lamps and some windows, dimmer, and then they go', { lit, k: +k.toFixed(2) }); }
