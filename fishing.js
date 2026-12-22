@@ -1316,6 +1316,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
 
   // ------------------------------------------------------------------ line: through the guides, sagging and blown by the wind
   // when slack, straight under load, into the water to a sunk lure, catching the light as it moves.
+  let lineShown = 0.5;   // the tension the line is drawn at
   function buildLine(end, tension, t) {
     const n0 = 1 + GUIDE_N;                               // tip index
     const tx = pts[n0 * 3], ty = pts[n0 * 3 + 1], tz = pts[n0 * 3 + 2];
@@ -1651,7 +1652,10 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       arcGeo.attributes.position.needsUpdate = true; arc.visible = true;
       arc.material.color.set(ok ? 0xffd27a : 0xff7b6b);
     }
-    if (lineEnd) buildLine(lineEnd, lineTension, t);
+    if (!lineEnd) lineShown = 0.5;
+    if (lineEnd) {   // it comes tight at once and falls slack slowly, never in one jump
+      lineShown += (lineTension - lineShown) * Math.min(1, dt * (lineTension > lineShown ? 22 : 7)); buildLine(lineEnd, lineShown, t);
+    }
     else if (state === 'idle' || state === 'charge' || state === 'whip' || state === 'landed') { buildShortLine(t); if (state === 'idle' && camera.position.distanceTo(tip) > 14) lineMesh.visible = false; }   // (stowed or at rest, nobody sees a thread from the chase camera)
     else lineMesh.visible = false;
     if (netShow) lineMesh.visible = false;
