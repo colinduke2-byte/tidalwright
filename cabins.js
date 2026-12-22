@@ -1241,6 +1241,7 @@ export function buildInterior(tier, up = {}) {
     light: { win: wins ? { x: xWall(WY, (za + zr) / 2), y: WY, h: WH, zs: wins } : null, hatch: V(0, yc + yo + 0.25, (h.z0 + hz1) / 2), sky: sky ? V(0, yc + yo + 0.1, skz) : null, opens: opens.slice(0, OPENS) },
     rooms: [{ name: S.room || (S.sit ? 'cuddy' : 'cabin'), z0: za, z1: zf }].concat(F ? (F.part ? [{ name: F.name, z0: zf, z1: F.part.z, seen: true }, { name: F.part.name, z0: F.part.z, z1: zx, seen: true }] : [{ name: F.name, z0: zf, z1: zx, seen: true }]) : []),
     door, zx,
+    deep: !!S.deep,   // (setCuts: her own planking is not drawn through it)
     cuts: {
       ports: wins ? wins.map(([a, b]) => [xWall(WY + WH, a) - 0.02, WY, (a + b) / 2, -(b - a) / 2 - 0.004]).concat(fore ? [[-fore.x, fore.y, fore.z, -fore.w - 0.004]] : []) : portsIn.map((z) => [xWall(py, z) - 0.02, py, z, PR + 0.006]),
       boxes: [[xo + 0.02, deckAt(h.z0) + 0.015, top + 0.4, h.z0 - 0.08, hz1 - 0.01], deckCut, [wb - 0.012, sole - 0.05, yc + 0.02, za + 0.01, zr - 0.01, 'inside']].concat(sky ? [[skr - 0.005, top - 0.06, top + 0.4, skz - skr + 0.005, skz + skr - 0.005]] : []),
@@ -1329,7 +1330,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   }
 
   function setCuts(on) {
-    SHIP_CUT.uCutOn.value = on ? 1 : 0;
+    SHIP_CUT.uCutOn.value = on ? (built && built.plan && built.plan.deep ? 2 : 1) : 0;
     for (const v of SHIP_CUT.uCutP.value) v.set(0, 0, 0, 0);
     for (const v of SHIP_CUT.uCutB.value) v.set(0, 0, 0, 0);
     if (!on || !built) return;

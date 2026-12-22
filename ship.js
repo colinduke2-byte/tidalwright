@@ -1418,7 +1418,7 @@ function nameTexture(text, port) {
 // Deck planks, drawn in the shader where the aDeck flag is set: seams, staggered butts, a little tone per plank.
 // Openings while you are below (cabins.js): the hull, the deck houses and the lit glass are not drawn inside these
 // volumes, so from the cabin you look out through the portholes, up the open companionway and through the skylight.
-// Also the running rigging (cutToon). Boat space. uCutOn 0 / 1. uCutP[i] = (x, y, z, r): a porthole, a cylinder across the side from |x| = x to x + 0.16
+// Also the running rigging (cutToon). Boat space. uCutOn 0 / 1 / 2. uCutP[i] = (x, y, z, r): a porthole, a cylinder across the side from |x| = x to x + 0.16
 // (r 0 = unused; r < 0: a window 0.25 m high, -r half its length; r < 0 and x < 0: a pair in the front at |x| = -x, -r half the width). uCutB[2i], uCutB[2i + 1] = (half width, y0, y1, -), (z0, z1, -, -): a box about the centre line.
 // Nothing changes on deck: the openings are only on while the camera is inside, and no other player sees them.
 export const SHIP_CUT = {
@@ -1488,7 +1488,7 @@ function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the p
         float shipHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         ${CUT_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        if (shipCut(vDeck.xyz)) discard;
+        if (shipCut(vDeck.xyz) || (uCutOn > 1.5 && (vDeck.y < 0.05 || (vDeck.y < 0.55 && !gl_FrontFacing)))) discard;   // (2: a cabin drawn lower or fuller than her own bottom (cabins.js deep): her planking is not drawn through it)
         if (vDeck.w > 0.5) {   // w: the plank scale (1 on the sloop)
           float px = vDeck.x / (0.118 * vDeck.w), id = floor(px + 0.5), fx = abs(fract(px + 0.5) - 0.5);
           float aa = fwidth(px), near = clamp(1.0 - aa * 2.2, 0.0, 1.0);
