@@ -317,7 +317,7 @@ function transomPoints(plan, S, G, tierId, up) {
   // Any other boat's, where her stern falls away behind it (a counter's round quarter): two stand-offs a side from the rails in to her hull, so it never hangs in the air
   const stays = []; if (!G.cat) for (const y of [ytop - 0.1, ytop - 0.36]) for (const sx of [-W2, W2]) {
     const p = [lx + sx, y, zl]; let to = null; for (const [dx, dz] of [[0, 0.5], [-0.15, 0.6], [-0.35, 0.65], [-0.6, 0.7], [-0.9, 0.7]]) { const q = [p[0] + dx, y, zl + dz], h = plan.col.seg([p[0], y, zl + 0.03], q); if (h && [0, 0.05, -0.05].every((e) => [0, 0.05, -0.05].every((f) => { const g = plan.col.seg([p[0] + f, y + e, zl + 0.03], [q[0] + f, y + e, q[2]]); return !g || !/rod|vane|grill|platform|ladder|rail|cockpit/.test(g.part || ''); }))) { to = [p[0] + dx * h.s, y, zl + 0.03 + (dz - 0.03) * h.s]; break; } }
-    if (to && Math.hypot(to[0] - p[0], to[2] - p[2]) > 0.09) stays.push([p, to]);
+    const l = to ? Math.hypot(to[0] - p[0], to[2] - p[2]) : 0; if (l > 0.09 && l < 0.5) stays.push([p, to]);   // (a longer one has gone in under her deck, not to her outside)
   }
   const P = point('transom', 'transom', 1, line, o.over, o.head, { out: [0, -1], ladder: { mount, stays, x: lx, z: zl, top: ytop, foot: yFoot, rungs, across: [1, 0],
     grips: [[lx - W2, ytop + 0.4, zl + 0.08], [lx + W2, ytop + 0.4, zl + 0.08]] } });
