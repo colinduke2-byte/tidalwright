@@ -841,6 +841,7 @@ const WATER_FRAG = /* glsl */`
     // Foam (foamtex.js). Everything white on the water is cut from one pattern, read once here: how much of the water is
     // white (0..1) is worked out below for each cause, and the pattern turns that into a sheet with holes, ragged patches or loose flecks.
     vec4 ft = twFoamTex(p); float fn = mix(0.5, ft.x, 0.55);
+    float fcH = clamp(0.5 + (ft.x - 0.5) * 0.42 + (ft.y - 0.5) * 0.68, 0.0, 1.0);   // (small bubbles: the foam at a hull, a rock and a beach is made a hand's breadth at a time, not in the sea's big patches)
     vec2 fdx = dFdx(p), fdy = dFdy(p); float fp = sqrt(length(fdx) * length(fdy));          // the pixel's size on the water (m)
     vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));                // across, along the wind
     float capPatch = smoothstep(0.35, 0.65, ft.z);
@@ -907,7 +908,7 @@ const WATER_FRAG = /* glsl */`
     //  12 m cells the near depth map sharpens)
     float sfPh = uT * sfW / 6.2831853 + sqrt(max(depth, 0.0)) * SF_SPACE;
     if (uFldR.w > 0.5) sfPh = (1.75 - (uWaveA[0].z * dot(uWaveA[0].xy, p) - sfW * uT + uWavePh[0] + fldA.x)) / 6.2831853 + (sqrt(max(depth, 0.0)) - sqrt(max(fldC.y, 0.0))) * SF_SPACE * 0.6 * step(fldC.y, 20.0);
-    sfPh += (n1 - 0.5) * 0.12;
+    sfPh += (ft.z - 0.5) * 0.2 + (ft.w - 0.5) * 0.12;                  // (the front bows and frays: it is not ruled along a depth contour)
     float sfLw = min(fwidth(sfPh), 0.25);                             // (outside the branch: derivatives need every pixel)
     float shore = 0.0, sfSlope = SF_FAR_SLOPE;                         // the seabed's slope (near map; the far one is too coarse)
     if (sfBase * (1.0 - smoothstep(sfDb * 0.8, sfDb * 1.6, depth)) > 0.002) {   // (wide enough for the face band too)
@@ -932,10 +933,24 @@ const WATER_FRAG = /* glsl */`
       col = mix(col, cDeep, sfPre * SF_FACE * sfBase * sfSlopeK);   // (fades on its own: the band ends well inside the branch)
     }
     // the lip that washes up and back, and lace on the thin water behind it. Only where the water moves over a slope: a bank
-    // just awash takes its white from the waves that break on it, never a slab
-    float lipS = smoothstep(0.012, 0.05, sfSlope);
-    shore = max(shore, twFoam(ft.x, (1.0 - smoothstep(0.05, 0.34, thick)) * wet * lipS, 0.12, fp) * 0.95);
-    lace = max(lace, twFoam(ft.x, (1.0 - smoothstep(0.10, 0.62, thick)) * wet * 0.55 * mix(0.35, 1.0, lipS), 0.2, fp) * 0.55);
+    // just awash takes its white from the waves that break on it, never a slab. It runs up as one line of fresh foam behind the
+    // wave that threw it, and slides back torn into holes and threads, until the next.
+    float lipS = smoothstep(0.012, 0.05, sfSlope), sfB = fract(sfPh), drain = smoothstep(0.06, 0.4, sfB) * (1.0 - smoothstep(0.72, 0.95, sfB)) * (1.0 - smoothstep(0.1, 0.3, sfLw));
+    float edge = smoothstep(0.0, 0.05, thick) * (1.0 - smoothstep(0.05, 0.36 - 0.1 * drain, thick));
+    shore = max(shore, twFoam(fcH, edge * wet * lipS * (0.96 - 0.38 * drain), 0.2, fp) * 0.95);
+    lace = max(lace, twFoam(ft.x, (1.0 - smoothstep(0.10, 0.80, thick)) * wet * (0.50 + 0.12 * drain) * mix(0.35, 1.0, lipS), 0.2, fp) * 0.6);
+    // Whatever else stands in the water: a sea stack's foot, a cliff, a rock, the legs of a jetty, a swimmer. The picture of the
+    // scene under the water says how much of it lies in front of them (one read, used again below); where that is next to nothing
+    // while the seabed is well down, the sea laps white, wider the bigger the waves and as each crest comes by.
+    float zW = twViewZ(gl_FragCoord.z), cosT = sqrt(1.0 - (1.0 - V.y * V.y) / 1.78), toPath = max(V.y, 0.0) / cosT * camDist / zW, thick0 = 1e3;
+    vec2 suv = gl_FragCoord.xy * uGrabPx;
+    if (uGrabInfo.x > 0.5) thick0 = max(twViewZ(texture2D(uGrabDepth, suv).r) - zW, 0.0) * toPath;        // metres of water the light crosses
+    if (thick0 < 3.0 && min(hullG, hullXG) > 1.0) {
+      float lap = uFldS * fldA.w * fldC.z * (0.65 + 0.35 * clamp(h / max(uFldS, 0.2), -1.0, 1.0)), cw = 0.06 + 0.5 * min(lap, 1.4);
+      float stands = smoothstep(0.3, 0.9, thick - thick0 * cosT) * (1.0 - smoothstep(160.0, 420.0, camDist)) * (1.0 - uDive);
+      foam = max(foam, twFoam(fcH, (1.0 - smoothstep(cw * 0.1, cw, thick0)) * (0.55 + 0.32 * min(lap, 1.0)) * stands, 0.22, fp) * 0.95);
+      milk = max(milk, (1.0 - smoothstep(0.0, cw * 2.6, thick0)) * stands * min(0.35 + lap, 0.9));
+    }
     float film = (1.0 - smoothstep(0.05, 0.55, thick)) * wet;
     col = mix(col, mix(cDeep, cMid, 0.3), film * 0.45);
     alpha = mix(alpha, 0.2, film);
@@ -1026,7 +1041,7 @@ const WATER_FRAG = /* glsl */`
     // Where the hull meets the water: a thin foam ring hugging her at the waterline (it rides every wave: the gap is
     // measured at the water's own height), lace streaming along her sides and a bow wave that grow with speed, the
     // churned water under her stern, and spray-white water round the bow when she slams.
-    float hullFoam = 0.0, hullFoamX = 0.0, fcH = clamp(0.5 + (ft.x - 0.5) * 0.42 + (ft.y - 0.5) * 0.68, 0.0, 1.0);   // (small bubbles: this foam is made a hand's breadth at a time, not in the sea's big patches)
+    float hullFoam = 0.0, hullFoamX = 0.0;
     if (hullG < 8.0 * uHullM.z + 2.0) {
       vec4 hf = twHullFoam(hullB, hullG, uHullZ, uHullM, twHullSt(uHullZ.x).x, twHullSt(mix(uHullZ.y, uHullZ.x, 0.12)).x, fcH, fp);
       col = mix(col, mix(cShallow, uFoam, 0.30), clamp(hf.z, 0.0, 1.0) * 0.4 * lit);
@@ -1115,12 +1130,9 @@ const WATER_FRAG = /* glsl */`
     // one is, so nothing standing in the water gets a halo. The surface's own colour then goes over it as before.
     vec3 under = vec3(0.0); float underK = 0.0;
     if (uGrabInfo.x > 0.5 && alpha < 0.999) {
-      vec2 suv = gl_FragCoord.xy * uGrabPx;
-      float zW = twViewZ(gl_FragCoord.z);
-      // (the depth buffer gives the straight line of sight; light bends down into the water, so the path it really takes
-      //  is the depth of the point seen over the cosine of the bent ray: never more than about 1.5 times the depth)
-      float cosT = sqrt(1.0 - (1.0 - V.y * V.y) / 1.78), toPath = max(V.y, 0.0) / cosT * camDist / zW;
-      float thick0 = max(twViewZ(texture2D(uGrabDepth, suv).r) - zW, 0.0) * toPath;        // metres of water the light crosses
+      // (suv, zW, thick0: the shoreline block above. The depth buffer gives the straight line of sight; light bends down into the
+      //  water, so the path it really takes is the depth of the point seen over the cosine of the bent ray: never more than about
+      //  1.5 times the depth)
       vec3 vN = (viewMatrix * vec4(Nd.x, 0.0, Nd.z, 0.0)).xyz;                            // the slope, turned to the screen
       float bend = 0.55 * min(thick0, 4.0) * (1.0 - smoothstep(0.0, 0.4, uDive) * 0.5);     // metres the picture shifts
       vec2 ruv = suv + vN.xy * vec2(uGrabPx.x / uGrabPx.y, 1.0) * (bend * uGrabInfo.w / (2.0 * zW));
