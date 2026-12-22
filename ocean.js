@@ -1067,7 +1067,7 @@ const WATER_FRAG = /* glsl */`
     // Bioluminescence: sparkles stirred up around the moving boat and swimmers, a glow in the shore break, and
     // sparks where the whitecaps break.
     if (uBio > 0.0) {
-      float spN = ${nz('p', 2.4, '+ vec2(uT * 0.9, -uT * 0.6)')} * ${nz('p', 5.3, '- uT * 1.1')}, spk = smoothstep(0.30, 0.42, spN);
+      float spN = ${nz('p', 2.4, '+ vec2(uT * 0.9, -uT * 0.6)')} * ${nz('p', 5.3, '- uT * 1.1')}, spk = smoothstep(0.30, 0.42, spN) * smoothstep(0.35, 0.75, ft.y);   // (sparks among the bubbles, never one bright blob)
       // (the whitecaps glow only in scattered patches and faintly: whole crest lines lit at once read as regular stripes)
       float spkS = smoothstep(0.22, 0.5, spN);   // softer-edged patches for the glow round a swimmer or hull
       float bio = shore * 0.06 * (0.4 + spk) + breaking * capPatch * (0.02 + 0.85 * spk * spk) * 0.3 * (1.0 - 0.6 * uDetailK);   // (a faint base and a few bright sparks)
@@ -1749,7 +1749,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         if (uBio > 0.0) {
           // At night the churned water glows where the foam is (the arms, the churn and the trail, not the whole V), with
           // brighter sparks in it, and the light dies away softly as the foam ages.
-          float spk = smoothstep(0.30, 0.42, ${nz('vW', 3.1, '+ uT * 0.8')} * ${nz('vW', 6.7, '- uT * 1.4')});
+          float spk = smoothstep(0.35, 0.75, ft.y) * smoothstep(0.30, 0.42, ${nz('vW', 3.1, '+ uT * 0.8')} * ${nz('vW', 6.7, '- uT * 1.4')});
           float glow = twFoam(ft.x, m, soft + 0.2, fp) * (1.0 - life) * (1.0 - life) * (0.2 + 0.8 * spk) * 0.5;
           col = mix(uFoam, uBioCol * (0.75 + 0.9 * spk), uBio * (0.1 + 0.8 * spk) * smoothstep(0.3, 0.9, foamA));   // the foam keeps its own colour, the sparks in it glow
           a = max(a * (1.0 - 0.45 * uBio), uBio * glow * 0.85);
