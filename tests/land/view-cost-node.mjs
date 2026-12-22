@@ -23,9 +23,11 @@ import { ISLANDS } from '../../atlas.js';
 import { makeToonMaterial, SHARED } from '../../shared.js';
 import { mulberry } from '../../islands/common.js';
 export const MAX_TRIS = 120000, MAX_CALLS = 40, BUDGET = { tris: 1.7e6, calls: 400 };
-// Whole frames measured in the real renderer before the plans were made (docs/BACKLOG.md, Phase 14 islands review group B); no calls were kept
-// for cliffs-300m. The plans' difference is added to them.
-const MEASURED = { 'gullhaven-harbour-helm': { tris: 1.34e6, calls: 270 }, 'cliffs-300m': { tris: 0.94e6 } };
+// Whole frames measured in the real renderer before the plans were made; the plans' difference is added to them. Harbour and cliffs-300m triangles:
+// docs/BACKLOG.md, Phase 14 islands review group B. The rest are the dearest of the runs kept in tests/perf/out (cliffs-300m draws p8shores, the quay polish
+// and barque); the ship is the harbour view plus what the dearest full ship added to it there (55 to 68 k triangles in before.json
+// and now.json, 41 draws in barque.json), rounded up.
+const MEASURED = { 'gullhaven-harbour-helm': { tris: 1.34e6, calls: 270 }, 'cliffs-300m': { tris: 0.94e6, calls: 178 }, 'gullhaven-quay-walk': { tris: 1.138e6, calls: 206 }, 'gullhaven-harbour, a ship': { tris: 1.41e6, calls: 312 } };
 const args = process.argv.slice(2), KEYS = args.includes('--keys'), ALL = args.includes('--all'), only = (args.find((a) => !a.startsWith('--')) || '').split(',').filter(Boolean);
 let bad = 0; const fail = (m) => { console.log('  FAIL ' + m); bad++; };
 hookShadowPass({ shadowMap: { render() {} } });   // the game's own setting: stand-ins live on the shadow pass's layer (before anything is built)
@@ -95,7 +97,7 @@ for (const [id, plan] of [...F.LANDS]) {
 }
 if (rows.length) {
   const w = (k) => rows.reduce((a, b) => (b[k] > a[k] ? b : a)), t = w('dt'), c = w('dc'); console.log(`most triangles added: ${D(t.dt)} in ${t.name.trim()}; most draws added: ${c.dc} in ${c.name.trim()}`);
-  // a bound for the views nobody has measured: all that is not the island in the harbour view (town, ground, water, boats, mirror) with the dearest island view
-  const h = rows.find((r) => r.name === 'gullhaven-harbour-helm'); if (h) { const g = rows.filter((r) => /^(gull|cliffs)/.test(r.name)).reduce((a, b) => (b.on.tris > a.on.tris ? b : a)), m = MEASURED['gullhaven-harbour-helm'], rt = m.tris - h.off.tris, rc = m.calls - h.off.calls, gc = rows.filter((r) => /^(gull|cliffs)/.test(r.name)).reduce((a, b) => Math.max(a, b.on.calls), 0); console.log(`bound for Gullhaven on foot: the harbour's rest ${M(rt)}, ${rc} calls + the dearest island part ${M(g.on.tris)}, ${gc} calls = ${M(rt + g.on.tris)}, ${rc + gc} calls`); }
+  // a bound for the views on foot that nobody has measured: all that is not the island on the quay (the whole town, ground, water, boats, people) with the dearest island view
+  const g = rows.filter((r) => r.name.startsWith('cliffs: ')), q = rows.find((r) => r.name === 'gullhaven-quay-walk'); if (q && g.length) { const m = MEASURED[q.name], t = m.tris - q.off.tris + Math.max(...g.map((r) => r.on.tris)), k = m.calls - q.off.calls + Math.max(...g.map((r) => r.on.calls)); console.log(`Gullhaven on foot, at most: ${M(t)}, ${k} calls (all else on the quay ${M(m.tris - q.off.tris)}, ${m.calls - q.off.calls}, + the dearest island part): ${((1 - t / BUDGET.tris) * 100).toFixed(0)} % to spare`); if (t > BUDGET.tris || k > BUDGET.calls) fail('Gullhaven on foot may pass the view budget'); }
 }
 console.log(bad ? `FAIL (${bad})` : 'PASS'); process.exit(bad ? 1 : 0);

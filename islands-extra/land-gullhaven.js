@@ -3,9 +3,9 @@
 import { DOWNS } from './land-gullhaven-downs.js';
 // Hedges set along the contour of banks too steep to plough (a plot there would be a cliff of soil): sections s times a hedge's own 2 m along
 // the line, its ends free. They hold the bank, shelter the trees below them, and draw the hillside's shape for a boat coming in.
-const bank = (pts, s = 1.5) => pts.slice(1).flatMap(([bx, bz], i) => {
+const bank = (pts, s = 1.15) => pts.slice(1).flatMap(([bx, bz], i) => {
   const [ax, az] = pts[i], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / (2 * s))), ry = Math.atan2(bx - ax, bz - az);
-  return Array.from({ length: n }, (_, k) => ({ key: 'field-hedge', x: ax + (bx - ax) * (k + 0.5) / n, z: az + (bz - az) * (k + 0.5) / n, ry, sz: L / n / 2, sy: 0.95 + 0.15 * Math.sin(ax + k * 2), r: 0.6 }));
+  return Array.from({ length: n }, (_, k) => ({ key: 'field-hedge', x: ax + (bx - ax) * (k + 0.5) / n, z: az + (bz - az) * (k + 0.5) / n, ry, sz: L / n / 2 * 1.12, sy: 0.95 + 0.15 * Math.sin(ax + k * 2), r: 0.8 }));
 });
 /** Fruit trees standing free on a bank, no plot round them. */
 const trees = (list) => list.map(([x, z, s = 1]) => ({ key: 'crop-fruit', x, z, s, ry: (x * 1.7 + z) % 6.28, r: 0.28 * s }));
@@ -16,7 +16,7 @@ const NEAR = {
     { id: 'lane-dug', pts: [[-1593.5, -3089], [-1586, -3073.5], [-1598.5, -3067], [-1605.5, -3083]], edge: ['hedge', 'rail', 'wall', null], gates: [{ e: 0, t: 0.35, w: 1.6, kind: 'gap' }], crop: null, ground: 'soil', strips: 1.7, rows: 0.44 },
     { id: 'lane-top', pts: [[-1586, -3073.5], [-1580, -3061], [-1589.5, -3055.5], [-1598.5, -3067]], edge: ['hedge', 'hedge', 'wall', null], gates: [{ e: 0, t: 0.6, w: 1.6, kind: 'gap' }], crop: 'greens', rows: 0.5, row: 1.8, step: 2 },
     // ── the good flat soil by the wood, behind the tavern
-    { id: 'wood-garden', pts: [[-1601, -3152], [-1599.5, -3134], [-1592, -3134.5], [-1577, -3142], [-1579, -3152]], edge: ['wall', 'hedge', 'hedge', 'rail', null], gates: [], crop: 'greens', rows: 1.6, row: 1.8, step: 1.9 },
+    { id: 'wood-garden', pts: [[-1601, -3152], [-1599.5, -3134], [-1592, -3134.5], [-1577, -3142], [-1579, -3152]], edge: ['wall', 'hedge', 'hedge', 'rail', null], gates: [], crop: 'greens', rows: 1.6, row: 1.9, step: 2.1 },
     // ── the ring of terraces round the head of the combe, below the terrace lane
     { id: 'ring-west', pts: [[-1583, -3199], [-1591, -3216], [-1611, -3208.5], [-1604, -3191]], edge: [null, 'hedge', 'wall', 'rail'], gates: [], crop: 'orchard', rows: 0.44, row: 5, step: 4.8 },
     { id: 'ring-corner', pts: [[-1591, -3216], [-1597.5, -3231], [-1597, -3238], [-1612, -3240], [-1611, -3208.5]], edge: ['rail', 'rail', 'wall', 'wall', null], gates: [{ e: 0, t: 0.5, w: 2.4, kind: 'bars' }], crop: null, ground: 'green', strips: 3.4, rows: 0.2 },
@@ -58,12 +58,12 @@ const NEAR = {
     { key: 'woodpile', x: -1534.5, z: -3249, ry: 1.7, r: 0.8 }, { key: 'woodpile', x: -1598, z: -3012, ry: 0.9, r: 0.8 },
     // ── the west bank over the cottages: one long hedge along it and an old orchard above, up to the foot of the pasture wall
     ...bank([[-1623.3, -3146], [-1624.8, -3132], [-1626.3, -3118], [-1625.5, -3104], [-1623, -3090], [-1618.3, -3076], [-1612.8, -3062]]),
-    ...trees([[-1630, -3144], [-1632.6, -3137, 0.9], [-1629.6, -3131, 1.1], [-1633, -3125], [-1630, -3119, 0.9], [-1634, -3113, 1.1], [-1630.4, -3107], [-1633, -3101, 0.85], [-1629.5, -3095, 1.05], [-1630.6, -3088], [-1626, -3082, 0.9], [-1626.4, -3075, 1.1], [-1621, -3070], [-1621.4, -3063, 0.9]]),
+    ...trees([[-1630, -3144], [-1632.6, -3137, 0.9], [-1629.6, -3131, 1.1], [-1630, -3119, 0.9], [-1634, -3113, 1.1], [-1633, -3101, 0.85], [-1629.5, -3095, 1.05], [-1630.6, -3088], [-1626.4, -3075, 1.1], [-1621, -3070], [-1621.4, -3063, 0.9]]),
     // ── the head of the combe over the school: two hedges and a row of trees, each higher and shorter than the last, and the trees at the top of the
     //    lane that mark the way to the farm from the water
     ...bank([[-1604, -3281], [-1586, -3285.5], [-1568, -3288.3], [-1559, -3291.3], [-1550, -3296], [-1541, -3299.5]]),
     ...bank([[-1624, -3303.2], [-1610, -3305.5], [-1600, -3307.8], [-1590, -3310.8], [-1580, -3314.3], [-1572, -3318]]),
-    ...trees([[-1593, -3274.5], [-1586.5, -3277.5, 0.9], [-1580, -3277, 1.1], [-1573, -3280], [-1566, -3280.5, 0.9], [-1559.5, -3284.5, 1.05], [-1552.5, -3287], [-1546, -3291.5, 0.9], [-1606, -3298, 0.95], [-1598, -3300.5], [-1589, -3302.5, 0.9], [-1580.5, -3306]]),
+    ...trees([[-1593, -3274.5], [-1586.5, -3277.5, 0.9], [-1580, -3277, 1.1], [-1573, -3280], [-1566, -3280.5, 0.9], [-1559.5, -3284.5, 1.05], [-1552.5, -3287], [-1606, -3298, 0.95], [-1598, -3300.5], [-1589, -3302.5, 0.9], [-1580.5, -3306]]),
     { key: 'gumbo', x: -1609, z: -3352.5, ry: 0.4, s: 1.15, r: 0.45 }, { key: 'gumbo', x: -1603, z: -3350, ry: 2.1, s: 0.95, r: 0.4 }, { key: 'gumbo', x: -1615.5, z: -3358, ry: 4, r: 0.4 },
   ],
   paths: [
