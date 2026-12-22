@@ -385,7 +385,8 @@ const TOPS = ['camp', 'jersey', 'vest', 'jacket', 'coat', 'oilskin', 'smock', 'w
 const COATS = { jacket: 1, coat: 1, oilskin: 1, smock: 1 };      // tops that are coats: long sleeves, worn over the belt
 // Everything about a look that the mesh is made from: the colours (C), the face (F), the hair and the hat.
 function lookOf(opts) {
-  const C0 = resolvePalette(opts.palette);
+  const C0 = { ...resolvePalette(opts.palette) };
+  if (opts.kit === false && typeof opts.palette === 'object' && opts.palette.shorts && !opts.palette.shortsTrim) C0.shortsTrim = mixHex(opts.palette.shorts, '#f0e4cc', 0.18);      // (a townsperson's cuffs: of their own cloth, not all in the first palette's gold)
   const F = { eyes: 'almond', brows: 'soft', nose: 'straight', beard: 'none', freckles: false, lashes: false, shape: 'oval', age: opts.age ?? '', ...(C0.face ?? {}), ...(opts.face ?? {}) };
   // everybody but a player (opts.vary: a name; or a townsperson's opts, which carry kit or age): what their look leaves open about the
   // face is drawn from their own colours, so no two people share one. A player's face is what the maker shows.
