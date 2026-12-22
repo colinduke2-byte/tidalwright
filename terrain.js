@@ -16,6 +16,9 @@ const { islands: ISLANDS, zones: ZONES } = homeRegion().atlas;
 import { shadowOnly, frameBudget } from './lod.js';
 import { SHARED } from './shared.js';
 import { WET_LOOK } from './tide-wet.js';
+import { GROUND_DETAIL } from './ground-detail.js';   // grass, sand and stone per pixel, close to the camera
+import { GROUND_WAYS } from './ground-ways.js';       // the footpaths, drawn by the ground itself
+import { TILE_MORPH } from './tile-morph.js';         // a new tile eases from its parent's shape and colour
 
 const TAU = Math.PI * 2;
 export const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -673,13 +676,14 @@ function patchWetSand(material) {
   const prev = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     if (prev) prev.call(material, shader, renderer);
-    Object.assign(shader.uniforms, WET_UNI, FAR_SHORE_UNI);
+    Object.assign(shader.uniforms, WET_UNI, FAR_SHORE_UNI, GROUND_DETAIL.uniforms, GROUND_WAYS.uniforms, TILE_MORPH.uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\n' + FAR_SHORE_VERT_HEAD)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + FAR_SHORE_VERT);
+      .replace('#include <common>', '#include <common>\n' + FAR_SHORE_VERT_HEAD + TILE_MORPH.vertHead())
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + TILE_MORPH.vertNormal())
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + FAR_SHORE_VERT + TILE_MORPH.vert());
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + WET_GLSL + FAR_SHORE_FRAG_HEAD + ROCK_HEAD())
-      .replace('#include <color_fragment>', `#include <color_fragment>${ROCK_FRAG()}
+      .replace('#include <common>', '#include <common>\n' + WET_GLSL + FAR_SHORE_FRAG_HEAD + ROCK_HEAD() + GROUND_DETAIL.fragHead() + GROUND_WAYS.fragHead())
+      .replace('#include <color_fragment>', `#include <color_fragment>${GROUND_WAYS.frag()}${ROCK_FRAG()}${GROUND_DETAIL.frag()}
         float twWetK = 0.0;
         if (uWet.z > 0.0) {
           float twLand = 1.0 - smoothstep(0.0, 0.07, diffuseColor.g - diffuseColor.r);        // not on grass
