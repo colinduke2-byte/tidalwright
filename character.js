@@ -776,9 +776,14 @@ function makeCharacter(opts, steps) {
     const ac = typeof C.apron === 'string' ? C.apron : '#d8ccb0', ad = mixHex(ac, '#3a2a1a', 0.22);
     g.part(rigid(pelvis), 50);
     g.loft([[1.0, 0.168, 0.125, 0.004], [1.016, 0.168, 0.125, 0.004]], 14, ad, { e: 0.88, capB: false, capT: false });   // the ties round the waist
-    g.part(rigid(apronB), 50);
-    g.at(TRS(0, 1.02, 0.15, -PI / 2 - 0.08, 0, 0)); g.prism([[-0.13, 0], [0.13, 0], [0.155, -0.4], [-0.155, -0.4]], -0.012, 0, ac, ad); g.at(null);
-    g.det(() => g.box(0.12, 0.08, 0.008, ad, 0.03, 0.82, 0.195, -0.08));       // a pocket
+    { const hg = hinge(pelvis, apronB, 0.985, 0.035), nx = lo ? 3 : 6, ny = lo ? 2 : 3, bs = lo ? 1 : 2, F = [], B = [];      // cloth: round the front of the hips, wider and in soft folds at the hem
+      for (let i = 0; i <= ny; i++) { const u = i === ny - 1 && !lo ? 0.86 : i / ny, y = lerp(1.014, 0.63, u), f = [], b = [];
+        for (let j = 0; j <= nx; j++) { const q = j / nx * 2 - 1, x = q * lerp(0.132, 0.172, u), z = 0.144 + 0.035 * u - 2.1 * x * x + (lo ? 0 : 0.009 * u * Math.sin(q * 7.4 + 0.6)), yy = y + (lo ? 0 : 0.012 * u * q * q); f.push([x, yy, z]); b.push([x, yy, z - 0.008]); }
+        F.push(f); B.push(b); }
+      g.part(hg, 60); for (let i = 0; i < ny; i++) for (let j = 0; j < nx; j++) { const c = i === ny - 1 && !lo ? ad : ac; g.tri(F[i][j], F[i + 1][j], F[i][j + 1], c); g.tri(F[i + 1][j], F[i + 1][j + 1], F[i][j + 1], c); }
+      g.part(hg, 60); for (let j = 0; j < nx; j += bs) for (const [i, i2] of lo ? [[0, 2]] : [[0, 1], [1, 3]]) { g.tri(B[i][j], B[i][j + bs], B[i2][j], ad); g.tri(B[i2][j], B[i][j + bs], B[i2][j + bs], ad); }     // (its back, plainer)
+      g.part(hg, 50); g.det(() => { const p = (x, y) => [x, y, 0.147 + 0.035 * (1.014 - y) / 0.384 - 2.1 * x * x + 0.004], X = [-0.065, 0, 0.065], P = [0.86, 0.775];      // a pocket across it
+        for (let k = 0; k < 2; k++) { g.tri(p(X[k], P[0]), p(X[k], P[1]), p(X[k + 1], P[0]), ad); g.tri(p(X[k], P[1]), p(X[k + 1], P[1]), p(X[k + 1], P[0]), ad); } }); }
   }
 
   // ---- neck ----
@@ -1420,7 +1425,7 @@ function makeCharacter(opts, steps) {
       spring(CL.saZ, clamp(yawRate * 0.1 + ws * 0.3 + Math.sin(t * 1.1) * 0.03, -0.6, 0.6), 40, 6, dt);
       sash.rotation.set(CL.saX.x, 0, CL.saZ.x);
     }
-    if (C.apron) { spring(CL.apX, clamp(fwd * 0.85 - speed * 0.02, -1.1, 0.2), 90, 10, dt); apronB.rotation.x = CL.apX.x; }
+    if (C.apron) { spring(CL.apX, clamp(fwd * 1.02 - speed * 0.03, -1.25, 0.2), 130, 14, dt); apronB.rotation.x = CL.apX.x; }
     if (LONG[hairStyle]) {       // long hair on its three links: hangs, trails at speed, swings out in a turn, lifts and drifts under water
       const lift = water ? 0.5 + Math.sin(t * 1.2) * 0.2 : clamp(speed * 0.09 + wb * 0.4, -0.05, 0.75) + flut * run * 0.08;
       spring(CL.p1x, lift * 0.6 + accel * 0.01, 50, 7, dt); spring(CL.p1z, clamp(ws * 0.4 - yawRate * 0.12, -0.6, 0.6) + (water ? Math.sin(t * 0.8) * 0.12 : 0), 38, 6, dt);

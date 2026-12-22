@@ -139,7 +139,8 @@ export function lookOf(id, base = {}) {
   if (base.tint) { const { tint, ...rest } = base; look = { ...rest, palette: { ...(typeof rest.palette === 'object' ? rest.palette : PALETTES[rest.palette] ?? {}), ...tint } }; }
   if (!P) return look;
   if (FACES[id]) look = { ...look, face: { shape: FACES[id][0], nose: FACES[id][1], ...(look.face ?? {}) } };
-  return { kit: false, build: P.build, height: P.height, age: P.age, pace: P.age === 'old' ? TUNE.slowOld : 1, ...look };
+  const pieces = look.pieces ?? P.pieces ?? [], ap = pieces.includes('apron');      // the apron is cloth on the body (character.js), not a board on the hips
+  return { kit: false, build: P.build, height: P.height, age: P.age, pace: P.age === 'old' ? TUNE.slowOld : 1, ...(ap ? { apron: PROP_COL.canvas } : null), ...look, pieces: ap ? pieces.filter((k) => k !== 'apron') : pieces };
 }
 
 // The oilskin a person puts on in a storm: the same look with a long oilskin coat, a sou'wester and boots.
