@@ -241,7 +241,7 @@ export function shape(I) {
     const f = flank(x, z), amp = mix(mix(RB.low, RB.high, sm(-0.45, 0.5, N(c * 1.9 + 21, s * 1.9 + d * 0.006))), 1 - RB.fill, f.fill), wet = Math.abs(angDiff(th, Math.PI / 2)) < 0.98 && h < 104;
     return kw * (rib * ((wet ? Math.min(1, amp) : amp) - 1) * sm(cr, cr * 0.55, d) + (wet ? Math.max(0, f.up) : f.up));
   };
-  const corner = (i, j) => { const k = i + j * (GN + 1), v = relief[k]; return v === v ? v : (relief[k] = reliefAt(i, j)); };
+  const corner = (i, j) => { const k = i + j * (GN + 1), v = relief[k]; if (v === v) return v; relief[k] = reliefAt(i, j); return relief[k]; };   // (read back: the stored number is the rounded one, and every caller must get the same)
   const relieved = (x, z) => {
     const u = (x - gx0) / G4, v = (z - gz0) / G4; if (!(u >= 0 && v >= 0 && u < GN && v < GN)) return 0;
     const i = u | 0, j = v | 0, k = i + j * (GN + 1), a = u - i, b = v - j; let p = relief[k], q = relief[k + 1], r = relief[k + GN + 1], t = relief[k + GN + 2];
