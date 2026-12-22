@@ -82,8 +82,9 @@ export function waterMaterial(look = null) {
         else if (kind < 1.5) {
           // white water that opens into lace as it ages: soft at its edge, the sea showing through more and more
           vec2 p = vUv * 1.9 + vK.w * 37.0;
-          float n = vn(p) * 0.5 + vn(p * 2.7 + 11.0) * 0.32 + vn(p * 6.5 + 5.0) * 0.18, edge = 1.0 - smoothstep(0.1, 1.0, r2);
-          float body = smoothstep(0.3 + 0.12 * u, 0.62 + 0.2 * u, n * edge * 1.5), lace = smoothstep(0.03, 0.2, abs(vn(p * 3.3 + 3.0) - 0.5));
+          float n0 = vn(p), n = n0 * 0.5 + vn(p * 2.7 + 11.0) * 0.32 + vn(p * 6.5 + 5.0) * 0.18;
+          float edge = (1.0 - smoothstep(0.1, 1.0, r2 + (n0 - 0.5) * 1.1)) * (1.0 - smoothstep(0.7, 1.0, r2));   // (a torn outline, never a disc)
+          float body = smoothstep(0.3 + 0.12 * u, 0.62 + 0.2 * u, n * edge * 1.5), t = 0.74 - 0.36 * u, lace = 1.0 - smoothstep(t, t + 0.16, vn(p * 3.3 + 3.0));   // (holes that open round, as in the sea's own foam)
           a = body * mix(1.0, lace, 0.3 + 0.7 * smoothstep(0.02, 0.3, u)) * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.3, 1.0, u)) * 0.66;
           col = mix(uCol, uSea, 0.12 + 0.3 * u);
         } else if (kind < 2.5) { a = (1.0 - smoothstep(0.55, 1.0, r2)) * (1.0 - smoothstep(0.85, 1.0, u)); col = uCol * mix(vec3(0.44, 0.52, 0.6), vec3(1.0), smoothstep(-0.5, 0.4, vUv.x)); }

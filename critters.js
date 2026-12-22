@@ -507,7 +507,7 @@ function createPuffs(root, cap = 220) {
   // soft clouds, not balls: thin at the rim, thick in the middle, torn by a slow noise that is each puff's own (aA.y: its seed, aA.z: a bubble keeps its rim)
   const mat = critMat('puff', { transparent: true, vdecl: 'varying vec4 vPA; varying vec3 vPN, vPV, vPO;', color: 'vPA = aA; vPO = position; vPN = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * position); vPV = -(modelViewMatrix * instanceMatrix * vec4(position, 1.0)).xyz;',
     fdecl: 'varying vec4 vPA; varying vec3 vPN, vPV, vPO;\nfloat pn(vec3 p) { vec3 q = p * 5.0 + vPA.y; return sin(q.x + 1.7 * sin(q.y * 1.3)) * sin(q.y + 1.4 * sin(q.z * 1.1)) + 0.5 * sin(q.z * 2.3 + q.x * 1.9 + 2.0 * sin(q.y)); }',
-    frag: 'float pf = abs(dot(normalize(vPN), normalize(vPV))); diffuseColor.a *= vPA.x * mix(smoothstep(0.2, 1.25, pf + 0.45 * pn(vPO)), 1.0, vPA.z);' });
+    frag: 'float pf = abs(dot(normalize(vPN), normalize(vPV))); diffuseColor.a *= vPA.x * mix(smoothstep(0.1, 1.0, pf + 0.4 * pn(vPO)), 1.0, vPA.z);' });
   const body = new Body(root, puffGeo(), mat, cap, 'puffs', { colors: true, fixed: true });
   body.mesh.renderOrder = 2;
   const P = new Float32Array(cap * 3), V = new Float32Array(cap * 3), life = new Float32Array(cap), max = new Float32Array(cap), s0 = new Float32Array(cap), s1 = new Float32Array(cap), kind = new Uint8Array(cap);
@@ -540,7 +540,7 @@ function createPuffs(root, cap = 220) {
         const u = 1 - life[i] / max[i], s = s0[i] + (s1[i] - s0[i]) * Math.sqrt(u);
         if (!inView(F, P[k], P[k + 1], P[k + 2], s)) continue;
         const j = body.put(P[k], P[k + 1], P[k + 2], i, i * 0.7, 0, s, s * (kind[i] === 0 ? 0.55 : 0.8), s);
-        body.a(j, (kind[i] === 1 ? 0.85 : kind[i] === 2 ? 0.7 : 0.55) * (1 - u) * Math.min(1, kind[i] === 0 ? u * 5 + 0.05 : u * 8 + 0.2), i * 1.37, kind[i] === 2 ? 1 : 0, 0); body.col(j, cols[kind[i]]);
+        body.a(j, (kind[i] === 1 ? 0.85 : kind[i] === 2 ? 0.7 : 0.75) * (1 - u) * Math.min(1, kind[i] === 0 ? u * 5 + 0.05 : u * 8 + 0.2), i * 1.37, kind[i] === 2 ? 1 : 0, 0); body.col(j, cols[kind[i]]);
       }
       body.end();
     },
