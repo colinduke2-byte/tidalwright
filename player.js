@@ -961,9 +961,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const wx = A.lockPos.x - o.x, wy = A.lockPos.y - o.y, wz = A.lockPos.z - o.z, b = hx * d.x + hz * d.z, den = 1 - b * b, wd = wx * d.x + wy * d.y + wz * d.z, wh = wx * hx + wz * hz;
     if (den < 0.02) return 0;   // looking along it: there is no along
     const s = (b * wd - wh) / den, sc = clamp(s, -half, half), u = Math.max(0, wd + b * sc);   // metres along its axis nearest the crosshair's line
-    const mx = o.x + d.x * u - (A.lockPos.x + hx * sc), my = o.y + d.y * u - A.lockPos.y, mz = o.z + d.z * u - (A.lockPos.z + hz * sc), miss = Math.hypot(mx, my, mz), hh = sp.body && sp.body.depth ? Math.max(...sp.body.depth) * half : L.radius * 0.7;
-    const w = share * (1 - clamp((miss - hh - 0.08) / 0.4, 0, 1)); if (w <= 0) return 0;
-    _aimOff.set(hx * sc * w, clamp(my, -0.75 * hh, 0.75 * hh) * w, hz * sc * w);
+    const mx = o.x + d.x * u - (A.lockPos.x + hx * sc), my = o.y + d.y * u - A.lockPos.y, mz = o.z + d.z * u - (A.lockPos.z + hz * sc), miss = Math.hypot(mx, my, mz), hh = sp.body && sp.body.depth ? Math.max(...sp.body.depth) * half * kit.outline(sp, sc / half) : L.radius * 0.7;
+    const w = share * (1 - clamp((miss - 0.8 * hh) / (0.2 * hh + 0.04), 0, 1)); if (w <= 0) return 0;   // (hh: the body's half depth just there. Off the drawn fish, the shot goes to the middle)
+    _aimOff.set(hx * sc * w, clamp(my, -0.6 * hh, 0.6 * hh) * w, hz * sc * w);
     return sc * w / half;
   }
   // Length of the straight path before it meets the seabed or the beach.

@@ -379,7 +379,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     GEAR, TIPS, K, snd, craft: true,   // craft: false switches the wariness and stillness behaviour off (tests compare with it)
     get gear() { return K.gear; }, get tip() { return K.tip; }, get bands() { return K.bands; },
     get hide() { return K.hide; }, get lost() { return K.lost; }, get fighting() { return K.fight.on; }, counts: K.counts,
-    set rng(f) { rng = f ?? Math.random; }, wariness, pressureAt, addPressure, placement, rollShot, touches, get offCentre() { return _t.off; }, data, sandPuff,
+    set rng(f) { rng = f ?? Math.random; }, wariness, pressureAt, addPressure, placement, rollShot, touches, outline, get offCentre() { return _t.off; }, data, sandPuff,
     /** 0..1 strength of a shot released now. */
     power(charge) {
       const g = K.gear;
