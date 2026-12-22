@@ -398,7 +398,7 @@ function boatshedDock(K, f, lv, seed) {
   for (const sd of [-1, 1]) boatshedGate(K, sd, half, zg, fl - 0.05, 0.02, 1.75, seed);
   box(0, zg + 0.2, half, 0.35); for (const sd of [-1, 1]) box(sd * (half + 0.9), zg - 0.15, 1.05, 0.3);
   if (!dry) for (const sd of [-1, 1]) box(sd * (half - 0.03), 7.0, 0.03, 1.7);   // the deep end's walls (deeper than a step, so they need a collider)
-  for (const sd of [-1, 1]) { docksBollard(K, sd * 2.95, 6.9, sd > 0); obstacles.push([sd * 2.95, 6.9, 0.14]); }
+  for (const sd of [-1, 1]) { docksBollard(K, sd * 2.95, 6.9, sd > 0 && !dry); obstacles.push([sd * 2.95, 6.9, 0.14]); }
   // a mooring chain's rings and a tide board on the basin wall
   K.P.box(-half + 0.03, -0.55, 5.2, 0.04, 1.1, 0.16, PAL.trim); for (let i = 0; i < 4; i++) K.P.box(-half + 0.05, -1.0 + i * 0.28, 5.2, 0.04, 0.13, 0.17, i === 3 ? lin('#b8402e') : PAL.tar);
   const spots = { slip: [0.4, 0, -2.3], door: [-1.3, g(-1.3, -6.75), -6.75], winch: [0, 0, 0] };
@@ -438,7 +438,7 @@ function boatshedYard(K, f, seed, o) {
 }
 /** Step 3's hall: a slated roof on trusses over the whole dock, a boarded shop at its landward end, a hoist with a punt in its slings, a pump and a geared winch. */
 function boatshedHall(K, f, seed, o) {
-  const { q, box, obstacles, spots, zs } = o, P = K.P, H = 4.9, px = q - 0.18, R = H + 2.75, bays = [-5.4, -2.6, 0.2, 3.0, 5.8, 8.35], sl = lin('#7a6350');
+  const { q, box, obstacles, spots, zs } = o, P = K.P, H = 4.9, px = q - 0.18, R = H + 2.75, bays = [-5.4, -2.6, 0.2, 3.1, 6.1, 9.12], sl = lin('#7a6350');
   for (const [i, z] of bays.entries()) {
     for (const sd of [-1, 1]) {
       const x = sd * px; P.box(x, 0.2, z, 0.42, 0.42, 0.42, mulc(PAL.granite, 0.9), { skip: '-y' }); P.box(x, H / 2 + 0.2, z, 0.25, H - 0.4, 0.25, sl, { skip: '-y+y' }); obstacles.push([x, z, 0.2]);
@@ -447,8 +447,8 @@ function boatshedHall(K, f, seed, o) {
     }
     P.box(0, H + 0.08, z, 2 * px + 0.4, 0.24, 0.18, sl); P.box(0, (H + R) / 2, z, 0.17, R - H - 0.1, 0.17, sl, { skip: '-y+y' });
   }
-  for (const sd of [-1, 1]) { P.box(sd * px, H + 0.06, 1.48, 0.22, 0.24, 14.3, sl); P.box(sd * px * 0.52, H + 1.33, 1.48, 0.12, 0.14, 14.6, sl, { skip: '-z+z' }); }
-  const slate = roofFn(ROOFC.slate, seed, 0.28); boatshedRoof(K, zs - 0.35, 9.0, px + 0.2, R + 0.03, H + 0.28, slate, PAL.trim);
+  for (const sd of [-1, 1]) { P.box(sd * px, H + 0.06, 1.86, 0.22, 0.24, 15.05, sl); P.box(sd * px * 0.52, H + 1.33, 1.8, 0.12, 0.14, 15.2, sl, { skip: '-z+z' }); }
+  const slate = roofFn(ROOFC.slate, seed, 0.28); boatshedRoof(K, zs - 0.35, 9.6, px + 0.2, R + 0.03, H + 0.28, slate, PAL.trim);
   // the louvred lantern along the ridge, glazed both sides
   const l0 = -2.4, l1 = 6.2, lw = 0.72, ly = R - 0.62, lt = R + 0.5; for (const sd of [-1, 1]) { P.box(sd * lw, ly + 0.14, (l0 + l1) / 2, 0.08, 0.28, l1 - l0, PAL.trim); P.box(sd * lw, lt, (l0 + l1) / 2, 0.1, 0.12, l1 - l0, PAL.trim); for (let i = 0; i <= 5; i++) P.box(sd * lw, (ly + lt) / 2 + 0.1, l0 + (l1 - l0) * i / 5, 0.1, lt - ly - 0.2, 0.1, PAL.trim, { skip: '-y+y' });
     K.G.push(sd * lw, 0, (l0 + l1) / 2, sd * Math.PI / 2); K.G.tag = 1; const hl = (l1 - l0) / 2, t0 = mulc(PAL.glassOff, 1.25), t1 = mulc(PAL.glassOff, 0.8); for (let i = 0; i < 5; i++) { const a = -hl + 2 * hl * i / 5 + 0.05, b = -hl + 2 * hl * (i + 1) / 5 - 0.05; K.G.gquad([a, ly + 0.28, 0], [b, ly + 0.28, 0], [b, lt - 0.06, 0], [a, lt - 0.06, 0], t0, t0, t1, t1, PAL.glassOn, PAL.glassOn, PAL.glassOnD, PAL.glassOnD); } K.G.pop(); }
@@ -838,7 +838,7 @@ const SHELL = {
     if (l === 1) { gable(0, -6.1, 3.3, 3.15, 2.95, 4.7, ROOFC.shingle); for (const sd of [-1, 1]) { P.box(sd * 1.95, -0.15, -0.9, 1.2, 0.3, 11.9, WOOD_L, { skip: '-y' }); for (const z of [-5.5, 2.7]) P.box(sd * 2.75, 1.2, z, 0.3, 3.6, 0.3, WOOD_D, { skip: '-y+y' }); } return; }
     P.box(0, -0.7, -3.55, 7.2, 1.4, 4.1, PAL.stone, { skip: '-y' }); for (const sd of [-1, 1]) P.box(sd * 2.9, -1.1, 4.05, 1.4, 2.2, 11.1, PAL.stone, { skip: '-y-z' }); P.box(0, -0.9, 8.9, 4.4, 1.8, 0.3, WOOD_D, { skip: '-y' });
     if (l === 2) { P.box(0, 0.5, 3.6, 2.2, 1.2, 6.0, lin('#d8b45a'), { skip: '-y' }); P.box(2.45, 1.15, -4.4, 2.0, 2.3, 2.1, PAL.stoneL, { skip: '-y+y' }); gable(2.45, -5.6, -3.2, 1.3, 2.3, 3.4, ROOFC.pantile); for (const sd of [-1, 1]) P.beam([sd * 3.05, 0, -0.85], [0, 7, 1.05], 0.24, WOOD); return; }
-    P.box(0, 2.4, -4.05, 7.2, 4.9, 3.0, BOATSHED_RED, { skip: '-y+y' }); gable(0, -5.95, 9, 3.95, 4.9, 7.7, ROOFC.slate); for (const sd of [-1, 1]) for (const z of [3, 8.35]) P.box(sd * 3.4, 2.4, z, 0.3, 4.9, 0.3, WOOD_D, { skip: '-y+y' });
+    P.box(0, 2.4, -4.05, 7.2, 4.9, 3.0, BOATSHED_RED, { skip: '-y+y' }); gable(0, -5.95, 9.6, 3.95, 4.9, 7.7, ROOFC.slate); for (const sd of [-1, 1]) for (const z of [3.1, 9.1]) P.box(sd * 3.4, 2.4, z, 0.3, 4.9, 0.3, WOOD_D, { skip: '-y+y' });
   } }),
 
   // docks
