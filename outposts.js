@@ -418,6 +418,7 @@ class Builder {
 const frameOf = (Q, ry) => { const c = Math.cos(ry), s = Math.sin(ry); return (lx, lz) => [Q.x + lx * c + lz * s, Q.z - lx * s + lz * c]; };
 // the sizes every building is drawn and made solid with (outpostColliders reads the same)
 const DIM = { hut: { w: 3.6, d: 3.0, wall: 2.25, porch: 1.5, rise: 1.3 }, stall: { w: 2.4, d: 1.6 }, store: { w: 2.6, d: 2.2 }, smoke: { w: 2.4, d: 2.4 } };
+const B_WALL = 0.13;   // half a hut wall's thickness to a walker, m
 // the hut's openings, local (ax: the wall's run, at: where, out: which way is outside, y above the floor)
 const HUT_DOOR = { ax: 'x', at: -1.5, out: -1, u0: -0.58, u1: 0.58, y0: 0, y1: 1.95 };
 const HUT_WINS = [{ ax: 'x', at: -1.5, out: -1, u0: 1.0, u1: 1.5, y0: 0.98, y1: 1.6 }, { ax: 'z', at: -1.8, out: -1, u0: -0.4, u1: 0.4, y0: 0.98, y1: 1.68 }, { ax: 'z', at: 1.8, out: 1, u0: -0.4, u1: 0.4, y0: 0.98, y1: 1.68 }];
@@ -427,7 +428,7 @@ const localOf = (Q, ry, p) => { const c = Math.cos(ry), s = Math.sin(ry), dx = p
  *  (Kelp steps, Root landing: their huts are also built back a metre or so, clear of the beacon's cairn). Q: the room's middle. */
 function hutLevels(P, g) {
   const D = DIM.hut, S = outpostStyle(P), hry = P.keeper ? -Math.PI / 2 : P.a + Math.PI, F0 = frameOf(P.hut, hry), bc = P.beacon ? localOf(P.hut, hry, P.beacon) : [99, 99];
-  const back = Math.abs(bc[0]) < D.w / 2 + 0.9 && bc[1] < 0 ? clamp(bc[1] + 1.25 + D.d / 2 + D.porch, 0, 1.5) : 0, [qx, qz] = F0(0, back), Q = { x: qx, z: qz }, F = frameOf(Q, hry), H = (lx, lz) => { const [x, z] = F(lx, lz); return g(x, z); };
+  const back = Math.abs(bc[0]) < D.w / 2 + 0.9 && bc[1] < 0 ? clamp(bc[1] + 1.4 + D.d / 2 + D.porch, 0, 1.5) : 0, [qx, qz] = F0(0, back), Q = { x: qx, z: qz }, F = frameOf(Q, hry), H = (lx, lz) => { const [x, z] = F(lx, lz); return g(x, z); };
   let lo = Infinity, hi = -Infinity;
   for (const lx of [-D.w / 2 - 0.1, 0, D.w / 2 + 0.1]) for (const lz of [-D.d / 2 - D.porch, -D.d / 2, 0, D.d / 2 + 0.1]) { const y = H(lx, lz); lo = Math.min(lo, y); hi = Math.max(hi, y); }
   const fy = hi + (S.lift || 0.35), front = -D.d / 2 - D.porch, mz = -D.d / 2 - D.porch / 2 - 0.02, T = 0.3;
@@ -448,6 +449,8 @@ export function outpostWalk(P, built, g) {
   const D = DIM.hut, L = hutLevels(P, g), R = (x0, x1, z0, z1, y) => { const [x, z] = L.F((x0 + x1) / 2, (z0 + z1) / 2); return { x, z, hw: (x1 - x0) / 2, hd: (z1 - z0) / 2, rot: L.hry, y }; };
   return [R(-D.w / 2 - 0.1, D.w / 2 + 0.1, L.front, D.d / 2 + 0.1, L.fy), ...L.steps.map((q) => R(q.x0, q.x1, q.z0, q.z1, q.y))];
 }
+/** The hut's room, wall to wall, as one box { x, z, hw, hd, rot } (its walls in outpostColliders are thin, and its door is open). */
+export function hutRoom(P, g) { const D = DIM.hut, L = hutLevels(P, g); return { x: L.Q.x, z: L.Q.z, hw: D.w / 2 + B_WALL, hd: D.d / 2 + B_WALL, rot: L.hry }; }
 /** The hut's window panes, for lamplight behind them: { x, y, z (the pane's middle), w, h, ry (the way it looks out) }. */
 export function hutPanes(P, g) {
   const L = hutLevels(P, g);
@@ -706,7 +709,7 @@ function jettyPiles(P, g) {
   for (let s = -1.5; s <= P.len + 0.01; s += 3) for (const side of [-1, 1]) { const [x, z] = J(side * 0.85, s), gy = g(x, z); if (gy < OUTPOST.deckY + 0.05) out.push({ x, z, s, side, gy }); }
   return out;
 }
-const jettyBollards = (P) => [[0.58, P.len - 0.32], [-0.58, Math.max(2.2, P.len - 5.2)]];   // [across, along]; the ladder comes up beside the end one
+const jettyBollards = (P) => [[0.6, P.len - 1.3], [-0.58, Math.max(2.2, P.len - 5.2)]];   // [across, along]; the end itself is left clear, for the ladder and a lantern
 // a driven pile from the bed to y1, green below the water, a band of barnacles at the tide's edge, bare above
 const pile = (B, x, z, gy, y1, r, col = COL.dark) => B.turned(x, z, [[gy - 0.4, r, WEED], ...(gy < -0.35 ? [[-0.25, r * 1.04, WEED]] : []), ...(gy < 0.2 ? [[0.32, r * 1.05, BARNACLE]] : []), [Math.max(0.6, gy + 0.2), r, col], [y1, r * 0.94, col]], 6, 0.26);
 function bollard(B, x, z, y) { B.turned(x, z, [[y - 0.04, 0.15, COL.dark], [y + 0.2, 0.1, COL.rope], [y + 0.32, 0.12, COL.woodL], [y + 0.36, 0.19, COL.woodL], [y + 0.46, 0.17, COL.woodL]], 8); }
@@ -730,7 +733,7 @@ function buildJetty(B, P, g) {
     const c = piles[i + 2]; if (c && c.s - a.s < 3.1) for (const q of [-1, 1]) B.strut(W(q * 0.85, Math.max(low, -0.4), a.s), W(q * 0.85, Y - 0.4, c.s), 0.075, COL.dark, 0.075, true);
   }
   for (const [c, s] of jettyBollards(P)) { const [x, z] = J(c, s); bollard(B, x, z, Y + 0.05); }
-  { const [x, z] = J(0.45, P.len - 2.2); ropeCoil(B, x, z, Y + 0.05); const a = W(0.5, Y + 0.12, P.len - 1.95), b = W(0.58, Y + 0.2, P.len - 0.36); B.strut(a, [b[0], b[1], b[2]], 0.045, COL.rope, 0.045, true); }
+  { const [x, z] = J(0.42, P.len - 2.5); ropeCoil(B, x, z, Y + 0.05); const a = W(0.46, Y + 0.12, P.len - 2.24), b = W(0.6, Y + 0.2, P.len - 1.34); B.strut(a, [b[0], b[1], b[2]], 0.045, COL.rope, 0.045, true); }
   // fenders: a log on two ropes over each face, half way between the piles, where the hull lies
   for (const q of piles) if (q.gy < -0.9 && q.s + 1.5 < P.len && (Math.round((q.s + 1.5) / 3) & 1) === (q.side > 0 ? 1 : 0)) {
     const s = q.s + 1.5, [x, z] = J(q.side * 1.0, s); B.turned(x, z, [[0.1, 0.05, COL.basket], [0.2, 0.075, COL.basket], [0.8, 0.075, COL.basket], [0.86, 0.04, COL.rope]], 6); B.strut(W(q.side * 1.0, 0.82, s), W(q.side * 0.9, Y + 0.08, s), 0.04, COL.rope, 0.04, true);
@@ -866,12 +869,10 @@ export function buildOutpostGeometry(P, built, g) {
  * What is solid at an outpost for someone on foot (world.boxesNear, world.obstaclesNear): { boxes: [{ x, z, hw, hd, rot }],
  * obs: [{ x, z, r }] }. The same footprints the meshes are drawn with; pure, so node tests read it.
  */
-const B_WALL = 0.13;   // half a hut wall's thickness to a walker, m
 export function outpostColliders(P, built, g) {
   const boxes = [], obs = [], has = (s) => built.includes(s), hry = P.keeper ? -Math.PI / 2 : P.a + Math.PI;
   const put = (Q, lx0, lx1, lz0, lz1) => { const [x, z] = frameOf(Q, hry)((lx0 + lx1) / 2, (lz0 + lz1) / 2); boxes.push({ x, z, hw: (lx1 - lx0) / 2, hd: (lz1 - lz0) / 2, rot: hry }); };
   const post = (Q, lx, lz, r) => { const [x, z] = frameOf(Q, hry)(lx, lz); obs.push({ x, z, r }); };
-  let hut = null;   // the hut's room, wall to wall, for who needs it whole (the walls below are thin, and the door is open)
   if (has('jetty')) {
     if (P.keeper) { for (const q of keeperPiles(P, g)) obs.push({ x: q.x, z: q.z, r: q.r + 0.03 }); for (const [c, s] of keeperBollards(P)) obs.push({ x: P.x + c, z: P.z + s, r: 0.19 }); }
     else { const J = frameOf(P, P.a); for (const [c, s] of jettyBollards(P)) { const [x, z] = J(c, s); obs.push({ x, z, r: 0.18 }); } for (const q of jettyPiles(P, g)) obs.push({ x: q.x, z: q.z, r: 0.12 }); }
@@ -889,13 +890,12 @@ export function outpostColliders(P, built, g) {
     for (const s of [-1, 1]) post(Lv.Q, s * (hw - 0.02), Lv.front + 0.1, 0.09);
     post(Lv.Q, -hw - 0.5, hd - 0.35, 0.33);   // the water butt
     if (P.id === 'lee-berth') { const [ax, az] = Lv.at(Lv.n * 0.3 + 0.35); for (const s of [-1, 1]) post(Lv.Q, Lv.dir ? ax : ax + s * 1.04, Lv.dir ? az + s * 1.04 : az, 0.12); }   // the whale ribs
-    { const [x, z] = Lv.F(0, 0); hut = { x, z, hw: hw + t, hd: hd + t, rot: hry }; }
   }
   if (has('stall')) { put(P.stall, -1.3, 1.3, -0.55, 1.0); post(P.stall, 1.75, 0.2, 0.38); post(P.stall, -1.8, 0.4, 0.36); post(P.stall, -1.75, -0.6, 0.12); }
   if (has('store')) { const D = DIM.store; put(P.store, -D.w / 2 - 0.1, D.w / 2 + 0.1, -D.d / 2 - 0.15, D.d / 2 + 0.1); post(P.store, D.w / 2 + 0.45, -0.5, 0.38); post(P.store, D.w / 2 + 0.5, 0.25, 0.38); post(P.store, -D.w / 2 - 0.45, -0.4, 0.33); }
   if (has('smoke')) { const D = DIM.smoke; put(P.smoke, -D.w / 2 - 0.1, D.w / 2 + 0.1, -D.d / 2 - 0.1, D.d / 2 + 0.1); post(P.smoke, D.w / 2 + 0.7, -0.9, 0.1); post(P.smoke, D.w / 2 + 0.7, 0.9, 0.1); }
   if (has('beacon')) obs.push({ x: P.beacon.x, z: P.beacon.z, r: 0.75 });
-  return { boxes, obs, hut };
+  return { boxes, obs };
 }
 
 // ───────────────────────── The module ─────────────────────────

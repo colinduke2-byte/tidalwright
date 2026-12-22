@@ -28,9 +28,9 @@ const ALL = ['jetty', 'hut', 'stall', 'store', 'smoke', 'beacon'];
 // ── S-06 / S-08 on the pure site and geometry ──
 for (const S of O.SITES) {
   const P0 = O.findSite(G, ISL[S.island], S); if (!P0) { ok(`${S.id}: placed`, false); continue; }
-  const P = { ...S, ...P0 }, C = O.outpostColliders(P, ALL, G);
+  const P = { ...S, ...P0 }, C = O.outpostColliders(P, ALL, G), room = O.hutRoom(P, G);
   const near = (Q, r) => C.boxes.filter((b) => Math.hypot(b.x - Q.x, b.z - Q.z) < r).length;   // (thin walls since the buildings can be walked round and into)
-  ok(`${S.id}: solid walls at the hut, the stall, the store and the smokehouse`, C.hut && near(P.hut, 3) >= 5 && ['stall', 'store', 'smoke'].every((k) => near(P[k], 2.2) >= 1), C.boxes.length);
+  ok(`${S.id}: solid walls at the hut, the stall, the store and the smokehouse`, near(room, 3) >= 5 && ['stall', 'store', 'smoke'].every((k) => near(P[k], 2.2) >= 1), C.boxes.length);
   ok(`${S.id}: the beacon and the jetty's pile heads are posts`, C.obs.length >= 3, C.obs.length);
   const dys = ['stall', 'store', 'smoke'].map((k) => Math.abs(P[k].y - P.hut.y));
   ok(`${S.id}: the stall, store and smokehouse stand within ${f1(O.OUTPOST.stepDy * 1.7)} m of the hut's ground`, dys.every((d) => d <= O.OUTPOST.stepDy * 1.7 + 1e-6), dys.map(f1).join(' '));
@@ -38,10 +38,10 @@ for (const S of O.SITES) {
   ok(`${S.id}: buildings made of parts, under 12000 triangles`, tris > 3000 && tris < 12000, tris);
   geo.dispose();
   {   // the hut's thatch is a gable: highest along its ridge, falling to the eaves both sides (it once splayed up into a V)
-    const hg = O.buildOutpostGeometry(P, ['jetty', 'hut'], G), pa = hg.attributes.position.array, ry = C.hut.rot;
+    const hg = O.buildOutpostGeometry(P, ['jetty', 'hut'], G), pa = hg.attributes.position.array, ry = room.rot;
     let ridge = -Infinity, eave = [-Infinity, -Infinity];
     for (let i = 0; i < pa.length; i += 3) {
-      const dx = pa[i] - C.hut.x, dz = pa[i + 2] - C.hut.z, lx = dx * Math.cos(ry) - dz * Math.sin(ry), lz = dx * Math.sin(ry) + dz * Math.cos(ry);
+      const dx = pa[i] - room.x, dz = pa[i + 2] - room.z, lx = dx * Math.cos(ry) - dz * Math.sin(ry), lz = dx * Math.sin(ry) + dz * Math.cos(ry);
       if (Math.abs(lx) > 2.4) continue;
       if (Math.abs(lz) < 0.3) ridge = Math.max(ridge, pa[i + 1]);
       else if (Math.abs(lz) > 1.6 && Math.abs(lz) < 2.1) eave[lz > 0 ? 1 : 0] = Math.max(eave[lz > 0 ? 1 : 0], pa[i + 1]);
@@ -116,7 +116,7 @@ for (const s of outposts.sites) {
   const rec = W.islands.find((r) => r.id === s.island); for (let k = 0; k < 8000 && rec && !rec.loaded; k++) W.update(k * 0.016, { x: s.x, y: 0, z: s.z });
   // walk straight at the hut and on through it for 8 s, from whichever side (back or either end: the porch and the open door are in
   // front) has gentle ground and no other building on the way; then it must have come up to the hut's wall and stopped there
-  const C = outposts.debug.colliders(s), hutBox = C.hut, others = C.boxes.filter((b) => Math.hypot(b.x - hutBox.x, b.z - hutBox.z) > 4.6), fx = -Math.sin(hutBox.rot), fz = -Math.cos(hutBox.rot);
+  const C = outposts.debug.colliders(s), hutBox = O.hutRoom(s, G), others = C.boxes.filter((b) => Math.hypot(b.x - hutBox.x, b.z - hutBox.z) > 4.6), fx = -Math.sin(hutBox.rot), fz = -Math.cos(hutBox.rot);
   const inBox = (q, x, z, pad = 0) => { const c = Math.cos(q.rot), sn = Math.sin(q.rot), dx0 = x - q.x, dz0 = z - q.z; return Math.abs(dx0 * c - dz0 * sn) < q.hw + pad && Math.abs(dx0 * sn + dz0 * c) < q.hd + pad; };
   let pick = null;
   for (const ang of [0, Math.PI, Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4]) {
