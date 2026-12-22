@@ -4,12 +4,9 @@
 // moved from those metres to its place in the one sea, whose metres are the home sea's. Nothing is turned: every bearing in a package
 // stays as made. The packages' layouts add shiftOf(id) to their coordinates, and their ground noise takes it off again, so the land is
 // the same land to the last stone (tests/oneworld/layout-node.mjs).
-const flag = () => {
-  if (globalThis.TW_ONEWORLD != null) return !!globalThis.TW_ONEWORLD;   // node scripts
-  try { return new URLSearchParams(location.search).get('oneworld') === '1'; } catch (e) { return false; }
-};
-/** True when the sea is one connected world. */
-export const ONE = flag();
+/** True when the sea is one connected world, as the game is played. A test may set globalThis.TW_ONEWORLD = 0 first (tests/region/as-made.mjs)
+ *  to have the packages as they were made, each a sea of its own: how old saves were written, and how a package is checked by itself. */
+export const ONE = globalThis.TW_ONEWORLD != null ? !!globalThis.TW_ONEWORLD : true;
 export const PLACE = {
   'coral-ringwater':  { x: 10550, z: 400 },     // centre (9050, 700); its Long Reef, wall and wreck go with it
   'coral-shearwater': { x: 10000, z: -600 },    // centre (6000, 4200), 3.3 km off Ringwater's rim (4.6 in its package)

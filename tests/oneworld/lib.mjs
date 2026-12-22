@@ -1,4 +1,4 @@
-// The one sea's ground, headless, as world.js builds it with ?oneworld=1 (oneworld.js, oneworld-land.js), for the layout checks and the crossings.
+// The one sea's ground, headless, as world.js builds it (oneworld.js, oneworld-land.js), for the layout checks and the crossings.
 // Driftwood Key's own terrain lives in world.js, so here the Key is the bare home floor: keep 480 m off it.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);

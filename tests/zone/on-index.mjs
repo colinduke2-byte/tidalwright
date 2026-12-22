@@ -16,6 +16,7 @@ const serve = (route) => {
 const fixUrl = (u) => (process.env.TW_KEEP_PAGE ? u : String(u).replace(/\/index-[a-z0-9]+\.html/, '/index.html'));
 const patchPage = (p) => { const g = p.goto.bind(p); p.goto = (u, o) => g(fixUrl(u), o); return p; };
 const patchCtx = async (ctx) => {
+  if (process.env.TW_AS_MADE) await ctx.addInitScript('globalThis.TW_ONEWORLD = 0');   // (4) the far packages as seas of their own (places.js): the tests that sail between them
   await ctx.route(/^http:\/\/127\.0\.0\.1:\d+\//, serve);
   const np = ctx.newPage.bind(ctx); ctx.newPage = async (...a) => patchPage(await np(...a));
   return ctx;

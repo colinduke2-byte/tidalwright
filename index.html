@@ -250,7 +250,6 @@ for (const k of ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelp
   try { isleKinds[k] = await import(`./islands/${k}.js`); } catch (e) { console.error(`islands/${k}.js: ${e.message}`); }
 }
 
-if (ONE) { const { saveStore } = await import('./save-store.js'); saveStore.setItem = () => {}; saveStore.removeItem = () => {}; }   // the trial never touches a save
 if (ONE) try { Object.assign(isleKinds, await farKinds()); } catch (e) { console.error(`The far islands: ${e.message}`); }   // the far islands stand in the same sea
 const errBox = document.getElementById('err');
 window.addEventListener('error', (e) => { errBox.textContent += (e.message || e) + '\n'; });

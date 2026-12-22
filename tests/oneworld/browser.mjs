@@ -9,7 +9,7 @@ export const SPOTS = {   // boat x, z, heading the camera looks along
   gullnorth: at(-1000, -4300, -1500, -7700), north2: at(-1200, -5700, -1200, -9000), backhome: at(-1200, -5700, -1600, -3300), caysout: at(5100, 700, 9050, 700), tangleout: at(4000, 3300, 6000, 4200), whaleout: at(2400, 5200, 6000, 4200), midsea: at(3000, 1200, 3000, 0),
 };
 if (process.argv[1].endsWith('browser.mjs')) {
-  const t0 = Date.now(), h = await open('index.html', 'play=1&x=3000&z=1200&hour=11&wx=calm&mute=1&oneworld=1', { width: 960, height: 540 });
+  const t0 = Date.now(), h = await open('index.html', 'play=1&x=3000&z=1200&hour=11&wx=calm&mute=1', { width: 960, height: 540 });
   for (const n of (names.length ? names : Object.keys(SPOTS))) {
     const [x, z, hd] = SPOTS[n], a = Date.now();
     await h.ev(([x, z, hd]) => { const b = __tw.boat; b.position.set(x, 0, z); b.speed = 0; b.heading = hd; __tw.player.setMode('helm'); __tw.cam.reset(hd); __tw.cam.settle(); }, [x, z, hd]);
