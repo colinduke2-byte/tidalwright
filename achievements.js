@@ -3,6 +3,7 @@ import { ISLANDS, zoneAt } from './atlas.js';
 import { FRAGMENTS, SITES } from './story.js';
 import { regionState } from './worldchart-rules.js';
 import { REGION } from './region.js';
+import { turns } from './reward-turns.js';   // several rewards at once are shown one after another
 
 const TUNING = {
   metresPerSecondToKnots: 1.944,
@@ -493,7 +494,10 @@ function createToast() {
     toast.replaceChildren();
   };
   return {
-    show(entry) {
+    show: (entry) => turns.take(() => put(entry), TUNING.toastMs, 'achievements'),
+    clear() { turns.drop('achievements'); clear(); },
+  };
+  function put(entry) {
       clear();
       const name = document.createElement('b');
       const description = document.createElement('span');
@@ -502,9 +506,7 @@ function createToast() {
       toast.append(name, description);
       toast.hidden = false;
       timer = setTimeout(clear, TUNING.toastMs);
-    },
-    clear,
-  };
+  }
 }
 
 const esc = (value) => String(value).replace(/[&<>]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[char]));

@@ -225,7 +225,7 @@ import { createNightFish } from './nightfish.js';                     // nights:
 import { createCliffDive } from './cliffdive.js';                     // nights: the draft's marked dive spots, with style points
 import { createNestClimb } from './nestclimb.js';                     // nights: climbs to watch nests (photos and moulted feathers, never eggs)
 import { RIG as SHIP_RIG } from './ship.js';                           // K: a ship's own helm camera (RIG[tier].shipCam)
-import { createTow } from './tow.js';                                   // the harbour tow: a tug brings a ship too big to row in to anchor, or out to sea
+import { createTow, takesTow } from './tow.js';                                   // the harbour tow: a tug brings a ship too big to row in to anchor, or out to sea
 import { createShipsBoat } from './shipsboat.js';                     // the ship's boat: a ship anchors off and you row ashore in her boat
 import { createGlowBays } from './glowbays.js';                       // glow (Phase 8): the bioluminescent bays
 import { createOutposts } from './outposts.js';                         // Phase 6 travel: outposts on the islands without a town
@@ -487,7 +487,9 @@ const stalls = createIslandStalls({ scene, world, state, player, camera, trade, 
 integ = createIntegration({ state, world, boat, player, home, docking, outposts, cooking, wildlife, modes, log });   // docks, live fish, garden, story rewards
 const tips = createTips({ state, player, boat, travel, outposts, busy: () => state.paused || panelOpen(),
   watch: { yardOpen: () => yard.isOpen, oarsOut: () => rowing.out, vaneFitted: () => player.mode === 'helm' && !!yard.shown?.up?.vane, sailHint: () => player.mode === 'helm' ? boat.sailHint : '',
-    chartOpen: () => !!window.__twChart?.isOpen, shipsBoatHint: () => shipsBoat.hint(), coldMeter: () => cold.meter } });   // Phase 14 teach: boat tips at their first moment (tips.js MOMENTS)   // discover: toasts that say where the Phase 6 features are, the morning tip card
+    chartOpen: () => !!window.__twChart?.isOpen, shipsBoatHint: () => shipsBoat.hint(), coldMeter: () => cold.meter,
+    reefed: () => player.mode === 'helm' && boat.reef > 0 && boat.hoist > 0.5, sail: () => { const at = player.mode === 'helm', big = at && (state.g.yard?.tier | 0) > 0 && !takesTow(state.g.yard.tier), p = boat.position;
+      return { twa: boat.twa, speed: boat.speed, sailing: at && boat.hoist > 0.5 && !boat.anchored && !docking.moored && !rowing.out, big, moored: docking.moored, near: big && !tips.seen('dock') && docking.berths().some((b) => Math.hypot(b.ox - p.x, b.oz - p.z) < 90) }; } } });   // Phase 14 teach: boat tips at their first moment (tips.js MOMENTS)   // discover: toasts that say where the Phase 6 features are, the morning tip card
 state.on('load', () => tips.reset());
 const parts2 = createParts2({ state, boat, yard, player, weather, events, wrecks, modes });   // after integ: it chains modes.caskExtra
 // Phase 7 gear: after parts2 (it wraps boat.fightTire and boat.biteQuiet after parts2's), ownership (burgees) and travel (pilot.steer)

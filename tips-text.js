@@ -9,6 +9,9 @@ export const MOMENT_TOASTS = {
   anchorDepth: { title: 'Anchoring', line: 'The chain reaches 40 m. In deeper water, sail on to the shallows or tie up at a quay or a mooring.' },
   chart: { title: 'The world chart', line: 'Charted regions and your routes are here. Plan a voyage to a harbour, then stand a watch from the pause menu once a vane or course keeper steers.' },
   shipsBoat: { title: 'The ship\'s boat', line: 'At anchor, leave the helm and press E by the boat on deck to lower it. Press E alongside to hoist it aboard again.' },
+  // (the guided first hour's own lines, for a player who sailed without it: firsthour.js STEPS tack and dock)
+  tack: { title: 'Demelza', line: 'Build a little speed, then turn through the wind until the sail fills on the other side.' },
+  dock: { title: 'Demelza', line: 'Sail close, then take the sail off her and row in. She stops soon after you stop rowing.' },
   cold: { title: 'Cold water', line: 'The cold bar fills while you swim here. Get out and warm up by a stove or a fire before it is full. A drysuit slows it.' },
 };
 
