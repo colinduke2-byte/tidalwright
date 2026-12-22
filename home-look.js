@@ -245,7 +245,7 @@ function docksHead(K, f, len, seed, o) {
     walk.push({ x0: sx0, x1: sx1, z0: sz0, z1: e, y: sy });
     for (const x of [sx0 + 0.1, sx1 - 0.1]) for (const z of [sz0 + 0.1, e - 0.1]) docksPile(K, f, x, z, x > sx0 + 1 ? sy + 0.35 : sy, 0.11, seed + 30, 0.01);
     K.P.box((sx0 + sx1) / 2, sy - 0.16, (sz0 + e) / 2, sx1 - sx0, 0.14, 0.16, WOOD_D);
-    const px = sx1 + 1.15, pz = (sz0 + e) / 2 - 0.2; K.P.push(px, sea + 0.02, pz, 0.04); Kit.drawBoat(K.P, 'punt', lin('#c8603a'), 8); K.P.pop();
+    const px = sx1 + 1.15, pz = (sz0 + e) / 2 - 0.5; K.P.push(px, sea + 0.06, pz, 0.04); boatshedHull(K, 3.4, lin('#d2694a'), 8, { open: true }); K.P.pop();
     K.P.beam([sx1 - 0.1, sy + 0.3, e - 0.1], [px - 0.2, sea + 0.42, pz + 1.25], 0.035, PAL.rope); K.P.beam([sx1 - 0.1, sy + 0.3, sz0 + 0.1], [px - 0.3, sea + 0.4, pz - 1.4], 0.035, PAL.rope); }
   for (let i = 0; i < 9; i++) { const x = sx0 + 0.32 + i * 0.36, t = 0.55 + 0.16 * hash(i, seed, 6) - i * 0.03; K.P.box(x, (t + sea - 0.6) / 2, z1 - 0.12 + 0.05 * (i % 2), 0.33, t - sea + 0.6, 0.22, docksWet(mulc(WOOD, 0.75 + 0.4 * hash(i, seed, 8)), seed + i), { skip: '-y', ry: 0.2 * (hash(i, seed, 9) - 0.5) }); if (i % 4 === 0) docksPile(K, f, x, z1 - 0.32, 0.3, 0.13, seed + 40 + i); }
   for (const y of [0.2, -0.75]) K.P.box(sx0 + 1.8, y, z1 - 0.32, 3.3, 0.16, 0.1, docksWet(WOOD_D, seed));
@@ -274,10 +274,10 @@ function boatshedRoof(K, z0, z1, w, yRidge, yEave, col, trim) {
 }
 /**
  * A planked hull, bow to +z, her waterline at y 0: len metres long, a cap rail, keel, stem and rudder. o: { deck: false for an open boat seen
- * from below; ribs: planks off the starboard bow quarter (+x) with her frames showing; house: a small wheelhouse; mast }.
+ * from below; open: an open boat with her inside; anti: the paint under water; ribs: planks off the starboard bow quarter (+x) with her frames showing; house: a small wheelhouse; mast }.
  */
 function boatshedHull(K, len, col, seed, o = {}) {
-  const P = K.P, k = len / 6.2, B = 1.16 * k, N = 9, anti = lin('#7a2f28'), white = lin('#eee9dc'), new_ = lin('#c39a68'), S = [];
+  const P = K.P, k = len / 6.2, B = 1.16 * k, N = 9, anti = o.anti ?? lin('#7a2f28'), white = lin('#eee9dc'), new_ = lin('#c39a68'), S = [];
   const hb = (t) => B * (t < 0.45 ? 0.76 + 0.24 * Math.sin(t / 0.45 * Math.PI / 2) : Math.pow(Math.cos(Math.pow((t - 0.45) / 0.55, 1.5) * Math.PI / 2), 0.75)), sheer = (t) => k * (0.82 + 0.5 * Math.pow(t, 2.2) + 0.12 * (1 - t) * (1 - t));
   for (let i = 0; i < N; i++) { const t = i / (N - 1), h = Math.max(0.045 * k, hb(t)), kl = k * (-0.5 + 0.62 * Math.pow(Math.max(0, t - 0.78) / 0.22, 2)), sh = sheer(t), full = 1 - 0.55 * Math.max(0, t - 0.6) / 0.4;
     S.push([[0.05 * k, kl], [h * 0.62 * full, kl + 0.16 * k], [h * 0.92 * full, Math.max(kl + 0.3 * k, -0.02 * k)], [h * 0.99, Math.max(0.4 * k, kl + 0.5 * k)], [h, sh]].map(([x, y]) => [x, y, len * (t - 0.5) + 0.4 * k * Math.pow(t, 5) * (y - kl) / (sh - kl)])); }
@@ -290,6 +290,13 @@ function boatshedHull(K, len, col, seed, o = {}) {
   for (const sd of [-1, 1]) for (let i = 0; i + 1 < N; i++) { const a = S[i][4], b = S[i + 1][4], q = (p, dx, dy) => [sd * (p[0] + dx), p[1] + dy, p[2]]; P.quad(q(a, 0.05, 0.04), q(b, 0.05, 0.04), q(b, -0.1 * k, 0.04), q(a, -0.1 * k, 0.04), PAL.woodD); P.quad(q(a, 0.05, -0.07), q(b, 0.05, -0.07), q(b, 0.05, 0.04), q(a, 0.05, 0.04), mulc(PAL.woodD, 0.85)); }
   const T = S[0], tr = [...T.map((p) => p), ...T.slice().reverse().map((p) => [-p[0], p[1], p[2]])]; for (let i = 1; i + 1 < tr.length; i++) P.tri(tr[0], tr[i], tr[i + 1], mulc(col, 0.92));   // the transom
   P.box(0, -0.56 * k, -0.35 * k, 0.12 * k, 0.16 * k, len * 0.82, anti); P.beam([0, -0.5 * k, len * 0.37], [0, sheer(1) + 0.12 * k, len * 0.5 + 0.42 * k], 0.13 * k, PAL.woodD); P.box(0, 0.05 * k, -len / 2 - 0.12 * k, 0.06, 1.15 * k, 0.34 * k, mulc(anti, 0.9)); P.box(0, 0.66 * k, -len / 2 - 0.12 * k, 0.09, 0.2, 0.42 * k, PAL.woodD);
+  if (o.open) {   // an open boat: her inner skin, floor, thwarts, and the oars stowed on them
+    const inn = (p, sd) => [sd * Math.max(0, p[0] - 0.045), p[1] + (p[0] < 0.06 ? 0.07 : 0.015), p[2] - (p[2] > len * 0.42 ? 0.05 : 0)];
+    for (const sd of [-1, 1]) for (let i = 0; i + 1 < N; i++) for (let j = 0; j < 4; j++) P.quad(inn(S[i][j], sd), inn(S[i][j + 1], sd), inn(S[i + 1][j + 1], sd), inn(S[i + 1][j], sd), mulc(PAL.woodL, 0.74 + 0.26 * hash(i, j, seed + 1)));
+    for (const [t, w] of [[1, 0.42], [3, 0.24], [5, 0.24], [7, 0.3]]) P.box(0, S[t][4][1] - 0.13, S[t][4][2], 1.84 * S[t][4][0], 0.045, w, mulc(PAL.woodL, 1.02)); for (let i = 0; i + 1 < N; i++) { const w = (n) => 0.93 * S[n][3][0], q = (n, sd) => [sd * w(n), 0.12, S[n][3][2] - (n === N - 1 ? 0.12 : 0)]; P.quad(q(i, -1), q(i + 1, -1), q(i + 1, 1), q(i, 1), mulc(PAL.wood, 0.9 + 0.2 * hash(i, seed, 3))); }   // bottom boards, above the waterline so no sea shows inside
+    for (const sd of [-1, 1]) { const x = sd * B * 0.34, y = S[4][4][1] - 0.03; P.beam([x, y - 0.05, -len * 0.4], [x * 0.7, y + 0.03, len * 0.2], 0.05, PAL.woodL); P.box(x * 0.62, y + 0.035, len * 0.27, 0.15, 0.03, 0.5, mulc(PAL.woodL, 1.1), { ry: -sd * 0.06 }); P.box(sd * (S[3][4][0] - 0.02), S[3][4][1] + 0.09, S[3][4][2] + 0.3, 0.05, 0.11, 0.13, PAL.iron); }
+    return;
+  }
   if (o.deck === false) { for (const t of [2, 4, 6]) P.box(0, S[t][4][1] - 0.18 * k, S[t][4][2], 2 * S[t][4][0], 0.05, 0.2, PAL.woodL); return; }
   for (let i = 0; i + 1 < N; i++) { const y = (n) => S[n][4][1] - 0.2 * k, w = (n) => S[n][4][0] * 0.98; if (o.well && i > 0 && i < 3) { P.quad([-w(i), 0.25, S[i][4][2]], [-w(i + 1), 0.25, S[i + 1][4][2]], [w(i + 1), 0.25, S[i + 1][4][2]], [w(i), 0.25, S[i][4][2]], mulc(PAL.wood, 0.8)); continue; } for (let n = -2; n < 2; n++) P.quad([w(i) * n / 2, y(i), S[i][4][2]], [w(i + 1) * n / 2, y(i + 1), S[i + 1][4][2]], [w(i + 1) * (n + 1) / 2, y(i + 1), S[i + 1][4][2]], [w(i) * (n + 1) / 2, y(i), S[i][4][2]], mulc(PAL.woodL, 0.78 + 0.3 * hash(i, n, seed))); }
   if (o.house) { const y = S[4][4][1] - 0.2, z = -0.1, h = 1.35; P.box(0, y + h / 2, z, 1.2, h, 1.35, mulc(white, 0.92), { skip: '-y' }); P.box(0, y + h + 0.05, z, 1.44, 0.1, 1.65, mulc(col, 0.9)); for (const [x, zz, w, d] of [[-0.3, 0.68, 0.46, 0.03], [0.3, 0.68, 0.46, 0.03], [0.605, 0.2, 0.03, 0.6], [-0.605, 0.2, 0.03, 0.6]]) P.box(x, y + 0.93, z + zz, w, 0.42, d, lin('#2a3a44')); P.box(0.05, y + 0.62, z - 0.685, 0.6, 1.2, 0.03, PAL.woodD); P.lathe(-0.35, y + h + 0.05, z - 0.35, [[0.08, 0], [0.08, 0.55], [0, 0.56]], 6, PAL.iron); }
@@ -335,7 +342,7 @@ function boatshedSlip(K, f, seed) {
     for (const sd of [-1, 1]) { boatshedPole(K, [sd * 0.8, y, z], [sd * 0.8, y + sd * 0.36, z + 0.1], 0.05, PAL.iron); boatshedPole(K, [sd * 0.78, y + sd * 0.36, z + 0.1], [sd * 1.05, y + sd * 0.36, z + 0.1], 0.05, WOOD_L); }
     boxes.push({ x: 0, z, hw: 0.85, hd: 0.36 }); K.P.beam([0, y + 0.17, z], [0, slip(-3.7) + 0.72, -3.72], 0.035, PAL.rope); }
   // the punt, bow up, on a cradle with rollers
-  { const z = -1.95, y = slip(z) + 0.13; K.P.push(0, y, z, 0, 0.1, 0); for (const cz of [-1.05, 0.95]) { K.P.box(0, 0.07, cz, 1.75, 0.13, 0.17, WOOD); for (const sd of [-1, 1]) K.P.box(sd * 0.62, 0.24, cz, 0.12, 0.34, 0.15, WOOD_D, { rz: sd * -0.35 }); } K.P.push(0, 0.36, 0, Math.PI); Kit.drawBoat(K.P, 'punt', lin('#4f8fa8'), 5); K.P.pop(); K.P.pop(); boxes.push({ x: 0, z, hw: 0.7, hd: 1.8 }); }
+  { const z = -1.95, y = slip(z) + 0.13; K.P.push(0, y, z, 0, 0.1, 0); for (const cz of [-1.05, 0.95]) { K.P.box(0, 0.07, cz, 1.75, 0.13, 0.17, WOOD); for (const sd of [-1, 1]) K.P.box(sd * 0.62, 0.24, cz, 0.12, 0.34, 0.15, WOOD_D, { rz: sd * -0.35 }); } K.P.push(0, 0.5, 0, Math.PI); boatshedHull(K, 3.5, lin('#4f8fa8'), 5, { open: true }); K.P.pop(); K.P.pop(); boxes.push({ x: 0, z, hw: 0.7, hd: 1.8 }); }
   // what lies about: oars against the post, rope, a tar barrel, a hung lamp
   K.P.push(w - 0.25, 0, zs[1] + 0.3, -Math.PI / 2); Kit.prop.oars(K.P); K.P.pop(); prop(K, 'coil', 2.0, -6.4, 0, f, 3); docksCask(K, -2.15, 0, -6.45, 4); obstacles.push([-2.15, -6.45, 0.33]); prop(K, 'pot', 1.95, 3.9, 0.7, f, 6); obstacles.push([1.95, 3.9, 0.3]);
   docksRocks(K, f, [[2.95, 3.9, 0.45], [3.2, 5.1, 0.36], [-3.0, 4.6, 0.4], [-3.35, 3.5, 0.3]], seed);
@@ -615,7 +622,7 @@ const B = {
       for (const z of [len * 0.5, len - 1]) for (const sd of [-1, 1]) obstacles.push([sd * (hw - 0.25), z, 0.12]);
       const lamp = (x, z, h) => { docksLamp(K, f, x, z, h); obstacles.push([x, z, 0.09]); };
       lamp(-0.98, 5.0, 2.1); lamp(0.98, n0 - 0.5, 2.1);
-      Object.assign(spots, { steps: [(nx + hw) / 2, L2, n1 - 0.9], end: [0, 0, lv === 3 ? len + 3 : len - 0.5], berthZ: [0, 0, lv === 3 ? len + 2.2 : len - 5] });
+      Object.assign(spots, { steps: [(nx + hw) / 2, L2, n1 - 0.9], end: [0, 0, lv === 3 ? len + 3 : len - 0.5], berthZ: [lv === 3 ? 0 : -0.5, 0, lv === 3 ? len + 2.2 : len - 5] });
       if (lv === 2) { ladder(K, 0, len + 0.09, sea - 0.7, 0.28); lamp(-0.98, len - 2.2, 2.1); prop(K, 'coil', -0.66, len * 0.5 + 1.0, 0, f, 3); }
     }
     // berths along the outer part of the jetty (both sides), and the end berth
