@@ -31,7 +31,7 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
   BALL_SOURCES.add(source);
 
   // ---- herring at the top of the water: they skip clear of it, and the water under them is broken white. One mesh for every boil in sight
-  const NB = 3, FISH = 80, FOAM = 46; let boilMesh = null;
+  const NB = 3, FISH = 120, FOAM = 90; let boilMesh = null;
   function makeBoils() {
     const n = NB * (FISH + FOAM), q = new THREE.InstancedBufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0, 0.16, 0, 0.5, 0, 0, 0, -0.16, 0], 3)); q.setIndex([0, 2, 1, 0, 3, 2]);
     const a = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const u = i % (FISH + FOAM); a.set([Math.floor(i / (FISH + FOAM)), R.hash(i, 1), R.hash(i, 2), u < FISH ? 0 : 1], i * 4); } q.setAttribute('aS', new THREE.InstancedBufferAttribute(a, 4)); q.instanceCount = n;
@@ -39,8 +39,8 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
       vertexShader: `attribute vec4 aS; uniform float uT; uniform vec4 uAt[${NB}]; uniform vec2 uTilt[${NB}]; varying vec3 vC; varying float vA; uniform float uSun;
         void main() { int k = int(aS.x + 0.5); vec4 A = uAt[k]; vec2 T = uTilt[k]; float per = 0.9 + aS.y * 1.3, c = uT / per + aS.z * 7.0, f = fract(c), id = floor(c), r1 = fract(sin(id * 12.9 + aS.y * 78.2) * 43758.5), r2 = fract(sin(id * 39.3 + aS.z * 11.1) * 24634.6);
           float ang = r1 * 6.2832, rad = (2.0 + 9.0 * sqrt(r2)) * (0.8 + 0.2 * sin(uT * 0.3)), dir = ang + 1.6 + aS.y; vec2 o = vec2(sin(ang), cos(ang)) * rad; vec3 p;
-          if (aS.w < 0.5) { float u = f * 2.2, on = step(u, 1.0); vec2 d = vec2(sin(dir), cos(dir)); float vy = 1.0 - 2.0 * u; o += d * (u - 0.5) * 1.1; vec3 ax = normalize(vec3(d.x, vy * 1.1, d.y)); p = vec3(o.x, 0.5 * 4.0 * u * (1.0 - u) - 0.03, o.y) + ax * position.x * 0.42 * on + vec3(0.0, 1.0, 0.0) * position.y * 0.55 * on; vC = mix(vec3(0.5, 0.62, 0.68), vec3(0.95, 0.98, 1.0), step(0.0, position.y)) * uSun; vA = on; }
-          else { float s = (0.5 + 1.3 * f) * (0.6 + r2); p = vec3(o.x + position.x * s, 0.07, o.y + position.y * s * 3.0); vC = vec3(0.93, 0.97, 1.0) * uSun; vA = 0.6 * sin(3.1416 * f); }
+          if (aS.w < 0.5) { float u = f * 2.2, on = step(u, 1.0); vec2 d = vec2(sin(dir), cos(dir)); float vy = 1.0 - 2.0 * u; o += d * (u - 0.5) * 1.1; vec3 ax = normalize(vec3(d.x, vy * 1.1, d.y)); p = vec3(o.x, 0.8 * 4.0 * u * (1.0 - u) - 0.03, o.y) + ax * position.x * 0.62 * on + vec3(0.0, 1.0, 0.0) * position.y * 0.85 * on; vC = mix(vec3(0.5, 0.62, 0.68), vec3(0.95, 0.98, 1.0), step(0.0, position.y)) * uSun; vA = on; }
+          else { float s = (0.7 + 1.9 * f) * (0.6 + r2), ca = cos(ang), sa = sin(ang); vec2 q = vec2(position.x, position.y * 2.4) * s; p = vec3(o.x + q.x * ca - q.y * sa, 0.1, o.y + q.x * sa + q.y * ca); vC = vec3(0.93, 0.97, 1.0) * uSun; vA = 0.8 * sin(3.1416 * f); }
           p.y += A.y + T.x * p.x + T.y * p.z; p.xz += A.xz; vA *= A.w; vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: 'varying vec3 vC; varying float vA; void main() { if (vA < 0.02) discard; gl_FragColor = vec4(vC, vA); }' });
     boilMesh = new THREE.Mesh(q, m); boilMesh.frustumCulled = false; boilMesh.renderOrder = 4; boilMesh.name = 'opensea-boils'; root.add(boilMesh);
@@ -100,27 +100,28 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
   }
 
   // ---- the lamp boats: two hulls made once and shared; each lies to her net with a line of floats streaming from her bow
-  const HULLS = [['#3f5a6e', 3], ['#7a4a32', 5]]; let kits = null; const fleet = []; let lamps = null;
-  function makeKit(i) {
-    const T = buildTrader('#e9dfc6', HULLS[i][0], HULLS[i][1]); dismastTrader(T);
+  const HULLS = [['#3f5a6e', 3], ['#7a4a32', 5]]; let kits = null, making = null; const fleet = []; let lamps = null;
+  function* makeKit(i) {   // a part a frame
+    const T = buildTrader('#e9dfc6', HULLS[i][0], HULLS[i][1]); yield; dismastTrader(T); yield;
     const b = new P.Batch(), rng = (() => { let n = i * 50; return () => R.hash(++n, 13); })();
     // on her deck: fish baskets, a heap of net, a lamp on a boom over the side; ahead of her the corks of the net in a long curve
     for (const [x, z] of [[0.7, 0.3], [-0.6, 0.9], [0.4, 4], [-0.7, -4.2]]) { b.add(P.cylG(), x, 1.2, z, { sx: 0.6, sy: 0.42, sz: 0.6, color: '#b08a52', jitter: 0.12 }); b.add(P.sphG(), x, 1.4, z, { sx: 0.5, sy: 0.22, sz: 0.5, color: '#b9c6cc', jitter: 0.12 }); }
     for (let k = 0; k < 5; k++) b.add(P.sphG(), (rng() - 0.5) * 1, 1.22, 3 + (rng() - 0.5) * 1.2, { sx: 0.9, sy: 0.36, sz: 0.8, color: k % 2 ? '#4f7f7a' : '#5f8a6e', jitter: 0.15 });
     for (const [z, x1] of [[2.9, 2.9], [-1.4, -2.9]]) { const dx = x1; b.add(P.boxG(), dx / 2, 2.45, z, { rz: Math.atan2(0.7, dx) * 1, sx: Math.abs(dx) * 1.05, sy: 0.08, sz: 0.08, color: '#8a6238' }); b.add(P.cylG(), dx, 2.55, z, { sx: 0.24, sy: 0.32, sz: 0.24, color: '#3a3f42' }); b.add(P.coneG(), dx, 2.8, z, { sx: 0.34, sy: 0.18, sz: 0.34, color: '#3a3f42' }); }
+    const deck = b.mesh(); yield;
     const c = new P.Batch(); for (let k = 0; k < 30; k++) { const s = 7.5 + k * 1.7, x = 5.5 * Math.sin(k * 0.1 + i) - 5.5 * Math.sin(i); c.add(P.sphG(), x, 0.05, s, { sx: 0.32, sy: 0.24, sz: 0.32, color: k % 6 ? '#d8a45a' : '#c8492f', jitter: 0.05 }); if (k === 29) { c.add(P.cylG(), x, 0.7, s + 1.4, { rz: 0.1, sx: 0.07, sy: 2.2, sz: 0.07, color: '#8a6238' }); c.add(P.boxG(), x - 0.05, 1.6, s + 1.75, { sx: 0.03, sy: 0.4, sz: 0.62, color: '#c8492f' }); c.add(P.sphG(), x, 0.06, s + 1.4, { sx: 0.6, sy: 0.4, sz: 0.6, color: '#d8a45a' }); } }
-    return { hull: T.hull, deck: b.mesh(), corks: c.mesh() };
+    return { hull: T.hull, deck, corks: c.mesh() };
   }
   const LAMPS_A = [[2.9, 2.4, 2.9], [-2.9, 2.4, -1.4], [0, 9.9, 1.7]];   // two over the side, one at the masthead (her frame)
   function lampBoats(G, t, dt) {
     let n = 0;
     for (let i = 0; i < R.GROUNDS.length; i++) { const g = R.GROUNDS[i], d = hyp(g.x - F.x, g.z - F.z); if (d > 2300 || !R.groundOn(i, G)) continue; for (let k = 0; k < g.n && n < 5; k++) { let B = fleet[n];
-      if (!B) { if (!kits) kits = []; const j = n % 2; if (!kits[j]) { const a = performance.now(); kits[j] = makeKit(j); stats.builtMs = Math.max(stats.builtMs, performance.now() - a); return; }   // one a frame, and only the first time
+      if (!B) { if (!kits) kits = []; const j = n % 2; if (!kits[j]) { const a = performance.now(), it = making || (making = makeKit(j)), q = it.next(); if (q.done) { kits[j] = q.value; making = null; } stats.builtMs = Math.max(stats.builtMs, performance.now() - a); break; }   // a part a frame, and only the first time
         const K = kits[j], r = new THREE.Group(), cp = (m) => { const q = new THREE.Mesh(m.geometry, m.material); q.receiveShadow = true; if (m.customDepthMaterial) q.customDepthMaterial = m.customDepthMaterial; return q; }; r.rotation.order = 'YXZ'; const hull = cp(K.hull), deck = cp(K.deck), corks = cp(K.corks), net2 = new THREE.Group(); net2.add(corks); r.add(hull, deck); root.add(r, net2); r.name = 'opensea-lampboat'; B = fleet[n] = { r, net: net2, deck, corks, y: 0, p: 0, l: 0 }; }
       const at = R.lampBoat(i, k, G), x = at.x, z = at.z, h = at.h, bd = hyp(x - F.x, z - F.z), s = Math.sin(h), c = Math.cos(h); B.x = x; B.z = z; B.h = h; B.on = true; B.d = bd; B.r.visible = bd < 1900; B.deck.visible = bd < 420; B.net.visible = bd < 420;
       if (bd < 700) { const a = surf(x + s * 4, z + c * 4, t), b = surf(x - s * 4, z - c * 4, t), e = surf(x + c * 1.6, z - s * 1.6, t), f = surf(x - c * 1.6, z + s * 1.6, t); B.y = (a + b) / 2; B.p = -Math.atan((a - b) / 8) * 0.8; B.l = Math.atan((e - f) / 3.2) * 0.7; } else { B.y = 0; B.p = 0; B.l = 0.02 * Math.sin(t * 0.8 + k); }
       B.r.position.set(x, B.y, z); B.r.rotation.set(B.p, h, B.l); if (B.net.visible) { const a = surf(x + s * 10, z + c * 10, t), b = surf(x + s * 50, z + c * 50, t); B.net.position.set(x, a + 0.02, z); B.net.rotation.set(-Math.atan((b - a) / 40) * 0.8, h, 0, 'YXZ'); }
-      n++; } if (n >= 5) break; }
+      n++; } if (n >= 5 || making) break; }
     for (let k = n; k < fleet.length; k++) { fleet[k].on = false; fleet[k].r.visible = fleet[k].net.visible = false; }
     stats.boats = n;
     if (n && SHARED.night.value > 0.03 && !lamps) { const L = []; for (let i = 0; i < 15; i++) L.push({ x: 0, y: -99, z: 0, size: i % 3 === 2 ? 3.4 : 5.2, color: i % 3 === 2 ? '#fff0c8' : '#ffb454' }); lamps = lampPoints(L); root.add(lamps); }
