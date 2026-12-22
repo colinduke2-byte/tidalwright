@@ -38,10 +38,10 @@ for (const S of O.SITES) {
   ok(`${S.id}: buildings made of parts, under 12000 triangles`, tris > 3000 && tris < 12000, tris);
   geo.dispose();
   {   // the hut's thatch is a gable: highest along its ridge, falling to the eaves both sides (it once splayed up into a V)
-    const hg = O.buildOutpostGeometry(P, ['jetty', 'hut'], G), pa = hg.attributes.position.array, ry = S.keeper ? -Math.PI / 2 : P.a + Math.PI;
+    const hg = O.buildOutpostGeometry(P, ['jetty', 'hut'], G), pa = hg.attributes.position.array, ry = C.hut.rot;
     let ridge = -Infinity, eave = [-Infinity, -Infinity];
     for (let i = 0; i < pa.length; i += 3) {
-      const dx = pa[i] - P.hut.x, dz = pa[i + 2] - P.hut.z, lx = dx * Math.cos(ry) - dz * Math.sin(ry), lz = dx * Math.sin(ry) + dz * Math.cos(ry);
+      const dx = pa[i] - C.hut.x, dz = pa[i + 2] - C.hut.z, lx = dx * Math.cos(ry) - dz * Math.sin(ry), lz = dx * Math.sin(ry) + dz * Math.cos(ry);
       if (Math.abs(lx) > 2.4) continue;
       if (Math.abs(lz) < 0.3) ridge = Math.max(ridge, pa[i + 1]);
       else if (Math.abs(lz) > 1.6 && Math.abs(lz) < 2.1) eave[lz > 0 ? 1 : 0] = Math.max(eave[lz > 0 ? 1 : 0], pa[i + 1]);
@@ -138,7 +138,7 @@ for (const s of outposts.sites) {
   ok(`${s.id}: walking at the hut comes up to its wall and never inside it`, touched && inside === 0, `${inside} frames inside, came up to it: ${touched}`);
   // and by the way in: from the foot of the steps up on the porch, in at the door, and on at the far wall, which stops you
   outposts.update(1, 0, { x: s.x, z: s.z });   // (its floors are walked on once it is drawn near you)
-  const at = (lx, lz) => ({ x: s.hut.x + lx * Math.cos(hutBox.rot) + lz * Math.sin(hutBox.rot), z: s.hut.z - lx * Math.sin(hutBox.rot) + lz * Math.cos(hutBox.rot) }), fy = O.outpostWalk(s, ALL, G)[0].y;
+  const at = (lx, lz) => ({ x: hutBox.x + lx * Math.cos(hutBox.rot) + lz * Math.sin(hutBox.rot), z: hutBox.z - lx * Math.sin(hutBox.rot) + lz * Math.cos(hutBox.rot) }), fy = O.outpostWalk(s, ALL, G)[0].y;
   const go = (q, n, r = 0.3) => { R.keysTo(['KeyW']); for (let i = 0; i < n; i++) { const p = P.position; if (Math.hypot(q.x - p.x, q.z - p.z) < r) break; R.cam.reset?.(Math.atan2(q.x - p.x, q.z - p.z), 0.3); R.step(); } R.keysTo(); };
   R.place('walk', s.door.x, s.door.z, 0); settle(5); go(at(0, -2.2), 400); const y1 = P.position.y; go(at(0.3, -0.3), 300); const p1 = { ...P.position }, in1 = inBox(hutBox, p1.x, p1.z, -0.2); go(at(0.7, 6), 200); const in2 = inBox(hutBox, P.position.x, P.position.z);
   ok(`${s.id}: up the steps on to the porch, in at the door, and the far wall holds`, Math.abs(y1 - fy) < 0.12 && Math.abs(p1.y - fy) < 0.12 && in1 && in2, `floor ${fy.toFixed(2)}, porch ${y1.toFixed(2)}, inside ${p1.y.toFixed(2)} ${in1} ${in2}`);

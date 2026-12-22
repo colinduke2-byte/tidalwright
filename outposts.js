@@ -421,10 +421,13 @@ const DIM = { hut: { w: 3.6, d: 3.0, wall: 2.25, porch: 1.5, rise: 1.3 }, stall:
 // the hut's openings, local (ax: the wall's run, at: where, out: which way is outside, y above the floor)
 const HUT_DOOR = { ax: 'x', at: -1.5, out: -1, u0: -0.58, u1: 0.58, y0: 0, y1: 1.95 };
 const HUT_WINS = [{ ax: 'x', at: -1.5, out: -1, u0: 1.0, u1: 1.5, y0: 0.98, y1: 1.6 }, { ax: 'z', at: -1.8, out: -1, u0: -0.4, u1: 0.4, y0: 0.98, y1: 1.68 }, { ax: 'z', at: 1.8, out: 1, u0: -0.4, u1: 0.4, y0: 0.98, y1: 1.68 }];
+const localOf = (Q, ry, p) => { const c = Math.cos(ry), s = Math.sin(ry), dx = p.x - Q.x, dz = p.z - Q.z; return [dx * c - dz * s, dx * s + dz * c]; };   // frameOf the other way
 /** Where the hut's floor goes (over the highest ground under it, more where the site stands on piles) and how its steps come down:
- *  from the middle of the porch's front, or off one end of the porch where the ground in front is wet (Kelp steps, Root landing). */
+ *  from the middle of the porch's front, or off one end of the porch where the ground in front is wet or the beacon stands there
+ *  (Kelp steps, Root landing: their huts are also built back a metre or so, clear of the beacon's cairn). Q: the room's middle. */
 function hutLevels(P, g) {
-  const D = DIM.hut, S = outpostStyle(P), hry = P.keeper ? -Math.PI / 2 : P.a + Math.PI, F = frameOf(P.hut, hry), H = (lx, lz) => { const [x, z] = F(lx, lz); return g(x, z); };
+  const D = DIM.hut, S = outpostStyle(P), hry = P.keeper ? -Math.PI / 2 : P.a + Math.PI, F0 = frameOf(P.hut, hry), bc = P.beacon ? localOf(P.hut, hry, P.beacon) : [99, 99];
+  const back = Math.abs(bc[0]) < D.w / 2 + 0.9 && bc[1] < 0 ? clamp(bc[1] + 1.25 + D.d / 2 + D.porch, 0, 1.5) : 0, [qx, qz] = F0(0, back), Q = { x: qx, z: qz }, F = frameOf(Q, hry), H = (lx, lz) => { const [x, z] = F(lx, lz); return g(x, z); };
   let lo = Infinity, hi = -Infinity;
   for (const lx of [-D.w / 2 - 0.1, 0, D.w / 2 + 0.1]) for (const lz of [-D.d / 2 - D.porch, -D.d / 2, 0, D.d / 2 + 0.1]) { const y = H(lx, lz); lo = Math.min(lo, y); hi = Math.max(hi, y); }
   const fy = hi + (S.lift || 0.35), front = -D.d / 2 - D.porch, mz = -D.d / 2 - D.porch / 2 - 0.02, T = 0.3;
@@ -432,12 +435,12 @@ function hutLevels(P, g) {
   for (const dir of [0, 1, -1]) {   // 0: out in front, 1 and -1: off the porch's end
     const at = (r) => (dir ? [dir * (D.w / 2 + 0.1 + r), mz] : [0, front - r]);
     let n = 1; while (n < 14 && (fy - H(...at(n * T + 0.15))) / (n + 1) > 0.235) n++;
-    const door = at(n * T + 0.7), wet = H(...door) < 0.6 ? 100 : 0, s = n + wet + (dir ? 6 : 0);
+    const door = at(n * T + 0.7), wet = H(...door) < 0.6 || Math.hypot(door[0] - bc[0], door[1] + back - bc[1]) < 1.5 ? 100 : 0, s = n + wet + (dir ? 6 : 0);
     if (!best || s < best.s) best = { s, dir, n, at, door, gF: H(...at(n * T + 0.15)) };
   }
   const { dir, n, at, door, gF } = best, rise = (fy - gF) / (n + 1), hw = dir ? 0.56 : 0.62;
   const steps = []; for (let i = 0; i < n; i++) { const a = at(i * T), b = at((i + 1) * T); steps.push(dir ? { x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), z0: mz - hw, z1: mz + hw, y: fy - rise * (i + 1) } : { x0: -hw, x1: hw, z0: b[1], z1: a[1], y: fy - rise * (i + 1) }); }
-  return { hry, F, H, lo, hi, fy, front, gF, n, rise, dir, at, door, hw, steps, mz };
+  return { hry, Q, F, H, lo, hi, fy, front, gF, n, rise, dir, at, door, hw, steps, mz };
 }
 /** What you can stand on at the hut (world.walkHeight): the porch, the floor inside and each step, as { x, z, hw, hd, rot, y }. */
 export function outpostWalk(P, built, g) {
@@ -852,7 +855,7 @@ export function buildOutpostGeometry(P, built, g) {
     const Lv = hutLevels(P, g), [fx, fz] = Lv.F(...Lv.door);
     logSteps(B, g, { x: P.x - dx * 1.5, z: P.z - dz * 1.5 }, { x: fx, z: fz }, 1);   // up from the jetty to the hut's steps
   }
-  const foot = (Q, d) => { const [x, z] = frameOf(Q, hry)(0, -d); return { x, z }; };
+  const foot = (Q, d) => { if (Q === P.hut) { const L = hutLevels(P, g), [x, z] = L.F(...L.door); return { x, z }; } const [x, z] = frameOf(Q, hry)(0, -d); return { x, z }; };
   if (has('stall')) { buildStall(B, P.stall, hry, g); if (has('hut')) logSteps(B, g, foot(P.hut, 3.6), foot(P.stall, 1.4), 2); }
   if (has('store')) { buildStore(B, P.store, hry, g); if (has('hut')) logSteps(B, g, foot(P.hut, 3.6), foot(P.store, 1.8), 3); }
   if (has('smoke')) { buildSmoke(B, P.smoke, hry, g); logSteps(B, g, foot(P.store, 1.8), foot(P.smoke, 1.8), 4); }
@@ -876,16 +879,16 @@ export function outpostColliders(P, built, g) {
   if (has('hut')) {
     const D = DIM.hut, Lv = hutLevels(P, g), hw = D.w / 2, hd = D.d / 2, fy = Lv.fy, t = B_WALL, tops = (n0, top) => { for (let i = n0; i < boxes.length; i++) boxes[i].top = top; };   // (top: how high it is for the camera, world m)
     let n0 = boxes.length;
-    put(P.hut, -hw - t, HUT_DOOR.u0 - 0.02, -hd - t, -hd + t); put(P.hut, HUT_DOOR.u1 + 0.02, hw + t, -hd - t, -hd + t); put(P.hut, -hw - t, hw + t, hd - t, hd + t);
-    for (const s of [-1, 1]) put(P.hut, s * hw - t, s * hw + t, -hd, hd);
+    put(Lv.Q, -hw - t, HUT_DOOR.u0 - 0.02, -hd - t, -hd + t); put(Lv.Q, HUT_DOOR.u1 + 0.02, hw + t, -hd - t, -hd + t); put(Lv.Q, -hw - t, hw + t, hd - t, hd + t);
+    for (const s of [-1, 1]) put(Lv.Q, s * hw - t, s * hw + t, -hd, hd);
     tops(n0, fy + D.wall + D.rise * 0.6); n0 = boxes.length;
-    put(P.hut, -hw, 0.17, 0.7, hd); put(P.hut, 1.3, hw, -0.83, 0.13); post(P.hut, 1.3, 1.02, 0.25);   // the bunk, the table, the stove
-    { const b = hutBench(Lv); put(P.hut, b - 0.48, b + 0.48, -hd - 0.47, -hd); } tops(n0, fy + 0.8); n0 = boxes.length;
-    for (const [ax, az, bx, bz] of hutRails(Lv)) put(P.hut, Math.min(ax, bx) - 0.04, Math.max(ax, bx) + 0.04, Math.min(az, bz) - 0.04, Math.max(az, bz) + 0.04);
+    put(Lv.Q, -hw, 0.17, 0.7, hd); put(Lv.Q, 1.3, hw, -0.83, 0.13); post(Lv.Q, 1.3, 1.02, 0.25);   // the bunk, the table, the stove
+    { const b = hutBench(Lv); put(Lv.Q, b - 0.48, b + 0.48, -hd - 0.47, -hd); } tops(n0, fy + 0.8); n0 = boxes.length;
+    for (const [ax, az, bx, bz] of hutRails(Lv)) put(Lv.Q, Math.min(ax, bx) - 0.04, Math.max(ax, bx) + 0.04, Math.min(az, bz) - 0.04, Math.max(az, bz) + 0.04);
     tops(n0, fy + 0.95);
-    for (const s of [-1, 1]) post(P.hut, s * (hw - 0.02), Lv.front + 0.1, 0.09);
-    post(P.hut, -hw - 0.5, hd - 0.35, 0.33);   // the water butt
-    if (P.id === 'lee-berth') { const [ax, az] = Lv.at(Lv.n * 0.3 + 0.35); for (const s of [-1, 1]) post(P.hut, Lv.dir ? ax : ax + s * 1.04, Lv.dir ? az + s * 1.04 : az, 0.12); }   // the whale ribs
+    for (const s of [-1, 1]) post(Lv.Q, s * (hw - 0.02), Lv.front + 0.1, 0.09);
+    post(Lv.Q, -hw - 0.5, hd - 0.35, 0.33);   // the water butt
+    if (P.id === 'lee-berth') { const [ax, az] = Lv.at(Lv.n * 0.3 + 0.35); for (const s of [-1, 1]) post(Lv.Q, Lv.dir ? ax : ax + s * 1.04, Lv.dir ? az + s * 1.04 : az, 0.12); }   // the whale ribs
     { const [x, z] = Lv.F(0, 0); hut = { x, z, hw: hw + t, hd: hd + t, rot: hry }; }
   }
   if (has('stall')) { put(P.stall, -1.3, 1.3, -0.55, 1.0); post(P.stall, 1.75, 0.2, 0.38); post(P.stall, -1.8, 0.4, 0.36); post(P.stall, -1.75, -0.6, 0.12); }
