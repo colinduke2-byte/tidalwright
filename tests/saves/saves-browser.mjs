@@ -15,10 +15,12 @@ const GOOD = [
   { file: 'old-version.json', key: 'tidewright.save.v1' },
   { file: 'missing-newer.json', key: 'tidewright.save.v1' },
   { file: 'unknown-extra.json', key: 'tidewright.save.v1' },
+  { file: 'damaged-bag-null.json', key: 'tidewright.save.v1', bag: 0 },   // the entries that are not fish are dropped, the rest of the game loads (saves-node.mjs)
   { file: 'creative.json', key: 'tidewright.save.creative.v1', label: 'Continue the Creative sandbox' },
 ];
 const BAD = ['damaged-truncated.json', 'damaged-garbage.json', 'damaged-null.json', 'newer-version.json'];
 const only = process.argv.slice(2);
+for (const f of only) if (!BAD.includes(f) && !GOOD.some((g) => g.file === f)) { console.log('FAIL no such save in this test: ' + f); process.exit(1); }
 const fixture = (f) => readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8');
 
 let fails = 0, current = '';
@@ -51,7 +53,7 @@ const boot = async (key, text) => {
   return h;
 };
 
-for (const { file, key, label = 'Continue' } of GOOD) {
+for (const { file, key, label = 'Continue', bag } of GOOD) {
   if (only.length && !only.includes(file)) continue;
   current = file; console.log('--- ' + file);
   const src = JSON.parse(fixture(file));
@@ -64,7 +66,7 @@ for (const { file, key, label = 'Continue' } of GOOD) {
   ok('the game is out of the menu and running', s0.paused === false);
   ok('coins are the saved coins', s0.money === src.money, `${s0.money} vs ${src.money}`);
   ok('day is the saved day', s0.day === src.day);
-  ok('bag, hold and journal counts are the saved ones', s0.bag === src.bag.length && s0.hold === src.hold.length && s0.journal === Object.keys((src.journal && src.journal.p) || {}).length);
+  ok('bag, hold and journal counts are the saved ones', s0.bag === (bag ?? src.bag.length) && s0.hold === src.hold.length && s0.journal === Object.keys((src.journal && src.journal.p) || {}).length);
   if (src.yard && src.mode && src.mode.id === 'creative') ok('Creative: the saved boats are still owned (the sandbox unlocks every boat on load, by design)', src.yard.owned.every((t) => JSON.parse(s0.owned).includes(t)), s0.owned);
   else if (src.yard) ok('owned boats are the saved ones', s0.owned === JSON.stringify(src.yard.owned), s0.owned);
   // ten seconds of real play, with the real frame loop
