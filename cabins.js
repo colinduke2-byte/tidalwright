@@ -817,6 +817,14 @@ export function buildInterior(tier, up = {}) {
   const fiddle = (sx, z0, z1, ys, inn) => run(z0 + 0.02, z1 - 0.02, (a, b) => { const xa = xh(a, ys) - inn, xb = xh(b, ys) - inn, l = Math.hypot(b - a, xb - xa);
     B.box(0.02, 0.05, l + 0.004, COL.wood, sx * (xa + xb) / 2, ys + 0.022, (a + b) / 2, 0, sx * Math.atan2(xb - xa, b - a), 0, PANEL); });
   // Settee: a panelled front, a cushion, a back cushion leaning on the hull, a shelf with a fiddle behind it.
+  const endBoard = (sx, z0, z1, front, yTop, col = COL.wood) => {
+    for (const [z, d] of [[z0, -1], [z1, 1]]) {
+      if (z > zf - 0.03 || z < za + 0.03) continue;   // (against a bulkhead)
+      const s = new THREE.Shape(), n = 5; front.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
+      for (let k = 0; k <= n; k++) { const y = lerp(yTop, sole, k / n); s.lineTo(xh(z, y) + 0.004, y); }
+      s.closePath(); shapePiece(B, s, (u, v) => [sx * u, v, z + d * 0.003], V(0, 0, d), col, PANEL);
+    }
+  };
   let bookZ = null, bookZ1 = null;   // the open bookshelf to starboard (the journal lives there), or the port one when the starboard side has none
   const settee = (sx, z0, z1) => {
     B.tag('cabin-settee');
@@ -829,7 +837,7 @@ export function buildInterior(tier, up = {}) {
       B.quad(V(sx * (xs - 0.015), yseat - 0.085, a), V(sx * (xs - 0.015), yseat - 0.085, b), V(sx * (xs - 0.015), yseat - 0.04, b), V(sx * (xs - 0.015), yseat - 0.04, a), COL.wood, fn, fn, fn, fn, PANEL);
       // back cushion: from the back of the seat up to the shelf, leaning on the hull
       const xb0a = xh(a, yseat) - 0.1, xb0b = xh(b, yseat) - 0.1, xb1a = xh(a, ysh) - 0.17, xb1b = xh(b, ysh) - 0.17, bn = V(-sx, 0.3, 0).normalize();
-      B.quad(V(sx * xb0a, yseat, a), V(sx * xb0b, yseat, b), V(sx * xb1b, ysh - 0.01, b), V(sx * xb1a, ysh - 0.01, a), COL.cushionB, bn, bn, bn, bn, CLOTH);
+      B.quad(V(sx * xb0a, yseat - 0.045, a), V(sx * xb0b, yseat - 0.045, b), V(sx * xb1b, ysh + 0.001, b), V(sx * xb1a, ysh + 0.001, a), COL.cushionB, bn, bn, bn, bn, CLOTH);
       // shelf top from the back cushion out to the hull
       B.quad(V(sx * xb1a, ysh, a), V(sx * xb1b, ysh, b), V(sx * xh(b, ysh), ysh, b), V(sx * xh(a, ysh), ysh, a), COL.wood, n, n, n, n, PANEL);
     });
@@ -842,6 +850,8 @@ export function buildInterior(tier, up = {}) {
       B.geo(softPad(0.085, hb, lp - 0.014, 5), COL.cushionB, B.at(sx * xm, ym, zm, 0, sx * yaw, -sx * tilt), CLOTH);
       for (const o of [-0.22, 0.22]) B.geo(new THREE.SphereGeometry(0.011, 6, 4), COL.brass, B.at(sx * (xm - 0.043) + sx * o * lp * Math.sin(yaw), ym + 0.02, zm + o * lp), METAL);
     }
+    // its ends closed in with a board, from the sole up behind the back pads to the shelf (the hull's white lining showed past them)
+    endBoard(sx, z0, z1, [[xs - 0.02, sole], [xs - 0.02, yseat - 0.02], [xh(z0, yseat) - 0.13, yseat - 0.02], [xh(z0, ysh) - 0.19, ysh + 0.005]], ysh + 0.005);
     // the fiddle along the shelf's edge
     fiddle(sx, z0, z1, ysh, 0.17);
   };
@@ -877,6 +887,7 @@ export function buildInterior(tier, up = {}) {
       part(0.15, 0.005, 0.21, 0, 0, 0, COL.books[0], 0); part(0.143, 0.022, 0.2, 0.003, 0.0135, 0, '#efe6cf', 0); part(0.15, 0.005, 0.21, 0, 0.027, 0, COL.books[0], 0); part(0.006, 0.03, 0.21, -0.075, 0.0135, 0, COL.books[0], 0);
       part(0.08, 0.002, 0.012, 0, 0.03, 0.05, COL.brass, METAL); part(0.08, 0.002, 0.012, 0, 0.03, -0.05, COL.brass, METAL); part(0.012, 0.001, 0.05, 0.03, 0.02, 0.12, '#c9493a', 0);
     }
+    endBoard(sx, z0, z1, [[xs - 0.02, sole], [xs - 0.02, yb + 0.17]], yb + 0.17);   // its foot, closed in
     // a shelf along the hull above the bunk, and its fiddle
     run(z0, z1, (a, b) => { const n = V(0, 1, 0), ys = ysh + 0.06, x0a = xh(a, ys) - 0.15, x0b = xh(b, ys) - 0.15; B.quad(V(sx * x0a, ys, a), V(sx * x0b, ys, b), V(sx * xh(b, ys), ys, b), V(sx * xh(a, ys), ys, a), COL.wood, n, n, n, n, PANEL); });
     fiddle(sx, z0, z1, ysh + 0.06, 0.15);
@@ -920,6 +931,20 @@ export function buildInterior(tier, up = {}) {
       B.box(0.012, 0.03, w - 0.07, COL.woodDark, sx * (x - 0.006), y1 - 0.035, zc, 0, 0, 0, PANEL);
       B.geo(new THREE.SphereGeometry(0.014, 6, 4), COL.brass, B.at(sx * (x - 0.014), (y0 + y1) / 2, zc + w / 2 - 0.07), METAL);
     }
+  };
+
+  // A stove's pipe from a (the stove's top) to its deck iron at (fx, fz), in one run: it bends under the lowest deckhead or beam it passes,
+  // so where the stove stands forward of the step in the deckhead the pipe goes aft under the step and up again to the roof.
+  let pipe = null;   // its corners (tests/cabin/pipe-node.mjs)
+  const stovePipe = (a, fx, fz, r) => {
+    const head = (z) => (z < zst - r ? yc : yd(z)), low = (z) => (z < zst - r ? yc - 0.055 : yd(z) - 0.07) - r - 0.015, yT = head(fz), run = Math.hypot(fx - a.x, fz - a.z);
+    let y1 = lerp(a.y, yT, 0.78); for (let i = 0; i <= 12; i++) y1 = Math.min(y1, low(lerp(a.z, fz, i / 12)));
+    const b = V(a.x, Math.max(a.y + 0.03, Math.min(lerp(a.y, y1, 0.6), y1 - 0.45 * run)), a.z), c = V(fx, y1, fz), d = V(fx, yT + 0.03, fz);
+    B.rod(a, b, r, r, COL.iron, 9); B.rod(b, c, r, r, COL.iron, 9); B.rod(c, d, r, r, COL.iron, 9);
+    for (const q of [b, c]) B.geo(new THREE.SphereGeometry(r * 1.12, 9, 6), COL.iron, B.at(q.x, q.y, q.z), METAL);   // the elbows
+    B.geo(new THREE.CylinderGeometry(r + 0.012, r + 0.012, 0.02, 10, 1, true), COL.brass, B.at(fx, lerp(c.y, d.y, 0.35), fz), METAL);   // a brass band
+    B.geo(new THREE.CylinderGeometry(r + 0.03, r + 0.034, 0.015, 12), COL.brass, B.at(fx, yT - 0.01, fz), METAL);   // the deck iron
+    pipe = { a, b, c, d, r, low };
   };
 
   const lamps = [];    // { obj?, local: Vector3, col, power, flicker, kind }
@@ -1031,11 +1056,8 @@ export function buildInterior(tier, up = {}) {
       if (bunk) {   // the stove's flue: from the back of the stove up through the deckhead to the pipe on the roof (ship.js)
         B.tag('cabin-stove');
         const zc = (galley.stove.z0 + galley.stove.z1) / 2, yt = sole + S.counter, fx = -h.w * 0.4, fz = h.flueZ ?? h.z1 - 0.4;
-        const yT = fz > h.z1 ? yd(fz) : yc;   // (a flue that goes up through the flush deck forward of the house, the racing yacht's: under the deck, not the roof)
-        const fa = V(-(xs + 0.42), yt + 0.1, zc), fb = V(fa.x, lerp(fa.y, yT, 0.45), zc), fc = V(fx, lerp(fa.y, yT, 0.8), fz), fd = V(fx, yT + 0.02, fz);
-        B.box(0.1, 0.1, 0.1, COL.iron, fa.x, yt + 0.06, zc, 0, 0, 0, METAL);   // the flue's collar on the stove's back
-        B.rod(fa, fb, 0.035, 0.035, COL.iron, 8, true); B.rod(fb, fc, 0.035, 0.035, COL.iron, 8, true); B.rod(fc, fd, 0.035, 0.035, COL.iron, 8, true);
-        B.geo(new THREE.CylinderGeometry(0.065, 0.065, 0.015, 12), COL.brass, B.at(fx, yT - 0.01, fz), METAL);   // the deck iron
+        B.box(0.1, 0.1, 0.1, COL.iron, -(xs + 0.42), yt + 0.06, zc, 0, 0, 0, METAL);   // the flue's collar on the stove's back
+        stovePipe(V(-(xs + 0.42), yt + 0.1, zc), fx, fz, 0.035);
       }
     }
   } else {
@@ -1115,10 +1137,7 @@ export function buildInterior(tier, up = {}) {
       B.box(0.01, 0.15, 0.17, COL.brass, sx0 + sw / 2 - 0.002, sy - 0.03, zc, 0, 0, 0, METAL);
       B.rod(V(sx0 + 0.15, sy + 0.11, zc), V(sx0 + 0.24, sy + 0.11, zc), 0.007, 0.007, COL.brass, 4, true);   // rail across the front
       // flue: up from the top, a dog-leg to where the deck's pipe stands, up through the deckhead
-      const fx = -h.w * 0.4, fz = h.flueZ ?? h.z1 - 0.4, ftop = yc;   // (ship.js puts the pipe on the roof at the same place)
-      const fa = V(sx0, sy + sh / 2 + 0.02, zc), fb = V(sx0, lerp(fa.y, ftop, 0.55), zc), fc = V(fx, lerp(fa.y, ftop, 0.75), fz), fd = V(fx, ftop + 0.02, fz);
-      B.rod(fa, fb, 0.04, 0.04, COL.iron, 8, true); B.rod(fb, fc, 0.04, 0.04, COL.iron, 8, true); B.rod(fc, fd, 0.04, 0.04, COL.iron, 8, true);
-      B.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.015, 12), COL.brass, B.at(fx, yc - 0.01, fz), METAL);   // the deck iron
+      stovePipe(V(sx0, sy + sh / 2 + 0.02, zc), -h.w * 0.4, h.flueZ ?? h.z1 - 0.4, 0.04);   // (ship.js puts the pipe on the roof at the same place)
       // a copper kettle on top
       B.geo(new THREE.SphereGeometry(0.07, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.55), '#c8693c', B.at(sx0 + 0.02, sy + sh / 2 + 0.03, zc - 0.03, 0, 0, 0, 1, 0.9, 1), METAL);
       B.rod(V(sx0 + 0.07, sy + sh / 2 + 0.06, zc - 0.03), V(sx0 + 0.13, sy + sh / 2 + 0.1, zc - 0.03), 0.012, 0.007, '#c8693c', 5, true);
@@ -1265,6 +1284,7 @@ export function buildInterior(tier, up = {}) {
     if (journalNear.has(tier)) Object.assign(jb, { x: xs + JOURNAL_NEAR.dx, z: za + 0.5 + JOURNAL_NEAR.dz, y: (bunk ? yberth + 0.16 : yseat) + 0.03 });
     aimSpots(plan, { S, xh, sole, galley, tank, ice, chartY, chartZ, book: jb });
   }
+  plan.pipe = pipe;
   return { group, plan };
 }
 
