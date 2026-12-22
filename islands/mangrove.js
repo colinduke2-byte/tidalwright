@@ -3,10 +3,12 @@
 // the mud, seagrass flats outside (the zone's seagrass and murky water come from zones.js).
 import { TAU, N, fbm, sm, mix, polyDist, segDist, edgeBlend } from './common.js';
 import * as S from '../shore.js';
-import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
+import { dropOverCuts, keepWeight } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
 import { dressForest } from '../mangroves.js';
 import { palmSize } from '../veg-kit.js';
+import { landPaint, inLand } from '../farmland.js';
+import { LAND } from '../islands-extra/land-tangle.js';
 
 // channels in local metres (x east, z south of the centre): two crossings and a loop, all at least 2.2 m deep. Phase 9 (isles): they
 // were straight lines between a few points, so the islets read as city blocks from the air; now each winds through more points
@@ -20,16 +22,30 @@ const CHANNELS = [
 ];
 // the channel's half width relative to the old fixed one: 1.35 where it opens onto the flats, 0.8 deep among the islets
 const CHAN_W = (d) => mix(0.8, 1.35, sm(120, 300, d));
-// dead-end creeks: narrow, shallow (they dry at low springs), winding in from a channel or the flats and ending in the trees.
-// [points (local m) from the mouth inward, half width at the mouth (m)]
+// dead-end creeks: narrow, shallow (they dry at low springs), winding in from a channel or the flats, forking like a tidal creek and
+// ending in the trees. [points (local m) from the mouth inward, half width at the mouth (m)]
 const CREEKS = [
-  [[[-224, -22], [-214, 30], [-232, 58], [-212, 86], [-226, 112]], 5],
   [[[128, 28], [140, 62], [122, 92], [140, 122], [128, 148]], 4.5],
   [[[96, -50], [140, -60], [166, -40], [196, -58], [214, -44]], 4.5],
-  [[[-26, -232], [-72, -226], [-96, -246], [-128, -232], [-150, -246]], 4.5],
   [[[-22, 140], [-64, 158], [-80, 186], [-118, 194]], 4],
-  [[[296, 54], [270, 92], [284, 128], [258, 160]], 5],
   [[[-176, -30], [-198, -50], [-184, -66], [-210, -78]], 4],   // stays north of Heron Run (its roots would pinch the canal)
+  // the land head start (December 2026): the big middle islets were still solid blocks between the channels, so each has a creek of its own
+  // that forks and narrows (the second line of each pair is the fork). They keep 75 m and more from the Still Pool, and off the canals
+  [[[-46, -8], [-53, -23], [-43, -35], [-47, -49], [-37, -60]], 3.2],                                        // the north-west islet
+  [[[46, -8], [36, -22], [47, -36], [38, -52], [46, -66], [36, -78]], 4], [[[45, -36], [57, -40], [62, -52]], 2.4],   // the north-east islet
+  [[[-58, 121], [-52, 106], [-62, 95], [-52, 82], [-58, 70]], 3.8], [[[-56, 90], [-40, 86], [-32, 76]], 2.4],   // the south-west islet
+  [[[-16, 128], [2, 122], [12, 132], [28, 124], [40, 134]], 3.6], [[[10, 130], [16, 114], [30, 106]], 2.4],     // the south-east islet
+  [[[62, -170], [50, -184], [54, -198], [38, -208], [44, -224]], 3.8], [[[49, -202], [28, -196], [18, -184]], 2.4],   // the north islet
+  [[[-150, 214], [-146, 190], [-160, 176], [-152, 160]], 3.6], [[[-156, 180], [-174, 172], [-184, 156]], 2.4],   // the far south-west islet
+];
+// Where two waters meet the point of land between them is worn round, not cut to a spear; the last few are coves in the longest plain
+// banks: [x, z, m worn off the bank, radius of it] (local)
+const MEETS = [[10, 15, 9, 40], [-45, -140, 6, 40], [90, 0, 8, 40], [-5, 100, 8, 40], [60, -170, 6, 40], [-12, -78, 11, 30], [16, 158, 9, 28]];
+// Places on the banks that other modules fixed (local x, z, r): the banks there stay exactly as they were
+const BANK_KEEP = [
+  { x: 170, z: 46, r: 42, what: 'cliffdive.js Root Bridge' }, { x: -12, z: -134, r: 26, what: 'outposts.js Root landing' }, { x: -262, z: 5, r: 25, what: 'carvings.js the Sickle stone' },
+  { x: 78, z: 26, r: 26, what: 'the Grandmother Tree and her pool' }, { x: -119, z: -70, r: 34, what: 'the Still Pool' },
+  { x: -40, z: -98, r: 34, what: 'the end of Heron Run' }, { x: -2, z: 57, r: 30, what: 'the mouths of Eel Cut and Firefly Reach' }, { x: 138, z: 78, r: 30, what: 'Firefly Reach at the channel' },
 ];
 // Mangrove canals (agent U): narrow winding water lanes through the big islets, lined with prop roots, roofed by canopy in
 // the tunnels (tun: [from, to] as fractions of the canal's length). Too tight to sail (the branches snag the sails); you row
@@ -135,6 +151,14 @@ export function shape(I) {
     for (const P of pools) { const q = Math.hypot(x - P.x, z - P.z) - P.r * (1 + 0.08 * N(x * 0.08, z * 0.08)); if (q < d) d = q; }
     return d;
   }
+  const keeps = BANK_KEEP.map((k) => ({ x: I.x + k.x, z: I.z + k.z, r: k.r })), meets = MEETS.map(([x, z, w, r]) => [I.x + x, I.z + z, w, r]);
+  /** How far (m) the bank of a sailing channel is worn back at (x, z): coves and slack bends of every size, points worn round where two
+      waters meet, nothing at a kept place. It only ever widens the water, so every channel keeps its fairway. */
+  function wornBack(x, z) {
+    const n = N(x * 0.031 + 9, z * 0.031 - 2) + 0.35 * N(x * 0.09 - 3, z * 0.09 + 6); let w = 8.5 * sm(-0.05, 0.75, n);
+    for (const [mx, mz, m, r] of meets) { const d = Math.hypot(x - mx, z - mz); if (d < r) w = Math.max(w, m * (1 - sm(r * 0.35, r, d))); }
+    return w > 0 ? w * keepWeight(keeps, x, z, 16) : 0;
+  }
   function land(x, z, d) { // > 0 on an islet
     return 0.75 * fbm(x * 0.0085 + 2, z * 0.0085 - 5, 3) + 0.55 * (1 - d / 250) - 0.12 + 0.12 * N(x * 0.05, z * 0.05);
   }
@@ -144,7 +168,7 @@ export function shape(I) {
     let h = L > 0 ? -0.7 + 2.1 * sm(0, 0.3, L) + 0.15 * N(x * 0.15, z * 0.15) : mix(-1.1, -2.6, sm(0, 0.2, -L)) + 0.3 * N(x * 0.03, z * 0.03);
     h = mix(h, -3.2, sm(250, 420, d));                                   // flats deepen away from the islets
     const cd = chanDist(x, z);
-    if (cd < 34) { const k = CHAN_W(d), w = 1 - sm((7 + 3 * N(x * 0.02, z * 0.02)) * k, 15 * k, cd); h = mix(h, Math.min(h, -2.4 + 0.3 * N(x * 0.1, z * 0.1)), w); }
+    if (cd < 34) { const k = CHAN_W(d), w = 1 - sm((7 + 3 * N(x * 0.02, z * 0.02)) * k, 15 * k, cd > 5 ? Math.max(5, cd - wornBack(x, z)) : cd); h = mix(h, Math.min(h, -2.4 + 0.3 * N(x * 0.1, z * 0.1)), w); }
     if (h > -1.9) { const c = creekCut(x, z); if (c < h) h = c; }
     const kd = canalDist(x, z);
     if (kd < 14) {   // the water between the banks: wider and deeper on the broad canals (their half and depth)
@@ -160,6 +184,7 @@ export function shape(I) {
     beach: 6, beachMax: 1.2, highWater: 0.32, rockSlope: 0.5, grassVar: 1.4 });   // mud banks: the green starts just above the water
   // Under the canopy (islands review I-17): no lawn. Dark wet mud and leaf litter between the roots, a dull olive of sedge and
   // seedlings over it in places, and green only on the few dry hummocks (the higher ground, where the noise lifts it).
+  const farm = landPaint(LAND);   // the clearings and their paths (land-tangle.js)
   const sg = S.C('#5d7a46'), mud = S.C('#5a4a36'), mudDark = S.C('#3f362a'), olive = S.C('#4d5233');
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
@@ -170,9 +195,22 @@ export function shape(I) {
       out.lerp(mud, m * 0.9).lerp(mudDark, m * 0.45 * sm(0.4, -0.3, N(x * 0.19 + 7, z * 0.19 - 3)));   // wet mud, darker in the hollows
       out.lerp(olive, (1 - dry) * 0.35 * sm(0.1, 0.6, N(x * 0.06 + 11, z * 0.06 + 5)) * sm(0.4, 1.0, h));   // sedge and seedlings over it in places
     }
-    return out;
+    return farm(x, z, h, ny, out);
   }
-  return { height, color, chanDist, chans, canals, canalDist, canalGap, canalNear: near, pools, poolDist };
+  return { height, color, chanDist, chans, canals, canalDist, canalGap, canalNear: near, pools, poolDist, creekCut };
+}
+
+/** Where no mangrove stands though the mud would carry one: the people's clearings and their paths (land-tangle.js), and here and there a
+    stretch of bare bank or an open glade, so the canopy breaks and the edge of an islet is not one even hedge. The canals keep their walls. */
+function openMud(shp) {
+  const paths = LAND.paths.map((p) => { const xs = p.pts.map((q) => q[0]), zs = p.pts.map((q) => q[1]); return { pts: p.pts, x0: Math.min(...xs) - 4, x1: Math.max(...xs) + 4, z0: Math.min(...zs) - 4, z1: Math.max(...zs) + 4 }; }), _o = [0, 0];
+  return (x, z) => {
+    if (shp.canalGap(x, z) < 6) return false;   // (these are planted first: the canals' clear water was measured against them)
+    if (inLand(LAND, x, z, 3)) return true;
+    for (const P of paths) if (x > P.x0 && x < P.x1 && z > P.z0 && z < P.z1) for (let i = 0; i + 1 < P.pts.length; i++) if (segDist(x, z, P.pts[i][0], P.pts[i][1], P.pts[i + 1][0], P.pts[i + 1][1], _o) < 2.6) return true;
+    if (N(x * 0.037 + 21, z * 0.037 - 8) + 0.4 * N(x * 0.1, z * 0.1 + 4) < 0.46) return false;
+    return shp.canalGap(x, z) > 9 && shp.poolDist(x, z) > 18;
+  };
 }
 
 export function* build(I, ctx) {
@@ -181,7 +219,8 @@ export function* build(I, ctx) {
   const { sc, rng, obstacles } = K;
   // the mangrove forest (mangroves.js, agent U): fringe, canal banks and green tunnels, pool rims, interior canopy, prop
   // roots, snorkel roots, fiddler crabs, nursery fish, the Grandmother Tree and the Still Pool
-  const forest = yield* dressForest(K, shp);
+  // (the forest asks chanDist how near the open water is before it plants: open mud answers as open water)
+  const bare = openMud(shp), forest = yield* dressForest(K, { ...shp, chanDist: (x, z) => (bare(x, z) ? 0 : shp.chanDist(x, z)) });
   yield 'mangroves';
   yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, rocks: 0.15, rockBias: -0.5, wrack: 0.15, pools: 0, grass: 'reeds', grassH: 0.4, grassK: 0.2,
     rockCols: ['#6f6656', '#5e584c'], shellCols: ['#e8dcc8', '#cfc0a8'], skip: (x, z) => shp.chanDist(x, z) < 9 || shp.canalGap(x, z) < -0.4, seed: 4 });
