@@ -790,12 +790,13 @@ function docksHead(K, f, len, seed, o) {
   // two lamps on the outer corners, one at the head of the walk
   for (const [x, z, h] of [[-hx + 1.0, z1 - 0.2, 2.5], [hx - 1.0, z1 - 0.2, 2.5], [-0.98, z0 - 0.4, 2.1]]) { docksLamp(K, f, x, z, h, 0, z < z0 ? {} : { in: [Math.max(-hx, x - 2.8), Math.min(hx, x + 2.8), z0, z1] }); obstacles.push([x, z, 0.09]); }
   // the sheltered side: steps down to a low stage at the lee end, behind a screen of close-set piles, with a punt lying to it
-  const sx0 = hx, sx1 = hx + 1.7, sz0 = z0 + 0.5, sz1 = z1 - 0.45, sy = -0.86;
-  for (const [i, y] of [-0.22, -0.43, -0.65].entries()) { const a = sz1 - 0.45 - i * 0.34; K.P.box(sx0 + 0.55, y - 0.05, a, 1.1, 0.1, 0.32, mulc(WOOD_L, 0.75 + 0.1 * i)); }
-  for (const x of [sx0 + 0.05, sx0 + 1.06]) K.P.beam([x, -0.2, sz1 - 0.2], [x, sy, sz1 - 1.5], 0.08, docksWet(WOOD_D, seed), 0.2);
-  K.P.box(sx0 + 0.55, -0.05, sz1 - 0.12, 1.1, 0.1, 0.36, WOOD_L);
-  walk.push({ x0: sx0, x1: sx0 + 1.1, z0: sz1 - 0.3, z1: sz1 + 0.06, y: 0 }); for (const [i, y] of [-0.22, -0.43, -0.65].entries()) walk.push({ x0: sx0, x1: sx0 + 1.1, z0: sz1 - 0.62 - i * 0.34, z1: sz1 - 0.28 - i * 0.34, y });
-  { const e = sz1 - 1.3, hr = [[sx0 - 0.04, z0 + 0.1], [sx0 - 0.04, sz1 - 0.42]]; rail(K, hr, 0.95, mulc(WOOD, 1.15)); rail(K, hr, 0.5, WOOD); for (const z of [z0 + 0.1, z0 + 1.9, sz1 - 0.42]) post(K, sx0 - 0.04, z, -0.1, 0.98, 0.09, WOOD); boxes.push({ x: sx0 - 0.02, z: (z0 + sz1 - 0.35) / 2, hw: 0.05, hd: (sz1 - 0.35 - z0) / 2 }, { x: sx0 + 0.02, z: z0 + 0.42, hw: 0.02, hd: 0.02 });
+  const sx0 = hx, sx1 = hx + 1.7, sz0 = z0 + 0.5, sz1 = z1 - 0.45, sy = -0.72, tr = [-0.18, -0.36, -0.54], sw = sx1 - sx0;   // (steps as wide as the stage, no more than 0.75 m of them: player.js looks 0.6 m to each side and 1.2 m up a stair, and takes a drop off its edge or a deck above that for a cliff)
+  for (const [i, y] of tr.entries()) { const a = sz1 - 0.45 - i * 0.34; K.P.box(sx0 + sw / 2, y - 0.05, a, sw, 0.1, 0.32, mulc(WOOD_L, 0.75 + 0.1 * i)); }
+  for (const x of [sx0 + 0.05, sx1 - 0.04]) K.P.beam([x, -0.2, sz1 - 0.2], [x, sy, sz1 - 1.5], 0.08, docksWet(WOOD_D, seed), 0.2);
+  K.P.box(sx0 + sw / 2, -0.05, sz1 - 0.12, sw, 0.1, 0.36, WOOD_L);
+  walk.push({ x0: sx0, x1: sx1, z0: sz1 - 0.3, z1: sz1 + 0.06, y: 0 }); for (const [i, y] of tr.entries()) walk.push({ x0: sx0, x1: sx1, z0: sz1 - 0.62 - i * 0.34, z1: sz1 - 0.28 - i * 0.34, y });
+  { const e = sz1 - 1.3, re = sz1 - 0.98, hr = [[sx0 - 0.04, z0 + 0.1], [sx0 - 0.04, re]];   // re: the rail stops beside the second step, so there is 1.1 m between it and the screen
+    rail(K, hr, 0.95, mulc(WOOD, 1.15)); rail(K, hr, 0.5, WOOD); for (const z of [z0 + 0.1, z0 + 1.6, re]) post(K, sx0 - 0.04, z, -0.1, 0.98, 0.09, WOOD); boxes.push({ x: sx0 - 0.02, z: (z0 + re + 0.05) / 2, hw: 0.05, hd: (re + 0.05 - z0) / 2 }, { x: sx0 + 0.02, z: z0 + 0.42, hw: 0.02, hd: 0.02 });
     K.P.push((sx0 + sx1) / 2, sy, (sz0 + e) / 2); const n = Math.round((e - sz0) / 0.3); for (let i = 0; i < n; i++) K.P.box(0, -0.05, -(e - sz0) / 2 + (i + 0.5) * (e - sz0) / n, sx1 - sx0, 0.1, (e - sz0) / n - 0.02, mulc(mixc(WOOD_L, PAL.weed, 0.22), 0.8 + 0.3 * hash(i, seed, 4))); K.P.pop();
     walk.push({ x0: sx0, x1: sx1, z0: sz0, z1: e, y: sy });
     for (const x of [sx0 + 0.1, sx1 - 0.1]) for (const z of [sz0 + 0.1, e - 0.1]) docksPile(K, f, x, z, x > sx0 + 1 ? sy + 0.35 : sy, 0.11, seed + 30, 0.01);
