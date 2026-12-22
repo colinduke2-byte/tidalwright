@@ -776,6 +776,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const Ks = Kit.makeKit(H); yield* Kit.buildFarSteps(Ks, L, specs, over); buildYardsFar(Ks, yards); buildGreenFar(Ks, green);
     if (over()) yield 'proxy';
     const shadowProxy = new THREE.Mesh(Ks.solid.geometry(), proxyMat); shadowProxy.name = 'town-shadow'; shadowProxy.castShadow = true; shadowProxy.receiveShadow = false;
+    // it draws nothing in the picture itself (no colour, no depth), so there it need not send its triangles either: all of them for the shadow map, none for the eye
+    { const range = shadowProxy.geometry.drawRange; shadowProxy.onBeforeShadow = () => { range.count = Infinity; }; shadowProxy.onBeforeRender = () => { range.count = 0; }; }
     // (P2-03: the shadow proxy and the layers below were one step of about 17 ms; they now give way when the step's time is up)
     if (over()) yield 'layers';
     const plain = (B) => { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3)); return gg; };

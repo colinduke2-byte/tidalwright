@@ -19,8 +19,8 @@ import * as THREE from 'three';
 // How small is too small, for the game's lens (38 degrees up and down) on 1080 lines: a metre at d metres is LENS / d pixels.
 const LENS = 540 / Math.tan(19 * Math.PI / 180);
 export const LOD = {
-  long: 2.8,        // a piece whose longest side is under this many pixels is a speck ...
-  wide: 0.5,        // ... and one whose width is under this is a hair (a window bar, a rope): it only tints what is behind it
+  long: 3.2,        // a piece whose longest side is under this many pixels is a speck ...
+  wide: 0.6,        // ... and one whose width is under this is a hair (a window bar, a rope): it only tints what is behind it
   near: 60, far: 420,   // nothing goes nearer than this; what is seen farther than that stays for good (m)
   steps: 16,        // the distances between them, each a seventh farther than the last
   slack: 0.03,      // a step is taken this much later than its distance, going and coming, so standing on the edge does not flicker
