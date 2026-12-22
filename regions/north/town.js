@@ -462,10 +462,13 @@ function garden(b, G, H) {
 }
 /** A flat patch of flagstones on the ground: rows of slabs, each its own shade (the quay's root and the stall's ground). */
 function flags(b, cx, cz, ry, hu, hv, H, rng) {
-  const P = loc(cx, cz, ry), pos = [], cols = [];
+  const P = loc(cx, cz, ry), pos = [], cols = [], own = mulberry(Math.round(cx * 11 + cz * 17)), j = () => (own() - 0.5) * 0.16, tc = new THREE.Color();
   for (let u = -hu; u < hu - 0.1; u += 1.3) for (let v = -hv; v < hv - 0.1; v += 1.1) {
     const o = (Math.round(v / 1.1) % 2) * 0.35, c = (rng() < 0.5 ? COL.stone : COL.stoneL).clone().multiplyScalar(0.8 + rng() * 0.22);
-    const q = [[u + o, v], [u + o + 1.22, v], [u + o + 1.22, v + 1.02], [u + o, v + 1.02]].map(([a, d]) => { const [x, z] = P(a, d); return [x, H(x, z) + 0.12, z]; });
+    // worn ground, not a tiled floor: corners knocked about, turf in the joints, a stone cracked in two here and there, the edge gone ragged into the grass
+    const ex = Math.min(hu - Math.abs(u + 0.6), hv - Math.abs(v + 0.5)); if (ex < 0.9 ? own() < 0.42 : own() < 0.03) continue;
+    tc.copy(c).lerp(COL.moss, Math.max(0, 0.5 - ex * 0.16) * own()).lerp(COL.gravel, 0.22 * own()).multiplyScalar(1.06 + 0.16 * own()); c.copy(tc);
+    const q = [[u + o + j(), v + j()], [u + o + 1.16 + j(), v + j()], [u + o + 1.16 + j(), v + 0.96 + j()], [u + o + j(), v + 0.96 + j()]].map(([a, d]) => { const [x, z] = P(a, d); return [x, H(x, z) + 0.12, z]; });
     const up = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]) > 0;   // the normal's y of 0 1 2
     for (const i of up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { pos.push(...q[i]); cols.push(c); }
   }
@@ -609,7 +612,8 @@ function quay(b, Q, H, rng) {
       continue;
     }
     const [x, z] = at(0, a + 0.6);
-    box(b, x, Q.y - 0.15, z, Q.w - 0.05, 0.3, 1.2, c, Q.ry, 0, (rng() - 0.5) * 0.01, { jitter: 0.05 });
+    const tilt = (rng() - 0.5) * 0.01, cut3 = 0.3 + 0.12 * Math.sin(a * 7.3), W3 = Q.w - 0.05, lay = [[0, cut3], [cut3, 0.66 + 0.1 * Math.sin(a * 4.1)], [0.66 + 0.1 * Math.sin(a * 4.1), 1]];   // three stones to a course, no two courses jointed alike
+    for (const [k3, [e0, e1]] of lay.entries()) { const m = ((e0 + e1) / 2 - 0.5) * W3; box(b, x + Math.cos(Q.ry) * m, Q.y - 0.15 - 0.008 * ((k3 + Math.round(a)) % 3), z - Math.sin(Q.ry) * m, W3 * (e1 - e0) - 0.04, 0.3, 1.17, c.clone().multiplyScalar(0.94 + 0.07 * ((k3 * 7 + Math.round(a * 3)) % 4)), Q.ry, 0, tilt, { jitter: 0.05 }); }
   }
   // the landing stairs: a block of stone under each tread and the landing, its top a worn slab; an iron rail along the inner side and
   // across the foot; rope fenders hung either side of the flight
