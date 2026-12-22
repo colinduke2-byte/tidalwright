@@ -1244,7 +1244,10 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       ${b ? `<div class="twy-note bad" role="status">${esc(b)}</div>` : ''}
       <div class="twy-body">${tab === 'boats' ? renderBoats() : tab === 'upgrades' ? renderUpgrades() : tab === 'fitting' ? renderFitting() : renderPaint()}</div>
       ${note ? `<div class="twy-note${noteBad ? ' bad' : ''}" role="status">${esc(note)}</div>` : ''}`;
-    const body = panel.querySelector('.twy-body'); if (body) body.scrollTop = scroll;
+    const body = panel.querySelector('.twy-body'); if (body) {   // a card with a lot to say goes without its picture where the two together would be taller than the list
+      for (const e of [...body.querySelectorAll('.twy-card>.sh-boat')].filter((e) => e.parentElement.offsetHeight > body.clientHeight)) e.remove();
+      body.scrollTop = scroll;
+    }
     if (focusKey) { const f = panel.querySelector(`[data-key="${CSS.escape(focusKey)}"]`); if (f) { f.focus({ preventScroll: true }); if (sel !== null && f.tagName === 'INPUT') f.value = sel; } }
   }
 
