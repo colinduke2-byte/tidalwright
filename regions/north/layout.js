@@ -59,6 +59,22 @@ export const ISLANDS = [
     note: 'A long snowy coast cut by a deep fjord, with a glacier at its head and the fishing town of Ravenhithe inside its mouth',
     axis: 2.356, half: 4300, wide: 3000,
     fjord: { len: 7000, width: [1200, 600], bend: 300, sill: 220 },
+    // Phase 14 (I-13): the outer coast, all of it placed along the coast from the mouth's two headlands (`at`, m; side -1: the south-east
+    // coast a ship comes in from, the default; +1: the north-west one), so it moves with the plan. coves { at, r (m), beach (0..1), flat
+    // (narrower across the coast than along it under 1, a slot over 1: a geo), way (where in the bay the way up from the beach lies, -0.5 to
+    // 0.5) }, rocks off it { at, off (m out from the waterline), r, top }, bays (m: how deep the small bays bite into the coast all along it), the stack off the south-east headland { at, off, r, top } (the
+    // landfall mark) and the sea cliffs: on the headlands { reach (m along the coast from the mouth), high [min, max] (m) } and on the points
+    // between the coves { points [min, max] (m high), from, to (m along each side: south-east, north-west) }. The north-west coast behind
+    // Ravenhithe keeps its shape (the town's ground is the same with the coast and without it: tests/p14/longfjord-coast-node.mjs).
+    coast: { bays: 105,
+      coves: [{ at: 140, r: 55, flat: 1.3 }, { at: 430, r: 70, flat: 1.2 },   // geos in the south-east headland
+        { at: 1250, r: 190, beach: 1, flat: 0.7, way: 0.2 }, { at: 2300, r: 150, flat: 0.9 }, { at: 3350, r: 230, beach: 1, flat: 0.6, way: -0.25 }, { at: 4700, r: 170, beach: 0.6, flat: 0.8 },
+        { side: 1, at: 2500, r: 180, beach: 1, flat: 0.7, way: 0.15 }, { side: 1, at: 3500, r: 120, flat: 1 }, { side: 1, at: 4500, r: 210, beach: 0.8, flat: 0.65, way: -0.2 }],
+      rocks: [{ at: 1750, off: 120, r: 26, top: 6 }, { at: 1820, off: 175, r: 14, top: 3 }, { at: 2780, off: 140, r: 34, top: 9 }, { at: 4050, off: 110, r: 22, top: 4 },
+        { at: 4120, off: 185, r: 16, top: 7 }, { at: 5300, off: 130, r: 30, top: 5 }, { side: 1, at: 2950, off: 130, r: 28, top: 7 }, { side: 1, at: 3060, off: 190, r: 17, top: 4 }],
+      stack: { at: 260, off: 170, r: 34, top: 68 },
+      cliffs: { reach: 900, high: [160, 260], points: [30, 85], from: [500, 1900], to: [6200, 5600] },
+    },
     town: { s: 900, side: 1, back: 150 }, ice: { height: 40 }, top: [400, 700], snow: 220,
     proxyCell: 25 },   // task 3.6: the land proxy's cell (landproxy.js; m): 122,000 triangles in the mirror and the far shadow, not 386,000 at 14 m
   { id: 'north-skerries', name: 'The Skerries', kind: 'skerries', x: -5900, z: 5900, r: 900, seed: 1302, wind: CLIMATE.prevailingDir, floor: -14,
