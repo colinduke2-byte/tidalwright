@@ -334,7 +334,8 @@ export function createQuests({ state, player = null, journal = null, get = () =>
     state.on('welled', (c) => { if (c) tick({ type: 'catch', sp: c.speciesId, method: c.method, x: ctx.pos.x, z: ctx.pos.z, t: clock }); });   // small fish from the net that went live into the bait well (fishing.js)
     /** fishing.js asks: is this fish to go straight back? Only while a quest stands at the step where you chose to let it go. A small fish
      *  comes straight to hand (the Y key is for one lying beside the boat), so without this it went into the bag and the step never ended. */
-    state.letGo = (sp, how) => { const d = D(); for (const id of Object.keys(d.a)) { const S = stepOf(BY_ID[id], d.a[id]); if (S && S.k === 'release' && S.sp === sp && (!S.night || (state.isNight && state.isNight()))) return true; } return false; };
+    const freed = { sp: '', t: -1 };   // (the first of a netful ends the step: the rest of the same haul go back with it)
+    state.letGo = (sp) => { if (freed.sp === sp && freed.t === clock) return true; const d = D(); for (const id of Object.keys(d.a)) { const S = stepOf(BY_ID[id], d.a[id]); if (S && S.k === 'release' && S.sp === sp && (!S.night || (state.isNight && state.isNight()))) { freed.sp = sp; freed.t = clock; return true; } } return false; };
     state.on('photo', (p) => { if (p && p.key) tick({ type: 'photo', key: p.key, stars: p.stars, t: clock }); });
   }
   // back after a break: the one thing you were last on, once, in the words it was given (the place, the day and the jobs are on the screen already)

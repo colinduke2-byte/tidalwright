@@ -17,7 +17,7 @@ function quest(id, island, choice, night = false) {
 for (const [id, island, sp, c, night] of [['q05', 'cliffs', 'frenchgrunt', 'a'], ['q06', 'cliffs', 'stripedmullet', 'b'], ['q23', 'cays', 'sardine', 'b'], ['q24', 'cays', 'frenchgrunt', 'a', true], ['q29', 'mangrove', 'stripedmullet', 'b']]) {
   const g = quest(id, island, c, night);
   assert.equal(g.state.letGo(sp, 'rod'), true, `${id}: goes back`); assert.equal(g.state.letGo('cod', 'rod'), false, `${id}: other fish do not`);
-  g.state.emit('released', { speciesId: sp, method: 'rod' }); assert.equal(g.state.letGo(sp, 'rod'), false, `${id}: over`); assert.ok(g.Q.done().some((d) => d.id === id), `${id} done`);
+  g.state.emit('released', { speciesId: sp, method: 'rod' }); assert.equal(g.state.letGo(sp, 'net'), true, `${id}: the rest of the same net too`); g.Q.update(1); assert.equal(g.state.letGo(sp, 'rod'), false, `${id}: over`); assert.ok(g.Q.done().some((d) => d.id === id), `${id} done`);
   const h = quest(id, island, c, night); h.state.emit('bag-release', { speciesId: sp, method: 'net' }); assert.ok(h.Q.done().some((d) => d.id === id), `${id}: from the bag counts too`);
   const k = quest(id, island, c === 'a' ? 'b' : 'a', night); assert.equal(k.state.letGo(sp, 'net'), false, `${id}: a kept fish stays kept`);
 }

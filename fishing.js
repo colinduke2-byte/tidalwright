@@ -753,7 +753,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     let kept = 0, well = 0, freed = 0, full = 0, big = catches[0], tank = false;
     for (const c of catches) {
       if (c.wt > big.wt) big = c;
-      if (ruleOf(c.sp) !== 'keep' || game?.letGo?.(c.sp.id, 'net')) { if (handRelease(how, c.sp, c.len, c.wt, 'net') === 'aquarium') tank = true; freed++; continue; }
+      if (ruleOf(c.sp) !== 'keep' || game?.letGo?.(c.sp.id)) { if (handRelease(how, c.sp, c.len, c.wt, 'net') === 'aquarium') tank = true; freed++; continue; }
       const w = how === 'castnet' ? baitWellFor(c.sp) : null;
       if (w && tackle.count(w) < 24) { tackle.add(w, 1); well++; note('well:' + w); game?.emit?.('welled', { speciesId: c.sp.id, method: 'net' }); continue; }
       let where; try { where = log.add({ speciesId: c.sp.id, name: c.sp.name, length: c.len, weight: c.wt, method: 'net' }); } catch (e) { console.error(e); where = null; }
@@ -1057,7 +1057,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   }
   function landFish(ctx, t) {
     landed.fx = F.x; landed.fy = fish.y; landed.fz = F.z;
-    const rule = game?.letGo?.(fish.sp.id, 'rod') ? 'release' : ruleOf(fish.sp);   // (a quest you said you would let it go for: quests.js)
+    const rule = game?.letGo?.(fish.sp.id) ? 'release' : ruleOf(fish.sp);   // (a quest you said you would let it go for: quests.js)
     landed.tool = Ld.tool; landed.photo = false; landed.kept = false; landed.byNet = false;
     landed.hazard = handleFish(fish.sp, F.stam <= TUNE.calmNet);
     const entry = { speciesId: fish.sp.id, name: fish.sp.name, length: fish.len, weight: fish.wt, method: 'rod' };
