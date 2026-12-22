@@ -31,7 +31,7 @@ import { sharedDay } from './net.js';   // Phase 12 (3.3): a guest prices the st
 import { TRADE as CORAL_TRADE, LINES as CORAL_LINES, lineOf as coralLine, stallQuote, stockLeft, applyStall, cleanStall, encodeStall, decodeStall,
   isStallFish, isOtherFish, fishBase, STALL_RULES } from './regions/coral/trade.js';   // Phase 12 (2.4): data and pure rules only
 import { fishQuote as cookFishQuote, sellFishAt, buysFish, leastFreshFirst, isFood, cleanCook, nowOf, supplyMult, PRES_WORD } from './cooking.js';   // Phase 14 (SH-01): the fish buyers' one price rule
-import { sellRow, createConfirm, buyButton, ensureShopCss } from './shop-ui.js';   // Phase 14 (SH-02, SH-04): the shared shop pieces
+import { sellRow, createConfirm, buyButton, ensureShopCss, WALK_AWAY } from './shop-ui.js';   // Phase 14 (SH-02, SH-04): the shared shop pieces
 import { SHOP_TEXT } from './shop-text.js';
 import { FISH_TEXT, STALL_TEXT, SEEN_TEXT } from './trade-words.js';   // Phase 14: the fish buyers' words
 import { TRADE as NORTH_TRADE, LINES as NORTH_LINES, lineOf as northLine, RULES as NORTH_RULES } from './regions/north/trade.js';   // Phase 13 (2.5): the same, for Ravenhithe's stall
@@ -42,8 +42,6 @@ const P14 = { where: 'Goes in your tackle box.', done: ' It is in your tackle bo
 
 const TRADE_UI = {
   counterR: 2.4,        // m: E reach at a counter
-  walkAway: 6,          // m: the panel closes beyond this from the counter
-  stallWalkAway: 14,    // m: a region stall's panel closes beyond this from the stall (Phase 14, F-01; the keeper stands a few metres off)
   reachDock: 40,        // m: the boat's distance from the Driftwood Key dock or the Gullhaven quay that counts as alongside
   reachBeach: ECON.reach,   // m: from an outpost landing (a boat may lie at anchor off it)
   upFromRoot: 0.4,      // the outpost counter's place between the jetty root (0) and the hut spot (1)
@@ -314,14 +312,14 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     placeQuay();
     economy.update(dt);
     if (isOpen && player && player.position && player.mode === 'walk') {
-      const c = byMarket[cur]; if (c && c.it && Math.hypot(player.position.x - c.x, player.position.z - c.z) > TRADE_UI.walkAway) close();
+      const c = byMarket[cur]; if (c && c.it && Math.hypot(player.position.x - c.x, player.position.z - c.z) > WALK_AWAY) close();
     }
     stallWalkAway();
   }
-  // Phase 14 (F-01): the regional stalls close the same way: on foot or swimming (not at the helm), beyond stallWalkAway from the stall.
+  // Phase 14 (F-01): the regional stalls close the same way: on foot or swimming (not at the helm), beyond WALK_AWAY (shop-ui.js) from the stall.
   // Called from update (home) and from regionTick (the region's systems call it each frame; trade-ui.js's own update is home-bound).
   function stallWalkAway() {
-    if (isOpen && curStall && stallAt && player && player.position && player.mode !== 'helm' && Math.hypot(player.position.x - stallAt.x, player.position.z - stallAt.z) > TRADE_UI.stallWalkAway) close();
+    if (isOpen && curStall && stallAt && player && player.position && player.mode !== 'helm' && Math.hypot(player.position.x - stallAt.x, player.position.z - stallAt.z) > WALK_AWAY) close();
   }
 
   // ───────── Phase 12 (2.4): a content region's village stall ─────────
