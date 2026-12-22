@@ -26,7 +26,14 @@ ok(ROCK_LOOK === R.ROCK_LOOK && ROCK_LOOK.on && ROCK_LOOK.v === 2, 'ROCK_LOOK is
 { // 2
   const H = R.STONE_HEAD(), F = R.ROCK_FRAG2(), all = H + F;
   ok(!/\btexture\(|texture2D\(/.test(all) && count(all, /fwidth/g) === 0, 'v 2 reads the texture with textureGrad only');
-  ok(count(H, /textureGrad\(/g) === 3 && count(F, /textureGrad\(/g) === 1, 'three reads on rock (mottle, blocks, facets), one more on weathered high ground');
+  ok(count(H, /textureGrad\(/g) === 4 && count(F, /textureGrad\(/g) === 1, 'three reads on rock (mottle, blocks, facets), one more within reach, one more on weathered high ground');
+  ok(count(R.FACE_FRAG2(['a', 'b', 'c', 'd'], 'e'), /textureGrad\(/g) === 0 && /float sWd = /.test(R.FACE_FRAG2(['a', 'b', 'c', 'd'], 'e')), 'the cliff faces carry the weed and barnacles of the rock beside them, with no read of their own');
+  ok(count(H, /twStoneFine\(/g) === 2 && /if \(fw < 0\.\d+\) \{\s+float g = [^;]*v = twStoneFine\(/.test(H) && count(R.PROP_FRAG(), /if \(rF < 0\.\d+\) rV \*= 1\.0 \+ twStoneFine\(/g) === 1, 'the fine grain is read only where a pixel covers less than about 1 cm');
+  { // the fine grain leaves the mean tone alone (the shader's formulas over the whole texture, patches full, half and none)
+    const D = groundTex().value.image.data, ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, cl = (x, a, b) => Math.min(b, Math.max(a, x)), k = { lava: 1, chalk: -1, stone: 0 }, body = H.slice(H.indexOf('float deep ='), H.indexOf('return v * g;')).replace(/\/\/.*/g, '').replace(/float /g, 'let ').replace(/smoothstep/g, 'ss').replace(/clamp/g, 'cl').replace(/max/g, 'Math.max');
+    const f = new Function('t', 'a', 'kind', 'ss', 'cl', body + 'return v;');
+    for (const n in k) { let s = 0, q = 0, c = 0; for (const a of [-0.17, 0, 0.17]) for (let i = 0; i < D.length; i += 4) { const v = f({ r: D[i] / 255 - 0.5, g: D[i + 1] / 255 - 0.5, b: D[i + 2] / 255 - 0.5, a: D[i + 3] / 255 - 0.5 }, a, k[n], ss, cl); s += v; q += v * v; c++; } const m = s / c, d = Math.sqrt(q / c - m * m); ok(Math.abs(m) < 0.01 && d < 0.14 && d > 0.015, `fine grain, ${n}: mean ${m.toFixed(4)}, spread ${d.toFixed(3)}`); }
+  }
   const g = ground().fragmentShader; ok(!/dFd[xy]/.test(F) && g.indexOf('vec3 twDx = dFdx(vTwWorld)') > 0 && g.indexOf('vec3 twDx = dFdx(vTwWorld)') < g.indexOf('float twRockK = 0.0;'), 'the derivatives are taken once by terrain.js, before the first branch');
 }
 { // 3
