@@ -2,7 +2,7 @@
 //   node --import ./tests/zone/on-index.mjs tests/land/ground-detail-node.mjs        prints ok / FAIL lines, exits 1 on a failure
 //  1. the texture: 256 x 256, tiles without a seam, every channel's mean 0.5 with a good spread and level over each quarter, the same
 //     every time, made once (one shared uniform), repeats and has mipmaps, quick to make;
-//  2. the shader text: two reads and no more (the mottling and the strokes), each only where no layer before has made it, from this texture and the strokes laid over each other in one, every read a textureGrad, derivatives taken before the first branch, braces
+//  2. the shader text: two reads close by (the mottling and the strokes) and one further out (the great patches), three in between and no more, each only where no layer before has made it, from this texture and the strokes laid over each other in one, every read a textureGrad, derivatives taken before the first branch, braces
 //     balanced, no number without a point; it is in the ground's program after the rock and before the wet sand;
 //  3. the switch off: no text and no uniforms, and the ground's shader is what it was;
 //  4. GROUND_LOOK's numbers are sane: grass marks average to 1, the scales are whole 4096ths (they keep their place at a move of the origin).
@@ -32,7 +32,8 @@ ok(same, 'the same every time'); ok(ms < 60, `made in ${ms.toFixed(1)} ms warm (
 
 // 2. the shader text
 const head = G.fragHead(), frag = G.frag(), code = (head + frag).replace(/\/\/.*$/gm, ''), n = (r) => (code.match(r) || []).length;
-ok(n(/uniform sampler2D/g) === 1 && n(/textureGrad\(/g) === 1 && n(/twRockMottle\(vTwWorld, twDx, twDy\)/g) === 1 && n(/texture2?D?\(/g) === 0, 'two reads, with their own derivatives: the strokes, and the rock\'s mottling');
+ok(n(/uniform sampler2D/g) === 1 && n(/textureGrad\(uTwGsTex/g) === 2 && n(/textureGrad\(/g) === 2 && n(/twRockMottle\(vTwWorld, twDx, twDy\)/g) === 1 && n(/texture2?D?\(/g) === 0, 'three reads, with their own derivatives: the strokes, the great patches, and the rock\'s mottling');
+ok(/if \(twGa0 < 1\.0\) \{\s*if \(twMo < 0\.0\)/.test(code) && /if \(twGa1 > 0\.0\) \{\s*vec4 twGp0 = textureGrad/.test(code) && L.mid[0] < L.near[1] && L.mid[1] >= L.near[1], 'the mottling is not read where the patches have taken over, nor the patches close by, and the strokes end inside that change (no ring)');
 ok(/if \(twMo < 0\.0\) twMo = /.test(code) && /if \(twGh0 \|\| twBr\.a < 0\.0\) twG2 = textureGrad/.test(code), 'neither is made twice');
 { // the strokes, fine and broad laid over each other
   const ST = strokeTex(), s = ST.value, e = s.image.data, N = S * 4, K = [0, 0, 0, 0]; let seam = 0, inn = 0; for (let i = 0; i < e.length; i++) K[i & 3] += e[i];
@@ -53,11 +54,11 @@ G.on = false; ok(G.fragHead() === '' && G.frag() === '' && Object.keys(G.uniform
 ok(G.frag() === frag && Object.keys(G.uniforms).length === 3, 'and on again');
 
 // 4. the numbers
-for (const k of ['strokes']) { const r = SHIFT_STEP / Math.hypot(...L[k]); ok(L[k].every(Number.isInteger) && r > 1 && r < 40, `${k}: repeats every ${r.toFixed(1)} m, in step with the origin`); }
+for (const k of ['strokes', 'great']) { const r = SHIFT_STEP / Math.hypot(...L[k]); ok(L[k].every(Number.isInteger) && r > 1 && r < 120, `${k}: repeats every ${r.toFixed(1)} m, in step with the origin`); }
 const lum = (c) => c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15, avg = L.root.map((v, i) => (v + L.tip[i]) / 2);
 ok(avg.every((v) => Math.abs(v * L.grassLift - 1) < 0.02), `grass marks average ${avg.map((v) => v.toFixed(2)).join(', ')}: the island keeps its colours`);
 ok(lum(L.root) < 0.8 && L.tip[0] / L.tip[2] > 1 && L.root[0] / L.root[2] < 1, 'roots darker and cooler, tips yellower');
 ok(Math.abs((lum(L.edgeGrass) + lum(L.edgeSand)) / 2 - 1) < 0.03, 'the two sides of the grass\'s edge even out');
-ok(L.near[0] < L.near[1] && L.near[1] >= 45 && L.near[1] <= 100 && L.alone[0] < L.alone[1] && L.alone[1] <= L.near[0] && L.far[0] >= L.near[1] && L.far[1] <= 200, `strokes to ${L.near[1]} m, mottling to ${L.far[1]} m`);
+ok(L.near[0] < L.near[1] && L.near[1] >= 45 && L.near[1] <= 100 && L.alone[0] < L.alone[1] && L.alone[1] <= L.near[0] && L.far[0] >= 300 && L.far[1] <= 500, `strokes to ${L.near[1]} m, great patches to ${L.far[1]} m`);
 ok(L.snow < 0.06 && L.sand * L.sandDark < 1 && L.stone < 0.9 && L.strength > 0 && L.strength <= 1.5, 'the marks stay soft');
 console.log(bad ? `${bad} FAILED` : 'ALL PASS'); process.exit(bad ? 1 : 0);

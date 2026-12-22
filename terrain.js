@@ -686,8 +686,8 @@ function patchWetSand(material) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 twDx = dFdx(vTwWorld), twDy = dFdy(vTwWorld), twNu = normalize(vTwNormal);   // for everything below: derivatives are taken once, before any branch
         float twWayK = 0.0;   // how much of the pixel is a footpath (ground-ways.js), for ground-detail.js
-        // the ground texture's reads that two layers want are made once, by the first that needs one (below 0: not read yet): the mottling, the great patches, the strokes from above
-        float twMo = -1.0; vec4 twMb = vec4(-1.0), twBr = vec4(-1.0);${GROUND_WAYS.frag()}${ROCK_FRAG()}${GROUND_DETAIL.frag()}${SEABED_DETAIL.frag()}
+        // the ground texture's reads that two layers want are made once, by the first that needs one (below 0: not read yet): the mottling, and the strokes from above
+        float twMo = -1.0; vec4 twBr = vec4(-1.0);${GROUND_WAYS.frag()}${ROCK_FRAG()}${GROUND_DETAIL.frag()}${SEABED_DETAIL.frag()}
         float twWetK = 0.0;
         if (uWet.z > 0.0 && vTwWorld.y > -0.12 && vTwWorld.y < max(${gf(WET_LOOK.seaDamp[1])}, max(uWet.x, 0.3) * ${gf(WET_LOOK.reach)} + ${gf(WET_LOOK.runup)})) {      // (all other ground is dry: twWetAt gives 0)
           float twLand = 1.0 - smoothstep(0.0, 0.07, diffuseColor.g - diffuseColor.r);        // not on grass

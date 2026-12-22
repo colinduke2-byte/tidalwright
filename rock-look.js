@@ -90,11 +90,10 @@ export const ROCK_FRAG2 = () => `
           diffuseColor.rgb = mix(twRc, mix(twRl * vec3(0.6, 1.3, 0.42), max(vec3(0.0), twRl + (twRc - twRl) / twRp), smoothstep(0.5, 1.0, twRg)), twRmix);
           float twHiH = smoothstep(${gf(ROCK_LOOK.high[0])}, ${gf(ROCK_LOOK.high[1])}, vTwWorld.y) * (1.0 - twRb) * (1.0 - smoothstep(0.5, 0.62, twRl));   // high ground, not snow
           if (twRb > 0.02 || twHiH > 0.02) {
-            float twRm = twMo = twRockMottle(vTwWorld, twRdx, twRdy);                                       // (twMo, twMb: terrain.js; ground-detail.js draws with the same reads)
+            float twRm = twMo = twRockMottle(vTwWorld, twRdx, twRdy);                                       // (twMo: terrain.js; ground-detail.js draws with the same read)
             float twFw = sqrt(length(twRdx) * length(twRdy)), twOut = 0.0;                                // metres one pixel covers
             if (twHiH > 0.02) {                                                                           // the downs and the tops: wind-burnt grass, heath, outcrops
-              twMb = textureGrad(uTwRockTex, vTwWorld.zx * 0.005859375, twRdx.zx * 0.005859375, twRdy.zx * 0.005859375);
-              float twN1 = twMb.a, twN2 = twRm - 0.5;
+              float twN1 = textureGrad(uTwRockTex, vTwWorld.zx * 0.005859375, twRdx.zx * 0.005859375, twRdy.zx * 0.005859375).a, twN2 = twRm - 0.5;
               diffuseColor.rgb *= 1.0 + twHiH * (0.35 * (twN1 - 0.5) + 0.3 * twN2);
               float twHi = twHiH * smoothstep(0.0, 0.06, twRc.g - twRc.r);
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(twRl) * vec3(1.25, 1.12, 0.6), twHi * 0.5 * smoothstep(0.52, 0.64, twN1 + twN2 * 0.5));

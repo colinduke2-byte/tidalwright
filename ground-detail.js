@@ -5,9 +5,9 @@
 // texture (ground-tex.js): tufts of brush strokes on grass, grain and pebbles on sand and soil, cracked slabs on level grey ground, wind
 // ripples on a dry flat beach, next to nothing on snow. Where grass meets sand, soil, a footpath or an outcrop, the tufts break the blurred
 // edge. The marks multiply the painted colour with a mean of 1, so an island keeps its own colours and its brightness, and they dissolve
-// into today's plain colour with distance. Steep rock is terrain.js ROCK_FRAG's; under water and in the sea's mirror there is nothing.
+// into larger ones, patches of lighter and darker turf, and those into the plain colour with distance. Steep rock is terrain.js ROCK_FRAG's; under water and in the sea's mirror there is nothing.
 //
-// Cost: two texture reads a pixel near the camera (the mottling, which rock-look.js shares, and the strokes, which ground-ways.js shares), one further out, none beyond that;
+// Cost: two texture reads a pixel near the camera (the mottling, which rock-look.js shares, and the strokes, which ground-ways.js shares), three where one scale gives way to the next, one in the middle distance (the great patches, the strokes' picture 16 times as large), none beyond 450 m;
 // nothing on bare rock. The strokes come in two sizes, 1.3 and 5.3 m to a repeat, laid over each other once in a texture of their own (strokeTex), so they are one read. A pixel is
 // painted from above or, where the ground is steep, from the side it faces, never blended, so nothing stretches down a slope; the change
 // of side only shows as strokes that end. Every read is a textureGrad with derivatives taken outside the branches (terrain.js: twDx, twDy,
@@ -22,9 +22,12 @@ import { rockV2 } from './rock-look.js';
 export const GROUND_LOOK = {
   strength: 1,                    // of everything (a uniform: GROUND_DETAIL.uniforms.uTwGdK.x, live; .y is 1 / the reach, setQuality)
   strokes: [622, 468],            // the strokes' scale, as (cos, sin) of 1 / 4096 a metre: a repeat of 5.3 m, turned (the fine ones 1.3 m: strokeTex); the mottling is the rock's, a repeat of 41 m. Whole numbers: the marks keep their place when the origin moves by 4096 m
-  near: [45, 90],                 // the strokes and the grain dissolve between these
-  alone: [12, 26, 1.65],          // between the first two the fine strokes get finer than a pixel (the mipmaps drop them): the broad ones are then this much stronger
-  far: [90, 170],                 // and the mottling between these
+  near: [24, 62],                 // the strokes and the grain dissolve between these
+  alone: [12, 22, 1.2],          // between the first two the fine strokes get finer than a pixel (the mipmaps drop them): the broad ones are then this much stronger, and more so in some of the mottling's blotches than in others, so that their repeat does not show
+  mid: [22, 70],                  // between these the mottling gives way to the great patches: the strokes' picture again, 16 times as large: lighter and darker turf 3 to 20 m across, in tussocks of 2 and 7 m
+  far: [300, 450],                // which dissolve between these
+  great: [38, 29],                // that scale, as `strokes`: a repeat of 86 m
+  patch: [0.12, 0.07, 0.015], dab: 0.5, tuss: [0.8, 0.66, 0.52],     // the patches: how much lighter and yellower than the mean (the rest darker by as much), how far the tussocks push their edges about; and the tussocks' own tone
   side: [0.58, 0.12],              // painted from the side below this up component of the normal, the line wandering by this much (until there, strokes painted from above only get longer down the slope, as grass hangs)
   hang: 0.62,                     // on the side the strokes are longer down the fall line (their scale up and down)
   root: [0.5, 0.62, 0.7], tip: [1.5, 1.38, 1.3],            // grass: the tone at the root (cooler) and at the tip (yellower); they average 1
@@ -57,9 +60,17 @@ const FRAG = () => { const L = GROUND_LOOK; return `
           // what is it? green (1) to tan or grey (0); snow
           float twGg = smoothstep(-0.26, 0.24, (twGc.g - twGc.r) / twGl) * smoothstep(0.18, 0.5, twGs);
           float twGw = smoothstep(0.24, 0.14, twGs) * smoothstep(0.42, 0.58, twGl);
-          if (twMo < 0.0) twMo = ${MOTTLE()};
-          float twGo = twMo - 0.5;
-          vec3 twGt = 1.0 + ${v3(L.mottleTint)} * twGo * mix(${f(L.mottleSand)}, 1.0, twGg) * (1.0 - 0.8 * twGw) * (1.0 - smoothstep(${f(L.far[0])}, ${f(L.far[1])}, twGd));
+          float twGa0 = smoothstep(${f(L.mid[0])}, ${f(L.mid[1])}, twGd), twGo = 0.0, twGa1 = mix(${f(L.mottleSand)}, 1.0, twGg) * (1.0 - 0.8 * twGw);
+          vec3 twGt = vec3(1.0);
+          if (twGa0 < 1.0) {
+            if (twMo < 0.0) twMo = ${MOTTLE()};
+            twGo = twMo - 0.5; twGt += ${v3(L.mottleTint)} * (twGo * twGa1 * (1.0 - twGa0));
+          }
+          twGa1 *= twGa0 * (1.0 - smoothstep(${f(L.far[0])}, ${f(L.far[1])}, twGd))${rockV2() ? ' * (1.0 - twRockK)' : ''};
+          if (twGa1 > 0.0) {      // the middle distance: patches with a painted edge, softer the more ground a pixel covers
+            vec4 twGp0 = textureGrad(uTwGsTex, ${m2(L.great)} * vTwWorld.xz, ${m2(L.great)} * twDx.xz, ${m2(L.great)} * twDy.xz) - 0.5; float twGp1 = 0.05 + 0.1 * sqrt(length(twDx) * length(twDy));
+            twGt += twGa1 * (${v3(L.patch)} * (2.0 * smoothstep(-twGp1, twGp1, twGp0.a + twGp0.r * ${f(L.dab)}) - 1.0) + ${v3(L.tuss)} * twGp0.r);
+          }
           float twGf = (1.0 - smoothstep(${f(L.near[0])}, ${f(L.near[1])}, twGd))${rockV2() ? ' * (1.0 - twRockK)' : ''};   // (bare rock has its own marks: rock-look.js)
           if (twGf > 0.0) {
             // from above, or from the side the slope faces
@@ -71,7 +82,7 @@ const FRAG = () => { const L = GROUND_LOOK; return `
             }
             vec4 twG2 = twBr;                                    // (a footpath near has read it: ground-ways.js)
             if (twGh0 || twBr.a < 0.0) twG2 = textureGrad(uTwGsTex, ${m2(L.strokes)} * twGp, ${m2(L.strokes)} * twGa, ${m2(L.strokes)} * twGb);
-            float twGr = 0.5 + (twG2.r - 0.5) * (1.0 + ${f(L.alone[2] - 1)} * smoothstep(${f(L.alone[0])}, ${f(L.alone[1])}, twGd));
+            float twGr = 0.5 + (twG2.r - 0.5) * (1.0 + (${f(L.alone[2] - 1)} + 1.4 * twGo) * smoothstep(${f(L.alone[0])}, ${f(L.alone[1])}, twGd));
             // the edge of the grass: tufts, not a blur
             float twGe = 4.0 * twGg * (1.0 - twGg), twGv = twGg, twGy1 = 0.0;
             if (twGe > 0.0) {
