@@ -3,7 +3,7 @@
 // Each route is walked in straight lines in the plot's own frame, as someone holding W and steering at the next point does.
 import { mkHome } from './stand-in.mjs';
 const { playerRig } = await import('../move/node-rig.mjs'), { W } = await import('../layout/world-node.mjs');
-const { defaultHome, IDS } = await import('../../home.js');
+const { defaultHome, IDS, clearOf } = await import('../../home.js');
 let bad = 0; const ok = (c, m, info = '') => { if (!c) { bad++; process.exitCode = 1; } console.log(`${c ? 'PASS' : 'FAIL'} ${m}${c || info === '' ? '' : ' : ' + JSON.stringify(info).slice(0, 400)}`); };
 const R = await playerRig(), P = R.player, H = await mkHome(W, { player: P });
 const load = (lv) => { H.state.g.home = { ...defaultHome(), claimed: true, lv: Object.fromEntries(IDS.map((i) => [i, lv])) }; P.position.set(500, 0, 500); H.state.emit('load', H.state.g); H.frame(0.05); };
@@ -18,6 +18,7 @@ function walk(id, start, path) {
   }
   return { stuck: null, ys };
 }
+/** How wide the way across x0..x1 is at local z, for a body of no width: the widest run with nothing solid in it, m. */
 function clearWidth(id, x0, x1, z) { const F = frame(id); let best = 0, run = 0; for (let x = x0; x <= x1 + 1e-9; x += 0.02) { run = clearOf(...F.out(x, z), W.boxes, W.obstacles, 0) ? run + 0.02 : 0; best = Math.max(best, run); } return best; }
 
 for (const lv of [2, 3]) {   // the tide stair in the pier's sheltered side
@@ -26,4 +27,6 @@ for (const lv of [2, 3]) {   // the tide stair in the pier's sheltered side
 }
 { const down = walk('docks', [0, 33], [[0, 36.3], [3.2, 37.2], [5.05, 37.75], [5.05, 36.4], [5.3, 35.4]]); ok(!down.stuck && down.ys.at(-1) < -0.6, 'the jetty with its landing: you walk down the steps to the sheltered stage', down);
   for (const x of [5.0, 5.35]) { const up = walk('docks', [5.3, 35.4], [[x, 36.4], [x, 37.7], [3.2, 37.2], [0, 36.3]]); ok(!up.stuck && up.ys.at(-1) > -0.05, `and back up again, ${x < 5.2 ? 'close by the rail' : 'up the middle'}`, up); } }
+{ const worst = Math.min(...Array.from({ length: 41 }, (_, i) => clearWidth('boatshed', 2.1, 3.7, -3.2 + i * 0.05))); ok(worst >= 1.1, `the covered dock's sheltered quay is ${worst.toFixed(2)} m clear past the pump`);
+  for (const [sd, name, from] of [[1, 'pump', [[2.3, -3.0]]], [-1, 'winch', [[-1.5, -2.2], [-1.6, -1.6], [-2.6, -1.3]]]]) { const r = walk('boatshed', [0, -4.5], [...from, [sd * 2.6, 0], [sd * 2.45, 1.5], [sd * 2.4, 4.4], [sd * 2.5, 6.2], [sd * 2.4, 4.4], [sd * 2.6, 0], ...from.slice().reverse(), [0, -4.5]]); ok(!r.stuck, `out along the quay past the ${name} and back`, r); } }
 console.log(bad ? `${bad} FAILED` : 'all passed'); process.exit(bad ? 1 : 0);
