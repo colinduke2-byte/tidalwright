@@ -9,6 +9,8 @@
 // 4. walking: from a cove's shore the backs cannot be walked straight up, but for the way up behind a beach, which can;
 // 5. the plateau: the rock piles stand on the record's tors (the three the plateau has always had among them);
 // 6. the walls: hanging valleys lower their skyline, gullies wander as they climb but not at the foot nor by the town;
+// 8. the feet of the rocks and the stack run down to the sea floor with no rim, and they stand close in (old saves: the water a passing boat lay in stays water);
+// 9. the first shape() is cheap (no table over the whole island), the same whoever asks first, and the far model's coast is found in few steps.
 // 7. the cost: a point in the channel, the town, over the ice or on the inner plateau reads no cove, cliff or rock (the grid's bits).
 import { readFileSync } from 'node:fs';
 const LY = await import('../../regions/north/layout.js');
@@ -158,6 +160,35 @@ const st = G.stack;
   for (let s = 2400; s <= 5600; s += 40) for (let u = -1; u <= 1; u += 0.1) look(P.at(s, u * P.halfW(s)));
   for (let s = 7000; s <= 7280; s += 20) for (let u = -300; u <= 300; u += 30) look(P.at(s, u));
   ok(`the basin and the glacier's front read none of the outer coast's features (${busy} of ${n} places)`, busy === 0);
+}
+// ---- 8. the feet of the rocks and the stack ----
+{
+  const g = {}, worst = [];
+  for (const [i, R] of [...G.rocks, G.stack].entries()) {
+    let rim = 0, off = 0;
+    for (let a = 0; a < 6.28; a += 0.05) for (let r = R.r * 2.2; r < R.r * 4.4; r += 1) {   // (only where the rock's own ground is what stands there: seaward of the coast's foot)
+      const at = (q) => ({ x: R.x + Math.sin(a) * q, z: R.z + Math.cos(a) * q }), p = at(r), q = at(r + 1), here = ground(p.x, p.z), next = ground(q.x, q.z);
+      if (here <= Math.max(old(p.x, p.z), seabed(p.x, p.z)) + 0.01 && next <= Math.max(old(q.x, q.z), seabed(q.x, q.z)) + 0.01) continue;
+      bare.geo(p.x, p.z, g); if (g.cE > -25) continue;
+      rim = Math.max(rim, Math.abs(next - here));
+    }
+    bare.geo(R.x, R.z, g); off = -g.cE; worst.push([i + 1, rim, off + R.r]);
+  }
+  ok(`no rim round the rocks' and the stack's feet (at most ${Math.max(...worst.map((w) => w[1])).toFixed(1)} m in a metre)`, worst.every((w) => w[1] < 4), worst.map((w) => `${w[0]}: ${w[1].toFixed(1)}`).join(', '));
+  ok(`they stand close in, within 160 m of the shore (${Math.max(...worst.map((w) => w[2])).toFixed(0)} m)`, worst.every((w) => w[2] < 160), worst.map((w) => `${w[0]}: ${w[2].toFixed(0)}`).join(', '));
+}
+
+// ---- 9. the first shape() ----
+{
+  // counted, not timed (the time is printed): the record's own coast asked in two orders, and how often the far lines ask where a place lies
+  const pts = []; for (let i = 0; i < 4000; i++) { const a = i * 2.39996, r = LF.r * 1.3 * Math.sqrt((i + 0.5) / 4000); pts.push([LF.x + Math.sin(a) * r, LF.z + Math.cos(a) * r]); }
+  const t0 = performance.now(), A = FL.shape({ ...LF }), t1 = performance.now(), B = FL.shape({ ...LF });
+  const a = pts.map(([x, z]) => A.height(x, z)), b = pts.slice().reverse().map(([x, z]) => B.height(x, z)).reverse();
+  ok(`the ground is the same whichever place is asked for first (${pts.length} places; a shape made in ${(t1 - t0).toFixed(1)} ms)`, a.every((h, i) => h === b[i]));
+  let n = 0; const C = { ...G, geo: (...q) => { n++; return G.geo(...q); } }; S.runToEnd(FL.coastLines(C, 40));
+  ok(`the far model's coast is found in few steps (${n} places asked, where it was over 8000)`, n < 5000);
+  const src = readFileSync(new URL('../../regions/north/ice.js', import.meta.url), 'utf8'); const { ICE } = await import('../../regions/north/ice.js'), W = FL.iceWallPlan(G, LF.seed || 7);
+  ok('the ice record works the front out only when asked, and it is the wall that is drawn', !/^const .*longfjord\(LF\), LF\.seed \|\| 7\);/m.test(src) && [-200, 0, 150].every((u) => ICE.front.out(u) === W.out(u)));
 }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);
