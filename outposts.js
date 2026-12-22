@@ -575,13 +575,13 @@ function stoneBase(B, F, ry, w, d, lo, top, seed) {
   const rows = Math.max(1, Math.ceil((top - lo) / 0.34)), rh = (top - lo) / rows, g = B.g;
   for (const [ax, at, u0, u1] of [['x', -d / 2, -w / 2 - 0.16, w / 2 + 0.16], ['x', d / 2, -w / 2 - 0.16, w / 2 + 0.16], ['z', -w / 2, -d / 2 + 0.16, d / 2 - 0.16], ['z', w / 2, -d / 2 + 0.16, d / 2 - 0.16]]) {
     { const [cx, cz] = ax === 'x' ? F((u0 + u1) / 2, at) : F(at, (u0 + u1) / 2), L = u1 - u0 - 0.08; B.block(cx, (lo + top) / 2 - 0.03, cz, ax === 'x' ? L : 0.24, top - lo - 0.04, ax === 'x' ? 0.24 : L, ry, COL.stoneD, 0, SKIP.bottom); }
-    const joint = ax === 'x' ? SKIP.left | SKIP.right : SKIP.front | SKIP.back;
+    const joint = ax === 'x' ? SKIP.left | SKIP.right : SKIP.front | SKIP.back, inner = ax === 'x' ? (at < 0 ? SKIP.front : SKIP.back) : at < 0 ? SKIP.right : SKIP.left;   // (the core hides their backs)
     for (let r = 0; r < rows; r++) {
       const y = lo + rh * (r + 0.5); let a = u0, k = 0;
       while (a < u1 - 0.02) {
         let b = a + (0.44 + 0.4 * hh(seed + r * 7, k + at)) * (k || !(r & 1) ? 1 : 0.6); if (u1 - b < 0.2) b = u1;
         const [x, z] = ax === 'x' ? F((a + b) / 2, at) : F(at, (a + b) / 2), L = b - a - 0.03, t = 0.3 + 0.07 * hh(k + r, seed + at);
-        if (!g || y + rh / 2 > g(x, z) - 0.08) B.block(x, y, z, ax === 'x' ? L : t, rh - 0.03, ax === 'x' ? t : L, ry, jit(COL.stone, 0.15, seed + r * 7, k * 3 + at), 0, SKIP.bottom | (r < rows - 1 ? SKIP.top : 0) | (a > u0 && b < u1 ? joint : 0));
+        if (!g || y + rh / 2 > g(x, z) - 0.08) B.block(x, y, z, ax === 'x' ? L : t, rh - 0.03, ax === 'x' ? t : L, ry, jit(COL.stone, 0.15, seed + r * 7, k * 3 + at), 0, inner | SKIP.bottom | (r < rows - 1 ? SKIP.top : 0) | (a > u0 && b < u1 ? joint : 0));
         a = b; k++;
       }
     }
@@ -971,13 +971,13 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   if (world.obstaclesNear) { const o = world.obstaclesNear.bind(world); world.obstaclesNear = (x, z, r) => { const out = o(x, z, r); for (const s of sites) if (nearOp(s, x, z, r)) { const L = colOf(s).obs; for (let i = 0; i < L.length; i++) { const q = L[i]; if (Math.abs(x - q.x) < q.r + r && Math.abs(z - q.z) < q.r + r) out.push(q); } } return out; }; }
 
   // ---- E at an outpost: at the foot of the hut's steps; the bed answers from there, the porch and inside ----
-  for (const s of sites) { const L = hutLevels(s, g), [x, z] = L.F(...L.door), [bx, bz] = L.F(0, -1.0); s.door = { x, z }; s.bed = { x: bx, z: bz }; }
+  for (const s of sites) { const L = hutLevels(s, g), [x, z] = L.F(...L.door), [bx, bz] = L.F(0, -1.0); s.door = { x, z }; s.bed = { x: bx, z: bz, r: Math.max(OUTPOST.useR, Math.hypot(bx - x, bz - z) + 1.5) }; }
   for (const s of sites) {
     state.addInteractable({ id: 'outpost-' + s.id, x: s.door.x, z: s.door.z, r: OUTPOST.useR, label: `E ${s.name}: build, trade and rest`,
       enabled: () => !(has(s.id, 'hut') && night()), use: () => api.onOpen && api.onOpen(s.id) });
     state.addInteractable({ id: 'outpost-root-' + s.id, x: s.x, z: s.z, r: 3.5, label: `E ${s.name}: build, trade and rest`,
       enabled: () => true, use: () => api.onOpen && api.onOpen(s.id) });
-    state.addInteractable({ id: 'outpost-bed-' + s.id, x: s.bed.x, z: s.bed.z, r: OUTPOST.useR, label: 'E sleep in the hut until morning',
+    state.addInteractable({ id: 'outpost-bed-' + s.id, x: s.bed.x, z: s.bed.z, r: s.bed.r, label: 'E sleep in the hut until morning',
       enabled: () => has(s.id, 'hut') && night(), use: () => api.onSleep && api.onSleep({ ashore: true, site: s.id }) });
   }
   const night = () => { const h = state.hour(); return h >= 18 || h < 5; };
