@@ -156,9 +156,9 @@ function innerWalls(I, { P, len, tS, tSide, sd, gully }) {
     low[j][i] = rib + m * (26 * sm(0.05, 0.17, b1) - 11 * sm(0.08, 0.22, -b1));   // (behind Ravenhithe only the high ones: its shelf and the slope at its back keep their shape)
     high[j][i] = rib + m1 * (48 * sm(0.03, 0.19, b2) - 22 * sm(0.08, 0.25, -b2));
     gul[j][i] = (26 + m * (5 + 24 * N(s * 0.0024 - v, 3.9))) * gully(s, side);
-    for (let b = 0; m1 > 0 && b < NB; b++) {
+    for (let b = 0; m > 0 && b < NB; b++) {
       Y[b][j][i] = Math.max(52, [66, 160, 295][b] + 42 * N(s * 0.0013 + v + b * 9.1, b * 3.3) + 14 * N(s * 0.0065 - v, b * 5.1 + 1) + [34, 48, 60][b] * (sm(-0.05, 0.05, N(s * 0.0021 + b * 5.7 - v, 6.6 + b)) - 0.5));   // (broken by faults: a band goes on higher or lower past one)
-      A[b][j][i] = (b ? m1 : m) * (1 - 0.55 * sm(0.05, 0.17, b ? b2 : b1)) * (8.5 + 3 * N(s * 0.004 + b, v)) * sm(-0.02, 0.24, N(s * 0.0041 + v * 0.7 + b * 13.7, 4.4 + b));
+      A[b][j][i] = m * (1 - 0.55 * sm(0.05, 0.17, b ? b2 : b1)) * (8.5 + 3 * N(s * 0.004 + b, v)) * sm(-0.02, 0.24, N(s * 0.0041 + v * 0.7 + b * 13.7, 4.4 + b));
     }
   };
   CH.forEach((C, k) => {   // which chute can matter at each sample: the nearest
@@ -481,11 +481,7 @@ export function shape(I) {
       if (st > 0) hV = Math.max(hV, Math.min(0.17 * cV, 0.17 * st + 0.04 * (cV - st)));   // a strand: a low bank of stones and turf under the wall
       if (cone > hV) hV = cone;                  // a chute's debris, down to the water
       if (k > 0) {   // Ravenhithe's shelf: the wall stands back behind a flat shore
-        let sh = cV < SHELF.depth ? G.shelfRise(cV) : NaN;
-        if (sh !== sh) {   // (from 70 m behind it on, the wall over the town has its buttresses, gullies and bands as well)
-          const b = cV - SHELF.depth, q = b > 70 ? sm(70, 160, b) : 0;
-          sh = SHELF.top + wallRise(q > 0 ? b + q * (WL.stand(s, side, b) - WL.gully(s, side)) : b, T - SHELF.top, kW); if (q > 0) sh += (WL.bands(s, side, sh) - sh) * q;
-        }
+        const sh = cV < SHELF.depth ? G.shelfRise(cV) : SHELF.top + wallRise(cV - SHELF.depth + (cV > SHELF.depth + 70 ? WL.stand(s, side, cV - SHELF.depth) * sm(70, 150, cV - SHELF.depth) : 0), T - SHELF.top, kW);
         hV = mix(hV, sh, k); flat = k * (1 - sm(SHELF.depth - 20, SHELF.depth + 20, cV));
       }
     }
