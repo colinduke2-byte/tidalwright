@@ -825,7 +825,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     boatGround(x, z) {
       for (const id of ['docks', 'boatshed']) {
         if (!lvOf(id)) continue; const p = plots[id], dx = x - p.x, dz = z - p.z, c = Math.cos(p.ry), s = Math.sin(p.ry), lx = dx * c - dz * s, lz = dx * s + dz * c;
-        if (id === 'docks') { const L = CAPACITY.docks.length[lvOf(id) - 1]; if ((Math.abs(lx) < 1.4 && lz > -1 && lz < L + 0.3) || (lvOf(id) === 3 && Math.abs(lx) < 4.8 && lz > L && lz < L + 4.8)) return 1; }
+        if (id === 'docks') { const L = CAPACITY.docks.length[lvOf(id) - 1]; if ((Math.abs(lx) < 1.4 && lz > -1 && lz < L + 0.3) || (lvOf(id) === 3 && lx > -4.8 && lx < (lz > L + 0.3 ? 8.1 : 4.8) && lz > L && lz < L + 4.8)) return 1; }   // the landing, with the lee stage and its punt at the +x end
         else if (Math.abs(lx) < 3.4 && lz > -6 && lz < 6.5) return 1;
       }
       return null;
