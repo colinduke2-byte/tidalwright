@@ -1008,10 +1008,14 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         if (dx * dx + dz * dz < rr * rr && dx * dx + dz * dz > 1e-8) { const d = Math.sqrt(dx * dx + dz * dz); F.x = o.x + dx / d * rr; F.z = o.z + dz / d * rr; hit = true; }
       }
     }
+    apart(F);
+  }
+  function apart(F) {
     for (const G of folk) {
       if (G === F || !G.on || G.inside) continue;
       const dx = F.x - G.x, dz = F.z - G.z, d2 = dx * dx + dz * dz;
-      if (d2 < 0.55 * 0.55 && d2 > 1e-8) { const d = Math.sqrt(d2), k = (0.55 - d) * 0.5; F.x += dx / d * k; F.z += dz / d * k; }
+      if (d2 <= 1e-8) { F.x += 0.02 * Math.cos(F.seed * 2.4); F.z += 0.02 * Math.sin(F.seed * 2.4); }   // on the very same spot: any way out
+      else if (d2 < 0.55 * 0.55) { const d = Math.sqrt(d2), k = (0.55 - d) * 0.5; F.x += dx / d * k; F.z += dz / d * k; }
     }
   }
   // a walk to a house door: along the street to the step, straight at the door, one stride through it (the wall hides them as they go in)
@@ -1021,6 +1025,18 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   }
   /** Off to a door, and in. */
   function goIn(F, D) { F.door = D === homeDoor(F) ? null : D; F.st = 'toDoor'; F.re.on = false; FA.release(F); routeDoor(F, D); }
+  /** Somebody ahead of them at the same door: they wait their turn a step behind (the nearer one goes first, so nobody waits for ever). */
+  function queued(F, D) {
+    const d = (F.x - D.x) ** 2 + (F.z - D.z) ** 2;
+    for (const G of folk) {
+      if (G === F || !G.on || G.inside || G.st !== 'toDoor' || doorNow(G) !== D || !G.path.length || !G.path[0].tight || G.path.length > F.path.length) continue;
+      const e = (G.x - D.x) ** 2 + (G.z - D.z) ** 2;
+      if ((e < d || (e === d && G.seed < F.seed)) && (G.x - F.x) ** 2 + (G.z - F.z) ** 2 < 0.9 * 0.9) return true;
+    }
+    return false;
+  }
+  /** Somebody else is on that doorstep on their way out. */
+  function stepTaken(F, D) { for (const G of folk) if (G !== F && G.on && !G.inside && G.st !== 'toDoor' && ((G.x - D.fx) ** 2 + (G.z - D.fz) ** 2 < 0.8 * 0.8 || (G.x - D.x) ** 2 + (G.z - D.z) ** 2 < 1)) return true; return false; }
   const pathLen = (F) => { let l = 0, x = F.x, z = F.z; for (const p of F.path) { l += Math.hypot(p.x - x, p.z - z); x = p.x; z = p.z; } return l; };
   function talk(F) {
     const h = state.hour(), night = h >= 21 || h < 6, lines = F.d.lines;
@@ -1061,7 +1077,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       }
       if (F.st === 'leaving' && F.hold) {   // behind the door: it opens first
         HD.want = true; HD.inside++; HD.lit = true; F.inside = true; F.rig.root.visible = false;
-        if (HD.open > 0.85) { F.hold = false; F.inside = false; }
+        if (HD.open > 0.85 && ((F.holdT = (F.holdT ?? 0) + dt) > 5 || !stepTaken(F, HD))) { F.hold = false; F.inside = false; F.holdT = 0; }   // one at a time
         continue;
       }
       // ---- where to next
@@ -1089,7 +1105,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         // (for three seconds: somebody standing in the middle of the street must not keep a person from going home)
         const near = !p.tight && Math.hypot(px - F.x, pz - F.z) < 1.3;
         F.blockT = near ? (F.blockT ?? 0) + dt : 0;
-        const blocked = near && F.blockT < 3;
+        const queue = p.tight && F.st === 'toDoor' && queued(F, HD), blocked = queue || (near && F.blockT < 3);
+        if (F.st === 'toDoor' && p.tight && F.path.length > 1) apart(F);   // round a doorstep they still keep off each other
         const sp = blocked ? 0 : (1.25 + (F.seed % 3) * 0.12) * (F.fa.look.pace ?? 1) * (F.d.scale ? 1.3 : 1) * (blow && F.st === 'toDoor' ? DAY_TUNE.stormHurry : 1);
         if (d < (p.tight ? 0.1 : 0.6)) F.path.shift();
         else { const x0 = F.x, z0 = F.z; F.x += dx / d * Math.min(sp * dt, d) ; F.z += dz / d * Math.min(sp * dt, d); F.yaw = turnTo(F.yaw, Math.atan2(dx, dz), dt * (p.tight ? 9 : 5)); if (!p.tight) slideFolk(F);
@@ -1641,7 +1658,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     g.dispose();
   }
   return {
-    warm, update, boatGround, install, addRumours, scope, folk, stats, rumours: rumourPool, hearRumour, openPanel, closePanel,
+    get day() { return DAY; }, warm, update, boatGround, install, addRumours, scope, folk, stats, rumours: rumourPool, hearRumour, openPanel, closePanel,
     get layout() { return L; }, get built() { return !!built; }, get parts() { return built; }, get farBuilt() { return !!far; }, get farVisible() { return !!far && far.grp.visible; }, get isOpen() { return !!open || scope.on; },
     get sails() { const TR = get('traders'); if (TR) return TR.sails; return sailState.map((R) => ({ name: R.s.name, x: R.x, z: R.z, bound: R.bound })); },
     get voyage() { return currentVoyage(); }, setVoyage(v) { voyage = v; },

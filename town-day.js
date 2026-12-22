@@ -100,21 +100,43 @@ function propFree(T, ax, az, bx, bz, m = 0.29) {
   for (const o of T.obstacles) { const u = clamp(((o.x - ax) * dx + (o.z - az) * dz) / L2, 0, 1); if (Math.hypot(ax + dx * u - o.x, az + dz * u - o.z) < o.r + m) return false; }
   return true;
 }
+/** The point to the side that makes the shortest clear way from a to b, or null. even: over even, dry ground only (off the streets). */
+function around(T, x, z, bx, bz, even) {
+  const dx = bx - x, dz = bz - z, L = Math.hypot(dx, dz) || 1; let best = null, bl = Infinity;
+  for (let u = 0.2; u < 0.9; u += 0.15) for (let k = 1; k <= 8; k++) for (let sd = -1; sd <= 1; sd += 2) {
+    const o = k * 0.6 * sd, qx = x + dx * u - dz / L * o, qz = z + dz * u + dx / L * o, l = Math.hypot(qx - x, qz - z) + Math.hypot(bx - qx, bz - qz);
+    if (l >= bl) continue;
+    if (even ? direct(T, x, z, qx, qz) && direct(T, qx, qz, bx, bz) : propFree(T, x, z, qx, qz) && propFree(T, qx, qz, bx, bz) && T.ground(qx, qz) > 0.6 && legFree(T, x, z, qx, qz) && legFree(T, qx, qz, bx, bz)) { bl = l; best = { x: qx, z: qz }; }
+  }
+  return best;
+}
 /** Round what stands in the way (the street's own line runs through the hull on the slip): a route's legs that a prop blocks get one more
  *  point to the side, the shortest way round that is clear of props and walls. path is changed in place; from (x, z). */
 export function roundProps(T, path, x, z) {
+  // straight on where the ground allows it, instead of back to the street's nearest corner and out again: at the start, and to a place to stand
+  while (path.length > 1 && !path[0].tight && !path[1].tight && direct(T, x, z, path[1].x, path[1].z)) path.shift();
+  const last = path[path.length - 1];
+  if (path.length > 1 && !last.tight) {   // a place near by, with a crate between: round the crate, not round by the street
+    const d = Math.hypot(last.x - x, last.z - z); let l = 0, ax = x, az = z; for (const p of path) { l += Math.hypot(p.x - ax, p.z - az); ax = p.x; az = p.z; }
+    if (d < 26 && l > d * 1.4) { const q = around(T, x, z, last.x, last.z, true); if (q) { path.length = 0; path.push(q, last); return; } }
+  }
+  const e = path.length - (path.length > 1 && path[path.length - 1].seat ? 2 : 1);
+  if (e >= 0 && !path[e].tight) for (let k = e; k > 0 && !path[k - 1].tight; k--) { const a = k > 1 ? path[k - 2] : null; if (!direct(T, a ? a.x : x, a ? a.z : z, path[k].x, path[k].z)) break; path.splice(k - 1, 1); }
   for (let i = 0; i < path.length && path.length < 60; i++) {
     const p = path[i];
     if (!p.tight && !propFree(T, x, z, p.x, p.z)) {
-      const dx = p.x - x, dz = p.z - z, L = Math.hypot(dx, dz) || 1; let best = null, bl = Infinity;
-      for (let u = 0.2; u < 0.9; u += 0.15) for (let k = 1; k <= 8; k++) for (let sd = -1; sd <= 1; sd += 2) {
-        const o = k * 0.6 * sd, qx = x + dx * u - dz / L * o, qz = z + dz * u + dx / L * o, l = Math.hypot(qx - x, qz - z) + Math.hypot(p.x - qx, p.z - qz);
-        if (l < bl && propFree(T, x, z, qx, qz) && propFree(T, qx, qz, p.x, p.z) && T.ground(qx, qz) > 0.6 && legFree(T, x, z, qx, qz) && legFree(T, qx, qz, p.x, p.z)) { bl = l; best = { x: qx, z: qz, mid: true }; }
-      }
+      const best = around(T, x, z, p.x, p.z, false);
       if (best) { path.splice(i, 0, best); i++; }
     }
     x = p.x; z = p.z;
   }
+}
+/** A short straight walk over even, dry ground with nothing in the way. */
+function direct(T, ax, az, bx, bz) {
+  const L = Math.hypot(bx - ax, bz - az); if (L > 26) return false;
+  const y0 = T.ground(ax, az), y1 = T.ground(bx, bz), n = Math.ceil(L); if (Math.abs(y1 - y0) > 0.4 + L * 0.2) return false;
+  for (let i = 1; i < n; i++) { const y = T.ground(ax + (bx - ax) * i / n, az + (bz - az) * i / n); if (y < 0.75 || Math.abs(y - y0 - (y1 - y0) * i / n) > 0.35) return false; }
+  return propFree(T, ax, az, bx, bz) && legFree(T, ax, az, bx, bz);
 }
 function netDist(T, x, z) {
   let m = Infinity;
