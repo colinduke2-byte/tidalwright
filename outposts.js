@@ -936,6 +936,15 @@ export function buildOutpostLights(P, built, g, panes = outpostPanes(P, built, g
     if (big) { point(q.x, q.y, q.z, 1.1, GLOW.lamp, 2.2, 0); pool(q.x, q.z, q.y, 4.2, 0.2); }
     else if (!thin) { point(q.x, q.y, q.z, 0.5, GLOW.lamp, 1.6, 0); pool(q.x, q.z, q.y, 2.3, 0.62); }
   }
+  // a hut you can walk into: the lamp on its table lights the room, and the open door the porch
+  if (Lv && Lv.door) {
+    const at = (u, y, v) => opAt(Lv.F, u, Lv.fy + y, v), hd = D.d / 2, lu = 1.5, lv = -0.62, N = 5, lay = (u0, u1, v0, v1, f) => { for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) { const p = (a, b) => f(u0 + (u1 - u0) * a / N, v0 + (v1 - v0) * b / 3); quad(glow, none, p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), p(i, j)); } };
+    lay(-1.68, 1.68, -hd + 0.08, hd - 0.08, (u, v) => { const f = Math.max(0, 1 - Math.hypot(u - lu, v - lv) / 3.8); return [at(u, 0.045, v), mul(GLOW.spill, 0.4 * f * f + 0.05)]; });   // its floor
+    for (let i = 0; i < N; i++) { const p = (k, y) => { const u = -1.68 + 3.36 * k / N; return [at(u, y, hd - 0.12), mul(GLOW.spill, (0.1 + 0.12 * (k / N)) * (y > 1 ? 0.45 : 1))]; }; quad(glow, none, p(i + 1, 0.05), p(i, 0.05), p(i, 2.0), p(i + 1, 2.0)); }   // the wall you see from the door
+    for (let k = 0; k < 6; k++) { const a = (q) => q / 6 * TAU, e = (q, r, h, c) => [at(lu + Math.sin(a(q)) * r, h, lv + Math.cos(a(q)) * r), c]; quad(glow, none, e(k, 0.062, 0.83, GLOW.lamp), e(k + 1, 0.062, 0.83, GLOW.lamp), e(k + 1, 0.062, 0.95, GLOW.winHi), e(k, 0.062, 0.95, GLOW.winHi)); }
+    const rows = [[0.0, 0.55, 0.42], [0.7, 0.62, 0.26], [D.porch, 0.8, 0.06]], G = (r, j) => { const [o, w, k] = rows[r]; return [at([-1, 0, 1][j] * w, 0.05, -hd - 0.06 - o * 0.96), mul(GLOW.spill, j === 1 ? k : k * 0.45)]; };
+    for (let r = 0; r < 2; r++) for (let j = 0; j < 2; j++) quad(glow, none, G(r, j), G(r, j + 1), G(r + 1, j + 1), G(r + 1, j));
+  }
   // the smokehouse: the fire's bed and the glow in its mouth, a red light behind the fish, and the glow on the ground before it
   if (has('smoke')) {
     const D2 = DIM.smoke, { F, fy } = smokeAt(P.smoke, hry, g), d = D2.d / 2, at = (u, y, v) => opAt(F, u, fy + y, v), f = GLOW.fire, n = 7;
@@ -979,14 +988,22 @@ export function buildOutpostFar(P, built, g) {
   }
   { const J = jettyLamp(P), [ax, az] = frameOf(J, J.a)(-0.4, 0); opPole(B, [J.x, J.y - 0.2, J.z], [J.x, J.y + 2.3, J.z], 0.07, 3, st.dark); opTurn(B, ax, az, [[0.13, J.y + 1.7, st.iron], [0.13, J.y + 2.15, st.iron]], 4); }
   if (has('hut')) {
-    const D = DIM.hut, Lv = hutLevels(P, g), { F, fy, lo } = Lv, solid = st.base === 'stone' || st.base === 'coral', post = solid ? mix(st.stone, st.stoneD, 0.4) : st.dark, wall = mix(st.wall === 'stone' ? st.stone : st.wood, st.dark, 0.14), at = (u, y, v) => opAt(F, u, y, v);
+    const D = DIM.hut, Lv = hutLevels(P, g), { F, fy, lo } = Lv, solid = st.base === 'stone' || st.base === 'coral', post = solid ? mix(st.stone, st.stoneD, 0.4) : st.dark, wall = mix(st.wall === 'stone' ? mix(st.stone, st.wood, 0.55) : st.wood, st.dark, 0.14), at = (u, y, v) => opAt(F, u, y, v);
     opFarHouse(B, F, { w: D.w + 0.1, d: D.d + 0.1, y0: solid ? lo - 0.2 : fy - 0.15, wallTop: fy + D.wall, rise: D.rise || 1.25, over: 0.45, wall, roof: mix(st.thatch, st.thatchD, 0.3), edge: mix(st.thatch, st.dark, 0.35), t: 0.2 });
     if (!solid) for (const u of [-1, 1]) for (const v of [-D.d / 2 - D.porch + 0.1, D.d / 2 - 0.1]) { const [x, z] = F(u * (D.w / 2 - 0.1), v); opPole(B, [x, g(x, z) - 0.2, z], [x, fy, z], 0.12, 4, post); }
     B.box(...at(0, fy - 0.08, -D.d / 2 - D.porch / 2), D.w + 0.2, solid ? 0.16 : 0.18, D.porch, hry, mix(st.deck, st.dark, 0.2));
     if (solid) { const y = (fy - 0.15 + lo - 0.2) / 2; B.box(...at(0, y, -D.d / 2 - D.porch / 2), D.w, fy - 0.15 - lo + 0.2, D.porch - 0.05, hry, post); }
-    for (const u of [-1, 1]) opPole(B, at(u * (D.w / 2 - 0.05), fy, -D.d / 2 - D.porch + 0.08), at(u * (D.w / 2 - 0.05), fy + D.wall - 0.5, -D.d / 2 - D.porch + 0.08), 0.08, 4, st.dark);
-    opFace(B, [at(0.45, fy, -D.d / 2 - 0.09), at(-0.45, fy, -D.d / 2 - 0.09), at(-0.45, fy + 1.85, -D.d / 2 - 0.09), at(0.45, fy + 1.85, -D.d / 2 - 0.09)], st.woodL);
-    { const n = Lv.n, y1 = fy - 0.02, y0 = Math.min(Lv.gF, fy - 0.1), v1 = Lv.front, v0 = Lv.front - 0.3 * n; opFace(B, [at(0.55, y0, v0), at(-0.55, y0, v0), at(-0.55, y1, v1), at(0.55, y1, v1)], mix(st.deck, st.dark, 0.15)); for (const s of [-1, 1]) { const t = [at(s * 0.55, y0, v0), at(s * 0.55, y1, v1), at(s * 0.55, y0 - 0.1, v1)]; opFace(B, s > 0 ? t : t.reverse(), mix(st.deck, st.dark, 0.3)); } }
+    const pr = D.rise ? { v0: -1.2, y0: fy + D.wall + D.rise * (1 - 1.2 / (D.d / 2)), v1: -D.d / 2 - D.porch - 0.32 } : null, pz = -D.d / 2 - D.porch + 0.1;   // (a hut whose front slope runs on over its porch)
+    if (pr) {
+      const y1 = pr.y0 + (pr.v1 - pr.v0) * 0.24, t = 0.17, hx = D.w / 2 + 0.44, rf = mix(st.thatch, st.thatchD, 0.3), ed = mix(st.thatch, st.dark, 0.35);
+      opFace(B, [at(hx, y1 + t, pr.v1), at(-hx, y1 + t, pr.v1), at(-hx, pr.y0 + t, pr.v0), at(hx, pr.y0 + t, pr.v0)], rf); opFace(B, [at(-hx, y1, pr.v1), at(hx, y1, pr.v1), at(hx, pr.y0, pr.v0), at(-hx, pr.y0, pr.v0)], ed); opFace(B, [at(hx, y1, pr.v1), at(-hx, y1, pr.v1), at(-hx, y1 + t, pr.v1), at(hx, y1 + t, pr.v1)], ed);
+      for (const q of [-1, 1]) { const e = [at(q * hx, y1, pr.v1), at(q * hx, y1 + t, pr.v1), at(q * hx, pr.y0 + t, pr.v0), at(q * hx, pr.y0, pr.v0)]; opFace(B, q > 0 ? e : e.reverse(), ed); }
+    }
+    for (const u of [-1, 1]) opPole(B, at(u * (D.w / 2 - 0.05), fy, pz), at(u * (D.w / 2 - 0.05), pr ? pr.y0 + (pz - pr.v0) * 0.24 : fy + D.wall - 0.5, pz), 0.08, 4, st.dark);
+    { const c = D.rise ? mix(st.soot, st.woodL, 0.25) : st.woodL, v = -D.d / 2 - 0.09; opFace(B, [at(0.5, fy, v), at(-0.5, fy, v), at(-0.5, fy + 1.88, v), at(0.5, fy + 1.88, v)], c); }   // the doorway
+    { const [x, z] = F(-D.w / 2 - 0.48, D.d / 2 - 0.35); B.box(x, g(x, z) + 0.38, z, 0.55, 0.85, 0.55, hry, D.rise ? mix(st.wood, st.dark, 0.2) : st.dark); }   // the water butt
+    { const A = Lv.at || ((r) => [0, Lv.front - r]), n = Lv.n, w = Lv.hw || 0.55, side = (r, s, y) => { const [u, v] = A(r); return Lv.dir ? at(u, y, v + s * w) : at(u + s * w, y, v); }, y1 = fy - 0.02, y0 = Math.min(Lv.gF, fy - 0.1), L = n * 0.3, sc = solid ? st.stone : st.deck, sg = Lv.dir > 0 ? -1 : 1;
+      const q = [side(L, sg, y0), side(L, -sg, y0), side(0, -sg, y1), side(0, sg, y1)]; opFace(B, q, mix(sc, st.dark, 0.15)); for (const s of [-1, 1]) opBoth(B, [side(L, s, y0), side(0, s, y1), side(0, s, y0 - 0.1)], mix(sc, st.dark, 0.3)); }
   }
   if (has('hut')) {   // the logs of the path up from the jetty (their stakes left out)
     const dx = Math.sin(P.a), dz = Math.cos(P.a), Lv = hutLevels(P, g), [fx, fz] = Lv.F(...(Lv.door || [0, Lv.front - 0.3 * Lv.n - 0.3]));
