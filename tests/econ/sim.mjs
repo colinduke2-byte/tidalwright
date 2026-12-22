@@ -64,7 +64,7 @@ export function priceFor(prices, id, kg) { const p = prices[id] ?? { base: 5, pe
 
 // The price table the market uses (market.js PRICES): the four Phase 1 species, then catch.js ZONE_PRICES and LOOT_PRICES.
 export const TODAY = {
-  sardine: { base: 2, perKg: 18 }, clownfish: { base: 7, perKg: 60 }, snapper: { base: 12, perKg: 6.5 }, tuna: { base: 30, perKg: 1.0 },
+  sardine: { base: 2, perKg: 18 }, clownfish: { base: 7, perKg: 60 }, snapper: { base: 12, perKg: 6.5 }, tuna: { base: 35, perKg: 1.5 },
   ...C.ZONE_PRICES, ...C.LOOT_PRICES,
 };
 

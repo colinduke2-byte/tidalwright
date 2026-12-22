@@ -458,7 +458,7 @@ export function fishBase(item) {
   const p = ZONE_PRICES[item.speciesId] || LOOT_PRICES[item.speciesId] || LEGACY[item.speciesId] || { base: 5, perKg: 1 };
   return p.base + p.perKg * (item.weight || 0);
 }
-const LEGACY = { sardine: { base: 2, perKg: 18 }, clownfish: { base: 7, perKg: 60 }, snapper: { base: 12, perKg: 6.5 }, tuna: { base: 30, perKg: 1.0 } };   // market.js PRICES (that module needs three.js)
+const LEGACY = { sardine: { base: 2, perKg: 18 }, clownfish: { base: 7, perKg: 60 }, snapper: { base: 12, perKg: 6.5 }, tuna: { base: 35, perKg: 1.5 } };   // market.js PRICES (that module needs three.js)
 /** The full factor a market m applies to an item over the Driftwood Key stall's own rule: taste, supply, reputation, preserving. */
 export function marketFactor(c, item, m, now) {
   const tasteK = (COOK.taste[m] || COOK.taste.home)[groupOf(item.speciesId)] ?? 1;

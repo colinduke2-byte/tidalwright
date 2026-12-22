@@ -24,7 +24,7 @@ ok('the model has no randomness: two runs print the same', JSON.stringify(simula
 ok('every snapshot has more earned than the one before', [1, 5, 20, 50].every((h, i, a) => i === 0 || prop.snaps[h].earned > prop.snaps[a[i - 1]].earned) && [1, 5, 20, 50].every((h, i, a) => i === 0 || today.snaps[h].earned > today.snaps[a[i - 1]].earned));
 ok('money is never negative and the player always has something to save for', today.purchases.every((q) => q.price > 0) && [1, 5, 20, 50].every((h) => today.snaps[h].money >= 0 && prop.snaps[h].money >= 0 && prop.snaps[h].next !== 'none left'));
 ok('the starting 25 coins buy nothing in the first minutes (the first sale is the first event)', today.purchases[0].h >= 0.1 && today.purchases[0].price === 60);
-ok('prices come from the real modules', TODAY.snapper.base === 12 && TODAY.marlin.base === 40 && TODAY['loot-idol'].base === 1000);
+ok('prices come from the real modules', TODAY.snapper.base === 12 && TODAY.marlin.base === 50 && TODAY['loot-idol'].base === 1000);
 {
   const reef = fishStats('reef', 'bait', TODAY), deep = fishStats('deep', 'jig', TODAY);
   ok('a reef fish on bait is worth about 10 coins and a deep fish on a jig about 65 (E1)', between(reef.value, 8, 14) && between(deep.value, 50, 80), [reef.value.toFixed(1), deep.value.toFixed(1)]);
