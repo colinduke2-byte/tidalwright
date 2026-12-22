@@ -85,7 +85,7 @@ export function toOneWorld(g) {
     const b = isObj(w.boat) && fin(w.boat.x) && fin(w.boat.z) ? w.boat : isObj(w.player) && fin(w.player.x) ? w.player : null, W = { ...w, region: 'home', origin: zero };
     if (b) {
       const m = moveFor(region, b.x, b.z, ox, oz); boatMove = { region, ox, oz, x: b.x, z: b.z, ...m };
-      if (isObj(w.boat)) W.boat = { ...w.boat, x: w.boat.x + m.dx, z: w.boat.z + m.dz };
+      if (isObj(w.boat)) W.boat = { ...w.boat, x: w.boat.x + m.dx, z: w.boat.z + m.dz, ...(isFar(region) ? { moved: 1 } : {}) };   // (moved: index.html placeWorld sees that all of her floats, once: the far shores have grown rock)
       if (isObj(w.player) && fin(w.player.x) && fin(w.player.z)) {   // (ashore, a long way from her: by the ground under the player's own feet)
         const apart = Math.hypot(w.player.x - b.x, w.player.z - b.z) > 60 && isFar(region), p = apart ? moveOf(region, w.player.x, w.player.z) : m;
         W.player = { ...w.player, x: w.player.x + p.dx, z: w.player.z + p.dz };

@@ -608,7 +608,8 @@ function placeWorld(w, at) {
     if (w.boat) { boat.position.set(w.boat.x + dx, 0, w.boat.z + dz); boat.heading = w.boat.heading; cam.reset(boat.heading); boat.restoreRig({ reef: w.boat.reef, anchor: w.boat.anchor }); }
     // save-place.js: on foot where there is something to stand on (a pier or quay is built first), on her deck or below where it
     // was saved, in the water at the same place and depth with the breath as saved; anything else at the helm.
-    if (w.player && resumePlace(w.player, { player, boat, crew, cabins, world, dx, dz }) !== 'helm' && Number.isFinite(w.player.facing)) cam.reset(player.facing);
+    const T = BOAT_TIERS[state.g.yard?.tier | 0] ?? BOAT_TIERS[0], hull = w.boat?.moved ? { bow: T.bow, stern: T.stern, draught: T.draught, ground: T.tune?.ground ?? 0.8 } : null;   // (a save from the old far seas)
+    if (resumePlace(w.player, { player, boat, crew, cabins, world, dx, dz, hull }) !== 'helm' && Number.isFinite(w.player.facing)) cam.reset(player.facing);
   } finally { state.worldApplied(); }   // state.js: a save asked for while loading (a load handler's) is written now, with this place
 }
 menu.onNewGame = () => { worldWait++; coverWorld(false); regionLoader.enter('home'); resetWorld(); cam.diveView = false; };   // (a new game after a game away from home starts at home)
