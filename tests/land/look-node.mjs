@@ -7,6 +7,7 @@
 //         on:name,...                      the kit's own show ground: island id 'kit' (kit-sheet-node.mjs says how)
 //   --far draws every far look-alike in place of its near model (else from 170 m, as in the game)
 //   --back draws the back faces of solid models in magenta: any seen is a hole or a face wound the wrong way
+//   --life adds the small growth round the eye (groundlife.js); slower: it builds the whole home world for its ground
 //   --land draws farmland colliders in red; --plain leaves the plants out (paths, walls and buildings only)
 import * as THREE from 'three';
 import { deflateSync } from 'node:zlib';
@@ -16,6 +17,7 @@ import '../../flora.js';
 import { ISLANDS } from '../../atlas.js';
 import { makeToonMaterial } from '../../shared.js';
 import { mulberry } from '../../islands/common.js';
+import { frameBudget } from '../../lod.js';
 const args = process.argv.slice(2), flags = new Set(args.filter((a) => a.startsWith('--'))), [id, outFile, ...views] = args.filter((a) => !a.startsWith('--'));
 const isle = async () => {
   const I = ISLANDS.find((i) => i.id === id), mod = await import(`../../islands/${I.kind}.js`), base = mod.shape(I);
@@ -26,6 +28,13 @@ const H = (x, z) => base.height(x, z) ?? -40;
 // the town's houses as plain blocks (town-plan.js by way of the layout review's collector is slow: only for Gullhaven, with --town)
 const extra = []; if (flags.has('--town')) { const { collect } = await import('../layout/collect-node.mjs'), W = await collect(); for (const b of W.buildings) if (b.town === 'gull') extra.push({ ...b, y: b.y ?? H(b.x, b.z) }); }
 const W = 960, HH = 600;
+let life = null;
+if (flags.has('--life')) {   // the ring round a walker, with this island's own colliders, floors and ways
+  const { W: world } = await import('../layout/world-node.mjs'), { createGroundLife } = await import('../../groundlife.js'), sc = new THREE.Scene(); sc.add(res.group); res.group.updateMatrixWorld(true);
+  const wk = (x, z) => { for (const w of res.walk) if (x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1) return typeof w.y === 'function' ? w.y(x, z) : w.y; return world.groundAt(x, z); };
+  const near = (l, r0) => (x, z, r) => l.filter((o) => Math.hypot(o.x - x, o.z - z) < r + r0(o));
+  life = createGroundLife({ world: { groundAt: world.groundAt, field: world.field, walkHeight: wk, obstaclesNear: near(res.obstacles, (o) => o.r), boxesNear: near(res.boxes, (b) => Math.hypot(b.hw, b.hd)) }, parent: sc });
+}
 function render(v) {
   if (v.startsWith('on:')) {   // the kit sheet's places: from d m off, on a bearing (degrees, 0 looks north)
     const [n, d = 8, b = 20, up = 1.7] = v.slice(3).split(','), [x, z] = places[n], a = +b * Math.PI / 180; v = `eye:${x + Math.sin(a) * d},+${up},${z + Math.cos(a) * d},${x},+0.9,${z}`;
@@ -57,16 +66,18 @@ function render(v) {
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * s, z = z0 + j * s; if (hole && x >= hole[0] && x + s <= hole[2] && z >= hole[1] && z + s <= hole[3]) continue; const a = h[j * (nx + 1) + i], b = h[j * (nx + 1) + i + 1], c = h[(j + 1) * (nx + 1) + i], d = h[(j + 1) * (nx + 1) + i + 1]; if (Math.max(a, b, c, d) < -6) continue; const gx = (b - a) / s, gz = (c - a) / s; base.color(x + s / 2, z + s / 2, (a + b + c + d) / 4, 1 / Math.hypot(gx, 1, gz), tc); const cl = [tc.r, tc.g, tc.b]; tri([x, a, z], [x, c, z + s], [x + s, b, z], cl, 0); tri([x + s, b, z], [x, c, z + s], [x + s, d, z + s], cl, 0); }
   };
   if (top) ground(cx - half * 1.05, cz - half * 0.7, cx + half * 1.05, cz + half * 0.7, Math.max(0.5, half / 400)); else { const e = I.r * 1.2, n0 = [cx - 90, cz - 90, cx + 90, cz + 90].map((c) => Math.round(c / 5) * 5); ground(...n0, 0.75); const a = [I.x - e, I.z - e, I.x + e, I.z + e].map((c) => Math.round(c / 5) * 5); ground(a[0], a[1], a[2], a[3], 5, n0); }
+  if (life && !top) { for (let i = 0; i < 60; i++) { frameBudget.begin(1000); life.update(0.5, { x: eye[0], y: Math.max(0, H(eye[0], eye[2])), z: eye[2] }); } }
   // everything the island built
   const m = new THREE.Matrix4(), v3 = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], ic = new THREE.Color();
   res.group.updateMatrixWorld(true);
-  res.group.traverse((o) => {
-    if (!o.isMesh || /far|shadow|swash|sn-/.test(o.name) || o.material.colorWrite === false || (o.userData.shadowOnly)) return;
+  const each = (fn) => { res.group.traverse(fn); if (life && !top) life.group.traverse(fn); };
+  each((o) => {
+    if (!o.isMesh || !o.visible || /far|shadow|swash|sn-/.test(o.name) || o.material.colorWrite === false || (o.userData.shadowOnly)) return;
     const plant = o.isInstancedMesh && !/field-|crop-|woodpile|trough|skep|barrow|creels|scarecrow/.test(o.name); if (flags.has('--plain') && plant) return;
     const sets = [o.geometry, o.userData.lodSplit?.mesh.geometry || o.geometry].map((g) => ({ p: g.attributes.position, c: g.attributes.color, ix: g.index, lf: g.attributes.aLf })), dbl = o.material.side === THREE.DoubleSide ? 0.4 : 0, count = o.isInstancedMesh ? o.count : 1;
     for (let q2 = 0; q2 < count; q2++) {
       let { p, c, ix, lf } = sets[flags.has('--far') ? 1 : 0];
-      if (o.isInstancedMesh) { o.getMatrixAt(q2, m); const e = m.elements, d = Math.hypot(e[12] - eye[0], e[14] - eye[2]); if (top ? Math.abs(e[12] - cx) > half + 8 || Math.abs(e[14] - cz) > half * 0.7 + 8 : d > 900) continue; if (d > 170 && !top) ({ p, c, ix, lf } = sets[1]); if (o.instanceColor) o.getColorAt(q2, ic); else ic.set(1, 1, 1); } else { m.copy(o.matrixWorld); ic.set(1, 1, 1); }
+      if (o.isInstancedMesh) { o.getMatrixAt(q2, m); const e = m.elements, d = Math.hypot(e[12] - eye[0], e[14] - eye[2]); if (top ? Math.abs(e[12] - cx) > half + 8 || Math.abs(e[14] - cz) > half * 0.7 + 8 : d > 900) continue; if (d > 170 && !top) ({ p, c, ix, lf } = sets[1]); if (o.instanceColor) o.getColorAt(q2, ic); else ic.set(1, 1, 1); if (life && o.parent === life.group) { const R = o.geometry.attributes.aRange.getX(q2), t = Math.min(1, Math.max(0, (d - R * 0.72) / (R * 0.28))), s = 1 - t * t * (3 - 2 * t); if (s <= 0) continue; m.scale(new THREE.Vector3(s, s, s)); } } else { m.copy(o.matrixWorld); ic.set(1, 1, 1); }
       const N = ix ? ix.count : p.count; for (let t = 0; t < N; t += 3) { const P = [0, 1, 2].map((j) => { const i = ix ? ix.getX(t + j) : t + j; v3[j].fromBufferAttribute(p, i).applyMatrix4(m); return [v3[j].x, v3[j].y, v3[j].z]; }), i0 = ix ? ix.getX(t) : t, i1 = ix ? ix.getX(t + 1) : t + 1, i2 = ix ? ix.getX(t + 2) : t + 2, cl = c ? [(c.getX(i0) + c.getX(i1) + c.getX(i2)) / 3 * ic.r, (c.getY(i0) + c.getY(i1) + c.getY(i2)) / 3 * ic.g, (c.getZ(i0) + c.getZ(i1) + c.getZ(i2)) / 3 * ic.b] : [0.6, 0.6, 0.6]; tri(P[0], P[1], P[2], cl, lf && lf.getZ(i0) > 0 ? 1 : dbl); }
     }
   });
@@ -83,5 +94,6 @@ const cols = views.length > 1 ? 2 : 1, rows = Math.ceil(views.length / cols), SW
 views.forEach((v, i) => { const o = render(v), ox = (i % cols) * W, oy = ((i / cols) | 0) * HH; for (let y = 0; y < HH; y++) img.set(o.subarray(y * W * 3, (y + 1) * W * 3), (oy + y) * (SW * 3 + 1) + 1 + ox * 3); });
 const hd = Buffer.alloc(13); hd.writeUInt32BE(SW, 0); hd.writeUInt32BE(SH, 4); hd[8] = 8; hd[9] = 2;
 writeFileSync(outFile, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', hd), chunk('IDAT', deflateSync(img)), chunk('IEND', Buffer.alloc(0))]));
+if (life) console.log('ground life', life.stats);
 console.log(`${id}: ${outFile} ${SW} x ${SH}; near ${JSON.stringify(res.stats.near)}`);
 process.exit(0);

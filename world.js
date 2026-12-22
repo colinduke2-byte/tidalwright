@@ -21,6 +21,7 @@ import HOME_PKG from './regions/home/region.js';
 const ISLANDS = HOME_PKG.atlas.islands;   // the home sea's islands (the very atlas.js array): the Key and the home records (2.5)
 import { seabed as openSeabed } from './regions/open/region.js';
 import { createDisposeQueue, treeSteps } from './regions/dispose.js';
+import { createGroundLife } from './groundlife.js';   // grass, weeds, flowers and stones round a walker
 import { watchSceneAdds } from './regions/home-hide.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
@@ -654,7 +655,7 @@ export function createWorld(scene, opts = {}) {
   }
   tiles.prime(spawn);
 
-  let lastT = 0, sunSet = false;
+  let lastT = 0, sunSet = false, life = null;
   // performance: everything of the home island except its terrain (props, reef, scenery, wreck, shore dressing) is hidden
   // once the focus is about 3 km off; its palms still show faintly there, so their far version takes over (farmarks.js keyFar)
   const homeObjs = root.children.filter((c) => c !== tiles.group && c !== islands.group), HOME_HIDE = 3000;
@@ -686,6 +687,7 @@ export function createWorld(scene, opts = {}) {
       // share what is left, as with the old FRAME_WORK.
       tiles.update(_focus, islands.stats.loading ? Math.min(api.tileBudgetMs, 2) : api.tileBudgetMs, true);
       islands.update(dt, t, _focus);
+      (life ||= createGroundLife({ world: api, parent: root, cold: () => /^north/.test(REGION.id) })).update(dt, _focus);
       if (home && islands.homeRes && islands.homeRes.update) islands.homeRes.update(dt, t, _focus);   // home has no animated parts; this keeps its shadow sets (lod.js shadowNear) at the focus
     },
     island: { x: 0, z: 0, radius: 55, peak: 10, cove: { x: 0, z: -25 } }, dock: { x: dock.x, zroot: dock.zroot, zend: dock.zend, y: 1.15 },
@@ -733,7 +735,7 @@ export function createWorld(scene, opts = {}) {
     viewStretch: VIEW_STRETCH,   // weather may lower it (1 = sky.js haze as is)
     tileBudgetMs: 4, islandBudgetMs: 6,
     get stats() { return { tiles: tiles.stats, islands: islands.stats }; },
-    get _tiles() { return tiles; }, _islands: islands,
+    get _tiles() { return tiles; }, _islands: islands, get life() { return life; },   // life: groundlife.js (tests)
     /** Phase 11 (2.1): the dispose queue (regions/dispose.js) the region loader runs, 1 ms a frame. */
     disposer,
     /** The region whose terrain and islands are built now (a region package; the home package at start). */
@@ -773,7 +775,7 @@ export function createWorld(scene, opts = {}) {
       cur = { pkg, field: f };
       islands.addRegion(pkg, k, f, records);
     }
-    curField = cur.field;
+    curField = cur.field; life?.clear();
     newTiles(curField);
   }
   onRegionChange((pkg) => adopt(pkg, nextKinds || {}));   // also a switch made straight through region.js (tests): fallback island shapes
