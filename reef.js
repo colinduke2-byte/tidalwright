@@ -108,7 +108,8 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
     const L = (sc < -16 ? -2.7 - 0.25 * (-16 - sc) : mix(-2.7, -6.6, (sc + 16) / 16)) + 0.35 * N(x * 0.2, z * 0.2);
     const sp = sm(0.38, 0.68, spurP(u, sc)); F.sp = sp;
     const gd = (2.1 + 0.4 * N(u * 0.3, sc * 0.2 + 3)) * sm(-17.5, -14, sc);
-    let h = Math.max(hC, mix(L - gd, L, sp));
+    const f0 = mix(L - gd, L, sp), sx = Math.max(0, 1.1 - Math.abs(hC - f0));
+    let h = Math.max(hC, f0) + sx * sx / 4.4;   // (the crest runs into the reef behind and the spurs before it in a curve: a crease there drew a thin dark scalloped line under the water)
     const sw = F.sw;
     if (sw > 0) {
       const B = wallBase(u);
@@ -124,6 +125,10 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
     // terrain height with the fore reef and the arch bowl folded in (h = the natural height)
     relief(x, z, h) {
       if (x < BB.x0 || x > BB.x1 || z < BB.z0 || z > BB.z1) return h;
+      // The reef's own ridges come to a knife edge just under the surface, and from a boat each edge was one thin dark wavering line.
+      // Their tops are rounded off instead: broad pale backs with dark sides.
+      const rm = h > -4.4 && h < -1 ? reefMask(x, z) : 0;
+      if (rm > 0) { const c = -2.5, k = 1.9, q = Math.max(0, k - Math.abs(h - c)); h = mix(h, Math.min(h, c) - q * q / (4 * k), sm(0, 0.5, rm)); }
       let r = h;
       const ex = (x - cx) / RX, ez = (z - cz) / RZ;
       if (ez < -0.25 && ez * ez + ex * ex > 0.09) {   // only the southern fore reef is shaped

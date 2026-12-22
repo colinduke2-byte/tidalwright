@@ -1865,13 +1865,15 @@ function createParticles(scene, A, world, rng) {
   geo.setAttribute('aCol', new THREE.BufferAttribute(col, 4).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('aKind', new THREE.BufferAttribute(kindA, 1).setUsage(THREE.DynamicDrawUsage));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-  const U = { uScale: { value: 600 } };
+  const U = { uScale: { value: 600 }, uAbs: SHARED.uwAbs, uFogs: SHARED.uwFog, uUw: SHARED.uw };
   const mat = new THREE.ShaderMaterial({
     uniforms: U, transparent: true, depthWrite: false,
-    vertexShader: `attribute float aSize; attribute vec4 aCol; attribute float aKind; uniform float uScale;
+    vertexShader: `uniform vec3 uAbs; uniform vec3 uFogs[3]; uniform vec4 uUw; attribute float aSize; attribute vec4 aCol; attribute float aKind; uniform float uScale;
       varying vec4 vCol; varying float vKind;
       void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
-        gl_PointSize = max(aSize * uScale / max(-mv.z, 0.1), aSize > 0.0 ? 1.5 : 0.0); vCol = aCol; vKind = aKind; }`,
+        gl_PointSize = max(aSize * uScale / max(-mv.z, 0.1), aSize > 0.0 ? 1.5 : 0.0); vCol = aCol; vKind = aKind;
+        // stirred-up sand and the rest take the water's colour with depth and distance, like all else down there (they were drawn as in air: orange clouds in blue water)
+        if (uUw.x > 0.5) { vCol.rgb *= exp(-max(-(modelMatrix * vec4(position, 1.0)).y, 0.0) * uAbs); vCol.rgb = mix(vCol.rgb, uFogs[1], 1.0 - exp(mv.z * uUw.y)); } }`,
     fragmentShader: `varying vec4 vCol; varying float vKind;
       void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q); if (r > 1.0) discard;
         float a;
@@ -1892,7 +1894,7 @@ function createParticles(scene, A, world, rng) {
     age[i] = 0; life[i] = lf; s0[i] = sa; s1[i] = sb; kind[i] = k; a0[i] = a; wob[i] = rng() * TAU;
     col[i * 4] = r; col[i * 4 + 1] = g; col[i * 4 + 2] = b; kindA[i] = k;
   }
-  const sandCol = new THREE.Color('#e3cfa0');
+  const sandCol = new THREE.Color('#e3cfa0').convertLinearToSRGB();   // (written straight to the screen, so in display values)
   // (Crevices and caves used to puff streams of bubbles here. Rock does not breathe out air, and the streams read as rings
   // floating up round the rocks, so they are gone; the draws stay so every creature placed after this keeps its place.)
   for (let i = 0, n = A.holes.length + A.caves.length; i < n; i++) rng();

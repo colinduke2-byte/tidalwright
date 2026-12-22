@@ -678,7 +678,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       //  (a little more green in it by day so the deep blue does not slide toward indigo as the red and green are lost)
       _c.copy(dp).multiplyScalar(2.3); _c.g += SEA_LOOK.deepLiftG * day; _c.b += SEA_LOOK.deepLiftB * day;
       fogMid.copy(sh).lerp(_c, sstep(0, 1, d / (34 * clarity) + 0.06));
-      { const l = day * Math.exp(-d / 14); fogMid.r += 0.01 * l; fogMid.g += 0.07 * l; fogMid.b += 0.10 * l; }   // sunlit water near the surface glows
+      { const l = day * Math.exp(-d / 14); fogMid.r += 0.01 * l; fogMid.g += 0.07 * l * (1 - lowSun); fogMid.b += 0.10 * l; fogMid.g *= 1 - 0.2 * lowSun; fogMid.b *= 1 + 0.18 * lowSun; }   // sunlit water near the surface glows
       fogUp.copy(fogMid).lerp(sh, 0.6); fogUp.r += 0.03 * day; fogUp.g += 0.09 * day; fogUp.b += 0.13 * day;
       fogDn.copy(fogMid).lerp(_c, 0.6).multiplyScalar(0.45);
       // the open water loses light with depth as well (less than surfaces do: it is lit from all the way up)

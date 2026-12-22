@@ -293,7 +293,7 @@ class Population {
   }
 
   inZone(x, z) { const k = zoneKindAt(x, z); return this.zones.has(k) || (this.wreckToo && k === 'wreck' && !isHome()); }
-  wants(kinds) { for (const k of this.zones) if (kinds.has(k)) return true; return this.wreckToo && kinds.has('wreck') && !isHome(); }
+  wants(kinds) { for (const k of this.zones) if (kinds.has(k)) return true; return this.wreckToo && kinds.has('wreck') && !isHome() && listedHere(this.sp); }
   // Take a group out of the water until a later relocation finds a place for it.
   hide(g, F, retry) {
     for (let i = g.i0; i < g.i1; i++) this.gone[i] = 1e9;

@@ -1134,11 +1134,19 @@ const WATER_FRAG = /* glsl */`
       if (uDive > 0.0) {
         // The dive view: the bottom drawn as a chart of itself. Its slopes are lit from the upper left by their own shape (from the
         // depth picture), high ground warm and pale, low ground cool and blue, its colours full, and as bright at dusk as by day.
-        vec3 Pw = vWorld - V * (max(twViewZ(texture2D(uGrabDepth, ruv).r) - zW, 0.0) * camDist / zW);
+        vec3 Pw = vWorld - V * (max(twViewZ(texture2D(uGrabDepth, suv).r) - zW, 0.0) * camDist / zW);   // (straight through: the ripples' bending would show as a hatching)
         vec3 nw = cross(dFdy(Pw), dFdx(Pw)); nw *= (nw.y < 0.0 ? -1.0 : 1.0) / max(length(nw), 1e-6);
         float rel = clamp(dot(nw, vec3(-0.46, 0.78, -0.42)) / 0.78, 0.0, 1.35), dn = max(-Pw.y, 0.0);
-        vec3 dv = mix(vec3(seenL), seen, 1.4) * mix(1.0, 1.0 / max(uSeaKey, 0.16), 0.85);
-        dv *= (0.38 + 0.66 * rel) * mix(vec3(1.18, 1.05, 0.86), vec3(0.70, 0.95, 1.18), smoothstep(1.5, 18.0, dn));
+        // (a low sun is orange: most of that is taken out, or the whole bottom turns yellow)
+        float lowS = 1.0 - smoothstep(0.15, 0.55, uSun.y);
+        vec3 ds = seen * mix(vec3(1.0), vec3(0.72, 1.0, 1.55), lowS * (1.0 - uNight));
+        float dl = dot(ds, vec3(0.2126, 0.7152, 0.0722)) / max(uSeaKey, 0.12);
+        // the water over it: sunlit turquoise over the shallows, a full blue in the deep, and light where it is light, so what lies there keeps its own colour
+        vec3 tint = mix(vec3(0.44, 0.96, 1.0), vec3(0.20, 0.60, 1.05), smoothstep(1.0, 22.0, dn));
+        float chroma = smoothstep(0.25, 0.8, (max(ds.r, max(ds.g, ds.b)) - min(ds.r, min(ds.g, ds.b))) / max(max(ds.r, max(ds.g, ds.b)), 0.02)) * (1.0 - 0.8 * smoothstep(0.28, 0.6, dl));   // coral, weed and fish, not pale sand
+        ds = mix(vec3(dl), ds / max(uSeaKey, 0.12), mix(0.3, 1.35, chroma));
+        vec3 dv = ds * mix(tint, vec3(0.95, 1.0, 1.0), 0.65 * chroma) * (0.58 + 0.46 * rel);
+        dv *= 1.12 * mix(1.0, 0.62, uNight);
         seen = mix(seen, max(dv, 0.0), uDive);
       }
       seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), (1.0 - 0.75 * uDive) * ${glf(SEA_LOOK.washTop)} * (1.0 - exp(-th * ${glf(SEA_LOOK.washTopK)})));
@@ -1148,7 +1156,7 @@ const WATER_FRAG = /* glsl */`
       vec3 zs = cShallow / max(uShallow, vec3(1e-3)), zd = cDeep / max(uDeep, vec3(1e-3));
       vec3 body = mix(uUwShallow * zs, uUwDeep * zd, smoothstep(0.0, 1.0, th / (28.0 * uTwClarity)));
       body *= (1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6)) * mix(0.55, 1.0, smoothstep(1.0, 8.0, th));
-      under = seen * T + body * mix(1.0, 1.0 / max(uSeaKey, 0.35), 0.6 * uDive) * (1.0 - T) * (1.0 - 0.42 * shade);
+      under = seen * T + body * mix(1.0, 0.8 / max(uSeaKey, 0.3), 0.6 * uDive) * (1.0 - T) * (1.0 - 0.42 * shade);
       underK = 1.0;
     }
     gl_FragColor = vec4(col, alpha);

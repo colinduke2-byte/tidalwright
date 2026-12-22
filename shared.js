@@ -198,8 +198,11 @@ export function applyWaterTint(mat, onShader, key = '') {
   // Fish in the dive view, looked down on: their backs are made to match the bottom, so there they get a pale edge and more light.
   const fishy = !FISHY.test(key) ? '' : `
           if (uDive > 0.0) { float twRim = 1.0 - abs(dot(normalize(vTwNormal), normalize(cameraPosition - vTwWorld)));
-            gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 1.35 + vec3(0.10, 0.13, 0.14) + vec3(0.55, 0.75, 0.8) * twRim * twRim, uDive * 0.85); }`;
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 1.35 * 1.25 + vec3(0.13, 0.16, 0.17) + vec3(0.7, 0.85, 0.9) * twRim * twRim, uDive * 0.85); }`;
   // Sand close to a diver: the small ripples and grain the floor's mesh is too coarse for.
+  // Living things and coral close to a diver keep their colour: the few metres between take little of it.
+  const vivid = !(REEF_AFAR.test(key) || FISHY.test(key)) ? '' : `
+          { float twL = dot(twBase, vec3(0.2126, 0.7152, 0.0722)); twBase = max(mix(vec3(twL), twBase, 1.0 + 0.55 * exp(-length(vTwWorld - cameraPosition) * 0.06)), 0.0); }`;
   const sandy = !SANDY.test(key) ? '' : `
           { float twSd = length(vTwWorld - cameraPosition), twSk = (1.0 - smoothstep(9.0, 26.0, twSd)) * smoothstep(0.72, 0.93, vTwNormal.y);
             if (twSk > 0.0) {
@@ -371,9 +374,9 @@ export function applyWaterTint(mat, onShader, key = '') {
           float twBSat = clamp((twBMx - min(twPre.r, min(twPre.g, twPre.b))) / max(twBMx, 0.001), 0.0, 1.0);
           vec3 twBase = mix(twPre, vec3(dot(twPre, vec3(0.2126, 0.7152, 0.0722))),
             ${glf(SEA_LOOK.washUw)} * (1.0 - ${glf(SEA_LOOK.washUwSatKeep)} * twBSat)
-            * (1.0 - exp(-(depth + length(vTwWorld - cameraPosition) * ${glf(SEA_LOOK.washUwDist)}) * ${glf(SEA_LOOK.washUwK)})));
+            * (1.0 - exp(-(depth + length(vTwWorld - cameraPosition) * ${glf(SEA_LOOK.washUwDist)}) * ${glf(SEA_LOOK.washUwK)})));${vivid}
           // the blue of the water all round fills the sides the sun does not reach, so shapes turn from sunlit to blue, not to grey
-          vec3 lit = twBase * att * (1.0 + 0.22 * up) + twBase * uTwUwFog[1] * (0.85 - 0.45 * up) * (1.0 - exp(-depth * 0.35)) + uCaustic * caus * 0.6 * att.g;
+          vec3 lit = twBase * att * (1.0 + ${SANDY.test(key) ? '0.02' : '0.22'} * up) + twBase * uTwUwFog[1] * (0.75 - 0.6 * up + 0.9 * smoothstep(5.0, 20.0, depth)) * (1.0 - exp(-depth * 0.35)) + uCaustic * caus * 0.6 * att.g;
           lit += diffuseColor.rgb * (twLamp + twSpot(vTwWorld, twNn));
           if (uTwSpotFl > 0.0) {   // the blue-glass lamp (divelights.js): saturated colours glow their own hue in its cone, sand and rock stay dark
             float twMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), twSat = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - twMn;
