@@ -36,10 +36,9 @@ for (let t = 0; t < Y.TIERS.length; t++) {
       const zWant = plan.za + 0.5 + CAB.JOURNAL_NEAR.dz;
       ok(`barque, ${bunk ? 'bunk' : 'no bunk'}: the journal lies to port by the ladder`, j.x > 0 && Math.abs(j.z - zWant) < 1e-9, j);
       const bk = partBox(body(g), 'cabin-journal');
-      if (bunk) ok('barque, bunk: no second book (the quilt has its own, by the same spot)', !bk);
-      else {
+      {   // (with her bunk too: the bunk is the forward 2.3 m of that side now, the settee abaft it keeps the book)
         const S = CAB.cabinSpec(t), c = bk && bk.getCenter(new THREE.Vector3());
-        ok('barque, no bunk: her journal lies on the settee cushion, outboard of the walk, at the spot', !!bk && Math.abs(bk.min.y - S.seat) < 0.01 && bk.min.x > S.xs - 0.015 && Math.abs(c.z - j.z) < 0.01 && Math.hypot(c.x - j.x, c.z - j.z) < j.r + 0.25,
+        ok(`barque, ${bunk ? 'bunk' : 'no bunk'}: her journal lies on the settee cushion, outboard of the walk, at the spot`, !!bk && Math.abs(bk.min.y - S.seat) < 0.01 && bk.min.x > S.xs - 0.015 && Math.abs(c.z - j.z) < 0.01 && Math.hypot(c.x - j.x, c.z - j.z) < j.r + 0.25,
           bk && { min: bk.min.toArray().map((n) => +n.toFixed(3)), max: bk.max.toArray().map((n) => +n.toFixed(3)), seat: S.seat, xs: S.xs });
       }
     }
@@ -58,7 +57,7 @@ for (const key of Object.keys(built)) {
   const rest = JSON.stringify(a.filter((s) => s[0] !== 'journal')) === JSON.stringify(b.filter((s) => s[0] !== 'journal'));
   const book = built[key].verts - now.verts;
   if (t === BARQUE) {
-    ok(`${name}: only the journal changed (${book} vertices for the book)`, rest && book === (bunk ? 0 : 36), [built[key].verts, now.verts]);
+    ok(`${name}: only the journal changed (${book} vertices for the book)`, rest && book === 36, [built[key].verts, now.verts]);
     // (her saloon now walks forward to the bookshelves, so "never" became "only far forward of the ladder, where you land")
     ok(`${name}: without the fix E is the journal only far forward of the ladder (z ${jB[2].toFixed(2)}, the fix's ${jA[2].toFixed(2)})`, eShare(g.plan, 'journal', false) === 0 || jB[2] > jA[2] + 1.5);
   } else if (JSON.stringify(jA) !== JSON.stringify(jB)) {
