@@ -39,3 +39,28 @@ export function createRide(id, half = 4, beam = 1.2) {
     } };
   return S;
 }
+
+/**
+ * Anything else that floats (buoys, rafts, logs, a boat adrift), with nothing to remember from frame to frame: it lies on the water that is
+ * there, tilted by its slope, and leans with the wind. o: { half, beam: half its size on the water (m); sink: m its origin lies under the
+ * water; share: how much of the slope it takes (1: as flat on it as a plank); lag: s it is behind the water (its weight); wind: rad it leans
+ * in 10 m/s of wind; list: rad it always lies over (a waterlogged hull) }. Writes obj.position.y and obj.quaternion (yaw: its heading); own:
+ * its own object where it leaves a wake.
+ */
+const F0 = { half: 0.5, beam: 0.5, sink: 0, share: 0.8, lag: 0.1, wind: 0, list: 0 };
+export function floatOn(obj, sea, t, x, z, yaw = 0, o = F0, own = null) {
+  const f = sea && (sea.feelAt || sea.heightAt), l = o.half || F0.half, b = o.beam || l, T = t - (o.lag || 0), sx = Math.sin(yaw), cx = Math.cos(yaw);
+  let y = 0, a = 0, c = 0;
+  if (f) {
+    const hb = f(x + sx * l, z + cx * l, T, own), hs = f(x - sx * l, z - cx * l, T, own), hp = f(x + cx * b, z - sx * b, T, own), hq = f(x - cx * b, z + sx * b, T, own), k = o.share ?? F0.share;
+    y = (hb + hs + hp + hq) / 4; a = (hb - hs) / (2 * l) * k; c = (hp - hq) / (2 * b) * k;
+  }
+  let ux = -a * sx - c * cx, uz = -a * cx + c * sx;   // which way its top points, off upright
+  const W = o.wind && sea && sea.wind; if (W) { const w = o.wind * W.speed / 10; ux += Math.sin(W.dir) * w; uz += Math.cos(W.dir) * w; }
+  // the tilt (upright to that), then its heading, then its list
+  const n = Math.hypot(ux, 1, uz), qw0 = 1 + 1 / n, m = Math.hypot(uz / n, ux / n, qw0), tx = uz / n / m, tz = -ux / n / m, tw = qw0 / m, sy = Math.sin(yaw / 2), cy = Math.cos(yaw / 2);
+  const x1 = tx * cy - tz * sy, y1 = tw * sy, z1 = tz * cy + tx * sy, w1 = tw * cy, sl = Math.sin((o.list || 0) / 2), cl = Math.cos((o.list || 0) / 2);
+  obj.quaternion.set(x1 * cl + y1 * sl, y1 * cl - x1 * sl, z1 * cl + w1 * sl, w1 * cl - z1 * sl);
+  obj.position.y = y - (o.sink || 0);
+  return obj;
+}

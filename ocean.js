@@ -2563,6 +2563,7 @@ export function createBoat(scene, ocean, world) {
   const boat = {
     syncHull,   // (for whoever moves her after update() in the same frame: shipyard.js)
     group, position: group.position, heading: 0, speed: 0,
+    towLoad: 0,                                    // what she has in tow (wrecks.js): drag it adds, 1/s; 0 = nothing
     driveMult: 1,                                  // multiplies the sails' driving force (sails upgrade); 1 = stock
     tune: TU,                                      // handling numbers of the hull she is now (shipyard.js sets them per tier)
     sailPlan: null,                                // shipyard.js: (F, aws, awa, boomAngle, power, sailForces, st) adds the other sails of a larger rig to F
@@ -2812,7 +2813,7 @@ export function createBoat(scene, ocean, world) {
           st.plane += (want - st.plane) * Math.min(1, dt * (want > st.plane ? 1.8 : 0.4)); if (want === 0 && st.plane < 1e-4) st.plane = 0;
         }
         const over = Math.max(0, Math.abs(v) - HULL_SPEED * TU.hull * (boat.driveMult ?? 1) * (1 + TU.plane * st.plane));   // better sails also raise the speed where drag bites
-        drag = v * (DRAG_LIN + DRAG_QUAD * Math.abs(v) + DRAG_WALL * over * over + 0.12 * Math.abs(st.yawRate)) * (v < 0 ? 6 : 1);   // hulls hate going astern
+        drag = v * (DRAG_LIN + DRAG_QUAD * Math.abs(v) + DRAG_WALL * over * over + 0.12 * Math.abs(st.yawRate) + boat.towLoad) * (v < 0 ? 6 : 1);   // hulls hate going astern
         boat.speed += (drive - drag) * TU.acc * dt;
         if (sw > 0) boat.speed += seaPush(sw, v, over, dt) * dt;   // a seaway: surfing down following seas, checked by head seas
         else if (st.surf !== 0 || st.seaA !== 0) st.surf = st.punch = st.seaA = st.dig = 0;

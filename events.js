@@ -43,6 +43,8 @@ import { moonPhase, MOON_DAYS, SPAWN_HOOKS } from './rarity.js';
 import { keyDirAt } from './sky.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { SHARED, makeToonMaterial } from './shared.js';
+import { floatOn } from './boatride.js';
+const LOG_FLOAT = { half: 0.4, beam: 1.6, sink: 0.1, share: 0.9, lag: 0.3 };
 import { atHome } from './regiongate.js';               // the sky split (task 3.2): away from home the sky part steps alone
 import { look as regionLook } from './region.js';       // the current region's look.sky (task 3.2)
 
@@ -1066,8 +1068,7 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
     // the drifting log
     if (logE) {
       const c = centreOf(logE, G);
-      logMesh.visible = true; logMesh.position.set(c.x, ocean ? ocean.heightAt(c.x, c.z, t) - 0.1 : 0, c.z);
-      logMesh.rotation.set(0.04 * Math.sin(t * 0.9), logE.dir + 0.2 * Math.sin(t * 0.03), 0.05 * Math.sin(t * 0.7 + 1));
+      logMesh.visible = true; logMesh.position.set(c.x, 0, c.z); floatOn(logMesh, ocean, t, c.x, c.z, logE.dir + 0.2 * Math.sin(t * 0.03), LOG_FLOAT);
     } else logMesh.visible = false;
   }
   function tintWater(G) {

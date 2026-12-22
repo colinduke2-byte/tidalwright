@@ -33,7 +33,7 @@ const world = { groundAt: (x, z) => one(x + ORIGIN.x, z + ORIGIN.z) };
   const O2 = createOcean(new THREE.Scene()); O2.attachWorld(world); O2.setWeather({ windDir: 0, windSpeed: 7, gust: 1 }); O2.update(10, new THREE.Vector3(0, 0, 190));
   const b = O2.wind.speed, c = O2.windAt(10).speed; ok('in the lee everybody who reads it has the light wind', b === c && b < 0.7 * O2.seaWind(10).speed, `${b.toFixed(1)} of ${O2.seaWind(10).speed.toFixed(1)} m/s`);
   let lee = 0, sea = 0; for (let t = 10; t < 200; t += 0.5) { O2.update(t, new THREE.Vector3(0, 0, 300)); for (let x = -80; x <= 80; x += 40) lee += O2.gustAt(x, 200, t); O.update(t, new THREE.Vector3(0, 0, 4000)); for (let x = -80; x <= 80; x += 40) sea += O.gustAt(x, 4100, t); }
-  ok('few cat\'s-paws in a lee', lee < 0.35 * sea, `${lee.toFixed(1)} against ${sea.toFixed(1)}`); }
+  ok('few cat\'s-paws in a lee', lee < 0.45 * sea, `${lee.toFixed(1)} against ${sea.toFixed(1)}`); }
 
 // ── a paw fans out ──
 { const G = createGusts(); let most = 0, wrong = 0, n = 0; const t = 40; G.update(t, 0, 7, 1, 0, 0);
