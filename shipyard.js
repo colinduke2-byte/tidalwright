@@ -1352,7 +1352,7 @@ function injectCss() {
 .twy-card.here{box-shadow:inset 0 0 0 1px rgba(156,240,180,.45);background:rgba(156,240,180,.07)}
 .twy-card>.sh-boat{margin:.6em 0 0}
 /* a low window: the picture beside the words, so a whole card still fits */
-@media (max-height:860px){.twy-card>.sh-boat{float:right;width:50%;margin:.5em 0 .4em .8em}.twy-card>:not(.sh-boat,p,.twy-cardhead){clear:both}}
+@media (max-height:860px){.twy-card>.sh-boat{float:right;width:36%;margin:.5em 0 .2em .7em}.twy-card>:not(.sh-boat,p,.twy-cardhead){clear:both}}
 .twy-card p{margin:.45em 0 0;color:#c9e0ee;font-size:.94em}.twy-card p span{color:#a9cbe0}
 .twy-cardhead{display:flex;align-items:center;gap:.7em}.twy-cardhead>div:first-child,.twy-cardhead>.sh-pic+div{flex:1;min-width:0}
 .twy-cardhead b{display:block;font-size:1.05em}.twy-cardhead small{color:#a9cbe0;font-size:.86em}

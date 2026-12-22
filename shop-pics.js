@@ -81,5 +81,5 @@ let boats = null, asked = false;
 export function boatPic(id) {
   if (!boats && !asked) { asked = true; import('./boat-pictures.js').then((m) => { boats = m.BOAT_PICTURES; for (const e of document.querySelectorAll('.sh-boat[data-boat]')) if (boats[e.dataset.boat]) e.src = boats[e.dataset.boat]; else e.remove(); }, () => { for (const e of document.querySelectorAll('.sh-boat')) e.remove(); boats = {}; }); }
   if (boats && !boats[id]) return '';
-  return `<img class="sh-boat" data-boat="${id}" alt=""${boats ? ` src="${boats[id]}"` : ''}>`;
+  return `<img class="sh-boat" data-boat="${id}" alt="" src="${boats ? boats[id] : 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA='}">`;   // (a clear pixel holds her place until the pictures are in, so the cards do not jump)
 }

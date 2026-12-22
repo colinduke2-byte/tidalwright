@@ -629,6 +629,8 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   const xBtn = el('button', 'twj-x', bar); xBtn.type = 'button'; xBtn.textContent = 'Close';
   xBtn.addEventListener('click', () => api.close());
   const tabs = el('div', 'twj-tabs', col); tabs.setAttribute('role', 'tablist');
+  /** The open page's tab stays in sight where the tabs are one sliding row (nothing to do while the journal is not on screen). */
+  function showTab(b) { if (tabs.scrollWidth > tabs.clientWidth + 1) tabs.scrollLeft += (b.getBoundingClientRect().left - tabs.getBoundingClientRect().left) - (tabs.clientWidth - b.offsetWidth) / 2; }
   const mkTab = ([id, label]) => { const b = el('button', 'twj-tab', tabs); b.type = 'button'; b.dataset.page = id; b.setAttribute('role', 'tab'); b.innerHTML = `${label}<small></small>`; b.addEventListener('click', () => { page = id; render(); scroller.scrollTop = 0; }); return b; };
   // the order of the pages: what lives in the sea, where you have been, whom you met, finding the way, and what you keep. A page nobody listed goes last.
   const GROUPS = [['creatures', 'birds', 'landlife', 'encounters'], ['places', 'caves', 'glowbays', 'wrecks', 'lost'], ['quests', 'jobs', 'people', 'rescues'], ['voyages', 'stars', 'wayfind', 'lighthouse', 'year'], ['rewards', 'achievements', 'photos', 'discs']];
@@ -934,7 +936,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   function render() {
     uid = 0;
     const c = counts();
-    tabBtns.forEach((b) => { const on = b.dataset.page === page; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); const n = c[b.dataset.page] || (extraPages.has(b.dataset.page) && typeof extraPages.get(b.dataset.page).count === 'function' ? extraPages.get(b.dataset.page).count() : null); b.classList.toggle('none', !!n && !n[0]); b.querySelector('small').textContent = n ? `${n[0]} of ${n[1]}` : ''; if (on) { const l = b.offsetLeft - tabs.offsetLeft, over = tabs.scrollWidth > tabs.clientWidth + 1; if (over) tabs.scrollLeft = l - (tabs.clientWidth - b.offsetWidth) / 2; } });
+    tabBtns.forEach((b) => { const on = b.dataset.page === page; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); const n = c[b.dataset.page] || (extraPages.has(b.dataset.page) && typeof extraPages.get(b.dataset.page).count === 'function' ? extraPages.get(b.dataset.page).count() : null); b.classList.toggle('none', !!n && !n[0]); b.querySelector('small').textContent = n ? `${n[0]} of ${n[1]}` : ''; if (on) showTab(b); });
     sumEl.textContent = `${c.creatures[0]} of ${c.creatures[1]} creatures, ${c.encounters[0]} of ${c.encounters[1]} encounters, ${c.places[0]} of ${c.places[1]} places.`;
     if (page === 'creatures') renderCreatures();
     else { if (!cre) buildCreatures(); cre.hidden = true; oth.hidden = false; oth.innerHTML = extraPages.has(page) ? extraPages.get(page).html() : page === 'encounters' ? renderEncounters() : page === 'places' ? renderPlaces() : renderRewards(); }
@@ -1000,7 +1002,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       isOpen = true; pauseHold(state, 'journal', () => isOpen); if (menu) menu.suspend = true;
       foot.classList.toggle('knows', keysKnown('journal'));
       checkRewards(); render(); root.classList.add('on'); scroller.scrollTop = 0;
-      const b = tabBtns.find((x) => x.dataset.page === page); if (b) b.focus({ preventScroll: true });
+      const b = tabBtns.find((x) => x.dataset.page === page); if (b) { showTab(b); b.focus({ preventScroll: true }); }
       return true;
     },
     close() {
