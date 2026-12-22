@@ -24,7 +24,7 @@ import { BendTracker, turnRef } from './swimbend.js';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { ISLANDS, CLIMATE } from './atlas.js';
 import { frameBudget } from './lod.js';
-import { landHas } from './landlife.js';   // landlife.js's own iguanas, geckos and land hermit crabs: ours step aside where it has them
+import { landHas, farmOf } from './landlife.js';   // landlife.js's own iguanas, geckos and land hermit crabs: ours step aside where it has them; and the island's worked land (null without a plan)
 
 // ---------------------------------------------------------------------------------------------
 // 1. Helpers
@@ -536,7 +536,7 @@ function makeAgent(kit, spId, brain, x, y, z, o) {
     kit, sp: kit.species[spId] ?? 0, spId, brain, x, y, z, yaw: 0, rx: 0, roll: 0, s: 1, pitch: 0,
     ph: 0, amp: 0, fold: 0, sweep: 0, span: 1, beak: 1, neck: 1, hp: 0, lph: 0, lamp: 0, tail: 0,
     vis: true, st: 'idle', tm: 0, hx: x, hy: y, hz: z, tx: x, ty: y, tz: z, v: 0, basis: null, always: false,
-    dp: 1e9, d3: 1e9, flapT: 0, flapping: false, oa: 0, P: null, br: 0, lift: 0, bend: 0, latk: 0, rollG: 0, dy: 0, act: 0, at: 0, ato: 0, rollTo: 1, slide: 0, roll2: 0, flick: 0, fast: false,
+    dp: 1e9, d3: 1e9, flapT: 0, flapping: false, oa: 0, P: null, br: 0, lift: 0, bend: 0, latk: 0, rollG: 0, dy: 0, farm: null, act: 0, at: 0, ato: 0, rollTo: 1, slide: 0, roll2: 0, flick: 0, fast: false,
   }, o);
 }
 const R = Math.random;   // behaviour randomness only (placement uses the island's seeded rng)
@@ -546,6 +546,7 @@ function stepTo(a, tx, tz, spd, dt, E, side) {
   const dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz);
   if (d < 0.04) { a.lamp += (0 - a.lamp) * lerpK(8, dt); return true; }
   const st = Math.min(d, spd * dt), ux = dx / d, uz = dz / d;
+  if (a.farm && a.farm.hit(a.x + ux * st, a.z + uz * st, 0.15)) { a.lamp += (0 - a.lamp) * lerpK(8, dt); return true; }   // a wall, a building or the crop: this is as far as it goes
   a.x += ux * st; a.z += uz * st;
   const head = Math.atan2(ux, uz) + (side ? side * Math.PI / 2 : 0);
   a.yaw = turnTo(a.yaw, head, dt * (side ? 9 : 5));
@@ -850,6 +851,27 @@ function turtle(a, dt, E) {
   } else if (a.st === 'away') { a.tm -= dt; a.vis = false; if (a.tm <= 0 && a.dp > P.shy * 3) { a.vis = true; a.st = 'back'; a.x = P.deep.x; a.z = P.deep.z; } }
 }
 
+// Goats in a field (H.plot, a plot of the farm): each stays in the plot it was put in. E below is only for the ground and the player.
+const GOAT_R = 0.45;
+/** A new place to graze near the herd, inside the plot and reached without leaving it: false when a few looks find none. */
+function goatGraze(a, H, E) {
+  for (let k = 0; k < 8; k++) {
+    const x = H.x + (R() - 0.5) * 14, z = H.z + (R() - 0.5) * 14; if (E.g(x, z) <= 2 || !goatWay(a, x, z)) continue;
+    a.tx = x; a.tz = z; return true;
+  }
+  return false;
+}
+function goatWay(a, x, z) { const F = a.farm, p = a.H.plot, n = Math.ceil(hyp(x - a.x, z - a.z)); for (let i = 1; i <= n; i++) if (!F.stay(p, a.x + (x - a.x) * i / n, a.z + (z - a.z) * i / n, GOAT_R)) return false; return true; }
+/** Where to run from the player: the way (of nine) that ends farthest from them, as far as the plot goes. Looked for when it takes fright, not every frame. */
+function goatBolt(a, H, E, k) {
+  const F = a.farm, away = Math.atan2(a.x - E.px, a.z - E.pz); let best = a.dp + 1.5, ok = false;
+  for (let q = 0; q < 9; q++) {
+    const r = away + (q & 1 ? 1 : -1) * Math.ceil(q / 2) * 0.55 * (a.sideS || 1), s = Math.sin(r), c = Math.cos(r); let d = 0; while (d < k && F.stay(H.plot, a.x + s * (d + 1), a.z + c * (d + 1), GOAT_R)) d++;
+    const x = a.x + s * d, z = a.z + c * d, m = hyp(x - E.px, z - E.pz); if (d > 1 && m > best) { best = m; a.tx = x; a.tz = z; ok = true; }
+  }
+  return ok;
+}
+
 // Goats on the uplands: graze in a loose herd, look up, trot away when you come close. Herd H = { x, z, spots, t }.
 function goat(a, dt, E) {
   const P = a.P, H = a.H, scared = a.dp < P.shy * E.fearK;
@@ -858,13 +880,16 @@ function goat(a, dt, E) {
       a.tm -= dt; a.lamp *= 0.9;
       const graze = a.dp > P.shy * 2.2; a.hp += ((graze ? 1.45 : -0.15) - a.hp) * lerpK(3, dt); a.neck += ((graze ? 1.25 : 1) - a.neck) * lerpK(3, dt);
       if (!graze) a.yaw = turnTo(a.yaw, Math.atan2(E.px - a.x, E.pz - a.z), dt * 1.2);
-      if (a.tm <= 0) { a.tx = H.x + (R() - 0.5) * 14; a.tz = H.z + (R() - 0.5) * 14; if (E.g(a.tx, a.tz) > 2) a.st = 'walk'; a.tm = 3 + R() * 8; }
+      if (a.tm <= 0) { if (H.plot) { if (goatGraze(a, H, E)) a.st = 'walk'; } else { a.tx = H.x + (R() - 0.5) * 14; a.tz = H.z + (R() - 0.5) * 14; if (E.g(a.tx, a.tz) > 2) a.st = 'walk'; } a.tm = 3 + R() * 8; }
       break;
     }
     case 'walk': a.hp += (0.2 + 0.1 * Math.sin(a.lph) * a.lamp / Math.max(0.1, a.legAmp) - a.hp) * lerpK(6, dt); a.neck += (1 - a.neck) * lerpK(3, dt); if (stepTo(a, a.tx, a.tz, 0.6, dt, E, 0)) { a.st = 'idle'; a.tm = 4 + R() * 10; } break;
     case 'flee': a.hp = -0.2 + 0.14 * Math.sin(a.lph); a.neck = 1; if (stepTo(a, a.tx, a.tz, 3.4, dt, E, 0)) { a.st = 'idle'; a.tm = 5 + R() * 6; if (R() < 0.5) E.call('goat', a.x, a.y, a.z); } break;
   }
-  if (scared && a.st !== 'flee') {
+  if (H.plot) {
+    a.at -= dt;
+    if (scared && a.st !== 'flee' && a.at <= 0) { a.at = 0.7; if (goatBolt(a, H, E, 14 + R() * 8)) { a.st = 'flee'; const x = H.x + (a.tx - H.x) * 0.3, z = H.z + (a.tz - H.z) * 0.3; if (a.farm.stay(H.plot, x, z, GOAT_R)) { H.x = x; H.z = z; } } }   // (cornered, it stands and looks at you)
+  } else if (scared && a.st !== 'flee') {
     const dx = a.x - E.px, dz = a.z - E.pz, d = Math.hypot(dx, dz) || 1, k = 14 + R() * 8;
     let tx = a.x + dx / d * k, tz = a.z + dz / d * k;
     if (E.g(tx, tz) < 2.5) { tx = a.x + dz / d * k * (a.sideS || 1); tz = a.z - dx / d * k * (a.sideS || 1); }
@@ -888,7 +913,7 @@ function butterfly(a, dt, E) {
   a.fx = (a.fx || 0) + (fx - (a.fx || 0)) * lerpK(2, dt); a.fz = (a.fz || 0) + (fz - (a.fz || 0)) * lerpK(2, dt);
   a.x = a.hx + Math.sin(t * 0.43 + k) * 1.8 + Math.sin(t * 1.7 + k * 3) * 0.5 + a.fx;
   a.z = a.hz + Math.cos(t * 0.37 + k * 2) * 1.8 + Math.cos(t * 1.3 + k) * 0.5 + a.fz;
-  a.y = E.g(a.x, a.z) + 0.6 + 0.45 * Math.sin(t * 0.9 + k) + 0.15 * Math.sin(t * 5.3 + k);
+  a.y = E.g(a.x, a.z) + 0.6 + 0.45 * Math.sin(t * 0.9 + k) + 0.15 * Math.sin(t * 5.3 + k) + (a.farm ? 1.3 * a.farm.over(a.x, a.z) : 0);   // (over a field wall, not through it)
   if (Math.abs(a.x - px) + Math.abs(a.z - pz) > 1e-4) a.yaw = Math.atan2(a.x - px, a.z - pz);
   a.ph += dt * (17 + 6 * Math.sin(t * 2 + k)); a.amp = 0.95; a.sweep = 0.55; a.roll = 0.2 * Math.sin(t * 3 + k);
 }
@@ -1226,12 +1251,17 @@ const BIRD_SHAPE = {
 };
 
 /** Everything that lives on one island. */
+const FARM_KITS = new Set(['crab', 'hermit', 'mudskipper', 'lizard', 'goat', 'butterfly']);   // these mind the worked land's walls, buildings and crops (Colony.farm)
 class Colony {
   constructor(I, world, kitFor, rng) {
     this.I = I; this.world = world; this.kitFor = kitFor; this.rng = rng; this.agents = []; this.flocks = []; this.herds = []; this.flies = []; this.rep = [];
-    this.perchLists = []; this.hidden = []; this.ready = false; this.call = null;
+    this.farm = null; this.perchLists = []; this.hidden = []; this.ready = false; this.call = null;
   }
-  clear(x, z, r) { const w = this.world; return !(w.obstaclesNear && w.obstaclesNear(x, z, r).length) && !(w.boxesNear && w.boxesNear(x, z, r).length) && !this.inRock(x, z, r); }
+  clear(x, z, r) {
+    const w = this.world, F = this.farm;
+    if (F) { if (F.hit(x, z, r) || this.inRock(x, z, r) || (w.obstaclesNear && w.obstaclesNear(x, z, r).length)) return false; const bs = w.boxesNear ? w.boxesNear(x, z, r) : []; for (let i = 0; i < bs.length; i++) if (!bs[i].land) return false; return true; }   // a field wall is long and thin: by its true shape, not the circle round it
+    return !(w.obstaclesNear && w.obstaclesNear(x, z, r).length) && !(w.boxesNear && w.boxesNear(x, z, r).length) && !this.inRock(x, z, r);
+  }
   /** Inside one of the island's boulders (B's rock props)? */
   inRock(x, z, pad = 0) {
     const G = this.rockGrid; if (!G) return false;
@@ -1248,7 +1278,7 @@ class Colony {
   }
   /** Keep only points clear of rocks and obstacles (spots for walkers). */
   free(list, pad = 0.2) { return list.filter((p) => p.top != null || !this.inRock(p.x, p.z, pad)); }
-  add(kitName, spId, brain, x, y, z, o) { const a = makeAgent(this.kitFor(kitName), spId, brain, x, y, z, o); a.home = { x, z }; this.agents.push(a); return a; }
+  add(kitName, spId, brain, x, y, z, o) { const a = makeAgent(this.kitFor(kitName), spId, brain, x, y, z, o); a.home = { x, z }; a.farm = this.farm && FARM_KITS.has(kitName) ? this.farm : null; this.agents.push(a); return a; }
   rand(a, b) { return a + (b - a) * this.rng(); }
 
   crawlers(kitName, spIds, pts, o) {
@@ -1266,14 +1296,38 @@ class Colony {
     return list;
   }
   butterflies(pts, n) {
-    const rng = this.rng, sps = ['blue', 'orange', 'yellow', 'white'];
-    for (const p of pickSpread(rng, pts, n, 3)) this.add('butterfly', sps[(rng() * 4) | 0], butterfly, p.x, (p.top ?? p.h ?? 0) + 0.8, p.z, { s: this.rand(0.07, 0.1), oa: rng() * 100, nt: this.rand(0.25, 0.45), always: false });
+    const rng = this.rng, sps = ['blue', 'orange', 'yellow', 'white'], F = this.farm; let at;
+    if (F) {   // half of them by the gardens, orchards and hedges, the rest where they always were (clear of the buildings either way)
+      const ok = (p) => !F.built(p.x, p.z, 2.7) && this.world.groundAt(p.x, p.z) > 1, own = pickSpread(rng, F.spots.flutter, Math.ceil(n / 2), 3, ok);
+      at = own.map((p) => ({ x: p.x, z: p.z, h: this.world.groundAt(p.x, p.z) })).concat(pickSpread(rng, pts, n - own.length, 3, (p) => !F.hit(p.x, p.z, 0.2) && !F.built(p.x, p.z, 2.7)));
+    } else at = pickSpread(rng, pts, n, 3);
+    for (const p of at) this.add('butterfly', sps[(rng() * 4) | 0], butterfly, p.x, (p.top ?? p.h ?? 0) + 0.8, p.z, { s: this.rand(0.07, 0.1), oa: rng() * 100, nt: this.rand(0.25, 0.45), always: false });
   }
   fireflies(pts, n, sync = false) {
     const rng = this.rng, g = this.world.groundAt;
     for (const p of pickSpread(rng, pts, Math.ceil(n / 4), 2.5)) for (let k = 0; k < 4; k++) {
       const x = p.x + (rng() - 0.5) * 5, z = p.z + (rng() - 0.5) * 5, base = p.top != null && hyp(x - p.x, z - p.z) < (p.r ?? 1) ? p.top + 0.2 + 0.7 * rng() : Math.max(g(x, z), 0.2) + 0.5 + 1.1 * rng();   // over the bushes, not inside them
       this.flies.push({ x, y: Math.max(base, g(x, z) + 0.3), z, ph: sync ? 0 : rng() * TAU, sp: sync ? 2.2 : 1.4 + rng() * 1.6, k: rng() * 50 });
+    }
+  }
+  /** Where the farm's goats graze: the largest pasture, fallow or hay plot with a trough in it, and the nearest other plot of another kind. */
+  goatPlots() {
+    const F = this.farm, g = this.world.groundAt, mid = (p) => { let x = 0, z = 0; const n = p.P.length / 2; for (let i = 0; i < p.P.length; i += 2) { x += p.P[i] / n; z += p.P[i + 1] / n; } return { x, z }; };
+    const L = F.plots.filter((p) => p.graze && p.area > 220).map((p) => ({ p, ...mid(p) })).filter((q) => g(q.x, q.z) > 3); if (!L.length) return [];
+    const A = L.reduce((m, q) => ((!!q.p.trough - !!m.p.trough || q.p.area - m.p.area) > 0 ? q : m)), kind = (q) => (q.p.f.crop === 'hay' ? 'hay' : q.p.f.ground || 'pasture');
+    const near = L.filter((q) => q !== A && kind(q) !== kind(A)).sort((a, b) => hyp(a.x - A.x, a.z - A.z) - hyp(b.x - A.x, b.z - A.z))[0];
+    return near ? [A.p, near.p] : [A.p];
+  }
+  /** A herd of n goats in one plot, by its trough if it has one. kid: the last of them is a young one. */
+  goats(plot, n, kid) {
+    const F = this.farm, rng = this.rng, g = this.world.groundAt, spots = [], t = plot.trough, put = []; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < plot.P.length; i += 2) { x0 = Math.min(x0, plot.P[i]); x1 = Math.max(x1, plot.P[i]); z0 = Math.min(z0, plot.P[i + 1]); z1 = Math.max(z1, plot.P[i + 1]); }
+    const st = Math.max(3, Math.sqrt(plot.area) / 9); for (let x = x0; x < x1; x += st) for (let z = z0; z < z1; z += st) if (F.stay(plot, x, z, 1)) spots.push({ x, z });
+    const wet = t ? spots.filter((p) => hyp(p.x - t.x, p.z - t.z) < 9) : []; if (!spots.length) return;
+    const c = (wet.length ? wet : spots)[(rng() * (wet.length || spots.length)) | 0], H = { x: c.x, z: c.z, x0: c.x, z0: c.z, spots: spots.concat(wet, wet, wet), t: 30, plot }; this.herds.push(H);
+    for (let i = 0; i < n; i++) {
+      let x = c.x, z = c.z; for (let k = 0; k < 60; k++) { const px = c.x + (rng() - 0.5) * 12, pz = c.z + (rng() - 0.5) * 12; if (F.stay(plot, px, pz, GOAT_R + 0.1) && !put.some((q) => hyp(q.x - px, q.z - pz) < 1.3 - k * 0.01)) { x = px; z = pz; break; } }
+      put.push({ x, z }); this.add('goat', ['white', 'brown', 'pied'][(rng() * 3) | 0], goat, x, g(x, z), z, { s: this.rand(0.85, 1.1) * (kid && i === n - 1 ? 0.6 : 1), yaw: rng() * TAU, H, P: { shy: 9 }, tm: rng() * 5, stride: 0.55, legAmp: 0.5, sideS: rng() < 0.5 ? -1 : 1 });
     }
   }
   perchers(spId, perches, n, o) {
@@ -1332,6 +1386,64 @@ function* harvestPropsTop(res, pts, pace) {
   return out;
 }
 
+// ---- the worked land's perches: wall tops, gate posts, roof ridges and scarecrows, taken from what is really built there
+/** Birds that would sit on them (the island's own birds only: nothing is added). */
+export const FARM_PERCHERS = new Set(['zenaida', 'caracara', 'ani', 'laughing', 'noddy', 'kiskadee', 'wcpigeon', 'gull', 'skua']);
+const PERCH_MAX = 140;   // most wall and rail tops kept for an island
+/** Generator: [{ x, y, z, yaw, occ, on }] in a fixed order, y the top of the thing itself. */
+export function* farmPerches(farm, res, g, pace) {
+  const out = [], tops = [], group = res && res.group; if (!farm || !group) return out;
+  group.traverse((o) => {
+    const m = o.isInstancedMesh && /^isle-(field-wall|field-wallc|field-rail|scarecrow)(-far)?$/.exec(o.name); if (!m) return;   // (near and far sets together hold every section, wherever the player is)
+    const h = m[1] === 'scarecrow' ? 1.42 : m[1] === 'field-rail' ? 1.035 : 1.07, A = o.instanceMatrix.array;
+    for (let k = 0; k < o.count; k++) { const q = k * 16, y = A[q + 13] + h * hyp(A[q + 4], A[q + 5], A[q + 6]); if (m[1] === 'scarecrow') for (const s of [-0.45, 0.45]) out.push({ x: A[q + 12] + A[q] * s, y: y + s * 0.03, z: A[q + 14] + A[q + 2] * s, yaw: Math.atan2(A[q + 8], A[q + 10]), occ: null, on: 'scarecrow' }); else { const o = m[1] === 'field-rail' ? -0.05 : 0; tops.push({ x: A[q + 12] + A[q] * o, y, z: A[q + 14] + A[q + 2] * o, yaw: Math.atan2(A[q], A[q + 2]), occ: null, on: m[1] === 'field-rail' ? 'rail' : 'wall' }); } }   // (the top rail is nailed to one side of its posts)
+  });
+  tops.sort((a, b) => a.x - b.x || a.z - b.z); for (let i = 0, st = Math.max(1, tops.length / PERCH_MAX); i < tops.length; i += st) out.push(tops[Math.floor(i)]);
+  yield 'farm-walls';
+  // gate posts: the hinge post of every gate that was built (the first plot to list a shared side builds it)
+  const built = new Set();
+  for (const f of farm.plan.fields || []) for (let e = 0; e < f.pts.length; e++) {
+    const a = f.pts[e], b = f.pts[(e + 1) % f.pts.length]; if (!(Array.isArray(f.edge) ? f.edge[e] : f.edge)) continue;
+    const id = [a, b].map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).sort().join('|'); if (built.has(id)) continue; built.add(id);
+    const L = hyp(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+    for (const t of f.gates || []) if (t.e === e && t.kind !== 'gap' && t.kind !== 'stile') { const s = t.t * L - (t.w || 3) / 2 + 0.14, x = a[0] + ux * s, z = a[1] + uz * s; out.push({ x, y: g(x, z) + 1.42, z, yaw: Math.atan2(uz, -ux), occ: null, on: 'post' }); }
+  }
+  // roofs, a fifth of a building's length at a time: along the ridge (the island's merged mesh near the middle line), or for a roof of one pitch its high edge
+  const mesh = group.getObjectByName('isle-props'), hi = new Map(); if (!mesh) return out;
+  mesh.updateWorldMatrix(true, false); const M = mesh.matrixWorld.elements, P = mesh.geometry.attributes.position, V = P.array, B = farm.B, st = P.itemSize;
+  for (let i = 0; i < P.count; i++) {
+    if ((i & 2047) === 0 && pace && pace.due()) { yield 'farm-roofs'; pace.resume(); }
+    const x = V[i * st] + M[12], z = V[i * st + 2] + M[14], c = farm.at(x, z); if (!c || !c.b.length) continue;
+    for (let j = 0; j < c.b.length; j++) {
+      const k = c.b[j], b = farm.blds[k / 6]; if (!ROOFED.has(b.kind)) continue; const dx = x - B[k], dz = z - B[k + 1], lx = dx * B[k + 2] - dz * B[k + 3], lz = dx * B[k + 3] + dz * B[k + 2]; if (Math.abs(lx) > B[k + 4] || Math.abs(lz) > B[k + 5] + 0.3) continue;
+      const id = k * 8 + Math.min(4, Math.floor((lx / B[k + 4] + 1) * 2.5)), y = V[i * st + 1] + M[13]; let h = hi.get(id); if (!h) hi.set(id, h = { mid: -1e9, top: -1e9, lz: 0 });
+      if (Math.abs(lz) < 0.28 && y > h.mid) h.mid = y; if (Math.abs(lz) > B[k + 5] && y > h.top) { h.top = y; h.lz = lz; }   // (0.28: inside the crossed sticks that hold a thatch down)
+    }
+  }
+  for (const id of [...hi.keys()].sort((a, b) => a - b)) {
+    const h = hi.get(id), k = Math.floor(id / 8), one = h.top > h.mid, lx = ((id % 8) - 2) * 0.38 * B[k + 4], lz = one ? (B[k + 5] + 0.08) * Math.sign(h.lz) : 0, y = one ? h.top : h.mid;
+    out.push({ x: B[k] + lx * B[k + 2] + lz * B[k + 3], y, z: B[k + 1] - lx * B[k + 3] + lz * B[k + 2], yaw: Math.atan2(B[k + 3], B[k + 2]), occ: null, on: 'ridge' });
+  }
+  return out;
+}
+const ROOFED = new Set(['byre', 'shed', 'shelter', 'thatch']);
+/** Give an island's own perching birds the farm's perches near where they live, and start every second one of them on one. Counts do not change. */
+export function perchOnFarm(perches, groups, seed) {
+  const rng = mulberry(seed), done = new Map(), n = { lists: 0, moved: 0 }; if (!perches.length) return n;
+  for (const col of groups) for (const a of (col && col.agents) || []) {
+    const id = a.B ? a.B.id : a.spId, P = a.P, F = a.G, list = P && P.perches ? P.perches : F && F.perches, O = P && P.orbit ? P.orbit : F && F.orbit; if (!FARM_PERCHERS.has(id) || !Array.isArray(list) || !list.length || (P && P.style === 'nest')) continue;
+    let own = done.get(list);
+    if (!own) {
+      const w = P && P.water, r = O ? Math.max(90, O.r + 60) : 0; own = perches.filter((p) => (O ? hyp(p.x - O.x, p.z - O.z) < r || list.some((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 2500) : w && w.some((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 196)));   // near where they circle or sit now; a fisher's within reach of water
+      own = pickSpread(rng, own, Math.max(12, list.length), 1.2); done.set(list, own); own.k = 0; if (own.length) { n.lists++; for (const p of own) list.push(p); }
+    }
+    if (!own.length || !a.perch || a.st !== 'idle' || !(own.k++ & 1)) continue;
+    const free = own.filter((p) => !p.occ); if (!free.length) continue; const p = free[(rng() * free.length) | 0];
+    if (a.perch.occ === a) a.perch.occ = null; a.perch = p; p.occ = a; a.x = a.hx = a.tx = p.x; a.y = a.ty = p.y; a.z = a.hz = a.tz = p.z; a.yaw = p.yaw; n.moved++;
+  }
+  return n;
+}
+
 // Per island: who lives where. Each recipe is a generator (it may yield between species).
 const RECIPES = {
   *home(C, S, ctx) {
@@ -1369,7 +1481,7 @@ const RECIPES = {
   *atoll(C, S, ctx) {
     const { I, rng, world } = C, g = world.groundAt, A = ctx.anchors || {};
     const lag = A.lagoon || { x: I.x, z: I.z, r: I.r * 0.5 };
-    const palmPts = S.palms.map((p) => { const a = rng() * TAU; return { x: p.x + Math.sin(a) * 1.1, z: p.z + Math.cos(a) * 1.1, dx: 0, dz: 1 }; }).filter((p) => g(p.x, p.z) > 0.5);
+    const palmPts = S.palms.map((p) => { const a = rng() * TAU; return { x: p.x + Math.sin(a) * 1.1, z: p.z + Math.cos(a) * 1.1, dx: 0, dz: 1 }; }).filter((p) => g(p.x, p.z) > 0.5 && !(C.farm && C.farm.hit(p.x, p.z, 0.35)));
     C.crawlers('crab', ['coconut'], pickSpread(rng, palmPts.length ? palmPts : S.beach, 7, 12, (p) => C.clear(p.x, p.z, 0.6)), { scale: [0.28, 0.4], speed: 0.22, shy: 2.6, hide: 'threat', noct: 0.5, loco: 'fwd', range: 6, bothClaws: true, stride: 0.7, legAmp: 0.4, idle: 10 });
     if (!landHas('hermitcrab', I.id)) C.crawlers('hermit', ['whelk', 'turban', 'pink'], pickSpread(rng, S.wet.concat(S.beach), 14, 4), { scale: [0.05, 0.08], speed: 0.07, shy: 1.8, hide: 'shell', loco: 'fwd', range: 3, legAmp: 0.6, idle: 8 });
     yield 'L1178';
@@ -1455,7 +1567,11 @@ const RECIPES = {
     if (!C.noBirds) C.flyers('gannet', diver, 5, { orbit: { x: hb.x, z: hb.z, r: (hb.r || 90) * 0.8, y: 18, spread: 5, dy: 3 }, every: 8, shy: 8 });
     // goats on the grassy uplands and a hawk over them
     const up = S.grass.filter((p) => p.h > 14 && p.sl < 0.45);
-    for (const c of pickSpread(rng, up, 1, 50)) {
+    const fold = C.farm ? C.goatPlots() : [];
+    if (fold.length) {   // the farm's goats: most of the herd on the walk with the trough, two on the next field
+      fold.forEach((q, j) => { C.goats(q, j ? 2 : fold.length > 1 ? 4 : 6, !j); });
+      const c = C.herds[0]; if (!C.noBirds) C.flyers('hawk', wheeler, 1, { orbit: { x: c.x, z: c.z, r: 55, y: g(c.x, c.z) + 45, spread: 5, dy: 4 }, mode: 'hover', call: 'hawk', callEvery: 40 });
+    } else for (const c of pickSpread(rng, up, 1, 50)) {
       const H = { x: c.x, z: c.z, x0: c.x, z0: c.z, spots: nearList(up, c.x, c.z, 60, 60), t: 30 };
       C.herds.push(H);
       for (let i = 0; i < 6; i++) {
@@ -1651,17 +1767,20 @@ export function createIslandLife({ scene, world, camera, state = null, ocean = n
   function* buildColony(I, res, pace) {
     const t0 = performance.now(), rng = mulberry(I.seed * 1013 + 7);
     const S = yield* survey(I, world, res, rng, pace); yield 'survey-done';
-    const C = new Colony(I, world, kitFor, rng); C.hadRes = !!res; C.setRocks(S.rocksAll);
+    const C = new Colony(I, world, kitFor, rng); C.hadRes = !!res; C.setRocks(S.rocksAll); C.farm = farmOf(world, I);
     for (const k of ['wet', 'beach', 'shallow', 'rock', 'grass']) {   // drop points inside boulders, a slice at a time
       const src = S[k], out = [];
-      for (let i = 0; i < src.length; i++) { const p = src[i]; if (p.top != null || !C.inRock(p.x, p.z, 0.2)) out.push(p); if ((i & 15) === 0 && pace.due()) { yield 'free-' + k; pace.resume(); } }
+      const F = k === 'shallow' ? null : C.farm;   // on worked land nobody starts, stands or feeds inside a wall, a building or a tilled plot (birds.js reads these lists too)
+      for (let i = 0; i < src.length; i++) { const p = src[i]; if ((p.top != null || !C.inRock(p.x, p.z, 0.2)) && !(F && F.hit(p.x, p.z, 0.35))) out.push(p); if ((i & 15) === 0 && pace.due()) { yield 'free-' + k; pace.resume(); } }
       S[k] = out;
     }
+    if (C.farm) { yield 'free-edge'; pace.resume(); S.edge = S.edge.filter((p) => !C.farm.hit(p.x, p.z, 0.35)); }
     const rec = recOf(I.id);
     const recipe = RECIPES[I.kind], rctx = { pace, res, anchors: res?.anchors || {}, landmarks: rec?.landmarks || res?.landmarks || [] };
     C.noBirds = !!birdHook;
     if (recipe) yield* recipe(C, S, rctx);
     if (birdHook) { try { C.birds = yield* birdHook.island(I, S, { ...rctx, C, world }); } catch (e) { console.warn(`Birds for ${I.id} failed (${e.message})`); C.birds = null; } }
+    if (C.farm && res) { const L = yield* farmPerches(C.farm, res, world.groundAt, pace); C.farmBirds = perchOnFarm(L, [C, C.birds], I.seed * 331 + 5); }
     C.ready = true; C.buildMs = performance.now() - t0; C.survey = Object.fromEntries(Object.entries(S).map(([k, v]) => [k, v.length]));
     return C;
   }
