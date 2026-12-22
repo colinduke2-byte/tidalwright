@@ -53,7 +53,7 @@ function combe(x, z, behind, l, up) {
 
 export function shape(I) {
   const P = plan(I), R = I.r * 1.6;
-  const _g = {}, open = LANDFORMS.on ? openLand(I, WORKED) : null, firm = LANDFORMS.on ? openLand(I, WORKED, { pad: 1, fade: 7, cell: 4 }) : null;   // clear of the worked land for hill relief, and for the cliffs' edge
+  const _g = {}, look = [{ x: I.x + 382, z: I.z + 55, r: 62 }], open = LANDFORMS.on ? openLand(I, WORKED, { more: look }) : null, firm = LANDFORMS.on ? openLand(I, WORKED, { pad: 1, fade: 7, cell: 4, more: look }) : null;   // look: the town's lookout on the east headland (town.js finds it by the ground); clear of the worked land for hill relief, and for the cliffs' edge
   function geo(x, z) {
     const u = x - I.x, v = z - I.z, d = Math.hypot(u, v) + 1e-6, s = u / d, c = v / d;
     const dB = Math.atan2(s * P.bc - c * P.bs, c * P.bc + s * P.bs);   // angle from the bay axis
