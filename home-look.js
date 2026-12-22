@@ -520,20 +520,124 @@ function houseVane(P, x, y, z) {
   P.lathe(x, y - 0.15, z, [[0.035, 0], [0.025, 1.15], [0, 1.25]], 5, PAL.iron); P.box(x, y + 0.45, z, 0.62, 0.03, 0.03, PAL.iron); P.box(x, y + 0.45, z, 0.03, 0.03, 0.62, PAL.iron);
   P.push(x, y + 0.86, z, 0.5, 0, Math.PI / 2); P.lathe(0, -0.42, 0, [[0, 0], [0.13, 0.14], [0.15, 0.34], [0.05, 0.66], [0, 0.68]], 6, PAL.brass, { sz: 0.3 }); P.tri([0, 0.2, 0], [0.17, 0.42, 0], [-0.17, 0.42, 0], PAL.brass); P.pop();
 }
+/**
+ * The lookout: a lashed log platform (1), the same with half walls and a thatched cap (2), and the watch tower (3): twice as high, a boarded
+ * store at its foot, a gallery all round a glazed watch room, an oil lamp on the roof and signal flags on a mast. The legs lean in as they rise.
+ */
+function lookoutTower(K, f, lv) {
+  const { P } = K, seed = 101 + lv, gy = houseGround(K, f), T = lv === 3; frames(K, f.x, f.y, f.z, f.ry);
+  const H = T ? 8.0 : 4.7, b0 = T ? 1.75 : 1.55, b1 = T ? 1.12 : 1.25, dk = T ? 2.0 : 1.72, col = T ? lin('#7a5f48') : HC.grey, colD = T ? lin('#5c4636') : HC.greyD, at = (y) => b0 + (b1 - b0) * y / H, S = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  // legs on footing stones, rings and braces, lashed or bolted at the joints
+  for (const [i, [sx, sz]] of S.entries()) {
+    const g = gy(sx * b0, sz * b0); P.lathe(sx * b0, g - 0.25, sz * b0, [[0.34, 0], [0.32, 0.34], [0.2, 0.42], [0, 0.42]], 7, mulc(PAL.stone, 0.85 + 0.2 * hash(i, seed)));
+    houseLog(P, [sx * at(g), g + 0.1, sz * at(g)], [sx * b1, H - 0.1, sz * b1], T ? 0.17 : 0.14, T ? 0.13 : 0.11, mulc(col, 0.9 + 0.2 * hash(i, seed, 2)), 7);
+  }
+  const tiers = T ? [2.7, 5.0, 7.3] : [2.15, 4.2], joint = (x, y, z) => (T ? P.box(x, y, z, 0.2, 0.2, 0.2, PAL.iron) : houseLash(P, x, y, z, 0.14, 0.2));
+  const side = (i, y, t) => { const A = S[i], B = S[(i + 1) % 4], q = at(y) + 0.09, m = t; return [(A[0] + (B[0] - A[0]) * m) * q, y, (A[1] + (B[1] - A[1]) * m) * q]; };
+  for (const [k, y] of tiers.entries()) for (let i = 0; i < 4; i++) {
+    houseLog(P, side(i, y, -0.06), side(i, y, 1.06), 0.075, 0.07, colD, 5); joint(S[i][0] * (at(y) + 0.02), y, S[i][1] * (at(y) + 0.02));
+    if (k + 1 < tiers.length) { const y1 = tiers[k + 1]; P.beam(side(i, y + 0.1, 0.03), side(i, y1 - 0.1, 0.97), 0.07, col, 0.11); const A = side(i, y + 0.1, 0.97), B = side(i, y1 - 0.1, 0.03), o = [[0, -0.06], [0.06, 0], [0, 0.06], [-0.06, 0]][i]; P.beam([A[0] + o[0], A[1], A[2] + o[1]], [B[0] + o[0], B[1], B[2] + o[1]], 0.07, mulc(col, 0.85), 0.11); }
+    if (!T && !k) for (const s of [0, 1]) P.beam(side(i, y - 0.85, s ? 0.99 : 0.01), side(i, y - 0.05, s ? 0.72 : 0.28), 0.08, col);   // knee braces, clear of your head
+  }
+  // the deck on its joists, struts out to its edge
+  for (const z of [-b1, 0, b1]) P.box(0, H - 0.17, z, dk * 2, 0.16, 0.13, colD); for (const x of [-b1, b1]) P.box(x, H - 0.31, 0, 0.13, 0.14, dk * 2 - 0.1, colD);
+  houseDeck(P, -dk, dk, -dk, dk, H, T ? WOOD_L : HC.greyL, seed); P.quad([dk, H - 0.1, -dk], [-dk, H - 0.1, -dk], [-dk, H, -dk], [dk, H, -dk], mulc(HC.greyL, 0.7));
+  for (let i = 0; i < 4; i++) for (const s of T ? [0, 0.5, 1] : [0, 1]) { const a = side(i, H - 1.0, s), n = [[0, -1], [1, 0], [0, 1], [-1, 0]][i], k = dk - 0.1 - at(H - 1); if (T || s === 0) P.beam(a, [a[0] + n[0] * k, H - 0.12, a[2] + n[1] * k], 0.08, col); }
+  // rail all round, a gap at the ladder's head
+  const lx = T ? -0.85 : 0, gap = 0.42, r = dk - 0.08, RH = 1.0, rails = [[[-r, -r], [r, -r]], [[r, -r], [r, r]], [[r, r], [lx + gap, r]], [[lx - gap, r], [-r, r]], [[-r, r], [-r, -r]]];
+  for (const [i, [a, b]] of rails.entries()) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 1.15));
+    for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n; if (k === n && i !== 2 && i !== 3) continue; if (T) P.box(x, H + RH / 2, z, 0.09, RH, 0.09, col, { skip: '-y' }); else houseLog(P, [x, H - 0.2, z], [x, H + RH + 0.08, z], 0.055, 0.045, HC.greyL, 5); }
+    if (T) { P.beam([a[0], H + RH, a[1]], [b[0], H + RH, b[1]], 0.12, lin('#8a6a4c'), 0.07); P.beam([a[0], H + 0.12, a[1]], [b[0], H + 0.12, b[1]], 0.06, colD); for (let k = 0; k < n; k++) { const q = (t, y) => [a[0] + (b[0] - a[0]) * (k + t) / n, H + y, a[1] + (b[1] - a[1]) * (k + t) / n]; P.beam(q(0.05, 0.16), q(0.95, RH - 0.06), 0.045, colD); P.beam(q(0.95, 0.16), q(0.05, RH - 0.06), 0.045, colD); } }
+    else { houseLog(P, [a[0], H + RH, a[1]], [b[0], H + RH + 0.02, b[1]], 0.055, 0.045, HC.grey, 5); if (lv === 1) for (let k = 0; k < n; k++) { const p = (t) => [a[0] + (b[0] - a[0]) * (k + t) / n, H + 0.55 - 0.09 * Math.sin(Math.PI * t), a[1] + (b[1] - a[1]) * (k + t) / n]; P.beam(p(0), p(0.5), 0.03, PAL.rope); P.beam(p(0.5), p(1), 0.03, PAL.rope); } }
+  }
+  // the ladder: it leans on the deck's edge and stands a metre proud of it
+  const zf = T ? dk + 0.42 : dk + 1.05, zt = dk + 0.1, g = gy(lx, zf) - 0.05, LT = H + 0.95, lz = (y) => zf + (zt - zf) * (y - g) / (LT - g);
+  for (const s of [-0.26, 0.26]) P.beam([lx + s, g, zf], [lx + s, LT, zt], 0.08, T ? lin('#8a6a4c') : HC.greyL); for (let y = g + 0.35; y < H + 0.1; y += 0.36) P.box(lx, y, lz(y), 0.5, 0.05, 0.06, T ? col : HC.grey, { skip: '-x+x' });
+  if (T) for (const y of [2.7, 5.0]) for (const s of [-0.26, 0.26]) P.beam([lx + s, y, lz(y)], [lx + s, y, at(y) + 0.05], 0.04, PAL.iron);
+  const out = { boxes: [], obstacles: S.map(([a, b]) => [a * b0, b * b0, T ? 0.22 : 0.18]), spots: { top: [0, H, 0], ladder: [lx, 0, zf + 0.75], door: [T ? 0.45 : 0, 0, zf + 0.75] }, top: f.y + H }; out.obstacles.push([lx - 0.14, zf - 0.05, 0.2], [lx + 0.14, zf - 0.05, 0.2]);
+  if (!T) {
+    // a hoist arm with a bucket for the watch's supper, and what gathers under a platform
+    houseLog(P, [0.4, H + 0.85, -0.9], [dk + 0.85, H + 1.35, -0.9], 0.06, 0.05, HC.greyL, 5); P.beam([dk - 0.06, H + 1.0, -0.9], [dk - 0.06, H - 0.05, -0.9], 0.08, HC.grey); P.lathe(dk + 0.75, H + 1.13, -0.9, [[0, 0], [0.09, 0.02], [0.09, 0.08], [0, 0.1]], 6, PAL.iron); P.beam([dk + 0.78, H + 1.15, -0.9], [dk + 0.78, 2.5, -0.9], 0.025, PAL.rope); for (const s of [-1, 1]) P.beam([dk + 0.78, 2.52, -0.9], [dk + 0.78 + s * 0.18, 2.24, -0.9], 0.022, PAL.iron);
+    P.lathe(dk + 0.78, 1.98, -0.9, [[0.13, 0], [0.19, 0.3], [0, 0.26]], 7, mulc(WOOD, 1.05)); P.lathe(dk + 0.78, 2.12, -0.9, [[0.165, 0], [0.18, 0.04]], 7, PAL.iron);
+    P.push(-0.75, gy(-0.75, -0.8), -0.85, 0.25); Kit.prop.crate(P, 0.85, 4); P.pop(); P.push(-0.05, gy(0, -0.95), -1.0, 0); Kit.prop.barrel(P, 6, 0.85); P.pop(); P.push(0.75, gy(0.7, -0.8), -0.85, 0); Kit.prop.coil(P, 3); P.pop();
+    out.boxes.push({ x: -0.75, z: -0.85, hw: 0.36, hd: 0.36 }); out.obstacles.push([-0.05, -1.0, 0.33]);
+    lookoutGlass(P, 0.95, H, 0.75, 0.75); P.lathe(-0.2, H, -0.95, [[0.2, 0], [0.17, 0.42], [0.2, 0.46], [0, 0.46]], 7, WOOD);
+    if (lv === 1) {   // canvas laced to the weather side, a lamp on a corner, a pennant
+      for (const [a, b] of [[[-r, r], [-r, -r]], [[-r, -r], [0.55, -r]]]) for (let k = 0; k < 4; k++) { const p = (t, y) => [a[0] + (b[0] - a[0]) * t, H + y, a[1] + (b[1] - a[1]) * t]; P.quad(p(k / 4, 0.1 + 0.05 * (k % 2)), p((k + 1) / 4, 0.1 + 0.05 * ((k + 1) % 2)), p((k + 1) / 4, 0.94), p(k / 4, 0.94), mulc(HC.canvas, 0.9 + 0.1 * (k % 2))); }
+      houseLog(P, [r, H - 0.2, r], [r, H + 2.1, r], 0.055, 0.045, HC.greyL, 5); houseLamp(K, r - 0.36, H + 1.35, r, 1, 0.02); P.beam([r, H + 1.78, r], [r - 0.44, H + 1.78, r], 0.05, HC.greyL); houseHalo(K, f, r - 0.36, H + 1.5, r, 0.55, 0.7);
+      houseLog(P, [-r, H - 0.2, -r], [-r, H + 3.0, -r], 0.055, 0.035, HC.greyL, 5); lookoutFlag(P, [-r, H + 2.95, -r], 0.95, 0.42, [HC.red], 0.6);
+    } else {   // half walls of boards, corner posts, a thatched cap, a bench, a bell and the lamp
+      const tone = (u, i) => mixc(HC.greyL, lin('#94714e'), 0.15 + 0.6 * hash(i, seed));
+      for (const [x, z, ry, W] of [[0, -r, Math.PI, 2 * r], [-r, 0, -Math.PI / 2, 2 * r], [r, 0, Math.PI / 2, 2 * r], [(gap + r) / 2, r, 0, r - gap], [-(gap + r) / 2, r, 0, r - gap]]) { P.push(x, 0, z, ry); houseBoards(P, W, H - 0.12, () => H + 0.86, [], tone, { seed: seed + x, bw: 0.3 }); P.pop(); }
+      const ph = H + 2.25; for (const [sx, sz] of S) { houseLog(P, [sx * r, H - 0.25, sz * r], [sx * r, ph, sz * r], 0.085, 0.07, HC.greyL, 6); houseLash(P, sx * r, ph - 0.16, sz * r, 0.085, 0.18); } for (let i = 0; i < 4; i++) { const A = S[i], B = S[(i + 1) % 4]; houseLog(P, [A[0] * r * 1.12, ph - 0.03, A[1] * r * 1.12], [B[0] * r * 1.12, ph - 0.03, B[1] * r * 1.12], 0.07, 0.065, HC.grey, 5); for (const [p, q] of [[A, B], [B, A]]) P.beam([p[0] * r, ph - 0.6, p[1] * r], [p[0] * r + (q[0] - p[0]) * r * 0.28, ph - 0.06, p[1] * r + (q[1] - p[1]) * r * 0.28], 0.06, HC.greyL); }
+      const e = r + 0.55, ey = ph - 0.3, ay = ph + 1.75, straw = (u, t, k, j) => mixc(mixc(mulc(HC.thatch, 0.82 + 0.34 * hash(k, j, seed)), HC.thatchD, 0.4 * hash(k, j, 9)), HC.grey, 0.25 * hash(k, j, 2));
+      for (let i = 0; i < 4; i++) { const A = S[(i + 1) % 4], B = S[i]; houseCourses(P, [A[0] * e, ey, A[1] * e], [B[0] * e, ey, B[1] * e], [0, ay, 0], [0, ay, 0], { n: 5, cols: 7, col: straw, lip: 0.12, rag: 0.5, zig: true, seed: i }); P.beam([A[0] * (e + 0.02), ey + 0.02, A[1] * (e + 0.02)], [0, ay + 0.04, 0], 0.13, HC.thatchD, 0.1); }
+      P.lathe(0, ay - 0.35, 0, [[0.36, 0], [0.26, 0.3], [0.13, 0.42], [0.17, 0.52], [0, 0.8]], 7, HC.thatchD); houseLash(P, 0, ay + 0.06, 0, 0.13, 0.12); houseLog(P, [0, ay + 0.3, 0], [0, ay + 1.25, 0], 0.04, 0.025, HC.greyL, 5); lookoutFlag(P, [0, ay + 1.22, 0], 0.85, 0.36, [HC.oil], 0.6);
+      P.push(-0.55, H, -r + 0.3); Kit.prop.bench(P, 1.6, 4); P.pop(); houseLamp(K, 0, H + 1.55, 0, 1.15, 0.9); houseHalo(K, f, 0, H + 1.72, 0, 0.7, 0.7); houseSpill(K, -0.7, 0.7, -0.6, 1.6, () => H, 0.6);
+      P.beam([-r + 0.02, ph - 0.36, r + 0.02], [-r + 0.02, ph - 0.36, r + 0.42], 0.05, PAL.iron); P.lathe(-r + 0.02, ph - 0.8, r + 0.34, [[0.17, 0], [0.13, 0.08], [0.1, 0.24], [0.04, 0.32], [0, 0.44]], 8, PAL.brass); P.beam([-r + 0.02, ph - 0.5, r + 0.34], [-r + 0.02, ph - 1.15, r + 0.34], 0.02, PAL.rope);
+    }
+    return out;
+  }
+  // step 3: the boarded store between the legs, on a stone foot
+  const w0 = b0 - 0.06, w1 = at(2.7) - 0.02, tone = (u, i) => mulc(lin('#7d6047'), 0.78 + 0.4 * hash(i, seed)), dr = { u0: 0.0, u1: 0.9, v0: 0.06, v1: 2.0, dp: 0.12, door: true }, wq = { u0: -0.4, u1: 0.4, v0: 1.15, v1: 1.95, dp: 0.12 };
+  houseFoot(K, f, -b0, b0, -b0, b0, 0.34, seed, { bw: 0.7, skip: 'f' }); for (const [a, b] of [[-b0, -0.1], [1.0, b0]]) { P.push((a + b) / 2, 0, b0); Kit.blocksFace(P, b - a, -0.3, 0.34, (u, v) => mulc(PAL.stone, 0.75 + 0.35 * hash(Math.round(u * 5), Math.round(v * 9), seed)), 0.26, 0.7, seed); P.pop(); }
+  const lean = Math.atan2(w0 - w1, 2.7);
+  for (let i = 0; i < 4; i++) { const [x, z, ry] = [[0, w0, 0], [w0, 0, Math.PI / 2], [0, -w0, Math.PI], [-w0, 0, -Math.PI / 2]][i], ops = i === 0 ? [dr] : i === 2 ? [] : [wq]; pushAll(K, x, 0, z, ry); pushAll(K, 0, 0, 0, 0, -lean); houseBoards(P, w0 * 2 - 0.08, 0.2, () => 2.72, ops, tone, { seed: seed + i, bw: 0.3 }); for (const q of ops) { houseReveal(P, q, lin('#7d6047')); if (q.door) houseDoor(K, q, HC.blue, { trim: lin('#a98660') }); else houseWindow(K, q, { trim: lin('#a98660'), bars: [2, 2] }); } popAll(K); popAll(K); }
+  houseLamp(K, 1.24, 1.62, w0 + 0.12, 0.95); P.box(1.24, 1.6, w0 + 0.05, 0.05, 0.05, 0.26, PAL.iron); houseHalo(K, f, 1.24, 1.78, w0 + 0.14, 0.5, 0.7); houseSpill(K, 0, 0.9, w0 + 0.3, 1.8, gy, 0.7);
+  { const q = w1 + 0.14, e = 2.76; for (let i = 0; i < 4; i++) { const A = S[(i + 1) % 4], B = S[i], n = 0.42; houseCourses(P, [A[0] * (q + n), e - 0.1, A[1] * (q + n)], [B[0] * (q + n), e - 0.1, B[1] * (q + n)], [B[0] * (q - 0.24), e + 0.26, B[1] * (q - 0.24)], [A[0] * (q - 0.24), e + 0.26, A[1] * (q - 0.24)], { n: 2, cols: 6, col: houseTone(lin('#6b5a4c'), seed + i, 0.35, 0.3), seed: i }); } const k = q - 0.2; P.quad([-k, e + 0.24, k], [k, e + 0.24, k], [k, e + 0.24, -k], [-k, e + 0.24, -k], lin('#5c4e42')); }   // a skirt roof sheds the rain off the store
+  // the watch room: glass on every side, half boarded; a hip roof with the great lamp on top
+  const c = 1.08, y0 = H + 0.02, yh = H + 2.15, pane = (x, w) => ({ u0: x - w / 2, u1: x + w / 2, v0: H + 0.95, v1: H + 1.95, dp: 0.1 }), trim = PAL.trim, clap = lin('#d8d3c2'), wd = { u0: -0.42, u1: 0.42, v0: H + 0.04, v1: H + 1.95, dp: 0.1, door: true };
+  for (let i = 0; i < 4; i++) { const [x, z, ry] = [[0, c, 0], [c, 0, Math.PI / 2], [0, -c, Math.PI], [-c, 0, -Math.PI / 2]][i], ops = i === 0 ? [wd] : [pane(-0.5, 0.86), pane(0.5, 0.86)]; pushAll(K, x, 0, z, ry); houseClap(P, y0, yh, () => c, ops, clap, seed + i, { noGrime: true, h: 0.3 }); for (const q of ops) { houseReveal(P, q, clap); if (q.door) houseDoor(K, q, HC.blue, { trim, pane: true, step: WOOD_L }); else houseWindow(K, q, { trim, bars: [2, 2] }); } popAll(K); }
+  for (const [sx, sz] of S) P.box(sx * c, (y0 + yh) / 2, sz * c, 0.13, yh - y0, 0.13, trim, { skip: '-y+y' });
+  const e = c + 0.62, ey = yh - 0.12, ay = yh + 0.86, q = 0.42, rt = houseTone(lin('#9a4e38'), seed, 0.12, 0.26);
+  for (let i = 0; i < 4; i++) { const A = S[(i + 1) % 4], B = S[i], p = (V, k, y) => [V[0] * k, y, V[1] * k]; houseCourses(P, p(A, e, ey), p(B, e, ey), p(B, q, ay), p(A, q, ay), { n: 4, cols: 5, col: rt, seed: i }); P.beam(p(A, e + 0.01, ey + 0.03), p(A, q, ay + 0.03), 0.13, mulc(lin('#9a4e38'), 0.75), 0.08); const n = [[0, -1], [1, 0], [0, 1], [-1, 0]][i]; P.box(n[0] * e, ey - 0.05, n[1] * e, n[0] ? 0.05 : 2 * e, 0.13, n[0] ? 2 * e : 0.05, trim); P.quad(p(A, e, ey - 0.06), p(B, e, ey - 0.06), p(B, c, yh - 0.02), p(A, c, yh - 0.02), mulc(trim, 0.6)); }
+  P.box(0, ay + 0.03, 0, 1.0, 0.12, 1.0, trim); const lh = 0.62, lw = 0.3;   // the oil lamp in its glass house
+  K.G.tag = 1; const off = mulc(PAL.glassOff, 1.2), hot = [1, 0.95, 0.75], warm = [1, 0.8, 0.45]; for (let i = 0; i < 4; i++) { K.G.push(0, ay + 0.1, 0, i * Math.PI / 2); K.G.gquad([-lw, 0, lw], [lw, 0, lw], [lw, lh, lw], [-lw, lh, lw], off, off, mulc(off, 0.8), mulc(off, 0.8), hot, hot, warm, warm); K.G.pop(); P.box(S[i][0] * lw, ay + 0.1 + lh / 2, S[i][1] * lw, 0.055, lh, 0.055, PAL.brass, { skip: '-y+y' }); }
+  P.lathe(0, ay + 0.1 + lh, 0, [[0.52, 0], [0.5, 0.06], [0.2, 0.34], [0.1, 0.42], [0.12, 0.5], [0, 0.6]], 8, lin('#3d6a62')); P.lathe(0, ay + 0.66 + lh, 0, [[0.03, 0], [0.02, 0.4], [0, 0.5]], 5, PAL.brass); houseHalo(K, f, 0, ay + 0.42, 0, 1.7, 0.95);
+  // the mast on the back corner of the gallery: a yard, and two hoists of signal flags down to the rail
+  const mx = dk + 0.12, mz = -dk - 0.12, mt = H + 6.0; houseLog(P, [mx, H - 1.3, mz], [mx, mt, mz], 0.085, 0.045, lin('#b08a62'), 6); for (const y of [H - 0.1, H + 0.95]) P.box(mx - 0.06, y, mz + 0.06, 0.26, 0.09, 0.26, PAL.iron); P.beam([mx, H - 1.2, mz], [b1, H - 1.2, -b1], 0.08, col); P.lathe(mx, mt, mz, [[0, 0], [0.09, 0.07], [0, 0.16]], 6, PAL.brass);
+  const ya = H + 4.7, d = 0.72; houseLog(P, [mx - d, ya, mz - d], [mx + d, ya, mz + d], 0.045, 0.045, lin('#b08a62'), 5);
+  const FL = [HC.red, HC.oil, HC.flag, HC.white, lin('#3f7a4a')], line = (a, b, s0) => { P.beam(a, b, 0.018, PAL.rope); for (let k = 0; k < 6; k++) { const t0 = 0.08 + k * 0.145, t1 = t0 + 0.115, p = houseLerp(a, b, t0), r2 = houseLerp(a, b, t1), sag = 0.42, m = houseLerp(p, r2, 0.5), cl = FL[(k + s0) % 5], c2 = FL[(k * 2 + s0 + 3) % 5]; if (k % 3 === 1) P.tri(p, [m[0], m[1] - sag * 1.15, m[2]], r2, cl); else { const pd = [p[0], p[1] - sag, p[2]], rd = [r2[0], r2[1] - sag, r2[2]]; P.quad(pd, houseLerp(pd, rd, 0.5), m, p, cl); P.quad(houseLerp(pd, rd, 0.5), rd, r2, m, k % 3 ? c2 : cl); } } };
+  line([mx - d, ya, mz - d], [-r, H + RH, -r], 0); line([mx + d, ya, mz + d], [r, H + RH, r], 2); lookoutFlag(P, [mx, mt - 0.08, mz], 1.35, 0.62, [lin('#2f7f7a'), HC.canvas, lin('#2f7f7a')], 0.6);
+  // on the gallery: the glass on its stand, a lamp each side of the door
+  lookoutGlass(P, 1.5, H, 1.45, 0.75); for (const s of [-0.68, 0.68]) { houseLamp(K, s, H + 1.42, c + 0.16, 0.9); P.box(s, H + 1.4, c + 0.1, 0.05, 0.05, 0.2, PAL.iron); } houseSpill(K, -0.42, 0.42, c + 0.05, 0.8, () => H, 0.8); { for (const a of [Math.PI / 2, Math.PI, -Math.PI / 2]) { K.Wl.push(0, 0, 0, a); houseSpill(K, -0.8, 0.8, c + 0.03, 0.85, () => H, 0.7); K.Wl.pop(); } }
+  P.push(-0.1, gy(0, -2.2), -b0 - 0.42, 0.1); Kit.prop.crate(P, 0.8, 5); P.pop(); P.push(0.75, gy(0.75, -2.2), -b0 - 0.4, 0); Kit.prop.barrel(P, 8, 0.85); P.pop(); houseFlags(K, f, 0.45, b0 + 0.1, 3.7, seed, 0.95);
+  out.boxes.push({ x: 0, z: 0, hw: b0 + 0.06, hd: b0 + 0.06 }, { x: 0.3, z: -b0 - 0.42, hw: 0.8, hd: 0.36 }); return out;
+}
+/** A brass spyglass on a tripod, its foot at y. */
+function lookoutGlass(P, x, y, z, ry) { for (let k = 0; k < 3; k++) { const a = k * 2.094 + 0.4; P.beam([x + Math.cos(a) * 0.26, y, z + Math.sin(a) * 0.26], [x, y + 1.15, z], 0.04, WOOD_D); } P.push(x, y + 1.22, z, ry, Math.PI / 2 - 0.12); P.lathe(0, -0.36, 0, [[0, 0], [0.045, 0], [0.045, 0.34], [0.06, 0.36], [0.06, 0.7], [0.075, 0.74], [0, 0.74]], 7, PAL.brass); P.pop(); }
+/** A flag blowing from the top of a pole: stripes from top to bottom, a wave along it; it tapers a little. dir: the way it flies. */
+function lookoutFlag(P, p, L, h, cols, dir) {
+  const n = 4, at = (t, v) => { const w = 0.1 * Math.sin(t * 5) * t, hh = h * (1 - 0.35 * t); return [p[0] + Math.cos(dir) * L * t - Math.sin(dir) * w, p[1] - v * hh - 0.12 * t * t, p[2] + Math.sin(dir) * L * t + Math.cos(dir) * w]; };
+  for (let i = 0; i < n; i++) for (let k = 0; k < cols.length; k++) P.quad(at(i / n, (k + 1) / cols.length), at((i + 1) / n, (k + 1) / cols.length), at((i + 1) / n, k / cols.length), at(i / n, k / cols.length), mulc(cols[k], i % 2 ? 1 : 0.86));
+}
 // ───────────── far versions (also the shadow casters): what a box and a roof can't say ─────────────
 const shellBox = (P, x, y0, y1, z, w, d, col) => P.box(x, (y0 + y1) / 2, z, w, y1 - y0, d, col, { skip: '-y' });
+/** A post or a brace as one plate (two triangles), set across the diagonal so it shows from the front and from the side. */
+const shellBar = (P, a, b, w, col, dx = 0.7, dz = -0.7) => P.quad([a[0] - w * dx, a[1], a[2] - w * dz], [a[0] + w * dx, a[1], a[2] + w * dz], [b[0] + w * dx, b[1], b[2] + w * dz], [b[0] - w * dx, b[1], b[2] - w * dz], col);
 /** A plain gable roof for the far view: ridge along x between x0 and x1, half depth a at height y, rising rh to z 0; w: the ends' wall colour. */
 function shellRoof(P, x0, x1, a, y, rh, col, w, zf = a) {
   const e = [[x0, y, a], [x1, y, a], [x1, y + rh, 0], [x0, y + rh, 0], [x0, y, -a], [x1, y, -a]], yf = y - (zf - a) * rh / a; P.quad([x0, yf, zf], [x1, yf, zf], e[2], e[3], col); P.quad(e[5], e[4], e[3], e[2], mulc(col, 0.92));
   if (w) { P.tri(e[1], e[5], e[2], w); P.tri(e[4], e[0], e[3], w); }
 }
 const NOBOX = { w: 0, d: 0, h: 0 };
-const houseShell = (l) => (l === 1 ? { w: 4.2, d: 2.55, oz: -0.73, h: 2.44, col: lin('#85776a'), draw: (P) => { shellRoof(P, -2.5, 2.5, 2.0, 2.45, 1.85, HC.thatch, lin('#85776a'), 2.45); for (const x of [-2.1, 0.35, 2.1]) shellBox(P, x, -0.3, 2.25, 2.0, 0.22, 0.22, HC.grey); } }
+const houseShell = (l) => (l === 1 ? { w: 4.2, d: 2.55, oz: -0.73, h: 2.44, col: lin('#85776a'), draw: (P) => { shellRoof(P, -2.5, 2.5, 2.0, 2.45, 1.85, HC.thatch, lin('#85776a'), 2.45); for (const x of [-2.1, 0.35, 2.1]) shellBar(P, [x, -0.3, 2.0], [x, 2.25, 2.0], 0.15, HC.grey); } }
   : l === 2 ? { w: 6.0, d: 4.4, h: 2.79, col: lin('#e6d9ba'), draw: (P) => { shellRoof(P, -3.2, 3.24, 2.2, 2.8, 2.05, lin('#7a6456'), lin('#e6d9ba'), 2.6); shellBox(P, -3.36, -0.3, 5.75, -0.1, 0.8, 1.2, PAL.stone); } }
     : { w: 6.0, d: 4.0, ox: -1.0, oz: -0.6, h: 3.33, col: lin('#cfdcd6'), draw: (P) => {
       const s = lin('#4f5d68'), c = lin('#cfdcd6'); P.push(0, 0, -0.6); shellRoof(P, -4.32, 3.4, 2.0, 3.34, 2.2, s, c); P.pop(); P.push(3.45, 0, -0.05, Math.PI / 2); shellRoof(P, -2.6, 2.6, 1.45, 3.34, 2.2, s, c, 1.7); P.pop();
-      shellBox(P, 3.45, -0.3, 3.33, -0.05, 2.84, 5.0, c); P.quad([-4.4, 2.96, 3.5], [2, 2.96, 3.5], [2, 3.2, 1.4], [-4.4, 3.2, 1.4], s); shellBox(P, -1.1, -0.3, 0.32, 2.35, 6.2, 1.8, WOOD_L); for (const x of [-4.1, -2.05, 0.15, 1.9]) shellBox(P, x, 0.3, 2.95, 3.18, 0.16, 0.16, HC.white); shellBox(P, -4.3, -0.3, 6.5, -0.6, 0.75, 1.1, PAL.stone);
+      shellBox(P, 3.45, -0.3, 3.33, -0.05, 2.84, 5.0, c); P.quad([-4.4, 2.96, 3.5], [2, 2.96, 3.5], [2, 3.2, 1.4], [-4.4, 3.2, 1.4], s); shellBox(P, -1.1, -0.3, 0.32, 2.35, 6.2, 1.8, WOOD_L); for (const x of [-4.1, -2.05, 0.15, 1.9]) shellBar(P, [x, 0.3, 3.18], [x, 2.95, 3.18], 0.11, HC.white); shellBox(P, -4.3, -0.3, 6.5, -0.6, 0.75, 1.1, PAL.stone);
     } });
+/** A hipped cap on four corners: from half width e at y0 up to q at y1. */
+function shellHip(P, e, y0, q, y1, col) { for (let i = 0; i < 4; i++) { P.push(0, 0, 0, i * Math.PI / 2); if (q) P.quad([-e, y0, e], [e, y0, e], [q, y1, q], [-q, y1, q], mulc(col, i % 2 ? 0.92 : 1)); else P.tri([-e, y0, e], [e, y0, e], [0, y1, 0], mulc(col, i % 2 ? 0.92 : 1)); P.pop(); } }
+const lookoutShell = (l) => ({ ...NOBOX, draw: (P) => {
+  const T = l === 3, H = T ? 8 : 4.7, a = T ? 1.75 : 1.55, b = T ? 1.12 : 1.25, d = T ? 2 : 1.72, c = T ? lin('#7a5f48') : HC.grey, o = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (const [i, [x, z]] of o.entries()) { const [u, w] = o[(i + 1) % 4], y0 = T ? 2.8 : 2.2, k = a + (b - a) * y0 / H; shellBar(P, [x * a, -0.3, z * a], [x * b, H, z * b], 0.19, c, 0.7, -0.7 * x * z); shellBar(P, [x * k, y0, z * k], [u * b, H - 0.3, w * b], 0.1, c); }
+  shellBox(P, 0, H - 0.2, H + 0.05, 0, 2 * d, 2 * d, c);
+  if (l === 1) { for (const [x, z, w, e] of [[-d, 0, 0.06, 2 * d], [0, -d, 2 * d, 0.06]]) shellBox(P, x, H, H + 0.95, z, w, e, HC.canvas); }
+  if (l === 2) { shellBox(P, 0, H, H + 0.9, 0, 2 * d - 0.1, 2 * d - 0.1, HC.grey); for (const [x, z] of o) shellBar(P, [x * 1.62, H, z * 1.62], [x * 1.62, H + 2.1, z * 1.62], 0.1, HC.greyL); shellHip(P, 2.2, H + 1.95, 0, H + 4.1, HC.thatch); }
+  if (T) { shellBox(P, 0, -0.3, 2.8, 0, 3.3, 3.3, lin('#6f563f')); shellBox(P, 0, H, H + 2.15, 0, 2.16, 2.16, lin('#c9cbc2')); shellHip(P, 1.7, H + 2.03, 0.42, H + 3.0, lin('#94503c')); shellBox(P, 0, H + 3.0, H + 3.9, 0, 0.7, 0.7, lin('#3d6a62')); shellBar(P, [d + 0.12, H - 1.3, -d - 0.12], [d + 0.12, H + 6, -d - 0.12], 0.08, lin('#b08a62')); }
+} });
 
 // ───────────── the buildings ─────────────
 // Each returns { boxes: local [{ x, z, hw, hd }], spots: local { name: [lx, ly, lz] } }; drawBuilding turns them to world space.
@@ -744,23 +848,7 @@ const B = {
     if (lv === 3) prop(K, 'bench', 0, 0.2, 0, f, 2.2, 8);
     return { boxes: [{ x: 0, z: -d / 2, hw: w / 2, hd: 0.15 }, { x: -w / 2, z: 0, hw: 0.15, hd: d / 2 }, { x: w / 2, z: 0, hw: 0.15, hd: d / 2 }], spots: { wall: [0, 1.5, -d / 2 + 0.5], door: [0, 0, d / 2 + 1.0] } };
   },
-  lookout(K, f, lv) {
-    const seed = 101; frames(K, f.x, f.y, f.z, f.ry);
-    const H = lv === 3 ? 8.0 : 5.0, hw = 1.4;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { footPost(K, f, sx * hw, sz * hw, H + 1.1, 0.22); }
-    for (let y = 1.5; y < H; y += 2.2) for (const sd of [-1, 1]) { K.P.beam([-hw, y, sd * hw], [hw, y + 1.6, sd * hw], 0.08, WOOD); K.P.beam([sd * hw, y, -hw], [sd * hw, y + 1.6, hw], 0.08, WOOD); }
-    deck(K, -hw - 0.3, hw + 0.3, -hw - 0.3, hw + 0.3, H, WOOD_L);
-    rail(K, [[-hw - 0.3, -hw - 0.3], [hw + 0.3, -hw - 0.3], [hw + 0.3, hw + 0.3], [-hw - 0.3, hw + 0.3], [-hw - 0.3, -hw - 0.3]], H + 1.0);
-    ladder(K, 0, hw + 0.6, -0.2, H + 0.6, 0);
-    if (lv >= 2) Kit.roof(K.P, 2 * hw + 0.6, 2 * hw + 0.6, H + 2.3, { col: roofFn(lv === 3 ? ROOFC.slate : THATCH, seed), wallCol: WOOD, hip: true, rh: 1.2, oe: 0.3, ov: 0.3, vent: false });
-    if (lv >= 2) for (const sx of [-1, 1]) for (const sz of [-1, 1]) post(K, sx * (hw + 0.2), sz * (hw + 0.2), H, H + 2.3, 0.12);
-    if (lv === 3) {   // signal mast with flags, and an oil lamp
-      K.P.lathe(hw + 0.9, 0, -hw, [[0.1, 0], [0.06, H + 6], [0, H + 6.1]], 5, WOOD_L);
-      for (let i = 0; i < 3; i++) K.P.quad([hw + 0.95, H + 5.6 - i * 0.7, -hw], [hw + 1.8, H + 5.6 - i * 0.7, -hw], [hw + 1.8, H + 5.1 - i * 0.7, -hw], [hw + 0.95, H + 5.1 - i * 0.7, -hw], [lin('#c43c2e'), lin('#f2c14e'), lin('#2e5fa0')][i]);
-      lantern(K, 0, H + 1.05, -hw - 0.1);
-    }
-    return { boxes: [], obstacles: [[-hw, -hw, 0.2], [hw, -hw, 0.2], [-hw, hw, 0.2], [hw, hw, 0.2]], spots: { top: [0, H + 0.1, 0], ladder: [0, 0, hw + 1.2], door: [0, 0, hw + 1.2] }, top: H };
-  },
+  lookout(K, f, lv) { return lookoutTower(K, f, lv); },
   icehouse(K, f, lv) {
     const seed = 111; frames(K, f.x, f.y, f.z, f.ry);
     if (lv === 1) {
@@ -863,7 +951,7 @@ const SHELL = {
 
   // lookout
 
-  lookout: (l) => ({ w: 3.4, d: 3.4, h: l === 3 ? 9.0 : 6.0, col: WOOD_D, roof: l >= 2 ? ROOFC.shingle : null, hip: true, rh: 1.2 }),
+  lookout: lookoutShell,
 
   // icehouse
 
