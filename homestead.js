@@ -20,6 +20,7 @@ import { BUILDINGS, IDS, PLOTS, MATERIALS, costOf, levelOf, workOrder, countBelo
 import { PANTRY_BY } from './cooking.js';
 import { frameBudget } from './lod.js';
 import { onFinishIsland } from './shore.js';
+import { CLEARINGS } from './mangroves.js';
 import { coopHub } from './coophome.js';
 import { craftHooks } from './crafting.js';
 import { HT } from './homestead-text.js';
@@ -157,7 +158,7 @@ const meshOf = (pos, col, mat, name) => { const geo = new THREE.BufferGeometry()
 export function clearPlots(K, plots, pad = 1.4) {
   const on = (x, z) => plots.some((p) => { const c = Math.cos(p.ry), s = Math.sin(p.ry), dx = x - p.x, dz = z - p.z, lx = dx * c - dz * s, lz = dx * s + dz * c; return Math.abs(lx) < p.w / 2 + pad && lz > -p.d / 2 - pad && lz < p.d / 2 + pad + 1.6; }); let n = 0;
   if (plots.length) for (const [key, l] of K.sc.items) { let w = 0; for (let i = 0; i < l.length; i += 13) { if (on(l[i], l[i + 2])) { n++; continue; } if (w !== i) for (let j = 0; j < 13; j++) l[w + j] = l[i + j]; w += 13; } if (w !== l.length) { if (w) l.length = w; else K.sc.items.delete(key); } }
-  if (n) K.obstacles = K.obstacles.filter((o) => !on(o.x, o.z)); return n;
+  if (plots.length) K.obstacles = K.obstacles.filter((o) => !on(o.x, o.z)); return n;
 }
 export function createHomestead({ scene, world, state, player = null, boat = null, camera = null, home, outposts, stalls = null, crafting = () => null, cooking = null, yardHooks = null, away = () => false } = {}) {
   const group = new THREE.Group(); group.name = 'homestead'; scene.add(group);
@@ -171,13 +172,19 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
   const orderAt = (id) => H().orders.find((o) => o.site === id) || null, levelAt = (id, b) => (id === KEY ? home.level(b) : stepAt(H(), id, b));
 
   // ---- where it stands
-  function keepNow(s) {
-    const out = [], R = HS.search + 8; for (const o of world.obstaclesNear ? world.obstaclesNear(s.hut.x, s.hut.z, R) : []) if (!o.hs) out.push({ x: o.x, z: o.z, r: o.r + 0.3 });
+  function keepNow(s, roots = true) {
+    const out = [], R = HS.search + 8; for (const o of world.obstaclesNear ? world.obstaclesNear(s.hut.x, s.hut.z, R) : []) if (!o.hs) out.push({ x: o.x, z: o.z, r: Math.max(o.r + 0.3, (roots && o.root) || 0) });
     for (const b of world.boxesNear ? world.boxesNear(s.hut.x, s.hut.z, R) : []) if (!b.hs) out.push({ x: b.x, z: b.z, r: Math.min(b.hw, b.hd) + 0.3 });
     for (const q of stalls ? stalls.stalls : []) if (q.S) out.push({ x: q.S.x, z: q.S.z, r: 2.6 }, { x: q.S.front.x, z: q.S.front.z, r: 1.6 });
     return out;
   }
-  function plot(id, b, fix = false) { const s = byId(id); if (!s) return null; const q = H().sites[id], p = plotFor(g, s, q, b, q && q.at[b] ? [] : keepNow(s)); if (p && fix && !guest()) siteOf(H(), id).at[b] = [p.x - s.x, p.z - s.z, p.ry]; return p; }
+  function plot(id, b, fix = false) { const s = byId(id); if (!s) return null; const q = H().sites[id], p = q && q.at[b] ? plotFor(g, s, q, b) : plotFor(g, s, q, b, keepNow(s)) || plotFor(g, s, q, b, keepNow(s, false)); if (p && fix && !guest()) { siteOf(H(), id).at[b] = [p.x - s.x, p.z - s.z, p.ry]; forest(); } return p; }
+  /** The mangrove forest grows clear of the plots (mangroves.js CLEARINGS, read when the island is built). */
+  const mine = []; function forest() {
+    for (const c of mine) { const i = CLEARINGS.indexOf(c); if (i >= 0) CLEARINGS.splice(i, 1); } mine.length = 0;
+    for (const s of sites) if (s.island === 'mangrove' && H().sites[s.id]) for (const b of AWAY) { const a = H().sites[s.id].at[b]; if (!a) continue; const P = PLOTS[b], p = { x: s.x + a[0], z: s.z + a[1], ry: a[2] }, e = Math.max(0, (P.w - P.d) / 2), [ax, az] = toWorld(p, -e, 0.6), [bx, bz] = toWorld(p, e, 0.6); mine.push({ ax, az, bx, bz, r: P.d / 2 + 2 }); }
+    CLEARINGS.push(...mine);
+  }
 
   onFinishIsland(function* (K) { const L = []; for (const s of sites) if (s.island === K.I.id && H().sites[s.id]) for (const b of AWAY) { const a = H().sites[s.id].at[b]; if (a) L.push({ x: s.x + a[0], z: s.z + a[1], ry: a[2], w: PLOTS[b].w, d: PLOTS[b].d }); } clearPlots(K, L); });   // (a plot chosen from afar, before the island's plants were there)
   // ---- buying
@@ -276,8 +283,8 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
   craftHooks.moreLevel = () => { const p = player && player.position; if (!p || away()) return 0; let lv = 0; for (const s of sites) { const q = spotOf(s.id, 'workshop', ['bench', 'door']); if (q && Math.hypot(q.x - p.x, q.z - p.z) < 6) lv = Math.max(lv, stepAt(H(), s.id, 'workshop')); } return lv; };
 
   // ---- each frame
-  if (state.on) state.on('load', () => { state.g.homestead = cleanHomestead(state.g.homestead); for (const L of live.values()) L.sig = ''; keyPaint(); });
-  keyPaint(); let tick = 0;
+  if (state.on) state.on('load', () => { state.g.homestead = cleanHomestead(state.g.homestead); for (const L of live.values()) L.sig = ''; keyPaint(); forest(); });
+  keyPaint(); forest(); let tick = 0;
   const encode = () => { const h = H(); return [sites.map((s) => { const q = h.sites[s.id]; return q && (Object.keys(q.lv).length || Object.keys(q.at).length) ? [AWAY.map((b) => q.lv[b] | 0).join(''), q.paint, AWAY.map((b) => (q.at[b] ? q.at[b].map((v) => Math.round(v * 100) / 100) : 0))] : 0; }), h.key.paint, h.orders.map((o) => [o.site === KEY ? -1 : sites.findIndex((s) => s.id === o.site), o.b, o.lv, o.day])]; };
   function decode(w) {
     const h = cleanHomestead(null); if (!Array.isArray(w)) return h; h.key.paint = cleanPaint(w[1]);
@@ -288,7 +295,7 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
   let sent = '';
   function coop() {
     const C = coopHub.inst, m = C ? C.mode : 'solo'; if (m === 'host') C.publish('hs', encode());
-    const w = m === 'guest' ? C.hostW('hs') : null, sig = m + JSON.stringify(w); if (sig !== sent) { sent = sig; hostH = m === 'guest' ? decode(w) : null; for (const L of live.values()) L.sig = ''; keyPaint(); }
+    const w = m === 'guest' ? C.hostW('hs') : null, sig = m + JSON.stringify(w); if (sig !== sent) { sent = sig; hostH = m === 'guest' ? decode(w) : null; forest(); for (const L of live.values()) L.sig = ''; keyPaint(); }
   }
   function update(dt = 0, t = 0, focus = null) {
     const p = focus || (camera && camera.position) || (player && player.position); if (!p) return;
