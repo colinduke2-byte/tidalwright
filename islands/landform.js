@@ -120,7 +120,7 @@ export function openLand(I, plan, { pad = 3, fade = 22, cell = 6, more = [], lin
     }
     return sm(pad, far, e);
   }
-  const get = (i, j) => { const k = j * n + i, v = G[k]; return v >= 0 ? v : (G[k] = at(x0 + i * cell, z0 + j * cell)); };
+  const get = (i, j) => { const k = j * n + i, v = G[k]; if (v >= 0) return v; G[k] = at(x0 + i * cell, z0 + j * cell); return G[k]; };   // (read back, so the first answer is the same number as every later one)
   return (x, z) => {
     const fx = (x - x0) / cell, fz = (z - z0) / cell, i = Math.floor(fx), j = Math.floor(fz); if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) return 1;
     const u = fx - i, v = fz - j, a = get(i, j), b = get(i + 1, j), c = get(i, j + 1), d = get(i + 1, j + 1);
