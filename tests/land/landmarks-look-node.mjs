@@ -25,10 +25,10 @@ if (id === 'stats') {
 }
 if (id === 'check') {   // the rock mesh is the first mesh of the group; props with no collider (birds, plants, rails) are not looked at
   let bad = 0;
-  for (const r of api.recs) {   // the places a diver visits: what is hard notes which triangles of the merged mesh it draws (landmarks.js Hard); above the sea bed they must lie on the collider
+  for (const r of api.recs) {   // the places a diver visits: what is hard notes which triangles of the merged mesh it draws (landmarks.js Hard); above the sea bed they must lie on the skin of one of the hard things
     if (r.L.surface) continue; api.buildNow(r.x, r.z, 5); const S = r.res.solid, D = r.res.hard; if (!D) { console.log(`${S ? 'FAIL' : 'ok  '} ${r.L.id}: nothing hard is noted`); if (S) bad++; continue; }
     const g = r.res.group.children[0].geometry, p = g.attributes.position, ix = g.index, d = []; let box = 0;
-    for (const [a, b] of D.drawn) for (let t = a; t < b; t += 3) { const v = [0, 1, 2].map((j) => ix.getX(t + j)), q = (f) => (f.call(p, v[0]) + f.call(p, v[1]) + f.call(p, v[2])) / 3, pts = [[p.getX(v[0]), p.getY(v[0]), p.getZ(v[0])], [q(p.getX), q(p.getY), q(p.getZ)]]; for (const [x, y, z] of pts) if (y > H(x, z) + 0.05) { d.push(Math.abs(S(x, y, z))); if (Math.abs(x - r.L.x) > r.d.R || Math.abs(z - r.L.z) > r.d.R || y < r.d.yMin || y > r.d.yMax) box++; } }
+    for (const [a, b] of D.drawn) for (let t = a; t < b; t += 3) { const v = [0, 1, 2].map((j) => ix.getX(t + j)), q = (f) => (f.call(p, v[0]) + f.call(p, v[1]) + f.call(p, v[2])) / 3, pts = [[p.getX(v[0]), p.getY(v[0]), p.getZ(v[0])], [q(p.getX), q(p.getY), q(p.getZ)]]; for (const [x, y, z] of pts) if (y > H(x, z) + 0.05) { d.push(Math.min(...D.list.map((e) => Math.abs(e.d(x, y, z))))); if (Math.abs(x - r.L.x) > r.d.R || Math.abs(z - r.L.z) > r.d.R || y < r.d.yMin || y > r.d.yMax) box++; } }
     d.sort((a, b) => a - b); const q = (f) => d[Math.floor(f * (d.length - 1))], close = r.res.pickups.filter((k) => S(k.x, k.y + 0.6, k.z) < 0.2).map((k) => k.id), ok = q(0.95) < 0.35 && q(1) < 0.8 && !box && !close.length; if (!ok) bad++;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${r.L.id}: drawn to collider, median ${q(0.5).toFixed(3)} m, 95% ${q(0.95).toFixed(3)}, most ${q(1).toFixed(2)}; ${D.list.length} hard things; drawn outside the box the collider is asked in: ${box}; pickups shut in: ${close.join(' ') || 'none'}`);
   }
@@ -54,7 +54,8 @@ function water(d) {
   return { ab, up: f(up, 0.18), mid: f(mid, 0.22), dn: f(dn, 0.5), dens: 3 / 105 * mix(0.72, 1.5, S1(3, 45, d)) };
 }
 const net = (x, y, t) => { x += 0.55 * Math.sin(y * 1.27 + t); y += 0.55 * Math.cos(x * 1.13 - t * 0.83); x += 0.3 * Math.sin(y * 2.31 - t * 1.31); y += 0.3 * Math.cos(x * 2.07 + t * 1.07); return 1 / (1 + 4.5 * Math.abs(Math.sin(x) + Math.cos(y))); };
-function caustic(x, z, d) { const sc = mix(3.4, 1.5, S1(2, 26, d)), qx = x * sc, qy = z * sc, a = net(qx, qy, 1.1), b = net((0.8 * qx + 0.6 * qy) * 1.31 + 17.3, (-0.6 * qx + 0.8 * qy) * 1.31 + 17.3, 3.4), c = a * b * 1.8 + (a + b) * 0.3; return mix(Math.min(c * c * 0.5, 2.2), 0.12, S1(5, 36, d)); }
+function caustic(x, z, d, ny, px) { const sc = mix(3.4, 1.5, S1(2, 26, d)), qx = x * sc, qy = z * sc, a = net(qx, qy, 1.1), b = net((0.8 * qx + 0.6 * qy) * 1.31 + 17.3, (-0.6 * qx + 0.8 * qy) * 1.31 + 17.3, 3.4), c = a * b * 1.8 + (a + b) * 0.3; const fw = px * (sc + Math.hypot(x, z) * Math.abs(mix(3.4, 1.5, S1(2, 26, d + 0.5)) - mix(3.4, 1.5, S1(2, 26, d - 0.5))) * Math.sqrt(1 - ny * ny) / Math.max(0.05, Math.abs(ny)));   // (fw: how far the pattern moves in a pixel; it melts to an even glow there, as in the game)
+  return mix(Math.min(c * c * 0.5, 2.2), 0.12, Math.max(S1(5, 36, d), S1(0.25, 1.1, fw))); }
 const W = 960, HH = 600, sun = new THREE.Vector3(-0.5, 0.72, 0.48).normalize(), RAMP = [90, 170, 235, 255].map((v) => (v / 255) ** 1);
 function render(view) {
   const [mode, spec] = view.split(':'), n = (spec[0] === '@' ? spec.slice(1) : spec).split(',').map(Number); let eye, at, fov;
@@ -68,7 +69,7 @@ function render(view) {
   if (wet) for (let y = 0; y < HH; y++) for (let x = 0; x < W; x++) { const dx = (x + 0.5 - W / 2) / k, dy = (HH / 2 - y - 0.5) / k, vx = F.x + dx * R.x + dy * U.x, vy = F.y + dy * U.y, vz = F.z + dx * R.z + dy * U.z, c = fogAt(vy / Math.hypot(vx, vy, vz)), i = (y * W + x) * 3; for (let j = 0; j < 3; j++) px[i + j] = Math.pow(c[j], 2.2); }
   const diver = (r, g, b, X, Y, Z, ax, ay, az, dr, dg, db) => {   // the toon colour (linear) at a point with normal a and surface colour d, through the water: shared.js, in display values, returned linear
     const dep = Math.max(-Y, 0), ex = X - eye[0], ey = Y - eye[1], ez = Z - eye[2], dist = Math.hypot(ex, ey, ez), c = [enc(r), enc(g), enc(b)], hi = Math.max(...c), sat = (hi - Math.min(...c)) / Math.max(hi, 1e-3), L = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
-    const wash = 0.75 * (1 - 0.7 * sat) * (1 - Math.exp(-(dep + dist * 0.5) * 0.16)), low = [0.012, 0.03, 0.05], ca = caustic(X, Z, dep) * Math.max(0, ay * 0.7 + 0.3) * Math.exp(-dep / 11) * 1.15, att = wet.ab.map((v, i) => Math.max(Math.exp(-dep * v), low[i])), cc = [0.76, 0.97, 1], dc = [dr, dg, db]; let sp = 0;
+    const wash = 0.75 * (1 - 0.7 * sat) * (1 - Math.exp(-(dep + dist * 0.5) * 0.16)), low = [0.012, 0.03, 0.05], ca = caustic(X, Z, dep, ay, dist / k) * Math.max(0, ay * 0.7 + 0.3) * Math.exp(-dep / 11) * 1.15, att = wet.ab.map((v, i) => Math.max(Math.exp(-dep * v), low[i])), cc = [0.76, 0.97, 1], dc = [dr, dg, db]; let sp = 0;
     if (torch) { const dd = [ex / dist, ey / dist, ez / dist], co = dd[0] * F.x + dd[1] * F.y + dd[2] * F.z, u = Math.max(0, Math.min(1, (1 - co) / (1 - Math.cos(0.62)))), u2 = u * u, w = 1 - u2 * u2; sp = 1.2 * Math.exp(-1.6 * u2) * w * w * Math.max(0, 1 - dist / 24) ** 2 * (0.4 + 0.6 * Math.max(0, -(ax * dd[0] + ay * dd[1] + az * dd[2]))); }
     const fg = fogAt(ey / dist), fk = [1.5, 1, 0.84];
     return c.map((v, i) => { const l = mix(v, L, wash) * att[i] + cc[i] * ca * 0.6 * att[1] + dc[i] * sp * [1.25, 1.12, 0.9][i]; return Math.pow(Math.max(0, mix(l, fg[i], 1 - Math.exp(-dist * wet.dens * fk[i]))), 2.2); });
