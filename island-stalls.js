@@ -222,10 +222,11 @@ export function createIslandStalls({ scene, world, state = null, player = null, 
     if (K.glow.pos.length) { q.lamps = mk(K.glow, K.glow.lit, lampMat, 'tw-stall-lamps-' + q.id); q.lamps.renderOrder = 2; q.lamps.visible = false; }
   }
   let rigMod = null, rigAsk = false;
-  function keeper(q) {
+  function keeper(q, ms = 1) {
     if (!rigMod) { if (!rigAsk) { rigAsk = true; import('./character.js').then((m) => { rigMod = m; }).catch(() => {}); } return; }
     const L = STALL_LOOKS[q.id]; if (!L || !L.look || !q.S.keeper) return;
-    if (!q.job) { q.job = rigMod.buildCharacterSteps({ ...L.look, kit: false }); return; }
+    if (!q.job) { q.job = rigMod.buildCharacterSteps({ ...L.look, kit: false }); }
+    if (!q.job.step(ms)) return;   // (in slices: update() comes back every frame while one is being made)
     const rig = q.job.finish(); q.job = null; rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; }); rig.root.name = 'stall-keeper-' + q.id;
     q.rig = rig; q.anim = rigMod.createAnimator(rig); group.add(rig.root);
   }
@@ -249,10 +250,10 @@ export function createIslandStalls({ scene, world, state = null, player = null, 
     const p = focus || (camera && camera.position) || (player && player.position); if (!p) return;
     const k = Math.round(clamp((SHARED.night.value - 0.15) / 0.5, 0, 1) * 20) / 20; if (lampMat.opacity !== k) lampMat.opacity = k;
     if ((tick -= dt) <= 0) { tick = 0.4;
-      for (const q of stalls) { q.d = Math.hypot(p.x - q.S.x, p.z - q.S.z); if (q.d < T.drawR) recheck(q); if (!q.mesh && q.d < T.drawR + 60) frameBudget.run('stalls', 1, () => build(q), { d: Math.max(0, q.d - 80) }); if (q.mesh) q.mesh.visible = q.d < T.drawR; if (!q.rig && q.d < T.keeperR + 40) frameBudget.run('stalls', 1, () => keeper(q), { d: q.d }); } }
+      for (const q of stalls) { q.d = Math.hypot(p.x - q.S.x, p.z - q.S.z); if (q.d < T.drawR) recheck(q); if (!q.mesh && q.d < T.drawR + 60) frameBudget.run('stalls', 1, () => build(q), { d: Math.max(0, q.d - 80) }); if (q.mesh) q.mesh.visible = q.d < T.drawR; if (!q.rig && !q.job && q.d < T.keeperR + 40) frameBudget.run('stalls', 1, () => keeper(q), { d: q.d }); } }
     for (const q of stalls) {
       if (q.lamps) q.lamps.visible = k > 0 && q.d < T.drawR;
-      if (!q.rig) continue; const on = q.d < T.keeperR; if (q.rig.root.visible !== on) q.rig.root.visible = on; if (!on) continue;
+      if (!q.rig) { if (q.job) frameBudget.run('stalls', 1, (ms) => keeper(q, ms), { d: q.d }); continue; } const on = q.d < T.keeperR; if (q.rig.root.visible !== on) q.rig.root.visible = on; if (!on) continue;
       const kp = q.S.keeper, pp = player && player.position, dx = pp ? pp.x - kp.x : 0, dz = pp ? pp.z - kp.z : 0, dd = Math.hypot(dx, dz);   // turns to whoever comes to the counter
       let want = q.S.ry; if (pp && dd < 7) { let a = Math.atan2(dx, dz) - q.S.ry; a = Math.atan2(Math.sin(a), Math.cos(a)); want = q.S.ry + clamp(a, -0.7, 0.7); }
       q.yaw += (want - q.yaw) * Math.min(1, dt * 3); q.rig.root.position.set(kp.x, q.S.y, kp.z); q.rig.root.rotation.y = q.yaw; if (q.d < T.poseR || !q.posed) { q.anim.update(dt, t, q.st); q.posed = true; }

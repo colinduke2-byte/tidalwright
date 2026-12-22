@@ -229,11 +229,15 @@ export function installBoats(ctx = {}) {
   const need = (V) => (V.B.kind === 'sailing' ? [['up', true], ['down', false]] : [['down', false]]).find(([k]) => !V[k]);
   function build(V, key, sail) { const m = buildFarOutrigger(V.B.look, sail); m.name = `far-outrigger-${V.B.id}-${key}`; m.visible = false; group.add(m); V[key] = m; }
   let nearRest = 0;   // frames to wait after a full model is finished before the next one starts
-  function buildNear(V) {   // one step of boat V's full model (the whole model with a kit that has no start)
+  function buildNear(V, ms) {   // about ms of boat V's full model (the whole model with a kit that has no start)
     try {
       if (typeof kit.start !== 'function') V.near = kit.build('outrigger', { ...V.B.look, name: '' });
-      else if (!V.job) { V.job = kit.start('outrigger', { ...V.B.look, name: '' }); if (V.job) { V.job.step(); return; } }   // her hull model
-      else { const job = V.job; V.job = null; V.near = job.step(); }                                                         // fitted out
+      else {   // her hull model, then her fitting out, in slices (boatkit.js start)
+        if (!V.job) V.job = kit.start('outrigger', { ...V.B.look, name: '' });
+        const b = V.job ? V.job.step(ms) : null;
+        if (V.job && !b) return;
+        V.job = null; V.near = b;
+      }
     } catch (e) { V.job = null; V.near = null; console.warn(`A village outrigger's full model could not be built (${e.message})`); }
     nearRest = 1;
     if (!V.near) { V.noNear = true; return; }
@@ -249,7 +253,7 @@ export function installBoats(ctx = {}) {
       for (const V of boats) { const k = need(V); if (k) { job = { d: Math.max(0, V.d - 150), fn: () => build(V, k[0], k[1]) }; break; } }
       if (!job && kit) {   // a full model already begun goes on first; else, after a rest frame, the first boat within prebuild
         const V = boats.find((q) => q.job) || (nearRest > 0 ? (nearRest--, null) : boats.find((q) => !q.near && !q.noNear && q.d < TUNE.prebuild));
-        if (V) job = { d: V.d, fn: () => buildNear(V), own: 6 };
+        if (V) job = { d: V.d, fn: (ms) => buildNear(V, ms), own: 3 };
       }
       if (job) frameBudget.run('coral-boats', job.own || 0.5, job.fn, { d: job.d });
     }

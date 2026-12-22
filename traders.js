@@ -27,6 +27,7 @@ import { stepStow } from './stow.js';
 import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
+import { frameBudget } from './lod.js';
 import { ISLANDS } from './atlas.js';
 import { ONE } from './places.js';
 import { GOOD as ECON_GOOD } from './economy.js';
@@ -73,7 +74,7 @@ export const SAIL = {
 export const LOD = {
   nearIn: 230, nearOut: 280,   // m from the camera: the full model is shown inside nearIn and dropped outside nearOut
   nearMax: 2,                  // full models drawn at once (the nearest ships)
-  prebuild: 650,               // m: her full model is built when she comes this close (once, about 0.1 s)
+  prebuild: 650,               // m: her full model is built when she comes this close (once, in slices of the frame's build ledger)
   ropes: 70,                   // m: sheets and halyards are drawn inside this
   waves: 2600,                 // m: beyond this she is not put on the swell (she is a few pixels)
   hull: 400,                   // m: inside this the sea is cut round her hull and she leaves a wake (ocean.hulls)
@@ -511,19 +512,27 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
   const tA = new THREE.Vector3(), tB = new THREE.Vector3(), tC = new THREE.Vector3(), _e = new THREE.Euler();
   const lerp = (a, b, t) => a + (b - a) * t;
 
-  /** Her full model from the ship builder (once). ROLLER is the builder's own bow roller, which the player's anchor reads: put back after. */
-  function buildNear(v) {
-    const D = v.D, roller = { x: SHIP.ROLLER.x, y: SHIP.ROLLER.y, z: SHIP.ROLLER.z }, wet = SHIP.makeHullWet();
-    const model = SHIP.buildBoatModel(LOOKU, { wet });
-    try { SHIP.refitBoatModel(model, LOOKU, { tier: v.tier, up: {}, look: { hull: D.look.hull, stripe: D.look.stripe, sail: D.look.canvas, jib: D.look.canvas, band: D.look.stripe, name: D.name, port: islandName(D.home) } }); }
-    finally { Object.assign(SHIP.ROLLER, roller); }
+  /** Her full model from the ship builder (once), about ms of it at a call (it was one frame of some 100 ms): her hull, her fitting out,
+   *  then her captain. ROLLER is the builder's own bow roller, which the player's anchor reads: put back after every slice. */
+  function buildNear(v, ms) {
+    const D = v.D, keep = { x: SHIP.ROLLER.x, y: SHIP.ROLLER.y, z: SHIP.ROLLER.z };
+    const J = v.job || (v.job = { wet: SHIP.makeHullWet(), hull: null, fit: null, who: null, model: null, roller: null });
+    try {
+      if (J.roller) Object.assign(SHIP.ROLLER, J.roller);
+      if (!J.model) { if (!J.hull) J.hull = SHIP.buildBoatModelSteps(LOOKU, { wet: J.wet }); J.model = J.hull.step(ms); J.roller = { ...SHIP.ROLLER }; return; }
+      if (!J.fit) J.fit = SHIP.refitBoatModelSteps(J.model, LOOKU, { tier: v.tier, up: {}, look: { hull: D.look.hull, stripe: D.look.stripe, sail: D.look.canvas, jib: D.look.canvas, band: D.look.stripe, name: D.name, port: islandName(D.home) } });
+      if (!J.fitted) { J.fitted = J.fit.step(ms); return; }
+    } finally { Object.assign(SHIP.ROLLER, keep); }
+    if (CHAR && !J.who) J.who = CHAR.buildCharacterSteps(D.who);
+    if (J.who && !J.who.step(ms)) return;
+    const { model, wet } = J; v.job = null;
     model.root.name = 'trader-near';
     model.root.traverse((o) => { if (o.isMesh) { o.castShadow = o === model.hull; } });
     model.burgee.visible = false; model.tellMain.visible = model.tellJibP.visible = model.tellJibS.visible = false;
     let person = null;
-    if (CHAR) {   // her captain at the helm
+    if (J.who) {   // her captain at the helm
       try {
-        const rig = CHAR.buildCharacter(D.who); rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+        const rig = J.who.finish(); rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
         model.captain.add(rig.root);
         person = { rig, anim: CHAR.createAnimator(rig), S: { mode: 'helm', speed: 0, grounded: true, vy: 0, yawRate: 0, rudder: 0, trim: 0 } };
       } catch (e) { person = null; }
@@ -810,10 +819,16 @@ ${rows ? `<div class="twm-rows">${rows}</div>` : '<p class="q">Nothing she carri
     const night = SHARED.night.value, lampL = sstep(0.3, 0.6, night);
     FARM.farLampMaterial().color.setScalar(lampL);
     if (buildT > 0) buildT -= dt;
-    let nNear = 0; stats.triangles = 0;
+    let nNear = 0, building = false; stats.triangles = 0;
     for (let r = 0; r < order.length; r++) {
       const v = V[order[r]], S = v.S;
-      if (!v.near && !v.noNear && LOOKU && v.d < LOD.prebuild && buildT <= 0) { try { buildNear(v); } catch (e) { console.error('traders.js: ' + v.D.name + ' ' + e.message); v.near = null; v.noNear = true; } buildT = 0.5; }
+      if (!v.near && !v.noNear && LOOKU && (v.job || v.d < LOD.prebuild && buildT <= 0) && !building) {   // one ship at a time, the nearest first, as a taker of the frame-build ledger (lod.js)
+        building = true;
+        frameBudget.run('traders', 3, (ms) => {
+          try { buildNear(v, ms); } catch (e) { console.error('traders.js: ' + v.D.name + ' ' + e.message); v.near = null; v.job = null; v.noNear = true; }
+          if (!v.job) buildT = 0.5;
+        }, { d: Math.max(0, v.d - LOD.nearIn) });
+      }
       const want = !!v.near && nNear < LOD.nearMax && v.d < (v.nearOn ? LOD.nearOut : LOD.nearIn);
       if (want) nNear++;
       // perf review 2 (P2-01 c): her full model is in the scene graph only while it shows, so its few hundred hidden objects do not

@@ -16,12 +16,24 @@ const HOME = HOME_PKG.atlas.islands.filter((I) => !FAR_ISLANDS.includes(I)), HOM
 const KEEP = [...HOME.map((I) => ({ x: I.x, z: I.z, r: I.r * 1.6 + 500 })), ...HOME_ZONES.filter((Z) => Z.kind !== 'deep').map((Z) => ({ x: Z.x, z: Z.z, r: (Z.r ?? Math.max(Z.rx, Z.rz)) + 300 })),
   { x: 0, z: 0, r: 5200 }, { x: 600, z: 5200, r: 3200 }];   // (the last two: everything placed by hand between the islands)
 const DEEP = HOME_ZONES.filter((Z) => Z.kind === 'deep').map((Z) => ({ ...Z, c: Math.cos(Z.rot || 0), s: Math.sin(Z.rot || 0) }));
+// (asked for every point of ground there is, thousands a frame: a place's own circle is looked at first with a square, and its root
+// taken only when it could be the nearest; the last nearest first, since the next point is beside this one. The answer is the same.)
+for (const Z of DEEP) Z.m = Math.min(Z.rx, Z.rz);
+let near = 0;
 /** Metres outside the home waters (0 inside: the floor there is the home sea's own). */
 export function homeOut(x, z) {
-  let d = Infinity;
-  for (const K of KEEP) d = Math.min(d, Math.hypot(x - K.x, z - K.z) - K.r);
-  for (const Z of DEEP) { const dx = x - Z.x, dz = z - Z.z, u = (dx * Z.c + dz * Z.s) / Z.rx, v = (-dx * Z.s + dz * Z.c) / Z.rz, q = Math.hypot(u, v); d = Math.min(d, (q - 1) * Math.min(Z.rx, Z.rz)); }
-  return Math.max(0, d);
+  let d = Math.hypot(x - KEEP[near].x, z - KEEP[near].z) - KEEP[near].r; if (d <= 0) return 0;
+  for (let i = 0; i < KEEP.length; i++) {
+    const K = KEEP[i], dx = x - K.x, dz = z - K.z, e = d + K.r;
+    if (dx * dx + dz * dz > e * e * 1.000001) continue;
+    const q = Math.hypot(dx, dz) - K.r; if (q < d) { d = q; near = i; if (d <= 0) return 0; }
+  }
+  for (let i = 0; i < DEEP.length; i++) {
+    const Z = DEEP[i], dx = x - Z.x, dz = z - Z.z, u = (dx * Z.c + dz * Z.s) / Z.rx, v = (-dx * Z.s + dz * Z.c) / Z.rz, e = d / Z.m + 1;
+    if (u * u + v * v > e * e * 1.000001) continue;
+    d = Math.min(d, (Math.hypot(u, v) - 1) * Z.m); if (d <= 0) return 0;
+  }
+  return d;
 }
 const drop = profile([[0, 0], [300, -25], [900, -110], [2200, -190], [3500, -520], [6000, -1300]]);   // added to the home floor outside the home waters
 

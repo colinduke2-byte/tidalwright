@@ -234,12 +234,12 @@ export function installBoats(ctx = {}) {
   function build(V, rig) { const m = buildFarFjordBoat(V.B.look, rig); m.name = `far-fjordboat-${V.B.id}-${rig}`; m.visible = false; group.add(m); V.far[rig] = m; }
   const rigNow = (V) => (V.B.doing === 'sail' && V.moving ? 'sail' : V.B.doing === 'row' && V.moving ? 'oars' : 'stowed');
   let nearRest = 0;   // frames to wait after a full model is finished before the next one starts
-  function buildNear(V) {   // one step of boat V's full model (the whole model with a kit that has no start)
+  function buildNear(V, ms) {   // about ms of boat V's full model (the whole model with a kit that has no start)
     try {
       if (typeof kit.start !== 'function') V.near = kit.build('fjordboat', { ...V.B.look, name: '' });
-      else {   // her hull model in small steps (the kit's fine steps, task 3.6), then her fitting out, which returns her
+      else {   // her hull model in slices (boatkit.js start), then her fitting out, which returns her
         if (!V.job) V.job = kit.start('fjordboat', { ...V.B.look, name: '' }, { fine: true });
-        const b = V.job ? V.job.step() : null;
+        const b = V.job ? V.job.step(ms) : null;
         if (V.job && !b) return;
         V.job = null; V.near = b;
       }
@@ -259,7 +259,7 @@ export function installBoats(ctx = {}) {
       if (nearest) job = { d: nearest.d, fn: () => build(nearest, need(nearest)) };
       if (!job && kit) {   // a full model already begun goes on first; else, after a rest frame, the first boat within prebuild
         const V = boats.find((q) => q.job) || (nearRest > 0 ? (nearRest--, null) : boats.find((q) => !q.near && !q.noNear && q.d < TUNE.prebuild));
-        if (V) job = { d: V.d, fn: () => buildNear(V), own: 6 };
+        if (V) job = { d: V.d, fn: (ms) => buildNear(V, ms), own: 3 };
       }
       if (job) frameBudget.run('north-boats', job.own || 0.5, job.fn, { d: job.d });
     }

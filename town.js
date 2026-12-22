@@ -1031,8 +1031,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function* folkGen() {
     for (const F of folk) {
       if (F.rig) continue;
-      const job = buildCharacterSteps(F.wear); yield 'folk';
-      const rig = job.finish(); yield 'folk:finish';   // (the longest steps of the build: two of character.js's own, which only it could cut finer)
+      const job = buildCharacterSteps(F.wear); while (!job.step()) yield 'folk';   // (its models in slices of about a millisecond)
+      const rig = job.finish(); yield 'folk:finish';
       rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });   // perf: the island already sits near the triangle budget
       if (F.d.scale) rig.root.scale.setScalar(F.d.scale);   // a child
       F.rig = rig; F.anim = createAnimator(rig);

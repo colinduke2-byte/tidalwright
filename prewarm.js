@@ -194,6 +194,8 @@ export async function portraitWarm(renderer) {
 // instanced one (the island kits scatter with InstancedMesh), and uploads its textures. Arrival then compiles nothing new.
 //   const warmer = createWarmer({ renderer, scene, camera });
 //   warmer.add(pkg.warm());   warmer.step()  (one item; returns true while more wait)   warmer.pending, warmer.stats
+// An item with a slow() (boatkit.js kitWarm) is built over as many frames as it needs: slow() returns WARM_AGAIN until it is whole.
+export const WARM_AGAIN = Symbol('warm again');
 export function createWarmer({ renderer, scene, camera }) {
   const queue = [], geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), 3));
@@ -208,8 +210,9 @@ export function createWarmer({ renderer, scene, camera }) {
     stage.traverseVisible = (fn) => { for (const l of lights) { let v = true; for (let p = l; p; p = p.parent) if (!p.visible) { v = false; break; } if (v) fn(l); } };
   }
   function warmOne(item) {
-    const it = typeof item === 'function' ? item() : item;
-    if (!it) return;
+    const it = typeof item === 'function' ? (item.slow ? item.slow() : item()) : item;
+    if (it === WARM_AGAIN) return true;
+    if (!it) return false;
     const objs = [];
     if (it.isObject3D) objs.push(it);
     else if (it.isMaterial) { const m = new THREE.Mesh(geo, it), im = new THREE.InstancedMesh(geo, it, 1); m.receiveShadow = im.receiveShadow = true; objs.push(m, im); }
@@ -222,6 +225,7 @@ export function createWarmer({ renderer, scene, camera }) {
       });
       if (o.isInstancedMesh && o.geometry === geo) o.dispose();   // (its instance buffer only: the shared triangle stays)
     }
+    return false;
   }
   return {
     stats,
@@ -230,7 +234,8 @@ export function createWarmer({ renderer, scene, camera }) {
     step() {
       if (!queue.length) return false;
       const t0 = performance.now(), p0 = programs();
-      try { warmOne(queue.shift()); stats.warmed++; } catch (e) { stats.failed++; console.warn(`Warming a region material failed (${e.message})`); }
+      const item = queue.shift();
+      try { if (warmOne(item)) queue.unshift(item); else stats.warmed++; } catch (e) { stats.failed++; console.warn(`Warming a region material failed (${e.message})`); }
       stats.programs += programs() - p0;
       const ms = performance.now() - t0; if (ms > stats.maxMs) stats.maxMs = ms;
       if (!queue.length) { lights = null; stage = null; }
