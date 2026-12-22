@@ -2398,12 +2398,12 @@ export function createBoat(scene, ocean, world) {
   function meetWall(pos, fx, fz, lx, lz, dt, helm) {
     st.wallNear = Math.max(0, st.wallNear - dt); wallCd = Math.max(0, wallCd - dt); wallOut.x = wallOut.z = 0;
     wallMe.h = boat.heading; wallMe.x = pos.x; wallMe.z = pos.z; wallMe.z0 = maskZ.z0; wallMe.z1 = maskZ.z1; wallMe.cz = TU.cz || 0;
-    let hard = 0, any = false; const near = st.wallNear > 0;
+    let hard = 0, any = false; const near = st.wallNear > 0, z1 = Math.min(maskZ.z1, (TU.probes[0] ?? maskZ.z1) + 0.2);
     const at = (u, v) => { const x = pos.x + fx * u + lx * v, z = pos.z + fz * u + lz * v; if (groundAt(x, z) > WALL) { any = true; hard = Math.max(hard, wallPoint(x, z, dt, helm)); } };
     if (near || boat.speed >= 0) { const u = TU.probes[0] ?? maskZ.z1; if (TU.twin) { at(u, TU.twin); at(u, -TU.twin); } else at(u, 0); if (TU.spar) at(TU.spar, 0); }
     if (near || boat.speed < 0) { if (TU.twin) { at(maskZ.z0, TU.twin); at(maskZ.z0, -TU.twin); } else at(maskZ.z0, 0); }
-    if (near) for (let i = 0; i < WALL_U.length; i++) { const u = WALL_U[i] * (WALL_U[i] > 0 ? maskZ.z1 : -maskZ.z0), b = (TU.twin ? Math.max(TU.twin, hullSt(u, 0)) : hullSt(u, 0)) * 0.92; at(u, b); at(u, -b); }
-    else { wallTurn = (wallTurn + 1) % (WALL_U.length * 2); const u = WALL_U[wallTurn >> 1] * (wallTurn >> 1 < 3 ? maskZ.z1 : -maskZ.z0), b = (TU.twin ? Math.max(TU.twin, hullSt(u, 0)) : hullSt(u, 0)) * 0.92; at(u, wallTurn & 1 ? b : -b); }
+    if (near) for (let i = 0; i < WALL_U.length; i++) { const u = WALL_U[i] * (WALL_U[i] > 0 ? z1 : -maskZ.z0), b = (TU.twin ? Math.max(TU.twin, hullSt(u, 0)) : hullSt(u, 0)) * 0.92; at(u, b); at(u, -b); }
+    else { wallTurn = (wallTurn + 1) % (WALL_U.length * 2); const u = WALL_U[wallTurn >> 1] * (wallTurn >> 1 < 3 ? z1 : -maskZ.z0), b = (TU.twin ? Math.max(TU.twin, hullSt(u, 0)) : hullSt(u, 0)) * 0.92; at(u, wallTurn & 1 ? b : -b); }
     if (any) { st.wallNear = 2; st.fend = TOUCH.fend; if (hard > 0.3 && wallCd <= 0) { wallCd = 0.8; st.wallHit = hard; st.pitchV -= Math.min(0.8, hard * 0.3); st.heaveV += 0.4 * Math.min(1, hard); } }
     return any;
   }
