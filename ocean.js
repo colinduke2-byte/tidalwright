@@ -493,12 +493,19 @@ const WATER_FRAG = /* glsl */`
     float t = uShInfo.x; vec2 q = uv / t - 0.5, f = fract(q), c = (floor(q) + 0.5) * t;
     return mix(mix(twShTap(c, z), twShTap(c + vec2(t, 0.0), z), f.x), mix(twShTap(c + vec2(0.0, t), z), twShTap(c + vec2(t, t), z), f.x), f.y);
   }
-  float twNearShadow(vec3 wp) {   // 1 lit .. 0 shaded; four soft taps
+  // 1 lit .. 0 shaded; four soft taps. wide (in texels) > 0: a shadow cast from far off, soft-edged; eight plain taps on a turned
+  // spiral (half the reads), turned from place to place by a (rad), so its edge breaks up into flecks and never shows as a second edge
+  float twNearShadow(vec3 wp, float wide, float a) {
     if (uShInfo.y < 0.5) return 1.0;
     vec4 q4 = uShMat * vec4(wp, 1.0); vec3 q = q4.xyz / q4.w;
     vec2 e = abs(q.xy - 0.5);
     if (max(e.x, e.y) > 0.495 || q.z >= 1.0 || q.z <= 0.0) return 1.0;
     float z = q.z - 0.0009, t = uShInfo.x * 1.25;
+    if (wide > 1.5) {
+      float s = 0.0; vec2 d = vec2(cos(a), sin(a)) * uShInfo.x * wide;
+      for (int i = 0; i < 8; i++) { s += twShTap(q.xy + d * sqrt((float(i) + 0.5) * 0.125), z); d = mat2(-0.7374, 0.6755, -0.6755, -0.7374) * d; }   // (the golden angle)
+      return s * 0.125;
+    }
     return 0.25 * (twShLerp(q.xy + vec2(-t, -t), z) + twShLerp(q.xy + vec2(t, -t), z) + twShLerp(q.xy + vec2(-t, t), z) + twShLerp(q.xy + vec2(t, t), z));
   }
   uniform vec3 uSun, uShallow, uMid, uDeep, uFoam;
@@ -700,16 +707,6 @@ const WATER_FRAG = /* glsl */`
       Nd = normalize(Nd + vec3(-chop.x, 0.0, -chop.y));
     }
 
-    // Shadows on the water: the boat's, the dock's and the shore's from the key light's own map, the islands' long ones
-    // from the far layer. The water is looked up a little way along its own slope, so the edge of a shadow wobbles with
-    // the waves. In shadow the lit faces, the sparkle and the light in the water go; the mirrored sky stays.
-    float shade = 0.0;
-    if (uShInfo.z > 0.0 && (uShInfo.y > 0.5 || uTwFarInfo.y > 0.0)) {
-      vec3 sp = vWorld + vec3(sx + rip.x * 4.0, 0.0, sz + rip.y * 4.0) * 1.6;
-      shade = (1.0 - min(twNearShadow(sp), twFarShadow(sp, vec3(0.0, 1.0, 0.0)))) * uShInfo.z;
-    }
-    float lit = 1.0 - shade;
-
     // Depth of the seabed from the baked maps (near map inside the far one; open sea beyond both).
     float depth = 60.0, fine = 0.0, soft = 60.0, steep = 0.0;
     if (uDepthRect2.z > 0.0) {
@@ -734,6 +731,22 @@ const WATER_FRAG = /* glsl */`
     float shallow = 1.0 - smoothstep(0.0, 16.0, dC);
     shallow *= shallow * (2.0 - shallow);
     float deepK = smoothstep(14.0, 70.0, dC);
+    // Shadows on the water: the boat's, the dock's and the shore's from the key light's own map, the islands' long ones
+    // from the far layer. The water is looked up a little way along its own slope, so the edge of a shadow wobbles with
+    // the waves. In shadow the lit faces, the sparkle and the light in the water go; the mirrored sky stays.
+    // Over the sand of the shallows a shadow lies whole. On open water there is little for it to lie on but the light in the
+    // water itself: it is fainter, and the farther from her side the softer, the more torn by the waves and the thinner.
+    vec4 ft = twFoamTex(p); float fn = mix(0.5, ft.x, 0.55), n2 = ft.x;   // (the foam's pattern, below)
+    float shade = 0.0;
+    if (uShInfo.z > 0.0 && (uShInfo.y > 0.5 || uTwFarInfo.y > 0.0)) {
+      float open = smoothstep(2.0, 12.0, dC), off = open * clamp(min(hullG, hullXG), 0.0, 40.0);
+      vec3 sp = vWorld + vec3(sx + rip.x * 4.0 + chop.x * 3.0 * open, 0.0, sz + rip.y * 4.0 + chop.y * 3.0 * open) * (1.6 + 0.12 * off);
+      float near = 1.0 - twNearShadow(sp, off * 0.9, (ft.x + ft.y) * 12.566);
+      near *= mix(1.0, mix(0.72, 0.22, smoothstep(1.0, 30.0, off)), open);
+      shade = max(near, 1.0 - twFarShadow(sp, vec3(0.0, 1.0, 0.0))) * uShInfo.z;
+    }
+    float lit = 1.0 - shade;
+
     // The water really standing over the seabed here: the waterline rides the swell up and down the beach (inside the
     // near map; the far one is too coarse for that).
     float thick = depth + vWorld.y * fine;
@@ -828,24 +841,27 @@ const WATER_FRAG = /* glsl */`
     float roadT = 0.75 - 0.45 * road;
     float roadG = smoothstep(roadT, roadT + 0.03, tw);
     float glint = max(glintC, roadG);   // the plain look (Low quality): scattered sparkles and the road
+    float hot = 0.0;
     if (uDetailK > 0.0) {
       // The sea surface pass: the glitter is the sun (or moon) mirrored in the facets of the chop, so it falls only where the
       // water can mirror it: a broad patch under a high sun, a long road under a low one, the moon's road at night, and next to
       // nothing in a flat calm. The facets see the chop a little steeper (the finest ripples the texture cannot hold). Far off,
-      // where the chop has faded, the old road's sparkles carry on.
+      // where the chop has faded, the old road's sparkles carry on. Each is a point of light with a soft fall-off, broken small by
+      // the finest bubbles' pattern, and hottest where the flat sea itself would mirror the sun: there they run together into a path.
       vec3 Ng = normalize(Nd + vec3(-chop.x, 0.0, -chop.y) * ${(SEA_DETAIL.glintGain - 1).toFixed(2)});
       float hv = dot(Ng, normalize(V + uSun));
       float cut = mix(${SEA_DETAIL.glintCut.toFixed(5)}, ${SEA_DETAIL.glintCutNight.toFixed(5)}, uNight);
-      float aw = max(fwidth(hv) * 1.2, mix(0.0003, (1.0 - cut) * 0.9, uNight));   // (the moon's light swells and fades on a wave: a hard cut left pale scraps)
-      float facet = smoothstep(cut - aw, cut + aw, hv) * clear * smoothstep(-0.02, 0.06, uSun.y) * mix(1.0, 0.8, uNight);
+      float e = (1.0 - hv) / (1.0 - cut), path = normalize(V + uSun).y; path = mix(smoothstep(0.80, 0.985, path), 0.35, uNight);
+      e += (0.5 - ft.y) * 0.9 * (1.0 - uNight) + min(fwidth(e), 1.0) * 0.15;
+      hot = exp(-max(e, 0.0) * max(e, 0.0) * 5.0) * (0.35 + 0.65 * path);
+      float facet = (exp(-max(e, 0.0) * 1.7) * mix(0.22, 0.62, path) + hot * 0.5) * clear * smoothstep(-0.02, 0.06, uSun.y);
       facet *= smoothstep(0.0, 0.5, chopK);   // (no chop, no facets: never a lone ring round the mirror point)
-      glint = mix(glint, max(facet, roadG * (1.0 - chopK)), uDetailK);
+      hot *= smoothstep(0.0, 0.5, chopK) * clear * uKeyK * lit; glint = mix(glint, clamp(max(facet, roadG * (1.0 - chopK)), 0.0, 1.0), uDetailK);
     }
     glint *= lit;
 
     // Foam (foamtex.js). Everything white on the water is cut from one pattern, read once here: how much of the water is
     // white (0..1) is worked out below for each cause, and the pattern turns that into a sheet with holes, ragged patches or loose flecks.
-    vec4 ft = twFoamTex(p); float fn = mix(0.5, ft.x, 0.55), n2 = ft.x;
     float fcH = clamp(0.5 + (ft.x - 0.5) * 0.42 + (ft.y - 0.5) * 0.68, 0.0, 1.0);   // (small bubbles: the foam at a hull, a rock and a beach is made a hand's breadth at a time, not in the sea's big patches)
     vec2 fdx = dFdx(p), fdy = dFdy(p); float fp = sqrt(length(fdx) * length(fdy));          // the pixel's size on the water (m)
     vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));                // across, along the wind
@@ -1077,6 +1093,7 @@ const WATER_FRAG = /* glsl */`
     // (thin foam lets the lit water through: it is pale sea green, not the lilac that white over deep blue makes)
     col = mix(col, mix(mix(cMid, cShallow, 0.65), foamC * mix(vec3(0.84, 1.0, 0.95), vec3(1.0), smoothstep(0.35, 0.9, white)), smoothstep(0.0, 0.55, white)), white);   // (at night foam is only as bright as the moon and the lanterns make it: the lamps' own light is added below)
     col = mix(col, uGlint, glint * 0.9);
+    col += (uGlint * 0.55 + 0.25) * (hot * (1.0 - 0.75 * uNight));   // (the heart of a sparkle is brighter than white paper)
     white = max(white, glint * 0.9);
     col *= 1.0 - spoutDark * (1.0 - white);   // the dark spot and dark streaks under a waterspout
     alpha = max(alpha, white * mix(0.95, 0.32, uDive));
