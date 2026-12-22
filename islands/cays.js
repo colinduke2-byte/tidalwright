@@ -242,15 +242,16 @@ const SHORE = {
 const SPOTS = [[4039, -387, 17], [4024, -360, 15], [4252, -324, 17], [4258.7, -298.9, 6], [4275.4, -290.4, 9], [4505, -215, 40]];
 function* shoreWork(K) {
   if (K.I.id !== 'cays') return;
-  const { H, sc, builder: b, pace, shape: shp } = K, r = mulberry(90187), room = CS.shoreRoom(K, SPOTS), pts = S.coastPoints(K.lines, H, 1.9, 20), due = () => pace.due(), P2 = (q, d) => shp.toBar(CAYS[q.c].u + q.du * CAYS[q.c].a, CAYS[q.c].v + (q.side ?? 1) * d);
+  const { H, sc, builder: b, pace, shape: shp } = K, r = mulberry(90187), room = CS.shoreRoom(K, SPOTS), due = () => pace.due(), P2 = (q, d) => shp.toBar(CAYS[q.c].u + q.du * CAYS[q.c].a, CAYS[q.c].v + (q.side ?? 1) * d);
+  yield 'shore'; pace.resume(); const pts = S.coastPoints(K.lines, H, 1.9, 20); yield 'shore'; pace.resume();
   const edge = (q) => { let p = null; for (let d = 0; d < 60; d += 0.5) { p = P2(q, d); if (H(...p) < 0) break; } return p; };
   for (const rock of [false, true]) for (const q of rock ? SHORE.rock : SHORE.beds) {
-    const pools = CS.beachrock(b, H, r, CS.stretch(pts, ...edge(q), q.half), room, rock); if (due()) { yield 'shore'; pace.resume(); }
+    const pools = yield* CS.beachrock(b, H, r, CS.stretch(pts, ...edge(q), q.half), room, rock, pace);
     for (const [x, y, z, s] of pools) sc.add('pool', x, y, z, { s, ry: r() * TAU });
   }
   for (const q of SHORE.banks) {
     let run = []; const lay = () => { if (run.length > 5) CS.rampart(b, H, r, run, 1.4, 2.5, 7); run = []; };
-    for (const [x, z, nx, nz] of CS.stretch(pts, ...edge(q), q.half)) { const o = 6 + 1.2 * N(x * 0.06, z * 0.06), p = [x - nx * o, z - nz * o, nx, nz], y = H(p[0], p[1]), l = run[run.length - 1]; if (y > -1.5 && y < 0 && room.free(p[0], p[1], 2.4) && (!l || Math.hypot(p[0] - l[0], p[1] - l[1]) < 4)) run.push(p); else lay(); }
+    for (const [x, z, nx, nz] of CS.stretch(pts, ...edge(q), q.half)) { if (due()) { yield 'shore'; pace.resume(); } const o = 6 + 1.2 * N(x * 0.06, z * 0.06), p = [x - nx * o, z - nz * o, nx, nz], y = H(p[0], p[1]), l = run[run.length - 1]; if (y > -1.5 && y < 0 && room.free(p[0], p[1], 2.4) && (!l || Math.hypot(p[0] - l[0], p[1] - l[1]) < 4)) run.push(p); else lay(); }
     lay(); if (due()) { yield 'shore'; pace.resume(); }
   }
   // storm blocks on the weather shallows close under each cay, never in the gaps a boat may cross
@@ -268,7 +269,7 @@ function* shoreWork(K) {
   // the drift along the storm line, and the palms whose roots the sea has bared
   let logs = 0, down = 0;
   for (let i = 0; i < pts.length; i += 4) {
-    if ((i & 127) === 0 && due()) { yield 'shore'; pace.resume(); }
+    if (due()) { yield 'shore'; pace.resume(); }
     const x = pts[i], z = pts[i + 1], nx = pts[i + 2], nz = pts[i + 3], q = r(), q2 = r(); if (N(x * 0.05 + 9, z * 0.05) < 0 || q > (shp.local(x, z).v > 0 ? 0.6 : 0.25)) continue;
     let d = 0; for (let s = 1.5; s < 14; s += 0.5) if (H(x + nx * s, z + nz * s) > 1.35) { d = s; break; } if (!d) continue;
     const px = x + nx * d, pz = z + nz * d; if (!room.free(px, pz, 0.5)) continue;
@@ -276,6 +277,7 @@ function* shoreWork(K) {
     if (q2 < 0.08 && logs < 5 && room.free(px, pz, 1.2)) { const lx = px - nx * 0.9, lz = pz - nz * 0.9; sc.add('driftwood', lx, H(lx, lz) - 0.05, lz, { ry: Math.atan2(nx, nz) + (r() - 0.5) * 0.4, s: 1.1 + r() * 0.6 }); logs++; }   // (it lies along the shore, so it needs no tilt)
   }
   for (const key of ['palm0', 'palm1', 'palm2', 'palm3']) { const l = sc.items.get(key) || []; for (let i = 0; i < l.length; i += 13) {
+    if (due()) { yield 'shore'; pace.resume(); }
     const x = l[i], z = l[i + 2], y = H(x, z); if (y > 1.75) continue;
     const n = [0, 0]; S.inland(H, x, z, n, 1.6); if (H(x - n[0] * 9, z - n[1] * 9) > 0.5 || onMarkedWay(x, z, 1)) continue;
     CS.bareRoots(b, H, r, x, z, -n[0], -n[1], 0.85 + 0.3 * l[i + 4]);

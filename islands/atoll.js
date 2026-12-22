@@ -145,7 +145,7 @@ const DEAD = new THREE.Color().setRGB(1.95, 0.62, 0.9), DEAD2 = new THREE.Color(
 export function* deadFronds(K, r, n, room) {
   const P = []; for (const key of ['palm0', 'palm1', 'palm2', 'palm3']) { const l = K.sc.items.get(key) || []; for (let i = 0; i < l.length; i += 13) P.push([l[i], l[i + 2]]); }
   for (let t = 0, k = 0; t < n * 6 && k < n && P.length; t++) {
-    if ((t & 15) === 0 && K.pace.due()) { yield 'shore'; K.pace.resume(); }
+    if (K.pace.due()) { yield 'shore'; K.pace.resume(); }
     const p = P[(r() * P.length) | 0], near = P.reduce((a, q) => a + ((q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 < 64), 0), a = r() * TAU, d = 0.9 + r() * 3, x = p[0] + Math.sin(a) * d, z = p[1] + Math.cos(a) * d; if (r() * 5 > near || K.H(x, z) < 1.2 || !room.free(x, z, 0.25)) continue;
     K.sc.addOn(K.H, 'fern', x, z, { ry: r() * TAU, s: 0.8 + r() * 0.6, sy: 0.22, c: r() < 0.6 ? DEAD : DEAD2 }); k++;
   }
@@ -170,9 +170,10 @@ export function shoreRoom(K, spots) {
 /** The coast points of an island within `half` m of (x, z), in the order they run: [[x, z, nx, nz (inland)], ...], ds apart. */
 export function stretch(pts, x, z, half) { const out = []; for (let i = 0; i < pts.length; i += 4) if (Math.hypot(pts[i] - x, pts[i + 1] - z) < half) out.push([pts[i], pts[i + 1], pts[i + 2], pts[i + 3]]); return out; }
 /** A bed of beachrock along coast points c: rows of plates from the wash to the top of the wet sand, broken and gappy toward the ends. rock: pavement instead (bigger, flatter, with a lip over the beach). Returns the pools in its hollows: [[x, y, z, r], ...]. */
-export function beachrock(b, H, r, c, room, rock = false) {
+export function* beachrock(b, H, r, c, room, rock, pace) {
   const n = c.length, rows = rock ? [[-2.4, 0.1, 0.34], [0.2, 0.12, 0.42], [2.7, 0.16, 0.34]] : [[-2.3, 0.05, 0.18], [-0.6, 0.18, 0.14], [1.0, 0.24, 0.12], [2.5, 0.26, 0.08]], pools = [];   // [m inland of the waterline, back, lip]
   for (let k = 0; k < rows.length; k++) for (let i = k % 2; i < n; i += rock ? 1.5 : 1.2) {
+    if (pace.due()) { yield 'shore'; pace.resume(); }
     const q = c[Math.min(n - 1, Math.round(i))], end = sm(0, 0.28, i / n) * sm(1, 0.72, i / n), L = (rock ? 3.2 : 2.3) * (0.75 + r() * 0.5), W = (rock ? 2.9 : 1.75) * (0.85 + r() * 0.35), o = rows[k][0] + (r() - 0.5) * 0.7, gap = r(), x = q[0] + q[2] * o, z = q[1] + q[3] * o;
     if (gap > 0.35 + 0.6 * end || N(q[0] * 0.16 + k, q[1] * 0.16) < -0.42 || !room.free(x, z, W * 0.5)) continue;
     room.clearFlat(x, z, W * 0.55);
@@ -358,21 +359,22 @@ const SHORE = {
 const SPOTS = [[1957, -1033, 8], [1756, -1093, 24], [1978.5, -1574, 18], [1975, -1562, 13], [2182, -1255, 17], [2168, -1228, 7]];
 function* shoreWork(K) {
   if (K.I.id !== 'atoll') return;
-  const { H, sc, builder: b, pace } = K, P = K.shape.plan, r = mulberry(90121), room = shoreRoom(K, SPOTS), pts = S.coastPoints(K.lines, H, 1.9, 20), due = () => pace.due();
+  const { H, sc, builder: b, pace } = K, P = K.shape.plan, r = mulberry(90121), room = shoreRoom(K, SPOTS), due = () => pace.due(); yield 'shore'; pace.resume();
+  const pts = S.coastPoints(K.lines, H, 1.9, 20); yield 'shore'; pace.resume();
   const edge = ({ m, f, side }) => { const s = P.islets[m], da = f * s.len; let x, z; for (let d = 0; d < 70; d += 0.5) { const o = side * d - da * da / (2 * s.R); x = s.cx + s.tx * da + s.nx * o; z = s.cz + s.tz * da + s.nz * o; if (H(x, z) < 0) break; } return [x, z]; };
   for (const rock of [false, true]) for (const q of rock ? SHORE.rock : SHORE.beds) {
-    const pools = beachrock(b, H, r, stretch(pts, ...edge(q), q.half), room, rock); if (due()) { yield 'shore'; pace.resume(); }
+    const pools = yield* beachrock(b, H, r, stretch(pts, ...edge(q), q.half), room, rock, pace);
     for (const [x, y, z, s] of pools) sc.add('pool', x, y, z, { s, ry: r() * TAU });
   }
   for (const q of SHORE.banks) {   // the ramparts stand off the ocean beach with a strip of quiet water behind them
     const c = stretch(pts, ...edge({ ...q, side: 1 }), q.half).map(([x, z, nx, nz]) => { const o = q.off + 1.6 * N(x * 0.06, z * 0.06); return [x - nx * o, z - nz * o, nx, nz]; });
     let run = []; const lay = () => { if (run.length > 5) rampart(b, H, r, run, 0.95, 2.1, 7); run = []; };
-    for (const p of c) { const y = H(p[0], p[1]); if (y > -1 && y < 0.1 && room.free(p[0], p[1], 2) && N(p[0] * 0.09 + 3, p[1] * 0.09) > -0.5 && (!run.length || Math.hypot(p[0] - run[run.length - 1][0], p[1] - run[run.length - 1][1]) < 4)) run.push(p); else lay(); }
+    for (const p of c) { if (due()) { yield 'shore'; pace.resume(); } const y = H(p[0], p[1]); if (y > -1 && y < 0.1 && room.free(p[0], p[1], 2) && N(p[0] * 0.09 + 3, p[1] * 0.09) > -0.5 && (!run.length || Math.hypot(p[0] - run[run.length - 1][0], p[1] - run[run.length - 1][1]) < 4)) run.push(p); else lay(); }
     lay(); if (due()) { yield 'shore'; pace.resume(); }
   }
   // storm blocks on the weather flat, most of them back from the edge that they came from, a big one here and there with its own litter of stones
   for (let k = 0, n = 0; k < 900 && n < 46; k++) {
-    if ((k & 31) === 0 && due()) { yield 'shore'; pace.resume(); }
+    if (due()) { yield 'shore'; pace.resume(); }
     const a = r() * TAU, cx = Math.cos(a), sx = Math.sin(a), w = windward(cx, sx), u = r(), s = 0.45 + 1.5 * u * u * u, keep = r(), o = 8 + r() * r() * 40; if (keep > w * w) continue;
     const R = ringR(cx, sx) + flatW(cx, sx) - o, x = K.I.x + sx * R * 1.06, z = K.I.z + cx * R, y = H(x, z);
     if (!(y > -1 && y < -0.2) || N(x * 0.02 + 5, z * 0.02) < -0.25 || !room.free(x, z, s + 1)) continue;
@@ -383,7 +385,7 @@ function* shoreWork(K) {
   // the drift: sticks along the storm line, thickest on the weather side, a few drowned palms, and roots bare where the beach has gone back
   let logs = 0;
   for (let i = 0; i < pts.length; i += 4) {
-    if ((i & 127) === 0 && due()) { yield 'shore'; pace.resume(); }
+    if (due()) { yield 'shore'; pace.resume(); }
     const x = pts[i], z = pts[i + 1], nx = pts[i + 2], nz = pts[i + 3], q = r(), q2 = r(), dl = Math.hypot(x - K.I.x, z - K.I.z) || 1, out = -(nx * (x - K.I.x) + nz * (z - K.I.z)) / dl; if (N(x * 0.05 + 9, z * 0.05) < 0.05 || q > (out > 0 ? 0.6 : 0.22)) continue;
     let d = 0; for (let s = 1.5; s < 12; s += 0.5) if (H(x + nx * s, z + nz * s) > 1.45) { d = s; break; } if (!d) continue;
     const px = x + nx * d, pz = z + nz * d; if (!room.free(px, pz, 0.5)) continue;
@@ -392,6 +394,7 @@ function* shoreWork(K) {
   }
   let down = 0;
   for (const key of ['palm0', 'palm1', 'palm2', 'palm3']) { const l = sc.items.get(key) || []; for (let i = 0; i < l.length; i += 13) {
+    if (due()) { yield 'shore'; pace.resume(); }
     const x = l[i], z = l[i + 2], y = H(x, z); if (y > 1.75) continue;
     const n = [0, 0]; S.inland(H, x, z, n, 1.6); if (H(x - n[0] * 7, z - n[1] * 7) > 0.5 || onMarkedWay(x, z, 1)) continue;
     bareRoots(b, H, r, x, z, -n[0], -n[1], 0.85 + 0.3 * l[i + 4]);
