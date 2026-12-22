@@ -1,0 +1,288 @@
+// Tidewright: how the sea's waves change near land. The open sea is one set of waves (ocean.js); this works out, for each
+// island, what depth and shelter do to them: they slow, shorten and turn as the water shoals (so crests swing round to meet a
+// beach and bend round behind an island), stand up a little, lose themselves on reefs and bars, and leave a lee behind land.
+// The drawn sea (WAVEFIELD_GLSL, read once per vertex) and everything that floats (ocean.heightAt) read the same numbers.
+//
+// How: each island gets a patch, a grid of FIELD.cell cells fixed to the world, worked out once from the depth function, a slice a
+// frame, nearest island first. For every wave the grid is swept once in the wave's own direction:
+//   phase    the eikonal equation |grad phi| = k(depth), marched downwave; kept as the lead over the open sea's phase (0 in deep water)
+//   energy   carried along the bent rays in three beams (straight, and FIELD.spread to each side: a real swell is not one ray),
+//            spread sideways a little, nothing on land, no more than the depth lets through on a reef or a bar
+// The patches round the focus are then laid into one window texture. Far from land the lead is exactly 0 and the strength exactly
+// 1, and ocean.js skips the field there, so the open sea is what it always was. Positions are local metres; a patch keeps global
+// ones, so a shift of the origin (origin.js) moves nothing. An island that moves, or a new one, is simply another patch.
+import * as THREE from 'three';
+import { ORIGIN } from './origin.js';
+
+export const FIELD = {
+  cell: 12, n: 256,          // m a cell, cells a side of the window (3 km)
+  move: 25,                  // cells the focus may drift from the window's middle before it is laid again
+  reach: 5200,               // m: patches of islands nearer than this are worked out
+  ahead: 1.1, side: 1.6, lee: 4.0, pad: 130,   // a patch's size: island radii upwave, to each side, down the lee, and metres more
+  fade: 0.14,                // the outer share of a patch over which it eases back to the open sea
+  spread: 0.42,              // rad: how far the side beams lean
+  diffuse: 5.5,               // m: sideways spreading (m2 per m)
+  regen: [0.30, 0.55],       // the least the 21 m and the short waves are cut to in a lee (the wind makes them anew)
+  land: 1.1,                 // waves are timed across land as if they lost only this much: so the two ways round an island meet in step
+  deep: [15, 28],            // m: from here down no wave feels the bottom at all (the open sea is what it always was)
+  minDepth: 0.35,            // m: the shallowest water waves are timed over
+  pass: 1.5,                 // m: a bar this deep lets a fair-weather swell through whole; shallower takes its share
+  steep: 0.55,               // a wave is never higher (amplitude, m) than about this share of the depth: it has broken
+  wash: 0.6,                 // m: what is left of it at the water's edge runs up the beach as if there were this much more water
+  edge: 0.12,
+  shoalMax: 1.35,
+  budget: 1.1,               // ms a frame
+};
+const G = 9.81, clamp = (x, a, b) => (x < a ? a : x > b ? b : x), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/** Wave number (rad/m) in water h m deep of the wave whose deep-water number is k0 (Eckart's explicit form, within 5 %, eased exact). */
+export function waveNumber(k0, h) {
+  const a = k0 * h; if (a > 6) return k0;
+  let k = k0 / Math.sqrt(Math.tanh(a));
+  for (let i = 0; i < 2; i++) { const T = Math.tanh(k * h), f = k * T - k0; k -= f / (T + k * h * (1 - T * T)); }
+  return k;
+}
+/** Group speed over the deep-water group speed. */
+export function groupRatio(k0, k, h) { if (k0 * h > 6) return 1; const c = k0 / k, kh2 = 2 * k * h; return c * (1 + kh2 / Math.sinh(kh2)); }
+
+// channels of a patch and of the window: 0..2 lead of waves 0, 1, 2; 3 strength of the long waves; 4..6 lead of the storm swells;
+// 7 strength of the 21 m wave; 8 strength of the short waves; 9 depth (m, at most 60)
+const CH = 12;
+/**
+ * createWaveField({ waves, groundAt, islands })
+ *   waves     [{ dx, dz, k }] the eight waves of ocean.js (0..4 fair weather, 5..7 storm)
+ *   islands   () => [{ id, x, z, r }] in local metres of the current origin (region.js islands())
+ */
+export function createWaveField({ waves, islands, onChange = null } = {}) {
+  const N = FIELD.n, C = FIELD.cell, patches = new Map(), queue = [];
+  const tex = [0, 1, 2].map((i) => { const t = new THREE.DataTexture(new Float32Array(N * N * 4), N, N, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.name = 'tw-wavefield-' + i; return t; });
+  let front = new Float32Array(N * N * CH), back = new Float32Array(N * N * CH);
+  const B = 16, BN = N / B; let live = new Uint8Array(BN * BN), liveB = new Uint8Array(BN * BN);
+  const uniforms = { uFldA: { value: tex[0] }, uFldB: { value: tex[1] }, uFldC: { value: tex[2] }, uFldR: { value: new THREE.Vector4(0, 0, 1 / (N * C), 0) } };
+  let world = null, wx = 0, wz = 0, on = false, nx = 0, nz = 0, row = -1, stale = false, lastF = null, sig = '', lastIsles = null;
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const neutral = (a, o) => { a[o] = a[o + 1] = a[o + 2] = a[o + 4] = a[o + 5] = a[o + 6] = a[o + 10] = a[o + 11] = 0; a[o + 3] = a[o + 7] = a[o + 8] = 1; a[o + 9] = 60; };
+  for (let i = 0; i < N * N; i++) neutral(front, i * CH);
+
+  // ── one patch, as a generator: it yields often, so update() can stop when the frame's share is used ──
+  const W0 = waves[0];
+  function* solve(P) {
+    const { nxC, nzC, x0, z0 } = P, D = new Float32Array(nxC * nzC), data = new Float32Array(nxC * nzC * CH);
+    const at = (i, j) => -world.groundAt(x0 + i * C - ORIGIN.x, z0 + j * C - ORIGIN.z);
+    // depth: every fourth cell, then the ones between only where it is shallow enough to matter (nxC, nzC are 4 n + 1)
+    for (let j = 0; j < nzC; j += 4) { for (let i = 0; i < nxC; i += 4) D[j * nxC + i] = at(i, j); if (!(j & 7)) yield; }
+    for (const q of [4, 2]) {
+      const m = q / 2;
+      for (let j = 0; j < nzC; j += m) {
+        for (let i = 0; i < nxC; i += m) {
+          if (i % q === 0 && j % q === 0) continue;
+          const i0 = i - i % q, j0 = j - j % q, i1 = i % q ? i0 + q : i0, j1 = j % q ? j0 + q : j0;
+          const a = D[j0 * nxC + i0], b = D[j0 * nxC + i1], c = D[j1 * nxC + i0], d = D[j1 * nxC + i1];
+          D[j * nxC + i] = Math.min(a, b, c, d) > (q === 4 ? 36 : 30) ? (a + b + c + d) / 4 : at(i, j);
+        }
+        if (!(j & 1)) yield;
+      }
+    }
+    P.msD = P.ms;
+    for (let i = 0; i < nxC * nzC; i++) neutral(data, i * CH);
+    const cxm = (nxC - 1) / 2, czm = (nzC - 1) / 2, depthAt = (gx, gz) => {
+      if (gx < 0 || gz < 0 || gx > nxC - 1.001 || gz > nzC - 1.001) return 60;
+      const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, o = j * nxC + i;
+      return (D[o] * (1 - u) + D[o + 1] * u) * (1 - v) + (D[o + nxC] * (1 - u) + D[o + nxC + 1] * u) * v;
+    };
+    for (let w = 0; w < waves.length; w++) {
+      if (w === 4) continue;                                                          // (the 6.5 m wave takes the 12 m one's strength)
+      const { dx, dz, k: k0 } = waves[w], px = dz, pz = -dx;                           // along, across
+      const hs = (Math.abs(dx) * nxC + Math.abs(dz) * nzC) / 2 + 2, hn = (Math.abs(px) * nxC + Math.abs(pz) * nzC) / 2 + 2;
+      const M = Math.ceil(hn * 2), SUB = 2, ds = C / SUB, R = Math.ceil(hs * 2);        // rows of cells downwave, each marched in SUB steps
+      const lead = new Float32Array(R * M), amp = new Float32Array(R * M), phase = w !== 3;
+      let phi = new Float64Array(M), ph2 = new Float64Array(M), F = [0, 1, 2].map(() => new Float64Array(M).fill(1)), F2 = new Float64Array(M);
+      const gg = new Float32Array(M), fx = new Float64Array(M + 1), kk = new Float32Array(M), tn = new Float32Array(M), cap = new Float32Array(M), off = [0, Math.tan(FIELD.spread), -Math.tan(FIELD.spread)], share = [0.5, 0.25, 0.25];
+      const mu = Math.min(0.24, FIELD.diffuse * ds / (C * C)), ampOnly = w === 1 || w > 3;   // (the long waves share the first one's strength)
+      const LK = new Float32Array(602), LG = new Float32Array(602);                    // wave number and group speed by depth, 0.1 m a step
+      for (let i = 0; i < 602; i++) { let H = Math.max(i / 10, FIELD.minDepth); H += 130 * sm(FIELD.deep[0], FIELD.deep[1], H); LK[i] = Math.min(waveNumber(k0, H), 4 * k0); LG[i] = Math.max(groupRatio(k0, LK[i], H), 0.25); }
+      for (let s = 0; s < R; s++) {
+        for (let n = 0; n < M; n++) {
+          const a = s - hs, b = n - hn, H = depthAt(cxm + dx * a + px * b, czm + dz * a + pz * b);
+          if (H <= 0.1) { kk[n] = FIELD.land * k0; gg[n] = 1; cap[n] = 0; continue; }
+          const u = Math.min(H * 10, 600.9), i = u | 0, v = u - i; kk[n] = LK[i] + (LK[i + 1] - LK[i]) * v; gg[n] = LG[i] + (LG[i + 1] - LG[i]) * v;
+          const t = H / FIELD.pass; cap[n] = t >= 1 ? 9 : t * t * gg[n];               // energy flux a bar lets through
+        }
+        for (let q = 0; q < SUB; q++) {
+          for (let n = 0; n < M; n++) {
+            const a = n > 0 ? (phi[n] - phi[n - 1]) / C : 0, b = n < M - 1 ? (phi[n + 1] - phi[n]) / C : 0;
+            const up = Math.max(a, -b, 0), lim = 0.86 * kk[n], g = Math.min(up, lim);
+            ph2[n] = phi[n] + ds * Math.sqrt(kk[n] * kk[n] - g * g);
+            const c = clamp((a + b) / 2, -lim, lim); tn[n] = c / Math.sqrt(kk[n] * kk[n] - c * c);
+          }
+          const t = phi; phi = ph2; ph2 = t;
+          if (!ampOnly) for (let r = 0; r < 3; r++) {                                   // (the energy follows the general run of the rays, not each kink)
+            let l = tn[0]; for (let n = 1; n < M - 1; n++) { const c = tn[n]; tn[n] = 0.25 * l + 0.5 * c + 0.25 * tn[n + 1]; l = c; }
+          }
+          if (!ampOnly) for (let f = 0; f < 3; f++) {
+            const E = F[f], O = off[f], K = ds / C;
+            fx[0] = O; fx[M] = O;                                                      // flux across each cell's faces (upwind)
+            for (let n = 1; n < M; n++) { let v = 0.35 * (tn[n - 1] + tn[n]) + O; if (v > 0.8) v = 0.8; else if (v < -0.8) v = -0.8; fx[n] = v > 0 ? v * E[n - 1] : v * E[n]; }
+            for (let n = 0; n < M; n++) {
+              if (cap[n] === 0) { F2[n] = 0; continue; }
+              const e = E[n], v = e + K * (fx[n] - fx[n + 1]) + mu * ((n > 0 ? E[n - 1] : e) + (n < M - 1 ? E[n + 1] : e) - 2 * e), c = cap[n] < 1.15 ? cap[n] : 1.15;
+              F2[n] = v < 1e-6 ? 0 : v > c ? c : v;
+            }
+            F[f] = F2; F2 = E;
+          }
+        }
+        if (!ampOnly) for (let f = 0; f < 3; f++) {                                     // and spread sideways once more a row (kept apart, so each step stays stable)
+          const E = F[f]; let l = E[0]; for (let n = 1; n < M - 1; n++) { const c = E[n], v = c + 0.22 * (l + E[n + 1] - 2 * c); l = c; if (cap[n] > 0) E[n] = Math.min(v, cap[n]); }
+        }
+        for (let n = 0; n < M; n++) {
+          lead[s * M + n] = phi[n] - k0 * (s + 1) * C;
+          if (!ampOnly) amp[s * M + n] = Math.min(Math.sqrt((F[0][n] * share[0] + F[1][n] * share[1] + F[2][n] * share[2]) / gg[n]), FIELD.shoalMax);
+        }
+        yield;
+      }
+      // back onto the patch's own grid. (row s holds the state at its far edge: s + 1)
+      const chP = w < 3 ? w : w > 4 ? w - 1 : -1, chA = w === 0 ? 3 : w === 2 ? 7 : w === 3 ? 8 : -1;
+      if (chP >= 0 || chA >= 0) for (let j = 0; j < nzC; j++) {
+        for (let i = 0; i < nxC; i++) {
+          const a = i - cxm, b = j - czm, s = clamp(a * dx + b * dz + hs - 1, 0, R - 1.001), n = clamp(a * px + b * pz + hn, 0, M - 1.001);
+          const si = s | 0, ni = n | 0, u = s - si, v = n - ni, o = si * M + ni, e = Math.min(i, j, nxC - 1 - i, nzC - 1 - j), k = sm(0, FIELD.fade * Math.min(nxC, nzC), e), q = (j * nxC + i) * CH;
+          const mix = (A) => (A[o] * (1 - v) + A[o + 1] * v) * (1 - u) + (A[o + M] * (1 - v) + A[o + M + 1] * v) * u;
+          if (chP >= 0 && phase) data[q + chP] = mix(lead) * k;
+          if (chA >= 0) { let m = mix(amp); if (chA > 3) m = Math.max(m, FIELD.regen[chA - 7]); data[q + chA] = 1 + (m - 1) * k; }
+        }
+        if (!(j & 7)) yield;
+      }
+    }
+    for (let i = 0; i < nxC * nzC; i++) data[i * CH + 9] = clamp(D[i], -2, 60);
+    // what differs from the open sea by less than a hair is the open sea: ocean.js then skips the field there
+    P.data = data; P.gen = null; stale = true;
+  }
+  const keyOf = (I) => `${I.id}|${I.x + ORIGIN.x}|${I.z + ORIGIN.z}|${I.r}`;
+  function plan() {   // which islands want a patch, nearest first
+    const L = islands ? islands() : []; let s = ''; for (const I of L) s += keyOf(I) + ';';
+    const fresh = s !== sig || L !== lastIsles; lastIsles = L;
+    if (fresh) { sig = s; const keep = new Set(L.map(keyOf)); for (const [k, P] of patches) if (!keep.has(k)) { patches.delete(k); if (P.data) stale = true; } }
+    queue.length = 0;
+    for (const I of L) {
+      if (!(I.r > 0)) continue;
+      const d = Math.hypot(I.x - lastF.x, I.z - lastF.z) - I.r; if (d > FIELD.reach) continue;
+      const k = keyOf(I); let P = patches.get(k);
+      if (!P) {
+        const r = I.r, gx = I.x + ORIGIN.x, gz = I.z + ORIGIN.z, ax = W0.dx, az = W0.dz;
+        // the patch is a box on the world's lattice round: upwave, both sides and the lee along the main swell
+        const a0 = -(r * FIELD.ahead + FIELD.pad), a1 = r * FIELD.lee + FIELD.pad, b0 = r * FIELD.side + FIELD.pad; let X0 = 1e9, X1 = -1e9, Z0 = 1e9, Z1 = -1e9;
+        for (const a of [a0, a1]) for (const b of [-b0, b0]) { const s = a === a1 ? 0.72 : 1, x = gx + ax * a + az * b * s, z = gz + az * a - ax * b * s; X0 = Math.min(X0, x); X1 = Math.max(X1, x); Z0 = Math.min(Z0, z); Z1 = Math.max(Z1, z); }
+        const i0 = Math.floor(X0 / C), j0 = Math.floor(Z0 / C);
+        P = { key: k, id: I.id, i0, j0, x0: i0 * C, z0: j0 * C, nxC: Math.ceil((X1 / C - i0) / 4) * 4 + 1, nzC: Math.ceil((Z1 / C - j0) / 4) * 4 + 1, data: null, gen: null, ms: 0 };
+        patches.set(k, P);
+      }
+      if (!P.data) { P.d = d; queue.push(P); }
+    }
+    queue.sort((a, b) => a.d - b.d);
+  }
+  function work(until) {
+    while (queue.length && now() < until) {
+      const P = queue[0]; if (!P.gen) P.gen = solve(P);
+      const t0 = now(); let r; do r = P.gen.next(); while (!r.done && now() < until); P.ms += now() - t0;
+      if (r.done) queue.shift();
+    }
+  }
+  // ── the window: patches laid over one another (leads add, strengths multiply, the least depth) ──
+  function layRows(count) {
+    const i0 = nx - N / 2, j0 = nz - N / 2;
+    for (const end = Math.min(N, row + count); row < end; row++) {
+      const j = row, o0 = j * N * CH; for (let i = 0; i < N; i++) neutral(back, o0 + i * CH);
+      for (const P of patches.values()) {
+        const pj = j0 + j - P.j0; if (!P.data || pj < 0 || pj >= P.nzC) continue;
+        for (let i = Math.max(0, P.i0 - i0), e = Math.min(N, P.i0 + P.nxC - i0); i < e; i++) {
+          const q = (pj * P.nxC + i0 + i - P.i0) * CH, o = o0 + i * CH, D = P.data;
+          back[o] += D[q]; back[o + 1] += D[q + 1]; back[o + 2] += D[q + 2]; back[o + 4] += D[q + 4]; back[o + 5] += D[q + 5]; back[o + 6] += D[q + 6];
+          back[o + 3] *= D[q + 3]; back[o + 7] *= D[q + 7]; back[o + 8] *= D[q + 8]; if (D[q + 9] < back[o + 9]) back[o + 9] = D[q + 9];
+        }
+      }
+      for (let i = 0; i < N; i++) {   // ease back to the open sea at the window's own edge; mark the blocks where anything differs
+        const o = o0 + i * CH, k = sm(0, 18, Math.min(i, j, N - 1 - i, N - 1 - j));
+        if (k < 1) { for (const c of [0, 1, 2, 4, 5, 6]) back[o + c] *= k; for (const c of [3, 7, 8]) back[o + c] = 1 + (back[o + c] - 1) * k; back[o + 9] = 60 + (back[o + 9] - 60) * k; }
+        const d = Math.abs(back[o]) + Math.abs(back[o + 1]) + Math.abs(back[o + 2]) + Math.abs(back[o + 4]) + Math.abs(back[o + 5]) + Math.abs(back[o + 6]);
+        if (d > 0.004 || Math.abs(back[o + 3] - 1) > 0.002 || Math.abs(back[o + 7] - 1) > 0.002 || Math.abs(back[o + 8] - 1) > 0.002 || back[o + 9] < 12) mark(i, j);
+        else neutral(back, o);
+      }
+      for (let t = 0; t < 3; t++) { const a = tex[t].image.data; for (let i = j * N * 4, o = o0 + t * 4, e = i + N * 4; i < e; i += 4, o += CH) { a[i] = back[o]; a[i + 1] = back[o + 1]; a[i + 2] = back[o + 2]; a[i + 3] = back[o + 3]; } }   // (sent to the card only when all of it is laid)
+    }
+    if (row < N) return;
+    [front, back] = [back, front]; [live, liveB] = [liveB, live];
+    for (const t of tex) t.needsUpdate = true;
+    wx = nx; wz = nz; row = -1; on = true; F.any = live.some((v) => v); place(); if (onChange) onChange();
+  }
+  const mark = (i, j) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const x = (i + a) >> 4, y = (j + b) >> 4; if (x >= 0 && y >= 0 && x < BN && y < BN) liveB[y * BN + x] = 1; } };
+  const startLay = () => { nx = Math.round((lastF.x + ORIGIN.x) / C); nz = Math.round((lastF.z + ORIGIN.z) / C); row = 0; stale = false; liveB.fill(0); };
+  // the window's corner in local metres: texel (i, j)'s middle is the lattice point (wx - N/2 + i, ...)
+  const place = () => { uniforms.uFldR.value.set((wx - 0.5) * C - ORIGIN.x, (wz - 0.5) * C - ORIGIN.z, 1 / (N * C), on && F.any && F.enabled ? 1 : 0); };
+  const S = new Float64Array(CH);
+  const F = {
+    uniforms, patches, any: false, enabled: true, busy: () => queue.length > 0 || row >= 0 || stale,
+    attach(w) { if (w === world) return; world = w; patches.clear(); sig = ''; },
+    /** Forget what was worked out (a changed seabed): it is all built again, the old one shown until then. */
+    rebuild(id = null) { for (const [k, P] of patches) if (id == null || P.id === id) patches.delete(k); },
+    shift() { place(); },
+    // focus: local place. all: do everything now (the first frame, or after a jump).
+    update(focus, all = false) {
+      if (!world || typeof world.groundAt !== 'function' || !islands || !F.enabled) { uniforms.uFldR.value.w = 0; return; }
+      const gx = focus.x + ORIGIN.x, gz = focus.z + ORIGIN.z, first = !lastF || Math.hypot(gx - lastF.gx, gz - lastF.gz) > 900;
+      lastF = { x: focus.x, z: focus.z, gx, gz };
+      if (!F._n) F._n = 0; if (all || first || F._n++ % 30 === 0 || islands() !== lastIsles) plan();
+      if (all || first) {   // what lies round her now is worked out at once: there is no sea to see change yet
+        while (queue.length && (all || queue[0].d < 400)) work(now() + 50);
+        startLay(); layRows(N); place(); return;
+      }
+      if (row >= 0) { layRows(12); return; }
+      if (stale || Math.abs(gx / C - wx) > FIELD.move || Math.abs(gz / C - wz) > FIELD.move) { startLay(); return; }
+      if (queue.length) work(now() + FIELD.budget);
+    },
+    /** True where the sea at local (x, z) may differ from the open sea. */
+    near(x, z) {
+      if (!uniforms.uFldR.value.w) return false;
+      const i = Math.floor((x + ORIGIN.x) / C + 0.5) - wx + N / 2, j = Math.floor((z + ORIGIN.z) / C + 0.5) - wz + N / 2;
+      return i > 0 && j > 0 && i < N - 1 && j < N - 1 && live[(j >> 4) * BN + (i >> 4)] === 1;
+    },
+    /** The raw channels at local (x, z), read as the texture is (linear). The same array every call. */
+    at(x, z) {
+      const u = (x + ORIGIN.x) / C - wx + N / 2, v = (z + ORIGIN.z) / C - wz + N / 2, i = Math.floor(u), j = Math.floor(v);
+      if (i < 0 || j < 0 || i > N - 2 || j > N - 2) { neutral(S, 0); return S; }
+      const a = u - i, b = v - j, o = (j * N + i) * CH, r = N * CH, w00 = (1 - a) * (1 - b), w10 = a * (1 - b), w01 = (1 - a) * b, w11 = a * b;
+      for (let c = 0; c < 10; c++) S[c] = front[o + c] * w00 + front[o + CH + c] * w10 + front[o + r + c] * w01 + front[o + r + CH + c] * w11;
+      return S;
+    },
+    /** A graphics card that cannot smooth float textures: no field at all, drawn or felt (three.js renderer, asked once). */
+    checkCard(renderer) { if (F.checked) return; F.checked = true; if (!renderer.extensions.has('OES_texture_float_linear')) { F.enabled = false; place(); } },
+    dispose() { tex.forEach((t) => t.dispose()); },
+  };
+  return F;
+}
+
+/** What the depth leaves of the waves (the rest has broken): h m of water, a = the amplitude of the swell there (m). GLSL twBroke is the same. */
+export function broke(h, a) { const m = FIELD.steep * (Math.max(h, 0) + FIELD.wash), r = a / m; return 1 / Math.sqrt(Math.sqrt(1 + r * r * r * r)); }
+
+/** How much of the swell is breaking here, 0..1: half of it where the water is as deep as the swell is high, less a little. */
+export function breaking(h, a) { let r = a / (FIELD.steep * (Math.max(h, 0) + FIELD.edge)); r *= r; r *= r; return r / (1 + r); }
+
+// The shader's side. twField(p) fills the globals: fldA (lead of waves 0..2, long strength), fldB (lead of 5..7, the 21 m
+// wave's strength), fldC (short strength, depth, what is left unbroken, 0..1 how much the swell is breaking here).
+// uFldS: the swell's amplitude now (m; ocean.js), waves TWA(i) and TWP(i) are wave i's strength and lead.
+export const WAVEFIELD_GLSL = /* glsl */`
+  uniform vec4 uFldR; uniform float uFldS;
+  vec4 fldA = vec4(0.0, 0.0, 0.0, 1.0), fldB = vec4(0.0, 0.0, 0.0, 1.0), fldC = vec4(1.0, 60.0, 1.0, 0.0);
+  #ifndef TW_FIELD_VARYING   // (a fragment shader takes the numbers from the vertices, and keeps its texture units)
+  uniform sampler2D uFldA, uFldB, uFldC;
+  void twField(vec2 p) {
+    if (uFldR.w < 0.5) return;
+    vec2 uv = (p - uFldR.xy) * uFldR.z + 0.5;
+    if (min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) < 0.004) return;
+    fldA = texture2D(uFldA, uv); fldB = texture2D(uFldB, uv); fldC = texture2D(uFldC, uv);
+    float r = uFldS * fldA.w / (${FIELD.steep.toFixed(2)} * (max(fldC.y, 0.0) + ${FIELD.wash.toFixed(2)})); r *= r; r *= r;
+    fldC.z = 1.0 / sqrt(sqrt(1.0 + r));
+    r = uFldS * fldA.w / (${FIELD.steep.toFixed(2)} * (max(fldC.y, 0.0) + ${FIELD.edge.toFixed(2)})); r *= r; r *= r; fldC.w = r / (1.0 + r);
+  }
+  #endif
+  float twPh(int i) { return i == 0 ? fldA.x : i == 1 ? fldA.y : i == 2 ? fldA.z : i == 5 ? fldB.x : i == 6 ? fldB.y : i == 7 ? fldB.z : 0.0; }
+  float twAm(int i) { return (i == 2 ? fldB.w : (i == 3 || i == 4) ? fldC.x : fldA.w) * fldC.z; }
+`;
