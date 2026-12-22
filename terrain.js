@@ -543,17 +543,20 @@ const FAR_SHORE_FRAG = `
           float twFd = distance(cameraPosition, vTwWorld), twFk = smoothstep(uFsNear.x, uFsNear.y, twFd);
           if (twFk > 0.0) {
             float twFh = vTwWorld.y;
-            float twFg = min(length(vec2(dFdx(twFh), dFdy(twFh))), twFd * uFsPxMax);     // metres of height one pixel covers here
+            float twFg = min(length(vec2(twDx.y, twDy.y)), twFd * uFsPxMax);     // metres of height one pixel covers here
             // the beach in its own colour, a little darker (damp) low down
             float twBt = max(uFsPx.w, uFsPx.z * twFg);
             float twBk = vTwShoreK.x * twFk * (1.0 - smoothstep(twBt * 0.5, twBt, twFh));
             diffuseColor.rgb = mix(diffuseColor.rgb, vTwShore * mix(0.72, 1.0, smoothstep(0.0, twBt * 0.45, twFh)), twBk);
             // the surf line: it comes and goes along the shore and breathes with the swell
-            float twFc = max(7.0, 9.0 * twFg);
-            float twFn = twFsNoise(vTwWorld.xz / twFc) * 0.6 + twFsNoise(vTwWorld.xz / (twFc * 3.3) + 7.0) * 0.4;
-            float twSt = max(uFsPx.y, uFsPx.x * twFg) * (0.7 + 0.7 * twFn) * (1.0 + 0.22 * sin(uTime * 0.7 + twFn * 12.0) * (1.0 - smoothstep(600.0, 2500.0, twFd)));
-            float twSk = vTwShoreK.y * twFk * (1.0 - smoothstep(twSt * 0.55, twSt, twFh));
-            diffuseColor.rgb = mix(diffuseColor.rgb, uFsFoam * (1.0 + uFsGlint * smoothstep(500.0, 2500.0, twFd)), twSk * 0.92);
+            float twSm = max(uFsPx.y, uFsPx.x * twFg);
+            if (vTwShoreK.y > 0.0 && twFh < twSm * 1.71) {      // (1.71: the most the two factors below make)
+              float twFc = max(7.0, 9.0 * twFg);
+              float twFn = twFsNoise(vTwWorld.xz / twFc) * 0.6 + twFsNoise(vTwWorld.xz / (twFc * 3.3) + 7.0) * 0.4;
+              float twSt = twSm * (0.7 + 0.7 * twFn) * (1.0 + 0.22 * sin(uTime * 0.7 + twFn * 12.0) * (1.0 - smoothstep(600.0, 2500.0, twFd)));
+              float twSk = vTwShoreK.y * twFk * (1.0 - smoothstep(twSt * 0.55, twSt, twFh));
+              diffuseColor.rgb = mix(diffuseColor.rgb, uFsFoam * (1.0 + uFsGlint * smoothstep(500.0, 2500.0, twFd)), twSk * 0.92);
+            }
           }
         }`;
 /**
@@ -680,9 +683,10 @@ function patchWetSand(material) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + WET_GLSL + FAR_SHORE_FRAG_HEAD + ROCK_HEAD() + GROUND_DETAIL.fragHead() + GROUND_WAYS.fragHead())
       .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 twDx = dFdx(vTwWorld), twDy = dFdy(vTwWorld), twNu = normalize(vTwNormal);   // for everything below: derivatives are taken once, before any branch
         float twWayK = 0.0;   // how much of the pixel is a footpath (ground-ways.js), for ground-detail.js${GROUND_WAYS.frag()}${ROCK_FRAG()}${GROUND_DETAIL.frag()}
         float twWetK = 0.0;
-        if (uWet.z > 0.0) {
+        if (uWet.z > 0.0 && vTwWorld.y > -0.12 && vTwWorld.y < max(${gf(WET_LOOK.seaDamp[1])}, max(uWet.x, 0.3) * ${gf(WET_LOOK.reach)} + ${gf(WET_LOOK.runup)})) {      // (all other ground is dry: twWetAt gives 0)
           float twLand = 1.0 - smoothstep(0.0, 0.07, diffuseColor.g - diffuseColor.r);        // not on grass
           twWetK = twWetAt(vTwWorld.y) * twLand * uWet.z * smoothstep(-0.12, 0.04, vTwWorld.y);
           float twLum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
@@ -692,7 +696,7 @@ function patchWetSand(material) {
         ${FAR_SHORE_FRAG}`)
       .replace('#include <opaque_fragment>', `
         if (twWetK > 0.01) {
-          vec3 twV = normalize(cameraPosition - vTwWorld), twN = normalize(vTwNormal), twR = reflect(-normalize(uWetSun), twN);
+          vec3 twV = normalize(cameraPosition - vTwWorld), twN = twNu, twR = reflect(-normalize(uWetSun), twN);
           float twSpec = pow(max(dot(twR, twV), 0.0), 22.0) * 0.7 + pow(1.0 - max(dot(twN, twV), 0.0), 4.0) * 0.26;
           outgoingLight += vec3(0.9, 0.96, 1.0) * twSpec * twWetK * (1.0 - 0.8 * uWetNight);
         }
