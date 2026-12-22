@@ -93,6 +93,8 @@ const PALS = {
   yacht: { wall: ['#f1eadb', 5], bulk: ['#8a4f2c', 2], lining: '#ebe2cd', head: '#f7f2e8', beam: '#94562f', trim: '#6e3d22', fwd: '#ebe4d3', sole: '#a8703f' },
   varnish: { wall: ['#8e532f', 2], bulk: ['#f0e9da', 5], lining: '#e6dcc6', head: '#f5efe2', beam: '#7a4426', trim: '#5e3220', fwd: '#e9e1cd', sole: '#a8703f' },
   mahogany: { wall: ['#6e3520', 2], bulk: ['#6e3520', 2], lining: '#e2d6bf', head: '#f4eee0', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },
+  greatcabin: { wall: ['#e6d5a8', 5], bulk: ['#e6d5a8', 5], lining: '#efe6cf', head: '#f6f1e4', beam: '#6a3420', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },   // (the brigantine: panels in buttermilk under mahogany beams; no port lets light in, so her paint must)
+  saloon: { wall: ['#eee7d8', 5], bulk: ['#eee7d8', 5], lining: '#ebe3d0', head: '#f8f4ea', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },   // (the barque: white and gold, mahogany overhead)
   work: { wall: ['#cdbf95', 5], bulk: ['#64735a', 5], lining: '#d9cfb2', head: '#efe8d6', beam: '#6f5a3e', trim: '#4e5a3c', fwd: '#c4b896', sole: '#8f7a5c' },
   white: { wall: ['#f3efe6', 5], bulk: ['#f3efe6', 5], lining: '#eee8da', head: '#f8f5ee', beam: '#e6dfcf', trim: '#b07a4a', fwd: '#eee8da', sole: '#a8703f' },
   expedition: { wall: ['#c5cfc2', 5], bulk: ['#8a5a34', 2], lining: '#e3e1d4', head: '#f3f2ea', beam: '#86552f', trim: '#6e4326', fwd: '#e0ddcf', sole: '#a8703f' },
@@ -165,7 +167,7 @@ const SPECS = {
 // the racing yacht (yacht.js): a little sitting cabin under her doghouse (z -0.45 to 0.62) and on forward under the flush deck
 // to aft of the mast; her hull is a narrow, deep V, so the sole is high and narrow, a settee and a berth either side and a
 // small galley forward to starboard
-SPECS[tierOf('yacht')] = { sole: -0.3, za: -0.41, zf: 2.6, xs: 0.22, seat: 0.05, shelf: 0.4, berth: 0.05, ladder: 0.0, hatch: 0.58, sit: true, galley: 0.8,
+SPECS[tierOf('yacht')] = { sole: -0.3, za: -0.41, zf: 2.6, xs: 0.22, seat: 0.05, shelf: 0.4, berth: 0.05, ladder: 0.0, hatch: 0.58, sit: true, galley: 0.8, board: 0.34, chart: [0, 0.46, 0.7],
   counter: 0.45, seatZ: 0.3, room: 'cabin', pal: 'racer', roam: 1.0,   // (seatZ 0.3: under the doghouse roof; at 1.2 your eyes were above her flush deck)
   fwd: { z1: 4.5, step: 0.1, name: 'forepeak', door: 'open', prisms: [3.0, 3.95] } };
 
@@ -186,10 +188,10 @@ CABIN_HOOKS.build.push(buildFit); CABIN_HOOKS.plan.push(planFit); CABIN_HOOKS.us
 // forward under her high deck to the bulkhead at 2.3 with the galley along its starboard side (galley.js lays it out as the
 // three-master's); forward of it the hold, under the main hatch, the mainmast coming down through it; forward of the hold's
 // bulkhead the crew's fo'c'sle under the deckhouse, seen through the open doorway (cabinfit.js furnishes both)
-onBrigTier((t) => { SPECS[t] = { ...BRIG.cabin, room: 'great cabin', pal: 'mahogany' }; });
+onBrigTier((t) => { SPECS[t] = { ...BRIG.cabin, room: 'great cabin', pal: 'greatcabin' }; });
 // The four-masted barque (barque.js): her saloon aft under the chart house, the hold forward of it under the after hatch with the
 // jigger mast through it, and the half deck (the apprentices' berths) beyond its bulkhead, laid out as the brigantine's
-onBarqueTier((t) => { SPECS[t] = { ...BARQUE.cabin, room: 'saloon', pal: 'mahogany' }; });
+onBarqueTier((t) => { SPECS[t] = { ...BARQUE.cabin, room: 'saloon', pal: 'saloon' }; });
 // The journal within reach (Phase 9, Colin's call of 14 December 2026). The barque's bookshelves are far forward of where you
 // could walk below (walkZ1 1.0, as the brigantine's; she now walks forward to the hold, but the book stays where you land),
 // so her ship's journal lies to port by the ladder instead, where you stand:
@@ -660,11 +662,11 @@ export function buildInterior(tier, up = {}) {
   }
   // forward of the roof: the deck right across, and the step from the ceiling down to it
   const CA = S.chartAt || null, chartX = CA ? CA.x : 0;   // (S.chartAt { x, y, w, dials }: a cabin whose chart hangs beside the door in the forward bulkhead, not on the step over your head)
-  const chartZ = CA ? zf : zf > zr + 1e-3 ? zr : zf;
-  const chartY = (hh) => CA ? sole + CA.y : chartZ === zf ? sole + 1.42 : clamp(sole + 1.42, yd(zr) + hh / 2 + 0.06, yc - hh / 2 - 0.1);
+  const zst = zr - 0.04, chartZ = CA ? zf : zf > zr + 1e-3 ? zst : zf;   // (zst: the step down from the roof stands a hand aft of the raked front, which leaned through it)
+  const chartY = (hh) => CA ? sole + CA.y : S.board ? clamp(sole + 1.02, yd(zr) + hh / 2 + 0.05, yc - hh / 2 - 0.05)   : chartZ === zf ? sole + 1.42 : clamp(sole + 1.42, yd(zr) + hh / 2 + 0.06, yc - hh / 2 - 0.1);
   if (zf > zr + 1e-3) {   // a trapezoid: the house walls lean in, so it is wider at the deck than at the roof
     const xt = xWall(yc, zr), y0 = yd(zr) - 0.012, xb = xWall(y0, zr);
-    B.quad(V(-xb, y0, zr), V(xb, y0, zr), V(xt, yc, zr), V(-xt, yc, zr), cBulk, V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), kBulk);
+    B.quad(V(-xb, y0, zst), V(xb, y0, zst), V(xt, yc, zst), V(-xt, yc, zst), cBulk, V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), kBulk);
   }
   // (the catamaran's saloon looks forward too: fleet.js 'cathouse', the pair of panes in her front; z = where the outer face is there)
   const fore = S.house && zf <= zr + 1e-3 ? { x: wt * 0.43, w: (wt * 0.76 - 0.07) / 2, y: top - 0.27, h: 0.125, z: h.z1 - rake * (top - 0.27 - deckAt((h.z0 + h.z1) / 2) + 0.02) / (tw - deckAt((h.z0 + h.z1) / 2) + 0.02) } : null;
@@ -978,13 +980,12 @@ export function buildInterior(tier, up = {}) {
   // the chart pinned to the forward bulkhead (or, where the cabin runs on under the foredeck, to the step down from the
   // roof, at eye height), the clock and the barometer either side
   const chartBoard = () => { B.tag('cabin-chart');
-
-    const cw = CA ? CA.w : 0.5, chh = cw * 0.72, cy = chartY(chh), cz = chartZ - 0.006;
+    const cw = CA ? CA.w : S.board || 0.5, chh = cw * 0.72, cy = chartY(chh), cz = chartZ - 0.006;   // (S.board: a low cabin with a doghouse over its after end has it on the doghouse's forward end)
     const faces = [[new THREE.PlaneGeometry(cw, chh), 0, 0, 0, 0, 0, 512, 368]];   // the chart and the two dials: one picture, one draw
     for (const [x, y] of [[-cw / 2 + 0.02, cy + chh / 2 - 0.02], [cw / 2 - 0.02, cy + chh / 2 - 0.02], [-cw / 2 + 0.02, cy - chh / 2 + 0.02], [cw / 2 - 0.02, cy - chh / 2 + 0.02]]) B.geo(new THREE.SphereGeometry(0.008, 5, 3), COL.brass, B.at(chartX + x, y, chartZ - 0.008), METAL);
-    const one = CA ? CA.dials : bunk ? 0.43 : null;   // (with the stove in, its flue comes up on the starboard side: the two dials hang one over the other to port)
+    const one = CA ? CA.dials : S.board ? null : bunk ? 0.43 : null;   // (with the stove in, its flue comes up on the starboard side: the two dials hang one over the other to port)
     for (const [xs0, key, up2] of [[-0.43, 'clock', 0.1], [0.43, 'baro', -0.1]]) {
-      const x = one ?? xs0, dy = one == null ? 0.12 : up2, gl = key === 'clock' ? 0 : 136;
+      const x = one ?? (S.board ? Math.sign(xs0) * (cw / 2 + 0.11) : xs0), dy = S.board ? 0 : one == null ? 0.12 : up2, gl = key === 'clock' ? 0 : 136;
       if (Math.abs(x) + 0.08 > (CA ? xh(chartZ, cy) : xWall(cy + dy, chartZ))) continue;
       faces.push([new THREE.CircleGeometry(0.065, 24), x - chartX, dy, -0.006, gl, 376, 128, 128]);
       const zh = chartZ - 0.015; clock ||= { dir: -1 };
@@ -1012,7 +1013,7 @@ export function buildInterior(tier, up = {}) {
       roamFit();
     }
     shelfThings(1, za + 0.5, zf - 0.1, bunk ? ysh + 0.06 : ysh, 29);
-    if (CA) chartBoard();   // (the chart and the dials on her forward bulkhead)
+    if (CA || S.board) chartBoard();   // (the chart and the dials on her forward bulkhead)
     if (S.roam && !S.house) {   // a rug between the berths; a grab rail each side under the deckhead
       B.tag('cabin-rug'); B.box(2 * xs - 0.08, 0.006, zf - za - 0.75, COL.rug, 0, sole + 0.003, (za + zf) / 2 + 0.14, 0, 0, 0, RUG);
     }
@@ -1222,7 +1223,7 @@ export function buildInterior(tier, up = {}) {
   };
   plan.spots.push({ id: 'up', x: 0, z: zFoot, r: S.sit ? 9 : 0.55, label: 'E go up on deck' });
   if (bunk) plan.spots.push({ id: 'bunk', x: S.sit ? 0.1 : xs - BODY, z: S.sit ? (za + zf) / 2 : midBunk, zr: S.sit ? 9 : (zf - (za + 0.5)) / 2, r: S.sit ? 9 : 0.4, label: 'E sleep until morning' });
-  if (!S.sit) plan.spots.push({ id: 'chart', x: clamp(chartX, -plan.walk.x, plan.walk.x), z: Math.min(chartZ - 0.3, plan.walk.z1), r: 0.5, label: 'E look at the chart' });
+  if (!S.sit) plan.spots.push({ id: 'chart', x: clamp(-chartX, -plan.walk.x, plan.walk.x), z: Math.min(chartZ - 0.3, plan.walk.z1), r: 0.5, label: 'E look at the chart' });
   if (!S.sit) {   // the journal: the starboard bookshelf, else the port one (no bunk), else the shelf over the bunk, by the ladder
     if (bookZ != null) plan.spots.push({ id: 'journal', x: -plan.walk.x, z: bookZ, r: 0.42, label: 'E read the journal' });
     else plan.spots.push({ id: 'journal', x: plan.walk.x, z: bookZ1 != null ? bookZ1 : za + 0.8, r: 0.42, label: 'E read the journal' });
@@ -1239,6 +1240,7 @@ export function buildInterior(tier, up = {}) {
   } else if (S.roam) {   // a low cabin with a berth each side
     plan.spots.push({ id: 'journal', x: -plan.walk.x, z: za + 1.0, r: 0.5, label: 'E read the journal' });
     if (CA) plan.spots.push({ id: 'chart', x: chartX, z: plan.walk.z1, at: [chartX, zf], y: chartY(CA.w * 0.72), r: 0.8, label: 'E look at the chart' });
+    if (S.chart) plan.spots.push({ id: 'chart', x: S.chart[0], z: S.chart[1], at: S.chart.slice(0, 2), y: S.chart[2], r: 0.8, label: 'E look at the chart' });
   }
   if ((S.roam && !S.house) || !S.sit) plan.spots.push({ id: 'hold', x: plan.walk.x, z: (za + 0.5 + zf) / 2, at: [(S.sit ? -1 : 1) * xs, S.sit ? (za + 0.56 + zf - (S.galley || 0) - 0.12) / 2 : za + 1.05], y: sole + 0.15, r: 0, label: 'E open the hold' });   // (r 0: only by looking down at the locker's front)
   const wx = -plan.walk.x;   // the galley fittings, on the starboard side

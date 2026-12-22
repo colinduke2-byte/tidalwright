@@ -105,24 +105,31 @@ function hitParam(px, py, pz, dx, dy, dz, T, o) {   // Möller–Trumbore: where
   return s >= 0 && s <= 1 ? s : -1;
 }
 export function makeCollider(S) {
-  const T = S.tris, n = T.length / 9, cells = new Map(), key = (i, k) => (i + 4096) * 8192 + (k + 4096);
-  for (let t = 0; t < n; t++) {
-    const o = t * 9, x0 = Math.min(T[o], T[o + 3], T[o + 6]), x1 = Math.max(T[o], T[o + 3], T[o + 6]), z0 = Math.min(T[o + 2], T[o + 5], T[o + 8]), z1 = Math.max(T[o + 2], T[o + 5], T[o + 8]);
-    for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let k = Math.floor(z0 / CELL); k <= Math.floor(z1 / CELL); k++) {
-      const c = key(i, k); let a = cells.get(c); if (!a) cells.set(c, a = []); a.push(t);
-    }
+  // the grid as two flat arrays (from[c] .. from[c + 1] in list are cell c's triangles): built once per refit, asked thousands of times
+  const T = S.tris, n = T.length / 9, R = new Int32Array(n * 4); let i0 = Infinity, i1 = -Infinity, k0 = Infinity, k1 = -Infinity;
+  for (let t = 0, o = 0, q = 0; t < n; t++, o += 9, q += 4) {
+    const a = R[q] = Math.floor(Math.min(T[o], T[o + 3], T[o + 6]) / CELL), b = R[q + 1] = Math.floor(Math.max(T[o], T[o + 3], T[o + 6]) / CELL);
+    const c = R[q + 2] = Math.floor(Math.min(T[o + 2], T[o + 5], T[o + 8]) / CELL), d = R[q + 3] = Math.floor(Math.max(T[o + 2], T[o + 5], T[o + 8]) / CELL);
+    if (a < i0) i0 = a; if (b > i1) i1 = b; if (c < k0) k0 = c; if (d > k1) k1 = d;
   }
+  const ni = n ? i1 - i0 + 1 : 0, nk = n ? k1 - k0 + 1 : 0, from = new Uint32Array(ni * nk + 1);
+  for (let q = 0; q < R.length; q += 4) for (let i = R[q]; i <= R[q + 1]; i++) for (let k = R[q + 2]; k <= R[q + 3]; k++) from[(i - i0) * nk + k - k0 + 1]++;
+  for (let c = 0; c < ni * nk; c++) from[c + 1] += from[c];
+  const list = new Uint32Array(from[ni * nk]), at = from.slice();
+  for (let t = 0, q = 0; t < n; t++, q += 4) for (let i = R[q]; i <= R[q + 1]; i++) for (let k = R[q + 2]; k <= R[q + 3]; k++) list[at[(i - i0) * nk + k - k0]++] = t;
+  const Y = new Float32Array(n * 2); for (let t = 0, o = 0; t < n; t++, o += 9) { Y[t * 2] = Math.min(T[o + 1], T[o + 4], T[o + 7]) - 1e-5; Y[t * 2 + 1] = Math.max(T[o + 1], T[o + 4], T[o + 7]) + 1e-5; }   // (each one's lowest and highest)
   const seen = new Uint32Array(n); let stamp = 0;
   /** The first triangle the segment a -> b passes through: { s (0..1 along it), part } or null. */
   function seg(a, b) {
-    stamp++; let best = 2, bt = -1;
-    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], m = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (CELL * 0.5)));
+    stamp++; let best = 2, bt = -1; const ya = Math.min(a[1], b[1]), yb = Math.max(a[1], b[1]);
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], plumb = dx === 0 && dz === 0, w = plumb ? 0 : 1, m = plumb ? 0 : Math.max(1, Math.ceil(Math.hypot(dx, dz) / (CELL * 0.5)));   // (a plumb line meets only what stands in its own cell)
     for (let j = 0; j <= m; j++) {
-      const ci = Math.floor((a[0] + dx * j / m) / CELL), ck = Math.floor((a[2] + dz * j / m) / CELL);
-      for (let di = -1; di <= 1; di++) for (let dk = -1; dk <= 1; dk++) {
-        const list = cells.get(key(ci + di, ck + dk)); if (!list) continue;
-        for (let q = 0; q < list.length; q++) {
-          const t = list[q]; if (seen[t] === stamp) continue; seen[t] = stamp;
+      const ci = Math.floor((a[0] + (m && dx * j / m)) / CELL), ck = Math.floor((a[2] + (m && dz * j / m)) / CELL);
+      for (let di = -w; di <= w; di++) for (let dk = -w; dk <= w; dk++) {
+        const gi = ci + di - i0, gk = ck + dk - k0; if (gi < 0 || gk < 0 || gi >= ni || gk >= nk) continue;
+        const c = gi * nk + gk;
+        for (let q = from[c]; q < from[c + 1]; q++) {
+          const t = list[q]; if (seen[t] === stamp) continue; seen[t] = stamp; if (Y[t * 2] > yb || Y[t * 2 + 1] < ya) continue;
           const s = hitParam(a[0], a[1], a[2], dx, dy, dz, T, t * 9); if (s >= 0 && s < best) { best = s; bt = t; }
         }
       }

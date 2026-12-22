@@ -237,7 +237,7 @@ export function buildHullDress(B, G, K) {
   // A strip standing proud of the hull along a line that follows the sheer: rubbing strakes and the cove line.
   B.tag('hull');   // (part of the hull: boatlooks.js reads anything else near the rail as an obstacle for its lines)
   for (const w of H.wale) {
-    const [hPl, proud, col = 'trim', hh0 = 0.07] = w, hh = hh0 * dk, zEnd = bow - 0.03, n = Math.max(12, Math.round((zEnd - stern) / 0.3));
+    const [hPl, proud, col = 'trim', hh0 = 0.07] = w, hh = hh0 * dk, zEnd = bow - 0.03, n = Math.max(12, Math.round((zEnd - stern) / Math.max(0.3, (zEnd - stern) / 80)));
     const color = pick(col);
     const row = (z) => {
       const yc = K.sheerAt(z) - hPl * 0.15 * dk, yb = yc - hh / 2, yt = yc + hh / 2, p = proud * dk * (1 - 0.85 * sstep(zEnd - 1.4 * dk, zEnd, z));
@@ -251,6 +251,7 @@ export function buildHullDress(B, G, K) {
       for (const sx of [1, -1]) {
         const m = (p) => V(sx * p.x, p.y, p.z), mn = (q) => new THREE.Vector3(sx * q.x, q.y, q.z), up = V(0, 1, 0), dn = V(0, -1, 0);
         B.quad(m(a.bo), m(a.to), m(b.to), m(b.bo), color, mn(a.n), mn(a.n), mn(b.n), mn(b.n));
+        if (proud * dk < 0.02) continue;   // (a painted line: its face only)
         B.quad(m(a.ti), m(a.to), m(b.to), m(b.ti), color, up, up, up, up);
         B.quad(m(a.bi), m(a.bo), m(b.bo), m(b.bi), color, dn, dn, dn, dn);
       }

@@ -132,9 +132,9 @@ export function buildKetchGear(B, D, G, K, glass) {
       if (y > TOP) { const zp = pts[pts.length - 1].z, yp = pts[pts.length - 1].y; pts.push(V(0, TOP, zp + (z - zp) * (TOP - yp) / (y - yp))); break; }
       pts.push(V(0, y, z));
     }
-    pts.forEach(K.stem); const y1 = K.sheerAt(G.bow) - 0.12, zAt = (y) => { let a = G.bow - 2, b = G.bow; for (let k = 0; k < 24; k++) { const c = (a + b) / 2; if (K.keelAt(c) < y) a = c; else b = c; } return b; };
+    pts.forEach(K.stem); const y1 = K.sheerAt(G.bow) - 0.34, zAt = (y) => { let a = G.bow - 2, b = G.bow; for (let k = 0; k < 24; k++) { const c = (a + b) / 2; if (K.keelAt(c) < y) a = c; else b = c; } return b; };
     for (let i = 1; i < pts.length; i++) B.rod(pts[i - 1], pts[i], 0.045, 0.045, BRONZE, 5, true);
-    let a = pts[pts.length - 1];   // and the oak stem above it, up to her head
+    B.tag('hullstem'); let a = pts[pts.length - 1];   // and the oak stem above it, up to her head
     for (let i = 1; i <= 6; i++) { const y = lerp(TOP, y1, i / 6), b = K.stem(V(0, y, zAt(y))); b.z += 0.01; B.rod(a, b, 0.05, 0.05, OAK, 5, i === 6); a = b; }
   }
 }
