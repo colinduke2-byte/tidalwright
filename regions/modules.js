@@ -103,6 +103,12 @@ export const MODULES = {
   'tavaren.js': ['home-bound', 'ISL by id (:35): the story in the world'],
   'town-kit.js': ['home-bound', 'Gullhaven kit'],
   'town-plan.js': ['home-bound', 'Gullhaven plan'],
+  'town-yards.js': ['home-bound', 'Gullhaven gardens, lane walls and terraces'],
+  'town-green.js': ['home-bound', 'Gullhaven trees, hedgebanks and boat park'],
+  'town-dress.js': ['home-bound', 'Gullhaven houses, quay and street dressing, chimney smoke'],
+  'town-light.js': ['home-bound', 'Gullhaven lamplight and lit windows'],
+  'town-lod.js': ['home-bound', 'Gullhaven drawn by areas (the harbour frame)'],
+  'town-day.js': ['home-bound', 'the day of Gullhaven\'s townsfolk'],
   'town.js': ['home-bound', 'Gullhaven (cliffs) town; plan 0 lists it'],
   'trade-ui.js': ['home-bound', 'counters by island id; Key stall (:52)'],
   'traders.js': ['home-bound', 'eight ships on rounds between the atlas islands (:211)'],
@@ -362,6 +368,7 @@ export const MODULES = {
   // Phase 12 task 2.7
   'regions/coral/boats.js': ['global', 'Ringwater\'s village outriggers: two fish the lagoon, two sail between the motu, placed by the game clock; a far model (systems.js)'],
   // Phase 12 task 2.7 (near boats)
+  'boatgear.js': ['global', 'the working gear on any boat (rods, davit, chests); reads nothing of any region'],
   'boatkit.js': ['global', 'the boat kit handed to region systems as ctx.boatKit: a full boat model of any yard tier (ship.js) and her sail; reads nothing of any region'],
 
   // Phase 12 task 2.6

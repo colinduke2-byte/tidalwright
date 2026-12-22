@@ -257,9 +257,9 @@ export function foliageMaterial(key, onShader, nearFade = [1.0, 3.0]) {
           diffuseColor.rgb *= lt.rgb;
         }`)
       .replace('#include <opaque_fragment>', `
-        // night: a cool, faint lift (moon and sky glow on the leaves), stronger on the upper side, so a crown is never a black wall
+        // night: a cool, faint lift (moon and sky glow on the leaves), stronger on the upper side, so a crown is never a black wall (but no brighter than the ground it stands on: at twice this palms glowed green)
         { float lfUp = clamp(vTwNormal.y * 0.5 + 0.5, 0.0, 1.0);
-          outgoingLight += diffuseColor.rgb * vec3(0.20, 0.34, 0.30) * uNight * (0.35 + 0.65 * lfUp) * (0.55 + 0.45 * lfLeaf); }
+          outgoingLight += diffuseColor.rgb * vec3(0.09, 0.15, 0.14) * uNight * (0.35 + 0.65 * lfUp) * (0.55 + 0.45 * lfLeaf); }
         // by day: sunlight coming through the leaves when you look toward the sun
         { vec3 lfV = normalize(vTwWorld - cameraPosition); float lfB = pow(clamp(dot(lfV, SHARED_SUN), 0.0, 1.0), 4.0) * (1.0 - uNight);
           outgoingLight += diffuseColor.rgb * vec3(0.55, 0.5, 0.12) * lfB * 0.5 * lfLeaf; }
