@@ -13,8 +13,9 @@ import * as THREE from 'three';
 import { makeKit, lin, hash, PAL, prop, lampHalo, lampSpill } from './town-kit.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { frameBudget } from './lod.js';
+import { folkActs } from './folk-acts.js';
 
-export const STALLS_TUNE = { drawR: 260, keeperR: 90, poseR: 60, half: [2.0, 1.55], front: 1.95, search: 26 };
+export const STALLS_TUNE = { drawR: 260, barrowR: 115, shadowR: 70, keeperR: 90, poseR: 60, half: [2.0, 1.55], front: 1.95, search: 26 };
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const C = { thatch: lin('#b79a5c'), thatchD: lin('#8a7040'), palm: lin('#8d7a5e'), lime: lin('#efe9da'), blue: lin('#3f77a8'), lava: lin('#4a4442'), tar: lin('#37312e'), coco: lin('#6f4e33'), husk: lin('#8f9a4a'), red: lin('#c4503a'),
@@ -23,6 +24,14 @@ const C = { thatch: lin('#b79a5c'), thatchD: lin('#8a7040'), palm: lin('#8d7a5e'
 
 /** What each counter looks like and who stands behind it. look: character.js options. */
 const pal = (skin, shade, hair, shirt, shorts, accent) => ({ skin, skinShade: shade, hair, shirt, stripe: '#f1e8d6', trim: '#f1e8d6', shorts, shortsTrim: shorts, belt: '#4a3628', accent, hat: '#e2c98a', hatLight: '#f0dda8', hatEdge: '#a8854a' });
+// What each keeper does behind the counter, turn about (folk-acts.js acts), while nobody is close.
+export const KEEPER_WORK = { atoll: ['tend', 'lean', 'watch'], volcano: ['tend', 'lean', 'write'], mangrove: ['lean', 'tend', 'watch'], cays: ['write', 'tend', 'lean'], whalebone: ['lean', 'tend', 'write'] };
+/** The act of keeper `id` at time t (s): each in turn for about a quarter of a minute, a plain stand between. greet: s since somebody came up (or -1). */
+export function keeperAct(id, t, dist, greet) {
+  if (greet >= 0 && greet < 1.6) return 'wave';
+  if (dist < 4.5) return (t % 19) < 12 ? 'lean' : null;      // with a customer: hands on the counter, or a plain stand
+  const L = KEEPER_WORK[id] || KEEPER_WORK.atoll, q = t / 17 + id.length * 0.37, u = q % 1; return u > 0.88 ? null : L[Math.floor(q) % L.length];
+}
 export const STALL_LOOKS = {
   atoll: { look: { palette: pal('#a9714a', '#8c5838', '#17131a', '#e0704a', '#2f6f8f', '#f6d36a'), hair: 'bun', hat: false, top: 'camp', sleeve: 'short', legs: 'slops', feet: 'bare', build: 'average', height: 0.97 } },
   volcano: { look: { palette: pal('#8a5a3c', '#6f452c', '#2a2422', '#6f8a4a', '#4a3f36', '#d9822b'), hair: 'crop', hat: 'hat', top: 'camp', sleeve: 'elbow', legs: 'trousers', feet: 'sandal', build: 'broad', height: 1.02, face: { beard: 'full' } } },
@@ -229,6 +238,7 @@ export function createIslandStalls({ scene, world, state = null, player = null, 
     if (!q.job.step(ms)) return;   // (in slices: update() comes back every frame while one is being made)
     const rig = q.job.finish(); q.job = null; rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; }); rig.root.name = 'stall-keeper-' + q.id;
     q.rig = rig; q.anim = rigMod.createAnimator(rig); group.add(rig.root);
+    q.fa = folkActs(scene).add(rig, q.anim, { look: L.look, kind: 'keeper', id: 'stall-' + q.id, seed: stalls.indexOf(q), kit: false, S: q.st }); q.t = q.id.length * 5; q.greet = -1; q.away = true;
   }
   /** The island's trees and rocks load after the place is chosen: a stall found to stand in one of them moves once they are known. */
   function recheck(q) {
@@ -250,13 +260,17 @@ export function createIslandStalls({ scene, world, state = null, player = null, 
     const p = focus || (camera && camera.position) || (player && player.position); if (!p) return;
     const k = Math.round(clamp((SHARED.night.value - 0.15) / 0.5, 0, 1) * 20) / 20; if (lampMat.opacity !== k) lampMat.opacity = k;
     if ((tick -= dt) <= 0) { tick = 0.4;
-      for (const q of stalls) { q.d = Math.hypot(p.x - q.S.x, p.z - q.S.z); if (q.d < T.drawR) recheck(q); if (!q.mesh && q.d < T.drawR + 60) frameBudget.run('stalls', 1, () => build(q), { d: Math.max(0, q.d - 80) }); if (q.mesh) q.mesh.visible = q.d < T.drawR; if (!q.rig && !q.job && q.d < T.keeperR + 40) frameBudget.run('stalls', 1, () => keeper(q), { d: q.d }); } }
+      for (const q of stalls) { q.d = Math.hypot(p.x - q.S.x, p.z - q.S.z); if (q.d < T.drawR) recheck(q); if (!q.mesh && q.d < T.drawR + 60) frameBudget.run('stalls', 1, () => build(q), { d: Math.max(0, q.d - 80) }); if (q.mesh) { q.mesh.visible = q.d < (q.id === 'cliffs' ? T.barrowR : T.drawR); q.mesh.castShadow = q.d < T.shadowR; } if (!q.rig && !q.job && q.d < T.keeperR + 40) frameBudget.run('stalls', 1, () => keeper(q), { d: q.d }); } }
     for (const q of stalls) {
       if (q.lamps) q.lamps.visible = k > 0 && q.d < T.drawR;
-      if (!q.rig) { if (q.job) frameBudget.run('stalls', 1, (ms) => keeper(q, ms), { d: q.d }); continue; } const on = q.d < T.keeperR; if (q.rig.root.visible !== on) q.rig.root.visible = on; if (!on) continue;
+      if (!q.rig) { if (q.job) frameBudget.run('stalls', 1, (ms) => keeper(q, ms), { d: q.d }); continue; } const on = q.d < T.keeperR; if (q.rig.root.visible !== on) { q.rig.root.visible = on; if (!on) folkActs(scene).keeper(q.fa, null, 0, dt, t, 0, q.S.y, false); } if (!on) continue;
       const kp = q.S.keeper, pp = player && player.position, dx = pp ? pp.x - kp.x : 0, dz = pp ? pp.z - kp.z : 0, dd = Math.hypot(dx, dz);   // turns to whoever comes to the counter
       let want = q.S.ry; if (pp && dd < 7) { let a = Math.atan2(dx, dz) - q.S.ry; a = Math.atan2(Math.sin(a), Math.cos(a)); want = q.S.ry + clamp(a, -0.7, 0.7); }
       q.yaw += (want - q.yaw) * Math.min(1, dt * 3); q.rig.root.position.set(kp.x, q.S.y, kp.z); q.rig.root.rotation.y = q.yaw; if (q.d < T.poseR || !q.posed) { q.anim.update(dt, t, q.st); q.posed = true; }
+      // the keeper's own work, a hand up when you come along, and an eye on you while you are there
+      q.t += dt; if (q.greet >= 0) q.greet += dt; if (pp && dd < 7.5 && q.away) { q.away = false; q.greet = 0; } else if (dd > 14) { q.away = true; q.greet = -1; }
+      let lk = 0; if (pp && dd < 11) { lk = Math.atan2(dx, dz) - q.yaw; lk = Math.atan2(Math.sin(lk), Math.cos(lk)); lk = Math.abs(lk) > 1.9 || dd > 7.5 && (q.t % 9) > 4 ? 0 : clamp(lk, -1, 1); }
+      folkActs(scene).keeper(q.fa, keeperAct(q.id, q.t, dd, q.greet), lk, dt, t, q.d, q.S.y);
     }
   }
   return { update, stalls, place, keepOff, group };

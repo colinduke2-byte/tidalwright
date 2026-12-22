@@ -25,7 +25,7 @@ export const WRECK = {
     { id: 'tally', title: 'A fish room tally',
       text: 'Steam trawler Kenwyn of Gullhaven, on the northern grounds. Cod, ninety boxes in ice. Herring, forty baskets. Coal for six days more. Ice taken on at Ravenhithe, two tons. Crew of nine and the cook\'s cat. Wind north-east, falling down the fjord at night. Glass steady.' },
     { id: 'skipper', title: 'The skipper\'s pocket book',
-      text: 'Twenty years ago, as mate of the Helford, I took bearings off the stones at Ringwater. The grey men on these headlands are the same work. Each sights the next, and the last points south, a little west. Both carry the same knot. I have ruled the two lines on the chart. I will not say where they cross until I have sounded there. E. Fenwick.' },
+      text: 'Twenty years ago, as mate of the Helford, I took bearings off the stones at Ringwater. The grey men on these headlands are the same work. Each sights the next, and the last points south, a little east. Both carry the same knot. I have ruled the two lines on the chart. I will not say where they cross until I have sounded there. E. Fenwick.' },
     { id: 'log', title: 'The last page of the log',
       text: 'Sea smoke on the Sill at the bottom of the ebb, and a berg aground in the channel where there was none at noon. Put the helm over to clear it and struck the Sill on the starboard side. The fish room is filling. All hands are in the boat for Ravenhithe, and the town is showing lights. The cat went first. E. Fenwick, skipper.' },
   ],

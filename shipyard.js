@@ -60,13 +60,13 @@ export const TIERS = [
   { id: 'sloop', name: 'Sloop', price: 0, crew: 2, holdK: 1, lengthM: 7,
     text: 'The boat you started with. One mast and two sails. Quick to turn and easy to sail alone.',
     tune: {}, K: 1, stats: { speed: 9.1, turn: 5.0, accel: 4.3, heel: 16 } },
-  { id: 'cutter', name: 'Cutter', price: 4500, crew: 3, holdK: 1.6, lengthM: 9.4,
+  { id: 'cutter', name: 'Cutter', price: 4000, crew: 3, holdK: 1.6, lengthM: 9.4,
     text: 'A longer hull with a bowsprit and two headsails. Faster in a breeze, steadier in a blow, and a little slower to turn.',
     tune: { hull: 1.16, acc: 0.78, turn: 0.84, turnLag: 0.8, flow: 2.9, heel: 0.86, lee: 0.9, knock: 0.8, gale: 1 }, K: 1.0, stats: { speed: 9.8, turn: 6.0, accel: 6.2, heel: 14 } },
-  { id: 'schooner', name: 'Schooner', price: 15000, crew: 4, holdK: 2.6, lengthM: 13,
+  { id: 'schooner', name: 'Schooner', price: 13500, crew: 4, holdK: 2.6, lengthM: 13,
     text: 'Two masts and four sails on a deep hull. She carries her way, rides out rough weather, and needs room to turn.',
     tune: { hull: 1.36, acc: 0.6, turn: 0.68, turnLag: 0.62, flow: 3.3, heel: 0.72, lee: 0.82, knock: 0.6, gale: 2 }, K: 1.0, stats: { speed: 10.8, turn: 7.5, accel: 9.1, heel: 12 } },
-  { id: 'classic', name: 'Classic three-master', price: 38000, crew: 4, holdK: 4, lengthM: 14.6,
+  { id: 'classic', name: 'Classic three-master', price: 34000, crew: 4, holdK: 4, lengthM: 14.6,
     text: 'A classic of 48 feet: three raked masts, gaff sails, a long bowsprit, a doghouse and a deckhouse with brass portholes. The fastest monohull with the wind free, and she carries her way. She will not point as high as the schooner, and she likes room to turn.',
     // polar: the gaff rig's own drive by apparent wind angle (createSailPlan): a little less close-hauled, more with the wind free.
     tune: { hull: 1.47, acc: 0.42, turn: 0.58, turnLag: 0.5, flow: 3.5, heel: 0.66, lee: 0.82, knock: 0.5, gale: 2.5, point: -0.06 }, K: 1.0, polar: { close: 0.7, free: 1.4, run: 0.6 },
@@ -80,14 +80,14 @@ export const TIERS = [
     tune: { hull: 0.88, acc: 1.3, turn: 1.25, turnLag: 1.3, flow: 2.0, heel: 0.8, lee: 1.6, knock: 1.3, gale: -2, point: -0.06, ground: 0.25 }, K: 0.85, stats: { speed: 8.2, turn: 4.0, accel: 3.6, heel: 14 } },
   // The fishing smack (gaff cutter): a working boat. Big hold, deep steady hull, trolling lines that bite sooner (lineK); slower than the
   // schooner, with more leeway and a lower point. Her numbers are measured by tests/yard/polars.mjs --tier=6.
-  { id: 'smack', name: 'Fishing smack', price: 11000, crew: 3, holdK: 4.8, lengthM: 12.2, lineK: 0.7,
+  { id: 'smack', name: 'Fishing smack', price: 9500, crew: 3, holdK: 4.8, lengthM: 12.2, lineK: 0.7,
     text: 'A 40 foot gaff cutter built to work: a deep, beamy hull with a high bulwark, a gaff mainsail with a topsail over it, a staysail and a jib on a long bowsprit. She has the biggest fish hold of any boat but the trading junk, four work slots, and her trolling lines bite sooner. She is slow and steady, slips sideways more than the schooner and will not point as high.',
     tune: { hull: 1.0, acc: 0.52, turn: 0.62, turnLag: 0.56, flow: 3.2, heel: 0.7, lee: 0.98, knock: 0.55, gale: 2, point: -0.12 }, K: 0.9, polar: { close: 0.8, free: 1.0, run: 0.9 },
     stats: { speed: 8.9, turn: 8.3, accel: 9.5, heel: 12 } },
   // The pearl lugger: a dive boat. Wide, stiff and shallow, two standing lugs: she is handy and steady, slips to leeward more than a
   // keelboat and points lower. boardReach: a swimmer climbs aboard over her dive platforms from this far off (no part needed).
   // anchorK: her anchor falls and comes home this many times faster (ocean.js). Numbers measured by tests/yard/polars.mjs --tier=7.
-  { id: 'lugger', name: 'Pearl lugger', price: 6000, crew: 2, holdK: 1.8, lengthM: 10, boardReach: 7,
+  { id: 'lugger', name: 'Pearl lugger', price: 5500, crew: 2, holdK: 1.8, lengthM: 10, boardReach: 7,
     text: 'A 10 metre dive boat: a low, wide deck close to the water, a platform that folds down to the water on each side, a hand pump and a copper helmet on the cabin top, and an anchor catted at the bow that goes down and comes home in half the time. She floats in half a metre of water and stands up stiffly under two lug sails. She slips sideways more than a keelboat and will not point high.',
     tune: { hull: 0.93, acc: 0.74, turn: 0.86, turnLag: 0.84, flow: 2.8, heel: 0.6, lee: 1.2, knock: 0.7, gale: 0.5, point: -0.1, ground: 0.5, anchorK: 2 }, K: 0.9, polar: { close: 0.78, free: 1.04, run: 0.9 },
     stats: { speed: 8.7, turn: 5.9, accel: 6.0, heel: 11 } },
@@ -135,7 +135,7 @@ export const UPGRADES = {
     levels: [{ name: 'Depth sounder', price: 900, text: 'Depth and bottom profile.' }, { name: 'Fish finder', price: 2600, text: 'Fish under and around the boat.' },
       { name: 'Scanning sonar', price: 7800, text: 'A second screen and a scanning head. Finds fish twice as far out, and reports the nearest wreck or bait ball within 600 metres.' }] },
   rods:     { name: 'Rod holders', does: 'Extra lines troll by themselves while you sail. Fish under 12 kg go straight to the hold; bigger ones break the line.',
-    levels: [{ name: 'Two rod holders', price: 450, text: 'Two more lines astern: a fish every few minutes under sail.' }, { name: 'Four rod holders', price: 1100, text: 'Four more lines astern.' },
+    levels: [{ name: 'Two rod holders', price: 450, text: 'Two lines fish behind you while you sail. Leave room in the hold for their catch.' }, { name: 'Four rod holders', price: 1100, text: 'Four lines fish behind you while you sail.' },
       { name: 'Four rods and outriggers', price: 3300, text: 'Bamboo outriggers spread four heavy lines wide of the wake. They land fish up to 20 kg.' }] },
   livewell: { name: 'Livewell', does: 'Small fish in the hold stay alive, up to what the tank holds, and sell for a fifth more.',
     levels: [{ name: 'Livewell', price: 800, text: 'A tank of running sea water on deck. Keeps fish under 3 kg alive.' }, { name: 'Large livewell', price: 2400, text: 'A longer tank with an aerator pipe. Keeps fish under 6 kg alive.' },
@@ -199,6 +199,8 @@ export const repairCost = (tier, part, points) => Math.ceil(points * repairRate(
 /** Forget a second-hand boat's fault when she is sold, so the next boat of her kind bought new starts clean (usedboats.js keeps it in used.fault by tier). */
 export function clearUsedFault(g, tier) { if (g && g.used && g.used.fault && typeof g.used.fault === 'object') delete g.used.fault[tier]; }
 export const sellPrice = (tier) => Math.round(TIERS[tier].price / 2);
+// What a boat bought before the prices came down cost then: she still sells for half of that (cleanYard keeps it in fleet[t].was).
+export const OLD_PRICE = { cutter: 4500, schooner: 15000, classic: 38000, smack: 11000, lugger: 6000, yacht: 12000, junk: 26000, ketch: 32000, brig: 60000, barque: 150000 };
 // Each tier's size in metres, for anything she must fit through or under (arches, canals, berths):
 //   mastH  top of the pennant staff above the waterline, upright (add about 0.5 m for a swell)
 //   beam   widest point of the hull          draught  keel below the waterline
@@ -278,7 +280,7 @@ function mergePaid(into, src) {
     if (have.size) into[k] = [...have].sort((a, b) => a - b);
   }
 }
-export function emptyYard() { return withActive({ tier: 0, owned: [0], fleet: { 0: emptyBoat() }, store: [], kits: 0, paid: {} }); }
+export function emptyYard() { return withActive({ tier: 0, owned: [0], fleet: { 0: emptyBoat() }, store: [], kits: 0, paid: {}, pv: 2 }); }
 function cleanBoat(y) {
   const out = emptyBoat();
   if (!y || typeof y !== 'object') return out;
@@ -302,6 +304,9 @@ export function cleanYard(y, slots = false) {
   for (const t of out.owned) out.fleet[t] = cleanBoat(fl ? fl[t] : t === out.tier ? y : null);
   // colours paid for: the shared set, plus any a save from before the fleet-wide set kept per boat
   mergePaid(out.paid, y.paid); if (fl) for (const t of out.owned) mergePaid(out.paid, fl[t] && fl[t].paid);
+  // a record from before the prices came down (no pv): the boats she already has keep their old price for a sale
+  out.pv = 2;
+  for (const t of out.owned) { const was = y.pv ? fl && fl[t] && +fl[t].was : OLD_PRICE[TIERS[t].id]; if (was > TIERS[t].price && was === OLD_PRICE[TIERS[t].id]) out.fleet[t].was = was; }
   out.fleet[out.tier].hold = [];   // the sailed boat's fish are state.g.hold
   out.kits = clamp(y.kits | 0, 0, 99);
   if (Array.isArray(y.store)) for (const it of y.store.slice(0, 300)) {
@@ -966,6 +971,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     return { ok: true, text: `Fitted the ${pname} to the ${boatName(to)} for ${fee} coins of labour.${old ? ` Her old ${levelOf(k, old).name.toLowerCase()} is in storage.` : ''}` };
   }
   /** Sell a boat I am not sailing: half her price back, and every part fitted to her goes to storage. The starter sloop stays. */
+  const worthOf = (i) => Math.max(sellPrice(i), Math.round(((Y.fleet[i] && Y.fleet[i].was) || 0) / 2));
   function sellBoat(i) {
     const b = blocked(); if (b) return { ok: false, reason: b };
     if (!Y.owned.includes(i)) return { ok: false, reason: 'You do not own that boat.' };
@@ -973,7 +979,9 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (i === Y.tier) return { ok: false, reason: `You are sailing the ${boatName(i)}. Sail another boat first, then sell her.` };
     const fish = Y.fleet[i].hold.reduce((a, f) => a + f.weight, 0);
     if (Y.fleet[i].hold.length) return { ok: false, reason: `The ${boatName(i)} still has ${Math.round(fish)} kg of fish in her hold. Sail her and sell or unload the fish first.` };
-    const parts = Object.keys(Y.fleet[i].up).filter((k) => Y.fleet[i].up[k] > 0), val = sellPrice(i), nm = boatName(i);
+    const goods = globalThis.__tw?.economy?.cargoKgOf?.(TIERS[i].id) || 0;
+    if (goods > 0) return { ok: false, reason: `The ${boatName(i)} still has ${Math.round(goods)} kg of trade goods in her hold. Sail her and sell or unload the goods first.` };
+    const parts = Object.keys(Y.fleet[i].up).filter((k) => Y.fleet[i].up[k] > 0), val = worthOf(i), nm = boatName(i);
     for (const k of parts) Y.store.push({ k, lv: Y.fleet[i].up[k] });
     delete Y.fleet[i]; Y.owned = Y.owned.filter((t) => t !== i); pendingSell = -1; clearUsedFault(state.g, i);
     state.g.money += val; state.emit('money', state.g.money); done();
@@ -1101,7 +1109,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     else if (a === 'repair') r = repair(+d.i, d.part);
     else if (a === 'kitbuy') r = buyKit(1);
     else if (a === 'kituse') r = useKit();
-    else if (a === 'sell') { if (pendingSell === +d.i) r = sellBoat(+d.i); else { pendingSell = +d.i; r = { ok: true, text: `Selling the ${boatName(+d.i)} returns ${sellPrice(+d.i).toLocaleString('en-US')} coins and puts her parts in storage. Press Sell again to confirm.` }; } }
+    else if (a === 'sell') { if (pendingSell === +d.i) r = sellBoat(+d.i); else { pendingSell = +d.i; r = { ok: true, text: `Selling the ${boatName(+d.i)} returns ${worthOf(+d.i).toLocaleString('en-US')} coins and puts her parts in storage. Press Sell again to confirm.` }; } }
     else if (a === 'unlook') { r = { ok: true, text: 'Your own paint is back on the boat.' }; }
     else if (a === 'look') {
       const Lk = LOOKS[d.k], i = +d.i, tried = lookPreview && lookPreview.k === d.k && lookPreview.i === i;
@@ -1132,7 +1140,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     const ry = place && place.yard;   // a region's own yard: its boats and yours only
     if (!ry) for (const p of yardPanels) if (p.tab === 'boats') h += p.render(panelCtx);
     h += `<div class="twy-card twy-wide"><div class="twy-cardhead"><div><b>Repairs</b><small>Hull and sails wear a little from groundings, hard knocks and storms. Worn boats are slightly slower; none ever sinks.</small></div>
-      <div class="twy-btns">${buyBtn({ act: 'kitbuy' }, KIT_PRICE, 'kitbuy', false, 'Buy a kit')}<button data-act="kituse" data-key="kituse"${Y.kits ? '' : ' disabled'}>Use a kit</button></div></div>
+      <div class="twy-btns">${buyBtn({ act: 'kitbuy' }, KIT_PRICE, 'kitbuy', false, 'Buy a wear kit')}<button data-act="kituse" data-key="kituse"${Y.kits ? '' : ' disabled'}>Use a wear kit</button></div></div>
       <p>${Y.kits} ${Y.kits === 1 ? 'repair kit' : 'repair kits'} in the locker. A kit takes ${KIT_POINTS} points of wear off the worse of the hull and sails on the boat you sail, at sea or in port. The shipwright repairs any of your boats for coins, priced to the boat. These kits are for wear. The chandlery in Gullhaven and the market's Kits tab sell other kits, for knocks at sea.</p></div>`;
     if (ry && !TIERS.some((T, i) => listedAt(T, ry) && !Y.owned.includes(i))) h += `<div class="twy-card twy-wide"><p>No boat is for sale here yet. The shipwright here repairs your boats.</p></div>`;
     TIERS.map((_, i) => i).filter((i) => Y.owned.includes(i) || listedAt(TIERS[i], ry)).sort((a, b) => TIERS[a].price - TIERS[b].price).forEach((i) => {   // smallest first (a boat's number is her place in TIERS, not here)
@@ -1151,7 +1159,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       const holdLine = own ? `<p class="twy-slotline">Hold: ${Math.round(used)} of ${holdOf(i)} kg of fish aboard.</p>` : '';
       const wearBars = own ? `<div class="twy-wear">${[['hull', 'Hull'], ['sail', 'Sails']].map(([q, n]) => `<div class="w" aria-label="${n} wear ${wr[q]} of 100"><span>${n}</span><i class="bar"><b style="width:${wr[q]}%" class="${wr[q] >= 50 ? 'hi' : ''}"></b></i><small>${wr[q]}</small></div>`).join('')}
         ${wr.hull || wr.sail ? buyButton({ price: wr.repairAll, money: state.g.money, key: `rp${i}`, data: { act: 'repair', i, part: 'all' }, label: `Repair for ${coins(wr.repairAll)}`, confirm }) : '<button disabled>As new</button>'}</div>` : '';
-      const sellBtn = own && i && !here ? `<button data-act="sell" data-i="${i}" data-key="s${i}">${pendingSell === i ? 'Confirm sale for' : 'Sell for'} <small>${sellPrice(i).toLocaleString('en-US')}</small></button>` : '';
+      const sellBtn = own && i && !here ? `<button data-act="sell" data-i="${i}" data-key="s${i}">${pendingSell === i ? 'Confirm sale for' : 'Sell for'} <small>${worthOf(i).toLocaleString('en-US')}</small></button>` : '';
       const btn = here ? '<div class="twy-tag">Your boat</div>' : own ? `<div class="twy-btns"><button data-act="tier" data-i="${i}" data-key="t${i}">Sail this boat</button>${sellBtn}</div>`
         : buyBtn({ act: 'tier', i }, T.price, `tier:${i}`);
       h += `<div class="twy-card${here ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(T.name)}${nm ? ` <em>${esc(nm)}</em>` : ''}</b><small>${own && !here ? 'Yours. ' : ''}${T.lengthM} m, ${G.masts.length} ${G.masts.length > 1 ? 'masts' : 'mast'}, ${nSails} ${nSails > 1 ? 'sails' : 'sail'}</small></div>${btn}</div>${boatPic(T.id)}<p>${esc(T.text)}</p>${slotLine}${holdLine}${wearBars}${table}</div>`;

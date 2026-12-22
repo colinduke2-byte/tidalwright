@@ -139,7 +139,7 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
 
   function plan() {
     if (!aboardShip()) return { ok: false, text: 'Only a ship too big to row takes the harbour tow.' };
-    if (!solo()) return { ok: false, text: 'The harbour tow is for solo games for now.' };
+    if (!solo()) return { ok: false, text: 'Only the host can call the harbour tow.' };
     if (player.mode !== 'helm') return { ok: false, text: 'Call the tow from her helm.' };
     if (boat.moor && boat.moor.on) return { ok: false, text: 'She is made fast. Cast off first.' };
     const h = nearestHead();

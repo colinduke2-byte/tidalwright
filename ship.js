@@ -4058,6 +4058,7 @@ function* refitSteps(model, LOOK, spec, fine) {
       for (const h of headPlan(G)) RB.rod(h.foot, h.top, 0.012 * wk, 0.012 * wk, C.wire, 4);
       const m0 = G.masts[0], head = V(0, m0.top - 0.02, m0.z), split = V(0, 2.75, -2.62).applyMatrix4(X.units[0]);
       if (split.z < STERN_Z + 0.25) split.lerp(head, (STERN_Z + 0.25 - split.z) / (head.z - split.z));   // up the same line, so the legs come down over the boat
+      if (G.yacht) split.set(0, sheerAt(-3.2), -3.2).lerp(head, 0.13);   // (her long stay runs in one straight line to her counter, no knee where the legs part)
       RB.tag('backstay');
       RB.rod(head, split, 0.011 * wk, 0.011 * wk, C.wire, 4);
       for (const sx of [1, -1]) RB.rod(split, V(sx * (G.backX ?? beamAt(-3.2) - 0.12), sheerAt(-3.2), -3.2), 0.01 * wk, 0.01 * wk, C.wire, 4);

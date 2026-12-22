@@ -34,7 +34,7 @@ ok('hand-edited levels stay in range', P.potMaxOf({ home: { claimed: true, lv: {
   ok('an old save has no ice list and loads', H.migrateHome({ v: 1, claimed: true, lv: { house: 2 } }).ice.length === 0); }
 // ---- repairs
 { const hooks = { repairK: (t, q) => (q === 'hull' ? 0.5 : 1) }, boat = { position: { x: 60, z: 60 } }, g = G({ boatshed: 2 }); P.installRepair(hooks, { g }, boat);
-  ok('repairs at the Key: the shed\'s price on top of the sheathing\'s', Math.abs(hooks.repairK(0, 'hull') - 0.35) < 1e-9 && hooks.repairK(0, 'sail') === 0.7);
+  ok('repairs at the Key: the shed\'s price on top of the sheathing\'s', Math.abs(hooks.repairK(0, 'hull') - 0.275) < 1e-9 && hooks.repairK(0, 'sail') === 0.55);
   boat.position.x = 2500; ok('nothing off anywhere else', hooks.repairK(0, 'sail') === 1); }
 // ---- the page
 { const g = G({ icehouse: 2 }); g.bag = [{ id: 1, speciesId: 'snapper', name: 'Red snapper', weight: 3, caughtDay: 3, caughtTime: 0 }];

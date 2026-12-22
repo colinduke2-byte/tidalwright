@@ -70,11 +70,11 @@ const kmText = (m) => (m >= 950 ? `${(m / 1000).toFixed(m >= 9500 ? 0 : 1)} km` 
 const FAR_DAY = 7;
 export const FAR_RUMOURS = [
   { region: 'coral', name: 'The far coral chain',
-    text: (dir, km) => `"A trader's mate swore to me there are coral islands about ${km} km ${dir} of here: a great ring of reef round a lagoon, and water so clear you can see your anchor on the bottom. Carry water and food for two days if you go."` },
+    text: (dir, km) => `"A trader's mate swore to me there are coral islands about ${km} km ${dir} of here: a great ring of reef round a lagoon, and water so clear you can see your anchor on the bottom. Keep the Lantern Cays astern and you will raise it before noon."` },
   // Phase 13 (3.1): the cold north. `from`: Tam has not heard of it before that day, so the home rumours stay as they were until then;
   // from it he tells it first (after the chain, when both are untold: the far rumours go in this order).
   { region: 'north', name: 'The cold north', from: 10,
-    text: (dir, km) => `"When I was whaling we went ${dir} once, about ${km} km, to a cold coast: a long fjord between snowy walls, ice drifting out of it, and a fishing town at the mouth. Take stores for two days and something warm to wear."` },
+    text: (dir, km) => `"When I was whaling we went ${dir} once, about ${km} km, to a cold coast: a long fjord between snowy walls, ice drifting out of it, and a fishing town at the mouth. Take something warm to wear."` },
 ];
 
 // The people of Gullhaven. stops: named spots (see layout.spots) they walk between by day. home: the door they go in at (layout.doors),
@@ -1505,7 +1505,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (a === 'chtab') { chTab = CH_TABS.some(([id]) => id === d.tab) ? d.tab : 'tackle'; note = ''; confirm.clear(); return render(); }
     if (d && d.price != null && /^(home-buy|fly-buy|bird-buy|lamp-buy|dmgkit|tk-buy|oil|bucket)$/.test(a) && !confirm.ask(d.key, +d.price)) { note = `That costs ${(+d.price).toLocaleString('en-US')} coins. Press the button again to buy it.`; noteBad = false; return render(); }
     if (a === 'tk-buy') { const F = get('fishing'), x = TACKLE_LIST.find((q) => q.id === d.id), r = F && F.tackle ? F.tackle.buy(d.id, 'gull') : { ok: false, reason: 'Elowen has no tackle in today.' }; note = r.ok ? `Bought: ${x.pack > 1 ? x.pack + ' x ' : ''}${x.name.toLowerCase()}. It is in your tackle box: press T while fishing to put it on your line.` : r.reason; noteBad = !r.ok; return render(); }
-    if (a === 'rumour') { const r = hearRumour(); if (r.ok) { lastRumour = r.rumour; note = r.rumour.region ? 'The far sea is on your world chart now (M, then World).' : Number.isFinite(r.rumour.x) ? 'Marked on your map as a rumour.' : ''; noteBad = false; } else { note = r.reason; noteBad = true; } return render(); }
+    if (a === 'rumour') { const r = hearRumour(); if (r.ok) { lastRumour = r.rumour; note = r.rumour.region ? 'It is on your world chart now (M, then World).' : Number.isFinite(r.rumour.x) ? 'Marked on your map as a rumour.' : ''; noteBad = false; } else { note = r.reason; noteBad = true; } return render(); }
     if (a === 'bucket') {
       if (missions && missions.bucket) { note = 'You already have a bait bucket.'; noteBad = true; }
       else if (state.g.money < BUCKET_PRICE) { note = `A bait bucket costs ${BUCKET_PRICE} coins and you have ${state.g.money}.`; noteBad = true; }

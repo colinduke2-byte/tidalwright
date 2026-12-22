@@ -11,6 +11,9 @@
 // const G = createGusts();
 //   G.update(t, windDir, windSpeed, strength, fx, fz)   once a frame: the weather's wind, the gust strength 0..1+, the focus
 //   G.at(x, z, t)                                        the field at a world point (relative extra wind)
+//   G.turn                                               after at(): how far the wind is turned there (rad): a paw fans out, so at its
+//                                                        edge the wind blows away from its middle: sail in on one side and it lifts you, on the other it heads you
+//   G.land = (x, z, dir) => k                            how the land changes the wind at a (local) place (windfield.js): few paws in a lee, strong ones in a funnel
 //   G.uniforms                                           { uGustTex, uGustWin, uGustDir, uGustT } for the water shader (GUST_GLSL)
 // The water draws the cells of a GUST_N x GUST_N window round the focus from a small float texture the CPU refills each
 // frame from the same function (no allocation).
@@ -21,15 +24,16 @@ import * as THREE from 'three';
 import { ORIGIN, onShift, nzPeriod, nzWrap } from './origin.js';
 
 export const GUST = {
-  cell: 200,      // m: cell size
-  fill: 0.6,      // share of cycles that hold a cat's-paw
-  life: [24, 40], // s: cycle length (per cell)
-  radius: [0.2, 0.3],     // half width across the wind, in cells
+  cell: 150,      // m: cell size (200, with fewer paws in them, met a boat once in two or three minutes: now about once a minute)
+  fill: 0.75,     // share of cycles that hold a cat's-paw
+  life: [20, 34], // s: cycle length (per cell)
+  radius: [0.26, 0.38],   // half width across the wind, in cells
   stretch: 1.5,   // half length down the wind / half width
   jitter: 0.2,    // where in its cell a paw starts (cells)
   drift: 0.8,     // paws run downwind at this fraction of the wind speed...
   travel: 0.9,    // ...but cross at most this much of a cell (cells) in one life
   peak: 0.32,     // the strongest paw at strength 1: 32% more wind
+  fan: 0.62,      // rad: how a paw's wind fans out from its middle (at most 10 degrees, half way to the edge of a strong one)
   dark: 1,        // how strongly the paws show on the water, 0..1 (look only)
   smooth: 20,     // s: the wind speed the paws drift with is eased this much (weather.js puts fast gusts on the wind itself)
 };
@@ -45,7 +49,8 @@ function hash(i, j, n, k) {
 }
 
 export function createGusts() {
-  const S = GUST.cell, P = { x: 0, z: 0, r: 0, a: 0 };   // P: the paw of the last cell asked for (centre, half width, strength)
+  const kLand = new Float32Array(GUST_N * GUST_N).fill(1), KW = { i: NaN, j: NaN, r: 0 };   // what the land makes of each cell's paws, in the window
+  const S = GUST.cell, P = { x: 0, z: 0, r: 0, a: 0, c: 0 };   // P: the paw of the last cell asked for (centre, half width, strength)
   const W = { dx: Math.sin(0.8), dz: Math.cos(0.8), speed: 7, strength: 0, lastT: -1e9 };
   const data = new Float32Array(GUST_N * GUST_N * 4);
   const tex = new THREE.DataTexture(data, GUST_N, GUST_N, THREE.RGBAFormat, THREE.FloatType);
@@ -69,11 +74,12 @@ export function createGusts() {
     P.z = (j + 0.5 + (hash(i, j, n, 7) - 0.5) * GUST.jitter) * S + W.dz * along;
     P.r = S * (GUST.radius[0] + (GUST.radius[1] - GUST.radius[0]) * hash(i, j, n, 5));
     P.a = (0.55 + 0.45 * hash(i, j, n, 4)) * env;
+    if (G.land) { const a = i - KW.i, b = j - KW.j; if (a >= 0 && b >= 0 && a < GUST_N && b < GUST_N) P.a *= kLand[b * GUST_N + a]; }
     return P;
   }
   // How much of a paw reaches (x, z): 1 at its middle, 0 at its edge.
   function shape(x, z) {
-    const rx = x - P.x, rz = z - P.z, al = (rx * W.dx + rz * W.dz) / (P.r * GUST.stretch), ac = (rx * W.dz - rz * W.dx) / P.r;
+    const rx = x - P.x, rz = z - P.z, al = (rx * W.dx + rz * W.dz) / (P.r * GUST.stretch), ac = (rx * W.dz - rz * W.dx) / P.r; P.c = ac;   // (+ = to the side the wind's direction grows toward)
     const q = 1 - (al * al + ac * ac);
     return q > 0 ? q * q : 0;
   }
@@ -88,7 +94,7 @@ export function createGusts() {
   // The origin moved (origin.js): the paws stay where they are in the world; the window the water reads moves by (-dx, -dz).
   const offShift = onShift((dx, dz) => { uniforms.uGustWin.value.x -= dx; uniforms.uGustWin.value.y -= dz; originQ(); }, 'gusts');
   const G = {
-    uniforms, offShift,
+    uniforms, offShift, turn: 0, land: null,
     get strength() { return W.strength; },
     update(t, windDir, windSpeed, strength, fx, fz) {
       W.dx = Math.sin(windDir); W.dz = Math.cos(windDir);
@@ -97,6 +103,14 @@ export function createGusts() {
       W.lastT = t; W.strength = Math.max(0, strength);
       const gx = fx + ORIGIN.x, gz = fz + ORIGIN.z;   // (global)
       const i0 = Math.floor(gx / S) - GUST_N / 2, j0 = Math.floor(gz / S) - GUST_N / 2, ox = i0 * S, oz = j0 * S;
+      if (G.land) {   // the paws near enough to be told from the water (800 m): a row of cells a frame, or all of them in a new window
+        const H = GUST_N / 2, all = KW.i !== i0 || KW.j !== j0, r = KW.r = (KW.r + 1) % 7;
+        if (all) kLand.fill(1); KW.i = i0; KW.j = j0;
+        for (let b = H - 3; b <= H + 3; b++) if (all || b - H + 3 === r) for (let a = H - 3; a <= H + 3; a++) {
+          const k = G.land((i0 + a + 0.5) * S - ORIGIN.x, (j0 + b + 0.5) * S - ORIGIN.z, windDir);
+          kLand[b * GUST_N + a] = k === 1 ? 1 : sstep(0.5, 0.98, k) * Math.max(1, k);
+        }
+      }
       for (let b = 0, o = 0; b < GUST_N; b++) for (let a = 0; a < GUST_N; a++, o += 4) {
         paw(i0 + a, j0 + b, t);
         data[o] = P.x - ox; data[o + 1] = P.z - oz; data[o + 2] = P.r; data[o + 3] = P.a * W.strength;
@@ -108,14 +122,15 @@ export function createGusts() {
     },
     /** Relative extra wind at a (local) point (0 = none). Exactly 0 wherever no paw is, and everywhere at strength 0. */
     at(x, z, t) {
-      if (W.strength <= 0) return 0;
+      G.turn = 0; if (W.strength <= 0) return 0;
       x += ORIGIN.x; z += ORIGIN.z;   // (global)
       const ci = Math.floor(x / S), cj = Math.floor(z / S);
-      let g = 0;
+      let g = 0, f = 0;
       for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
         paw(i, j, t);
-        if (P.a > 0) g += P.a * W.strength * shape(x, z);
+        if (P.a > 0) { const s = P.a * W.strength * shape(x, z); g += s; f += s * P.c; }
       }
+      if (f !== 0) G.turn = GUST.fan * f / Math.max(1, g);
       return GUST.peak * Math.min(1, g);
     },
   };

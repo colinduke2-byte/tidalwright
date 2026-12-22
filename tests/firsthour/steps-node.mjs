@@ -3,7 +3,7 @@
 // with the boat, player, docking, journal, shipyard and fishing as plain objects: for each step the guide waits on a near
 // miss, moves on when the action is done, and says the step's line once. Also: the nudge after a long wait, the gifts
 // given when the shipwright's step comes up, the finish line, and that nothing here pauses the game. No browser.
-import { STEPS, STEP_IDS, TUNING, FINISH_LINE, freshFirstHour, createFirstHour } from '../../firsthour.js';
+import { promptOf, STEPS, STEP_IDS, TUNING, FINISH_LINE, freshFirstHour, createFirstHour } from '../../firsthour.js';
 import { emptyYard } from '../../shipyard.js';
 import { ISLANDS } from '../../atlas.js';
 import { createGameState } from '../../state.js';
@@ -43,14 +43,14 @@ const moves = {
   rod: [() => { player.tool = 'spear'; }, () => { player.tool = 'rod'; }],
   cast: [() => { tw.fishing.state = 'idle'; }, () => { tw.fishing.state = 'wait'; }],
   catch: [() => { tw.fishing.state = 'fight'; }, () => { state.addCatch({ speciesId: 'frenchgrunt', name: 'French grunt', length: 0.2, weight: 0.3, method: 'rod' }); tw.fishing.state = 'idle'; }],
+  dive: [() => { player.mode = 'swim'; }, () => { player.mode = 'dive'; }],
   weigh: [() => { boat.anchorState = 'raising'; }, () => { boat.anchorState = 'up'; }],
   dock: [() => { docking.moored = false; }, () => { docking.moored = true; docking.mooring = { berth: { id: 'home:l' } }; }],
   sell: [() => { docking.moored = false; }, () => { state.g.stats.sold = (state.g.stats.sold | 0) + 1; }],
+  work: [() => { journal.isOpen = false; }, () => { journal.isOpen = true; }],
   mark: [() => { state.g.waypoint = { x: atoll.x, z: atoll.z }; }, () => { state.g.waypoint = { x: gull.x + 100, z: gull.z }; }],
   gull: [() => { docking.moored = true; docking.mooring = { berth: { id: 'home:r' } }; }, () => { docking.mooring = { berth: { id: 'gull:r' } }; }],
   yard: [() => { docking.moored = false; yard.isOpen = false; }, () => { yard.isOpen = true; }],
-  dive: [() => { yard.isOpen = false; player.mode = 'swim'; }, () => { player.mode = 'dive'; }],
-  journal: [() => { player.mode = 'swim'; journal.isOpen = false; }, () => { journal.isOpen = true; }],
 };
 ok('every step has a test move', STEP_IDS.every((id) => moves[id]), STEP_IDS.filter((id) => !moves[id]).join());
 
@@ -58,15 +58,15 @@ for (let i = 0; i < STEPS.length; i++) {
   const s = STEPS[i], [near, done] = moves[s.id];
   ok(`step ${i + 1} is ${s.id}`, fh.step === s.id, String(fh.step));
   const line = said.filter((m) => m.startsWith(`${s.who}: "`));
-  ok(`step ${s.id}: ${s.who} says the line once`, s.gift ? line.some((m) => /gifts/.test(m)) : line.filter((m) => m.includes(s.say)).length === 1);
+  ok(`step ${s.id}: ${s.who} says the line once`, s.gift === 'store' || s.id === 'work' ? line.some((m) => (s.id === 'work' ? /earned a pair of rod holders/ : /gift/).test(m)) : line.filter((m) => m.includes(s.say)).length === 1);
   near(); tick(0.1, 3);
   ok(`step ${s.id}: a near miss does not move it on`, fh.step === s.id, String(fh.step));
   if (s.id === 'yard') ok('the gifts are given when the shipwright\'s step comes up', fh.record.gifts === 1 && state.g.yard.fleet[0].up.rods === 1 && state.g.yard.store.length === 1);
   if (s.id === 'dive') {   // the one extra line, once, after a long wait
     const before = said.length;
-    tick(1, TUNING.nudgeS + 1);
-    ok('a long wait brings the nudge, once', said.slice(before).filter((m) => m.includes(s.nudge)).length === 1 && fh.record.nudged.dive === 1);
-    tick(1, 20); ok('the nudge is not repeated', said.filter((m) => m.includes(s.nudge)).length === 1);
+    tick(1, (s.nudgeS || TUNING.nudgeS) + 1);
+    ok('a long wait brings the nudge, once', said.slice(before).filter((m) => m.includes(promptOf({ prompt: s.nudge }))).length === 1 && fh.record.nudged.dive === 1);
+    tick(1, 20); ok('the nudge is not repeated', said.filter((m) => m.includes(promptOf({ prompt: s.nudge }))).length === 1);
   }
   done(); tick(0.1, 2);
   const next = STEP_IDS[i + 1] ?? null;
@@ -77,7 +77,7 @@ ok('the finish line is said once', said.filter((m) => m.includes(FINISH_LINE.say
 ok('the gifts were given once', fh.record.gifts === 1 && state.g.yard.store.length === 1);
 ok('nothing paused the game', state.paused === false);
 ok('the guide paid and took no coins', state.g.money === purse, `${purse} -> ${state.g.money}`);
-ok('no other step\'s line was said twice', STEPS.every((s) => s.gift || said.filter((m) => m.includes(s.say)).length <= 1));
+ok('no other step\'s line was said twice', STEPS.every((s) => !s.say || said.filter((m) => m.includes(s.say)).length <= 1));
 
 // a step whose action was done earlier completes as it comes up: anchor down and rod out before the tack
 {

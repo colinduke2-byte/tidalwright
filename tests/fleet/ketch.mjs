@@ -31,7 +31,7 @@ const K = tierOf('ketch'), T = TIERS[K], G = RIG[K], CLASSIC = tierOf('classic')
 const SHIP = new Set(['brig', 'barque']), yachtIx = (i) => !SHIP.has(TIERS[i].id);
 
 // ── her numbers, appended to every table ──
-check(K > 0 && T.name === 'Expedition ketch' && T.lengthM === 15 && T.price === 32000 && T.crew === 4, `she is in the fleet: ${T.name}, ${T.lengthM} m, ${T.price} coins, crew ${T.crew}`);
+check(K > 0 && T.name === 'Expedition ketch' && T.lengthM === 15 && T.price === 30000 && T.crew === 4, `she is in the fleet: ${T.name}, ${T.lengthM} m, ${T.price} coins, crew ${T.crew}`);
 check(TIERS.every((t, i) => i === K || !yachtIx(i) || t.id === 'classic' || t.price < T.price) && TIERS.find((t) => t.id === 'classic').price > T.price, `the second most expensive boat after the three-master, the square-riggers aside (the next: ${Math.max(...TIERS.filter((t, i) => i !== K && yachtIx(i) && t.id !== 'classic').map((t) => t.price))})`);
 check(SLOTS[K].join('/') === '5/3/4/4/5', `slots ${SLOTS[K].join('/')} as docs/BOATS.md`);
 check(G && G.ketch && G.tier === K && G.L === 15, 'her lines and rig are RIG[tierOf(\'ketch\')]');

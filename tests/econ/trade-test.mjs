@@ -35,9 +35,9 @@ ok('no alcohol or tobacco among the goods', !GOODS.some((g) => /rum|wine|beer|al
   const fair = unitPrices(sell, 'salt', 'sell', 0, 6), cost = sum(unitPrices(buy, 'salt', 'buy', 0, 6));
   ok('the fair run: six sacks bring 96, cost 60; with 12 of provisions, 24 profit', sum(fair) === 96 && cost === 60 && sum(fair) - cost - 12 === 24, { fair, cost });
   const flood = unitPrices(sell, 'salt', 'sell', 0, 24), cost24 = sum(unitPrices(buy, 'salt', 'buy', 0, 24));
-  ok('the flooded market: 6 at 16, 6 at 11, 12 at 6 make 234', sum(flood) === 234 && JSON.stringify(stepsOf(flood)) === '[[6,16],[6,11],[12,6]]', stepsOf(flood));
-  ok('24 sacks cost 240 at the cays: with provisions an 18 loss', cost24 === 240 && sum(flood) - cost24 - 12 === -18, cost24);
-  ok('the steps read as a sentence', stepsText(stepsOf(flood)) === '6 at 16, 6 at 11 and 12 at 6 coins', stepsText(stepsOf(flood)));
+  ok('the filling market: 12 at 16, 12 at 14 make 360', sum(flood) === 360 && JSON.stringify(stepsOf(flood)) === '[[12,16],[12,14]]', stepsOf(flood));
+  ok('24 sacks cost 240 at the cays: with provisions a 108 profit (a bigger hold is worth filling)', cost24 === 240 && sum(flood) - cost24 - 12 === 108, cost24);
+  ok('the steps read as a sentence', stepsText(stepsOf(flood)) === '12 at 16 and 12 at 14 coins', stepsText(stepsOf(flood)));
 }
 
 // ───────── property: prices stay in bounds and step the right way ─────────
@@ -84,9 +84,11 @@ ok('no alcohol or tobacco among the goods', !GOODS.some((g) => /rum|wine|beer|al
   ok('2000 random gluts and shortages: the pressure shrinks every day, never overshoots, and is gone after |p| / rate days', !bad, bad || '');
   const mk = {}; applySupply(mk, 'home', 'salt', 24, 10);
   const price = (t) => sum(unitPrices(basePrice('home', 'salt', 'sell', 1, { swing: false }), 'salt', 'sell', pressureAt(mk['home.salt'], 'salt', t), 6));
+  const most = unitPrices(16, 'salt', 'sell', 0, 48);
+  ok('48 sacks still lose on the last ones: a market can be filled', most[47] === 8 && most[47] < 10, [most[47]]);
   const days = []; for (let t = 10; t <= 19; t += 0.5) days.push(price(t));
-  ok('after 24 sacks the Key pays 36 for the next six; never less as the days pass, more after 5 days and the full 96 again after 8',
-    price(10) === 36 && days.every((v, i) => !i || v >= days[i - 1]) && price(15) > price(10) && price(18) === 96, days);
+  ok('after 24 sacks the Key pays half for the next six; never less as the days pass, more after 5 days and the full 96 again after 8',
+    price(10) === 48 && days.every((v, i) => !i || v >= days[i - 1]) && price(15) > price(10) && price(18) === 96, days);
   applySupply(mk, 'home', 'salt', 6, 30);
   ok('a recovered line is forgotten when a new sale is recorded', Object.keys(mk).length === 1 && mk['home.salt'][0] === 6, mk);
 }
@@ -203,7 +205,7 @@ const setDay = (state, d, h = 8) => { state.g.day = d; state.g.time = h / 24 * D
 
 // ───────── co-op: the host owns the prices ─────────
 {
-  const mk = {}; applySupply(mk, 'home', 'salt', 12.34, 5); applySupply(mk, 'cays', 'salt', -30, 5); applySupply(mk, 'cliffs', 'coffee', 3, 5);
+  const mk = {}; applySupply(mk, 'home', 'salt', 12.34, 5); applySupply(mk, 'cays', 'salt', -30, 5); applySupply(mk, 'cliffs', 'coffee', 7, 5);
   const s = encodeSupply(mk, 5.5), back = decodeSupply(s, 5.5);
   ok('the supply wire is short and round-trips within a tenth of a parcel', s.length < 80 && Object.keys(back).length === 3
     && Math.abs(back['home.salt'][0] - pressureAt(mk['home.salt'], 'salt', 5.5)) < 0.06 && Math.abs(back['cays.salt'][0] - pressureAt(mk['cays.salt'], 'salt', 5.5)) < 0.06, s);
@@ -211,7 +213,7 @@ const setDay = (state, d, h = 8) => { state.g.day = d; state.g.time = h / 24 * D
   let big = {}; for (const g of GOODS) for (const m of ISLAND_MARKETS) applySupply(big, m, g.id, 1 + rnd() * 50, 1);
   ok('the host publishes at most coopMax records', encodeSupply(big, 1).split(';').length <= ECON.coopMax);
   // a guest prices from the host's records and sends its sales to the host
-  const host = game(); setDay(host.state, 7); host.eco.addCargo('salt', 6, { at: 'cays', cost: 10 }); host.eco.sell('home', 'salt', 6);
+  const host = game(); setDay(host.state, 7); for (let i = 0; i < 2; i++) { host.eco.addCargo('salt', 6, { at: 'cays', cost: 10 }); host.eco.sell('home', 'salt', 6); }   // (twelve sacks fill the market's best price)
   const wire = encodeSupply(host.state.g.economy.mk, host.eco.now());
   const sent = [];
   const gState = createGameState(); setDay(gState, 7);

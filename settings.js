@@ -111,13 +111,13 @@ export function createSettings({ renderer, scene, sun, camera }) {
   const root = document.createElement('div'); root.className = 'twg';
   root.innerHTML = `
     <div class="twg-fps" id="twgFps"></div>
-    <button class="twg-gear" id="twgGear" type="button" aria-label="Graphics settings" aria-expanded="false" aria-controls="twgPanel">
+    <button class="twg-gear" id="twgGear" type="button" aria-label="Settings" aria-expanded="false" aria-controls="twgPanel">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="3.2"/>
         <path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8"/>
       </svg>
     </button>
-    <div class="twg-panel" id="twgPanel" role="group" aria-label="Graphics settings">
+    <div class="twg-panel" id="twgPanel" role="group" aria-label="Settings">
       <h2>Graphics <small>F3 shows or hides the fps readout</small></h2>
       <div class="twg-stats">
         <div><b id="twgFpsNow">0</b><span>frames per second</span></div>

@@ -25,7 +25,7 @@ export const YACHT = {
   L: 12.0,
   B: [0.90, 1.16, 1.36, 1.44, 1.24, 0.76, 0.33, 0.02],
   S: [0.90, 0.87, 0.87, 0.91, 1.03, 1.18, 1.31, 1.40],   // (0.14 to 0.17 higher than she was built: she put her rail under whenever she was sailed hard)
-  K: [0.44, 0.16, -0.46, -0.6, -0.46, -0.1, 0.42, 1.06],   // (the canoe body leaves the water about 1.7 m from either end: her overhangs)
+  K: [0.3, -0.05, -0.5, -0.6, -0.46, -0.1, 0.42, 1.06],   // (her bow overhangs the water by about 1.7 m, her counter by about 1.1 m: its run is full enough to stay in the sea in a swell)
   P: [0.62, 0.72, 0.78, 0.8, 0.84, 0.92, 1.0, 1.0],
   bul: 0.2,                   // m: her low bulwark round a flush deck (it was a 7 cm toe rail; the deck itself is 1 to 4 cm higher)
   // The keel: a long lead keel faired into the canoe body. Its leading edge sweeps down and aft from the forefoot (z0 at the
@@ -69,11 +69,11 @@ export const RIG_ENTRY = {
 // third reef stops it. She is knocked about by a breaking sea (knock), answers the helm at
 // once and turns quickly for her length (turn, turnLag, flow), and her deep keel holds her up to windward (lee).
 // polar: her drive by apparent wind angle (shipyard.js createSailPlan): the best of all close-hauled, less with the wind free.
-export const TIER = { id: 'yacht', name: 'Racing yacht', price: 12000, crew: 3, holdK: 1.2, lengthM: 12,
+export const TIER = { id: 'yacht', name: 'Racing yacht', price: 11000, crew: 3, holdK: 1.2, lengthM: 12,
   text: 'A 12 metre racing yacht: a long, low hull with long overhangs, a deep lead keel, a flush deck and a tall mainsail on a long boom and a big jib. She is the fastest boat to windward and in light air, and points higher than any other. She heels a long way, is quick and lively on the helm, and has a small hold and a little cabin.',
   tune: { hull: 1.54, acc: 1.25, turn: 1.12, turnLag: 1.25, flow: 2.0, heel: 1.05, lee: 0.5, knock: 1.15, gale: 0, point: 0.1, ground: 1.0 },
   K: 1.12, polar: { close: 1.25, free: 0.66, run: 0.08 },
-  stats: { speed: 11.4, turn: 5.1, accel: 8.6, heel: 21 } };
+  stats: { speed: 11.7, turn: 4.6, accel: 6.6, heel: 15 } };
 
 /** Her lines for ship.js (as makeLines returns them). */
 export function lines() {

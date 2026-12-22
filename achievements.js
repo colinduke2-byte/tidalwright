@@ -46,7 +46,7 @@ const TUNING = {
   farHome: 'home',            // #51 a voyage that began in the home sea
   farCoral: 'coral',          // #51 #55 #56
   farNorth: 'north',          // #52 #55 #57 #58 #59
-  longLegKm: 100,             // #53 #54 a voyage leg of this length (voyage.js legKm)
+  longLegKm: 10,              // #53 #54 a voyage leg of this length (voyage.js legKm)
   storesOk: 0,                // #54 stores-rules.js storesLevel: 0 is not low, 1 low, 2 out
   paddleM: 3000,              // #56 m under sail in the reef outrigger in the coral chain
   fjordRowM: 2000,            // #57 m rowing the fjord boat in the north
@@ -452,7 +452,7 @@ const definitions = [
   [50,"a-coast-remembered","A coast remembered","Read every stone at two Tavari sites on different islands.",8,false],
   [51,"a-far-shore","A far shore","Sail yourself from the home sea to the coral chain and make landfall.",0,false],
   [52,"the-cold-coast","The cold coast","Make landfall in the north after a voyage.",0,false],
-  [53,"a-day-by-the-vane","A day by the vane","Sail a voyage leg of 100 km with the vane or course keeper steering.",0,false],
+  [53,"a-day-by-the-vane","A day by the vane","Sail a voyage leg of 10 km with the vane or course keeper steering.",0,false],
   [54,"stores-to-spare","Stores to spare","Make landfall after a long voyage with the water and food not yet low.",0,false],
   [55,"every-sea-charted","Every sea charted","Chart the coral chain and the north.",0,false],
   [56,"the-long-paddle","The long paddle","Sail the reef outrigger three kilometres in the coral chain.",0,false],

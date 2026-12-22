@@ -45,7 +45,7 @@ export function chartWhere(c, from = { x: 0, z: 0 }) {
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 /** One line for the market: counts only, so the names stay a discovery. */
 export function chartBlurb(c) {
-  if (c.region) return `A far sea ${chartWhere(c)}, beyond the open water. It puts ${c.whole || 'the whole chain'} on your world chart.`;
+  if (c.region) return `Far islands ${chartWhere(c)}. It puts ${c.whole || 'the whole chain'} on your world chart.`;
   const parts = [];
   if (c.islands.length) parts.push(plural(c.islands.length, 'island', 'islands'));
   if (c.zones.length) parts.push(plural(c.zones.length, 'sea area', 'sea areas'));

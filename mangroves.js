@@ -329,7 +329,7 @@ export function* dressForest(K, shp) {
   function addStand(x, z, h, o = {}) {
     const s = o.s ?? 0.8 + rng() * 0.45, st = { x, z, y: Math.max(0.05, h + 0.35), h, s, ry: rng() * TAU, root: 2.1 * s, lean: !!o.lean, inner: !!o.inner, c: _c.setHSL(0.27 + rng() * 0.07, 0.35 + rng() * 0.2, 0.42 + rng() * 0.16).clone() };
     stands.push(st); const k = gk(x, z); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(st);
-    if (h > -0.6) K.obstacles.push({ x, z, r: 0.45 * s });
+    if (h > -0.6) K.obstacles.push({ x, z, r: 0.45 * s, root: 1.7 * s });   // root: how far its roots stand out (homestead.js builds clear of them)
     return st;
   }
   const wet = (h) => h > -0.75 && h < 1.5;

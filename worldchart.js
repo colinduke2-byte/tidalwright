@@ -142,7 +142,7 @@ export function createWorldChart({ state, map = null, boat = null, player = null
   }
   function renderPlan() {
     const p = lastPlan = planFor(destKey);
-    if (!p) { planEl.innerHTML = '<p>Nothing to plan yet. Tavern talk and charts tell you where other seas lie.</p>'; return; }
+    if (!p) { planEl.innerHTML = '<p>Nothing to plan yet. Tavern talk and charts tell you where other islands lie.</p>'; return; }
     const st = p.aboard ? (p.enough ? `<dd class="good">Enough aboard (${p.aboard.food} food, ${p.aboard.water} water)</dd>` : `<dd class="warn">Short by ${p.short.food} food and ${p.short.water} water crew-days</dd>`) : '<dd>What you carry is not tracked yet</dd>';
     let fc = null;
     if (typeof forecast === 'function') {   // the fronts are a pure function of the voyage: worked out again only when the place, the harbour or the hour changes
@@ -217,7 +217,7 @@ export function createWorldChart({ state, map = null, boat = null, player = null
   window.addEventListener('resize', () => { if (isOpen) resize(); });
 
   // the button on the map's panel
-  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'twwc-open'; btn.textContent = 'World'; btn.title = 'The world chart: other seas, your route log and the voyage planner'; btn.setAttribute('aria-label', 'Open the world chart');
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'twwc-open'; btn.textContent = 'World'; btn.title = 'The world chart: the far islands, your route log and the voyage planner'; btn.setAttribute('aria-label', 'Open the world chart');
   if (map && map.root) { const bar = map.root.querySelector('.twmap-btns'); if (bar) bar.appendChild(btn); }
   btn.addEventListener('click', (e) => { e.stopPropagation(); api.open(); });
 

@@ -50,8 +50,11 @@ import { guided, noteHeld } from './hour-flag.js';   // the guided first hour ho
 import { voyageStores, addStores } from './stores-rules.js';   // the voyage's stores (Phase 11 3.3)
 import { atHome, here, EVERYWHERE } from './regiongate.js';   // Phase 11 (3.4): the open-sea table only away from home
 import { ONE, partOf } from './oneworld.js';
+import { homeOut } from './oneworld-land.js';
+import { OPEN_WATER_ODDS } from './opensea-rules.js';   // the open-sea encounters, in the one sea's own open water
 import { onRegionChange, islands as regionIslands, worldHalf, current as regionPkg } from './region.js';   // (current: Phase 12 2.2, a region's own kinds)
 import { buildTrader, becalmTrader, dismastTrader } from './trader-boat.js';   // the voyage trader and the derelict
+import { floatOn } from './boatride.js';
 import { buildPerson, pickCastaway, takeCastaway } from './rescues.js';      // the castaway on the raft
 import { bearingOf, bowBearing, relWords } from './wayfinder.js';            // the birds' line said against the bow
 import { LIFT_BAG, SALVAGE } from './wrecks.js';                             // the derelict's salvage
@@ -811,6 +814,10 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
         if (!k.colony && (t - lastAny < GAP || [...active.keys()].some((a) => !kindOf(a).colony))) continue;
         if (!k.cond(c) || roll() >= k.chance) continue;
         if (away) start(id, false, null, k.seedOf ? k.seedOf(c) : Math.floor(seaRoll() * 1e6)); else start(id);   // (seedOf: Phase 13 2.3, the timetable's seed)
+      }
+      if (ONE && atHome() && c.onBoat && c.storm < 0.5 && !(t - lastAny < GAP) && ![...active.keys()].some((a) => !kindOf(a).colony)) {   // (their own conditions asked for land 3 km off, which the one sea hardly has)
+        const o = { h: c.hour, dep: c.water, out: homeOut(c.x, c.z) > 0, land: landNear(c.x, c.z).d };
+        for (const k of OPEN_WATER_ODDS) if (!(last[k.id] != null && t - last[k.id] < k.cooldown) && !active.has(k.id) && k.ok(o) && seaRoll() < k.chance) { start(k.id, false, null, Math.floor(seaRoll() * 1e6)); break; }
       }
     },
     dispose() { api.stop(); offRegion(); },
@@ -1601,8 +1608,7 @@ function makeSeaTrader(K, c, forced) {
         K.witness();
         if (!hailed && d < 120) { hailed = true; if (!voyageStores(gOf(K))) say(K, 'Her skipper calls across that they have water to spare for a ship on a voyage.'); }
       }
-      T.root.position.set(at.x, K.surf(at.x, at.z) - 0.12, at.z);
-      T.root.rotation.set(0.02 * Math.sin(E.t * 0.8 + ph), yaw, 0.06 * Math.sin(E.t * 0.6 + ph));
+      T.root.position.set(at.x, 0, at.z); floatOn(T.root, K.ocean, K.t, at.x, at.z, yaw + 0.02 * Math.sin(E.t * 0.3 + ph), FLOATS.trader);
       becalmTrader(T, E.t, K.state.isNight && K.state.isNight() ? 1 : 0);
       if (!E.outcome && E.witnessed) E.outcome = 'passed';
       return !(E.t > 30 && d > 700) && E.t < 900;
@@ -1648,8 +1654,7 @@ function makeDerelict(K, c, forced) {
       at.x += Math.sin(drift) * 0.15 * dt; at.z += Math.cos(drift) * 0.15 * dt;
       const d = fromFocus(K, at.x, at.z);
       if (d < 400) K.witness();
-      T.root.position.set(at.x, K.surf(at.x, at.z) - 0.55, at.z);
-      T.root.rotation.set(0.04 + 0.02 * Math.sin(E.t * 0.5), yaw, 0.32 + 0.04 * Math.sin(E.t * 0.4));
+      T.root.position.set(at.x, 0, at.z); floatOn(T.root, K.ocean, K.t, at.x, at.z, yaw, FLOATS.derelict);   // (waterlogged: slow and heavy, lying over)
       if (!E.outcome && E.witnessed) E.outcome = 'passed';
       return !(E.t > 30 && d > 700) && E.t < 900;
     },
@@ -1659,6 +1664,8 @@ function makeDerelict(K, c, forced) {
   return E;
 }
 
+// How each lies on the sea (boatride.js floatOn): a trader hove to, a hull full of water, a raft that lies flat on every wave.
+const FLOATS = { trader: { half: 4, beam: 1.4, sink: 0.12, share: 0.7, lag: 0.25 }, derelict: { half: 4, beam: 1.4, sink: 0.55, share: 0.5, lag: 0.6, list: 0.32 }, raft: { half: 1.2, beam: 0.9, sink: 0.05, share: 1, lag: 0.08 } };
 // ---- a castaway raft: lashed planks, a pole with a rag, and someone waving (rescues.js CASTAWAYS) ----
 function makeCastaway(K, c, forced) {
   const who = pickCastaway(rand, gOf(K));
@@ -1685,8 +1692,7 @@ function makeCastaway(K, c, forced) {
     update(dt) {
       const d = fromFocus(K, at.x, at.z);
       if (d < 450) K.witness();
-      root.position.set(at.x, K.surf(at.x, at.z) - 0.05, at.z);
-      root.rotation.set(0.05 * Math.sin(E.t * 0.9 + ph), yaw, 0.07 * Math.sin(E.t * 0.7 + ph));
+      root.position.set(at.x, 0, at.z); floatOn(root, K.ocean, K.t, at.x, at.z, yaw + 0.05 * Math.sin(E.t * 0.4 + ph), FLOATS.raft);
       flag.rotation.y = 0.4 * Math.sin(E.t * 2.1); person.rig.root.rotation.y = 0.5 * Math.sin(E.t * 1.4);
       if (aboardT >= 0) return E.t - aboardT < 20;
       if (!E.outcome && E.witnessed) E.outcome = 'passed';
