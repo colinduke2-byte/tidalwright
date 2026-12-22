@@ -25,5 +25,13 @@ const at = (s, u) => { const q = PK.F.at(s, u); return [q.x, q.z]; };
   if (o) { const p = new THREE.Vector3(o.x + o.r * 0.4, -0.1, o.z); let n = 0, step = 0; for (; n < 2000; n++) { const x = p.x, z = p.z; if (!player.collideIce(p, 0.4)) break; step = Math.max(step, Math.hypot(p.x - x, p.z - z)); }
     ok('a swimmer in the ice is eased out of it, never thrown', n > 0 && n < 2000 && step < 0.7 && ice.obstacles(null, 1e9).every((q) => Math.hypot(q.x - p.x, q.z - p.z) > q.r + 0.39), `${n} steps, longest ${step.toFixed(2)} m`);
     p.set(o.x, -8, o.z); ok('a diver deep under it is left alone', !player.collideIce(p, 0.4)); } }
+// A berg may drift faster (2.3 m/s) than she swims (2.1): she swims right at it from ahead of its drift, at three step lengths, and must stay outside.
+for (const h of [1 / 20, 1 / 30, 1 / 60]) { let worst = 9, met = 0, bergs = 0, fast = 0;
+  for (const o0 of ice.obstacles(null, 1e9).filter((q) => q.id.startsWith('berg'))) { const v = Math.hypot(o0.vx, o0.vz); if (v < 0.3) continue; bergs++; fast = Math.max(fast, v);
+    const parts = () => ice.obstacles(null, 1e9).filter((q) => q.id === o0.id), p = new THREE.Vector3(o0.x + o0.vx / v * (o0.r + 25), -0.1, o0.z + o0.vz / v * (o0.r + 25)); if (parts().some((q) => Math.hypot(q.x - p.x, q.z - p.z) < q.r + 0.5)) continue;
+    for (let k = 0; k < 15 / h; k++) { state.g.time += h; ice.update(h); let near = null, m = 1e9; for (const q of parts()) { const d = Math.hypot(q.x - p.x, q.z - p.z) - q.r; if (d < m) { m = d; near = q; } } if (!near) break;
+      const d = Math.hypot(near.x - p.x, near.z - p.z) || 1; p.x += (near.x - p.x) / d * 2.1 * h; p.z += (near.z - p.z) / d * 2.1 * h; if (player.collideIce(p, 0.4)) met++;
+      for (const q of parts()) worst = Math.min(worst, Math.hypot(q.x - p.x, q.z - p.z) - q.r); } }
+  ok(`a drifting berg never runs over a swimmer, ${Math.round(1 / h)} steps a second`, bergs > 0 && met > 20 && worst > 0, `${bergs} parts, the fastest ${fast.toFixed(1)} m/s, nearest ${worst.toFixed(2)} m, ${met} touches`); }
 ice.dispose(); ok('and leaves nothing behind', F.quiet === null && player.collideIce === null);
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

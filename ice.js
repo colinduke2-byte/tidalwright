@@ -1049,7 +1049,8 @@ export function installIce(ctx = {}) {
     for (const o of obstacles(p, 12)) {
       const floe = o.id[0] === 'f', dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), pen = o.r + r - d;
       if (!(pen > 1e-6) || p.y < (floe ? -1.3 : -Math.min(7, o.r * 0.6))) continue;
-      const k = Math.min(pen, 0.12) / (d || 1); p.x += (d ? dx : 1) * k; p.z += dz * k; met = true;
+      const k = Math.min(pen, 0.3) / (d || 1);   // (a berg may drift at 2.3 m/s against her 2: at 20 steps a second that is 0.22 m a step)
+      p.x += (d ? dx : 1) * k; p.z += dz * k; met = true;
     }
     return met;
   };
