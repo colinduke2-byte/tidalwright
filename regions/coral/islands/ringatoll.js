@@ -17,6 +17,7 @@
 // fine cells. The near build traces the waterline only round each motu (the reef flat is awash, never land), and the far build
 // draws the reef crest's surf from the plan, not from a traced contour. Every loop yields through the kit's pace (shore.js
 // makePace, which also stops when lod.js frameBudget.over()), so each step stays within the slice world.js gives it.
+import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, profile, edgeBlend, mulberry, angDiff } from '../../../islands/common.js';
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
@@ -39,6 +40,29 @@ const MOTU_LOOK = [
   { taper: 0.25, dir: -1, rag: 0.24, ragF: 0.05, hk: 0.85, pond: null, palms: 0.55, scrub: 2.2, grass: 0.6, birds: 16 },
   { taper: 0.55, dir: 1, rag: 0.08, ragF: 0.03, hk: 0.8, pond: { u: -0.3, r: 0.3 }, palms: 0.5, scrub: 0.6, grass: 1.6, birds: 0 },
 ];
+
+// Ringwater's own lighter shells and stranded weed (22 Dec 2026, the near budget): the kit's shell is a 24-triangle dome 7 to 15 cm
+// across, and five of the weed tangle's floats are 20-triangle balls 5 cm across. Here a shell is a ribbed 9-triangle fan and a
+// float 4 triangles; the weed's blades are the kit's. They take the kit's places (swapKey), so nothing moves and no draw call is added.
+S.addProp('shellRing', () => {
+  const b = new S.Builder(2), P = [], n = 9, v = (x, y, z) => new THREE.Vector3(x, y, z), top = v(0, 0.42, -0.12);
+  for (let i = 0; i <= n; i++) { const a = (i / n) * TAU, k = i & 1 ? 1.08 : 0.94; P.push(v(Math.cos(a) * k, 0, Math.sin(a) * k * 0.85)); }
+  for (let i = 0; i < n; i++) b.add(new THREE.BufferGeometry().setFromPoints([top, P[(i + 1) % n], P[i]]), null, S.C(i & 1 ? '#e6e6e6' : '#c2c2c2'));
+  return b.geometry();
+}, 'solid', false, null, 'flat');
+S.addProp('weedRing', () => {
+  const b = new S.Builder(9), r = b.rng, cs = ['#4d4a22', '#6b5d2a', '#3d4a2a', '#7a6a32'].map(S.C), V = THREE.Vector3;
+  for (let i = 0; i < 6; i++) {
+    const a = r() * TAU, L = 0.6 + r() * 0.9, ox = (r() - 0.5) * 1.2, oz = (r() - 0.5) * 0.5, c = [], sd = [], hw = [];
+    for (let j = 0; j <= 3; j++) { const s = j / 3; c.push(new V(ox + Math.cos(a) * L * s + Math.sin(s * 6 + i) * 0.08, 0.03 + 0.02 * Math.sin(s * 9), oz + Math.sin(a) * L * s * 0.5)); sd.push(new V(-Math.sin(a), 0, Math.cos(a))); hw.push(0.07 * (1 - s * 0.6)); }
+    b.add(S.bladeGeo(c, sd, hw), null, cs[i & 3], { jitter: 0.15 });
+  }
+  const ball = new THREE.TetrahedronGeometry(1);
+  for (let i = 0; i < 5; i++) b.add(ball, S.mat((r() - 0.5) * 1.2, 0.045, (r() - 0.5) * 0.4, 0, i * 1.3, 0, 0.06), S.C('#8a7a3a'));
+  return b.geometry();
+}, 'solid2', false, null, 'flat');
+/** Give everything placed so far under one prop key to another (same places, turns, sizes and tints). */
+function swapKey(sc, from, to) { const l = sc.items.get(from); if (!l) return; sc.items.delete(from); const t = sc.items.get(to); if (t) for (const v of l) t.push(v); else sc.items.set(to, l); }
 
 setShape(shape);   // village.js works out Brightwater's plan from this island's own ground (no import cycle)
 
@@ -136,10 +160,11 @@ export function* build(I, ctx) {
   for (const m of P.motu) { const r = yield* S.traceLines(H, m, motuExt(m), 2.5, K.pace); lines.push(...r.lines); yield 'trace'; }
   { const r = yield* S.traceLines(H, P.gateIslet, P.gateIslet.r * 1.7, 2, K.pace); lines.push(...r.lines); yield 'trace'; }
   K.lines = lines;
-  const sw = yield* S.swashMesh(lines, H, { pace: K.pace, ds: 2.0 }); if (sw) K.group.add(sw);
+  const sw = yield* S.swashMesh(lines, H, { pace: K.pace, ds: 2.5 }); if (sw) K.group.add(sw);   // ds: the waterline is traced in 2.5 m cells, so a finer ribbon only cut the same straight runs smaller
   yield 'swash';
   yield* S.dressShore(sc, lines, { pace: K.pace, rng, H, obstacles, anchors: K.anchors, rocks: 0.3, rockBias: -0.3, coconuts: true, wrack: 0.28, grass: 'dunegrass', grassH: 1.2, grassK: 0.13,
     rockCols: ['#dccfb4', '#cdbfa3', '#c2b8a2', '#e2d8c2'], seed: 23 });
+  swapKey(sc, 'shell', 'shellRing'); swapKey(sc, 'seaweed', 'weedRing');
   yield 'shore';
   // palms on the crown and the lagoon side, salt scrub facing the surf, grass and flowers in the clearings (as Palm Ring's motu)
   // (the counts go by area, thinned when the motu are larger than the default three, so the near group keeps to its budget)
