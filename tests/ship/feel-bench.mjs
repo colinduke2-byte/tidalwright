@@ -15,6 +15,7 @@ const opt = (n) => (argv.find((a) => a.startsWith(`--${n}=`)) || '').slice(n.len
 const THREE = await import('three');
 const { SHARED } = await import(at('shared.js')), { createOcean, createBoat } = await import(at('ocean.js')), { TIERS, applyTune, createSailPlan } = await import(at('shipyard.js')), { RIG, refitBoatModel } = await import(at('ship.js'));
 { const F = (await import(at('seaforce.js'))).FORCE; if (F && !argv.includes('--shoal')) F.shoal = 0; }   // she starts at home's shallows: the open sea is measured here (shoals: shoal-node.mjs)
+if (process.env.TUNE) for (const [id, t] of Object.entries(JSON.parse(process.env.TUNE))) Object.assign(TIERS.find((T) => T.id === id).tune, t);   // try other numbers: TUNE='{"yacht":{"acc":1.1}}'
 const h = 1 / 60, D = Math.PI / 180, wrapPi = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), cl = (x) => Math.max(-1, Math.min(1, x));
 export const SEAS = [[7, 1, 0], [9.5, 1.4, 0], [12.6, 2, 1], [16, 3.1, 2]];
 export function make(tier, ws, wave, twa, reef = 0, opts = {}) {

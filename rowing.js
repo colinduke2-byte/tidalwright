@@ -81,7 +81,7 @@ export const ROW_TIERS = [
   // (tests/row/clear.mjs). Her helm pair stands 0.33 forward of the others' (-1.43): from her low rail its handles come back low
   // on the recovery, and from -1.43 they swept the front of the helm seat (helmseats.js, z -2.30 to -2.09) whenever she rolled
   // toward them. A light, easy hull to pull, quick to answer.
-  { name: 'sweeps', pairs: 2, Lo: 5.2, inb: 1.0,  blade: 1.5,  z: [-1.1, 1.9],             period: 3.3, reach: 0.65, eff: 4.5, thrust: 1.15, c1: 0.16, c2: 0.12, inertia: 0.95, yaw: 0.2,  yawDamp: 0.5,  hull: 1.45, acc: 0.95, turn: 0.98 },
+  { name: 'sweeps', pairs: 2, Lo: 5.2, inb: 1.0,  blade: 1.5,  z: [-1.1, 1.9],             period: 3.3, reach: 0.65, eff: 4.5, thrust: 1.15, c1: 0.16, c2: 0.12, inertia: 0.95, yaw: 0.2,  yawDamp: 0.5,  hull: 1.54, acc: 1.25, turn: 1.12 },
 ];
 onJunkTier((t) => { ROW_TIERS[t] = JUNK_ROW; });   // the junk-rigged trader's three pairs of sweeps (junk.js)
 onBrigTier((t) => { ROW_TIERS[t] = BRIG.row; });   // the brigantine: too big to row (brig.js)

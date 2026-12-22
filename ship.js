@@ -2403,7 +2403,7 @@ const liftBy = (y, z) => { const a = Math.max(y, keelAt(HL.stern)), up = HL.ctr 
 function buildUpgradeParts(B, D, G, up, glass) {
   const dy = deckHeight, bq = beamAt(-3.05 + sternD()), ry = sheerAt(-3.05 + sternD()) + TAFF[G.tier], M0 = unitMatrix(G.masts[0]), t = G.like ?? G.tier, dk = HL.dk;
   const pk = G.partK || 1, gk = G.gearK || pk;   // (gearK: the crane's and the signal gun's, where they differ) the deck gear's size on this boat (a ship's livewell, ice chest, crane and signal gun are cut to her: brig.js, barque.js)
-  const plateK = t ? 1 + 0.22 * t : 1, plateL = t ? -0.44 * plateK : -0.6, plateR = t ? 0.44 * plateK : 0.28;   // the name plate's ends (x)
+  const plateK = G.plateK ?? (t ? 1 + 0.22 * t : 1), plateL = t ? -0.44 * plateK : -0.6, plateR = t ? 0.44 * plateK : 0.28;   // the name plate's ends (x)
   const vx = t >= 2 ? -(halfBreadth(HL.stern, sheerAt(HL.stern) - 0.1) - 0.1) : plateL - (t ? 0.16 : 0.14);   // the wind vane's tower: clear of the name from either quarter (and of the schooners' ensign)
   if (up.keel) { B.tag('keel'); D.tag('keel');   // ballast: a lead shoe under the keel
     if (t === 0) { B.box(0.3, 0.2, 1.0, LEAD, 0, -1.45, 0.2); B.geo(new THREE.SphereGeometry(0.16, 8, 6), LEAD, B.at(0, -1.45, 0.72, 0, 0, 0, 1, 1, 1.6)); }
@@ -3481,7 +3481,7 @@ export function sparAxisZ(G, m, y) {
 // The transom as buildUpgradeParts lays it out: the ends of the name plate, the wind vane's tower, the swim ladder.
 const vaneK = (G) => (!G.tier ? 0.76 : G.tier === 1 || G.lugger ? 0.85 : 1);   // the wind vane's blade cut to the boat
 function transomPlan(G) {
-  const t = G.like ?? G.tier, plateK = t ? 1 + 0.22 * t : 1, plateL = t ? -0.44 * plateK : -0.6, plateR = t ? 0.44 * plateK : 0.28;
+  const t = G.like ?? G.tier, plateK = G.plateK ?? (t ? 1 + 0.22 * t : 1), plateL = t ? -0.44 * plateK : -0.6, plateR = t ? 0.44 * plateK : 0.28;
   const vx = t >= 2 ? -(halfBreadth(HL.stern, sheerAt(HL.stern) - 0.1) - 0.1) : plateL - (t ? 0.16 : 0.14);
   return { plateL, plateR, vx, lx: plateR + 0.22 };
 }
@@ -4014,7 +4014,7 @@ function* refitSteps(model, LOOK, spec, fine) {
     if (tex) {
       if (!M.plate) { M.plate = makeToonMaterial({ color: 0xffffff, key: 'ship-name' }); M.plate.alphaTest = 0.45; M.plate.emissive.set('#555555'); }
       M.plate.map = tex; M.plate.emissiveMap = tex; M.plate.needsUpdate = true; model.plateTex = tex;
-      let k = G.small ? (X.lug ? 0.32 : 0.56) : tier ? 1 + 0.22 * (G.like ?? tier) : 1, py = tier ? (G.plateY ?? sheerAt(HL.stern) - 0.36 - 0.05 * (G.like ?? tier)) : 0.47;
+      let k = G.small ? (X.lug ? 0.32 : 0.56) : G.plateK ?? (tier ? 1 + 0.22 * (G.like ?? tier) : 1), py = tier ? (G.plateY ?? sheerAt(HL.stern) - 0.36 - 0.05 * (G.like ?? tier)) : 0.47;
       if (HL.ctr) {   // a counter's transom is small and round-bottomed: her name goes high on it, no wider than it is there
         const top = sheerAt(HL.stern) - 0.13 * HL.dk; k = Math.min(k, 0.85 * 2 * halfBreadth(HL.stern, top - 0.22 * k) / 0.88); py = top - 0.11 * k;
       }

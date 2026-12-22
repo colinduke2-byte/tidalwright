@@ -271,7 +271,7 @@ function point(id, kind, side, line, over, head, extra = {}) {
 }
 
 function transomPoints(plan, S, G, tierId, up) {
-  const DK = plan.deck, helm = plan.helm, t = G.like ?? G.tier, plateR = t ? 0.44 * (1 + 0.22 * t) : 0.28;
+  const DK = plan.deck, helm = plan.helm, t = G.like ?? G.tier, plateR = t ? 0.44 * (G.plateK ?? 1 + 0.22 * t) : 0.28;
   const lx0 = G.cat ? FLEET.cat.off + 0.34 : tierId === 'sloop' ? 0.5 : plateR + 0.22;   // to port of the name (the catamaran: her port hull's stern, outboard of its rudder)
   const plat = (up.platform | 0) > 0;
   // the transom's face over the ladder's width at lx: the aftmost point of her hull, then of anything else there (a vane, a rail)
