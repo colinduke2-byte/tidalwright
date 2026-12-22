@@ -185,7 +185,8 @@ body .twg-fps { box-sizing: border-box; height: 40px; padding: 0 12px; font-size
   body .inv-bar { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; bottom: calc(${S.edge}px + env(safe-area-inset-bottom, 0px)); width: 296px; box-sizing: border-box; }
   body .inv-bar .inv-slot { flex: 1; min-width: 0; padding: 6px; } body .inv-bar .inv-slot :is(b, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body .fx-lure { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); max-width: 240px; }
-  body .fx-panel { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; bottom: calc(126px + env(safe-area-inset-bottom, 0px)); width: 260px; }
+  body .fx-panel { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; bottom: calc(126px + env(safe-area-inset-bottom, 0px)); width: 220px; }
+  body > :is(.msg, .inv-note, .poi-toast, .geo-toast, .wk-toast, .lm-toast, .ru-toast, .tw-tip-toast) { max-width: 46vw; }
   body.tw-fight > .twj-toast { visibility: hidden; }
 }
 @media (pointer: coarse) and (max-height: 520px) and (min-width: 761px) {
@@ -276,7 +277,8 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   }
   function screens() {   // which kind of panel is open, if any: the display steps back under it (CSS above)
     const B = document.body.classList, ui = uiOpen(), m = globalThis.__tw?.menu, full = m ? !!m.isOpen : !!state.paused;
-    B.toggle('tw-panel', ui || state.paused); B.toggle('tw-stopped', !!state.paused || !!(ui && document.querySelector('body > :is(.twm-root, .twt-root, .twb-root, .twy-root)')));   // (every shop shows the purse and the time itself) B.toggle('tw-menu', full);
+    B.toggle('tw-panel', ui || state.paused); B.toggle('tw-stopped', !!state.paused || !!(ui && document.querySelector('body > :is(.twm-root, .twt-root, .twb-root, .twy-root)')));   // (every shop shows the purse and the time itself)
+    B.toggle('tw-menu', full);
     B.toggle('tw-fight', globalThis.__tw?.fishing?.state === 'fight');
     const st = col.querySelector('.stats'), no = (e) => !e || e.parentElement.style.display === 'none', c = document.querySelector('.twc');
     if (st) st.classList.toggle('bare', no(st.querySelector('#boatSpd')) && no(st.querySelector('#depth')) && !!c && c.offsetHeight > 0 && getComputedStyle(c).display !== 'none' && c.style.visibility !== 'hidden');
