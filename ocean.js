@@ -1125,7 +1125,7 @@ const WATER_FRAG = /* glsl */`
       // Where the real seabed falls away in a step the baked depth map does not show (a shelf edge, a reef wall), the true
       // thickness jumps and the water colour with it, drawing a hard teal-to-blue line. Where the two disagree a lot the
       // thickness follows the blurred depth instead, over the same wide band the surface colour uses.
-      float swim = smoothstep(18.0, 26.0, dC) * (1.0 - smoothstep(5.0, 9.0, th * cosT)); seen *= 1.0 - 0.32 * swim * smoothstep(0.1, 0.8, th) * (1.0 - uDive);
+      float swim = smoothstep(18.0, 26.0, dC) * (1.0 - smoothstep(5.0, 9.0, th * cosT)); seen *= 1.0 - 0.42 * swim * smoothstep(0.1, 0.8, th) * (1.0 - uDive);
       th = mix(th, max(dC, 0.0) / cosT, 0.9 * smoothstep(4.0, 14.0, abs(th * cosT - dC)) * smoothstep(1.0, 3.0, dC) * (1.0 - uDive) * (1.0 - swim));   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
       // The light crosses the water twice: down from the surface to the seabed along the sunbeam (about the depth there),
       // then back up to the eye (th). The seabed's own colour is washed toward its plain brightness by the water between
@@ -1159,7 +1159,7 @@ const WATER_FRAG = /* glsl */`
       //  toon tint used before), cyan over the shallows to cobalt, carrying the sea zone's tint; dimmer in murky or dark water.
       //  (most of it only where the water is deep enough to send much back: over a shallow reef the reef's dark shows)
       vec3 zs = cShallow / max(uShallow, vec3(1e-3)), zd = cDeep / max(uDeep, vec3(1e-3));
-      vec3 body = mix(uUwShallow * zs, uUwDeep * zd, smoothstep(0.0, 1.0, th / (28.0 * uTwClarity)));
+      vec3 body = mix(uUwShallow * zs, uUwDeep * zd, max(smoothstep(0.0, 1.0, th / (28.0 * uTwClarity)), 0.85 * swim * (1.0 - uDive)));
       body *= (1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6)) * mix(0.55, 1.0, smoothstep(1.0, 8.0, th));
       under = seen * T + body * mix(1.0, 0.8 / max(uSeaKey, 0.3), 0.6 * uDive) * (1.0 - T) * (1.0 - 0.42 * shade);
       underK = 1.0;
