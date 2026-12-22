@@ -69,8 +69,8 @@ export const HUD_ZOOM_SELECTORS = ['.hud', '.keys', '.hint', '.tool', '.breath',
 const HUD_PROMPTS = ['.poi-prompt', '.lm-prompt', '.wk-prompt', '.kelp-prompt', '.lh-prompt', '.ru-prompt', '.geo-prompt'];
 // What has no work to do while a panel is open. LIVE: the readouts and controls of sailing and walking; NEWS: passing notices, which a shop
 // may still answer with but the title and pause menus have no use for. The save notice (.twm-toast) belongs to the menu and always stays.
-const LIVE = ['.hint', '.keys', '.tool', '.touch', '.sailhint', '.tw-tide', '.twc', '.twc-hint', '.twc-cross', '.tw-mid', '.inv-bar', '.twmap-open', '.tw-touch2', '.fx-panel', '.fx-lure', '.bw-gauge', '.twsn-read', ...HUD_PROMPTS];
-const NEWS = ['.tw-col', '.msg', '.breath', '.rp-tags', ...HUD_ZOOM_SELECTORS.filter((q) => q !== '.tw-hudnote')];
+const LIVE = ['.hint', '.keys', '.tool', '.touch', '.sailhint', '.tw-tide', '.twc', '.twc-hint', '.twc-cross', '.inv-bar', '.twmap-open', '.twe', '.twbd-heard', '.twfh-offer', '.twfh-hint', '.tw-tip-card', '.tw-touch2', '.fx-panel', '.fx-lure', '.bw-gauge', '.twsn-read', ...HUD_PROMPTS];
+const NEWS = ['.tw-col', '.twach-toast', '.msg', '.breath', '.rp-tags', ...HUD_ZOOM_SELECTORS.filter((q) => q !== '.tw-hudnote')];
 const COL_SKIP = /^(:root|body|\.twm-toast|\.tw-hudnote|\.tw-touch2|\.tw-mid)/;   // :root keeps the plain HUD_STYLE numbers; the rest is touch, narrow-window and zoomed-piece rules
 const CSS_RAW = `
 :root { --hud-z: 1; --hud-px: 1px; --hud-w: 100vw; }
@@ -151,8 +151,15 @@ body.tw-underway > .tw-tide { opacity: 0; }
 /* a panel is open: the display steps back, so nothing shows through or beside it */
 body.tw-panel > :is(${LIVE.join(', ')}) { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; transition: opacity .15s, visibility 0s .15s; }
 body.tw-panel :is(.twg-gear, .twg-fps) { opacity: 0 !important; visibility: hidden !important; }
+body.tw-panel > .tw-mid > :not(.twm-toast) { display: none !important; }
+/* the save notice goes to the bottom corner, clear of a panel's own buttons */
+body.tw-panel > .twm-toast { top: auto; bottom: calc(max(${S.edge}px, env(safe-area-inset-bottom))); right: calc(max(${S.edge}px, env(safe-area-inset-right))); }
+body.tw-panel > .tw-mid { top: auto; bottom: calc(max(${S.edge}px, env(safe-area-inset-bottom))); z-index: 80; }
+/* a fish is on: only what the fight needs. What waits here is still there when it is over */
+body.tw-fight > :is(.twfh-offer, .twbd-heard, .twmap-open, .twe), body.tw-fight > .tw-col > .twy-hud { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .4s, visibility 0s .4s; }
+/* ashore, away from the boat, the first panel is down to its wind arrow, and the compass has that already */
+.tw-col > .stats.bare { display: none; }
 body.tw-stopped > .tw-col, body.tw-menu > :is(${NEWS.join(', ')}) { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
-body.tw-panel.tw-fpsview .twg-fps { opacity: 1 !important; visibility: visible !important; }
 body.tw-nohud > .tw-touch2 button:not(.tw-eye) { visibility: hidden; }
 body.tw-nohud > .tw-touch2 .tw-eye { opacity: 0.45; }
 /* ---- the bottom-right group in the column's style: tool bar, then gear and frame rate, then lure chip, then the fishing panel */
@@ -258,7 +265,10 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   }
   function screens() {   // which kind of panel is open, if any: the display steps back under it (CSS above)
     const B = document.body.classList, ui = uiOpen(), m = globalThis.__tw?.menu, full = m ? !!m.isOpen : !!state.paused;
-    B.toggle('tw-panel', ui || state.paused); B.toggle('tw-stopped', !!state.paused); B.toggle('tw-menu', full); B.toggle('tw-fpsview', full && !!m && m.view === 'settings');
+    B.toggle('tw-panel', ui || state.paused); B.toggle('tw-stopped', !!state.paused); B.toggle('tw-menu', full);
+    B.toggle('tw-fight', globalThis.__tw?.fishing?.state === 'fight');
+    const st = col.querySelector('.stats'), no = (e) => !e || e.parentElement.style.display === 'none', c = document.querySelector('.twc');
+    if (st) st.classList.toggle('bare', no(st.querySelector('#boatSpd')) && no(st.querySelector('#depth')) && !!c && c.offsetHeight > 0 && getComputedStyle(c).display !== 'none' && c.style.visibility !== 'hidden');
   }
   function apply() {
     screens();

@@ -257,7 +257,7 @@ const CSS = `
 export function createFirstHour({ state, menu = null, boat = null, player = null, docking = null, journal = null, yard = null, get = () => null,
   busy = () => false, onTitle = () => false }) {
   const doc = typeof document !== 'undefined' ? document : null;
-  let hintEl = null, offerEl = null, setEl = null, noteEl = null, shown = '', offerOn = false, playT = 0, stepT = 0, syncT = 0;
+  let hintEl = null, offerEl = null, setEl = null, noteEl = null, shown = '', offerOn = false, playT = 0, stepT = 0, syncT = 0, placeT = 0;
   let line = '', lineT = 0;   // the character's line for the step, shown above the hint while it is read (the message toast is gone in under 3 s)
   const run = {};
   const fh = () => firstHourOf(state.g);
@@ -340,7 +340,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     const half = Math.max(hintEl.offsetWidth, offerEl.offsetWidth, 280) / 2;
     let lift = 0;
     for (const el of [doc.getElementById('hint'), doc.querySelector('.tw-tip-card.show')]) {
-      if (!el || !vh || !el.getClientRects().length) continue;
+      if (!el || !vh || !el.getClientRects().length || (typeof getComputedStyle === 'function' && getComputedStyle(el).opacity < 0.05)) continue;
       const r = el.getBoundingClientRect();
       if (r.height > 0 && r.right > mid - half && r.left < mid + half) lift = Math.max(lift, Math.round(vh - r.top + TUNING.keysGapPx));
     }
@@ -371,6 +371,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     if (onTitle() || !state.g) { setGuided(false); show(''); showOffer(false); return; }
     const f = fh();
     raiseFlag();
+    if ((placeT -= dt) <= 0) { placeT = 0.25; if (offerOn || shown) place(); }   // at once when the key list comes back
     if ((syncT -= dt) <= 0) { syncT = TUNING.syncS; sync(); if (offerOn || shown) place(); }   // (the key strip changes with what you hold)
     if ((f.done || f.off) && !f.gifts && (f.choice === 'guided' || f.choice === 'skipped')) grantGifts(state.g);   // (owed when the yard record was not there yet)
     if (f.done) { show(''); showOffer(false); return; }

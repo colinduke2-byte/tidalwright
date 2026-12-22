@@ -29,7 +29,7 @@ const CSS = `
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 .twm-col { margin: auto; width: min(24em, 100%); display: flex; flex-direction: column; gap: 1em; }
 .twm[data-view="controls"] .twm-col { width: min(52em, 100%); }
-.twm[data-view="settings"] .twm-col { width: min(34em, 100%); margin: 0 auto auto; }
+.twm[data-view="settings"] .twm-col { width: min(21em, 100%); margin: 0 auto auto 0; }
 /* title and pause: the one thing to do next at full width, the rest as short buttons in columns; what a button does shows on one line under
    them while it is pointed at or has the focus (a touch screen has neither, so there it stays inside the button) */
 .twm:is([data-view="title"], [data-view="pause"]) .twm-col { width: min(33em, 100%); }
@@ -320,7 +320,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
         <p class="twm-menu-note">Star data from the HYG database by David Nash (CC BY-SA 4.0). Constellation lines from d3-celestial by Olaf Frohn (BSD licence).</p>`;
     }
     if (view === 'settings') {
-      return `<div class="twm-bar"><div><h1 id="twmH">Graphics settings</h1><p>The panel is open at the bottom right. Changes apply right away.</p></div>${btn('back', 'Back', { primary: true }).replace('class="twm-btn', 'class="twm-btn slim')}</div>`;
+      return `<div class="twm-bar"><div><h1 id="twmH">Graphics settings</h1></div>${btn('back', 'Back', { primary: true }).replace('class="twm-btn', 'class="twm-btn slim')}</div>`;
     }
     if (view === 'restore') {
       const list = listBackups(store());
