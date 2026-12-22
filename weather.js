@@ -170,7 +170,7 @@ function fallAt(x, z, T, sigma, out) {
 }
 // seasons.js (Phase 8): the season's fronts and the storm season. adjust(x, z, T, o) changes o = { sigma, fog, veer } in place
 // (a calm sample stays calm unless a season storm is over it). Null: the weather is exactly as before.
-export const WEATHER_HOOKS = { adjust: null };
+export const WEATHER_HOOKS = { adjust: null, turn: null };   // turn(x, z): rad the steady wind is turned by at a place (?oneworld=1 only, oneworld-install.js)
 const _adj = { sigma: 0, fog: 0, veer: 0 };
 const kindOf = (sigma, fog) => (sigma > 0.55 ? 'storm' : sigma > 0.27 ? 'squall' : fog > 0.45 ? 'fog' : sigma > 0.06 ? 'breezy' : 'calm');
 
@@ -836,6 +836,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       // Squalls and storms are gusty on top of the ocean's own gusts; fair weather adds nothing.
       const gust = cur.sigma > 0 ? 1 + cur.sigma * (0.11 * Math.sin(t * TAU / 9.3 + 1) + 0.05 * Math.sin(t * TAU / 5.1) + 0.06 * Math.sin(t * TAU / 23)) : 1;
       let dir = cur.veer === 0 ? BASE_DIR : BASE_DIR + cur.veer;
+      if (WEATHER_HOOKS.turn) dir += WEATHER_HOOKS.turn(fx, fz);
       let speed = BASE_SPEED * cur.speedK * gust, chopNow = cur.chop, capNow = cur.cap;
       if (cur.fall > 0) {   // task 3.2: the fall wind off the walls (never at home: cur.fall stays exactly 0)
         const pulse = 1 + 0.12 * cur.fall * Math.sin(t * TAU / 4.3) + 0.08 * cur.fall * Math.sin(t * TAU / 1.7 + 2);

@@ -248,6 +248,7 @@ for (const k of ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelp
   try { isleKinds[k] = await import(`./islands/${k}.js`); } catch (e) { console.error(`islands/${k}.js: ${e.message}`); }
 }
 
+const oneWorld = new URLSearchParams(location.search).get('oneworld') === '1' ? await (await import('./oneworld-install.js')).install(isleKinds) : null;   // ?oneworld=1: the rough one-sea version (off for everyone else)
 const errBox = document.getElementById('err');
 window.addEventListener('error', (e) => { errBox.textContent += (e.message || e) + '\n'; });
 
@@ -1122,6 +1123,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
   player.setMode(mode, { x, z, y: y ?? undefined, facing: yaw }); player.velocity.set(0, 0, 0);
   cam.reset(yaw, pitch); cam.settle();
 };
+oneWorld?.start({ world, boat });
 window.__tw = { surf, gamepad, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, cold, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
   town, barks, frameBudget, frameGrant, shownMatrices, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, leadMarks, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode, beta, whatsNew, trailer, focusPause, bench,

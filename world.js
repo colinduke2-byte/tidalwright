@@ -14,7 +14,7 @@ import { here, atHome, gateWorld } from './regiongate.js';   // Phase 11 (2.2): 
 import { REGION, setRegion as switchRegion, onRegionChange } from './region.js';   // Phase 11 (2.1): world.setRegion
 import { ORIGIN, onShift } from './origin.js';
 import HOME_PKG from './regions/home/region.js';
-const ISLANDS = HOME_PKG.atlas.islands;   // the home sea's islands (the very atlas.js array): the Key and the home records (2.5)
+let ISLANDS = HOME_PKG.atlas.islands;   // the home sea's islands (the very atlas.js array): the Key and the home records (2.5)
 import { seabed as openSeabed } from './regions/open/region.js';
 import { createDisposeQueue, treeSteps } from './regions/dispose.js';
 import { watchSceneAdds } from './regions/home-hide.js';
@@ -559,7 +559,8 @@ export function createWorld(scene, opts = {}) {
   REEF_PLAN = planReef({ REEF, wreck, baseHeight, reefMask });   // after the wreck is sited, so it stays where it was
 
   // The whole 16 km sea: home terrain exactly as before inside 480 m, atlas islands and zone floors beyond (terrain.js).
-  const field = createField({ kinds, home: { mesh: terrainAt, solid: (x, z, h) => (REEF_PLAN ? REEF_PLAN.solidTop(x, z, h) : h), paint, r0: 480, r1: 760 } });
+  ISLANDS = HOME_PKG.atlas.islands;   // (?oneworld=1: oneworld-install.js has put the far islands, the one sea's floor and its zones in the home package; otherwise the same array)
+  const field = createField({ ...(HOME_PKG.seabed ? { islands: ISLANDS, seabed: HOME_PKG.seabed, zones: HOME_PKG.atlas.zones } : {}), kinds, home: { mesh: terrainAt, solid: (x, z, h) => (REEF_PLAN ? REEF_PLAN.solidTop(x, z, h) : h), paint, r0: 480, r1: 760 } });
   const terrainMat = makeToonMaterial({ vertexColors: true, key: 'tw-terrain' });
   let tiles = createTerrainTiles({ field, material: terrainMat, parent: root }), curField = field;   // both swap with the region (setRegion)
 
