@@ -68,7 +68,7 @@ const FRAG = () => { const L = GROUND_LOOK; return `
           }
           twGa1 *= twGa0 * (1.0 - smoothstep(${f(L.far[0])}, ${f(L.far[1])}, twGd))${rockV2() ? ' * (1.0 - twRockK)' : ''};
           if (twGa1 > 0.0) {      // the middle distance: patches with a painted edge, softer the more ground a pixel covers
-            vec4 twGp0 = textureGrad(uTwGsTex, ${m2(L.great)} * vTwWorld.xz, ${m2(L.great)} * twDx.xz, ${m2(L.great)} * twDy.xz) - 0.5; float twGp1 = 0.05 + 0.1 * sqrt(length(twDx) * length(twDy));
+            vec4 twGp0 = textureGrad(uTwGsTex, ${m2(L.great)} * vTwWorld.xz, ${m2(L.great)} * twDx.xz, ${m2(L.great)} * twDy.xz) - 0.5; float twGp1 = 0.05 + 0.15 * max(length(twDx), length(twDy));
             twGt += twGa1 * (${v3(L.patch)} * (2.0 * smoothstep(-twGp1, twGp1, twGp0.a + twGp0.r * ${f(L.dab)}) - 1.0) + ${v3(L.tuss)} * twGp0.r);
           }
           float twGf = (1.0 - smoothstep(${f(L.near[0])}, ${f(L.near[1])}, twGd))${rockV2() ? ' * (1.0 - twRockK)' : ''};   // (bare rock has its own marks: rock-look.js)
