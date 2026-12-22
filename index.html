@@ -96,7 +96,7 @@ import { followHostClock } from './coopclock-rules.js';   // a co-op guest's day
 import { createBench } from './bench.js';   // first launch: the graphics preset from a few seconds of frame times
 import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
-import { createOcean, createBoat } from './ocean.js';
+import { createOcean, createBoat, HULL } from './ocean.js';
 import { createWorld } from './world.js';
 import { frameBudget, hookShadowPass, updateShownMatrices, shownMatrices, createFrameGrant } from './lod.js';   // the frame's one build ledger: every time-sliced builder takes from it
 import { withDiscoveries, createDiscoveries } from './discoveries.js';
@@ -1105,7 +1105,7 @@ function drawFrame(now) {
   if (!window.__tw?.freeze) { try { step(dt); } catch (e) { pressed.clear(); frameError(e); } }   // tests set __tw.freeze to drive the sim only through advance()
   updateUI(dt);
   settings.update(dt);
-  boatsound.update(dt, boat, { aboard: nearBoat(), camera, wave: weather.state.wave });
+  boatsound.update(dt, boat, { aboard: nearBoat(), camera, wave: weather.state.wave, size: HULL.uHullM.value.z ** 2 });
   { const tl = town && town.layout; music.update(dt, state.hour(), weather.state.storm, weather.state.rain, weather.state.wind.speed, dive.under, !!tl && atHome() && Math.hypot(focus.x - tl.centre.x, focus.z - tl.centre.z) < 380); }   // music.js: mood from time, weather, underwater, town
   soundWire.update(dt);   // soundwire.js: the Phase 9 cues, mix and ambient beds (reads only)
   carvings.update(dt);   // star-path stones: shown near you

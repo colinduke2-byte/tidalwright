@@ -18,6 +18,7 @@
 // with the same spout, and a co-op guest, who follows the host's clock, sees the host's spouts in the host's places with
 // nothing extra sent. Each player's game moves its own boat. Nothing here touches the sea, the wind or the boat while no
 // spout is near (the sailing trace stays identical).
+import { seamless } from './noise.js';
 import * as THREE from 'three';
 import { climate as regionClimate, islandNear, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's climate and islands (the atlas itself at home)
 import { audio as sharedAudio } from './audio.js';
@@ -290,8 +291,7 @@ function createRoar() {
       const len = ctx.sampleRate * 3, data = new Float32Array(len);
       let b = 0, s = 55667;
       for (let i = 0; i < len; i++) { s = (s * 1664525 + 1013904223) >>> 0; b = (b + 0.06 * (s / 2147483648 - 1)) / 1.06; data[i] = b * 2.6; }
-      for (let i = 0; i < 2000; i++) { const u = i / 2000; data[i] = data[i] * u + data[len - 2000 + i] * (1 - u); }   // click-free loop
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate); buf.copyToChannel(data, 0);
+      const loop = seamless(data), buf = ctx.createBuffer(1, loop.length, ctx.sampleRate); buf.copyToChannel(loop, 0);
       const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
       filter = ctx.createBiquadFilter(); filter.type = 'bandpass'; filter.frequency.value = 240; filter.Q.value = 0.6;
       gain = ctx.createGain(); gain.gain.value = 0;

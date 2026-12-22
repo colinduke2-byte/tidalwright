@@ -7,12 +7,14 @@ import { newScene, newCueMemo, cueFor } from './cues.js';
 import { newMixScene, duckFor } from './mix.js';
 import { music } from './music.js';
 import { ambience } from './ambience.js';
+import { audio } from './audio.js';
 import { warnDue, FESTIVALS } from './seasons-rules.js';
 
 export const WIRE = {
   hz: 5,            // reads per second
   warnHold: 6,      // s the score stays ducked when a storm warning first sounds (mix rule 1)
   reefIn: 0.3, reefOut: 0.2,   // zones.js reef weight at the diver: on the reef above reefIn, off it below reefOut (no flicker on the edge)
+  shoreR: [5, 12, 26, 55, 110],   // m: the rings it looks for the water's edge on
   homePath: 30,     // m from the garden gate: on the garden path
   homeNear: 140,    // m from the house plot: moored at home (as cues.js homeR)
 };
@@ -22,7 +24,19 @@ const d2 = (a, x, z) => (a && Number.isFinite(a.x) && Number.isFinite(a.z) ? Mat
 
 export function createSoundWire(get = () => globalThis.__tw) {
   const s = newScene(), m = newCueMemo(), x = newMixScene();
-  let acc = 0, warnT = 0, warnSeen = null;
+  let acc = 0, warnT = 0, warnSeen = null, shoreA = 0, seaK = 1; const ringD = new Float32Array(16).fill(1e9);
+  // How far the water's edge is from (x, z), about: four rings of sixteen bearings, two bearings a read (all of them in 1.6 s).
+  function shoreDist(W, x, z) {
+    if (typeof W?.groundAt !== 'function') return 1e9;
+    const here = W.groundAt(x, z) > 0;
+    for (let q = 0; q < 2; q++) {
+      shoreA = (shoreA + 5) % 16; const a = shoreA / 16 * Math.PI * 2, c = Math.sin(a), e = Math.cos(a); let d = 1e9;
+      for (const r of WIRE.shoreR) if ((W.groundAt(x + c * r, z + e * r) > 0) !== here) { d = r * 0.8; break; }
+      ringD[shoreA] = d;
+    }
+    let d = 1e9; for (const r of ringD) if (r < d) d = r;
+    return d;
+  }
   function read(tw, dt) {
     const p = tw.player?.position, cam = tw.camera?.position, fx = p ? p.x : 0, fz = p ? p.z : 0;
     s.hour = typeof tw.state?.hour === 'function' ? tw.state.hour() : 12;
@@ -57,6 +71,10 @@ export function createSoundWire(get = () => globalThis.__tw) {
     x.stormWarn = warnT > 0; x.speaking = (tw.barks?.shown?.length ?? 0) > 0; x.glasses = !!tw.birding?.active;
     x.reeling = s.fishFight && (tw.fishing?.rodState?.reel ?? 0) > 0.05; x.tension = s.fishFight ? s.fishPull : 0;
     x.under = s.under; x.air = s.air; x.singing = false;
+    s.shoreD = s.under ? 1e9 : shoreDist(tw.world, fx, fz);
+    // walking inland the sea's own bed (weather.js) falls away; afloat it is always all round you
+    const inland = !s.aboard && !s.under && s.shoreD > 60 && tw.player?.mode === 'walk';
+    seaK += ((inland ? 0.3 : 1) - seaK) * Math.min(1, dt / 4); audio.seaK = seaK;
     s.camY = cam ? cam.y : 0; s.fx = fx; s.fz = fz;
   }
   return {

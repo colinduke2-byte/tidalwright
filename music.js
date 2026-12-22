@@ -31,7 +31,7 @@
 
 import { audio } from './audio.js';
 import { CUES, CUE_IDS } from './cues.js';
-import { glideFor } from './mix.js';
+import { glideFor, restGain, newRest, REST } from './mix.js';
 
 const KEY = 'tidewright.music.v1';
 export const MOODS = ['day', 'night', 'storm', 'under', 'town', ...CUE_IDS];   // the five first moods, then the cues of the Phase 9 draft (cues.js)
@@ -461,6 +461,7 @@ const LEVEL = 1;   // the moods' own trims are set from the offline renders (abo
 let engine = null, wantMood = 'day', cand = 'day', candT = 0, stormOn = false, held = false;
 // Phase 9: the cue soundwire.js last gave (cues.js; it outranks moodFor while fresh), the thinning, the silence and the mix rules' duck
 let cueWant = null, cueAge = 1e9, thinWant = false, silentWant = false, duckWant = 1, duckNow = 1;
+const rest = newRest(); let playing = 1;
 const CUE_FRESH = 2;   // s a cue stays in charge after soundwire.js last gave one (then the older rules of moodFor take over again)   // held: a music disc is playing instead (discs.js)
 const seed = (() => { try { const s = new URLSearchParams(globalThis.location?.search || '').get('musicseed'); if (s !== null && s !== '' && Number.isFinite(Number(s))) return Number(s) | 0; } catch (e) { /* no address */ } return (Math.random() * 1e9) | 0; })();
 const levelNow = () => (prefs.on && !audio.muted && !held ? prefs.volume * prefs.volume * LEVEL : 0);
@@ -498,6 +499,8 @@ export const music = {
   setDuck(g) { duckWant = Math.min(1, Math.max(0, Number(g) || 0)); },
   get cueNow() { return cueWant && cueAge < CUE_FRESH ? cueWant : null; },
   get duck() { return duckNow; },
+  /** Tests: the rest counter (mix.js restGain). */
+  get resting() { return rest; },
   /** Once per frame. */
   update(dt, hour, storm, rain, wind, under, town) {
     if (!engine) return;
@@ -510,8 +513,9 @@ export const music = {
       if (cand !== wantMood && candT >= (cand === 'under' || wantMood === 'under' ? 0.4 : 1.5)) { wantMood = cand; engine.setMood(wantMood, audio.ctx.currentTime); }
     }
     engine.setThin(!!c && thinWant);
-    const g = c && silentWant ? 0 : duckWant;
-    if (Math.abs(g - duckNow) > 0.005) { engine.setDuck(g, audio.ctx.currentTime, glideFor(duckNow, g)); duckNow = g; }
+    const play = restGain(rest, dt, wantMood), turn = play !== playing; playing = play;   // it comes and goes (mix.js REST)
+    const g = (c && silentWant ? 0 : duckWant) * play;
+    if (Math.abs(g - duckNow) > 0.005) { engine.setDuck(g, audio.ctx.currentTime, turn ? (play ? REST.in : REST.out) : glideFor(duckNow, g)); duckNow = g; }
     engine.tick(audio.ctx.currentTime);
   },
 };

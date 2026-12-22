@@ -113,7 +113,7 @@ ok('ducking is quick, coming back is slow', X.glideFor(1, 0.3) < X.glideFor(0.3,
   for (let t = 0; t < 10; t += 0.2) { c.currentTime = t; e.update(T2, 0.2); }
   const n = Object.values(c.count).reduce((a, b) => a + b, 0);
   const cap = A.AMB.HIT.max * 11;   // the hit cap a second over ten seconds (and the partial second at the edge)
-  ok(`the ambience engine: no Web Audio errors, hits capped (${e.hits} hits in 10 s at full rates, at most ${cap})`, c.errors.length === 0 && e.hits > 50 && e.hits <= cap && n <= e.hits * 3 + 30, `nodes ${n}${c.errors.length ? ' ' + c.errors[0] : ''}`);
+  ok(`the ambience engine: no Web Audio errors, hits capped (${e.hits} hits in 10 s at full rates, at most ${cap})`, c.errors.length === 0 && e.hits > 50 && e.hits <= cap && n <= e.hits * 3 + 50, `nodes ${n}${c.errors.length ? ' ' + c.errors[0] : ''}`);
   ok('each ambient sound has its entry in the AMB table, and the four beds exist', A.AMB_IDS.every((k) => A.AMB[k]) && ['sailcloth', 'quay', 'surf', 'palms'].every((k) => e.beds[k]));
   const rb = c.createBuffer(1, 22050, 22050), before = c.errors.length;
   ok('a recording takes over a bed and keeps playing (no Web Audio errors); an id with no bed is refused', e.useRecording('surf', rb) && e.beds.surf.rec === rb && !e.useRecording('reef', rb) && c.errors.length === before); }

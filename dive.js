@@ -24,6 +24,7 @@
 // warm near the surface and blue and dim deep; things fade into the water with distance; caustics fade with depth.
 // How far you see is VIS (105 m) at home; a region package may set look.water.vis (metres) for its own water (waterVis below),
 // and look.water.colour and absorb for its colour and how fast sunlight goes with depth (shared.js waterAbsorb, waterTint; Phase 13, 1.3).
+import { seamless } from './noise.js';
 import * as THREE from 'three';
 import { SHARED, SEA_LOOK, makeToonMaterial, waterAbsorb, waterTint } from './shared.js';   // waterAbsorb, waterTint: a region's look.water colour and absorb (Phase 13, 1.3)
 import { isAction } from './controls-settings.js';   // the player's chosen keys
@@ -513,10 +514,10 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     const A = { volume: 0.5, muted: q.get('mute') === '1', ready: false, played: 0 };
     let ctx = null, master = null, bedGain = null, bedLp = null, rumbleGain = null, noise = null, wetLp = null;
     function noiseBuffer(seconds, brown) {
-      const n = Math.floor(ctx.sampleRate * seconds), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+      const n = Math.floor(ctx.sampleRate * seconds), d = new Float32Array(n);
       let last = 0;
       for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w; }
-      if (brown) for (let i = 0, f = Math.floor(ctx.sampleRate * 0.25); i < f; i++) { const k = i / f; d[i] = d[i] * k + d[n - f + i] * (1 - k); }   // loop without a click
+      const o = brown ? seamless(d, Math.floor(ctx.sampleRate * 0.25)) : d, b = ctx.createBuffer(1, o.length, ctx.sampleRate); b.copyToChannel(o, 0);   // loops without a click
       return b;
     }
     function ensure() {

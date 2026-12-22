@@ -40,9 +40,10 @@ import { SHARED } from './shared.js';
 import { climate as regionClimate, worldHalf, islandNear, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's climate (the atlas itself at home)
 import { createRogue } from './rogue.js';
 import { createWaterspouts } from './waterspouts.js';
-import { createSqualls } from './squalls.js';
+import { createSqualls, squallFlash } from './squalls.js';
 import { WET, stepWet } from './wet.js';
 import { HULL } from './ocean.js';
+import { seamless } from './noise.js';
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
@@ -595,8 +596,7 @@ function createAudio() {
       const len = ctx.sampleRate * 4, data = new Float32Array(len);
       let b = 0, s = 99991;
       for (let i = 0; i < len; i++) { s = (s * 1664525 + 1013904223) >>> 0; b = (b + 0.04 * (s / 2147483648 - 1)) / 1.04; data[i] = b * 3.2; }
-      for (let i = 0; i < 2000; i++) { const u = i / 2000; data[i] = data[i] * u + data[len - 2000 + i] * (1 - u); }   // click-free loop
-      noise = ctx.createBuffer(1, len, ctx.sampleRate); noise.copyToChannel(data, 0);
+      { const d = seamless(data); noise = ctx.createBuffer(1, d.length, ctx.sampleRate); noise.copyToChannel(d, 0); }
       const bed = (type, freq, q) => {
         const src = ctx.createBufferSource(); src.buffer = noise; src.loop = true;
         const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
@@ -632,20 +632,21 @@ function createAudio() {
     const now = ctx.currentTime, m = muffled ? 0.25 : 1;
     master.gain.setTargetAtTime(A.volume, now, 0.2);
     rainGain.gain.setTargetAtTime(rain * 0.3 * m, now, 0.4);
-    const w = sstep(9, 19, windSpeed);
-    seaGain.gain.setTargetAtTime(muffled ? 0 : (0.05 + 0.035 * Math.min(2, sea) + 0.05 * w) * (1 + 0.4 * Math.sin(t * 0.69)), now, 0.5);   // (under water dive.js has its own bed)
+    const w = sstep(9, 19, windSpeed), air = sstep(1.5, 9, windSpeed) * (1 - w), k = sharedAudio.seaK ?? 1;   // air: a fair breeze is heard too, softly; k: the sea fades as you walk inland (soundwire.js)
+    seaGain.gain.setTargetAtTime(muffled ? 0 : (0.05 + 0.035 * Math.min(2, sea) + 0.05 * w) * (1 + 0.4 * Math.sin(t * 0.69)) * k, now, 0.5);   // (under water dive.js has its own bed)
     seaFilter.frequency.setTargetAtTime(380 + 260 * Math.min(2, sea) + 300 * w, now, 0.8);
-    windGain.gain.setTargetAtTime(w * (0.5 + 0.2 * Math.sin(t * 0.9) + 0.12 * Math.sin(t * 2.3)) * 0.5 * m, now, 0.3);
-    windFilter.frequency.setTargetAtTime(220 + 260 * w + 60 * Math.sin(t * 0.6), now, 0.3);
+    windGain.gain.setTargetAtTime((w * (0.5 + 0.2 * Math.sin(t * 0.9) + 0.12 * Math.sin(t * 2.3)) * 0.5 + air * (0.040 + 0.018 * Math.sin(t * 0.37) + 0.012 * Math.sin(t * 0.91 + 2))) * m, now, 0.3);
+    windFilter.frequency.setTargetAtTime(220 + 260 * w + 90 * air + 60 * Math.sin(t * 0.6), now, 0.3);
   };
-  /** A thunderclap `delay` seconds from now; near 0..1 (1 = overhead: a sharper crack before the rumble). */
-  A.thunder = (delay, near) => {
+  /** A thunderclap `delay` seconds from now; near 0..1 (1 = overhead: a sharper crack before the rumble); far 0..1 scales one
+   *  from a squall miles off down to a mutter. */
+  A.thunder = (delay, near, far = 1) => {
     if (!A.ready || ctx.state !== 'running') return false;
     const t0 = ctx.currentTime + Math.max(0, delay), dur = 3.2 + 2.2 * Math.random();
     const src = ctx.createBufferSource(); src.buffer = noise; src.playbackRate.value = 0.55 + 0.25 * Math.random();
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5;
     lp.frequency.setValueAtTime(260 + 900 * near, t0); lp.frequency.exponentialRampToValueAtTime(70, t0 + dur * 0.8);
-    const g = ctx.createGain(), peak = 0.3 + 0.35 * near;
+    const g = ctx.createGain(), peak = (0.3 + 0.35 * near) * far;
     g.gain.value = 0; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(peak, t0 + 0.06);
     for (let k = 1; k <= 3; k++) g.gain.linearRampToValueAtTime(peak * (0.25 + 0.5 * Math.random()) * (1 - k / 4.5), t0 + dur * k / 4.5);   // rolling
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -868,7 +869,9 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       lightning(dt, t);
       rogues(dt, t);
       spouts.update(dt, t, focus);
-      if (squalls) { sqX = focus ? focus.x : 0; sqZ = focus ? focus.z : 0; squalls.update(sqJump ? 1e9 : dt, sqX, sqZ, T, wetAbout, Math.max(cur.cloud, cur.fog)); sqJump = false; }
+      if (squalls) { sqX = focus ? focus.x : 0; sqZ = focus ? focus.z : 0; squalls.update(sqJump ? 1e9 : dt, sqX, sqZ, T, wetAbout, Math.max(cur.cloud, cur.fog)); sqJump = false;
+        // The lightning in a squall some way off: its thunder comes after it, low and faint, when it is near enough to hear at all.
+        for (const s of squalls.slots) { const f = s.k > 0.3 && s.id >= 0 ? squallFlash(s.id, T, s.sigma) : 0; if (f > 0.35 && !s.lit && s.d < 6500) audio.thunder(s.d / 340, 0, 0.45 * (1 - s.d / 7500) * s.k); s.lit = f > 0.05; } }
       sky?.setWeather?.({ cloud: cur.cloud, rain: cur.rain, fog: cur.fog, flash: L.flash });
 
       const wind = ocean.wind || W.wind;
