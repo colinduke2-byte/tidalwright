@@ -1981,7 +1981,6 @@ export function farShell(K, plot, level) {
   if (sz.roof) { P.push(sz.ox ?? 0, 0, sz.oz ?? 0); Kit.roof(P, sz.w, sz.d, sz.h, { col: () => sz.roof, wallCol: col, coarse: true, vent: false, rh: sz.rh, hip: sz.hip }); P.pop(); }
   if (sz.draw) sz.draw(P, f);   // what a box and a roof can't say (verandas, legs, open fronts), in the plot's frame
   if (sz.deck) { const L = sz.deck; P.box(0, -0.05, L / 2 - 0.75, 2.2, 0.12, L + 1.5, WOOD_L); }
-  if (sz.more) sz.more(P);   // what a box and a roof cannot say (drawn in the plot's frame)
   P.at(0, 0, 0, 0);
 }
 const SHELL = {
@@ -2015,15 +2014,15 @@ const SHELL = {
 
   // garden
 
-  garden: (l) => ({ h: 0, more: (P) => gdFar(P, l) }),
+  garden: (l) => ({ h: 0, draw: (P) => gdFar(P, l) }),
 
   // aquarium
 
-  aquarium: (l) => ({ h: 0, more: (P) => aqFar(P, l) }),
+  aquarium: (l) => ({ h: 0, draw: (P) => aqFar(P, l) }),
 
   // carepen
 
-  carepen: (l) => ({ h: 0, more: (P) => cpFar(P, l) }),
+  carepen: (l) => ({ h: 0, draw: (P) => cpFar(P, l) }),
 
   // trophy
 
