@@ -35,6 +35,16 @@ for (const key of Object.keys(F.PLANTS)) {
   if (tris > (MAXT[key] ?? 400)) fail(`${key}: ${tris} triangles (allowance ${MAXT[key]})`);
   if (lod && lt >= tris * 0.75) fail(`${key}: far look-alike ${lt} triangles is not lighter than ${tris}`);
   const f = S.footOf(key); if (!(f.r > 0) || !(f.top > f.y0)) fail(`${key}: footprint ${JSON.stringify(f)}`);
+  // the far look-alike is the same plant: about as big, standing in the same place, about the same colour; and every trunk goes into the ground
+  const bounds = (q) => { const p = q.attributes.position, c = q.attributes.color, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], m = [0, 0, 0]; let w = 0;
+    for (let i = 0; i < p.count; i += 3) { const v = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, i + k)), a = v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0])).length(); w += a; for (const e of v) e.toArray().forEach((x, k) => { lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x); }); for (let k = 0; k < 3; k++) m[k] += a * (c.array[i * 3 + k] + c.array[i * 3 + 3 + k] + c.array[i * 3 + 6 + k]) / 3; }
+    return { lo, hi, m: m.map((x) => x / w) }; };
+  if (lod) {
+    const a = bounds(g), b = bounds(lod), big = Math.max(...a.hi.map((v, k) => v - a.lo[k]));
+    for (let k = 0; k < 3; k++) if (Math.abs(a.lo[k] - b.lo[k]) > big * 0.2 || Math.abs(a.hi[k] - b.hi[k]) > big * 0.2) { fail(`${key}: the far look-alike has another outline (axis ${'xyz'[k]}: ${b.lo[k].toFixed(1)} to ${b.hi[k].toFixed(1)}, near ${a.lo[k].toFixed(1)} to ${a.hi[k].toFixed(1)})`); break; }
+    const la = a.m[0] + a.m[1] + a.m[2], lb = b.m[0] + b.m[1] + b.m[2]; if (Math.abs(la - lb) > la * 0.3) fail(`${key}: the far look-alike is ${lb > la ? 'lighter' : 'darker'} (${(lb / la).toFixed(2)})`);
+  }
+  if (F.PLANTS[key][4] === 'tree' && !(f.y0 < -0.1)) fail(`${key}: its trunk starts at ${f.y0.toFixed(2)} m, not in the ground`);
   console.log(`  ${key.padEnd(14)} ${String(tris).padStart(4)} tris${lod ? `, far ${lt}` : ''}, ${f.kind}, ${(f.top - f.y0).toFixed(1)} m tall`);
 }
 for (const [k, [x, y, w, h]] of Object.entries(CELLS)) if (x < 0 || y < 0 || x + w > 512 || y + h > 1024) fail(`atlas cell ${k} out of bounds`);
@@ -122,6 +132,14 @@ for (const id of Object.keys(EXPECT)) {
       if (K.docks.some((d) => Math.hypot(d.x - p.x, d.z - p.z) < 10)) out++;
     }
     if (out > Math.max(2, n * 0.03)) fail(`${id} ${L.key}: ${out} of ${n} out of place`);
+  }
+  // woods(): it finds plants to draw together, every tree it may move has its collider at its foot (none left behind where it stood), and no tree stands in another
+  if (F.WOODS[id]) {
+    const w = K.anchors.woods, feet = []; if (!w || w.moved < 40) fail(`${id}: the woods moved ${w?.moved} plants`);
+    let loose = 0; for (const key of ['windtree', 'buttonwood', 'gumbo', 'canopy', 'bayrum']) { const l = SNAP.get(key) || []; for (let i = 0; i < l.length; i += 13) { feet.push([l[i], l[i + 2]]); if (!K.obstacles.some((o) => Math.abs(o.x - l[i]) < 0.02 && Math.abs(o.z - l[i + 2]) < 0.02)) loose++; } }
+    let tight = 0; for (let i = 0; i < feet.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(feet[i][0] - feet[j][0], feet[i][1] - feet[j][1]) < 0.8) tight++;
+    if (loose) fail(`${id}: ${loose} of ${feet.length} trees with no collider at the trunk`); if (tight > feet.length * 0.03) fail(`${id}: ${tight} pairs of trees in one place`);
+    console.log(`  woods: ${w?.moved} plants moved, ${w?.kept} stood well, ${feet.length} trees`);
   }
   for (const k of ['gorse', 'heath', 'pine']) if (res.group.getObjectByName('isle-' + k)) fail(`${id}: ${k} still placed (no swap)`);
   if (id === 'atoll') { const M = T.MANCHINEEL_TREES.get('atoll') || []; if (M.length < 3) fail(`atoll: ${M.length} manchineel trees`); if (M.some((t) => Math.hypot(t.post.x - t.x, t.post.z - t.z) > 6)) fail('atoll: a warning post far from its tree'); }
