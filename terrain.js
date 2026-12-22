@@ -910,6 +910,7 @@ export function createTerrainTiles({ field, material, parent }) {
     for (const n of drawn) if (n.mesh) { n.mesh.visible = true; refine(n); lastDrawn.push(n); }
     stats.drawn = drawn.length; stats.queued = want.length;
     if ((frame & 31) === 0) sweep();
+    GROUND_WAYS.pick(fx, fz, free);   // which island's footpaths the ground draws
     veil.update(focus, stats.buildMs > 2 ? 0.25 : 0.6, free);   // its own small budget, smaller in a frame that built tiles (and booked in the ledger)
   }
   /** Build everything the focus needs right now (blocking): call once at start or after a teleport if a hitch is fine. */
@@ -927,7 +928,7 @@ export function createTerrainTiles({ field, material, parent }) {
     set lowSea(v) { lowSea = !!v; }, get lowSea() { return lowSea; },
     /** true while the camera is under water: tiles further than 240 m (hidden by the water) are drawn at half resolution. */
     set underwater(v) { underwater = !!v; }, get underwater() { return underwater; },
-    dispose() { for (const r of roots) disposeNode(r); parent.remove(group); veil.dispose(); },
+    dispose() { for (const r of roots) disposeNode(r); parent.remove(group); veil.dispose(); GROUND_WAYS.release(); },
     /** The moving origin (Phase 11, 2.1). A tile's buffers hold the local metres of the frame it was built in; a shift moves
      *  every node's place by (-dx, -dz) and every built tile (and shadow stand-in) by its own matrix, so what is drawn stays
      *  where it is in the sea and new tiles build in the new frame. A build under way starts again. Shifts are whole multiples
@@ -947,7 +948,7 @@ export function createTerrainTiles({ field, material, parent }) {
       const fill = [...free.values()];
       for (let j = 0; j < gone.length; j++) roots[gone[j]] = makeNode(fill[j][0], fill[j][1], BASE, 0, null);
       stats.shifted = (stats.shifted || 0) + 1; stats.rootsRemade = (stats.rootsRemade || 0) + gone.length;
-      veil.shift(dx, dz);
+      veil.shift(dx, dz); GROUND_WAYS.place();
     },
     /** Stop drawing now and hand back the disposal in small steps (a root's subtree each, then the group and the veil) for the
      *  region loader's dispose queue (regions/dispose.js). The set must not be updated afterwards. */

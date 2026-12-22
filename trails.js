@@ -7,15 +7,15 @@
 // built (a landing, a dock, a building plot, a high point over the sea, the fork of two channels), so it follows the island's real
 // shape. The line between them is found over the ground with a grade limit, so a steep climb turns into switchbacks by itself, and it
 // keeps clear of trunks, rocks, buildings and the water. Then:
-//   - the path: a band of trodden ground laid on the terrain (coral sand, pale grit, black soil), cut steps where it climbs, or a
+//   - the path: a band of trodden ground on the terrain (coral sand, pale grit, black soil), cut steps where it climbs, or a
 //     boardwalk of planks on sleepers over the Tangle Isles mud (all flush with the ground, so walking on it is the same as off it);
 //   - the plants in its way are taken out (ground cover, shrubs and small rocks in the corridor), and flora.js keeps new ones off it;
 //   - the end: a railed bench, a hide, an overlook rail or old stone steps, as the draft has it; a trail post at the start;
 //   - the Tavari find: a carved stone in a low wall or a step, which you can look at (E).
 // Gullhaven already has its lookout trail (islands-extra/gullhaven.js carves and paints it, town.js builds the steps and rails):
 // Quay to cliff is that trail, and this adds only its find, its photo, its hazard note and the sea grape along the lower lane.
-// The path, steps, boardwalk and furniture go into the island's merged props (one mesh already drawn); the trodden band is one
-// mesh per island with its own material (one draw call).
+// The steps, boardwalk and furniture go into the island's merged props (one mesh already drawn); the trodden ground is painted by the
+// terrain's own shader (ground-ways.js: no draw call). With GROUND_WAYS.on false it is the old band laid over the ground, one mesh.
 //
 // Runtime (createTrails, wired in index.html): discovering a trail (its name, how long on foot, its hazard), the photo spot at its
 // end, the carved stone (E), the hazards when they apply (rain in the ravine, high water on Palm Ring, strong gusts on Whalebone),
@@ -26,6 +26,7 @@ import * as THREE from 'three';
 import * as S from './shore.js';
 import { makeToonMaterial } from './shared.js';
 import { FOLIAGE_WIND } from './foliage.js';
+import { GROUND_WAYS, registerWays } from './ground-ways.js';   // the ground draws the trodden ways itself
 import { TAU, mulberry, sm, clamp, fbm } from './islands/common.js';
 import { HOME_CLEAR as HOME_PLOTS } from './veg-kit.js';
 import { ISLANDS } from './atlas.js';   // Driftwood Key's building plots (home.js PLOTS): the garden ridge keeps off them
@@ -41,7 +42,7 @@ export const PACE = { kmh: 5, minPer10mClimb: 1 };
 /** How near (m) counts as at the start, at the photo spot and at the find. */
 export const NEAR = { start: 7, photo: 6, find: 2.0, hazard: 10 };
 /** Ground colours of the trodden band by surface. */
-const SURF = {
+export const SURF = {
   sand: ['#e3d1a2', '#cdb98a'], grit: ['#d9d3c2', '#b9b19c'], soil: ['#5a4a3c', '#3f342c'], coral: ['#efe2c0', '#d8c59a'],
 };
 /**
@@ -300,6 +301,8 @@ export function* planIslandTrails(K) {
     K.disposers.push(() => { if (LIVE.get(K.I.id) === out) LIVE.delete(K.I.id); });
   }
   const foot = yield* buildFootpaths(K);
+  const ways = out.concat(foot).filter((T) => T.way);
+  if (ways.length) K.disposers.push(registerWays(K.I.id, { ways: ways.map((T) => ({ pts: T.pts, hw: T.way.hw })), colours: SURF[ways[0].way.surface] }));   // one surface an island
   return foot.length ? out.concat(foot) : out;   // the plants keep off the footpaths too; only the named trails are LIVE (found, timed)
 }
 
@@ -317,7 +320,7 @@ function* buildFootpaths(K) {
     out.push(T);
     if (K.pace.due()) { yield; K.pace.resume(); }
   }
-  { // one mesh for all of them (one draw call)
+  if (!GROUND_WAYS.on) { // one mesh for all of them (one draw call)
     const pos = [], col = [];
     for (const T of out) { const g = T.mesh.geometry; pos.push(...g.attributes.position.array); col.push(...g.attributes.color.array); K.group.remove(T.mesh); g.dispose(); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
@@ -380,8 +383,10 @@ function clearCorridor(K, T) {
     if (keep.length !== l.length) { l.length = 0; for (const v of keep) l.push(v); }
   }
 }
-/** The trodden band: three rows of vertices across the path, laid on the ground, a little darker at the edges, its own surface colour. */
+/** The trodden way: left for the ground to draw (T.way; planIslandTrails hands an island's ways to ground-ways.js). The old way of it, with
+ *  GROUND_WAYS.on false: five rows of vertices across the path, laid on the ground, a little darker at the edges, its own surface colour. */
 function trodden(K, T, surface, rng) {
+  if (GROUND_WAYS.on) { T.way = { hw: TRAIL.hw, surface: SURF[surface] ? surface : 'sand' }; return; }
   const H = K.H, [cA, cB] = SURF[surface] || SURF.sand, A = C(cA), B = C(cB), tc = new THREE.Color(), pos = [], col = [], n = T.pts.length;
   const paint = typeof K.shape?.color === 'function' ? K.shape.color.bind(K.shape) : null;
   const rows = [];
