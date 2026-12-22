@@ -26,7 +26,7 @@ const A = await mkHome(W, {}); const { home, state, player } = A;
 const consistent = (tag, H = home) => {
   const b = mineOf(W.boxes), o = mineOf(W.obstacles), P = H._placed;
   ok(b.length === P.boxes.length && new Set(b).size === b.length && b.every((x) => P.boxes.includes(x)) && o.length === P.obstacles.length && o.every((x) => P.obstacles.includes(x))
-    && W.boxes.length - b.length === world0.b && W.obstacles.length - o.length === world0.o, `${tag}: exactly the standing buildings' colliders, once each (${b.length} boxes, ${o.length} posts), and everyone else's as before`, { b: b.length, p: P.boxes.length, others: W.boxes.length - b.length, world0 });
+    && W.boxes.length - b.length === world0.b && W.obstacles.length - o.length + P.under.length === world0.o && P.under.every((x) => !W.obstacles.includes(x)), `${tag}: exactly the standing buildings' colliders, once each (${b.length} boxes, ${o.length} posts), and everyone else's as before`, { b: b.length, p: P.boxes.length, others: W.boxes.length - b.length, world0 });
 };
 consistent('nothing built'); ok(!mineOf(W.boxes).length && home._placed.floors.length === 0, 'nothing built: no walls or floors');
 for (const n of [1, 2, 3]) { loadLv(state, ALL(n)); A.frame(0.1); consistent(`everything at step ${n} (a load)`); const ids = new Set([...mineOf(W.boxes), ...mineOf(W.obstacles)].map((b) => b.home)); ok(IDS.every((id) => ids.has(id) || home._placed.floors.some((f) => f.id === id)), `step ${n}: every building stops or carries the walker`, IDS.filter((id) => !ids.has(id) && !home._placed.floors.some((f) => f.id === id))); }
@@ -127,6 +127,10 @@ const fine = (p, H) => { if (!clear(p.x, p.z)) return 'in a wall'; const h = W.w
   const xs = Array.from({ length: 2000 }, (_, i) => [Math.sin(i * 12.9) * 55, Math.cos(i * 78.2) * 55]); let sum = 0; for (const [x, z] of xs) sum += W.walkHeight(x, z);
   const time = () => { const t0 = performance.now(); for (let k = 0; k < 40; k++) for (const [x, z] of xs) sum += W.walkHeight(x, z); return (performance.now() - t0) / (40 * xs.length) * 1000; }; const full = Math.min(time(), time(), time()); loadLv(state, {}); A.frame(0.05); const none = Math.min(time(), time(), time());
   ok(full - none < 2 && Number.isFinite(sum), `the whole Key adds ${(full - none).toFixed(2)} microseconds to a ground query (${none.toFixed(2)} without)`); }
+
+// ---- 5a. nothing of the island's own stands in the way on a deck (shore boulders lie under the jetty and the boat shed)
+{ const stuck = []; for (const n of [1, 2, 3]) { loadLv(state, ALL(n)); A.frame(0.05); const J = home.jetty(), hx = Math.sin(J.heading), hz = Math.cos(J.heading); for (let d = 0; d < J.len - 0.5; d += 0.25) if (![-0.7, -0.35, 0, 0.35, 0.7].some((k) => clearOf(J.root.x + hx * d + hz * k, J.root.z + hz * d - hx * k, W.boxes, W.obstacles, R))) stuck.push([n, d]); }
+  ok(!stuck.length, 'you can walk the jetty to its end at every step', stuck.slice(0, 6)); loadLv(state, {}); A.frame(0.05); ok(W.obstacles.length === world0.o, 'with nothing built the rocks are all solid again'); }
 
 // ---- 5b. night: windows, spill and light points come up with the dusk, and a higher step is brighter
 { const { SHARED } = await import('../../shared.js'), G = home._group, cols = (n) => { const m = G.getObjectByName(n); return m ? Array.from(m.geometry.attributes.color.array) : []; }, sum = (n) => cols(n).reduce((v, q) => v + q, 0);

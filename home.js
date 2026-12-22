@@ -439,8 +439,8 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   let stale = false;   // changed while away from home: drawn on coming back
   const unsettled = new Set();   // buildings whose walls and floors have just changed: see that the player is not in one (settle)
   const work = { meshes: [], fresh: null, old: null, scaf: null, solid: false };   // the meshes of the build moment (makeWork below)
-  // boxes, obstacles, floors, walk: what the built buildings add to the walker's world. info: each building as it stands now (its spots, berths, beds)
-  const placed = { boxes: [], obstacles: [], walk: [], floors: [], info: {}, of: {} };
+  // under: the island's own rocks that a building stands over. boxes, obstacles, floors, walk: what the built buildings add to the walker's world. info: each building as it stands now (its spots, berths, beds)
+  const placed = { boxes: [], obstacles: [], walk: [], floors: [], info: {}, of: {}, under: [] };
   /** The step of a building that stands: while the next one goes up the old one does, until the new walls are up. 0: nothing yet. */
   const standing = (id) => (building && building.id === id && !work.solid ? building.level - 1 : lvOf(id));
   /** Everything about the look and the walls again, from what is shown now. Away from home the ground under the Key does not answer: later, then. */
@@ -480,6 +480,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   function placeColliders() {
     const drop = (L, gone) => { if (!gone.length) return; const S0 = new Set(gone); let n = 0; for (let i = 0; i < L.length; i++) if (!S0.has(L[i])) L[n++] = L[i]; L.length = n; };
     const was = placed.of; drop(world.boxes, placed.boxes); drop(world.obstacles, placed.obstacles);
+    for (const o of placed.under) world.obstacles.push(o); placed.under = [];
     placed.boxes = []; placed.obstacles = []; placed.walk = []; placed.floors = []; placed.info = {}; placed.of = {};
     for (const id of IDS) {
       if (!lvOf(id)) continue;
@@ -490,6 +491,8 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       for (const w of I.walk) placed.walk.push({ ...w, p: plots[id] });
       if (c.floors) placed.floors.push(c.floors);
     }
+    // a shore boulder or a palm of the island's own whose middle is under a deck or a wall of ours: the building stands over it, so it stops nobody up there
+    if (placed.boxes.length || placed.floors.length) { placed.under = world.obstacles.filter((o) => !o.home && !o.bush && (walkAt(o.x, o.z) != null || !clearOf(o.x, o.z, placed.boxes, [], 0.1))); drop(world.obstacles, placed.under); }
     for (const id of IDS) if (was[id] !== placed.of[id]) unsettled.add(id);
     doors.clear();
   }
