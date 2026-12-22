@@ -2046,7 +2046,7 @@ function buildHouse(B, h, glass, i = 0, legacy = true, busy = [], panes = 2) {
   if (!legacy) return buildDeckhouse(B, h, glass, i, KIT, h.flueZ != null ? busy.concat(h.flueZ) : busy, panes);
   B.tag('house' + i);
   const dy = deckHeight, { z0, z1, w: wb } = h, wt = h.low ? wb * 0.97 : wb * 0.89, top = dy((z0 + z1) / 2) + h.h, rake = h.low ? 0 : 0.12, tw = top + 0.025;
-  const wall = h.low || h.varnish ? C.trim : C.cabin, roof = h.low ? C.cabin : h.roofDark ? C.margin : C.stripe;
+  const wall = h.low || h.varnish ? C.trim : C.cabin, roof = h.low ? C.cabin : h.roofDark ? C.margin : C.roof || C.stripe;
   for (const sx of [1, -1]) { const n = V(sx, 0.12, 0); B.quad(V(sx * wb, dy(z0) - 0.02, z0), V(sx * wb, dy(z1) - 0.02, z1), V(sx * wt, tw, z1 - rake), V(sx * wt, tw, z0), wall, n, n, n, n); }
   const fN = V(0, 0.25, 1).normalize(), aN = V(0, 0, -1);
   B.quad(V(wb, dy(z1) - 0.02, z1), V(-wb, dy(z1) - 0.02, z1), V(-wt, tw, z1 - rake), V(wt, tw, z1 - rake), wall, fN, fN, fN, fN);
@@ -2866,6 +2866,7 @@ function* buildSmallSkinSteps(B, o, fine = true) {
   { const Z = HL.Z; for (let i = 0; i < Z.length - 1; i++) for (let k = 0; k < o.sub; k++) zs.push(lerp(Z[i], Z[i + 1], k / o.sub)); zs.push(Z[Z.length - 1]); }
   for (const z of o.cuts || []) if (!zs.some((q) => Math.abs(q - z) < 1e-4)) zs.push(z);
   zs.sort((a, b) => a - b);
+  const SH = C.wale || C.stripe;   // her sheer strake's paint (hulls.js)
   const n = o.strakes, pt = zs.map((z) => girthRow(z, n)), mir = (p) => V(-p.x, p.y, p.z);
   const nor = pt.map((row, i) => row.map((p, r) => {
     const a = pt[Math.max(0, i - 1)][r], b = pt[Math.min(zs.length - 1, i + 1)][r], c = row[Math.max(0, r - 1)], d = row[Math.min(n, r + 1)];
@@ -2876,7 +2877,7 @@ function* buildSmallSkinSteps(B, o, fine = true) {
   B.tag('hull'); if (o.warp) B.warp(o.warp);   // (a drawn curve for the ends, over the same lines)
   const lap = o.lap || 0, fl = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
   for (let i = 0; i < zs.length - 1; i++) { if (fine && i && i % SKIN_ROWS === 0) yield; for (let r = 0; r < n; r++) {
-    const col = r >= n - (o.sheerN || 0) ? C.stripe : C.hull;
+    const col = r >= n - (o.sheerN || 0) ? SH : C.hull;
     for (const sx of [1, -1]) {
       const P = (j, q, out) => { const p = pt[j][q], m = nor[j][q]; return V(sx * (p.x + m.x * out), p.y + m.y * out, p.z + m.z * out); }, N = (j, q) => V(sx * nor[j][q].x, nor[j][q].y, nor[j][q].z);
       const a = P(i, r, lap), b = P(i, r + 1, 0), c = P(i + 1, r + 1, 0), d = P(i + 1, r, lap);
@@ -2885,7 +2886,7 @@ function* buildSmallSkinSteps(B, o, fine = true) {
         fl.crossVectors(e1.subVectors(b, a), e2.subVectors(d, a)); if (fl.lengthSq() < 1e-14) fl.crossVectors(e1.subVectors(c, a), e2.subVectors(d, a));
         fl.normalize(); if (fl.dot(na) < 0) fl.negate(); na = nb = nc = nd = fl.clone();
       }
-      const sk = col === C.stripe ? -1 : r;   // (the sheer strakes in the stripe colour stay painted)
+      const sk = col === SH ? -1 : r;   // (the sheer strakes in the stripe colour stay painted)
       const LS = o.lapShade;   // (fjordboat.js: each strake a shade of its own, and the shadow its upper neighbour's lap casts on it)
       if (LS && lap) {
         const pc = shadeOf(col, 1 + LS.tone * Math.sin(r * 2.4 + 0.7)), f = r < n - 1 ? 1 - LS.band : 1;
@@ -3735,10 +3736,10 @@ function* refitSteps(model, LOOK, spec, fine) {
   if (sheath) C.bottom = SHEATHING[sheath];
   FIN.wood = wood; FIN.metal = sheath;
   // Sail cloth: canvas as built (red headsails with a white band), or tanbark or modern white on every sail; a sail colour dyes any of them.
-  const cloth = clamp(look.cloth | 0, 0, CLOTHS.length - 1), plainSails = !!look.sail || cloth > 0;
+  const LV = HULLS.LIVERY[tier] || {}, cloth = clamp((look.cloth | 0) || (!look.sail && LV.cloth) || 0, 0, CLOTHS.length - 1), plainSails = !!look.sail || cloth > 0;
   // (G.canvas: a ship's sails are plain canvas as built, the headsails too: the barque's; a colour the player chooses still dyes them)
-  const sailCol = look.sail || CLOTHS[cloth] || SAIL_CLOTH[clamp(up.cloth | 0, 0, 3)], bandCol = look.band || (G.canvas ? sailCol : C.stripe), jibCol = look.jib || look.sail || CLOTHS[cloth] || (G.canvas ? sailCol : C.jib);
-  const headBand = plainSails || G.canvas ? bandCol : C.main;   // headsails in the sloop's colours: the red jib cloth with a white band
+  const sailCol = look.sail || CLOTHS[cloth] || SAIL_CLOTH[clamp(up.cloth | 0, 0, 3)], bandCol = look.band || (G.canvas ? sailCol : look.stripe || LV.band || C.stripe), jibCol = look.jib || look.sail || CLOTHS[cloth] || (G.canvas ? sailCol : LV.jib || C.jib);
+  const headBand = plainSails || G.canvas || LV.jib ? bandCol : C.main;   // headsails in the sloop's colours: the red jib cloth with a white band
   const pattern = look.pattern | 0;
   // What stays: materials (so nothing recompiles), the three groups other modules hold, the streamers.
   const M = model.mats || (model.mats = { hull: model.hull.material, rig: model.rig.material, tellR: model.tellMain.material, tellG: model.tellJibS.material,

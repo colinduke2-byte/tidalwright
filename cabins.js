@@ -84,22 +84,24 @@ const COL = {
   oilskin: '#f2c230', rug: '#ffffff', glowLamp: '#ffd486', glowStove: '#ff7a2e', books: ['#8c2f2a', '#2c4e6e', '#3f6b45', '#c79a3b', '#6b3f63', '#d9cfb6', '#24394f', '#a3532c'],
 };
 
+const CUSH = [COL.cushion, COL.cushionB];   // (as built; a palette may bring its own: PALS cush)
 // Each cabin's palette (SPECS pal): three materials and the frame. wall: the house walls ([colour, code]); bulk: the bulkheads;
 // lining: the hull's ceiling (painted battens); head: the deckhead and the underside of the deck; beam: the deck beams, knees
 // and clamps; trim: door frames; fwd: the second compartment's paint (fo'c'sles were painted white or whitewashed); sole: the
 // sole's teak (teak and holly; a workboat's is plain deal).
-const PALS = {
+const PALS = {   // cush: the seat and back cushions' cloth; quilt: a tint over the patchwork; books: how much of a shelf is books (else 0.78; the racer stows rolled charts and flags)
   base: { wall: ['#a5633a', 2], bulk: ['#a5633a', 2], lining: '#dcc49a', head: '#f4ecdc', beam: '#9a5a32', trim: '#6e3d22', fwd: '#ece4d2', sole: '#a8703f' },
+  trader: { wall: ['#a5633a', 2], bulk: ['#a5633a', 2], lining: '#dcc49a', head: '#f4ecdc', beam: '#9a5a32', trim: '#6e3d22', fwd: '#ece4d2', sole: '#a8703f' , cush: ['#8a2f28', '#9a3b31'], quilt: '#f3e2c4' },
   cuddy: { wall: ['#efe7d6', 5], bulk: ['#efe7d6', 5], lining: '#e7ddc6', head: '#f6f1e6', beam: '#a86a3c', trim: '#8e5530', fwd: '#ece4d2', sole: '#a8703f' },
   yacht: { wall: ['#f1eadb', 5], bulk: ['#8a4f2c', 2], lining: '#ebe2cd', head: '#f7f2e8', beam: '#94562f', trim: '#6e3d22', fwd: '#ebe4d3', sole: '#a8703f' },
-  varnish: { wall: ['#8e532f', 2], bulk: ['#f0e9da', 5], lining: '#e2d2b0', head: '#f5efe2', beam: '#7a4426', trim: '#5e3220', fwd: '#e9e1cd', sole: '#a8703f' },
-  mahogany: { wall: ['#6e3520', 2], bulk: ['#6e3520', 2], lining: '#d8c5a0', head: '#f4eee0', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },
-  greatcabin: { wall: ['#e6d5a8', 5], bulk: ['#e6d5a8', 5], lining: '#efe6cf', head: '#f6f1e4', beam: '#6a3420', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },   // (the brigantine: panels in buttermilk under mahogany beams; no port lets light in, so her paint must)
-  saloon: { wall: ['#eee7d8', 5], bulk: ['#eee7d8', 5], lining: '#ebe3d0', head: '#f8f4ea', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },   // (the barque: white and gold, mahogany overhead)
-  work: { wall: ['#cdbf95', 5], bulk: ['#64735a', 5], lining: '#d9cfb2', head: '#efe8d6', beam: '#6f5a3e', trim: '#4e5a3c', fwd: '#c4b896', sole: '#8f7a5c' },
-  white: { wall: ['#f3efe6', 5], bulk: ['#f3efe6', 5], lining: '#eee8da', head: '#f8f5ee', beam: '#e6dfcf', trim: '#b07a4a', fwd: '#eee8da', sole: '#a8703f' },
-  expedition: { wall: ['#c5cfc2', 5], bulk: ['#8a5a34', 2], lining: '#e3e1d4', head: '#f3f2ea', beam: '#86552f', trim: '#6e4326', fwd: '#e0ddcf', sole: '#a8703f' },
-  racer: { wall: ['#c79e68', 2], bulk: ['#c79e68', 2], lining: '#e6d9bd', head: '#f4f1ea', beam: '#a9834f', trim: '#8a643a', fwd: '#e6e0d0', sole: '#b38a5c' },
+  varnish: { wall: ['#8e532f', 2], bulk: ['#f0e9da', 5], lining: '#e2d2b0', head: '#f5efe2', beam: '#7a4426', trim: '#5e3220', fwd: '#e9e1cd', sole: '#a8703f', cush: ['#33597a', '#3d678a'], quilt: '#e3ebef' },
+  mahogany: { wall: ['#6e3520', 2], bulk: ['#6e3520', 2], lining: '#d8c5a0', head: '#f4eee0', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f', cush: ['#742a2a', '#833535'], quilt: '#f3dcd2' },
+  greatcabin: { wall: ['#e6d5a8', 5], bulk: ['#e6d5a8', 5], lining: '#efe6cf', head: '#f6f1e4', beam: '#6a3420', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f', cush: ['#8f5a2a', '#9f6833'], quilt: '#f4e6cc' },   // (the brigantine: panels in buttermilk under mahogany beams; no port lets light in, so her paint must)
+  saloon: { wall: ['#eee7d8', 5], bulk: ['#eee7d8', 5], lining: '#ebe3d0', head: '#f8f4ea', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f', cush: ['#33513f', '#3e604b'], quilt: '#e4ecdf' },   // (the barque: white and gold, mahogany overhead)
+  work: { wall: ['#cdbf95', 5], bulk: ['#64735a', 5], lining: '#d9cfb2', head: '#efe8d6', beam: '#6f5a3e', trim: '#4e5a3c', fwd: '#c4b896', sole: '#8f7a5c', cush: ['#6d5f45', '#7b6c50'], quilt: '#e2d2b0' },
+  white: { wall: ['#f3efe6', 5], bulk: ['#f3efe6', 5], lining: '#eee8da', head: '#f8f5ee', beam: '#e6dfcf', trim: '#b07a4a', fwd: '#eee8da', sole: '#a8703f', cush: ['#2b7178', '#35828a'], quilt: '#d6ebe8' },
+  expedition: { wall: ['#c5cfc2', 5], bulk: ['#8a5a34', 2], lining: '#e3e1d4', head: '#f3f2ea', beam: '#86552f', trim: '#6e4326', fwd: '#e0ddcf', sole: '#a8703f', cush: ['#a8562c', '#b86637'], quilt: '#f0e2cc' },
+  racer: { wall: ['#c79e68', 2], bulk: ['#c79e68', 2], lining: '#e6d9bd', head: '#f4f1ea', beam: '#a9834f', trim: '#8a643a', fwd: '#e6e0d0', sole: '#b38a5c', cush: ['#6a2029', '#7a2a34'], quilt: '#f3ddd2', books: 0.3 },
 };
 
 // ───────────────────────────── The hull from inside ─────────────────────────────
@@ -177,7 +179,7 @@ SPECS[tierOf('yacht')] = { sole: -0.95, lamp: 0.56, deep: [0.25, 0.42], za: -0.4
 
 // the junk-rigged trader (junk.js): her poop cabin, under the house at her stern (z -0.45 to 1.9), shut off from the hold by a
 // bulkhead just abaft the mizzen mast (z 2.25); standing headroom, the three-master's fittings
-SPECS[RIG.findIndex((G) => G.junk)] = { sole: -0.6, lamp: 0.52, deep: [-0.1, 0.5], za: -0.41, zf: 2.05, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 1.5, room: 'poop cabin',
+SPECS[RIG.findIndex((G) => G.junk)] = { sole: -0.6, lamp: 0.52, deep: [-0.1, 0.5], za: -0.41, zf: 2.05, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 1.5, pal: 'trader', room: 'poop cabin',
   fwd: { z1: 7.9, step: 0, name: 'hold', door: 'door', hatch: [3.7, 5.7], hw: 0.8 } };   // (her hold, under the hatch: you walk forward into it)
 
 // Furniture from other modules (boatlooks.js): build(ctx) adds to a cabin as it is built; key(spec) -> a string that changes when
@@ -591,6 +593,7 @@ export function buildInterior(tier, up = {}) {
   const B = makeBatch(), Bg = makeBatch(), M = mats(), group = new THREE.Group(); group.name = 'tw-cabin'; group.visible = false;
   const { sole, za, zf, xs } = S;
   const PAL = PALS[S.pal] || PALS.base, cWall = PAL.wall[0], kWall = PAL.wall[1], cBulk = PAL.bulk[0], kBulk = PAL.bulk[1];
+  [COL.cushion, COL.cushionB] = PAL.cush || CUSH; COL.quilt = PAL.quilt || '#ffffff';
   // the second compartment (S.fwd): its sole a step up (the hull rises forward), out to zx
   const F = S.fwd || null, zx = F ? F.z1 : zf, sole2 = F ? sole + F.step : sole;
   const soleAt = (z) => (F && z > zf + 1e-4 ? sole2 : sole);
@@ -911,7 +914,7 @@ export function buildInterior(tier, up = {}) {
     const rnd = () => { k = (k * 9301 + 49297) % 233280; return k / 233280; };
     while (z < z1 - 0.05) {
       const inAt = (q) => Math.min(xh(q, ys + 0.1), xh(q, ys + 0.002)) - 0.15, xin = Math.min(inAt(z), inAt(z + 0.08));   // (they stand on the shelf: where the hull flares, set out by its width higher up, their feet were behind the lining)
-      if (rnd() < 0.78) {   // a run of books
+      if (rnd() < (PAL.books ?? 0.78)) {   // a run of books
         const n = 3 + Math.floor(rnd() * 6);
         for (let i = 0; i < n && z < z1 - 0.04; i++) {
           const t = 0.022 + rnd() * 0.02, hgt = 0.13 + rnd() * 0.07, d = 0.1 + rnd() * 0.03, lean = i === n - 1 ? 0.18 : 0;
@@ -919,6 +922,10 @@ export function buildInterior(tier, up = {}) {
           z += t + 0.002;
         }
         z += 0.03 + rnd() * 0.05;
+      } else if (PAL.books && rnd() < 0.7) {   // the racer's: charts rolled and tied, signal flags folded in their pigeon holes
+        if (rnd() < 0.5) { const l = Math.min(0.42, z1 - z - 0.03); for (const [dx, dy] of [[0.05, 0.024], [0.1, 0.024], [0.075, 0.066]]) if (l > 0.12) { B.geo(new THREE.CylinderGeometry(0.023, 0.023, l, 8), '#efe4c8', B.at(sx * (inAt(z + l / 2) + dx), ys + dy, z + l / 2, Math.PI / 2, 0, 0)); B.geo(new THREE.CylinderGeometry(0.0245, 0.0245, 0.02, 8, 1, true), '#a83a32', B.at(sx * (inAt(z + l / 2) + dx), ys + dy, z + l / 2, Math.PI / 2, 0, 0)); } z += l + 0.05; }
+        else for (let i = 0; i < 4 && z < z1 - 0.1; i++) { B.box(0.11, 0.055 + 0.015 * (i % 2), 0.075, ['#c8372d', '#2f5f86', '#e0ae3a', '#e9dfc2'][(i + seed) % 4], sx * (inAt(z + 0.04) + 0.075), ys + 0.034, z + 0.04, 0, 0, 0, CLOTH); z += 0.083; }
+        z += 0.04;
       } else if (rnd() < 0.5) {   // a jar
         B.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 10), '#c9d9d2', B.at(sx * (xin + 0.06), ys + 0.05, z + 0.04));
         B.geo(new THREE.CylinderGeometry(0.037, 0.037, 0.02, 10), COL.brass, B.at(sx * (xin + 0.06), ys + 0.11, z + 0.04), METAL);

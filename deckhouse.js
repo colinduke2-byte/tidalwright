@@ -32,7 +32,7 @@ export function buildDeckhouse(B, h, glass, i, K, busy = [], panes = 2) {
   const { C, V } = K, dy = K.deckHeight;
   B.tag('house' + i);
   const { z0, z1, w: wb } = h, wt = h.low ? wb * 0.97 : wb * 0.89, top = h.top ?? dy((z0 + z1) / 2) + h.h, rake = h.low ? 0 : 0.12, tw = top + 0.025;
-  const wall = h.low || h.varnish ? C.trim : C.cabin, roof = h.low ? C.cabin : h.roofDark ? C.margin : C.stripe;
+  const wall = h.low || h.varnish ? C.trim : C.cabin, roof = h.low ? C.cabin : h.roofDark ? C.margin : C.roof || C.stripe;
   const y0 = (z) => dy(z) - 0.02, plinth = h.low ? 0 : Math.min(HOUSE.plinth, h.h * 0.3);
   const xAt = (y, yb) => lerp(wb, wt, (y - yb) / (tw - yb));                       // a side wall's half width at height y
   // Walls: the sides lean in, the front is raked; a varnished coaming band at the foot of each, then the wall's own colour.

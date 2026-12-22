@@ -23,6 +23,7 @@
 // sold, wait in Y.store. Moving a part to another boat costs a little labour (partLabour). A save from before this (one shared
 // set of parts and looks) loads onto the boat being sailed; parts beyond its slots go to storage, never lost.
 import * as THREE from 'three';
+import { paintOf, LIVERY } from './hulls.js';
 import { RIG, HULL_MASK_N, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF, WOODS, CLOTHS, SHEATHING } from './ship.js';
 import { createMainClearance } from './ocean.js';
 import { isLiveItem, tankHasRoom } from './galley.js';
@@ -362,7 +363,7 @@ export function decodeYard(s) {
 export function specOf(y, cloth = 0) {
   const look = {};
   for (const k of LOOK_KEYS) { const o = LOOKS[k].opts[y.look[k] | 0]; if (o && o[1] != null && o[1] !== 0) look[k] = o[1]; }
-  if (look.sail || look.cloth) look.band = look.stripe || SHIP_C.stripe;
+  if (look.sail || look.cloth) look.band = look.stripe || LIVERY[y.tier]?.band || SHIP_C.stripe;
   if (y.name) look.name = y.name;
   return { tier: y.tier, up: { ...drawUp(y.up), cloth }, look };   // (a rare part is drawn as the level its `as` names: rareparts.js)
 }
@@ -1226,7 +1227,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       <div class="twy-card"><div class="twy-cardhead"><div><b>Her name</b><small>Shown on the transom. Up to 16 letters.</small></div>
       <input class="twy-nameinput" type="text" maxlength="16" value="${esc(Y.name || SHIP_NAME)}" aria-label="Boat name" data-key="name"><button data-act="rename" data-key="rename">Rename</button></div></div><div class="twy-cards">`;
     h = h.replace(/<div class="twy-cards">$/, '');
-    const builtCol = { hull: SHIP_C.hull, stripe: SHIP_C.stripe, bottom: SHIP_C.bottom, sail: SHIP_C.main, flag: SHIP_C.stripe, boot: SHIP_C.boot, rope: SHIP_C.rope };
+    const builtCol = { hull: SHIP_C.hull, stripe: SHIP_C.stripe, bottom: SHIP_C.bottom, boot: SHIP_C.boot, ...paintOf(Y.tier), sail: SHIP_C.main, flag: SHIP_C.stripe, rope: SHIP_C.rope };   // (her own paint: hulls.js)
     const sheath = Y.up.copper | 0;
     // why a choice does not show right now (it is kept, and shows again when the cause goes)
     const hidden = { hull: (Y.look.finish | 0) ? 'Hidden while the topsides are varnished: choose Painted above to show it.' : '',

@@ -100,10 +100,32 @@ export const shapeOf = (tier) => SHAPES[tier] || null;
 /** Her paint as built, into ship.js's colour table C before the player's own paint (look) goes on: hull, bottom and boot
  *  top; her sheer stripe goes in C.wale (the hull's own stripe only: C.stripe also dyes sail bands, roofs and gear). */
 export function paintAsBuilt(C, tier, look = {}) {
-  const P = HULLS[tier]?.paint;
+  const P = paintOf(tier), L = LIVERY[tier];
   if (P) { C.hull = P.hull; C.bottom = P.bottom; C.boot = P.boot; }
   C.wale = look.stripe || P?.stripe || null;
+  C.roof = look.stripe || L?.roof || null;
 }
+// Each boat's own colours beyond her hull, as built (by tier; the sloop and the catamaran wear the red of ship.js's C):
+//   roof   her deckhouse roofs' canvas (the player's trim colour dyes it, as it does the sloop's)
+//   cloth  the sail cloth she comes with (ship.js CLOTHS: 1 tanbark), until the player chooses another cloth or a dye
+//   jib    her headsails' cloth; band: the bands in her sails (and round the headsails' edge)
+//   paint  hull, stripe, bottom and boot top of a boat that has no HULLS entry
+export const LIVERY = {
+  1: { roof: '#d6c39b', jib: '#f1e6cb', band: '#2f5276' },                 // the pilot cutter: navy, buff decks, cream headsails
+  2: { roof: '#7ea6b3', jib: '#f4f1e6', band: '#2d6a8f' },                 // the schooner: white and sea blue
+  3: { roof: '#56705f', jib: '#efe3c6', band: '#41604f' },                 // the three-master: bottle green and gilt
+  4: { band: '#2c4a6e', paint: { hull: '#efcb6a', stripe: '#2c4a6e', bottom: '#1f5568', boot: '#ffffff' } },   // the dinghy: butter yellow
+  5: { band: '#3f9d98', paint: { hull: '#a5d3cc', stripe: '#f7f1e2', bottom: '#2f5f68', boot: '#ffffff' } },   // the flats skiff: shallow-water green
+  6: { roof: '#7d8781', cloth: 1, band: '#74301f' },                       // the smack: tarred black, lead-grey roof, bark-tanned sails
+  7: { roof: '#3b8b92', jib: '#8cc5c4', band: '#2f7f86' },                 // the pearl lugger: teal
+  9: { roof: '#dd8f3c', jib: '#e8a453', band: '#dd8f3c', paint: { hull: '#4a6f60', stripe: '#f0e4c6', bottom: '#8a3c2a', boot: '#f0e4c6' } },   // the expedition ketch: green, with a roof and headsails that show from far off
+  10: { jib: '#fbf8f0', band: '#76222e', paint: { hull: '#6e1f2b', stripe: '#d8b056', bottom: '#33454c', boot: '#f3ead6' } },   // the racing yacht: deep red under varnish and gilt
+  11: { roof: '#47705f', cloth: 1, band: '#74301f', paint: { hull: '#8f5c37', stripe: '#b63c2b', bottom: '#2e2722', boot: '#e4d3a8' } },   // the junk: oiled wood, red and green, tanned sails
+  12: { roof: '#90a09a', jib: '#efe6cf', band: '#3d5669' },                // the brigantine
+  13: { roof: '#c4b088' },                                                 // the barque
+};
+/** Her hull's paint as built: { hull, stripe, bottom, boot }, or null for the sloop's own colours. */
+export const paintOf = (tier) => HULLS[tier]?.paint || LIVERY[tier]?.paint || null;
 
 // ───────────────────────────── The deck table (read by the deck, rig and cabin agents; only this file writes it) ─────────────
 // Per tier: the hull stations Z (boat frame, from the transom to the stem), the deck's height Y at each (what the crew walks
