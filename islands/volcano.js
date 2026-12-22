@@ -243,7 +243,9 @@ export function shape(I) {
   const corner = (i, j) => { const k = i + j * (GN + 1), v = relief[k]; return v === v ? v : (relief[k] = reliefAt(i, j)); };
   const relieved = (x, z) => {
     const u = (x - gx0) / G4, v = (z - gz0) / G4; if (!(u >= 0 && v >= 0 && u < GN && v < GN)) return 0;
-    const i = u | 0, j = v | 0, a = u - i, b = v - j; return mix(mix(corner(i, j), corner(i + 1, j), a), mix(corner(i, j + 1), corner(i + 1, j + 1), a), b);
+    const i = u | 0, j = v | 0, k = i + j * (GN + 1), a = u - i, b = v - j; let p = relief[k], q = relief[k + 1], r = relief[k + GN + 1], t = relief[k + GN + 2];
+    if (p !== p) p = corner(i, j); if (q !== q) q = corner(i + 1, j); if (r !== r) r = corner(i, j + 1); if (t !== t) t = corner(i + 1, j + 1);   // (not worked out yet)
+    const e = p + (q - p) * a; return e + (r + (t - r) * a - e) * b;
   };
   return Object.assign(Object.create(shp), shp, {
     height(x, z) {
@@ -291,6 +293,7 @@ export function* build(I, ctx) {
   const sw = yield* S.swashMesh(K.lines, H, { pace: K.pace }); if (sw) K.group.add(sw);
   yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, rocks: 1.2, rockBias: 0.4, rockSize: 1.2, wrack: 0.5, pools: 0.8, coconuts: true,
     rockCols: ['#3d3838', '#4a4444', '#332f2f', '#585150'], shellCols: ['#f0e6da', '#e8c9b0'], grass: 'fern', grassH: 2.2, grassK: 0.5, seed: 9 });
+  for (const k of ['seaweed', 'coconut']) sc.items.delete(k);   // one or two tangles and nuts cost a set each: the drift lines and the logs mark the tide here
   yield 'shore';
   // the foot of the sea cliffs: blocks fallen from them, heaped where the old lava ends and standing in the wash; logs thrown up on the black sand
   { const r = mulberry(I.seed * 577 + 3), keep = KEEP.volcano, ways = (WORKED.paths || []).flatMap((p) => p.pts.slice(1).map((b, i) => [...p.pts[i], ...b])), offWay = (x, z, m) => ways.every((w) => segDist(x, z, w[0], w[1], w[2], w[3], [0, 0]) > m);
@@ -318,7 +321,7 @@ export function* build(I, ctx) {
   yield* S.scatterLand(sc, rng, box, 520, 14000, H, (x, z, h) => {
     if (h < 1.6 || h > 55) return null; const sl = S.slopeAt(H, x, z); if (sl > 0.75) return null;
     const g = shp.geo(x, z), r = rng(), f = shp.flank(x, z); if (h > 26 && (f.slip > 0.4 || (f.flow > 0.4 && f.age < 0.3))) return null;   // nothing has rooted on the young lava or the raw slips
-    if (h < 14 && (g.beach > 0.2 || r < 0.3)) { if (palms.some((p) => Math.abs(p.x - x) < 4 && Math.abs(p.z - z) < 4)) return null; palms.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 }); return { key: 'palm' + ((rng() * 4) | 0), ry: rng() * TAU, s: 0.85 + rng() * 0.4, dy: -0.1 }; }
+    if (h < 14 && (g.beach > 0.2 || r < 0.3)) { if (palms.some((p) => Math.abs(p.x - x) < 4 && Math.abs(p.z - z) < 4)) return null; palms.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 }); return { key: 'palm' + ((rng() * 3) | 0), ry: rng() * TAU, s: 0.85 + rng() * 0.4, dy: -0.1 }; }
     trees.push({ x, z, y: h, s: 1.2 }); obstacles.push({ x, z, r: 0.9 });
     return { key: 'shrubA', ry: rng() * TAU, s: 1.6 + rng() * 1.4 };
   }, undefined, { bias: jungle });
@@ -333,7 +336,8 @@ export function* build(I, ctx) {
     return { key: ['rockA', 'rockB', 'rockC'][(rng() * 3) | 0], ry: rng() * TAU, s, sy: 0.6 + rng() * 0.5, dy: -s * 0.3, c: S.C(rng() < 0.5 ? '#4a4444' : '#6a5048') };
   }, undefined, { clump: 0.85, clumpR: 8 });   // Phase 9: blocks fallen in heaps, not sprinkled
   // the ways and the gardens of the worked land (farmland.js clears the plants off them; the colliders of the shrubs and stones go here)
-  { const ways = (WORKED.paths || []).flatMap((p) => p.pts.slice(1).map((b, i) => [...p.pts[i], ...b])), near = (o) => ways.some((w) => segDist(o.x, o.z, w[0], w[1], w[2], w[3], [0, 0]) < o.r + 1.4), gone = new Set();
+  { const ways = (WORKED.paths || []).flatMap((p) => p.pts.slice(1).map((b, i) => [...p.pts[i], ...b])), gates = (WORKED.fields || []).flatMap((f) => (f.gates || []).map((g) => { const a = f.pts[g.e], b = f.pts[(g.e + 1) % f.pts.length]; return [mix(a[0], b[0], g.t), mix(a[1], b[1], g.t)]; })),
+      near = (o) => ways.some((w) => segDist(o.x, o.z, w[0], w[1], w[2], w[3], [0, 0]) < o.r + 1.4) || gates.some((g) => Math.hypot(o.x - g[0], o.z - g[1]) < o.r + 4), gone = new Set();
     for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].r > 0.5 && near(obstacles[i])) { gone.add(obstacles[i].x + ',' + obstacles[i].z); obstacles.splice(i, 1); }
     for (const [, l] of sc.items) { let n = 0; for (let i = 0; i < l.length; i += 13) { if (gone.has(l[i] + ',' + l[i + 2])) continue; if (n !== i) for (let k = 0; k < 13; k++) l[n + k] = l[i + k]; n += 13; } l.length = n; } }
   yield 'scrub';
