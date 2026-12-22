@@ -57,8 +57,10 @@ export const LAYERS = {
     { key: 'purslane', n: 120, band: [0.2, 1.0], slope: 0.25, size: [0.7, 1.2], where: 'any' },
   ],
   volcano: [   // Emberpeak: the rain forest in layers on the wet slopes below the treeline
-    { key: 'canopy', n: 170, band: [8, 70], slope: 0.6, size: [0.85, 1.25], tree: 0.55, where: 'forest', grove: 55, sea: 0.4 },
-    { key: 'bayrum', n: 110, band: [6, 60], slope: 0.6, size: [0.8, 1.2], tree: 0.3, where: 'forest', grove: 45, sea: 0.4 },
+    // (the two trees reach down to the level shelves by the sea and stand in many small groves: they close round the gardens of
+    // land-emberpeak.js, which read as clearings from the water)
+    { key: 'canopy', n: 215, band: [5, 70], slope: 0.6, size: [0.7, 1.2], tree: 0.55, where: 'forest', clump: 0.4, grove: 30, sea: 0.8 },
+    { key: 'bayrum', n: 190, band: [4.5, 60], slope: 0.6, size: [0.75, 1.15], tree: 0.3, where: 'forest', clump: 0.4, grove: 20, sea: 0.8 },
     { key: 'treefern', n: 150, band: [22, 95], slope: 0.7, size: [0.75, 1.25], tree: 0.18, where: 'damp' },
     { key: 'heliconia', n: 190, band: [5, 70], slope: 0.6, size: [0.7, 1.2], where: 'opening' },
   ],

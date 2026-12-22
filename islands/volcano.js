@@ -2,11 +2,13 @@
 // lower slopes, black-sand beaches in two coves, a lava-rock coast elsewhere with sea arches, a steaming vent by the
 // shore, and a steep drop to deep water all round.
 import * as THREE from 'three';
-import { TAU, N, fbm, sm, mix, angDiff, ridged, ringNoise, profile, edgeBlend, waterline } from './common.js';
+import { TAU, N, fbm, sm, mix, angDiff, ridged, ringNoise, profile, edgeBlend, waterline, segDist } from './common.js';
 import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { emberShape, emberBuild, nearestTrail, TRAIL_W, LAKE } from '../islands-extra/emberpeak.js';   // Phase 4 (agent T): trail, crater lake, hot springs
 import { streamShape, streamsBuild, rockPools } from '../streams.js';     // Phase 8 (landforms): Fern fall and Shingle run
+import { landPaint } from '../farmland.js';
+import { LAND as WORKED } from '../islands-extra/land-emberpeak.js';   // the terraced gardens, the cane ground and the paths
 import { KEEP, LANDFORMS, keepWeight, lobes, makeChannel, bench, strata, settleRocks, dropOverCuts } from './landform.js';
 
 // Phase 8 land rework: every landform number in one table. The cone, the trail, the crater lake and the hot springs are
@@ -120,7 +122,7 @@ export function shape(I) {
     if (wall > 0) { tc.copy(basalt).multiplyScalar(0.85 + 0.3 * Math.abs(N(x * 0.9 + z * 0.3, h * 0.08))); out.lerp(tc, wall); }
     return out;
   }
-  const shp = streamShape(I, emberShape(I, { height, color, plan: P, geo }));
+  const shp = streamShape(I, emberShape(I, { height, color, plan: P, geo })), worked = landPaint(WORKED);
   if (!LANDFORMS.on) return shp;
   // Phase 8: the wave-cut platforms and the rock layers, faded out round the places other modules fixed on the ground
   const keep = KEEP.volcano, BENCH = bench(LAND.benches), STRATA = strata({ ...LAND.strata, bands: LAND.strata.bands.map((c) => S.C(c)), damp: S.C('#3b4a34') });
@@ -155,7 +157,7 @@ export function shape(I) {
       if (v > -3.2 && v < 3.6) { const k = keepWeight(keep, x, z); if (k > 0) v = mix(v, BENCH(x, z, v, Math.atan2(x - I.x, z - I.z)), k); }
       return v;
     },
-    color(x, z, h, ny, out) { c1(x, z, h, ny, out); return h > 1.2 && ny < 0.74 ? STRATA(x, z, h, ny, out, (1 - geo(x, z).beach) * keepWeight(keep, x, z)) : out; },
+    color(x, z, h, ny, out) { worked(x, z, h, ny, c1(x, z, h, ny, out)); return h > 1.2 && ny < 0.74 ? STRATA(x, z, h, ny, out, (1 - geo(x, z).beach) * keepWeight(keep, x, z)) : out; },
     gullies,
   });
 }
@@ -213,6 +215,10 @@ export function* build(I, ctx) {
     if (h < 20) return null; const s = 0.6 + Math.pow(rng(), 2) * 2.6; if (h < 70 && s > 0.9) obstacles.push({ x, z, r: s * 0.9 });
     return { key: ['rockA', 'rockB', 'rockC'][(rng() * 3) | 0], ry: rng() * TAU, s, sy: 0.6 + rng() * 0.5, dy: -s * 0.3, c: S.C(rng() < 0.5 ? '#4a4444' : '#6a5048') };
   }, undefined, { clump: 0.85, clumpR: 8 });   // Phase 9: blocks fallen in heaps, not sprinkled
+  // the ways and the gardens of the worked land (farmland.js clears the plants off them; the colliders of the shrubs and stones go here)
+  { const ways = (WORKED.paths || []).flatMap((p) => p.pts.slice(1).map((b, i) => [...p.pts[i], ...b])), near = (o) => ways.some((w) => segDist(o.x, o.z, w[0], w[1], w[2], w[3], [0, 0]) < o.r + 1.4), gone = new Set();
+    for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].r > 0.5 && near(obstacles[i])) { gone.add(obstacles[i].x + ',' + obstacles[i].z); obstacles.splice(i, 1); }
+    for (const [, l] of sc.items) { let n = 0; for (let i = 0; i < l.length; i += 13) { if (gone.has(l[i] + ',' + l[i + 2])) continue; if (n !== i) for (let k = 0; k < 13; k++) l[n + k] = l[i + k]; n += 13; } l.length = n; } }
   yield 'scrub';
   // steam: the crater and a vent beside the second cove
   const crater = S.plume(I.x + 8, PEAK - 22, I.z - 6, { count: 46, rise: 60, spread: 26, size: 28, life: 14, opacity: 0.5, windX: 0.5, windZ: 0.25 });
