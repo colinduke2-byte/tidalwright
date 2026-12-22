@@ -1394,9 +1394,9 @@ const PERCH_MAX = 140;   // most wall and rail tops kept for an island
 export function* farmPerches(farm, res, g, pace) {
   const out = [], tops = [], group = res && res.group; if (!farm || !group) return out;
   group.traverse((o) => {
-    const m = o.isInstancedMesh && /^isle-(field-wall|field-wallc|field-rail|scarecrow)(-far)?$/.exec(o.name); if (!m) return;   // (near and far sets together hold every section, wherever the player is)
-    const h = m[1] === 'scarecrow' ? 1.42 : m[1] === 'field-rail' ? 1.035 : 1.07, A = o.instanceMatrix.array;
-    for (let k = 0; k < o.count; k++) { const q = k * 16, y = A[q + 13] + h * hyp(A[q + 4], A[q + 5], A[q + 6]); if (m[1] === 'scarecrow') for (const s of [-0.45, 0.45]) out.push({ x: A[q + 12] + A[q] * s, y: y + s * 0.03, z: A[q + 14] + A[q + 2] * s, yaw: Math.atan2(A[q + 8], A[q + 10]), occ: null, on: 'scarecrow' }); else { const o = m[1] === 'field-rail' ? -0.05 : 0; tops.push({ x: A[q + 12] + A[q] * o, y, z: A[q + 14] + A[q + 2] * o, yaw: Math.atan2(A[q], A[q + 2]), occ: null, on: m[1] === 'field-rail' ? 'rail' : 'wall' }); } }   // (the top rail is nailed to one side of its posts)
+    const m = o.isInstancedMesh && /^isle-(field-wall|field-wallc|scarecrow)(-far)?$/.exec(o.name); if (!m) return;   // (near and far sets together hold every section, wherever the player is; the rails do not, they are not drawn far off)
+    const h = m[1] === 'scarecrow' ? 1.42 : 1.07, A = o.instanceMatrix.array;
+    for (let k = 0; k < o.count; k++) { const q = k * 16, y = A[q + 13] + h * hyp(A[q + 4], A[q + 5], A[q + 6]); if (m[1] === 'scarecrow') for (const s of [-0.45, 0.45]) out.push({ x: A[q + 12] + A[q] * s, y: y + s * 0.03, z: A[q + 14] + A[q + 2] * s, yaw: Math.atan2(A[q + 8], A[q + 10]), occ: null, on: 'scarecrow' }); else tops.push({ x: A[q + 12], y, z: A[q + 14], yaw: Math.atan2(A[q], A[q + 2]), occ: null, on: 'wall' }); }
   });
   tops.sort((a, b) => a.x - b.x || a.z - b.z); for (let i = 0, st = Math.max(1, tops.length / PERCH_MAX); i < tops.length; i += st) out.push(tops[Math.floor(i)]);
   yield 'farm-walls';

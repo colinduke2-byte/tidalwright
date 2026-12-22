@@ -320,7 +320,7 @@ export function drawNear(K, m, far) {
   K.updaters.push((dt, t, f) => {
     if (!f || (f.x - lx) ** 2 + (f.z - lz) ** 2 < 144) return; lx = f.x; lz = f.z; let n = 0;
     for (const c of cells) if ((c.x - lx) ** 2 + (c.z - lz) ** 2 < R2) for (const v of c.l) { a[n++] = v; a[n++] = v + 1; a[n++] = v + 2; }
-    g.setDrawRange(0, n); m.visible = n > 0; if (m.isInstancedMesh) m.count = 1; ix.needsUpdate = true;
+    g.setDrawRange(0, n); m.visible = n > 0; if (m.isInstancedMesh) m.count = 1; ix.clearUpdateRanges(); ix.addUpdateRange(0, n); ix.needsUpdate = true;
   });
 }
 /** Driftwood Key's footpaths: each follows its plan points (smoothed), a trodden sand band with cut steps where it climbs. */
