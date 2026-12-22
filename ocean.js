@@ -1145,6 +1145,7 @@ const WATER_FRAG = /* glsl */`
         vec3 tint = mix(vec3(0.44, 0.96, 1.0), vec3(0.20, 0.60, 1.05), smoothstep(1.0, 22.0, dn));
         float chroma = smoothstep(0.25, 0.8, (max(ds.r, max(ds.g, ds.b)) - min(ds.r, min(ds.g, ds.b))) / max(max(ds.r, max(ds.g, ds.b)), 0.02)) * (1.0 - 0.8 * smoothstep(0.28, 0.6, dl));   // coral, weed and fish, not pale sand
         ds = mix(vec3(dl), ds / max(uSeaKey, 0.12), mix(0.3, 1.35, chroma));
+        if (dl > 0.38) ds *= (0.38 + 0.26 * (1.0 - exp((0.38 - dl) / 0.26))) / dl;   // white sand under a metre or two of water is held back, or it glares and hides its own shape
         vec3 dv = ds * mix(tint, vec3(0.95, 1.0, 1.0), 0.65 * chroma) * (0.58 + 0.46 * rel);
         dv *= 1.12 * mix(1.0, 0.62, uNight);
         seen = mix(seen, max(dv, 0.0), uDive);
