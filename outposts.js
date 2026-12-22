@@ -723,7 +723,7 @@ function buildStore(B, Q, ry, g, st = B.S || COL) {
   opBoards(B, F, 'x', -d, -1, -w, w, fy, gab(0.02), [{ u0: -dx, u1: dx, y0: fy, y1: fy + dh }, { u0: -0.3, u1: 0.3, y0: fy + Wh + 0.02, y1: fy + Wh + 0.55 }], tar, bat, seed);
   opBoards(B, F, 'x', d, 1, -w, w, fy, gab(0.02), [], tar, bat, seed + 1, 0.52);
   for (const s of [-1, 1]) opBoards(B, F, 'z', s * w, s, -d, d, fy, fy + Wh, [], tar, bat, seed + 2 + s, 0.37);
-  for (const u of [-1, 1]) for (const v of [-1, 1]) box(u * w, Wh / 2, v * d, 0.14, Wh, 0.14, st.wood);
+  for (const u of [-1, 1]) for (const v of [-1, 1]) box(u * w, (Wh - 0.09) / 2, v * d, 0.14, Wh - 0.09, 0.14, st.wood);
   // the doorway: a pale frame, the dark inside with crates and a barrel in it, the left leaf shut, the right one folded back
   opNook(B, at, -w + 0.08, w - 0.08, 0.012, Wh, -d + 0.005, 0.1, st.soot, opMix(st.deck, st.soot, 0.55));
   for (const s of [-1, 1]) box(s * (dx + 0.05), dh / 2, -d - 0.04, 0.11, dh, 0.14, st.woodL);
@@ -760,11 +760,11 @@ function buildSmoke(B, Q, ry, g, st = B.S || COL) {
     for (const [a, b] of [[[-0.3, 0.07, -0.98], [0.22, 0.14, -0.7]], [[0.28, 0.07, -1.0], [-0.18, 0.18, -0.66]], [[-0.05, 0.07, -1.06], [0.05, 0.22, -0.62]]]) opPole(B, at(...a), at(...b), 0.05, 5, opMix(st.dark, st.soot, 0.6), st.woodL); }
   box(0, sH + 0.02, 0, D.w + 0.16, 0.09, D.d + 0.16, st.dark);   // the plate the boards stand on
   // dark boards, smoke-stained; the hatch in front stands open on two bars of fish
-  const wall = opMix(st.dark, st.wood, 0.35), hu = 0.56, h0 = sH + 0.1, h1 = Wh - 0.12;
+  const wall = opMix(st.dark, st.wood, 0.35), hu = 0.56, h0 = sH + 0.1, h1 = Wh - 0.25;
   opBoards(B, F, 'x', -d, -1, -w, w, fy + sH + 0.06, fy + Wh, [{ u0: -hu, u1: hu, y0: fy + h0, y1: fy + h1 }], wall, st.soot, seed);
   opBoards(B, F, 'x', d, 1, -w, w, fy + sH + 0.06, fy + Wh, [], wall, st.soot, seed + 1, 0.48);
   for (const s of [-1, 1]) opBoards(B, F, 'z', s * w, s, -d, d, fy + sH + 0.06, gab, [], wall, st.soot, seed + 2 + s, 0.4);
-  for (const u of [-1, 1]) for (const v of [-1, 1]) box(u * w, (sH + Wh) / 2, v * d, 0.15, Wh - sH, 0.15, st.wood);
+  for (const u of [-1, 1]) for (const v of [-1, 1]) box(u * w, (sH + Wh - 0.12) / 2, v * d, 0.15, Wh - 0.12 - sH, 0.15, st.wood);   // (their heads stay under the roof)
   opNook(B, at, -w + 0.1, w - 0.1, h0 - 0.02, Wh, -d + 0.01, -d + 0.66, st.soot);
   for (const [v, y] of [[-d + 0.12, h1 - 0.07], [-d + 0.38, h1 - 0.02]]) { opPole(B, at(-hu - 0.1, y, v), at(hu + 0.1, y, v), 0.022, 4, st.iron); for (let k = 0; k < 4; k++) { const u = -0.42 + k * 0.26 + (v > -d + 0.2 ? 0.13 : 0); if (u > hu || (k & 1 && v > -d + 0.2)) continue; const [x, yy, z] = at(u, y - 0.25 - hh(seed + k, v) * 0.05, v); opFish(B, [x, yy, z], [0, -1, 0], [Math.cos(ry), 0, -Math.sin(ry)], 0.46, SMOKED, SMOKED2); } }
   for (const s of [-1, 1]) { box(s * (hu + 0.04), (h0 + h1) / 2, -d - 0.03, 0.09, h1 - h0, 0.12, st.wood); const m = s * (hu + 0.36), lw = 0.54; for (let k = 0; k < 2; k++) box(m + (k - 0.5) * lw / 2, (h0 + h1) / 2, -d - 0.09, lw / 2 - 0.012, h1 - h0 - 0.02, 0.04, jit(st.stripe, 0.1, seed, k + s * 3)); for (const y of [h0 + 0.14, h1 - 0.14]) box(m, y, -d - 0.12, lw - 0.03, 0.07, 0.03, st.iron); }
@@ -933,7 +933,7 @@ export function buildOutpostLights(P, built, g, panes = outpostPanes(P, built, g
         for (let r = 0; r < 3; r++) for (let j = 0; j < 3; j++) { const p = [G(r + 1, j), G(r + 1, j + 1), G(r, j + 1), G(r, j)]; if (same(q.y, ...p)) quad(glow, none, ...p); }
       } else { const y = q.h / 2 - 0.012, w = hw - 0.012, C = mul(GLOW.lamp, big ? 1.25 : 1.05), E = mul(GLOW.winHi, big ? 1 : 0.85), mid = [at(0, 0), C], R = [at(-w, -y), at(w, -y), at(w, y), at(-w, y)].map((p) => [p, E]); for (let k = 0; k < 4; k++) put(glass, off, R[k], R[(k + 1) % 4], mid); }
     }
-    if (big) { point(q.x, q.y, q.z, 1.1, GLOW.lamp, 2.2, 0); pool(q.x, q.z, q.y, 4.2, 0.2); }
+    if (big) { point(q.x, q.y, q.z, 1.1, GLOW.lamp, 2.2, 0); if (P.keeper) pool(q.x, q.z, q.y, 4.2, 0.2); }   // (on land the lamp is too high over the steep shore to light it)
     else if (!thin) { point(q.x, q.y, q.z, 0.5, GLOW.lamp, 1.6, 0); pool(q.x, q.z, q.y, 2.3, 0.62); }
   }
   // a hut you can walk into: the lamp on its table lights the room, and the open door the porch
