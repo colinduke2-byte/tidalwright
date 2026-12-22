@@ -336,7 +336,7 @@ function buildBigHull(B) {
   // varnished top strake up to the sheer.
   const HG = RIG.find((g) => g.lines === HL), sBand = HG && HULLS.hullOf(HG.tier)?.band;   // (band: a hull's own sheer stripe, m below the sheer [top, bottom]: the barque's white band)
   const rowY = (z) => {
-    const k = keelAt(z), s = sheerAt(z), wl = HL.stem ? Math.max(0.06, k + 0.006) : Math.max(0.06, k + 0.1), boot = HL.stem ? Math.max(0.13, k + 0.012) : wl + 0.07 * dk, st0 = s - (sBand ? sBand[1] : 0.36 * dk), st1 = s - (sBand ? sBand[0] : 0.22 * dk);
+    const k = keelAt(z), s = sheerAt(z), fine = HL.stem && (!HL.ctr || z > 0), wl = fine ? Math.max(0.06, k + 0.006) : Math.max(0.06, k + 0.1), boot = fine ? Math.max(0.13, k + 0.012) : wl + 0.07 * dk, st0 = s - (sBand ? sBand[1] : 0.36 * dk), st1 = s - (sBand ? sBand[0] : 0.22 * dk);
     return [k, lerp(k, wl, 0.22), lerp(k, wl, 0.45), lerp(k, wl, 0.66), lerp(k, wl, 0.85), wl, boot, lerp(boot, st0, 0.34), lerp(boot, st0, 0.68), st0, st1, s - 0.1 * dk, s];
   };
   const NR = 13, STRIPE = 9;
@@ -374,7 +374,7 @@ function buildBigHull(B) {
   B.tag('hull');
   const wo = 0.028 * dk;
   for (let i = 0; i < zs.length - 1; i++) for (const sx of [1, -1]) {
-    const o = (j, r) => { const p = pt[j][r], n = nor[j][r]; return V(sx * (p.x + n.x * wo), p.y + n.y * wo, p.z + n.z * wo); }, f = (j, r) => V(sx * pt[j][r].x, pt[j][r].y, pt[j][r].z);
+    const o = (j, r) => { const p = pt[j][r], n = nor[j][r], w = HL.stem ? wo * (1 - 0.8 * sstep(HL.bow - 0.7 * dk, HL.bow, zs[j])) : wo; return V(sx * (p.x + n.x * w), p.y + n.y * w, p.z + n.z * w); }, f = (j, r) => V(sx * pt[j][r].x, pt[j][r].y, pt[j][r].z);
     const nA = V(sx * nor[i][STRIPE].x, nor[i][STRIPE].y, nor[i][STRIPE].z), nB = V(sx * nor[i + 1][STRIPE].x, nor[i + 1][STRIPE].y, nor[i + 1][STRIPE].z);
     B.quad(o(i, STRIPE), o(i, STRIPE + 1), o(i + 1, STRIPE + 1), o(i + 1, STRIPE), band[STRIPE], nA, nA, nB, nB);
     const upN = V(0, 1, 0), dnN = V(0, -1, 0);
@@ -390,7 +390,7 @@ function buildBigHull(B) {
   // Deck, its covering board, and the cap rail (planks in proportion: the flag is the plank scale).
   const upN = V(0, 1, 0);
   for (let i = 0; i < zs.length - 1; i++) {
-    const col = (z) => { const e = deckEdge(z), m = Math.min(0.13 * dk, e * 0.5), y = deckHeight(z); return [V(e, y, z), V(e - m, y, z), V(0, y, z), V(m - e, y, z), V(-e, y, z)]; };
+    const col = (z) => { const e = Math.max(0, deckEdge(z) - 0.02 * dk), m = Math.min(0.13 * dk, e * 0.5), y = deckHeight(z); return [V(e, y, z), V(e - m, y, z), V(0, y, z), V(m - e, y, z), V(-e, y, z)]; };
     const a = col(zs[i]), b = col(zs[i + 1]);
     B.tag('deck');
     for (let k = 0; k < 4; k++) B.quad(a[k], b[k], b[k + 1], a[k + 1], k === 0 || k === 3 ? C.margin : C.deck, upN, upN, upN, upN, HL.plank || dk);
@@ -405,7 +405,7 @@ function buildBigHull(B) {
     // The inside of the bulwark, from the deck up under the cap rail, in the cabin's white.
     B.tag('bulwark');
     for (const sx of [1, -1]) {
-      const iw = (z) => { const bm = beamAt(z), s = sheerAt(z); return [V(sx * deckEdge(z), deckHeight(z), z), V(sx * Math.max(0, bm - 0.075 * dk), s - 0.03 * dk, z)]; };
+      const iw = (z) => { const bm = beamAt(z), s = sheerAt(z); return [V(sx * Math.max(0, deckEdge(z) - 0.02 * dk), deckHeight(z), z), V(sx * Math.max(0, bm - 0.075 * dk), s - 0.03 * dk, z)]; };
       const p = iw(zs[i]), n = iw(zs[i + 1]), inN = V(-sx, 0.15, 0).normalize();
       B.quad(p[0], n[0], n[1], p[1], C.cabin, inN, inN, inN, inN);
     }
@@ -1820,6 +1820,7 @@ function shapeLines(G, L0) {
   if (sh.raised) { const dD0 = L.dD; L.raised = sh.raised; L.dD = (z) => dD0(z) + raisedAt(sh.raised, z); }   // a ship's poop and fo'c'sle head (barque.js)
   if (sh.spoon) L.stem = FLEET.stemCurve(sh.spoon, L0.bow);   // (a drawn stem over the same lines)
   if (sh.subs) L.subs = sh.subs;
+  if (sh.stem) L.stem = HULLS.stemProfile(sh.stem, L0.bow, L0.k, L0.K[L0.K.length - 1], L0.S[L0.S.length - 1] + dS[dS.length - 1]);
   if (sh.counter) { L.ctr = sh.counter; L.stern = STERN_Z - sh.counter.len; }   // (keelAt, beam0: the counter's lines; the mask keeps STERN_Z)
   return L;
 }
@@ -1907,7 +1908,7 @@ function catDeck(G, D) {
 // What fleet.js builds with: this file's own helpers (the hull functions read the lines in use, HL).
 const KIT = { movingPart, rudderBlade: HULLS.buildRudderBlade, MAST_Z, MAST_TOP, BOOM_Y, BOOM_LEN, SAIL_ROWS, SAIL_COLS, makeRopes, sailNormals, V, C, makeBatch, hullFlag, deckHeight, deckEdge, beamAt, sheerAt, keelAt, halfBreadth, mastPt, mastZAt, gaffMastR, SPRUCE, ROLLER, TAFF, horseZ, mastR,
   buildHouse: (B, h, glass, i) => buildHouse(B, h, glass, i), lanternAt: (G) => lanternAt(G), boomCeiling: (G, x, z) => boomCeiling(G, x, z), STERN_Z,
-  get dk() { return HL.dk; }, get plank() { return HL.plank || HL.dk; }, get bul() { return HL.bul; }, get stern() { return HL.stern; }, transomZ: (y) => transomZ(y), spritAt: (G, z) => spritAt(G, z), gaffPlan: (G) => gaffPlan(G), roofTop: (G, z) => roofTop(G, z), houseTop: (G, z) => houseTop(G, z) };
+  get dk() { return HL.dk; }, get plank() { return HL.plank || HL.dk; }, get bul() { return HL.bul; }, get stern() { return HL.stern; }, transomZ: (y) => transomZ(y), stem: (p) => (HL.stem ? HL.stem(p) : p), spritAt: (G, z) => spritAt(G, z), gaffPlan: (G) => gaffPlan(G), roofTop: (G, z) => roofTop(G, z), houseTop: (G, z) => houseTop(G, z) };
 const unitMatrix = (m) => new THREE.Matrix4().makeTranslation(0, m.y, m.z).multiply(new THREE.Matrix4().makeScale(m.s, m.sy, m.s)).multiply(new THREE.Matrix4().makeTranslation(0, -BOOM_Y, -MAST_Z));
 // The top of the crown of the roof over z (the deck where there is no house).
 const fifeZ = (m) => mastZAt(m, deckHeight(m.z)) + 0.45 * m.s + (m.square ? m.square.fife ?? 0.3 : 0);   // the fife rail before a mast on the open deck (square.fife: the barque's, clear of her masts' wide partners)
@@ -2128,7 +2129,7 @@ function buildBigFittings(B, G, glass, D) {
   else if (G.yacht) YACHT.buildDeck(B, D, G, KIT, glass);   // (no bowsprit: the forestay comes to her stem head)
   else {
   B.tag('sprit'); B.rod(V(0, sy + 0.24, pz + 0.05), V(0, tipY, bow + G.sprit), 0.1, 0.055, C.spar, 6, true);
-  B.tag('bobstay'); B.rod(V(0, tipY - 0.03, bow + G.sprit - 0.06), V(0, 0.3, bow - 0.34), 0.016 * dk, 0.016 * dk, C.wire, 4);
+  B.tag('bobstay'); B.rod(V(0, tipY - 0.03, bow + G.sprit - 0.06), V(0, 0.3, HL.stem ? stemZ(G, 0.3) - 0.02 : bow - 0.34), 0.016 * dk, 0.016 * dk, C.wire, 4);
   B.tag('whiskers'); for (const sx of [1, -1]) B.rod(V(0, tipY - 0.02, bow + G.sprit - 0.1), V(sx * (beamAt(bow - 1.6) + 0.005), sheerAt(bow - 1.6) - 0.1, bow - 1.6), 0.012 * dk, 0.012 * dk, C.wire, 4);
   }
   B.tag('roller'); B.box(0.1, 0.08, 0.36, C.metal, ROLLER.x, ROLLER.y - 0.06, ROLLER.z - 0.12);
@@ -2687,10 +2688,11 @@ function buildGaffSpar(B, m) {
   for (const u of [0.45, 0.8]) B.geo(new THREE.CylinderGeometry(0.057 - 0.012 * u, 0.057 - 0.012 * u, 0.035, 7), C.metal, B.at(0, L * u, 0));   // the peak halyard's bands
 }
 // The four corners of gaff mast m's sail in its pivot's frame at this hoist (0..1): out = [A, B, C, D].
+const gaffBundle = (m) => 0.042 * Math.sqrt(0.5 * m.luff * (m.boom + m.gaff));   // the furled sail's radius (m)
 function gaffCorners(m, hoist, out) {
   if (m.lug) return FLEET.lugCorners(m, hoist, out, GAFF_STEEVE);
   const bt = m.rake + GAFF_STEEVE, sb = Math.sin(bt), cb = Math.cos(bt), rA = m.r + 0.03, rB = gaffMastR(m, m.luff) + 0.03;
-  const ty = lerp(0.5, m.luff, hoist), gam = lerp(Math.PI / 2 - bt - 0.05, m.gam, hoist);
+  const ty = lerp(0.16 + 1.2 * gaffBundle(m), m.luff, hoist), gam = lerp(Math.PI / 2 - bt, m.gam, hoist);   // (lowered, the gaff lies along the furled sail)
   out[0].set(0, 0.16, -rA); out[1].set(0, ty, -lerp(rA, rB, hoist));
   out[2].set(0, (m.boom - 0.12) * sb + 0.085 * cb, -(m.boom - 0.12) * cb + 0.085 * sb);
   out[3].set(0, ty + m.gaff * Math.cos(gam), out[1].z - m.gaff * Math.sin(gam));
@@ -2732,7 +2734,7 @@ function capStayClear(sA, sB, m) {
   return true;
 }
 // z of the stem (the keel line where it rises through height y at the bow).
-function stemZ(G, y) { let a = G.bow - 2.6, b = G.bow; for (let k = 0; k < 30; k++) { const c = (a + b) / 2; if (keelAt(c) < y) a = c; else b = c; } return (a + b) / 2; }
+function stemZ(G, y) { let a = G.bow - 2.6, b = G.bow; for (let k = 0; k < 30; k++) { const c = (a + b) / 2; if (keelAt(c) < y) a = c; else b = c; } const z = (a + b) / 2; return HL.stem ? HL.stem(V(0, y, z)).z : z; }
 // The classic bowsprit: a varnished spar with a white end over the stem, its gammon iron, a dolphin striker with the
 // bobstay and martingale stays to the stem, bowsprit shrouds to the bows, and footropes on stirrups (near only).
 function buildClassicSprit(B, D, G) {
@@ -3777,7 +3779,7 @@ function* refitSteps(model, LOOK, spec, fine) {
       const BB = makeBatch(); if (m.junk) JUNKS.buildJunkBoom(BB, m, KIT); else buildGaffBoom(BB, m); const boomMesh = BB.mesh(M.rig); boomMesh.castShadow = false; pivot.add(boomMesh);   // (a thin spar's shadow is not worth a draw call in the shadow pass)
       const GB = makeBatch(); if (m.lug) FLEET.buildLugYard(GB, m, KIT); else buildGaffSpar(GB, m); const gaff = GB.mesh(M.rig); gaff.castShadow = false; pivot.add(gaff); far += BB.triangles + GB.triangles;
       const sail = makeSail(sailCol, bandCol, LOOK, !m.junk, pattern, m.junk ? m.junk.n : Math.round(8 * m.luff / 6.6), Math.round(11 * m.s)); sail.material.transparent = true; fadeMats.push(sail.material); pivot.add(sail);   // (a junk sail: a seam at every batten, no reef points)
-      sail.userData.deferNormals = true; sail.userData.bundleR = 0.042 * Math.sqrt(0.5 * m.luff * (m.boom + m.gaff)); far += SAIL_ROWS * SAIL_COLS * 2;
+      sail.userData.deferNormals = true; sail.userData.bundleR = gaffBundle(m); far += SAIL_ROWS * SAIL_COLS * 2;
       const tell = makeTelltales([[4, 8, 0], [7, 8, 0], [10, 8, 0]], M.tellR); pivot.add(tell); near += 3 * 4;
       const P = gaffPlan(G)[i];
       // A topsail over the gaff (m.topsail): jib-headed, its luff laced to the topmast, its clew at the gaff's tip. It hangs in the boat's
@@ -4091,7 +4093,7 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
     // Sheet from the boom to its horse; the peak halyard from two bands on the gaff to its blocks on the masthead.
     const bt = m.rake + GAFF_STEEVE, sl = SHEET_BOOM * m.s;
     if (m.sheet) { gQ.set(0, sl * Math.sin(bt) - 0.14 * Math.cos(bt), -sl * Math.cos(bt) - 0.14 * Math.sin(bt)).applyMatrix4(gM);
-      R.seg(gQ.x - 0.025, gQ.y, gQ.z, -0.03, m.sheet.y, m.sheet.z, 0.012); R.seg(gQ.x + 0.025, gQ.y, gQ.z, 0.03, m.sheet.y, m.sheet.z, 0.012); }
+      R.seg(gQ.x - 0.045, gQ.y, gQ.z, -0.05, m.sheet.y, m.sheet.z, 0.009); R.seg(gQ.x + 0.045, gQ.y, gQ.z, 0.05, m.sheet.y, m.sheet.z, 0.009); }
     for (let k = m.lug ? 1 : 0; k < 2; k++) { gQ.copy(b.gaff.position).addScaledVector(gD, gl * (m.lug ? m.lug : k ? 0.45 : 0.8)).addScaledVector(gN, 0.05).applyMatrix4(gM); const q = b.blocks[k]; R.seg(gQ.x, gQ.y, gQ.z, q.x, q.y, q.z, 0.009); }
   }
 }
@@ -4134,7 +4136,7 @@ function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
   if (!far) R.begin();
   // The sheet of masts[0], which ocean.js swings: from its boom to its horse.
   const sheetOf = (m, bang, rx) => { if (far || !m.sheet) return; const sx = -SHEET_BOOM * m.s * Math.sin(bang), sz = m.z - SHEET_BOOM * m.s * Math.cos(bang), y = m.y - 0.13 + SHEET_BOOM * m.s * Math.sin(rx);   // (rx: the boom topped up on its lift: its block goes up with it)
-    R.seg(sx - 0.025, y, sz, -0.03, m.sheet.y, m.sheet.z, 0.012); R.seg(sx + 0.025, y, sz, 0.03, m.sheet.y, m.sheet.z, 0.012);
+    R.seg(sx - 0.045, y, sz, -0.05, m.sheet.y, m.sheet.z, 0.009); R.seg(sx + 0.045, y, sz, 0.05, m.sheet.y, m.sheet.z, 0.009);
     if (!X.G.small) RIGS.liftRope(R, KIT, m, bang, rx); };   // and its topping lift
   if (X.battens) X.battens.begin();
   if (X.gaff) drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far, R, mkClear);
@@ -4209,8 +4211,8 @@ function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
     if (k && X.heads[k - 1].mesh.visible) headClear(X.heads[k - 1], h);
     if (!far) {   // the sheet: clew to the lead block on the leeward rail, then aft to its cleat
       const s = xC.x >= 0 ? 1 : -1, Lk = X.leads[k];
-      if (!Lk) { const zl = xC.z - 0.9; R.seg(xC.x, xC.y, xC.z, s * Math.max(0.5, widthAt(X.G, zl) - 0.2), deckAt(X.G, zl) + 0.12, zl, 0.011); continue; }
-      R.seg(xC.x, xC.y, xC.z, s * Lk.x, Lk.y + 0.01, Lk.z, 0.011);
+      if (!Lk) { const zl = xC.z - 0.9; R.seg(xC.x, xC.y, xC.z, s * Math.max(0.5, widthAt(X.G, zl) - 0.2), deckAt(X.G, zl) + 0.12, zl, 0.009); continue; }
+      R.seg(xC.x, xC.y, xC.z, s * Lk.x, Lk.y + 0.01, Lk.z, 0.009);
       R.seg(s * Lk.x, Lk.y - 0.015, Lk.z - 0.02, s * Lk.x, Lk.cd + 0.03, Lk.cz + 0.04, 0.009);
     }
   }

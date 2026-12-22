@@ -277,10 +277,10 @@ export function galleyUnit(c, z0, z1) {
   B.geo(new THREE.TorusGeometry(0.022, 0.007, 5, 10), '#e7e2d6', B.at(-(xs + 0.2) - 0.04, yt + 0.045, sb + 0.1, 0, Math.PI / 2, 0));
   const wy = yt + 0.46;
   for (const [z, r, col] of [[zs0 + 0.08, 0.1, COL.iron], [zs0 + 0.34, 0.075, '#4d565c']]) {
-    const x = -((c.counter != null && wy < c.yd(z) ? xh(z, wy) : c.xWall(wy, z)) - 0.014);   // (on the hull lining where it hangs below the side deck)
-    B.geo(new THREE.CylinderGeometry(r, r, 0.014, 14), col, B.at(x, wy, z, 0, 0, Math.PI / 2), code.METAL);
-    B.rod(V(x, wy - r, z), V(x, wy - r - 0.16, z), 0.011, 0.011, COL.woodDark, 5, true);
-    B.geo(new THREE.SphereGeometry(0.012, 5, 4), COL.brass, B.at(x, wy - r - 0.16, z), code.METAL);
+    const wall = (y) => -((c.counter != null && y < c.yd(z) ? xh(z, y) : c.xWall(y, z)) - 0.014), y = c.counter != null ? Math.max(wy - 0.12, c.yd(z) + r + 0.04) : wy - 0.12, yh = y + r + 0.15;   // (on the hull lining where it hangs below the side deck)
+    B.geo(new THREE.CylinderGeometry(r, r * 0.86, 0.026, 16), col, B.at(wall(y) + 0.008, y, z, 0, 0, -Math.PI / 2), code.METAL);
+    B.rod(V(wall(y + r) + 0.012, y + r - 0.01, z), V(wall(yh) + 0.012, yh, z), 0.009, 0.011, COL.woodDark, 6, true);   // hung by its handle on a brass hook
+    B.rod(V(wall(yh) - 0.01, yh - 0.012, z), V(wall(yh) + 0.035, yh - 0.012, z), 0.005, 0.005, COL.brass, 5);
   }
   // a brass oil lamp on gimbals on the hull over the sink
   const lz = sc, ly = yt + 0.22, lx = -(xh(lz, yt + 0.25) - 0.09);

@@ -56,19 +56,20 @@ for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
     const steps = Math.max(12, Math.ceil(((P.walk.z1 - P.walk.z0) / 1.25 + 1) / 0.25));
     for (let i = 0; i < steps; i++) {
       await h.ev(() => { const tw = window.__tw; tw.keys.add('KeyW'); tw.advance(0.25); });
-      const q = await st(); maxOut = Math.max(maxOut, Math.abs(q.lx) - P.walk.x, q.lz - P.walk.z1, P.walk.z0 - q.lz);
+      const q = await st(); maxOut = Math.max(maxOut, Math.min(...(P.walk.zones || [{ x0: -P.walk.x, x1: P.walk.x, z0: P.walk.z0, z1: P.walk.z1 }]).map((w) => Math.max(w.x0 - q.lx, q.lx - w.x1, w.z0 - q.lz, q.lz - w.z1))));
     }
     await h.ev(() => window.__tw.keys.delete('KeyW'));
     s = await st();
     ok(s.lz > P.walk.z1 - 0.05, `${T}: W walks forward to the end of the cabin (z ${s.lz.toFixed(2)} of ${P.walk.z1.toFixed(2)})`);
     ok(maxOut < 1e-6, `${T}: never outside the walkable sole (worst ${maxOut.toFixed(4)} m)`);
     // sideways into the settee: stopped at the settee front
+    await h.ev((w) => window.__tw.cabins.standAt(0, w.z0 + 0.1), P.walk);
     for (let i = 0; i < 6; i++) await h.ev(() => { const tw = window.__tw; tw.keys.add('KeyA'); tw.advance(0.25); });
     await h.ev(() => window.__tw.keys.delete('KeyA'));
     s = await st(); ok(Math.abs(s.lx) <= P.walk.x + 1e-6 && Math.abs(s.lx) > P.walk.x - 0.05, `${T}: A walks to the settee and stops there (x ${s.lx.toFixed(3)}, limit ${P.walk.x.toFixed(3)})`);
     // the chart: opens the map
     const chart = P.spots.find((x) => x.id === 'chart');
-    await h.ev((c) => { window.__tw.cabins.standAt(c.x, c.z); window.__tw.advance(0.35); }, chart);
+    await h.ev((c) => { window.__tw.cabins.standAt(c.x, c.z); window.__tw.cabins.lookAtSpot(c.id); window.__tw.advance(0.35); }, chart);
     s = await st(); ok(s.prompt === chart.label, `${T}: at the chart the prompt is "${chart.label}" (${s.prompt})`);
     await press('KeyE');
     const mapOpen = await h.ev(() => !!(window.__tw.map && window.__tw.map.isOpen));
@@ -78,7 +79,7 @@ for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
     const book = P.spots.find((x) => x.id === 'journal');
     ok(!!book, `${T}: the bookshelf has the journal`);
     if (book) {
-      await h.ev((c) => { window.__tw.cabins.standAt(c.x, c.z); window.__tw.advance(0.35); }, book);
+      await h.ev((c) => { window.__tw.cabins.standAt(c.x, c.z); window.__tw.cabins.lookAtSpot(c.id); window.__tw.advance(0.35); }, book);
       s = await st(); ok(s.prompt === book.label, `${T}: at the bookshelf the prompt is "${book.label}" (${s.prompt})`);
       await press('KeyE');
       const jOpen = await h.ev(() => !!(window.__tw.journal && window.__tw.journal.isOpen));
@@ -92,7 +93,7 @@ for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
       const sp = P.spots.find((x) => x.id === id);
       ok(!!sp === want.includes(id), `${T}: the ${id} spot ${want.includes(id) ? 'is' : 'is not'} fitted (${sp ? 'present' : 'absent'})`);
       if (!sp) continue;
-      await h.ev((c) => { const tw = window.__tw; tw.player.message = ''; tw.cabins.standAt(c.x, c.z); tw.cam.reset(tw.boat.heading + (c.id === 'sink' ? Math.PI : 0), 0.3); tw.advance(0.35); }, sp);   // (the sink is in the corner behind the stove: you look aft at it)
+      await h.ev((c) => { const tw = window.__tw; tw.player.message = ''; tw.cabins.standAt(c.x, c.z); tw.cabins.lookAtSpot(c.id); tw.advance(0.35); }, sp);   // (you look at a thing to use it)
       s = await st(); ok(s.prompt === sp.label, `${T}: at the ${id} the prompt is "${sp.label}" (${s.prompt})`);
       await press('KeyE');
       s = await st();
@@ -106,7 +107,7 @@ for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
   const bunk = P.spots.find((x) => x.id === 'bunk');
   ok(!!bunk, `${T}: the bunk part gives a bunk below`);
   if (bunk) {
-    await h.ev((c) => { window.__tw.cabins.standAt(c.x, c.z); window.__tw.advance(0.35); }, bunk);
+    await h.ev((c) => { window.__tw.cabins.standAt(c.x, c.z); window.__tw.cabins.lookAtSpot(c.id); window.__tw.advance(0.35); }, bunk);
     s = await st(); ok(s.prompt !== bunk.label, `${T}: no "sleep" at noon (${s.prompt})`);
     await h.ev(() => { const tw = window.__tw; tw.state.g.time = 21 * 50; if (tw.cabins.plan.sit) tw.cam.reset(tw.boat.heading + 1.5, 0.4); tw.advance(0.35); });
     s = await st(); ok(s.prompt === bunk.label, `${T}: after dark at the bunk the prompt is "${bunk.label}" (${s.prompt})`);
@@ -125,7 +126,7 @@ for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
   // up the ladder
   const up = P.spots.find((x) => x.id === 'up');
   if (P.sit) await h.ev(() => { const tw = window.__tw; tw.state.g.time = 21 * 50; tw.cam.reset(tw.boat.heading + Math.PI, 0.4); tw.advance(0.35); });   // the cuddy: look aft to the hatch (after dark too)
-  await h.ev((c) => { const tw = window.__tw; if (!tw.cabins.plan.sit) tw.state.g.time = 12 * 50; tw.cabins.standAt(c.x, c.z); tw.advance(0.35); }, up);   // (at noon: the bunk prompt is for after dark)
+  await h.ev((c) => { const tw = window.__tw; if (!tw.cabins.plan.sit) tw.state.g.time = 12 * 50; tw.cabins.standAt(c.x, c.z); tw.cabins.lookAtSpot(c.id); tw.advance(0.35); }, up);   // (at noon: the bunk prompt is for after dark)
   s = await st(); ok(s.prompt === 'E go up on deck', `${T}: at the ladder the prompt is "E go up on deck" (${s.prompt}, hour ${s.hour.toFixed(1)})`);
   await press('KeyE'); await h.ev(() => window.__tw.advance(2.5));
   s = await st();

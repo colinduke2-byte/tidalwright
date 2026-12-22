@@ -139,7 +139,7 @@ export const BARQUE = {
   hull: { name: 'four-masted barque', bow: 'clipper', knee: 0.5, stern: 'counter', keel: { fwd: 0.6, toe: 0.24, root: 0.12, foot: 0.09 },
     transom: 'hull', wale: [], band: [0.8, 1.5], ports: { z0: 7.4, z1: 42.0, step: 2.6, w: 0.5, h: 0.4, color: '#16181b' }, gilt: '#d7b157',
     paint: { hull: '#1d2024', stripe: '#ebe6da', bottom: '#8a3a2a', boot: '#e9e3d4' } },
-  shape: { dS: [0.4, 0.3, 0.26, 0.24, 0.26, 0.34, 0.5, 0.66], deck: { from: -0.45, ramp: 6, share: 0.55 }, raised: [POOP, FOC],
+  shape: { stem: { back: 0.3, over: 0.7, ease: 1.5, run: 1 }, dS: [0.4, 0.3, 0.26, 0.24, 0.26, 0.34, 0.5, 0.66], deck: { from: -0.45, ramp: 6, share: 0.55 }, raised: [POOP, FOC],
     counter: { len: 2.2, knuckle: 1.5, sweep: 1.6, taper: 0.5, rake: 0.6 } },
   // the harbour tow (tow.js): its fee, how fast the tug tows her, where it leaves her
   tow: { fee: 400, speed: 2.2, out: 260, inOff: 90, near: 600 },
