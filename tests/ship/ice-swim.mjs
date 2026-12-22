@@ -27,10 +27,15 @@ const res = await h.ev(async () => {
   const b0 = T.boat.position.clone(); for (let i = 1; i < 40 && !best; i++) for (const a of [0, 1.57, 3.14, 4.71]) if (!best) at(b0.x + Math.sin(a) * i * 180, b0.z + Math.cos(a) * i * 180);
   if (!best) return { none: true };
   const from = { x: best.x + best.r + 6, z: best.z }; T.boat.position.set(best.x + best.r + 30, 0, best.z + 20); T.boat.speed = 0; __twTeleport(from.x, from.z, 'swim', 0, -Math.PI / 2, 0.1); T.advance(0.3);
-  let least = 99, p = P.position; T.cam.reset(-Math.PI / 2, 0.1); T.keys.add('KeyW'); let now = best;
-  for (let k = 0; k < 150; k++) { T.advance(1 / 30); for (const s of D.OBSTACLE_SOURCES) for (const o of s() || []) if (o.id === best.id && Math.hypot(o.x - best.x, o.z - best.z) < 20 && Math.hypot(o.x - p.x, o.z - p.z) - o.r < 99) least = Math.min(least, Math.hypot(o.x - p.x, o.z - p.z) - o.r); }
-  T.keys.clear(); return { best, mode: P.mode, least: +least.toFixed(2), swam: +(Math.hypot(p.x - from.x, p.z - from.z)).toFixed(1) };
+  let least = 99, near = 0, p = P.position, flip = 0, d0 = 99, start = null;
+  const now = () => { let n = null, m = 1e9; for (const s of D.OBSTACLE_SOURCES) for (const o of s() || []) if (o.id === best.id) { const q = Math.hypot(o.x - p.x, o.z - p.z) - o.r; if (q < m) { m = q; n = { x: o.x, z: o.z, r: o.r }; } } return n; };   // (the nearest of the berg's parts)
+  for (let k = 0; k < 420; k++) {
+    const o = now(); if (!o) continue; const d = Math.hypot(o.x - p.x, o.z - p.z) - (o.r || 5); start ??= d;
+    if (k % 45 === 44) { if (d > d0 + 0.3 && d > 2) flip = flip ? 0 : Math.PI; d0 = d; } if (!k) d0 = d;   // (swimming the wrong way: turn about)
+    T.cam.reset(Math.atan2(o.x - p.x, o.z - p.z) + flip, 0.1); T.keys.add('KeyW'); T.advance(1 / 30); const e = now(); if (e) { const q = Math.hypot(e.x - p.x, e.z - p.z) - e.r; least = Math.min(least, q); if (q < 1) near++; }
+  }
+  T.keys.clear(); return { best, mode: P.mode, least: +least.toFixed(2), start: +start.toFixed(1), near, flip: !!flip };
 });
-ok('a swimmer comes up to a berg and is kept out of it', !res.none && res.least > -0.3 && res.least < 2.5 && res.swam > 2, JSON.stringify(res));
+ok('a swimmer comes up to a berg and is kept out of it', !res.none && res.least > 0 && res.least < 1 && res.near > 30 && res.start > 3, JSON.stringify(res));
 await h.page.screenshot({ path: process.argv[2] || 'p3shots/ice-swim.png' }).catch(() => {});
 console.log('errors', h.errors.length, h.errors.slice(0, 6).join(' | ').slice(0, 900)); console.log(fails ? `${fails} FAILED` : 'ALL PASS'); await h.browser.close(); process.exit(fails ? 1 : 0);
