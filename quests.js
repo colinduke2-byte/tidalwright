@@ -16,7 +16,8 @@
 // the Quests page before the step it changes, so the game knows which ending you are working toward. The last step is
 // always to go back to the giver's island; then the closing line for your choice, the coins and the keepsake.
 // Keepsakes (burgees, recipes, marks, plates) are recorded on the Quests page; a mark is also drawn on the chart where the work was done.
-// The systems that would make the rest useful (recipe cards, furnishings) are not in the game yet.
+// The aquarium print stands by the Key's aquarium; the two bird plates, the burgee and the net needle hang in the Key's house (home-look.js
+// KEEPSAKES). Recipe cards are names only.
 // Saved in state.g.quests = { a: { id: { s, c, n, at, day } }, d: { id: { c, day } }, keep: [names] } (old saves: empty).
 import { ISLANDS } from './atlas.js';
 

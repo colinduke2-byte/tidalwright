@@ -5,7 +5,7 @@ import { pauseHold, pauseRelease } from './pause.js';
 import { priceCell, buyButton, createConfirm, keepScroll, walkButtons, focusFirst, tabStep, fmtCoins } from './shop-ui.js';
 import { isAction } from './controls-settings.js';
 import { makeKit, lin } from './town-kit.js';
-import { drawBuilding } from './home-look.js';
+import { drawBuilding, ISLAND_STYLES } from './home-look.js';
 import { BUILDINGS, IDS, PLOTS, MATERIALS } from './home.js';
 import { PANTRY_BY } from './cooking.js';
 import { KEY, AWAY, HS, PAINTS, paintOf, cropsAtSite } from './homestead.js';
@@ -14,24 +14,28 @@ import { HT } from './homestead-text.js';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const list = (o, names) => Object.entries(o).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${names[k].name.toLowerCase()}`).join(', ');
 
-/** A small picture of a building at a step, in the owner's colours: its triangles painted back to front on a 2D canvas. '' without a canvas. */
+/** A small picture of a building at a step, in the owner's colours: its triangles drawn with a depth buffer on a 2D canvas. '' without a canvas. */
 const pics = new Map();
-export function picture(b, lv, paint = null, w = 300, h = 190) {
-  const key = `${b}:${lv}:${JSON.stringify(paint)}`; if (pics.has(key)) return pics.get(key); let url = '';
+export function picture(b, lv, paint = null, island = '', w = 300, h = 190) {
+  const key = `${b}:${lv}:${island}:${JSON.stringify(paint)}`; if (pics.has(key)) return pics.get(key); let url = '';
   try {
     const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const x = c.getContext('2d'); if (!x || !x.fill) return '';
-    const P = PLOTS[b], shore = !!P.shore, K = makeKit((px, pz) => (shore ? -1.2 : 0)), p = { id: b, x: 0, z: 0, ry: 0, y: shore ? P.y : 0.15, w: P.w, d: P.d, shore }; drawBuilding(K, p, lv, { trophies: [], paint });   // (its open door shows the dark back of the room)
-    const back = b === 'aquarium' || b === 'boatshed' ? Math.PI : 0, A = K.solid.pos.concat(K.glass.pos), C = K.solid.col.concat(K.glass.col), yaw = 0.55 + back, el = 0.36, ca = Math.cos(yaw), sa = Math.sin(yaw), ce = Math.cos(el), se = Math.sin(el), n = A.length / 9, S = new Float32Array(n * 9), T = [];
+    const P = PLOTS[b], shore = !!P.shore, K = makeKit((px, pz) => (shore ? -1.2 : 0)), p = { id: b, x: 0, z: 0, ry: 0, y: shore ? P.y : 0.15, w: P.w, d: P.d, shore }; drawBuilding(K, p, lv, { trophies: [], paint, style: ISLAND_STYLES[island] });   // (its open door shows the dark back of the room)
+    const back = b === 'aquarium' || b === 'boatshed' ? Math.PI : 0, A = K.solid.pos.concat(K.glass.pos), C = K.solid.col.concat(K.glass.col), yaw = 0.55 + back, el = 0.36, ca = Math.cos(yaw), sa = Math.sin(yaw), ce = Math.cos(el), se = Math.sin(el), n = A.length / 9, S = new Float32Array(n * 9);
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let i = 0; i < A.length; i += 3) { const X = A[i] * ca - A[i + 2] * sa, Z = A[i] * sa + A[i + 2] * ca, u = X, v = A[i + 1] * ce - Z * se, d = A[i + 1] * se + Z * ce; S[i] = u; S[i + 1] = v; S[i + 2] = d; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
     const k = Math.min(w * 1.84 / (x1 - x0), h * 1.8 / (y1 - y0)), ox = w - (x0 + x1) / 2 * k, oy = h + (y0 + y1) / 2 * k, g8 = (v) => Math.round(255 * Math.min(1, Math.pow(Math.max(0, v), 1 / 2.2)));
-    for (let t = 0; t < n; t++) T.push([(S[t * 9 + 2] + S[t * 9 + 5] + S[t * 9 + 8]) / 3, t]); T.sort((a, q) => a[0] - q[0]);
-    x.fillStyle = shore ? '#5f9fb0' : '#8fb068'; x.beginPath(); x.ellipse(w, h * 1.42, w * 0.93, h * 0.5, 0, 0, 7); x.fill(); x.lineWidth = 1;
-    for (const [, t] of T) {
+    x.fillStyle = shore ? '#5f9fb0' : '#8fb068'; x.beginPath(); x.ellipse(w, h * 1.42, w * 0.93, h * 0.5, 0, 0, 7); x.fill();
+    const W = w * 2, img = x.getImageData(0, 0, W, h * 2), px = img.data, zb = new Float32Array(W * h * 2).fill(-1e9);
+    for (let t = 0; t < n; t++) {
       const i = t * 9, ax = S[i + 3] - S[i], ay = S[i + 4] - S[i + 1], az = S[i + 5] - S[i + 2], bx = S[i + 6] - S[i], by = S[i + 7] - S[i + 1], bz = S[i + 8] - S[i + 2]; let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const L = Math.hypot(nx, ny, nz) || 1; if (nz < 0) continue; nx /= L; ny /= L; nz /= L;
-      const s = 0.62 + 0.5 * Math.max(0, nx * -0.35 + ny * 0.75 + nz * 0.55), col = `rgb(${g8(C[i] * s)},${g8(C[i + 1] * s)},${g8(C[i + 2] * s)})`; x.fillStyle = x.strokeStyle = col; x.beginPath(); for (const j of [0, 3, 6]) x[j ? 'lineTo' : 'moveTo'](ox + S[i + j] * k, oy - S[i + j + 1] * k); x.closePath(); x.fill(); x.stroke();
+      const s = 0.62 + 0.5 * Math.max(0, nx * -0.35 + ny * 0.75 + nz * 0.55), R = g8(C[i] * s), Gn = g8(C[i + 1] * s), Bl = g8(C[i + 2] * s), X = [0, 3, 6].map((j) => ox + S[i + j] * k), Y = [0, 3, 6].map((j) => oy - S[i + j + 1] * k), D = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]); if (Math.abs(D) < 1e-6) continue;
+      for (let py = Math.max(0, Math.floor(Math.min(...Y))), pe = Math.min(h * 2 - 1, Math.ceil(Math.max(...Y))); py <= pe; py++) for (let qx = Math.max(0, Math.floor(Math.min(...X))), qe = Math.min(W - 1, Math.ceil(Math.max(...X))); qx <= qe; qx++) {
+        const u = ((qx + 0.5 - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (py + 0.5 - Y[0])) / D, v = ((X[1] - X[0]) * (py + 0.5 - Y[0]) - (qx + 0.5 - X[0]) * (Y[1] - Y[0])) / D; if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue;
+        const z = S[i + 2] + u * az + v * bz, o = py * W + qx; if (z <= zb[o]) continue; zb[o] = z; px[o * 4] = R; px[o * 4 + 1] = Gn; px[o * 4 + 2] = Bl; px[o * 4 + 3] = 255;
+      }
     }
-    url = c.toDataURL('image/png');
+    x.putImageData(img, 0, 0); url = c.toDataURL('image/png');
   } catch (e) { url = ''; }
   if (pics.size > 40) pics.clear(); pics.set(key, url); return url;
 }
@@ -56,7 +60,7 @@ export function createHomesteadPage({ hs, state, market = null, outposts = null,
       if (!top) h += priceCell(q.coins, state.g.money) + (q.reason ? '' : buyButton({ price: q.coins, money: state.g.money, key: `hs-${site}-${b}`, data: { act: 'hs-buy', b }, label: HT.order, confirm }));
       if (!on) h += `<button data-act="hs-sel" data-b="${b}" data-key="hs-s-${b}" aria-expanded="false" aria-label="${esc(L.name)}">+</button>`;
       else {
-        const url = doc ? picture(b, Math.min(3, lv + 1), b === 'house' ? paint() : null) : '';
+        const url = doc ? picture(b, Math.min(3, lv + 1), b === 'house' ? paint() : null, site === KEY ? '' : islandOf()) : '';
         h += `<div style="flex-basis:100%;display:flex;gap:12px;align-items:center;flex-wrap:wrap">${url ? `<img src="${url}" width="300" height="190" alt="" style="border-radius:8px;background:linear-gradient(#a9d3e6,#d6ebee);max-width:100%">` : ''}<div class="twm-name" style="flex:1 1 180px"><span>${esc(L.text)}</span>${top ? '' : `<span>${esc(HT.days(q.lv))} ${esc(HT.price(fmtCoins(q.coins), q.boat))}</span>${Object.keys(q.use || {}).length ? `<span>${esc(HT.own(list(q.use, MATERIALS)))}</span>` : ''}`}</div></div>`;
       }
       h += '</div>';
