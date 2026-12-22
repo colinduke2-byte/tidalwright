@@ -16,22 +16,22 @@ import { groundTex } from './ground-tex.js';
 /** Every number of the look. Distances in m; colours are linear multipliers. */
 export const GROUND_LOOK = {
   strength: 1,                    // of everything (a uniform: GROUND_DETAIL.uniforms.uTwGdK, live)
-  fine: [2560, 0], broad: [467, 352], mottle: [137, -50],   // the three scales, as (cos, sin) of 1 / 4096 a metre: repeats of 1.6, 7 and 28 m, each turned. Whole numbers: the marks keep their place when the origin moves by 4096 m
+  fine: [3100, 0], broad: [622, 468], mottle: [137, -50],   // the three scales, as (cos, sin) of 1 / 4096 a metre: repeats of 1.3, 5.3 and 28 m, each turned. Whole numbers: the marks keep their place when the origin moves by 4096 m
   near: [30, 65],                 // the strokes and the grain dissolve between these
   far: [90, 170],                 // and the mottling between these
   side: [0.7, 0.16],              // painted from the side below this up component of the normal, the line wandering by this much
   hang: 0.62,                     // on the side the strokes are longer down the fall line (their scale up and down)
   root: [0.5, 0.62, 0.7], tip: [1.5, 1.38, 1.3],            // grass: the tone at the root (cooler) and at the tip (yellower); they average 1
-  grassMix: 0.56,                 // how much of the grass is the fine strokes, the rest the broad ones
-  grassLift: 1.012,               // evens out what the eye loses to the darker roots
-  sand: 0.34, sandBroad: 0.16,    // the grain
+  grassMix: 0.64,                 // how much of the grass is the fine strokes, the rest the broad ones
+  grassLift: 1.005,               // evens out what the eye loses to the darker roots
+  sand: 0.34, sandBroad: 0.16, sandDark: 1.8,    // the grain, and how many times stronger on black sand (the eye sees less of it there)
   ripple: 0.085, rippleLen: 0.19, rippleH: [0.9, 1.5, 4, 7], rippleFlat: [0.965, 0.99],   // wind ripples: how strong, m from crest to crest, on dry sand between these heights, where it lies this flat
   stone: 0.62,                    // the slabs of level grey ground
   snow: 0.035,                    // the drift on snow
   mottleTint: [0.26, 0.17, 0.12], // the large blotches: warm where light, cool where dark
   mottleSand: 0.5,                // and how much of that on sand
-  edge: 0.85, edgeSoft: 0.12,     // how far the tufts push the grass's edge about, and how soft it is up close
-  edgeGrass: [0.74, 0.99, 0.76], edgeSand: [1.26, 1.01, 1.24],   // either side of the edge the blurred colour is drawn towards grass and towards sand
+  edge: 1.1, edgeWander: 0.7, edgeSoft: 0.1,     // how far the tufts push the grass's edge about, how far it wanders between them, and how soft it is up close
+  edgeGrass: [0.76, 0.99, 0.78], edgeSand: [1.18, 1.05, 1.04],   // either side of the edge the blurred colour is drawn towards grass and towards sand
 };
 const f = (v) => { const s = String(+(+v).toFixed(7)); return /[.e]/.test(s) ? s : s + '.0'; };
 const v3 = (a) => `vec3(${a.map(f).join(', ')})`;
@@ -64,13 +64,13 @@ const FRAG = () => { const L = GROUND_LOOK; return `
             vec4 twG2 = textureGrad(uTwGdTex, ${m2(L.broad)} * twGp, ${m2(L.broad)} * twGa, ${m2(L.broad)} * twGb);
             float twGr = mix(twG2.r, twG1.r, ${f(L.grassMix)});
             // the edge of the grass: tufts, not a blur
-            float twGe = 4.0 * twGg * (1.0 - twGg) * twGf, twGq = ${f(L.edgeSoft)} + 0.38 * (1.0 - twGf);
-            float twGv = mix(twGg, smoothstep(0.5 - twGq, 0.5 + twGq, twGg + (twGr - 0.5) * ${f(L.edge)}), twGf);
-            twGt *= mix(vec3(1.0), mix(${v3(L.edgeSand)}, ${v3(L.edgeGrass)}, twGv), twGe);
+            float twGe = 4.0 * twGg * (1.0 - twGg), twGq = ${f(L.edgeSoft)} + 0.38 * (1.0 - twGf);
+            float twGv = mix(twGg, smoothstep(0.5 - twGq, 0.5 + twGq, twGg + ((twGr - 0.5) * ${f(L.edge)} + (twG2.a - 0.5) * ${f(L.edgeWander)}) * min(1.0, 2.0 * twGe)), twGf);
+            twGt *= mix(vec3(1.0), mix(${v3(L.edgeSand)}, ${v3(L.edgeGrass)}, twGv), twGe * smoothstep(0.3, 0.6, twGs));      // (chalk and dust, between green and tan by nature, keep their colour)
             vec3 twGu = mix(${v3(L.root)}, ${v3(L.tip)}, twGr) * ${f(L.grassLift)};
             // bare ground: grain, or slabs where it is grey and not a beach
             float twGz = smoothstep(0.42, 0.24, twGs) * smoothstep(1.5, 3.5, vTwWorld.y) * (1.0 - twGw);
-            float twGy1 = (twG1.g - 0.5) * ${f(L.sand)} + (twG2.g - 0.5) * ${f(L.sandBroad)};
+            float twGy1 = (twG1.g - 0.5) * ${f(L.sand)} + (twG2.g - 0.5) * ${f(L.sandBroad)}; twGy1 *= mix(${f(L.sandDark)}, 1.0, smoothstep(0.04, 0.3, twGl));
             float twGi = smoothstep(${f(L.rippleFlat[0])}, ${f(L.rippleFlat[1])}, twGn) * smoothstep(${f(L.rippleH[0])}, ${f(L.rippleH[1])}, vTwWorld.y) * (1.0 - smoothstep(${f(L.rippleH[2])}, ${f(L.rippleH[3])}, vTwWorld.y)) * smoothstep(0.3, 0.42, twGs);
             if (twGi > 0.0) {
               float twGj = max(length(twGx.xz), length(twGy.xz)) / ${f(L.rippleLen)};      // crests a pixel covers
