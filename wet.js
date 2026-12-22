@@ -12,7 +12,7 @@ export const WET = {
   k: { value: new THREE.Vector4(0, 0, 0, 0) },
   wash: { value: new THREE.Vector4(0, 0, 0, 0) },           // the sea over your boat's deck: how wet it has left her 0..1, water running off her now 0..1, how far it has run (m), her heel (rad, + port down)
   foam: { value: new THREE.Color(0.93, 0.97, 1) },          // white water in the light of the hour (spray.js; weather.js hands it over)
-  inv: { value: new THREE.Matrix4() }, hull: { value: new THREE.Vector3(0, 0, 0) },
+  inv: { value: new THREE.Matrix4() }, hull: { value: new THREE.Vector4(0, 0, 0, 1.1) },
 };
 export const WET_LOOK = { soak: 12, dry: [360, 170], dark: 0.72, sheen: 0.8, ringFar: 26, streakFar: 60 };
 
@@ -47,7 +47,7 @@ export const SHADE_GLSL = /* glsl */`
   }
 `;
 export const WET_GLSL = /* glsl */`
-  uniform vec4 uTwWet, uTwWash; uniform vec3 uTwFoam; uniform mat4 uTwWetB; uniform vec3 uTwWetH;
+  uniform vec4 uTwWet, uTwWash; uniform vec3 uTwFoam; uniform mat4 uTwWetB; uniform vec4 uTwWetH;
   float twWetH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float twWetN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(twWetH2(i), twWetH2(i + vec2(1.0, 0.0)), f.x), mix(twWetH2(i + vec2(0.0, 1.0)), twWetH2(i + 1.0), f.x), f.y); }
   // Rings where drops land: one drop a cell a cycle, its ring growing and fading. fp: a pixel's size (m)
@@ -98,12 +98,12 @@ export const WET_APPLY = /* glsl */`
             twWg = mix(twWg, clamp(twWfr * 1.5 + 0.16, 0.0, 0.85), twWpud);
             twWg = clamp(twWg + (twWr * 0.75 + twWs * 0.42) * twWk, 0.0, 0.9);
             float twWf2 = 0.0;
-            if (twWo && uTwWash.y > 0.004 && twWu > 0.6 && twWq.y < 3.2 && twWd < 45.0) {   // the sea running off her deck: a thin sheet with lace on it, deepest along the low side
+            if (twWo && uTwWash.y > 0.004 && twWu > 0.6 && twWq.y < uTwWetH.w + 0.4 && twWd < 45.0) {   // the sea running off her deck: a thin sheet with lace on it, deepest along the low side
               float twWlo = clamp(0.5 + 0.5 * twWq.x / uTwWetH.x * clamp(uTwWash.w * 7.0, -1.0, 1.0), 0.0, 1.0);
-              vec2 twWq2 = twWq.xz * vec2(1.7, 1.15) + vec2(-clamp(uTwWash.w * 5.0, -1.0, 1.0), 0.8) * uTwWash.z;
+              vec2 twWq2 = twWq.xz * vec2(3.4, 2.1) + vec2(-clamp(uTwWash.w * 5.0, -1.0, 1.0), 0.8) * uTwWash.z;
               float twWn1 = twWetN(twWq2) * 0.55 + twWetN(twWq2 * 2.7 + 3.1) * 0.3 + twWetN(twWq2 * 6.1 - 1.7) * 0.15, twWv1 = uTwWash.y * mix(0.45, 1.0, twWlo);
               float twWln = 1.0 - smoothstep(0.012 + twWf, 0.05 + twWf * 2.0, abs(twWn1 - 0.52 + 0.1 * (1.0 - twWv1)));
-              twWf2 = max(twWln * 0.6, smoothstep(0.80 - 0.34 * twWv1, 0.92 - 0.26 * twWv1, twWn1) * 0.8) * smoothstep(0.05, 0.45, twWv1) * smoothstep(0.6, 0.85, twWu);
+              twWf2 = (twWln * 0.42 + 0.3 * smoothstep(0.62, 0.8, twWn1) * smoothstep(0.35, 0.6, twWetN(twWq2 * 11.0 + 5.0))) * (1.0 - smoothstep(uTwWetH.w, uTwWetH.w + 0.4, twWq.y)) * smoothstep(0.05, 0.45, twWv1) * smoothstep(0.6, 0.85, twWu);
               twWg = clamp(twWg + 0.16 * twWv1 * twWk, 0.0, 0.9);
             }
             vec3 twWc3 = linearToOutputTexel(vec4(twWsk, 1.0)).rgb;

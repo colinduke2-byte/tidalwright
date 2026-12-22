@@ -84,7 +84,7 @@ export function waterMaterial(look = null) {
           vec2 p = vUv * 1.9 + vK.w * 37.0;
           float n = vn(p) * 0.5 + vn(p * 2.7 + 11.0) * 0.32 + vn(p * 6.5 + 5.0) * 0.18, edge = 1.0 - smoothstep(0.1, 1.0, r2);
           float body = smoothstep(0.3 + 0.12 * u, 0.62 + 0.2 * u, n * edge * 1.5), lace = smoothstep(0.03, 0.2, abs(vn(p * 3.3 + 3.0) - 0.5));
-          a = body * mix(1.0, lace, smoothstep(0.02, 0.4, u)) * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.35, 1.0, u)) * 0.78;
+          a = body * mix(1.0, lace, 0.3 + 0.7 * smoothstep(0.02, 0.3, u)) * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.3, 1.0, u)) * 0.66;
           col = mix(uCol, uSea, 0.12 + 0.3 * u);
         } else if (kind < 2.5) { a = (1.0 - smoothstep(0.55, 1.0, r2)) * (1.0 - smoothstep(0.85, 1.0, u)); col = uCol * mix(vec3(0.44, 0.52, 0.6), vec3(1.0), smoothstep(-0.5, 0.4, vUv.x)); }
         else if (kind < 3.5) {
@@ -104,13 +104,13 @@ export function waterMaterial(look = null) {
           col = mix(uSea, uCol, br / max(in1 * 0.2 + br, 1e-3));
         } else if (kind > 6.5) {
           // the veil: clear in its body, white where it folds and along its torn top; it opens into threads and holes as it falls
-          float y = vUv.y * 0.5 + 0.5, x = vUv.x, sd = vK.w * 41.0, fing = vn(vec2(x * 4.5 + sd, 1.3)) * 0.6 + vn(vec2(x * 13.0 + sd, 7.0)) * 0.4;
-          float top = (0.42 + 0.62 * fing) * sqrt(max(1.0 - x * x, 0.0)), in1 = 1.0 - smoothstep(top - 0.14, top, y);
-          float thr = vn(vec2(x * 16.0 + sd, y * 2.6 - u * 1.5)) * 0.55 + vn(vec2(x * 7.0 - sd, y * 5.0)) * 0.45, rip = smoothstep(0.1 + 0.62 * u, 0.42 + 0.5 * u, thr);
-          a = in1 * rip * (0.24 + 0.42 * smoothstep(top - 0.32, top - 0.05, y) + 0.3 * smoothstep(0.5, 0.75, thr)) * smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.7, 1.0, u));
+          float y = vUv.y * 0.5 + 0.5, x = vUv.x, sd = vK.w * 41.0, fing = vn(vec2(x * 3.2 + sd, 1.3 + u)) * 0.72 + vn(vec2(x * 9.0 + sd, 7.0 + u * 2.0)) * 0.28;
+          float top = (0.42 + 0.62 * fing) * sqrt(max(1.0 - x * x, 0.0)), in1 = 1.0 - smoothstep(top - 0.3, top, y);
+          float thr = vn(vec2(x * 8.0 + y * 2.0 + sd, y * 5.0 - u * 2.0)) * 0.5 + vn(vec2(x * 19.0 - sd, y * 13.0 - u * 3.0)) * 0.5, rip = smoothstep(0.08 + 0.5 * u, 0.5 + 0.45 * u, thr);
+          a = in1 * rip * (0.16 + 0.3 * smoothstep(top - 0.45, top - 0.15, y) + 0.4 * smoothstep(0.45, 0.8, thr)) * smoothstep(-0.05, 0.12, y + 0.05) * smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.7, 1.0, u));
           col = mix(uSea, uCol, 0.55 + 0.45 * smoothstep(0.3, 0.7, thr));
         } else {
-          float e = 1.0 - smoothstep(0.2, 1.0, abs(vUv.y)); e *= 0.35 + 0.95 * smoothstep(0.3, 0.7, vn(vUv * vec2(2.5, 5.0) + vK.w * 29.0)), l = exp(-pow((vUv.x - 0.1) * 4.0, 2.0)), d = exp(-pow((vUv.x + 0.45) * 3.4, 2.0));
+          float e = (1.0 - smoothstep(0.2, 1.0, abs(vUv.y))) * (0.35 + 0.95 * smoothstep(0.3, 0.7, vn(vUv * vec2(2.5, 5.0) + vK.w * 29.0))), l = exp(-pow((vUv.x - 0.1) * 4.0, 2.0)), d = exp(-pow((vUv.x + 0.45) * 3.4, 2.0));
           a = (l * 0.5 + d * 0.22) * e * smoothstep(0.0, 0.12, u) * (1.0 - u); col = mix(uSea * 0.55, uCol, l / max(l + d * 0.45, 1e-3));
         }
         a *= vK.z; if (a <= 0.006) discard;
@@ -235,7 +235,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
       const a = (i + rr(0.1, 0.6)) / ns * TAU, e = flat * rr(-0.45, 0.45) * L, o = 0.25 + V * (0.05 + 0.13 * flat);
       sheet(x + Math.sin(a) * w * 0.7 + ux * e, z + Math.cos(a) * w * 0.7 + uz * e, h * rr(0.75, 1.15), clean > 0.5 ? 0.62 : 1.5, (0.42 + 0.09 * V * Math.sqrt(q) * 0.5) * rr(0.85, 1.15), Math.sin(a) * o + vx * (0.12 + 0.3 * flat), Math.cos(a) * o + vz * (0.12 + 0.3 * flat));
     }
-    const m = Math.min(90, Math.round(k * (10 + 7 * V * Math.min(q, 2.2) * (0.7 + flat))));   // its rim breaks into drops of all sizes
+    const m = Math.min(90, Math.round(k * (8 + 6 * V * Math.min(q, 2.2) * (0.6 + 1.2 * flat))));   // its rim breaks into drops of all sizes
     for (let i = 0; i < m; i++) {
       const a = r() * TAU, e = flat * rr(-0.5, 0.5) * L, o = V * rr(0.06, 0.2 + 0.3 * flat), up = V * rr(0.22, 0.62) * (1 - 0.3 * flat), big = r();
       drop(x + Math.sin(a) * w * 0.9 + ux * e, sea + 0.05, z + Math.cos(a) * w * 0.9 + uz * e, Math.sin(a) * o + vx * (0.1 + 0.3 * flat), up, Math.cos(a) * o + vz * (0.1 + 0.3 * flat), ds * (0.55 + 1.7 * big * big * big), sea);
@@ -311,7 +311,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
         if (now > was && vs > 0.9) {   // coming up through it: a crown of drops, a little foam
           const v = Math.min(vs, 9), m = Math.round(k * wide * v * (now === 2 ? 9 : 6)) + 2; crown(Math.min(m, 60), px, sea, pz, wide, v * 0.62, v * 0.3 + 0.3, ds, b.vx * 0.5, b.vz * 0.5); if (wide > 0.1) foamAt(px, pz, wide, 0.25 + wide * 0.8, 1.6 + 2.2 * big, 0.7);
           if (vs > 2.2 && L < 6 && i < 3 && !(b.sheetT > T - 0.35 && b.sheetT <= T)) { b.sheetT = T; for (let q = 0; q < 2; q++) sheet(px + rr(-1, 1) * wide * 0.7, pz + rr(-1, 1) * wide * 0.7, 0.12 + 0.07 * vs, 0.7, 0.5, b.vx * 0.45, b.vz * 0.45); }
-        } else if (now < was && was === 2 && vs < -1) spill += splashAt(px, sea, pz, lx, lz, wide, L / NS, -vs, k * (L < 6 ? 0.55 - 0.35 * clean : 1), ds, big);
+        } else if (now < was && was === 2 && vs < -1) spill += splashAt(px, sea, pz, lx, lz, wide, L / NS, -vs, k * (L < 6 ? 0.6 - 0.52 * clean : 1), ds, big);
         if (now < was && vs < -1 && b.high >= (L < 6 ? 4 : 3) && b.vy < -1) {   // back from the air: the one blow of the whole body, and the bubbles it drags down
           b.high = 0; b.trail = 1.5; b.hit = V3 * (1 + (1 - clean)); impact(px, pz, Math.max(...HALF(G)) * s * (0.8 + 0.4 * (1 - clean)), L, V3, b.vx, b.vz, clean, k, 1);
         }   // coming down on it
