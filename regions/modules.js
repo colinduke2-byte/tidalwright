@@ -181,6 +181,8 @@ export const MODULES = {
   'ground-paint.js': ['global'],
   'gusts.js': ['global'],
   'heel.js': ['global'],
+  'hullcontact.js': ['global'],
+  'boatride.js': ['global'],
   'helmseats.js': ['global'],
   'hud.js': ['global'],
   'hulls.js': ['global'],

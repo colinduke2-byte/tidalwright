@@ -100,6 +100,22 @@ export function shoreDockRects(b) {
   if (b.head) out.push({ x: b.x0, z: b.z0, dx: b.dx, dz: b.dz, u0: b.len - b.head, u1: b.len + p, hw: (b.headW || b.w) / 2 + p });
   return out;
 }
+/** Where the cx, cz circle of each rectangle is (a quick no before rectHit). */
+const roundOf = (out) => { for (const q of out) { q.cx = q.x + q.dx * (q.u0 + q.u1) / 2; q.cz = q.z + q.dz * (q.u0 + q.u1) / 2; q.rr = (q.u1 - q.u0) / 2 + q.hw + 1; } return out; };
+const inRects = (rects, x, z) => { for (let i = 0; i < rects.length; i++) { const r = rects[i]; if (Math.abs(x - r.cx) < r.rr && Math.abs(z - r.cz) < r.rr && rectHit(r, x, z)) return true; } return false; };
+/**
+ * Away from home (createIntegration below is home-bound): the quays and jetties of the region's islands built so far, solid to the boat.
+ * Returns (x, z) -> 1 inside one, else null. here(record): whether an island is this region's (regiongate.js).
+ */
+export function createQuayGround(world, here) {
+  let rects = [], was = -1, first = null;
+  return (x, z) => {
+    let n = 0, f = null; const L = world.islands || [];
+    for (let i = 0; i < L.length; i++) { const r = L[i]; if (r.loaded && r.docks && r.docks.length && here(r)) { n += r.docks.length * (i + 1); f = f || r; } }
+    if (n !== was || f !== first) { was = n; first = f; const out = []; for (const r of L) if (r.loaded && here(r)) for (const d of r.docks || []) if (d.berth) out.push(...shoreDockRects(d.berth)); rects = roundOf(out); }
+    return rects.length && inRects(rects, x, z) ? 1 : null;
+  };
+}
 /** The rectangle of an outpost's jetty. */
 export function outpostRect(s) { const p = INTEG.solidPad; return { x: s.x, z: s.z, dx: Math.sin(s.a), dz: Math.cos(s.a), u0: INTEG.outpost.from, u1: s.len + p, hw: INTEG.outpost.hw + p }; }
 /** Pantry ingredients for the crops in store: { pantryId: n } and the crops they come from { cropId: n }. */
@@ -153,12 +169,10 @@ export function createIntegration({ state, world, boat, player, home = null, doc
     const out = [];
     for (const r of world.islands || []) if (r.loaded && r.kind !== 'home') for (const d of r.docks || []) if (d.berth) out.push(...shoreDockRects(d.berth));
     for (const s of ops) out.push(outpostRect(s));
-    for (const q of out) { q.cx = q.x + q.dx * (q.u0 + q.u1) / 2; q.cz = q.z + q.dz * (q.u0 + q.u1) / 2; q.rr = (q.u1 - q.u0) / 2 + q.hw + 1; }
-    rects = out;
+    rects = roundOf(out);
   }
   function boatGround(x, z) {
-    for (let i = 0; i < rects.length; i++) { const r = rects[i]; if (Math.abs(x - r.cx) < r.rr && Math.abs(z - r.cz) < r.rr && rectHit(r, x, z)) return 1; }
-    return null;
+    return inRects(rects, x, z) ? 1 : null;
   }
 
   // ── live fish for the aquarium ──

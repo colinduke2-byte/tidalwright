@@ -108,6 +108,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     chain.name = 'ships-boat-cable'; root.add(chain);
     scene.add(root);
     const hull = ocean.hulls ? ocean.hulls.add({ object: root, tier: r.tier, wake: false, wet }) : null;
+    if (hull) hull.solid = false;   // (this file fends the boat off her and lets it lie alongside: hullcontact.js leaves her be)
     const P = new Float32Array(SHIP.HULL_MASK_N * 4), pr = SHIP.hullMaskProfile(r.tier, P);
     const prof = { z0: pr.z0, z1: pr.z1, beam: (z) => { const u = clamp((z - pr.z0) / (pr.z1 - pr.z0), 0, 1) * (SHIP.HULL_MASK_N - 1), i = Math.min(SHIP.HULL_MASK_N - 2, Math.floor(u)), f = u - i; return P[i * 4] * (1 - f) + P[(i + 1) * 4] * f; } };
     const st = { hoist: 0, awa: 0, aws: 6, far: false, fine: false, ropeMin: 0, sheet: 0.5, luff: 0, quality: 1, reef: 0, reefF: 0, side: 0, boom: 0, fillM: 0, fillJ: 0, jib: 0 };

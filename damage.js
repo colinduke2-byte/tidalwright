@@ -8,7 +8,8 @@
 //   damage.hit(hit, place, other)   apply a hit (damage-rules.js groundHit / stormHit / boatHit); returns the text said
 //   damage.mend(id?)           start the short repair action at sea (Shift+Q); damage.pump(on) holds the bilge pump (Q)
 //   damage.chandleryHtml() / damage.chandleryAct(a, d)    the stock list for a shop panel (town.js chandlery, market tab "Boat stores")
-//   damage.addBoatSource(fn)   fn() -> [{ id, name, x, z, r }] other boats a hull can scrape (town.js trading sails are added by index.html)
+//   damage.addBoatSource(fn)   fn() -> [{ id, name, x, z, r }] other boats a hull can scrape with no hull in the sea's list (ocean.hulls); those with one are solid by themselves
+//   damage.addSolidSource(fn)  fn() -> [{ id, name, x, z, h, z0, z1, half(z) }] solid boats that are not in that list (the town's moored boats)
 //   addObstacleSource(fn)      (exported, Phase 13 task 2.2) fn() -> [{ id, name, x, z, r, vx, vz, text(hit) }]: solid things that move
 //                              (an iceberg, a floe), each a circle of r m moving at (vx, vz) m/s. A boat that meets one stops against it
 //                              and is put back outside it; at BUMP_MIN or more (closing speed) she takes a hit like a reef's (wear and a
@@ -27,6 +28,8 @@ import { sfx } from './sfx.js';
 import { oncePerStep } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { TIERS, repairHooks } from './shipyard.js';
 import { setHullWear } from './patina.js';
+import { hullMaskProfile, HULL_MASK_N } from './ship.js';
+import { touch, answer, halfOf } from './hullcontact.js';   // hulls against hulls
 import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { KITS, KIT_IDS, KIT_CAP, MEND_SECONDS, BOAT_COOLDOWN, PUMP_RATE, BUMP_MIN,
@@ -40,7 +43,7 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const seeded = (n) => { let s = (n * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 
-export function createDamage({ world, state, boat, yard, player, net = null, market = null, town = null, sharedW = null, camera = null, uiOpen = () => false } = {}) {
+export function createDamage({ world, state, boat, yard, player, net = null, market = null, town = null, sharedW = null, camera = null, ocean = null, uiOpen = () => false } = {}) {
   const mode = () => (net && (net.mode === 'host' || net.mode === 'guest') ? net.mode : 'solo');
   const aboard = () => player.mode === 'helm' || player.mode === 'crew';
   const say = (text, t) => { if (player.say) player.say(text, t); else state.emit('message', text); };
@@ -142,7 +145,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   const sources = [];
   const cool = new Map();
   function addBoatSource(fn) { if (typeof fn === 'function') sources.push(fn); }
-  function boatTick(dt) {
+  function boatTick(dt) {   // boats known only by a place and a size (addBoatSource): a scrape when she is close, no push
     for (const [k, v] of cool) { if (v - dt <= 0) cool.delete(k); else cool.set(k, v - dt); }
     if (!sources.length || boat.puppet || mode() === 'guest') return;
     const sp = Math.abs(boat.speed); if (sp < BUMP_MIN) return;
@@ -153,23 +156,77 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     }
   }
 
+  // ───────── hulls against hulls (hullcontact.js): every boat the sea knows (ocean.hulls) and the moored ones (addSolidSource) ─────────
+  // A hull entry may carry name (for the words), push(dx, dz) (she can be pushed; by how much goes by their weights), and solid: false (she sees to
+  // it herself, or lets you alongside). A guest's copy of the boat, and a boat made fast, are left alone.
+  const solids = [], me = { x: 0, z: 0, h: 0, z0: 0, z1: 1, half: null, cz: 0, ama: 0 }, mv = { v: 0, lee: 0, yaw: 0 }, ov = { x: 0, z: 0 }, shape = { x: 0, z: 0, h: 0, z0: 0, z1: 0, half: null, r: 0 };
+  const seen = new WeakMap();   // hull -> { x, z, vx, vz, half, P }: where she was, for how fast she goes
+  let meTier = -1, thudCd = 0, lastTouch = null;
+  function addSolidSource(fn) { if (typeof fn === 'function') solids.push(fn); }   // fn() -> [{ id, name, x, z, h, z0, z1, half(z) }]
+  function readMe() {
+    const k = boat.debug && boat.debug.model && boat.debug.model.geom ? boat.debug.model.geom.tier | 0 : myTier();
+    if (k !== meTier) { meTier = k; const data = new Float32Array(HULL_MASK_N * 4), z = hullMaskProfile(k, data); me.half = halfOf({ z0: z.z0, z1: z.z1, data }, HULL_MASK_N); me.z0 = z.z0; me.z1 = z.z1; me.cz = k ? (z.z0 + z.z1) / 2 : 0; }
+    me.ama = boat.tune ? boat.tune.ama || 0 : 0; me.x = boat.position.x; me.z = boat.position.z; me.h = boat.heading;
+  }
+  /** Meet one shape (it must be in `shape` or be a circle o): returns the closing speed, or -1 when they do not touch. */
+  function meet(o, give, push, dt) {
+    const T = touch(me, o); if (!T) return -1;
+    const st = boat.debug.st; mv.v = boat.speed; mv.lee = st.lee; mv.yaw = st.yawRate;
+    const A = answer(me, mv, T, ov, give, dt);
+    boat.speed = mv.v; st.lee = mv.lee; st.yawRate = mv.yaw;
+    const p = boat.position, fx = Math.sin(me.h), fz = Math.cos(me.h);   // never pushed onto the ground
+    let clear = true;
+    if (world && world.groundAt) for (const u of [me.z0 * 0.8, me.z1 * 0.8]) { const x = p.x + fx * u, z = p.z + fz * u, g = world.groundAt(x + A.dx, z + A.dz); if (g > -0.7 && g > world.groundAt(x, z)) clear = false; }
+    if (clear) { p.x += A.dx; p.z += A.dz; me.x = p.x; me.z = p.z; }
+    if (push && give > 0) push(A.ox, A.oz);
+    if (A.closing > 0.25 && A.closing < BUMP_MIN && thudCd <= 0) { thudCd = 0.8; try { sfx.hit(clamp(A.closing * 0.07, 0.03, 0.12)); } catch (e) { /* sound is a nicety */ } }   // a soft knock of planks
+    return A.closing;
+  }
+  function boatTouch(dt, id, name, give, push) {
+    const sp = Math.abs(boat.speed), closing = meet(shape, give, push, dt); if (closing < 0) return;
+    lastTouch = { id, closing, t: clock };
+    // light damage, by how hard they met: only when she was the one under way, and never twice for one touch
+    if (closing >= BUMP_MIN && sp >= BUMP_MIN && !cool.has(id)) { cool.set(id, BOAT_COOLDOWN); const h = boatHit(closing); if (h) hit(h, 'boat', name || 'another boat'); }
+  }
+  function hullTick(dt) {
+    if (thudCd > 0) thudCd -= dt;
+    const list = ocean && ocean.hulls ? ocean.hulls.list : null;
+    if (!(dt > 0) || state.paused || boat.puppet || mode() === 'guest' || !boat.debug || (boat.moor && boat.moor.on)) return;
+    readMe();
+    if (list) for (let i = 0; i < list.length; i++) {
+      const h = list[i], ob = h.object;
+      if (!h.on || h.noBow || h.solid === false || !ob || ob === boat.group) continue;
+      const e = ob.matrixWorld.elements, x = ob.parent && ob.parent.type !== 'Scene' ? e[12] : ob.position.x, z = ob.parent && ob.parent.type !== 'Scene' ? e[14] : ob.position.z;
+      let q = seen.get(h); if (!q) seen.set(h, q = { x, z, vx: 0, vz: 0, half: null, P: null, id: 'hull-' + (++hullN) });
+      const vx = (x - q.x) / dt, vz = (z - q.z) / dt, ok = Math.hypot(vx, vz) < 15;   // (a jump: she was placed, or the origin moved)
+      q.vx = ok ? q.vx + (vx - q.vx) * 0.3 : 0; q.vz = ok ? q.vz + (vz - q.vz) * 0.3 : 0; q.x = x; q.z = z;
+      if (Math.abs(x - me.x) > 90 || Math.abs(z - me.z) > 90) continue;
+      const Q = h.profile || h._p || profileOf(h.tier); if (q.P !== Q) { q.P = Q; q.half = halfOf(Q, HULL_MASK_N); }
+      shape.x = x; shape.z = z; shape.h = Math.atan2(e[8], e[10]); shape.z0 = Q.z0; shape.z1 = Q.z1; shape.half = q.half;
+      ov.x = q.vx; ov.z = q.vz;
+      boatTouch(dt, q.id, h.name, h.push ? weight(me) / (weight(me) + weight(Q)) : 0, h.push);
+    }
+    ov.x = ov.z = 0;
+    for (const src of solids) for (const o of src() || []) {
+      if (Math.abs(o.x - me.x) > 90 || Math.abs(o.z - me.z) > 90) continue;
+      shape.x = o.x; shape.z = o.z; shape.h = o.h; shape.z0 = o.z0; shape.z1 = o.z1; shape.half = o.half;
+      boatTouch(dt, o.id, o.name, 0, null);
+    }
+  }
+  const weight = (S) => (S.z1 - S.z0) ** 3;   // a boat's weight goes as her length cubed
+  const tierShapes = new Map(), circle = { x: 0, z: 0, r: 0, half: null }; let hullN = 0;
+  const profileOf = (k) => { let Q = tierShapes.get(k); if (!Q) { const data = new Float32Array(HULL_MASK_N * 4), z = hullMaskProfile(k, data); tierShapes.set(k, Q = { z0: z.z0, z1: z.z1, data }); } return Q; };
+
   // ───────── moving obstacles (Phase 13 task 2.2): icebergs and floes ─────────
   const obsCool = new Map();
   let lastObstacle = null;
   function obstacleTick(dt) {
     for (const [k, v] of obsCool) { if (v - dt <= 0) obsCool.delete(k); else obsCool.set(k, v - dt); }
-    if (!OBSTACLE_SOURCES.size || boat.puppet) return;
-    const T = TIERS[myTier()] || TIERS[0], pad = T.beam * 0.5, h = boat.heading, fx = Math.sin(h), fz = Math.cos(h), p = boat.position;
+    if (!OBSTACLE_SOURCES.size || boat.puppet || !(dt > 0) || state.paused || !boat.debug) return;
+    readMe();
     for (const src of OBSTACLE_SOURCES) for (const o of src() || []) {
-      let best = null;
-      for (const off of [T.bow * 0.85, T.mid, -T.stern * 0.7]) {   // her bow, middle and stern, each a circle of half her beam
-        const x = p.x + fx * off, z = p.z + fz * off, dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), pen = (o.r || 5) + pad - d;
-        if (pen > 0 && (!best || pen > best.pen)) best = { pen, nx: d > 1e-6 ? dx / d : -fx, nz: d > 1e-6 ? dz / d : -fz };
-      }
-      if (!best) continue;
-      const along = fx * best.nx + fz * best.nz, closing = ((o.vx || 0) * best.nx + (o.vz || 0) * best.nz) - boat.speed * along;
-      p.x += best.nx * best.pen; p.z += best.nz * best.pen;   // put her back outside it
-      if (boat.speed * along < 0) boat.speed *= closing >= BUMP_MIN ? -0.35 : 0.3;   // she stops against it (bounces off a hard one)
+      ov.x = o.vx || 0; ov.z = o.vz || 0; circle.x = o.x; circle.z = o.z; circle.r = o.r || 5;
+      const closing = meet(circle, 0, null, dt); if (closing < 0) continue;   // she stops against it, turned by where it took her, and slides along
       lastObstacle = { id: o.id, closing, t: clock };
       if (closing >= BUMP_MIN && mode() !== 'guest' && !obsCool.has(o.id)) {
         obsCool.set(o.id, BOAT_COOLDOWN);
@@ -442,6 +499,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
       if (!aboard() || state.paused) { mendT = 0; mendId = null; } else { mendT -= dt; if (mendT <= 0) { mendT = 0; finishMend(); } }
     }
     boatTick(dt);
+    hullTick(dt);
     obstacleTick(dt);
     // the host tells guests what the boat looks like
     if (m === 'host' && sharedW) {
@@ -456,7 +514,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     updateHud(v);
   }
   const api = {
-    update, view, hit, mend, pump, buyKit, chandleryHtml, chandleryAct, addBoatSource, addObstacleSource,
+    update, view, hit, mend, pump, buyKit, chandleryHtml, chandleryAct, addBoatSource, addSolidSource, addObstacleSource, get lastTouch() { return lastTouch; },
     /** The prewarm (performance package E): fit the worn-cloth shader to her sails now, as the first update would, and return her
      *  group, so the loading card can link the sails' program (key '|dmg') instead of the first frame of play. */
     warm() { scanSails(); return group; },

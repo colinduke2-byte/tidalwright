@@ -41,6 +41,7 @@ import { CLIMATE } from './atlas.js';
 import { TIERS, tierOf, UPGRADES } from './shipyard.js';
 import { makeToonMaterial } from './shared.js';
 import { audio } from './audio.js';
+import { createRide, leanOf } from './boatride.js';   // how the past boats and the committee boat ride the sea
 import { cleanCook } from './cooking.js';
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';
 import { GHOSTS } from './regatta-ghosts.js';
@@ -580,19 +581,26 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
     for (const M of G.marks) { if (M.kind === 'land') continue; buoys.getMatrixAt(i, _m); _p.setFromMatrixPosition(_m); _p.y = ocean.heightAt(M.x, M.z, t) - 0.35; _s.setFromMatrixScale(_m); _m.compose(_p, _q.identity(), _s); buoys.setMatrixAt(i, _m); i++; }
     for (; i < buoys.count; i++) { buoys.getMatrixAt(i, _m); _p.setFromMatrixPosition(_m); _p.y = ocean.heightAt(_p.x, _p.z, t) - 0.35; _s.setFromMatrixScale(_m); _m.compose(_p, _q.identity(), _s); buoys.setMatrixAt(i, _m); }
     buoys.instanceMatrix.needsUpdate = true;
-    committee.bob(ocean.heightAt(committee.group.position.x, committee.group.position.z, t));
+    { const g = committee.group, q = cRide.step(rideDt, ocean, t, g.position.x, g.position.z, g.rotation.y, 0); committee.bob(q.y, q.pitch, q.roll); }   // at anchor on the swell (boatride.js)
     if (steward) {
       const p = steward.root.position; if (world) p.y = world.walkHeight ? world.walkHeight(p.x, p.z) : world.groundAt(p.x, p.z);
       if (player && Math.hypot(player.position.x - p.x, player.position.z - p.z) < 120) steward.anim.update(1 / 30, t, steward.S);   // idle, only when someone is near
     }
   }
+  let rideDt = 0; const cRide = createRide('dinghy', 3.5, 1.2), _ge = new THREE.Euler();
+  const cSolid = [{ id: 'committee', name: '', x: 0, z: 0, h: 0, z0: -3.5, z1: 3.5, half: () => 1.2 }];   // the committee boat is solid while she lies there (damage.js addSolidSource)
   function drawGhosts(rt, t) {
     if (!R) { ghostHull.count = 0; ghostSail.count = 0; return; }
     let n = 0;
     for (const g of R.ghosts) {
       if (!sampleTrack(g.track, Math.max(0, rt), _g)) continue;
-      const L = (TIERS[g.tier] && TIERS[g.tier].lengthM) || 7, y = ocean && ocean.heightAt ? ocean.heightAt(_g.x, _g.z, t) : 0;
-      _p.set(_g.x, y, _g.z); _q.setFromAxisAngle(_up, _g.h); _s.set(L / 7, L / 7, L / 7); _m.compose(_p, _q, _s);
+      const L = (TIERS[g.tier] && TIERS[g.tier].lengthM) || 7;
+      // she sails: up and down the seas at her own pace, leaning to the wind (boatride.js)
+      const k = g._ride || (g._ride = createRide((TIERS[g.tier] || TIERS[0]).id, L / 2, L * 0.17)), W = ocean && ocean.wind, far = g._x == null || Math.hypot(_g.x - g._x, _g.z - g._z) > 40;
+      const v = far || !(rideDt > 0) ? g._v || 0 : (g._v || 0) + (Math.hypot(_g.x - g._x, _g.z - g._z) / rideDt - (g._v || 0)) * Math.min(1, rideDt * 2); if (far) k.reset(); g._x = _g.x; g._z = _g.z; g._v = v;
+      let a = W ? W.dir + Math.PI - _g.h : 0; a -= Math.PI * 2 * Math.round(a / (Math.PI * 2));
+      const q = k.step(rideDt, ocean, t, _g.x, _g.z, _g.h, W && R.C.kind !== 'row' ? leanOf(a, W.speed, v) : 0);
+      _p.set(_g.x, q.y, _g.z); _q.setFromEuler(_ge.set(-q.pitch, _g.h, q.roll, 'YXZ')); _s.set(L / 7, L / 7, L / 7); _m.compose(_p, _q, _s);
       ghostHull.setMatrixAt(n, _m); ghostSail.setMatrixAt(n, _m); n++;
     }
     ghostHull.count = n; ghostSail.count = n; ghostHull.instanceMatrix.needsUpdate = true; ghostSail.instanceMatrix.needsUpdate = true;
@@ -790,6 +798,7 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
     for (let i = 0; i < marks.length; i++) if (clock >= marks[i][0] && S.signal < i) { S.signal = i; horn(marks[i][1]); }
   }
   function update(dt, t) {
+    rideDt = Math.min(0.1, Math.max(0, dt || 0));
     if (!boardSpot) placeBoard();
     if (S.sheetT > 0) { S.sheetT -= dt; if (S.sheetT <= 0) sheet.style.display = 'none'; }
     if (isGuest()) {
@@ -900,6 +909,7 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
     update, open, close, enter, retire,
     get isOpen() { return !!boardEl; },
     get race() { return R; },
+    get solid() { if (!R || !group.visible) return null; const g = committee.group, q = cSolid[0]; q.x = g.position.x; q.z = g.position.z; q.h = g.rotation.y; return cSolid; },
     status() { const v = view(); return v ? { course: v.C.id, phase: v.waiting ? 'waiting' : v.phase, clock: v.clock, next: v.next, elapsed: v.elapsed, ocs: v.ocs, touched: v.touched, crossed: v.crossed, practice: v.practice, ghosts: R ? R.ghosts.map((g) => g.name) : [] } : null; },
     boardSpot: () => boardSpot, data: () => save(), group,
     dispose() { teardown(); scene.remove(group); hud.remove(); sheet.remove(); style.remove(); if (unBoard) unBoard(); dropLanding(); },
@@ -932,7 +942,7 @@ function ghostSailGeo() {
 }
 /** The committee boat: a small motorless launch at anchor with a mast, the orange flag, the class flag, P and X. */
 function buildCommittee() {
-  const group = new THREE.Group(); group.name = 'regatta-committee';
+  const group = new THREE.Group(); group.name = 'regatta-committee'; group.rotation.order = 'YXZ';
   const hullMat = makeToonMaterial({ color: 0xf2efe6 }), woodMat = makeToonMaterial({ color: 0x8a5a36 });
   const hull = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.0, 7).translate(0, 0.3, 0), hullMat); hull.name = 'regatta-committee-hull'; group.add(hull);
   const mast = new THREE.Mesh(mergeGeos([new THREE.CylinderGeometry(0.07, 0.09, 6.5, 6).translate(0, 4, 0.8), new THREE.BoxGeometry(1.6, 1.1, 1.8).translate(0, 1.3, -1.6)]), woodMat); mast.name = 'regatta-committee-mast'; group.add(mast);
@@ -956,6 +966,6 @@ function buildCommittee() {
   return {
     group, set,
     place(x, z, h, cls) { group.position.set(x, 0, z); group.rotation.y = h; clsCol = cls || clsCol; set({ cls: false, P: false, X: false }); },
-    bob(y) { group.position.y = y - 0.2; },
+    bob(y, pitch = 0, roll = 0) { group.position.y = y - 0.2; group.rotation.x = -pitch; group.rotation.z = roll; },
   };
 }

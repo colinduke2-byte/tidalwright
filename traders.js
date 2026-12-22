@@ -32,6 +32,7 @@ import { COOK, isFood } from './cooking.js';   // Phase 14 (SH-01 step 3): the f
 import { sellRow, ensureShopCss, buyButton } from './shop-ui.js';   // Phase 14 (SH-20): the shared shop rows
 import { SEA_TEXT } from './trade-words.js';   // Phase 14: the words of fresh fish sold at sea
 import { isAction, held } from './controls-settings.js';   // the player's chosen keys
+import { createRide, leanOf } from './boatride.js';   // how she rides the sea
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // ═════════════════════════════ numbers (tune here) ═════════════════════════════
@@ -495,8 +496,8 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     far.hull.material = twinMaterial(far.hull.material, 'plain');   // the shore kit's solid2 for plain meshes only: no program switch against its instanced users (shared.js twinMaterial)
     for (const m of [far.hull, far.sails]) m.layers.enable(LAYER.reflect);   // the water mirrors her (reflect.js)
     const hull = ocean && ocean.hulls ? ocean.hulls.add({ object: root, tier, wake: true }) : null;
-    if (hull) hull.on = false;
-    return { S, D, tier, G, root, far, near: null, nearOn: false, hull, d: 1e9, hoist: 1, y: 0, half: (G.bow + 3.3) / 2, cz: (G.bow - 3.3) / 2 };
+    if (hull) { hull.on = false; hull.name = 'the ' + D.name; hull.push = (dx, dz) => { S.x += dx; S.z += dz; }; }   // (solid, and gives way a little: hullcontact.js)
+    return { S, D, tier, G, root, far, near: null, nearOn: false, hull, d: 1e9, hoist: 1, y: 0, half: (G.bow + 3.3) / 2, ride: createRide(D.boat, (G.bow + 3.3) / 2, 1.4), cz: (G.bow - 3.3) / 2 };
   });
   const tA = new THREE.Vector3(), tB = new THREE.Vector3(), tC = new THREE.Vector3(), _e = new THREE.Euler();
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -814,17 +815,15 @@ ${rows ? `<div class="twm-rows">${rows}</div>` : '<p class="q">Nothing she carri
       stats.triangles += want ? v.near.model.triangles.far : v.far.triangles;
       // her place on the swell
       v.hoist = S.mode === 'port' ? 0 : 1;
-      const fx = Math.sin(S.h), fz = Math.cos(S.h), lx = fz, lz = -fx, twa = S.twa, hl = v.half * 0.7;
+      const fx = Math.sin(S.h), fz = Math.cos(S.h), twa = S.twa;
       let y = 0, pitch = 0, roll = 0;
-      if (ocean && ocean.heightAt && v.d < LOD.waves) {
-        const feel = ocean.feelAt ?? ocean.heightAt, hb = feel(S.x + fx * hl, S.z + fz * hl, t, v.root), hs = feel(S.x - fx * hl, S.z - fz * hl, t, v.root), hp = feel(S.x + lx * 1.4, S.z + lz * 1.4, t, v.root), hq = feel(S.x - lx * 1.4, S.z - lz * 1.4, t, v.root);
-        y = (hb + hs + hp + hq) / 4 - LOD.sink; pitch = -Math.atan2(hb - hs, 2 * hl) * 0.8; roll = Math.atan2(hp - hq, 2.8) * 0.6;
-      }
-      const heel = (twa >= 0 ? 1 : -1) * clamp(0.012 * ws, 0, 0.13) * Math.sin(Math.abs(twa)) * clamp(S.v / 3, 0, 1) * (S.mode === 'port' ? 0 : 1);
-      _e.set(pitch, S.h, roll + heel, 'YXZ'); v.root.quaternion.setFromEuler(_e);
+      const lean = S.mode === 'port' ? 0 : leanOf(twa, ws, S.v);
+      if (ocean && ocean.heightAt && v.d < LOD.waves) { const q = v.ride.step(dt, ocean, t, S.x, S.z, S.h, lean, v.root); y = q.y - LOD.sink; pitch = -q.pitch; roll = q.roll; }   // at her own pace (boatride.js)
+      else { v.ride.reset(); roll = lean; }
+      _e.set(pitch, S.h, roll, 'YXZ'); v.root.quaternion.setFromEuler(_e);
       v.root.position.set(S.x - fx * v.cz, y + v.cz * Math.sin(pitch), S.z - fz * v.cz);
       v.y = y;
-      if (v.hull) { v.hull.on = v.d < LOD.hull; v.hull.speed = S.v; v.hull.heel = roll + heel; }
+      if (v.hull) { v.hull.on = v.d < LOD.hull; v.hull.speed = S.v; v.hull.heel = roll; }
       const awa = Math.atan2(ws * Math.sin(twa), ws * Math.cos(twa) + S.v);
       if (want) driveNear(v, clamp(dt, 0, 0.05), t, awa, Math.hypot(ws * Math.sin(twa), ws * Math.cos(twa) + S.v), lampL);
       else { const sx = twa >= 0 ? 1 : -1; if (v.far.sails.scale.x !== sx) v.far.sails.scale.x = sx; const up = S.mode !== 'port'; if (v.far.sails.visible !== up) v.far.sails.visible = up; FARM.swingSync(v.far.hull); }   // (her hull and sails are one mesh: trader-boat.js)
