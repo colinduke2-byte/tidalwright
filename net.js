@@ -231,7 +231,7 @@ function sanitize(v, depth) {
   if (v === null || typeof v === 'boolean') return v;
   if (typeof v === 'number') return Number.isFinite(v) ? Math.min(1e6, Math.max(-1e6, v)) : 0;
   if (typeof v === 'string') return v.length > 64 ? v.slice(0, 64).replace(CTRL, '') : v.replace(CTRL, '');
-  if (depth >= 6 || typeof v !== 'object') return null;
+  if (depth >= 8 || typeof v !== 'object') return null;   // (w.hs: where a homestead's buildings were moved to is six down)
   if (Array.isArray(v)) { const n = Math.min(v.length, 32), out = new Array(n); for (let i = 0; i < n; i++) out[i] = sanitize(v[i], depth + 1); return out; }
   const out = {}; let n = 0;
   for (const k in v) { if (!Object.prototype.hasOwnProperty.call(v, k) || k === '__proto__' || k === 'constructor' || k === 'prototype') continue; if (++n > 48) break; out[k] = sanitize(v[k], depth + 1); }
