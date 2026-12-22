@@ -2417,9 +2417,9 @@ function makeSeals(K, c, forced) {
       let dMin = Infinity; for (const q of ledges) dMin = Math.min(dMin, Math.hypot(K.focus.x - q.x, K.focus.z - q.z));
       if (dMin > reach + 150) return false;
       if (dMin < 170) K.witness();
-      const scare = aboard ? 30 : inW ? 18 : 15;   // a boat, a swimmer, someone walking on the rocks
+      const scare0 = aboard ? 30 : inW ? 18 : 15;   // a boat, a swimmer, someone walking on the rocks
       for (const s of seals) {
-        const dP = Math.hypot(F.x - s.x, F.z - s.z);
+        const dP = Math.hypot(F.x - s.x, F.z - s.z), scare = scare0 * (0.7 + 0.55 * (s.ph * 7.7 % 1));   // (some are bolder: they go one after another, not all at a word)
         s.tm -= dt;
         if (s.st === 'out') {
           const up = sstep(0.3, 0.9, Math.sin(t * 0.19 + s.ph));
