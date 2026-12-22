@@ -4,7 +4,7 @@
 // north): beds that wander, vary in depth and pinch out, each cut into blocks of its own, a worn light edge where a bed stands proud
 // of the one above and a shadow where it is overhung, facets in each block. Dark lava gets some beds of upright columns. The picture
 // comes from the shared ground texture (ground-tex.js), laid on the face from the side it is seen from most, so nothing stretches;
-// where that side changes, the change follows the mottling and reads as one more joint. The second read is small facets close by and
+// each bed changes side at its own place, so the change reads as one more joint. The second read is small facets close by and
 // great blocks from afar, so a face has shape at 2 m and at 500 m, and nothing is finer than a pixel can hold. The scales along
 // the ground are whole numbers of 1/4096 per metre, so the marks stay put when the origin moves (origin.js).
 //
@@ -43,7 +43,7 @@ vec4 twStone(vec3 p, vec3 n, vec3 dx, vec3 dy, float fw, float m, float kind) {
   float k = floor(q), f = fract(q), up = step(0.5, f);
   vec2 h = fract(sin(vec2(k, k + up * 2.0 - 1.0) * 12.9898 + 4.1) * 43758.5453);                    // this bed's number and the next one's
   vec3 a = abs(n); float j = (m - 0.5) * 0.7;
-  bool top = n.y + j * 0.3 > 0.77, side = a.x + j > a.z;
+  bool top = n.y + j * 0.3 > 0.77, side = a.x + j + (h.x - 0.5) * 0.3 > a.z;
   vec2 u = top ? p.xz : vec2(side ? p.z : p.x, y), ux = top ? dx.xz : vec2(side ? dx.z : dx.x, dx.y), uy = top ? dy.xz : vec2(side ? dy.z : dy.x, dy.y);
   if (top) u += 0.7 * sin(u.yx * 0.44945536 + vec2(0.0, 2.0));        // slabs drawn out here, crowded there (whole waves in 4096 m)
   else if (!chalk) u.x += h.x * 23.0;                                                                      // each bed has joints of its own
@@ -79,7 +79,8 @@ export const ROCK_FRAG2 = () => `
           float twRl = dot(twRc, vec3(0.3, 0.55, 0.15));
           float twRgr = (twRc.g - max(twRc.r, twRc.b)) / max(twRc.g, 0.001), twRg = clamp(twRgr * 2.2, 0.0, 1.0);        // how much of the colour is turf
           float twRgrey = 1.0 - smoothstep(0.36, 0.48, (twRc.r - twRc.b) / max(max(twRc.r, twRc.b), 0.001));   // painted as stone (or stone and turf), not sand or earth
-          float twDark = 1.0 - smoothstep(0.075, 0.095, twRl);                                                 // lava, or black sand: that stays sand until it is steeper and higher
+          float twDark = (1.0 - smoothstep(0.075, 0.095, twRl)) * smoothstep(-0.06, 0.0, (twRc.r - twRc.b) / max(max(twRc.r, twRc.b), 0.001));   // (lava is warm; the fjord's dark gneiss is cool and lies in level beds)
+          // (black sand counts as lava, and stays sand until it is steeper and higher: the next lines)
           float twRsl = max(1.0 - smoothstep(${gf(ROCK_LOOK.steep[1])}, ${gf(ROCK_LOOK.steep[0])}, twRn.y),
             twRgrey * (1.0 - smoothstep(0.96 - 0.07 * twDark, 0.997 - 0.03 * twDark, twRn.y)) * smoothstep(0.8 + 1.6 * twDark, 2.0 + 2.4 * twDark, vTwWorld.y));
           // snow lies on stone the way turf does: white and not warm (chalk is), it stays on all but the steepest ground and breaks off with an edge

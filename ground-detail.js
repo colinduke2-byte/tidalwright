@@ -59,7 +59,7 @@ const FRAG = () => { const L = GROUND_LOOK; return `
           float twGn = twNu.y, twGk = uTwGdK.x * smoothstep(-0.05, 0.12, vTwWorld.y);
           // what is it? green (1) to tan or grey (0); snow
           float twGg = smoothstep(-0.26, 0.24, (twGc.g - twGc.r) / twGl) * smoothstep(0.18, 0.5, twGs);
-          float twGw = smoothstep(0.24, 0.14, twGs) * smoothstep(0.42, 0.58, twGl);
+          float twGw = (1.0 - smoothstep(0.14, 0.24, twGs)) * smoothstep(0.42, 0.58, twGl);
           float twGa0 = smoothstep(${f(L.mid[0])}, ${f(L.mid[1])}, twGd), twGo = 0.0, twGa1 = mix(${f(L.mottleSand)}, 1.0, twGg) * (1.0 - 0.8 * twGw);
           vec3 twGt = vec3(1.0);
           if (twGa0 < 1.0) {
@@ -93,7 +93,7 @@ const FRAG = () => { const L = GROUND_LOOK; return `
             vec3 twGu = mix(${v3(L.root)}, ${v3(L.tip)}, twGr) * ${f(L.grassLift)};
             // bare ground: grain, or slabs where it is grey and not a beach
             if (twGv < 1.0) {
-              float twGz = smoothstep(0.42, 0.24, twGs) * smoothstep(1.5, 3.5, vTwWorld.y) * (1.0 - twGw);
+              float twGz = (1.0 - smoothstep(0.24, 0.42, twGs)) * smoothstep(1.5, 3.5, vTwWorld.y) * (1.0 - twGw);
               twGy1 = (twG2.g - 0.5) * ${f(L.sand)}; twGy1 *= mix(${f(L.sandDark)}, 1.0, smoothstep(0.04, 0.3, twGl));
               if (vTwWorld.y > ${f(L.rippleH[0])} && vTwWorld.y < ${f(L.rippleH[3])} && twGn > ${f(L.rippleFlat[0])} && twGs > 0.3) {      // wind ripples
                 float twGi = smoothstep(${f(L.rippleFlat[0])}, ${f(L.rippleFlat[1])}, twGn) * smoothstep(${f(L.rippleH[0])}, ${f(L.rippleH[1])}, vTwWorld.y) * (1.0 - smoothstep(${f(L.rippleH[2])}, ${f(L.rippleH[3])}, vTwWorld.y)) * smoothstep(0.3, 0.42, twGs) * (1.0 - twWayK);   // (none where feet go)
