@@ -27,7 +27,7 @@ import { splitShores } from './fjordland.js';
 export function warm() { return [strataMaterial(GNEISS.bands.map(S.C), S.C(GNEISS.foot))]; }
 
 const smax = (a, b, k) => { const h = Math.max(0, Math.min(1, 0.5 + 0.5 * (a - b) / k)); return b + (a - b) * h + k * h * (1 - h); };
-const TALUS = 2.5;   // the fallen rock at Puffin Stack's foot stands this high against the wall, m
+const TALUS = 3;   // the skirt of rock at Puffin Stack's foot stands this high against the wall, m (too steep to walk up: I-12)
 const REACH = 2.4;   // the shape stops this many radii from a rock's centre (it has eased onto the seabed from 2 radii)
 
 /** The generator's view of the plan: skerryPlan plus the grain (the way the old ice ran) and each seal ledge. */
@@ -89,7 +89,7 @@ export function shape(I) {
           h += (Math.max(horn(0.4, 0.26, 0.34, 0.6, 9), horn(-0.42, -0.26, 0.36, 0.6, 11)) + 1.2 * cr * sm(0.6, 0.3, d)) * sm(0.85, 0.62, d);
           h = Math.min(h, q.top - 5.6 + 44 * Math.max(0, Math.abs(u + 0.02 * cr) - 0.05));
         }
-      } else h = TALUS - (d - 1) * R * 0.55 + (1.2 * N(x * 0.1, z * 0.1) - 0.4) * sm(1, 1.12, d);   // the boulder apron round its foot
+      } else h = Math.max(TALUS - (d - 1) * R * 1.5, 0.45 - (d - 1) * R * 0.55) + (1.2 * N(x * 0.1, z * 0.1) - 0.4) * sm(1, 1.12, d);   // the skirt round its foot, then a low apron of boulders
       const nd = q.needle, e = Math.hypot(x - nd.x, z - nd.z) / nd.r;   // the needle: a sheer pillar off the seaward foot
       if (e < 1.6) h = Math.max(h, e < 1 ? nd.top * Math.sqrt(1 - e * e * e) + 0.8 * N(x * 0.4, z * 0.4) : -(e - 1) * nd.r * 2);
       return h;
@@ -250,7 +250,7 @@ export function* build(I, ctx) {
   for (let i = 0; i < 54; i++) {
     const a = i < 34 ? nz + (i % 2 ? Math.PI : 0) + (rng() - 0.5) * (rng() - 0.5) * 1.8 : rng() * TAU, s = 0.7 + Math.pow(rng(), 1.8) * 2.3; let d = st.rad; while (d > 30 && H(st.x + Math.sin(a) * d, st.z + Math.cos(a) * d) < 1.4) d -= 0.5;
     const o = d + 0.5 + rng() * 5, x = st.x + Math.sin(a) * o, z = st.z + Math.cos(a) * o, h = H(x, z); if (h < -1.6 || h > 2.6) continue;
-    S.box(K.builder, x, h + s * 0.25, z, s * (1.2 + rng() * 0.5), s * (0.8 + rng() * 0.4), s * (0.9 + rng() * 0.4), grey(), a + (rng() - 0.5), (rng() - 0.5) * 0.7, (rng() - 0.5) * 0.6, { jitter: 0.14 }); if (h > -1) obstacles.push({ x, z, r: s * 0.7 });
+    S.box(K.builder, x, h + s * 0.25, z, s * (1.2 + rng() * 0.5), s * (0.8 + rng() * 0.4), s * (0.9 + rng() * 0.4), grey(), a + (rng() - 0.5), (rng() - 0.5) * 0.7, (rng() - 0.5) * 0.6, { jitter: 0.14 }); if (h > 0.2) obstacles.push({ x, z, r: s * 0.7 });
   }
   yield 'rocks';
   // turf and thrift on the larger backs, the stack's cap of tussock (the burrows), white-stained stones on its ledges
