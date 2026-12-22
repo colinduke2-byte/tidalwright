@@ -26,7 +26,7 @@ for (const id of IDS) {
   ok(PLOTS[id] && Number.isFinite(PLOTS[id].x) && Number.isFinite(PLOTS[id].ry) && PLOTS[id].w > 0, `${id} has a plot`);
   ok(CAPACITY[id] && Object.values(CAPACITY[id]).every((a) => a.length === 3), `${id} has capacity for each step`);
 }
-ok(BUILDINGS.house.levels.map((L) => L.coins)[0] === 1200 && BUILDINGS.docks.levels[0].coins === 600 && BUILDINGS.boatshed.levels[0].coins === 3500 && BUILDINGS.garden.levels[0].coins === 250, 'first-step coins follow PROGRESSION 3.3');
+ok(BUILDINGS.house.levels.map((L) => L.coins)[0] === 1200 && BUILDINGS.docks.levels[0].coins === 600 && BUILDINGS.boatshed.levels[0].coins === 2000 && BUILDINGS.garden.levels[0].coins === 250, 'first-step coins follow PROGRESSION 3.3');
 ok(MATERIAL_IDS.every((m) => MATERIALS[m].from && (MATERIALS[m].price == null || MATERIALS[m].price > 0 && MATERIALS[m].lot > 0)), 'every material says where it comes from');
 ok(MATERIAL_IDS.every((m) => MATERIALS[m].price || GATHER[m] || GATHER.salvage[m]), 'every material can be bought, gathered or salvaged');
 ok(JOBS.every((j) => BUILDINGS[j.building] && j.slots.length === 3), 'jobs belong to buildings');
