@@ -139,7 +139,7 @@ export const ZONES = [
 // land: true. island: the site's ground is that island's generator's (task 1.2); the others are the seabed's (seabed.js), even
 // inside an island's reach (the fjord's channel and Kelp Sound's bank are seabed.js's; islands/plan.js header).
 // tests/region/north-region.mjs checks every one.
-const HG = { x: (FJORD.M.x + SK.x) / 2, z: (FJORD.M.z + SK.z) / 2 };
+const HG = ONE ? { x: -800, z: -6700 } : { x: (FJORD.M.x + SK.x) / 2, z: (FJORD.M.z + SK.z) / 2 };   // (in the one sea: 60 to 70 m of water on the way up from Gullhaven)
 export const SITES = {
   sill: { name: 'The Sill', x: FJORD.sill.x, z: FJORD.sill.z, depth: [22, 28] },
   wreck: { name: 'The steam trawler', x: WRECKS[0].x, z: WRECKS[0].z, depth: [25, 35] },

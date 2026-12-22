@@ -16,6 +16,7 @@ export const { ISLANDS } = await import('../../atlas.js');
 const kinds = {};
 for (const k of ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelprock', 'whalebone']) kinds[k] = await import(`../../islands/${k}.js`);
 installRuinsGround(terrainNS); withLandmarks(); withSeafloor();
+{ const { ONE } = await import('../../places.js'); if (ONE) Object.assign(kinds, await (await import('../../oneworld-land.js')).farKinds()); }   // (the far islands stand in the same sea, as in index.html)
 const shore = await import('../../shore.js');
 export const W = createWorld(new THREE.Scene(), { kinds: withDiscoveries(kinds), shore });
 export const kindsMod = kinds;

@@ -112,7 +112,7 @@ export const SITES = {
   mantaRock: { name: 'Manta Rock', ...manta, depth: [4, 18], island: RW.id },   // a bommie on the pass's flank: its top at 4 to 18 m
   lagoon: { name: 'Ringwater lagoon', x: RW.x, z: RW.z, depth: RW.lagoon, island: RW.id },
   brightwater: { name: 'Brightwater', ...bright, land: true, island: RW.id },
-  whaleSharks: { name: 'Off the Gate', ...off(RW, RW.gate, RW.r * 1.6 + 700), r: 600, depth: [20, 60] },   // afternoons (2.2)
+  whaleSharks: { name: 'Off the Gate', ...off(RW, RW.gate, ONE ? RW.r + 100 : RW.r * 1.6 + 700), r: 600, depth: [20, 60] },   // afternoons (2.2)
   crest: { name: 'The Long Reef crest', x: crestX(LONG_REEF.z), z: LONG_REEF.z, depth: [0.3, 3] },
   wall: { name: 'The Blue Edge', x: crestX(LONG_REEF.z + 800) + 320, z: LONG_REEF.z + 800, depth: [120, 330] },
   wreck: { name: 'The inter-island steamer', x: WRECKS[0].x, z: WRECKS[0].z, depth: [28, 40] },

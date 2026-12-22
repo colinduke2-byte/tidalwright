@@ -9,6 +9,7 @@
 //    the approaches in keel water, and the seabed within 50 m of the open floor at the ring with no step on the way out.
 // 3. Both islands build headless through their kinds (build and buildFar, as world.js Islands drives them): task 1.2's real
 //    generators (no placeholder left), every drawing check running.
+import './as-made.mjs';
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
