@@ -92,8 +92,10 @@ for (const t of towns) {
   ok(`${name}: under the roof they stand apart (${f2(close)} m)`, close > 0.65, closeWho);
   ok(`${name}: they are all back at their ordinary day ${Math.round(backAt)} s after it has eased`, !outs.length && backAt > 40 && backAt < 600);
 
+  { D.reset(); const a = S0 + 500, sg = storm(a, a + 400), i = PE.findIndex((P) => P.id === (name === 'Ravenhithe' ? 'brenna' : 'akesin')); for (let q = a - 60; q < a + 300; q += 5) D.sense(q, sg); const w = D.at(i, 16, a + 300, {}); ok(`${name}: the stall keeper waits where she can still be asked to trade (${w.place})`, !w.inside && t.roof(w)); }
+
   // ---- 4. two players
-  const E = t.days(), D2 = FL; void D2;
+  const E = t.days();
   const mk = () => t.days();
   const A = mk(), sig2 = (q) => Math.max(storm(S0 + 500, S0 + 800)(q), storm(S0 + 1010, S0 + 1200)(q), storm(S0 + 2900, S0 + 3000)(q));   // (the second comes while they are on their way back from the first)
   const seen = new Map(); for (let q = S0 - 300; q < S0 + 3600; q += 0.5) { A.sense(q, sig2); if (q % 7 === 0) seen.set(q, PE.map((P, i) => { const w = A.at(i, (q % DAY) / 50, q, {}); return [w.x, w.z, w.moving, w.inside, w.place]; })); }

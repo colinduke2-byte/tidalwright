@@ -1013,7 +1013,7 @@ export function townDays(plan, H = null) {
     const q = spotOf(plan, P, id === `home:${P.home}` ? 'home' : id, i), more = P.id === 'ulva' && id === 'shed' ? 1.1 : P.id === 'kettil' && id === 'quay' ? 0.9 : 0, f = plan.faceAt(0);
     return { x: q.x + Math.sin(f) * more, z: q.z + Math.cos(f) * more, face: q.face ?? q.pl.face };
   }
-  const shelters = () => [['home', 'inside', 1], ['hall', 'listen', LIFE.hall]];
+  const shelters = (P) => [...(P.id === KEEPER ? [] : [['home', 'inside', 1]]), ['hall', 'listen', LIFE.hall]];   // (the stall keeper waits in the hall, so she can still be asked to trade)
   const days = createDays({ people: PEOPLE, days: PEOPLE.map((P) => withMeal(P.day, MEAL[P.id])), spot, route: (a, b) => routeBetween(lived, a, b), shelters, seaside: SEASIDE });
   days.H = H; Object.defineProperty(plan, 'days', { value: days, enumerable: false, configurable: true }); return days;
 }
