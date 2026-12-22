@@ -855,7 +855,7 @@ const WATER_FRAG = /* glsl */`
     // water, and how high the sea stood there then, both follow from the waves themselves (twCap). None in light airs, scattered
     // horses in the fair breeze, many in a blow, and none in a lee, where the waves are small.
     float capK = smoothstep(0.35, 1.8, uWind);                                               // 0 at 5 kn, 1 at about 25 kn
-    float capT = mix(1.16, 0.58, capK) + smoothstep(0.75, 0.35, uWind) * 0.5 - uCap;
+    float capT = mix(1.16, 0.58, capK) - 0.14 * smoothstep(1.2, 1.9, uWind) + smoothstep(0.75, 0.35, uWind) * 0.5 - uCap;
     float bow = (ft.z - 0.5) * 1.5 + (ft.w - 0.5) * 0.9;
     vec2 cap = twCap(1, 0, 2, p, capT, mix(1.3, 2.0, capK), 0.0, fp, bow);
     #ifdef TW_ZONE_TINT
