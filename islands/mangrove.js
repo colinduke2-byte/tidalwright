@@ -263,7 +263,7 @@ export function* build(I, ctx) {
   K.updaters.push(up);
   K.anchors.channels = shp.chans.map((c) => c.map(([x, z]) => ({ x, z })));
   K.landmarks.push({ name: 'Tangle Isles channels', x: I.x + 10, y: 0, z: I.z + 15 });
-  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
+  yield* dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);
 }
 

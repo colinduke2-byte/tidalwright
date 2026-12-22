@@ -450,17 +450,18 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
 
   // ───────── the crew aboard: drawn at their stations ─────────
   const aboardRigs = new Map();   // id -> person
-  // A person's rig in two steps of the frame-build ledger (character.js buildCharacterSteps, the same rig; perf review 2, P2-03: the
-  // village's people were built one whole rig after another in one frame, 20 to 50 ms each), one step a frame for everyone together.
-  // personSteps returns the person once both steps are done, else null (they come in a frame or two later).
+  // A person's rig in slices of the frame-build ledger's grant (character.js buildCharacterSteps, the same rig; perf review 2, P2-03: the
+  // village's people were built one whole rig after another in one frame, 20 to 50 ms each), one slice a frame for everyone together.
+  // personSteps returns the person once they are whole, else null (they come some frames later).
   const rigJobs = new Map(); let frameNo = 0, rigFrame = -1;
   function personSteps(id, look, d) {
     if (rigFrame === frameNo) return null;
     let out = null;
-    frameBudget.run('people', 1, () => {
+    for (const k of rigJobs.keys()) if (k !== id && frameNo - rigJobs.get(k).at < 60) return null;   // one at a time: whoever was begun first, unless nobody asks for them any more
+    frameBudget.run('people', 2, (ms) => {
       rigFrame = frameNo;
-      const J = rigJobs.get(id);
-      if (!J) rigJobs.set(id, buildPersonSteps(look)); else { rigJobs.delete(id); out = J.finish(); }
+      let J = rigJobs.get(id); if (!J) rigJobs.set(id, J = buildPersonSteps(look)); J.at = frameNo;
+      if (J.step(ms)) { rigJobs.delete(id); out = J.finish(); }
     }, { d });
     return out;
   }

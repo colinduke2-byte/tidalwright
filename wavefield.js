@@ -33,6 +33,7 @@ export const FIELD = {
   edge: 0.12,
   shoalMax: 1.35,
   budget: 1.1,               // ms a frame
+  forget: 600,               // m past reach: a patch this far behind is let go
 };
 const G = 9.81, clamp = (x, a, b) => (x < a ? a : x > b ? b : x), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** Wave number (rad/m) in water h m deep of the wave whose deep-water number is k0 (Eckart's explicit form, within 5 %, eased exact). */
@@ -71,7 +72,7 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
     const { nxC, nzC, x0, z0 } = P, D = new Float32Array(nxC * nzC), data = new Float32Array(nxC * nzC * CH);
     const at = (i, j) => -world.groundAt(x0 + i * C - ORIGIN.x, z0 + j * C - ORIGIN.z);
     // depth: every fourth cell, then the ones between only where it is shallow enough to matter (nxC, nzC are 4 n + 1)
-    for (let j = 0; j < nzC; j += 4) { for (let i = 0; i < nxC; i += 4) D[j * nxC + i] = at(i, j); if (!(j & 7)) yield; }
+    for (let j = 0; j < nzC; j += 4) { for (let i = 0; i < nxC; i += 4) D[j * nxC + i] = at(i, j); if (!(j & 7) || nxC > 200) yield; }
     for (const q of [4, 2]) {
       const m = q / 2;
       for (let j = 0; j < nzC; j += m) {
@@ -81,11 +82,11 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
           const a = D[j0 * nxC + i0], b = D[j0 * nxC + i1], c = D[j1 * nxC + i0], d = D[j1 * nxC + i1];
           D[j * nxC + i] = C === FIELD.cell && Math.min(a, b, c, d) > (q === 4 ? 36 : 30) ? (a + b + c + d) / 4 : at(i, j);
         }
-        if (!(j & 1)) yield;
+        if (!(j & 1) || nxC > 200) yield;
       }
     }
     P.msD = P.ms;
-    for (let i = 0; i < nxC * nzC; i++) neutral(data, i * CH);
+    for (let i = 0; i < nxC * nzC; i++) { neutral(data, i * CH); if ((i & 8191) === 8191) yield; }   // (a big patch: tens of milliseconds in one go)
     const cxm = (nxC - 1) / 2, czm = (nzC - 1) / 2, depthAt = (gx, gz) => {
       if (gx < 0 || gz < 0 || gx > nxC - 1.001 || gz > nzC - 1.001) return 60;
       const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, o = j * nxC + i;
@@ -151,14 +152,21 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
           if (chP >= 0 && phase) data[q + chP] = mix(lead) * k;
           if (chA >= 0) { let m = mix(amp); if (chA > 3) m = Math.max(m, FIELD.regen[chA - 7]); data[q + chA] = 1 + (m - 1) * k; }
         }
-        if (!(j & 7)) yield;
+        if (!(j & 7) || nxC > 200) yield;
       }
     }
-    for (let i = 0; i < nxC * nzC; i++) data[i * CH + 9] = clamp(D[i], -2, 60);
+    for (let i = 0; i < nxC * nzC; i++) { data[i * CH + 9] = clamp(D[i], -2, 60); if ((i & 32767) === 32767) yield; }
     // what differs from the open sea by less than a hair is the open sea: ocean.js then skips the field there
     P.data = data; P.gen = null; stale = true;
   }
   const keyOf = (I) => `${I.id}|${I.x + ORIGIN.x}|${I.z + ORIGIN.z}|${I.r}`;
+  // An island left far behind: its patch goes (they are 1 to 50 MB each, 90 MB in all after a round of the sea) once the window no longer
+  // lies on it. It is worked out again on the way back, from as far off as the first time.
+  function forget(k) {
+    const P = patches.get(k); if (!P || row >= 0) return;
+    const h = (N / 2 + 2) * C; if (P.x0 < wx * C + h && P.x0 + P.nxC * P.c > wx * C - h && P.z0 < wz * C + h && P.z0 + P.nzC * P.c > wz * C - h) return;
+    patches.delete(k);
+  }
   function plan() {   // which islands want a patch, nearest first
     const L = islands ? islands() : []; let s = ''; for (const I of L) s += keyOf(I) + ';';
     const fresh = s !== sig || L !== lastIsles; lastIsles = L;
@@ -166,7 +174,7 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
     queue.length = 0;
     for (const I of L) {
       if (!(I.r > 0)) continue;
-      const d = Math.hypot(I.x - lastF.x, I.z - lastF.z) - I.r; if (d > FIELD.reach) continue;
+      const d = Math.hypot(I.x - lastF.x, I.z - lastF.z) - I.r; if (d > FIELD.reach + FIELD.forget) { forget(keyOf(I)); continue; } if (d > FIELD.reach) continue;
       const k = keyOf(I); let P = patches.get(k);
       if (!P) {
         const r = I.r, gx = I.x + ORIGIN.x, gz = I.z + ORIGIN.z, ws = wavesAt(I), ax = ws[0].dx, az = ws[0].dz, m = r >= FIELD.coarse[0] ? FIELD.coarse[1] : 1, C = FIELD.cell * m;

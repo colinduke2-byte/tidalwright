@@ -250,8 +250,8 @@ export const LOOKS = {
   rosa:   { palette: { skin: '#c48a5c', skinShade: '#a56e44', hair: '#1c1613', shirt: '#27b3a6', stripe: '#ffe9d6', trim: '#ffe9d6', shorts: '#6b4a32', accent: '#f0705a' }, hair: 'pony', hat: false, top: 'vest', sleeve: 'none', legs: 'shorts', feet: 'boot', face: { eyes: 'almond', brows: 'arched', lashes: true } },
 };
 export function buildPerson(look) { return personOf(buildCharacter({ kit: false, ...look })); }
-/** The same person in two steps (character.js buildCharacterSteps, the very rig): finish() returns what buildPerson returns. */
-export function buildPersonSteps(look) { const job = buildCharacterSteps({ kit: false, ...look }); let pr = null; return { finish() { if (!pr) pr = personOf(job.finish()); return pr; } }; }
+/** The same person in slices (character.js buildCharacterSteps, the very rig): step(ms) until true, then finish() returns what buildPerson returns. */
+export function buildPersonSteps(look) { const job = buildCharacterSteps({ kit: false, ...look }); let pr = null; return { step: job.step, finish() { if (!pr) pr = personOf(job.finish()); return pr; } }; }
 function personOf(rig) {
   rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   return { rig, anim: createAnimator(rig), S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 } };

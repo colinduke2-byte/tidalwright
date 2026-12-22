@@ -24,11 +24,14 @@ function lights(ctx) { return installLights(ctx); }
 /** The reef stones of Ringwater (task 2.6). */
 function stones(ctx) { return createStones(ctx); }
 
-export function install(ctx = {}) {
+/** All of it at once (a load, a teleport, a test); near.js takes installSteps, a system a frame, as she sails in. */
+export function install(ctx = {}) { const g = installSteps(ctx); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+export function* installSteps(ctx = {}) {
   const stats = { updates: 0, hidden: false, disposed: false };
   const parts = {};
   for (const [name, fn] of [['village', village], ['trade', trade], ['boats', boats], ['stones', stones], ['lights', lights]]) {
     try { parts[name] = fn(ctx); } catch (e) { console.warn(`The far coral chain's ${name} failed to start (${e.message})`); }
+    yield name;
   }
   const each = (f) => { for (const p of Object.values(parts)) if (p) f(p); };
   return {

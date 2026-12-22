@@ -690,7 +690,7 @@ export function createWorld(scene, opts = {}) {
       // While an island builds, the two budgets share the frame (they used to add up to 10 ms). They come first in the frame's
       // build ledger (lod.js frameBudget): booked there as free takers on this rule of their own, so the builders after them
       // share what is left, as with the old FRAME_WORK.
-      tiles.update(_focus, islands.stats.loading ? Math.min(api.tileBudgetMs, 2) : api.tileBudgetMs, true);
+      tiles.update(_focus, (islands.stats.loading ? Math.min(api.tileBudgetMs, 2) : api.tileBudgetMs) * frameBudget.share, true);
       islands.update(dt, t, _focus);
       if (airN++ % 30 === 0) nearestAir(_focus.x, _focus.z);   // horizon.js: whose air shows from here
       (life ||= createGroundLife({ world: api, parent: root, cold: () => (ONE && worldOf(REGION.id) === 'home' ? NOW.w.north > 0.5 : /^north/.test(REGION.id)) })).update(dt, _focus);
@@ -786,7 +786,7 @@ export function createWorld(scene, opts = {}) {
   }
   onRegionChange((pkg) => adopt(pkg, nextKinds || {}));   // also a switch made straight through region.js (tests): fallback island shapes
   onShift((dx, dz) => tiles.shift(dx, dz), 'world terrain');   // the open sea: the tiles keep their place in the sea (terrain.js shift)
-  islands.budget = () => (tiles.stats.buildMs > 1 ? Math.min(api.islandBudgetMs, 4) : api.islandBudgetMs);
+  islands.budget = () => (tiles.stats.buildMs > 1 ? Math.min(api.islandBudgetMs, 4) : api.islandBudgetMs) * frameBudget.share;
   // Phase 11 (2.2), regiongate.js: away from home the Key's anchors read null, its lists read empty, groundAt answers the
   // region's floor, and walking and colliders answer from the current region's loaded islands only (none of the home chain).
   const NONE = [];
@@ -841,7 +841,7 @@ class Islands {
     for (const E of this.list) {
       const de = here(E) ? Math.hypot(f.x - E.I.x, f.z - E.I.z) - E.I.r : Infinity;   // another region's island (2.2): unloads, never loads
       if (E.state === 'far' && de < LOAD_AT && E.mod && typeof E.mod.build === 'function' && !this.stats.loading) this.start(E);
-      else if ((E.state === 'loaded' || E.state === 'loading') && de > UNLOAD_AT) this.unload(E, !atHome());   // away (2.1): freed through the queue
+      else if ((E.state === 'loaded' || E.state === 'loading') && de > UNLOAD_AT) this.unload(E, true);   // freed through the queue, a piece at a time (the region loader runs it)
       // far version: B's optional buildFar(I, ctx), made once when the island first comes within view
       if (!E.far && E.mod && typeof E.mod.buildFar === 'function' && de < 7000) {
         try { E.far = E.mod.buildFar(E.I, this.ctx(E.I, E.field)) || null; if (E.far) { const o = E.far.group || E.far; this.group.add(o); hideFarLand(o); } } catch (e) { console.warn(`Island ${E.I.id}: buildFar failed (${e.message})`); E.far = false; }
@@ -865,6 +865,7 @@ class Islands {
     if (this.keyFar) this.keyFar.visible = on;
   }
   start(E) {
+    if (E.free) E.free();
     E.state = 'loading'; E.t0 = performance.now(); this.stats.loading = E.I.id;
     try {
       const r = E.mod.build(E.I, this.ctx(E.I, E.field));
@@ -893,12 +894,13 @@ class Islands {
     E.rec.loaded = true; E.rec.landmarks = res.landmarks || []; E.rec.docks = res.docks || [];
     for (const fn of this.loadFns) fn(E.rec);
   }
-  unload(E, queued = false) {
+  unload(E, queued = true) {
     if (E.state === 'loading') { E.gen = null; this.stats.loading = null; }
     if (E.res) {
       if (E.res.group) this.group.remove(E.res.group);
       if (E.res.far && E.res.far.parent === this.group) this.group.remove(E.res.far);
-      const res = E.res, free = () => { try { res.dispose?.(); } catch (e) { console.warn(`Island ${E.I.id}: dispose failed (${e.message})`); } };
+      const res = E.res, free = () => { if (E.free !== free) return; E.free = null; try { res.dispose?.(); } catch (e) { console.warn(`Island ${E.I.id}: dispose failed (${e.message})`); } };
+      if (E.free) E.free(); E.free = free;   // (free it now, whatever waits in the queue, before the same island is built again: start)
       if (queued && this.queue) this.queue.push(free, `island ${E.I.id}`); else free();   // away from home: one island a step (2.1)
       this.stats.loaded--;
     }

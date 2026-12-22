@@ -32,15 +32,18 @@ const rigHash = (rig) => {
 };
 const looks = PEOPLE.map((p) => [p.id, { ...p.look, age: p.age, kit: false }]);
 looks.push(['default', {}], ['stout', { build: 'stout', hat: 'cap', hair: 'long' }], ['suit', LK.lookOpts({ ...LK.defaultLook(), dive: LK.WARDROBE.find((w) => w.look && w.look.suit).id })]);
-let same = 0; const differ = [];
+let same = 0; const differ = [], slices = [];
 for (const [name, o] of looks) {
   const a = rigHash(CH.buildCharacter(o));
   const job = CH.buildCharacterSteps(o);
   CH.buildCharacter({ palette: 'islander', hair: 'curls', build: 'sturdy' });   // another build between the two steps
   const b = rigHash(job.finish());
-  if (a === b) same++; else differ.push(name);
+  const fine = CH.buildCharacterSteps(o); let n = 0; while (!fine.step(-1)) if (++n % 40 === 0) CH.buildCharacter({ palette: 'islander', hair: 'curls' });   // a slice at every place it may stop, with other rigs built in between
+  const c = rigHash(fine.finish()); slices.push(n);
+  if (a === b && a === c) same++; else differ.push(name);
 }
 ok(`two steps give the same rig as one call, byte for byte (${same} of ${looks.length} looks)`, same === looks.length, differ.join(', '));
+ok(`and so do slices at every place a build may stop (${Math.min(...slices)} to ${Math.max(...slices)} a rig)`, Math.min(...slices) > 60);
 ok('the default rig is the same built twice', rigHash(CH.buildCharacter()) === rigHash(CH.buildCharacter()));
 { const job = CH.buildCharacterSteps({}), r1 = job.finish(); ok('finish() twice returns the one rig', job.finish() === r1); }
 
@@ -100,6 +103,21 @@ ok('start of an unknown boat is null', kit.start('no-such-boat') === null);
       ha.h === hb.h && between && n + 1 <= SHIP.REFIT_STEPS_MAX && job.step() === m && JSON.stringify(SHIP.C) === C0 && JSON.stringify({ ...SHIP.ROLLER }) === Ra, `${n + 1} parts, between ${between}`);
     Object.assign(SHIP.ROLLER, JSON.parse(R0));
   }
+  // 2d. step(ms): the same boats, stopped at every place a builder may stop (ms below nothing), another boat refitted now and then between
+  { const UP = Object.fromEntries(Object.entries((await import('../../shipyard.js')).UPGRADES).map(([k, u]) => [k, (u.levels || u.costs || [1, 1, 1]).length || 3]));
+    const bad = [], slices = []; const other = SHIP.buildBoatModel(null);
+    for (let tier = 0; tier < SHIP.RIG.length; tier++) for (const up of [{}, UP]) {
+      const spec = { tier, up, look: { hull: '#3f5a66', name: 'Slice' } }, R0 = { ...SHIP.ROLLER };
+      const ha = boatHash({ root: SHIP.refitBoatModel(SHIP.buildBoatModel(null), null, spec).root }).h; Object.assign(SHIP.ROLLER, R0);
+      const hull = SHIP.buildBoatModelSteps(null); let m = null, n = 0; while (!(m = hull.step(-1))) n++;
+      const job = SHIP.refitBoatModelSteps(m, null, spec); let b = null;
+      while (!(b = job.step(-1))) if (++n % 60 === 0) { SHIP.refitBoatModel(other, null, { tier: (tier + 5) % SHIP.RIG.length, up: {}, look: { hull: '#ff00ff' } }); Object.assign(SHIP.ROLLER, R0); }
+      slices.push(n); if (boatHash({ root: b.root }).h !== ha) bad.push(tier + (up === UP ? '+' : '')); Object.assign(SHIP.ROLLER, R0);
+    }
+    ok(`step(ms): all ${SHIP.RIG.length} boats, bare and with every part, are the same built in slices (${Math.min(...slices)} to ${Math.max(...slices)} places to stop)${bad.length ? ': not ' + bad.join(' ') : ''}`, !bad.length); }
+  { const items = kitWarm({ boats: ['outrigger'], rigs: [{}], fine: true }), roots = []; let n = 0; globalThis.__tw = { ocean: { look: {} } };
+    for (const it of items) { let r; while (typeof (r = it.slow()) === 'symbol') n++; if (r) roots.push(r); }
+    ok(`kitWarm by the warmer: a boat and a person, each drawn once, over ${n} slices`, roots.length === 2 && roots.every((r) => r.isObject3D) && n > 2); }
   { const items = kitWarm({ boats: ['fjordboat'], fine: true }), roots = [];
     globalThis.__tw = { ocean: { look: createOcean(new THREE.Scene()).look } };
     for (const it of items) { const r = it(); if (r) roots.push(r); }

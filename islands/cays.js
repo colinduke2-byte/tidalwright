@@ -195,7 +195,7 @@ export function* build(I, ctx) {
   const nearDock = (x, z) => Math.abs(x - cx) < 6 && z > rz - 6 && z < rz + len + 6;
   const site = { x: lx, z: lz, y: ly, cottage: lh.cottage }, yardAt = [lh.cottage.x - 4.4, lh.cottage.z + 1.9];   // just short of the gap between the tower door and the cottage doorway
   const path = [[cx, rz - 2.5], [cx + 2, rz - 9], [lx - 9, lz + 9], [lx - 1, lz + 7], yardAt];
-  const kp = buildKeeper(K.builder, H, site, path, rng); K.boxes.push(...kp.boxes); obstacles.push(...kp.obstacles);
+  yield; const kp = yield* buildKeeper(K.builder, H, site, path, rng); K.boxes.push(...kp.boxes); obstacles.push(...kp.obstacles); yield;
   const segD = (x, z, a, b) => { const ux = b[0] - a[0], uz = b[1] - a[1], L2 = ux * ux + uz * uz, f = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / L2)); return Math.hypot(x - a[0] - ux * f, z - a[1] - uz * f); };
   const onPath = (x, z) => path.some((p, i) => i + 1 < path.length && segD(x, z, p, path[i + 1]) < 1.6);
   const nearLight = (x, z) => Math.hypot(x - lx, z - lz) < 7 || Math.hypot(x - lh.cottage.x, z - lh.cottage.z) < 5 || Math.hypot(x - lh.cottage.x - 1, z - lh.cottage.z + 3) < 6.5 || onPath(x, z);
@@ -227,7 +227,7 @@ export function* build(I, ctx) {
   K.anchors.bar = { x: I.x, z: I.z, rot: ROT, halfLength: 345, halfWidth: 58, note: 'sandbar axis is (cos rot, sin rot); the drop-off where sharks patrol is just outside halfWidth' };
   K.landmarks.push({ name: 'Old lighthouse', x: lx, y: ly + 15, z: lz }, { name: 'Lantern Cays jetty', x: dk.dock.x, y: dk.dock.y, z: dk.dock.z });
   yield 'veg';
-  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
+  yield* dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   S.onFinishIsland(shoreWork);   // (added here, so it runs after the trails, the worked land and the plants)
   return yield* S.finishIsland(K, null);   // the far version comes from buildFar
 }
@@ -243,7 +243,7 @@ const SPOTS = [[4039, -387, 17], [4024, -360, 15], [4252, -324, 17], [4258.7, -2
 function* shoreWork(K) {
   if (K.I.id !== 'cays') return;
   const { H, sc, builder: b, pace, shape: shp } = K, r = mulberry(90187), room = CS.shoreRoom(K, SPOTS), due = () => pace.due(), P2 = (q, d) => shp.toBar(CAYS[q.c].u + q.du * CAYS[q.c].a, CAYS[q.c].v + (q.side ?? 1) * d);
-  yield 'shore'; pace.resume(); const pts = S.coastPoints(K.lines, H, 1.9, 20); yield 'shore'; pace.resume();
+  yield 'shore'; pace.resume(); const pts = yield* S.coastPointsG(K.lines, H, 1.9, 20, K.pace); yield 'shore'; pace.resume();
   const edge = (q) => { let p = null; for (let d = 0; d < 60; d += 0.5) { p = P2(q, d); if (H(...p) < 0) break; } return p; };
   for (const rock of [false, true]) for (const q of rock ? SHORE.rock : SHORE.beds) {
     const pools = yield* CS.beachrock(b, H, r, CS.stretch(pts, ...edge(q), q.half), room, rock, pace);

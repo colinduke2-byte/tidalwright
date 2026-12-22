@@ -48,7 +48,7 @@ export const TUNE = {
   drawR: 220,       // m from the camera: people are drawn within this
   poseR: 90,        // m: posed (animated) within this
   buildR: 900,      // m from the village: people are built (one at a time) once the camera is this close
-  buildGap: 0.35,   // s between two builds (each is one character.js rig, about 70 ms)
+  buildGap: 0.1,    // s between two people
   talkS: 4,         // s a person stops and faces you after you talk to them
   deckY: 1.25,      // walkways and the stilt houses' verandas
   stiltFloor: 1.45, // the stilt houses' floors
@@ -974,7 +974,7 @@ export function installVillage(ctx = {}) {
   }
 
   // ---- building one person (character.js rig, animator, folk-acts record, the E interactable)
-  // (in two ledger steps, performance package E: start() makes the full model, build() the far, crowd and suit models and the rest)
+  // (in slices of the ledger's grant, character.js buildCharacterSteps: start() begins the rig, build() puts it together once its models are made)
   const lookFor = (V) => ({ ...V.P.look, age: V.P.age, kit: false });
   function start(V) { V.job = buildCharacterSteps(lookFor(V)); }
   function build(V) {
@@ -1007,10 +1007,10 @@ export function installVillage(ctx = {}) {
     const dVill = cam ? Math.hypot(cam.x - plan.centre.x, cam.z - plan.centre.z) : 1e9;
     // build one person at a time once the camera is near (each rig is a heavy build)
     buildWait -= dt;
-    // (a taker of the frame-build ledger, lod.js frameBudget: a rig is built in two steps, each booked at what it really took)
+    // (a taker of the frame-build ledger, lod.js frameBudget: a rig is built in slices of its grant)
     if (!hidden && scene && FA && dVill < TUNE.buildR && buildWait <= 0) {
       const V = people.find((q) => !q.built);
-      if (V) frameBudget.run('brightwater', 1, () => { if (!V.job) start(V); else { build(V); buildWait = TUNE.buildGap; } }, { d: Math.max(0, dVill - 150) });
+      if (V) frameBudget.run('brightwater', 2, (ms) => { if (!V.job) start(V); if (V.job.step(ms)) { build(V); buildWait = TUNE.buildGap; } }, { d: Math.max(0, dVill - 150) });
     }
     const t = clockT(), T = sev && Number.isFinite(weather.time) ? weather.time : null;
     if (T !== null) days.sense(T, sev);

@@ -32,8 +32,8 @@ for (const q of api.stalls) {
 }
 function corners(b) { const c = Math.cos(b.rot), s = Math.sin(b.rot); return [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].map(([i, j]) => [b.x + i * b.hw * c + j * b.hd * s, b.z - i * b.hw * s + j * b.hd * c]); }
 function inside(b, x, z, r) { const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x - b.x, dz = z - b.z; return Math.abs(dx * c - dz * s) < b.hw + r && Math.abs(dx * s + dz * c) < b.hd + r; }
-// ---- close by: one mesh, then the keeper
-{ const q = api.stalls[0], f = { x: q.S.x + 5, z: q.S.z }; for (let i = 0; i < 12; i++) { api.update(0.5, i * 0.5, f); await new Promise((r) => setTimeout(r, 30)); }
+// ---- close by: one mesh, then the keeper (he is made in slices of about 1 ms, one an update: hence up to 120 of them)
+{ const q = api.stalls[0], f = { x: q.S.x + 5, z: q.S.z }; for (let i = 0; i < 12 || (i < 120 && !q.rig); i++) { api.update(0.5, i * 0.5, f); await new Promise((r) => setTimeout(r, 30)); }
   let meshes = 0; scene.traverse((o) => { if (o.isMesh && o.visible) meshes++; }); ok('close by it is one mesh and one keeper, by day', !!q.mesh && !!q.rig && meshes <= 3, `${meshes} meshes with the lamps' and the keeper's`);
   ok('solid to walk into', w.boxesNear(q.S.x, q.S.z, 1).length > 0); api.update(0.5, 9, { x: 0, z: 0 }); ok('hidden again from far off', !q.mesh.visible && !q.rig.root.visible); }
 // ---- a tree that turns up later (the island's own planting streams in): the stall moves off it

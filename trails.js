@@ -193,9 +193,10 @@ function landFrom(H, x, z, tx, tz, minH = 1.0, max = 80) {
 }
 const coast = (K) => { const out = []; for (const L of K.lines) for (let i = 0; i + 1 < L.pts.length; i += 2) out.push([L.pts[i], L.pts[i + 1]]); return out; };   // lines: { pts: [x0, z0, x1, z1, ...] }
 /** Grid cells (cell m) reachable from p over ground where ok(x, z, h), within R m: [[x, z]]. The trail ends are chosen among them. */
-function reach(H, p, ok, R, cell = 3) {
+function* reach(H, p, ok, R, cell = 3, pace = null) {
   const n = Math.ceil(R / cell) * 2 + 1, c0 = (n - 1) / 2, seen = new Uint8Array(n * n), out = [], q = [c0 * n + c0]; seen[c0 * n + c0] = 1;
   while (q.length) {
+    if (pace?.due()) { yield; pace.resume(); }
     const k = q.pop(), i = k % n, j = (k / n) | 0, x = p.x + (i - c0) * cell, z = p.z + (j - c0) * cell; out.push([x, z]);
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= n || b >= n || seen[b * n + a]) continue; seen[b * n + a] = 1;
@@ -210,12 +211,12 @@ const ENDS = {
   /** Gullhaven: the lookout trail gullhaven.js already carved; nothing to plan. */
   gull: () => null,
   /** Driftwood Key: the garden plot's gate to the lookout plot's door (home.js PLOTS; flora.js HOME_CLEAR mirrors them). */
-  home: () => ({ a: { x: -11 + Math.sin(2.356) * 8.2, z: 15 + Math.cos(2.356) * 8.2 }, b: { x: -1, z: -4 + 4.6 }, plots: true }),
+  home: function* () { return { a: { x: -11 + Math.sin(2.356) * 8.2, z: 15 + Math.cos(2.356) * 8.2 }, b: { x: -1, z: -4 + 4.6 }, plots: true }; },
   /** Palm Ring: from the dinghy landing (the dock's root) along the islet to a point on its lagoon side far round from it. */
-  atoll(K) {
+  *atoll(K) {
     const H = K.H, I = K.I, dk = K.docks[0]; if (!dk) return null;
     const a = landFrom(H, dk.x, dk.z, I.x + (dk.x - I.x) * 1.15, I.z + (dk.z - I.z) * 1.15, 1.0) || landFrom(H, dk.x, dk.z, I.x, I.z, 1.0); if (!a) return null;
-    const cells = reach(H, a, (x, z, h) => h > 0.9, 175, 3);
+    const cells = yield* reach(H, a, (x, z, h) => h > 0.9, 175, 3, K.pace);
     let best = null;
     for (const [x, z] of cells) {
       const r = Math.hypot(x - I.x, z - I.z) || 1, ux = (I.x - x) / r, uz = (I.z - z) / r;
@@ -226,14 +227,15 @@ const ENDS = {
     return best && { a, b: { x: best.x, z: best.z }, water: { x: best.wx, z: best.wz } };
   },
   /** Tangle Isles: the hide at the fork where the Still Pool spur leaves Heron Run, from the outer shore of the same islet. */
-  mangrove(K) {
+  *mangrove(K) {
     const H = K.H, I = K.I, fork = { x: I.x - 132, z: I.z - 100 }, sh = K.shape;
     const canal = (x, z) => (sh.canalDist ? sh.canalDist(x, z) : 99), ok = (x, z, h) => h > -0.15 && canal(x, z) > 7;
     // the hide stands on the islet beside the fork that reaches furthest to open water (some ground by the fork is a sliver between canals)
     let goal = null, start = null;
     for (const r of [12, 20, 30]) for (let q = 0; q < TAU; q += 0.55) {
       const gx = fork.x + Math.sin(q) * r, gz = fork.z + Math.cos(q) * r; if ((H(gx, gz) ?? -9) < 0.3 || canal(gx, gz) < 9) continue;
-      for (const [x, z] of reach(H, { x: gx, z: gz }, ok, 170, 3)) {
+      for (const [x, z] of yield* reach(H, { x: gx, z: gz }, ok, 170, 3, K.pace)) {
+        if (K.pace.due()) { yield; K.pace.resume(); }
         const d = Math.hypot(x - gx, z - gz); if (d < 45 || (H(x, z) ?? 0) < 0.2) continue;
         let wet = false; for (let k = 0; k < 8 && !wet; k++) { const w = k / 8 * TAU, wx = x + Math.sin(w) * 8, wz = z + Math.cos(w) * 8; wet = (H(wx, wz) ?? 0) < -0.5 && canal(wx, wz) > 10; }   // open water beside it (the sea or a channel), not a canal
         if (!wet) continue;
@@ -243,7 +245,7 @@ const ENDS = {
     return start && { a: { x: start.x, z: start.z }, b: goal, fork, minH: -0.15, avoid: (x, z) => canal(x, z) < 7 };
   },
   /** Emberpeak: from the east landing up the ravine to the Fern fall overlook (streams.js may set K.anchors.fernFall; else the deepest gully). */
-  volcano(K) {
+  *volcano(K) {
     const H = K.H, I = K.I; let st = null;
     for (const [x, z] of coast(K)) { const b = Math.atan2(x - I.x, z - I.z), off = Math.abs(((b - Math.PI / 2 + Math.PI) % TAU + TAU) % TAU - Math.PI); if (off > 0.5) continue; const c = landFrom(H, x, z, I.x, I.z, 1.5, 30); if (c && S.slopeAt(H, c.x, c.z) < 0.35 && (!st || off < st.off)) st = { off, ...c }; }
     if (!st) return null;
@@ -251,6 +253,7 @@ const ENDS = {
     if (!fall) {
       let best = null;
       for (let r = 120; r < 360; r += 12) for (let a = -0.9; a <= 0.9; a += 0.06) {
+        if (K.pace.due()) { yield; K.pace.resume(); }
         const b = Math.PI / 2 + a, x = I.x + Math.sin(b) * r, z = I.z + Math.cos(b) * r, h = H(x, z) ?? 0; if (h < 45 || h > 95) continue;
         const sc = gullyAt(H, x, z, 8) * 40 - Math.abs(h - 70) * 0.05 - Math.hypot(x - st.x, z - st.z) * 0.01; if (!best || sc > best.sc) best = { sc, x, z };
       }
@@ -263,11 +266,12 @@ const ENDS = {
     return { a: { x: st.x, z: st.z }, b: look || { x: fall.x, z: fall.z }, fall };
   },
   /** Whalebone: from the lee landing (the old jetty's root) to high ground over the east cliffs. */
-  whalebone(K) {
+  *whalebone(K) {
     const H = K.H, I = K.I, dk = K.docks[0]; if (!dk) return null;
     const a = landFrom(H, dk.x, dk.z, I.x, I.z, 1.2); if (!a) return null;
     let best = null;
     for (let r = 0.35 * I.r; r < 1.1 * I.r; r += 10) for (let t = -0.8; t <= 0.8; t += 0.05) {
+      if (K.pace.due()) { yield; K.pace.resume(); }
       const b = Math.PI / 2 + t, x = I.x + Math.sin(b) * r, z = I.z + Math.cos(b) * r, h = H(x, z) ?? 0; if (h < 10 || S.slopeAt(H, x, z) > 0.3) continue;
       const drop = h - (H(x + Math.sin(b) * 16, z + Math.cos(b) * 16) ?? 0); if (drop < 7) continue;   // the ground falls away seaward
       const sc = h + drop * 0.5; if (!best || sc > best.sc) best = { sc, x, z, b };
@@ -333,9 +337,9 @@ function* buildFootpaths(K) {
     const T = { id: 'path-' + P.id, name: P.name, footpath: true, island: K.I.id, pts, ys, steps: [] };
     boxOf(T, TRAIL.clear + 2);
     const rest = K.I.kind !== 'home';   // (between the parts of each path: the worked land has many)
-    clearCorridor(K, T); if (rest && K.pace.due()) { yield; K.pace.resume(); }
+    yield* clearCorridor(K, T); if (rest && K.pace.due()) { yield; K.pace.resume(); }
     trodden(K, T, P.surface || 'sand', rng); if (rest && K.pace.due()) { yield; K.pace.resume(); }
-    cutSteps(K, T, rng);
+    yield* cutSteps(K, T, rng);
     out.push(T);
     if (K.pace.due()) { yield; K.pace.resume(); }
   }
@@ -345,8 +349,8 @@ function* buildFootpaths(K) {
     const home = K.I.kind === 'home', pos = home ? [] : b.pos.splice(n0), col = home ? [] : b.col.splice(n0); b.sway.length = b.pos.length / 3;
     for (const T of out) if (T.mesh) { const g = T.mesh.geometry; for (const v of g.attributes.position.array) pos.push(v); for (const v of g.attributes.color.array) col.push(v); K.group.remove(T.mesh); g.dispose(); }
     if (pos.length) {
-      const m = new THREE.Mesh(soup(pos, col), trailMat()); m.name = GROUND_WAYS.on ? 'isle-path-steps' : 'isle-footpaths'; m.receiveShadow = true; K.group.add(m);
-      if (!home) drawNear(K, m, 320); for (const T of out) T.mesh = m;
+      yield; K.pace.resume(); const m = new THREE.Mesh(soup(pos, col), trailMat()); yield; K.pace.resume(); m.name = GROUND_WAYS.on ? 'isle-path-steps' : 'isle-footpaths'; m.receiveShadow = true; K.group.add(m);
+      if (!home) { drawNear(K, m, 320); yield; K.pace.resume(); } for (const T of out) T.mesh = m;
     }
   }
   FOOTPATHS.set(K.I.id, out);
@@ -357,7 +361,7 @@ function* buildFootpaths(K) {
 function* buildTrail(K, D) {
   const H = K.H, rng = mulberry(D.id.length * 977 + 31);
   let pts;
-  const e = D.ends === 'gull' ? null : ENDS[D.ends](K);
+  const e = D.ends === 'gull' ? null : yield* ENDS[D.ends](K);   // (generators, as all of the build)
   if (D.ends === 'gull') {
     const G = K.shape.gull?.trail; if (!G) return null;
     pts = G.pts.map((p) => p.slice());
@@ -383,11 +387,13 @@ function* buildTrail(K, D) {
   const T = { id: D.id, def: D, island: K.I.id, pts, ys, len, climb, minutes: minutesOnFoot(len, climb), steps: [], start: { x: pts[0][0], z: pts[0][1] }, goal: { x: pts[pts.length - 1][0], z: pts[pts.length - 1][1] }, ends: e };
   boxOf(T, TRAIL.clear + 2);
   if (D.ends !== 'gull') {
-    clearCorridor(K, T);
-    if (D.surface === 'boards') boardwalk(K, T, rng); else { trodden(K, T, D.surface, rng); cutSteps(K, T, rng); }
+    yield* clearCorridor(K, T);
+    if (D.surface === 'boards') yield* boardwalk(K, T, rng); else { trodden(K, T, D.surface, rng); yield* cutSteps(K, T, rng); }
+    if (K.pace.due()) { yield; K.pace.resume(); }
     trailPost(K, T);
   } else seaGrapeLane(K, T, rng);
-  endFurniture(K, T, D, rng);
+  if (K.pace.due()) { yield; K.pace.resume(); }
+  endFurniture(K, T, D, rng); if (K.pace.due()) { yield; K.pace.resume(); }
   T.find = findStone(K, T, D, rng);
   T.photo = { x: T.goal.x, z: T.goal.z };
   K.landmarks.push({ name: D.name, x: T.start.x, y: ys[0] + 1.5, z: T.start.z });
@@ -396,13 +402,13 @@ function* buildTrail(K, D) {
 }
 
 /** Take the plants out of the path's corridor: ground cover, shrubs, small rocks and stones (trees with a collider were routed round). */
-function clearCorridor(K, T) {
+function* clearCorridor(K, T) {
   const gone = T.footpath && K.I.kind !== 'home' ? new Set() : null;   // the worked land's footpaths: the colliders of what is taken out go too (nothing unseen to walk into)
   for (const [key, l] of K.sc.items) {
     const f = S.footOf(key); if (f.kind === 'tree' && key !== 'pneumato') continue;
     if (f.kind === 'rock' && f.r > 1.2) continue;
     const keep = [];
-    for (let i = 0; i < l.length; i += 13) { const x = l[i], z = l[i + 2], r = (f.r || 0.3) * l[i + 4]; if (distToTrail(T, x, z) < TRAIL.clear + r * 0.6) { if (gone) gone.add(x.toFixed(2) + ',' + z.toFixed(2)); continue; } for (let k = 0; k < 13; k++) keep.push(l[i + k]); }
+    for (let i = 0; i < l.length; i += 13) { if (i % 208 === 0 && K.pace.due()) { yield; K.pace.resume(); } const x = l[i], z = l[i + 2], r = (f.r || 0.3) * l[i + 4]; if (distToTrail(T, x, z) < TRAIL.clear + r * 0.6) { if (gone) gone.add(x.toFixed(2) + ',' + z.toFixed(2)); continue; } for (let k = 0; k < 13; k++) keep.push(l[i + k]); }
     if (keep.length !== l.length) { l.length = 0; for (const v of keep) l.push(v); }
   }
   if (gone && gone.size) K.obstacles = K.obstacles.filter((o) => !gone.has(o.x.toFixed(2) + ',' + o.z.toFixed(2)));
@@ -442,7 +448,7 @@ function trodden(K, T, surface, rng) {
   T.mesh = m;
 }
 /** Timber steps across the path where it climbs faster than TRAIL.step: one every TRAIL.stepRise of rise, sunk into the slope. */
-function cutSteps(K, T, rng) {
+function* cutSteps(K, T, rng) {
   const H = K.H, b = K.builder, P = T.pts, laid = K.stepsLaid || (K.stepsLaid = []); let rise = 0;
   for (let i = 1; i < P.length; i++) {
     const d = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) || 1, dy = T.ys[i] - T.ys[i - 1], gr = Math.abs(dy) / d;
@@ -450,7 +456,7 @@ function cutSteps(K, T, rng) {
     rise += Math.abs(dy); if (rise < TRAIL.stepRise) continue; rise = 0;
     const [x, z] = P[i], e = P[Math.min(P.length - 1, i + 1)], ry = Math.atan2(e[0] - P[i - 1][0], e[1] - P[i - 1][1]);   // square to the way as it goes on, not to the last metre of it
     if (laid.some((q) => q[2] !== T && Math.hypot(q[0] - x, q[1] - z) < TRAIL.hw * 2)) continue;   // where two ways meet the first one's steps serve both: timbers never cross
-    laid.push([x, z, T]);
+    laid.push([x, z, T]); if (K.pace.due()) { yield; K.pace.resume(); }
     // the timber lies along the ground's own cross fall, so neither end stands out of a hillside; two pegs hold it on the downhill side
     const c = Math.cos(ry), sn = Math.sin(ry), w = TRAIL.hw * 1.05, hR = H(x + c * w, z - sn * w) ?? 0, hL = H(x - c * w, z + sn * w) ?? 0, rz = clamp(Math.atan2(hR - hL, 2 * w), -0.45, 0.45), y = Math.min(H(x, z) ?? 0, (hR + hL) / 2 + 0.04), col = rng() < 0.5 ? WOOD : WOOD_D, dn = dy > 0 ? -1 : 1;
     S.box(b, x, y - 0.02, z, w * 2, 0.15, 0.16, col, ry, 0, rz);
@@ -459,10 +465,10 @@ function cutSteps(K, T, rng) {
   }
 }
 /** The Tangle Isles boardwalk: planks across low sleepers, posts at the sides, flush enough with the mud to walk on as ground. */
-function boardwalk(K, T, rng) {
+function* boardwalk(K, T, rng) {
   const H = K.H, b = K.builder, P = T.pts; let acc = 0;
   for (let i = 1; i < P.length; i++) {
-    const ax = P[i - 1][0], az = P[i - 1][1], dx = P[i][0] - ax, dz = P[i][1] - az, L = Math.hypot(dx, dz) || 1, ry = Math.atan2(dx, dz);
+    const ax = P[i - 1][0], az = P[i - 1][1], dx = P[i][0] - ax, dz = P[i][1] - az, L = Math.hypot(dx, dz) || 1, ry = Math.atan2(dx, dz); if (K.pace.due()) { yield; K.pace.resume(); }
     for (let s = 0; s < L; s += 0.42) {
       const x = ax + dx * s / L, z = az + dz * s / L, y = Math.max(H(x, z) ?? 0, -0.15) + 0.07;
       S.box(b, x, y, z, 1.5, 0.05, 0.36, rng() < 0.3 ? WOOD_D : WOOD, ry + (rng() - 0.5) * 0.04);

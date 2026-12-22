@@ -143,6 +143,7 @@ function TRS(x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1
   return new THREE.Matrix4().compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s.set(sx, sy, sz));
 }
 
+const NEVER = () => false;
 class Geo {
   constructor() { this.n = 0; this.cap = 0; this._grow(4096); this.m = null; this.flip = false; this.skin = null; this.g = 0; this.crease = []; this._o = [0, 0, 0]; this.lo = false; this.base = null; this.wid = null; this.px = []; this.pxCur = null; this.kindOf = null; this.shade = null; this.dryOf = null; this._k = 0; this._d = 0; this.warp = null; this._w = [0, 0, 0]; }
   // low detail (the far LOD): tubes and balls get about half the segments, and det(fn) parts are left out
@@ -274,10 +275,13 @@ class Geo {
     }
     return this;
   }
-  build() {
+  build() { const it = this.buildSteps(NEVER); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+  // The same in slices: it yields when due() says its slice is used (asked every 512 vertices), and its result does not depend on where.
+  *buildSteps(due) {
     const n = this.n, P = this.p, nor = new Float32Array(n * 3), fn = new Float32Array(n * 3), G = this.grp;
     // face normals (area weighted)
     for (let i = 0; i < n; i += 3) {
+      if ((i & 511) === 0 && due()) yield;
       const a = i * 3, ux = P[a + 3] - P[a], uy = P[a + 4] - P[a + 1], uz = P[a + 5] - P[a + 2], vx = P[a + 6] - P[a], vy = P[a + 7] - P[a + 1], vz = P[a + 8] - P[a + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       for (let k = 0; k < 3; k++) { fn[a + k * 3] = nx; fn[a + k * 3 + 1] = ny; fn[a + k * 3 + 2] = nz; }
@@ -286,10 +290,12 @@ class Geo {
     // Buckets are keyed by (group, position rounded to 1/4000 m) as integers in an open-addressed table (performance package E:
     // it was a string key per vertex); each bucket keeps its vertices in ascending order, so every sum adds in the same order.
     const Q = new Int32Array(n * 3);
+    if (due()) yield;
     for (let i = 0; i < n * 3; i++) Q[i] = Math.round(P[i] * 4000);
     let size = 1024; while (size < n * 2) size *= 2;
     const mask = size - 1, slot = new Int32Array(size).fill(-1), bid = new Int32Array(n), first = [];
     for (let i = 0; i < n; i++) {
+      if ((i & 511) === 0 && due()) yield;
       const gi = G[i], qx = Q[i * 3], qy = Q[i * 3 + 1], qz = Q[i * 3 + 2];
       let h = (Math.imul(gi, 0x9e3779b1) ^ Math.imul(qx, 0x85ebca6b) ^ Math.imul(qy, 0xc2b2ae35) ^ Math.imul(qz, 0x27d4eb2f)) >>> 0;
       h = (h ^ (h >>> 15)) & mask;
@@ -301,6 +307,7 @@ class Geo {
         h = (h + 1) & mask;
       }
     }
+    if (due()) yield;
     const nb = first.length, start = new Int32Array(nb + 1), fill = new Int32Array(nb), order = new Int32Array(n);
     for (let i = 0; i < n; i++) start[bid[i] + 1]++;
     for (let b = 0; b < nb; b++) start[b + 1] += start[b];
@@ -308,6 +315,7 @@ class Geo {
     const len = new Float64Array(n);     // each face normal's length, the same Math.hypot as before, once per vertex
     for (let i = 0; i < n; i++) { const j = i * 3; len[i] = Math.hypot(fn[j], fn[j + 1], fn[j + 2]) || 1; }
     for (let b = 0; b < nb; b++) {
+      if ((b & 255) === 0 && due()) yield;
       const b0 = start[b], b1 = start[b + 1], cr = this.crease[G[order[b0]]];
       for (let x = b0; x < b1; x++) {
         const vi = order[x], i = vi * 3, li = len[vi];
@@ -321,6 +329,7 @@ class Geo {
       }
     }
     for (let i = 0; i < n; i++) {
+      if ((i & 511) === 0 && due()) yield;
       const X = this.px[G[i]]; if (!X) continue;
       const j = i * 3, dx = (P[j] - X.c[0]) / X.r[0], dy = (P[j + 1] - X.c[1]) / X.r[1], dz = (P[j + 2] - X.c[2]) / X.r[2];
       let ex = dx / X.r[0], ey = dy / X.r[1], ez = dz / X.r[2];
@@ -330,12 +339,14 @@ class Geo {
       const l = Math.hypot(ex, ey, ez) || 1; nor[j] = ex / l; nor[j + 1] = ey / l; nor[j + 2] = ez / l;
     }
     // colour gradients and painted wear (C3, A6): shadeFn(x, y, z, nx, ny, nz, kind, rgb) edits rgb in place
-    if (this.shade) { const rgb = [0, 0, 0], Cc = this.c; for (let i = 0; i < n; i++) { const k = this.kd[i]; if (!k) continue; const j = i * 3;
+    if (this.shade) { const rgb = [0, 0, 0], Cc = this.c; for (let i = 0; i < n; i++) { if ((i & 511) === 0 && due()) yield; const k = this.kd[i]; if (!k) continue; const j = i * 3;
       rgb[0] = Cc[j]; rgb[1] = Cc[j + 1]; rgb[2] = Cc[j + 2]; this.shade(P[j], P[j + 1], P[j + 2], nor[j], nor[j + 1], nor[j + 2], k, rgb); Cc[j] = rgb[0]; Cc[j + 1] = rgb[1]; Cc[j + 2] = rgb[2]; } }
+    if (due()) yield;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P.subarray(0, n * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c.subarray(0, n * 3), 3));
+    if (due()) yield;
     const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) { si[i * 4] = this.si[i * 2]; si[i * 4 + 1] = this.si[i * 2 + 1]; sw[i * 4] = this.sw[i * 2]; sw[i * 4 + 1] = this.sw[i * 2 + 1]; }
     g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
@@ -422,14 +433,22 @@ function lookOf(opts) {
   C.noKit = opts.kit === false;      // townsfolk and crew do not wear the player's fishing kit (creel and strap, knife, coil of line)
   return { C, F, hairStyle, hasHat, hatKind, build, height };
 }
-// buildCharacter(opts): the rig in one call. buildCharacterSteps(opts) makes the same rig in two steps for a caller that spreads
-// builds over frames (the frame-build ledger, lod.js): the full model now, then finish() makes the far, crowd and suit models
-// and the rest of the rig and returns it. Nothing may touch the skeleton between the two steps; the result is the same rig,
-// bit for bit (performance package E).
-export function buildCharacter(opts = {}) { return makeCharacter(opts, false); }
+// buildCharacter(opts): the rig in one call. buildCharacterSteps(opts) makes the same rig for a caller that spreads builds over
+// frames (the frame-build ledger, lod.js), its models in slices of about a millisecond:
+//   job.step(ms)   builds for about ms (one slice at least); true once every model is made and finish() is all that is left
+//   job.finish()   makes whatever is left, puts the rig together (about a millisecond) and returns it
+// The first slice waits for the first step(). Nothing may touch the skeleton in between; the rig is the same, bit for bit,
+// wherever the slices fall (performance package E; tests/perf/build-steps-node.mjs).
+export const RIG_SLICE_MS = 1;
+export function buildCharacter(opts = {}) { return makeCharacter(opts, null); }
 export function buildCharacterSteps(opts = {}) {
-  let rig = null; const finish = makeCharacter(opts, true);
-  return { finish() { if (!rig) rig = finish(); return rig; } };
+  let rig = null, geos = null, end = 0;
+  const M = makeCharacter(opts, () => performance.now() > end);
+  const next = () => { const r = M.geos.next(); if (r.done) geos = r.value; };
+  return {
+    step(ms = RIG_SLICE_MS) { if (!geos) { end = performance.now() + ms; next(); } return !!geos; },
+    finish() { if (!rig) { end = Infinity; while (!geos) next(); rig = M.finish(geos); } return rig; },
+  };
 }
 function makeCharacter(opts, steps) {
   let { C, F, hairStyle, hasHat, hatKind, build, height } = lookOf(opts);
@@ -498,7 +517,9 @@ function makeCharacter(opts, steps) {
   const hinge = (top, bot, y0, band) => { const a = top.userData.i, b = bot.userData.i; return (x, y, z, o) => { o[0] = a; o[1] = b; o[2] = sstep((y0 + band - y) / (2 * band)); }; };
 
   let suitBare = false;   // set while the bathing costume is made for the maker's picture (opts.suit.bare): no knife and no creel strap over it
-  const makeGeo = (lo) => {
+  // (in slices, as Geo.buildSteps: it yields between parts of the body when due() says so)
+  const makeGeo = (lo) => { const it = makeGeoSteps(lo, NEVER); for (;;) { const r = it.next(); if (r.done) return r.value; } };
+  function* makeGeoSteps(lo, due) {
   const g = new Geo(); g.lo = lo;
   g.hk = []; head.traverse((b) => { if (b.isBone) g.hk[b.userData.i] = true; });
   { const B = BUILDS[build]; if (B.torso !== 1 || B.limb !== 1) {
@@ -551,11 +572,13 @@ function makeCharacter(opts, steps) {
       c[0] = clamp(c[0], 0, 1); c[1] = clamp(c[1], 0, 1); c[2] = clamp(c[2], 0, 1);
     };
   }
-  if (lo === 2) return crowdGeo(g);
+  if (lo === 2) return yield* crowdGeo(g, due);
   const N = 12;   // radial segments of the body tubes
   const tucked = !!C.tuck, top = C.top, legs = C.legs, feet = C.feet;
 
+  if (due()) yield;
   // ---- hips: the seat of the shorts, the belt and what hangs from it ----
+  if (due()) yield;
   g.part(rigid(pelvis));
   g.loft([[0.772, 0.07, 0.065], [0.8, 0.14, 0.108], [0.86, 0.166, 0.122], [0.94, 0.162, 0.118, 0.002], [1.02, 0.15, 0.108, 0.004]], N, C.shorts, { e: 0.88, capT: false });
   g.loft([[0.99, 0.156, 0.114, 0.004], [0.998, 0.164, 0.121, 0.004], [1.036, 0.164, 0.121, 0.004], [1.044, 0.154, 0.112, 0.004]], N, [C.belt, C.belt, C.beltLight], { e: 0.88, capB: false, capT: false });
@@ -582,10 +605,13 @@ function makeCharacter(opts, steps) {
   g.at(null);
   }
 
+  if (due()) yield;
   // ---- legs ----
   const cloth = legs !== 'shorts', slops = legs === 'slops';      // slops: the wide-legged trousers of sailors of the period
   for (const lg of [LL, RL]) {
+    if (due()) yield;
     const s = lg.side, hx = s * DIM.hipX;
+    if (due()) yield;
     g.part(rigid(lg.hip));      // shorts leg: a ball at the hip so it stays sealed when the thigh swings, baggy at the hem
     g.loft([cloth ? [0.535, 0.09, 0.097, 0.002, hx + s * 0.004] : [0.535, 0.108, 0.118, 0.002, hx + s * 0.012], cloth ? [0.58, 0.096, 0.104, 0.002, hx + s * 0.007] : [0.56, 0.108, 0.118, 0.002, hx + s * 0.012], [0.64, 0.102, 0.112, 0, hx + s * 0.008], [0.8, 0.099, 0.108, 0, hx + s * 0.003], [0.88, 0.094, 0.103, 0, hx],
       [0.925, 0.07, 0.08, 0, hx], [0.95, 0.03, 0.035, 0, hx]], N, [cloth ? C.shorts : C.shortsTrim, C.shorts, C.shorts, C.shorts, C.shorts, C.shorts],
@@ -596,6 +622,7 @@ function makeCharacter(opts, steps) {
       g.box(0.02, 0.034, 0.106, C.shortsTrim, px + s * 0.002, 0.762, 0.004, 0, 0, s * 0.03);
       g.box(0.012, 0.014, 0.014, C.buckle, px + s * 0.012, 0.752, 0.004);
     });
+    if (due()) yield;
     g.part(hinge(lg.hip, lg.knee, 0.46, 0.05), 60);
     // the leg: ankle, calf, knee, thigh. Trousers are the same tube in cloth, rolled above the ankle; boots take the bottom of it.
     const boot = feet === 'boot', shoe = feet === 'shoe' || feet === 'moc', shod = shoe ? 0.105 : 0.24;   // shod: the top of the boot or shoe
@@ -603,9 +630,11 @@ function makeCharacter(opts, steps) {
     const LS = [[0.06, 0.042, 0.046, -0.004], [0.1, 0.043, 0.047, -0.004], [0.245, 0.058, 0.064, -0.011], [0.35, 0.068, 0.077, -0.016], [0.43, 0.061, 0.067, -0.002], [0.47, 0.065, 0.069, 0.007], [0.52, 0.07, 0.075, 0.002], [0.6, 0.078, 0.084, 0]];   // stronger calves and ankles (A1)
     const cuffY = C.roll ? (slops ? 0.3 : 0.245) : 0.1;     // rolled above the ankle, or down to it (over the boots)
     const cp = cloth ? padAt(cuffY) - 0.017 : 0;            // a wide leg's cuff is wider
+    if (due()) yield;
     const legF = lo || !cloth ? undefined : (i, a) => (LS[i][0] < cuffY ? [1, 0] : [1 + (LS[i][0] > 0.4 && LS[i][0] < 0.5 ? 0.05 : 0.032) * Math.sin(3 * a + i * 2.1 + s) + 0.02 * Math.sin(5 * a - i * 1.7), 0]);      // cloth: it bunches at the knee and over the cuff
     g.loft(LS.map((r, i) => { const w = ((boot && r[0] <= 0.25) || (shoe && r[0] <= 0.1) ? 0.011 : 0) + (cloth && r[0] > cuffY ? padAt(r[0]) : 0); return [r[0], r[1] + w, r[2] + w, r[3], hx]; }), lo || !cloth ? 10 : 12,
       LS.map((r) => (cloth && r[0] >= cuffY ? C.shorts : (boot || shoe) && r[0] < shod ? C.boot : C.skin)), { f: legF });
+    if (due()) yield;
     g.part(rigid(lg.knee), 50);
     if (cloth) g.loft([[cuffY - 0.012, 0.075 + cp, 0.081 + cp, -0.011, hx], [cuffY - 0.002, 0.082 + cp, 0.088 + cp, -0.011, hx], [cuffY + 0.034, 0.083 + cp, 0.089 + cp, -0.012, hx], [cuffY + 0.044, 0.077 + cp, 0.083 + cp, -0.012, hx]], 10, C.shortsTrim, { capBCol: C.shortsShade, capT: false });   // the rolled cuff
     if (boot && !(cloth && !C.roll)) g.loft([[0.238, 0.073, 0.079, -0.011, hx], [0.262, 0.076, 0.082, -0.011, hx], [0.272, 0.069, 0.075, -0.011, hx]], 10, C.bootLight, { capB: false, capTCol: C.sole });   // the boot's rim
@@ -613,6 +642,7 @@ function makeCharacter(opts, steps) {
     g.det(() => { if (!cloth) g.blob(hx, 0.452, 0.052, 0.034, 0.03, 0.02, C.skin, 0, 0, 0, 7, 4); });      // kneecap
     if (cloth && C.knees) g.at(TRS(hx, 0.46, 0.06 + pad, -0.05)).add(new THREE.CircleGeometry(0.05, 7), TRS(0, 0, 0, 0, 0, 0, 1, 1.25, 1), C.shortsShade).at(null);   // the knees doubled with a patch (A6)
     // foot: a rounded wedge, on a sandal or in a boot
+    if (due()) yield;
     g.part(rigid(lg.foot), 60);
     g.setBase(new THREE.Matrix4().makeTranslation(hx, 0, 0.02).multiply(new THREE.Matrix4().makeScale(1.17, 1, 1.07)).multiply(new THREE.Matrix4().makeTranslation(-hx, 0, -0.02)));   // feet that sit flat and wide (A1)
     if (boot || shoe) {
@@ -638,6 +668,7 @@ function makeCharacter(opts, steps) {
     }
     g.setBase(null);
     // fin: a foot pocket and a long blade
+    if (due()) yield;
     g.part(rigid(lg.fin), 40);
     g.at(TRS(hx, 0.06, 0));
     g.prism([[-0.062, -0.075], [0.062, -0.075], [0.068, 0.17], [-0.068, 0.17]], -0.064, 0.012, C.gear);
@@ -647,10 +678,14 @@ function makeCharacter(opts, steps) {
     g.at(null);
   }
 
+  if (due()) yield;
   // ---- torso: a camp shirt, a striped jersey or a work vest; tucked into the belt or worn loose ----
+  if (due()) yield;
   const loose = !tucked && (C.top === 'camp' || C.top === 'jersey' || C.top === 'vest' || C.top === 'waistcoat');
   { const hg = hinge(chest, pelvis, 1.06, 0.075), sl = skirtL.userData.i, sr = skirtR.userData.i, pi = pelvis.userData.i;      // a shirt worn loose: its tail hangs behind on the two bones the coat's skirts use
+    if (due()) yield;
     g.part(loose ? (x, y, z, o) => { if (y < 1.0 && z < -0.02) { o[0] = pi; o[1] = x > 0 ? sl : sr; o[2] = sstep((1.0 - y) / 0.05) * sstep((-z - 0.02) / 0.08) * sstep(Math.abs(x) / 0.02); } else hg(x, y, z, o); } : hg, 58); }
+  if (due()) yield;
   const TP = tucked
     ? [[1.038, 0.15, 0.11, 0.004], [1.056, 0.178, 0.132, 0.005], [1.085, 0.177, 0.131, 0.005], [1.15, 0.16, 0.119, 0.006], [1.2, 0.172, 0.123, 0.007], [1.245, 0.186, 0.129, 0.009]]
     : [[lo ? 0.965 : 0.938, 0.193, 0.147, 0.003], [1.0, 0.185, 0.139, 0.004], [1.08, 0.176, 0.132, 0.005], [1.15, 0.163, 0.12, 0.006], [1.2, 0.172, 0.123, 0.007], [1.245, 0.186, 0.129, 0.009]];
@@ -680,11 +715,13 @@ function makeCharacter(opts, steps) {
   else if (top === 'waistcoat') TC = TP.map((r) => (r[0] >= 1.385 ? C.stripe : C.shirt));   // the shirt shows at the shoulders
   else if (coat) TC = TP.map((r, i) => (i === 0 ? C.shirtShade : C.shirt));   // a coat in one cloth, its hem a shade darker
   else TC = TP.map((r) => (r[0] === 1.2 ? C.stripe : C.shirt));      // camp shirt with one chest band
+  if (due()) yield;
   g.loft(TS, lo ? 14 : 20, TC, { e: 0.9, capBCol: C.shirtShade, capT: false, f: lo ? hemF : (i, a) => { const h = hemF(i, a); if (TS[i][0] > 1.045 && TS[i][0] < 1.25) h[0] += coat ? 0 : fold(TS[i][0], a); return h; } });
   // the front of the torso at a height and a distance from the middle; a patch of cloth laid on it; a button
   const frontZ = (y, x) => { const r = torsoAt(y), q = clamp(Math.abs(x) / r[1], 0, 0.98); return r[3] + r[2] * Math.pow(1 - Math.pow(q, 2 / 0.9), 0.45) * (y > 1.045 && y < 1.25 ? 1 + fold(y, Math.PI / 2 - x * 4) : 1); };
   const patch = (x0, x1, y0, y1, off, hex, ny = 1, nx = 2) => { const R = []; for (let i = 0; i <= ny; i++) { const y = lerp(y0, y1, i / ny), r = []; for (let j = 0; j <= nx; j++) { const x = lerp(x0, x1, j / nx); r.push([x, y, frontZ(y, x) + off]); } R.push(r); } g.ribbon(R, hex); };
   const stud = (x, y, off, hex = C.buckle, r = 0.0088) => { const z = frontZ(y, x) + off, c = [x, y, z + 0.0045]; for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, b = (k + 1) / 6 * TAU; g.tri(c, [x + r * Math.cos(a), y + r * Math.sin(a), z], [x + r * Math.cos(b), y + r * Math.sin(b), z], hex); } };
+  if (due()) yield;
   g.part(rigid(chest), 40);
   if (top === 'camp') {
     if (lo) g.box(0.026, 0.21, 0.012, C.trim, 0, 1.262, 0.139, -0.03);                                   // placket
@@ -749,11 +786,13 @@ function makeCharacter(opts, steps) {
   if (C.scarf && top !== 'oilskin' && top !== 'smock') {     // (inside the high collar of an oilskin or a smock it is not seen)
     g.loft([[1.412, 0.098, 0.086, -0.002], [1.44, 0.088, 0.082, -0.004], [1.468, 0.07, 0.07, -0.006]], 10, C.accent, { capB: false, capT: false });
     g.box(0.045, 0.036, 0.03, C.accent, 0, 1.408, 0.088);
+    if (due()) yield;
     g.part(rigid(scarf), 40);
     g.box(0.034, 0.085, 0.012, C.accent, -0.024, 1.352, 0.1, 0.1, 0, -0.32);
     g.box(0.034, 0.075, 0.012, C.accent, 0.026, 1.357, 0.099, 0.1, 0, 0.36);
   }
   // the creel's strap: over the right shoulder, across the chest and back, down to the left hip
+  if (due()) yield;
   g.part(hinge(chest, pelvis, 1.06, 0.075), 50);
   if (!suitBare && !C.noKit) {
     g.at(TRS(-0.012, 1.218, 0.004, 0, 0, -0.86));
@@ -762,20 +801,25 @@ function makeCharacter(opts, steps) {
   }
   g.at(null);
 
+  if (due()) yield;
   // ---- a sash round the waist (its knot on the left hip, one end hanging on its own bone) and an apron (A6, A5) ----
   if (C.sash) {
     const sc = typeof C.sash === 'string' ? C.sash : C.accent, sd = mixHex(sc, '#10131c', 0.25), out = coat ? (CUT[0] + 0.01) : top === 'waistcoat' ? 0.012 : 0.006;
+    if (due()) yield;
     g.part(rigid(pelvis), 50);
     g.loft([[0.982, 0.162 + out, 0.12 + out, 0.004], [0.992, 0.172 + out, 0.129 + out, 0.004], [1.05, 0.17 + out, 0.127 + out, 0.004], [1.062, 0.16 + out, 0.118 + out, 0.004]], 14, [sd, sc, sd], { e: 0.88, capB: false, capT: false });
     g.blob(0.168 + out, 1.02, 0.05, 0.03, 0.034, 0.036, sc, 0, 0, 0, 7, 5);
+    if (due()) yield;
     g.part(rigid(sash), 50);
     g.at(TRS(0.172 + out, 0.99, 0.052, 0, 0, 0.08)); g.prism([[-0.006, -0.028], [0.006, -0.028], [0.006, 0.024], [-0.006, 0.024]], -0.27, 0, sd, sc); g.at(null);
     g.det(() => g.box(0.014, 0.02, 0.06, sd, 0.172 + out, 0.712, 0.052));      // the fringe at its end
   }
   if (C.apron) {
     const ac = typeof C.apron === 'string' ? C.apron : '#d8ccb0', ad = mixHex(ac, '#3a2a1a', 0.22);
+    if (due()) yield;
     g.part(rigid(pelvis), 50);
     g.loft([[1.0, 0.168, 0.125, 0.004], [1.016, 0.168, 0.125, 0.004]], 14, ad, { e: 0.88, capB: false, capT: false });   // the ties round the waist
+    if (due()) yield;
     { const hg = hinge(pelvis, apronB, 0.985, 0.035), nx = lo ? 3 : 6, ny = lo ? 2 : 3, bs = lo ? 1 : 2, F = [], B = [];      // cloth: round the front of the hips, wider and in soft folds at the hem
       for (let i = 0; i <= ny; i++) { const u = i === ny - 1 && !lo ? 0.86 : i / ny, y = lerp(1.014, 0.63, u), f = [], b = [];
         for (let j = 0; j <= nx; j++) { const q = j / nx * 2 - 1, x = q * lerp(0.132, 0.172, u), z = 0.144 + 0.035 * u - 2.1 * x * x + (lo ? 0 : 0.009 * u * Math.sin(q * 7.4 + 0.6)), yy = y + (lo ? 0 : 0.012 * u * q * q); f.push([x, yy, z]); b.push([x, yy, z - 0.008]); }
@@ -784,17 +828,23 @@ function makeCharacter(opts, steps) {
       g.part(hg, 60); for (let j = 0; j < nx; j += bs) for (const [i, i2] of lo ? [[0, 2]] : [[0, 1], [1, 3]]) { g.tri(B[i][j], B[i][j + bs], B[i2][j], ad); g.tri(B[i2][j], B[i][j + bs], B[i2][j + bs], ad); }     // (its back, plainer)
       g.part(hg, 50); g.det(() => { const p = (x, y) => [x, y, 0.147 + 0.035 * (1.014 - y) / 0.384 - 2.1 * x * x + 0.004], X = [-0.065, 0, 0.065], P = [0.86, 0.775];      // a pocket across it
         for (let k = 0; k < 2; k++) { g.tri(p(X[k], P[0]), p(X[k], P[1]), p(X[k + 1], P[0]), ad); g.tri(p(X[k], P[1]), p(X[k + 1], P[1]), p(X[k + 1], P[0]), ad); } }); }
+    if (due()) yield;
   }
 
+  if (due()) yield;
   // ---- neck ----
+  if (due()) yield;
   g.part(rigid(neck), 60);
   g.loft([[1.39, 0.071, 0.072, -0.008], [1.45, 0.066, 0.068, -0.004], [1.53, 0.064, 0.067, 0.004]], 10, [C.skin, C.skinMid], { capB: false, capT: false });   // a stronger neck (A1); the bigger head's jaw comes down over its top
 
+  if (due()) yield;
   // ---- arms ----
   const sleeve = C.sleeve;      // 'short' | 'elbow' | 'none' | 'long'
   const SC = top === 'waistcoat' ? C.stripe : C.shirt;      // the sleeves' cloth: under a waistcoat, the shirt's
   for (const ar of [L, R]) {
+    if (due()) yield;
     const s = ar.side, ax = s * DIM.shX;
+    if (due()) yield;
     g.part(rigid(ar.sh));
     const dome = [[1.29, 0.066, 0.072, 0, ax + s * 0.001], [1.345, 0.061, 0.067, 0, ax - s * 0.004], [1.378, 0.047, 0.053, 0, ax - s * 0.011], [1.395, 0.022, 0.026, 0, ax - s * 0.02]];   // (the seam lies on the slope of the shoulder: no ball standing up beside the neck)
     const rollF = lo ? (i, a) => (i <= 1 ? [1 + 0.03 * Math.sin(4 * a + s), 0] : [1, 0]) : (i, a) => [1 + (i < 4 ? 0.032 : 0) * Math.sin(3 * a + s + i * 1.4), 0];      // (loose cloth: the folds wind round the arm)
@@ -813,6 +863,7 @@ function makeCharacter(opts, steps) {
       else g.loft([[1.192, 0.074, 0.079, 0, ax + s * 0.006], [1.215, 0.074, 0.079, 0, ax + s * 0.006], ...dome], lo ? 10 : 12, [C.trim, SC, SC, SC, SC], { capBCol: C.shirtShade, f: rollF });
       g.det(() => g.loft([[1.186, 0.078, 0.083, 0, ax + s * 0.006], [1.2, 0.083, 0.088, 0, ax + s * 0.006], [1.222, 0.083, 0.088, 0, ax + s * 0.006], [1.234, 0.076, 0.081, 0, ax + s * 0.005]], 10, C.trim, { capT: false, capBCol: C.shirtShade }));
     }
+    if (due()) yield;
     g.part(hinge(ar.sh, ar.el, 1.08, 0.04), 60);
     const FA = [[0.835, 0.035, 0.039, 0, ax], [0.9, 0.043, 0.047, 0, ax], [0.99, 0.056, 0.058, 0.003, ax], [1.05, 0.05, 0.052, 0, ax], [1.08, 0.048, 0.05, -0.002, ax], [1.13, 0.053, 0.055, 0, ax], [1.25, 0.056, 0.059, 0, ax]];   // thicker forearms (A1)
     if (sleeve === 'long') {        // the sleeve down to a cuff at the wrist (a coat's is a little fuller)
@@ -830,12 +881,14 @@ function makeCharacter(opts, steps) {
     // forward. A chunky, rounded toon hand in three groups: the index finger (its own two bones, so it can point), the
     // other three as one soft mitten (f1, f2) and the thumb. Drawn HAND times bigger about the wrist (A1).
     g.setBase(new THREE.Matrix4().makeTranslation(ax, 0.835, 0).multiply(new THREE.Matrix4().makeScale(-s * HAND.T, HAND.L, HAND.W)));
+    if (due()) yield;
     g.part(rigid(ar.hand), 70);
     const LO = (a) => (lo ? [a[0], a[a.length - 1]] : a);     // the far model: one band per finger part
     g.loft(lo ? [[-0.096, 0.0175, 0.039, 0.0], [-0.06, 0.021, 0.043, 0.002], [0.004, 0.017, 0.031, 0]] : [[-0.096, 0.0165, 0.037, 0.0], [-0.088, 0.0195, 0.042, 0.001], [-0.06, 0.021, 0.043, 0.002], [-0.03, 0.02, 0.039, 0], [0.004, 0.017, 0.031, 0]], lo ? 6 : 9, C.skin, { e: 0.92 });
     g.det(() => g.blob(0.012, -0.045, 0.026, 0.015, 0.027, 0.017, C.skin, 0, 0, 0, 7, 4));     // the ball of the thumb
     // the mitten of three fingers: knuckle to the middle joint (f1), then on to the tips (f2)
     const mz = -0.0105;
+    if (due()) yield;
     if (lo) {
       g.part(rigid(ar.f1), 70); g.loft([[-0.134, 0.0118, 0.0295, mz], [-0.088, 0.0136, 0.031, mz + 0.0005]], 5, C.skin, { e: 0.9, capT: false });
       g.part(rigid(ar.f2), 70); g.loft([[-0.168, 0.008, 0.02, mz - 0.003], [-0.132, 0.0118, 0.0295, mz]], 5, C.skin, { e: 0.9, capT: false });
@@ -844,17 +897,22 @@ function makeCharacter(opts, steps) {
       g.part(rigid(ar.f1), 70); g.loft([[-0.1405, r * 0.6, r * 0.6, fz], [-0.133, r * 1.1, r * 0.98, fz], [-0.112, r * 1.13, r, fz], [-0.084, r * 1.2, r * 1.04, fz * 0.98]], 6, C.skin, { capB: false, capT: false });
       g.part(rigid(ar.f2), 70); g.loft([[at(-0.17), r * 0.55, r * 0.55, fz * 0.97], [at(-0.158), r * 0.92, r * 0.88, fz * 0.97], [-0.133, r * 1.1, r * 0.98, fz], [-0.1245, r * 0.7, r * 0.7, fz]], 6, C.skin, { capT: false });
     }
+    if (due()) yield;
     // the index finger, a little apart, on its own bones
     const iz = 0.031;
+    if (due()) yield;
     g.part(rigid(ar.i1), 70);
     g.loft(LO([[-0.13, 0.0112, 0.0102, iz], [-0.11, 0.0122, 0.0108, iz], [-0.088, 0.013, 0.011, iz - 0.001]]), lo ? 4 : 7, C.skin, { capT: false });
+    if (due()) yield;
     g.part(rigid(ar.i2), 70);
     g.loft(LO([[-0.162, 0.007, 0.007, iz], [-0.145, 0.0106, 0.0098, iz], [-0.128, 0.0112, 0.0102, iz]]), lo ? 4 : 7, C.skin, { capT: false });
+    if (due()) yield;
     g.part(rigid(ar.th), 70);
     g.at(TRS(0.013, -0.034, 0.04, -0.62, 0, 0.14)); g.loft(lo ? [[-0.058, 0.009, 0.0095], [-0.03, 0.0122, 0.0132], [0.012, 0.011, 0.012]] : [[-0.06, 0.007, 0.0075], [-0.052, 0.0105, 0.0112], [-0.03, 0.0122, 0.0132], [0.0, 0.0135, 0.0146], [0.012, 0.011, 0.012]], lo ? 4 : 7, C.skin);
     g.setBase(null);
   }
 
+  if (due()) yield;
   // ---- head: a skull with a jaw and a chin, a calm face ----
   const HC = HEAD.C, EY = HEAD.EY, EX = HEAD.EX;
   // The face's shape (face.shape): jw how much the jaw narrows, len the length below the eyes, ck the cheekbones, ch the chin.
@@ -877,31 +935,40 @@ function makeCharacter(opts, steps) {
   const FACE = { c: pxC(HC + 0.004, 0.006), r: [HEAD.RX * HK * 1.02, HEAD.RY * HK * 1.05, HEAD.RZ * HK * 1.02], w: (u) => (u > -0.35 ? 0.86 : lerp(0.86, 0.45, clamp((-0.35 - u) / 0.6, 0, 1))) };
   const HAIRP = { c: pxC(HC + 0.012, -0.004), r: [HEAD.RX * HK * 1.12, HEAD.RY * HK * 1.1, HEAD.RZ * HK * 1.12], w: () => 0.72 };
   g.proxy(FACE);
+  if (due()) yield;
   g.part(rigid(head), 62);
   g.ball(0, HC, 0, 1, 1, 1, lo ? 16 : 20, lo ? 12 : 14, C.skin, { shape: (u, r) => { const h = headRing(u); r[0] = h[0]; r[1] = h[1]; r[2] = h[2]; r[3] = h[3]; }, mv: lo ? null : (p) => { if (p[2] > 0.03) p[2] += bump(p[0], p[1]) * sstep((p[2] - 0.03) / 0.04); } });
   g.proxy(null);
+  if (due()) yield;
   g.part(rigid(head), 70);
   for (const s of [1, -1]) {      // ears that stand out from the head: a rim, and a hollow in it
+    if (due()) yield;
     g.blob(s * (HEAD.RX + 0.002), EY - 0.014, -0.014, 0.02, 0.036, 0.025, C.skin, 0.1, s * -0.42, s * -0.12, 8, 5);
     g.det(() => g.blob(s * (HEAD.RX + 0.014), EY - 0.014, -0.008, 0.007, 0.023, 0.014, C.skinShade, 0.1, s * -0.42, s * -0.12, 6, 4));
   }
   // nose: a bridge that grows out of the brow, a rounded tip between two wings, and the shaded plane under it
   {
+    if (due()) yield;
     const N = { broad: [0.0225, 0.0265, 0.0095, 0.004], button: [0.0165, 0.0235, 0.0065, -0.012], long: [0.0175, 0.034, 0.0085, 0.004], hook: [0.018, 0.034, 0.0095, 0.006] }[F.nose] ?? [0.0175, 0.029, 0.0078, 0.003];      // width, reach, the bridge's width, its top over the eyes' line
     const [ww, out, bw, ty] = N, yt = EY - (F.nose === 'long' || F.nose === 'hook' ? 0.048 : 0.044), hk = F.nose === 'hook' ? 0.35 : 0;
     const row = (y, w, h, k) => (lo ? [-1, 0, 1] : [-1, -0.62, 0, 0.62, 1]).map((q) => [q * w, y, faceZ(q * w, y) + (Math.abs(q) === 1 ? -0.001 : Math.abs(q) > 0.5 ? h * k : h)]);
     const yb = EY + ty, m = (a) => lerp(yb, yt, a);
     const R = lo ? [row(yt - 0.004, ww, out * 0.8, 0.5), row(yt + 0.004, ww * 0.8, out, 0.5), row(yb, bw, 0.001, 0.5)]
       : [row(yt - 0.0065, ww, out * 0.62, 0.62), row(yt - 0.001, ww * 1.04, out * 0.97, 0.6), row(yt + 0.007, ww * 0.84, out, 0.52), row(m(0.62), bw * 1.3, out * (0.66 + hk), 0.55), row(m(0.3), bw * 1.05, out * (0.3 + hk), 0.6), row(yb, bw * 1.1, 0.0015, 0.6)];
+    if (due()) yield;
     g.part(rigid(head), 74); g.ribbon(R, C.skin);
+    if (due()) yield;
     g.part(rigid(head), 30);      // the underside
     const B = [0, yt - 0.0115, faceZ(0, yt - 0.0115) + 0.0015], r0 = R[0];
     for (let i = 0; i < r0.length - 1; i++) g.tri(B, r0[i + 1], r0[i], C.skinShade);
+    if (due()) yield;
   }
   g.proxy(FACE);
+  if (due()) yield;
   g.part(rigid(head), 62);
   if (F.freckles) g.det(() => { for (const [fx, fy] of [[0.03, -0.03], [0.045, -0.022], [0.058, -0.034], [0.04, -0.042], [-0.03, -0.03], [-0.045, -0.022], [-0.058, -0.034], [-0.04, -0.042], [0.012, -0.02], [-0.012, -0.02]]) g.at(TRS(fx, EY + fy, faceZ(fx, EY + fy) + 0.0012, 0, faceYaw(fx, EY + fy), 0)).add(new THREE.CircleGeometry(0.0027, 6), null, C.freckle).at(null); });   // soft round freckles, not square pixels
   if (F.beard !== 'none') {        // a short full beard round the jaw with a moustache, or just a shadow of stubble
+    if (due()) yield;
     g.part(rigid(head), 70);
     const full = F.beard === 'full', k = full ? 1.085 : 1.024, uTop = full ? -0.2 : -0.36, uLip = full ? -0.7 : -0.74;
     const us = lo ? [-0.995, -0.7, uTop] : [-0.995, -0.88, -0.7, -0.5, uTop];
@@ -914,12 +981,14 @@ function makeCharacter(opts, steps) {
   // mouth (its own bone, its corners on two more): a closed line that dips in the middle and thins to the corners, a shaped upper
   // lip and a fuller lower one. Opened (the bone's height), the line is the dark of the mouth.
   {
+    if (due()) yield;
     const my = HEAD.MY, mb = mouth.userData.i, lb = mouthL.userData.i, rb = mouthR.userData.i, mw = 0.0345 * (F.mw ?? 1);
     g.proxy(null);
     g.part((x, y, z, o) => { o[0] = mb; o[1] = x > 0 ? lb : rb; o[2] = sstep((Math.abs(x) - 0.006) / 0.02); }, 60);
     const X = lo ? [-1, 0, 1] : [-1, -0.62, -0.25, 0, 0.25, 0.62, 1], P = (q, dy, off) => [q * mw, my + dy, faceZ(q * mw, my + dy) + off];
     const mid = (q) => 0.0016 * q * q - 0.0008 + 0.0009 * Math.exp(-q * q * 60) * -1, th = (q) => 0.0026 * (1 - 0.72 * q * q);
     g.ribbon([X.map((q) => P(q, mid(q) - th(q), 0.0016)), X.map((q) => P(q, mid(q) + th(q), 0.0018))], C.mouth);
+    if (due()) yield;
     g.det(() => {
       const U = [-0.8, -0.35, 0, 0.35, 0.8], up = (q) => 0.0062 * (1 - Math.abs(q)) * (1 - 0.32 * Math.exp(-q * q * 40)) + 0.0012;
       g.ribbon([U.map((q) => P(q, mid(q) + th(q) * 0.7, 0.0024)), U.map((q) => P(q, mid(q) + th(q) + up(q), 0.0004))], C.lipUp);
@@ -934,6 +1003,7 @@ function makeCharacter(opts, steps) {
   // eyes (their own bone, at the lower lid: closing them is one scale): an almond of white, darker under the lid; the iris (a bone
   // inside it: the glance) with a dark rim, a lighter lower half, the pupil and a glint; over it the upper lid and the lash line
   for (const s of [1, -1]) {
+    if (due()) yield;
     const round = F.eyes === 'round', narrow = F.eyes === 'narrow', old = F.age === 'old';
     const ew = round ? 0.0255 : 0.0275, eh = (round ? 0.0225 : narrow ? 0.0165 : 0.02) * (old ? 0.9 : 1), z = faceZ(s * EX, EY), yw = faceYaw(s * EX, EY) * 0.86;
     const fx = Math.sin(yw), fz2 = Math.cos(yw), tilt = round ? 0.02 : 0.09;       // outward direction of the lens; how far the outer corner is up
@@ -944,8 +1014,10 @@ function makeCharacter(opts, steps) {
       for (let j = 0; j < rs.length - 1; j++) for (let i = 0; i < n; i++) { const h = hex(j, (i + 0.5) / n * TAU); const A = pt(j, i), B = pt(j, i + 1), D = pt(j + 1, i);
         g.tri(A, B, D, h); if (rs[j + 1][0] > 0) g.tri(B, pt(j + 1, i + 1), D, h); }
     };
+    if (due()) yield;
     g.part(rigid(eyes), 62);
     lens(lo ? 8 : 14, lo ? [[1, 0], [0, 0.004]] : [[1, -0.0008], [0.74, 0.0022], [0, 0.0042]], edge, (j, a) => (Math.sin(a) > 0.35 && j < 1 && !lo ? C.eyeShade : C.eyeWhite));
+    if (due()) yield;
     g.part(rigid(iris), 62);
     const ir = 0.0158, ix = s * -0.0012, iy = -0.0002, ih = Math.min(ir * 1.08, eh * 0.97), disc = (r, h, x, y) => (a, k) => [x + Math.cos(a) * r * k, y + Math.sin(a) * h * k];
     lens(lo ? 6 : 12, lo ? [[1, 0.0044], [0, 0.0056]] : [[1, 0.0034], [0.8, 0.0052], [0, 0.0062]], disc(ir, ih, ix, iy), (j, a) => (j === 0 && !lo ? C.irisRim : Math.sin(a) < -0.15 && !lo ? C.irisLight : C.iris));
@@ -954,7 +1026,9 @@ function makeCharacter(opts, steps) {
       lens(7, [[1, 0.0068], [0, 0.0078]], disc(0.0043, 0.0046, ix + 0.0052, iy + 0.0064), () => C.eyeLight);
       lens(5, [[1, 0.0066], [0, 0.0072]], disc(0.0021, 0.0022, ix - 0.0056, iy - 0.0066), () => C.eyeLight);
     });
+    if (due()) yield;
     // the upper lid: the lash line along the top of the eye, thicker outward, and the skin over it back to the brow
+    if (due()) yield;
     g.part(rigid(lids), 50);
     const A = lo ? [0.04, 0.5, 0.96] : [0.0, 0.14, 0.32, 0.5, 0.68, 0.86, 1.0], lt = (q) => { const u = s > 0 ? 1 - q : q; return (F.lashes ? 0.0062 : 0.0044) * (0.45 + 0.75 * u); };      // q 0..1: from +x to -x; u: outward
     const up = (q, dy, d) => { const [x, y] = edge(q * PI, 1); return P3(x * (1 + dy * 2), y + dy, d); };
@@ -962,6 +1036,7 @@ function makeCharacter(opts, steps) {
     g.ribbon([Q.map((q) => up(q, -0.0012, 0.0042)), Q.map((q) => up(q, lt(q), 0.0056))], C.lash);
     g.ribbon([Q.map((q) => up(q, lt(q), 0.0056)), Q.map((q) => up(q, lt(q) + 0.0075, 0.0012)), ...(lo ? [] : [Q.map((q) => up(q, lt(q) + 0.012, -0.0022))])], (i) => (i ? C.lid : C.lidUp));
     g.det(() => { if (!F.lashes) return; const [x, y] = edge(s > 0 ? 0.03 * PI : 0.97 * PI, 1); g.tri(P3(x - s * 0.006, y + 0.001, 0.0048), P3(x + (s > 0 ? 0.0085 : 0.001), y + (s > 0 ? 0.0085 : 0.0062), 0.0034), P3(x + (s > 0 ? 0.001 : -0.0085), y + (s > 0 ? 0.0062 : 0.0085), 0.0034), C.lash); });      // the outer lashes
+    if (due()) yield;
     g.part(rigid(head), 50);
     g.det(() => {      // the lower lid; on an old face the bag under it and the lines at the corner
       const D = [1.08, 1.3, 1.5, 1.7, 1.92], lo2 = (q, dy, d) => { const [x, y] = edge(q * PI, 1); return P3(x, y - dy, d); };
@@ -970,13 +1045,16 @@ function makeCharacter(opts, steps) {
         for (const k of [0, 1, 2]) { const x = s * (EX + 0.032), y = EY + 0.004 - k * 0.0055, x2 = x + s * 0.0125, y2 = y + 0.005 - k * 0.0045; g.at(null); const e = [[x, y - 0.0008], [x2, y2 - 0.0002], [x2, y2 + 0.0006], [x, y + 0.0008]].map(([a, b]) => [a, b, faceZ(a, b) + 0.0012]); if (s > 0) { g.tri(e[0], e[1], e[2], C.skinShade); g.tri(e[0], e[2], e[3], C.skinShade); } else { g.tri(e[0], e[2], e[1], C.skinShade); g.tri(e[0], e[3], e[2], C.skinShade); } } }
     });
   }
+  if (due()) yield;
   // brows: one tapering stroke each, raised in the middle, on a bone of its own
   for (const s of [1, -1]) {
     const thick = F.brows === 'thick' ? 1.45 : F.brows === 'fine' ? 0.62 : 1, arch = F.brows === 'arched' ? 1 : 0, by = HEAD.BY + (F.eyes === 'round' ? 0.002 : 0) + 0.0022 * (F.set ?? 0);
+    if (due()) yield;
     g.part(rigid(s > 0 ? browL : browR), 60);
     const T = lo ? [0, 0.55, 1] : [0, 0.12, 0.35, 0.6, 0.82, 1], X = (t) => s * (0.0195 + 0.064 * t), Y = (t) => by - 0.0048 + (0.0062 + 0.0055 * arch) * Math.sin(PI * Math.min(1, 0.08 + t * 0.74)) - 0.005 * t * t, H = (t) => thick * (0.0024 + 0.0034 * Math.sin(PI * clamp(0.3 + t * 0.55, 0, 1))) * (1 - 0.72 * t ** 3);
     const row = (e, d) => { const r = T.map((t) => { const x = X(t), y = Y(t) + e * H(t); return [x, y, faceZ(x, y) + d]; }); return s > 0 ? r : r.reverse(); };
     g.ribbon(lo ? [row(-1, 0.0022), row(1, 0.0022)] : [row(-1, 0.0008), row(0.1, 0.0042), row(1, 0.0008)], C.brow);
+  if (due()) yield;
   }
   // an old face: the lines from the nose to the mouth, two across the forehead
   if (F.age === 'old') g.det(() => {
@@ -990,18 +1068,21 @@ function makeCharacter(opts, steps) {
   // a pipe in the corner of the mouth and spectacles (A5's signature pieces), on the head bone, outside the face's proxy
   g.proxy(null);
   if (C.pipe && !lo) {     // (too small to see from the far model's distance)
+    if (due()) yield;
     g.part(rigid(head), 50);
     const my = HEAD.MY, z0 = faceZ(-0.028, my);
     g.at(TRS(-0.03, my - 0.003, z0 - 0.004, PI / 2 + 0.35, 0, 0.25)); g.loft([[0, 0.0045, 0.0045], [0.075, 0.0055, 0.0055]], 6, '#3a2618'); g.at(null);
     g.at(TRS(-0.047, my - 0.05, z0 + 0.066)); g.loft([[0, 0.012, 0.012], [0.034, 0.014, 0.014]], 7, '#5c3a22', { capTCol: '#241812' }); g.at(null);
   }
   if (C.specs && !lo) {
+    if (due()) yield;
     g.part(rigid(head), 50);
     for (const s of [1, -1]) { const x = s * EX, z = faceZ(x, EY) + 0.014; g.at(TRS(x, EY - 0.002, z, 0, faceYaw(x, EY) * 0.6, 0)).add(new THREE.TorusGeometry(0.024, 0.0022, 3, lo ? 8 : 12), null, '#9a8550').at(null);
       g.box(0.004, 0.004, 0.09, '#9a8550', s * (HEAD.RX - 0.004), EY + 0.004, z - 0.06, 0, s * 0.12, 0); }
     g.box(0.03, 0.0035, 0.0035, '#9a8550', 0, EY + 0.004, faceZ(0, EY) + 0.016);
   }
 
+  if (due()) yield;
   // ---- hair ----
   // The scalp: a shell over the skull whose lower edge is the hairline. line(a) = hairline height (u) at angle a (PI/2 = front).
   const hairline = (uFront, uSide, uBack, peak = 0) => (a) => { const fr = Math.sin(a); return fr > 0 ? lerp(uSide, uFront, sstep((fr - 0.18) / 0.62)) - peak * Math.max(0, fr - 0.93) * 3 : lerp(uSide, uBack, sstep(-fr / 0.7)); };
@@ -1031,6 +1112,7 @@ function makeCharacter(opts, steps) {
   const OLD = new THREE.Matrix4().makeTranslation(0, HC - 1.63 * HEAD.SY, 0.002 - 0.004 * HEAD.SZ).multiply(new THREE.Matrix4().makeScale(HEAD.SX, HEAD.SY, HEAD.SZ));   // maps parts fitted to the old, bigger head
   const OC = 1.63;
   g.proxy(HAIRP);
+  if (due()) yield;
   g.part(rigid(head), 66);
   // under anything worn close to the head the hair lies flat against the skull, so nothing comes through the cloth
   if (hatKind !== 'none' && hatKind !== 'hat' && hairStyle !== 'headscarf' && !(hatKind === 'bandana' && hairStyle === 'curls')) {
@@ -1041,6 +1123,7 @@ function makeCharacter(opts, steps) {
     // short and tousled: a full scalp, a ring of thick locks round the sides and back, a side-swept fringe, a messy crown
     scalp(1.085, hairline(0.62, 0.02, -0.5, 0.05));
     for (let i = 0; i < 7; i++) { const az = PI * 1.5 + (i - 3) * 0.44; lock(az, 0.22 - 0.1 * Math.cos((i - 3) * 0.44), 0.25 * (i % 2 ? 1 : -1), 0.085, 0.05, 0.22, i % 2 ? C.hairMid : C.hair, 1.07); }   // the back and round to the ears
+    if (due()) yield;
     g.part(rigid(hairB), 66);
     for (let i = 0; i < 8; i++) { const az = 0.2 + i * TAU / 8; if ((hatKind === 'cap' || hatKind === 'watch') && Math.sin(az) > 0.75) continue; lock(az, hatKind === 'cap' || hatKind === 'watch' ? 0.34 : 0.62, 0.3 + 0.25 * Math.sin(i * 2.4), Math.sin(az) > 0.3 ? 0.062 : 0.09, 0.056, 0.3 * flat, i % 2 ? C.hair : C.hairMid, 1.08); }
     if (hatKind !== 'cap' && hatKind !== 'watch') {
@@ -1061,9 +1144,11 @@ function makeCharacter(opts, steps) {
       g.setBase(OLD);
     }
     g.blob(0, OC + 0.075, -0.168, 0.036, 0.036, 0.03, C.accent);                               // hair tie
+    if (due()) yield;
     g.part(rigid(pony1), 66);
     g.at(TRS(0, OC + 0.075, -0.172, 0.28));
     g.loft([[-0.13, 0.05, 0.046], [-0.07, 0.058, 0.052], [-0.01, 0.04, 0.038]], 8, C.hair);
+    if (due()) yield;
     g.part(rigid(pony2), 66);
     g.at(TRS(0, OC - 0.04, -0.207, 0.16));
     g.loft([[-0.2, 0.012, 0.012], [-0.1, 0.036, 0.032], [-0.0, 0.048, 0.044]], 8, [C.hairMid, C.hair], { capT: false });
@@ -1072,14 +1157,17 @@ function makeCharacter(opts, steps) {
     scalp(1.075, hairline(0.5, 0.2, 0.2));
     g.setBase(OLD);
     // a curtain round the back and sides down to the jaw; at the front it tucks inside the head
+    if (due()) yield;
     const nb = lo ? 14 : 20, cur = (i, a) => { const front = Math.sin(a); return [front > 0.42 ? 0.78 : 1 + (i === 0 ? 0.05 : 0.018) * Math.sin(nb / 2 * a), i === 0 && front <= 0.42 ? 0.012 * Math.sin(nb / 4 * a + 1) + 0.03 * Math.max(0, -front) : 0]; };
     g.loft([[OC - 0.15, 0.146, 0.15, -0.026], [OC - 0.105, 0.172, 0.177, -0.026], [OC - 0.02, 0.174, 0.18, -0.022], [OC + 0.06, 0.168, 0.174, -0.02]], nb, C.hair, { capT: false, capBCol: C.hairMid, f: cur, colAt: lo ? null : (i, a) => (i === 2 && Math.floor(a / TAU * nb) % 3 === 0 ? C.hairShine : Math.floor(a / TAU * nb) % 2 ? C.hairMid : C.hair) });
+    if (due()) yield;
     g.part(rigid(hairB), 66);
     g.blob(0.02, OC + 0.1, 0.116, 0.13, 0.05, 0.05, C.hair, -0.35, 0, -0.12, 10, 5);             // a side-swept fringe
     g.setBase(null);
   } else if (hairStyle === 'curls') {
     scalp(1.05, hairline(0.5, -0.05, -0.45));
     g.setBase(OLD);
+    if (due()) yield;
     g.part(rigid(hairB), 66);
     const puff = (x, y, z, r, c = C.hair) => g.add(new THREE.IcosahedronGeometry(r, lo ? 0 : 1), TRS(x, OC + y * (y > 0.1 ? flat : 1), z), c);
     puff(0, 0.16, 0.02, 0.1, C.hairLight); puff(0.1, 0.13, 0.05, 0.08); puff(-0.1, 0.13, 0.05, 0.08, C.hairLight); puff(0.13, 0.08, -0.05, 0.085); puff(-0.13, 0.08, -0.05, 0.085);
@@ -1087,7 +1175,9 @@ function makeCharacter(opts, steps) {
     { const up = hatKind === 'bandana' ? 0.045 : 0; puff(0.045, 0.125 + up, 0.12 - up * 0.6, 0.062); puff(-0.05, 0.12 + up, 0.118 - up * 0.6, 0.06); } puff(0.155, 0.02, 0.0, 0.055); puff(-0.155, 0.02, 0.0, 0.055);
     g.setBase(null);
   } else if (hairStyle === 'crop') {
+    if (due()) yield;
     scalp(1.035, hairline(0.64, 0.05, -0.35, 0.05));       // close to the head: a rounder, smaller silhouette than the tousle
+    if (due()) yield;
     g.part(rigid(hairB), 66);
     for (let i = 0; i < 3; i++) lock(PI / 2 + (i - 1) * 0.5, 0.68, PI - 0.3 * (i - 1), 0.04, 0.046, 0.4 * flat, i === 1 ? C.hairMid : C.hair, 1.035);     // a short brushed-up front
   } else {
@@ -1157,16 +1247,19 @@ function makeCharacter(opts, steps) {
   }
   g.tuck = null;
 
+  if (due()) yield;
   // ---- headwear (fitted to the old head, mapped onto this one) ----
   g.proxy(null);
   g.setBase(OLD);
   const hpY = 1.725, hpZ = -0.012, rpY = hpY + 0.03, rpZ = hpZ - 0.19;      // where the hat and ribbon bones were on the old head
   if (hatKind === 'bandana') {
     // a bandana tied round the brow: the knot and two tails at the back
+    if (due()) yield;
     g.part(rigid(hatPivot), 50);
     g.loft([[OC + 0.056, 0.164, 0.172, -0.004], [OC + 0.078, 0.167, 0.175, -0.004], [OC + 0.126, 0.158, 0.166, -0.006], [OC + 0.16, 0.12, 0.128, -0.01]], 14, [C.accent, C.accentLight, C.accent], { capB: false, capT: false });
     g.blob(0, OC + 0.08, -0.178, 0.04, 0.034, 0.03, C.accent);
     g.det(() => { for (const a of [0.5, 1.2, 1.9, 2.6]) g.box(0.016, 0.016, 0.008, C.stripe, Math.cos(a) * 0.166, OC + 0.09, Math.sin(a) * 0.174 - 0.004, 0, PI / 2 - a, 0); });   // a few dots of pattern
+    if (due()) yield;
     g.part(rigid(ribbon), 40);
     g.at(TRS(0, rpY, rpZ, -0.5));
     g.box(0.05, 0.012, 0.17, C.accent, -0.04, -0.03, -0.07, 0.5, 0.3, 0);
@@ -1174,6 +1267,7 @@ function makeCharacter(opts, steps) {
     g.at(null);
   } else if (hatKind === 'cap') {
     // a soft sailor's cap: a low crown, a band and a short peak
+    if (due()) yield;
     g.part(rigid(hatPivot), 50);
     g.at(TRS(0, hpY - 0.004, hpZ - 0.004, -0.03));
     g.loft([[-0.02, 0.168, 0.176], [0.03, 0.168, 0.176], [0.05, 0.19, 0.196], [0.085, 0.186, 0.19], [0.118, 0.13, 0.136]], 14, [C.accent, C.hat, C.hat, C.hatLight], { capB: false, capTCol: C.hatLight, f: (i, a) => (i >= 2 ? [1 + 0.03 * Math.sin(3 * a + 1), i === 2 ? 0.008 * Math.sin(2 * a) : 0] : [1, 0]) });
@@ -1183,6 +1277,7 @@ function makeCharacter(opts, steps) {
     g.at(null);
   } else if (hatKind === 'watch') {
     // a knitted watch cap: a round crown pulled well down, the rim folded up thick
+    if (due()) yield;
     g.part(rigid(hatPivot), 50);
     g.at(TRS(0, hpY - 0.004, hpZ - 0.006, -0.12));
     g.loft([[-0.04, 0.172, 0.18], [-0.032, 0.18, 0.188], [0.022, 0.182, 0.19], [0.03, 0.172, 0.18]], 14, [C.hatEdge, C.hatEdge, C.hatEdge], { capB: false, capT: false });
@@ -1190,6 +1285,7 @@ function makeCharacter(opts, steps) {
     g.at(null);
   } else if (hatKind === 'souwester') {
     // a rain hat: a low round crown and a brim that runs long and low over the back of the neck
+    if (due()) yield;
     g.part(rigid(hatPivot), 50);
     g.at(TRS(0, hpY + 0.006, hpZ - 0.01, -0.1));
     g.loft([[-0.004, 0.172, 0.18], [0.07, 0.168, 0.176], [0.115, 0.138, 0.145], [0.142, 0.06, 0.064]], 14, [C.hat, C.hatLight, C.hat], { capB: false, capTCol: C.hat });
@@ -1200,6 +1296,7 @@ function makeCharacter(opts, steps) {
     g.at(null);
   } else if (hasHat) {
     // straw hat: a floppy brim, a band, ribbon ends off the back
+    if (due()) yield;
     g.part(rigid(hatPivot), 50);
     g.at(TRS(0, hpY + 0.014, hpZ - 0.012, -0.16));
     const wave = (a) => [1 + 0.03 * Math.sin(3 * a + 0.7) + 0.015 * Math.sin(5 * a + 2), 0.024 * Math.sin(2 * a + 0.4) - 0.01], nh = lo ? 14 : 22;
@@ -1214,6 +1311,7 @@ function makeCharacter(opts, steps) {
     g.part(rigid(hatPivot), 50);
     g.loft([[0.022, 0.19, 0.192], [0.036, 0.188, 0.19], [0.082, 0.183, 0.185], [0.09, 0.176, 0.178], [0.14, 0.164, 0.166], [0.166, 0.128, 0.132], [0.17, 0.06, 0.063]].filter((r, i) => !lo || i % 2 === 0 || i === 5), lo ? 14 : 18, lo ? [C.accent, C.hat, C.hatLight, C.hatLight] : [C.hatUnder, C.accent, C.accent, C.hat, C.hatLight, C.hat], { capB: false, capTCol: C.hatLight, f: (i, a) => [i >= 4 ? 1 - 0.05 * Math.max(0, Math.sin(a)) ** 4 : 1, i === 6 ? -0.012 * Math.max(0, Math.sin(a)) : 0] });
     g.box(0.06, 0.042, 0.034, C.accent, 0, 0.06, -0.186);
+    if (due()) yield;
     g.part(rigid(ribbon), 40);
     g.at(TRS(0, rpY, rpZ, -0.12));
     g.box(0.042, 0.01, 0.25, C.accent, -0.038, -0.03, -0.13, 0.16, 0.22, 0);
@@ -1221,8 +1319,10 @@ function makeCharacter(opts, steps) {
     g.at(null);
   }
 
+  if (due()) yield;
   // ---- swim mask and snorkel ----
   g.setBase(null);
+  if (due()) yield;
   g.part(rigid(mask), 50);
   {
     const mz = faceZ(0, EY), my = EY + 0.003;
@@ -1249,7 +1349,9 @@ function makeCharacter(opts, steps) {
   g.loft([[0.3, 0.027, 0.027], [0.37, 0.027, 0.027]], 6, C.finTrim);
   g.setBase(null);
 
+  if (due()) yield;
   // ---- creel (fish basket) on the left hip ----
+  if (due()) yield;
   g.part(rigid(creel), 50);
   if (!C.noKit) {
     const p = W(creel);
@@ -1261,15 +1363,16 @@ function makeCharacter(opts, steps) {
     g.at(null);
   }
 
+  if (due()) yield;
   // ---- the mesh ----
-  const geo = g.build();
+  const geo = yield* g.buildSteps(due);
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.6);     // covers every pose (prone, arms out, fins)
   geo.boundingBox = new THREE.Box3(new THREE.Vector3(-2.6, -1.7, -2.6), new THREE.Vector3(2.6, 3.5, 2.6));
   return geo;
-  };
+  }
   // The crowd model (a third level of detail, beyond about 60 m): the same skeleton, build, head and colours in a few
   // simple tubes, about 600 triangles. It keeps the silhouette (hat, hair, coat or shirt, trousers or bare legs).
-  function crowdGeo(g) {
+  function* crowdGeo(g, due) {
     g.lo = false;
     const coatC = !!COATS[C.top], hemY = coatC ? { jacket: 0.93, coat: 0.92, oilskin: 0.865, smock: 0.855 }[C.top] : C.tuck ? 1.0 : 0.965, cw = coatC ? 0.022 : 0;
     const SC = C.top === 'waistcoat' ? C.stripe : C.shirt, cloth = C.legs !== 'shorts', shod = C.feet === 'boot' || C.feet === 'shoe' || C.feet === 'moc';
@@ -1294,6 +1397,7 @@ function makeCharacter(opts, steps) {
       else if (hatKind === 'souwester') { g.add(new THREE.CylinderGeometry(0.23, 0.25, 0.016, 8, 1), TRS(0, 1.7, -0.04, 0.12), C.hat); g.ball(0, 1.72, -0.012, 0.15, 0.11, 0.155, 7, 2, C.hat, { p0: 0, capB: false }); }
       else g.ball(0, 1.705, -0.012, 0.155, 0.12, 0.16, 7, 2, hatKind === 'bandana' ? C.accent : C.hat, { p0: 0, capB: false });
     }
+    if (due()) yield;
     for (const ar of [L, R]) {
       const s = ar.side, ax = s * DIM.shX;
       g.part(rigid(ar.sh), 60);
@@ -1312,7 +1416,7 @@ function makeCharacter(opts, steps) {
       g.part(rigid(lg.foot), 60);
       g.box(0.105, 0.075, 0.25, shod ? C.boot : C.skin, hx, 0.04, 0.05);
     }
-    const geo = g.build();
+    const geo = yield* g.buildSteps(due);
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.6);
     geo.boundingBox = new THREE.Box3(new THREE.Vector3(-2.6, -1.7, -2.6), new THREE.Vector3(2.6, 3.5, 2.6));
     return geo;
@@ -1320,23 +1424,25 @@ function makeCharacter(opts, steps) {
   // Two levels of detail on the same skeleton: the full model, and a far one (half the segments, no small parts).
   // opts.suit: the clothes worn in the water (a bathing costume), as outfit and colour overrides of this look. Its two
   // meshes are made now, so going in the water never waits for them; setSuit(on) swaps them in (the animator does it).
-  const suitPair = (o) => {
+  const suitPair = (o) => { const it = suitSteps(o, NEVER); for (;;) { const r = it.next(); if (r.done) return r.value; } };
+  function* suitSteps(o, due) {
     if (!o || !o.suit) return null;
     const keep = { C, F, hairStyle, hasHat, hatKind, build };
     ({ C, F, hairStyle, hasHat, hatKind, build } = lookOf({ ...o, ...o.suit, palette: { ...(typeof o.palette === 'object' ? o.palette : PALETTES[o.palette] ?? {}), ...(o.suit.palette ?? {}) } }));
     suitBare = !!o.suit.bare;
-    const pair = [makeGeo(false), makeGeo(true)];
-    suitCrowd = makeGeo(2);
+    const pair = [yield* makeGeoSteps(false, due), yield* makeGeoSteps(true, due)];
+    suitCrowd = yield* makeGeoSteps(2, due);
     suitBare = false;
     ({ C, F, hairStyle, hasHat, hatKind, build } = keep);
     return pair;
-  };
+  }
   let suitCrowd = null;
-  const geometry0 = makeGeo(false);
-  if (steps) return () => finishRig(geometry0);
-  return finishRig(geometry0);
-  function finishRig(g0) {
-  let geometry = g0, geometryFar = makeGeo(true), geometryCrowd = makeGeo(2), suitGeo = suitPair(opts), suitOn = false, far = 0;   // far: 0 near, 1 far, 2 crowd
+  // every model, one after the other: the full one, far, crowd, then the suit's
+  function* geosSteps(due) { return { near: yield* makeGeoSteps(false, due), far: yield* makeGeoSteps(true, due), crowd: yield* makeGeoSteps(2, due), suit: yield* suitSteps(opts, due) }; }
+  if (steps) return { geos: geosSteps(steps), finish: finishRig };
+  { const it = geosSteps(NEVER); let r; do r = it.next(); while (!r.done); return finishRig(r.value); }
+  function finishRig(geos) {
+  let geometry = geos.near, geometryFar = geos.far, geometryCrowd = geos.crowd, suitGeo = geos.suit, suitOn = false, far = 0;   // far: 0 near, 1 far, 2 crowd
   const pickGeo = () => (suitOn && suitGeo ? (far === 2 ? suitCrowd : suitGeo[far]) : far === 2 ? geometryCrowd : far ? geometryFar : geometry);
   const mesh = new THREE.SkinnedMesh(geometry, material());
   mesh.name = 'character'; mesh.castShadow = true; mesh.receiveShadow = false;   // shadow-map texels are bigger than a face

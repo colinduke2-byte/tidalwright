@@ -571,7 +571,9 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   function survey(I) {
     let sh = shores.get(I.id); if (!sh) { sh = { points: [], k: 0, done: false }; shores.set(I.id, sh); }
     if (sh.done) return;
-    sh.points.push(...shorePoints(gnd, I, sh.k, sh.k + 12)); sh.k += 12; if (sh.k >= 240) { sh.done = true; sh.list = null; }
+    // up to 12 rays a frame, fewer once they have taken a millisecond (a ray across Ringwater is a thousand steps)
+    for (let n = 0, t0 = performance.now(); n < 12 && (n === 0 || performance.now() - t0 < 1); n++, sh.k++) sh.points.push(...shorePoints(gnd, I, sh.k, sh.k + 1));
+    if (sh.k >= 240) { sh.done = true; sh.list = null; }
   }
   const pocketTotal = () => Object.values(G().pocket).reduce((p, q) => p + q, 0);
   const lc = (n) => (/^(Tavari)/.test(n) ? n : n[0].toLowerCase() + n.slice(1));

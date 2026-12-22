@@ -1379,7 +1379,6 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   // ── going below and coming up ──
   function goBelow() {
     if (my.below || my.seq || player.mode !== 'crew' || !hasCabin()) return false;
-    if (!ensure()) return false;
     my.seq = { kind: 'down', t: 0, phase: 'fade' };
     return true;
   }
@@ -1624,7 +1623,9 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
       if (q.kind === 'down') {
         if (q.phase === 'fade') {
           setFade(q.t / FADE);
-          if (q.t >= FADE) {   // in the dark: inside, at the top of the ladder
+          if (q.t >= FADE && !q.dark) q.dark = true;   // (one frame quite black first: her cabin is built, and its programs linked, where nobody sees the wait)
+          else if (q.t >= FADE && !ensure()) { my.seq = null; setFade(0); }
+          else if (q.t >= FADE) {   // in the dark: inside, at the top of the ladder
             enterInside(); const P = built.plan;
             my.lx = P.ladder.top.x; my.lz = P.ladder.top.z; my.vx = my.vz = 0; my.hPrev = NaN;
             q.phase = 'ladder'; q.inside = true; q.t = 0; q.dur = P.sit ? 0.8 : DOWN_T;
