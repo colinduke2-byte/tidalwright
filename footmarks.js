@@ -17,7 +17,8 @@ function material() {
     vertexShader: /* glsl */`
       attribute vec4 aM; uniform float uT; varying vec2 vP; varying vec3 vM;   // born, life, kind (0 sand, 1 wet), strength
       void main() { vP = position.xz; float u = clamp((uT - aM.x) / aM.y, 0.0, 1.0); vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-        vM = vec3(u, aM.z, aM.w * (1.0 - smoothstep(22.0, 38.0, -mv.z))); if (u >= 1.0 || vM.z <= 0.01) mv.xyz = vec3(0.0, 0.0, 9.0); gl_Position = projectionMatrix * mv; }`,
+        vM = vec3(u, aM.z, aM.w * (1.0 - smoothstep(22.0, 38.0, -mv.z))); if (u >= 1.0 || vM.z <= 0.01) mv.xyz = vec3(0.0, 0.0, 9.0); else mv.xyz *= 1.0 - 0.07 / max(length(mv.xyz), 0.5);   // (a little nearer along the eye's own ray: the drawn sand stands a few centimetres off the height it is asked for)
+        gl_Position = projectionMatrix * mv; }`,
     fragmentShader: /* glsl */`
       varying vec2 vP; varying vec3 vM;
       float el(vec2 p, vec2 c, vec2 r) { return length((p - c) / r); }
@@ -27,7 +28,7 @@ function material() {
         for (int i = 0; i < 5; i++) { float k = float(i); f = min(f, el(p, vec2(-0.034 + 0.0165 * k, 0.118 - 0.0042 * k * k * 0.75), vec2(0.0115 - 0.001 * k, 0.0135 - 0.0012 * k))); }
         float w = fwidth(f) + 0.12, u = vM.x, a; vec3 c;
         if (vM.y < 0.5) { float in1 = 1.0 - smoothstep(1.0 - w, 1.0 + w, f), rim = smoothstep(1.0, 1.15, f) * (1.0 - smoothstep(1.2, 1.6, f)) * step(0.0, p.y + p.x);
-          a = max(in1 * 0.30, rim * 0.10); c = rim > in1 ? vec3(0.62, 0.55, 0.42) : vec3(0.16, 0.11, 0.06); a *= 1.0 - smoothstep(0.55, 1.0, u); }
+          a = max(in1 * 0.38, rim * 0.16); c = rim > in1 ? vec3(0.62, 0.55, 0.42) : vec3(0.16, 0.11, 0.06); a *= 1.0 - smoothstep(0.55, 1.0, u); }
         else { float e = 1.05 - 0.9 * u * u; a = (1.0 - smoothstep(e - w - 0.25 * u, e + w, f)) * 0.36 * (1.0 - smoothstep(0.7, 1.0, u)); c = vec3(0.05, 0.06, 0.08); }
         a *= vM.z; if (a < 0.01) discard; gl_FragColor = vec4(c, a);
       }`,

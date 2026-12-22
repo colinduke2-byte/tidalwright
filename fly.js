@@ -735,7 +735,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
         // draw the fish
         const f = hook.fish, sy = surf(F.x, F.z, t), wd = depthAt(F.x, F.z);
         let y = sy - Math.min(F.dep, Math.max(0.15, wd - 0.12)), pitch = 0, roll = 0;
-        if (F.jump >= 0) { const u = F.jump / F.jumpDur; y = sy + Math.sin(u * Math.PI) * F.jumpH; pitch = 0.9 * (1 - 2 * u); roll = 0.6 * Math.sin(u * 7); }
+        if (F.jump >= 0) { const u = F.jump / F.jumpDur; y = sy + 4 * u * (1 - u) * F.jumpH; pitch = 0.9 * (1 - 2 * u); roll = 0.6 * Math.sin(u * 7); }
         hook.y = y;
         if (f) { const a = F.phase === 'run' ? Math.atan2(F.rdx, F.rdz) : Math.atan2(hand.x - F.x, hand.z - F.z) + (F.face || 0) * (1.15 - 0.5 * Math.max(0, F.opp)) * clamp(F.stam * 1.6, 0, 1); f.yaw += wrap(a - f.yaw) * Math.min(1, dt * 5); f.x = F.x; f.z = F.z; drawFish(f.m, f.slot, F.x, y, F.z, f.yaw, pitch, roll, f.len, F.phase === 'run' ? 1.5 : 0.8, f.ph += dt * 9); }
         if (Math.random() < dt * (F.phase === 'run' ? 6 : 1.5)) ring(F.x, F.z, 0.5 + F.k, 0.35, 0.9);
