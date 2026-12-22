@@ -117,6 +117,8 @@ ok('five shore houses, five yards, each its own kind', G.yards.length === 5 && n
   ok(`the village's merged props: ${share} triangles (under 26,500) of the island's ${props}, one mesh`, share > 15000 && share < 26500);
   ok(`the village rakes its beach: ${left - 9} of 40 heaps of weed left on it, the 9 beyond it untouched`, left === 19);
   const far = V.villageFar(RW, H), t = far.geometry.attributes.position.count / 3; ok(`the far model: ${t} triangles (192 before, at most 300 more)`, t <= 492); }
+{ let o = null; res.group.traverse((q) => { if (q.name === 'isle-props') o = q.geometry; }); const n = o.attributes.normal.array, g = o.clone(); g.computeVertexNormals(); const m = g.attributes.normal.array; let worst = 0; for (let i = 0; i < n.length; i++) worst = Math.max(worst, Math.abs(n[i] - m[i]));
+  ok(`the merged props baked in slices have the faces' own normals (${worst.toExponential(1)} off at most)`, n.length === o.attributes.position.array.length && worst < 1e-3); }
 { const strip = (g) => JSON.stringify({ ...g, ground: null }), RW2 = { ...RW }, p2 = V.villagePlan(RW2, RA.shape(RW2).height); ok('two plans of the same record are the same to the last digit', p2 !== plan && strip(p2.grounds) === strip(G)); }
 { const on = VG.ribbonClear(plan); let n = 0; const m = new THREE.Matrix4(); res.group.traverse((o) => { if (o.isInstancedMesh && /^isle-(grass|dunegrass|flowers|shrubA|shrubB)$/.test(o.name)) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); if (on(m.elements[12], m.elements[14])) n++; } }); ok(`no grass or scrub of the motu on the paths (${n})`, n === 0); }
 res.dispose();

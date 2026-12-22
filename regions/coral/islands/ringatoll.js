@@ -414,10 +414,35 @@ export function* build(I, ctx) {
   yield 'anchors';
   const v0 = P.motu[0], kept = v0.id === 'brightwater' ? (x, z) => Math.hypot(x - v0.x, z - v0.z) < 185 && N(x * 0.045 + 3, z * 0.045 + 8) > 0 : () => false;   // round the village the thickets are cut back to stands (and their near models with them)
   K.floraClear = (x, z, r) => vClear(x, z) || kept(x, z) || !offTrail(x, z, 1.5 + r) || K.anchors.sights.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + r) || STORY.stones.some((s) => Math.hypot(s.x - x, s.z - z) < 4 + r) || Math.hypot(x - P.gateIslet.x, z - P.gateIslet.z) < P.gateIslet.r * 1.3 + r;   // flora.js: Brightwater's ground, the stones and the Gate's palm islet (a pilot's mark) stay clear
+  yield* bakeProps(K.builder, K.pace);
   const res = yield* S.finishIsland(K, null);   // the far version comes from buildFar
   // the coconuts take their lighter nut here, not by key: flora.js sets its seedlings beside the fallen 'coconut's as the island is finished
   for (const o of res.group.children) if (o.name === 'isle-coconut') { o.geometry = S.libGeo('nutRing').geo; res.stats.near = S.stats(res.group); }
   return res;
+}
+
+/**
+ * The merged props' arrays made ready in slices (finishIsland turns them into the mesh in one step, which was the build's longest): positions,
+ * colours and the flat face normals of what is in builder b so far. Anything a finishing hook adds after this is put on the end.
+ */
+function* bakeProps(b, pace) {
+  if (b.lf.length) return;   // (leaf cards carry normals of their own: the kit's way)
+  const n0 = b.pos.length, A = [0, 1, 2].map(() => new Float32Array(n0));
+  const run = ([P, C, M], i0, i1) => {
+    const p = b.pos, c = b.col;
+    for (let i = i0; i < i1; i += 9) {
+      for (let k = i; k < i + 9; k++) { P[k] = p[k]; C[k] = c[k]; }
+      const ax = P[i + 6] - P[i + 3], ay = P[i + 7] - P[i + 4], az = P[i + 8] - P[i + 5], bx = P[i] - P[i + 3], by = P[i + 1] - P[i + 4], bz = P[i + 2] - P[i + 5];
+      const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = Math.hypot(x, y, z) || 1;
+      for (let k = i; k < i + 9; k += 3) { M[k] = x / l; M[k + 1] = y / l; M[k + 2] = z / l; }
+    }
+  };
+  for (let i = 0; i < n0; i += 18000) { run(A, i, Math.min(n0, i + 18000)); if (pace.due()) { yield 'props'; pace.resume(); } }
+  b.geometry = function (sway) {
+    if (sway || this.lf.length || this.pos.length < n0) return Object.getPrototypeOf(this).geometry.call(this, sway);
+    let B = A; const n = this.pos.length; if (n > n0) { B = A.map((a) => { const t = new Float32Array(n); t.set(a); return t; }); run(B, n0, n); }
+    const g = new THREE.BufferGeometry(); ['position', 'color', 'normal'].forEach((k, j) => g.setAttribute(k, new THREE.BufferAttribute(B[j], 3))); return g;
+  };
 }
 
 // ---- what lies and stands on the motu -----------------------------------------------------------------------------------------------
