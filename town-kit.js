@@ -863,7 +863,7 @@ export function buildSquare(K, sq, opt = {}) {
   const e = 0.025, flag = (u0, u1, v0, v1, y, col) => lay([at(u0 + e, v0 + e), at(u1 - e, v0 + e), at(u1 - e, v1 - e), at(u0 + e, v1 - e)], y, col);
   /** Courses of flags over u0..u1, v0..v1: about du long and dv wide, every other course set half a flag along. */
   const course = (u0, u1, v0, v1, du, dv, tone) => { const n = Math.max(1, Math.round((u1 - u0) / du)), m = Math.max(1, Math.round((v1 - v0) / dv)); for (let j = 0; j < m; j++) for (let i = 0; i < n + (j % 2); i++) { const o = (j % 2) * 0.5, a = u0 + (u1 - u0) * Math.max(0, i - o) / n, b = u0 + (u1 - u0) * Math.min(n, i + 1 - o) / n, c = v0 + (v1 - v0) * j / m, d = v0 + (v1 - v0) * (j + 1) / m; flag(a, b, c, d, 0.06, tone((a + b) / 2, (c + d) / 2, i, j)); } };
-  const FL = PAL.stoneL, WARM = lin('#b8a98a'), SETT = mulc(PAL.stoneD, 0.95), GUT = mulc(PAL.stoneD, 0.62);
+  const FL = mulc(PAL.stoneL, 0.9), WARM = lin('#b8a98a'), SETT = mulc(PAL.stoneD, 0.95), GUT = mulc(PAL.stoneD, 0.62);
   // the walk, worn palest down its middle, and trodden ways off it to the pump and the bench under the tree
   course(-hu, hu, -WK, WK, 1.15, 1.0, (u, v, i, j) => mulc(mixc(FL, WARM, 0.18 * hash(i, j, 31)), 1.02 + 0.12 * hash(i, j, 32) - 0.05 * Math.abs(v)));
   for (const s of [-1, 1]) {

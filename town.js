@@ -275,9 +275,9 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     }
     if (look) { look.tel = { x: look.x + Math.sin(look.ry) * 2.2, z: look.z + Math.cos(look.ry) * 2.2, y: H(look.x + Math.sin(look.ry) * 2.2, look.z + Math.cos(look.ry) * 2.2) }; }
     // what is paved, for the builder (town-kit.js buildStreet): the lower rank runs through where two streets meet. The lane goes on past
-    // its ends by the half width of the steps that come up to it, and is kerbed across there, so each corner is paved whole
+    // its ends by the half width and kerb of the steps that come up to it, and is kerbed across there, so each corner is paved whole
     const paving = Object.values(streets).map((S1) => ({ id: S1.id, pts: S1.pts, hw: S1.hw, steps: S1.steps, rank: { quay: 0, lane: 1 }[S1.id] ?? 2 }));
-    { const w = paving.find((q) => q.id === 'lane'), P1 = w.pts.slice(), past = (a, c, d) => { const l = Math.hypot(a.x - c.x, a.z - c.z), x = a.x + (a.x - c.x) / l * d, z = a.z + (a.z - c.z) / l * d; return { x, z, y: H(x, z) }; }, n = P1.length; w.pts = [past(P1[0], P1[1], 0.85), ...P1.slice(1, n - 1), past(P1[n - 1], P1[n - 2], 0.85)]; w.ends = [true, true]; }
+    { const w = paving.find((q) => q.id === 'lane'), P1 = w.pts.slice(), past = (a, c, d) => { const l = Math.hypot(a.x - c.x, a.z - c.z), x = a.x + (a.x - c.x) / l * d, z = a.z + (a.z - c.z) / l * d; return { x, z, y: H(x, z) }; }, n = P1.length; w.pts = [past(P1[0], P1[1], 1.15), ...P1.slice(1, n - 1), past(P1[n - 1], P1[n - 2], 1.15)]; w.ends = [true, true]; }
     // and a short apron from the quay street onto the quay's deck, where the kerb opens
     { const q = TP.nearestOnLine(street, qx0, qz0), out = Math.min(4, Math.max(q.d, 1.5) + 0.3), g = { x: qx0 - dv[0] * out, z: qz0 - dv[1] * out }, e = { x: qx0 + dv[0], z: qz0 + dv[1] }; paving.push({ id: 'apron', pts: [g, e], hw: QW / 2 - 0.3, rank: 1, cell: 0.4 }); }
     // 6. lamps: along the streets (on the verge, clear of every street's paving, of the doors and the ways to them, of the way onto the quay), round the square and on the quay
