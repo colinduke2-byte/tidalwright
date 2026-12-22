@@ -340,6 +340,7 @@ export const MODULES = {
   'chandlery-ui.js': ['global', 'the table row of the chandlery and the bench supplies (Phase 14 shops, group C)'],
   'shop-text.js': ['global', 'data only: the shop helper, market and bag words'],
   'trade-words.js': ['global', 'data only: the fish buyers\' words (Phase 14 shops, group B)'],
+  'reward-turns.js': ['global', 'reward notices, one after another'],
   'tips.js': ['global'],
   'tow.js': ['global'],
   'trader-boat.js': ['global', 'a boat model only'],
