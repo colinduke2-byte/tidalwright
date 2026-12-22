@@ -17,6 +17,7 @@ import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
 import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
 import { rockDefs } from './rock-kit.js';
+import { rockUniforms, PROP_HEAD, PROP_FRAG } from './rock-look.js';   // stone detail on the boulders
 import { strataMaterial, softenNormals } from './cliff-kit.js';   // the cliff faces' strata material (cliff-kit imports this module too; both are used at call time only)
 export { runToEnd };
 /** 0 by day .. 1 at night (sky.js drives it). */
@@ -146,7 +147,8 @@ export function mats() {
   twinMaterial(solid2, 'plain'); twinMaterial(solid2, 'icol');
   // Rock: darker and wet below about 0.8 m, a green weed band right at the waterline, lighter dry tops.
   const rock = makeToonMaterial({ vertexColors: true, key: 'isle-rock', onShader: (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    Object.assign(sh.uniforms, rockUniforms());
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PROP_HEAD()).replace('#include <color_fragment>', `#include <color_fragment>${PROP_FRAG()}
       {
         float wy = vTwWorld.y;
         float wet = 1.0 - smoothstep(0.05, 0.85, wy);
