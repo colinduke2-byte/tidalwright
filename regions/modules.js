@@ -25,6 +25,7 @@ export const MODULES = {
   'ladders.js': ['global'],
   'clouds.js': ['global'],
   'wet.js': ['global'],
+  'stow.js': ['generic', 'ladders and fenders put away while a boat sails'],
   'noise.js': ['global'],
   'squalls.js': ['global', 'takes the wet weather about from weather.js, in local metres'],
   'prompts.js': ['global'],
