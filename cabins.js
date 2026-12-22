@@ -843,6 +843,7 @@ export function buildInterior(tier, up = {}) {
     B.box(0.02, 0.05, z1 - z0 - 0.04, COL.wood, sx * xf, ysh + 0.022, (z0 + z1) / 2, 0, 0, 0, PANEL);
   };
   // Bunk: the made-up berth with a lee board, mattress, patchwork quilt turned down at the head, a pillow forward.
+  let bed = null;   // the made-up bunk: where a sleeper lies (x, z the hips; y the quilt's top; px, pz the pillow)
   const bunkAt = (sx, z0, z1) => {
     B.tag('cabin-bunk');
     const yb = yberth, ym = yb + 0.11;
@@ -866,6 +867,7 @@ export function buildInterior(tier, up = {}) {
     // the pillow: a soft box, plumped
     const pz = z1 - 0.2, px = (xs + xh(pz, ym)) / 2 + 0.02, pg = squareCushion(0.13, 0.5, 0.33).rotateZ(Math.PI / 2);
     B.geo(pg, COL.sheet, B.at(sx * px, ym + 0.075, pz, 0.05, sx * 0.06, 0), CLOTH);
+    bed = { x: sx * px, z: Math.max(z0 + 0.8, pz - 0.82), y: ym + 0.04, px: sx * px, pz, py: Math.min(ym + 0.3, Math.max(ym + 0.2, yd(pz) - 0.12)) };
     // a book left on the quilt
     {
       const at = (dy) => B.at(sx * (xs + 0.22), ym + 0.062 + dy, z0 + 0.65, 0, sx * 0.4, 0), part = (w, h, d, dx, dy, dz, col, code) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(dx, 0, dz); B.geo(g, col, at(dy), code); };
@@ -1219,6 +1221,7 @@ export function buildInterior(tier, up = {}) {
     },
   };
   plan.spots.push({ id: 'up', x: 0, z: zFoot, r: S.sit ? 9 : 0.55, label: 'E go up on deck' });
+  if (bed) plan.bed = bed;
   if (bunk) plan.spots.push({ id: 'bunk', x: S.sit ? 0.1 : xs - BODY, z: S.sit ? (za + zf) / 2 : midBunk, zr: S.sit ? 9 : (zf - (za + 0.5)) / 2, r: S.sit ? 9 : 0.4, label: 'E sleep until morning' });
   if (!S.sit) plan.spots.push({ id: 'chart', x: clamp(-chartX, -plan.walk.x, plan.walk.x), z: Math.min(chartZ - 0.3, plan.walk.z1), r: 0.5, label: 'E look at the chart' });
   if (!S.sit) {   // the journal: the starboard bookshelf, else the port one (no bunk), else the shelf over the bunk, by the ladder
@@ -1270,7 +1273,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   const setFade = (a) => { if (fadeEl) { const v = clamp(a, 0, 1); if (fadeEl._v !== v) { fadeEl._v = v; fadeEl.style.opacity = String(v); } } };
 
   let built = null, builtKey = '';            // { group, plan } for the boat as she is
-  const my = { below: false, lx: 0, lz: 0, vx: 0, vz: 0, hPrev: NaN, seq: null, hat: null, turnT: 0 };
+  const my = { below: false, lx: 0, lz: 0, vx: 0, vz: 0, hPrev: NaN, seq: null, hat: null, turnT: 0, rest: null };   // rest: lying on the bunk { t, k (0 to 1, how far the eyes are down on the pillow), asked, lie }
   const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4();
   const _up = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
   const spec = () => (yard && yard.shown) || { tier: 0, up: {} };
@@ -1320,8 +1323,9 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     U.uSole.value.set(built.plan.sole, built.plan.yc);
     const r = rig(); if (r) { r.hatOff = true; if (r.hat) r.hat.visible = false; }   // hats off below (character.js keeps it off)
   }
+  function getUp() { if (my.rest) { if (my.rest.lie && player.lie === my.rest.lie) player.lie = null; my.rest = null; } }
   function leaveInside() {
-    my.below = false; player.indoors = false; SHARED.indoors.value = 0; audio.setIndoors(false);
+    getUp(); my.below = false; player.indoors = false; SHARED.indoors.value = 0; audio.setIndoors(false);
     if (built) built.group.visible = false; setCuts(false); hideNav(false);
     cam.room = null; camera.up.set(0, 1, 0);
     if (player.model) player.model.visible = true;
@@ -1337,12 +1341,15 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   }
   function goUp() {
     if (!my.below || my.seq) return false;
+    getUp();
     my.seq = { kind: 'up', t: 0, phase: 'ladder' };
     return true;
   }
   function useSpot(sp, t) {
     if (sp.id === 'up') goUp();
-    else if (sp.id === 'bunk') { if (yard && yard.sleepAboard) yard.sleepAboard(); }
+    else if (sp.id === 'bunk') {   // lie down on it, then sleep (a cabin you sit in: at once)
+      const P = built.plan; if (my.rest) my.rest.asked = false; else if (P.bed && (!P.sit || P.roam)) my.rest = { t: 0, k: 0, asked: false, lie: null }; else if (yard && yard.sleepAboard) yard.sleepAboard();
+    }
     else if (sp.id === 'chart') { if (map && map.open) map.open(); }
     else if (sp.id === 'hold') { if (inv && inv.open && ownBoat()) inv.open('hold'); }
     else if (sp.id === 'journal') { if (journal && journal.open) journal.open(); }
@@ -1489,6 +1496,15 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
       my.lx = _p.x; my.lz = _p.z;
       if (dt > 0) { my.vx = (my.lx - ox) / dt; my.vz = (my.lz - oz) / dt; }
     }
+    if (my.rest) {   // on the bunk, his head on the pillow, until he moves off
+      const B = P.bed, L = my.rest.lie;
+      if (!B || my.seq || (want.lengthSq() > 0.01 && !input.locked && my.rest.t > 0.3) || (L && player.lie !== L && my.rest.t > 0.3)) getUp();
+      else {
+        my.vx = my.vz = 0; toWorld(B.x, P.sole, B.z, position); velocity.set(0, 0, 0);
+        if (!L) { my.rest.lie = player.lie = { h: B.y - P.sole, prop: 0.1, yaw: h + Math.PI }; } else L.yaw = h + Math.PI;
+        return turn;
+      }
+    }
     toWorld(my.lx, y, my.lz, position);
     velocity.set(my.vx * c + my.vz * s, 0, -my.vx * s + my.vz * c);
     return turn;
@@ -1520,6 +1536,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     // your eyes: a little ahead of the head's centre, with a soft step as you walk
     const sp = Math.hypot(my.vx, my.vz); roomCam.bob += dt * sp * 7.5;
     _eye.set(my.lx + Math.sin(ly) * 0.07, P.eyeY(my.lz) + Math.sin(roomCam.bob) * 0.012 * clamp(sp / WALK, 0, 1), my.lz + Math.cos(ly) * 0.07);
+    if (my.rest && P.bed) _eye.lerp(_v.set(P.bed.px, P.bed.py, P.bed.pz - 0.06), smoothT(my.rest.k));   // lying down: your eyes go down to the pillow
     _want.lerp(_eye, fp);
     if (roomCam.first) { roomCam.pos.copy(_want); roomCam.look.copy(_target); roomCam.first = false; }
     else { const k = damp(lerp(9, 30, fp), dt); roomCam.pos.lerp(_want, k); roomCam.look.lerp(_target, damp(14, dt)); }
@@ -1605,6 +1622,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
       my.turnT -= dt; const k = damp(4, dt);
       if (cam.addYaw) cam.addYaw(wrap(boat.heading + (built.plan.sit && !built.plan.roam ? Math.PI / 2 : 0) - cam.yaw) * k);
     }
+    if (my.rest) { const R = my.rest; R.t += dt; R.k = Math.min(1, R.k + dt / 1.1); if (R.k < 1 && cam.addYaw) cam.addYaw(wrap(boat.heading + Math.PI + 0.4 - cam.yaw) * damp(4, dt)); if (!R.asked && R.k >= 1) { R.asked = true; if (yard && yard.sleepAboard) yard.sleepAboard(); } }
     lightUp(dt);
     if (built.fish) {   // the live fish swim in the tank (the first ones in the hold, up to what the tank holds)
       const live = ownBoat() ? liveItems(state.g.hold, built.plan.tier, liveKg()) : [], sig = live.map((f) => f.id).join(',');
@@ -1673,7 +1691,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     get local() { return { x: my.lx, z: my.lz }; },
     goBelow, goUp, atHatch,
     /** Tests: stand at (lx, lz) on the cabin sole (boat space). */
-    standAt(lx, lz) { if (!built) return; my.lx = lx; my.lz = lz; const p = constrain({ x: lx, z: lz }); my.lx = p.x; my.lz = p.z; my.vx = my.vz = 0; },
+    standAt(lx, lz) { if (!built) return; getUp(); my.lx = lx; my.lz = lz; const p = constrain({ x: lx, z: lz }); my.lx = p.x; my.lz = p.z; my.vx = my.vz = 0; },
     /** Tests: turn to look at a spot from where you stand. */
     lookAtSpot(id) { const sp = built && built.plan.spots.find((x) => x.id === id); if (!sp || !sp.at) return false; const dx = sp.at[0] - my.lx, dz = sp.at[1] - my.lz; cam.reset(boat.heading + Math.atan2(dx, dz), Math.atan2(built.plan.eyeY(my.lz) - sp.y, Math.max(0.25, Math.hypot(dx, dz))) + 0.3); return true; },
     /** A save made below (save-place.js): back in her cabin, hold or half deck at (lx, lz) on the sole, facing `facing`, with no

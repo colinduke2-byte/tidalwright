@@ -113,6 +113,7 @@ for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
     s = await st(); ok(s.prompt === bunk.label, `${T}: after dark at the bunk the prompt is "${bunk.label}" (${s.prompt})`);
     const day0 = await h.ev(() => window.__tw.state.g.day ?? null);
     await press('KeyE', 0.2);
+    { const lying = await h.ev(() => { const tw = window.__tw; tw.advance(0.5); const L = tw.player.lie, l = tw.cabins.plan.bed && (!tw.cabins.plan.sit || tw.cabins.plan.roam); tw.advance(0.9); return { want: !!l, is: !!L }; }); ok(lying.want === lying.is, `${T}: he lies down on the bunk before he sleeps (${JSON.stringify(lying)})`); }
     // travel.sleep: the voyage card is a fade on real timers (about 4.8 s) and the game stays paused behind it, so the prompt only
     // refreshes once the card is gone. Wait for that, not a fixed time (a fixed 4.2 s left the card up and the old prompt showing).
     await h.page.waitForFunction(() => { const t = window.__tw; return !t.travel.busy && !t.state.paused; }, null, { timeout: 15000 });
