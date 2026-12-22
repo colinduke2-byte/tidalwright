@@ -172,6 +172,8 @@ export const MODULES = {
   'farshadow.js': ['global'],
   'feel.js': ['global', 'feel (Phase 14): a jolt of the view on a hit, small sounds; reads damage, the purse and the toasts'],
   'fight.js': ['global'],
+  'bitefeel.js': ['global', 'how each style of bite reads from the float, the rod tip and the line'],
+  'rodhand.js': ['global', 'the hand on the rod in a fight'],
   'fishrig.js': ['global'],
   'flags.js': ['global'],
   'fleet.js': ['global'],
