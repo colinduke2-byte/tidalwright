@@ -23,6 +23,7 @@
 // sold, wait in Y.store. Moving a part to another boat costs a little labour (partLabour). A save from before this (one shared
 // set of parts and looks) loads onto the boat being sailed; parts beyond its slots go to storage, never lost.
 import * as THREE from 'three';
+import { paintOf, LIVERY } from './hulls.js';
 import { RIG, HULL_MASK_N, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF, WOODS, CLOTHS, SHEATHING } from './ship.js';
 import { createMainClearance } from './ocean.js';
 import { isLiveItem, tankHasRoom } from './galley.js';
@@ -362,7 +363,7 @@ export function decodeYard(s) {
 export function specOf(y, cloth = 0) {
   const look = {};
   for (const k of LOOK_KEYS) { const o = LOOKS[k].opts[y.look[k] | 0]; if (o && o[1] != null && o[1] !== 0) look[k] = o[1]; }
-  if (look.sail || look.cloth) look.band = look.stripe || SHIP_C.stripe;
+  if (look.sail || look.cloth) look.band = look.stripe || LIVERY[y.tier]?.band || SHIP_C.stripe;
   if (y.name) look.name = y.name;
   return { tier: y.tier, up: { ...drawUp(y.up), cloth }, look };   // (a rare part is drawn as the level its `as` names: rareparts.js)
 }
@@ -652,13 +653,13 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       : `Wind vane set: holding ${Math.round(Math.abs(boat.twa) * 180 / Math.PI)} degrees off the wind. Steer to take over.`);
     hud.dirty = true;
   }
-  function sleepAboard() {
+  function sleepAboard({ rest = false } = {}) {   // rest: lying on the bunk (cabins.js), so by day too: until the evening
     const gst = mode() === 'guest';   // a guest sleeps in the bunk of the boat they crew (the host's), and joins the sleep vote
     if (!S.up.bunk || (S !== Y && !gst)) { if (!S.up.bunk) say('No bunk aboard. The shipyard fits one.'); else say('This is not your boat. Sleep on your own.'); return; }
     const h = state.hour();
-    if (!(h >= 18 || h < 5)) { say('Too early to sleep. The bunk is for after dark (from 18:00).'); return; }
+    if (!(h >= 18 || h < 5) && !(rest && api.sleepHook)) { say('Too early to sleep. The bunk is for after dark (from 18:00).'); return; }
     if (Math.abs(boat.speed) > 0.6 && boat.anchorState !== 'set' && !(S.up.seaanchor | 0)) { say('Stop the boat or drop the anchor (X) before you turn in.'); return; }   // (a sea anchor: travel.js decides, at sea only)
-    if (api.sleepHook) { api.sleepHook(); return; }   // travel.js: anchored or tied up only, the weather and tide move on through the night; a guest too (coophome.js holds the night until everyone has turned in)
+    if (api.sleepHook) { api.sleepHook({ rest }); return; }   // travel.js: anchored or tied up only, the weather and tide move on through the night; a guest too (coophome.js holds the night until everyone has turned in)
     if (gst) { say('Sleeping aboard is not available here.'); return; }
     if (market && market.sleep) market.sleep(); else { state.sleep(); say('You slept aboard until morning. Game saved.'); }
   }
@@ -1226,7 +1227,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       <div class="twy-card"><div class="twy-cardhead"><div><b>Her name</b><small>Shown on the transom. Up to 16 letters.</small></div>
       <input class="twy-nameinput" type="text" maxlength="16" value="${esc(Y.name || SHIP_NAME)}" aria-label="Boat name" data-key="name"><button data-act="rename" data-key="rename">Rename</button></div></div><div class="twy-cards">`;
     h = h.replace(/<div class="twy-cards">$/, '');
-    const builtCol = { hull: SHIP_C.hull, stripe: SHIP_C.stripe, bottom: SHIP_C.bottom, sail: SHIP_C.main, flag: SHIP_C.stripe, boot: SHIP_C.boot, rope: SHIP_C.rope };
+    const builtCol = { hull: SHIP_C.hull, stripe: SHIP_C.stripe, bottom: SHIP_C.bottom, boot: SHIP_C.boot, ...paintOf(Y.tier), sail: SHIP_C.main, flag: SHIP_C.stripe, rope: SHIP_C.rope };   // (her own paint: hulls.js)
     const sheath = Y.up.copper | 0;
     // why a choice does not show right now (it is kept, and shows again when the cause goes)
     const hidden = { hull: (Y.look.finish | 0) ? 'Hidden while the topsides are varnished: choose Painted above to show it.' : '',

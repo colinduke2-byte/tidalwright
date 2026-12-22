@@ -1,6 +1,7 @@
 // node tests/yard/custom-node.mjs : part tiers and customising, the data side (no browser): prices along the curve, old saves and old
 // co-op strings keep their looks, new looks travel in the string, and every tier of a part does more than the one before.
 import { register } from 'node:module';
+const HULLS = await import('../../hulls.js');
 register('../ship/hooks.mjs', import.meta.url);
 const Y = await import('../../shipyard.js');
 const S = await import('../../ship.js');
@@ -55,7 +56,7 @@ ok('a string from a build before today (seven looks) reads as before', ob && JSO
 // what a build from before today does with a new string: it reads the first seven look characters and clamps levels it does not know
 ok('an old build reading a new string finds its seven looks first', wire.split('.')[1].slice(0, 7) === ['hull', 'stripe', 'bottom', 'sail', 'pattern', 'figure', 'flag'].map((k) => '0123456789abcdefghijklmnopqrstuvwxyz'[full.look[k]]).join(''));
 const sp = Y.specOf(Y.cleanYard({ tier: 1, owned: [0, 1], look: { finish: 2, cloth: 1, rope: 3, boot: 4, hull: 1 } }), 0);
-ok('finish, cloth, boot top and rope reach the builder', sp.look.finish === 2 && sp.look.cloth === 1 && sp.look.rope === '#2f4d78' && sp.look.boot === '#27496b' && sp.look.hull === '#2c4a6e' && sp.look.band === S.C.stripe, sp.look);
+ok('finish, cloth, boot top and rope reach the builder', sp.look.finish === 2 && sp.look.cloth === 1 && sp.look.rope === '#2f4d78' && sp.look.boot === '#27496b' && sp.look.hull === '#2c4a6e' && sp.look.band === HULLS.LIVERY[1].band, sp.look);   // (the cutter's own band as built: navy)
 ok('ship.js has a wood for every finish, a cloth for every sail cloth and a metal for every sheathing', S.WOODS.length === Y.LOOKS.finish.opts.length && S.CLOTHS.length === Y.LOOKS.cloth.opts.length && S.SHEATHING.length === Y.UPGRADES.copper.levels.length + 1);
 const hex = /^#[0-9a-f]{6}$/;
 ok('every colour is a six-digit hex', Y.LOOK_KEYS.every((k) => Y.LOOKS[k].opts.every((o) => typeof o[1] !== 'string' || hex.test(o[1]))) && [...S.WOODS, ...S.CLOTHS, ...S.SHEATHING].every((c) => c === null || hex.test(c)));

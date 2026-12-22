@@ -23,7 +23,7 @@ import { RIG, makeBatch, SHIP_NAME } from './ship.js';
 import { TIERS, lookPanels } from './shipyard.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { WHEEL } from './helmseats.js';   // the ships' wheel, which wears the tiller's dress
-import { CABIN_HOOKS, hasCabinFor, cabinSpec } from './cabins.js';
+import { CABIN_HOOKS, hasCabinFor, cabinSpec, tableSeat, SIT_LABEL } from './cabins.js';
 import { boatFactor, deckY, railAt, DECK_PANEL_MORE } from './boatlooks.js';
 import { PET_HOOKS } from './pet.js';
 import { ISLANDS } from './atlas.js';
@@ -905,6 +905,7 @@ export function planCabin(plan, c, L, built) {
   if (zs && (f.table || f.chart) && (f.table || f.chart).x0 == null && !low && !S.sit) { zs.length = 1; zs[0].z1 = plan.walk.z1; }
   const jr = S.sit ? null : plan.spots.find((sp) => sp.id === 'journal');
   if (jr && plan.walk.z1 - 0.05 < jr.z) jr.z = Math.max(zFoot, plan.walk.z1 - 0.05);   // the shortened walk still reaches the journal, not just the end of its reach
+  if (built && built.sit && built.sit.seat) plan.spots.push({ id: 'own-sit', at: built.sit.at, x: built.sit.at[0], z: built.sit.at[1], y: built.sit.y, r: 1.2, label: SIT_LABEL, seat: built.sit.seat });
   if (built && built.shelf && built.trophies && !S.sit) {
     // The trophies' band is the shelf's length of the walk, but E must still be the journal somewhere: where the journal is on the shelf's
     // side of the cabin, the band starts clear of it (its reach, less a hand's breadth) instead of covering it.
@@ -928,6 +929,8 @@ function buildCabin(c, L, T) {
   // ── the saloon table ──
   if (f.table) {
     B.tag('own-table'); const { z0, z1 } = f.table, zc = (z0 + z1) / 2, d = z1 - z0; let lampAt = [0.08, zc + 0.04];
+    // where you sit at it (cabins.js tableSeat): under the house's roof where that lets you sit up, not under the side deck
+    const wallX = zc < zr ? xWall(yc, zc) : 9, sx = Math.max(S.xs + 0.24, Math.min(S.xs + 0.3, wallX - 0.01)), bunkAt = (z) => c.bunk && z > (!S.sit && zf - za - 0.5 > 3.2 ? zf - 2.3 : za + 0.5);
     if (S.house) {   // (the catamaran's saloon has a dinette, and you walk where a table down the middle would stand: hers is a bedside table at the foot of the bunk, by the door)
       const x0 = 0.4, x1 = 0.76, a = za + 0.05, b = za + 0.38, top = sole + 0.52, xc = (x0 + x1) / 2, zt = (a + b) / 2;
       box(x1 - x0, 0.024, b - a, wood, xc, top - 0.012, zt);
@@ -936,10 +939,11 @@ function buildCabin(c, L, T) {
       for (const x of [x0 + 0.02, x1 - 0.02]) for (const z of [a + 0.02, b - 0.02]) box(0.026, top - 0.024 - sole, 0.026, woodDark, x, (sole + top - 0.024) / 2, z);
       out.table = { x0, x1, y0: sole, y1: top + 0.03, z0: a, z1: b }; lampAt = [xc, zt];
     } else if (S.sit && S.roam) {   // a low cabin you walk through: a flap hinged on her side over the port berth
-      const top = S.seat + 0.24, xo = Math.min(xh(z0, top), xh(z1, top)) - 0.03, xi = Math.max(S.xs + 0.02, xo - 0.42), xc = (xo + xi) / 2;
+      const top = c.bunk ? S.berth + 0.36 : S.seat + 0.24, xo = Math.min(xh(z0, top), xh(z1, top)) - (c.bunk ? 0.19 : 0.03), xi = Math.max(S.xs + 0.02, xo - 0.42), xc = (xo + xi) / 2;
       box(xo - xi, 0.022, d, wood, xc, top - 0.011, zc); box(0.014, 0.03, d, woodDark, xi + 0.007, top + 0.004, zc);
       for (const sz of [1, -1]) B.rod(V3(xi + 0.05, top - 0.02, zc + sz * (d / 2 - 0.04)), V3(xo - 0.02, S.seat + 0.09, zc + sz * (d / 2 - 0.04)), 0.01, 0.01, brass, 5);
       out.table = { x0: xi, x1: xo, y0: S.seat, y1: top + 0.03, z0, z1 }; lampAt = [xc, zc];
+      out.sit = { at: [xc, zc], y: top, seat: tableSeat(c, Math.max(S.xs + 0.08, Math.min(xc - (c.bunk ? 0.03 : 0.13), wallX - 0.12)), z0 - 0.24, bunkAt(z0 - 0.24) ? S.berth + 0.15 : S.seat + 0.02, 0, top) };   // sat on the berth abaft it, legs under the flap
     } else if (S.sit) {
       const top = S.seat + N.sitTableUp, wmax = Math.min(N.sitTableW, 2 * (S.xs - 0.04), 2 * Math.min(xh(z0, top), xh(z1, top)) - 0.12), w2 = wmax / 2;
       box(wmax, 0.024, d, wood, 0, top - 0.012, zc);
@@ -954,6 +958,7 @@ function buildCabin(c, L, T) {
       for (const x of [x0 + 0.01, x1 - 0.01]) box(0.014, 0.024, d - 0.03, woodDark, x, top + 0.012, zc);
       for (const sz of [1, -1]) { box(x1 - x0 - 0.03, 0.024, 0.014, woodDark, xc, top + 0.012, zc + sz * (d / 2 - 0.01)); B.rod(V3(x0 + 0.05, sole, zc + sz * (d / 2 - 0.05)), V3(x0 + 0.05, top - 0.028, zc + sz * (d / 2 - 0.05)), 0.02, 0.018, woodDark, 6); }
       out.table = { x0: x0 - 0.02, x1, y0: sole, y1: top + 0.03, z0, z1 }; lampAt = [xc + 0.03, zc];
+      out.sit = { at: [xc, zc], y: top, seat: tableSeat(c, sx, bunkAt(zc) ? zc + 0.2 : zc, bunkAt(zc) ? S.berth + 0.15 : S.seat + 0.02, -Math.PI / 2, top) };   // sat on the port settee behind it, or on the bunk (clear of the book on its quilt)
     } else {
       const top = sole + N.tableTop, w2 = Math.min(N.tableW / 2, S.xs - 0.1), leaf = N.tableLeaf;
       box(2 * w2, 0.028, d, wood, 0, top - 0.014, zc);
@@ -962,6 +967,7 @@ function buildCabin(c, L, T) {
       cyl(0.05, 0.045, top - 0.028 - sole, woodDark, 0, (sole + top - 0.028) / 2, zc, codes.PANEL, 12);
       box(0.34, 0.025, 0.3, woodDark, 0, sole + 0.0125, zc);
       out.table = { x0: -w2 - 0.02, x1: w2 + 0.02, y0: sole, y1: top + 0.03, z0, z1 };
+      out.sit = { at: [0.1, zc], y: top, seat: bunkAt(zc) ? tableSeat(c, sx, z0 - 0.1, S.berth + 0.15, -Math.PI / 2 + 0.6, top) : tableSeat(c, sx, zc, S.seat + 0.02, -Math.PI / 2, top) };   // sat on the port settee at its end; on the bunk, at the table's corner, clear of the pillow
     }
     if ((L.table | 0) === 2) {   // an oil lamp on it
       B.tag('own-tablelamp'); const y = out.table.y1 - (S.house ? 0.03 : 0.006), [x, z] = lampAt;

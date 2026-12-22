@@ -13,7 +13,7 @@
 //   partBoxes(root, deck)   the boxes of the parts on the model under root (boat space), measured against the deck record
 //   fitDeck(deck, root)     { deck, boxes, dropped }: deck is the same record when there is nothing to add
 //   reach(deck)             the walk search: { zLo, zHi, cells, n } (tests and fitDeck)
-//   deckAt(deck, x, z)      the walked height at (x, z) (the catamaran's hull decks included: deck.hulls)
+//   deckAt(deck, x, z)      the walked height at (x, z) (the catamaran's hull decks and the drawn floor, deck.rise, included)
 import { stowRest } from './stow.js';
 import * as THREE from 'three';
 
@@ -44,9 +44,11 @@ function trunkRise(T, a, z) {
   if (!T || z < T.z0 - 0.16 || z > T.z1) return 0;
   const e = Math.max(0, Math.min(1, (T.w + 0.1 - Math.abs(a - T.x)) / 0.12, (z - T.z0 + 0.16) / 0.18)); if (e <= 0) return 0;
   const u = Math.min(1, (T.z1 - z) / T.slope), pad = Math.max(0, Math.min(1, (z - 1.0) / 0.08, (T.z1 - T.slope - z) / 0.08));
-  return e * e * (3 - 2 * e) * (T.h * (0.35 + 0.65 * u * (2 - u)) + 0.05 * Math.min(1, u * u) + 0.035 * pad);
+  const gap = 0.045 * Math.max(0, Math.min(1, (z - 0.62) / 0.06, (1.04 - z) / 0.06));   // (bare trunk between the hatch and the first cushion)
+  return e * e * (3 - 2 * e) * (T.h * (0.35 + 0.65 * u * (2 - u)) + 0.05 * Math.min(1, u * u) + 0.035 * pad - gap);
 }
-export function deckAt(D, x, z) {
+export function deckAt(D, x, z) { return D.rise ? tableAt(D, x, z) + riseAt(D.rise, x, z) : tableAt(D, x, z); }
+function tableAt(D, x, z) {
   if (D.swimOn && z < D.swim.z1 + 0.2 && Math.abs(x) < D.swim.x + 0.1) { const S = D.swim, y0 = tab(D.Z, D.Y, z), u = Math.max(0, Math.min(1, (S.z1 + 0.2 - z) / 0.42)); return y0 + (S.y - y0) * u * u * (3 - 2 * u); }   // (down the step onto her boarding platform)
   const y = tab(D.Z, D.Y, z), H = D.hulls;
   if (!H) return y;
@@ -67,6 +69,36 @@ export function deckAt(D, x, z) {
     return y - 0.023*Math.min(1,12*u,12*(1-u),20*v,20*(1-v)) - net.sag*16*u*(1-u)*v*(1-v);
   }
   return y;
+}
+// The floor as it is drawn over the deck table (deck.rise, measured by fitDeck): the helmsman's grating, a hatch you step onto, a cockpit
+// sole that lies lower, a sheer that curves between the table's stations. A grid of heights (m over the table), read between its points.
+export const FLOORS = new Set(['deck', 'cockpit', 'helmgrating', 'hatch', 'floor', 'smackpounds']);
+export const RISE = { cell: 0.05, coarse: 0.1, long: 20, min: 0.006, lo: -0.12, hi: 0.23 };   // cell: m (coarse on a deck over `long` m); lo..hi: what counts as underfoot (higher is a coaming, a seat: stepped over or walked round)
+function riseAt(R, x, z) {
+  const u = (x - R.x0) / R.c, v = (z - R.z0) / R.c, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i > R.nx - 2 || j > R.nz - 2) return 0;
+  const k = j * R.nx + i, A = R.a, f = u - i, g = v - j; return (A[k] * (1 - f) + A[k + 1] * f) * (1 - g) + (A[k + R.nx] * (1 - f) + A[k + R.nx + 1] * f) * g;
+}
+/** The drawn floor under root over deck record D's table: { x0, z0, c, nx, nz, a } or null where they agree. */
+export function floorRise(root, D) {
+  const c = D.zmax - D.zmin > RISE.long ? RISE.coarse : RISE.cell, w = Math.ceil(Math.max(...D.W) / c), x0 = -w * c, nx = 2 * w + 1, z0 = D.zmin - 2 * c, nz = Math.ceil((D.zmax - D.zmin) / c) + 5, a = new Float32Array(nx * nz).fill(-9);
+  const T = new Float32Array(nz); if (!D.hulls) for (let j = 0; j < nz; j++) T[j] = tab(D.Z, D.Y, z0 + j * c);
+  const pts = partPoints(root, FLOORS);
+  for (const t of Object.keys(pts)) { const P = pts[t];
+    for (let q = 0; q + 8 < P.length; q += 9) {
+      const ax = P[q], ay = P[q + 1], az = P[q + 2], bx = P[q + 3] - ax, by = P[q + 4] - ay, bz = P[q + 5] - az, ex = P[q + 6] - ax, ey = P[q + 7] - ay, ez = P[q + 8] - az;
+      const n = bz * ex - bx * ez; if (Math.abs(n) < 1e-7 || Math.abs(n) < 0.8 * Math.hypot(by * ez - bz * ey, n, bx * ey - by * ex)) continue;   // (a wall, or a sliver)
+      const j1 = Math.min(nz - 1, Math.floor((az + Math.max(0, bz, ez) - z0) / c + 1e-4)), i1 = Math.min(nx - 1, Math.floor((ax + Math.max(0, bx, ex) - x0) / c + 1e-4));
+      for (let j = Math.max(0, Math.ceil((az + Math.min(0, bz, ez) - z0) / c - 1e-4)); j <= j1; j++) for (let i = Math.max(0, Math.ceil((ax + Math.min(0, bx, ex) - x0) / c - 1e-4)); i <= i1; i++) {
+        const px = x0 + i * c - ax, pz = z0 + j * c - az, l = (pz * ex - px * ez) / n, m = (bz * px - bx * pz) / n; if (l < -1e-4 || m < -1e-4 || l + m > 1.0002) continue;
+        const h = ay + l * by + m * ey - (D.hulls ? tableAt(D, px + ax, pz + az) : T[j]), k = j * nx + i; if (h > RISE.lo && h < RISE.hi && h > a[k]) a[k] = h;
+      }
+    } }
+  for (let k = 0; k < a.length; k++) if (a[k] < (D.hulls ? 0 : -8) || Math.abs(a[k]) < RISE.min) a[k] = 0;   // (the catamaran's table has her ramps up onto the hulls: only what lies on it is added)
+  // Only a floor broad enough for a foot counts (a coaming, a cleat's bed, a batten does not lift you): what is narrower than 2 r + 1 cells goes.
+  const r = c < 0.07 ? 2 : 1, tmp = new Float32Array(a.length), run = (src, dst, step, f) => { for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, p = step === 1 ? i : j, n = step === 1 ? nx : nz; let v = src[k]; for (let d = -r; d <= r; d++) if (p + d >= 0 && p + d < n) v = f(v, src[k + d * step]); dst[k] = v; } };
+  const up = a.map((v) => Math.max(0, v)); run(up, tmp, 1, Math.min); run(tmp, up, nx, Math.min); run(up, tmp, 1, Math.max); run(tmp, up, nx, Math.max);
+  let any = false; for (let k = 0; k < a.length; k++) { if (a[k] > 0) a[k] = Math.min(a[k], up[k]); if (Math.abs(a[k]) >= RISE.min) any = true; }
+  return any ? { x0, z0, c, nx, nz, a } : null;
 }
 const walkW = (D, z) => Math.max(0.05, tab(D.Z, D.W, z) - 0.1);   // crew.js constrain's rail
 
@@ -176,7 +208,8 @@ export function fitDeck(D, root, tags = TAGS) {
   if (!D || !root) return { deck: D, boxes: [], dropped: [] };
   if (D.swim && !D.swimOn) { let on = false; root.traverse((o) => { if (!on && o.isMesh && o.userData.parts) on = o.userData.parts.some((p) => p[0] === 'platform'); }); if (on) D = { ...D, swimOn: true }; }   // (a boarding platform she is fitted with: walked onto)
   const boxes = partBoxes(root, D, D.gear ? new Set([...tags, ...D.gear]) : tags);   // (gear: what else this hull has the room to walk round)
-  return fitBoxes(D, boxes);
+  const fit = fitBoxes(D, boxes), rise = floorRise(root, D);
+  return rise ? { ...fit, deck: { ...fit.deck, rise } } : fit;
 }
 // Box b as measured, then drawn in step by step: its ends and the side(s) you pass it on. A box run out past the rail keeps that side.
 const SQUEEZE = [[0, 0], [0.05, 0.05], [0.1, 0.1], [0.1, 0.2], [0.15, 0.3], [0.2, 0.4], [0.25, 0.5], [0.3, 0.6]];

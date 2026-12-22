@@ -137,7 +137,7 @@ export const coinsMayPass = (aCreative, bCreative) => !!aCreative === !!bCreativ
 /** What E on a bunk says: alone as before; in a co-op game you turn in and wait for the others (coophome.js sleepGate). */
 export function bunkPrompt(base, mode, waiting) {
   if (mode !== 'host' && mode !== 'guest') return base;
-  return waiting ? 'You have turned in. Esc to get up' : 'E turn in (the night passes when everyone has)';
+  return waiting ? 'You have turned in. Esc to get up' : /evening/.test(base) ? base : 'E turn in (the night passes when everyone has)';
 }
 /** The nearest of the other players' pots within r of (x, z): pots [{ peer, name, id, x, z, ready }]. */
 export function nearestPeerPot(pots, x, z, r) {

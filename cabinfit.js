@@ -19,6 +19,7 @@
 // c: cabins.js's build context (the hull and deck lines, the batches, the codes, the palette, the second compartment).
 import * as THREE from 'three';
 import { tierOf } from './shipyard.js';
+import { tableSeat, SIT_LABEL } from './cabins.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -54,7 +55,7 @@ export function buildFit(c) {
   const t = mk(c, out.blocks);
   if (id === 'sloop') sloopCuddy(c, t);
   if (id === 'lugger') luggerGear(c, t);
-  if (id === 'catamaran') catDinette(c, t);
+  if (id === 'catamaran') catDinette(c, t, out);
   if (F) {
     if (id === 'cutter') forepeak(c, t);
     else if (id === 'schooner') pilotBerths(c, t);
@@ -167,6 +168,7 @@ function homely(c, t, id, out) {
     for (const [mx, mz, col] of [[0.18, 0.3, '#3f6f93'], [-0.14, 0.38, '#e4ddca']]) B.geo(new THREE.CylinderGeometry(0.036, 0.032, 0.08, 9), col, B.at(x + mx, y + 0.04, zc + mz), K.PAINT);
     B.geo(new THREE.CylinderGeometry(0.05, 0.065, 0.06, 10), COL.brass, B.at(x, y + 0.03, zc + 0.24), K.METAL); B.geo(new THREE.CylinderGeometry(0.03, 0.036, 0.13, 10, 1, true), COL.glowLamp, B.at(x, y + 0.125, zc + 0.24), K.GLOW); B.geo(new THREE.CylinderGeometry(0.02, 0.04, 0.03, 10), COL.brass, B.at(x, y + 0.205, zc + 0.24), K.METAL);
     c.lamps.length < c.LAMPS && c.lamps.push({ local: V(x, y + 0.2, zc + 0.24), col: new THREE.Color('#ffc274'), power: 0.22, flicker: 0.4 });
+    seatAt(out, c, 'sit', xb, zc, sole + 0.458, -Math.PI / 2, y);
     out.blocks.push({ x0: x - hw - 0.12, x1: xb + 0.25, z0: z0 - 0.14, z1: z1 + 0.14 });
     net(-(xs + 0.3), slung - 0.05, 0.6, 0.7, ['#d98f33', '#c9a15a', '#b9672f']); net(-(xs + 0.3), slung - 0.05, 1.45, 0.6, ['#b6c07a', '#d9c98e']);
   }
@@ -181,6 +183,8 @@ function homely(c, t, id, out) {
 }
 
 // ───────── shared pieces ─────────
+// a place to sit at a table (cabins.js tableSeat), looked at to use it
+function seatAt(out, c, id, x, z, y, f, top) { const seat = tableSeat(c, x, z, y, f, top); if (seat) out.spots.push({ id, x, z, r: 1.3, at: [x, z], y, label: SIT_LABEL, seat }); }
 // blocks: what stands on the sole of the second compartment (you walk round it: cabins.js walkForward)
 function mk(c, blocks = []) {
   const { B, codes: K, xh, COL } = c;
@@ -302,6 +306,7 @@ function crewBunks(c, t, out = null) {
       t.box(0.03, 0.05, 1.04, COL.woodDark, 0, sole2 + 0.2, zc, K.PANEL);
       t.box(0.32, 0.012, 0.32, '#e2d2a8', 0.02, y + 0.027, zc - 0.1, K.PAINT, 0, 0.12, 0); for (let i = 0; i < 4; i++) for (let j = i % 2; j < 4; j += 2) t.box(0.07, 0.003, 0.07, '#5a3a26', -0.09 + i * 0.074, y + 0.034, zc - 0.21 + j * 0.074, K.PAINT, 0, 0, 0);
       for (const [mx, mz, col] of [[0.2, 0.32, '#3f6f93'], [-0.19, 0.42, '#e4ddca'], [-0.2, -0.5, '#8c2f2a']]) B.geo(new THREE.CylinderGeometry(0.036, 0.032, 0.08, 8), col, B.at(mx, y + 0.06, zc + mz), K.PAINT);
+      for (const k of [-1, 1]) seatAt(out, { ...c, sole: sole2 }, k < 0 ? 'sit2' : 'sit3', k * 0.56, zc, sole2 + 0.458, -k * Math.PI / 2, y);
       out.blocks.push({ x0: -0.7, x1: 0.7, z0: zc - L / 2 - 0.05, z1: zc + L / 2 + 0.05 });
     }
   } else t.chest(0, z1 - 0.3, sole2, FIT.chest, 0.05);   // (one at the forward end, the way between the bunks kept clear)
@@ -435,7 +440,7 @@ function luggerGear(c, t) {
 }
 // The catamaran's saloon: a dinette forward to port, the long port settee, a cross seat along the forward wall and a stool,
 // round a fixed table with fiddles (the fleet's own table, when fitted, stands aft of it by the seat).
-function catDinette(c, t) {
+function catDinette(c, t, out) {
   const { zf, sole, S, codes: K, COL } = c, ys = S.seat, zg = zf - (S.galley || 0);
   const x0 = -0.12, x1 = S.xs - 0.01, zc0 = zf - 0.42, z1 = zf - 0.02;   // the cross seat, from the galley's side to the port settee
   t.box(x1 - x0, ys - 0.06 - sole, 0.02, c.PAL.beam, (x0 + x1) / 2, (sole + ys - 0.06) / 2, zc0, K.PANEL);
@@ -451,6 +456,7 @@ function catDinette(c, t) {
     for (const [w, d, x, z] of [[tx1 - tx0, 0.015, (tx0 + tx1) / 2, tz0], [tx1 - tx0, 0.015, (tx0 + tx1) / 2, tz1], [0.015, tz1 - tz0, tx0, tc], [0.015, tz1 - tz0, tx1, tc]]) t.box(w, 0.03, d, COL.wood, x, ty + 0.03, z, K.PANEL);
     c.B.rod(V((tx0 + tx1) / 2, sole, tc), V((tx0 + tx1) / 2, ty - 0.015, tc), 0.035, 0.035, COL.brass, 8, true);
     c.B.geo(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 14), COL.brass, c.B.at((tx0 + tx1) / 2, sole + 0.01, tc), K.METAL);
+    seatAt(out, c, 'sit', (tx0 + tx1) / 2, (zc0 + z1) / 2, ys + 0.005, Math.PI, ty + 0.015);   // on the cross seat, looking aft over the table
     // the stool on the table's starboard side (not where you move about: it stood in the way to the stove)
     if (S.roam) return;
     c.B.rod(V(-0.3, sole, tc), V(-0.3, ys - 0.05, tc), 0.025, 0.025, COL.brass, 6, true);

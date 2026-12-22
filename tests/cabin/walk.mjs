@@ -37,9 +37,9 @@ for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
   s = await st();
   ok(s.below && s.indoors && s.mode === 'crew' && !s.busy, `${T}: E goes below (below ${s.below}, indoors ${s.indoors}, mode ${s.mode})`);
   ok(s.hat === false, `${T}: the hat is off below`);
-  const P = await h.ev(() => { const p = window.__tw.cabins.plan; return { sit: p.sit, walk: p.walk, spots: p.spots.map((x) => ({ id: x.id, x: x.x, z: x.z, label: x.label })), sole: p.sole }; });
+  const P = await h.ev(() => { const p = window.__tw.cabins.plan; return { sit: p.sit, walk: p.walk, spots: p.spots.map((x) => ({ id: x.id, x: x.x, z: x.z, label: x.label })), sole: p.sole, deep: !!p.deep }; });
   const cut = await h.ev(async () => (await import('./ship.js')).SHIP_CUT.uCutOn.value);
-  ok(cut === 1, `${T}: the hull openings are on below`);
+  ok(cut === (P.deep ? 2 : 1), `${T}: the hull openings are on below (${cut})`);   // (2: a cabin deeper than her own bottom, the racing yacht's: ship.js uCutOn)
   // the body stands on the cabin sole (boat space)
   const yb = await h.ev(() => { const tw = window.__tw; tw.boat.group.updateMatrixWorld(); const v = tw.player.position.clone().applyMatrix4(tw.boat.group.matrixWorld.clone().invert()); return v.y; });
   ok(Math.abs(yb - P.sole) < 0.03, `${T}: standing on the sole (y ${yb.toFixed(3)} vs ${P.sole})`);

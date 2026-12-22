@@ -66,7 +66,7 @@ export const RIG_ENTRY = { small: 'outrigger', L: 7.5, beamK: 0.31, sprit: 0, he
   namePlate: [0, 0.5, -3.3 - 0.006, 0.2], compass: [0.2, O.seat + 0.04, -0.75, 0.03, 0.62], parts: ['rudder', 'copper', 'lights'] };
 
 // Her paint as built (hulls.js HULLS, registered under her tier by ship.js): a timber hull, a dark tarred bottom.
-export const HULL = { name: 'outrigger', paint: { hull: '#7a5434', stripe: '#d8c27e', bottom: '#2b2522', boot: '#c9a36a' } };
+export const HULL = { name: 'outrigger', paint: { hull: '#7a5434', stripe: '#c4502f', bottom: '#2b2522', boot: '#c9a36a' } };
 
 // shipyard.js TIERS. stats: measured by tests/yard/polars.mjs --tier=<tierOf('outrigger')> (14 knots of wind, flat water).
 // tune: existing keys only. hull and acc: a long light hull, quick to get going and fast; point and lee: she points poorly and
@@ -114,7 +114,7 @@ export const platTop = (K, z) => strY(K, z) + 0.03 + 0.02;
 export function buildOutrigger(B, D, R, up, glass, G, K) {
   const { C } = K, f = O.floor, seat = O.seat, mz = O.mastZ, inX = (z, y) => Math.max(0.02, K.halfBreadth(z, y) - 0.02), DRY = K.DRY;
   // The dugout: a smooth skin (no laps), a washstrake in the stripe colour, the inside in bare timber.
-  K.buildSmallSkin(B, { sub: 3, strakes: 8, lap: 0, sheerN: 1, inner: O.inner, thick: 0.03, transom: C.trim, cap: [0.02, 0.035, 0.01], stemL: 0.7 });
+  K.buildSmallSkin(B, { sub: 3, strakes: 8, lap: 0, sheerN: 2, inner: O.inner, thick: 0.03, transom: C.trim, cap: [0.02, 0.035, 0.01], stemL: 0.7 });
   // Carved ends: the stem and the stern piece rise a hand above the gunwale (hulls.js counts the stem).
   B.tag('hullsstem');
   { const bow = G.lines.bow;
