@@ -41,6 +41,8 @@ import { climate as regionClimate, worldHalf, islandNear, onRegionChange } from 
 import { createRogue } from './rogue.js';
 import { createWaterspouts } from './waterspouts.js';
 import { createSqualls } from './squalls.js';
+import { WET, stepWet } from './wet.js';
+import { HULL } from './ocean.js';
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
@@ -675,7 +677,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   let forced = null, forcedVeer = 0, T = 0, first = true, simT = 0, shelter = 1, hostForced = false;
   let guest = null;                    // co-op guest: { t: host weather time, at: local sim time it was read }
   const snap = { t: 0, f: 0, r: 0, p: 0 };   // reused snapshot object
-  let seed = 20261203;
+  let seed = 20261203, wet = 0, wetT = 0;
   // The squalls and storms about, seen from afar (squalls.js): the same cells and fronts, and how hard each blows at its middle.
   const squalls = look?.cloud ? createSqualls(look.cloud) : null, _sq = { x: 0, z: 0 }, _sqs = {};
   const wetAbout = (out) => {
@@ -878,6 +880,10 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       const under = camera.position.y < 0.1 || SHARED.diveMix.value > 0.5 || SHARED.indoors.value > 0.5;   // (below deck: no rain in the cabin)
       rain.update(dt, camera, under ? 0 : cur.rain, wind.dir, wind.speed, cur.snow);
       smoke.update(dt, camera, under ? 0 : cur.smoke, wind.dir, wind.speed);
+      // Rain on things (wet.js). By the weather clock, so a night slept through dries the deck; not in the cabin; snow does not soak.
+      { const step = clamp(T - wetT, 0, DAY_SECONDS), wetRain = cur.rain * (1 - cur.snow); wetT = T; wet = stepWet(wet, step, wetRain, 1 - SHARED.night.value - 0.6 * cur.cloud, wind.speed);
+        WET.k.value.set(SHARED.indoors.value > 0.5 ? 0 : wet, wetRain, t % 3600, 0);
+WET.inv.value = HULL.uHullInv.value; const z = HULL.uHullZ.value, L = z.y - z.x; WET.hull.value.set(z.z > 0.5 ? Math.max(1.2, L * 0.24) : 0, z.x - 1.5, z.y + 2); }
       spindrift.update(dt, t, focus, wind.dir, wind.speed, cur.wave);
       audio.update(cur.snow > 0 ? cur.rain * (1 - 0.85 * cur.snow) : cur.rain, wind.speed, t, camera.position.y < 0.1, cur.wave);   // snow falls quietly
     },

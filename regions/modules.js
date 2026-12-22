@@ -24,6 +24,7 @@ export const MODULES = {
   'horizon.js': ['generic', 'the island air from region.js islands() (first 8) with ISLE_AIR at home and the package\'s look.haze elsewhere, rewritten on a region change'],
   'ladders.js': ['global'],
   'clouds.js': ['global'],
+  'wet.js': ['global'],
   'squalls.js': ['global', 'takes the wet weather about from weather.js, in local metres'],
   'prompts.js': ['global'],
   'tips-text.js': ['global'],

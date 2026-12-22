@@ -3,6 +3,7 @@
 // Headings and directions use forward = (sin(a), 0, cos(a)).
 import * as THREE from 'three';
 import { HAZE, SKY_GLSL, HAZE_GLSL, FlatVector4, FlatVector3, FlatColor, flatUniform } from './horizon.js';
+import { WET, WET_GLSL, WET_APPLY, SHADE, SHADE_GLSL } from './wet.js';
 export { FlatVector4, FlatVector3, FlatColor, flatUniform };
 
 // A region's water under the surface (Phase 13, task 1.3). A region package's `look.water` may set:
@@ -232,6 +233,7 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uTwVeilTex = SHARED.veilTex;
     shader.uniforms.uTwVeilRect = SHARED.veilRect;
     shader.uniforms.uTwRefl = SHARED.reflPass;
+    shader.uniforms.uTwWet = WET.k; shader.uniforms.uTwWetB = WET.inv; shader.uniforms.uTwWetH = WET.hull; shader.uniforms.uTwShade = SHADE;   // rain on things (wet.js)
     shader.uniforms.uTwRefr = SHARED.grab.on;
     shader.uniforms.uTwFarTex = SHARED.farTex;
     shader.uniforms.uTwFarMat = SHARED.farMat;
@@ -283,6 +285,7 @@ export function applyWaterTint(mat, onShader, key = '') {
         ${SKY_GLSL}
         ${HAZE_GLSL}
         ${FAR_SHADOW_GLSL}
+        ${WET_GLSL}${SHADE_GLSL}
         vec3 twSpot(vec3 p, vec3 n) {
           if (uTwSpotPos.w <= 0.0) return vec3(0.0);
           vec3 d = p - uTwSpotPos.xyz; float dist = length(d); d /= max(dist, 0.001);
@@ -340,8 +343,8 @@ export function applyWaterTint(mat, onShader, key = '') {
       .replace('#include <clipping_planes_fragment>', 'if (uTwRefl > 0.5 && vTwWorld.y < -0.12) discard;\n#include <clipping_planes_fragment>')
       // the far shadow layer dims the key light (the sun or moon) exactly as the near shadow map does
       .replace('#include <lights_fragment_begin>', 'float twFarSh = twFarShadow(vTwWorld, inverseTransformDirection(normal, viewMatrix));\n'
-        + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= twFarSh;'))
-      .replace('#include <fog_fragment>', `if (uTwUw.x < 0.5) {
+        + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= twFarSh * twCloudShade(vTwWorld.xz);'))
+      .replace('#include <fog_fragment>', WET_APPLY + `if (uTwUw.x < 0.5) {
         #ifdef USE_FOG
         // Distance haze (replaces three's linear fog): thicker low over the water and thinner up a hill, in the colour of the
         // sky at the horizon that way (so it takes the sun's glow, the dusk, the moon), never quite total so a far island

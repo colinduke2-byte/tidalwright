@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
 import { createSkyDome, HAZE } from './horizon.js';
+import { SHADE } from './wet.js';
 import { onShift, shiftXZ, shiftArray, shiftObjects } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's lanterns light only the home sea
 
@@ -306,6 +307,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
   // sparks, the glows and the shared lamp slots (a holder rewrites its own each frame), the bioluminescence points. The Key's
   // own lamps (hut, dock, fire) stay: they belong to the home sea, which the region gate handles.
   const offShift = onShift((dx, dz) => {
+    SHADE.value.x += dx; SHADE.value.y += dz;
     shiftXZ(dx, dz, lastFocus, diverPos, boatPos);
     shiftArray(spPos, dx, dz); spGeo.attributes.position.needsUpdate = true;
     shiftObjects(dx, dz, boatGlow, shipGlow);
@@ -356,6 +358,9 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
       { const w = ocean?.wind, sp = (w ? 2 + w.speed : 6) * 0.00004 * dt, dir = w ? w.dir : 0.8;
 const o = cu.uCloudOff.value;
         o.x = (o.x - Math.sin(dir) * sp) % 10; o.y = (o.y - Math.cos(dir) * sp * 2) % 10; o.z = (o.z + sp * 0.35) % 10; o.w = (o.w + sp * 0.5) % 10;   // all wrap at 10: clouds.js reads them at multiples that are whole tiles there
+        // their shade on the land (wet.js SHADE): with the wind at the clouds' height, by day, while there are gaps for the sun
+        const sh = SHADE.value, v = (w ? 3 + 0.8 * w.speed : 8) * dt; sh.x -= Math.sin(dir) * v; sh.y -= Math.cos(dir) * v;
+        sh.z = (1 - night) * (1 - sstep(0.25, 0.8, wx.cloud)) * (1 - wx.fog) * sstep(0.12, 0.5, SHARED.sunDir.value.y) * Math.min(1, P.cCov * 2.2); sh.w += ((player?.mode === 'walk' ? 1 : 0) - sh.w) * Math.min(1, dt / 3);
         const n = Math.floor((state?.g?.day || 1) + hour / 24 + 0.5), hi = (q) => { const v = Math.sin(q * 91.7) * 43758.5453; return sstep(0.25, 0.9, v - Math.floor(v)); };   // high thin streaks: some days, not others; they change over about midnight
         const k = sstep(0.35, 0.65, (hour / 24 + 0.5) % 1); cu.uCloudHigh.value = lerp(hi(n - 1), hi(n), k) * (1 - 0.7 * night); }
       const camDist = camera && focus ? camera.position.distanceTo(focus) : 100;
