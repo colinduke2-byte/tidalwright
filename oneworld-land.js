@@ -6,12 +6,13 @@
 import * as THREE from 'three';
 import { N, fbm, sm, mix, profile } from './islands/common.js';
 import { FAR_ISLANDS, PLACE } from './oneworld.js';
-import { ISLANDS as HOME, ZONES as HOME_ZONES } from './atlas.js';
+import HOME_PKG from './regions/home/region.js';
 import { LONG_REEF, crestX } from './regions/coral/layout.js';
 import { FJORD } from './regions/north/layout.js';
 import { fjordFloor } from './regions/north/seabed.js';
 import { seabed as openSeabed } from './regions/open/region.js';
 
+const HOME = HOME_PKG.atlas.islands, HOME_ZONES = HOME_PKG.atlas.zones;   // (read before oneworld-install.js adds the far ones)
 // ---- the home waters --------------------------------------------------------------------------------------------------------------
 const KEEP = [...HOME.map((I) => ({ x: I.x, z: I.z, r: I.r * 1.6 + 500 })), ...HOME_ZONES.filter((Z) => Z.kind !== 'deep').map((Z) => ({ x: Z.x, z: Z.z, r: (Z.r ?? Math.max(Z.rx, Z.rz)) + 300 })),
   { x: 0, z: 0, r: 5200 }, { x: 600, z: 5200, r: 3200 }];   // (the last two: everything placed by hand between the islands)
