@@ -75,6 +75,8 @@ const push = (p) => {
   const stuck = new Set();
   for (let i = 0; i < PEOPLE.length; i++) for (let m = 0; m < 24 * 60; m += 2) { const w = T.whereAt(PEOPLE[i], m / 60, plan, i); if (!w.inside && hit(w.x, w.z, 0.12)) stuck.add(`${PEOPLE[i].id} at ${w.place || 'on the way'} ${f1(m / 60)}`); }
   ok('no townsperson walks through or stands in a wall or a post at any hour', !stuck.size, [...stuck].slice(0, 5).join(' | '));
+  const h1 = T.TOWN.houses[0], rk = T.TOWN.racks[0], spots = [[T.TOWN.centre.x, T.TOWN.centre.z], [h1.x + Math.sin(h1.heading) * (h1.d / 2 + 2.5), h1.z + Math.cos(h1.heading) * (h1.d / 2 + 2.5)], [rk.x + Math.cos(rk.heading) * 2, rk.z - Math.sin(rk.heading) * 2]];
+  ok('the spots tests/region/north-gate.mjs puts a player at in the town are clear', spots.every(([x, z]) => !hit(x, z, PR)));
   // an old save: anywhere on foot in the town, every half metre
   let worst = 0, at = '', inside = 0;
   for (let ds = -110.13; ds <= 122; ds += 0.5) for (let c = 1.07; c <= 120; c += 0.5) {
