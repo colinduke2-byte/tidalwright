@@ -109,7 +109,7 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
     const sp = sm(0.38, 0.68, spurP(u, sc)); F.sp = sp;
     const gd = (2.1 + 0.4 * N(u * 0.3, sc * 0.2 + 3)) * sm(-17.5, -14, sc);
     const f0 = mix(L - gd, L, sp), sx = Math.max(0, 1.1 - Math.abs(hC - f0));
-    let h = Math.max(hC, f0) + sx * sx / 4.4;   // (the crest runs into the reef behind and the spurs before it in a curve: a crease there drew a thin dark scalloped line under the water)
+    let h = Math.max(hC, f0) + (raw ? 0 : sx * sx / 4.4);   // (the crest runs into the reef behind and the spurs before it in a curve: a crease there drew a thin dark scalloped line under the water)
     const sw = F.sw;
     if (sw > 0) {
       const B = wallBase(u);
@@ -120,14 +120,17 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
   }
   function weightAt(x, z) { return F.w * sm(-30, -22, F.s) * (1 - sm(60, 80, F.s)) * wreckFade(x, z); }
 
+  let raw = false;   // true while the reef is laid out (unrounded below)
   const plan = {
+    /** `fn` read on the ground before its ridges are rounded off: the layout is decided on that, so every head and coral keeps its place. */
+    unrounded: (fn) => (x, z) => { raw = true; const y = fn(x, z); raw = false; return y; },
     REEF, arch, cave, frame, pointAt, spurP, wallBase, sectorW, weightAt, edgeAt, RmAt,
     // terrain height with the fore reef and the arch bowl folded in (h = the natural height)
     relief(x, z, h) {
       if (x < BB.x0 || x > BB.x1 || z < BB.z0 || z > BB.z1) return h;
       // The reef's own ridges come to a knife edge just under the surface, and from a boat each edge was one thin dark wavering line.
       // Their tops are rounded off instead: broad pale backs with dark sides.
-      const rm = h > -4.4 && h < -1 ? reefMask(x, z) : 0;
+      const rm = !raw && h > -4.4 && h < -1 ? reefMask(x, z) : 0;
       if (rm > 0) { const c = -2.5, k = 1.9, q = Math.max(0, k - Math.abs(h - c)); h = mix(h, Math.min(h, c) - q * q / (4 * k), sm(0, 0.5, rm)); }
       let r = h;
       const ex = (x - cx) / RX, ez = (z - cz) / RZ;
@@ -707,7 +710,8 @@ class LodInstances {
   }
 }
 
-export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask, channelCx, seed = 7331 }) {
+export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, nearDock, wreck, reefMask, channelCx, seed = 7331 }) {
+  const terrainAt = plan.unrounded(terrainNow), groundAt = plan.unrounded(groundNow);   // where things go is decided on the unrounded ground; what stands on it takes its height from groundNow (cluster)
   const t0 = performance.now(), phases = {}; let tm = t0; const mark = (k) => { const t = performance.now(); phases[k] = Math.round(t - tm); tm = t; };
   const rng = mulberry(seed), R = () => rng(), pick = (a) => a[(rng() * a.length) | 0];
   const ri = (a, b) => a + ((rng() * (b - a + 1)) | 0);
@@ -1017,7 +1021,7 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
   for (const b of blobs) occAdd(b.x, b.z, Math.max(b.sx, b.sz) * 0.5);
 
   const UP = new V3(0, 1, 0), _n = new V3(), _u = new V3(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
-  const normalAt = (x, z, y, out) => { const e = 0.45; return out.set(y - groundAt(x + e, z), e, y - groundAt(x, z + e)).normalize(); };
+  const normalAt = (x, z, y, out) => { const e = 0.45; return out.set(y - groundNow(x + e, z), e, y - groundNow(x, z + e)).normalize(); };
   let nItems = 0;
   function colorFor(k, depth) {
     const pal = depth < 3.2 && k.fire && R() < 0.6 ? PAL.fire : k.pal;
@@ -1025,13 +1029,13 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
     c.r *= b * (1 + (R() - 0.5) * 0.12); c.g *= b * (1 + (R() - 0.5) * 0.12); c.b *= b * (1 + (R() - 0.5) * 0.12);
     return c;
   }
-  function place(k, v, x, y, z, s, n, o = {}) {
+  function place(k, v, x, y, z, s, n, o = {}, yn = y) {   // yn: the height it stands at (y, on the unrounded ground, picks its colour)
     if (k.key in CARIB) { if (!CARIB[k.key]) return null; k = KINDS[CARIB[k.key]]; v = Math.min(v, k.variants.length - 1); }
     s = Math.min(s, (HMAX[k.key] ?? 1.5) / k.h);
     _u.copy(UP).lerp(n, o.align ?? k.align).normalize();
-    const item = { x, y, z, ux: _u.x, uy: _u.y, uz: _u.z, ry: o.ry ?? R() * TAU, s, sy: s * mix(k.sy[0], k.sy[1], R()), sx: s * (0.9 + R() * 0.2), c: o.c || colorFor(k, -y), sink: k.sink };
+    const item = { x, y: yn, z, ux: _u.x, uy: _u.y, uz: _u.z, ry: o.ry ?? R() * TAU, s, sy: s * mix(k.sy[0], k.sy[1], R()), sx: s * (0.9 + R() * 0.2), c: o.c || colorFor(k, -y), sink: k.sink };
     k.items[v].push(item); nItems++;
-    if (k.key === 'anemone') anchors.anemones.push({ x, y, z, r: 0.45 * s });
+    if (k.key === 'anemone') anchors.anemones.push({ x, y: yn, z, r: 0.45 * s });
     return item;
   }
   // spawn a cluster of one kind around (x0, z0); test(x, z, y) rejects spots
@@ -1049,8 +1053,8 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
       const y = o.y ?? groundAt(x, z); s = Math.min(s, (-0.4 - y) / k.h); if (s < k.s[0] * 0.5) continue;
       if (o.test && !o.test(x, z, y)) continue;
       if (k.occ) occAdd(x, z, k.foot * s);
-      normalAt(x, z, y, _n);
-      place(k, R() < 0.8 ? v0 : (R() * k.variants.length) | 0, x, y, z, s, _n, o); placed++;
+      const yn = o.y ?? groundNow(x, z); normalAt(x, z, yn, _n);
+      place(k, R() < 0.8 ? v0 : (R() * k.variants.length) | 0, x, y, z, s, _n, o, yn); placed++;
     }
     return placed;
   }
@@ -1245,7 +1249,7 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
   //   arches   [{x,y,z,r,ax,az,clearance}]    the swim-through: centre of the passage, axis (ax,az) along the span
   //   wall     [{x,y,z,nx,nz}]      points on the drop-off face at 9.5 m, with the outward direction
   return { group, update, setView, lod, collide, solidAt, anchors, colliders, stats, solidTop, arch, cave,
-    crestLine: (step) => plan.crestLine(step).map((p) => { p.y = terrainAt(p.x, p.z); return p; }),   // for the surf (workstream C)
+    crestLine: (step) => plan.crestLine(step).map((p) => { p.y = terrainNow(p.x, p.z); return p; }),   // for the surf (workstream C)
     halo: plan.halo };
 }
 

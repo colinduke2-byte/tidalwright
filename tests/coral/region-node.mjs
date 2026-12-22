@@ -60,7 +60,7 @@ if (!QUICK) {   // the home coral reefs as on main: every spot built and the hom
   const mixF = (a) => { for (let i = 0; i < a.length; i++) h = Math.imul(h ^ (Math.round(a[i] * 1000) | 0), 16777619) >>> 0; };
   for (const [, p] of [...corals.pools.pools.entries()].sort()) for (const c of p.chunks) { mixF(c.M); mixF(c.Cc); }
   const hex = h.toString(16), items = corals.pools.count();
-  ok(`the home coral reefs are as they were pinned (hash ${hex}, ${items} colonies; d7317d09, 13765: the ridges of the home reef are rounded, sealife work)`, hex === 'd7317d09' && items === 13765);
+  ok(`the home coral reefs are as they were pinned (hash ${hex}, ${items} colonies; 1fc59662, 13787: as on main, same count; heights differ where the ridges of the home reef are rounded)`, hex === '1fc59662' && items === 13787);
   corals.dispose();
 }
 
