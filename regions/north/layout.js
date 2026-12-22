@@ -62,19 +62,7 @@ export const ISLANDS = [
     // width), drop (m under the wall's top at its lip), lean (m along the fjord per m inland)
     fjord: { len: 7000, width: [1200, 600], bend: 300, sill: 220,
       hanging: [{ s: 2050, side: -1, w: 330, drop: 240, lean: 0.35 }, { s: 3650, side: -1, w: 270, drop: 200, lean: -0.2 }, { s: 5650, side: -1, w: 300, drop: 250, lean: 0.3 },
-        { s: 2650, side: 1, w: 280, drop: 220, lean: 0.25 }, { s: 4350, side: 1, w: 350, drop: 260, lean: -0.3 }, { s: 5900, side: 1, w: 260, drop: 210, lean: 0.15 }],
-      // chutes: where avalanches come down the walls, each a cut that narrows to a neck over a cone of debris running into the water: s and side, w (half width at
-      // the foot, m), cone (how high the debris stands, m), lean (m along the fjord per m inland), up (how far inland the cut
-      // goes, m), fork (it has two arms higher up, spreading so many m per m inland), snow (its bed holds snow down to about here, m). At uneven distances, big and small; clear of the cairns.
-      chutes: [{ s: 291, side: -1, w: 58, cone: 30, lean: 0.12, up: 300, snow: 150 }, { s: 704, side: -1, w: 44, cone: 21, lean: -0.1, up: 250, snow: 170 }, { s: 1207, side: -1, w: 112, cone: 60, lean: 0.14, up: 560, fork: 0.16, snow: 85 }, { s: 1716, side: -1, w: 60, cone: 29, lean: -0.16, up: 330, snow: 120 },
-        { s: 2655, side: -1, w: 120, cone: 66, lean: -0.08, up: 600, snow: 70 }, { s: 3118, side: -1, w: 48, cone: 24, lean: 0.18, up: 230, snow: 190 }, { s: 3562, side: -1, w: 82, cone: 43, lean: 0.06, up: 470, fork: 0.2, snow: 130 }, { s: 4188, side: -1, w: 66, cone: 34, lean: -0.15, up: 300, snow: 180 },
-        { s: 4634, side: -1, w: 96, cone: 52, lean: 0.12, up: 520, snow: 95 }, { s: 5204, side: -1, w: 116, cone: 63, lean: -0.05, up: 600, fork: 0.13, snow: 80 }, { s: 5612, side: -1, w: 46, cone: 22, lean: 0.15, up: 240, snow: 160 }, { s: 6183, side: -1, w: 92, cone: 47, lean: 0.1, up: 430, snow: 115 },
-        { s: 322, side: 1, w: 66, cone: 29, lean: -0.1, up: 330, snow: 165 }, { s: 1762, side: 1, w: 54, cone: 27, lean: 0.15, up: 280, snow: 170 }, { s: 2061, side: 1, w: 98, cone: 54, lean: -0.1, up: 540, fork: 0.18, snow: 90 }, { s: 2683, side: 1, w: 124, cone: 68, lean: 0.1, up: 600, snow: 75 }, { s: 3041, side: 1, w: 46, cone: 22, lean: -0.12, up: 230, snow: 200 },
-        { s: 3522, side: 1, w: 80, cone: 41, lean: 0.14, up: 450, snow: 140 }, { s: 4158, side: 1, w: 114, cone: 62, lean: -0.08, up: 590, fork: 0.14, snow: 80 }, { s: 4391, side: 1, w: 50, cone: 23, lean: 0.17, up: 310, snow: 165 }, { s: 5058, side: 1, w: 88, cone: 46, lean: -0.14, up: 480, fork: 0.22, snow: 120 },
-        { s: 5291, side: 1, w: 97, cone: 53, lean: 0.06, up: 560, snow: 85 }, { s: 6287, side: 1, w: 70, cone: 35, lean: -0.1, up: 330, snow: 150 }],
-      // strands: a raised beach under the wall, wide enough to walk: side, s [from, to] (m) and w (how far the wall stands back, m). From Ravenhithe's shelf along
-      // the shore to the first debris cone on the way out to the Sill.
-      strands: [{ side: 1, s: [300, 660], w: 11 }] },
+        { s: 2650, side: 1, w: 280, drop: 220, lean: 0.25 }, { s: 4350, side: 1, w: 350, drop: 260, lean: -0.3 }, { s: 5900, side: 1, w: 260, drop: 210, lean: 0.15 }] },
     // Phase 14 (I-13): the outer coast, all of it placed along the coast from the mouth's two headlands (`at`, m; side -1: the south-east
     // coast a ship comes in from, the default; +1: the north-west one), so it moves with the plan. coves { at, r (m), beach (0..1), flat
     // (narrower across the coast than along it under 1, a slot over 1: a geo), way (where in the bay the way up from the beach lies, -0.5 to
