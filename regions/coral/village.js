@@ -158,7 +158,8 @@ function makePlan(I, H) {
   // the green and the village path: a line of points 12 m in from the waterline, every 10 m along the shore
   const g = pt(LAYOUT.green.s, LAYOUT.green.d);
   place('green', g, faceSea, { spread: 3.2, ps: LAYOUT.green.s, spur: [g] });
-  const pathAt = (s) => pt(s, 12);
+  // (22 Dec: it bends inland behind the stall; it ran straight through the counter)
+  const pathAt = (s) => pt(s, 12 + 3.8 * Math.max(0, 1 - Math.abs(s - LAYOUT.stall.s) / 10));
   // the path between two places along it: their own points and every 10 m step between
   plan.pathAt = pathAt;
   plan.pathBetween = (a, b) => { const out = [pathAt(a)], dn = Math.sign(b - a); for (let k = (dn > 0 ? Math.floor(a / 10) + 1 : Math.ceil(a / 10) - 1) * 10; dn > 0 ? k < b : k > b; k += dn * 10) out.push(pathAt(k)); if (b !== a) out.push(pathAt(b)); return out; };
@@ -225,8 +226,9 @@ function makePlan(I, H) {
     plan.shed = { x: c.x, z: c.z, ry, w: D.w, dp: D.dp, door, slip: { x: slip.x, z: slip.z, ry }, floor: groundMax(c.x, c.z, 5) };
     plan.boxes.push({ x: c.x - fx * (D.dp / 2), z: c.z - fz * (D.dp / 2), hw: D.w / 2, hd: 0.2, rot: ry });   // the back wall
     for (const u of [-1, 1]) for (const v of [-1, 1]) plan.obstacles.push({ x: c.x + Math.cos(ry) * u * (D.w / 2 - 0.2) + fx * v * (D.dp / 2 - 0.2), z: c.z - Math.sin(ry) * u * (D.w / 2 - 0.2) + fz * v * (D.dp / 2 - 0.2), r: 0.22 });
-    place('shed', door, ry + Math.PI, { spread: 2.4, ps: D.s, spur: [door] });
-    place('slip', slip, ry, { spread: 2.2, ps: D.s, spur: [slip] });
+    const side = [pt(D.s + 6.7, 10), pt(D.s + 6.7, 2.6)];   // round the end of the shed (22 Dec: the way in went through its back wall)
+    place('shed', door, ry + Math.PI, { spread: 2.4, ps: D.s + 6.7, spur: [...side, door] });
+    place('slip', slip, ry, { spread: 2.2, ps: D.s + 6.7, spur: [...side, slip] });
   }
   // the earth oven and its shelter, the fish racks, the net-mending shade, the taro patch, the palm grove, the lookout
   { const c = pt(LAYOUT.oven.s, LAYOUT.oven.d); plan.oven = { x: c.x, z: c.z, ry: faceL }; plan.obstacles.push({ x: c.x, z: c.z, r: 1.3 });
@@ -243,7 +245,7 @@ function makePlan(I, H) {
   // the stall by the green, facing the lagoon (P14 S-07): a thatched market stall, its counter between the keeper (1.2 m behind the
   // middle) and the customer. Its own colliders go apart from the plan's (plan.stallBuild; the plan's boxes keep clear of STALL).
   { const c = pt(LAYOUT.stall.s, LAYOUT.stall.d); plan.stall = { x: c.x, z: c.z, ry: faceL, r: LAYOUT.stall.r };
-    const o = { x: c.x - Math.sin(faceL) * 1.2, z: c.z - Math.cos(faceL) * 1.2 }; place('stall', o, faceL, { ps: LAYOUT.stall.s, spur: [o] });
+    const o = { x: c.x - Math.sin(faceL) * 1.2, z: c.z - Math.cos(faceL) * 1.2 }; const by = pt(LAYOUT.stall.s + 2.7, LAYOUT.stall.d + 1.2); place('stall', o, faceL, { ps: LAYOUT.stall.s + 3, spur: [by, o] });   // in at the side, between the posts
     const P = loc(c.x, c.z, faceL), [kx, kz] = P(0, STALL_K.counter[0] / 2 + STALL_K.counter[1] / 2);
     plan.stallBuild = { boxes: [{ x: kx, z: kz, hw: STALL_K.hw - 0.1, hd: (STALL_K.counter[1] - STALL_K.counter[0]) / 2, rot: faceL }], obstacles: [] };
     for (const u of [-1, 1]) for (const v of STALL_K.posts) { const [x, z] = P(u * STALL_K.hw, v); plan.stallBuild.obstacles.push({ x, z, r: 0.12 }); } }
@@ -327,6 +329,7 @@ function lightsOf(plan) {
   { const P = loc(T.x, T.z, T.ry), [x, z] = P(1.05, STALL_K.posts[1] + 0.05); out.push({ x, y: H(T.x, T.z) + 1.95, z, kind: 'lantern', r: 8, owner: null, fy: H(T.x, T.z) }); }
   // the lanterns along the shore path, at the slip and on the far beach (22 Dec): a light every 18 m or less from end to end, all night
   for (const l of plan.grounds.lamps) out.push({ x: l.x + Math.sin(l.ry) * PLAMP.arm, y: l.y + PLAMP.glass, z: l.z + Math.cos(l.ry) * PLAMP.arm, kind: 'lamp', r: 8, owner: null, fy: l.y });
+  out.push({ x: M.x, y: M.floor + 2.35, z: M.z, kind: 'lamp', r: 10, owner: null, fy: M.floor });   // one hung in the middle of the meeting house: the hall glows across the lagoon
   out.push({ x: plan.fire.x, y: H(plan.fire.x, plan.fire.z), z: plan.fire.z, kind: 'fire', r: 11, owner: null, fy: H(plan.fire.x, plan.fire.z) });
   out.push({ x: plan.oven.x, y: H(plan.oven.x, plan.oven.z), z: plan.oven.z, kind: 'ember', r: 4, owner: null, fy: H(plan.oven.x, plan.oven.z) });
   for (const h of plan.houses) {
@@ -633,6 +636,7 @@ function meetingHouse(b, M, H) {
   for (const u of [-0.81, -0.41, 0.41, 0.81]) F.box(u * (M.w / 2 - 0.3), y + 1.45, -(M.dp / 2 - 0.3), M.w * 0.18, 1.8, 0.04, u > 0 ? COL.weave : COL.tapaD);
   for (const p of M.posts) post(b, p.x, y + 2.2, p.z, y + 2.45, 0.17, COL.rope);
   for (const u of [-0.28, 0.28]) { const [x, z] = F.P(u * M.w, M.dp / 2 - 0.3); lantern(b, x, y + 2.25, z, M.ry); }
+  lampHead(b, M.x, y + 2.35, M.z, M.ry, 3.4);   // hung from the ridge over the middle of the floor
 }
 function canoeShed(b, D, H) {
   const P = loc(D.x, D.z, D.ry), y = D.floor;
@@ -706,7 +710,7 @@ export function* dressVillage(K, I) {
   yield* tick();
   // a canoe drawn up on the beach by the shed, another at the slip
   { const s = plan.shed.slip, P = loc(s.x, s.z, s.ry); const [x, z] = P(3.5, 0.5), ry = s.ry + 0.15, g = groundTop(H), Q = loc(x, z, ry); hullOf(b, { x, z, ry, len: 6.2, side: 1, y0: g(...Q(0, -3)) + 0.1, y1: Math.max(0, g(...Q(0, 3))) + 0.1, k: 1 }); }
-  const dk = S.addDock(b, mulberry((I.seed || 1) * 131 + 7), H, plan.jetty.x0, plan.jetty.z0, plan.jetty.dir, plan.jetty.len, { head: plan.jetty.head });
+  const dk = S.addDock(b, mulberry((I.seed || 1) * 131 + 7), H, plan.jetty.x0, plan.jetty.z0, plan.jetty.dir, plan.jetty.len, { head: plan.jetty.head, crates: false });   // (no crate: it stood in the middle of the 2.2 m neck)
   { const A = AX[plan.jetty.dir], a = plan.jetty.len - 1.7; dk.dock.x = dk.end.x = plan.jetty.x0 + A[0] * a; dk.dock.z = dk.end.z = plan.jetty.z0 + A[1] * a; }   // the dock's point stays at the head's far end (its berth is the whole head)
   K.walk.push(...dk.walk, ...plan.walk); K.docks.push(dk.dock); K.obstacles.push(...dk.obstacles, ...plan.obstacles, ...plan.stallBuild.obstacles); K.boxes.push(...plan.boxes, ...plan.stallBuild.boxes);
   yield* tick();

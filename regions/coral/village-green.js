@@ -71,13 +71,12 @@ function clam(b, x, y, z, ry, s) {
   const f = [Math.sin(ry), 0.5, Math.cos(ry)], o = [-f[0], -0.3, -f[2]];
   for (let k = 0; k < 5; k++) { tri(b, foot, pts[k], pts[k + 1], COL.shellIn, f, COL.shell, COL.shell); tri(b, foot, pts[k], pts[k + 1], COL.coralB, o, COL.shell, COL.shell); }
 }
-/** A tuft of grass: a few three-sided blades leaning out from one root, dark at the foot, light at the tip. */
+/** A tuft of grass: flat blades leaning out from one root, seen from both sides, dark at the foot, light at the tip (2 triangles a blade). */
 function tuft(b, x, y, z, h, n, rng, c0 = COL.blade, c1 = COL.tip) {
   const a0 = rng() * TAU;
   for (let i = 0; i < n; i++) {
-    const a = a0 + i / n * TAU + (rng() - 0.5) * 0.8, hh = h * (0.65 + rng() * 0.5), lean = hh * (0.35 + rng() * 0.4), w = 0.026 + h * 0.06, cx = x + Math.sin(a) * w, cz = z + Math.cos(a) * w;
-    const tip = [cx + Math.sin(a) * lean, y + hh, cz + Math.cos(a) * lean], R = [0, 1, 2].map((k) => { const q = a + k / 3 * TAU; return [cx + Math.sin(q) * w, y - 0.03, cz + Math.cos(q) * w]; });
-    for (let k = 0; k < 3; k++) { const q = a + (k + 0.5) / 3 * TAU; tri(b, R[k], R[(k + 1) % 3], tip, c0, [Math.sin(q), 0.3, Math.cos(q)], c0, c1); }
+    const a = a0 + i / n * TAU + (rng() - 0.5) * 0.9, hh = h * (0.6 + rng() * 0.55), lean = hh * (0.3 + rng() * 0.5), w = 0.022 + h * 0.07, dx = Math.sin(a), dz = Math.cos(a), t = a + (rng() - 0.5) * 1.2, sx = Math.cos(t) * w, sz = -Math.sin(t) * w, cx = x + dx * 0.03, cz = z + dz * 0.03;
+    const p = [cx - sx, y - 0.03, cz - sz], q = [cx + sx, y - 0.03, cz + sz], r = [cx + dx * lean, y + hh, cz + dz * lean]; tri(b, p, q, r, c0, [dx, -0.3, dz], c0, c1); tri(b, p, q, r, c0, [-dx, 0.3, -dz], c0, c1);
   }
 }
 /** Broad leaves out from a stem's top (ti plants, crotons): folded diamonds, both sides. */
@@ -99,7 +98,7 @@ function lump(b, x, y, z, rx, ry, rz, c0, c1, rng) {
 // the plan
 // ---------------------------------------------------------------------------------------------------------------------------------
 const GREEN = { s: 0, d: 16.6, a: 16.2, b: 9.0 };   // the green: a long round, its ring of coral stones along the edge (m)
-const LAMPS = [[-88, 10.6], [-68, 10.6], [-53, 10.6], [-37, 10.6], [-20, 10.4], [-4.5, 8.2], [30, 10.6], [46, 10.6], [61, 10.6], [76, 10.6], [91, 10.6], [-54.6, 4.2], [-7.6, 107]];
+const LAMPS = [[-88, 10.6], [-68, 10.6], [-53, 10.6], [-37, 10.6], [-20, 10.4], [-4.5, 8.2], [30, 10.6], [46, 10.6], [61, 10.6], [76, 10.6], [91, 10.6], [-53.6, 4.4], [-7.6, 107]];
 const CANOES = [[28.6, 6.4, 0.1, 1, 0], [33.4, 6.8, -0.06, 1, 1], [68, 6.2, 0.08, -1, 2], [-24.4, 6.6, -0.1, -1, 3]];   // s, d, turn, the float's side, colours
 /** The motu's ground as the finest terrain tile draws it (1 m cells) or the true height, whichever is higher: nothing laid on it sinks. */
 export function groundTop(H) {
@@ -115,7 +114,7 @@ function pathsOf(plan) {
   out.push({ id: 'shore', pts: main, w: 1.7 });
   const cut = (a, c, d) => { const L = Math.hypot(c.x - a.x, c.z - a.z) || 1, k = Math.max(0, L - d) / L; return { x: a.x + (c.x - a.x) * k, z: a.z + (c.z - a.z) * k }; };
   for (const p of Object.values(plan.places)) {
-    if (['green', 'stall', 'jettyEnd'].includes(p.id)) continue;
+    if (['green', 'stall', 'slip', 'jettyEnd'].includes(p.id)) continue;
     let pts = [plan.pathAt(p.ps), ...p.spur]; if (p.deck) pts = pts.slice(0, 2); else if (p.id.startsWith('home:')) pts = pts.slice(0, 2);
     if (p.id === 'meeting') pts = [plan.centre, cut(plan.centre, plan.meeting, plan.meeting.dp / 2 + 0.75)];
     out.push({ id: p.id, pts, w: p.id === 'meeting' ? 1.9 : p.id === 'lookout' ? 1.15 : 1.25 });
@@ -148,7 +147,7 @@ export function planGrounds(plan, H) {
   // beds before the meeting house: two at its corners, two between its steps
   { const P = fr(M.x, M.z, M.ry); for (const [u, v, w, d, k] of [[-9.7, 6.7, 2.6, 1.3, 0], [9.7, 6.7, 2.6, 1.3, 1], [-2.25, 5.75, 1.5, 0.7, 2], [2.25, 5.75, 1.5, 0.7, 3]]) { const [x, z] = P(u, v); G.beds.push({ x, z, ry: M.ry, w, d, k }); for (const t of [-0.5, 0, 0.5]) { const [tx, tz] = P(u + t * w * 0.7, v); take(tx, tz, d * 0.75); } } }
   // mats: under the tree, by the fire, before the drums
-  for (const [s, d, a, w, l, k] of [[-6.0, 18.4, 0.5, 1.2, 1.9, 0], [-8.4, 23.4, -0.2, 1.3, 2.0, 1], [2.9, 22.6, 0.15, 1.2, 1.9, 1], [8.9, 16.4, -0.35, 1.1, 1.7, 0], [10.2, 20.4, 0.8, 1.2, 1.8, 2], [-12.2, 20.6, 1.1, 1.0, 1.7, 2]]) { const q = pt(s, d); G.mats.push({ x: q.x, z: q.z, ry: faceL + a, w, l, k }); take(q.x, q.z, l * 0.55); }
+  for (const [s, d, a, w, l, k] of [[-3.3, 19.6, 0.5, 1.2, 1.9, 0], [-8.4, 23.4, -0.2, 1.3, 2.0, 1], [2.9, 22.6, 0.15, 1.2, 1.9, 1], [8.9, 16.4, -0.35, 1.1, 1.7, 0], [10.2, 20.4, 0.8, 1.2, 1.8, 2], [-12.2, 20.6, 1.1, 1.0, 1.7, 2]]) { const q = pt(s, d); G.mats.push({ x: q.x, z: q.z, ry: faceL + a, w, l, k }); take(q.x, q.z, l * 0.55); }
   // canoes drawn up above the tide line, bows to the lagoon, on two rollers each
   for (const [s, d, a, side, k] of CANOES) { const q = pt(s, d), ry = faceL + a, len = 6.2, P = fr(q.x, q.z, ry), [fx, fz] = P(side * 1.75, 0), [bx, bz] = P(0, len / 2), [sx, sz] = P(0, -len / 2);
     G.canoes.push({ x: q.x, z: q.z, ry, len, side, k, y0: g(sx, sz) + 0.16, y1: g(bx, bz) + 0.16, rollers: true });
@@ -183,25 +182,28 @@ export function planGrounds(plan, H) {
       while (left < L) { const t = left / L, sd = k++ % 2 ? 1 : -1, o = sd * (p.w / 2 + 0.16 + rng() * 0.12), x = a.x + (c.x - a.x) * t + nx * o, z = a.z + (c.z - a.z) * t + nz * o; left += step * (0.8 + rng() * 0.4);
         if (H(x, z) < 0.55 || !free(x, z, 0.1, 0.05)) continue; const r = 0.12 + rng() * 0.09; G.stones.push({ ...flat(x, z), r, h: r * 0.85, c: rng() < 0.1 ? 2 : k % 3 ? 0 : 1 }); take(x, z, r); }
       left -= L; } }
+  for (let i = 0; i < 20; i++) { const a = (i + rng() * 0.4) / 20 * TAU, x = plan.taro.x + Math.sin(a) * 7.6, z = plan.taro.z + Math.cos(a) * 7.6, r = 0.16 + rng() * 0.08; if (free(x, z, 0.12, 0.3)) { G.stones.push({ ...flat(x, z), r, h: r * 0.8, c: i % 2 }); take(x, z, r); } }   // the taro patch's rim
+  { const q = pt(-3.4, 109.5); G.bench = { x: q.x, z: q.z, ry: faceL + Math.PI + 0.2 }; }   // a log to sit on at the end of the path, facing the ocean
   // turf: low cushions of clover and grass between the trodden ways of the green, small ones where people gather
   for (let i = 0; i < 900 && G.turf.length < 60; i++) { const a = rng() * TAU, q = Math.sqrt(rng()) * 0.96, s = GREEN.s + Math.sin(a) * GREEN.a * q, d = GREEN.d + Math.cos(a) * GREEN.b * q, p = pt(s, d), near = Math.hypot(p.x - plan.centre.x, p.z - plan.centre.z) < 3.6 || Math.hypot(p.x - plan.fire.x, p.z - plan.fire.z) < 3.3, r = near ? 0.24 + rng() * 0.16 : 0.42 + rng() * 0.6;
     if (near && i % 3) continue; if (!free(p.x, p.z, r * 0.8, r * 0.7)) continue; G.turf.push({ ...flat(p.x, p.z), r, k: rng() < 0.55 ? 0 : 1, a: rng() * TAU }); take(p.x, p.z, r * 0.85); }
   // tufts: thick at the edges of the turf, the ring and the paths, by every post foot; then thinly over the rest of the village
   const put = (x, z, h, n, dry = 0) => { if (H(x, z) > 1.35 && open(x, z, 0.06, 0.04)) G.tufts.push({ ...flat(x, z), h, n, dry }); };
-  for (const t of G.turf) if (t.r > 0.4) for (let k = 0; k < 2; k++) { const a = rng() * TAU; put(t.x + Math.sin(a) * t.r * 0.9, t.z + Math.cos(a) * t.r * 0.9, 0.14 + rng() * 0.11, 3); }
-  for (let i = 0; i < G.stones.length; i += 3) { const q = G.stones[i], a = rng() * TAU; put(q.x + Math.sin(a) * (q.r + 0.05), q.z + Math.cos(a) * (q.r + 0.05), 0.17 + rng() * 0.1, 3, rng() < 0.3 ? 1 : 0); }
-  for (const h of plan.houses) if (h.kind === 'shore') { const P = fr(h.x, h.z, h.ry); for (let k = 0; k < 7; k++) { const u = (rng() < 0.5 ? -1 : 1) * (h.w / 2 + 0.35 + rng() * 1.2), v = -h.dp / 2 + rng() * h.dp, [x, z] = P(u, v); put(x, z, 0.21 + rng() * 0.12, 3); } }
-  for (let i = 0; i < 40; i++) { const p = pt(-88 + rng() * 178, 13.5 + rng() * 17); put(p.x, p.z, 0.21 + rng() * 0.16, 3, rng() < 0.25 ? 1 : 0); }
+  for (const t of G.turf) if (t.r > 0.4) for (let k = 0; k < 2; k++) { const a = rng() * TAU; put(t.x + Math.sin(a) * t.r * 0.9, t.z + Math.cos(a) * t.r * 0.9, 0.14 + rng() * 0.11, 4); }
+  for (let i = 0; i < G.stones.length; i += 3) { const q = G.stones[i], a = rng() * TAU; put(q.x + Math.sin(a) * (q.r + 0.05), q.z + Math.cos(a) * (q.r + 0.05), 0.17 + rng() * 0.1, 4, rng() < 0.3 ? 1 : 0); }
+  for (const h of plan.houses) if (h.kind === 'shore') { const P = fr(h.x, h.z, h.ry); for (let k = 0; k < 7; k++) { const u = (rng() < 0.5 ? -1 : 1) * (h.w / 2 + 0.35 + rng() * 1.2), v = -h.dp / 2 + rng() * h.dp, [x, z] = P(u, v); put(x, z, 0.21 + rng() * 0.12, 4); } }
+  for (let i = 0; i < 40; i++) { const p = pt(-88 + rng() * 178, 13.5 + rng() * 17); put(p.x, p.z, 0.21 + rng() * 0.16, 4, rng() < 0.25 ? 1 : 0); }
   // leaf litter under the almond (it drops red and yellow leaves all year), fallen fronds under the palms
   for (let i = 0; i < 46; i++) { const a = rng() * TAU, q = 1.7 + rng() * 3.4, x = G.tree.x + Math.sin(a) * q, z = G.tree.z + Math.cos(a) * q; if (open(x, z, 0.1, 0)) G.litter.push({ ...flat(x, z), a: rng() * TAU, k: (rng() * 3) | 0 }); }
   for (const p of plan.palmTrees) { const a = rng() * TAU, x = p.x + Math.sin(a) * 1.9, z = p.z + Math.cos(a) * 1.9; if (H(x, z) > 0.9 && free(x, z, 0.9, 0.7)) { G.fronds.push({ ...flat(x, z), a: rng() * TAU, L: 2.0 + rng() * 0.7 }); take(x, z, 0.9); } }
   for (const [s, d] of [[13.4, 13.9], [-13.2, 24.6], [5.6, 25.0]]) { const p = pt(s, d); if (free(p.x, p.z, 0.7, 0.4)) { G.fronds.push({ ...flat(p.x, p.z), a: s, L: 2.0 }); take(p.x, p.z, 0.9); } }
   return G;
 }
-/** (x, z) -> true on or right beside a path (half its width and 0.45 m): the motu's grass and scrub come off it. */
+/** (x, z) -> true on or right beside a path (half its width and 0.45 m), or by a lantern or the far beach's seat: the motu's grass and scrub come off it. */
 export function ribbonClear(plan) {
   const segs = []; for (const p of plan.grounds.paths) for (let i = 1; i < p.pts.length; i++) segs.push([p.pts[i - 1], p.pts[i], p.w / 2 + 0.45]);
-  return (x, z) => segs.some(([a, c, w]) => segD(x, z, a, c) < w);
+  const discs = [...plan.grounds.lamps.map((l) => [l.x, l.z, 1.1]), [plan.grounds.bench.x, plan.grounds.bench.z, 2.4], [plan.places.lookout.x, plan.places.lookout.z, 2.0]];
+  return (x, z) => discs.some(([a, c, r]) => Math.hypot(x - a, z - c) < r) || segs.some(([a, c, w]) => segD(x, z, a, c) < w);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -220,13 +222,13 @@ function ribbon(b, p, g, H, rng, lift) {
   }
 }
 function turfPatch(b, t, g) {   // a low cushion of clover or turf: a ragged, leafy rim lying out over the sand, a crown a hand high, blades and clover heads on it
-  const n = t.r > 0.4 ? 9 : 6, k = t.k, c0 = k ? COL.turfD : COL.clover, c1 = k ? COL.turf : COL.cloverL, rng = mulberry((t.a * 1e5) | 0), y1 = 0.05 + t.r * 0.05, top = [t.x, g(t.x, t.z) + y1, t.z], P = [];
-  for (let i = 0; i < 2 * n; i++) { const a = t.a + (i + (rng() - 0.5) * 0.5) / (2 * n) * TAU, q = t.r * (i % 2 ? 0.62 + rng() * 0.14 : 0.9 + rng() * 0.28), x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q; P.push([x, g(x, z) + (i % 2 ? 0.012 : -0.02 + rng() * 0.05), z]); }
-  for (let i = 0; i < 2 * n; i++) { const c = c0.clone().lerp(c1, rng() * 0.45); tri(b, P[i], P[(i + 1) % (2 * n)], top, c, [0, 1, 0], c, c1); }
-  for (let i = 0; i < Math.round(t.r * 3.6); i++) {
-    const a = rng() * TAU, q = rng() * t.r * 0.6, x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q, y = g(x, z) + y1 * (1 - q / t.r);
-    tuft(b, x, y, z, k ? 0.13 + rng() * 0.07 : 0.1, 3, rng, k ? COL.blade : COL.clover, k ? COL.tip : COL.cloverL);
-    if (!k && t.r > 0.4) { const s = 0.03, u = x + (rng() - 0.5) * 0.25, w = z + (rng() - 0.5) * 0.25; tri(b, [u - s, y + 0.07, w - s], [u + s, y + 0.07, w - s], [u, y + 0.09, w + s], COL.bloom, [0, 1, 0]); }
+  const n = t.r > 0.4 ? 8 : 5, k = t.k, c0 = k ? COL.turfD : COL.clover, c1 = k ? COL.turf : COL.cloverL, rng = mulberry((t.a * 1e5) | 0), y1 = 0.035 + t.r * 0.035, top = [t.x, g(t.x, t.z) + y1, t.z], P = [];
+  for (let i = 0; i < 2 * n; i++) { const a = t.a + (i + (rng() - 0.5) * 0.5) / (2 * n) * TAU, q = t.r * (i % 2 ? 0.62 + rng() * 0.14 : 0.9 + rng() * 0.28), x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q; P.push([x, g(x, z) + (i % 2 ? 0.012 : -0.015 + rng() * 0.03), z]); }
+  for (let i = 0; i < 2 * n; i++) { const c = c0.clone().lerp(c1, 0.25 + rng() * 0.3); tri(b, P[i], P[(i + 1) % (2 * n)], top, c, [0, 1, 0], c, c1); }
+  for (let i = 0; i < Math.round(t.r * 5.6); i++) {
+    const a = rng() * TAU, q = Math.sqrt(rng()) * t.r * 0.85, x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q, y = g(x, z) + y1 * (1 - q / t.r);
+    tuft(b, x, y, z, k ? 0.13 + rng() * 0.08 : 0.09 + rng() * 0.03, 4, rng, k ? COL.blade : COL.clover, k ? COL.tip : COL.cloverL);
+    if (!k && i % 2) { const s = 0.03, u = x + (rng() - 0.5) * 0.25, w = z + (rng() - 0.5) * 0.25; tri(b, [u - s, y + 0.07, w - s], [u + s, y + 0.07, w - s], [u, y + 0.09, w + s], COL.bloom, [0, 1, 0]); }
   }
 }
 function wovenMat(b, m, g) {   // a pandanus mat laid on the ground: a dark border, bands across, frayed ends
@@ -284,13 +286,13 @@ export function meetingRoof(b, M, far = false) {
       quad(b, at(a, 0, -0.25)(s), at(c, 0, -0.25)(s), at(c, mid, -0.15)(s), at(a, mid, -0.15)(s), COL.thatchD, n); quad(b, at(a, mid, -0.15)(s), at(c, mid, -0.15)(s), at(c, 1, -0.2)(s), at(a, 1, -0.2)(s), COL.thatchD, n);   // seen from inside
       quad(b, at(a, 0, 0.2)(s), at(c, 0, 0.2)(s), at(c, 0.07, 0.12)(s), at(a, 0.07, 0.12)(s), COL.ridge, o); } }
   for (const e of [-1, 1]) {   // the gables
-    const o = [rx * e, 0, rz * e], wallAt = (h, s) => at(0.75 * e, (1 - Math.pow(h, 1 / 1.35)) * 0.99, -0.2)(s);   // in the roof's own section at a station of it, so the roof lies close over the boards
+    const o = [rx * e, 0, rz * e], under = (q, s) => { const t = 0.75 * e, k = q < mid ? q / mid : (q - mid) / (1 - mid), p = q < mid ? at(t, 0, -0.25)(s) : at(t, mid, -0.15)(s), r = q < mid ? at(t, mid, -0.15)(s) : at(t, 1, -0.2)(s); return p.map((v, i) => v + (r[i] - v) * k); }, wallAt = (h, s) => { if (s) return under(1 - Math.pow(h, 1 / 1.35), s); const p = under(1 - Math.pow(h, 1 / 1.35), 1), q = under(1 - Math.pow(h, 1 / 1.35), -1); return p.map((v, i) => (v + q[i]) / 2); };   // in the roof's own section at a station of it, so the roof lies close over the boards
     const bands = far ? [[0.04, 1, COL.matB]] : [[0.05, 0.16, COL.dark], [0.16, 0.3, COL.white], [0.3, 0.4, COL.red], [0.4, 0.58, COL.matD], [0.58, 0.68, COL.dark], [0.68, 0.98, COL.white]];
     for (const [h0, h1, c] of bands) { quad(b, wallAt(h0, -1), wallAt(h0, 1), wallAt(h1, 1), wallAt(h1, -1), c, o); if (!far) quad(b, wallAt(h0, -1), wallAt(h0, 1), wallAt(h1, 1), wallAt(h1, -1), COL.thatchD, [-o[0], 0, -o[2]]); }
     if (far) continue;
     const dot = (h, u, f) => { const p = wallAt(h, 0); return [p[0] + fx * u + rx * e * f, p[1], p[2] + fz * u + rz * e * f]; };
     for (let k = -2; k <= 2; k++) for (const h of [0.175, 0.285]) tri(b, dot(0.23, k * 1.05 - 0.34, 0.04), dot(0.23, k * 1.05 + 0.34, 0.04), dot(h, k * 1.05, 0.04), k % 2 ? COL.red : COL.dark, o);   // a row of painted diamonds
-    for (const s of [-1, 1]) { stick(b, at(e, 0, -0.05)(s), at(e, mid, 0.08)(s), 0.17, COL.post); stick(b, at(e, mid, -0.04)(s), at(e, 1, -0.1)(s), 0.13, COL.post); }   // the barge boards
+    for (const s of [-1, 1]) { stick(b, at(e, 0, -0.05)(s), at(e, mid + 0.02, 0.05)(s), 0.17, COL.post); stick(b, at(e, mid - 0.03, 0.03)(s), at(e, 1, -0.1)(s), 0.13, COL.post); }   // the barge boards
     { const p = at(e, 0, 0.1)(1), q = [p[0] + rx * e * 0.9, p[1] + 1.2, p[2] + rz * e * 0.9]; stick(b, p, q, 0.12, COL.red, 0.03); }   // the horn on the ridge's end
   }
 }
@@ -360,5 +362,6 @@ export function* dressGrounds(b, plan, tick) {
   almond(b, G.tree); for (const D of G.drums) drum(b, D); dryingFrame(b, G.frame); netPoles(b, G.nets); yield* tick();
   for (const l of G.litter) { const s = 0.09, c = [COL.leafR, COL.leafY, COL.frond][l.k], dx = Math.sin(l.a) * s, dz = Math.cos(l.a) * s, y = l.y + 0.03; quad(b, [l.x - dx * 1.5, y, l.z - dz * 1.5], [l.x + dz * 0.8, y + 0.02, l.z - dx * 0.8], [l.x + dx * 1.5, y + 0.01, l.z + dz * 1.5], [l.x - dz * 0.8, y + 0.02, l.z + dx * 0.8], c, [0, 1, 0]); }
   for (const f of G.fronds) fallenFrond(b, f, g); for (const Y of G.yards) yard(b, Y, g); yield* tick();
+  { const B = G.bench, P = fr(B.x, B.z, B.ry), [ax, az] = P(-1, 0), [cx, cz] = P(1, 0); stick(b, [ax, g(ax, az) + 0.24, az], [cx, g(cx, cz) + 0.24, cz], 0.2, COL.barkL, 0.17); for (const u of [-0.7, 0.7]) { const [x, z] = P(u, 0); stone(b, x, g(x, z), z, 0.26, 0.14, COL.coralB, rng); } }
   for (const c of G.canoes) canoe(b, c); for (const l of G.lamps) pathLamp(b, l); yield* tick();
 }
