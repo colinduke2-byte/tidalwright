@@ -18,6 +18,8 @@
 // reef.anchors lists places for reef life (see the schema at the end of buildReef).
 import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
+import { GB, coralLook, rockLook, gridNormals } from './coral-look.js';
+import { coarse, tubeGeo, blobGeo, ico0, staghorn, elkhorn, pillar, brain, starBoulder, seaWhips, seaFan, barrelSponge, tubeSponge, encrusting, grassTuft, rubble, rockShape, featherDuster, anemone, carpetAnemone, finger, fireCoral } from './coral-shapes.js';
 import { ISLANDS as ISLANDS_REF } from './atlas.js';
 import { frameBudget } from './lod.js';
 import { regionReefFor } from './corals.js';   // Phase 12 task 2.1: a content region's reef zones
@@ -155,6 +157,7 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
       const groove = (1 - sp) * sm(-16, -13, s) * (1 - sm(-1.5, 0.5, F.sw));
       out.lerp(SAND, groove * 0.85 * w);
       out.lerp(CORALLINE, sp * sm(-16, -12, s) * (1 - sm(-1, 1, F.sw)) * 0.25 * w * (0.5 + 0.5 * N(x * 0.3, z * 0.3)));
+      out.lerp(REEFROCK, sp * sm(-22, -14, s) * (1 - sm(2.5, 5.5, F.sw)) * w * clamp01(0.85 + 0.8 * N(x * 0.17 + 5, z * 0.17)) * 0.95);   // bare crusted rock between the corals of the spurs, sand in its hollows
       out.lerp(CREST, sm(-25, -20, s) * (1 - sm(-17, -14, s)) * 0.35 * w);
       out.lerp(SAND_DEEP, sm(5.5, 8, F.sw) * 0.55 * w);
     },
@@ -180,6 +183,7 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
   plan.setHalos = (fn) => { halos = fn; };
   return plan;
 }
+const FOOT = C('#cfc09a'), REEFROCK = C('#857d76');
 const SAND = C('#f3e2b8'), SAND_DEEP = C('#d8cfb4'), CORALLINE = C('#d99aa6'), CREST = C('#c9b48a');
 
 // =====================================================================================================
@@ -187,282 +191,12 @@ const SAND = C('#f3e2b8'), SAND_DEEP = C('#d8cfb4'), CORALLINE = C('#d99aa6'), C
 // =====================================================================================================
 const _v = new V3(), _gc = new THREE.Color();
 const gray = (v) => _gc.setRGB(v, v, v);
-class GB { // flat-shaded triangles with colour, tint weight (how much the instance colour applies), sway weight, anim tag
-  constructor(seed = 1) { this.p = []; this.c = []; this.t = []; this.w = []; this.a = []; this.rng = mulberry(seed); }
-  add(geo, m, color, o = {}) {
-    const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, n = P.count / 3;
-    const tri = this._tri || (this._tri = new Float32Array(27));
-    for (let t = 0; t < n; t++) {
-      const j = o.jitter ? 1 + (this.rng() - 0.5) * o.jitter : 1;
-      for (let k = 0; k < 3; k++) {
-        _v.fromBufferAttribute(P, t * 3 + k); if (m) _v.applyMatrix4(m);
-        const c = typeof color === 'function' ? color(_v, k) : color;
-        const q = k * 9;
-        tri[q] = _v.x; tri[q + 1] = _v.y; tri[q + 2] = _v.z; tri[q + 3] = c.r * j; tri[q + 4] = c.g * j; tri[q + 5] = c.b * j;
-        tri[q + 6] = typeof o.tint === 'function' ? o.tint(_v) : (o.tint ?? 1);
-        tri[q + 7] = typeof o.sway === 'function' ? o.sway(_v) : (o.sway ?? 0);
-        tri[q + 8] = o.anim ?? 0;
-      }
-      this._push(tri, 0); this._push(tri, 1); this._push(tri, 2);
-      if (o.double) { this._push(tri, 0); this._push(tri, 2); this._push(tri, 1); }
-    }
-    return this;
-  }
-  _push(tri, k) { const q = k * 9; this.p.push(tri[q], tri[q + 1], tri[q + 2]); this.c.push(tri[q + 3], tri[q + 4], tri[q + 5]); this.t.push(tri[q + 6]); this.w.push(tri[q + 7]); this.a.push(tri[q + 8]); }
-  tri(g, a, b, c, k = 1) { for (const o of [a, b, c]) { this.p.push(g[o], g[o + 1], g[o + 2]); this.c.push(g[o + 3] * k, g[o + 4] * k, g[o + 5] * k); this.t.push(1); this.w.push(0); this.a.push(0); } }
-  get tris() { return this.p.length / 9; }
-  geometry(extras = true) {
-    const g = new THREE.BufferGeometry(), P = new Float32Array(this.p), Nn = new Float32Array(P.length);
-    for (let i = 0; i < P.length; i += 9) {   // flat shading: one face normal per triangle
-      const ux = P[i + 3] - P[i], uy = P[i + 4] - P[i + 1], uz = P[i + 5] - P[i + 2], vx = P[i + 6] - P[i], vy = P[i + 7] - P[i + 1], vz = P[i + 8] - P[i + 2];
-      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-      Nn[i] = Nn[i + 3] = Nn[i + 6] = nx; Nn[i + 1] = Nn[i + 4] = Nn[i + 7] = ny; Nn[i + 2] = Nn[i + 5] = Nn[i + 8] = nz;
-    }
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.c), 3));
-    if (extras) {
-      g.setAttribute('aTint', new THREE.BufferAttribute(new Float32Array(this.t), 1));
-      g.setAttribute('aSway', new THREE.BufferAttribute(new Float32Array(this.w), 1));
-      g.setAttribute('aAnim', new THREE.BufferAttribute(new Float32Array(this.a), 1));
-    }
-    g.computeBoundingSphere(); return g;
-  }
-}
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V3(), _s = new V3();
 function mat(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) { _e.set(rx, ry, rz, 'YXZ'); _q.setFromEuler(_e); return _m.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)); }
-function tubeGeo(pts, radii, sides = 5, cap = true, flat = 1) {
-  if (LQ) sides = Math.min(sides, flat < 0.6 ? 4 : 3);
-  const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0);
-  for (let i = 0; i < n; i++) {
-    T.subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize();
-    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); B1.crossVectors(T, N1);
-    for (let k = 0; k < sides; k++) { const a = (k / sides) * TAU, c = Math.cos(a) * radii[i], s = Math.sin(a) * radii[i] * flat; pos.push(pts[i].x + N1.x * c + B1.x * s, pts[i].y + N1.y * c + B1.y * s, pts[i].z + N1.z * c + B1.z * s); }
-  }
-  for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const a = i * sides + k, b = i * sides + (k + 1) % sides, c = a + sides, d = b + sides; idx.push(a, b, c, b, d, c); }
-  if (cap) {
-    const e = pts[n - 1], ap = pos.length / 3; T.subVectors(e, pts[n - 2]).normalize();
-    pos.push(e.x + T.x * radii[n - 1] * 0.7, e.y + T.y * radii[n - 1] * 0.7, e.z + T.z * radii[n - 1] * 0.7);
-    for (let k = 0; k < sides; k++) idx.push((n - 1) * sides + k, (n - 1) * sides + (k + 1) % sides, ap);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
-}
-function ribbonGeo(c, side, hw, fold = 0.2) {
-  const pos = [], idx = [];
-  for (let i = 0; i < c.length; i++) {
-    const w = hw[i], sv = side[i] || side[0];
-    pos.push(c[i].x - sv.x * w, c[i].y - sv.y * w, c[i].z - sv.z * w, c[i].x, c[i].y + fold * w, c[i].z, c[i].x + sv.x * w, c[i].y + sv.y * w, c[i].z + sv.z * w);
-    if (i) { const a = (i - 1) * 3, b = i * 3; idx.push(a, a + 1, b, a + 1, b + 1, b, a + 1, a + 2, b + 1, a + 2, b + 2, b + 1); }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
-}
-function blobGeo(detail, rough, seed, flatBottom) {
-  const g = new THREE.IcosahedronGeometry(1, LQ ? 0 : detail), p = g.attributes.position, v = new V3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i).normalize();
-    const k = 1 + rough * N(v.x * 1.9 + seed, v.y * 1.7 + v.z * 2.3 + seed * 0.7) + rough * 0.4 * N(v.x * 4.1 + v.z * 3.7, v.y * 4.3 + seed);
-    v.multiplyScalar(k); if (flatBottom !== undefined && v.y < flatBottom) v.y = flatBottom;
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  return g;
-}
-// polar disc / cap: rings x segs, height(t, a), radius(a)
-function discGeo(rings, segs, rad, hgt) {
-  if (LQ) { rings = Math.max(1, rings - 1); segs = Math.max(6, segs >> 1); }
-  const pos = [];
-  const P = (t, j) => { const a = (j % segs) / segs * TAU, r = rad(a) * t; return [Math.sin(a) * r, hgt(t, a), Math.cos(a) * r]; };
-  for (let i = 0; i < rings; i++) for (let j = 0; j < segs; j++) {
-    const t0 = i / rings, t1 = (i + 1) / rings, a = P(t0, j), b = P(t1, j), c = P(t1, j + 1), d = P(t0, j + 1);
-    if (i === 0) pos.push(...a, ...b, ...c); else pos.push(...a, ...b, ...c, ...a, ...c, ...d);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g;
-}
-const unitIco0 = new THREE.IcosahedronGeometry(1, 0), unitIco1 = new THREE.IcosahedronGeometry(1, 1);
-// LQ: while true, the shape builders below make their cheap far (LOD) version with the same seed and silhouette.
-let LQ = false;
-const lq = (hi, lo) => (LQ ? lo : hi);
-
-// ---------- coral, sponge and dweller shapes (about 1 m tall at scale 1, base at y = 0) ----------
-function staghorn(seed, { trunks = 4, depth = 3, len = 0.42, rad = 0.075, spread = 0.9, up = 0.4, H = 1.4 } = {}) {
-  const b = new GB(seed), r = b.rng;
-  const grow = (p, dir, l, rd, d) => {
-    const e = p.clone().addScaledVector(dir, l);
-    b.add(tubeGeo([p, e], [rd, rd * 0.82], d >= 2 ? 4 : 3, d === 0), null, (v) => gray(0.6 + 0.6 * clamp01(v.y / H)), { jitter: 0.08 });
-    if (d === 0) return;
-    const n = 2 + (r() < 0.3 ? 1 : 0);
-    for (let i = 0; i < n; i++) {
-      const nd = new V3(dir.x + (r() - 0.5) * spread * 2, dir.y + (r() - 0.25) * 0.5 + up * 0.4, dir.z + (r() - 0.5) * spread * 2).normalize();
-      if (nd.y < 0.15) { nd.y = 0.15; nd.normalize(); }
-      grow(e, nd, l * (0.76 + r() * 0.22), rd * 0.78, d - 1);
-    }
-  };
-  if (LQ) { depth = Math.max(1, depth - 1); len *= 1.25; rad *= 1.25; }
-  for (let i = 0; i < trunks; i++) {
-    const a = i / trunks * TAU + r() * 0.8, o = 0.05 + r() * 0.22, lean = 0.25 + r() * spread * 0.6;
-    grow(new V3(Math.sin(a) * o, -0.05, Math.cos(a) * o), new V3(Math.sin(a) * lean, 1, Math.cos(a) * lean).normalize(), len * (0.8 + r() * 0.4), rad, depth);
-  }
-  return b;
-}
-function elkhorn(seed, arms = 5) {
-  const b = new GB(seed), r = b.rng, col = (v) => gray(0.62 + 0.5 * clamp01(v.y / 1.1));
-  b.add(tubeGeo([new V3(0, -0.1, 0), new V3(0.02, 0.2, 0), new V3(0, 0.38, 0)], [0.24, 0.2, 0.17], 6, false), null, col, { jitter: 0.06 });
-  for (let i = 0; i < arms; i++) {
-    const a = i / arms * TAU + (r() - 0.5) * 0.7, el = 0.25 + r() * 0.45, L = 0.8 + r() * 0.5, dx = Math.sin(a), dz = Math.cos(a);
-    const p0 = new V3(dx * 0.06, 0.34, dz * 0.06), p1 = p0.clone().add(new V3(dx * L * 0.5, L * 0.5 * Math.tan(el) * 0.6, dz * L * 0.5));
-    const p2 = p1.clone().add(new V3(dx * L * 0.5, L * 0.5 * Math.tan(el), dz * L * 0.5));
-    b.add(tubeGeo([p0, p1, p2], [0.15, 0.16, 0.15], 6, false, 0.32), null, col, { jitter: 0.06 });
-    for (let k = 0, nk = 2 + ((r() * 2) | 0); k < nk; k++) {
-      const a2 = a + (k - (nk - 1) / 2) * (0.5 + r() * 0.3), l2 = 0.3 + r() * 0.3;
-      const p3 = p2.clone().add(new V3(Math.sin(a2) * l2, l2 * (0.3 + r() * 0.5), Math.cos(a2) * l2));
-      b.add(tubeGeo([p2, p3], [0.13, 0.07], 5, true, 0.35), null, col, { jitter: 0.06 });
-    }
-  }
-  return b;
-}
-function pillarCoral(seed, n = 7) {
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0; i < n; i++) {
-    const a = r() * TAU, d = r() * 0.38, h = 0.6 + r() * 1.1, rad = 0.11 + r() * 0.07, lx = (r() - 0.5) * 0.15, lz = (r() - 0.5) * 0.15;
-    const x = Math.sin(a) * d, z = Math.cos(a) * d;
-    b.add(tubeGeo([new V3(x, -0.05, z), new V3(x + lx * 0.5, h * 0.5, z + lz * 0.5), new V3(x + lx, h, z + lz)], [rad * 1.1, rad, rad * 0.95], 6, true), null, (v) => gray(0.72 + 0.35 * clamp01(v.y / 1.7)), { jitter: 0.22 });
-  }
-  return b;
-}
-const groove = (x, z, f, s) => Math.sin(f * N(x * 1.3 + s, z * 1.3 - s));
-function brainCoral(seed, detail, freq, sx = 1) {
-  const b = new GB(seed), g = new THREE.IcosahedronGeometry(1, lq(detail, 1)), p = g.attributes.position, v = new V3();
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); v.multiplyScalar(1 + 0.065 * groove(v.x * sx, v.z, freq, seed)); v.y = Math.max(v.y * 0.62, -0.1); v.x *= sx; p.setXYZ(i, v.x, v.y, v.z); }
-  b.add(g, null, (q) => gray(0.74 + 0.38 * groove(q.x, q.z, freq, seed) * 1 + 0.14 * q.y), { jitter: 0.04 });
-  return b;
-}
-function boulderCoral(seed, lobes, tall = 0.7) {
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0; i < lobes; i++) {
-    const a = r() * TAU, d = i ? 0.3 + r() * 0.35 : 0, s = i ? 0.38 + r() * 0.3 : 0.6;
-    b.add(blobGeo(1, 0.16, seed + i * 3.1, -0.35), mat(Math.sin(a) * d, s * 0.2, Math.cos(a) * d, 0, r() * 6, 0, s, s * tall * (0.9 + r() * 0.4), s), (q) => gray(0.7 + 0.35 * clamp01(q.y)), { jitter: 0.16 });
-  }
-  return b;
-}
-function seaWhips(seed, n, candelabra) {
-  const b = new GB(seed), r = b.rng, col = (v) => gray(0.75 + 0.3 * clamp01(v.y / 2));
-  const rod = (p0, dir, len, rad) => {
-    const pts = [], rads = [], bend = (r() - 0.5) * 0.4;
-    for (let i = 0, ns = lq(4, 2); i <= ns; i++) { const t = i / ns; pts.push(new V3(p0.x + dir.x * len * t + bend * t * t, p0.y + dir.y * len * t, p0.z + dir.z * len * t + bend * 0.5 * t * t)); rads.push(rad * (1 - 0.6 * t)); }
-    b.add(tubeGeo(pts, rads, 3, true), null, col, { sway: (v) => 0.16 * Math.pow(clamp01(v.y / 2.2), 2) });
-  };
-  if (!candelabra) for (let i = 0; i < n; i++) { const a = r() * TAU, d = r() * 0.15; rod(new V3(Math.sin(a) * d, -0.05, Math.cos(a) * d), new V3(Math.sin(a) * 0.15, 1, Math.cos(a) * 0.15).normalize(), 1.1 + r() * 1.1, 0.035); }
-  else {
-    rod(new V3(0, -0.05, 0), new V3(0, 1, 0), 0.45, 0.06);
-    for (let i = 0; i < n; i++) { const a = i / n * TAU + r() * 0.5; rod(new V3(Math.sin(a) * 0.04, 0.35, Math.cos(a) * 0.04), new V3(Math.sin(a) * 0.35, 1, Math.cos(a) * 0.35).normalize(), 0.7 + r() * 0.8, 0.04); }
-  }
-  return b;
-}
-function seaFan(seed, span, tallK, two) {
-  const b = new GB(seed), R = lq(5, 3), A = lq(12, 6);
-  const one = (ry, sc) => {
-    const P = (i, j) => { const a = (j / A - 0.5) * span, rr = i / R; return new V3(Math.sin(a) * rr * 1.1, 0.28 + Math.cos(a) * rr * tallK, 0.08 * Math.sin(rr * 7 + a * 3 + seed)); };
-    const pts = [];
-    for (let i = 1; i <= R; i++) for (let j = 0; j < A; j++) {
-      if (i === 1) { pts.push(new V3(0, 0.28, 0), P(i, j), P(i, j + 1)); continue; }
-      const a = P(i - 1, j), c = P(i, j), d = P(i, j + 1), e = P(i - 1, j + 1); pts.push(a, c, d, a, d, e);
-    }
-    const lat = (v) => { const a = Math.atan2(v.x, v.y - 0.28), rr = Math.hypot(v.x, v.y - 0.28); return gray(0.42 + 0.8 * Math.max(Math.pow(Math.abs(Math.sin(a * 13)), 0.5), Math.pow(Math.abs(Math.sin(rr * 19)), 3))); };
-    const m = new THREE.Matrix4().makeRotationY(ry).multiply(new THREE.Matrix4().makeScale(sc, sc, sc));
-    b.add(new THREE.BufferGeometry().setFromPoints(pts), m, lat, { double: true, sway: (v) => 0.05 * Math.max(0, v.y - 0.3) });
-  };
-  one(0, 1); if (two) one(0.7, 0.75);
-  b.add(tubeGeo([new V3(0, -0.1, 0), new V3(0, 0.32, 0)], [0.07, 0.05], 4, false), null, gray(0.6));
-  return b;
-}
-function barrelSponge(seed, wide) {
-  const b = new GB(seed), w = wide ? 1.35 : 1, h = wide ? 0.8 : 1.15;
-  const outer = new THREE.LatheGeometry([[0.24, -0.05], [0.4, 0.2], [0.5, 0.55], [0.48, 0.85], [0.45, 1]].map(([x, y]) => new THREE.Vector2(x * w, y * h)), lq(16, 7));
-  const p = outer.attributes.position; for (let i = 0; i < p.count; i++) { _v.fromBufferAttribute(p, i); const k = 1 + 0.07 * Math.cos(Math.atan2(_v.z, _v.x) * 12); p.setXYZ(i, _v.x * k, _v.y, _v.z * k); }
-  b.add(outer, null, (v) => gray(0.62 + 0.4 * v.y / h + 0.12 * Math.cos(Math.atan2(v.z, v.x) * 12)), { jitter: 0.05 });
-  const inner = new THREE.LatheGeometry([[0.36, 0.98], [0.33, 0.6], [0.05, 0.42]].map(([x, y]) => new THREE.Vector2(x * w, y * h)), lq(16, 7));
-  b.add(inner, null, gray(0.3), { double: true });
-  return b;
-}
-function tubeSponge(seed, n) {
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0; i < n; i++) {
-    const a = r() * TAU, d = i ? 0.1 + r() * 0.2 : 0, h = 0.45 + r() * 0.8, rad = 0.08 + r() * 0.06, lean = 0.1 + r() * 0.25;
-    const m = mat(Math.sin(a) * d, -0.05, Math.cos(a) * d, lean, a, 0);
-    const outer = new THREE.CylinderGeometry(rad, rad * 0.8, h, lq(8, 5), lq(2, 1), true).translate(0, h / 2, 0);
-    b.add(outer, m, (v) => gray(0.7 + 0.35 * v.y / 1.2), { jitter: 0.1 });
-    b.add(new THREE.CylinderGeometry(rad * 0.8, rad * 0.7, h * 0.7, lq(8, 5), 1, true).translate(0, h * 0.65, 0), m, gray(0.25), { double: true });
-  }
-  return b;
-}
-function encrusting(seed, lobed) {
-  const b = new GB(seed), k1 = 2 + (seed % 3), k2 = 5 + (seed % 4);
-  const rad = (a) => 0.5 * (1 + (lobed ? 0.28 : 0.12) * Math.sin(a * k1 + seed) + 0.12 * Math.sin(a * k2 + seed * 2));
-  b.add(discGeo(3, 18, rad, (t, a) => (lobed ? 0.09 : 0.05) * (1 - t * t) + (lobed ? 0.02 * Math.sin(a * 9) * t : 0.015 * Math.sin(a * 17 + t * 9))), null, (q) => gray(0.82 + 0.3 * Math.hypot(q.x, q.z) + (lobed ? 0 : 0.18 * Math.sin(q.x * 40) * Math.sin(q.z * 40))), { jitter: 0.12 });
-  return b;
-}
-function featherDuster(seed) {   // tube (anim 0) + crown (anim 1) that pulls into the tube
-  const b = new GB(seed), r = b.rng;
-  b.add(new THREE.CylinderGeometry(0.035, 0.045, 0.47, 5, 1).translate(0, 0.21, 0), null, C('#b89a72'), { tint: 0 });
-  const top = new V3(0, 0.45, 0);
-  for (let i = 0, nf = lq(10, 6); i < nf; i++) {
-    const a = i / nf * TAU + r() * 0.2, dx = Math.sin(a), dz = Math.cos(a), c = [], sd = [], hw = [];
-    for (let j = 0; j <= 2; j++) { const s = j / 2; c.push(new V3(top.x + dx * 0.2 * s, top.y + 0.2 * s + 0.03 * s * s, top.z + dz * 0.2 * s)); sd.push(new V3(dz, 0, -dx)); hw.push(0.012 + 0.03 * s); }
-    b.add(ribbonGeo(c, sd, hw, 0.0), null, (v) => gray(((Math.floor(v.distanceTo(top) * 28) & 1) ? 0.55 : 1.05)), { anim: 1, double: true, sway: (v) => 0.03 * v.distanceTo(top) / 0.28 });
-  }
-  return b;
-}
+// The shapes of the corals are in coral-shapes.js, shared with corals.js.
 function turtleGrass(seed) {
-  const b = new GB(seed), r = b.rng, dark = C('#3e6b3a'), light = C('#8fa860'), tc = new THREE.Color();
-  for (let i = 0, nb = lq(9, 5); i < nb; i++) {
-    const a = r() * TAU, d = r() * 0.35, yaw = r() * TAU, h = 0.4 + r() * 0.55, lx = (r() - 0.5) * 0.5, lz = (r() - 0.5) * 0.5, c = [], sd = [], hw = [];
-    for (let j = 0, ns = lq(3, 1); j <= ns; j++) { const s = j / ns; c.push(new V3(Math.sin(a) * d + lx * s * s, s * h, Math.cos(a) * d + lz * s * s)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push(0.05 * (1 - s * 0.6)); }
-    b.add(ribbonGeo(c, sd, hw, 0), null, (v) => tc.copy(dark).lerp(light, clamp01(v.y / 0.9)), { double: true, jitter: 0.12, tint: 0.35, sway: (v) => 0.12 * v.y * v.y });
-  }
-  return b;
-}
-function rubble(seed) {
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0, nb = lq(9, 5); i < nb; i++) { const a = r() * TAU, d = r() * 0.7, yaw = r() * TAU, l = 0.18 + r() * 0.3, x = Math.sin(a) * d, z = Math.cos(a) * d, dx = Math.sin(yaw) * l / 2, dz = Math.cos(yaw) * l / 2;
-    b.add(tubeGeo([new V3(x - dx, 0.03, z - dz), new V3(x + dx, 0.05 + r() * 0.05, z + dz)], [0.035 + r() * 0.025, 0.03], 3, true), null, gray(0.85 + r() * 0.2), { jitter: 0.1 }); }
-  for (let i = 0; i < 2; i++) { const a = r() * TAU, d = r() * 0.6; b.add(unitIco0, mat(Math.sin(a) * d, 0.02, Math.cos(a) * d, r(), r() * 6, 0, 0.06 + r() * 0.06, 0.04, 0.07), gray(0.78), { jitter: 0.15 }); }
-  return b;
-}
-function rockShape(seed, slab) {
-  const b = new GB(seed), r = b.rng;
-  if (!slab) b.add(blobGeo(1, 0.3, seed * 1.7, -0.4), null, (v) => gray(0.72 + 0.35 * clamp01(v.y * 0.7 + 0.3)));
-  else for (let i = 0; i < 2; i++) b.add(blobGeo(1, 0.22, seed + i * 5, -0.3), mat((r() - 0.5) * 0.4, i * 0.35, (r() - 0.5) * 0.4, 0, r() * 6, 0, 1 - i * 0.35, 0.4, 0.8 - i * 0.2), (v) => gray(0.7 + 0.35 * clamp01(v.y)), { jitter: 0.08 });
-  return b;
-}
-function anemone(seed, carpet) {
-  const b = new GB(seed), r = b.rng;
-  if (!carpet) {
-    b.add(new THREE.CylinderGeometry(0.2, 0.27, 0.3, 8).translate(0, 0.1, 0), null, gray(0.5), { tint: 0.6 });
-    for (const [n, rad, h] of LQ ? [[5, 0.07, 0.55], [8, 0.16, 0.5]] : [[8, 0.07, 0.55], [14, 0.16, 0.5]]) for (let i = 0; i < n; i++) {
-      const a = i / n * TAU + r(), dx = Math.sin(a), dz = Math.cos(a), hh = h * (0.8 + r() * 0.4);
-      b.add(tubeGeo([new V3(dx * rad, 0.2, dz * rad), new V3(dx * (rad + 0.1), 0.2 + hh * 0.55, dz * (rad + 0.1)), new V3(dx * (rad + 0.2), 0.2 + hh, dz * (rad + 0.2))], [0.045, 0.036, 0.02], 3, true), null, (v) => gray(0.7 + (v.y - 0.2) * 1.4), { sway: (v) => 0.14 * Math.pow(Math.max(0, v.y - 0.2) / 0.6, 1.6) });
-    }
-  } else {
-    b.add(discGeo(3, 22, (a) => 0.5 + 0.06 * Math.sin(a * 6 + seed), (t, a) => 0.1 + 0.05 * t * Math.sin(a * 13) - 0.04 * t * t), null, (q) => gray(0.7 + 0.4 * Math.abs(Math.sin(q.x * 25 + q.z * 18))), { double: true, sway: (v) => 0.03 * Math.hypot(v.x, v.z) });
-    for (let i = 0, nb = lq(14, 5); i < nb; i++) { const a = r() * TAU, d = 0.1 + r() * 0.36; b.add(unitIco0, mat(Math.sin(a) * d, 0.12, Math.cos(a) * d, 0, 0, 0, 0.045, 0.06, 0.045), gray(1.05), { sway: 0.03 }); }
-  }
-  return b;
-}
-function fingerCoral(seed) {
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0; i < 9; i++) {
-    const a = r() * TAU, d = 0.05 + r() * 0.5, h = 0.4 + r() * 0.8, bx = Math.sin(a) * d, bz = Math.cos(a) * d, lean = (r() - 0.5) * 0.4;
-    b.add(tubeGeo([new V3(bx, -0.05, bz), new V3(bx + lean * 0.5, h * 0.5, bz), new V3(bx + lean, h, bz + lean * 0.3)], [0.13, 0.12, 0.1], 5, true), null, (v) => gray(0.8 + Math.min(0.5, v.y * 0.5)), { jitter: 0.12 });
-  }
-  return b;
-}
-function fireCoral(seed) {
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0, nb = lq(6, 4); i < nb; i++) {
-    const yaw = r() * TAU, ox = (r() - 0.5) * 0.5, oz = (r() - 0.5) * 0.5, h = 0.4 + r() * 0.5, w = 0.15 + r() * 0.15, c = [], sd = [], hw = [];
-    for (let j = 0, ns = lq(3, 1); j <= ns; j++) { const s = j / ns; c.push(new V3(ox, -0.05 + s * h, oz)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push(w * (1 - 0.25 * s) + 0.03 * Math.sin(j * 2.3 + i)); }
-    b.add(ribbonGeo(c, sd, hw, 0), null, (v) => gray(0.75 + 0.5 * clamp01(v.y / 0.9)), { double: true, jitter: 0.1 });
-  }
-  return b;
+  const dark = C('#3e6b3a'), light = C('#8fa860');
+  return grassTuft(seed, dark, light);
 }
 
 // ---------- materials ----------
@@ -491,6 +225,7 @@ function reefMaterial(kind, opts = {}) {
   return makeToonMaterial({
     vertexColors: true, side: opts.side ?? THREE.FrontSide, key: 'reef-' + kind,
     onShader: (sh) => {
+      coralLook(sh, kind === 'sway');
       let head = '#include <common>\nattribute float aTint;\nattribute float aSway;\nattribute float aAnim;\nuniform float uTime;';
       if (kind === 'clam' || kind === 'duster') head += '\nattribute float aReact;';
       let v = sh.vertexShader.replace('#include <common>', head).replace('#include <color_vertex>', COLOR_V);
@@ -577,25 +312,25 @@ for (const k in PAL) PAL[k] = PAL[k].map(C);
 const KIND_DEFS = {
   staghorn: { h: 2.33, variants: [() => staghorn(11, { trunks: 3, depth: 3, len: 0.4, spread: 0.8 }), () => staghorn(12, { trunks: 3, depth: 3, len: 0.55, spread: 0.55, up: 0.9, H: 1.8 }), () => staghorn(13, { trunks: 6, depth: 2, len: 0.45, spread: 1.2, up: 0.1, H: 1.0 })], pal: 'stag', fire: true, n: [3, 9], spread: 1.7, foot: 1.04, s: [0.3, 0.64], align: 0.3 },
   elkhorn: { h: 1.47, variants: [() => elkhorn(21, 5), () => elkhorn(22, 4), () => elkhorn(23, 6)], pal: 'elk', n: [2, 5], spread: 2.4, foot: 1.4, s: [0.44, 0.94], align: 0.35 },
-  pillar: { h: 2.48, variants: [() => pillarCoral(31, 7), () => pillarCoral(32, 11)], pal: 'pillar', n: [1, 3], spread: 1.4, foot: 0.59, s: [0.56, 1.12], sy: [0.9, 1.4], align: 0.1 },
+  pillar: { h: 2.48, variants: [() => pillar(31, 7), () => pillar(32, 11)], pal: 'pillar', n: [1, 3], spread: 1.4, foot: 0.59, s: [0.56, 1.12], sy: [0.9, 1.4], align: 0.1 },
   table: { h: 1.1, variants: [], pal: 'table', cast: true, n: [1, 3], spread: 2.4, foot: 1.0, s: [0.7, 1.5], align: 0.15 },
-  brain: { h: 0.84, variants: [() => brainCoral(51, 2, 10, 1), () => brainCoral(52, 3, 16, 1.35)], pal: 'brain', fire: true, n: [1, 3], spread: 1.6, foot: 1.54, s: [0.17, 0.78], align: 0.8, sink: 0.12, sy: [0.85, 1.3] },
-  boulder: { h: 0.9, variants: [() => boulderCoral(61, 1, 0.75), () => boulderCoral(62, 4, 0.7), () => boulderCoral(63, 6, 1.1)], pal: 'boulder', fire: true, n: [1, 4], spread: 1.9, foot: 1.31, s: [0.3, 1.34], align: 0.7, sink: 0.15 },
+  brain: { h: 0.84, variants: [() => brain(51, 10, 1), () => brain(52, 16, 1.35)], pal: 'brain', fire: true, n: [1, 3], spread: 1.6, foot: 1.54, s: [0.17, 0.78], align: 0.8, sink: 0.12, sy: [0.85, 1.3] },
+  boulder: { h: 0.9, variants: [() => starBoulder(61, 1, 0.75), () => starBoulder(62, 4, 0.7), () => starBoulder(63, 6, 1.1)], pal: 'boulder', fire: true, n: [1, 4], spread: 1.9, foot: 1.31, s: [0.3, 1.34], align: 0.7, sink: 0.15 },
   mushroom: { h: 0.1, variants: [], pal: 'mush', n: [2, 7], spread: 1.5, foot: 0.4, s: [0.3, 0.6], align: 0.9, sink: 0.01, occ: false, small: true },
   bubble: { h: 0.5, variants: [], pal: 'bubble', n: [1, 2], spread: 1, foot: 0.4, s: [0.6, 1.2], align: 0.6 },
   soft: { h: 0.9, variants: [], mat: 'sway', pal: 'soft', fire: true, n: [2, 6], spread: 1.4, foot: 0.5, s: [0.7, 1.5], align: 0.4 },
   whip: { h: 2.41, variants: [() => seaWhips(101, 6, false), () => seaWhips(102, 5, true)], mat: 'sway', pal: 'whip', n: [2, 5], spread: 1.3, foot: 0.15, s: [0.41, 0.82], sy: [0.8, 1.4], align: 0.25, occ: false },
   fan: { h: 1.91, variants: [() => seaFan(111, 2.4, 1.0, false), () => seaFan(112, 1.5, 1.45, false), () => seaFan(113, 2.0, 1.1, true)], mat: 'sway', pal: 'fan', n: [1, 4], spread: 1.6, foot: 0.49, s: [0.29, 0.78], align: 0.45, sink: 0.02 },
   barrel: { h: 1.27, variants: [() => barrelSponge(121, false), () => barrelSponge(122, true)], pal: 'barrel', cast: true, n: [1, 2], spread: 2.2, foot: 0.71, s: [0.42, 1.13], align: 0.3 },
-  tube: { h: 1.31, variants: [() => tubeSponge(131, 5), () => tubeSponge(132, 3)], pal: 'tube', n: [1, 3], spread: 1.0, foot: 0.35, s: [0.56, 1.13], align: 0.5 },
+  tube: { h: 1.31, w: 0.79, variants: [() => tubeSponge(131, 5), () => tubeSponge(132, 3)], pal: 'tube', n: [1, 3], spread: 1.0, foot: 0.35, s: [0.56, 1.13], align: 0.5 },
   encrust: { h: 0.11, variants: [() => encrusting(141, true), () => encrusting(143, false)], pal: 'encrust', n: [1, 5], spread: 1.3, foot: 0.4, s: [0.48, 1.36], sy: [0.8, 1.2], align: 1.0, sink: 0.02, occ: false, small: true },
   clam: { h: 0.65, variants: [], mat: 'clam', pal: 'clam', n: [1, 2], spread: 1.6, foot: 0.5, s: [0.5, 1.1], align: 0.75, sink: 0.08, react: true, small: true },
   grass: { h: 0.88, variants: [() => turtleGrass(161)], mat: 'sway', pal: 'grass', n: [5, 14], spread: 2.6, foot: 0.3, s: [0.48, 0.9], align: 0.3, occ: false, small: true },
   rubble: { h: 0.14, variants: [() => rubble(171), () => rubble(172)], pal: 'rubble', n: [1, 4], spread: 1.8, foot: 0.6, s: [0.61, 1.42], align: 1.0, sink: 0.02, occ: false, small: true },
   duster: { h: 0.75, variants: [() => featherDuster(181)], mat: 'duster', pal: 'duster', n: [3, 8], spread: 0.8, foot: 0.12, s: [0.23, 0.46], align: 0.6, occ: false, react: true, small: true },
   rock: { h: 0.8, variants: [() => rockShape(191, false), () => rockShape(192, true)], pal: 'rock', n: [1, 3], spread: 2.2, foot: 0.9, s: [0.4, 2.0], sy: [0.6, 1.0], align: 0.6, sink: 0.3 },
-  anemone: { h: 0.94, variants: [() => anemone(201, false), () => anemone(202, true)], mat: 'sway', pal: 'anem', n: [1, 3], spread: 1.2, foot: 0.88, s: [0.21, 0.49], align: 0.7 },
-  finger: { h: 1.39, variants: [() => fingerCoral(211)], pal: 'stag', fire: true, n: [2, 6], spread: 1.2, foot: 1.02, s: [0.27, 0.5], align: 0.4 },
+  anemone: { h: 0.94, variants: [() => anemone(201), () => carpetAnemone(202)], mat: 'sway', pal: 'anem', n: [1, 3], spread: 1.2, foot: 0.88, s: [0.21, 0.49], align: 0.7 },
+  finger: { h: 1.39, variants: [() => finger(211)], pal: 'stag', fire: true, n: [2, 6], spread: 1.2, foot: 1.02, s: [0.27, 0.5], align: 0.4 },
   fire: { h: 0.89, variants: [() => fireCoral(221), () => fireCoral(222)], pal: 'fire', n: [3, 8], spread: 1.4, foot: 0.66, s: [0.41, 0.89], align: 0.3 },
 };
 let LIB = null;
@@ -606,8 +341,8 @@ function reefLib() {
   const kinds = {};
   for (const key in KIND_DEFS) {
     const d = KIND_DEFS[key];
-    const hi = d.variants.map((f) => f().geometry());
-    LQ = true; const lo = d.variants.map((f) => f().geometry()); LQ = false;
+    const hi = d.variants.map((f) => f().within(d.h / (d.sy?.[1] ?? 1.1), d.w ?? 9).geometry('reef'));
+    coarse(true); const lo = d.variants.map((f) => f().within(d.h / (d.sy?.[1] ?? 1.1), d.w ?? 9).geometry('reef')); coarse(false);
     kinds[key] = { key, def: d, hi, lo, tris: hi.map((g) => g.attributes.position.count / 3), loTris: lo.map((g) => g.attributes.position.count / 3) };
   }
   LIB = { kinds, MAT };
@@ -846,19 +581,20 @@ export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, ne
     tcol.multiplyScalar(0.92 + 0.16 * n2);
     return tcol;
   };
-  const RINGS = [0, 0.22, 0.42, 0.6, 0.74, 0.85, 0.93, 0.98, 1.0], NR = RINGS.length, gv = new Float32Array(NR * SEG * 6);
+  const RINGS = [0, 0.22, 0.42, 0.6, 0.74, 0.85, 0.93, 0.98, 1.0], NR = RINGS.length, gv = new Float32Array(NR * SEG * 9);
   for (const d of domes) {   // vertex grid once per dome, then flat triangles straight into the builder
     const base = C(d.rock), top0 = d.y0 + d.H * 0.75, top1 = d.y0 + d.H;
     for (let i = 0; i < NR; i++) for (let j = 0; j < SEG; j++) {
       const t = RINGS[i], a = j / SEG * TAU, Rr = d.Rt[j] * t, lx = Math.sin(a) * Rr * d.ax, lz = Math.cos(a) * Rr * d.az;
       const x = d.x + lx * d.c + lz * d.s, z = d.z - lx * d.s + lz * d.c, y = t >= 1 ? d.y0 - 0.9 : domeProfile(d, t, x, z);
-      _v.set(x, y, z); const c = rockCol(base)(_v).lerp(TURF, sm(top0, top1, y) * 0.4), o = (i * SEG + j) * 6;
+      _v.set(x, y, z); const c = rockCol(base)(_v).lerp(TURF, sm(top0, top1, y) * 0.4).lerp(FOOT, 0.6 * (1 - sm(d.y0 + 0.25, d.y0 + 1.1, y))), o = (i * SEG + j) * 9;
       gv[o] = x; gv[o + 1] = y; gv[o + 2] = z; gv[o + 3] = c.r; gv[o + 4] = c.g; gv[o + 5] = c.b;
     }
-    const V = (i, j) => (i * SEG + (j % SEG)) * 6, js = d.r < 2.2 ? 2 : 1;   // small heads: every other segment
+    gridNormals(gv, NR, SEG);
+    const V = (i, j) => (i * SEG + (j % SEG)) * 9, js = d.r < 2.2 ? 2 : 1;   // small heads: every other segment
     for (let i = 0; i < NR - 1; i++) for (let j = 0; j < SEG; j += js) {
-      const A = V(i, j), B = V(i + 1, j), Cc = V(i + 1, j + js), E = V(i, j + js), k = 0.92 + sb.rng() * 0.16;
-      if (i === 0) sb.tri(gv, A, Cc, B, k); else { sb.tri(gv, A, Cc, B, k); sb.tri(gv, A, E, Cc, 0.92 + sb.rng() * 0.16); }
+      const A = V(i, j), B = V(i + 1, j), Cc = V(i + 1, j + js), E = V(i, j + js), k = 0.97 + sb.rng() * 0.06;
+      if (i === 0) sb.tri(gv, A, B, Cc, k); else { sb.tri(gv, A, B, Cc, k); sb.tri(gv, A, Cc, E, 0.97 + sb.rng() * 0.06); }
     }
   }
   mark('domeMesh');
@@ -951,9 +687,9 @@ export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, ne
     const m = new THREE.Matrix4().compose(new V3(h.x + h.nx * 0.15, h.y + h.ny * 0.15, h.z + h.nz * 0.15), q, new V3(1, 1, 1));
     sb.add(new THREE.ConeGeometry(0.32, 0.6, 7, 1, true).rotateX(Math.PI).translate(0, 0.3, 0), m, DARK, { double: true });
   }
-  const structGeo = sb.geometry(false);
+  const structGeo = sb.geometry('plain');
   mark('structures');
-  const structMesh = new THREE.Mesh(structGeo, makeToonMaterial({ vertexColors: true, key: 'reef-rock' }));
+  const structMesh = new THREE.Mesh(structGeo, makeToonMaterial({ vertexColors: true, key: 'reef-rock', onShader: rockLook }));
   structMesh.castShadow = structMesh.receiveShadow = true; structMesh.name = 'reef-rock'; group.add(structMesh);
   // one of a kind: the old brain coral, a dome the size of a small car on the lagoon sand (its own rng, so the rest
   // of the reef keeps its layout). Chosen here so its collider joins the grid; the instance is placed with the kinds.
@@ -1358,7 +1094,7 @@ function siteRocks(groundAt, rng) {
     return h;
   }
   function mesh(sb, P, i0 = 0, i1 = domes.length) {
-    const tcol = new THREE.Color(), PINK = C('#c98ba6'), PURP = C('#9b86b8'), gv = new Float32Array(SRINGS.length * SSEG * 6), NR = SRINGS.length;
+    const tcol = new THREE.Color(), PINK = C('#c98ba6'), PURP = C('#9b86b8'), gv = new Float32Array(SRINGS.length * SSEG * 9), NR = SRINGS.length;
     for (let di = i0; di < Math.min(i1, domes.length); di++) {
       const d = domes[di];
       const base = d.rock || P.rock[(d.sd * 7 | 0) % P.rock.length], top1 = d.y0 + d.H, top0 = d.y0 + d.H * 0.7;
@@ -1366,13 +1102,14 @@ function siteRocks(groundAt, rng) {
         const t = SRINGS[i], a = j / SSEG * TAU, Rr = d.Rt[j] * t, lx = Math.sin(a) * Rr * d.ax, lz = Math.cos(a) * Rr * d.az;
         const x = d.x + lx * d.c + lz * d.s, z = d.z - lx * d.s + lz * d.c, y = t >= 1 ? d.y0 - 0.9 : prof(d, t, x, z);
         const n1 = N(x * 0.45 + 3, z * 0.45 + y * 0.5), n2 = N(x * 1.3 - y, z * 1.3 + 5);
-        tcol.copy(base).lerp(n1 > 0 ? PINK : PURP, sm(0.15, 0.55, Math.abs(n1)) * 0.5).multiplyScalar(0.92 + 0.16 * n2).lerp(P.turf, sm(top0, top1, y) * 0.45);
-        const o = (i * SSEG + j) * 6; gv[o] = x; gv[o + 1] = y; gv[o + 2] = z; gv[o + 3] = tcol.r; gv[o + 4] = tcol.g; gv[o + 5] = tcol.b;
+        tcol.copy(base).lerp(n1 > 0 ? PINK : PURP, sm(0.15, 0.55, Math.abs(n1)) * 0.5).multiplyScalar(0.92 + 0.16 * n2).lerp(P.turf, sm(top0, top1, y) * 0.45).lerp(FOOT, 0.6 * (1 - sm(d.y0 + 0.25, d.y0 + 1.1, y)));   // sand lies against its foot
+        const o = (i * SSEG + j) * 9; gv[o] = x; gv[o + 1] = y; gv[o + 2] = z; gv[o + 3] = tcol.r; gv[o + 4] = tcol.g; gv[o + 5] = tcol.b;
       }
-      const V = (i, j) => (i * SSEG + (j % SSEG)) * 6, js = d.r * Math.max(d.ax, d.az) < 3.2 ? 2 : 1;
+      gridNormals(gv, NR, SSEG);
+      const V = (i, j) => (i * SSEG + (j % SSEG)) * 9, js = d.r * Math.max(d.ax, d.az) < 3.2 ? 2 : 1;
       for (let i = 0; i < NR - 1; i++) for (let j = 0; j < SSEG; j += js) {
         const A = V(i, j), B = V(i + 1, j), Cc = V(i + 1, j + js), E = V(i, j + js);
-        sb.tri(gv, A, Cc, B, 0.92 + sb.rng() * 0.16); if (i) sb.tri(gv, A, E, Cc, 0.92 + sb.rng() * 0.16);
+        sb.tri(gv, A, B, Cc, 0.97 + sb.rng() * 0.06); if (i) sb.tri(gv, A, Cc, E, 0.97 + sb.rng() * 0.06);
       }
     }
   }
@@ -1388,7 +1125,7 @@ function oldAnchor(seed) {
   for (const sg of [-1, 1]) {   // curved arms with flukes
     const p0 = new V3(0, 0.25, 0.1), p1 = new V3(sg * 0.75, 0.3, -0.35), p2 = new V3(sg * 1.35, 0.55, 0.15), p3 = new V3(sg * 1.55, 0.9, 0.75);
     b.add(tubeGeo([p0, p1, p2, p3], [0.15, 0.14, 0.12, 0.08], 6, true), null, iron, { tint: 0.6 });
-    b.add(unitIco0, mat(sg * 1.45, 0.72, 0.45, 0.7, sg * 0.6, 0, 0.42, 0.08, 0.55), iron, { tint: 0.6 });
+    b.add(ico0(), mat(sg * 1.45, 0.72, 0.45, 0.7, sg * 0.6, 0, 0.42, 0.08, 0.55), iron, { tint: 0.6 });
   }
   for (let i = 0; i < 18; i++) {   // chain links trailing off the ring, half buried
     const z = 5.1 + i * 0.34, x = Math.sin(i * 0.35) * 0.8 + i * 0.05, y = 0.1 - i * 0.012;
@@ -1608,7 +1345,7 @@ function* buildSiteGen(site, P, ctx) {
     // a ship's anchor three times the size of a man, overgrown; its chain runs off into the sand toward the lighthouse
     const ry = Math.atan2(-tx, -tz) + 0.4, g = ground(sx, sz);
     features.anchor = { x: sx, y: g, z: sz, ry, mesh: null };
-    const ab = oldAnchor(77), am = new THREE.Mesh(ab.geometry(), reefLib().MAT.static);
+    const ab = oldAnchor(77), am = new THREE.Mesh(ab.geometry('reef'), reefLib().MAT.static);
     // an instanced material needs instance attributes: draw it as a single instance
     const im = new THREE.InstancedMesh(am.geometry, reefLib().MAT.static, 1); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array([0.62, 0.48, 0.38]), 3);
     im.setMatrixAt(0, mat(sx, g - 0.12, sz, 0.04, ry, 0.08, 1, 1, 1)); im.name = 'reefs-anchor'; im.castShadow = true; im.receiveShadow = true; group.add(im); features.anchor.mesh = im;
@@ -1636,7 +1373,7 @@ function* buildSiteGen(site, P, ctx) {
   // rock mesh
   // rock: one mesh per 16 heads, so no single step builds a big buffer
   const rockMeshes = []; let rockTris = 0;
-  const flushRock = (b) => { if (!b.tris) return; const m = new THREE.Mesh(b.geometry(false), siteRockMat()); m.name = 'reefs-rock'; m.castShadow = m.receiveShadow = true; group.add(m); rockMeshes.push(m); rockTris += b.tris; };
+  const flushRock = (b) => { if (!b.tris) return; const m = new THREE.Mesh(b.geometry('plain'), siteRockMat()); m.name = 'reefs-rock'; m.castShadow = m.receiveShadow = true; group.add(m); rockMeshes.push(m); rockTris += b.tris; };
   for (let i = 0; i < rocks.domes.length; i += 16) { const b = new GB(P.seed + i); rocks.mesh(b, P, i, i + 16); yield 1542; flushRock(b); yield 1542; }
   const sb = new GB(P.seed + 5);
   for (const c of colliders) if (c.sx) sb.add(blobGeo(1, 0.22, c.x * 0.37), mat(c.x, c.y, c.z, (R() - 0.5) * 0.2, c.ry, 0, c.sx, c.sy, c.sz), (v) => tmpC.copy(P.rock[0]).multiplyScalar(0.9 + 0.2 * clamp01(v.y - c.y + 0.4)).lerp(P.turf, sm(c.y, c.y + 0.4, v.y) * 0.4), { jitter: 0.1 });
@@ -1710,7 +1447,7 @@ function* buildSiteGen(site, P, ctx) {
 }
 const tmpC = new THREE.Color();
 let ROCK_MAT = null;
-const siteRockMat = () => ROCK_MAT ??= makeToonMaterial({ vertexColors: true, key: 'reef-rock' });
+const siteRockMat = () => ROCK_MAT ??= makeToonMaterial({ vertexColors: true, key: 'reef-rock', onShader: rockLook });
 
 /** Streams the dive sites of one atlas reef zone near the focus. See the block comment above. */
 export function buildReefFor(zone, ctx) {

@@ -23,6 +23,8 @@ import * as THREE from 'three';
 import { frameBudget } from './lod.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { partOf } from './oneworld.js';
+import { GB, coralLook, rockLook, gridNormals } from './coral-look.js';
+import { coarse, blobGeo, staghorn, elkhorn, pillar, brain, starBoulder, seaWhips, seaFan, barrelSponge, tubeSponge, encrusting, grassTuft, rubble, anemone, carpetAnemone, finger, fireCoral, lettuce, plateCoral, coralline, cupCoral, zoanthids, seaPen, blackCoral, vaseSponge, ropeSponge, deadStag } from './coral-shapes.js';
 import { REGION as CUR_REGION, onRegionChange } from './region.js';   // Phase 12 task 2.1: a region's reef zones (section 11)
 // Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
 // every frame. Every one is marked; tests/perf/static-matrix.mjs recomposes each marked object on a tour and checks it still matches.
@@ -89,372 +91,18 @@ function N(x, y) {
 }
 
 // =====================================================================================================
-// 1. Geometry: flat-shaded triangles with a shade colour and a per-vertex tag aC = (tint, sway, glow, writhe)
+// 1. Geometry (coral-shapes.js, built and patterned by coral-look.js): triangles with a shade colour and a per-vertex tag aC = (tint, sway, glow, writhe)
 //    tint  : how much the instance colour applies (1 = all, 0 = the vertex colour as is)
 //    sway  : how far the swell moves this vertex (m at full swell)
 //    glow  : polyp mask: swells a little and fluoresces at night and in the dive light
 //    writhe: anemone tentacle weight
 // =====================================================================================================
-const _v = new V3(), _gc = new THREE.Color();
-const gray = (v) => _gc.setRGB(v, v, v);
-class GB {
-  constructor(seed = 1) { this.p = []; this.c = []; this.a = []; this.rng = mulberry(seed); }
-  add(geo, m, color, o = {}) {
-    const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, n = P.count / 3;
-    const t = this._t || (this._t = new Float32Array(30));
-    for (let f = 0; f < n; f++) {
-      const j = o.jitter ? 1 + (this.rng() - 0.5) * o.jitter : 1;
-      for (let k = 0; k < 3; k++) {
-        _v.fromBufferAttribute(P, f * 3 + k); if (m) _v.applyMatrix4(m);
-        const c = typeof color === 'function' ? color(_v) : color, q = k * 10;
-        t[q] = _v.x; t[q + 1] = _v.y; t[q + 2] = _v.z; t[q + 3] = c.r * j; t[q + 4] = c.g * j; t[q + 5] = c.b * j;
-        t[q + 6] = typeof o.tint === 'function' ? o.tint(_v) : (o.tint ?? 1);
-        t[q + 7] = typeof o.sway === 'function' ? o.sway(_v) : (o.sway ?? 0);
-        t[q + 8] = typeof o.glow === 'function' ? o.glow(_v) : (o.glow ?? 0);
-        t[q + 9] = typeof o.writhe === 'function' ? o.writhe(_v) : (o.writhe ?? 0);
-      }
-      this._push(t, 0); this._push(t, 1); this._push(t, 2);
-      if (o.double) { this._push(t, 0); this._push(t, 2); this._push(t, 1); }
-    }
-    if (g !== geo) g.dispose();
-    geo.dispose();
-    return this;
-  }
-  _push(t, k) { const q = k * 10; this.p.push(t[q], t[q + 1], t[q + 2]); this.c.push(t[q + 3], t[q + 4], t[q + 5]); this.a.push(t[q + 6], t[q + 7], t[q + 8], t[q + 9]); }
-  /** a triangle from a vertex grid gv (x, y, z, r, g, b per vertex) */
-  tri(gv, a, b, c, k = 1) { for (const o of [a, b, c]) { this.p.push(gv[o], gv[o + 1], gv[o + 2]); this.c.push(gv[o + 3] * k, gv[o + 4] * k, gv[o + 5] * k); this.a.push(1, 0, 0, 0); } }
-  get tris() { return this.p.length / 9; }
-  geometry(extras = true) {
-    const g = new THREE.BufferGeometry(), P = new Float32Array(this.p), Nn = new Float32Array(P.length);
-    for (let i = 0; i < P.length; i += 9) {
-      const ux = P[i + 3] - P[i], uy = P[i + 4] - P[i + 1], uz = P[i + 5] - P[i + 2], vx = P[i + 6] - P[i], vy = P[i + 7] - P[i + 1], vz = P[i + 8] - P[i + 2];
-      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-      Nn[i] = Nn[i + 3] = Nn[i + 6] = nx; Nn[i + 1] = Nn[i + 4] = Nn[i + 7] = ny; Nn[i + 2] = Nn[i + 5] = Nn[i + 8] = nz;
-    }
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.c), 3));
-    if (extras) g.setAttribute('aC', new THREE.BufferAttribute(new Float32Array(this.a), 4));
-    g.computeBoundingSphere(); return g;
-  }
-}
+const _v = new V3(), _gc = new THREE.Color(), gray = (v) => _gc.setRGB(v, v, v);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V3(), _s = new V3();
 function mat(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) { _e.set(rx, ry, rz, 'YXZ'); _q.setFromEuler(_e); return _m.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)); }
-// LQ: while true the shape builders make their cheap far version (same seed, same silhouette)
-let LQ = false;
-const lq = (hi, lo) => (LQ ? lo : hi);
-function tubeGeo(pts, radii, sides = 5, cap = true, flat = 1) {
-  if (LQ) sides = Math.max(3, Math.min(sides, flat < 0.6 ? 4 : 3));
-  const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0);
-  for (let i = 0; i < n; i++) {
-    T.subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize();
-    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); B1.crossVectors(T, N1);
-    for (let k = 0; k < sides; k++) { const a = (k / sides) * TAU, c = Math.cos(a) * radii[i], s = Math.sin(a) * radii[i] * flat; pos.push(pts[i].x + N1.x * c + B1.x * s, pts[i].y + N1.y * c + B1.y * s, pts[i].z + N1.z * c + B1.z * s); }
-  }
-  for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const a = i * sides + k, b = i * sides + (k + 1) % sides, c = a + sides, d = b + sides; idx.push(a, b, c, b, d, c); }
-  if (cap) {
-    const e = pts[n - 1], ap = pos.length / 3; T.subVectors(e, pts[n - 2]).normalize();
-    pos.push(e.x + T.x * radii[n - 1] * 0.7, e.y + T.y * radii[n - 1] * 0.7, e.z + T.z * radii[n - 1] * 0.7);
-    for (let k = 0; k < sides; k++) idx.push((n - 1) * sides + k, (n - 1) * sides + (k + 1) % sides, ap);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
-}
-function ribbonGeo(c, side, hw, fold = 0.2) {
-  const pos = [], idx = [];
-  for (let i = 0; i < c.length; i++) {
-    const w = hw[i], sv = side[i] || side[0];
-    pos.push(c[i].x - sv.x * w, c[i].y - sv.y * w, c[i].z - sv.z * w, c[i].x, c[i].y + fold * w, c[i].z, c[i].x + sv.x * w, c[i].y + sv.y * w, c[i].z + sv.z * w);
-    if (i) { const a = (i - 1) * 3, b = i * 3; idx.push(a, a + 1, b, a + 1, b + 1, b, a + 1, a + 2, b + 1, a + 2, b + 2, b + 1); }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
-}
-function blobGeo(detail, rough, seed, flatBottom) {
-  const g = new THREE.IcosahedronGeometry(1, LQ ? 0 : detail), p = g.attributes.position, v = new V3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i).normalize();
-    const k = 1 + rough * N(v.x * 1.9 + seed, v.y * 1.7 + v.z * 2.3 + seed * 0.7) + rough * 0.4 * N(v.x * 4.1 + v.z * 3.7, v.y * 4.3 + seed);
-    v.multiplyScalar(k); if (flatBottom !== undefined && v.y < flatBottom) v.y = flatBottom;
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  return g;
-}
-/** polar disc / cap: rings x segs, radius rad(a), height hgt(t, a) with t = 0 at the centre */
-function discGeo(rings, segs, rad, hgt) {
-  if (LQ) { rings = Math.max(1, rings - 1); segs = Math.max(6, segs >> 1); }
-  const pos = [], P = (t, j) => { const a = (j % segs) / segs * TAU, r = rad(a) * t; return [Math.sin(a) * r, hgt(t, a), Math.cos(a) * r]; };
-  for (let i = 0; i < rings; i++) for (let j = 0; j < segs; j++) {
-    const t0 = i / rings, t1 = (i + 1) / rings, a = P(t0, j), b = P(t1, j), c = P(t1, j + 1), d = P(t0, j + 1);
-    if (i === 0) pos.push(...a, ...b, ...c); else pos.push(...a, ...b, ...c, ...a, ...c, ...d);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g;
-}
-/** a curved sheet: grid u (0..1 along) x v (0..1 up), point(u, v) -> [x, y, z] */
-function sheetGeo(nu, nv, point) {
-  if (LQ) { nu = Math.max(2, nu >> 1); nv = Math.max(1, nv >> 1); }
-  const pos = [];
-  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
-    const a = point(i / nu, j / nv), b = point((i + 1) / nu, j / nv), c = point((i + 1) / nu, (j + 1) / nv), d = point(i / nu, (j + 1) / nv);
-    pos.push(...a, ...b, ...c, ...a, ...c, ...d);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g;
-}
-const ico0 = () => new THREE.IcosahedronGeometry(1, 0), ico1 = () => new THREE.IcosahedronGeometry(1, LQ ? 0 : 1), octa = () => new THREE.OctahedronGeometry(1, 0);
-
-// ---------- shapes: about 1 m tall at scale 1, base at y = 0 ----------
-function brain(seed, freq, sx = 1, flat = 0.62) {
-  const b = new GB(seed), g = new THREE.IcosahedronGeometry(1, lq(3, 1)), p = g.attributes.position, v = new V3();
-  const gr = (x, z) => Math.sin(freq * N(x * 1.3 + seed, z * 1.3 - seed));
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); v.multiplyScalar(1 + 0.07 * gr(v.x * sx, v.z)); v.y = Math.max(v.y * flat, -0.1); v.x *= sx; p.setXYZ(i, v.x, v.y, v.z); }
-  b.add(g, null, (q) => gray(0.72 + 0.4 * gr(q.x / sx, q.z) + 0.14 * q.y), { jitter: 0.04, glow: (q) => (gr(q.x / sx, q.z) < -0.3 ? 0.9 : 0.15) });
-  return b;
-}
-function staghorn(seed, { trunks = 4, depth = 3, len = 0.42, rad = 0.075, spread = 0.9, up = 0.4, H = 1.4 } = {}) {
-  const b = new GB(seed), r = b.rng;
-  const grow = (p, dir, l, rd, d) => {
-    const e = p.clone().addScaledVector(dir, l);
-    b.add(tubeGeo([p, e], [rd, rd * 0.82], d >= 2 ? 4 : 3, d === 0), null, (v) => gray(0.6 + 0.6 * clamp01(v.y / H)), { jitter: 0.08, glow: (v) => 0.25 + 0.6 * clamp01(v.y / H) });
-    if (d === 0) return;
-    for (let i = 0, n = 2 + (r() < 0.3 ? 1 : 0); i < n; i++) {
-      const nd = new V3(dir.x + (r() - 0.5) * spread * 2, dir.y + (r() - 0.25) * 0.5 + up * 0.4, dir.z + (r() - 0.5) * spread * 2).normalize();
-      if (nd.y < 0.15) { nd.y = 0.15; nd.normalize(); }
-      grow(e, nd, l * (0.76 + r() * 0.22), rd * 0.78, d - 1);
-    }
-  };
-  if (LQ) { depth = Math.max(1, depth - 1); len *= 1.25; rad *= 1.25; }
-  for (let i = 0; i < trunks; i++) {
-    const a = i / trunks * TAU + r() * 0.8, o = 0.05 + r() * 0.22, lean = 0.25 + r() * spread * 0.6;
-    grow(new V3(Math.sin(a) * o, -0.05, Math.cos(a) * o), new V3(Math.sin(a) * lean, 1, Math.cos(a) * lean).normalize(), len * (0.8 + r() * 0.4), rad, depth);
-  }
-  return b;
-}
-function elkhorn(seed, arms = 5) {
-  const b = new GB(seed), r = b.rng, col = (v) => gray(0.62 + 0.5 * clamp01(v.y / 1.1)), o = { jitter: 0.06, glow: 0.3 };
-  b.add(tubeGeo([new V3(0, -0.1, 0), new V3(0.02, 0.2, 0), new V3(0, 0.38, 0)], [0.24, 0.2, 0.17], 6, false), null, col, o);
-  for (let i = 0; i < arms; i++) {
-    const a = i / arms * TAU + (r() - 0.5) * 0.7, el = 0.25 + r() * 0.45, L = 0.8 + r() * 0.5, dx = Math.sin(a), dz = Math.cos(a);
-    const p0 = new V3(dx * 0.06, 0.34, dz * 0.06), p1 = p0.clone().add(new V3(dx * L * 0.5, L * 0.5 * Math.tan(el) * 0.6, dz * L * 0.5)), p2 = p1.clone().add(new V3(dx * L * 0.5, L * 0.5 * Math.tan(el), dz * L * 0.5));
-    b.add(tubeGeo([p0, p1, p2], [0.15, 0.16, 0.15], 6, false, 0.32), null, col, o);
-    for (let k = 0, nk = 2 + ((r() * 2) | 0); k < nk; k++) {
-      const a2 = a + (k - (nk - 1) / 2) * (0.5 + r() * 0.3), l2 = 0.3 + r() * 0.3, p3 = p2.clone().add(new V3(Math.sin(a2) * l2, l2 * (0.3 + r() * 0.5), Math.cos(a2) * l2));
-      b.add(tubeGeo([p2, p3], [0.13, 0.07], 5, true, 0.35), null, col, o);
-    }
-  }
-  return b;
-}
-function plateDisc(b, y, rr, ox, oz, seed, tilt = 0, ry = 0, thick = 0.1, cup = 0.08) {
-  const g = new THREE.CylinderGeometry(rr, rr * 0.8, thick, lq(20, 8), 1), p = g.attributes.position, v = new V3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i); const a = Math.atan2(v.z, v.x), k = 1 + 0.07 * Math.sin(a * 3 + seed) + 0.06 * Math.sin(a * 7 + seed * 2) + 0.04 * Math.sin(a * 13 + seed);
-    v.x *= k; v.z *= k; const d = Math.hypot(v.x, v.z) / rr; v.y += cup * rr * d * d + 0.04 * Math.sin(a * 4 + seed) * d; p.setXYZ(i, v.x, v.y, v.z);
-  }
-  b.add(g, mat(ox, y, oz, tilt, ry, 0), (q) => { const d = Math.hypot(q.x - ox, q.z - oz) / rr; return gray((0.62 + 0.42 * d * d + 0.1 * Math.sin(Math.atan2(q.z - oz, q.x - ox) * 20)) * (q.y > y + 0.02 ? 1 : 0.55)); }, { jitter: 0.16, glow: (q) => (q.y > y ? 0.5 : 0.1) });
-}
-function plateCoral(seed, whorl) {   // foliose / mesophotic plates: thin tiers in a spiral (whorl) or a wide shingled shelf
-  const b = new GB(seed), r = b.rng;
-  if (whorl) {
-    for (let i = 0; i < 9; i++) { const a = i * 2.4 + r() * 0.3, d = 0.18 + i * 0.05; plateDisc(b, 0.12 + i * 0.07, 0.34 + r() * 0.16 + i * 0.03, Math.sin(a) * d, Math.cos(a) * d, seed + i, -(0.35 + r() * 0.3), a, 0.05, 0.25); }
-  } else {
-    for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.55 + (r() - 0.5) * 0.2, d = 0.3 + r() * 0.25; plateDisc(b, 0.18 + r() * 0.25, 0.6 + r() * 0.3, Math.sin(a) * d, Math.cos(a) * d, seed + i * 3, -(0.12 + r() * 0.15), a, 0.05, 0.05); }
-  }
-  return b;
-}
-function pillar(seed, n = 7) {
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0; i < n; i++) {
-    const a = r() * TAU, d = r() * 0.38, h = 0.6 + r() * 1.1, rad = 0.11 + r() * 0.07, lx = (r() - 0.5) * 0.15, lz = (r() - 0.5) * 0.15, x = Math.sin(a) * d, z = Math.cos(a) * d;
-    b.add(tubeGeo([new V3(x, -0.05, z), new V3(x + lx * 0.5, h * 0.5, z + lz * 0.5), new V3(x + lx, h, z + lz)], [rad * 1.1, rad, rad * 0.95], 6, true), null, (v) => gray(0.72 + 0.35 * clamp01(v.y / 1.7)), { jitter: 0.22, glow: 1 });
-  }
-  return b;
-}
-function finger(seed) {
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0; i < 9; i++) {
-    const a = r() * TAU, d = 0.05 + r() * 0.5, h = 0.4 + r() * 0.8, bx = Math.sin(a) * d, bz = Math.cos(a) * d, lean = (r() - 0.5) * 0.4;
-    b.add(tubeGeo([new V3(bx, -0.05, bz), new V3(bx + lean * 0.5, h * 0.5, bz), new V3(bx + lean, h, bz + lean * 0.3)], [0.13, 0.12, 0.1], 5, true), null, (v) => gray(0.8 + Math.min(0.5, v.y * 0.5)), { jitter: 0.12, glow: 0.6 });
-  }
-  return b;
-}
-function lettuce(seed, n = 7) {   // ruffled upright sheets
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0; i < n; i++) {
-    const a = r() * TAU, d = r() * 0.3, yaw = r() * TAU, w = 0.35 + r() * 0.25, h = 0.35 + r() * 0.35, ph = r() * 9, x0 = Math.sin(a) * d, z0 = Math.cos(a) * d, cy = Math.cos(yaw), sy = Math.sin(yaw);
-    const pt = (u, v) => { const s = (u - 0.5) * w, bend = 0.18 * Math.sin(u * 3 + ph) * v + 0.06 * Math.sin(u * 22 + ph) * v * v, yy = v * h * (1 - 0.3 * (2 * u - 1) ** 2); return [x0 + s * cy + bend * sy, yy - 0.03, z0 - s * sy + bend * cy]; };
-    b.add(sheetGeo(7, 3, pt), null, (q) => gray(0.6 + 0.6 * clamp01(q.y / 0.6)), { double: true, jitter: 0.1, glow: (q) => 0.2 + 0.8 * clamp01(q.y / 0.6) });
-  }
-  return b;
-}
-function starBoulder(seed, lobes, tall = 0.7) {   // star / boulder coral: massive lobes speckled with star-shaped polyps
-  const b = new GB(seed), r = b.rng;
-  const spot = (q) => { const f = Math.sin(q.x * 31 + seed) * Math.sin(q.y * 29) * Math.sin(q.z * 33 - seed); return f > 0.35; };
-  for (let i = 0; i < lobes; i++) {
-    const a = r() * TAU, d = i ? 0.3 + r() * 0.35 : 0, s = i ? 0.38 + r() * 0.3 : 0.6;
-    b.add(blobGeo(i ? lq(1, 0) : lq(2, 1), 0.14, seed + i * 3.1, -0.35), mat(Math.sin(a) * d, s * 0.2, Math.cos(a) * d, 0, r() * 6, 0, s, s * tall * (0.9 + r() * 0.4), s), (q) => gray((spot(q) ? 1.15 : 0.72) + 0.25 * clamp01(q.y)), { jitter: 0.1, glow: (q) => (spot(q) ? 1 : 0.15) });
-  }
-  return b;
-}
-function fireCoral(seed) {   // upright blades, pale tips
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0, nb = lq(6, 4); i < nb; i++) {
-    const yaw = r() * TAU, ox = (r() - 0.5) * 0.5, oz = (r() - 0.5) * 0.5, h = 0.4 + r() * 0.5, w = 0.15 + r() * 0.15, c = [], sd = [], hw = [];
-    for (let j = 0, ns = lq(3, 1); j <= ns; j++) { const s = j / ns; c.push(new V3(ox, -0.05 + s * h, oz)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push(w * (1 - 0.25 * s) + 0.03 * Math.sin(j * 2.3 + i)); }
-    b.add(ribbonGeo(c, sd, hw, 0), null, (v) => gray(0.75 + 0.6 * clamp01((v.y - 0.25) / 0.6)), { double: true, jitter: 0.1, tint: (v) => 1 - 0.7 * clamp01((v.y - 0.55) / 0.35), glow: 0.4 });
-  }
-  return b;
-}
-function seaFan(seed, span, tallK, two) {
-  const b = new GB(seed), R = lq(5, 3), A = lq(12, 6);
-  const one = (ry, sc) => {
-    const P = (i, j) => { const a = (j / A - 0.5) * span, rr = i / R; return new V3(Math.sin(a) * rr * 1.1, 0.28 + Math.cos(a) * rr * tallK, 0.08 * Math.sin(rr * 7 + a * 3 + seed)); };
-    const pts = [];
-    for (let i = 1; i <= R; i++) for (let j = 0; j < A; j++) {
-      if (i === 1) { pts.push(new V3(0, 0.28, 0), P(i, j), P(i, j + 1)); continue; }
-      const a = P(i - 1, j), c = P(i, j), d = P(i, j + 1), e = P(i - 1, j + 1); pts.push(a, c, d, a, d, e);
-    }
-    const lat = (v) => { const a = Math.atan2(v.x, v.y - 0.28), rr = Math.hypot(v.x, v.y - 0.28); return gray(0.42 + 0.8 * Math.max(Math.pow(Math.abs(Math.sin(a * 13)), 0.5), Math.pow(Math.abs(Math.sin(rr * 19)), 3))); };
-    const m = new THREE.Matrix4().makeRotationY(ry).multiply(new THREE.Matrix4().makeScale(sc, sc, sc));
-    b.add(new THREE.BufferGeometry().setFromPoints(pts), m, lat, { double: true, sway: (v) => 0.06 * Math.max(0, v.y - 0.3), glow: 0.35 });
-  };
-  one(0, 1); if (two) one(0.7, 0.75);
-  b.add(tubeGeo([new V3(0, -0.1, 0), new V3(0, 0.32, 0)], [0.07, 0.05], 4, false), null, gray(0.6));
-  return b;
-}
-function seaWhips(seed, n, candelabra) {
-  const b = new GB(seed), r = b.rng, col = (v) => gray(0.75 + 0.3 * clamp01(v.y / 2));
-  const rod = (p0, dir, len, rad) => {
-    const pts = [], rads = [], bend = (r() - 0.5) * 0.4;
-    for (let i = 0, ns = lq(4, 2); i <= ns; i++) { const t = i / ns; pts.push(new V3(p0.x + dir.x * len * t + bend * t * t, p0.y + dir.y * len * t, p0.z + dir.z * len * t + bend * 0.5 * t * t)); rads.push(rad * (1 - 0.6 * t)); }
-    b.add(tubeGeo(pts, rads, 3, true), null, col, { sway: (v) => 0.18 * Math.pow(clamp01(v.y / 2.2), 2), glow: 0.5 });
-  };
-  if (!candelabra) for (let i = 0; i < n; i++) { const a = r() * TAU, d = r() * 0.15; rod(new V3(Math.sin(a) * d, -0.05, Math.cos(a) * d), new V3(Math.sin(a) * 0.15, 1, Math.cos(a) * 0.15).normalize(), 1.1 + r() * 1.1, 0.035); }
-  else {
-    rod(new V3(0, -0.05, 0), new V3(0, 1, 0), 0.45, 0.06);
-    for (let i = 0; i < n; i++) { const a = i / n * TAU + r() * 0.5; rod(new V3(Math.sin(a) * 0.04, 0.35, Math.cos(a) * 0.04), new V3(Math.sin(a) * 0.35, 1, Math.cos(a) * 0.35).normalize(), 0.7 + r() * 0.8, 0.04); }
-  }
-  return b;
-}
-function anemone(seed) {   // a host anemone: column and three rings of writhing tentacles with bulb tips
-  const b = new GB(seed), r = b.rng;
-  b.add(new THREE.CylinderGeometry(0.2, 0.27, 0.3, lq(8, 5)).translate(0, 0.1, 0), null, gray(0.5), { tint: 0.6 });
-  for (const [n, rad, h] of LQ ? [[5, 0.07, 0.55], [8, 0.17, 0.48]] : [[8, 0.07, 0.55], [12, 0.15, 0.5], [16, 0.23, 0.4]]) for (let i = 0; i < n; i++) {
-    const a = i / n * TAU + r(), dx = Math.sin(a), dz = Math.cos(a), hh = h * (0.8 + r() * 0.4);
-    const w = (v) => Math.pow(Math.max(0, v.y - 0.2) / 0.6, 1.3);
-    b.add(tubeGeo([new V3(dx * rad, 0.2, dz * rad), new V3(dx * (rad + 0.1), 0.2 + hh * 0.55, dz * (rad + 0.1)), new V3(dx * (rad + 0.2), 0.2 + hh, dz * (rad + 0.2))], [0.045, 0.036, 0.024], 3, true), null, (v) => gray(0.7 + (v.y - 0.2) * 1.3), { sway: (v) => 0.1 * w(v), writhe: w, glow: 0.5 });
-  }
-  return b;
-}
-function carpetAnemone(seed) {
-  const b = new GB(seed), r = b.rng;
-  b.add(discGeo(3, 22, (a) => 0.5 + 0.06 * Math.sin(a * 6 + seed), (t, a) => 0.1 + 0.05 * t * Math.sin(a * 13) - 0.04 * t * t), null, (q) => gray(0.7 + 0.4 * Math.abs(Math.sin(q.x * 25 + q.z * 18))), { double: true, sway: (v) => 0.03 * Math.hypot(v.x, v.z), writhe: (v) => 0.4 * Math.hypot(v.x, v.z), glow: 0.6 });
-  for (let i = 0, nb = lq(16, 5); i < nb; i++) { const a = r() * TAU, d = 0.1 + r() * 0.36; b.add(octa(), mat(Math.sin(a) * d, 0.12, Math.cos(a) * d, 0, 0, 0, 0.045, 0.06, 0.045), gray(1.08), { sway: 0.03, writhe: 0.4, glow: 1 }); }
-  return b;
-}
-function zoanthids(seed) {   // a carpet of little button polyps
-  const b = new GB(seed), r = b.rng;
-  b.add(discGeo(2, 14, (a) => 0.55 + 0.1 * Math.sin(a * 3 + seed) + 0.05 * Math.sin(a * 7), (t) => 0.025 * (1 - t * t)), null, gray(0.45), { tint: 0.5 });
-  for (let i = 0, n = lq(26, 0); i < n; i++) {
-    const a = r() * TAU, d = Math.sqrt(r()) * 0.48, x = Math.sin(a) * d, z = Math.cos(a) * d, h = 0.04 + r() * 0.05, s = 0.035 + r() * 0.02, tilt = (r() - 0.5) * 0.4;
-    b.add(new THREE.CylinderGeometry(s, s * 0.8, h, 5, 1, true).translate(0, h / 2, 0), mat(x, 0, z, tilt, 0, tilt), gray(0.6), { tint: 0.6 });
-    b.add(discGeo(1, 6, () => s * 1.35, () => 0), mat(x + Math.sin(tilt) * h, h, z, tilt, r() * 6, tilt), (q) => gray(Math.hypot(q.x - x, q.z - z) < s * 0.5 ? 1.25 : 0.95), { glow: 1 });
-  }
-  if (LQ) for (let i = 0; i < 10; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 0.45; b.add(discGeo(1, 6, () => 0.07, () => 0), mat(Math.sin(a) * d, 0.035, Math.cos(a) * d), gray(1.1), { glow: 1 }); }
-  return b;
-}
-function barrelSponge(seed, wide) {
-  const b = new GB(seed), w = wide ? 1.35 : 1, h = wide ? 0.8 : 1.15;
-  const outer = new THREE.LatheGeometry([[0.24, -0.05], [0.4, 0.2], [0.5, 0.55], [0.48, 0.85], [0.45, 1]].map(([x, y]) => new THREE.Vector2(x * w, y * h)), lq(16, 7));
-  const p = outer.attributes.position; for (let i = 0; i < p.count; i++) { _v.fromBufferAttribute(p, i); const k = 1 + 0.07 * Math.cos(Math.atan2(_v.z, _v.x) * 12); p.setXYZ(i, _v.x * k, _v.y, _v.z * k); }
-  b.add(outer, null, (v) => gray(0.62 + 0.4 * v.y / h + 0.12 * Math.cos(Math.atan2(v.z, v.x) * 12)), { jitter: 0.05 });
-  b.add(new THREE.LatheGeometry([[0.36, 0.98], [0.33, 0.6], [0.05, 0.42]].map(([x, y]) => new THREE.Vector2(x * w, y * h)), lq(16, 7)), null, gray(0.3), { double: true });
-  return b;
-}
-function tubeSponge(seed, n) {
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0; i < n; i++) {
-    const a = r() * TAU, d = i ? 0.1 + r() * 0.2 : 0, h = 0.45 + r() * 0.8, rad = 0.08 + r() * 0.06, lean = 0.1 + r() * 0.25, m = mat(Math.sin(a) * d, -0.05, Math.cos(a) * d, lean, a, 0).clone();
-    b.add(new THREE.CylinderGeometry(rad, rad * 0.8, h, lq(8, 5), lq(2, 1), true).translate(0, h / 2, 0), m, (v) => gray(0.7 + 0.35 * v.y / 1.2), { jitter: 0.1 });
-    b.add(new THREE.CylinderGeometry(rad * 0.8, rad * 0.7, h * 0.7, lq(8, 5), 1, true).translate(0, h * 0.65, 0), m, gray(0.25), { double: true });
-  }
-  return b;
-}
-function ropeSponge(seed, n) {   // rope sponge: a few thin cords arching and trailing over the rock, knobbly and soft
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0; i < n; i++) {
-    const a = i / n * TAU + r() * 0.8, len = 0.6 + r() * 0.5, up = 0.35 + r() * 0.5, pts = [], rads = [], ns = lq(5, 2), curl = (r() - 0.5) * 1.4;
-    for (let k = 0; k <= ns; k++) { const t = k / ns, aa = a + curl * t; pts.push(new V3(Math.sin(aa) * len * t, up * Math.sin(Math.PI * Math.min(1, t * 1.25)) - 0.02, Math.cos(aa) * len * t)); rads.push(0.035 * (1 - 0.35 * t) * (1 + 0.25 * Math.sin(t * 17 + i))); }
-    b.add(tubeGeo(pts, rads, 4, true), null, (v) => gray(0.8 + 0.3 * clamp01(v.y / 0.8)), { jitter: 0.12, sway: (v) => 0.03 * clamp01(v.y / 0.8), glow: 0.3 });
-  }
-  return b;
-}
-function vaseSponge(seed) {   // a flared vase / azure tube with a rippled lip
-  const b = new GB(seed), pts = [[0.08, -0.05], [0.14, 0.2], [0.22, 0.5], [0.34, 0.8], [0.42, 0.95]].map(([x, y]) => new THREE.Vector2(x, y));
-  const g = new THREE.LatheGeometry(pts, lq(14, 6)), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { _v.fromBufferAttribute(p, i); const a = Math.atan2(_v.z, _v.x), k = 1 + 0.1 * Math.sin(a * 5 + seed) * clamp01(_v.y); p.setXYZ(i, _v.x * k, _v.y + 0.05 * Math.sin(a * 5 + seed) * clamp01(_v.y - 0.6), _v.z * k); }
-  b.add(g, null, (v) => gray(0.7 + 0.45 * v.y), { double: true, jitter: 0.06, glow: 0.2 });
-  return b;
-}
-function encrusting(seed, lobed) {
-  const b = new GB(seed), k1 = 2 + (seed % 3), k2 = 5 + (seed % 4);
-  const rad = (a) => 0.5 * (1 + (lobed ? 0.28 : 0.12) * Math.sin(a * k1 + seed) + 0.12 * Math.sin(a * k2 + seed * 2));
-  b.add(discGeo(3, 18, rad, (t, a) => (lobed ? 0.09 : 0.05) * (1 - t * t) + (lobed ? 0.02 * Math.sin(a * 9) * t : 0.015 * Math.sin(a * 17 + t * 9))), null, (q) => gray(0.82 + 0.3 * Math.hypot(q.x, q.z) + (lobed ? 0 : 0.18 * Math.sin(q.x * 40) * Math.sin(q.z * 40))), { jitter: 0.12, glow: 0.3 });
-  return b;
-}
-function coralline(seed) {   // pink coralline algae: a thin crust with knobby rhodolith lumps
-  const b = new GB(seed), r = b.rng;
-  b.add(discGeo(2, 16, (a) => 0.55 + 0.15 * Math.sin(a * 4 + seed) + 0.06 * Math.sin(a * 11), (t, a) => 0.03 * (1 - t) + 0.01 * Math.sin(a * 9)), null, (q) => gray(0.85 + 0.25 * Math.sin(q.x * 18 + q.z * 13)), { jitter: 0.1 });
-  for (let i = 0, n = lq(7, 3); i < n; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 0.4, s = 0.05 + r() * 0.06; b.add(blobGeo(0, 0.3, seed + i, -0.2), mat(Math.sin(a) * d, s * 0.4, Math.cos(a) * d, 0, r() * 6, 0, s, s * 0.8, s), gray(1.05), { jitter: 0.15 }); }
-  return b;
-}
 function seaGrass(seed) {
-  const b = new GB(seed), r = b.rng, dark = C('#3e6b3a'), light = C('#8fa860'), tc = new THREE.Color();
-  for (let i = 0, nb = lq(9, 5); i < nb; i++) {
-    const a = r() * TAU, d = r() * 0.35, yaw = r() * TAU, h = 0.4 + r() * 0.55, lx = (r() - 0.5) * 0.5, lz = (r() - 0.5) * 0.5, c = [], sd = [], hw = [];
-    for (let j = 0, ns = lq(3, 1); j <= ns; j++) { const s = j / ns; c.push(new V3(Math.sin(a) * d + lx * s * s, s * h, Math.cos(a) * d + lz * s * s)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push(0.05 * (1 - s * 0.6)); }
-    b.add(ribbonGeo(c, sd, hw, 0), null, (v) => tc.copy(dark).lerp(light, clamp01(v.y / 0.9)), { double: true, jitter: 0.12, tint: 0.35, sway: (v) => 0.12 * v.y * v.y });
-  }
-  return b;
-}
-function blackCoral(seed) {   // a bushy spiral of dark stems; the living polyps on the twigs are pale
-  const b = new GB(seed), r = b.rng, H = 1.6, sw = (v) => 0.05 * Math.pow(clamp01(v.y / H), 2);
-  b.add(tubeGeo([new V3(0, -0.05, 0), new V3(0.05, 0.6, 0), new V3(-0.04, 1.2, 0.03), new V3(0, H, 0)], [0.05, 0.04, 0.03, 0.015], 4, true), null, C('#3a2a22'), { tint: 0, sway: sw });
-  for (let i = 0, n = lq(14, 7); i < n; i++) {
-    const t = 0.15 + i / n * 0.8, a = i * 2.39, y = t * H, l = 0.15 + 0.35 * Math.sin(t * Math.PI), p0 = new V3(0, y, 0), p1 = new V3(Math.sin(a) * l, y + l * 0.5, Math.cos(a) * l);
-    b.add(tubeGeo([p0, p1], [0.02, 0.012], 3, true), null, C('#4a3428'), { tint: 0, sway: sw });
-    for (let k = 0, nk = lq(3, 1); k < nk; k++) { const u = 0.4 + k * 0.25; b.add(octa(), mat(p1.x * u, p0.y + (p1.y - p0.y) * u + 0.03, p1.z * u, 0, r() * 6, 0, 0.05, 0.07, 0.05), gray(1.0), { sway: sw, glow: 1, jitter: 0.2 }); }
-  }
-  return b;
-}
-function cupCoral(seed) {   // orange sun corals: cups with a star of tentacles that open at night
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0, n = lq(12, 6); i < n; i++) {
-    const a = r() * TAU, d = Math.sqrt(r()) * 0.3, x = Math.sin(a) * d, z = Math.cos(a) * d, h = 0.06 + r() * 0.12, s = 0.05 + r() * 0.03, tx = (r() - 0.5) * 0.5, tz = (r() - 0.5) * 0.5;
-    const m = mat(x, 0, z, tx, 0, tz).clone();
-    b.add(new THREE.CylinderGeometry(s, s * 0.85, h, lq(6, 4), 1, true).translate(0, h / 2, 0), m, gray(0.75), { glow: 0.2 });
-    b.add(discGeo(1, lq(10, 5), (aa) => s * (1.5 + 0.5 * Math.cos(aa * 10)), () => 0).translate(0, h, 0), m, (q) => gray(1.1), { glow: 1, writhe: 0.15 });
-  }
-  return b;
-}
-function seaPen(seed) {   // a feather on a stalk, standing on sand
-  const b = new GB(seed), r = b.rng, H = 0.7, sw = (v) => 0.06 * clamp01(v.y / H);
-  b.add(tubeGeo([new V3(0, -0.05, 0), new V3(0, H, 0)], [0.025, 0.015], 4, true), null, gray(0.9), { tint: 0.5, sway: sw });
-  for (let i = 0, n = lq(10, 5); i < n; i++) for (const sg of [-1, 1]) {
-    const y = 0.2 + i / n * (H - 0.2), w = 0.12 * Math.sin((i + 0.5) / n * Math.PI) + 0.03;
-    b.add(ribbonGeo([new V3(0, y, 0), new V3(sg * w, y + 0.05, 0)], [new V3(0, 0, 1)], [0.02, 0.035], 0), null, gray(1.0), { double: true, sway: sw, glow: 0.9 });
-  }
-  void r; return b;
-}
-function rubble(seed) {
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0, nb = lq(9, 5); i < nb; i++) { const a = r() * TAU, d = r() * 0.7, yaw = r() * TAU, l = 0.18 + r() * 0.3, x = Math.sin(a) * d, z = Math.cos(a) * d, dx = Math.sin(yaw) * l / 2, dz = Math.cos(yaw) * l / 2;
-    b.add(tubeGeo([new V3(x - dx, 0.03, z - dz), new V3(x + dx, 0.05 + r() * 0.05, z + dz)], [0.035 + r() * 0.025, 0.03], 3, true), null, gray(0.85 + r() * 0.2), { jitter: 0.1 }); }
-  for (let i = 0; i < 2; i++) { const a = r() * TAU, d = r() * 0.6; b.add(ico0(), mat(Math.sin(a) * d, 0.02, Math.cos(a) * d, r(), r() * 6, 0, 0.06 + r() * 0.06, 0.04, 0.07), gray(0.78), { jitter: 0.15 }); }
-  return b;
-}
-function deadStag(seed) {   // a dead staghorn thicket: broken stubs furred with algae
-  const b = staghorn(seed, { trunks: 5, depth: 1, len: 0.38, spread: 1.0, up: 0.2, H: 0.8 }), r = b.rng;
-  for (let i = 0; i < 4; i++) { const a = r() * TAU, d = r() * 0.6; b.add(tubeGeo([new V3(Math.sin(a) * d, 0.02, Math.cos(a) * d), new V3(Math.sin(a) * d + 0.25, 0.06, Math.cos(a) * d + 0.1)], [0.05, 0.04], 3, true), null, gray(0.8)); }
-  // dead coral has no polyps: clear the glow
-  for (let i = 2; i < b.a.length; i += 4) b.a[i] = 0;
-  return b;
+  const dark = C('#3e6b3a'), light = C('#8fa860');
+  return grassTuft(seed, dark, light);
 }
 
 // =====================================================================================================
@@ -487,7 +135,7 @@ export const CORAL_KINDS = {
   pen:       { name: 'Sea pen', h: 0.79, w: 0.33, variants: [() => seaPen(271)], mat: 'sway', pal: 'pen', s: [0.34, 0.63], foot: 0.15, align: 0.1, small: true, occ: false },
   black:     { name: 'Black coral', h: 1.82, w: 1.05, variants: [() => blackCoral(281), () => blackCoral(282)], mat: 'sway', pal: 'black', s: [0.62, 1.09], foot: 0.48, align: 0.3 },
   cup:       { name: 'Orange cup coral', h: 0.22, w: 0.79, variants: [() => cupCoral(291)], pal: 'cup', s: [0.48, 1.13], foot: 0.3, align: 0.9, small: true, occ: false },
-  bleached:  { name: 'Bleached coral', h: 1.61, w: 3.37, variants: [() => staghorn(14, { trunks: 4, depth: 3, len: 0.42, spread: 0.9 }), () => elkhorn(24, 5), () => brain(53, 12, 1)], pal: 'bleach', s: [0.45, 0.89], foot: 0.98, align: 0.3, glow: 0 },
+  bleached:  { name: 'Bleached coral', h: 1.61, w: 3.37, variants: [() => staghorn(14, { trunks: 4, depth: 3, len: 0.42, spread: 0.9 }), () => elkhorn(24, 5, 10), () => brain(53, 12, 1)], pal: 'bleach', s: [0.45, 0.89], foot: 0.98, align: 0.3, glow: 0 },
   dead:      { name: 'Dead coral', h: 0.72, w: 1.29, variants: [() => deadStag(15)], pal: 'dead', s: [0.69, 1.38], foot: 0.6, align: 0.4, glow: 0 },
   rubble:    { name: 'Coral rubble', h: 0.14, w: 1.68, variants: [() => rubble(171), () => rubble(172)], pal: 'rubble', s: [0.61, 1.42], foot: 0.6, align: 1.0, sink: 0.02, small: true, occ: false },
 };
@@ -561,6 +209,7 @@ function coralMaterial(kind) {
   return makeToonMaterial({
     vertexColors: true, key: 'coral-' + kind,
     onShader: (sh) => {
+      coralLook(sh, kind === 'sway');
       sh.uniforms.uCoNight = SHARED.night;
       let v = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aC;\nuniform float uTime;\nuniform float uCoNight;\nvarying float vCoGlow;\nvarying vec3 vCoFl;')
         .replace('#include <color_vertex>', COLOR_V)
@@ -593,7 +242,7 @@ function coralMaterial(kind) {
 let LIB = null;
 function lib() {
   if (LIB) return LIB;
-  LIB = { MAT: { static: coralMaterial('static'), sway: coralMaterial('sway'), anem: coralMaterial('anem') }, geo: {}, patchMat: makeToonMaterial({ vertexColors: true, key: 'coral-patch' }), rockMat: makeToonMaterial({ vertexColors: true, key: 'coral-rock' }) };
+  LIB = { MAT: { static: coralMaterial('static'), sway: coralMaterial('sway'), anem: coralMaterial('anem') }, geo: {}, patchMat: makeToonMaterial({ vertexColors: true, key: 'coral-patch' }), rockMat: makeToonMaterial({ vertexColors: true, key: 'coral-rock', onShader: rockLook }) };
   return LIB;
 }
 /** What a region's warm list needs from the kit (task 3.4b): the three coral materials as the pools draw them (instanced, with an
@@ -614,7 +263,8 @@ function kindGeo(key) { const g = kindGeoGen(key); let r = g.next(); while (!r.d
 function* kindGeoGen(key) {
   const L = lib(); if (L.geo[key]) return;
   const d = CORAL_KINDS[key], hi = [], lo = [];
-  for (const f of d.variants) { hi.push(f().geometry()); yield; LQ = true; try { lo.push(f().geometry()); } finally { LQ = false; } yield; }
+  const H = d.h / (d.sy?.[1] ?? 1.1), W = d.w / 1.1;
+  for (const f of d.variants) { hi.push(f().within(H, W).geometry()); yield; coarse(true); try { lo.push(f().within(H, W).geometry()); } finally { coarse(false); } yield; }
   if (d.glow === 0) for (const g of [...hi, ...lo]) { const a = g.attributes.aC.array; for (let i = 2; i < a.length; i += 4) a[i] = 0; }
   if (L.geo[key]) { for (const g of [...hi, ...lo]) g.dispose(); return; }   // built meanwhile by a direct call
   L.geo[key] = { hi, lo, tris: hi.map((g) => g.attributes.position.count / 3), loTris: lo.map((g) => g.attributes.position.count / 3) };
@@ -733,6 +383,7 @@ const _cp = new V3(), _cd = new V3();
 // 4. Reef rock: domes, ridges and spires as height fields (drawn as flat-shaded meshes, solid through collide) plus
 //    3D blobs for overhangs and caves (sphere colliders).
 // =====================================================================================================
+const FOOT = C('#cfc09a');
 const SSEG = 20, RINGS_TALL = [0, 0.18, 0.34, 0.48, 0.6, 0.7, 0.79, 0.86, 0.915, 0.955, 0.98, 0.995, 1.0], RINGS = [0, 0.25, 0.45, 0.62, 0.76, 0.87, 0.94, 0.985, 1.0];
 function makeRocks(ground, rng) {
   const domes = [];
@@ -776,7 +427,7 @@ function makeRocks(ground, rng) {
     for (let i = 0; i < l.length; i++) { const y = domeY(l[i], x, z); if (y > h) h = y; }
     return h;
   }
-  const tcol = new THREE.Color(), PINK = C('#c98ba6'), PURP = C('#9b86b8'), gv = new Float32Array(RINGS_TALL.length * SSEG * 6);
+  const tcol = new THREE.Color(), PINK = C('#c98ba6'), PURP = C('#9b86b8'), gv = new Float32Array(RINGS_TALL.length * SSEG * 9);
   function mesh(sb, P, i0 = 0, i1 = domes.length) {
     for (let di = i0; di < Math.min(i1, domes.length); di++) {
       const d = domes[di], base = d.rock || P.rock[(d.sd * 7 | 0) % P.rock.length], top1 = d.y0 + d.H, top0 = d.y0 + d.H * 0.7, RG = d.H > 8 ? RINGS_TALL : RINGS, NR = RG.length;
@@ -786,14 +437,15 @@ function makeRocks(ground, rng) {
         const y = t >= 1 ? d.y0 - 0.9 : prof(d, t, x, z);
         if (d.lumpy && t > 0.3) { const k = d.lumpy * d.r * N(y * 0.35 + d.sd, a * 2.5) * t; x += Math.sin(a) * k; z += Math.cos(a) * k; }   // knobbly flanks on spires (drawn only)
         const n1 = N(x * 0.45 + 3, z * 0.45 + y * 0.5), n2 = N(x * 1.3 - y, z * 1.3 + 5);
-        tcol.copy(base).lerp(n1 > 0 ? PINK : PURP, sm(0.15, 0.55, Math.abs(n1)) * 0.5).multiplyScalar(0.92 + 0.16 * n2).lerp(P.turf, sm(top0, top1, y) * 0.45);
-        const o = (i * SSEG + j) * 6; gv[o] = x; gv[o + 1] = y; gv[o + 2] = z; gv[o + 3] = tcol.r; gv[o + 4] = tcol.g; gv[o + 5] = tcol.b;
+        tcol.copy(base).lerp(n1 > 0 ? PINK : PURP, sm(0.15, 0.55, Math.abs(n1)) * 0.5).multiplyScalar(0.92 + 0.16 * n2).lerp(P.turf, sm(top0, top1, y) * 0.45).lerp(FOOT, 0.6 * (1 - sm(d.y0 + 0.25, d.y0 + 1.1, y)));   // sand lies against its foot
+        const o = (i * SSEG + j) * 9; gv[o] = x; gv[o + 1] = y; gv[o + 2] = z; gv[o + 3] = tcol.r; gv[o + 4] = tcol.g; gv[o + 5] = tcol.b;
       }
-      const V = (i, j) => (i * SSEG + (j % SSEG)) * 6, js = d.r * Math.max(d.ax, d.az) < 2.6 ? 2 : 1;
+      gridNormals(gv, NR, SSEG);
+      const V = (i, j) => (i * SSEG + (j % SSEG)) * 9, js = d.r * Math.max(d.ax, d.az) < 2.6 ? 2 : 1;
       for (let i = 0; i < NR - 1; i++) {
         for (let j = 0; j < SSEG; j += js) {
           const A = V(i, j), B = V(i + 1, j), Cc = V(i + 1, j + js), E = V(i, j + js);
-          sb.tri(gv, A, Cc, B, 0.92 + sb.rng() * 0.16); if (i) sb.tri(gv, A, E, Cc, 0.92 + sb.rng() * 0.16);
+          sb.tri(gv, A, B, Cc, 0.97 + sb.rng() * 0.06); if (i) sb.tri(gv, A, Cc, E, 0.97 + sb.rng() * 0.06);
         }
       }
     }
@@ -1331,7 +983,7 @@ function* buildSiteGen(site, ctx) {
 
   // ---------------- meshes: rock (chunks of 16 domes), blobs, far colour patches ----------------
   const P0 = ROCKS[type] ?? ROCKS.patch, L = lib(), meshes = []; let rockTris = 0;
-  const flush = (b, name, m = L.rockMat, cast = false) => { if (!b.tris) return; const mm = new THREE.Mesh(b.geometry(false), m); mm.name = name; mm.castShadow = cast; mm.receiveShadow = true; group.add(freezeMatrix(mm)); meshes.push(mm); rockTris += b.tris; };
+  const flush = (b, name, m = L.rockMat, cast = false) => { if (!b.tris) return; const mm = new THREE.Mesh(b.geometry('plain'), m); mm.name = name; mm.castShadow = cast; mm.receiveShadow = true; group.add(freezeMatrix(mm)); meshes.push(mm); rockTris += b.tris; };
   for (let i = 0; i < rocks.domes.length; i += 8) { const b = new GB(site.seed + i); rocks.mesh(b, P0, i, i + 8); yield 8; flush(b, 'coral-rock'); }
   if (blobs.length) {
     const b = new GB(site.seed + 99), tc = new THREE.Color();
@@ -1342,6 +994,8 @@ function* buildSiteGen(site, ctx) {
   // far patches: a flat disc of the cluster's colour under each cluster, so the reef reads as colour from the boat
   {
     const n = patches.length / 6, pos = new Float32Array(n * 7 * 9), col = new Float32Array(n * 7 * 9);
+    // a patch ends where the rock falls away or rises (its corner stood out in the water as a dark flap)
+    const onRock = (x, y, z, dx, dz) => { let k = 1; for (let q = 0; q < 5 && Math.abs(y - top(x + dx * k, z + dz * k)) > 0.2 + 0.7 * k * Math.hypot(dx, dz); q++) k *= 0.55; return k; };
     let o = 0;
     for (let i = 0; i < n; i++) {
       if (i % 150 === 149) yield 9;
@@ -1350,7 +1004,8 @@ function* buildSiteGen(site, ctx) {
       const cr = patches[i * 6 + 3] * 0.8, cg = patches[i * 6 + 4] * 0.8, cb = patches[i * 6 + 5] * 0.8, a0 = r() * TAU;
       for (let k = 0; k < 7; k++) {
         const a = a0 + k / 7 * TAU, b = a0 + (k + 1) / 7 * TAU, r1 = rr * (0.8 + 0.3 * Math.sin(a * 3 + i)), r2 = rr * (0.8 + 0.3 * Math.sin(b * 3 + i));
-        const ax = x + Math.sin(a) * r1, az = z + Math.cos(a) * r1, bx = x + Math.sin(b) * r2, bz = z + Math.cos(b) * r2;
+        const ka = onRock(x, y, z, Math.sin(a) * r1, Math.cos(a) * r1), kb = onRock(x, y, z, Math.sin(b) * r2, Math.cos(b) * r2);
+        const ax = x + Math.sin(a) * r1 * ka, az = z + Math.cos(a) * r1 * ka, bx = x + Math.sin(b) * r2 * kb, bz = z + Math.cos(b) * r2 * kb;
         pos.set([x, y + 0.08, z, bx, Math.max(y, top(bx, bz) + 0.03), bz, ax, Math.max(y, top(ax, az) + 0.03), az], o);
         col.set([cr, cg, cb, cr * 0.85, cg * 0.85, cb * 0.85, cr * 0.85, cg * 0.85, cb * 0.85], o); o += 9;
       }

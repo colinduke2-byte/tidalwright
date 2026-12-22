@@ -70,6 +70,11 @@ export const SEA_LOOK = {
   reefDark: 0.42, sandLight: 1.10, reefLo: 0.07, reefHi: 0.36,   // seen from above: how much darker coral and rock and lighter sand are drawn, between these brightnesses (at noon)
   deepLiftG: 0.12,   // dive.js: green and blue added to the deep-water fog by day, so deep water stays a full blue,
   deepLiftB: 0.15,   //   not indigo, as the water takes the red and green away
+  hazeK: 0.4,        // dive.js: how far the water's colour is drawn from pure blue toward the pale blue-green of light scattered in it (by day),
+  haze: [0.30, 0.74, 0.92],   //   that colour, as shares of the water's strongest channel
+  hazeDeep: 0.6,     //   and this much further at 30 m, where the light has crossed the most water
+  deepFill: 1.0,     // how much more of the water's own blue lights a surface from 5 to 20 m down (more: a glowing blue floor)
+  vividUw: 0.22,     // coral and fish near the lens: this much more colour than the water leaves them
   fogFallMid: 0.22,  // dive.js: how fast the level (straight ahead) fog darkens with depth
 };
 export const glf = (x) => x.toFixed(3);   // a number written as a GLSL float
@@ -203,14 +208,14 @@ export function applyWaterTint(mat, onShader, key = '') {
   // Sand close to a diver: the small ripples and grain the floor's mesh is too coarse for.
   // Living things and coral close to a diver keep their colour: the few metres between take little of it.
   const vivid = !(REEF_AFAR.test(key) || FISHY.test(key)) ? '' : `
-          { float twL = dot(twBase, vec3(0.2126, 0.7152, 0.0722)); twBase = max(mix(vec3(twL), twBase, 1.0 + 0.55 * exp(-length(vTwWorld - cameraPosition) * 0.06)), 0.0); }`;
+          { float twL = dot(twBase, vec3(0.2126, 0.7152, 0.0722)); twBase = max(mix(vec3(twL), twBase, 1.0 + ${glf(SEA_LOOK.vividUw)} * exp(-length(vTwWorld - cameraPosition) * 0.06)), 0.0); }`;
   const sandy = !SANDY.test(key) ? '' : `
           { float twSd = length(vTwWorld - cameraPosition), twSk = (1.0 - smoothstep(9.0, 26.0, twSd)) * smoothstep(0.72, 0.93, vTwNormal.y);
             if (twSk > 0.0) {
               vec2 twQ = vTwWorld.xz; float twW = sin(twQ.x * 0.61 + 1.7 * sin(twQ.y * 0.37)) + sin(twQ.y * 0.83 + 1.3 * sin(twQ.x * 0.43));
               float twPh = dot(twQ, vec2(0.86, 0.51)) * 15.0 + twW * 1.9, twFw = 1.0 - smoothstep(0.6, 2.4, fwidth(twPh));
               float twG = fract(sin(dot(floor(twQ * 26.0), vec2(12.99, 78.23))) * 43758.5);
-              gl_FragColor.rgb *= 1.0 + twSk * (twFw * (0.13 * sin(twPh) + 0.05 * sin(twPh * 2.0 + 1.0)) * (0.55 + 0.45 * sin(twW * 1.4)) + (twG - 0.5) * 0.10 * (1.0 - smoothstep(3.0, 9.0, twSd)));
+              gl_FragColor.rgb *= 1.0 + twSk * (twFw * (0.13 * sin(twPh) + 0.05 * sin(twPh * 2.0 + 1.0)) * (0.55 + 0.45 * sin(twW * 1.4)) + (twG - 0.5) * 0.02 * (1.0 - smoothstep(3.0, 9.0, twSd)));
             } }`;
   mat.onBeforeCompile = (shader) => {
     if (onShader) onShader(shader);
@@ -379,7 +384,7 @@ export function applyWaterTint(mat, onShader, key = '') {
             ${glf(SEA_LOOK.washUw)} * (1.0 - ${glf(SEA_LOOK.washUwSatKeep)} * twBSat)
             * (1.0 - exp(-(depth + length(vTwWorld - cameraPosition) * ${glf(SEA_LOOK.washUwDist)}) * ${glf(SEA_LOOK.washUwK)})));${vivid}
           // the blue of the water all round fills the sides the sun does not reach, so shapes turn from sunlit to blue, not to grey
-          vec3 lit = twBase * att * (1.0 + ${SANDY.test(key) ? '0.02' : '0.22'} * up) + twBase * uTwUwFog[1] * (0.75 - 0.6 * up + 1.7 * smoothstep(5.0, 20.0, depth)) * (1.0 - exp(-depth * 0.35)) + uCaustic * caus * 0.6 * att.g;
+          vec3 lit = twBase * att * (1.0 + ${SANDY.test(key) ? '0.02' : '0.22'} * up) + twBase * uTwUwFog[1] * (0.75 - 0.6 * up + ${glf(SEA_LOOK.deepFill)} * smoothstep(5.0, 20.0, depth)) * (1.0 - exp(-depth * 0.35)) + uCaustic * caus * 0.6 * att.g;
           lit += diffuseColor.rgb * (twLamp + twSpot(vTwWorld, twNn));
           if (uTwSpotFl > 0.0) {   // the blue-glass lamp (divelights.js): saturated colours glow their own hue in its cone, sand and rock stay dark
             float twMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), twSat = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - twMn;

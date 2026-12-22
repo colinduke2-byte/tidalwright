@@ -4,6 +4,7 @@
 // Also: cheap 3D noise, a few SDF primitives, light that leaks in from open water (caves get dark the deeper in you go),
 // and the shared rock material whose darkness lifts inside a lamp's pool (the dive light).
 import * as THREE from 'three';
+import { rockLook } from './coral-look.js';
 import { makeToonMaterial } from './shared.js';
 
 // ---------- noise ----------
@@ -64,12 +65,13 @@ let ROCK = null;
 export function rockMaterial() {
   if (ROCK) return ROCK;
   ROCK = makeToonMaterial({ vertexColors: true, key: 'poi-rock', onShader(shader) {
+    rockLook(shader, true);   // ledges, cracks and crusts under the water
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aLight;\nattribute float aGlow;\nvarying float vPoiLight;\nvarying float vPoiGlow;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPoiLight = aLight;\nvPoiGlow = aGlow;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vPoiLight;\nvarying float vPoiGlow;')
-      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n        gl_FragColor.rgb *= mix(vPoiLight, 1.0, clamp(dot(twLamp + twSpot(vTwWorld, twNn), vec3(0.4)) * 1.6, 0.0, 1.0));\n        gl_FragColor.rgb += vec3(0.08, 0.75, 0.6) * vPoiGlow * (0.75 + 0.25 * sin(uTime * 0.9 + vTwWorld.x * 0.7 + vTwWorld.z * 0.5));');
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n        gl_FragColor.rgb *= mix(vPoiLight, 1.0, clamp(dot(twLamp + twSpot(vTwWorld, twNn), vec3(0.4)) * 1.6, 0.0, 1.0));\n        if (uTwUw.x > 0.5) gl_FragColor.rgb += (diffuseColor.rgb + 0.05) * uTwUwFog[1] * (0.55 + 0.45 * twNn.y) * (0.30 + 0.45 * vPoiLight);   // by day the water itself lights rock a little: black rock keeps its shape\n        gl_FragColor.rgb += vec3(0.08, 0.75, 0.6) * vPoiGlow * (0.75 + 0.25 * sin(uTime * 0.9 + vTwWorld.x * 0.7 + vTwWorld.z * 0.5));');
   } });
   return ROCK;
 }

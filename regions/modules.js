@@ -28,6 +28,8 @@ export const MODULES = {
   'stow.js': ['generic', 'ladders and fenders put away while a boat sails'],
   'noise.js': ['global'],
   'squalls.js': ['global', 'takes the wet weather about from weather.js, in local metres'],
+  'coral-look.js': ['global'],
+  'coral-shapes.js': ['global'],
   'groundlife.js': ['generic', 'the ground, paint and colliders of the world it is handed; region id for the cold flowers; cleared on a shift'],
   'prompts.js': ['global'],
   'tips-text.js': ['global'],

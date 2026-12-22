@@ -19,6 +19,7 @@
 // (one draw call per kind), matrices written straight into the instance arrays, nothing allocated per frame
 // once a cell is built; far cells are dropped and wrecks beyond 900 m are disposed.
 import * as THREE from 'three';
+import { wreckLook } from './coral-look.js';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { zones as regionZones, wrecks as regionWrecks, onWorldChange, life as regionLife } from './region.js';
 import { ONE, climateAt, SEA_TINT } from './oneworld.js';
@@ -810,6 +811,7 @@ let WRECK_MAT = null;
 export function wreckMaterial() {
   if (WRECK_MAT) return WRECK_MAT;
   WRECK_MAT = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'zones-wreck-lit', onShader(shader) {
+    wreckLook(shader);   // strakes, silt, weed and crusts
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aLightF;\nattribute float aLightB;\nvarying float vWkF;\nvarying float vWkB;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWkF = aLightF;\nvWkB = aLightB;');
