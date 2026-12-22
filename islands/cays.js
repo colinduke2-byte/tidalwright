@@ -22,12 +22,13 @@ const drop = profile([[0, -1.15], [10, -3], [40, -9.5], [120, -22], [260, -40]])
 const CAYS = [ // along the bar (m), across, half-length, half-width, height
   // Phase 14 (islandsC, I-18): the cays differ. The west cay and the lighthouse cay are as they were (Sand Notch and the keeper's
   // jetty stand by them) and so is the east cay (Stick lagoon is cut into it). The second is now a long low sand spit that tapers
-  // west (taper), the fourth a high round cay under a palm grove; palms: how many palms each one carries.
-  { u: -250, v: 6, a: 30, b: 17, h: 1.3, dune: 1.2, spit: -1, rock: -1, palms: 3 },
-  { u: -150, v: -2, a: 64, b: 15, h: 1.25, dune: 0.6, spit: 0, rock: 0, palms: 3, taper: 0.55 },
+  // west (taper), the fourth a high round cay under a palm grove; palms: how many palms each one carries
+  // (tall: how much taller they stand, in one close grove on the crown: the round cay is the mark you pick up from the sea before the sand).
+  { u: -250, v: 6, a: 30, b: 17, h: 1.3, dune: 1.2, spit: -1, rock: -1, palms: 5 },
+  { u: -150, v: -2, a: 64, b: 15, h: 1.25, dune: 0.6, spit: 0, rock: 0, palms: 4, taper: 0.55 },
   { u: -2, v: 3, a: 62, b: 33, h: 2.4, dune: 2.6, spit: 0, rock: 1, palms: 7 },
-  { u: 112, v: -8, a: 42, b: 28, h: 2.1, dune: 1.3, spit: 0, rock: -1, palms: 15, sp: { u: 118, v: -6, a: 38, b: 20, spit: 0.8 } },
-  { u: 238, v: 2, a: 26, b: 15, h: 1.1, dune: 0.8, spit: 1, rock: 0, palms: 2 },
+  { u: 112, v: -8, a: 42, b: 28, h: 2.1, dune: 1.3, spit: 0, rock: -1, palms: 24, tall: 0.45, sp: { u: 118, v: -6, a: 38, b: 20, spit: 0.8 } },
+  { u: 238, v: 2, a: 26, b: 15, h: 1.1, dune: 0.8, spit: 1, rock: 0, palms: 3 },
 ];
 // I-18: a tiny bird rock on the weather edge of the bar between the west cays (grey beachrock, white with lime), and a
 // sandbar that joins the west cay to the long spit and dries at low water (its crest is above the lowest tides, under the mean).
@@ -189,12 +190,12 @@ export function* build(I, ctx) {
   const palms = [];
   for (const [i, c] of CAYS.entries()) {
     const [x0, z0] = shp.toWorld(c.u, c.v), ext = c.a + 6, box = { x0: x0 - ext, x1: x0 + ext, z0: z0 - ext, z1: z0 + ext };
-    const want = c.palms;
+    const want = c.palms, crown = (x, z) => { const L = shp.local(x, z); return Math.hypot((L.u - c.u + 4) / c.a, (L.v - c.v + 3) / c.b); };   // 0 at the cay's crown, 1 at its shore
     yield* S.scatterLand(sc, rng, box, want, 600, H, (x, z, h) => {
-      if (h < 0.75 || nearDock(x, z) || nearLight(x, z) || palms.some((p) => Math.hypot(p.x - x, p.z - z) < (c.palms > 8 ? 3.6 : 5))) return null;
+      if (h < 0.75 || nearDock(x, z) || nearLight(x, z) || palms.some((p) => Math.hypot(p.x - x, p.z - z) < (c.tall ? 3.3 : 5))) return null;
       palms.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 });
-      return { key: 'palm' + ((rng() * 4) | 0), ry: rng() * TAU, s: 0.8 + rng() * 0.4, dy: -0.1 };
-    });
+      return { key: 'palm' + ((rng() * 4) | 0), ry: rng() * TAU, s: 0.85 + rng() * 0.4 + (c.tall || 0) * sm(0.8, 0.2, crown(x, z)), dy: -0.1 };
+    }, undefined, { bias: c.tall ? (x, z) => 0.04 + 0.96 * sm(0.75, 0.3, crown(x, z)) : (x, z) => 0.15 + 0.85 * sm(-0.1, 0.35, N(x * 0.05 + 3, z * 0.05)) });   // the others keep theirs in twos and threes
     yield* S.scatterLand(sc, rng, box, (c.a * c.b) / 90, 1500, H, (x, z, h) => (h < 0.9 || nearLight(x, z) ? null : { key: rng() < 0.5 ? 'saltbush' : 'dunegrass', ry: rng() * TAU, s: 0.7 + rng() * 0.6 }));
     yield* S.scatterLand(sc, rng, box, (c.a * c.b) / 160, 1500, H, (x, z, h) => (h < 1.2 || nearLight(x, z) ? null : { key: rng() < 0.7 ? 'shrubA' : 'flowers', ry: rng() * TAU, s: 0.6 + rng() * 0.5 }));
   }
@@ -228,7 +229,7 @@ function* farOnly(I) {
   // round the rims where the near cays have none)
   const palms = CAYS.flatMap((c) => { const n = c.palms; return Array.from({ length: n }, (_, k) => {
     const a = k * 2.4, r = n > 1 ? 0.5 * Math.sqrt((k + 0.5) / n) : 0, [x, z] = shp.toBar(c.u + Math.cos(a) * r * c.a, c.v + Math.sin(a) * r * c.b);
-    return { x, z, y: shp.height(x, z), s: 1.6 + 0.5 * ((k * 0.618) % 1) }; }); });   // s: the near palms stand 8 to 16 m (farProps draws 6.5 m at 1)
+    return { x, z, y: shp.height(x, z), s: 1.6 + 0.5 * ((k * 0.618) % 1) + (c.tall || 0) * (1 - r) }; }); });   // s: the near palms stand 8 to 16 m (farProps draws 6.5 m at 1)
   const site = { x: lx, z: lz, y: shp.height(lx, lz), cottage: { x: lx + 8.5, z: lz + 2 } }, fb = new S.Builder(4);
   for (const [g, col] of farKeeper(site)) fb.add(g, null, col);
   const cot = new THREE.Mesh(fb.geometry(), S.mats().solid2); cot.name = 'far-keeper';
