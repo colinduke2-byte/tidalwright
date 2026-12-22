@@ -408,7 +408,7 @@ function buildBigHull(B) {
     for (const sx of [1, -1]) {
       const iw = (z) => { const bm = beamAt(z), s = sheerAt(z); return [V(sx * Math.max(0, deckEdge(z) - 0.02 * dk), deckHeight(z), z), V(sx * Math.max(0, bm - 0.075 * dk), s - 0.03 * dk, z)]; };
       const p = iw(zs[i]), n = iw(zs[i + 1]), inN = V(-sx, 0.15, 0).normalize();
-      B.quad(p[0], n[0], n[1], p[1], C.cabin, inN, inN, inN, inN);
+      B.quad(p[0], n[0], n[1], p[1], C.bul || C.cabin, inN, inN, inN, inN);
     }
   }
   // Bulwark stanchions inside the rail, about a metre apart.

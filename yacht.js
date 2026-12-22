@@ -148,7 +148,7 @@ export function buildHull(B, G, K) {
     for (const sx of [1, -1]) {
       const iw = (z) => { const bm = K.beamAt(z), s = K.sheerAt(z); return [V(sx * K.deckEdge(z), s - HL.bul, z), V(sx * Math.max(0, bm - CAP_IN * dk), s - 0.025 * dk, z)]; };
       const p = iw(zs[i]), n = iw(zs[i + 1]), inN = V(-sx, 0.15, 0).normalize();
-      B.quad(p[0], n[0], n[1], p[1], C.hull, inN, inN, inN, inN);   // (painted as her topsides, under a varnished cap)
+      B.quad(p[0], n[0], n[1], p[1], C.bul || C.hull, inN, inN, inN, inN);   // (cream, or painted as her topsides, under a varnished cap)
     }
   }
   buildKeel(B, G, K);
