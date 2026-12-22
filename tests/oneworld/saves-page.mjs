@@ -11,19 +11,21 @@ const frame = async (name) => { await h.page.evaluate(() => new Promise((r) => r
 for (const [i, n] of list.entries()) {
   const text = fx(n), old = JSON.parse(text);
   const A = await h.ev(async ([KEY, COPY, text, first]) => {
-    const tw = __tw, st = tw.state; tw.freeze = true; if (!first) { localStorage.removeItem(COPY); localStorage.setItem(KEY, text); }
-    const loaded = st.load(); if (loaded) await tw.menu.onContinue(); const kept = localStorage.getItem(COPY) === text;
+    const tw = __tw, st = tw.state; tw.freeze = true; tw.noRender = true; if (!first) { localStorage.removeItem(COPY); localStorage.setItem(KEY, text); }
+    const btn = [...document.querySelectorAll('.twm .twm-btn')].find((b) => b.textContent.trim().startsWith('Continue'));   // the title's own Continue, once
+    let loaded = false; if (first && btn) { btn.click(); loaded = st.g.version === 4; } else { loaded = st.load(); if (loaded) await tw.menu.onContinue(); } const kept = localStorage.getItem(COPY) === text;
     for (let k = 0; k < 60 && !tw.regionLoader.near?.every?.((q) => q); k++) await new Promise((r) => setTimeout(r, 50));
     tw.advance(1.5); const R = await import('./region.js'), p = tw.player.position;
     return { loaded, kept, v: st.g.version, money: st.g.money, day: st.g.day, mode: tw.player.mode, p: [Math.round(p.x), +p.y.toFixed(1), Math.round(p.z)], g: +tw.world.groundAt(p.x, p.z).toFixed(1), boat: [Math.round(tw.boat.position.x), Math.round(tw.boat.position.z)], rules: R.REGION.id };
   }, [KEY, COPY, text, i === 0]);
+  console.log(((Date.now() - t0) / 1000).toFixed(0), 's in');
   ok(`${n}: loads, and the old text is kept`, A.loaded && A.kept && A.v === 4, JSON.stringify(A));
   ok(`${n}: the money and the day are as they were`, A.money === old.money && A.day === old.day);
   ok(`${n}: ${old.world.player.mode === 'walk' ? 'on foot on dry land' : 'aboard'}`, old.world.player.mode === 'walk' ? A.mode === 'walk' && A.g > -0.8 : A.g < -2);
-  await h.adv(3); await frame('save-' + n);
-  const B = await h.ev(([KEY, COPY, text]) => { const st = __tw.state; st.save({ now: true }); const s = JSON.parse(localStorage.getItem(KEY)), p0 = __tw.player.position.clone(); const again = st.load(); __tw.menu.onContinue(); __tw.advance(0.3); return { v: s.version, kept: localStorage.getItem(COPY) === text, again, off: +__tw.player.position.distanceTo(p0).toFixed(1) }; }, [KEY, COPY, text]);
+  await h.adv(1); await h.ev(() => { __tw.noRender = false; }); await h.adv(0.1); await frame('save-' + n);
+  const B = await h.ev(([KEY, COPY, text]) => { __tw.noRender = true; const st = __tw.state; st.save({ now: true }); const s = JSON.parse(localStorage.getItem(KEY)), p0 = __tw.player.position.clone(); const again = st.load(); __tw.menu.onContinue(); __tw.advance(0.3); return { v: s.version, kept: localStorage.getItem(COPY) === text, again, off: +__tw.player.position.distanceTo(p0).toFixed(1) }; }, [KEY, COPY, text]);
   ok(`${n}: saves as version 4 and comes back to the same place, the old copy still there`, B.v === 4 && B.kept && B.again && B.off < 3, JSON.stringify(B));
 }
-await h.ev(() => { __tw.map.open(); __tw.advance(0.5); }); await new Promise((r) => setTimeout(r, 600)); await frame('save-map'); await h.ev(() => __tw.map.close());
+await h.ev(() => { __tw.noRender = false; __tw.map.open(); __tw.advance(0.1); }); await new Promise((r) => setTimeout(r, 600)); await frame('save-map'); await h.ev(() => __tw.map.close());
 ok('no console errors', h.errors.length === 0, [...new Set(h.errors)].slice(0, 12).join(' | ').slice(0, 3000));
 await h.browser.close(); console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s`); process.exit(fails ? 1 : 0);
