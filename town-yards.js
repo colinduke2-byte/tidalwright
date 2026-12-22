@@ -74,7 +74,7 @@ export function platforms(L) {
   for (const k in L.B) add(k, L.B[k]); L.cottages.forEach((c, i) => add('cottage' + i, c)); return out;
 }
 /** The test every solid piece passes: clear(x, z, o) is false where nothing solid may stand. o.rail: a handrail may stand by the steps' kerb. */
-function makeClear(L, H, plats) {
+export function makeClear(L, H, plats) {
   const pts = [], segs = [];   // [x, z, r] keep-outs, [ax, az, bx, bz, r] keep-outs along a line
   const pt = (q, r) => { if (q) pts.push([q.x, q.z, r]); };
   for (const id in L.streets) { const S = L.streets[id]; for (let i = 0; i + 1 < S.pts.length; i++) segs.push([S.pts[i].x, S.pts[i].z, S.pts[i + 1].x, S.pts[i + 1].z, S.hw + 1.3, id]); }
