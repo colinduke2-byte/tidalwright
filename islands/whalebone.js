@@ -8,6 +8,7 @@ import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { KEEP, LANDFORMS, keepWeight, lobes, makeChannel, bench, strata, settleRocks, dropOverCuts } from './landform.js';   // Phase 8 land rework (landforms)
 import { landPaint } from '../farmland.js';
+import { addFarLand } from '../farmland-far.js';
 import { LAND as WORKED } from '../islands-extra/land-whalebone.js';
 import { streamShape, streamsBuild, rockPools } from '../streams.js';                   // Spring cut and the rock pools
 
@@ -286,6 +287,6 @@ export function buildFar(I, ctx) {
   const m = new THREE.Mesh(b.geometry(), S.mats().solid); m.name = 'far-skeleton';
   // Phase 14 (islandsC, I-11): as many far trees as the near island grows (about 43 wind-bent trees, 27 dead ones and 45 gumbo-limbo),
   // not the default 570 that lined the whole shore and vanished when the island loaded
-  return S.runToEnd(S.farIsland(I, shp, { lines, surfDs: 18, extra: [m], fur: { count: FAR_TREES } }));
+  return addFarLand(S.runToEnd(S.farIsland(I, shp, { lines, surfDs: 18, extra: [m], fur: { count: FAR_TREES } })), I, H, WORKED);
 }
 export const FAR_TREES = 115;

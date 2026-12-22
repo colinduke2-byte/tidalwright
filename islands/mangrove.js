@@ -8,6 +8,7 @@ import { makeGroundPainter } from '../ground-paint.js';
 import { dressForest } from '../mangroves.js';
 import { palmSize } from '../veg-kit.js';
 import { landPaint, inLand } from '../farmland.js';
+import { addFarLand } from '../farmland-far.js';
 import { LAND } from '../islands-extra/land-tangle.js';
 
 // channels in local metres (x east, z south of the centre): two crossings and a loop, all at least 2.2 m deep. Phase 9 (isles): they
@@ -254,5 +255,5 @@ export function* build(I, ctx) {
 export function buildFar(I, ctx) {
   const shp = shape(I), { lines } = S.runToEnd(S.traceLines(shp.height, I, 360, 10));
   // the far fringe: S.farFur (shore.js) puts low dark mangrove crowns in groves along the islets, thickest at the rim
-  return S.runToEnd(S.farIsland(I, shp, { lines: [], furLines: lines, fur: { kind: 'mangrove', count: 650, rim: 0.9 } }));
+  return addFarLand(S.runToEnd(S.farIsland(I, shp, { lines: [], furLines: lines, fur: { kind: 'mangrove', count: 650, rim: 0.9 } })), I, shp.height, LAND);
 }

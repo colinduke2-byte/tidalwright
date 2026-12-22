@@ -6,6 +6,7 @@ import * as S from '../shore.js';
 import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
 import { landPaint } from '../farmland.js';
+import { addFarLand } from '../farmland-far.js';
 import { LAND } from '../islands-extra/land-palmring.js';
 
 export const DOCK_LAT = 3.1;   // m of water alongside the dock head at the lowest spring tide (Phase 9: was 1.5)
@@ -208,5 +209,5 @@ function* farOnly(I) {
     palms.push({ x, z, y, s: 1.15 + 0.35 * r() + 0.45 * sm(0.1, 0.6, g) }); n++;
   }
   const fp = S.farProps(palms, 'palm'); fp.userData.trees = palms.length;
-  return yield* S.farIsland(I, shp, { lines, fur: false, extra: [fp] });
+  return addFarLand(yield* S.farIsland(I, shp, { lines, fur: false, extra: [fp] }), I, H, LAND);
 }

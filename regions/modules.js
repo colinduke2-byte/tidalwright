@@ -170,6 +170,7 @@ export const MODULES = {
   'fleet.js': ['global'],
   'flora.js': ['global', 'works on the island record handed to it; the Key clear list (:350) is home'],
   'farmland.js': ['global', 'field, wall, crop and shed models and the builder; plots come from the plans registered by island id'],
+  'farmland-far.js': ['global', 'the light far look of the worked land; plots come from the plan its caller hands in'],
   'islands-extra/lands.js': ['home-bound', 'registers the home islands\' worked-land plans'],
   'islands-extra/land-gullhaven.js': ['home-bound', 'worked-land plan data'],
   'islands-extra/land-gullhaven-downs.js': ['home-bound', 'worked-land plan data'],
