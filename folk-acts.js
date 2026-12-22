@@ -16,10 +16,11 @@
 //
 // folkActs(scene) -> sys (one per scene)
 //   sys.add(rig, anim, { look, kind, id, seed }) -> person;  sys.remove(person)
-//   sys.town(F, dt, t, ctx)       townsfolk (town.js updateFolk, after anim.update). ctx = { h, folk, benches, lamps, camX, camZ }
+//   sys.town(F, dt, t, ctx)       townsfolk (town.js updateFolk, after anim.update). ctx = { h, folk, benches, lamps, camX, camZ, ground }
 //   sys.villager(V, job, dt, t, plan, moving, talking, gy, dist) and sys.settler(W, id, ...the same): Driftwood Key
 //   sys.aboard(person, dt, t, visible): crew on deck (oilskins in a storm; the pose is crew-stations.js's)
 //   sys.seat(F, h, benches, lurk, stop) -> a bench seat to walk to ({ x, z, tight, via, seat }) or null
+//   sys.benchSeat(F, benches, x, z) -> the same on a bench of the square
 //   sys.lookOf(id, base) -> a look with this person's signature fields
 // Every number is in TUNE at the top. No allocations per frame.
 import * as THREE from 'three';
@@ -268,6 +269,35 @@ export const ACTS = {
     P[KI.aLx] = 0.18; P[KI.aRx] = 0.18; P[KI.eL] = -0.45; P[KI.eR] = -0.45; P[KI.aLy] = -0.45; P[KI.aRy] = 0.45; P[KI.aLz] = 0.08; P[KI.aRz] = -0.08;   // hands clasped behind
   } },
   carry: { mask: 'upper', props: ['basket'], pose(P, u, p) { ACTS.basket.pose(P, u, p); } },
+  // the town's day (town-day.js): a midday bowl on a bench, a hand raised in greeting, and what people do over a big fish or a fine boat
+  eat: { mask: 'full', props: ['bowl', 'spoon'], pose(P, u, p) {
+    sitAt(P, TUNE.seatH + 0.08, p.s);
+    const c = (u * 0.42 + p.seed * 0.3) % 1, up = sstep(c < 0.3 ? c / 0.3 : c < 0.45 ? 1 : 1 - (c - 0.45) / 0.3);   // the spoon to the mouth, held there, down again
+    P[KI.chX] = 0.2; P[KI.nkX] = 0.24 - 0.12 * up;
+    P[KI.aLx] = -0.4; P[KI.aLy] = -0.6; P[KI.eL] = -1.3; P[KI.aLz] = 0.2; P[KI.gL] = 0.7;                       // the bowl in the left hand, over the lap
+    P[KI.aRx] = -0.45 - 0.5 * up; P[KI.aRy] = 0.55 - 0.2 * up; P[KI.eR] = -1.35 - 0.8 * up; P[KI.aRz] = -0.2; P[KI.gR] = 0.9;
+  } },
+  wave: { mask: 'upper', props: [], pose(P, u, p) {
+    const k = Math.sin(u * 8.5);
+    P[KI.chX] = -0.02; P[KI.nkX] = -0.06; P[KI.nkZ] = 0.06; P[KI.chZ] = 0.04;
+    P[KI.aRx] = -0.2; P[KI.aRy] = -1.6; P[KI.aRz] = -1.6; P[KI.eR] = -1.6 + 0.3 * k; P[KI.gR] = 0;      // the elbow out to the side, the forearm up and swinging
+  } },
+  point: { mask: 'upper', props: [], pose(P, u, p) {
+    const k = sstep(Math.sin(u * 0.9 + p.seed) * 2 + 1.2);      // the arm out, dropped and out again
+    P[KI.chX] = 0.06; P[KI.chY] = 0.18 * k; P[KI.nkX] = 0.04;
+    P[KI.aRx] = -0.35 - 0.95 * k; P[KI.eR] = -0.5 + 0.42 * k; P[KI.aRz] = -0.12; P[KI.gR] = 0.55;
+    P[KI.aLx] = 0.02; P[KI.eL] = -0.3; P[KI.aLz] = 0.16;
+  } },
+  clap: { mask: 'upper', props: [], pose(P, u, p) {
+    const k = Math.abs(Math.sin(u * 8 + p.seed));
+    P[KI.chX] = 0.02; P[KI.nkX] = -0.04 + 0.04 * Math.sin(u * 2.1);
+    P[KI.aLx] = P[KI.aRx] = -0.85; P[KI.eL] = P[KI.eR] = -1.15; P[KI.aLz] = 0.02 + 0.3 * k; P[KI.aRz] = -0.02 - 0.3 * k; P[KI.aLy] = -0.42 + 0.45 * k; P[KI.aRy] = 0.42 - 0.45 * k;
+  } },
+  cheer: { mask: 'upper', props: [], pose(P, u, p) {
+    const k = 0.5 + 0.5 * Math.sin(u * 6 + p.seed);
+    P[KI.chX] = -0.1; P[KI.nkX] = -0.14;
+    P[KI.aLx] = P[KI.aRx] = 0; P[KI.aLy] = 1.6; P[KI.aRy] = -1.6; P[KI.aLz] = 2.3 + 0.3 * k; P[KI.aRz] = -2.3 - 0.3 * k; P[KI.eL] = P[KI.eR] = -0.4 - 0.5 * (1 - k); P[KI.gL] = P[KI.gR] = 0.8;
+  } },
 };
 // Layers over the walk and the stand (one arm, or an added lean): what is carried, a lantern, a stoop, a hunch in the rain.
 const LAYERS = {
@@ -319,6 +349,8 @@ const PROPS = {
   book: { at: 'L', geo: () => solid([[box(0.2, 0.035, 0.27), 'leather', M(-0.05, 0.03, 0.04, 0, 0, 0.2)], [box(0.19, 0.04, 0.25), 'paper', M(-0.05, 0.05, 0.04, 0, 0, 0.2)]]) },
   taper: { at: 'R', geo: () => solid([[cyl(0.015, 0.012, 1.5), 'woodL', M(0, -0.55, 0)], [box(0.03, 0.06, 0.03), 'brass', M(0, -1.3, 0.02)]]) },
   mug: { at: 'R', geo: () => solid([[cyl(0.04, 0.036, 0.1, 7), 'tin', M(0.0, 0.0, 0.0, Math.PI / 2, 0, 0)], [box(0.015, 0.015, 0.05), 'tin', M(0.05, 0, 0)]]) },
+  bowl: { at: 'hangL', geo: () => solid([[cyl(0.085, 0.045, 0.06, 9), 'canvas', M(-0.02, 0.05, 0.02)], [cyl(0.074, 0.074, 0.008, 9), 'clay', M(-0.02, 0.079, 0.02)]]) },
+  spoon: { at: 'R', geo: () => solid([[box(0.012, 0.012, 0.17), 'woodL', M(0, 0, 0.08)], [box(0.03, 0.012, 0.045), 'woodL', M(0, 0, 0.17)]]) },
   pipeHand: { at: 'R', geo: () => solid([[cyl(0.006, 0.006, 0.16, 4), 'woodD', M(0, 0, 0.06, Math.PI / 2, 0, 0)], [cyl(0.018, 0.014, 0.04, 6), 'woodD', M(0, 0.02, 0.14)]]) },
   line: { at: 'R', geo: () => solid([[cyl(0.012, 0.012, 1.4, 4), 'rope', M(0, -0.45, 0.6, 0.85, 0, 0)]]) },
   // hanging upright from a hand
@@ -351,7 +383,7 @@ const towardL = (L, k, on, dt) => { L[k] += ((on ? 1 : 0) - L[k]) * Math.min(1, 
 
 // ───────────────────────── the system ─────────────────────────
 const systems = new WeakMap();
-const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
+const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const env = () => { const w = globalThis.__tw?.weather?.state; return { rain: w ? +w.rain || 0 : 0, storm: w ? (w.kind === 'storm' ? 1 : +w.storm || 0) : 0, night: SHARED.night ? SHARED.night.value : 0 }; };
 const ENV = { rain: 0, storm: 0, night: 0, at: -1 };   // read once a frame
@@ -386,7 +418,7 @@ function createSystem(scene) {
     const n = 14, pos = [], cl = [];
     for (let i = 0; i < n; i++) {
       const a0 = i / n * TAU, a1 = (i + 1) / n * TAU;
-      pos.push(0, 0, 0, Math.sin(a1), 0, Math.cos(a1), Math.sin(a0), 0, Math.cos(a0));
+      pos.push(0, 0, 0, Math.sin(a0), 0, Math.cos(a0), Math.sin(a1), 0, Math.cos(a1));   // (wound to face up: the other way round nobody ever saw one)
       cl.push(0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 4));
@@ -402,7 +434,8 @@ function createSystem(scene) {
   scene.add(shadows);
   // Anybody not stepped since the last picture (their island unloaded, their module dropped them) loses props and shadow.
   // Nothing is hidden while nobody at all is stepped (the game frozen for a photo or a test).
-  // (its count stays 0, so no instance is drawn or sent (upTo); it stays in the draw list as the frame's hook below, so it is not hidden)
+  // (its count follows the highest slot drawn, see draw(): it stood at 0, so nothing was ever sent (upTo) or drawn. It is in the draw
+  // list, not culled, while anybody is drawn, so the frame's hook below runs; hidden, and no call at all, when nobody is near.)
   shadows.visible = false;
   shadows.onBeforeRender = () => {
     if (stepped) { for (const p of people) if (p.drawn && p.mark !== frame) hide(p); frame++; stepped = false; }
@@ -421,6 +454,8 @@ function createSystem(scene) {
       age: look.age ?? persona?.age ?? 'adult', pieces: (look.pieces ?? persona?.pieces ?? []).slice(), child: s0 < 0.8,
       act: null, want: null, w: 0, u: 0, layers: { lantern: 0, basket: 0, bucket: 0, coilL: 0, ladder: 0, cane: 0 }, stoop: 0, hunch: 0,
       slots: {}, sh: shFree.length ? shFree.pop() : -1, drawn: false, lastT: 0, gear: false, gearWant: false, ground: null, groundBuf: { x: 0, y: 0, z: 0, yaw: 0 }, on: {},
+      gx: 0, gz: 0, tx: Infinity, tz: 0,   // the town only: the ground's slope under them (the shadow lies on it), and where it was read
+      lookY: 0, nod: 0,     // the town only (town-day.js): the head turned to somebody (rad), a nod (0..1)
       P: new Float32Array(KEYS.length), A: new Float32Array(KEYS.length), S: o.S ?? null, native: animatorActs(anim) && !!o.S,
     };
     if (p.pieces.includes('cane')) p.cane = true;
@@ -490,6 +525,13 @@ function createSystem(scene) {
     if (rig.face) rig.face.talk = p.act === 'talk' ? p.w : 0;     // the talk loop (charanim's B4) reads this when it lands
   }
 
+  // the head (and a little of the neck and chest) turned to somebody, and a nod: added to whatever pose the frame has written
+  function turnHead(p) {
+    const rig = p.rig, y = p.lookY;
+    rig.chest.rotation.y += y * 0.16; rig.neck.rotation.y += y * 0.32; rig.head.rotation.y += y * 0.46;
+    if (p.nod !== 0) { rig.neck.rotation.x += p.nod * 0.12; rig.head.rotation.x += p.nod * 0.2; }
+  }
+
   // ---- props, pieces and the contact shadow
   const want = []; let wantN = 0;
   const has = (k) => { for (let i = 0; i < wantN; i++) if (want[i] === k) return true; return false; };
@@ -501,7 +543,7 @@ function createSystem(scene) {
     const act = p.act && ACTS[p.act];
     if (act && p.w > 0.5) putAll(act.props);
     for (let li = 0; li < LAYER_NAMES.length; li++) if (p.layers[LAYER_NAMES[li]] > 0.5 && !(act && p.w > 0.5)) putAll(LAYERS[LAYER_NAMES[li]].props);
-    for (let i = 0; i < p.pieces.length; i++) { const k = p.pieces[i]; if (PROPS[k] && k !== 'cane' && !(k === 'pipe' && has('pipeHand'))) put(k); }
+    for (let i = 0; i < p.pieces.length; i++) { const k = p.pieces[i]; if (PROPS[k] && k !== 'cane' && !(k === 'pipe' && (has('pipeHand') || has('bowl')))) put(k); }
     if (p.layers.lantern > 0.5 && act && p.w > 0.5 && act.mask !== 'full' && !ARMS_BUSY[p.act]) { put('lantern'); put('glow'); }
     rig.root.updateWorldMatrix(true, true);
     const e = rig.root.matrixWorld.elements, yaw = Math.atan2(e[8], e[10]), s = p.s;
@@ -521,7 +563,7 @@ function createSystem(scene) {
     for (const k in p.on) if (p.on[k] && !has(k)) { const K = meshes[k]; K.im.setMatrixAt(p.slots[k], ZERO); upTo(K.im.instanceMatrix, K.im.count); p.on[k] = false; if (--K.shown <= 0) { K.shown = 0; K.im.visible = false; } }
     if (p.sh >= 0 && !p.noShadow) {
       const r = TUNE.shadowR * s * (p.act && ACTS[p.act]?.mask === 'full' ? 1.25 : 1);
-      _m.compose(_p.set(e[12], gy + 0.03, e[14]), _q.identity(), _s.set(r, 1, r)); shadows.setMatrixAt(p.sh, _m); upTo(shadows.instanceMatrix, shadows.count); shadows.visible = true;
+      _m.compose(_p.set(e[12], gy + 0.03, e[14]), p.gx || p.gz ? _q.setFromUnitVectors(_y, _n.set(-p.gx, 1, -p.gz).normalize()) : _q.identity(), _s.set(r, 1, r)); if (p.sh >= shadows.count) shadows.count = p.sh + 1; shadows.setMatrixAt(p.sh, _m); upTo(shadows.instanceMatrix, shadows.count); shadows.visible = true;
     }
     p.drawn = true;
   }
@@ -561,7 +603,7 @@ function createSystem(scene) {
       restyleAt = now() + TUNE.restyleGap;
       try { p.rig.restyle(wantGear ? rainLook(p.look, p.id.length + (p.seed | 0)) : p.look); p.gear = wantGear; if (p.rig.parts?.creel && p.noKit) p.rig.parts.creel.scale.setScalar(1e-5); } catch (err) { p.gear = wantGear; }
     }
-    if (o.near !== false && (o.dist ?? 0) < TUNE.poseR) pose(p, dt);
+    if (o.near !== false && (o.dist ?? 0) < TUNE.poseR) { pose(p, dt); if (p.lookY !== 0 || p.nod !== 0) turnHead(p); }
     if (o.visible === false || (o.dist ?? 0) > TUNE.propR) { if (p.drawn) hide(p); return; }
     draw(p, o.gy ?? p.rig.root.position.y);
   }
@@ -573,10 +615,15 @@ function createSystem(scene) {
     seats.length = 0; seatsFrom = benches;
     if (!Array.isArray(benches)) return;
     const used = new Set();
+    // a bench on its own (the square's): the way it faces comes with it (face); nobody is sent there but by benchSeat
+    for (const B of benches) if (B.face != null) for (const sd of [-0.4, 0.4]) {
+      const x = B.x + Math.cos(B.face) * sd, z = B.z - Math.sin(B.face) * sd, r = 1.35;
+      seats.push({ x, z, y: B.y, ry: B.face, who: null, single: true, via: { x: x + Math.sin(B.face) * r, z: z + Math.cos(B.face) * r } });
+    }
     for (let i = 0; i < benches.length; i++) {
-      const a = benches[i]; if (a.platform || used.has(i)) continue;
+      const a = benches[i]; if (a.platform || a.face != null || used.has(i)) continue;
       let j = -1, bd = 2.2;
-      for (let k = 0; k < benches.length; k++) { if (k === i || used.has(k) || benches[k].platform) continue; const d = Math.hypot(benches[k].x - a.x, benches[k].z - a.z); if (d < bd) { bd = d; j = k; } }
+      for (let k = 0; k < benches.length; k++) { if (k === i || used.has(k) || benches[k].platform || benches[k].face != null) continue; const d = Math.hypot(benches[k].x - a.x, benches[k].z - a.z); if (d < bd) { bd = d; j = k; } }
       if (j < 0) continue;
       used.add(i); used.add(j);
       const b = benches[j], cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
@@ -586,44 +633,69 @@ function createSystem(scene) {
       }
     }
   }
+  /** Once the town is built: the seats of its benches, less those whose way in ok(via) says is shut (a bench hard against a wall). */
+  function readySeats(benches, ok) { buildSeats(benches); for (let i = seats.length - 1; i >= 0; i--) if (!ok(seats[i].via)) seats.splice(i, 1); }
   /** A bench seat for this townsperson (evenings at the tavern), as a tight route target, or null. */
   function seat(F, h, benches, lurk, stop) {
     if (benches !== seatsFrom) buildSeats(benches);
     if (!seats.length || F.d.scale) return null;
     if (!(lurk || (stop === 'tavern' && h >= 17))) { release(F); return null; }
-    let S = seats.find((q) => q.who === F);
-    if (!S) { const free = seats.filter((q) => !q.who); if (!free.length) return null; S = free[(F.seed * 3) % free.length]; S.who = F; }
+    let S = seats.find((q) => q.who === F && !q.single);
+    if (!S) { release(F); const free = seats.filter((q) => !q.who && !q.single); if (!free.length) return null; S = free[(F.seed * 3) % free.length]; S.who = F; }
     return { x: S.x, z: S.z, tight: true, via: S.via, seat: S, here: Math.hypot(F.x - S.x, F.z - S.z) < 0.3 };   // via: the open side of the bench, walked to round the tables first
   }
-  const release = (F) => { for (const q of seats) if (q.who === F) q.who = null; };
+  /** A seat on a bench that stands on its own (the square's), the nearest free one to (x, z) within 25 m, or null. */
+  function benchSeat(F, benches, x, z) {
+    if (benches !== seatsFrom) buildSeats(benches);
+    if (F.d.scale) return null;
+    let S = null, bd = 25;
+    for (const q of seats) { if (!q.single) continue; if (q.who === F) { S = q; break; } const d = Math.hypot(q.x - x, q.z - z); if (!q.who && d < bd) { bd = d; S = q; } }
+    if (!S) return null;
+    if (S.who !== F) { release(F); S.who = F; }
+    return { x: S.x, z: S.z, tight: true, via: S.via, seat: S, here: Math.hypot(F.x - S.x, F.z - S.z) < 0.3 };
+  }
+  const release = (F) => { for (const q of seats) if (q.who === F) { q.who = null; F.via = Math.hypot(F.x - q.x, F.z - q.z) < 0.5 ? q.via : null; } };   // F.via: the way off the bench (town.js routeTo)
   const seatOf = (F) => { for (const q of seats) if (q.who === F) return q; return null; };
 
   function town(F, dt, t, ctx) {
     const p = F.fa; if (!p) return;
     const h = ctx.h, rig = F.rig;
-    const moving = F.path.length > 0 && F.S.speed > 0.25, stopName = F.d.stops[F.si];
+    const moving = F.path.length > 0 && F.S.speed > 0.25, stopName = F.place ?? F.d.stops[F.si];   // F.place, F.kind, F.re, F.waveT, F.look: town-day.js
     const night = h >= 19.5 || h < 6.5;
     let want = null, carry = null, gyaw = null;
+    const re = F.re && F.re.on ? F.re : null;
     let S = seatOf(F);
     if (S && (F.st !== 'out' || F.inside)) { release(F); S = null; }     // off home: the seat is free again
     const onSeat = S && !moving && Math.hypot(F.x - S.x, F.z - S.z) < 0.3;
-    if (onSeat) { want = 'sit'; F.yaw = S.ry; rig.root.rotation.y = S.ry; rig.root.position.y = S.y; } else if (!moving && F.talkT > 0) want = 'talk';
+    if (onSeat) { want = F.kind === 'eat' ? 'eat' : 'sit'; F.yaw = S.ry; rig.root.rotation.y = S.ry; rig.root.position.y = S.y; } else if (!moving && F.talkT > 0) want = 'talk';
+    else if (re) want = moving ? null : re.act;
     else if (!moving && F.d.night === 'lamps' && night) {
       want = 'lamp';
       const lp = nearestLamp(ctx.lamps, F.x, F.z);
       if (lp) { const ry = Math.atan2(lp.x - F.x, lp.z - F.z); F.yaw = ry; rig.root.rotation.y = ry; gyaw = ry; }
     } else if (!moving) {
-      const w = TOWN_WORK[F.d.id]?.[stopName];
+      const w = F.kind && F.kind !== 'work' ? null : TOWN_WORK[F.d.id]?.[stopName];
       const partner = !w || w === 'watch' || w === 'pipe' ? pairOf(F, ctx.folk) : null;
       if (partner) {
         want = ((t / 4 + F.seed * 0.5) | 0) % 2 === (F.seed < partner.seed ? 0 : 1) ? 'talk' : 'listen';
         const ry = Math.atan2(partner.x - F.x, partner.z - F.z); F.yaw += wrapPi(ry - F.yaw) * Math.min(1, dt * 3); rig.root.rotation.y = F.yaw;
-      } else if (w && F.wait > 0.5) { want = w; gyaw = F.yaw; }
+      } else if (w && !F.path.length && F.wait > (F.rest ?? 0.5)) { want = w; gyaw = F.yaw; }
     } else {
       carry = F.d.night === 'lamps' && night ? 'ladder' : TOWN_CARRY[F.d.id] ?? null;
     }
+    // a hand raised to you: standing idle, or walking with both hands free (somebody at work or carrying nods)
+    if (F.waveT > 0 && !onSeat && !carry && (!want || want === 'watch' || want === 'listen' || want === 'pipe')) want = 'wave';
+    if (F.look !== undefined) {
+      p.lookY += (F.look - p.lookY) * Math.min(1, dt * 4.5); if (F.look === 0 && Math.abs(p.lookY) < 0.004) p.lookY = 0;
+      p.nod = F.nodT > 0 ? Math.max(0, Math.sin(F.nodT * 7.5)) : 0;
+    }
     p.want = want;
     const cd = Math.hypot(ctx.camX - F.x, ctx.camZ - F.z);
+    if (ctx.ground && cd < TUNE.propR && (F.x - p.tx) ** 2 + (F.z - p.tz) ** 2 > 0.16) {   // up the steps and streets the shadow lies along the ground (not over the quay's edge)
+      p.tx = F.x; p.tz = F.z;
+      p.gx = (ctx.ground(F.x + 0.35, F.z) - ctx.ground(F.x - 0.35, F.z)) / 0.7; p.gz = (ctx.ground(F.x, F.z + 0.35) - ctx.ground(F.x, F.z - 0.35)) / 0.7;
+      if (p.gx * p.gx + p.gz * p.gz > 0.5) p.gx = p.gz = 0;
+    }
     const o = opt(cd, onSeat ? S.y : F.y, rig.root.visible && !F.inside);
     o.carry = carry; o.outdoors = !F.inside;
     if (gyaw !== null) { o.hasGround = true; o.gx = F.x; o.gz = F.z; o.gyaw = gyaw; }
@@ -635,7 +707,8 @@ function createSystem(scene) {
     let best = null, bd = TUNE.talkPairR;
     for (const G of folk) {
       if (G === F || !G.on || G.inside || G.path.length || G.d.scale || G.talkT > 0) continue;
-      const wG = TOWN_WORK[G.d.id]?.[G.d.stops[G.si]]; if (wG && wG !== 'watch' && wG !== 'pipe') continue;
+      if (G.re && G.re.on || F.kind === 'chat' && G.kind !== 'chat') continue;
+      const wG = G.kind && G.kind !== 'work' ? null : TOWN_WORK[G.d.id]?.[G.place ?? G.d.stops[G.si]]; if (wG && wG !== 'watch' && wG !== 'pipe') continue;
       const d = Math.hypot(G.x - F.x, G.z - F.z); if (d < bd) { bd = d; best = G; }
     }
     return best;
@@ -657,8 +730,8 @@ function createSystem(scene) {
   // pose: crew-stations.js driveCrewman sets the body at the station after the animator, and an overlay here would undo it.
   function aboard(p, dt, t, visible = true) { p.want = null; p.noShadow = true; p.noPose = true; const o = opt(0, 0, visible); o.noLantern = true; step(p, dt, t, o); }
 
-  return { add, remove, step, town, villager, settler, aboard, seat, release, people, meshes, shadows, seats,
-    get stats() { let calls = 1, tris = 0; for (const k in meshes) { const K = meshes[k]; if (K.im.visible) { calls++; tris += K.tris * K.shown; } } return { calls, tris, people: people.size, kinds: Object.keys(meshes).length }; } };
+  return { add, remove, step, town, villager, settler, aboard, seat, benchSeat, readySeats, release, seatOf, people, meshes, shadows, seats,
+    get stats() { let calls = shadows.visible ? 1 : 0, tris = shadows.visible ? shadows.count * 14 : 0; for (const k in meshes) { const K = meshes[k]; if (K.im.visible) { calls++; tris += K.tris * K.shown; } } return { calls, tris, people: people.size, kinds: Object.keys(meshes).length }; } };
 }
 /** A street point moved sideways for this walker (a lane of its own, -0.7..0.7 m), so the town does not walk in single file. */
 /** A street point moved sideways for this walker (a lane of its own, -0.7..0.7 m), so the town does not walk in single file. */
