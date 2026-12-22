@@ -36,15 +36,15 @@ float twRockMottle(vec3 p, vec3 dx, vec3 dy) {
   return textureGrad(uTwRockTex, (p.xz + p.y * vec2(0.35, -0.6)) * 0.0244140625, (dx.xz + dx.y * vec2(0.35, -0.6)) * 0.0244140625, (dy.xz + dy.y * vec2(0.35, -0.6)) * 0.0244140625).a;
 }
 // p: world position; n: unit normal; fw: metres a pixel covers; m: twRockMottle; dark: 1 on dark lava.
-// Returns x: the tone (1 is the ground's own colour), y: 1 on the worn top edge of a bed, z: grass strokes (-0.5 to 0.5), w: the blocks (-0.5 to 0.5)
+// Returns x: the tone (1 is the ground's own colour), y: 1 on the worn top edge of a bed, z: grass strokes (-0.5 to 0.5), w: the blocks and their facets (about -0.7 to 0.7), which move an edge about at two scales
 vec4 twStone(vec3 p, vec3 n, vec3 dx, vec3 dy, float fw, float m, float dark) {
   float y = p.y + (m - 0.5) * 2.4, q = y / ${gf(ROCK_LOOK.bed)}; q += 0.3 * sin(q * 2.1 + 1.0);      // beds of uneven depth that wander
   float k = floor(q), f = fract(q), up = step(0.5, f);
   vec2 h = fract(sin(vec2(k, k + up * 2.0 - 1.0) * 12.9898 + 4.1) * 43758.5453);                    // this bed's number and the next one's
   vec3 a = abs(n); float j = (m - 0.5) * 0.7;
-  bool top = n.y + j * 0.3 > 0.82, side = a.x + j > a.z;
+  bool top = n.y + j * 0.3 > 0.77, side = a.x + j > a.z;
   vec2 u = top ? p.xz : vec2(side ? p.z : p.x, y), ux = top ? dx.xz : vec2(side ? dx.z : dx.x, dx.y), uy = top ? dy.xz : vec2(side ? dy.z : dy.x, dy.y);
-  if (top) u += 1.1 * sin(u.yx * 0.44945536 + vec2(0.0, 2.0));        // slabs drawn out here, crowded there (whole waves in 4096 m)
+  if (top) u += 0.7 * sin(u.yx * 0.44945536 + vec2(0.0, 2.0));        // slabs drawn out here, crowded there (whole waves in 4096 m)
   else u.x += h.x * 23.0;                                                                      // each bed has joints of its own
   vec2 s = top ? vec2(0.05859375, 0.09765625) : dark > 0.5 && h.x > 0.42 ? vec2(0.1298828125, 0.036) : vec2(0.05859375, 0.185);   // slabs; columns in some lava flows
   float b1 = textureGrad(uTwRockTex, u * s, ux * s, uy * s).b - 0.5; b1 = max(b1, mix(-0.12, top ? -0.26 : -0.34, smoothstep(0.38, 0.62, m)));   // the joints close up here and there
@@ -61,7 +61,7 @@ vec4 twStone(vec3 p, vec3 n, vec3 dx, vec3 dy, float fw, float m, float dark) {
   float seam = (1.0 - smoothstep(0.012, 0.05 + fw * 0.15, e)) * fine;
   float t = 1.0 + 0.3 * beds * (h.x - 0.5) + 0.72 * b1 + k2 * b2 + 0.45 * (m - 0.5);
   t *= (1.0 + 0.2 * lip) * (1.0 - 0.34 * under) * (1.0 - 0.38 * seam);
-  return vec4(max(t, 0.3), lip, near ? (t2.r - 0.5) * (1.0 - smoothstep(0.03, 0.125, fw)) : 0.0, b1);
+  return vec4(max(t, 0.3), lip, near ? (t2.r - 0.5) * (1.0 - smoothstep(0.04, 0.125, fw)) : 0.0, b1 + 0.55 * b2);
 }
 // a stone colour with its tone laid on: shadows a little cooler, lights a little warmer, as they are painted
 vec3 twStoneTint(vec3 c, float t) { return c * t * mix(vec3(0.93, 0.98, 1.07), vec3(1.05, 1.0, 0.93), smoothstep(0.6, 1.3, t)); }`;
@@ -93,22 +93,23 @@ export const ROCK_FRAG2 = () => `
               float twHi = twHiH * smoothstep(0.0, 0.06, twRc.g - twRc.r);
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(twRl) * vec3(1.25, 1.12, 0.6), twHi * 0.5 * smoothstep(0.52, 0.64, twN1 + twN2 * 0.5));
               diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.7, 0.78), twHi * 0.6 * smoothstep(0.54, 0.66, 1.0 - twN1 + twN2 * 0.5));
-              twOut = twHi * smoothstep(0.7, 0.8, twN1 * 0.6 + twN2 * 0.7 + 0.2 + 0.5 * (1.0 - twRn.y));   // more where it slopes
+              twOut = 0.92 * twHi * smoothstep(0.62, 0.86, twN1 * 0.6 + twN2 * 0.7 + 0.2 + 0.5 * (1.0 - twRn.y));   // more where it slopes
               twRb = max(twRb, twOut);
             }
             if (twRb > 0.02) {
               vec4 twS = twStone(vTwWorld, twRn, twRdx, twRdy, twFw, twRm, 1.0 - smoothstep(0.075, 0.095, twRl));
               twEdge = max(twEdge, clamp(twSnow * 8.0, 0.0, 1.0));
-              float twT = twRb + ${gf(ROCK_LOOK.ragged)} * (twS.w * 0.5 + (twRm - 0.5) * 0.9 - (twS.z * 0.55 + twS.y * 0.25) * twEdge);   // turf keeps to the ledges
-              float twEw = 0.05 + min(0.3, twFw * 0.7) + 0.16 * (1.0 - twEdge) * (1.0 - step(0.001, twOut));      // sand and earth give way more softly
+              float twT = twRb + ${gf(ROCK_LOOK.ragged)} * (twS.w * (twOut > 0.001 ? 1.1 : 0.45) + (twRm - 0.5) * 0.9 - (twS.z * 0.55 + twS.y * 0.25) * twEdge);   // turf keeps to the ledges
+              float twEw = 0.05 + min(0.4, twFw * (twOut > 0.001 ? 2.2 : 0.7)) + 0.16 * (1.0 - twEdge) * (1.0 - step(0.001, twOut));      // sand and earth give way more softly
               twRockK = smoothstep(0.5 - twEw, 0.5 + twEw, twT);
               // take the blend of the two apart: the rock without its green, the turf without its grey
               vec3 twRock = vec3(twRc.r, mix(twRc.g, min(twRc.g, mix(twRc.r, twRc.b, 0.25)), step(twRc.r, twRc.g)), twRc.b) * (1.0 + 0.25 * twRg);
-              twRock = mix(twRock, vec3(1.12, 1.08, 0.96) * min(twRl * 1.25, 0.26) * (0.8 + 0.5 * twRm), twOut);
+              twRock = mix(twRock, vec3(1.12, 1.08, 0.96) * min(twRl * 1.25, 0.26) * (0.8 + 0.5 * twRm), min(1.0, twOut * 8.0));
               float twMoss = (twEdge * 0.5 + 0.35 * smoothstep(0.5, 0.62, twRm)) * twS.y * (1.0 - clamp(twSnow * 8.0, 0.0, 1.0));
               twRock = mix(twStoneTint(twRock, twS.x), twRock * vec3(0.72, 0.92, 0.42), twMoss);
-              twRock *= 1.0 - 0.3 * twEdge * (1.0 - smoothstep(0.5, 0.72, twT));                          // under the edge of the turf
-              diffuseColor.rgb = mix(diffuseColor.rgb, twRock, twRockK);
+              twRock *= 1.0 - 0.3 * twEdge * (1.0 - smoothstep(0.5, 0.72, twT)) * (1.0 - smoothstep(0.02, 0.09, twFw)) * step(twOut, 0.001);                // under the edge of thick turf, close by; an outcrop on the downs is flush
+              float twThin = smoothstep(0.001, 0.05, twOut) * smoothstep(0.12, 0.42, twT) * (0.55 + twS.z);                                   // short dry turf and a little soil where the ground is thin
+              diffuseColor.rgb = mix(mix(diffuseColor.rgb, twRl * vec3(1.22, 1.06, 0.6), twThin), twRock, twRockK);
             }
           }
         }`;
