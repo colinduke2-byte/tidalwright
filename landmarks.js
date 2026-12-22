@@ -170,14 +170,29 @@ function rod(b, ax, ay, az, bx, by, bz, r, color, geo = P.cylG(), jitter = 0.08)
   const dx = bx - ax, dy = by - ay, dz = bz - az, L = Math.hypot(dx, dy, dz);
   b.add(geo, (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, { ry: Math.atan2(dx, dz), rx: Math.atan2(Math.hypot(dx, dz), dy), order: 'YXZ', sx: r * 2, sy: L, sz: r * 2, color, jitter });
 }
-const ICO = new THREE.IcosahedronGeometry(0.5, 0), CONE5 = new THREE.ConeGeometry(0.5, 1, 5);
-/** A sitting seabird (booby or tern): white body, dark back, yellow bill. */
+const ICO = new THREE.IcosahedronGeometry(0.5, 0), OCT = new THREE.OctahedronGeometry(0.5, 0), CONE5 = new THREE.ConeGeometry(0.5, 1, 5), CONE3 = new THREE.ConeGeometry(0.5, 1, 3, 1, true);
+/** A sitting seabird (booby or tern): white body, dark folded wings and tail, yellow bill. 41 triangles. */
 function perchedBird(b, x, y, z, ry, s = 1, back = '#4a4a4c') {
   const fx = Math.sin(ry), fz = Math.cos(ry);
   b.add(ICO, x, y + 0.16 * s, z, { ry, sx: 0.26 * s, sy: 0.24 * s, sz: 0.46 * s, color: '#f1efe8', jitter: 0.04 });
-  b.add(ICO, x - fx * 0.04 * s, y + 0.24 * s, z - fz * 0.04 * s, { ry, sx: 0.24 * s, sy: 0.08 * s, sz: 0.4 * s, color: back, jitter: 0.05 });
-  b.add(ICO, x + fx * 0.22 * s, y + 0.34 * s, z + fz * 0.22 * s, { ry, sx: 0.15 * s, sy: 0.15 * s, sz: 0.16 * s, color: '#f4f2ec', jitter: 0.03 });
-  b.add(CONE5, x + fx * 0.33 * s, y + 0.33 * s, z + fz * 0.33 * s, { ry, rx: Math.PI / 2, order: 'YXZ', sx: 0.05 * s, sy: 0.14 * s, sz: 0.05 * s, color: '#d9b24a', jitter: 0 });
+  b.add(OCT, x - fx * 0.1 * s, y + 0.23 * s, z - fz * 0.1 * s, { ry, rx: -0.12, order: 'YXZ', sx: 0.28 * s, sy: 0.13 * s, sz: 0.56 * s, color: back, jitter: 0.05 });
+  b.add(OCT, x + fx * 0.2 * s, y + 0.34 * s, z + fz * 0.2 * s, { ry, sx: 0.16 * s, sy: 0.2 * s, sz: 0.18 * s, color: '#f4f2ec', jitter: 0.03 });
+  b.add(CONE3, x + fx * 0.32 * s, y + 0.34 * s, z + fz * 0.32 * s, { ry, rx: Math.PI / 2, order: 'YXZ', sx: 0.06 * s, sy: 0.15 * s, sz: 0.06 * s, color: '#d9b24a', jitter: 0 });
+}
+// Broken stone: boxes knocked out of true, flat shaded (12 triangles). One shape is a slab, one a cube, one a wedge.
+const BLOCKS = [[0.16, 7], [0.2, 19], [0.3, 43]].map(([k, seed]) => {
+  const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), p = g.attributes.position, rng = mulberry(seed), off = new Map();
+  for (let i = 0; i < p.count; i++) { const q = [p.getX(i), p.getY(i), p.getZ(i)], key = q.join(); let o = off.get(key); if (!o) off.set(key, (o = [0, 1, 2].map(() => -k * rng()))); p.setXYZ(i, q[0] * (1 + 2 * o[0] * 0.8), q[1] * (1 + 2 * o[1] * 0.8), q[2] * (1 + 2 * o[2] * 0.8)); }
+  g.computeVertexNormals(); return g;
+});
+/** One block of bedded rock lying at (x, y, z): the block and, on the bigger ones, the paler bed still fixed to its top. */
+function bedBlock(b, x, y, z, sx, sy, sz, ry, rx, rng, color, bed = null) {
+  b.add(BLOCKS[(rng() * 3) | 0], x, y, z, { ry, rx, order: 'YXZ', sx, sy, sz, color, jitter: 0.1 });
+  if (bed) b.add(BLOCKS[0], x + Math.sin(ry) * Math.sin(rx) * sy * 0.55, y + Math.cos(rx) * sy * 0.55, z + Math.cos(ry) * Math.sin(rx) * sy * 0.55, { ry: ry + 0.12, rx, order: 'YXZ', sx: sx * 0.86, sy: sy * 0.34, sz: sz * 0.8, color: bed, jitter: 0.08 });
+}
+/** A tuft of salt-hardy green (purslane, rush) that holds on in a crack. */
+function tuft(b, x, y, z, s, rng, color = '#7f9648') {
+  for (let k = 0; k < 4; k++) { const a = rng() * TAU, l = 0.25 + rng() * 0.45; b.add(CONE3, x + Math.sin(a) * 0.16 * s, y + 0.2 * s, z + Math.cos(a) * 0.16 * s, { rx: Math.cos(a) * l, rz: -Math.sin(a) * l, sx: 0.2 * s, sy: (0.45 + rng() * 0.4) * s, sz: 0.2 * s, color, jitter: 0.2 }); }
 }
 function setGlow(mesh, k) { const a = mesh.geometry.getAttribute('aGlow'); if (a) { a.array.fill(k); a.needsUpdate = true; } return mesh; }
 
@@ -282,52 +297,143 @@ function shapesSolid(caps, sph, boxes) {
 function rockMesh(res) { const m = new THREE.Mesh(res.geometry, rockMaterial()); m.matrixAutoUpdate = false; m.updateMatrix(); m.receiveShadow = true; return m; }
 
 // ---- The Needle: a lone sea stack with a booby colony on its ledges
+// The stack is written as tilted beds: every bed is a prism cut by the same eight joint planes, each face standing a little proud or back
+// from bed to bed, so ledges, overhangs and the broken shoulder all come from the bedding. `solid` is those prisms, and the skin is laid
+// on the same faces by root finding, near and far alike: what is drawn is what is hit, and the far version keeps the near one's outline.
+const NEEDLE_DIP = [0.085, -0.05];                                       // the beds rise toward +x and fall toward +z
+// each face: its bearing, how far out it stands at the waterline, then [height, distance] wherever it steps back or out. The east side is sheer
+// to the summit; the west side has lost its upper half, which left the broad shoulder at 17 m, so the spire stands off centre.
+const NEEDLE_JOINTS = [
+  [0.12, 7.6, [14.2, 6.8], [22.6, 5.0], [30.4, 3.1], [32.8, 1.9]], [0.98, 8.0, [22.6, 7.2], [30.4, 5.2], [32.8, 3.8]], [1.6, 7.5, [6.2, 7.8], [27.2, 7.0], [30.4, 5.7], [32.8, 4.4]],
+  [2.2, 7.1, [6.2, 7.6], [17.7, 7.1], [27.2, 5.8], [32.8, 3.9]], [3.02, 7.9, [11.4, 7.2], [17.7, 6.0], [27.2, 4.0], [32.8, 2.2]], [3.84, 7.4, [6.2, 7.0], [17.7, 3.6], [27.2, 1.9], [32.8, 0.6]],
+  [4.62, 8.0, [6.2, 7.5], [11.4, 6.4], [17.7, 1.5], [22.6, 0.9], [30.4, -0.6], [32.8, -1.6]], [5.5, 7.7, [11.4, 7.3], [17.7, 2.7], [22.6, 2.0], [30.4, 0.6], [32.8, -0.6]]];
+// each bed: its foot (metres over the sea along the dip; the next bed's foot is its top), how far it stands back from the faces, its rock
+const NEEDLE_BEDS = [[-30, -2.4, 0], [-14, -1.9, 1], [-8, -1.0, 0], [-4.4, -1.5, 2], [-2.9, 0, 0], [2.3, 0, 1], [5.5, 0.75, 3], [6.2, 0, 0], [11.4, 0.1, 2], [14.2, 0, 1], [17.1, 0.6, 3], [17.7, 0, 0], [22.6, 0.05, 1], [26.6, 0.5, 3], [27.2, 0, 0], [30.4, 0, 2], [32.8, 0, 1], [34.4, 0, 1]];
+const NEEDLE_ROCK = [['#857764', '#6d6153'], ['#9a8b74', '#7d705f'], ['#766c62', '#5c544d'], ['#5e554c', '#4b443e']];   // buff, pale, grey, and the soft dark beds that weather back
 function needle(L, env) {
-  const gy = env.G(L.x, L.z), topY = 33, lee = 2.2;
-  const rad = (y) => { const t = clamp((y - gy) / (topY - gy), 0, 1); let r = mix(10.5, 5.6, Math.pow(t, 0.7)); if (y > 1) { const f = (y / 4.3) % 1; r += 0.95 * f * f; } return r; };
+  const gy = env.G(L.x, L.z), topY = 33, lee = 2.2, NB = NEEDLE_BEDS.length - 1, NJ = NEEDLE_JOINTS.length;
+  const rad = (y) => { const t = clamp((y - gy) / (topY - gy), 0, 1); let r = mix(10.5, 5.6, Math.pow(t, 0.7)); if (y > 1) { const f = (y / 4.3) % 1; r += 0.95 * f * f; } return r; };   // the boat's keep-off ring
   const ledge = { x: L.x + Math.sin(lee) * rad(0) * 0.92, z: L.z + Math.cos(lee) * rad(0) * 0.92 };
+  const JN = NEEDLE_JOINTS.map(([a]) => [Math.sin(a), Math.cos(a)]), rj = mulberry(1101);
+  const OFF = NEEDLE_BEDS.slice(0, NB).map(([w, back]) => NEEDLE_JOINTS.map(([, r0, ...steps]) => { let r = r0; for (const [h, q] of steps) if (w >= h - 0.01) r = q; return r - back + (rj() - 0.5) * 0.5; }));
+  const CX = NEEDLE_BEDS.map(([w]) => (w < 17.6 ? 0 : w < 30 ? 2.9 : 2.6));   // where the columns of the skin radiate from in each bed: inside the spire
+  const tilt = (px, pz) => px * NEEDLE_DIP[0] + pz * NEEDLE_DIP[1];
+  // metres out from the faces of bed k (negative inside): the joints, a rough skin, the notch the sea has cut at the tide line and one open crack
+  const face = (k, px, y, pz) => {
+    const o = OFF[k]; let d = -1e9; for (let i = 0; i < NJ; i++) { const q = px * JN[i][0] + pz * JN[i][1] - o[i]; if (q > d) d = q; }
+    d += 0.4 * noise3(px * 0.3 + 5, y * 0.13, pz * 0.3) + 0.42 * Math.abs(noise3(px * 0.75, y * 0.07, pz * 0.75 + 9)) - 0.1;   // broad swells, and joints that run down through the beds
+    if (y > -1.6 && y < 2.6) d += 0.85 * sstep(-1.5, 0.1, y) * sstep(2.5, 1.2, y);
+    const u = px * 0.35 + pz * 0.937, v = px * 0.937 - pz * 0.35;   // the crack: down the south-east face, from the shoulder to the notch
+    if (u > 0 && y > 1 && y < 22) d = Math.max(d, 1.15 * (1 - Math.abs(v - 1.6 - 0.04 * y) / 0.8) * sstep(1, 3, y) * sstep(22, 18, y) + d);
+    return d;
+  };
+  const stack = (x, y, z) => {
+    const px = x - L.x, pz = z - L.z, w = y - tilt(px, pz); let d = 1e9;
+    for (let k = 0; k < NB; k++) { const lo = NEEDLE_BEDS[k][0], hi = NEEDLE_BEDS[k + 1][0]; if (w < lo - 3 && k || w > hi + 3 && k < NB - 1) continue; d = Math.min(d, Math.max(face(k, px, y, pz), lo - w, w - hi)); }
+    return d;
+  };
+  // fallen blocks wedged on the bench at the foot, inside the boat's keep-off ring: [bearing, metres out, y, half sizes, turn]
+  const FALLEN = [[lee, rad(0) * 0.9, -1.75, 2.0, 1.25, 1.4, lee], [2.95, 7.6, -1.3, 1.3, 1.5, 1.1, 0.5], [1.35, 7.7, -1.5, 1.0, 1.35, 1.2, 1.1], [3.5, 7.9, -1.9, 0.9, 1.0, 0.9, 0.2], [5.2, 7.6, -1.6, 1.4, 1.2, 1.0, 2.0]].map(([a, r, y, hx, hy, hz, ry]) => ({ x: L.x + Math.sin(a) * r, y, z: L.z + Math.cos(a) * r, hx, hy, hz, ry }));
   const solid = (x, y, z) => {
-    const r = Math.hypot(x - L.x, z - L.z), n = 1.5 * fbm3(x * 0.13, y * 0.09, z * 0.13), top = topY + 2 * noise3(x * 0.1, 1.7, z * 0.1);
-    let d = -smin(-(r - rad(y) - n), top - y, 2.5);
-    return smin(d, sdBox(x, y, z, ledge.x, -0.1, ledge.z, 2.4, 0.55, 1.6, lee), 0.8);
+    let d = Math.min(stack(x, y, z), sdBox(x, y, z, ledge.x, -0.1, ledge.z, 2.4, 0.55, 1.6, lee));
+    if (y < 2) for (const q of FALLEN) d = Math.min(d, sdBox(x, y, z, q.x, q.y, q.z, q.hx * 0.88, q.hy * 0.88, q.hz * 0.88, q.ry));
+    return d;
   };
   const def = { L, R: 18, yMin: gy - 2, yMax: topY + 5, solid };
-  def.build = function* (ctx) {
-    const color = (x, y, z, nx, ny, nz, Lt, out) => {
-      const n = noise3(x * 0.3, y * 0.3, z * 0.3);
-      if (y > 1.6 && ny > 0.45) setMix(out, '#f3f1ea', '#d8d4c6', n + 0.5);                 // guano on every ledge
-      else if (y > 1.0) { setMix(out, '#8d8272', '#6b6358', (y % 4.3) / 4.3 + n * 0.3); if (n > 0.35 && y > 6) setMix(out, '#e8e4d8', '#c9c4b6', n); }   // strata, white streaks
-      else if (y > -0.9) setMix(out, '#34402e', '#283326', n + 0.5);                         // weed at the waterline
-      else { setMix(out, '#8f8c82', '#5f625e', n + 0.5 + sstep(-2, -14, y) * 0.5); if (n > 0.3) setMix(out, n > 0.45 ? '#b2557a' : '#cf8a46', '#6d5a66', 0.3); }
+  const reachOut = (k, a) => { const s = Math.sin(a), c = Math.cos(a); let r = 14; for (let i = 0; i < NJ; i++) { const q = s * JN[i][0] + c * JN[i][1]; if (q > 0.05) r = Math.min(r, (OFF[k][i] - CX[k] * JN[i][0]) / q); } return r; };
+  const shelf = (k, a) => (k + 1 < NB ? reachOut(k, a) - reachOut(k + 1, a) + (CX[k] - CX[k + 1]) * Math.sin(a) : 2);   // about how wide a ledge bed k leaves at bearing a
+  // colour of the rock at a point: k its bed, w its height along the dip, a its bearing, up: 1 on a ledge, 0 on a face, -1 under an overhang
+  const tint = (k, px, y, pz, w, a, up, out) => {
+    const n = noise3(px * 0.45, y * 0.45, pz * 0.45), n2 = noise3(a * 9, y * 0.12, 3.3), [A, B] = NEEDLE_ROCK[NEEDLE_BEDS[k][2]];
+    if (y < -1.1) { setMix(out, '#7b7a6c', '#565c58', n * 0.6 + 0.4 + sstep(-2, -14, y) * 0.5); if (n > 0.28) setMix(out, n > 0.45 ? '#b2557a' : '#cf8a46', '#6d5a66', 0.3); else if (n < -0.35) setMix(out, '#6c7a45', '#4c5a3c', n2 + 0.5); return; }   // under water: sponge, coralline crust, weed
+    setMix(out, A, B, 0.45 + n * 0.5 + 0.25 * noise3(px * 0.2, w * 2.1, pz * 0.2));
+    if (y < 0.35) { setMix(out, '#3a422c', '#262f25', n + 0.5); return; }                                       // weed at the waterline
+    if (y < 1.0) { setMix(out, '#4d473d', '#3b372f', n + 0.5); return; }                                        // black wet rock over it
+    if (y < 1.7) { out[0] = mix(out[0], 0.56, 0.45); out[1] = mix(out[1], 0.54, 0.45); out[2] = mix(out[2], 0.47, 0.45); return; }   // the barnacle line
+    if (up < 0) { out[0] *= 0.72; out[1] *= 0.72; out[2] *= 0.74; return; }
+    // guano: thick on the ledges, thicker toward the top, and running down the faces from the ledge above
+    let g = 0;
+    if (up > 0) g = 0.7 + 0.3 * sstep(3, 14, y) + 0.25 * n;
+    else { const below = NEEDLE_BEDS[k + 1][0] - w, reach = clamp(shelf(k, a) * 1.5 + 2, 0.5, 6) * (0.55 + 0.9 * (n2 + 0.5)); g = n2 > -0.3 ? sstep(reach, reach * 0.35, below) * (0.55 + 0.45 * sstep(3, 16, y)) : 0; g = Math.max(g, sstep(15, 27, y) * (0.85 + 0.6 * n2)); }
+    g = clamp(g, 0, 0.95) * sstep(1.7, 3.4, y); _c1.copy(P.C('#efece2')).lerp(P.C('#d3cbb6'), clamp(0.5 + n, 0, 1)); out[0] = mix(out[0], _c1.r, g); out[1] = mix(out[1], _c1.g, g); out[2] = mix(out[2], _c1.b, g);
+  };
+  // the skin: cols columns round, each bed's faces in rows, a flat step from bed to bed, one point on top. Returns ledge spots for the birds.
+  const skin = function* (cols, kFrom, rowM, clock) {
+    const pos = [], col = [], grp = [], lit = [], spots = [], out = [0, 0, 0], AL = []; let prev = null;
+    const pt = (k, a, w) => {   // where the ray at bearing a in the bed plane at height w meets bed k's face
+      const s = Math.sin(a), c = Math.cos(a), x0 = CX[k], t = s * NEEDLE_DIP[0] + c * NEEDLE_DIP[1], w0 = w + x0 * NEEDLE_DIP[0]; let lo = 0.05, hi = 14;
+      for (let q = 14; q > 0.4; q -= 0.8) if (face(k, x0 + s * q, w0 + t * q, c * q) < 0) { lo = q; hi = q + 0.8; break; }
+      for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; if (face(k, x0 + s * m, w0 + t * m, c * m) < 0) lo = m; else hi = m; }
+      return [x0 + s * lo, w0 + t * lo, c * lo, w, a];
     };
-    const res = yield* meshSDF({ sdf: solid, x0: L.x - 17, y0: gy - 1.5, z0: L.z - 17, x1: L.x + 17, y1: topY + 4.5, z1: L.z + 17, h: 1.0, color, clock: ctx.clock, decay: 0.88 });
-    const group = new THREE.Group(); group.add(rockMesh(res));
-    const b = new P.Batch(), rng = mulberry(101);
-    // the colony: birds on the up-facing rock above the spray line
-    const pa = res.geometry.getAttribute('position'), na = res.geometry.getAttribute('normal');
-    let birds = 0;
-    for (let i = 0; i < pa.count && birds < 150; i += 1 + ((rng() * 5) | 0)) {
-      if (na.getY(i) < 0.75 || pa.getY(i) < 3) continue;
-      perchedBird(b, pa.getX(i), pa.getY(i) - 0.05, pa.getZ(i), rng() * TAU, 0.9 + rng() * 0.3); birds++;
-      if ((birds & 15) === 15 && ctx.clock.over()) yield;
+    const V = (k, p, up, g) => { tint(k, p[0], p[1], p[2], p[3], p[4], up, out); pos.push(L.x + p[0], p[1], L.z + p[2]); col.push(out[0], out[1], out[2]); grp.push(g);
+      const s = Math.sin(p[4]), c = Math.cos(p[4]), q = up > 0 ? [0.5, 1.1] : up < 0 ? [0.5, -0.9] : [1.1, 0.7]; lit.push(0.58 + 0.42 * clamp(stack(L.x + p[0] + s * q[0], p[1] + q[1], L.z + p[2] + c * q[0]) / 0.9, 0, 1)); };
+    for (let k = kFrom; k < NB; k++) {
+      const lo = Math.max(NEEDLE_BEDS[k][0], gy - 3), hi = NEEDLE_BEDS[k + 1][0], n = Math.max(1, Math.round((hi - lo) / (hi < -3 ? rowM * 3 : lo < 0 ? rowM * 0.62 : rowM))), A = [], o = OFF[k];
+      for (let i = 0; i < cols; i++) A.push(i / cols * TAU);
+      for (let i = 0; i < NJ; i++) {   // the nearest column moves onto each corner of the bed, so its edges run true
+        const j = (i + 1) % NJ, [s1, c1] = JN[i], [s2, c2] = JN[j], D = s1 * c2 - s2 * c1; if (Math.abs(D) < 1e-6) continue;
+        const cx = (o[i] * c2 - o[j] * c1) / D, cz = (s1 * o[j] - s2 * o[i]) / D, a = (Math.atan2(cx - CX[k], cz) + TAU) % TAU, q = Math.round(a / TAU * cols) % cols; if (Math.hypot(cx, cz) < 14 && cx * s1 + cz * c1 <= 14 && JN.every(([s3, c3], m) => cx * s3 + cz * c3 < o[m] + 0.05)) A[q] = q === 0 && a > Math.PI ? a - TAU : a;
+      }
+      let row = A.map((a) => pt(k, a, lo));
+      if (prev) for (let i = 0; i < cols; i++) {   // the step between two beds: a ledge where the upper one stands back, an overhang where it stands out
+        const j = (i + 1) % cols, a = prev[i], b2 = prev[j], c = row[j], d = row[i], w = (a[0] - d[0]) * Math.sin(a[4]) + (a[2] - d[2]) * Math.cos(a[4]), up = w > 0 ? 1 : -1, kk = up > 0 ? k - 1 : k, g = up > 0 ? 1 : 2;
+        for (const p of [a, b2, c, a, c, d]) V(kk, p, up, g + k * 4);
+        if (w > 0.55 && a[1] > 3) spots.push([(a[0] * 0.55 + d[0] * 0.45), (a[1] + d[1]) / 2, a[2] * 0.55 + d[2] * 0.45, a[4], w]);
+      }
+      for (let r = 1; r <= n; r++) {
+        const next = A.map((a) => pt(k, a, r === n ? hi - 1e-3 : mix(lo, hi, r / n)));
+        for (let i = 0; i < cols; i++) { const j = (i + 1) % cols; for (const p of (i + r) & 1 ? [row[i], row[j], next[j], row[i], next[j], next[i]] : [row[i], row[j], next[i], row[j], next[j], next[i]]) V(k, p, 0, k * 4); }
+        row = next; if (clock && clock.over()) yield;
+      }
+      prev = row;
     }
-    for (let k = 0; k < 16; k++) { const a = rng() * TAU, r = 12 + rng() * 9, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r; P.rocks(b, x, env.G(x, z) - 0.3, z, 2 + rng() * 2.5, rng, '#7d7a70'); if (rng() < 0.6) P.coral(b, x + 1, env.G(x + 1, z) - 0.1, z, 0.8, rng); }
+    { const c = [CX[NB - 1], NEEDLE_BEDS[NB][0] + 0.75, 0, 34, 0]; for (let i = 0; i < cols; i++) for (const p of [prev[i], prev[(i + 1) % cols], c]) V(NB - 1, p, 1, 999); }
+    // normals: flat, eased toward the mean of the same bed's faces at each point, so a face is one surface and the bed edges stay sharp
+    const n = pos.length / 3, nor = new Float32Array(n * 3), acc = new Map(), key = (i) => `${Math.round(pos[i * 3] * 50)},${Math.round(pos[i * 3 + 1] * 50)},${Math.round(pos[i * 3 + 2] * 50)},${grp[i]}`;
+    for (let i = 0; i < n; i += 3) {
+      const a = i * 3, ux = pos[a + 3] - pos[a], uy = pos[a + 4] - pos[a + 1], uz = pos[a + 5] - pos[a + 2], vx = pos[a + 6] - pos[a], vy = pos[a + 7] - pos[a + 1], vz = pos[a + 8] - pos[a + 2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      for (let j = 0; j < 3; j++) { nor.set([nx, ny, nz], (i + j) * 3); const q = key(i + j), e = acc.get(q); if (e) { e[0] += nx; e[1] += ny; e[2] += nz; } else acc.set(q, [nx, ny, nz]); }
+    }
+    for (let i = 0; i < n; i++) { const e = acc.get(key(i)), l = Math.hypot(e[0], e[1], e[2]) || 1; for (let j = 0; j < 3; j++) nor[i * 3 + j] = nor[i * 3 + j] * 0.45 + e[j] / l * 0.55; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('aLight', new THREE.Float32BufferAttribute(lit, 1)); g.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(n), 1)); g.computeBoundingSphere();
+    return { geometry: g, spots, tris: n / 3 };
+  };
+  // the landing slab and the blocks at the foot, near and far
+  const foot = (b) => {
+    const rng = mulberry(102);
+    b.add(BLOCKS[0], ledge.x, -0.1, ledge.z, { ry: lee, sx: 5.3, sy: 1.12, sz: 3.6, color: '#5b5747', jitter: 0.2 });
+    for (const q of FALLEN) { bedBlock(b, q.x, q.y, q.z, q.hx * 2, q.hy * 2, q.hz * 2, q.ry, 0, rng, '#4e4a3c'); }
+  };
+  def.build = function* (ctx) {
+    const res = yield* skin(64, 0, 1.25, ctx.clock);
+    const group = new THREE.Group(); group.add(rockMesh(res));
+    const b = new P.Batch(), rng = mulberry(101); foot(b);
+    // the colony: birds in rows along the ledges, more of them higher up, looking out to sea; a few plants where the droppings are thin
+    let birds = 0, plants = 0;
+    for (const [x, y, z, a, w] of res.spots) {
+      if (birds < 96 && rng() < 0.2 + 0.55 * sstep(5, 20, y)) { const o = w > 1.2 ? (rng() - 0.5) * 0.7 : 0; perchedBird(b, L.x + x + Math.sin(a) * o, y - 0.02, L.z + z + Math.cos(a) * o, a + (rng() - 0.5) * 2.2, 0.95 + rng() * 0.3); birds++; }
+      else if (plants < 16 && y < 19 && w > 0.6 && rng() < 0.4) { tuft(b, L.x + x * 0.96, y, L.z + z * 0.96, 0.9 + rng() * 0.7, rng, rng() < 0.6 ? '#7f9648' : '#98a05a'); plants++; }
+    }
     if (ctx.clock.over()) yield;
-    group.add(yield* b.meshGen(res.lightAt, ctx.clock));
-    const ly = floorBelow(solid, ledge.x, 2.5, ledge.z, 0.45);
+    // the talus: blocks off the beds above, biggest close in, on the sea floor all round
+    for (let k = 0; k < 30; k++) { const a = rng() * TAU, r = 10.5 + rng() * rng() * 13, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, s = 3.4 - (r - 10) * 0.12 + rng() * 0.9; bedBlock(b, x, env.G(x, z) + s * 0.16, z, s, s * 0.55, s * 0.8, rng() * TAU, (rng() - 0.5) * 0.7, rng, k % 3 ? '#77766a' : '#8a8472', s > 2.6 ? '#8f8a78' : null);
+      if (rng() < 0.3) P.coral(b, x + 1.6, env.G(x + 1.6, z) - 0.1, z, 0.8, rng); }
+    if (ctx.clock.over()) yield;
+    group.add(b.mesh());
+    const ly = floorBelow(solid, ledge.x, 1.5, ledge.z, 0.45);   // from under the overhang
     const pickups = [{ id: 'nd-tin', x: ledge.x, y: ly, z: ledge.z, kind: 'money', amount: 40, label: 'pick up the old tin',
       draw: (q) => { q.add(P.boxG(), ledge.x, ly + 0.09, ledge.z, { ry: 0.4, sx: 0.3, sy: 0.16, sz: 0.22, color: '#7b5a3a' }); q.add(P.boxG(), ledge.x, ly + 0.18, ledge.z, { ry: 0.4, sx: 0.32, sy: 0.03, sz: 0.24, color: '#5d4a36' }); } }];
-    return { group, solid, lightAt: res.lightAt, pickups, tris: res.tris + b.tris };
+    return { group, solid, lightAt: null, pickups, tris: res.tris + b.tris };
   };
-  def.far = () => {
-    const b = new P.Batch(), pts = [];
-    for (let k = 0; k <= 8; k++) { const y = mix(-2, topY, k / 8); pts.push(new THREE.Vector2(rad(y) + 0.6, y)); }
-    pts.push(new THREE.Vector2(0.01, topY + 1.2));
-    const g = new THREE.LatheGeometry(pts, 9);
-    b.add(g, L.x, 0, L.z, { color: '#857b6c', jitter: 0.1 });
-    b.add(P.coneG(), L.x, topY + 0.3, L.z, { sx: rad(topY) * 2.2, sy: 2.2, sz: rad(topY) * 2.2, color: '#f0eee6', jitter: 0 });
-    g.dispose();
-    return b.mesh();
+  def.far = () => {   // the same stack in fewer columns, from the bench up, with its blocks: one mesh
+    const res = runToEnd(skin(22, 4, 4, null)), b = new P.Batch(), g = res.geometry; foot(b);
+    const n = b.pos.length / 3; for (let i = 0; i < g.attributes.position.count; i++) { for (const [to, from] of [[b.pos, g.attributes.position], [b.nor, g.attributes.normal], [b.col, g.attributes.color]]) to.push(from.getX(i), from.getY(i), from.getZ(i)); b.idx.push(n + i); }
+    const Lt = new Float32Array(b.pos.length / 3).fill(1); Lt.set(g.attributes.aLight.array, n); g.dispose();
+    return b.mesh(null, Lt);
   };
   def.boatGround = (x, z) => (Math.abs(x - L.x) < 14 && Math.abs(z - L.z) < 14 && Math.hypot(x - L.x, z - L.z) < rad(0) + 1.4 ? 3 : null);
   return def;
