@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
+import { rockV2, rockUniforms, PROP_HEAD, PROP_FRAG, wearRock } from './rock-look.js';
 import { planReef, buildReef, REEFZONE } from './reef.js';
 import { createField, createTerrainTiles } from './terrain.js';
 import { HAZE, seaGone } from './horizon.js';
@@ -269,7 +270,9 @@ function addBush(b, rng, x, y, z, big = 1) {
 function addBoulder(b, rng, x, y, z, r, obs) {
   const g = rng() < 0.5 ? C('#8c919b') : C('#a39b8e');
   const geo = blobGeo(1, 0.28, rng() * 80, -0.5), ry = rng() * 6, sx = r * (1 + rng() * 0.5), sz = r * (1 + rng() * 0.4); // same rng order as before
+  const n0 = b.pos.length / 3;
   b.add(geo, mat(x, y + r * 0.2, z, 0, ry, 0, sx, r * 0.8, sz), (v) => lerpC(g, C('#cfd3d6'), (v.y - y) / (r * 1.4) * 0.5, _o), { jitter: 0.14 });
+  if (rockV2()) wearRock(b, n0, y + 0.2);   // worn facets, and the mark that has the props shader draw stone on it (rock-look.js)
   if (obs && y + r > -0.6) obs.push({ x, z, r: Math.max(0.4, (sx + sz) / 2 * 0.95) });
 }
 function addDock(b, rng, x0, zroot, len, obs, boxes) {
@@ -412,6 +415,10 @@ function buildProps(spots) {
       .replace('transformed.z += cos(twPh * 0.9) * aSway * 0.5;', `transformed.z += cos(twPh * 0.9) * aSway * 0.5;
         vec2 twD = transformed.xz - uPush.xy; float twR = length(twD);
         transformed.xz += twD / max(twR, 0.2) * uPush.z * clamp(aSway * ${(1 / BUSH_SWAY).toFixed(2)}, 0.0, 1.0) * (1.0 - smoothstep(0.2, uPush.w, twR));`);
+    if (rockV2()) {   // the boulders (addBoulder) in the stone of the ground they stand on
+      Object.assign(sh.uniforms, rockUniforms());
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PROP_HEAD()).replace('#include <color_fragment>', '#include <color_fragment>' + PROP_FRAG('vLf.x', 'vLf.y < -0.5'));
+    }
   }), m = fm.mat;
   m.userData.depth = fm.depth;
   // Frustum-culled on a padded bounding sphere (the sway moves vertices < 1 m), so it is not drawn, nor shadow-cast, from far away.

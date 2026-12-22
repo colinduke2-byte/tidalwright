@@ -132,14 +132,54 @@ export const FACE_FRAG2 = (c, foot) => `
         diffuseColor.rgb = mix(sC, sR, sK);
       }`;
 
-/** Boulders and shore rocks (shore.js mats().rock): facets and cracks a hand or two across, one read, for the fragment head and after the colour. */
+/** Boulders and shore rocks (shore.js mats().rock): facets and cracks a hand or two across, one read, for the fragment head and after the colour.
+ *  foot: GLSL for the metres above the rock's own foot (world.js, the boulders inland): moss on top and a damp, earthy foot as well; when: a GLSL test, for a
+ *  material that draws other things too. */
 export const PROP_HEAD = () => (rockV2() ? 'uniform sampler2D uTwRockTex;' : '');
-export const PROP_FRAG = () => (!rockV2() ? '' : `
+export const PROP_FRAG = (foot = '', when = '') => (!rockV2() ? '' : `
       {
-        vec3 rA = abs(vTwNormal); vec2 rU = rA.y > max(rA.x, rA.z) ? vTwWorld.xz : rA.x > rA.z ? vTwWorld.zy : vTwWorld.xy;
-        vec3 rX = dFdx(vTwWorld), rY = dFdy(vTwWorld);
+        vec3 rX = dFdx(vTwWorld), rY = dFdy(vTwWorld);${when && `
+        if (${when}) {`}
+        vec3 rA = abs(vTwNormal); rA.x += 0.16 * sin(vTwWorld.y * 5.0 + 1.6 * sin(vTwWorld.y * 11.0));   // (where the side it is painted from changes, a crooked joint)
+        vec2 rU = rA.y > max(rA.x, rA.z) ? vTwWorld.xz : rA.x > rA.z ? vTwWorld.zy : vTwWorld.xy;
         vec2 rDx = rA.y > max(rA.x, rA.z) ? rX.xz : rA.x > rA.z ? rX.zy : rX.xy, rDy = rA.y > max(rA.x, rA.z) ? rY.xz : rA.x > rA.z ? rY.zy : rY.xy;
+        rU += 0.2 * sin(rU.yx * 1.1 + vTwWorld.y * 0.3);                                           // facets of uneven size
         vec4 rT = textureGrad(uTwRockTex, rU * vec2(0.341796875, 0.419921875), rDx * vec2(0.341796875, 0.419921875), rDy * vec2(0.341796875, 0.419921875));
         float rV = 1.0 + 0.6 * max(rT.b - 0.5, -0.36) + 0.4 * (rT.a - 0.5);
-        diffuseColor.rgb *= rV * mix(vec3(0.95, 0.99, 1.05), vec3(1.04, 1.0, 0.95), smoothstep(0.7, 1.25, rV));
+        diffuseColor.rgb *= rV * mix(vec3(0.95, 0.99, 1.05), vec3(1.04, 1.0, 0.95), smoothstep(0.7, 1.25, rV));${foot && `
+        diffuseColor.rgb *= vec3(1.17, 1.12, 1.03);
+        float rL = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), rE = (rT.r - 0.5) * 0.5 + (rT.a - 0.5) * 1.1, rH = ${foot};
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.16, 1.1, 0.8) * (rL * 0.8 + 0.06), 0.55 * smoothstep(0.1, 0.16, rE - 0.06 + 0.3 * (rT.g - 0.5)));      // lichen, in pale crusts
+        diffuseColor.rgb *= mix(vec3(0.58, 0.57, 0.5), vec3(1.0), smoothstep(-0.05, 0.32, rH + rE * 0.4));                                       // the damp foot
+        float rM = smoothstep(0.86, 0.98, vTwNormal.y + rE * 0.75 + 0.05);                                                                     // moss, where it lies level
+        diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.25 * smoothstep(0.76, 0.9, vTwNormal.y + rE * 0.75 + 0.05)), vec3(0.17, 0.27, 0.07) * (0.55 + 0.9 * rT.r), rM * 0.9);`}${when && '\n        }'}
       }`);
+/** Worn facets: the corners from vertex n0 on share their facets' mean normal and tone by k, so a rock catches the light as one body with soft arrises. Changes C, returns the normals. */
+function worn(P, C, n0, k) {
+  const n = P.length / 3, at = new Map(), F = [], out = [];
+  const key = (i) => `${Math.round(P[i * 3] * 200)},${Math.round(P[i * 3 + 1] * 200)},${Math.round(P[i * 3 + 2] * 200)}`;
+  for (let i = n0; i < n; i++) {
+    if ((i - n0) % 3 === 0) {
+      const o = i * 3, ax = P[o + 3] - P[o], ay = P[o + 4] - P[o + 1], az = P[o + 5] - P[o + 2], bx = P[o + 6] - P[o], by = P[o + 7] - P[o + 1], bz = P[o + 8] - P[o + 2];
+      const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = Math.hypot(x, y, z) || 1; F.push([x / l, y / l, z / l]);
+    }
+    const f = F[F.length - 1], q = key(i); let e = at.get(q); if (!e) at.set(q, (e = [0, 0, 0, 0, 0, 0, 0]));
+    for (let c = 0; c < 3; c++) { e[c] += f[c]; e[c + 3] += C[i * 3 + c]; } e[6]++;
+  }
+  for (let i = n0; i < n; i++) {
+    const f = F[((i - n0) / 3) | 0], e = at.get(key(i)), l = Math.hypot(e[0], e[1], e[2]) || 1, v = [0, 1, 2].map((c) => f[c] * (1 - k) + e[c] / l * k), m = Math.hypot(v[0], v[1], v[2]) || 1;
+    for (let c = 0; c < 3; c++) { out.push(v[c] / m); C[i * 3 + c] += (e[c + 3] / e[6] - C[i * 3 + c]) * k; }
+  }
+  return out;
+}
+/**
+ * Wear a boulder just added to a Builder (world.js), from its vertex n0 on. y: the ground at its foot. Its vertices are marked (aLf.y = -1, aLf.x = m above
+ * the foot) for the props shader. Colliders, triangles and the random stream stay as they were.
+ */
+export function wearRock(b, n0, y, k = 0.6) {
+  while (b.lf.length < n0 * 3) b.lf.push(0, 0, 0); while (b.nrm.length < n0 * 3) b.nrm.push(0, 0, 0);
+  for (const v of worn(b.pos, b.col, n0, k)) b.nrm.push(v);
+  for (let i = n0; i < b.pos.length / 3; i++) b.lf.push(b.pos[i * 3 + 1] - y, -1, 0);
+}
+/** The same for a finished triangle soup (the shore rocks, shore.js). */
+export function wearGeo(g, k = 0.6) { if (rockV2()) { g.attributes.normal.array.set(worn(g.attributes.position.array, g.attributes.color.array, 0, k)); } return g; }
