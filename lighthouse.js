@@ -298,7 +298,7 @@ function buildTower() {
     for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { const y = F + 0.25 + k * 0.5, r = rwAt(y), w = k % 2 ? 0.3 : 0.5; b.bx(A + s * STEP * 1.5, r * chI + 0.03, y, w, 0.47, 0.14, dim(COL.stoneT, 0.94 + 0.1 * hash(k, s, 2)), { x: -s * (r * Math.sin(STEP / 2) - w / 2 + 0.01), tilt: 0.04, skip: '-z' }); }
     b.bx(A, rr + 0.12, F + 2.68, half(3.2) * 2 + 0.56, 0.36, 0.42, COL.stoneT, { skip: '-z' }); b.bx(A, rr + 0.2, F + 2.7, 0.34, 0.46, 0.42, COL.stone, { skip: '-z' });
     b.bx(A, rr + 0.56, F + 3.14, half(3.2) * 2 + 0.7, 0.09, 1.0, LEAD, { tilt: -0.3 }); b.bx(A, rr + 1.02, F + 2.98, half(3.2) * 2 + 0.74, 0.12, 0.07, dim(LEAD, 0.8), { skip: '-z' });
-    for (const s of [-1, 1]) { const x = s * (half(3.2) + 0.14); b.bx(A, rr + 0.2, F + 2.78, 0.12, 0.62, 0.12, COL.woodD, { x, skip: '-z' }); b.bx(A, rr + 0.52, F + 2.74, 0.1, 0.12, 0.86, COL.wood, { x, tilt: 0.55, skip: '-z' }); }
+    for (const s of [-1, 1]) { const x = s * (half(3.2) + 0.14); b.bx(A, rr + 0.38, F + 2.72, 0.12, 0.6, 0.12, COL.woodD, { x, skip: '-z' }); b.bx(A, rr + 0.66, F + 2.74, 0.1, 0.12, 0.86, COL.wood, { x, tilt: 0.55, skip: '-z' }); }
     b.bx(A, 3.4, F + 0.015, half(3.2) * 2 - 0.02, 0.05, 1.06, COL.stoneT, { skip: '-y' }); }
   // the plinth the tower stands on (its top is the ground floor inside) and the step round it, paved with worn slabs
   const slab = (c, s) => (i, k) => dim(c, 0.9 + 0.18 * hash(k, i, s));
@@ -343,13 +343,15 @@ function buildTower() {
     const a0 = j * STEP, a1 = a0 + STEP, am = a0 + STEP / 2, o = [Math.sin(am), 0, Math.cos(am)], ns = [nOut(a0), nOut(a1), nOut(a1), nOut(a0)], dk = dim(C('#9b9282'), 0.93 + 0.13 * hash(j, 7)), rim = mixC(dk, STAIN, 0.25);
     b.cquad(P(a0, T.RI, TOP), P(a1, T.RI, TOP), P(a1, T.RG, TOP), P(a0, T.RG, TOP), [dk, dk, rim, rim], [0, 1, 0]);
     b.quad(P(a0, T.RO1 - 0.05, TOP - 0.3), P(a1, T.RO1 - 0.05, TOP - 0.3), P(a1, T.RG - 0.06, TOP - 0.3), P(a0, T.RG - 0.06, TOP - 0.3), COL.stoneD, [0, -1, 0]);
-    b.quad(P(a0, T.RG - 0.06, TOP - 0.3), P(a1, T.RG - 0.06, TOP - 0.3), P(a1, T.RG - 0.03, TOP - 0.13), P(a0, T.RG - 0.03, TOP - 0.13), COL.stoneD, o, ns);
+    b.quad(P(a0, T.RG - 0.06, TOP - 0.3), P(a1, T.RG - 0.06, TOP - 0.3), P(a1, T.RG + 0.03, TOP - 0.13), P(a0, T.RG + 0.03, TOP - 0.13), COL.stoneD, o, ns);
     b.quad(P(a0, T.RG + 0.03, TOP - 0.13), P(a1, T.RG + 0.03, TOP - 0.13), P(a1, T.RG, TOP), P(a0, T.RG, TOP), COL.stone, o, ns, 0.05);
     if (j % 2 === 0) { b.bx(am, (T.RO1 + T.RG) / 2 - 0.12, TOP - 0.44, 0.36, 0.3, T.RG - T.RO1 + 0.02, COL.stoneT, { skip: '+y-z' }); b.bx(am, T.RO1 + 0.24, TOP - 0.75, 0.32, 0.34, 0.62, COL.stoneD, { skip: '+y-z' }); b.bx(am, T.RO1 + 0.07, TOP - 1.03, 0.28, 0.24, 0.3, COL.stoneW, { skip: '+y-z' });
       const y0 = TOP - 1.15, y1 = y0 - 1.3 - 1.1 * hash(j, 9), q = (y, x) => { const r = rwAt(y) * chI + 0.022; return [X + Math.sin(am) * r + Math.cos(am) * x, y, Z + Math.cos(am) * r - Math.sin(am) * x]; }, top = mixC(COL.red, STAIN, 0.6), end = y1 - F < 11.25 ? COL.stone : COL.red; if (hash(j, 11) > 0.4) b.cquad(q(y1, -0.03), q(y1, 0.05), q(y0, 0.12), q(y0, -0.1), [end, end, top, top], nOut(am)); }
     const main = j % 2 === 0, w = main ? 0.085 : 0.05;
-    b.bx(a0, T.RAIL, TOP + 0.5, w, main ? 1.06 : 0.96, w, COL.iron, { skip: '-y' }); if (main) b.bx(a0, T.RAIL, TOP + 0.03, 0.17, 0.06, 0.17, ironR, { skip: '-y' });
-    for (const [yy, t] of [[0.98, 0.06], [0.66, 0.035], [0.34, 0.035]]) b.bx(am, RM, TOP + yy, rch, t, t, yy > 0.9 ? COL.iron : ironR, { skip: yy > 0.9 ? '+x-x' : '+x-x-y' });
+    b.bx(a0, T.RAIL, TOP + 0.5, w, main ? 1.06 : 0.96, w, COL.iron, { skip: main ? '-y' : '-y+y' }); if (main) b.bx(a0, T.RAIL, TOP + 0.03, 0.17, 0.06, 0.17, ironR, { skip: '-y' });
+    b.bx(am, RM, TOP + 0.98, rch, 0.06, 0.06, COL.iron, { skip: '+x-x' });
+    for (const yy of [0.66, 0.34]) { const V = [[T.RAIL, yy + 0.022], [T.RAIL + 0.022, yy - 0.018], [T.RAIL - 0.022, yy - 0.018]].map(([r, y]) => [P(a0, r, TOP + y), P(a1, r, TOP + y)]);   // the two lower rails, three-sided
+      for (const [u, w, f] of [[0, 1, [o[0], 0.4, o[2]]], [0, 2, [-o[0], 0.4, -o[2]]], [1, 2, [0, -1, 0]]]) b.quad(V[u][0], V[u][1], V[w][1], V[w][0], ironR, f); }
   }
   // lantern: a low iron wall with a rolled sill, mullions and astragals, a gutter ring, a seamed roof and a vented cap under the ball and rod
   const LH = T.LANT_H, RL = T.RI + 0.05, rusty = mixC(COL.glassFrame, COL.rust, 0.5), inP = C('#4a5452');
@@ -374,7 +376,7 @@ function buildTower() {
   b.rings(X, Z, [[RL + 0.06, TOP + LH - 0.03], [0, TOP + LH - 0.03]], 12, C('#3a4442'), { inside: true });   // the ceiling, sooted over the lamp
   b.rings(X, Z, [[0.42, TOP + LH - 0.24], [0.2, TOP + LH - 0.02]], 10, COL.brassD); b.rings(X, Z, [[0.42, TOP + LH - 0.24], [0.2, TOP + LH - 0.02]], 10, C('#2c2a26'), { inside: true });   // the smoke cowl
   for (let k = 0; k < 12; k++) { const a = T.GAL_A - STEP + k * 2 * STEP, pr = [[RL + 0.24, 0.15], [1.25, 0.66], [0.42, 1.02]], w = 0.045, sd = (s) => ([r, y]) => [X + Math.sin(a) * r + Math.cos(a) * w * s, TOP + LH + y, Z + Math.cos(a) * r - Math.sin(a) * w * s], up = ([r, y]) => P(a, r, TOP + LH + y + 0.055);   // the standing seams
-    for (let i = 0; i < 2; i++) for (const s of [-1, 1]) b.quad(sd(s)(pr[i]), sd(s)(pr[i + 1]), up(pr[i + 1]), up(pr[i]), dim(COL.roof, 1.25), [Math.cos(a) * s, 0.5, -Math.sin(a) * s]); }
+    for (let i = 0; i < 2 - k % 2; i++) for (const s of [-1, 1]) b.quad(sd(s)(pr[i]), sd(s)(pr[i + 1]), up(pr[i + 1]), up(pr[i]), dim(COL.roof, 1.25), [Math.cos(a) * s, 0.5, -Math.sin(a) * s]); }
   b.rings(X, Z, [[0.36, TOP + LH + 0.98], [0.36, TOP + LH + 1.32]], 12, (i, k) => (k % 2 ? C('#141a19') : COL.roof));   // the vent's slots
   b.rings(X, Z, [[0.34, TOP + LH + 1.26], [0.58, TOP + LH + 1.26], [0.5, TOP + LH + 1.38], [0.14, TOP + LH + 1.6]], 12, (i) => (i ? dim(COL.roof, 1.1) : C('#1d2423')));
   b.geo(SPH(7), X, TOP + LH + 1.7, Z, { sx: 0.3, sy: 0.3, sz: 0.3, color: COL.brassD });
@@ -382,7 +384,7 @@ function buildTower() {
   for (const f of [[0, 0, 1], [0, 0, -1]]) b.quad([X - 0.42, TOP + LH + 2.0, Z], [X + 0.3, TOP + LH + 2.0, Z], [X + 0.42, TOP + LH + 2.1, Z], [X - 0.42, TOP + LH + 2.2, Z], mixC(COL.brassD, COL.iron, 0.5), f);   // the vane
   // the lamp room: the lamp's iron pedestal, the empty clockwork casing against it (clear of the stairwell), shards of the broken lens on the
   // floor (buildLens) and a locker under the glass (the restored parts are separate)
-  b.rings(X, Z, [[T.PED + 0.06, TOP], [T.PED + 0.06, TOP + 0.07], [T.PED - 0.06, TOP + 0.12], [T.PED - 0.06, TOP + 0.8], [T.PED, TOP + 0.86], [T.PED, TOP + 0.9], [0, TOP + 0.9]], 12, (i, k) => dim(C('#5a5f5c'), (i === 2 && k % 3 === 0 ? 0.8 : 1) * (0.95 + 0.08 * hash(k, i, 4))));
+  b.rings(X, Z, [[T.PED + 0.06, TOP], [T.PED + 0.06, TOP + 0.07], [T.PED - 0.06, TOP + 0.12], [T.PED - 0.06, TOP + 0.8], [T.PED, TOP + 0.86], [T.PED, TOP + 0.9], [0, TOP + 0.9]], 10, (i, k) => dim(C('#5a5f5c'), (i === 2 && k % 3 === 0 ? 0.8 : 1) * (0.95 + 0.08 * hash(k, i, 4))));
   { const o = { skip: '-y' }; b.bx(CLOCK_A, CLOCK_R, TOP + 0.34, 0.7, 0.68, 0.36, C('#4a4f4c'), o); b.bx(CLOCK_A, CLOCK_R, TOP + 0.7, 0.76, 0.05, 0.42, COL.brassD, o); b.bx(CLOCK_A, CLOCK_R + 0.19, TOP + 0.37, 0.52, 0.46, 0.02, C('#1f2322'), { skip: '-z' });
     for (const s of [-1, 1]) b.bx(CLOCK_A, CLOCK_R + 0.19, TOP + 0.37, 0.05, 0.52, 0.05, COL.brassD, { x: s * 0.28, skip: '-z' }); b.bx(CLOCK_A, CLOCK_R, TOP + 0.42, 0.14, 0.04, 0.04, COL.iron, { x: 0.41 }); b.bx(CLOCK_A, CLOCK_R + 0.02, TOP + 0.36, 0.04, 0.16, 0.04, COL.iron, { x: 0.48 }); }   // the winding handle
   b.rings(X, Z, [[0.475, TOP + 0.9], [0.475, TOP + 0.99], [0, TOP + 0.99]], 16, (i, k) => (i || k % 2 ? COL.brassD : dim(COL.brassD, 0.7)));   // the lens table and its toothed ring
@@ -448,11 +450,11 @@ function buildFitted() {
     for (const s of [-1, 1]) { const [wx, wz] = at(s * 0.2, 0); b.geo(CYL(5), wx, TOP - 0.47, wz, { sx: 0.025, sy: 0.5, sz: 0.025, color: COL.iron }); b.geo(CYL(10), wx, TOP - 0.93, wz, { sx: 0.24, sy: 0.46, sz: 0.24, color: COL.iron }); b.geo(CYL(10), wx, TOP - 0.72, wz, { sx: 0.27, sy: 0.05, sz: 0.27, color: COL.brassD }); }   // wound up under the floor, over the heads of whoever climbs
     out.weights = b; }
   { const b = new MB(), a = T.GAL_A + 0.55, bx = X + Math.sin(a) * (T.RAIL - 0.05), bz = Z + Math.cos(a) * (T.RAIL - 0.05);
-    b.geo(BOX(), bx, TOP + 1.55, bz, { ry: a, sx: 0.08, sy: 0.08, sz: 0.7, color: COL.iron }); b.bx(a, T.RAIL - 0.05, TOP + 0.78, 0.08, 1.54, 0.08, COL.iron, { skip: '-y' });   // the post stands on the deck
+    b.geo(BOX(), bx + Math.sin(a) * 0.15, TOP + 1.55, bz + Math.cos(a) * 0.15, { ry: a, sx: 0.08, sy: 0.08, sz: 1.0, color: COL.iron }); b.bx(a, T.RAIL - 0.05, TOP + 0.78, 0.08, 1.54, 0.08, COL.iron, { skip: '-y' });   // the post stands on the deck
     for (const s of [-1, 1]) b.bx(a, T.RAIL - 0.05 + s * 0.13, TOP + 1.41, 0.05, 0.34, 0.05, mixC(COL.iron, COL.rust, 0.5), { tilt: -s * 0.72 });   // braces under the arm
-    b.bx(a, T.RAIL + 0.25, TOP + 1.5, 0.04, 0.1, 0.04, COL.iron);
-    out.bellAt = { x: bx + Math.sin(a) * 0.3, y: TOP + 1.5, z: bz + Math.cos(a) * 0.3 }; out.bracket = b; }
-  { const b = new MB(); b.geo(BELL(), 0, -0.58, 0, { color: COL.bronze, jitter: 0.04 }); b.geo(SPH(6), 0, -0.55, 0, { sx: 0.12, sy: 0.12, sz: 0.12, color: COL.iron }); out.bell = b; }
+    b.bx(a, T.RAIL + 0.42, TOP + 1.5, 0.04, 0.1, 0.04, COL.iron);
+    out.bellAt = { x: bx + Math.sin(a) * 0.47, y: TOP + 1.5, z: bz + Math.cos(a) * 0.47 }; out.bracket = b; }
+  { const b = new MB(); b.geo(BELL(), 0, -0.58, 0, { color: COL.bronze, jitter: 0.04 }); b.geo(SPH(6), 0, -0.55, 0, { sx: 0.12, sy: 0.12, sz: 0.12, color: COL.iron }); b.rings(0, 0, [[0.36, -0.57], [0.2, -0.16], [0, -0.1]], 10, dim(COL.bronze, 0.45), { inside: true }); out.bell = b; }
   { const b = new MB(); const a = T.GAL_A + Math.PI * 0.7, x = X + Math.sin(a) * 1.4, z = Z + Math.cos(a) * 1.4;
     b.geo(CYL(10), x, TOP + 0.4, z, { sx: 0.5, sy: 0.8, sz: 0.5, color: COL.oil }); b.geo(CYL(8), x, TOP + 0.85, z, { sx: 0.12, sy: 0.12, sz: 0.12, color: COL.iron }); out.oil = b; }
   return out;
