@@ -50,6 +50,7 @@ import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts
 import { audio } from './audio.js';   // the open air is muffled while you are below
 import * as THREE from 'three';
 import { RIG, hullMaskProfile, HULL_MASK_N, makeBatch as shipBatch, SHIP_CUT } from './ship.js';
+import { HULL } from './ocean.js';   // (the sea is not drawn inside her: seaOut)
 import { SHARED } from './shared.js';
 import { LIVE_KG, tierOf } from './shipyard.js';
 import { KETCH, buildLabBench } from './ketch.js';
@@ -118,6 +119,9 @@ function houseHull(tier) {
   return { ...H, half: () => h.w + 0.012 };
 }
 
+/** The sea's cut (ocean.js HULL.uHull) for the player inside a deep cabin: her profile P drawn fuller low down and a little deeper. */
+export function seaCut(P) { for (let i = 0; i < P.length; i += 4) { P[i + 2] -= 0.6; P[i + 3] *= 0.2; } return P; }
+
 // Each tier's cabin: the sole, the ends, the furniture lines. Heights are in boat space (waterline y = 0).
 // The sole sits where the hull mask is true to the real hull (within 2 cm); lower down, in the bilge, the mask is wider
 // than the hull, so a lower sole would poke out through her bottom (tests/ship/clip.mjs checks it).
@@ -167,7 +171,7 @@ const SPECS = {
 // the racing yacht (yacht.js): a little sitting cabin under her doghouse (z -0.45 to 0.62) and on forward under the flush deck
 // to aft of the mast; her hull is a narrow, deep V, so the sole is high and narrow, a settee and a berth either side and a
 // small galley forward to starboard
-SPECS[tierOf('yacht')] = { sole: -0.95, deep: [0.25, 0.42], za: -0.41, zf: 2.6, xs: 0.25, seat: -0.5, shelf: 0.0, berth: -0.5, ladder: 0.0, hatch: 0.58, sit: true, galley: 0.8, board: 0.34, chart: [0, 0.46, 0.7],
+SPECS[tierOf('yacht')] = { sole: -0.95, lamp: 0.56, deep: [0.25, 0.42], za: -0.41, zf: 2.6, xs: 0.25, seat: -0.5, shelf: 0.0, berth: -0.5, ladder: 0.0, hatch: 0.58, sit: true, galley: 0.8, board: 0.34, chart: [0, 0.46, 0.7],
   counter: 0.45, seatZ: 0.3, room: 'cabin', pal: 'racer', roam: 1.46,   // (seatZ 0.3: under the doghouse roof; at 1.2 your eyes were above her flush deck)
   fwd: { z1: 4.5, step: 0.1, name: 'forepeak', door: 'open', prisms: [3.0, 3.95] } };
 
@@ -1241,6 +1245,7 @@ export function buildInterior(tier, up = {}) {
     light: { win: wins ? { x: xWall(WY, (za + zr) / 2), y: WY, h: WH, zs: wins } : null, hatch: V(0, yc + yo + 0.25, (h.z0 + hz1) / 2), sky: sky ? V(0, yc + yo + 0.1, skz) : null, opens: opens.slice(0, OPENS) },
     rooms: [{ name: S.room || (S.sit ? 'cuddy' : 'cabin'), z0: za, z1: zf }].concat(F ? (F.part ? [{ name: F.name, z0: zf, z1: F.part.z, seen: true }, { name: F.part.name, z0: F.part.z, z1: zx, seen: true }] : [{ name: F.name, z0: zf, z1: zx, seen: true }]) : []),
     door, zx,
+    deckhead: S.house ? null : (() => { const a = yd(za), k = (yd(zf) - a) / (zf - za); let lo = 0; for (let i = 1; i < 8; i++) { const z = za + (zf - za) * i / 8; lo = Math.min(lo, yd(z) - a - k * (z - za)); } return [za, zf, a + lo + 0.01, k]; })(),   // (setCuts: the ship's own fittings are not drawn below it)
     deep: !!S.deep,   // (setCuts: her own planking is not drawn through it)
     cuts: {
       ports: wins ? wins.map(([a, b]) => [xWall(WY + WH, a) - 0.02, WY, (a + b) / 2, -(b - a) / 2 - 0.004]).concat(fore ? [[-fore.x, fore.y, fore.z, -fore.w - 0.004]] : []) : portsIn.map((z) => [xWall(py, z) - 0.02, py, z, PR + 0.006]),
@@ -1329,10 +1334,20 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     return { x: _lv.x, z: _lv.z };
   }
 
+  // A cabin drawn fuller than her own bottom (deep): the sea's cut follows it while you are below, or a band of sea shows along the lining.
+  let seaTier = -1; const seaP = new Float32Array(HULL_MASK_N * 4);
+  function seaOut(on) {
+    const t = spec().tier | 0;
+    if (on ? seaTier === t : seaTier < 0) return;
+    hullMaskProfile(t, seaP); if (on) seaCut(seaP); seaTier = on ? t : -1;
+    for (let i = 0; i < HULL_MASK_N; i++) HULL.uHull.value[i].fromArray(seaP, i * 4);
+  }
   function setCuts(on) {
+    seaOut(!!(on && built && built.plan && built.plan.deep));
     SHIP_CUT.uCutOn.value = on ? (built && built.plan && built.plan.deep ? 2 : 1) : 0;
     for (const v of SHIP_CUT.uCutP.value) v.set(0, 0, 0, 0);
     for (const v of SHIP_CUT.uCutB.value) v.set(0, 0, 0, 0);
+    const dh = on && built && built.plan && built.plan.deckhead; if (dh) SHIP_CUT.uCutR.value.fromArray(dh); else SHIP_CUT.uCutR.value.set(0, 0, 0, 0);
     if (!on || !built) return;
     built.plan.cuts.ports.slice(0, 6).forEach((c, i) => SHIP_CUT.uCutP.value[i].set(c[0], c[1], c[2], c[3]));
     built.plan.cuts.boxes.slice(0, 4).forEach((b, i) => { SHIP_CUT.uCutB.value[2 * i].set(b[0], b[1], b[2], 0); SHIP_CUT.uCutB.value[2 * i + 1].set(b[3], b[4], 0, 0); });

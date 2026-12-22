@@ -1425,6 +1425,7 @@ export const SHIP_CUT = {
   uCutOn: { value: 0 },
   uCutP: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
   uCutB: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+  uCutR: { value: new THREE.Vector4() },   // the room under the deck (hull and deck gear only): z0, z1, the deckhead's height at z0, its slope: a locker bedded in the deck does not come through the deckhead
 };
 const CUT_GLSL = `uniform float uCutOn; uniform vec4 uCutP[6]; uniform vec4 uCutB[8];
   bool shipCut(vec3 p) {
@@ -1479,16 +1480,16 @@ const GRAZE_GLSL = `
 function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the player's boat's own; another boat brings hers, ocean.hulls fills them)
   const patina = patinaUniform();   // this hull's own wear and age (patina.js)
   const mat = makeToonMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, key: 'ship-hull', onShader(sh) {
-    sh.uniforms.uWet = wet.uWet; sh.uniforms.uWetZ = wet.uWetZ; sh.uniforms.uPatina = patina; cutUniforms(sh);
+    sh.uniforms.uWet = wet.uWet; sh.uniforms.uWetZ = wet.uWetZ; sh.uniforms.uPatina = patina; sh.uniforms.uCutR = SHIP_CUT.uCutR; cutUniforms(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDeck;\nvarying vec4 vDeck;' + GRAZE_GLSL).replace('#include <shadowmap_vertex>', SHADOW_VERT())
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeck = vec4(position, aDeck);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec4 vDeck;
-        uniform vec4 uWet[${HULL_WET_N}]; uniform vec4 uWetZ; uniform vec4 uPatina;
+        uniform vec4 uWet[${HULL_WET_N}]; uniform vec4 uWetZ; uniform vec4 uPatina; uniform vec4 uCutR;
         float shipHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         ${CUT_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        if (shipCut(vDeck.xyz) || (uCutOn > 1.5 && (vDeck.y < 0.05 || (vDeck.y < 0.55 && !gl_FrontFacing)))) discard;   // (2: a cabin drawn lower or fuller than her own bottom (cabins.js deep): her planking is not drawn through it)
+        if (shipCut(vDeck.xyz) || (uCutOn > 0.5 && vDeck.z > uCutR.x && vDeck.z < uCutR.y && vDeck.y < uCutR.z + uCutR.w * (vDeck.z - uCutR.x)) || (uCutOn > 1.5 && (vDeck.y < 0.05 || (vDeck.y < 0.55 && !gl_FrontFacing)))) discard;   // (2: a cabin drawn lower or fuller than her own bottom (cabins.js deep): her planking is not drawn through it)
         if (vDeck.w > 0.5) {   // w: the plank scale (1 on the sloop)
           float px = vDeck.x / (0.118 * vDeck.w), id = floor(px + 0.5), fx = abs(fract(px + 0.5) - 0.5);
           float aa = fwidth(px), near = clamp(1.0 - aa * 2.2, 0.0, 1.0);
