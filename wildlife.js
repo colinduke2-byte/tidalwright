@@ -61,6 +61,7 @@ import { isAction, kbd } from './controls-settings.js';   // the player's chosen
 import { labNow, labStars, labFee } from './ketch.js';   // the expedition ketch's lab bench: easier requests, better fees near her
 import { saveStore } from './save-store.js';   // Phase 9: files with Steam Cloud in the desktop app, localStorage on the web link
 import { warmWater } from './region.js';   // Phase 14: warm-water animals (the turtle) are not found in trouble in the cold north
+import { careDays } from './home-perks.js';   // a better care pen on the Key: shorter stays
 import { homeLayer, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // =============================================================================================
@@ -1189,7 +1190,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   }
 
   // the care pen and the carrying box. st: which pen, 'home' (Driftwood Key) or 'kelp' (the seal pen on Stillwater Rock)
-  const penEntry = (k, inDay, d, st) => (st === 'kelp' ? { k, in: inDay, days: WILD.care.days[k] || 3, d, w: 'kelp' } : { k, in: inDay, days: WILD.care.days[k] || 3, d });
+  const penEntry = (k, inDay, d, st) => (st === 'kelp' ? { k, in: inDay, days: WILD.care.days[k] || 3, d, w: 'kelp' } : { k, in: inDay, days: careDays(state.g, WILD.care.days[k] || 3), d });
   const carriedFor = (R, st) => R.carry.filter((a) => penOf(a) === st);
   /** The rescue waiting for this pen's carer (K), or null. */
   function carerWanted(R, st) { const A = R.active, K = A && RESCUE_BY_ID[A.k]; return K && K.help === 'carer' && !R.carer && stationFor(K, A) === st ? K : null; }

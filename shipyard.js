@@ -925,9 +925,12 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     Y.owned.push(i); Y.fleet[i] = emptyBoat(); setTier(i); done();
     return { ok: true, text: `She is yours: the ${TIERS[i].name.toLowerCase()}. She has no parts yet. Buy some, or move them from your other boats in the Fitting tab.` };
   }
+  // open list 6.01, 6.03: an island's counter sells some of the parts only (island-yards.js): place.parts = { part: the best step sold there }
+  const soldHere = (k, lv) => !(place && place.parts) || lv <= (place.parts[k] | 0);
   function buyUp(k) {
     const U = UPGRADES[k], lv = Y.up[k] | 0; if (!U || lv >= U.levels.length) return { ok: false, reason: 'Already at the best one.' };
     if (U.levels[lv].rare) return { ok: false, reason: `The ${U.levels[lv].name.toLowerCase()} is not for sale. ${U.levels[lv].text.split('.')[0]}.` };
+    if (!soldHere(k, lv + 1)) return { ok: false, reason: 'That is not sold here.' };
     const b = blocked(); if (b) return { ok: false, reason: b };
     const why = fitProblem(Y, Y.tier, k, lv + 1); if (why) return { ok: false, reason: why };
     const r = pay(U.levels[lv].price, U.levels[lv].name.toLowerCase()); if (!r.ok) return r;
@@ -1074,7 +1077,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   };
   function open(where) {
     if (isOpen) return false;
-    place = where && Number.isFinite(where.x) && Number.isFinite(where.z) ? { x: where.x, z: where.z, r: where.r, name: where.name, yard: where.yard || null } : null;
+    place = where && Number.isFinite(where.x) && Number.isFinite(where.z) ? { x: where.x, z: where.z, r: where.r, name: where.name, yard: where.yard || null, parts: where.parts || null } : null;
     isOpen = true; tab = 'boats'; note = ''; openAt.x = player.position.x; openAt.z = player.position.z;
     document.body.appendChild(root); render();
     unsub = state.on('change', () => { if (isOpen) render(); });
@@ -1119,7 +1122,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   const holdOf = (tier) => Math.round(baseStat('holdKg') * TIERS[tier].holdK);
   function renderBoats() {
     const cur = TIERS[Y.tier], cs = cur.stats;
-    let h = `<p class="twy-lead">You sail the <b>${esc(cur.name.toLowerCase())}</b>${Y.name ? ` <b>${esc(Y.name)}</b>` : ''}. A bigger boat is faster in a breeze, steadier in a storm and carries more, but she turns and gathers way more slowly. Buy any boat whenever you can afford her. Each boat keeps her own parts, paint and name; move parts between boats in the Fitting tab.</p><div class="twy-cards">`;
+    let h = `<p class="twy-lead">You sail the <b>${esc(cur.name.toLowerCase())}</b>${Y.name ? ` <b>${esc(Y.name)}</b>` : ''}. A bigger boat is faster in a breeze, steadier in a storm and carries more, but she turns and gathers way more slowly. ${place && place.parts ? '' : 'Buy any boat whenever you can afford her. '}Each boat keeps her own parts, paint and name; move parts between boats in the Fitting tab.</p><div class="twy-cards">`;
     const ry = place && place.yard;   // a region's own yard: its boats and yours only
     if (!ry) for (const p of yardPanels) if (p.tab === 'boats') h += p.render(panelCtx);
     h += `<div class="twy-card twy-wide"><div class="twy-cardhead"><div><b>Repairs</b><small>Hull and sails wear a little from groundings, hard knocks and storms. Worn boats are slightly slower; none ever sinks.</small></div>
@@ -1151,7 +1154,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   }
   function renderUpgrades() {
     let h = `<p class="twy-lead">Parts are bolted to the boat you sail (the ${esc(boatName(Y.tier))}) and you can see them on deck. Each takes one free slot of its kind. They stay with this boat until you move them in the Fitting tab.</p>${slotMeter(Y.tier)}<div class="twy-cards two">`;
-    for (const [k, label, stat, unit] of [['sails', 'Sail drive', 'sailDrive', 'pct'], ['hold', 'Fish hold', 'holdKg', 'kg']]) {
+    for (const [k, label, stat, unit] of place && place.parts ? [] : [['sails', 'Sail drive', 'sailDrive', 'pct'], ['hold', 'Fish hold', 'holdKg', 'kg']]) {
       const U = state.UPGRADES[k], lv = state.upgradeLevel(k), nx = state.nextUpgrade(k), can = nx && state.g.money >= nx.price;
       const val = (v) => (unit === 'pct' ? `${Math.round(v * 100)}%` : `${v} kg`);
       const g = state.g.upgrades, at = (L) => { const was = g[k]; g[k] = L; const v = state.stat(stat); g[k] = was; return v; };
@@ -1160,6 +1163,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
         <p>${label} ${val(at(lv))}${nx ? ` &rarr; <b class="up">${val(at(nx.level))}</b> with ${esc(nx.name.toLowerCase())}.` : '.'}</p></div>`;
     }
     for (const k of UP_KEYS) {
+      if (!soldHere(k, (Y.up[k] | 0) + 1)) continue;
       if (!partFits(Y.tier, k)) continue;   // a small boat is only offered the parts made for her
       const U = UPGRADES[k], lv = Y.up[k] | 0, nx = U.levels[lv] && !U.levels[lv].rare ? U.levels[lv] : null, can = nx && state.g.money >= nx.price, kind = KIND_OF[k], full = !lv && slotUse(Y, Y.tier)[kind].free <= 0;
       const stored = Y.store.filter((q) => q.k === k).length;

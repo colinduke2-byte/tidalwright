@@ -17,6 +17,7 @@ import SPECIES_DATA, { FAR_CORAL, NORTH, speciesSet } from './species/index.js';
 import CRITTER_DATA from './critters-species.js';   // Phase 14: the red king crab is a pot animal of the north
 import { islands as regionIslands, zoneAt, islandNear, warmWater, life as regionLife, REGION } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
 import { DAY_SECONDS } from './state.js';
+import { potMaxOf } from './home-perks.js';   // the net loft on the Key: more pots than TUNE.potMax
 import { FX as SKILL_FX } from './skills.js';   // agent char: the spotting skill sees debris and frenzies from further off
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { coopHub } from './coophome.js';           // coophome: the sleep vote
@@ -94,7 +95,7 @@ export function ensure(g) {
   for (const k of Object.keys(d.stats)) if (!Number.isFinite(a.stats[k])) a.stats[k] = 0;
   for (const k of Object.keys(d.beach)) if (!a.beach[k] || typeof a.beach[k] !== 'object') a.beach[k] = {};
   a.pots = a.pots.filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.z) && Number.isFinite(p.setAbs));
-  a.potsOwned = clamp(Math.floor(a.potsOwned) || 0, a.pots.length, TUNE.potMax);
+  a.potsOwned = clamp(Math.floor(a.potsOwned) || 0, a.pots.length, potMaxOf(g));
   if (!a.seen || typeof a.seen !== 'object') a.seen = d.seen;
   return a;
 }
@@ -446,7 +447,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   api.potsAvailable = () => { const a = G(); return a.potsOwned - a.pots.length; };
   api.buyPot = () => {
     const a = G();
-    if (a.potsOwned >= TUNE.potMax) return { ok: false, reason: `You already own ${TUNE.potMax} pots, as many as you can look after.` };
+    if (a.potsOwned >= potMaxOf(state.g)) return { ok: false, reason: `You already own ${potMaxOf(state.g)} pots, as many as you can look after.` };
     if (state.g.money < TUNE.potPrice) return { ok: false, reason: `Not enough money: a pot costs ${TUNE.potPrice} coins and you have ${state.g.money}.` };
     state.addMoney(-TUNE.potPrice); a.potsOwned++; state.emit('change'); return { ok: true };
   };
@@ -535,8 +536,8 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     const a = G(), n = a.potsOwned, down = a.pots.length;
     return `<section class="twd-shop"><h3>Crab and lobster pots</h3>
       <p class="q">A pot sits on the bottom with a buoy on a line. Stand on deck, away from the helm, and press E to set one over the side, in ${TUNE.potDepth[0]} to ${TUNE.potDepth[1]} m of water on the flats, the reef or the kelp. Check it the next game day. Pots fish best on broken ground, close under a ledge.</p>
-      <div class="twd-row"><div><b>Pot</b><span>You own ${n} of ${TUNE.potMax}; ${down} ${down === 1 ? 'is' : 'are'} down.</span></div>
-      <button class="${n < TUNE.potMax && state.g.money >= TUNE.potPrice ? 'go' : ''}" data-act="shore-buypot" data-key="sh-pot">Buy <small>${TUNE.potPrice}</small></button></div></section>`;
+      <div class="twd-row"><div><b>Pot</b><span>You own ${n} of ${potMaxOf(state.g)}; ${down} ${down === 1 ? 'is' : 'are'} down.</span></div>
+      <button class="${n < potMaxOf(state.g) && state.g.money >= TUNE.potPrice ? 'go' : ''}" data-act="shore-buypot" data-key="sh-pot">Buy <small>${TUNE.potPrice}</small></button></div></section>`;
   });
   function shoreAct(a, d) {
     if (a === 'shore-buypot') { const r = api.buyPot(); return r.ok ? { note: `Bought a pot. You own ${G().potsOwned}.` } : { note: r.reason, bad: true }; }

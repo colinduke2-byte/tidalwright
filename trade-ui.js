@@ -33,6 +33,7 @@ import { TRADE as CORAL_TRADE, LINES as CORAL_LINES, lineOf as coralLine, stallQ
 import { fishQuote as cookFishQuote, sellFishAt, buysFish, leastFreshFirst, isFood, cleanCook, nowOf, supplyMult, PRES_WORD } from './cooking.js';   // Phase 14 (SH-01): the fish buyers' one price rule
 import { sellRow, createConfirm, buyButton, ensureShopCss, WALK_AWAY } from './shop-ui.js';   // Phase 14 (SH-02, SH-04): the shared shop pieces
 import { SHOP_TEXT } from './shop-text.js';
+import { yardAt } from './island-yards.js';   // boat work at the islands
 import { FISH_TEXT, STALL_TEXT, SEEN_TEXT } from './trade-words.js';   // Phase 14: the fish buyers' words
 import { TRADE as NORTH_TRADE, LINES as NORTH_LINES, lineOf as northLine, RULES as NORTH_RULES } from './regions/north/trade.js';   // Phase 13 (2.5): the same, for Ravenhithe's stall
 
@@ -75,7 +76,7 @@ function keepsText(c) {
 }
 const spoilWord = (G) => ({ hours: 'spoils within hours', days: 'keeps for days', weeks: 'keeps for weeks', never: 'never spoils' })[G.spoils];
 
-export function createTradeUI({ state, economy, player, boat, world = null, market = null, town = null, outposts = null, coop = () => coopHub.inst, net = null }) {
+export function createTradeUI({ state, economy, player, boat, world = null, market = null, town = null, outposts = null, coop = () => coopHub.inst, net = null, boats = null }) {
   const counters = [];
   const byMarket = {};
   // Phase 14 (SH-04, SH-06): one Buy button everywhere (shop-ui.js): disabled with "You need N more" when you cannot pay, two presses
@@ -86,8 +87,10 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     : buyButton({ price, money: state.g.money, key, data: { ...data, price }, label, confirm: bigBuy, cls: '' }));
   function addCounter(c) {
     counters.push(c); byMarket[c.market] = c;
-    if (c.it) state.addInteractable({ id: 'trade-' + c.market, x: c.x, z: c.z, r: TRADE_UI.counterR, label: `E trade goods at ${MARKET_NAMES[c.market]}`, use: () => open(c.market) });
+    if (c.it) state.addInteractable(c.at = { id: 'trade-' + c.market, x: c.x, z: c.z, r: TRADE_UI.counterR, label: `E trade goods at ${MARKET_NAMES[c.market]}`, use: () => open(c.market) });
   }
+  /** island-stalls.js stands the counter on level ground near the place above: E answers in front of it. The boat's reach (c.seg) stays the landing's. */
+  function moveCounter(m, x, z) { const c = byMarket[m]; if (!c || !c.at) return false; c.x = c.at.x = x; c.z = c.at.z = z; return true; }
   // Driftwood Key: the fish market's tab (the stall's own E opens it)
   if (market && market.stall && world && world.dock) {
     const d = world.dock, f = market.stall.front;
@@ -115,12 +118,24 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     return segDist(boat.position.x, boat.position.z, ...c.seg) <= c.reach;
   };
 
+  // ───────── boat work (open list 6.01, 6.03): the shipyard's own panel, with the parts this island sells (the same words as the market's Shipyard tab) ─────────
+  const yardMod = () => { try { return (typeof window !== 'undefined' && window.__tw && window.__tw.yard) || null; } catch (e) { return null; } };
+  function yardWhere(m) { const c = byMarket[m]; return c && c.it ? yardAt(m, c.seg, c.reach, MARKET_NAMES[m]) : null; }
+  function yardRow(m) {
+    const Y = yardMod(), w = yardWhere(m); if (!Y || !w || typeof Y.open !== 'function') return '';
+    if (!boats) return '';
+    const R = Y.record, n = Object.keys(R.up || {}).length;
+    return `<h3 class="twt-h">Shipyard</h3><div class="twm-rows"><div class="twm-row"><div class="twm-name"><b>${esc(boats.names[R.tier] || '')}${R.name ? ` "${esc(R.name)}"` : ''}</b><span>${n} of ${boats.parts} boat upgrades fitted. Hold ${state.stat('holdKg')} kg.</span></div><button class="go" data-act="tr-yard" data-key="tr-yard">Open the shipyard</button></div></div>`;
+  }
+
   // ───────── the panel's content (shared with the market tab) ─────────
   function renderBody(m) {
     const near = boatNear(m), name = MARKET_NAMES[m];
     const used = Math.round(state.holdKgUsed()), cap = state.stat('holdKg'), cargo = economy.cargo();
     let h = `<p class="twm-hint top">${near ? `The boat is at the landing. Hold: ${used} of ${cap} kg used, ${Math.round(economy.cargoKg())} kg of it cargo.`
       : `Bring the boat to the landing to load or unload cargo. Hold: ${used} of ${cap} kg used.`}${economy.mode === 'guest' ? ' Prices are the host\'s.' : ''}</p>`;
+
+    h += yardRow(m);
 
     // requests
     const reqs = economy.requests(m);
@@ -241,6 +256,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
   /** A button pressed: returns { note, bad } (the market tab shows it) and refreshes. */
   function act(m, a, d) {
     let r = null;
+    if (a === 'tr-yard') { const w = yardWhere(m), Y = yardMod(); if (w && Y) { close(); Y.open(w); } return { note: '', bad: false }; }
     // (tr- names: the fish market's own panel already answers 'buy' and 'sell')
     if (a === 'tr-buy' || a === 'tr-sell' || a === 'tr-deliver') {
       if (!boatNear(m)) return { note: 'The boat is not at the landing. Bring her alongside to load or unload cargo.', bad: true };
@@ -523,7 +539,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     return true;
   }
 
-  return { update, open, close, renderBody, act, counters, boatNear, get isOpen() { return isOpen; },
+  return { update, open, close, renderBody, act, counters, moveCounter, boatNear, get isOpen() { return isOpen; },
     openStall, stallAct, stallBody, stallRecord, regionTick, get stall() { return curStall; } };
 }
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);

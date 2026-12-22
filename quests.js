@@ -15,8 +15,8 @@
 // with enough stars, a bird named through the glasses, a fish in your bag. The choice (in the draft, step 3) is made on
 // the Quests page before the step it changes, so the game knows which ending you are working toward. The last step is
 // always to go back to the giver's island; then the closing line for your choice, the coins and the keepsake.
-// Keepsakes (burgees, recipes, marks, plates) are recorded on the Quests page; the systems that would make them useful
-// (chart marks, recipe cards, furnishings) are not in the game yet.
+// Keepsakes (burgees, recipes, marks, plates) are recorded on the Quests page; a mark is also drawn on the chart where the work was done.
+// The systems that would make the rest useful (recipe cards, furnishings) are not in the game yet.
 // Saved in state.g.quests = { a: { id: { s, c, n, at, day } }, d: { id: { c, day } }, keep: [names] } (old saves: empty).
 import { ISLANDS } from './atlas.js';
 
@@ -294,10 +294,18 @@ export function createQuests({ state, player = null, journal = null, get = () =>
     const S = Q.steps[rec.s]; if (!S || S.k !== 'choose' || rec.c) return false;
     rec.c = c; save(); tick(null); return true;
   }
+  /** The keepsakes that are marks and listening stops, on the chart where the work was done, by the keepsake's own name. (A quest finished
+   *  before this was added kept no place: it stays on the Quests page only.) */
+  function marks() {
+    const W = (get() || {}).world; if (!W) return; if (!Array.isArray(W.mapPlaces)) W.mapPlaces = []; const L = W.mapPlaces; for (let i = L.length - 1; i >= 0; i--) if (L[i].quest) L.splice(i, 1);
+    for (const [id, q] of Object.entries(D().d)) { const Q = BY_ID[id], I = Q && ISL[Q.island], m = q && q.mp; if (!I || !Array.isArray(m) || !m.every(Number.isFinite)) continue; const n = (Q.keep[q.c] || Q.keep.a).replace(/^An? /, ''); L.push({ id: 'quest-' + id, kind: 'landmark', name: n.charAt(0).toUpperCase() + n.slice(1), x: I.x + m[0], z: I.z + m[1], quest: true }); }
+  }
+  let marked = false;
   function finish(Q, rec) {
     const d = D(), keep = Q.keep[rec.c] || Q.keep.a;
     delete d.a[Q.id]; d.d[Q.id] = { c: rec.c, day: state.g.day || 1 };
     if (keep) d.keep.push(keep);
+    if (keep && /(mark|stop)$/.test(keep) && rec.mp) { d.d[Q.id].mp = rec.mp; marks(); }
     if (state.addMoney) state.addMoney(Q.coins);
     say(`${Q.title}: done`, `${Q.giver}: “${Q.close[rec.c] || Q.close.a}” ${Q.coins} coins${keep ? ' and ' + keep.charAt(0).toLowerCase() + keep.slice(1) : ''}.`, 9);
     if (state.emit) state.emit('quest', Q.id, rec.c);
@@ -306,7 +314,8 @@ export function createQuests({ state, player = null, journal = null, get = () =>
   function tick(ev) {
     const d = D(); readCtx(); let changed = false;
     for (const id of Object.keys(d.a)) {
-      const Q = BY_ID[id], rec = d.a[id], r = advance(Q, rec, ctx, ev);
+      const Q = BY_ID[id], rec = d.a[id], r = advance(Q, rec, ctx, ev), I = ISL[Q.island];
+      if (r && ev && I && Math.hypot(ctx.pos.x - I.x, ctx.pos.z - I.z) < 2500) rec.mp = [Math.round(ctx.pos.x - I.x), Math.round(ctx.pos.z - I.z)];   // where the work was done, from the island's middle: a mark is drawn there
       if (r === 'step') { changed = true; const S = stepOf(Q, rec); say(Q.title, S ? S.text : `Go back to ${Q.giver} at ${ISL[Q.island].name}.`, 5); if (!S && atIsland(Q.island, 'any', ctx)) { finish(Q, rec); } }
       else if (r === 'ready') { finish(Q, rec); changed = true; }
     }
@@ -320,6 +329,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
     state.on('released', rel);
     state.on('photo', (p) => { if (p && p.key) tick({ type: 'photo', key: p.key, stars: p.stars, t: clock }); });
   }
+  if (state.on) state.on('load', () => { marked = false; });
   // the journal page and its buttons
   function pageHTML() {
     const d = D(); readCtx();
@@ -373,7 +383,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
     update(dt) {
       clock += dt;
       if ((pollT -= dt) > 0) return;
-      pollT = 0.25;
+      pollT = 0.25; if (!marked && (get() || {}).world) { marked = true; marks(); }
       const tw = get() || {}, B = tw.birding;
       if (B && B.active && B.target && B.target.identified) tick({ type: 'spot', bird: B.target.id, t: clock });
       tick(null);

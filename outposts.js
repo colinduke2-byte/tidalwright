@@ -1574,19 +1574,20 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   }
 
   // ---- storage ----
+  const storeMax = (id) => OUTPOST.storeKg + (api.moreKg ? api.moreKg(id) : 0);   // moreKg: homestead.js (a house at the landing)
   const storeKg = (id) => ((O().sites[id] && O().sites[id].store) || []).reduce((a, f) => a + (f.weight || 0), 0);
   function store(id, items) {
     if (hostBuilt) return { ok: false, text: 'The store shed is the host\'s. Keep your fish in your own bag and hold.' };
     if (!has(id, 'store')) return { ok: false, text: 'Build the store shed first.' };
     const s = O().sites[id]; let n = 0;
     for (const f of items) {
-      if (storeKg(id) + f.weight > OUTPOST.storeKg) break;
+      if (storeKg(id) + f.weight > storeMax(id)) break;
       if (!state.removeFish([f.id])) continue;
       f.storedAt = state.g.day * 1e6 + state.g.time;   // when it went in (the smokehouse stops the clock on it)
       s.store.push(f); n++;
     }
     state.emit('change'); state.save();
-    return { ok: n > 0, text: n ? `Left ${n} fish in the store at ${byId[id].name}.` : `The store is full: it holds ${OUTPOST.storeKg} kg.` };
+    return { ok: n > 0, text: n ? `Left ${n} fish in the store at ${byId[id].name}.` : `The store is full: it holds ${storeMax(id)} kg.` };
   }
   const DAYS = 20 * 60;   // state.js DAY_SECONDS
   function unstore(id, ids) {
@@ -1679,10 +1680,10 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   }
 
   const api = {
-    sites, byId, update, siteNear, berthNear, quote, build, store, unstore, sell, stallGoods, holdHere, storeKg, mats, refreshMap,
+    sites, byId, update, siteNear, berthNear, quote, build, store, unstore, sell, stallGoods, holdHere, storeKg, storeMax, mats, refreshMap,
     built: builtOf, has, nearSite,
     mine: () => sites.filter((s) => has(s.id, 'jetty')),
-    onOpen: null, onSleep: null,
+    onOpen: null, onSleep: null, moreKg: null,
     get save() { return O(); },
     debug: { findSite, quoteStep, applyStep, colliders: colOf },
   };

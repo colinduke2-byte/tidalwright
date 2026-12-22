@@ -157,7 +157,7 @@ Ordered by how much they matter to the progression.
    (section 2), the reward is about 6 minutes of income. Collections are one of the four things the player chose to
    keep them playing, so the reward should be felt.
 8. **Legendary fish are worth 480 to 960 coins.** They are hard to find (need an exact place, weather or moon,
-   `rarity.js:84-120`), yet an open-water marlin sells for 229 and a bigeye for 400 (`market.js` price table, species
+   `rarity.js:84-120`), yet an open-water marlin sells for 504 (229 before the big fish were repriced) and a bigeye for 400 (`market.js` price table, species
    files). The legends sell for only about three to four times a good ordinary fish. For a legendary challenge the
    money is not the point, but nothing marks the first catch.
 9. **The contest prize is small.** 150 coins plus 4 per kg (`events.js:251,1052`) is about 10 minutes of income at hour 5.

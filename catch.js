@@ -87,8 +87,8 @@ export function fmtKg(kg) { return kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg
 
 // Prices for the Phase 3 zone species (coins: base + perKg * weight, before freshness and the daily swing).
 // market.js merges these into its PRICES table. Typical fresh fish: calico bass ~21, sheephead ~33, flying fish ~8,
-// bonefish ~27, moray ~26, permit ~49, amberjack ~65, mahi-mahi ~74, sailfish ~120, goliath grouper ~170,
-// swordfish ~185, blue marlin ~230 (deep water is where the money is). Protected species have no price.
+// bonefish ~27, moray ~26, permit ~49, amberjack ~65, mahi-mahi ~74, sailfish ~157, goliath grouper ~170,
+// swordfish ~412, blue marlin ~504 (deep water is where the money is). Protected species have no price.
 export const ZONE_PRICES = {
   ...dataPrices(),   // every species priced in species/*.js (agent A); the entries below match the data
   calicobass: { base: 8,  perKg: 9 },
@@ -99,10 +99,16 @@ export const ZONE_PRICES = {
   moray:      { base: 6,  perKg: 2 },
   amberjack:  { base: 15, perKg: 2 },
   mahi:       { base: 14, perKg: 4 },
-  sailfish:   { base: 25, perKg: 2 },
+  sailfish:   { base: 25, perKg: 2.8 },
   goliath:    { base: 20, perKg: 0.5 },
-  swordfish:  { base: 30, perKg: 1.1 },
-  marlin:     { base: 40, perKg: 1.0 },
+  // Phase 6 (6.10): the big game fish. They filled the hold and fought for two minutes for less than a 40 kg yellowfin; now one pays about
+  // what the fight and the hold space are worth (tests/econ/bigfish-node.mjs keeps the coins an hour in bounds).
+  swordfish:  { base: 45, perKg: 2.6 },
+  marlin:     { base: 50, perKg: 2.4 },
+  stripedmarlin: { base: 35, perKg: 2.4 },
+  opah:       { base: 35, perKg: 3 },
+  spearfish:  { base: 25, perKg: 2.5 },
+  tuna:       { base: 35, perKg: 1.5 },   // (the same line as market.js PRICES and cooking.js LEGACY; the species file still says 30 + 1)
   // Phase 4 legends (rarity.js): one-of-a-kind fish, priced like a trophy
   brassjaw:   { base: 200, perKg: 0.4 },
   palerider:  { base: 300, perKg: 1.5 },

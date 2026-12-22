@@ -26,6 +26,7 @@ import SPECIES_DATA, { FAR_CORAL, NORTH } from './species/index.js';   // Phase 
 import { DISHES as CORAL_DISHES, RECIPES as CORAL_TEACH } from './regions/coral/recipes.js';   // Phase 12 (2.5): data only
 import { DISHES as NORTH_DISHES, RECIPES as NORTH_TEACH } from './regions/north/recipes.js';   // Phase 13 (2.5): the cold north's dishes, data only
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
+import { smokeK } from './home-perks.js';   // a better smokehouse on the Key: smoked fish worth a little more
 import { isHome, REGION } from './region.js';   // Phase 14: where a good was made, and whether the home latitude rule applies
 import { FIND, findName } from './activities.js';   // the beach finds some posters ask for (Phase 14, A-04)
 import { normalizeTackle, tackleOk, addItem as addTackle } from './tackle.js';
@@ -428,7 +429,7 @@ export const lowerName = (s) => (PROPER.test(s) || !/^[A-Z][a-z]/.test(s) ? s : 
 export function presMult(item, m) {
   if (!item || !item.pres) return 1;
   const P = COOK.preserve[item.pres]; if (!P) return 1;
-  return P.mult * (item.presWhere && item.presWhere !== m ? COOK.preserve.away : 1);
+  return P.mult * (Number.isFinite(item.presK) ? clamp(item.presK, 1, 1.12) : 1) * (item.presWhere && item.presWhere !== m ? COOK.preserve.away : 1);
 }
 
 // ---- moving prices ----
@@ -458,7 +459,7 @@ export function fishBase(item) {
   const p = ZONE_PRICES[item.speciesId] || LOOT_PRICES[item.speciesId] || LEGACY[item.speciesId] || { base: 5, perKg: 1 };
   return p.base + p.perKg * (item.weight || 0);
 }
-const LEGACY = { sardine: { base: 2, perKg: 18 }, clownfish: { base: 7, perKg: 60 }, snapper: { base: 12, perKg: 6.5 }, tuna: { base: 30, perKg: 1.0 } };   // market.js PRICES (that module needs three.js)
+const LEGACY = { sardine: { base: 2, perKg: 18 }, clownfish: { base: 7, perKg: 60 }, snapper: { base: 12, perKg: 6.5 }, tuna: { base: 35, perKg: 1.5 } };   // market.js PRICES (that module needs three.js)
 /** The full factor a market m applies to an item over the Driftwood Key stall's own rule: taste, supply, reputation, preserving. */
 export function marketFactor(c, item, m, now) {
   const tasteK = (COOK.taste[m] || COOK.taste.home)[groupOf(item.speciesId)] ?? 1;
@@ -916,6 +917,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     const s = how === 'dry' && ctx.at === 'racks' ? 0 : saltFor(f, how); if ((c.pantry.salt || 0) < s) { setNote(`${how === 'dry' ? 'Drying' : 'Salting'} it takes ${s} sea salt and you have ${c.pantry.salt || 0}.`, true); return render(); }
     if (s) c.pantry.salt -= s;
     preserveItem(f, how, now(), madeAt());
+    if (how === 'smoke' && ctx.station === 'home') { const k = smokeK(state.g); if (k > 1) f.presK = k; }
     if (how === 'smoke') state.emit('smoked', f, ctx.station, !!ctx.smoker);   // achievements.js
     setNote(`${f.name}: it will keep for weeks, and sells for more away from where it was made.`); state.emit('change'); state.save(); render();
   }
