@@ -7,6 +7,7 @@
 // before. The stores: the biggest survival cask, a cheaper hired skipper, half the weather delay, sleep through more.
 // The model: two gaff masts, the mizzen shorter and aft of the main, forward of the rudder post; staysail and jib; her own
 // gear (dorades, casks, stem band; her tender is the ship's boat); her saloon with the lab bench; every deck look built; saves and the co-op string.
+import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 const THREE = await import('three');
@@ -36,7 +37,8 @@ check(SLOTS[K].join('/') === '5/3/4/4/5', `slots ${SLOTS[K].join('/')} as docs/B
 check(G && G.ketch && G.tier === K && G.L === 15, 'her lines and rig are RIG[tierOf(\'ketch\')]');
 check(ROW_TIERS[K] && ROW_TIERS[K].name === 'sweeps' && ROW_TIERS[K].hull === T.tune.hull && ROW_TIERS[K].acc === T.tune.acc && ROW_TIERS[K].turn === T.tune.turn, `sweeps for the canals: ${ROW_TIERS[K].pairs} pairs at z ${ROW_TIERS[K].z.join(', ')}`);
 check(BOATS.length === TIERS.length && BOATS[K].name === 'expedition ketch' && Math.abs(BOATS[K].beam - T.beam) < 0.02, `mangrove canals: beam ${BOATS[K].beam} m (the shipyard's ${T.beam}), needs ${BOATS[K].room} m between the roots`);
-check(LIVE_SLOTS.length === TIERS.length && LIVE_SLOTS[K] > 0, `her livewell holds ${LIVE_SLOTS[K]} live fish`);
+check(TIERS.every((t, i) => !partFits(i, 'livewell') || LIVE_SLOTS[i] > 0) && LIVE_SLOTS[K] > 0,   // (the outrigger and the fjord boat take no livewell)
+   `her livewell holds ${LIVE_SLOTS[K]} live fish`);
 check(T.mastH > 15 && T.draught >= 2 && T.loa > T.lengthM, `size: mast ${T.mastH} m, draught ${T.draught} m, ${T.loa} m overall`);
 check(/lab/.test(T.text) && /one star/.test(T.text) && /50%/.test(T.text) && /200 litre/.test(T.text) && /25% cheaper/.test(T.text) && /tender/.test(T.text) && /gale/.test(T.text),
   'her shipyard text says what the lab, the stores, the tender and her gale handling do');
@@ -122,7 +124,8 @@ check(UP_KEYS.every((k) => partFits(K, k)), 'every part fits her');
   check(CAB.hasCabinFor(K) && !plain.plan.sit && plain.plan.room !== undefined, 'a standing saloon under her deckhouse');
   check(['up', 'bunk', 'chart', 'journal', 'stove', 'sink', 'tank', 'ice', 'lab'].every((k) => ids.includes(k)), `saloon, galley, berth and lab: ${ids.join(', ')}`);
   check(labSp && labSp.say() === labText() && labSp.z <= bunk.plan.walk.z1 + 1e-6 && bunk.plan.blocks.length > 0, 'the lab bench is built and E there says what it does');
-  check(bunk.plan.lamps.length <= 6, `lamps below: ${bunk.plan.lamps.length} (the cabin's limit is 6)`); }
+  const LAMPS = +(readFileSync(new URL('../../cabins.js', import.meta.url), 'utf8').match(/^const LAMPS = (\d+)/m) || [])[1];
+  check(bunk.plan.lamps.length <= LAMPS, `lamps below: ${bunk.plan.lamps.length} (the cabin's limit is ${LAMPS})`); }
 
 // ── deck looks and lights ──
 { const listeners = {}, state = { g: { money: 1e6, deck: null }, on(ev, f) { (listeners[ev] ||= []).push(f); }, emit() {}, save() {} };

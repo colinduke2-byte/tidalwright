@@ -39,7 +39,7 @@ export function createSprayFx(scene, sea, look) {
       void main() {
         float age = aB.w; vec4 c = viewMatrix * vec4(aA.xyz, 1.0);
         float far = smoothstep(25.0, 110.0, -c.z);
-        float r = aA.w * mix(0.55, 1.0, aC.y) * (1.0 + 0.7 * age * age) * (1.0 + 2.5 * far);        // drops spread a little as they fall; far ones are drawn bigger
+        float r = aA.w * mix(0.55, 1.0, aC.y) * (1.0 + 0.7 * age * age) * (1.0 + 0.8 * far);        // drops spread a little as they fall; far ones are drawn a little bigger (much bigger read as white balls)
         r = min(r, 0.012 - 0.045 * c.z);
         vec3 vv = (viewMatrix * vec4(aB.xyz, 0.0)).xyz; float sp = length(vv.xy);
         vec2 dir = sp > 1e-3 ? vv.xy / sp : vec2(0.0, 1.0);
@@ -217,7 +217,7 @@ export function createSprayFx(scene, sea, look) {
   }
   drops.userData.twOrigin = rings.userData.twOrigin = true;
   return {
-    drops, rings, update, boat, hull, bowDrops, wakeDrops, room, shift,
+    drops, rings, put, update, boat, hull, bowDrops, wakeDrops, room, shift,
     /** A fresh emitter state for one boat (the player's, or a hull from ocean.hulls). */
     source: ({ bow = true } = {}) => ({ bow: 0, wake: 0, cd: 0, t: null, noBow: !bow }),   // bow: false for a boat whose bow drops come from elsewhere (only her wake from here)
     /** Counts for the tests. */

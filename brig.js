@@ -13,8 +13,8 @@
 // with it (ship.js, helmseats.js, cockpits.js read G.lift); every other boat has none, so nothing of theirs moves.
 //
 // Milestone 2: her ship's boat (rig.shipsBoat: the dinghy on chocks; shipsboat.js lowers and hoists it at anchor) and her
-// cabins below (cabin: the great cabin, the galley, the hold and the crew's fo'c'sle; cabins.js and cabinfit.js). Still to
-// come: the harbour tow. She steers with a wheel, her helmsman standing at it (helmseats.js, rig.wheel).
+// cabins below (cabin: the great cabin, the galley, the hold and the crew's fo'c'sle; cabins.js and cabinfit.js). She takes
+// the harbour tow (tow.js; harbourTow above). She steers with a wheel, her helmsman standing at it (helmseats.js, rig.wheel).
 // She has no sweeps: she is too big to row.
 import * as THREE from 'three';
 
@@ -39,7 +39,7 @@ export const BRIG = {
   id: 'brig',
   // ── her shipyard entry (shipyard.js appends it to TIERS; stats measured by tests/yard/polars.mjs --tier=<tierOf('brig')>) ──
   yard: {
-    id: 'brig', name: 'Brigantine', price: 60000, crew: 2, holdK: 9, lengthM: 24, mastH: 21.9, draught: 3.15,
+    id: 'brig', harbourTow: true, name: 'Brigantine', price: 60000, crew: 2, holdK: 9, lengthM: 24, mastH: 21.9, draught: 3.15,
     text: 'A 24 metre brigantine, the first ship in the yard: square sails on her foremast (a course, a topsail and a topgallant on yards that brace round), a gaff mainsail, and three headsails on a long bowsprit and jib-boom. She carries about 9,000 kilograms of cargo and has the most slots of any boat. Her square sails drive hardest with the wind on the quarter, so she is fast off the wind and slow close to it, and her big hull is steady in a blow. She is too big to row, and she lies alongside only the longest quays.',
     tune: { hull: 1.92, acc: 0.3, turn: 0.42, turnLag: 0.42, flow: 3.6, heel: 0.42, lee: 1.0, knock: 0.32, gale: 4, point: -0.12 }, K: 1.0, polar: { close: 0.3, free: 1.15, run: 1.15 },
     // the square sails' drive against the gaff and headsails' on each point of sail (shipyard.js createSailPlan, squareDrive)

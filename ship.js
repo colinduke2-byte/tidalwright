@@ -1929,7 +1929,7 @@ function headPlan(G) {
 // (x is the magnitude: mirror it for the other side): 0.9 m aft of the clew with the sheet at angle `phi`, at the deck edge. With
 // phi 0.5 it is where the lead car stands on its track (sheetLeads), the block the sheet drawExtraRig draws runs through. crew.js puts the hands of a player trimming the headsails there.
 const _lead = new Map();
-const CAP_MAX_SMALL = { dinghy: 0.12, skiff: 0.16, outrigger: 0.03, fjordboat: 0.1 };   // (the outrigger's narrow hull: he hardly moves off her centre line)
+const CAP_MAX_SMALL = { dinghy: 0.12, skiff: 0.16, outrigger: 0.03, fjordboat: 0.03 };   // (the outrigger's narrow hull: he hardly moves off her centre line; the fjord boat: he stays in reach of the tiller on her starboard quarter)
 // The depth sounder of the keelboats, on the starboard coaming. It stands forward of the helmsman: aft of the winches he
 // sits with a thigh against the coaming and leans out over it to windward as she heels (ocean.js capX and the lean), so a
 // screen beside him is in his way. Its place is the gap between the sheet winches (z -0.95) and the best winches' second

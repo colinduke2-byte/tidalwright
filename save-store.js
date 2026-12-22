@@ -222,6 +222,18 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
     },
     /** The text of an older-format save as it was, kept in saves/backups beside the rolling copies (saves/backups/<key>.before-update.json). */
     keepOriginal: (key, text) => { if (!isFileKey(key)) return false; try { const r = desktop.stash(key, String(text), 'before-update'); return !!(r && r.ok); } catch (e) { return false; } },
+    /** New game is about to replace the save under `key`: keep it (saves/backups/<key>.before-new.json), by the same rule as
+     *  in the browser: a game still in its first two days does not push out one kept earlier. */
+    keepBeforeNew: (key) => {
+      if (!isFileKey(key)) return false;
+      const read = (t) => { try { const g = JSON.parse(t); return g && typeof g === 'object' && !Array.isArray(g) ? g : null; } catch (e) { return null; } };
+      try {
+        const text = cache[key]; if (!text) return false;
+        const g = read(text), kept = (desktop.backups ? desktop.backups(key) : []).find((b) => b.slot === 'before-new');
+        if (kept && read(kept.text) && (!g || !(g.day > 2))) return false;
+        const r = desktop.stash(key, text, 'before-new'); return !!(r && r.ok);
+      } catch (e) { return false; }
+    },
     /** The kept backups of a save as [{ slot, text, at }], newest first (from saves/backups; `at` is the file's modified time). */
     backupList: (key) => { if (!isFileKey(key)) return []; try { const r = desktop.backups ? desktop.backups(key) : []; return Array.isArray(r) ? r : []; } catch (e) { return []; } },
     /** Make backup `slot` the save; the save as it is now becomes the newest backup first. Returns { ok, text } or { ok: false, error }. */

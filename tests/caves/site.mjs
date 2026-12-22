@@ -10,6 +10,8 @@ const { ISLANDS } = await import('../../atlas.js');
 const SC = await import('../../seacaves.js');
 const { field } = await loadField();
 const [id, d0 = 0, d1 = 360] = process.argv.slice(2);
+// A search tool, not a pass or fail test: run with no cave named (as a sweep of every file does) it says how to run it.
+if (!SC.CAVE_BY[id]) { console.log(`usage: node tests/caves/site.mjs <cave id> <deg0> <deg1>   (caves: ${Object.keys(SC.CAVE_BY).join(' ')})`); process.exit(id ? 1 : 0); }
 const C0 = SC.CAVE_BY[id], I = ISLANDS.find((i) => i.id === C0.isle), H = (x, z) => field.baseHeight(x, z);
 const sEnd = C0.through ? C0.len : (C0.chamber ? C0.chamber.at + C0.chamber.rz : C0.len);
 const out = [];

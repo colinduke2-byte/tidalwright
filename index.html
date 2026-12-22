@@ -608,7 +608,7 @@ function placeWorld(w, at) {
     if (w.player && resumePlace(w.player, { player, boat, crew, cabins, world, dx, dz }) !== 'helm' && Number.isFinite(w.player.facing)) cam.reset(player.facing);
   } finally { state.worldApplied(); }   // state.js: a save asked for while loading (a load handler's) is written now, with this place
 }
-menu.onNewGame = () => { worldWait++; coverWorld(false); regionLoader.enter('home'); resetWorld(); };   // (a new game after a game away from home starts at home)
+menu.onNewGame = () => { worldWait++; coverWorld(false); regionLoader.enter('home'); resetWorld(); cam.diveView = false; };   // (a new game after a game away from home starts at home)
 // A co-op guest who quits to the title and continues stays where it is in the host's game: its save holds the place from before
 // it joined (audit C9), and putting the world there would set it at the helm of the host's boat, wherever she is (Phase 14).
 menu.onContinue = () => { if (net.mode === 'guest') { state.worldApplied(); return; } applyWorld(); };
@@ -779,6 +779,7 @@ if (devRegion && devRegion !== 'home') {
 
 const focus = new THREE.Vector3();
 const windRot = document.getElementById('windRot');
+const ASHORE_FAR = 30;   // m from the boat's middle, on foot, beyond which her speed and depth leave the display
 const ui = { wind: document.getElementById('windSpd'), boat: document.getElementById('boatSpd'), depth: document.getElementById('depth'),
   depthLabel: document.getElementById('depthLabel'), hint: document.getElementById('hint'), tool: document.getElementById('tool'),
   breath: document.getElementById('breath'), breathFill: document.querySelector('#breath i'), msg: document.getElementById('msg'),
@@ -1065,6 +1066,9 @@ function updateUI(dt) {
   const label = inWater ? 'your depth, m' : 'depth, m';
   if (label !== cache.depthLabel) { cache.depthLabel = label; ui.depthLabel.textContent = label; }
   ui.depth.textContent = inWater ? player.depth.toFixed(1) : Math.max(0, -world.groundAt(focus.x, focus.z)).toFixed(0);
+  // ashore and well away from the boat, her speed and the depth say nothing: both readouts go (below deck counts as aboard)
+  const inland = player.mode === 'walk' && !player.indoors && Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) > ASHORE_FAR;
+  ui.boat.parentElement.style.display = ui.depth.parentElement.style.display = inland ? 'none' : '';
   const sh = player.mode === 'helm' ? [boat.status, docking.slowHint || sailTrouble()].filter(Boolean).join(' · ').replace(/\(R\)/g, `(${hintKey('R')})`) : '';   // (the sail-trouble hints name the reef key as (R))
   if (sh !== cache.sail) { cache.sail = sh; ui.sailHint.textContent = sh; }
   ui.sailHint.classList.toggle('warn', !!boat.sailHint);

@@ -18,6 +18,7 @@ const PAGE = (args.find((a) => a.startsWith('--page=')) || '--page=index.html').
 const QUERY = (args.find((a) => a.startsWith('--query=')) || '').slice(8);   // extra URL parameters, e.g. --query=yard=3full (shipyard.js)
 const REGIONS = args.includes('--regions');   // Phase 11 (4.3): measure the region views (open sea, proving ground) instead of the home ones
 const BUDGET = { tris: 1.7e6, calls: 400 };
+const COST = args.includes('--cost');   // tests/perf/cost.mjs: its extra views, no drawing by the frame loop, programs and JS heap per view
 // Per-region budgets (docs/PHASE11.md 4.3): the limit above holds for every view; a region may carry a tighter one. Measured first run (SwiftShader):
 // home-helm 1.33 M tris / 349 calls; open sea 0.64-0.67 M / 114-120; proving ground 0.59-0.62 M / 112-161. The open sea is half of home's helm but not
 // far below home's mid-sea view (0.64 M): water (134 k) and the open-water shoals and bait (about 300 k) dominate it, and they are the same there.
@@ -64,6 +65,7 @@ const NORTH = REGIONS ? await (async () => {
   };
 })() : null;
 const YACHT = await (async () => { const { register } = await import('node:module'); register('../ship/hooks.mjs', import.meta.url); return (await import('../../shipyard.js')).tierOf('yacht'); })();
+const EXTRA = COST ? await (async () => { const { TIERS } = await import('../../shipyard.js'); const { costViews } = await import('./cost-views.mjs'); const e = costViews(TIERS); return [...e.boats, ...e.special]; })() : [];
 const queryFor = (vq) => { const u = new URLSearchParams('play=1&hour=11' + (QUERY ? '&' + QUERY : '')); for (const [k, v] of new URLSearchParams(vq || '')) u.set(k, v); return u.toString(); };
 let h = null, hq = null;
 async function pageFor(vq) {   // the page for a view's parameters (reused while they stay the same)
@@ -71,8 +73,8 @@ async function pageFor(vq) {   // the page for a view's parameters (reused while
   if (h && hq === q) return h;
   if (h) { errors.push(...h.errors); await h.close(); }
   h = await open(PAGE, q, { width: 1280, height: 720 }); hq = q;
-  await h.ev(async () => {
-    const tw = window.__tw; tw.freeze = true; tw.advance(0.5);
+  await h.ev(async (cost) => {
+    const tw = window.__tw; tw.freeze = true; if (cost) tw.noRender = true; tw.advance(0.5);
     const { PASS } = await import('/shared.js');   // which pass is drawing: 'main', 'reflect' or 'far' (undefined before the light and water work)
     // Per-object accounting: wrap renderBufferDirect and read the triangle counter around each call.
     const R = tw.renderer, info = R.info.render, orig = R.renderBufferDirect.bind(R);
@@ -86,7 +88,7 @@ async function pageFor(vq) {   // the page for a view's parameters (reused while
       const e = acc[key] || (acc[key] = [0, 0, 0]); e[0]++; e[1] += info.triangles - t0; if (object.isInstancedMesh) e[2] += object.count;
       return r;
     };
-  });
+  }, COST);
   return h;
 }
 const errors = [];
@@ -183,7 +185,9 @@ const VIEWS = [
     ['fjordboat-helm-full', 'helm', { region: 'north', ...NORTH.harbour, hour: 11, q: 'yard=fjordboatfull&deck=full&hour=11&mute=1' }],
     ['voyage-signs-helm', 'helm', { region: 'north', signs: true, hour: 10, q: 'hour=10&mute=1' }],   // a page of its own: measured before the crossing
   ] : []),
+  ...EXTRA,
 ].filter((v) => !!v[2].region === REGIONS).filter((v) => !only || only.split(',').includes(v[0]));
+if (args.includes('--list')) { console.log(JSON.stringify(VIEWS.map((v) => [v[0], v[2].q || '']))); process.exit(0); }
 const rows = [];
 for (const [name, kind, a0] of VIEWS) {
   const a = { ...a0, detailN: NTOP, byCalls: BYCALLS };
@@ -232,6 +236,7 @@ for (const [name, kind, a0] of VIEWS) {
     if (a.day != null) tw.state.g.day = a.day;   // Phase 13 (3.6): the game day, for the town boats near (day 2 is calm, so the rower is out)
     if (a.hour != null) tw.state.g.time = (a.hour % 24) / 24 * 1200;   // state.js: a day is 1200 s
     if (a.region === 'north') { tw.weather.force(a.wx || 'calm', { instant: true }); tw.events.forceSky(a.sky || null); }   // Phase 13 (3.6): each north view's own weather and sky
+    if (a.wx && a.region !== 'north') tw.weather.force(a.wx, { instant: true });   // cost.mjs's storm and calm views
     let x, z, yaw;
     if (a.spawn) { x = W.spawn?.x ?? B.position.x; z = W.spawn?.z ?? B.position.z; yaw = null; }
     else if (a.town) {   // a spot in Gullhaven (town.js layout); with off, that far out along the quay line, looking back at it
@@ -362,6 +367,7 @@ for (const [name, kind, a0] of VIEWS) {
     for (let k = 0; k < 3; k++) { const t0 = performance.now(); tw.advance(20 / 30); runs.push((performance.now() - t0) / 20); }
     return runs.sort((p, q) => p - q)[1];
   });
+  if (COST) Object.assign(r, await h.ev(() => { window.gc?.(); window.gc?.(); return { programs: window.__tw.renderer.info.programs.length, heapMB: +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) }; }));
   r.region = a0.region || 'home'; r.budget = { ...BUDGET, ...(REGION_BUDGET[r.region] || {}) };
   rows.push({ name, ...r });
   console.log(`${name.padEnd(16)} ${String(r.tris).padStart(9)} tris ${String(r.calls).padStart(4)} calls ${String(r.textures).padStart(3)} tex (main ${Math.round(r.mainTris / 1000)}k/${r.mainCalls}c, shadow ${Math.round(r.shadowTris / 1000)}k/${r.shadowCalls}c, mirror ${Math.round(r.reflTris / 1000)}k/${r.reflCalls}c, far shadow ${Math.round(r.farTris / 1000)}k/${r.farCalls}c)  step ${r.stepMs.toFixed(2)} ms  ${r.mode} ${r.pos}`);

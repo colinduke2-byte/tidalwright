@@ -49,7 +49,7 @@ contextBridge.exposeInMainWorld('tidewrightDesktop', {
     delete: (key) => ipcRenderer.invoke(CHANNELS.savesDelete, str(key)),                 // Promise<{ ok, error? }>
     deleteNow: (key) => ipcRenderer.sendSync(CHANNELS.savesDeleteNow, str(key)),        // { ok, error? } (blocks: closing)
     backups: (key) => ipcRenderer.sendSync(CHANNELS.savesBackups, str(key)),             // [{ slot, text, at }] newest first
-    restoreBackup: (key, slot) => ipcRenderer.sendSync(CHANNELS.savesRestore, str(key), Number(slot)),   // { ok, text? | error }
+    restoreBackup: (key, slot) => ipcRenderer.sendSync(CHANNELS.savesRestore, str(key), slot === 'before-new' ? slot : Number(slot)),   // { ok, text? | error }
     stash: (key, text, label) => ipcRenderer.sendSync(CHANNELS.savesStash, str(key), str(text), label == null ? undefined : str(label)),  // { ok } first-run move only
   },
   // Co-op through Steam lobbies and invites: the 'steam' backend in net-transport.js. status() says whether Steam is
