@@ -998,7 +998,33 @@ export function* build(I, ctx) {
   yield 'anchors';
   K.floraClear = (x, z, r) => inTown(x, z, 12 + r) || STORY.cairns.some((c) => Math.hypot(c.x - x, c.z - z) < 7 + r) || DISCS.some((d) => d.site?.land && Math.hypot(d.site.x - x, d.site.z - z) < 4 + r)
     || (r > 0 && (H(x, z) > 300 ? r < 0.55 && S.slopeAt(H, x, z, r / 0.6) * r > 0.066 : shp.bent(x, z) > 0.8));   // flora.js: Ravenhithe, the cairns and a disc on the ground stay clear; and nothing is planted (r > 0) on a cliff's lip, nor the tops' flat lichen where the ground falls away under it (it would hang or be swallowed)
+  yield* bakeProps(K.builder, K.pace);
   return yield* S.finishIsland(K, null);
+}
+
+/**
+ * The merged props' arrays made ready in slices (finishIsland turns them into the mesh in one step, which was the build's longest: 30 ms and more): positions,
+ * colours and the flat face normals of what is in builder b so far, number for number what the kit's own geometry() gives (computeVertexNormals on single
+ * triangles). Anything a finishing hook adds after this is put on the end. (regions/coral/islands/ringatoll.js does the same for Ringwater.)
+ */
+export function* bakeProps(b, pace) {
+  if (b.lf.length) return;   // (leaf cards carry normals of their own: the kit's way)
+  const n0 = b.pos.length, A = [0, 1, 2].map(() => new Float32Array(n0));
+  const run = ([P, C, M], i0, i1) => {
+    const p = b.pos, c = b.col;
+    for (let i = i0; i < i1; i += 9) {
+      for (let k = i; k < i + 9; k++) { P[k] = p[k]; C[k] = c[k]; }
+      const ax = P[i + 6] - P[i + 3], ay = P[i + 7] - P[i + 4], az = P[i + 8] - P[i + 5], bx = P[i] - P[i + 3], by = P[i + 1] - P[i + 4], bz = P[i + 2] - P[i + 5];
+      const x = Math.fround(ay * bz - az * by), y = Math.fround(az * bx - ax * bz), z = Math.fround(ax * by - ay * bx), l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+      for (let k = i; k < i + 9; k += 3) { M[k] = x * l; M[k + 1] = y * l; M[k + 2] = z * l; }
+    }
+  };
+  for (let i = 0; i < n0; i += 18000) { run(A, i, Math.min(n0, i + 18000)); if (pace.due()) { yield 'props'; pace.resume(); } }
+  b.geometry = function (sway) {
+    if (sway || this.lf.length || this.pos.length < n0) return Object.getPrototypeOf(this).geometry.call(this, sway);
+    let B = A; const n = this.pos.length; if (n > n0) { B = A.map((a) => { const t = new Float32Array(n); t.set(a); return t; }); run(B, n0, n); }
+    const g = new THREE.BufferGeometry(); ['position', 'color', 'normal'].forEach((k, j) => g.setAttribute(k, new THREE.BufferAttribute(B[j], 3))); return g;
+  };
 }
 
 // ---- the far model ----------------------------------------------------------------------------------------------------------------
