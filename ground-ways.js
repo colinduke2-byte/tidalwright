@@ -41,14 +41,14 @@ const uniforms = {
 const HEAD = `
 uniform sampler2D uTwWayTex; uniform vec4 uTwWayRect; uniform vec3 uTwWayMid, uTwWaySide;`;
 // The derivatives are taken under the test of a uniform only (the same for every pixel), so they are defined; everything that costs
-// comes after the second test. Noise is read from the map's own corner: small numbers, and the same marks after a move of the origin.
+// comes after the second test (twDx, twDy: the world position's, terrain.js). Noise is read from the map's own corner: small numbers, and the same marks after a move of the origin.
 const FRAG = () => { const L = WAYS_LOOK; return `
         if (uTwWayRect.z > 0.0) {
           vec2 twYp = vTwWorld.xz - uTwWayRect.xy;
           float twYe = texture2D(uTwWayTex, twYp * uTwWayRect.zw).r * ${f(L.hi - L.lo)} + ${f(L.lo)};              // m outside the path's edge
-          vec2 twYx = dFdx(twYp), twYz = dFdy(twYp);
-          float twYl = sqrt(max(dot(twYx, twYx), dot(twYz, twYz))), twYw = max(fwidth(twYe), 0.12 * twYl);   // m of ground a pixel covers: lengthways, across the edge
+          float twYw = abs(dFdx(twYe)) + abs(dFdy(twYe));
           if (twYe < ${f(L.fringe + 1.4)} && vTwWorld.y > -0.05) {
+            float twYl = sqrt(max(dot(twDx.xz, twDx.xz), dot(twDy.xz, twDy.xz))); twYw = max(twYw, 0.12 * twYl);   // m of ground a pixel covers: lengthways, across the edge
             float twYa = twFsNoise(twYp * ${f(L.freq[0])}), twYb = twFsNoise(twYp * ${f(L.freq[1])} + 5.0), twYn = 1.0 - smoothstep(0.35, 1.2, twYw);
             float twYf = 1.0 - smoothstep(${f(L.fine[0])}, ${f(L.fine[1])}, twYl), twYc = twYf > 0.0 ? (twFsNoise(twYp * ${f(L.freq[2])}) - 0.5) * twYf : 0.0;
             float twYd = twYe + twYn * ((twYa - 0.5) * ${f(L.wander[0])} + (twYb - 0.5) * ${f(L.wander[1])}) + twYc * ${f(L.wander[2])}, twYs = ${f(L.soft)} + 0.5 * twYw;
