@@ -22,6 +22,7 @@ import { makeToonMaterial } from './shared.js';
 import { TIERS } from './shipyard.js';
 import { BARQUE } from './barque.js';
 import { RIG } from './ship.js';
+import { createRide } from './boatride.js';   // the tug on the swell
 import { onShift, shiftXZ, shiftObjects } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 
 const TUG_SPEED = 4;   // m/s the tug itself can move to keep its place ahead of her bow
@@ -64,7 +65,8 @@ function buildTug() {
   return { g, line };
 }
 
-export function createTow({ scene, state, boat, player, world, yard, docking = null, net = null }) {
+export function createTow({ scene, state, boat, player, world, yard, docking = null, net = null, ocean = null }) {
+  const ride = createRide('smack', 6.5, 2.2);
   const solo = () => !net || (net.mode !== 'host' && net.mode !== 'guest');
   const tierNow = () => (yard && yard.shown ? yard.shown.tier | 0 : 0);
   const aboardShip = () => !(yard && yard.tender) && takesTow(tierNow());
@@ -182,7 +184,7 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
   const say = (r) => { if (r && r.text) { if (player.say) player.say(r.text); else if (state.emit) state.emit('message', r.text); } return r; };
 
   const _f = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _s = { x: 0, z: 0, h: 0, v: 0 };
-  function update(dt) {
+  function update(dt, t = 0) {
     if (!job) return;
     if (!aboardShip() || !solo() || boat.puppet == null) { stop(false); return; }
     const P = boat.puppet, d = Math.hypot(job.tx - P.x, job.tz - P.z);
@@ -222,8 +224,9 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
     if (gd > 1e-6) { T.x += gx / gd * step; T.z += gz / gd * step; }
     const lx = T.x - bx, lz = T.z - bz, ld = Math.hypot(lx, lz) || 1;
     if (ld > reach) { T.x = bx + lx / ld * reach; T.z = bz + lz / ld * reach; }   // the line is taut: she drags it along
-    tug.g.position.set(T.x, 0, T.z); tug.g.rotation.y = ld > 0.5 ? Math.atan2(T.x - bx, T.z - bz) : P.h;
-    _a.set(bx, 3, bz); _b.set(bx + (T.x - bx) * (TOW.rope / reach), 1.2, bz + (T.z - bz) * (TOW.rope / reach));
+    const th = ld > 0.5 ? Math.atan2(T.x - bx, T.z - bz) : P.h, q = ride.step(dt, ocean, t, T.x, T.z, th, 0);
+    tug.g.position.set(T.x, q.y, T.z); tug.g.rotation.set(-q.pitch, th, q.roll, 'YXZ');
+    _a.set(bx, 3, bz); _b.set(bx + (T.x - bx) * (TOW.rope / reach), 1.2 + q.y, bz + (T.z - bz) * (TOW.rope / reach));
     tug.line.position.copy(_a).lerp(_b, 0.5); tug.line.scale.set(1, _a.distanceTo(_b), 1);
     tug.line.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), _b.clone().sub(_a).normalize());
   }
