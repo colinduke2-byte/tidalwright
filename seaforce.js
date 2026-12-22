@@ -19,7 +19,7 @@ export const FORCE = {
   period: 745,                // s of play from flood to ebb and back (12.4 game hours at 60 s an hour, as tides.js)
   shoal: 0.8, shoalDepth: [2.2, 7],   // how far a fair-weather swell over a shoal counts as a seaway for a boat (0..1), and the m of water where it is full, and gone (ocean.js)
   wake: 0.017, wakeMax: 0.3, wakeReach: 95,   // m of wake wave per m/s (for a 7 m hull), the most, and how far astern it is felt
-  own: 0.03, ownMax: 0.42,   // the same two for the wake along a boat's track: what is drawn as two swells and churned water
+  own: 0.036, ownMax: 0.42,   // the same two for the wake along a boat's track: what is drawn as two swells and churned water
 };
 const CA = Math.cos(35.26 * Math.PI / 180), SA = Math.sin(35.26 * Math.PI / 180), TAN = Math.tan(19.47 * Math.PI / 180);
 /** Height (m) of a boat's wake waves at d m astern of her bow and w m out from her track. v: her speed (m/s), len: her length (m). */
@@ -75,10 +75,12 @@ export function createTrack(L, max = L.max) {
     },
     /** The wake's height across it: d m astern (for a hull of the sloop's length), w m out of hw, age 0..1, laid at v m/s; o: where along the track. */
     wave(d, w, hw, age, v, o, rough) {
-      const fade = sm(L.speedMin, L.speedFull, v) * sm(5, 16, d) * Math.pow(8 / Math.max(d, 8), 0.33) * (1 - sm(0.35 - 0.2 * rough, 0.85 - 0.3 * rough, age)) * (1 - 0.6 * rough); if (fade <= 0) return 0;
-      const A = Math.min(FORCE.ownMax, FORCE.own * v * Math.sqrt(len / 7)), wd = 0.55 + 0.035 * hw, q = hw - w, q1 = (q - 1.4 * wd) / wd, q2 = (q - 5.4 * wd) / (1.25 * wd), qt = (q - 3.4 * wd) / (1.2 * wd), u = w / hw;   // (the shader's own crests and trough)
-      const cw = 1.05 + 0.13 * Math.max(0, d - 4), m = Math.sqrt(len / 7), churn = (1 - sm(0.5, 1.1, w / (cw * wk))) * (1 - sm(0.1, 0.45, age));   // the white water down the middle (createWake: 13 s of the 40)
-      return A * fade * ((Math.exp(-q1 * q1) + 0.5 * Math.exp(-q2 * q2)) * (1 - sm(0.9, 1, u)) - 0.6 * Math.exp(-qt * qt) * sm(0.15, 0.4, u) + (churn > 0 ? 0.45 * churn * Math.sin(o * 1.9 / m) * Math.cos(w * 1.3 / m + o * 0.7 / m) : 0));
+      const fade = sm(L.speedMin, L.speedFull, v) * sm(5, 16, d) * Math.pow(8 / Math.max(d, 8), 0.33) * (1 - sm(0.35 - 0.2 * rough, 0.85 - 0.3 * rough, age)) * (1 - 0.6 * rough);
+      const m = Math.sqrt(len / 7), A = Math.min(FORCE.ownMax, FORCE.own * v * m), young = 1 - age / 0.325, cw = (1.05 + 0.13 * Math.max(0, d - 4)) * wk;
+      let y = 0;
+      if (fade > 0) { const wd = 0.55 + 0.035 * hw, q = hw - w, u = w / hw, q1 = (q - 1.4 * wd) / wd, q2 = (q - 5.4 * wd) / (1.25 * wd), qt = (q - 3.4 * wd) / (1.2 * wd); y = fade * ((Math.exp(-q1 * q1) + 0.5 * Math.exp(-q2 * q2)) * (1 - sm(0.9, 1, u)) - 0.6 * Math.exp(-qt * qt) * sm(0.15, 0.4, u)); }   // (the shader's own crests and trough)
+      if (young > 0 && w < 1.1 * cw) y += 0.6 * young * Math.sqrt(young) * sm(0.3, 3.2, v) * sm(5, 7.4, d) * (1 - sm(0.5, 1.1, w / cw)) * Math.sin(o * 1.9 / m) * Math.cos(w * 1.3 / m + o * 0.7 / m);   // the white water down the middle (createWake: 13 s of the 40)
+      return A * y;
     },
   };
   return K;

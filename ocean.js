@@ -2396,10 +2396,11 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
   return C;
 }
 
-// Her own wake where she meets it again (seaforce.js ownWake): g, how hard its slopes push her (m/s^2; a hull bridges most of a short
+// Her own wake where she meets it again (seaforce.js ownWake): tilt, how much steeper than drawn its short ridges
+// feel to a hull; g, how hard its slopes push her (m/s^2; a hull bridges most of a short
 // ridge); lag, 1/s; hold, what broken water costs her in way (1/s for each metre of it); swing, how a ridge met askew turns her bow;
 // heap, how much less she slides once the water has heaped up outside her
-const OWN = { g: 5, lag: 4, hold: 0.45, swing: 0.5, heap: 0.35 }, OWN0 = { h: 0, p: 0, r: 0, twist: 0, on: false, amp: 0 };
+const OWN = { tilt: 2.2, g: 3, lag: 4, hold: 1, swing: 0.5, heap: 0.35 }, RAD1 = Math.PI / 180, soft = (x, m) => (x === 0 ? 0 : m * Math.tanh(x / m)), OWN0 = { h: 0, p: 0, r: 0, twist: 0, on: false, amp: 0 };
 export function createBoat(scene, ocean, world) {
   const seaCur = { x: 0, z: 0 }, surfIn = { k: 0, x: 0, z: 0, r: 0 }, SEA_CARRY = 0.6;   // (seaforce.js: how much of the water's own movement a keel boat takes)
   if (ocean.attachWorld) ocean.attachWorld(world);
@@ -2421,7 +2422,7 @@ export function createBoat(scene, ocean, world) {
   const st = { lee: 0, yawRate: 0, sheet: -1, boom: 0, side: 0, luff: 0, hoist: 1, jib: 0, wing: 0, fillM: 0, fillJ: 0,
     twa: 0, awa: 0, aws: 0, ideal: 0.5, quality: 1, point: 'Beam reach', hint: '', trimHint: 0,
     heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, heel: 0, press: 0, bump: 0, capX: 0,
-    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0, gustT: 0, plane: 0, dig: 0, yo: 0, swing: 0, heap: 0, ownA: 0, ownU: 0, ownL: 0 };
+    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0, gustT: 0, plane: 0, dig: 0, yo: 0, swing: 0, heap: 0, ownA: 0, ownU: 0, ownL: 0, ownLost: 0 };
   const anc = { state: 'up', x: 0, z: 0, y: 0, depth: 0, rode: 0, scope: 0, t: 0, lie: 0, yaw: 0 };
   const kn = { s: 0, dx: 0, dz: 0 };
   let duck = 0;   // the helmsman ducking under the boom as it comes across (0 to 1; drawing only)
@@ -2946,22 +2947,24 @@ export function createBoat(scene, ocean, world) {
       // she rides its ridges, gives a little way to them, and slides down their slopes.
       const own = !moored && ocean.force?.ownWake && (st.ownA > 0 || Math.abs(boat.speed) > 0.5) ? ocean.force.ownWake(pos.x, pos.z, fx, fz, lx, lz, t, TU.b0, TU.b1, TU.bw, TU.twin > 0) : OWN0;
       st.ownA = own.amp;
+      const ownP = soft(own.p * OWN.tilt * TU.wavePitch, TU.ownPitch * RAD1), ownR = soft(own.r * OWN.tilt * waveRollOf(seaOf(), TU), TU.ownRoll * RAD1), ownH = soft(own.h, TU.ownHeave);
+      st.ownLost *= Math.exp(-0.12 * dt);   // (what this crossing has cost her so far: soon forgotten, so the next one counts again)
       if (own.amp > 0 && !pup && !riding) {
-        const e = Math.min(1, dt * OWN.lag);
-        st.ownU += (-OWN.g * own.p - st.ownU) * e; st.ownL += (-OWN.g * own.r - st.ownL) * e;
-        boat.speed = (boat.speed + st.ownU * dt) * Math.exp(-OWN.hold * own.amp * dt); st.lee += st.ownL * dt; st.yawRate -= OWN.swing * own.twist * dt;
+        const e = Math.min(1, dt * OWN.lag), k = OWN.hold * own.amp * Math.max(0, 1 - st.ownLost / TU.ownLoss) * dt;
+        st.ownU += (-OWN.g * ownP - st.ownU) * e; st.ownL += (-OWN.g * ownR - st.ownL) * e; st.ownLost += k;
+        boat.speed = (boat.speed + st.ownU * dt) * Math.exp(-k); st.lee += st.ownL * dt; st.yawRate -= OWN.swing * clamp(own.twist, -0.12, 0.12) * dt * Math.min(1, 7 / (TU.b0 + TU.b1));
       } else st.ownU = st.ownL = 0;
       // Wind lays the boat over to leeward. In fair weather the heel stops at HEEL_FAIR; a gale pushes her past it.
       const press = sideF * 0.2;
       const heelTarget = windward * (Math.min(st.gust > 0 ? HEEL_FAIR * (1 + GUST_HEEL * st.gust) : HEEL_FAIR, press) + st.gale * Math.min(HEEL_GALE, Math.max(0, press - HEEL_FAIR) * 0.45)) * TU.heel;
       st.press += (heelTarget - st.press) * Math.min(1, dt * 2.2);
       st.heel = drawnHeel(st.press, TU);
-      const lean = st.heel, squat = clamp((drive - drag) * 0.02, -0.03, 0.03) + bowLift(v, TU) - 0.03 * TU.dig * st.dig + 0.1 * TU.plane * st.plane + own.p * TU.wavePitch;   // heel.js: drawn, never read back by the sailing
-      const rollIn = lean + st.yawRate * v * TU.turnLean + st.kick + own.r * waveRollOf(seaOf(), TU);
-      if (ride > 0) rideSeaway(ride, swRide, squat, rollIn, fx, fz, lx, lz, t, dt, own.h);   // a seaway: she rides the real surface
+      const lean = st.heel, squat = clamp((drive - drag) * 0.02, -0.03, 0.03) + bowLift(v, TU) - 0.03 * TU.dig * st.dig + 0.1 * TU.plane * st.plane + ownP;   // heel.js: drawn, never read back by the sailing
+      const rollIn = lean + st.yawRate * v * TU.turnLean + st.kick + ownR;
+      if (ride > 0) rideSeaway(ride, swRide, squat, rollIn, fx, fz, lx, lz, t, dt, ownH);   // a seaway: she rides the real surface
       else {
         const z = TU.calmK;
-        st.heaveV = spring(st.heave, st.heaveV, PR.h + own.h, 5.0 * TU.heaveK, 0.55 + z, dt);
+        st.heaveV = spring(st.heave, st.heaveV, PR.h + ownH, 5.0 * TU.heaveK, 0.55 + z, dt);
         st.pitchV = spring(st.pitch, st.pitchV, PR.p * TU.wavePitch + squat, 4.5 * TU.pitchK, 0.5 + z, dt);
         st.rollV = spring(st.roll, st.rollV, PR.r * waveRollOf(seaOf(), TU) + rollIn, 4.0 * TU.rollK, 0.5 + z, dt);
       }

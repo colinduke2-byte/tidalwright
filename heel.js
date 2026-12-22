@@ -81,25 +81,27 @@ export const FEEL_TABLE = {
 //   skid     how far she slides outward in it, m/s for each m/s of speed and rad/s of turn: a deep fin holds, a flat floor slides. Her stern
 //            swings wide and she turns about a point this many metres for each m/s of speed ahead of her middle
 //   turnLean how far it leans her outward, rad for each m/s and rad/s; below 0 she leans into it (the crew's weight in a light boat)
-const HELM_COLS = ['rateK', 'lagK', 'flowK', 'turnDrag', 'skid', 'turnLean'];
+//   ownRoll, ownPitch, ownHeave   the most her own old wake may roll and pitch her (degrees) and lift her (m) where she crosses it
+//   ownLoss  the most way one crossing takes from her, as a share
+const HELM_COLS = ['rateK', 'lagK', 'flowK', 'turnDrag', 'skid', 'turnLean', 'ownRoll', 'ownPitch', 'ownHeave', 'ownLoss'];
 export const HELM_TABLE = {
-  //          rate  lag   flow  drag  skid  lean
-  sloop:     [0.7,  0.5,  1.2,  0.26, 0.24, 0.022],
-  cutter:    [0.68, 0.52, 1.15, 0.26, 0.28, 0.024],
-  schooner:  [0.68, 0.5,  1.1,  0.3,  0.36, 0.028],
-  classic:   [0.68, 0.52, 1.1,  0.32, 0.42, 0.028],
-  dinghy:    [0.66, 0.5,  1.3,  0.2,  0.16, -0.012],
-  skiff:     [0.7,  0.52, 1.25, 0.22, 0.3,  -0.012],
-  smack:     [0.68, 0.52, 1.1,  0.32, 0.36, 0.03],
-  lugger:    [0.68, 0.5,  1.15, 0.28, 0.3,  0.022],
-  catamaran: [1,    1,    1,    0.12, 0,    -0.02],   // (as she was in version 69, on purpose: the player finds her right, tests/ship/cat-same-node.mjs)
-  ketch:     [0.67, 0.5,  1.1,  0.32, 0.38, 0.028],
-  junk:      [0.68, 0.5,  1.05, 0.34, 0.44, 0.03],
-  brig:      [0.74, 0.5,  1.05, 0.38, 0.5,  0.034],
-  barque:    [0.94, 0.7,  1,    0.5,  0.6,  0.036],
-  yacht:     [0.6,  0.42, 1.25, 0.22, 0.14, 0.022],
-  outrigger: [0.68, 0.5,  1.25, 0.24, 0.28, 0.012],
-  fjordboat: [0.7,  0.52, 1.15, 0.24, 0.3,  0.018],
+  //          rate  lag   flow  drag  skid  lean   | wake: roll pitch heave loss
+  sloop:     [0.8,   0.52,  1.15,  0.22,  0.24,  0.022, 4.2,  2.8,  0.13, 0.035],
+  cutter:    [0.74,  0.52,  1.15,  0.24,  0.28,  0.024, 3.5,  2.3,  0.12, 0.03],
+  schooner:  [0.73,  0.5,   1.1,   0.27,  0.36,  0.028, 2.6,  1.8,  0.11, 0.024],
+  classic:   [0.73,  0.52,  1.1,   0.3,   0.42,  0.028, 2.2,  1.5,  0.1,  0.02],
+  dinghy:    [0.74,  0.5,   1.3,   0.17,  0.16,  -0.012, 6,    4,    0.16, 0.05],
+  skiff:     [0.78,  0.52,  1.25,  0.19,  0.3,   -0.012, 5,    3.2,  0.14, 0.04],
+  smack:     [0.73,  0.52,  1.1,   0.3,   0.36,  0.03, 2.2,  1.4,  0.1,  0.02],
+  lugger:    [0.74,  0.5,   1.15,  0.25,  0.3,   0.022, 3.2,  2.1,  0.12, 0.028],
+  catamaran: [1,     1,     1,     0.12,  0,     -0.02, 0.8,  0.6,  0.06, 0.005],   // (as she was in version 69, on purpose: the player finds her right, tests/ship/cat-same-node.mjs)
+  ketch:     [0.72,  0.5,   1.1,   0.3,   0.38,  0.028, 2,    1.4,  0.09, 0.018],
+  junk:      [0.73,  0.5,   1.05,  0.32,  0.44,  0.03, 1.8,  1.2,  0.09, 0.015],
+  brig:      [0.74,  0.5,   1.05,  0.32,  0.5,   0.034, 1.4,  0.9,  0.07, 0.012],
+  barque:    [0.94,  0.7,   1,     0.5,   0.6,   0.036, 0.7,  0.5,  0.05, 0.006],
+  yacht:     [0.68,  0.5,   1.2,   0.15,  0.14,  0.022, 3.5,  2.3,  0.11, 0.025],
+  outrigger: [0.76,  0.5,   1.25,  0.18,  0.28,  0.012, 4.5,  3,    0.13, 0.04],
+  fjordboat: [0.76,  0.52,  1.15,  0.18,  0.3,   0.018, 3.8,  2.6,  0.12, 0.03],
 };
 export const STORM_SEA = [2.0, 3.0];   // ocean.weather.wave: where a boat's share of the waves' roll starts to go from waveRoll to stormRoll, and where it is there
 const RAD = Math.PI / 180;
