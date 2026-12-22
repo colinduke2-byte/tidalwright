@@ -25,6 +25,7 @@
 // Cost: only animals within BIG_R / FISH_R of the camera are touched; spatial hashes, no allocation per frame.
 import { TIERS } from './shipyard.js';
 import { onShift, shiftArray } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
+import { floorGrid } from './lifefloor.js';
 import { groundDirtySince } from './terrain.js';   // P2-02/06: a ground mod clears the kept floor cells
 import { REGION } from './region.js';
 
@@ -107,7 +108,10 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
   // per cell and kept across frames (floorMemo above), so a pod or a school reading the same patch of sea floor shares the lookups.
   const gMemo = floorMemo(world, ground);
   const groundQ = gMemo.q;
-  const g0Of = (b) => { if (b.g0F !== frameN) { b.g0 = ground(b.rawx, b.rawz); b.g0F = frameN; } return b.g0; };
+  // The kept sea floor (lifefloor.js, shared with the fish that swim over it): good to a few centimetres on open bottom; `steep` says
+  // when it is not (beside a rock's edge), and then the exact floor is asked.
+  const KEPT = world.groundAt ? floorGrid(world) : null;
+  const g0Of = (b) => { if (b.g0F !== frameN) { let g = KEPT ? KEPT.q(b.rawx, b.rawz) : NaN; if (!KEPT || KEPT.steep) g = ground(b.rawx, b.rawz); b.g0 = g; b.g0F = frameN; } return b.g0; };
   const cp = camera.position;
 
   // ---- animal meshes
@@ -387,7 +391,13 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     return c.v;
   };
   const seaAt = (x, z) => ocean.heightAt(x, z, simT);
-  const bedPen = (q, r, ns) => { const G = samples(q, ns, gRaw, gOth, ground, 0); let p = -1e9; for (let s = 0; s <= ns; s++) p = Math.max(p, G[s] - (q.ay + (q.by - q.ay) * s / ns - r)); return p; };
+  const bedPen = (q, r, ns) => {
+    if (KEPT) {   // well clear of the kept floor: that is the answer (only a depth above 0 or near it matters); else the exact floor
+      let p = -1e9, st = false; for (let s = 0; s <= ns; s++) { const u = s / ns, g = KEPT.q(q.ax + (q.bx - q.ax) * u, q.az + (q.bz - q.az) * u); if (KEPT.steep) st = true; p = Math.max(p, g - (q.ay + (q.by - q.ay) * u - r)); }
+      if (p < (st ? -0.9 : -0.12)) return p;
+    }
+    const G = samples(q, ns, gRaw, gOth, ground, 0); let p = -1e9; for (let s = 0; s <= ns; s++) p = Math.max(p, G[s] - (q.ay + (q.by - q.ay) * s / ns - r)); return p;
+  };
   const surfPen = (q, r, ns) => {
     if (Math.max(q.ay, q.by) + r <= -crest) return -9;   // below the lowest a crest can reach: cannot touch the surface (only positive values matter)
     const H = samples(q, ns, hRaw, hOth, seaAt, simT);
@@ -657,7 +667,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     const t0 = performance.now(); simT = t; dt = Math.min(dt, 0.1); lastDt = dt;
     { const c = typeof ocean.crestMax === 'function' ? ocean.crestMax() : 4; crest = Number.isFinite(c) ? Math.max(0, c) : 4; }   // no wave crest is higher than this (m)
     refresh(t); obstacles();
-    nb = 0; bigs.length = 0; fishes.length = 0; bigHash.clear(); fishHash.clear(); urgent = 0; bigExt = 0; gMemo.frame();
+    nb = 0; bigs.length = 0; fishes.length = 0; bigHash.clear(); fishHash.clear(); urgent = 0; bigExt = 0; gMemo.frame(); if (KEPT) KEPT.tick();
     shown = 0; pushed = 0; frameN++; safeN = safeFix = safeScale = safeSkip = 0;
     // pass 1: read every near animal's raw matrix (or keep the raw one when its system did not rewrite it)
     for (const m of list) {

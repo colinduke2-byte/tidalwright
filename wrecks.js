@@ -840,7 +840,7 @@ function siltPoints() {
         gl_PointSize = aS * uScale / max(0.4, -mv.z); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `uniform vec3 uCol; uniform vec3 uAmb; uniform vec3 uSpotCol; varying vec3 vW; varying float vA; varying float vL; varying float vSp;
       void main() { vec2 q = gl_PointCoord - 0.5; float r = length(q); if (r > 0.5) discard; float a = smoothstep(0.5, 0.05, r) * vA;
-        vec3 c = mix(uAmb * 0.35, uCol * vW * 0.7 + uAmb * 0.75, vL) + uCol * uSpotCol * vSp * 0.9; gl_FragColor = vec4(c, a); }`,
+        vec3 c = mix(uAmb * 0.35, uCol * vW * 1.1 + uAmb * 1.1, vL) + uCol * uSpotCol * vSp * 0.9; gl_FragColor = vec4(c, a); }`,
     transparent: true, depthWrite: false, fog: false,
   });
   const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 4; pts.name = 'wrecks-silt';
