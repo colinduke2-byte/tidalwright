@@ -679,6 +679,8 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
           // surface, a small one at each breath and one as it goes down again
           const TU = SURFACE.turtle, sea = H(a.x, a.z, t), surf = breathY(sea);
           const hx = a.x + Math.sin(a.yaw) * 0.5 * a.s, hz = a.z + Math.cos(a.yaw) * 0.5 * a.s;
+          if (a.st === 2 && a.lt2 === 2) a.y += surf - a.ps;   // resting there it lifts and drops with the swell, never left under a crest
+          a.ps = surf; a.lt2 = a.st;
           let ty = a.taxi ? clamp(G(a.x, a.z) * 0.5, -6, -1.2) : a.oy;   // a.taxi marks a turtle of the shallows: it grazes in mid water
           if (a.st === 0 && a.t <= 0) { a.st = 1; }
           if (a.st === 1) { ty = surf; if (a.y > surf - 0.3) { a.st = 2; a.t = span(TU.breathe, rnd()); a.lt = 1.2; ripples.add(hx, hz, 0.9, 'ring'); } }

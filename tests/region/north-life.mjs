@@ -54,7 +54,9 @@ const world = { groundAt: (x, z) => F.groundAt(x, z) };
 const ocean = { heightAt: () => 0 };
 const L = P.life, S = P.sites, B = L.bubbleNet, O = L.orcaPass, H = L.haulouts;
 const HOUR = DAY_SECONDS / 24;
-const HOME_PIN = '7:dolphins@46 7:whale@274 12:dolphins@26 17:dolphins@34', CORAL_PIN = '7:bottle@662 12:squall@790 17:squall@914 22:bottle@950';   // the seeded runs before this task (see seededRun)
+// Big animals: repinned (was 7:dolphins@46 7:whale@274 12:dolphins@26 17:dolphins@34): the odds, checks and conditions are the same, but the
+// animals' spray no longer draws from Math.random (it has its own generator) and its mesh is made at the start (three.js draws an id for it), so the seeded stream is read at other places.
+const HOME_PIN = '7:dolphins@30 7:whale@374 12:whale@62 17:dolphins@34', CORAL_PIN = '7:bottle@662 12:squall@790 17:squall@914 22:bottle@950';   // the seeded runs before this task (see seededRun)
 
 /** An encounters rig: a player at (x, z) in `mode`, the game clock at `day` and `hour`; step() advances the clock too. */
 function encRig({ day = 5, hour, x, z, seed = 4242, mode = 'helm', y = 0, net = null }) {

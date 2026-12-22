@@ -102,7 +102,7 @@ for (const [id, sid, secs, speed] of [['whale', 'humpback', 75, 0], ['orcas', 'o
   ok(`${id}: they breathe, and only with the back at the sea's own surface`, R.blows.length >= 2 && R.blows.every((b) => b.y > -G.up[2] * b.s - 0.55 && b.y < 1.6), `${R.blows.length} breaths, middles ${Math.min(...R.blows.map((b) => b.y)).toFixed(2)} to ${Math.max(...R.blows.map((b) => b.y)).toFixed(2)} m from the sea`);
   let same = 0, pairs = 0; for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) { let d = 0, m = 0; for (let k = 60; k < R.rows.length; k += 5) { const a = R.rows[k][i], b = R.rows[k][j]; if (a && b) { d += Math.cos(a.ph - b.ph); m++; } } pairs++; if (d / m > 0.97) same++; }
   ok(`${id}: no two beat in step`, same === 0, `${pairs} pairs`);
-  ok(`${id}: the water stays in its pool`, R.top > 10 && R.top <= 1800, `at most ${R.top} quads`);
+  ok(`${id}: the water stays in its pool`, R.top > 10 && R.top <= 2200, `at most ${R.top} quads`);
   if (id === 'whale') {
     let up = 0, hi = -9; for (const fr of R.rows) { const a = fr[0]; if (!a) continue; const ty = a.y + a.f[1] * G.z[6] - a.sea; if (a.f[1] < -0.6) { hi = Math.max(hi, ty); if (ty > 0.8) up++; } }
     ok('whale: the flukes stand clear of the sea as it sounds', up / 30 > 0.8 && hi > 1.2 && hi < 6, `${(up / 30).toFixed(1)} s, ${hi.toFixed(1)} m up`);

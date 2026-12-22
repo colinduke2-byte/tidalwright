@@ -433,7 +433,7 @@ if (aRig.y > 1.5 && aRig.y < 3.5) {            // flapping appendage: rotate abo
   #else
   // pectoral fins and flippers steer: in a turn the inner fin drops and the outer lifts (the body banks over them), and
   // they flare down a little in a pull-up (aArch)
-  float steer = front ? -0.3 * aBend - 0.25 * aArch * side : 0.0;
+  float steer = front ? -0.3 * aBend - 0.25 * clamp(aArch, -0.6, 1.0) * side : 0.0;
   #endif
   transformed.xy = aRig.zw + slRot(transformed.xy - aRig.zw, a * side * slA + steer);
   { // the flipper is not a plank: its outer part lags the stroke, so it curves through each beat (more for a turtle's long flipper)
@@ -572,7 +572,7 @@ else if (vRig.y < 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, uTip.rgb, slAA(u
 if (uWetK > 0.0 && vTwWorld.y > -0.25) {   // out of the water: wet skin, darker, with the sky on it at a glancing angle
   float wk = uWetK * smoothstep(-0.25, 0.1, vTwWorld.y), fr = 1.0 - abs(dot(normalize(vTwNormal), normalize(cameraPosition - vTwWorld)));
   float up = 0.5 + 0.5 * normalize(vTwNormal).y;
-  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.28 * wk), vec3(0.86, 0.93, 1.0), wk * (0.34 * fr * fr * fr + 0.2 * smoothstep(0.93, 1.0, up)) );
+  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.28 * wk), vec3(0.86, 0.93, 1.0), wk * (0.13 * fr * fr * fr + 0.05 * smoothstep(0.93, 1.0, up)) );
 }
 `;
 

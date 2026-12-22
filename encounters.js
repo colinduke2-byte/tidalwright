@@ -958,7 +958,7 @@ function makeWhale(K, c, forced) {
         const low = pi === 1 ? -6 : -4.8, up = whaleRise(p), d = (whaleRise(p + 0.01) - whaleRise(p - 0.01)) / 0.02 * (TOP - low) / dur;
         ty = lerp(low, TOP, up); tp = clamp(Math.atan2(d, v) * 0.9, -0.5, 0.4);
         // a boat close by: it leans over a little to bring an eye to bear on her
-        { const bx = K.boat.position.x - W.x, bz = K.boat.position.z - W.z, bd = Math.hypot(bx, bz); if (bd < 45) tr = 0.32 * Math.sign(bx * fwdZ - bz * fwdX) * (1 - sstep(25, 45, bd)) * up; }
+        { const bx = K.boat.position.x - W.x, bz = K.boat.position.z - W.z, bd = Math.hypot(bx, bz); if (bd < 45) tr = 0.18 * Math.sign(bx * fwdZ - bz * fwdX) * (1 - sstep(25, 45, bd)) * up; }
         if (rollOver && pi === 1) tr = rollSide * 1.35 * Math.sin(Math.PI * clamp((p - 0.25) / 0.6, 0, 1));   // rolls onto its side as it comes up, flipper in the air
         if (!blew && p > 0.36) { blew = true; blow(); K.witness(); }   // the moment its blowhole clears the water
       } else if (phase === 'spyhop') {

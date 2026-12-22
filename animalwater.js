@@ -47,17 +47,17 @@ export function waterMaterial(look = null) {
         float kind = aC.x, u = aB.w; vec4 c; vFar = vec2(1.0, 0.0);
         if ((kind > 0.5 && kind < 1.5) || kind > 4.5) {       // lying on the water: foam, slick, crest
           float a = kind > 5.5 ? aC.w : aC.y * 6.2832, cs = cos(a), sn = sin(a), r = aA.w * (kind > 5.5 ? 1.0 : 0.5 + 0.5 * sqrt(u));
-          vec2 e = kind > 5.5 ? vec2(0.24 + 0.2 * u, 1.0) * r : vec2(r), p = position.xy * e;
+          vec2 e = kind > 5.5 ? vec2(0.24 + 0.2 * u, 1.0) * r : kind < 1.5 ? vec2(1.25, 0.82) * r : vec2(r), p = position.xy * e;
           vec2 q = vec2(p.x * cs + p.y * sn, -p.x * sn + p.y * cs);
           c = viewMatrix * vec4(aA.x + q.x, aA.y, aA.z + q.y, 1.0);
           c.xyz *= 1.0 - min(0.02, 0.12 / max(-c.z, 1.0));    // a hair nearer the eye, or a wave's back hides it far off
         } else {                                              // the rest face the camera
           c = viewMatrix * vec4(aA.xyz, 1.0);
-          float far = smoothstep(25.0, 170.0, -c.z), r = aA.w * (1.0 + 1.6 * far);
+          float far = smoothstep(25.0, 170.0, -c.z), r = aA.w * (1.0 + 0.9 * far);
           if (kind > 2.5 && kind < 3.5) r = aA.w * (0.4 + 1.5 * sqrt(u));
           vec3 vv = (viewMatrix * vec4(aB.xyz, 0.0)).xyz; float sp = length(vv.xy);
           vec2 dir = sp > 1e-3 ? vv.xy / sp : vec2(0.0, 1.0);
-          float st = kind < 0.5 ? min(sp * 0.022, r * 2.6) : (kind > 1.5 && kind < 2.5 ? r * 1.5 : 0.0);
+          float st = kind < 0.5 ? min(sp * 0.014, r * 2.0) : (kind > 1.5 && kind < 2.5 ? r * 1.5 : 0.0);
           c.xy += dir * (position.y * (r + st)) + vec2(dir.y, -dir.x) * (position.x * r);
           vFar = vec2(kind > 3.5 ? exp(0.035 * c.z) : 1.0, far);
         }
@@ -75,10 +75,12 @@ export function waterMaterial(look = null) {
         float fade = smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.6, 1.0, u));
         if (kind < 0.5) { a = (1.0 - smoothstep(0.15, 1.0, r2)) * 0.8 * fade; }
         else if (kind < 1.5) {
-          vec2 p = vUv * 2.3 + vK.w * 37.0;
-          float n = vn(p) * 0.6 + vn(p * 2.7 + 11.0) * 0.4, th = mix(0.2, 0.62, u);
-          a = smoothstep(th, th + 0.16, n * (1.0 - r2 * r2) * 1.45) * smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.75, 1.0, u)) * 0.9;
-          col *= 0.96;
+          // white water that opens into lace as it ages: soft at its edge, the sea showing through more and more
+          vec2 p = vUv * 1.9 + vK.w * 37.0;
+          float n = vn(p) * 0.5 + vn(p * 2.7 + 11.0) * 0.32 + vn(p * 6.5 + 5.0) * 0.18, edge = 1.0 - smoothstep(0.1, 1.0, r2);
+          float body = smoothstep(0.3 + 0.12 * u, 0.62 + 0.2 * u, n * edge * 1.5), lace = smoothstep(0.03, 0.2, abs(vn(p * 3.3 + 3.0) - 0.5));
+          a = body * mix(1.0, lace, smoothstep(0.02, 0.4, u)) * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.35, 1.0, u)) * 0.78;
+          col = mix(uCol, uSea, 0.12 + 0.3 * u);
         } else if (kind < 2.5) { a = (1.0 - smoothstep(0.55, 1.0, r2)) * (1.0 - smoothstep(0.85, 1.0, u)); col = uCol * mix(vec3(0.44, 0.52, 0.6), vec3(1.0), smoothstep(-0.5, 0.4, vUv.x)); }
         else if (kind < 3.5) {
           // fine drops, one to a cell of a jittered grid, in a haze torn into wisps: light passes through it
@@ -86,15 +88,15 @@ export function waterMaterial(look = null) {
           float drop = (1.0 - smoothstep(re * 0.5, re, length(fract(g) - 0.5 - (h - 0.5) * 0.6))) * (rad * rad) / (re * re) * (1.0 - vFar.y);
           float wisp = smoothstep(0.22, 0.78, vn(vUv * 1.7 + vK.w * 19.0 + u * 0.6) * 0.65 + vn(vUv * 4.1 - vK.w * 23.0) * 0.35);
           float haze = exp(-r2 * 2.6) * (1.0 - r2);
-          a = (haze * wisp * 0.62 + drop * haze * 0.55 * (1.0 - smoothstep(0.2, 0.7, u))) * smoothstep(0.0, 0.05, u) * (1.0 - u) * (1.0 - u * u);
+          a = (haze * wisp * 0.62 + drop * haze * 0.8 * (1.0 - smoothstep(0.3, 0.8, u))) * smoothstep(0.0, 0.05, u) * (1.0 - u) * (1.0 - u * u);
           col *= 0.94 + 0.08 * vUv.y;
         } else if (kind < 4.5) { a = (0.25 + 0.6 * smoothstep(0.45, 0.95, r2)) * (1.0 - smoothstep(0.9, 1.0, r2)) * fade * vFar.x; col = uCol * vec3(0.76, 0.92, 0.97); }
         else if (kind < 5.5) {
           // glass smooth inside a soft uneven edge; the edge carries a thread of foam while it is young
           float r = sqrt(r2) + (vn(vUv * 2.6 + vK.w * 31.0) - 0.5) * 0.24, in1 = 1.0 - smoothstep(0.62, 0.86, r), rim = exp(-pow((r - 0.8) * 13.0, 2.0));
           float br = rim * smoothstep(0.35, 0.7, vn(vUv * 6.0 + vK.w * 11.0)) * (1.0 - smoothstep(0.1, 0.55, u)) * 0.5;
-          a = max(in1 * 0.42, br) * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.45, 1.0, u)) * (1.0 - smoothstep(0.88, 1.0, sqrt(r2)));
-          col = mix(uSea, uCol, br / max(in1 * 0.42 + br, 1e-3));
+          a = max(in1 * 0.2, br) * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.45, 1.0, u)) * (1.0 - smoothstep(0.88, 1.0, sqrt(r2)));
+          col = mix(uSea, uCol, br / max(in1 * 0.2 + br, 1e-3));
         } else {
           float e = 1.0 - smoothstep(0.2, 1.0, abs(vUv.y)), l = exp(-pow((vUv.x - 0.1) * 4.0, 2.0)), d = exp(-pow((vUv.x + 0.45) * 3.4, 2.0));
           a = (l * 0.5 + d * 0.22) * e * smoothstep(0.0, 0.12, u) * (1.0 - u); col = mix(uSea * 0.55, uCol, l / max(l + d * 0.45, 1e-3));
@@ -187,7 +189,7 @@ export let SEA = null;
 
 export const REACH = 240;   // metres from the eye within which animals move the water
 
-export function createAnimalWater({ scene, ocean, camera, ground = null, n = 1800 }) {
+export function createAnimalWater({ scene, ocean, camera, ground = null, n = 2200 }) {
   const spray = ocean && ocean.sprayFx && ocean.sprayFx.drops ? ocean.sprayFx.drops.material.uniforms.uCol.value : LOOKS.col;   // sky.js tints it by the hour
   const mid = ocean && ocean.uniforms && ocean.uniforms.uMid ? ocean.uniforms.uMid.value : LOOKS.sea;
   const fx = new WaterFx(scene, n, { col: spray, sea: mid });
@@ -238,7 +240,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 180
     const first = !b.on || Math.hypot(x - b.x, z - b.z) > 6 + 30 * dt;   // new here (or it was moved): no wake from nowhere
     if (first) { b.on = true; b.vx = b.vz = b.vy = 0; b.slick = 1; } else { const q = Math.min(1, dt * 6); b.vx += ((x - b.x) / dt - b.vx) * q; b.vz += ((z - b.z) / dt - b.vz) * q; }
     b.x = x; b.y = y; b.z = z;
-    const U = Math.min(12, Math.hypot(b.vx, b.vz)), big = Math.min(1.6, Math.sqrt(L / 13)), ds = 0.02 + 0.045 * big, A = b.acc;   // ds: a drop's size
+    const U = Math.min(12, Math.hypot(b.vx, b.vz)), big = Math.min(1.6, Math.sqrt(L / 13)), ds = 0.013 + 0.034 * big, A = b.acc;   // ds: a drop's size
     let front = -1, back = -1, prevUnder = true, spill = 0;
     for (let i = 0; i < NS; i++) {
       const zi = G.z[i] * s, up = (belly ? G.down[i] : G.up[i]) * s, dn = (belly ? G.up[i] : G.down[i]) * s, w = G.w[i] * s, half = cr * up + sr * w, low = cr * dn + sr * w, wide = Math.max(0.03, cr * w + sr * (up + dn) * 0.5);
@@ -248,7 +250,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 180
       if (!now) { b.wet[i] = 1; } else b.wet[i] *= Math.exp(-dt / (0.7 + 0.8 * big));
       if (!first && now !== was) {
         if (now > was && vs > 0.9) {   // coming up through it: a crown of drops, a little foam
-          const v = Math.min(vs, 9), m = Math.round(k * wide * v * (now === 2 ? 5 : 3.2)) + 1; crown(Math.min(m, 40), px, sea, pz, wide, v * 0.62, v * 0.3 + 0.3, ds, b.vx * 0.5, b.vz * 0.5); if (wide > 0.1) foamAt(px, pz, wide, 0.25 + wide * 0.8, 1.6 + 2.2 * big, 0.7);
+          const v = Math.min(vs, 9), m = Math.round(k * wide * v * (now === 2 ? 9 : 6)) + 2; crown(Math.min(m, 60), px, sea, pz, wide, v * 0.62, v * 0.3 + 0.3, ds, b.vx * 0.5, b.vz * 0.5); if (wide > 0.1) foamAt(px, pz, wide, 0.25 + wide * 0.8, 1.6 + 2.2 * big, 0.7);
         } else if (now < was && was === 2 && vs < -1) spill += splashAt(px, sea, pz, lx, lz, wide, L / NS, -vs, k, ds, big);   // coming down on it
         b.out[i] = now;
       } else if (first) b.out[i] = now;
@@ -293,10 +295,13 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 180
   }
   /** A length of body coming down on the water at v m/s: sheets thrown out to both sides, foam that stays, haze over a big one. */
   function splashAt(x, sea, z, lx, lz, wide, len, v, k, ds, big) {
-    v = Math.min(v, 14); const m = Math.min(90, Math.round(k * (2 + wide * v * v * 1.5)));
+    v = Math.min(v, 14); const m = Math.min(110, Math.round(k * (3 + wide * v * v * 2.6)));
     for (let q = 0; q < m; q++) { const sd = r() < 0.5 ? -1 : 1, e = rr(-0.5, 0.5) * len, o = v * rr(0.12, 0.55), fx1 = lz * -1, fz1 = lx; drop(x + lx * sd * wide * rr(0.7, 1.15) + fx1 * e, sea + 0.05, z + lz * sd * wide * rr(0.7, 1.15) + fz1 * e, lx * sd * o + rr(-0.4, 0.4), v * rr(0.25, 0.85), lz * sd * o + rr(-0.4, 0.4), ds * rr(0.8, 1.5), sea); }
     const f = Math.round(1 + wide * v * 0.28); for (let q = 0; q < Math.min(f, 7); q++) foamAt(x, z, wide * 1.6 + 0.1, 0.25 + wide * 0.75, (1.6 + 3.4 * big), 0.85, 0.3 + v * 0.12);
-    if (wide * v > 5) mist(3, x, sea + 0.2, z, wide * 1.4, v * 0.35, 0.5 + wide * 0.7, 1.5, 0.3);
+    if (wide * v > 5) {   // a big body: walls of white water stand up along both flanks, lean out, hang and fall back, and a haze drifts off them
+      for (let q = 0; q < 9; q++) { const sd = q & 1 ? -1 : 1, e = rr(-0.6, 0.6) * len, o = v * rr(0.1, 0.34); fx.spawn(WK.mist, x + lx * sd * wide * rr(0.7, 1.3) - lz * e, sea + 0.15, z + lz * sd * wide * rr(0.7, 1.3) + lx * e, lx * sd * o, v * rr(0.42, 0.82), lz * sd * o, (0.45 + wide * 0.75) * rr(0.7, 1.3), rr(1.1, 1.8), 1.35, 6.5, 0.5, sea - 0.8); }
+      mist(2, x, sea + 0.4, z, wide * 1.4, v * 0.35, 0.8 + wide * 0.9, 2.2, 0.32);
+    }
     if (camera.position.y < 0) bubbles(Math.min(10, 2 + Math.round(wide * v * 2)), x, sea - 0.3 - wide * 0.4, z, wide + 0.1, 0.03 + 0.05 * big);
     return wide * v * v;
   }
