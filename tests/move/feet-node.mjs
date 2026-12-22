@@ -29,6 +29,9 @@ const body = (S, sec, pal = 'islander') => { const rig = CH.buildCharacter({ pal
   ok('cold: hunched, the back bent forward', c.rig.chest.rotation.x > n.rig.chest.rotation.x + 0.06, (c.rig.chest.rotation.x - n.rig.chest.rotation.x).toFixed(3)); }
 { const l = body({ mode: 'walk', speed: 0, lie: 0.45 }, 5), h = l.at(l.rig.head), p = l.at(l.rig.pelvis);
   ok('lying: the head level with the hips, stretched out behind them', Math.abs(h.y - p.y) < 0.15 && h.z < p.z - 0.5 && p.y > 0.5 && p.y < 0.75, [h.y, p.y, h.z].map((v) => v.toFixed(2))); }
+for (const seat of [0.3, 0.45, 0.6]) {      // sitting idle: each palm just off the upper side of its thigh
+  const b = body({ mode: 'walk', speed: 0, seat }, 2), h = b.at(b.rig.LL.hip), k = b.at(b.rig.LL.knee), l = new THREE.Vector3(), g = b.at(b.rig.L.el).lerp(b.at(b.rig.L.hand), (b.rig.dims.fore + 0.07) / b.rig.dims.fore);
+  new THREE.Line3(h, k).closestPointToPoint(g, true, l); const d = l.distanceTo(g); ok(`sitting on a seat ${seat} m high: the hand rests on the thigh`, d > 0.08 && d < 0.15 && g.y > l.y, d.toFixed(3)); }
 for (const [name, dy, gun] of [['spear', 7.9, 0], ['speargun', 2.24, 1]]) {      // held upright beside a cabin side: player.js spearDir with tight 1
   const d = new THREE.Vector3(0, dy, 1).normalize(), S = { mode: 'crew', speed: 0, tight: 1, tool: 'spear', toolDir: d.clone(), holding: true }; if (gun) S.gun = { dir: d.clone(), aim: false, load: -1 };
   const b = body(S, 2), inv = b.rig.hat.children[0].matrixWorld.clone().invert(), a = b.at(b.rig.hand), q = new THREE.Vector3(); let m = 9;

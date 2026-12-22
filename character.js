@@ -2193,6 +2193,7 @@ export function createAnimator(rig) {
   // ---- actions: the spear and the rod take the arms (and some of the body) over ----
   // Hand targets are in chest space: x to the character's left, y up the spine, z out of the chest.
   const holdK = (g) => { rig.chest.worldToLocal(v0.copy(g)); return sstep((v0.y + 0.6) / 0.2); };
+  function onThigh(g, th, x) { const c1 = Math.cos(th), s1 = Math.sin(th), cx = Math.cos(P.chX), sx = Math.sin(P.chX), y = -0.29 * c1 - 0.115 * s1 - DIM.chestY, z = -0.29 * s1 + 0.115 * c1; g.set(x, y * cx + z * sx, z * cx - y * sx); }
   function actions(dt, t, S, base) {
     const tool = S.tool, water = S.mode === 'swim' || S.mode === 'dive', seated = S.mode === 'helm' || S.mode === 'sails';
     let wantL = 0, wantR = 0, act = '', brow = 0, lid = 1, world = 0;   // world: bit 1 = gL, bit 2 = gR are world points
@@ -2312,6 +2313,10 @@ export function createAnimator(rig) {
     }
     // lying down: a hand under the head, the other on the belly. Cold: each free hand on the other arm
     if (base === 'lie' && !S.act) { gL.set(0.05, 0.37, -0.13); gR.set(-0.02, -0.16 + 0.004 * Math.sin(st.breath * 0.7), 0.15); wantL = wantR = 1; world = 0; }
+    else if (base === 'sit' && !S.act && wantL + wantR === 0) {      // sitting idle: the palms rest on the thighs, wherever this seat's height puts them
+      // (0.29 m along the thigh and 0.115 m off its upper side, turned into the chest's space)
+      onThigh(gL, P.lLx, 0.135); onThigh(gR, P.lRx, -0.13); wantL = wantR = 1; P.gL = P.gR = 0.2;
+    }
     else if (st.hug > 0.01 && !seated && !S.transit) {
       if (wantL === 0) { gL.set(-0.15, 0.17 + st.hugR, 0.16); wantL = st.hug; P.gL = 0.45; }
       if (wantR === 0) { gR.set(0.15, 0.1 - st.hugR, 0.19); wantR = st.hug; P.gR = 0.45; }
