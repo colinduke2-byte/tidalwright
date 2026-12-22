@@ -137,7 +137,7 @@ export const LAYERS = {
 /** Extra layers for islands whose own files place the main plants: a marker of plants at the summit and a pond (I-03, I-19). */
 LAYERS.whalebone.push(
   { key: 'windtree', n: 46, band: [5, 38], slope: 0.45, size: [0.7, 1.2], tree: 0.4, where: 'inland', clump: 0.7, grove: 34, ry: 'lee' },   // storm-bent trees in stands on the moor
-  { key: 'dryscrub', n: 170, band: [10, 38], slope: 0.55, size: [0.7, 1.3], where: 'inland', clump: 0.6, grove: 24 },
+  { key: 'dryscrub', n: 330, band: [10, 38], slope: 0.55, size: [0.7, 1.3], where: 'inland', clump: 0.6, grove: 24 },
   { key: 'fern', n: 170, band: [4, 34], slope: 0.6, size: [0.9, 1.6], where: 'hollow', clump: 0.7, grove: 20 },
   { key: 'tussock', n: 520, band: [3, 38], slope: 0.55, size: [0.9, 1.6], where: 'inland', clump: 0.6, grove: 22 },   // rough grass, for the edges of the scrub and the wall sides (woods())
   { key: 'dunegrass', n: 220, band: [2.5, 30], slope: 0.4, size: [0.8, 1.4], where: 'inland', clump: 0.85, grove: 26 },   // marram clumps on the old dunes

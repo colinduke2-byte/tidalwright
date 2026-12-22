@@ -1213,6 +1213,7 @@ export function* finishIsland(K, far) {
   if (K.pace.due()) { yield; K.pace.resume(); }
   if (K.builder.tris) { const m = new THREE.Mesh(K.builder.geometry(), solidPlain()); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(freezeMatrix(m)); }
   if (K.swayBuilder && K.swayBuilder.tris) { const m = new THREE.Mesh(K.swayBuilder.geometry(true), mats().sway); m.castShadow = m.receiveShadow = true; m.name = 'isle-sway'; K.group.add(freezeMatrix(m)); }
+  for (const b of [K.builder, K.swayBuilder]) if (b) { b.pos = []; b.col = []; b.sway = []; b.lf = []; b.nrm = []; }   // in the meshes now: the island's hooks keep K for as long as it stands (about 7 MB at Gullhaven's)
   const group = K.group, ups = K.updaters, shs = K.sc.shadowSets;
   if (shs.length) ups.push((dt, t, focus) => { if (focus) for (let i = 0; i < shs.length; i++) shs[i].update(focus, SHARED.sunDir.value); });
   const cover = K.sc.cover; let coverOff = false;

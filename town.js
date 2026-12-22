@@ -545,12 +545,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const sa = [-Q.dv[1], Q.dv[0]], berth = Math.sign((Q.moor.x - Q.root.x) * sa[0] + (Q.moor.z - Q.root.z) * sa[1]) || 1;
       const at = (a, s, lat) => [Q.root.x + Q.dv[0] * a + sa[0] * s * lat, Q.root.z + Q.dv[1] * a + sa[1] * s * lat];
       const put = (a, s, lat, yaw, r, fn, lift = 0) => { if (a > Q.len - 0.8) return; const [x, z] = at(a, s, lat); P.at(x, Q.y + lift, z, yaw); fn(P); if (r) obstacles.push({ x, z, r }); };
-      put(2.6, berth, 1.0, 0.3, 0.55, (p) => Kit.prop.crate(p, 1, 1)); put(2.7, berth, 1.0, 0.1, 0, (p) => { p.push(0.05, 0.72, 0, 0.5); Kit.prop.crate(p, 0.8, 2); p.pop(); });
-      put(4.2, berth, 1.1, 0, 0.4, (p) => Kit.prop.barrel(p, 3)); put(4.8, berth, 0.95, 0, 0.4, (p) => Kit.prop.barrel(p, 4));
-      put(7, -berth, 1.1, 0, 0.5, (p) => Kit.prop.coil(p, 1));
-      put(9.5, -berth, 1.0, 0.4, 0.6, (p) => { Kit.prop.pot(p, 1); p.push(0.8, 0, 0.1, 0.5); Kit.prop.pot(p, 2); p.pop(); p.push(0.3, 0.38, 0.0, 0.8); Kit.prop.pot(p, 3); p.pop(); });
-      put(12.4, berth, 1.0, 1.0, 0.7, (p) => Kit.prop.netHeap(p, 2));
-      put(14.2, berth, 1.1, 0.4, 0.5, (p) => { for (let i = 0; i < 3; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i); p.pop(); } });
+      put(1.35, berth, 1.35, 0.12, 0.55, (p) => Kit.prop.crate(p, 1, 1)); put(1.4, berth, 1.35, -0.1, 0, (p) => { p.push(0.05, 0.72, 0, 0.5); Kit.prop.crate(p, 0.8, 2); p.pop(); });
+      put(4.15, berth, 1.5, 0, 0.4, (p) => Kit.prop.barrel(p, 3)); put(4.85, berth, 1.45, 0, 0.4, (p) => Kit.prop.barrel(p, 4));
+      put(7, -berth, 1.45, 0, 0.5, (p) => Kit.prop.coil(p, 1));
+      put(9.5, -berth, 1.35, 0.4, 0.6, (p) => { Kit.prop.pot(p, 1); p.push(0.8, 0, 0.1, 0.5); Kit.prop.pot(p, 2); p.pop(); p.push(0.3, 0.38, 0.0, 0.8); Kit.prop.pot(p, 3); p.pop(); });
+      put(11.9, berth, 1.3, 1.0, 0.7, (p) => Kit.prop.netHeap(p, 2));
+      put(14.4, berth, 1.5, 0.4, 0.5, (p) => { for (let i = 0; i < 3; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i); p.pop(); } });
       if (Q.len > 20) { const [x, z] = at(17.5, -berth, 1.0); const dx = -sa[0] * -berth, dz = -sa[1] * -berth; P.at(x, Q.y, z, Math.atan2(sa[0] * berth, sa[1] * berth)); Kit.stall(P, Kt.G, 5); { const p = P.W([1.15, 1.72, 0.66]); hangLantern(p[0], p[1], p[2], Math.atan2(sa[0] * berth, sa[1] * berth), 4.5, 0.95); } for (const da of [-1, 0, 1]) { const [ox, oz] = at(17.5 + da, -berth, 1.0); obstacles.push({ x: ox, z: oz, r: 0.75 }); } void dx; void dz; }
       L.stallAt = Q.len > 20 ? { x: at(17.5, -berth, 0.4)[0], z: at(17.5, -berth, 0.4)[1] } : null;
     }
@@ -860,10 +860,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const gu2 = L.look ? S.birds(grp, 6, { x: L.look.x + L.ax * 40, z: L.look.z + L.az * 40, y: L.look.y + 12, r: 30, spread: 8 }, mulberry(8)) : null;
     KT = null;
     // a house with a room stops the walker at its walls and its furniture, not at its front (the lamplight above was baked against the whole house)
+    const streetBoxes = boxes.slice(), streetObs = obstacles.slice();   // (what the townsfolk walk round: none of them goes into a room, and to them the house is one block)
     for (const [i, q] of [...roomed.entries()].reverse()) { boxes.splice(q.from, 2, ...rooms.rooms[i].solid); obstacles.push(...rooms.rooms[i].round); }
     grp.add(rooms.group);
     yield* folkGen();   // the townsfolk, two ledger steps a rig, the first time the town is built (P2-07: they were built at boot)
-    return { lod, leaves, rooms, lampParts, lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
+    return { lod, leaves, rooms, streetObs, streetBoxes, lampParts, lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
   }
   const hashN = (a, b) => Kit.hash(a, b, 4);
   // The near town's light points (one Points draw): its own lanterns (owner -1, from KT), then the windows and the lift of the far
@@ -1093,7 +1094,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function routeTo(F, s) {
     F.path.length = 0;
     if (F.via) { F.path.push({ x: F.via.x, z: F.via.z, tight: true }); F.via = null; }   // up from a bench the way they sat down
-    lanes(netPath(nearestNode(F.x, F.z), nearestNode(s.x, s.z)), F.seed, built.obstacles, F.path);   // folk-acts.js: each walks their own side of the street, not in single file
+    lanes(netPath(nearestNode(F.x, F.z), nearestNode(s.x, s.z)), F.seed, built.streetObs, F.path);   // folk-acts.js: each walks their own side of the street, not in single file
     if (s.via) F.path.push(clearOfProps(s.via));   // folk-acts.js: a bench seat is stepped into from its open side
     F.path.push(s.tight ? s : clearOfProps(s));
     if (!measuring) DAY.round(F.path, F.x, F.z);
@@ -1101,7 +1102,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   // nobody stands inside a table, a barrel, the hull on the slip or a lamp post: move a stop out to the nearest clear ground
   function clearOfProps(s) {
     let x = s.x, z = s.z;
-    for (let k = 0; k < 3; k++) for (const o of built.obstacles) {
+    for (let k = 0; k < 3; k++) for (const o of built.streetObs) {
       if (o.r < 0.2) continue;
       const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), rr = o.r + 0.5;
       if (d < rr) { const m = d > 1e-4 ? 1 / d : 0; x = o.x + (m ? dx * m : 1) * rr; z = o.z + (m ? dz * m : 0) * rr; }
@@ -1121,7 +1122,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function slideFolk(F) {
     for (let k = 0, hit = true; k < 3 && hit; k++) {   // again where one prop has pushed them into the next (the hulls, the slip)
       hit = false;
-      for (const o of built.obstacles) {
+      for (const o of built.streetObs) {
         const dx = F.x - o.x, dz = F.z - o.z, rr = o.r + 0.3;
         if (dx * dx + dz * dz < rr * rr && dx * dx + dz * dz > 1e-8) { const d = Math.sqrt(dx * dx + dz * dz); F.x = o.x + dx / d * rr; F.z = o.z + dz / d * rr; hit = true; }
       }

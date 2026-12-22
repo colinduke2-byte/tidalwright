@@ -213,7 +213,7 @@ export function* roomsSteps(list, over = () => false) {
     const r = buildRoom(kind, f, box), c = Math.cos(f.ry), s = Math.sin(f.ry), W = (x, z) => ({ x: f.x + x * c + z * s, z: f.z - x * s + z * c });
     const mesh = new THREE.Mesh(r.geo, mat); mesh.name = 'town-room-' + r.kind; mesh.position.set(f.x, f.y, f.z); mesh.rotation.y = f.ry; mesh.updateMatrix(); mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.castShadow = false; mesh.receiveShadow = false; group.add(mesh);
     r.key = key; r.f = f; r.c = c; r.s = s; r.mesh = mesh; r.room.p = { x: f.x, y: f.y, z: f.z, ry: f.ry }; r.reach = Math.hypot(f.w, f.d) / 2 + 6;
-    r.solid = r.boxes.map((b) => ({ ...W(b.x, b.z), hw: b.hw, hd: b.hd, rot: f.ry, top: f.y + b.top })); r.round = r.rounds.map(([x, z, q]) => ({ ...W(x, z), r: q })); r.at = r.counter ? W(...r.counter) : null; r.doorAt = W(r.door, f.d / 2);
+    r.solid = r.boxes.map((b) => ({ ...W(b.x, b.z), hw: b.hw, hd: b.hd, rot: f.ry, top: f.y + b.top, room: key })); r.round = r.rounds.map(([x, z, q]) => ({ ...W(x, z), r: q, room: key })); r.at = r.counter ? W(...r.counter) : null; r.doorAt = W(r.door, f.d / 2);
     r.lamps = r.lamps.map((l) => ({ ...W(l[0], l[2]), y: f.y + l[1] - 2.8, wet: 0, ph: 0 }));   // (town-light.js slots puts a lamp 2.8 m over its foot)
     r.boxes = r.rounds = null; rooms.push(r); if (over()) yield 'room:' + key;
   }

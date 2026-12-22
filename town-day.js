@@ -184,7 +184,7 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
   /** The town's props and walls, once each time it is built. */
   function built() {
     const { L, built: P } = town(); if (!P || of === P) return; of = P; heights.clear();
-    T.obstacles = P.obstacles; T.boxes = P.boxes; T.nodes = L.net.nodes; T.adj = L.net.adj;
+    T.obstacles = P.streetObs ?? P.obstacles; T.boxes = P.streetBoxes ?? P.boxes; T.nodes = L.net.nodes; T.adj = L.net.adj;
     T.keep.length = 0; for (const u of [L.boardAt, L.spots.chandlery, L.look && L.look.tel]) if (u) T.keep.push({ x: u.x, z: u.z, r: 2.95 });
     if (L.spots.tavern) T.keep.push({ x: L.spots.tavern.x, z: L.spots.tavern.z, r: 1.5 });   // the tavern's step, where the door is used
     for (const u of [L.spots.slip, L.spots.slipShed, L.spots.office]) if (u) T.keep.push({ x: u.x, z: u.z, r: 2.0 });   // the shipwright's and the office's: used with E, or waited at for a favour (a walker halts up to 0.6 m short of a place)

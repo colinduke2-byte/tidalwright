@@ -45,7 +45,7 @@ const local = (b, x, z) => { const c = Math.cos(b.ry), s = Math.sin(b.ry), dx = 
 // 2. solid against solid. The town's own props (town.js, town-dress.js) are known by their circles: circles that touch and were made one after another are one prop
 {
   const same = (a, b) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.z - b.z) < 1e-6, mine = new Set([...yards.circles, ...green.circles].map((c) => c.x.toFixed(3) + c.z.toFixed(3))), Q = L.quay;
-  const props = B.obstacles.map((o, i) => ({ ...o, i })).filter((o) => !mine.has(o.x.toFixed(3) + o.z.toFixed(3)) && !(o.x > Q.x0 - 3.5 && o.x < Q.x1 + 3.5 && o.z > Q.z0 - 3.5 && o.z < Q.z1 + 3.5) && Math.hypot(o.x - L.centre.x, o.z - L.centre.z) < 150);
+  const props = B.obstacles.map((o, i) => ({ ...o, i })).filter((o) => !o.room && !mine.has(o.x.toFixed(3) + o.z.toFixed(3)) && !(o.x > Q.x0 - 3.5 && o.x < Q.x1 + 3.5 && o.z > Q.z0 - 3.5 && o.z < Q.z1 + 3.5) && Math.hypot(o.x - L.centre.x, o.z - L.centre.z) < 150);   // (o.room: the furniture of the rooms you can walk into, town-rooms.js; tests/town/rooms-node.mjs has those)
   const g = []; props.forEach((o, k) => { const p = props[k - 1]; g[k] = p && o.i - p.i <= 2 && Math.hypot(p.x - o.x, p.z - o.z) < p.r + o.r + 0.75 ? g[k - 1] : k; });
   props.forEach((o, k) => { for (let j = Math.max(0, k - 4); j < k; j++) if (o.i - props[j].i <= 4 && Math.min(o.r, props[j].r) > 0.2 && Math.hypot(props[j].x - o.x, props[j].z - o.z) < props[j].r + o.r) { const a = g[k], b = g[j]; for (let q = 0; q <= k; q++) if (g[q] === a) g[q] = b; } });
   const deep = [], pp = (o) => uv(o.x, o.z), rect = (b) => ({ x: b.x, z: b.z, ry: b.rot, hw: b.hw, hd: b.hd });
