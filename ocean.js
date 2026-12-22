@@ -208,7 +208,7 @@ export const HULL = {
   uHullInv: { value: new THREE.Matrix4() },
   uHull: { value: Array.from({ length: HULL_MASK_N }, () => new THREE.Vector4()) },
   uHullZ: { value: new THREE.Vector4(0, 1, 0, 0) },      // stern z, bow z, on (0 / 1), speed m/s (signed)
-  uHullM: { value: new THREE.Vector4(0, 0, 1, 0) },      // heel (rad, + = port down), bow slam 0..1, size (1 = the sloop), sea state 0..
+  uHullM: { value: new THREE.Vector4(0, 0, 1, 0) },      // heel (rad, + = port down), bow slam 0..1, size (1 = the sloop), how fast she turns (rad/s, + = to port)
 };
 // Other boats in the water (ocean.hulls, createHulls below): up to HULLX_N hulls near the focus get the same mask, the
 // same foam where hull and water meet, and their own bow, side and stern waves. Their stations live in one small texture
@@ -556,11 +556,15 @@ const WATER_FRAG = /* glsl */`
   vec4 twHullFoam(vec3 b, float g, vec4 Z, vec4 M, float st0, float st1, float fc, float fp) {
     float V = abs(Z.w), K = M.z, L = Z.y - Z.x, along = Z.y - b.z, in0 = step(-0.05, g), go = max(g, 0.0);
     // along her side: a soft skirt of broken water, none when she lies still, thinning toward the stern
-    float sideW = (0.10 + 0.10 * V) * sqrt(K), sideK = (smoothstep(1.2, 5.0, V) * (1.0 - 0.6 * smoothstep(0.3 * L, L, along)) + 0.5 * M.y) * exp(-go / (sideW + 0.02)) * smoothstep(-0.6, 0.3, along);
+    float sideW = (0.10 + 0.10 * V) * sqrt(K), sideK = (smoothstep(1.2, 5.0, V) * (1.0 - 0.6 * smoothstep(0.3 * L, L, along)) + 0.5 * M.y) * exp(-go / (sideW + 0.02))
+      * smoothstep(-0.6, 0.3, along);
+    // turning hard: her quarter is swept sideways through the water, and shoves it up white on that side; it closes in swirls on the other
+    float sweep = M.w * b.z * clamp(b.x / (0.3 * K), -1.0, 1.0), sw = smoothstep(0.35, 1.5, abs(sweep));
+    sideK = max(sideK, sw * (sweep > 0.0 ? 0.95 * exp(-go / (0.12 + 0.35 * sw)) : 0.62 * exp(-go / (0.3 + 0.7 * sw))) * smoothstep(-0.6, 0.3, along) * smoothstep(-0.8, 0.2, b.z - Z.x));
     // the bow wave's breaking edge: a plume that starts at the stem and leaves her side as it goes aft, with the water it has
     // torn up lying between it and her. How much is by her speed for her length (a brig ghosting along makes none) and by how
     // full her bow is (st1: her half breadth an eighth of the way aft): a sharp bow slices, a bluff one shoves.
-    float full = clamp(st1 / (0.055 * L), 0.6, 1.7), run = smoothstep(0.10, 0.42, V / sqrt(9.81 * L)) * full, aftK = max(along, 0.0);
+    float full = clamp(st1 / (0.055 * L), 0.6, 1.7), run = smoothstep(0.10, 0.42, V / sqrt(9.81 * L)) * full * smoothstep(-0.2, 0.3, Z.w), aftK = max(along, 0.0);
     float ridge = go - along * 0.42, rw = 0.05 * K + 0.035 * V + 0.012 * aftK * aftK;
     float bowK = exp(-ridge * ridge / rw) * exp(-aftK / (0.22 * L * (0.5 + 0.5 * run) + 0.4)) * min(run * 1.25, 1.1) * smoothstep(-0.45, 0.1, along);
     bowK = max(bowK, 0.52 * run * smoothstep(0.3, -0.3, ridge) * exp(-aftK / (0.30 * L)) * exp(-go / (0.35 * K + 0.25 * V)) * smoothstep(-0.2, 0.3, along));
@@ -643,7 +647,7 @@ const WATER_FRAG = /* glsl */`
       }
     }
     // Light airs leave glassy patches between the cat's-paws; from a fair breeze up the whole sea is ruffled.
-    float glassy = (1.0 - smoothstep(0.35, 0.85, uWind)) * (1.0 - smoothstep(0.34, 0.58, gustN + (n1 - 0.5) * 0.45)) * (1.0 - paw);
+    float glassy = (1.0 - smoothstep(0.35, 0.85, uWind)) * (1.0 - smoothstep(0.24, 0.68, gustN + (n1 - 0.5) * 0.3)) * (1.0 - paw);
     float ruffle = (0.5 + 0.8 * gust + 0.9 * paw) * uChop * (1.0 - 0.88 * glassy);
     float ruffleK = 0.3 + 0.7 * smoothstep(0.35, 0.85, uWind) - 0.3 * glassy;   // sparkles need ripples (1 from a fair breeze up)
     vec2 w1 = uWindDir, w2 = vec2(uWindDir.x * 0.6 - uWindDir.y * 0.8, uWindDir.y * 0.6 + uWindDir.x * 0.8);
@@ -849,8 +853,8 @@ const WATER_FRAG = /* glsl */`
     // spreading and thinning to lace, gone before the next crest. No state is kept: the time since the last crest passed this
     // water, and how high the sea stood there then, both follow from the waves themselves (twCap). None in light airs, scattered
     // horses in the fair breeze, many in a blow, and none in a lee, where the waves are small.
-    float capK = smoothstep(0.35, 2.0, uWind);                                               // 0 at 5 kn, 1 at about 25 kn
-    float capT = mix(1.16, 0.60, capK) + smoothstep(0.75, 0.35, uWind) * 0.5 - uCap;
+    float capK = smoothstep(0.35, 1.8, uWind);                                               // 0 at 5 kn, 1 at about 25 kn
+    float capT = mix(1.16, 0.58, capK) + smoothstep(0.75, 0.35, uWind) * 0.5 - uCap;
     float bow = (ft.z - 0.5) * 1.5 + (ft.w - 0.5) * 0.9;
     vec2 cap = twCap(1, 0, 2, p, capT, mix(1.3, 2.0, capK), 0.0, fp, bow);
     #ifdef TW_ZONE_TINT
@@ -979,11 +983,11 @@ const WATER_FRAG = /* glsl */`
     float calm = 0.34 - 0.2 * farK;
     vec3 Rq = reflect(-V, normalize(vec3((N.x - chop.x * 0.5) * calm, N.y, (N.z - chop.y * 0.5) * calm)));   // (the chop breaks the clouds' shapes near the camera)
     vec4 cloudRef = twCloudRefl(normalize(vec3(Rq.x, max(Rq.y, 0.02), Rq.z)));
-    cloudRef.a *= 0.85 * mix(1.0, 0.45, smoothstep(0.18, 0.6, V.y));
+    cloudRef.a *= 0.56 * mix(1.0, 0.45, smoothstep(0.18, 0.6, V.y));
     cloudRef.a *= 1.0 - 0.8 * smoothstep(0.55, 1.3, uWind);   // a whitecapped chop mirrors no cloud shapes (they read as pale smeared sheets)
     skyRef = mix(skyRef, cloudRef.rgb, cloudRef.a);
     float graze = pow(1.0 - ndv, 4.0);
-    float skyAmt = clamp(uSkyK * (0.45 + 1.5 * fres) + fres * (1.0 - ndv) * (1.0 - ndv) * 0.6 + glassy * (0.10 + 0.5 * fres) + graze * 0.8, 0.0, 0.92);
+    float skyAmt = clamp(uSkyK * (0.45 + 1.5 * fres) + fres * (1.0 - ndv) * (1.0 - ndv) * 0.6 + glassy * (0.08 + 0.38 * fres) + graze * 0.8, 0.0, 0.92);
     skyAmt *= 1.0 - 0.75 * uDive;   // looking down into the water, not at the sky on it
     skyAmt *= 1.0 - 0.5 * paw;      // the ruffled water of a cat's-paw mirrors less of the bright low sky
     col = mix(col, skyRef * (1.0 + 0.12 * graze), skyAmt);
@@ -3072,7 +3076,7 @@ export function createBoat(scene, ocean, world) {
         HULL_WET.uWetZ.value.set(maskZ.z0, maskZ.z1, 1, 0.28 * HULL.uHullM.value.z);
       }
       slamK = Math.max(slamK * Math.exp(-dt * 2.5), clamp((slam - 0.25) * 1.2, 0, 1));
-      HULL.uHullZ.value.w = boat.speed; HULL.uHullM.value.set(-st.roll, slamK, HULL.uHullM.value.z, rough);
+      HULL.uHullZ.value.w = boat.speed; HULL.uHullM.value.set(-st.roll, slamK, HULL.uHullM.value.z, st.yawRate);
       let rate = boat.speed > 1.6 ? ((boat.speed - 1.6) * 16 + slam * 60) * (1 + 0.7 * rough) : 0;
       if (rough > 0 && slam > 0.35) rate += slam * 50 * rough;          // in a seaway the bow throws water even when she is slow
       if (st.broach > 0) rate += 40 * st.broach;
