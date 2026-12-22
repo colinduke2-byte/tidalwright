@@ -120,7 +120,7 @@ for (let tier = 0; tier < Y.TIERS.length; tier++) {
     ok(`tier ${tier}: struck when the sails go up`, up && s.every((m) => m.visible));
   }
   if (L.board) ok(`tier ${tier}: the transom's name is repainted`, model.plateTex === plate0 || !!model.plateTex);
-  const tillerKid = model.tiller && !!model.tiller.getObjectByName('own-tiller');   // (on a wheel boat it rides on the wheel's bone)
+  const onTo = model.helmWheel && model.helmWheel.bone || model.tiller, tillerKid = !!onTo && !!onTo.getObjectByName('own-tiller') && !!onTo.parent;   // (on a wheel boat it rides on the wheel's bone)
   ok(`tier ${tier}: the tiller is dressed`, tillerKid, model.tiller && model.tiller.children.map((m) => m.name));
   // the cabin
   if (CAB.hasCabinFor(tier)) {

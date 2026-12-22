@@ -1,7 +1,7 @@
 // Rogue waves, the rules (node): node --import ./tests/zone/on-index.mjs tests/wx/rogue-rules.mjs
 // Bow-on she climbs it, beam-on she is knocked down; the controller warns, hits once, and goes over co-op as numbers.
 import assert from 'node:assert/strict';
-import { ROGUE, ROGUE_TEXT, lieTo, meetShare, meetWave, crestBearing, rogueRisk, rogueHeight, rogueGap, createRogue } from '../../rogue.js';
+import { ROGUE, ROGUE_TEXT, lieTo, meetShare, meetWave, crestBearing, rogueRisk, rogueHeight, rogueGap, createRogue, roarLevel } from '../../rogue.js';
 
 let n = 0; const ok = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
 const words = (s) => s.trim().split(/\s+/).length;
@@ -104,6 +104,17 @@ ok('controller: the same wall taken beam-on knocks her down and puts the crew ov
   assert.equal(G.said[0], 'A steep crest is rising to port.');
   assert.equal(G.knocks.length, 1); assert.ok(G.knocks[0] >= 1); assert.equal(G.over.length, 1);
   assert.equal(G.rogue.lastHit.how, 'beam'); assert.equal(G.rogue.lastHit.kind, 'wall');
+});
+ok('a wall of water roars, louder as it nears, and falls away once past; a big sea does not', () => {
+  const G = rig({ heading: Math.PI }); G.rogue.spawn(0, { kind: 'wall', offset: 0, angle: 0 }); G.boat.anchored = true;
+  const heard = [];
+  for (let s = 0; s < ROGUE.wall.lead; s += 5) { G.run(5); heard.push(G.rogue.roar); }
+  for (let i = 1; i < heard.length; i++) assert.ok(heard[i] >= heard[i - 1], 'grows: ' + heard.join(' '));
+  assert.ok(heard[1] > 0 && heard.at(-1) > 0.9, heard.join(' '));
+  G.run(ROGUE.wall.life); assert.equal(G.rogue.roar, 0);
+  const S = rig({ heading: Math.PI }); S.rogue.spawn(0, { offset: 0, angle: 0 }); S.run(8); assert.equal(S.rogue.roar, 0);
+  assert.equal(roarLevel(1, 500, 0, 10, 48), 0); assert.equal(roarLevel(1, 10, 500, 10, 48), 0);
+  assert.ok(roarLevel(1, -60, 0, 30, 48) < roarLevel(1, 60, 0, 30, 48));
 });
 ok('controller: an ordinary big sea keeps its Phase 3 warning, and bow-on it no longer washes anyone off', () => {
   const G = rig({ heading: Math.PI });

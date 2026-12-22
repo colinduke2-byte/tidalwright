@@ -57,7 +57,7 @@ one again just before the page goes live (species, boats and achievements keep g
 
 **What is the current state of the Early Access version?**
 
-> The full home sea, eight islands, fifteen boats, diving, fishing and spearfishing, the Tavari story, four game modes, 50
+> The full home sea, eight islands, fifteen boats, diving, fishing and spearfishing, the Tavari story, four game modes, 61
 > achievements and co-op for up to four players. Windows only for now.
 
 **Will the game be priced differently during and after Early Access?**
@@ -79,7 +79,7 @@ one again just before the page goes live (species, boats and achievements keep g
 - Eight islands, a harbour town, a lighthouse to relight and the Tavari ruins to explore
 - Normal, Survival, Wayfinder and Creative modes
 - Co-op for up to 4 players through Steam invites
-- Photo mode, 50 achievements, controller support and rebindable keys
+- Photo mode, 61 achievements, controller support and rebindable keys
 
 ## Tags (Steam allows up to 20; the first few count most)
 

@@ -56,6 +56,7 @@ const smoother01 = (x) => x * x * x * (x * (x * 6 - 15) + 10);
 const HELM_SAIL_PITCH = 0.185, HELM_SAIL_DIST = 78, HELM_LEAD = [0.27, 0.335], HELM_LEAD_SPEED = 5;   // look-ahead: fraction of the boom, at rest .. at 5 m/s
 const HELM_DIVE_PITCH = 1.5, HELM_DIVE_DIST = 28, HELM_DIVE_MIN = 22, HELM_DIVE_LEAD = 0.05;          // MIN: the boom never gets shorter (clear of the masthead)
 const helmPitchBase = (m) => lerp(HELM_SAIL_PITCH, HELM_DIVE_PITCH, m);
+const HELM_ZOOM = 1.5;   // the wheel's setting until the player turns it (117 m astern of the sloop). The user keeps this default (docs/PHASE8.md); what the wheel is turned to is remembered from one session to the next.
 const HELM_IDLE = 2.0, HELM_SAILING = 0.8;   // drift back behind the boat after 2 s without looking, when moving faster than 0.8 m/s
 // The view trails her heading (HELM_FOLLOW per second), so a turn swings her across the frame a little. In a hard turn that
 // trail grew to 18-22 degrees and she was seen side on; past HELM_LAG rad the rest is taken up quickly (HELM_LAG_K per second),
@@ -66,7 +67,7 @@ const GROUND_CLEAR = 0.55, WATER_CLEAR = 0.6, MIN_BOOM = 2.2;
 // at most JOLT_RAD of pitch (a third of it in roll), JOLT_HZ, fading over about JOLT_T s. The lens does not move, so it never
 // goes into the ground or the water. Off for players who ask the system for reduced motion.
 const JOLT_RAD = 0.022, JOLT_HZ = 9, JOLT_T = 0.13;
-const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MQ = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null, reducedMotion = () => !!(MQ && MQ.matches);
 // Looking up: the boom's scale at UP_MIN (helm, on foot, swimming; at the helm never nearer than UP_HULL m past her ends), how
 // far the look point rises at UP_MIN (m; the helm's times the boat's scale), the camera's height over the deck or the dock
 // under the player's feet, and the hard floors under the eased one (m over the sea and the ground).
@@ -87,8 +88,8 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
 function loadOpts() {
-  const o = { sens: 1, invertY: false };
-  try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && typeof s === 'object') { if (Number.isFinite(s.sens)) o.sens = clamp(s.sens, 0.2, 3); o.invertY = !!s.invertY; } } catch (e) { /* storage blocked */ }
+  const o = { sens: 1, invertY: false, hz: 0, fz: 0 };   // hz, fz: the wheel's zoom at the helm and on foot (0: never turned)
+  try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && typeof s === 'object') { if (Number.isFinite(s.sens)) o.sens = clamp(s.sens, 0.2, 3); o.invertY = !!s.invertY; if (s.hz > 0) o.hz = clamp(s.hz, 0.45, 2.4); if (s.fz > 0) o.fz = clamp(s.fz, 0.6, 2.2); } } catch (e) { /* storage blocked */ }
   return o;
 }
 
@@ -105,6 +106,8 @@ const CSS = `
 `;
 
 export function createCamera({ camera, renderer, player, boat, ocean, world, state, getFishing = () => null, uiOpen = () => false }) {
+  let calm = reducedMotion();   // the system asks for less motion: no float under water, no heave with the swell, no jolts
+  if (MQ && MQ.addEventListener) MQ.addEventListener('change', () => { calm = reducedMotion(); });
   const el = renderer.domElement;
   const opts = loadOpts();
   const saveOpts = () => { try { localStorage.setItem(KEY, JSON.stringify(opts)); } catch (e) { /* storage blocked */ } };
@@ -124,7 +127,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   const ZOOM_MIN = 0.45, ZOOM_DECK = 0.4, deckEye = new THREE.Vector3(), deckLook = new THREE.Vector3();
   const zoomMin = () => (shipOn && shipCam.deck ? ZOOM_DECK : ZOOM_MIN);
   let boatScale = 1, boatScaleTo = 1;   // helm boom scale for the boat's size (index.html sets cam.boatScale from the shipyard tier; 1 = the sloop)
-  let standPl = player.placed | 0, standK = 0, zoom = 1.5, footZoom = 1, castBack = 0, castCfg = null, footDistS = 9, diveView = false, diveMix = 0, footMix = 0, lookY = 0, first = true;
+  let standPl = player.placed | 0, standK = 0, zoom = opts.hz || HELM_ZOOM, footZoom = opts.fz || 1, castBack = 0, castCfg = null, footDistS = 9, diveView = false, diveMix = 0, footMix = 0, lookY = 0, first = true;
   let helmHead = boat.heading;   // her heading at the last update (how fast she turns)
   let jolt = 0, joltT = 9;   // cam.nudge: the shake's size (rad) and its age (s)
   let pitchNow = HELM_SAIL_PITCH, distNow = 117, helmLead = HELM_LEAD[0], pull = 1, idleT = 99, lookAct = 0, wasFoot = false;
@@ -260,10 +263,13 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     if (lockFailed && e.target === el) pointerAt(e.clientX / window.innerWidth * 2 - 1, 1 - e.clientY / window.innerHeight * 2);
     else edge.on = false;
   });
+  let zoomSave = 0;
   window.addEventListener('wheel', (e) => {
     if (e.target !== el && !captured) return;
     const k = 1 + Math.sign(e.deltaY) * 0.1;
     if (player.mode === 'helm') zoom = clamp(zoom * k, zoomMin(), 2.4); else footZoom = clamp(footZoom * k, 0.6, 2.2);
+    if (player.mode === 'helm') opts.hz = Math.max(ZOOM_MIN, zoom); else opts.fz = footZoom;
+    clearTimeout(zoomSave); zoomSave = setTimeout(saveOpts, 600);
   }, { passive: true });
   // The Esc that releases the mouse does nothing else: no pause menu, no reeling in. The next Esc works as usual.
   // (Most browsers keep that Esc to themselves; this covers the ones that also send it to the page.)
@@ -436,7 +442,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     dPull = dFirst ? clear : dPull + (clear - dPull) * Math.min(1, dt * (clear < dPull ? 16 : 2.2));
     dCam.sub(dOrigin).multiplyScalar(dPull).add(dOrigin);
     // a slow float, as if the camera were another swimmer
-    dCam.addScaledVector(dUp, Math.sin(t * 0.83) * 0.045 + Math.sin(t * 0.31 + 1.7) * 0.03).addScaledVector(dRight, Math.sin(t * 0.57 + 0.6) * 0.04);
+    if (!calm) dCam.addScaledVector(dUp, Math.sin(t * 0.83) * 0.045 + Math.sin(t * 0.31 + 1.7) * 0.03).addScaledVector(dRight, Math.sin(t * 0.57 + 0.6) * 0.04);
     // last resort: out of the rock, above the seabed, below the waves
     if (world.reefCollide) world.reefCollide(dCam, DIVE_CLEAR - 0.06);
     // In a tight corner (the bilge of a wreck's hold) the push out of one wall can leave the lens against another, and the
@@ -600,7 +606,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     const tr = trK && trK !== 'helm' && wetNow !== (trK === 'swim' || trK === 'dive') ? smooth01(AT.u) : -1;
     const seaHere = mode === 'walk' || tr >= 0 ? ocean.heightAt(player.position.x, player.position.z, SHARED.time.value) : 0;
     const wadeK = mode === 'walk' && tr < 0 ? smooth01((seaHere - player.position.y - WADE_LOOK[0]) / (WADE_LOOK[1] - WADE_LOOK[0])) : 0;
-    const swimT = mode === 'swim' && tr < 0 ? (player.position.y + 0.1) * 0.7 : wadeK > 0 ? wadeK * seaHere * 0.7 : tr >= 0 ? seaHere * 0.7 : 0;
+    const swimT = mode === 'swim' && tr < 0 ? (player.position.y + 0.1) * (calm ? 0.25 : 0.7) : wadeK > 0 ? wadeK * seaHere * 0.7 : tr >= 0 ? seaHere * 0.7 : 0;
     swimSea += (swimT - swimSea) * Math.min(1, dt * (first ? 1e9 : mode === 'swim' || wadeK > 0 || tr >= 0 ? 0.8 : 3));
     const walkY = player.position.y + 1.5, swimY = 0.9 + swimSea;
     let footY = tr >= 0 ? (wetNow ? lerp(swimY, walkY, tr) : lerp(walkY, swimY, tr))

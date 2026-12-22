@@ -17,7 +17,7 @@ const { SHARED } = await import('../../shared.js');
 const { createOcean, createBoat, createMainClearance } = await import('../../ocean.js');
 const Y = await import('../../shipyard.js');
 const { refitBoatModel, drawExtraRig, syncSailBatch, SAIL_ROWS, SAIL_COLS } = await import('../../ship.js');
-let batchHidden = 0;
+let batchHidden = 0, lastBatch = null;   // (the last boat of the list may have a single sail, and so no batch of her own)
 
 const scene = new THREE.Scene(), ocean = createOcean(scene);
 const boat = createBoat(scene, ocean, { groundAt: () => -12, spawn: { x: 0, z: 0, heading: 0.7 } });
@@ -71,6 +71,7 @@ for (const T of Y.TIERS) {
   { const heads = model.extra.heads.map((q) => q.mesh), at = B.userData.sailParts.map((p) => heads.includes(p.s));
     if (at.some((h, i) => h && at.slice(i).some((q) => !q))) fail(id, 'a headsail is drawn before another sail in the batch'); }
   { const hits = []; B.raycast(new THREE.Raycaster(new THREE.Vector3(0, 5, 20), new THREE.Vector3(0, 0, -1)), hits); if (hits.length) fail(id, 'a ray hits the batch'); }
+  lastBatch = B;
   advance(3, true); check(id, 'sails up');
   boat.reef = 2; if (plan) plan.followReef(2); advance(4, true); check(id, 'reefed');
   st.fine = false; advance(0.5, true); check(id, 'reefed, seen from the helm camera (no reef points)'); st.fine = true;   // (ocean.js viewFade sets it by the camera's distance)
@@ -80,7 +81,7 @@ for (const T of Y.TIERS) {
 }
 // the shader: every per-sail value SAIL_FRAG_GLSL reads is declared (varyings in the batch), the cloth shader damage.js patches is there
 {
-  const B = model.sailBatch, sh = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>' };
+  const B = lastBatch, sh = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>' };
   B.material.onBeforeCompile(sh, null);
   for (const n of ['uBand', 'uReefMarks', 'uSailPat', 'uSeamN', 'uTieN', 'uCloth']) {
     if (!new RegExp(`varying [^;]*\\b${n}\\b`).test(sh.fragmentShader) || !new RegExp(`varying [^;]*\\b${n}\\b`).test(sh.vertexShader)) fail('shader', `${n} is not a varying in both stages`);

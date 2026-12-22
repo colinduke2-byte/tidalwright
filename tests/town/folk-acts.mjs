@@ -94,6 +94,7 @@ ok('contact shadows: the count covers every slot in use (it stood at 0, and none
 { const P = sys.shadows.geometry.attributes.position, v = (i) => new THREE.Vector3().fromBufferAttribute(P, i); let down = 0; for (let i = 0; i < P.count; i += 3) if (v(i + 1).sub(v(i)).cross(v(i + 2).sub(v(i))).y <= 0) down++;
   ok('contact shadows: the disc faces up (wound the other way it was culled, and none was ever seen)', P.count > 0 && !down, `${down} of ${P.count / 3} face down`); }
 run(a, 'coil', 3);   // b is not stepped any more (its island unloaded)
+ok('contact shadows: they are drawn (the mesh counts every slot in use)', sys.shadows.count > Math.max(shIdx(a), shIdx(b)) && sys.shadows.count <= 64, String(sys.shadows.count));
 ok('a person nobody steps loses props and shadow', !b.p.drawn && scaleOf(shIdx(b)) === 0 && b.p.on.pipe === false, `${b.p.drawn} ${scaleOf(shIdx(b))}`);
 sys.remove(b.p); scene.remove(b.rig.root);
 ok('remove frees the slots', !sys.people.has(b.p));

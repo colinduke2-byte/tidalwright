@@ -420,6 +420,12 @@ export function createCliffDive({ scene, state, player, ocean = null, world = nu
     const p = player.mode === 'helm' && boat ? boat.position : player.position;
     for (const M of marks) M.grp.visible = Math.hypot(p.x - M.s.x, p.z - M.s.z) < 900;
   }
+  // New game or a loaded save: a dive half made, the dive picker and the score card belong to the game that was left.
+  state.on?.('load', () => {
+    closePicker(); A.picking = null; A.phase = 'idle';
+    if (player.puppet === PUP) player.puppet = null;
+    scoreT = 0; scoreEl?.remove();
+  });
   return {
     update, data: D, marks, conditions, deckAt,
     get spots() { return marks.map((M) => ({ id: M.s.id, name: M.s.name, h: M.s.h, x: M.s.x, z: M.s.z, land: M.land, foot: M.s.foot, ...conditions(M), closed: closedWhy(M.s, conditions(M)) })); },

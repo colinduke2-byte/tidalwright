@@ -817,7 +817,7 @@ ${rows ? `<div class="twm-rows">${rows}</div>` : '<p class="q">Nothing she carri
       const fx = Math.sin(S.h), fz = Math.cos(S.h), lx = fz, lz = -fx, twa = S.twa, hl = v.half * 0.7;
       let y = 0, pitch = 0, roll = 0;
       if (ocean && ocean.heightAt && v.d < LOD.waves) {
-        const hb = ocean.heightAt(S.x + fx * hl, S.z + fz * hl, t), hs = ocean.heightAt(S.x - fx * hl, S.z - fz * hl, t), hp = ocean.heightAt(S.x + lx * 1.4, S.z + lz * 1.4, t), hq = ocean.heightAt(S.x - lx * 1.4, S.z - lz * 1.4, t);
+        const feel = ocean.feelAt ?? ocean.heightAt, hb = feel(S.x + fx * hl, S.z + fz * hl, t, v.root), hs = feel(S.x - fx * hl, S.z - fz * hl, t, v.root), hp = feel(S.x + lx * 1.4, S.z + lz * 1.4, t, v.root), hq = feel(S.x - lx * 1.4, S.z - lz * 1.4, t, v.root);
         y = (hb + hs + hp + hq) / 4 - LOD.sink; pitch = -Math.atan2(hb - hs, 2 * hl) * 0.8; roll = Math.atan2(hp - hq, 2.8) * 0.6;
       }
       const heel = (twa >= 0 ? 1 : -1) * clamp(0.012 * ws, 0, 0.13) * Math.sin(Math.abs(twa)) * clamp(S.v / 3, 0, 1) * (S.mode === 'port' ? 0 : 1);

@@ -183,14 +183,14 @@ export function buildParts2(B, D, G, up, glass, K) {
   if (lv('chair') && P.chair) { tag('chair'); drawChair(B, D, G, K, P.chair, lv('chair')); }
   if (lv('hauler') && P.hauler) { tag('hauler'); drawHauler(B, D, G, K, P.hauler, lv('hauler')); }
   if (lv('storm') && P.storm) { tag('storm'); drawStorm(B, D, G, K, P.storm, lv('storm'), k); }
-  if (lv('chart') && P.chart) { tag('chart'); drawChart(B, D, G, K, P.chart, lv('chart')); }
+  if (lv('chart') && P.chart) { tag('chart'); drawChart(D, D, G, K, P.chart, lv('chart')); }
   if (lv('bait') && P.bait) { tag('bait'); drawBait(B, D, G, K, P.bait, lv('bait'), k); }
   if (lv('casks') && P.casks) { tag('casks'); each(P.casks, (q) => drawCasks(B, D, G, K, q, lv('casks'), k)); }
   const Q = VPLACE[id], vl = (k) => (vpFits(id, k) ? Math.min(3, up[k] | 0) : 0);   // the voyage gear (Phase 11), drawn the same way
   if (Q) {
     if (vl('seaanchor') && Q.seaanchor) { tag('seaanchor'); drawSeaAnchor(B, D, G, K, Q.seaanchor, vl('seaanchor'), k); }
-    if (vl('logline') && Q.logline) { tag('logline'); drawLogLine(B, D, G, K, Q.logline, vl('logline')); }
-    if (vl('chrono') && Q.chrono) { tag('chrono'); drawChrono(B, D, G, K, Q.chrono, vl('chrono')); }
+    if (vl('logline') && Q.logline) { tag('logline'); drawLogLine(D, D, G, K, Q.logline, vl('logline')); }
+    if (vl('chrono') && Q.chrono) { tag('chrono'); drawChrono(D, D, G, K, Q.chrono, vl('chrono')); }
     if (vl('hold') && Q.hold) { tag('hold'); drawHold(B, D, G, K, Q.hold, vl('hold'), k); }
   }
   unframe(B, D);
@@ -235,12 +235,12 @@ function drawHauler(B, D, G, K, [z, side], L) {
   B.rod(V(xp, top - 0.05, z), V(xo, top + 0.01, z), 0.03, 0.026, metal, 6, true);            // the arm, to the sheave's pin
   B.rod(V(xp, top - 0.3, z), V(lerp(xp, xo, 0.45), top - 0.02, z), 0.016, 0.016, metal, 4);   // its brace
   B.geo(cyl(0.09, 0.09, 0.03, 12), metal, B.at(xo, top + 0.0, z, 0, 0, 0));                    // the sheave, flat: the line comes up and turns inboard
-  B.geo(new THREE.TorusGeometry(0.085, 0.015, 5, 12), C.dark, B.at(xo, top - 0.01, z, Math.PI / 2, 0, 0));
+  D.geo(new THREE.TorusGeometry(0.085, 0.015, 4, 10), C.dark, D.at(xo, top - 0.01, z, Math.PI / 2, 0, 0));
   D.rod(V(xo + sx * 0.085, top - 0.02, z), V(xo + sx * 0.085, 0.25, z), 0.006, 0.006, ROPE, 3);   // the pot line, down to the water
   if (L >= 2) {   // the drum and its crank, on the post's inboard face
     const xd = xp - sx * 0.12, yd2 = yd + 0.55;
     B.geo(cyl(0.08, 0.08, 0.16, 12), best ? BRONZE : '#c9cfd2', B.at(xd, yd2, z, 0, 0, Math.PI / 2));
-    for (const e of [-0.09, 0.09]) B.geo(cyl(0.1, 0.1, 0.02, 12), C.dark, B.at(xd + e, yd2, z, 0, 0, Math.PI / 2));
+    for (const e of [-0.09, 0.09]) D.geo(cyl(0.1, 0.1, 0.02, 10), C.dark, D.at(xd + e, yd2, z, 0, 0, Math.PI / 2));
     B.box(0.2, 0.05, 0.05, C.dark, (xd + xp) / 2, yd2, z);
     D.box(0.03, 0.2, 0.03, C.dark, xd - sx * 0.11, yd2 - 0.1, z); D.geo(cyl(0.02, 0.02, 0.1, 6), C.trim, D.at(xd - sx * 0.16, yd2 - 0.2, z, 0, 0, Math.PI / 2));   // the crank
     D.geo(new THREE.TorusGeometry(0.075, 0.012, 4, 10), ROPE, D.at(xd, yd2, z, 0, Math.PI / 2, 0));   // turns of line on the drum
@@ -249,7 +249,7 @@ function drawHauler(B, D, G, K, [z, side], L) {
     const px = xp - sx * 0.05, pz = z - 0.42, w = 0.36, d = 0.3, h = 0.26, yd = K.deckHeight(pz) - 0.004;
     B.box(w, 0.025, d, TEAK2, px, yd + 0.0125, pz);
     for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) B.box(0.03, h, 0.03, TEAK2, px + a * (w / 2 - 0.015), yd + h / 2, pz + b * (d / 2 - 0.015));
-    for (const yy of [0.1, 0.2, h]) { B.box(w, 0.02, 0.025, TEAK, px, yd + yy, pz - d / 2 + 0.0125); B.box(w, 0.02, 0.025, TEAK, px, yd + yy, pz + d / 2 - 0.0125); B.box(0.025, 0.02, d, TEAK, px - w / 2 + 0.0125, yd + yy, pz); B.box(0.025, 0.02, d, TEAK, px + w / 2 - 0.0125, yd + yy, pz); }
+    for (const yy of [0.1, 0.2, h]) { D.box(w, 0.02, 0.025, TEAK, px, yd + yy, pz - d / 2 + 0.0125); D.box(w, 0.02, 0.025, TEAK, px, yd + yy, pz + d / 2 - 0.0125); D.box(0.025, 0.02, d, TEAK, px - w / 2 + 0.0125, yd + yy, pz); D.box(0.025, 0.02, d, TEAK, px + w / 2 - 0.0125, yd + yy, pz); }
     D.box(w - 0.06, 0.01, d - 0.06, '#5d6b5a', px, yd + h - 0.005, pz);   // the net top
   }
   void bul;
@@ -273,12 +273,12 @@ function drawStorm(B, D, G, K, [x, z, on, ry = 0, k1], L, k = 1) {
     for (const sz of [-0.3, 0.3]) B.box(0.44, 0.1, 0.05, TEAK2, 0, 0.0, sz);   // two chocks (bedded in the deck's camber)
     if (on === 'roof') base = 0.035;   // (on a roof the bags lie in the chocks clear of the hatch's battens)
   }
-  const bag = (bx, r, len, col) => {
-    B.geo(new THREE.CapsuleGeometry(r, len, 4, 10), col, B.at(bx, base + r * 0.82 + (best ? -0.015 : 0.02), 0, Math.PI / 2, 0, 0, 1, 0.82, 1));
-    for (const sz of [-len * 0.3, len * 0.3]) D.geo(new THREE.TorusGeometry(r + 0.006, 0.01, 4, 12), ROPE, D.at(bx, base + r * 0.82 + (best ? -0.015 : 0.02), sz, 0, 0, 0, 1, 0.82, 1));
+  const sack = (bx, r, len, col) => {
+    B.geo(bag(r, len), col, B.at(bx, base + r * 0.82 + (best ? -0.015 : 0.02), 0, Math.PI / 2, 0, 0, 1, 0.82, 1));
+    for (const sz of [-len * 0.3, len * 0.3]) D.geo(new THREE.TorusGeometry(r + 0.006, 0.01, 3, 10), ROPE, D.at(bx, base + r * 0.82 + (best ? -0.015 : 0.02), sz, 0, 0, 0, 1, 0.82, 1));
   };
-  if (L >= 2) { bag(0.11, 0.1, 0.62, ORANGE); bag(-0.11, 0.09, 0.56, TRYSAIL); }
-  else bag(0, 0.12, 0.6, ORANGE);
+  if (L >= 2) { sack(0.11, 0.1, 0.62, ORANGE); sack(-0.11, 0.09, 0.56, TRYSAIL); }
+  else sack(0, 0.12, 0.6, ORANGE);
   unframe(B, D);
 }
 
@@ -359,16 +359,14 @@ function drawCasks(B, D, G, K, [x, z, ry, stand], L, k = 1) {
   for (const sz of [-len * 0.32, len * 0.32]) B.box(w, 0.1, 0.06, TEAK2, 0, 0.01, sz);   // the rack's two cross bearers (bedded in the deck's camber)
   for (const cx of xs) {
     const yc = r + 0.035;
-    const g = new THREE.LatheGeometry([[0.001, -0.5], [0.86, -0.5], [0.95, -0.25], [1, 0], [0.95, 0.25], [0.86, 0.5], [0.001, 0.5]].map(([a, b]) => new THREE.Vector2(a * r, b * len)), 12);
-    B.geo(g, CASK, B.at(cx, yc, 0, Math.PI / 2, 0, 0));
-    for (const u of [-0.36, -0.12, 0.12, 0.36]) B.geo(new THREE.TorusGeometry(r * (0.9 + 0.1 * Math.cos(Math.PI * u)), 0.012, 4, 14), HOOP, B.at(cx, yc, u * len, 0, 0, 0));
+    cask(B, D, cx, yc, 0, r, len, true, CASK, HOOP);
     D.geo(cyl(0.025, 0.025, 0.05, 6), TEAK2, D.at(cx, yc + r * 0.98, 0.02));   // the bung
     D.geo(new THREE.TorusGeometry(r + 0.012, 0.008, 3, 12, Math.PI), ROPE, D.at(cx, yc, 0.0, 0, 0, 0));   // a lashing over it
   }
   if (best) {   // a stores barrel standing at the end of the rack
     const bx = -(w / 2 + 0.2);   // beside the rack
     B.geo(cyl(0.17, 0.17, 0.5, 12), CASK, B.at(bx, 0.19, 0)); B.geo(cyl(0.175, 0.175, 0.03, 12), TEAK2, B.at(bx, 0.445, 0));
-    for (const yy of [0.08, 0.36]) B.geo(new THREE.TorusGeometry(0.172, 0.012, 4, 14), HOOP, B.at(bx, yy, 0, Math.PI / 2, 0, 0));
+    for (const yy of [0.08, 0.36]) D.geo(new THREE.CylinderGeometry(0.176, 0.176, 0.03, 12, 1, true), HOOP, D.at(bx, yy, 0));
   }
   unframe(B, D);
 }
@@ -395,7 +393,7 @@ export const VPLACE = {
   classic:   { seaanchor: [-0.6, 8.3, 0], logline: [0, -3.7, 0], chrono: [0.65, 0.32, 1, 'fwd'], hold: [-1, 5.3, H, '', 3] },
   smack:     { seaanchor: [0, -0.05, 0, 'roof'], logline: [-1.3, -1.2, H], chrono: [0.59, 0.12, 1.3, 'fwd'], hold: [-0.8, 4.3, H, '', 2] },   // (B2-10: the sea anchor on the house roof, the hold to starboard by the mast)
   lugger:    { seaanchor: [-0.6, 4, 0], logline: [0, -1, 0], chrono: [0.48, 0.16, 3.3, 'fwd'], hold: [-1.3, 1.53, H, '', 2] },
-  catamaran: { seaanchor: [1.1, 3.2, 0], logline: [1.4, -2.9, 0], chrono: [-0.78, 0.12, -0.45], hold: [-1.1, 3, 0, '', 2] },   // (the sea anchor and the hold on the platform forward of the pod)
+  catamaran: { seaanchor: [1.1, 3.2, 0], logline: [1.66, -2.9, 0], chrono: [-0.78, 0.12, -0.45], hold: [-1.1, 3, 0, '', 2] },   // (the sea anchor and the hold on the platform forward of the pod)
   ketch:     { seaanchor: [-0.95, 7.7, 0], logline: [0, -3.7, 0], chrono: [-0.61, 0.42, -0.45], hold: [-0.8, 5.3, 0, '', 3] },
   yacht:     { seaanchor: [0.7, 3.7, 0], logline: [-0.8, 0.1, H], chrono: [-0.32, 0.2, 0.62, 'fwd', 'shut'] },   // (B2-05: the chronometer beside the glass on the doghouse's forward face)
   junk:      { seaanchor: [-0.3, 11.9, 0], logline: [-1, -2.6, H], chrono: [0.83, 0.32, 1.9, 'fwd'], hold: [-1.5, 4.2, H, '', 3] },
@@ -424,7 +422,7 @@ function cask(B, D, x, y, z, r, len, lying, wood, hoop, rx0 = 0) {
 // A coil of rope lying flat, flaked in turns: rings of the given radii one on the other (each a flattened torus).
 function coil(B, x, y, z, rings, tube, col) {
   let yy = y;
-  for (const r of rings) { B.geo(new THREE.TorusGeometry(r, tube, 5, 14), col, B.at(x, yy + tube * 0.7, z, Math.PI / 2, 0, 0, 1, 1, 0.7)); yy += tube * 1.25; }
+  for (const r of rings) { B.geo(new THREE.TorusGeometry(r, tube, 4, 11), col, B.at(x, yy + tube * 0.7, z, Math.PI / 2, 0, 0, 1, 1, 0.7)); yy += tube * 1.25; }
   return yy;
 }
 
