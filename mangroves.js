@@ -719,6 +719,10 @@ export function createMangroves({ scene = null, world = null, boat = null, playe
         const f = boat.speed < -0.05 ? -1 : 1, reach = f * ((boat.hullBow ?? 3.7) + 4 + 2 * Math.abs(boat.speed));
         const a = canalAt(boat.position.x + Math.sin(boat.heading) * reach, boat.position.z + Math.cos(boat.heading) * reach);
         if (a && a.off < a.canal.half + 1 && a.along > (a.canal.mouth ?? 3.5) - 3 && tooWide(a.canal)) narrow = a.canal;
+        else if (boat.hullBow > 12) {   // a ship long enough to lie across a mouth that is short of her bow: a look under one more frame of her each time round
+          const n = Math.ceil(boat.hullBow / 5), o = (S.look = ((S.look | 0) + 1) % n) * 5, b = canalAt(boat.position.x + Math.sin(boat.heading) * o, boat.position.z + Math.cos(boat.heading) * o);
+          if (b && b.off < b.canal.half + 1 && b.along > (b.canal.mouth ?? 3.5) - 3 && tooWide(b.canal)) narrow = b.canal;
+        }
       }
       if (narrow) { if (atHelm && t - S.toldNarrow > 8) { S.toldNarrow = t; say(narrowText(narrow), t); } }
       else if (inCanal && !rowingOut && boat.hoist > 0.3 && Math.abs(boat.speed) > 0.6) {

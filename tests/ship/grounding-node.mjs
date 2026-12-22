@@ -26,4 +26,15 @@ for (let k = 0; k < TIERS.length; k++) {
 }
 { const a = runIn(0, 'sand', 3, 30), b = runIn(0, 'sand', 3, 160), m = runIn(0, 'sand', 3, 30, "mud"), s = runIn(0, "sand", 3, 30), f = runIn(0, "sand", 1.5, 30); ok('the same at 30 and 160 steps a second', Math.abs(a.ran - b.ran) < 0.25, `${a.ran.toFixed(2)} and ${b.ran.toFixed(2)} m`); ok('mud and sand differ', Math.abs(m.ran - s.ran) > 0.05, `${m.ran.toFixed(2)} and ${s.ran.toFixed(2)} m`); ok('faster runs further on', f.ran > 0 && s.ran > f.ran + 0.3, `${s.ran.toFixed(2)} and ${f.ran.toFixed(2)} m`); }
 { const k = TIERS.findIndex((T, i) => make(i, 'sand').boat.tune.twin), { sound } = await imp('grounding.js'), TU = make(k, 'sand').boat.tune, o = {}; sound(o, (x) => (x > 1 ? 0 : -9), 0.5, TU, 0, 0, 0, 1, 2); ok('the catamaran: each hull touches for itself', o.over > 0 && o.side === 1, JSON.stringify(o)); }
+// every hull must get clear within half a minute with the helm alone, no oars: run into a wall of roots at a creek's mouth, up a bank, or lying over
+// the lip of one with a third of her length on it (S is held; the wind is astern and sets her on)
+const LIP = (x, z) => (z > 30 ? -0.2 : -6);
+for (let k = 0; k < TIERS.length; k++) {
+  const res = []; for (const [name, shore, lay] of [['roots', LIP, 0], ['bank', SHORE.sand, 0], ['over the lip', LIP, 1]]) {
+    const scene = new THREE.Scene(), oc = createOcean(scene); oc.setWeather({ windSpeed: 7, wave: 0.1 }); oc.setWind?.(0, 7); oc.wind.dir = 0;
+    const L = RIG[k].bow || 4, b = createBoat(scene, oc, { groundAt: shore, spawn: { x: 0, z: 0, heading: 0 } }); applyTune(b, k, {}); b.position.set(0, 0, lay ? 30 - L * 0.67 : 30 - L - 6); b.heading = 0; b.speed = lay ? 0 : 2; let t = 0; const st = b.debug.st, step = (inp) => { t += 1 / 30; SHARED.time.value = t; oc.update(t, b.position); b.update(1 / 30, t, { rudder: 0, trim: 0, crewed: true, ...inp }); };
+    if (!lay) for (let i = 0; i < 30 * 40 && !(st.aground > 0); i++) { b.heading = 0; if (b.speed < 1) b.speed = 1; step({}); } const x0 = b.position.x, z0 = b.position.z, touched = st.metT > 0 || lay; let off = 0; for (let i = 0; i < 30 * 45 && !off; i++) { step({ trim: -1 }); if (Math.hypot(b.position.x - x0, b.position.z - z0) > 4 && !(st.aground > 0)) off = (i + 1) / 30; }
+    res.push([name, touched ? off : -1]); }
+  ok(`${TIERS[k].name}: gets clear with S alone`, res.every(([, q]) => q > 0 && q < 30), res.map(([n, q]) => `${n} ${q < 0 ? 'NEVER TOUCHED' : q ? q.toFixed(0) + ' s' : 'NOT IN 45 s'}`).join(', '));
+}
 console.log(bad ? `${bad} FAILED` : 'ALL PASS'); process.exit(bad ? 1 : 0);

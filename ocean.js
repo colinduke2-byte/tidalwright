@@ -2520,6 +2520,18 @@ export function createBoat(scene, ocean, world) {
     return A.closing;
   }
   st.wallNear = st.fend = 0;
+  function metAt(e) { st.metEnd = e; st.metT = 90; st.metX = boat.position.x; st.metZ = boat.position.z; }   // what stopped her lies at this end of her (1 bow, -1 stern)
+  const OUT = { x: 0, z: 0 }, castAt = (x, z, fx, fz) => { let s = 0; const tw = TU.twin || 0; for (const o of TU.probes) for (let sd = tw ? -1 : 0; sd <= 1; sd += 2) { const g = groundAt(x + fx * o + fz * sd * tw, z + fz * o - fx * sd * tw); s += Math.min(6, Math.max(0, g + TU.ground)); } return s; };
+  /** The way that floats most of a hull held on the ground: a look twice a second along her keel, over her sides and between, near first, then farther. */
+  function wayOut(x, z, fx, fz, dt) {
+    if ((st.outT = (st.outT || 0) - dt) > 0) return OUT;
+    st.outT = 0.5; const now = castAt(x, z, fx, fz); let best = now - 0.02, any = false;
+    for (const d of [2, 6, 14, 30]) {
+      for (let k = 0; k < 8; k++) { const c = Math.cos(k * Math.PI / 4), s = Math.sin(k * Math.PI / 4), dx = fx * c + fz * s, dz = fz * c - fx * s, v = castAt(x + dx * d, z + dz * d, fx, fz) + 0.01 * (k & 1 || k === 2 || k === 6 ? 1 : 0); if (v < best) { best = v; OUT.x = dx; OUT.z = dz; any = true; } }
+      if (any) return OUT;
+    }
+    OUT.x = -fx * (st.metEnd || 1); OUT.z = -fz * (st.metEnd || 1); return OUT;
+  }
   function meetWall(pos, fx, fz, lx, lz, dt, helm) {
     st.wallNear = Math.max(0, st.wallNear - dt); wallCd = Math.max(0, wallCd - dt); wallOut.x = wallOut.z = 0;
     wallMe.h = boat.heading; wallMe.x = pos.x; wallMe.z = pos.z; wallMe.z0 = maskZ.z0; wallMe.z1 = maskZ.z1; wallMe.cz = TU.cz || 0;
@@ -2969,7 +2981,14 @@ export function createBoat(scene, ocean, world) {
       if (pup) { boat.heading = pup.h; boat.speed = pup.spd; st.yawRate = pup.yawRate || 0; st.lee = 0; }
 
       st.helm = rudder;
-      if (!pup && !moored && meetWall(pos, fx, fz, lx, lz, dt, rudder)) { pos.x += wallOut.x; pos.z += wallOut.z; }
+      if (!pup && !moored && meetWall(pos, fx, fz, lx, lz, dt, rudder)) { pos.x += wallOut.x; pos.z += wallOut.z; const a = wallOut.x * fx + wallOut.z * fz; if (Math.abs(a) > 1e-5 && Math.abs(boat.speed) < 0.9) metAt(a > 0 ? -1 : 1); }
+      // Something stopped her, and the helm asks her away from it (S when it is ahead of her, W when it is astern): she backs her sails and her
+      // people pole her off. A ship without oars has no other way out of a creek. It is over once she is clear or sailing again.
+      if (st.metT > 0) {
+        const e = st.metEnd, far = Math.hypot(pos.x - st.metX, pos.z - st.metZ); st.metT -= dt;
+        if (boat.speed * e > 0.9 || far > 8 + 0.6 * TU.bow || moored || pup) st.metT = 0;
+        else if (trim * e < 0 && !riding && !rowOut) { if (drive * e > 0) boat.speed -= drive * TU.acc * dt * Math.min(1, 0.3 + Math.abs(trim)); boat.speed = moveTo(boat.speed, -e * 0.75, (boat.speed * e > 0 ? 1.5 : 0.35) * dt); }
+      }
       // Move, unless that would put the hull on land: then bounce off and nudge toward deeper water.
       let nx = pos.x + (fx * boat.speed + lx * st.lee) * dt, nz = pos.z + (fz * boat.speed + lz * st.lee) * dt;
       if (sh.on) { sh.on = false; if (!pup && !moored) { nx += sh.x * dt; nz += sh.z * dt; boat.heading += sh.yaw * dt; } }   // boat.shove
@@ -2984,7 +3003,8 @@ export function createBoat(scene, ocean, world) {
       if (!pup && !moored) {
         soundBottom(GB, groundAt, WALL, TU, nx, nz, fx, fz, boat.speed);   // (the catamaran: each hull for itself)
         if (GB.over > 0 || hit) {
-          const small = TU.ground <= SMALL, first = !(st.aground > 0), v0 = boat.speed;
+          const small = TU.ground <= SMALL, first = !(st.aground > 0), v0 = boat.speed; metAt(hit || GB.end);
+          if (first) { st.heldT = 0; st.heldX = pos.x; st.heldZ = pos.z; } else if (Math.hypot(pos.x - st.heldX, pos.z - st.heldZ) > 1.5) { st.heldT = 0; st.heldX = pos.x; st.heldZ = pos.z; } else st.heldT += dt;
           if (first) { st.bed = hit ? bottomOf(groundAt, nx, nz, 'rock') : bottomOf(groundAt, GB.x, GB.z, world.bottomAt ? world.bottomAt(GB.x, GB.z) : ''); st.bump = 0.6; }
           const lift = Math.max(0, (ocean.feelAt ?? ocean.heightAt)(pos.x, pos.z, t, group)) * 0.7;   // (a wave under her takes her weight off it)
           pressBottom(GC, st.bed, hit ? 9 : Math.max(0.01, GB.over - lift), boat.speed, st.lee, dt, small, Math.abs(rudder) > 0.2 || Math.abs(trim) > 0.2 || rowOut);
@@ -2994,7 +3014,10 @@ export function createBoat(scene, ocean, world) {
           if (GC.hard) { nx = pos.x; nz = pos.z; } else if (GC.lies && GC.v === 0) { nx = pos.x; nz = pos.z; }
           if (GC.slide > 0) {
             const e = 4, gx = groundAt(pos.x + e, pos.z) - groundAt(pos.x - e, pos.z), gz = groundAt(pos.x, pos.z + e) - groundAt(pos.x, pos.z - e), gl = Math.hypot(gx, gz), en = hit || GB.end;
-            nx += (gl > 1e-4 ? -gx / gl : -fx * en) * GC.slide * dt; nz += (gl > 1e-4 ? -gz / gl : -fz * en) * GC.slide * dt;   // downhill: away from the shore
+            // (downhill: away from the shore. Where that has not freed her in a few seconds, as when a long hull lies over the lip of a creek, the lead
+            // is cast all round her and she is worked toward the water that floats most of her.)
+            const w = !GC.lies && st.heldT > 3 ? wayOut(nx, nz, fx, fz, dt) : (st.outT = 0, null);
+            if (w) { nx += w.x * GC.slide * dt; nz += w.z * GC.slide * dt; } else { nx += (gl > 1e-4 ? -gx / gl : -fx * en) * GC.slide * dt; nz += (gl > 1e-4 ? -gz / gl : -fz * en) * GC.slide * dt; }
           }
           if (GB.side && Math.abs(GC.v) > 0.3) boat.heading += GB.side * Math.sign(boat.speed) * 0.05 * GC.q * Math.min(1.5, Math.abs(GC.v)) * dt;   // one of two hulls held: she swings round it
           if (Math.abs(rudder) > 0.2) boat.heading += rudder * 0.14 * Math.min(1, 1 / TU.hull) * dt;   // poled round on her heel, the way the helm says
