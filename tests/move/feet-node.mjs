@@ -46,6 +46,6 @@ for (const [name, dy, gun] of [['spear', 7.9, 0], ['speargun', 2.24, 1]]) {     
   const rig = P.debug.anim.rig, h = rig.head.getWorldPosition(new THREE.Vector3()), p = rig.pelvis.getWorldPosition(new THREE.Vector3());
   ok('on the netting: lies down when left standing', !!P.lie && Math.abs(h.y - p.y) < 0.25, `${D.lx.toFixed(2)} ${D.lz.toFixed(2)} ${(h.y - p.y).toFixed(2)}`); ok('on the netting: the spear is laid by', P.debug.anim.S ? P.debug.anim.S.tool !== 'spear' : true);
   R.keysTo(['KeyW']); for (let i = 0; i < 30; i++) R.step(); ok('on the netting: a step and he is up', !P.lie);
-  R.keysTo(); P.lie = { h: 0.02, prop: 0 }; for (let i = 0; i < 30; i++) R.step(); ok('lying where he is put', !!P.lie); R.crew.standAt(0, -1.5); R.step(); ok('put somewhere else aboard, he is on his feet', !P.lie);
+  R.keysTo(); for (let i = 0; i < 40; i++) R.step(); P.lie = { h: 0.02, prop: 0 }; for (let i = 0; i < 30; i++) R.step(); ok('lying where he is put', !!P.lie); R.crew.standAt(0, -1.5); R.step(); ok('put somewhere else aboard, he is on his feet', !P.lie);
   R.crew.standAt(0, -1.5); for (let i = 0; i < 600; i++) R.step(); ok('elsewhere aboard he does not lie down', !P.lie); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
