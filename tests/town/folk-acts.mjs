@@ -66,6 +66,17 @@ ok('feet stay on the ground in the full-body acts', !feet.length, feet.join('; '
 run(a, 'sit');
 const hip = a.rig.pelvis.getWorldPosition(v).y;
 ok('sitting: the hips at the bench', hip > FA.TUNE.seatH && hip < FA.TUNE.seatH + 0.2, hip.toFixed(3));
+// ---- the town's day (town-day.js): a bowl on the bench, a raised hand, pointing, clapping, cheering: where the hands go
+{
+  const h = (q, n) => q.getWorldPosition(new THREE.Vector3()), R = () => h(a.rig.hand), Lh = () => h(a.rig.handL), head = () => h(a.rig.head), span = (act, f, n = 60) => { run(a, act, 40); const v = []; for (let i = 0; i < n; i++) { run(a, act, 1); v.push(f()); } return [Math.min(...v), Math.max(...v)]; };
+  const wv = span('wave', () => R().y - head().y); ok('wave: the hand is up beside the head', wv[0] > -0.05 && wv[1] < 0.75, wv.map((x) => x.toFixed(2)).join());
+  const pt = span('point', () => R().z, 220); ok('point: the arm goes out in front', pt[1] > 0.45, pt.map((x) => x.toFixed(2)).join());
+  const cl = span('clap', () => R().distanceTo(Lh())); ok('clap: the hands meet and part', cl[0] < 0.17 && cl[1] - cl[0] > 0.12, cl.map((x) => x.toFixed(2)).join());
+  const ch = span('cheer', () => Math.min(R().y, Lh().y) - head().y); ok('cheer: both hands over the head', ch[0] > 0.05, ch.map((x) => x.toFixed(2)).join());
+  const ea = span('eat', () => R().distanceTo(head()), 90), bowl = span('eat', () => Lh().y, 5); ok('eat: the spoon hand comes to the mouth and goes back to the bowl', ea[0] < 0.33 && ea[1] > 0.38 && bowl[0] > 0.6 && bowl[1] < 1.15, [...ea, ...bowl].map((x) => x.toFixed(2)).join());
+  run(a, null, 40); const y0 = a.rig.head.getWorldDirection(new THREE.Vector3()); a.p.lookY = 0.9; run(a, null, 1); const y1 = a.rig.head.getWorldDirection(new THREE.Vector3());
+  const yaw = (d) => Math.atan2(d.x, d.z); ok('a look turns the head to that side, by about as much', Math.abs(yaw(y1) - yaw(y0) - 0.9) < 0.25, (yaw(y1) - yaw(y0)).toFixed(2)); a.p.lookY = 0; run(a, 'sit', 20);
+}
 run(a, null, 40);
 ok('the act blends out', a.p.act === null && a.p.w === 0 && !a.p.on.mug);
 let maxTris = 0; for (const k in sys.meshes) maxTris = Math.max(maxTris, sys.meshes[k].tris);
@@ -78,6 +89,10 @@ a.p.want = 'coil'; b.p.want = 'pipe';
 for (let i = 0; i < 5; i++) { t += 1 / 30; for (const q of [a, b]) { q.anim.update(1 / 30, t, { mode: 'walk' }); sys.step(q.p, 1 / 30, t, { gy: 0, dist: 6 }); } sys.shadows.onBeforeRender(); }
 const shIdx = (q) => q.p.sh, scaleOf = (i) => { const m = new THREE.Matrix4(); sys.shadows.getMatrixAt(i, m); return m.elements[0]; };
 ok('contact shadows: one instanced mesh, one slot each', sys.shadows.isInstancedMesh && shIdx(a) >= 0 && shIdx(b) >= 0 && shIdx(a) !== shIdx(b) && scaleOf(shIdx(a)) > 0.3);
+ok('contact shadows: the count covers every slot in use (it stood at 0, and none drew)', sys.shadows.count > Math.max(shIdx(a), shIdx(b)) && sys.shadows.visible && sys.shadows.instanceMatrix.updateRanges.length === 1 && sys.shadows.instanceMatrix.updateRanges[0].count === sys.shadows.count * 16, `${sys.shadows.count}`);
+{ const m = new THREE.Matrix4(), q = new THREE.Vector3(); sys.shadows.getMatrixAt(shIdx(b), m); q.setFromMatrixPosition(m); ok('contact shadows: under the feet', Math.hypot(q.x - b.rig.root.position.x, q.z - b.rig.root.position.z) < 1e-6 && q.y > 0 && q.y < 0.06 && Math.abs(m.elements[0] - FA.TUNE.shadowR * b.p.s) < 0.12, q.toArray().join()); }
+{ const P = sys.shadows.geometry.attributes.position, v = (i) => new THREE.Vector3().fromBufferAttribute(P, i); let down = 0; for (let i = 0; i < P.count; i += 3) if (v(i + 1).sub(v(i)).cross(v(i + 2).sub(v(i))).y <= 0) down++;
+  ok('contact shadows: the disc faces up (wound the other way it was culled, and none was ever seen)', P.count > 0 && !down, `${down} of ${P.count / 3} face down`); }
 run(a, 'coil', 3);   // b is not stepped any more (its island unloaded)
 ok('contact shadows: they are drawn (the mesh counts every slot in use)', sys.shadows.count > Math.max(shIdx(a), shIdx(b)) && sys.shadows.count <= 64, String(sys.shadows.count));
 ok('a person nobody steps loses props and shadow', !b.p.drawn && scaleOf(shIdx(b)) === 0 && b.p.on.pipe === false, `${b.p.drawn} ${scaleOf(shIdx(b))}`);
@@ -140,7 +155,10 @@ SHARED.night.value = night0;
 run(c, null, 40, { speed: 1.3 });
 ok('no lantern by day', c.p.layers.lantern < 0.05 && !c.p.on.lantern);
 const st = sys.stats;
-ok('draw calls: the shadows plus one per prop kind in use', st.calls <= 1 + Object.keys(sys.meshes).length, JSON.stringify(st));
+ok('draw calls: the shadows plus one per prop kind in use', st.calls <= 1 + Object.keys(sys.meshes).length && st.calls === 1 + Object.values(sys.meshes).filter((K) => K.im.visible).length, JSON.stringify(st));
+sys.step(c.p, 1 / 30, t += 1, { gy: 0, dist: FA.TUNE.propR + 5 }); a.p.want = null; sys.step(a.p, 1 / 30, t, { gy: 0, dist: FA.TUNE.propR + 5 }); sys.shadows.onBeforeRender();
+ok('nobody near: no draw call at all', !sys.shadows.visible && Object.values(sys.meshes).every((K) => !K.im.visible) && sys.stats.calls === 0, JSON.stringify(sys.stats));
+run(c, null, 2); ok('and the shadow is back with the first one near', sys.shadows.visible && scaleOf(c.p.sh) > 0.3 && sys.shadows.count > c.p.sh);
 delete globalThis.__tw;
 
 console.log(fail ? `${fail} failed` : 'all passed');

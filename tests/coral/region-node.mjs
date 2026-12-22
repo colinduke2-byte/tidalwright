@@ -60,7 +60,8 @@ if (!QUICK) {   // the home coral reefs as on main: every spot built and the hom
   const mixF = (a) => { for (let i = 0; i < a.length; i++) h = Math.imul(h ^ (Math.round(a[i] * 1000) | 0), 16777619) >>> 0; };
   for (const [, p] of [...corals.pools.pools.entries()].sort()) for (const c of p.chunks) { mixF(c.M); mixF(c.Cc); }
   const hex = h.toString(16), items = corals.pools.count();
-  ok(`the home coral reefs are as on main (hash ${hex}, ${items} colonies; main 18d96ba0, 13787)`, hex === '18d96ba0' && items === 13787);
+  // (18d96ba0 until the home islands' land work: the lagoon floor by Palm Ring's ragged lee motus moved 298 of the colonies up or down by 6 cm at most, none sideways)
+  ok(`the home coral reefs are as on main (hash ${hex}, ${items} colonies; main 6bb9be86, 13787)`, hex === '6bb9be86' && items === 13787);
   corals.dispose();
 }
 

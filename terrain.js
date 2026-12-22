@@ -16,6 +16,12 @@ const { islands: ISLANDS, zones: ZONES } = homeRegion().atlas;
 import { shadowOnly, frameBudget } from './lod.js';
 import { SHARED } from './shared.js';
 import { WET_LOOK } from './tide-wet.js';
+import { wetFrag2, wetSheen2 } from './tide-wet.js';   // the shore up close: wet sand, the high-water mark, rock at the tide line
+import { GROUND_DETAIL } from './ground-detail.js';   // grass, sand and stone per pixel, close to the camera
+import { SEABED_DETAIL } from './seabed-detail.js';   // and the sea floor's sand, rubble and rock
+import { ROCK_LOOK, rockV2, rockUniforms, STONE_HEAD, ROCK_FRAG2 } from './rock-look.js';   // rock on steep ground
+import { GROUND_WAYS } from './ground-ways.js';       // the footpaths, drawn by the ground itself
+import { TILE_MORPH, createTileMorph } from './tile-morph.js';         // a new tile eases from its parent's shape and colour
 
 const TAU = Math.PI * 2;
 export const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -539,17 +545,20 @@ const FAR_SHORE_FRAG = `
           float twFd = distance(cameraPosition, vTwWorld), twFk = smoothstep(uFsNear.x, uFsNear.y, twFd);
           if (twFk > 0.0) {
             float twFh = vTwWorld.y;
-            float twFg = min(length(vec2(dFdx(twFh), dFdy(twFh))), twFd * uFsPxMax);     // metres of height one pixel covers here
+            float twFg = min(length(vec2(twDx.y, twDy.y)), twFd * uFsPxMax);     // metres of height one pixel covers here
             // the beach in its own colour, a little darker (damp) low down
             float twBt = max(uFsPx.w, uFsPx.z * twFg);
             float twBk = vTwShoreK.x * twFk * (1.0 - smoothstep(twBt * 0.5, twBt, twFh));
             diffuseColor.rgb = mix(diffuseColor.rgb, vTwShore * mix(0.72, 1.0, smoothstep(0.0, twBt * 0.45, twFh)), twBk);
             // the surf line: it comes and goes along the shore and breathes with the swell
-            float twFc = max(7.0, 9.0 * twFg);
-            float twFn = twFsNoise(vTwWorld.xz / twFc) * 0.6 + twFsNoise(vTwWorld.xz / (twFc * 3.3) + 7.0) * 0.4;
-            float twSt = max(uFsPx.y, uFsPx.x * twFg) * (0.7 + 0.7 * twFn) * (1.0 + 0.22 * sin(uTime * 0.7 + twFn * 12.0) * (1.0 - smoothstep(600.0, 2500.0, twFd)));
-            float twSk = vTwShoreK.y * twFk * (1.0 - smoothstep(twSt * 0.55, twSt, twFh));
-            diffuseColor.rgb = mix(diffuseColor.rgb, uFsFoam * (1.0 + uFsGlint * smoothstep(500.0, 2500.0, twFd)), twSk * 0.92);
+            float twSm = max(uFsPx.y, uFsPx.x * twFg);
+            if (vTwShoreK.y > 0.0 && twFh < twSm * 1.71) {      // (1.71: the most the two factors below make)
+              float twFc = max(7.0, 9.0 * twFg);
+              float twFn = twFsNoise(vTwWorld.xz / twFc) * 0.6 + twFsNoise(vTwWorld.xz / (twFc * 3.3) + 7.0) * 0.4;
+              float twSt = twSm * (0.7 + 0.7 * twFn) * (1.0 + 0.22 * sin(uTime * 0.7 + twFn * 12.0) * (1.0 - smoothstep(600.0, 2500.0, twFd)));
+              float twSk = vTwShoreK.y * twFk * (1.0 - smoothstep(twSt * 0.55, twSt, twFh));
+              diffuseColor.rgb = mix(diffuseColor.rgb, uFsFoam * (1.0 + uFsGlint * smoothstep(500.0, 2500.0, twFd)), twSk * 0.92);
+            }
           }
         }`;
 /**
@@ -603,16 +612,11 @@ export function shoreAt(field, x, z, h, gx, gz, gl, cell, out, o) {
 // the north, brown on Shearwater). Very steep turf gives way to bare rock. High grass (the downs, the tops) gets wind-burnt
 // and heathy patches and lichened rock outcrops, so a summit is not one flat colour. The shape of the ground does not change;
 // the fine marks fade out where a pixel covers more than they can hold.
-export const ROCK_LOOK = {
-  on: true,                 // false: tiles built from then on draw no rock detail (compile time; for before/after shots)
-  steep: [0.78, 0.62],      // the normal's up component: no rock at the first (slope 0.8), full at the second (slope 1.27)
-  bare: [0.62, 0.5],        // and turf gives way to bare rock between these (slope 1.27 to 1.73), up to `bareMax`
-  bareMax: 0.45,
-  bed: 2.6,                 // m: the depth of one bed
-  high: [18, 48],           // m above the sea: high grass weathers in between these
-};
+// Since then (v 2, rock-look.js) the beds and joints are uneven and come from the ground texture, and turf breaks off over bare rock with a
+// sharp ragged edge; ROCK_LOOK.v = 1 gives the text below, as it was.
+export { ROCK_LOOK };
 // the marks that run across the face (blocks, joints, streaks down the fall line) at u along the face, in bed k
-const ROCK_HEAD = () => !ROCK_LOOK.on ? '' : `
+const ROCK_HEAD = () => !ROCK_LOOK.on ? '' : rockV2() ? STONE_HEAD() : `
 float twRockU(float u, float y, float k, float f, float bh, float fine) {
   float bu = u / 3.4 + bh * 7.0, t = 1.0;
   t *= mix(1.0, 0.9 + 0.18 * fract(sin(floor(bu) * 78.233 + k * 12.9898) * 43758.5453), fine);   // blocks between the joints
@@ -622,7 +626,7 @@ float twRockU(float u, float y, float k, float f, float bh, float fine) {
   t *= 0.92 + 0.16 * twFsNoise(vec2(u, y * 1.6) * 0.09 + 13.0);                                     // a large blotch
   return t;
 }`;
-const ROCK_FRAG = () => !ROCK_LOOK.on ? '' : `
+const ROCK_FRAG = () => !ROCK_LOOK.on ? '' : rockV2() ? ROCK_FRAG2() : `
         if (vTwWorld.y > -0.5) {
           vec3 twRn = normalize(vTwNormal);
           float twRk = 1.0 - smoothstep(${gf(ROCK_LOOK.steep[1])}, ${gf(ROCK_LOOK.steep[0])}, twRn.y);
@@ -663,6 +667,24 @@ const ROCK_FRAG = () => !ROCK_LOOK.on ? '' : `
             diffuseColor.rgb = mix(diffuseColor.rgb, twStone, twHi * twOut);
           }
         }`;
+// The sand's part of the shader. v 2 (tide-wet.js wetFrag2, wetSheen2) needs the shared ground texture; without it, or with WET_LOOK.v = 1, the text below, as it was.
+const wetTex = () => (GROUND_DETAIL.on || SEABED_DETAIL.on ? 'uTwGdTex' : rockV2() ? 'uTwRockTex' : '');
+const wetV2 = () => WET_LOOK.v === 2 && wetTex() !== '';
+const WET_FRAG2 = () => wetFrag2({ tex: wetTex(), rock: rockV2(), reach: GROUND_DETAIL.on ? 'uTwGdK.y' : '1.0' });
+const WET_FRAG1 = () => `        if (uWet.z > 0.0 && vTwWorld.y > -0.12 && vTwWorld.y < max(${gf(WET_LOOK.seaDamp[1])}, max(uWet.x, 0.3) * ${gf(WET_LOOK.reach)} + ${gf(WET_LOOK.runup)})) {      // (all other ground is dry: twWetAt gives 0)
+          float twLand = 1.0 - smoothstep(0.0, 0.07, diffuseColor.g - diffuseColor.r);        // not on grass
+          twWetK = twWetAt(vTwWorld.y) * twLand * uWet.z * smoothstep(-0.12, 0.04, vTwWorld.y);
+          float twLum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+          vec3 twDamp = max(mix(vec3(twLum), diffuseColor.rgb, 1.12), 0.0) * vec3(${WET_LOOK.damp.map(gf).join(', ')});   // darker and a touch richer, not grey (I-07)
+          diffuseColor.rgb = mix(diffuseColor.rgb, twDamp, twWetK);
+        }`;
+const WET_SHEEN1 = () => `        if (twWetK > 0.01) {
+          vec3 twV = normalize(cameraPosition - vTwWorld), twN = twNu, twR = reflect(-normalize(uWetSun), twN);
+          float twSpec = pow(max(dot(twR, twV), 0.0), 22.0) * 0.7 + pow(1.0 - max(dot(twN, twV), 0.0), 4.0) * 0.26;
+          outgoingLight += vec3(0.9, 0.96, 1.0) * twSpec * twWetK * (1.0 - 0.8 * uWetNight);
+        }`;
+/** The sand's part of the ground's shader as it would be built now (tests/shore/wet-sand.mjs). */
+export const wetText = () => (wetV2() ? WET_FRAG2() + wetSheen2() : WET_FRAG1() + WET_SHEEN1());
 // Once per material: world.js makes a fresh set of tiles on the one terrain material at every region switch (setRegion), and
 // a second patch would declare vTwShoreK, twWetK and the rest twice. The program cache key does not change with the patch, so
 // that only showed when a region was entered before the home ground's program was built (index.html?region=coral).
@@ -673,28 +695,23 @@ function patchWetSand(material) {
   const prev = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     if (prev) prev.call(material, shader, renderer);
-    Object.assign(shader.uniforms, WET_UNI, FAR_SHORE_UNI);
+    Object.assign(shader.uniforms, WET_UNI, FAR_SHORE_UNI, GROUND_DETAIL.uniforms, SEABED_DETAIL.uniforms, GROUND_WAYS.uniforms, TILE_MORPH.uniforms, rockUniforms());
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\n' + FAR_SHORE_VERT_HEAD)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + FAR_SHORE_VERT);
+      .replace('#include <common>', '#include <common>\n' + FAR_SHORE_VERT_HEAD + TILE_MORPH.vertHead())
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + TILE_MORPH.vertNormal())
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + FAR_SHORE_VERT + TILE_MORPH.vert());
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + WET_GLSL + FAR_SHORE_FRAG_HEAD + ROCK_HEAD())
-      .replace('#include <color_fragment>', `#include <color_fragment>${ROCK_FRAG()}
+      .replace('#include <common>', '#include <common>\n' + WET_GLSL + FAR_SHORE_FRAG_HEAD + ROCK_HEAD() + GROUND_DETAIL.fragHead() + SEABED_DETAIL.fragHead() + GROUND_WAYS.fragHead())
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 twDx = dFdx(vTwWorld), twDy = dFdy(vTwWorld), twNu = normalize(vTwNormal);   // for everything below: derivatives are taken once, before any branch
+        float twWayK = 0.0;   // how much of the pixel is a footpath (ground-ways.js), for ground-detail.js
+        // the ground texture's reads that two layers want are made once, by the first that needs one (below 0: not read yet): the mottling, and the strokes from above
+        float twMo = -1.0; vec4 twBr = vec4(-1.0);${GROUND_WAYS.frag()}${ROCK_FRAG()}${GROUND_DETAIL.frag()}${SEABED_DETAIL.frag()}
         float twWetK = 0.0;
-        if (uWet.z > 0.0) {
-          float twLand = 1.0 - smoothstep(0.0, 0.07, diffuseColor.g - diffuseColor.r);        // not on grass
-          twWetK = twWetAt(vTwWorld.y) * twLand * uWet.z * smoothstep(-0.12, 0.04, vTwWorld.y);
-          float twLum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
-          vec3 twDamp = max(mix(vec3(twLum), diffuseColor.rgb, 1.12), 0.0) * vec3(${WET_LOOK.damp.map(gf).join(', ')});   // darker and a touch richer, not grey (I-07)
-          diffuseColor.rgb = mix(diffuseColor.rgb, twDamp, twWetK);
-        }
+${wetV2() ? WET_FRAG2() : WET_FRAG1()}
         ${FAR_SHORE_FRAG}`)
       .replace('#include <opaque_fragment>', `
-        if (twWetK > 0.01) {
-          vec3 twV = normalize(cameraPosition - vTwWorld), twN = normalize(vTwNormal), twR = reflect(-normalize(uWetSun), twN);
-          float twSpec = pow(max(dot(twR, twV), 0.0), 22.0) * 0.7 + pow(1.0 - max(dot(twN, twV), 0.0), 4.0) * 0.26;
-          outgoingLight += vec3(0.9, 0.96, 1.0) * twSpec * twWetK * (1.0 - 0.8 * uWetNight);
-        }
+${wetV2() ? wetSheen2() : WET_SHEEN1()}
         #include <opaque_fragment>`);
   };
   material.needsUpdate = true;
@@ -708,9 +725,11 @@ export function createTerrainTiles({ field, material, parent }) {
   const veil = createDropoffVeil(field.meshHeight); stats.veil = veil.stats;   // the shallow/deep seam: see above
   let frame = 0, now = 0;
   const color = new THREE.Color();
+  const edgeV = (k) => { const side = (k / TV) | 0, t = k % TV; return side === 0 ? t : side === 1 ? t * TV + TN : side === 2 ? TN * TV + (TN - t) : (TN - t) * TV; };
+  const morph = TILE_MORPH.on ? createTileMorph({ TN, SKIRT_N, edge: edgeV }) : null;   // splitting and merging tiles ease (openness, below)
 
   function makeNode(x, z, size, level, parentNode) {
-    const n = { x, z, size, level, parent: parentNode, children: null, mesh: null, gen: null, minH: 0, maxH: 0, used: 0, req: -1, prio: 0, base: size >= BASE };
+    const n = { x, z, size, level, parent: parentNode, children: null, mesh: null, gen: null, minH: 0, maxH: 0, used: 0, req: -1, prio: 0, base: size >= BASE, open: 0, ease: null, set: null, seen: -1, rush: -1 };
     // quick height range from a 5 x 5 sample (refined when the tile is built)
     let lo = Infinity, hi = -Infinity;
     for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) { const h = field.meshHeight(x - size / 2 + size * i / 4, z - size / 2 + size * j / 4); if (h < lo) lo = h; if (h > hi) hi = h; }
@@ -751,7 +770,6 @@ export function createTerrainTiles({ field, material, parent }) {
     }
     // skirt vertices
     const drop = 0.6 + cell * 1.2 + Math.min(30, (hi - lo) * 0.08);
-    const edgeV = (k) => { const side = (k / TV) | 0, t = k % TV; return side === 0 ? t : side === 1 ? t * TV + TN : side === 2 ? TN * TV + (TN - t) : (TN - t) * TV; };
     for (let k = 0; k < SKIRT_N; k++) {
       const v = edgeV(k), p = v * 3, q = (TV * TV + k) * 3;
       pos[q] = pos[p]; pos[q + 1] = pos[p + 1] - drop; pos[q + 2] = pos[p + 2];
@@ -764,6 +782,7 @@ export function createTerrainTiles({ field, material, parent }) {
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('aShore', new THREE.BufferAttribute(shr, 4, true));
+    if (morph) morph.attach(g, null);
     g.setIndex(index);
     const cy = (lo + hi) / 2 - drop / 2, hy = (hi - lo) / 2 + drop / 2;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(n.x, cy, n.z), Math.sqrt(s * s / 2 + hy * hy));
@@ -773,6 +792,8 @@ export function createTerrainTiles({ field, material, parent }) {
     const cast = hi > 0.3 && s <= 256;            // only tiles with land above the water cast (the sea floor's relief is too gentle to show its own shadow)
     m.castShadow = cast && !sun;                  // with setSun() a half-resolution stand-in casts instead, and only inside the shadow box (update)
     m.name = 'tile'; m.userData.node = n;
+    if (n.parent && n.parent.ease) letGo(n.parent, n);   // rebuilt while it eases: the new mesh shows as it is
+    if (n.ease && (n.open === 0 || n.open === 1)) letGo(n);   // its children's sets hold the old ground: again
     if (n.mesh) { m.visible = n.mesh.visible; group.remove(n.mesh); dropGeo(n); stats.live--; stats.disposed++; }   // a rebuild after groundModsChanged: swap in place
     n.minH = lo; n.maxH = hi; n.mesh = m; n.full = g; n.cast = cast; n.x0 = x0; n.z0 = z0;
     group.add(m);
@@ -787,12 +808,14 @@ export function createTerrainTiles({ field, material, parent }) {
     if (!n.low) {
       const g = n.full, l = new THREE.BufferGeometry();
       l.setAttribute('position', g.attributes.position); l.setAttribute('normal', g.attributes.normal); l.setAttribute('color', g.attributes.color); l.setAttribute('aShore', g.attributes.aShore);
+      if (morph) morph.attach(l, n.set);
       l.setIndex(indexLow); l.boundingSphere = g.boundingSphere; l.boundingBox = g.boundingBox; n.low = l;
     }
     return n.low;
   }
   function dropGeo(n) {   // the tile's geometries and its stand-in shadow caster
     if (n.sh) { group.remove(n.sh); n.sh.dispose(); n.sh = null; }
+    if (morph) { if (n.low) morph.detach(n.low); if (n.full) morph.detach(n.full); }
     if (n.low) { n.low.dispose(); n.low = null; }
     if (n.full) { n.full.dispose(); n.full = null; }
     n.isLow = false;
@@ -816,7 +839,16 @@ export function createTerrainTiles({ field, material, parent }) {
       m.matrix.makeTranslation(e[12], -0.15 - n.size / TN * 0.12, e[14]);   // a little low, so the coarser grid never pokes through the ground it stands in for
       n.sh = m; group.add(m);
     }
-    if (n.sh) n.sh.visible = on;
+    if (n.sh) {
+      n.sh.visible = on;
+      // While a tile eases the stand-in stays as it is: its vertices (every second one, same diagonals) are the parent's own, so it is
+      // the parent's drawn surface, exactly what the tile shows at the start and never above it. lift is 0 unless the ground
+      // changed between the two builds (tile-morph.js bake); then the stand-in goes under what is drawn, so the ground does not shade itself.
+      if (morph) {
+        const y = -0.15 - n.size / TN * 0.12 - (n.set ? n.set.lift * n.set.e : 0), e = n.sh.matrix.elements;
+        if (e[13] !== y) { e[13] = y; n.sh.matrixWorldNeedsUpdate = true; }
+      }
+    }
   }
 
   // roots: a fixed grid of BASE tiles over the whole ROOT square (always kept)
@@ -834,27 +866,78 @@ export function createTerrainTiles({ field, material, parent }) {
     dD = Math.sqrt(dH * dH + vg * vg);
   }
   function request(n, d) { if (n.req !== frame) { n.req = frame; n.prio = d / n.size; want.push(n); } }
-  function select(n) {
+
+  // ----- easing (tile-morph.js) -----
+  // node.open: 0 = the node draws itself .. 1 = its children do; in between its children are drawn, part way from its own look to
+  // theirs. A change waits until the four children's sets are filled (stepBuilds), and one level changes at a time: a child splits
+  // only once its parent has fully opened, and closes before its parent does. Whatever was not on screen in the frame before
+  // (first load, prime, a teleport, land coming into range) changes at once.
+  const JUMP = 150, SETTLE = 8, UW_EASE = 240;   // m the focus moves in one frame that count as a teleport; s until tiles ease again at the latest
+  const easing = new Set(), bakes = [];
+  let instant = true, instantT = performance.now() / 1000, easeDt = 0;
+  function letGo(n, only = null) {   // the sets of n's children go back to the pool (only: this child's stops being shown, the pool gets it at the end)
+    for (const c of n.children) if (c.set && (!only || c === only)) { c.set = null; if (c.full) morph.attach(c.full, null); if (c.low) morph.attach(c.low, null); }
+    if (only && n.ease.left === 0 && n.open > 0 && n.open < 1) return;
+    for (const it of n.ease.sets) morph.give(it);
+    n.ease.left = -1; n.ease = null; easing.delete(n);
+  }
+  function openness(n, want, d, seen) {   // true: draw the children
+    const to = want ? 1 : 0;
+    // the sea floor seen from above is a tint under the water (and at half resolution): it changes at once, unless the diver is near
+    if (instant || !seen || !n.mesh || !n.children || (n.maxH < -3 && (lowSea || d > UW_EASE) && (n.open === 0 || n.open === 1))) { if (n.ease) letGo(n); n.open = to; return want; }
+    if (n.open === to) { if (n.ease) letGo(n); return want; }
+    if (!want) for (const c of n.children) if (c.open > 0) return true;   // finer levels close first
+    let E = n.ease;
+    if (!E) {
+      const sets = morph.take4(); if (!sets) return n.open > 0;            // eight tiles are easing: this one stays as it is a little longer
+      E = n.ease = { sets, left: 4 }; easing.add(n);
+      for (let k = 0; k < 4; k++) bakes.push(n, E, k);
+    }
+    if (E.left > 0) return n.open > 0;
+    if (n.open === 0 || n.open === 1) {
+      n.children.forEach((c, k) => { c.set = E.sets[k]; morph.attach(c.full, c.set); if (c.low) morph.attach(c.low, c.set); });
+      n.open = to ? 1e-6 : 1 - 1e-6;                                       // the first frame looks exactly like the one before
+    } else n.open += (to ? 1 : -1) * easeDt / TILE_MORPH.secs * (n.rush === frame - 1 ? TILE_MORPH.rush : 1);
+    if (n.open >= 1 || n.open <= 0) { n.open = to; letGo(n); return want; }
+    const e = 1 - n.open * n.open * (3 - 2 * n.open);
+    for (const it of E.sets) morph.setEase(it, e);
+    return true;
+  }
+  function bakeNext() {   // one child's set (about 0.3 ms)
+    const n = bakes[0], E = bakes[1], k = bakes[2]; bakes.splice(0, 3);
+    if (n.ease !== E) return;
+    const c = n.children[k];
+    morph.bake(E.sets[k], n.full.attributes, c.full.attributes, k & 1, k >> 1); E.left--; stats.bakes = (stats.bakes || 0) + 1;
+  }
+  function select(n, hold = false) {
     n.used = now;
     distTo(n);
     const hd = dH, d = dD;
     if (hd > VIEW) return;
+    let open = false;
     const split = n.size > MIN && d < n.size * (n.land && n.maxH > -3 ? SPLIT_LAND : n.maxH < -25 ? SPLIT_DEEP : SPLIT);
     if (split) {
       if (!n.children) { const q = n.size / 4, s = n.size / 2; n.children = [makeNode(n.x - q, n.z - q, s, n.level + 1, n), makeNode(n.x + q, n.z - q, s, n.level + 1, n), makeNode(n.x - q, n.z + q, s, n.level + 1, n), makeNode(n.x + q, n.z + q, s, n.level + 1, n)]; }
       let ready = true;
       for (const c of n.children) if (!c.mesh) { ready = false; request(c, d); }
-      if (ready) { for (const c of n.children) select(c); return; }
+      if (ready && !morph) { for (const c of n.children) select(c); return; }
       for (const c of n.children) c.used = now;
+      if (ready && hold) n.parent.rush = frame;
+      open = ready && !hold;
+    }
+    if (morph) {
+      const seen = n.seen === frame - 1; n.seen = frame;
+      if (openness(n, open, d, seen)) { const h = !(open && n.open === 1); for (const c of n.children) select(c, h); return; }
     }
     if (n.mesh) { n.d = d; drawn.push(n); if (n.stale) request(n, d); } else request(n, d);
   }
 
   function stepBuilds(budgetMs, free) {
     stats.buildMs = 0;
-    if (!current && !want.some((n) => (!n.mesh || n.stale) && n.req === frame)) return;   // nothing to build: no slice taken
+    if (!current && !bakes.length && !want.some((n) => (!n.mesh || n.stale) && n.req === frame)) return;   // nothing to build: no slice taken
     budgetMs = frameBudget.take('terrain', budgetMs, free);   // lod.js: the frame's one build ledger
     const t0 = performance.now();
+    for (let k = 0; k < 2 && bakes.length; k++) bakeNext();   // (two a frame: four tiles are ready to ease in two frames)
     while (performance.now() - t0 < budgetMs) {
       if (!current) {
         let best = null;
@@ -872,6 +955,7 @@ export function createTerrainTiles({ field, material, parent }) {
     stats.buildMs = frameBudget.spend('terrain');
   }
   function disposeNode(n) {
+    if (n.ease) letGo(n);
     if (n.children) { for (const c of n.children) disposeNode(c); n.children = null; }
     if (n.mesh) { group.remove(n.mesh); dropGeo(n); n.mesh = null; built.delete(n); stats.live--; stats.disposed++; }
     if (current === n) current = null;
@@ -886,7 +970,7 @@ export function createTerrainTiles({ field, material, parent }) {
     for (const r of roots) visit(r);
   }
 
-  let dirtySeen = GROUND_SEQ;
+  let dirtySeen = GROUND_SEQ, priming = false, lastNow = 0;
   function markStale(n, D) {   // groundModsChanged: every built tile that touches the box rebuilds (it keeps drawing until its new mesh is ready)
     const hs = n.size / 2 + n.size / TN;
     if (n.x + hs < D.x0 || n.x - hs > D.x1 || n.z + hs < D.z0 || n.z - hs > D.z1) return;
@@ -896,9 +980,15 @@ export function createTerrainTiles({ field, material, parent }) {
   function update(focus, budgetMs = 4, free = false) {
     if (dirtySeen !== GROUND_SEQ && field.mods !== false) { for (const D of GROUND_DIRTY) if (D.seq > dirtySeen) for (const r of roots) markStale(r, D); dirtySeen = GROUND_SEQ; }   // (a region package's field has no home ground mods)
     frame++; now = performance.now() / 1000;
+    if (morph) {
+      if (priming || Math.abs(focus.x - fx) + Math.abs(focus.z - fz) > JUMP) { instant = true; instantT = now; }
+      easeDt = Math.min(0.1, Math.max(0, now - lastNow)); lastNow = now;
+    }
     fx = focus.x; fy = focus.y ?? 0; fz = focus.z;
     want.length = 0; drawn.length = 0;
     for (const r of roots) select(r);
+    if (instant && ((!want.length && !priming) || now - instantT > SETTLE)) instant = false;   // settled: everything the place needs is built
+    if (easing.size) for (const n of easing) if (n.seen !== frame) letGo(n);              // out of range: finished
     stepBuilds(budgetMs, free);
     for (const n of lastDrawn) { if (n.mesh) n.mesh.visible = false; if (n.sh) n.sh.visible = false; }
     lastDrawn.length = 0;
@@ -906,13 +996,16 @@ export function createTerrainTiles({ field, material, parent }) {
     for (const n of drawn) if (n.mesh) { n.mesh.visible = true; refine(n); lastDrawn.push(n); }
     stats.drawn = drawn.length; stats.queued = want.length;
     if ((frame & 31) === 0) sweep();
+    GROUND_WAYS.pick(fx, fz, free);   // which island's footpaths the ground draws
     veil.update(focus, stats.buildMs > 2 ? 0.25 : 0.6, free);   // its own small budget, smaller in a frame that built tiles (and booked in the ledger)
   }
   /** Build everything the focus needs right now (blocking): call once at start or after a teleport if a hitch is fine. */
   function prime(focus, maxMs = 4000) {
     const t0 = performance.now();
     for (const r of roots) if (!r.mesh) { const g = build(r); while (!g.next().done); built.add(r); }
+    priming = true;
     for (let k = 0; k < 400 && performance.now() - t0 < maxMs; k++) { update(focus, 50, true); if (!want.length && !current) break; }
+    priming = false;
     veil.prime(focus);
   }
   return { group, update, prime, stats, roots,
@@ -923,13 +1016,14 @@ export function createTerrainTiles({ field, material, parent }) {
     set lowSea(v) { lowSea = !!v; }, get lowSea() { return lowSea; },
     /** true while the camera is under water: tiles further than 240 m (hidden by the water) are drawn at half resolution. */
     set underwater(v) { underwater = !!v; }, get underwater() { return underwater; },
-    dispose() { for (const r of roots) disposeNode(r); parent.remove(group); veil.dispose(); },
+    dispose() { for (const r of roots) disposeNode(r); parent.remove(group); veil.dispose(); GROUND_WAYS.release(); },
     /** The moving origin (Phase 11, 2.1). A tile's buffers hold the local metres of the frame it was built in; a shift moves
      *  every node's place by (-dx, -dz) and every built tile (and shadow stand-in) by its own matrix, so what is drawn stays
      *  where it is in the sea and new tiles build in the new frame. A build under way starts again. Shifts are whole multiples
      *  of BASE (4096 m), so the roots stay on their grid: roots that leave the ROOT square are freed and the square refilled. */
     shift(dx, dz) {
       if (current) { current.gen = null; current.ms = 0; current = null; }
+      fx -= dx; fz -= dz;   // (the focus moves with the frame: not a teleport)
       const move = (n) => {
         n.x -= dx; n.z -= dz; if (n.x0 != null) { n.x0 -= dx; n.z0 -= dz; }
         for (const m of [n.mesh, n.sh]) if (m) { m.matrix.elements[12] -= dx; m.matrix.elements[14] -= dz; m.matrixWorldNeedsUpdate = true; }
@@ -943,7 +1037,7 @@ export function createTerrainTiles({ field, material, parent }) {
       const fill = [...free.values()];
       for (let j = 0; j < gone.length; j++) roots[gone[j]] = makeNode(fill[j][0], fill[j][1], BASE, 0, null);
       stats.shifted = (stats.shifted || 0) + 1; stats.rootsRemade = (stats.rootsRemade || 0) + gone.length;
-      veil.shift(dx, dz);
+      veil.shift(dx, dz); GROUND_WAYS.place();
     },
     /** Stop drawing now and hand back the disposal in small steps (a root's subtree each, then the group and the veil) for the
      *  region loader's dispose queue (regions/dispose.js). The set must not be updated afterwards. */

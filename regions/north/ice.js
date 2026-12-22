@@ -38,7 +38,9 @@ import { longfjord, iceWallPlan } from './islands/fjordland.js';
 
 // The Ice Wall's face line, from the islands' own plan (fjordland.js iceWallPlan, the same seed the wall is built with): out(u) is how
 // many metres the face stands out over the water in front of the ice's ramp (s = len - out(u)), 6 to about 45 m in bays and buttresses.
-const LF = ISLANDS.find((I) => I.kind === 'fjordland'), WALL = iceWallPlan(longfjord(LF), LF.seed || 7);
+// Worked out the first time a calving asks: importing the package costs nothing for it.
+const LF = ISLANDS.find((I) => I.kind === 'fjordland'); let WALL = null;
+const wallOut = (u) => (WALL ??= iceWallPlan(longfjord(LF), LF.seed || 7)).out(u);
 
 export const ICE = {
   fjord: FJORD,
@@ -55,7 +57,7 @@ export const ICE = {
     nearIn: 700, nearOut: 780, nearMax: 3, drawR: 9000, buildR: 1100,
   },
   front: {
-    s: FJORD.len - 12, height: FJORD.iceFront.height, out: (u) => WALL.out(u),
+    s: FJORD.len - 12, height: FJORD.iceFront.height, out: wallOut,
     calving: { every: 300, wave: { speed: 11, amp: 1.6, decay: 260, reach: 900, knock: 0.95 } },
   },
   // The floe field (task 3.3): the inner 2 km, from about 5 km up to the Ice Wall, with an open lead winding through it to the
