@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { Builder, inland, C } from './shore.js';
 import { makeToonMaterial } from './shared.js';
+import { rockV2, rockUniforms, STONE_HEAD, FACE_FRAG2 } from './rock-look.js';
 import { N, mix, sm, resample } from './islands/common.js';
 
 const NOPACE = { due: () => false, resume() {} };
@@ -121,6 +122,7 @@ export function softenNormals(geo, k = 0.7) {
 /**
  * The chalk face material: toon, double sided, vertex coloured, with level strata drawn per pixel from the world height: beds about 4.5 m
  * thick that wander gently along the coast, each its own shade of the band colours, with a thin shadowed ledge line at the top of each bed.
+ * Since ROCK_LOOK.v 2 (rock-look.js) the bands are cut into the same uneven beds and blocks as the steep ground, and the turf of the lip hangs over them.
  * One material per set of band and foot colours (Gullhaven's chalk, Emberpeak's lava, Whalebone's dark rock).
  */
 const STRATA = new Map();
@@ -130,6 +132,11 @@ export function strataMaterial(bands, foot) {
   const C2 = (b) => `vec3(${b.r.toFixed(3)}, ${b.g.toFixed(3)}, ${b.b.toFixed(3)})`;
   const c = bands.slice(0, 4).map(C2);
   const M = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'cliff-strata-' + key, onShader: (sh) => {
+    if (rockV2()) {   // the same stone as the ground beside it (rock-look.js)
+      Object.assign(sh.uniforms, rockUniforms());
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + STONE_HEAD()).replace('#include <color_fragment>', '#include <color_fragment>' + FACE_FRAG2(c, C2(foot)));
+      return;
+    }
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
         float sOff = 1.3 * sin(vTwWorld.x * 0.031 + vTwWorld.z * 0.017) + 0.8 * sin(vTwWorld.z * 0.043 - vTwWorld.x * 0.013);
@@ -143,7 +150,7 @@ export function strataMaterial(bands, foot) {
         diffuseColor.rgb = mix(diffuseColor.rgb, sCol, sRock);
       }`);
   } });
-  M.customProgramCacheKey = () => 'cliff-strata-' + key;
+  M.customProgramCacheKey = () => 'cliff-strata-' + key;   // (ROCK_LOOK is read at compile time, once per page)
   STRATA.set(key, M);
   return M;
 }

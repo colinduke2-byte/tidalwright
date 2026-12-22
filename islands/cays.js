@@ -1,11 +1,16 @@
 // Lantern Cays: five tiny sand cays strung along a long, bright sandbar (about 1 m of water over it, so a boat can
 // cross), sharks patrolling the drop-off at its edge, and the ruin of an old lighthouse on the biggest cay, with the old
 // keeper's cottage, her store and a small jetty below it (islands-extra/keeper.js).
-import { TAU, N, fbm, sm, mix, profile, edgeBlend } from './common.js';
+import { TAU, N, fbm, sm, mix, profile, edgeBlend, mulberry } from './common.js';
 import * as THREE from 'three';
 import * as S from '../shore.js';
 import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
+import { landPaint } from '../farmland.js';
+import { addFarLand } from '../farmland-far.js';
+import { LAND } from '../islands-extra/land-cays.js';
+import { onMarkedWay } from '../trails.js';
+import * as CS from './atoll.js';   // the coral shore kit: beachrock plates, rubble ramparts, storm blocks, bare palm roots
 import { buildKeeper, farKeeper } from '../islands-extra/keeper.js';
 
 const ROT = 0.3, CR = Math.cos(ROT), SR = Math.sin(ROT);
@@ -20,12 +25,13 @@ const drop = profile([[0, -1.15], [10, -3], [40, -9.5], [120, -22], [260, -40]])
 const CAYS = [ // along the bar (m), across, half-length, half-width, height
   // Phase 14 (islandsC, I-18): the cays differ. The west cay and the lighthouse cay are as they were (Sand Notch and the keeper's
   // jetty stand by them) and so is the east cay (Stick lagoon is cut into it). The second is now a long low sand spit that tapers
-  // west (taper), the fourth a high round cay under a palm grove; palms: how many palms each one carries.
-  { u: -250, v: 6, a: 30, b: 17, h: 1.3, dune: 1.2, spit: -1, rock: -1, palms: 3 },
-  { u: -150, v: -2, a: 64, b: 15, h: 1.25, dune: 0.6, spit: 0, rock: 0, palms: 3, taper: 0.55 },
+  // west (taper), the fourth a high round cay under a palm grove; palms: how many palms each one carries
+  // (tall: how much taller they stand, in one close grove on the crown: the round cay is the mark you pick up from the sea before the sand).
+  { u: -250, v: 6, a: 30, b: 17, h: 1.3, dune: 1.2, spit: -1, rock: -1, palms: 5 },
+  { u: -150, v: -2, a: 64, b: 15, h: 1.25, dune: 0.6, spit: 0, rock: 0, palms: 4, taper: 0.55 },
   { u: -2, v: 3, a: 62, b: 33, h: 2.4, dune: 2.6, spit: 0, rock: 1, palms: 7 },
-  { u: 112, v: -8, a: 42, b: 28, h: 2.1, dune: 1.3, spit: 0, rock: -1, palms: 15, sp: { u: 118, v: -6, a: 38, b: 20, spit: 0.8 } },
-  { u: 238, v: 2, a: 26, b: 15, h: 1.1, dune: 0.8, spit: 1, rock: 0, palms: 2 },
+  { u: 112, v: -8, a: 42, b: 28, h: 2.1, dune: 1.3, spit: 0, rock: -1, palms: 24, tall: 0.45, sp: { u: 118, v: -6, a: 38, b: 20, spit: 0.8 } },
+  { u: 238, v: 2, a: 26, b: 15, h: 1.1, dune: 0.8, spit: 1, rock: 0, palms: 3 },
 ];
 // I-18: a tiny bird rock on the weather edge of the bar between the west cays (grey beachrock, white with lime), and a
 // sandbar that joins the west cay to the long spit and dries at low water (its crest is above the lowest tides, under the mean).
@@ -98,17 +104,28 @@ export function shape(I) {
         const rk = -1.2 + (BIRD_ROCK.h + 1.2) * mix(k, st, 0.55) + 0.25 * N(x * 0.4 + 2, z * 0.4); if (rk > h) h = rk; } }
     return edgeBlend(h, Math.sqrt(d2), I.r, -44);
   }
-  const paint = makeGroundPainter({ sand: '#f7e6bd', sandHi: '#fff3d6', wet: '#d8bd8a', shallow: '#f6e8c4', reef: '#e8d4a6', deep: '#8f9a92', beach: 30, beachMax: 3.4, grass: '#9cc46e', grassDark: '#6fa25a', grassLight: '#c4dc8a' });
+  const paint = makeGroundPainter({ sand: '#f7e6bd', sandHi: '#fff3d6', wet: '#d8bd8a', shallow: '#f6e8c4', reef: '#e8d4a6', deep: '#8f9a92', soil: '#cdb68c', beach: 30, beachMax: 3.4, grass: '#9cc46e', grassDark: '#6fa25a', grassLight: '#c4dc8a' }), land = landPaint(LAND);   // land: the keeper's garden, yards and paths (land-cays.js)
+  // no lawn on a sand cay either: blown sand, a brown litter of leaves and nuts under the palms, thin dry turf in patches where the rain stays
+  const DRY = S.C('#eedcb0'), LIT = S.C('#bda578'), LITD = S.C('#957c57'), TURF = S.C('#b3b773'), TURFD = S.C('#8ca35e'), DRIFT = S.C('#86735a'), tg = new THREE.Color(), tq = new THREE.Color(), grove = CAYS[3];
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
+    if (h > 0.7) {
+      const k = sm(-0.1, 0.12, out.g - out.r), f = N(x * 0.5 + 2, z * 0.5), n = N(x * 0.11, z * 0.11 + 7);
+      if (k > 0) {
+        const L = local(x, z, _l), g = sm(1.0, 0.35, Math.hypot((L.u - grove.u) / grove.a, (L.v - grove.v) / grove.b)), turf = sm(-0.25, 0.4, 0.75 * n - 0.6 * g + 0.12 * (h - 2.2) + 0.3 * f);   // g: 1 under the round cay's grove
+        tg.copy(DRY).lerp(tq.copy(LIT).lerp(LITD, 0.5 + 0.6 * f), sm(-0.1, 0.8, g - 0.4 * n + 0.35 * f + 0.15) * 0.85).lerp(tq.copy(TURF).lerp(TURFD, sm(-0.3, 0.5, n - 0.4 * f)), turf * 0.8);
+        out.lerp(tg, k);
+      }
+      if (k < 0.6 && h > 1.25 && h < 1.75) { const w = Math.max(0, 1 - Math.abs(h - 1.5 - 0.15 * n) / 0.12) * sm(-0.1, 0.5, f + 0.5 * n) * 0.45; if (w > 0) out.lerp(DRIFT, w * (1 - k)); }   // the winter storms' line of drift
+    }
     if (h > -0.8 && h < 1.6) { const L = local(x, z, _l); for (const c of CAYS) if (c.rock) {   // the beachrock ledge
       const du = (L.u - c.u) / c.a, dv = (L.v - c.v) / c.b; if (du * du > 2) continue;
       const r = sm(0.55, 0.85, c.rock * du) * sm(1.6, 0.9, du * du + dv * dv); if (r > 0) out.lerp(ROCK_C, r * sm(-0.35, 0.25, N(x * 0.25 + 4, z * 0.25)) * 0.9);
     } }
     if (h > -1 && h < BIRD_ROCK.h + 1) { const L = local(x, z, _l), dd = Math.hypot((L.u - BIRD_ROCK.u) * 0.8, L.v - BIRD_ROCK.v) / BIRD_ROCK.r;
-      if (dd < 1.4) { const r = sm(1.35, 1.0, dd); out.lerp(ROCK_C, r * 0.9); out.lerp(LIME_C, r * sm(0.6, 2.4, h) * sm(0.3, 0.7, N(x * 0.35 - 1, z * 0.35 + 3)) * 0.85); } }
+      if (dd < 1.4) { const r = sm(1.35, 1.0, dd); out.lerp(ROCK_C, r * 0.9); out.lerp(LIME_C, r * sm(0.5, 2.4, h) * sm(-0.35, 0.4, N(x * 0.35 - 1, z * 0.35 + 3) + 0.4 * N(x * 1.1, z * 1.1)) * 0.9); } }
     if (h < -2 && h > -12) { const L = local(x, z, _l); if (barE(L.u, L.v) > 0) out.lerp(S.C('#7f8c84'), sm(2, 10, -h) * 0.4); }   // the edge drops to darker water
-    return out;
+    return land(x, z, h, ny, out);
   }
   const toWorld = (u, v) => [I.x + u * CR - v * SR, I.z + u * SR + v * CR];
   // toBar: world x, z of a place given in the bar's own frame (u along it, v across it from its wandering axis), as height() reads them
@@ -146,8 +163,13 @@ function lighthouse(b, rng, x, y, z) { // octagonal stone tower, top fallen in, 
   }
   if (!hooks.tower) S.cyl(b, x, y - 0.6, z, 3.6, 0.9, stoneD);                 // plinth
   for (let k = 0; k < (hooks.tower ? 0 : 8); k++) { const a = (k / 8) * TAU; S.box(b, x + Math.sin(a) * 2.6, y + H - 0.6, z + Math.cos(a) * 2.6, 0.12, 1.6, 0.12, dark, a, (rng() - 0.5) * 0.5, (rng() - 0.5) * 0.5); }   // bent railing posts
+  // no fallen block lies through a wall or across a floor: x, z and half sizes of the cottage, her store (islands-extra/keeper.js) and the garden shed (land-cays.js); the tower's foot is clear already (d)
+  const built = [[x + 8.5, z + 2, 3.25, 2.75], [x + 9.1, z - 2.75, 1.4, 1.1], ...LAND.buildings.filter((q) => q.kind === 'shed').map((q) => [q.x, q.z, 1.9, 1.5])];
+  const inBuilt = (px, pz, r) => built.some(([bx, bz, hw, hd]) => Math.hypot(Math.max(0, Math.abs(px - bx) - hw), Math.max(0, Math.abs(pz - bz) - hd)) < r);
   for (let i = 0; i < 26; i++) { const a = rng() * TAU, d = (hooks.tower ? 5.3 : 3.8) + rng() * 6, s = 0.25 + rng() * 0.45, k = rng(); if (hooks.tower && i % 2) continue;   // fallen blocks, half sunk in the turf
-    S.box(b, x + Math.sin(a) * d, y + s * 0.12, z + Math.cos(a) * d, s * 1.6, s, s, tc.copy(k < 0.2 ? red : stoneD).multiplyScalar(0.8 + 0.2 * rng()).clone(), rng() * 3, rng() * 0.5, rng() * 0.5, { jitter: 0.1 }); }
+    const col = tc.copy(k < 0.2 ? red : stoneD).multiplyScalar(0.8 + 0.2 * rng()).clone(), ry = rng() * 3, rx = rng() * 0.5, rz = rng() * 0.5, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
+    if (inBuilt(px, pz, 0.6 + s * 0.95)) { for (let q = 0; q < 12; q++) b.rng(); continue; }   // (every draw is still made, so nothing after it changes)
+    S.box(b, px, y + s * 0.12, pz, s * 1.6, s, s, col, ry, rx, rz, { jitter: 0.1 }); }
   // the keeper's cottage and store are islands-extra/keeper.js (built by build() once the jetty and path are known)
   return { tower: { x, z, r: 3.4 }, cottage: { x: x + 8.5, z: z + 2 } };
 }
@@ -187,12 +209,12 @@ export function* build(I, ctx) {
   const palms = [];
   for (const [i, c] of CAYS.entries()) {
     const [x0, z0] = shp.toWorld(c.u, c.v), ext = c.a + 6, box = { x0: x0 - ext, x1: x0 + ext, z0: z0 - ext, z1: z0 + ext };
-    const want = c.palms;
+    const want = c.palms, crown = (x, z) => { const L = shp.local(x, z); return Math.hypot((L.u - c.u + 4) / c.a, (L.v - c.v + 3) / c.b); };   // 0 at the cay's crown, 1 at its shore
     yield* S.scatterLand(sc, rng, box, want, 600, H, (x, z, h) => {
-      if (h < 0.75 || nearDock(x, z) || nearLight(x, z) || palms.some((p) => Math.hypot(p.x - x, p.z - z) < (c.palms > 8 ? 3.6 : 5))) return null;
+      if (h < 0.75 || nearDock(x, z) || nearLight(x, z) || palms.some((p) => Math.hypot(p.x - x, p.z - z) < (c.tall ? 3.3 : 5))) return null;
       palms.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 });
-      return { key: 'palm' + ((rng() * 4) | 0), ry: rng() * TAU, s: 0.8 + rng() * 0.4, dy: -0.1 };
-    });
+      return { key: 'palm' + ((rng() * 4) | 0), ry: rng() * TAU, s: 0.85 + rng() * 0.4 + (c.tall || 0) * sm(0.8, 0.2, crown(x, z)), dy: -0.1 };
+    }, undefined, { bias: c.tall ? (x, z) => 0.04 + 0.96 * sm(0.75, 0.3, crown(x, z)) : (x, z) => 0.15 + 0.85 * sm(-0.1, 0.35, N(x * 0.05 + 3, z * 0.05)) });   // the others keep theirs in twos and threes
     yield* S.scatterLand(sc, rng, box, (c.a * c.b) / 90, 1500, H, (x, z, h) => (h < 0.9 || nearLight(x, z) ? null : { key: rng() < 0.5 ? 'saltbush' : 'dunegrass', ry: rng() * TAU, s: 0.7 + rng() * 0.6 }));
     yield* S.scatterLand(sc, rng, box, (c.a * c.b) / 160, 1500, H, (x, z, h) => (h < 1.2 || nearLight(x, z) ? null : { key: rng() < 0.7 ? 'shrubA' : 'flowers', ry: rng() * TAU, s: 0.6 + rng() * 0.5 }));
   }
@@ -206,7 +228,62 @@ export function* build(I, ctx) {
   K.landmarks.push({ name: 'Old lighthouse', x: lx, y: ly + 15, z: lz }, { name: 'Lantern Cays jetty', x: dk.dock.x, y: dk.dock.y, z: dk.dock.z });
   yield 'veg';
   dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
+  S.onFinishIsland(shoreWork);   // (added here, so it runs after the trails, the worked land and the plants)
   return yield* S.finishIsland(K, null);   // the far version comes from buildFar
+}
+
+// Where the shore work lies, by cay (CAYS): du along it (-1..1), side (1 the weather side, -1 the lee) and half its length (m). The Sand Notch, the
+// terns' sand, the landing's hut and Stick lagoon keep their ground (SPOTS; atoll.js shoreRoom for all that is built, planted or trodden).
+const SHORE = {
+  beds: [{ c: 0, du: 0.45, side: -1, half: 9 }, { c: 1, du: 0.25, side: 1, half: 17 }, { c: 1, du: -0.35, side: -1, half: 12 }, { c: 2, du: 0.3, side: 1, half: 17 }, { c: 2, du: 0.25, side: -1, half: 14 }, { c: 3, du: 0.1, side: 1, half: 15 }, { c: 3, du: 0.35, side: -1, half: 11 }],
+  rock: [{ c: 2, du: 0.82, side: 1, half: 15 }, { c: 2, du: 0.8, side: -1, half: 13 }, { c: 3, du: -0.8, side: 1, half: 11 }, { c: 3, du: -0.8, side: -1, half: 11 }],
+  banks: [{ c: 1, du: -0.3, half: 19 }, { c: 2, du: 0.5, half: 15 }, { c: 3, du: 0.35, half: 16 }],
+};
+const SPOTS = [[4039, -387, 17], [4024, -360, 15], [4252, -324, 17], [4258.7, -298.9, 6], [4275.4, -290.4, 9], [4505, -215, 40]];
+function* shoreWork(K) {
+  if (K.I.id !== 'cays') return;
+  const { H, sc, builder: b, pace, shape: shp } = K, r = mulberry(90187), room = CS.shoreRoom(K, SPOTS), due = () => pace.due(), P2 = (q, d) => shp.toBar(CAYS[q.c].u + q.du * CAYS[q.c].a, CAYS[q.c].v + (q.side ?? 1) * d);
+  yield 'shore'; pace.resume(); const pts = S.coastPoints(K.lines, H, 1.9, 20); yield 'shore'; pace.resume();
+  const edge = (q) => { let p = null; for (let d = 0; d < 60; d += 0.5) { p = P2(q, d); if (H(...p) < 0) break; } return p; };
+  for (const rock of [false, true]) for (const q of rock ? SHORE.rock : SHORE.beds) {
+    const pools = yield* CS.beachrock(b, H, r, CS.stretch(pts, ...edge(q), q.half), room, rock, pace);
+    for (const [x, y, z, s] of pools) sc.add('pool', x, y, z, { s, ry: r() * TAU });
+  }
+  for (const q of SHORE.banks) {
+    let run = []; const lay = () => { if (run.length > 5) CS.rampart(b, H, r, run, 1.4, 2.5, 7); run = []; };
+    for (const [x, z, nx, nz] of CS.stretch(pts, ...edge(q), q.half)) { if (due()) { yield 'shore'; pace.resume(); } const o = 6 + 1.2 * N(x * 0.06, z * 0.06), p = [x - nx * o, z - nz * o, nx, nz], y = H(p[0], p[1]), l = run[run.length - 1]; if (y > -1.5 && y < 0 && room.free(p[0], p[1], 2.4) && (!l || Math.hypot(p[0] - l[0], p[1] - l[1]) < 4)) run.push(p); else lay(); }
+    lay(); if (due()) { yield 'shore'; pace.resume(); }
+  }
+  // storm blocks on the weather shallows close under each cay, never in the gaps a boat may cross
+  for (let k = 0, n = 0; k < 260 && n < 15; k++) {
+    const c = 1 + ((r() * 3) | 0), q = { c, du: (r() - 0.5) * 1.5, side: 1 }, e = edge(q), o = 4 + r() * 13, s = 0.5 + 1.2 * r() * r(), L = shp.local(...e), [x, z] = shp.toWorld(L.u, L.v + 22 * Math.sin(L.u / 190) + o), y = H(x, z); if (due()) { yield 'shore'; pace.resume(); }
+    if (!(y > -1.6 && y < -0.5) || !room.free(x, z, s + 1.2) || Math.hypot(x - K.docks[0].x, z - K.docks[0].z) < 36) continue;
+    const R = CS.block(b, H, r, x, z, s, s > 1 ? 0.6 : 0); if (s > 0.7) K.obstacles.push({ x, z, r: R * 0.95 });
+    for (let i = 0; i < 4; i++) { const a = r() * TAU, d = s * (1.2 + r()), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d; CS.stone(b, r, px, H(px, pz) + 0.06, pz, 0.16 + 0.2 * r()); } n++;
+  }
+  // the bird rock: ledges broken out of its stump and blocks at its foot, all white with lime on top where the terns and noddies sit
+  { const at = (u, v) => shp.toBar(BIRD_ROCK.u + u, BIRD_ROCK.v + v);
+    for (let k = 0; k < 11; k++) { const a = k / 11 * TAU + (r() - 0.5) * 0.3, d = BIRD_ROCK.r * (0.5 + 0.22 * (k % 3) + 0.1 * r()), [x, z] = at(Math.cos(a) * d, Math.sin(a) * d), n = [0, 0]; S.inland(H, x, z, n, 1.2); CS.plate(b, H, r, x, z, -n[0], -n[1], 2.1 + r() * 1.3, 1.7 + r() * 0.7, 0.12 + 0.1 * r(), 0.3 + 0.25 * r(), 1); }
+    for (let k = 0; k < 7; k++) { const a = r() * TAU, d = BIRD_ROCK.r * (1.0 + 0.45 * r()), [x, z] = at(Math.cos(a) * d * 1.15, Math.sin(a) * d); CS.block(b, H, r, x, z, 0.75 + r() * 0.8, 1); } }
+  if (due()) { yield 'shore'; pace.resume(); }
+  // the drift along the storm line, and the palms whose roots the sea has bared
+  let logs = 0, down = 0;
+  for (let i = 0; i < pts.length; i += 4) {
+    if (due()) { yield 'shore'; pace.resume(); }
+    const x = pts[i], z = pts[i + 1], nx = pts[i + 2], nz = pts[i + 3], q = r(), q2 = r(); if (N(x * 0.05 + 9, z * 0.05) < 0 || q > (shp.local(x, z).v > 0 ? 0.6 : 0.25)) continue;
+    let d = 0; for (let s = 1.5; s < 14; s += 0.5) if (H(x + nx * s, z + nz * s) > 1.35) { d = s; break; } if (!d) continue;
+    const px = x + nx * d, pz = z + nz * d; if (!room.free(px, pz, 0.5)) continue;
+    CS.sticks(b, H, r, px, pz, -nz, nx, 2 + ((r() * 3) | 0));
+    if (q2 < 0.08 && logs < 5 && room.free(px, pz, 1.2)) { const lx = px - nx * 0.9, lz = pz - nz * 0.9; sc.add('driftwood', lx, H(lx, lz) - 0.05, lz, { ry: Math.atan2(nx, nz) + (r() - 0.5) * 0.4, s: 1.1 + r() * 0.6 }); logs++; }   // (it lies along the shore, so it needs no tilt)
+  }
+  for (const key of ['palm0', 'palm1', 'palm2', 'palm3']) { const l = sc.items.get(key) || []; for (let i = 0; i < l.length; i += 13) {
+    if (due()) { yield 'shore'; pace.resume(); }
+    const x = l[i], z = l[i + 2], y = H(x, z); if (y > 1.75) continue;
+    const n = [0, 0]; S.inland(H, x, z, n, 1.6); if (H(x - n[0] * 9, z - n[1] * 9) > 0.5 || onMarkedWay(x, z, 1)) continue;
+    CS.bareRoots(b, H, r, x, z, -n[0], -n[1], 0.85 + 0.3 * l[i + 4]);
+    const fx = x - n[0] * 2 + n[1] * 5, fz = z - n[1] * 2 - n[0] * 5; if (down < 3 && r() < 0.45 && room.free(fx - n[0] * 2.5, fz - n[1] * 2.5, 2.6)) { CS.fallenPalm(b, H, r, fx, fz, -n[0], -n[1], 5 + r() * 2); down++; }
+  } }
+  yield* CS.deadFronds(K, r, 48, room);
 }
 
 function farLighthouse(x, y, z) {
@@ -226,10 +303,10 @@ function* farOnly(I) {
   // round the rims where the near cays have none)
   const palms = CAYS.flatMap((c) => { const n = c.palms; return Array.from({ length: n }, (_, k) => {
     const a = k * 2.4, r = n > 1 ? 0.5 * Math.sqrt((k + 0.5) / n) : 0, [x, z] = shp.toBar(c.u + Math.cos(a) * r * c.a, c.v + Math.sin(a) * r * c.b);
-    return { x, z, y: shp.height(x, z), s: 1.6 + 0.5 * ((k * 0.618) % 1) }; }); });   // s: the near palms stand 8 to 16 m (farProps draws 6.5 m at 1)
+    return { x, z, y: shp.height(x, z), s: 1.6 + 0.5 * ((k * 0.618) % 1) + (c.tall || 0) * (1 - r) }; }); });   // s: the near palms stand 8 to 16 m (farProps draws 6.5 m at 1)
   const site = { x: lx, z: lz, y: shp.height(lx, lz), cottage: { x: lx + 8.5, z: lz + 2 } }, fb = new S.Builder(4);
   for (const [g, col] of farKeeper(site)) fb.add(g, null, col);
   const cot = new THREE.Mesh(fb.geometry(), S.mats().solid2); cot.name = 'far-keeper';
   const fp = S.farProps(palms, 'palm'); fp.userData.trees = palms.length;
-  return yield* S.farIsland(I, shp, { lines, fur: false, extra: [fp, cot, ...(hooks.tower ? [] : [farLighthouse(lx, site.y, lz)])] });
+  return addFarLand(yield* S.farIsland(I, shp, { lines, fur: false, extra: [fp, cot, ...(hooks.tower ? [] : [farLighthouse(lx, site.y, lz)])] }), I, shp.height, LAND);
 }

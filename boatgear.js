@@ -15,7 +15,7 @@ export function bent(B, p, r0, r1, col, seg = 6, caps = true) {
 }
 // A disc or drum of radius r and width w with its axle along ax.
 function drum(B, c, ax, r, w, col, seg = 10) { const h = ax.clone().multiplyScalar(w / 2); B.rod(c.clone().sub(h), c.clone().add(h), r, r, col, seg, true); }
-function ring(B, c, ax, r, t, col, seg = 8) { const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), ax); B.geo(new THREE.TorusGeometry(r, t, 4, seg), col, new THREE.Matrix4().compose(c, q, V(1, 1, 1))); }
+function ring(B, c, ax, r, t, col, seg = 8) { const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), ax); B.geo(new THREE.TorusGeometry(r, t, t < 0.005 ? 3 : 4, seg), col, new THREE.Matrix4().compose(c, q, V(1, 1, 1))); }
 
 /**
  * A trolling rod standing in its holder: from a (just above the butt) toward tip, bending down at the end so it never rises over the

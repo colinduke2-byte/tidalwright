@@ -384,13 +384,13 @@ function sloopCuddy(c, t) {
   t.box(2 * xl, 0.36, 0.2, c.PAL.wall[0], 0, yl + 0.18, zf - 0.1, K.PBOARD);   // the locker on the forward bulkhead, its door and catch
   t.box(2 * xl - 0.08, 0.28, 0.012, c.PAL.trim, 0, yl + 0.18, zf - 0.205, K.PANEL);
   c.B.geo(new THREE.SphereGeometry(0.014, 6, 4), c.COL.brass, c.B.at(0.08, yl + 0.18, zf - 0.215), K.METAL);
-  // a galvanised bucket with a lanyard, and a primus stove beside it, on the sole forward
-  c.B.geo(new THREE.CylinderGeometry(0.12, 0.09, 0.2, 12, 1, true), '#9aa2a6', c.B.at(0.02, sole + 0.1, zf - 0.42), K.METAL);
-  c.B.geo(new THREE.CircleGeometry(0.09, 12), '#7f888c', c.B.at(0.02, sole + 0.003, zf - 0.42, -Math.PI / 2, 0, 0), K.METAL);
-  c.B.geo(new THREE.TorusGeometry(0.12, 0.006, 4, 12, Math.PI), '#6f777b', c.B.at(0.02, sole + 0.2, zf - 0.42, 0, 0, 0), K.METAL);
-  c.B.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.07, 12), '#b8893c', c.B.at(-0.06, sole + 0.035, zf - 0.72), K.METAL);   // the primus: a brass tank,
-  for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; c.B.rod(V(-0.06, sole + 0.07, zf - 0.72), V(-0.06 + Math.cos(a) * 0.07, sole + 0.14, zf - 0.72 + Math.sin(a) * 0.07), 0.005, 0.005, c.COL.iron, 4); }   // its pot legs
-  c.B.geo(new THREE.TorusGeometry(0.03, 0.006, 4, 10), c.COL.iron, c.B.at(-0.06, sole + 0.1, zf - 0.72, Math.PI / 2, 0, 0), K.METAL);
+  // a galvanised bucket with a lanyard, and a primus stove beside it, under it, out of the way
+  c.B.geo(new THREE.CylinderGeometry(0.12, 0.09, 0.2, 12, 1, true), '#9aa2a6', c.B.at(0.1, sole + 0.1, zf - 0.14), K.METAL);
+  c.B.geo(new THREE.CircleGeometry(0.09, 12), '#7f888c', c.B.at(0.1, sole + 0.003, zf - 0.14, -Math.PI / 2, 0, 0), K.METAL);
+  c.B.geo(new THREE.TorusGeometry(0.12, 0.006, 4, 12, Math.PI), '#6f777b', c.B.at(0.1, sole + 0.2, zf - 0.14, 0, 0, 0), K.METAL);
+  c.B.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.07, 12), '#b8893c', c.B.at(-0.12, sole + 0.035, zf - 0.13), K.METAL);   // the primus: a brass tank,
+  for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; c.B.rod(V(-0.12, sole + 0.07, zf - 0.13), V(-0.12 + Math.cos(a) * 0.07, sole + 0.14, zf - 0.13 + Math.sin(a) * 0.07), 0.005, 0.005, c.COL.iron, 4); }   // its pot legs
+  c.B.geo(new THREE.TorusGeometry(0.03, 0.006, 4, 10), c.COL.iron, c.B.at(-0.12, sole + 0.1, zf - 0.13, Math.PI / 2, 0, 0), K.METAL);
   t.oilskin(-0.42, sole + 0.85, za + 0.012, 1);
 }
 // The pearl lugger: the divers' gear on the forward bulkhead and a shell box under the table end.
@@ -401,8 +401,8 @@ function luggerGear(c, t) {
   c.B.geo(new THREE.CircleGeometry(0.06, 14), '#bfe0e6', c.B.at(gx, y + 0.05, za + 0.047), K.PAINT);
   c.B.rod(V(gx - 0.07, y + 0.05, za + 0.02), V(gx + 0.07, y + 0.05, za + 0.02), 0.006, 0.006, '#2a2a2a', 4);
   c.B.geo(new THREE.SphereGeometry(0.11, 8, 6), '#c9b98a', c.B.at(gx - 0.2, y - 0.05, za + 0.08, 0, 0, 0, 1, 1.4, 0.6), K.CLOTH);   // a net bag on its hook
-  t.box(0.36, 0.16, 0.24, '#7a4a2e', -0.05, sole + 0.09, zf - 0.6, K.PANEL);   // the shell box, its lid open on mother-of-pearl
-  for (let i = 0; i < 5; i++) c.B.geo(new THREE.SphereGeometry(0.05, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), '#f0ebe2', c.B.at(-0.17 + i * 0.06, sole + 0.16, zf - 0.6 + (i % 2) * 0.04, 0, i, 0, 1, 0.35, 1), K.PAINT);
+  t.box(0.36, 0.16, 0.24, '#7a4a2e', -0.05, sole + 0.09, zf - 0.16, K.PANEL);   // the shell box, its lid open on mother-of-pearl
+  for (let i = 0; i < 5; i++) c.B.geo(new THREE.SphereGeometry(0.05, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), '#f0ebe2', c.B.at(-0.17 + i * 0.06, sole + 0.16, zf - 0.18 + (i % 2) * 0.04, 0, i, 0, 1, 0.35, 1), K.PAINT);
 }
 // The catamaran's saloon: a dinette forward to port, the long port settee, a cross seat along the forward wall and a stool,
 // round a fixed table with fiddles (the fleet's own table, when fitted, stands aft of it by the seat).

@@ -8,6 +8,7 @@
 //           Gullhaven's lamps do). Each house's door, window and veranda lantern follow that house's evening (a family up until
 //           bed, and again before dawn); the jetty, causeway, meeting house and stall lanterns burn from dusk to dawn.
 //   flame   the fire pit's flame (crossed tongue cards, additive), lit of an evening, flickering; the oven's embers glow low.
+//           (22 Dec: the path lanterns, kind 'lamp', the meeting house's back panels and the stilt houses' lagoon windows are in it too)
 //   far     one point sprite per light (a soft round spot, its size kept at about three pixels however far), so the village
 //           shows from the lagoon and from the sea; it fades out close by, where the glow mesh takes over, and in the far haze.
 //   pools   the two lights nearest the camera light the ground, the water and the people round them through the shared lamp
@@ -23,9 +24,11 @@ import { brightwater } from './village.js';
 export const LIGHTS = {
   warm: '#ffb45e', fire: '#ff8a3a',
   halo: 0.55, haloK: 0.7,       // m, strength: a lantern's bulb of light
-  spill: 3.4, spillK: 0.5,      // m, strength: its pool on the floor under it
+  spill: 4.6, spillK: 0.5,      // m, strength: its pool on the floor under it
+  path: 5.6,                    // m: a path lantern's pool
+  hall: 0.28,                   // the meeting house's panels, a share of a pane
   pane: 0.7,                    // a lit door or window pane's strength
-  fireSpill: 6.5, fireK: 0.75,  // the fire pit's pool
+  fireSpill: 9.5, fireK: 0.75,  // the fire pit's pool
   far: { near: 110, full: 220, fade0: 2600, fade1: 6500, px: 0.0065, min: 1.6 },   // far points: fade in from near to full m; out in the haze; size d * px, at least min m
   pool: { reach: 200, slots: [1, 2], lantern: 8.5, fire: 11, k: 1.5 },               // the shared lamp slots
   fireHours: [17.6, 23.4],      // the fire pit burns
@@ -41,7 +44,10 @@ export function houseLit(i, h) {
 export const fireLit = (h) => h >= LIGHTS.fireHours[0] && h < LIGHTS.fireHours[1];
 
 /** The glow geometry and the owner of each vertex (-1: dusk to dawn; -2: the fire; i >= 0: house i). Pure. */
-export function lightGeometry(plan) {
+export function lightGeometry(plan) { const it = lightSteps(plan); for (;;) { const s = it.next(); if (s.done) return s.value; } }
+/** The same in slices: a generator that yields after each light (and at each step of the grounds, whose lanterns it needs). */
+export function* lightSteps(plan) {
+  while (!plan.stepGrounds()) yield;
   const pos = [], lit = [], own = [], H = plan.H, warm = new THREE.Color(LIGHTS.warm), fire = new THREE.Color(LIGHTS.fire);
   const houseIx = new Map(plan.houses.map((h, i) => [h.id, i]));
   const tri = (a, b, c, ca, cb, cc, o) => { pos.push(...a, ...b, ...c); lit.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b); own.push(o, o, o); };
@@ -58,18 +64,20 @@ export function lightGeometry(plan) {
     }
   };
   // what a point stands on: a deck or veranda (a walk rectangle: its height), the meeting house's raised floor, or the ground
-  const rects = [...plan.walk, ...(plan.jettyWalk || [])], Mh = plan.meeting, mc = Math.cos(Mh.ry), ms = Math.sin(Mh.ry);
+  const rects = [...plan.walk, ...(plan.jettyWalk || [])], Mh = plan.meeting, mc = Math.cos(Mh.ry), ms = Math.sin(Mh.ry), top = plan.grounds ? plan.grounds.ground : H;
+  let by = rects;   // those a light can reach (spill sets it: there are some hundreds)
   const surf = (x, z) => {
-    for (const r of rects) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return { y: r.y, deck: true };
+    for (const r of by) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return { y: r.y, deck: true };
     const dx = x - Mh.x, dz = z - Mh.z, u = dx * mc - dz * ms, v = dx * ms + dz * mc;
     if (Math.abs(u) < Mh.w / 2 + 0.6 && Math.abs(v) < Mh.dp / 2 + 0.6) return { y: Mh.floor, deck: true };
-    return { y: H(x, z), deck: false };
+    return { y: top(x, z) + 0.02, deck: false };   // the ground as it is drawn, over the path laid on it (22 Dec)
   };
   // a pool on the floor, deck or ground under a light, in fine rings: where the surface changes (a deck's edge, a step) it goes dark
   // there and stays at the light's floor, so no sheet of light hangs off an edge
-  const spill = (x, fy, z, r, c, o) => {
-    const R = 6, n = 16, s0 = surf(x, z), cs = [];
-    for (let ri = 0; ri <= R; ri++) { const t = ri / R; cs.push(col(c, ri === R ? 0 : Math.pow(1 - t, 1.6))); }
+  const spill = (x, fy, z, r, c, o, R = 6, n = 16) => {
+    by = rects.filter((q) => x + r >= q.x0 && x - r <= q.x1 && z + r >= q.z0 && z - r <= q.z1);
+    const s0 = surf(x, z), cs = [];
+    for (let ri = 0; ri <= R; ri++) { const t = ri / R; cs.push(col(c, 0.9 * (1 - t * t) ** 4)); }   // (dies away so gently that no rim shows in the dark)
     const P = (ri, k) => {
       const a = k / n * Math.PI * 2, px = x + Math.cos(a) * r * ri / R, pz = z + Math.sin(a) * r * ri / R, q = surf(px, pz);
       const same = q.deck === s0.deck && (!q.deck || Math.abs(q.y - s0.y) < 0.05);
@@ -82,18 +90,21 @@ export function lightGeometry(plan) {
     }
   };
   // a pane of light just inside a door or window: brightest low in the middle, facing out along ry
-  const pane = (g, c, o) => {
+  const pane = (g, c, o, k = 1) => {
     const ux = Math.cos(g.ry), uz = -Math.sin(g.ry), hw = g.w / 2, at = (u, y) => [g.x + ux * u, y, g.z + uz * u];
-    const lo = col(c, LIGHTS.pane), hi = col(c, LIGHTS.pane * 0.7);
+    const lo = col(c, LIGHTS.pane * k), hi = col(c, LIGHTS.pane * 0.7 * k);
     tri(at(-hw, g.y), at(hw, g.y), at(hw, g.y + g.h), lo, lo, hi, o); tri(at(-hw, g.y), at(hw, g.y + g.h), at(-hw, g.y + g.h), lo, hi, hi, o);
   };
   for (const L of plan.lights) {
     const o = L.owner ? houseIx.get(L.owner) ?? -1 : L.kind === 'fire' ? -2 : -1;
     if (L.kind === 'lantern') { halo(L.x, L.y, L.z, LIGHTS.halo, col(warm, LIGHTS.haloK), o); spill(L.x, L.fy, L.z, LIGHTS.spill, col(warm, LIGHTS.spillK), o); }
+    else if (L.kind === 'lamp') { halo(L.x, L.y, L.z, LIGHTS.halo * 0.9, col(warm, LIGHTS.haloK), o); spill(L.x, L.fy, L.z, LIGHTS.path, col(warm, LIGHTS.spillK), o, 5, 12); }   // a path lantern: the same light, its pool in fewer pieces
     else if (L.kind === 'fire') spill(L.x, L.fy, L.z, LIGHTS.fireSpill, col(fire, LIGHTS.fireK), o);
     else spill(L.x, L.fy, L.z, 1.6, col(fire, 0.35), o);
+    yield;
   }
-  plan.houses.forEach((h, i) => { for (const g of h.glow || []) pane(g, warm, i); });
+  plan.houses.forEach((h, i) => { for (const g of [...(h.glow || []), ...(h.glowSea || [])]) pane(g, warm, i); });
+  for (const g of plan.meeting.glow || []) pane(g, warm, -2, LIGHTS.hall);   // the meeting house's back panels, warm with the evening's light while the fire burns: the hall shows from the lagoon
   return { pos: new Float32Array(pos), lit: new Float32Array(lit), own: new Int16Array(own) };
 }
 
@@ -146,17 +157,34 @@ export function lightsWarm() {
   return [new THREE.Mesh(g, M.glow), new THREE.Mesh(g, M.flame), far];
 }
 
+/**
+ * The lights system. The geometry (and the grounds its lanterns stand in) is prepared in slices of SLICE ms from update(), so arriving in the
+ * region pays for none of it: stats.ready turns true a second or so later, still far out at sea.
+ */
+const SLICE = 1.5;
 export function installLights(ctx = {}) {
+  const plan = brightwater(), stats = { ready: false, glowK: 0, fire: false, lit: [], slots: 0, farVisible: false, tris: 0 };
+  if (!ctx.scene || !plan) { stats.ready = true; return { update() {}, hide() {}, dispose() {}, stats, group: null }; }
+  let job = lightSteps(plan), real = null, hidden = false, gone = false;
+  return {
+    stats, get group() { return real ? real.group : null; },
+    update(dt = 0) {
+      if (gone) return; if (real) return real.update(dt);
+      const t0 = performance.now();
+      do { const s = job.next(); if (s.done) { job = null; real = makeLights(ctx, plan, s.value, stats); stats.ready = true; if (hidden) real.hide(true); return; } } while (performance.now() - t0 < SLICE);
+    },
+    hide(on = true) { hidden = !!on; if (real) real.hide(on); },
+    dispose() { gone = true; job = null; if (real) real.dispose(); },
+  };
+}
+function makeLights(ctx, plan, G, stats) {
   const { scene = null, state = null, camera = null } = ctx;
-  const plan = brightwater();
-  const stats = { glowK: 0, fire: false, lit: [], slots: 0, farVisible: false, tris: 0 };
-  if (!scene || !plan || !plan.lights) return { update() {}, hide() {}, dispose() {}, stats };
   const hour = () => (state && typeof state.hour === 'function' ? state.hour() : 12);
-  const M = lightMaterials(), G = lightGeometry(plan);
+  const M = lightMaterials();
   const group = new THREE.Group(); group.name = 'village-lights-brightwater';   // (not 'brightwater-...': the village test counts those as its people)
   // the glow mesh: its colour is the lit colour times its owner's amount, rewritten only when an amount changes
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3));
-  const colA = new THREE.Float32BufferAttribute(new Float32Array(G.lit.length), 3); colA.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('color', colA);
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(G.pos, 3));
+  const colA = new THREE.BufferAttribute(new Float32Array(G.lit.length), 3); colA.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('color', colA);
   geo.computeBoundingSphere();
   const glow = new THREE.Mesh(geo, M.glow); glow.name = 'brightwater-glow'; glow.renderOrder = 2; glow.frustumCulled = true; glow.castShadow = glow.receiveShadow = false;
   stats.tris = G.pos.length / 9;
@@ -168,7 +196,8 @@ export function installLights(ctx = {}) {
   const fp = [], fo = [], fc = [], warm = new THREE.Color(LIGHTS.warm), fireC = new THREE.Color(LIGHTS.fire);
   const houseIx = new Map(plan.houses.map((h, i) => [h.id, i]));
   for (const L of plan.lights) if (L.kind !== 'ember') { fp.push(L.x, L.y + (L.kind === 'fire' ? 0.8 : 0), L.z); fo.push(L.owner ? houseIx.get(L.owner) : L.kind === 'fire' ? -2 : -1); fc.push(L.kind === 'fire' ? fireC : warm); }
-  plan.houses.forEach((h, i) => { const g = h.glow && h.glow[0]; if (g) { fp.push(g.x, g.y + 1, g.z); fo.push(i); fc.push(warm); } });
+  plan.houses.forEach((h, i) => { const g = h.glow && h.glow[0]; if (g) { fp.push(g.x, g.y + 1, g.z); fo.push(i); fc.push(warm); }
+    for (const q of h.glowSea || []) { fp.push(q.x + Math.sin(q.ry) * 0.25, q.y + 0.3, q.z + Math.cos(q.ry) * 0.25); fo.push(i); fc.push(warm); } });   // a stilt house's lagoon window (its door faces the shore)
   const fgeo = new THREE.BufferGeometry(); fgeo.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
   const fcol = new THREE.Float32BufferAttribute(new Float32Array(fp.length), 3); fcol.setUsage(THREE.DynamicDrawUsage); fgeo.setAttribute('color', fcol);
   const far = new THREE.Points(fgeo, M.far.clone()); far.name = 'brightwater-far-lights'; far.renderOrder = 3; far.frustumCulled = false; far.visible = false;

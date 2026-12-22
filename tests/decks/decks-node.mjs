@@ -66,6 +66,7 @@ for (const t of Y.TIERS) {
     const c = count(model.root), want = DRAWS[id];
     if (want && (c.calls !== want[0] || c.shadow !== want[1])) fail(id, `${full ? 'full' : 'plain'} draws ${c.calls} (+${c.shadow}), was ${want[0]} (+${want[1]})`);
     if (full && CAPS[id] && (model.triangles.near > CAPS[id][0] || model.triangles.far > CAPS[id][1])) fail(id, `triangles ${model.triangles.near} / ${model.triangles.far} over the cap ${CAPS[id].join(' / ')}`);
+    model.root.traverse((o) => { const a = o.geometry && o.geometry.attributes.position; if (a && a.array.some((v) => !Number.isFinite(v))) fail(id, `${o.name || o.type}: a vertex is not a number${full ? ' (every part)' : ''}`); });   // (one such corner and the part is not drawn)
     if (!full) continue;
     const pl = cockpitPlan(G, { deckHeight: (z) => deckAt(G, z), deckEdge: () => 9 });
     if (pl) {

@@ -213,8 +213,9 @@ export function* build(I, ctx) {
     const behind = -42 + wr() * 52, l = -40 + wr() * 90, x = I.x + P.bs * (P.Rh - behind) + P.bc * l, z = I.z + P.bc * (P.Rh - behind) - P.bs * l, h = H(x, z);
     if (h < 0.05 || h > 1.0 || nearQuay(x, z) || S.slopeAt(H, x, z) > 0.3) continue;
     n++; const c = WEED[(wr() * WEED.length) | 0].clone().multiplyScalar(0.9 + wr() * 0.2), sz = 0.25 + Math.pow(wr(), 2) * 0.55;
-    sc.addOn(H, wr() < 0.5 ? 'rockA' : 'limeB', x, z, { ry: wr() * TAU, s: sz, sy: 0.6 + wr() * 0.4, sink: 0.3, c });
-    if (wr() < 0.6) sc.add('seaweed', x + (wr() - 0.5), H(x, z), z + (wr() - 0.5), { ry: wr() * TAU, s: 0.7 + wr() * 0.5 });
+    const wet = h < 0.55, put = (f) => { if (wet) f(); };   // (above the high water runs the quay street: a weedy stone there lay on its paving)
+    const key = wr() < 0.5 ? 'rockA' : 'limeB', o = { ry: wr() * TAU, s: sz, sy: 0.6 + wr() * 0.4, sink: 0.3, c }; put(() => sc.addOn(H, key, x, z, o));
+    if (wr() < 0.6) { const sx = x + (wr() - 0.5), sz2 = z + (wr() - 0.5), q = { ry: wr() * TAU, s: 0.7 + wr() * 0.5 }; put(() => sc.add('seaweed', sx, H(x, z), sz2, q)); }
   }
   yield 'shore';
 

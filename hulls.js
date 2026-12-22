@@ -27,9 +27,9 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 //   transom (optional) 'hull': her counter's transom in her topsides' paint (a steel ship's), not varnished
 //   paint   her default colours where the player has not painted her (hull, stripe, bottom, boot, trim)
 export const HULLS = {
-  0: { name: 'sloop', bow: 'spoon', stern: 'transom', wale: [],
+  0: { name: 'sloop', bow: 'spoon', stern: 'counter', wale: [],
     paint: { hull: '#fbf3e4', stripe: '#e8553d', bottom: '#1f5568', boot: '#ffffff' } },
-  1: { name: 'cutter', bow: 'plumb', stern: 'transom', keel: { fwd: 0.7, toe: 0.42, root: 0.1, foot: 0.075 }, wale: [[3.2, 0.022], [1.0, 0.006, 'gilt', 0.022]], gilt: '#d9b45a',
+  1: { name: 'cutter', bow: 'plumb', stern: 'counter', keel: { fwd: 0.7, toe: 0.42, root: 0.1, foot: 0.075 }, wale: [[2.5, 0.022], [1.0, 0.006, 'gilt', 0.022]], gilt: '#d9b45a',
     paint: { hull: '#2c4866', stripe: '#efe7d2', bottom: '#8a3328', boot: '#f3ead6' } },
   2: { name: 'schooner', bow: 'spoon', stern: 'counter', keel: { fwd: 0.62, toe: 0.3, root: 0.11, foot: 0.08 }, wale: [[3.4, 0.02]],
     paint: { hull: '#f6f1e4', stripe: '#1f4f6e', bottom: '#2c3a2f', boot: '#c9a24a' } },
@@ -62,15 +62,22 @@ export const keelOf = (G) => HULLS[G.tier]?.keel || (G.ketch ? OWN_KEELS.ketch :
 //          knuckle (the height of its underside under the new transom), sweep (how quickly that underside lifts clear of the
 //          water), taper (how much narrower the transom is), rake (its transom leans aft at the head, m per m of height).
 //          The stern gear (taffrail, ensign staff, rod holders, grill, name, vane, platform) goes aft with it.
+//   spoon    a drawn curve for the stem (fleet.js stemCurve): forward of `from` the forefoot is drawn `back` aft at the height `foot`
+//          and carried `over` forward again above it, easing at `ease` per m. subs: stations drawn between each pair of the lines' own
 export const SHAPES = {
-  1: { dS: [0.17, 0.15, 0.17, 0.18, 0.19, 0.23, 0.27, 0.29], deck: { from: -0.45, ramp: 2.5, share: 0.5 } },
+  // The sloop: the deck is where it was (crew.js); a low bulwark that sweeps up to a spoon bow, a short raked counter aft.
+  0: { dS: [0.09, 0.05, 0.03, 0.03, 0.045, 0.075, 0.105, 0.13], deck: null, spoon: { from: 1.9, foot: 0.35, back: 0.24, over: 0.27, ease: 3.2 }, subs: [2, 3, 3, 3, 3, 3, 4],
+    counter: { len: 0.3, knuckle: 0.2, sweep: 1.35, taper: 0.07, rake: 0.42 } },
+  // The cutter: a pilot cutter's upright stem, rounded at the forefoot, and her long, low counter with a small oval transom.
+  1: { stem: { back: 0.13, over: 0.06, ease: 1, run: 1 }, dS: [0.17, 0.15, 0.17, 0.18, 0.19, 0.23, 0.27, 0.29], deck: { from: -0.45, ramp: 2.5, share: 0.5 },
+    counter: { len: 0.7, knuckle: 0.42, sweep: 1.5, taper: 0.24, rake: 0.5 } },
   2: { stem: { back: 0.16, over: 0.3, ease: 0.75, run: 1.1 }, dS: [0.22, 0.18, 0.19, 0.18, 0.19, 0.23, 0.29, 0.34], deck: { from: -0.45, ramp: 3, share: 0.6 },
     counter: { len: 0.8, knuckle: 0.48, sweep: 1.6, taper: 0.3, rake: 0.55 } },
   3: { stem: { back: 0.14, over: 0.34, ease: 1.5, run: 1.1 }, dS: [0.23, 0.18, 0.18, 0.17, 0.16, 0.19, 0.26, 0.29], deck: { from: -0.45, ramp: 3, share: 0.6 },
     counter: { len: 0.9, knuckle: 0.5, sweep: 1.6, taper: 0.3, rake: 0.6 } },
   6: { stem: { back: 0.17, over: 0.06, ease: 1, run: 1 }, dS: [0.12, 0.1, 0.12, 0.14, 0.16, 0.2, 0.25, 0.28], deck: { from: -0.45, ramp: 3, share: 0.5 },
     counter: { len: 0.5, knuckle: 0.55, sweep: 1.4, taper: 0.15, rake: 0.25 } },
-  7: { dS: [0.08, 0.05, 0.05, 0.06, 0.09, 0.14, 0.2, 0.24], deck: { from: -0.45, ramp: 2.5, share: 0.6 },
+  7: { stem: { back: 0.18, over: 0.26, ease: 0.9, run: 1.1 }, dS: [0.08, 0.05, 0.05, 0.06, 0.09, 0.14, 0.2, 0.24], deck: { from: -0.45, ramp: 2.5, share: 0.6 },
     counter: { len: 0.6, knuckle: 0.42, sweep: 1.6, taper: 0.25, rake: 0.5 } },
   9: { stem: { back: 0.1, over: 0.3, ease: 0.85, run: 1.1 }, dS: [0.2, 0.15, 0.16, 0.16, 0.17, 0.22, 0.28, 0.32], deck: { from: -0.45, ramp: 3, share: 0.6 },
     counter: { len: 0.85, knuckle: 0.5, sweep: 1.6, taper: 0.3, rake: 0.6 } },
@@ -265,12 +272,12 @@ export function buildHullDress(B, G, K) {
     }
   }
   // The stem: the keel line up round the forefoot to the stem head, as a post or a band.
-  const sHead = K.sheerAt(bow) - 0.3 * dk;   // (the stem head stops under the bowsprit's heel)
+  const sHead = Math.max(K.sheerAt(bow) - 0.3 * dk, G.tier < 2 && K.spritAt ? Math.min(K.sheerAt(bow) - 0.05, (G.tier ? K.spritAt(G, bow) : 1.02) - 0.13) : -9);   // (the stem head stops under the bowsprit's heel)
   if (H.bow === 'plumb' || H.bow === 'spoon') {
     B.tag('hullsstem');
     const plumb = H.bow === 'plumb', r = (plumb ? 0.045 : 0.03) * dk, color = H.stemIron ? '#3b3a38' : C.trim, pts = [];
-    for (let i = 0; i <= 10; i++) { const z = lerp(bow - 1.7 * k, bow, i / 10); pts.push(V(0, K.keelAt(z) - 0.01, z + (i === 10 ? 0.01 : 0))); }
-    for (let i = 1; i <= 4; i++) pts.push(V(0, lerp(K.keelAt(bow), sHead, i / 4), bow + 0.012));
+    for (let i = 0; i <= 12; i++) { const z = bow - 1.7 * k * Math.pow(1 - i / 12, 1.7); pts.push(V(0, K.keelAt(z) - 0.01, z + 0.012 * i / 12)); }   // (closer together where she turns up into the stem)
+    for (let i = 1; i <= 6; i++) pts.push(V(0, lerp(K.keelAt(bow), sHead, i / 6), bow + 0.012));
     for (let i = 0; i + 1 < pts.length; i++) B.rod(pts[i], pts[i + 1], r, r, color, 6, i + 2 === pts.length);
   }
   if (H.bow === 'clipper') {

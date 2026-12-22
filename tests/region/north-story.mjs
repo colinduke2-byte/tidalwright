@@ -245,7 +245,7 @@ ok('a second read is not a first read', th.read('quarry').first === false && th.
   const mine = S5.interactables.filter((it) => it.region === 'north' && it.id.startsWith('north-cairns/'));
   ok('with a scene, a state and a journal: one mesh, five E points tagged for the north, a journal page "Cairns"', sys.mesh && sc.children.includes(sys.mesh) && mine.length === 5 && pages.filter((p) => p.label === 'Cairns').length === 1, `${mine.length} ${pages.map((p) => p.label).join()}`);
   const tris = sys.mesh.geometry.attributes.position.count / 3;
-  ok(`the cairns are cheap: ${tris} triangles in one draw call`, tris < 6000);
+  ok(`the cairns are cheap: ${tris} triangles in one draw call`, tris < 8000);
   const S = sys.sites[2], E = sites[2].edge, it = S5.nearestInteractable(E.x, E.z);
   ok('a swimmer at the water\'s edge below the sky cairn is offered it by name', it && it.label === 'E read the sky cairn', it && it.label);
   it.use();

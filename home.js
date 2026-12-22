@@ -52,7 +52,7 @@ import { coopHub } from './coophome.js';
 import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
 import { encodeCounts, decodeCounts, payBuild, guestPays, giftOf, missingMats, pickShare, coinsMayPass, COOP_RULES } from './coophome-rules.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
-import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
+import { homeLayer, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
 
 // ═════════════════════════════ numbers (one place, for the economy agent) ═════════════════════════════
@@ -265,8 +265,130 @@ export function layoutFacts() {
     docksLee: lee('docks'), boatshedLee: lee('boatshed'), jettyHeadingDownwind: Math.cos(P.docks.ry - WIND_TOWARD), lookoutR: Math.hypot(P.lookout.x, P.lookout.z) };
 }
 
+// ═════════════════════════════ walls, floors and the walker (pure) ═════════════════════════════
+/** The walker, as player.js has it: radius, a step up (in the water), the steepest natural ground, the shallowest swim, room to stand under a floor; cell: the flood's grid. */
+export const WALKER = { r: 0.35, up: 0.45, upWade: 0.7, slope: 1.1, wade: -0.9, head: 1.95, cell: 0.28 };
+/** Is a walker at (x, z) clear of these boxes and posts? (bushes are soft) */
+export function clearOf(x, z, boxes, posts, r = WALKER.r) {
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i], dx = x - b.x, dz = z - b.z, R = b.hw + b.hd + r; if (dx > R || dx < -R || dz > R || dz < -R) continue;
+    const c = Math.cos(b.rot), s = Math.sin(b.rot); if (Math.abs(dx * c - dz * s) < b.hw + r && Math.abs(dx * s + dz * c) < b.hd + r) return false;
+  }
+  for (let i = 0; i < posts.length; i++) { const o = posts[i]; if (!o.bush && (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2) return false; }
+  return true;
+}
+/**
+ * Where someone can stand near (x, z), walking in from outside: a flood over a grid of half size R round the place, from its rim, that steps up
+ * no more than the walker does and never through a wall, so a place shut in by walls does not count. surface(x, z, y): what they stand on
+ * there when they come from height y; ground(x, z): the natural ground, which they climb only up to WALKER.slope. y: the height they are at now (a place much higher or lower is another floor). min: the lowest
+ * ground that will do. Returns null when (x, z) itself is fine, else the nearest place { x, y, z }, or false when there is none.
+ */
+export function standNear(x, z, y, { surface, ground = null, boxes, posts, R = 9, min = WALKER.wade }) {
+  const C = WALKER.cell, n = Math.ceil(R / C), N = 2 * n + 1, ys = new Float32Array(N * N).fill(NaN), queue = [];
+  const visit = (i, j, from) => {
+    const k = i * N + j; if (ys[k] === ys[k]) return;
+    const px = x + (i - n) * C, pz = z + (j - n) * C; if (!clearOf(px, pz, boxes, posts)) { ys[k] = -Infinity; return; }
+    const h = surface(px, pz, from); if (h < WALKER.wade || h - from > (from < 0.15 ? WALKER.upWade : WALKER.up)) return;
+    if (ground && from > 0.15 && h - from > WALKER.slope * C && h < ground(px, pz) + 0.02) return;
+    ys[k] = h; queue.push(k);
+  };
+  for (let i = 0; i < N; i++) for (const [a, b] of [[i, 0], [i, N - 1], [0, i], [N - 1, i]]) visit(a, b, surface(x + (a - n) * C, z + (b - n) * C, 1e9));
+  for (let q = 0; q < queue.length; q++) { const k = queue[q], i = Math.floor(k / N), j = k - i * N, h = ys[k]; if (i > 0) visit(i - 1, j, h); if (i < N - 1) visit(i + 1, j, h); if (j > 0) visit(i, j - 1, h); if (j < N - 1) visit(i, j + 1, h); }
+  let best = Infinity, at = -1;
+  for (const k of queue) { const h = ys[k]; if (h < min) continue; const i = Math.floor(k / N) - n, j = k % N - n, d = (i * i + j * j) * C * C + (y - h) ** 2 * 0.25; if (d < best) { best = d; at = k; } }
+  if (at < 0) return false;
+  const px = x + (Math.floor(at / N) - n) * C, pz = z + (at % N - n) * C, h = ys[at];
+  if (Math.hypot(px - x, pz - z) < 0.6 && Math.abs(h - y) < 0.75 && surface(x, z, h) >= min && clearOf(x, z, boxes, posts)) return null;
+  return { x: px, y: h, z: pz };
+}
+
+// ═════════════════════════════ the build moment (pure) ═════════════════════════════
+/** Shares of BUILD_SECONDS. show: when the first and the last part of the building goes up; solid: how much of it stands when its walls and
+ *  floors count instead of the old ones; strike: when the scaffolding starts to come down. */
+export const WORK = { up: 0.12, show: [0.07, 0.86], solid: 0.45, strike: 0.88, lag: 0.05 };
+/** How much of the building stands (0..1) at t seconds. */
+export const shownAt = (t) => Math.max(0, Math.min(1, (t / BUILD_SECONDS - WORK.show[0]) / (WORK.show[1] - WORK.show[0])));
+/**
+ * The order a building's triangles go up in: the floor and footings, the frame (posts and beams), the walls and then the roof, each from the
+ * bottom up, and last what stands about. pos: world corners, nine numbers a triangle; p: its plot; top: its height over the floor
+ * (the taller of the old and the new step, so the new one takes the old one's place part for part). along: a jetty goes up from the shore
+ * outward instead, top metres long. Returns { order: triangle numbers, key: when each goes up, 0..1 ascending }.
+ */
+export function workOrder(pos, p, top, along = false) {
+  const n = pos.length / 9, c = Math.cos(p.ry), s = Math.sin(p.ry), key = new Float32Array(n), par = new Int32Array(n), cl = (v) => Math.max(0, Math.min(1, v));
+  const Y = (v) => pos[v * 3 + 1] - p.y, X = (v) => (pos[v * 3] - p.x) * c - (pos[v * 3 + 2] - p.z) * s, Z = (v) => (pos[v * 3] - p.x) * s + (pos[v * 3 + 2] - p.z) * c;
+  if (along) for (let t = 0; t < n; t++) key[t] = cl((Math.max(Z(t * 3), Z(t * 3 + 1), Z(t * 3 + 2)) + 2) / (top + 2)) * 0.98 + 0.01;   // (a long beam when the planks reach its end)
+  else {
+    // a part: triangles written close together that share a corner (a box is twelve of them)
+    const root = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; }, same = (a, b) => Math.abs(pos[a * 3] - pos[b * 3]) + Math.abs(pos[a * 3 + 1] - pos[b * 3 + 1]) + Math.abs(pos[a * 3 + 2] - pos[b * 3 + 2]) < 2e-3;
+    const touch = (i, j) => { for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) if (same(i * 3 + a, j * 3 + b)) return true; return false; };
+    for (let i = 0; i < n; i++) { par[i] = i; for (let j = i - 1; j >= 0 && j > i - 11; j--) if (root(i) !== root(j) && touch(i, j)) par[root(i)] = root(j); }
+    const box = new Map();
+    for (let t = 0; t < n; t++) { const r = root(t); let B = box.get(r); if (!B) box.set(r, B = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9, 0]); for (let v = t * 3; v < t * 3 + 3; v++) { const x = X(v), y = Y(v), z = Z(v); B[0] = Math.min(B[0], x); B[1] = Math.max(B[1], x); B[2] = Math.min(B[2], y); B[3] = Math.max(B[3], y); B[4] = Math.min(B[4], z); B[5] = Math.max(B[5], z); } B[6]++; }
+    for (let t = 0; t < n; t++) {
+      const B = box.get(par[t] === t ? t : root(t)), d = [B[1] - B[0], B[3] - B[2], B[5] - B[4]].sort((a, b) => b - a), big = B[6] > 12 && d[1] > 0.9, v = t * 3;
+      const lo = big ? Math.min(Y(v), Y(v + 1), Y(v + 2)) : B[2], hi = big ? Math.max(Y(v), Y(v + 1), Y(v + 2)) : B[3], y = (lo + hi) / 2;
+      const ax = pos[v * 3 + 3] - pos[v * 3], ay = pos[v * 3 + 4] - pos[v * 3 + 1], az = pos[v * 3 + 5] - pos[v * 3 + 2], bx = pos[v * 3 + 6] - pos[v * 3], by = pos[v * 3 + 7] - pos[v * 3 + 1], bz = pos[v * 3 + 8] - pos[v * 3 + 2];
+      const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, flat = Math.abs(ny) > 0.3 * Math.hypot(nx, ny, nz);
+      key[t] = hi < 0.3 ? 0.01 + 0.13 * cl((y + 1.5) / 1.8) : d[0] > 0.9 && d[1] < 0.3 ? (lo > 1.6 && lo > top * 0.5 && hi - lo < 0.4 ? 0.6 + 0.2 * cl(lo / top) : 0.12 + 0.4 * cl(lo / top))   // (a ridge or a purlin waits for the walls)
+        : d[0] < 1.2 && lo < (top < 3.2 ? 1.1 : 0.4) && hi < 1.5 ? 0.88 + 0.1 * hash2(B[0], B[4])
+        : y > top * 0.5 && y > 1.6 && flat && d[1] > 0.3 ? 0.7 + 0.2 * cl((y - top * 0.5) / (top * 0.5)) : y > top * 0.68 && top > 3.2 ? 0.73 + 0.15 * cl((y / top - 0.68) / 0.32) : 0.26 + 0.44 * cl(y / top / (top > 3.2 ? 0.68 : 1));   // (a turret or a gable's peak goes up with the roof)
+    }
+  }
+  const order = Uint32Array.from({ length: n }, (_, i) => i).sort((a, b) => key[a] - key[b] || a - b);
+  return { order, key: Float32Array.from(order, (i) => key[i]) };
+}
+/** How many of the ascending keys are below v. */
+export function countBelow(key, v) { let a = 0, b = key.length; while (a < b) { const m = (a + b) >> 1; if (key[m] < v) a = m + 1; else b = m; } return a; }
+
+// ═════════════════════════════ the small parts (pure) ═════════════════════════════
+/** What is only drawn near by: bottles, lamps, flowers, glazing bars, tools... tris: more triangles than this for each square metre it covers
+ *  (so tiles, boards and wall stones, which make a surface, never count), and more than few; span: at most this long, m; high: nothing over
+ *  this share of the building's height (it stands against the sky). long: a thin part counts as (long x its length) squared, if that is more.
+ *  sizes: [up to so many m2, shown nearer than this, hidden farther than this]: m from the building's small parts, so that each size comes
+ *  and goes when it is about as big to the eye. */
+export const DETAIL = { tris: 44, few: 2, long: 0.4, span: 1.6, high: 0.65, sizes: [[0.45, 60, 66], [0.2, 35, 39], [0.1, 21, 23], [0.05, 14.5, 16], [0.02, 9.5, 10.5]] };
+/** Which triangles are small parts. pos: world corners, nine numbers a triangle; p: the plot. A part is what shares corners (to 2 mm).
+ *  Returns { order: triangle numbers, the big parts' first, then each of DETAIL.sizes; ends: how many up to the end of each; box: how far
+ *  the small parts reach in the plot's frame, [x0, x1, z0, z1] }. */
+export function smallParts(pos, p, o = DETAIL) {
+  const n = pos.length / 9, par = new Int32Array(n), c = Math.cos(p.ry), s = Math.sin(p.ry), root = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+  let size = 64; while (size < n * 6) size *= 2; const slot = new Int32Array(size).fill(-1), at = new Int32Array(n * 9); for (let i = 0; i < at.length; i++) at[i] = Math.round(pos[i] * 500);
+  for (let t = 0; t < n; t++) {
+    par[t] = t;
+    for (let v = t * 9; v < t * 9 + 9; v += 3) {
+      const a = at[v], b = at[v + 1], d = at[v + 2]; let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(d, 83492791)); h = (h ^ (h >>> 15)) & (size - 1);
+      for (;; h = (h + 1) & (size - 1)) { const q = slot[h]; if (q < 0) { slot[h] = v; break; } if (at[q] === a && at[q + 1] === b && at[q + 2] === d) { const i = root(Math.floor(q / 9)), j = root(t); if (i !== j) par[j] = i; break; } }
+    }
+  }
+  const B = new Float32Array(n * 7); let top = -Infinity; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { B[i * 7 + k] = 1e9; B[i * 7 + 3 + k] = -1e9; }
+  for (let t = 0; t < n; t++) {
+    const b = root(t) * 7; B[b + 6]++;
+    for (let v = t * 9; v < t * 9 + 9; v += 3) { const dx = pos[v] - p.x, dz = pos[v + 2] - p.z, x = dx * c - dz * s, y = pos[v + 1] - p.y, z = dx * s + dz * c; if (x < B[b]) B[b] = x; if (y < B[b + 1]) B[b + 1] = y; if (z < B[b + 2]) B[b + 2] = z; if (x > B[b + 3]) B[b + 3] = x; if (y > B[b + 4]) B[b + 4] = y; if (z > B[b + 5]) B[b + 5] = z; if (y > top) top = y; }
+  }
+  const kind = new Uint8Array(n), order = new Uint32Array(n), ends = new Array(o.sizes.length + 1).fill(0), box = [1e9, -1e9, 1e9, -1e9];
+  for (let t = 0; t < n; t++) {
+    const b = root(t) * 7, x = B[b + 3] - B[b], y = B[b + 4] - B[b + 1], z = B[b + 5] - B[b + 2], long = Math.max(x, y, z), thin = Math.min(x, y, z), area = Math.max(1e-4, long * (x + y + z - long - thin));
+    if (area < o.sizes[0][0] && Math.hypot(x, y, z) < o.span && B[b + 6] > o.few && B[b + 6] > o.tris * area && !(long > 0.3 && B[b + 1] > top * o.high)) {
+      const eye = Math.max(area, (o.long * long) ** 2); kind[t] = 1; while (kind[t] < o.sizes.length && eye < o.sizes[kind[t]][0]) kind[t]++;   // (a thin bar across a pane shows further than its area says)
+      box[0] = Math.min(box[0], B[b]); box[1] = Math.max(box[1], B[b + 3]); box[2] = Math.min(box[2], B[b + 2]); box[3] = Math.max(box[3], B[b + 5]);
+    }
+    ends[kind[t]]++;
+  }
+  for (let k = 1; k < ends.length; k++) ends[k] += ends[k - 1];
+  const next = [0, ...ends]; for (let t = 0; t < n; t++) order[next[kind[t]]++] = t;
+  return { order, ends, box };
+}
+/** Metres from (x, z) to the small parts' box of a plot, and how many of the sizes show from there; was: how many did. */
+export function detailFrom(p, box, x, z, k = 1, was = 0, y = p.y) {
+  const c = Math.cos(p.ry), s = Math.sin(p.ry), lx = (x - p.x) * c - (z - p.z) * s, lz = (x - p.x) * s + (z - p.z) * c;
+  const d = k * Math.hypot(Math.max(0, box[0] - lx, lx - box[1]), Math.max(0, box[2] - lz, lz - box[3]), Math.max(0, y - p.y - 6)); let n = 0;
+  while (n < DETAIL.sizes.length && d < DETAIL.sizes[n][n < was ? 2 : 1]) n++; return n;
+}
+
 // ═════════════════════════════ the game side ═════════════════════════════
 const NEAR_D = 520, FAR_D = 3200;
+const FOV0 = Math.tan(38 * Math.PI / 360);   // index.html's camera
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const nameOf = (id) => BUILDINGS[id].name.toLowerCase();
 
@@ -281,7 +403,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
 
   // ---- the save
   const G = () => { if (!state.g.home || state.g.home.v !== 1 || !state.g.home.lv) state.g.home = migrateHome(state.g.home); return state.g.home; };
-  state.on('load', () => { state.g.home = migrateHome(state.g.home); growCrops(G(), state.g.day); refresh(true); });
+  state.on('load', () => { state.g.home = migrateHome(state.g.home); growCrops(G(), state.g.day); stopWork(); refresh(true); for (const id of IDS) unsettled.add(id); });   // (a save made where a wall stands now)
   G();
 
   // ---- plots: floor heights from the real ground
@@ -307,52 +429,105 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   // ---- meshes: merged near layers (solid, glass, glow), the far shells, a coarse shadow caster
   const group = new THREE.Group(); group.name = 'home-key'; scene.add(group);
   const glassMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide, forceSinglePass: true });   // both sides: the town kit's lamp spill is wound face down
   const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const solidMat = S.mats().solid2;
-  const near = { solid: null, glass: null, glow: null, lights: null, glassBase: null, glassLit: null, glassTag: null, glowBase: null, glowLit: null, glowTag: null };
-  let farMesh = null, shadowMesh = null, risingMesh = null;
-  const cache = new Map();   // `${id}:${level}:${sig}` -> { solid, glass, glow (arrays), info }
+  const near = { solid: null, detail: null, glass: null, glow: null, lights: null, glassBase: null, glassLit: null, glassTag: null, glowBase: null, glowLit: null, glowTag: null };
+  let farMesh = null, shadowMesh = null;
+  const cache = new Map();   // `${id}:${level}:${sig}` -> { solid, glass, glow (arrays), info, floors }
+  const mountsAt = (lv) => view.trophies.slice(0, CAPACITY.trophy.mounts[lv - 1] || 0);
+  const mountSig = () => mountsAt(lvOf('trophy')).map((t) => Math.round(t.len * 20)).join(',');
+  const toArrays = (L) => ({ pos: Float32Array.from(L.pos), col: Float32Array.from(L.col), lit: L.lit ? Float32Array.from(L.lit) : null, tag: L.lit ? Float32Array.from(L.sway) : null });
   function piece(id, lv) {
-    const tro = id === 'trophy' ? view.trophies.slice(0, CAPACITY.trophy.mounts[lv - 1]) : null;
-    const sig = tro ? tro.map((t) => Math.round(t.len * 20)).join(',') : '';
+    const tro = id === 'trophy' ? mountsAt(lv) : null, sig = tro ? tro.map((t) => Math.round(t.len * 20)).join(',') : '';
     const key = `${id}:${lv}:${sig}`; let c = cache.get(key); if (c) return c;
-    const K = Kit.makeKit(H); const info = drawBuilding(K, plots[id], lv, { trophies: tro || [] });
-    c = { solid: { pos: K.solid.pos, col: K.solid.col }, glass: { pos: K.glass.pos, col: K.glass.col, lit: K.glass.lit, tag: K.glass.sway }, glow: { pos: K.glow.pos, col: K.glow.col, lit: K.glow.lit, tag: K.glow.sway }, info };
+    const K = Kit.makeKit(H), info = drawBuilding(K, plots[id], lv, { trophies: tro || [] });
+    c = { solid: toArrays(K.solid), glass: toArrays(K.glass), glow: toArrays(K.glow), info, floors: floorsOf(id, info.walk) };
+    c.solid.nrm = flatNormals(c.solid.pos);   // kept with the piece: a rebuild only copies
+    c.lights = Kit.glassLights(c.glass, { fade: 0.3 });
+    boxTops(info.boxes, c.solid.pos);
+    bigFirst(c.solid, plots[id]); if (id === 'aquarium') bigFirst(c.glass, plots[id]);   // (the fish behind the panes)
     if (tro !== null) for (const k of [...cache.keys()]) if (k.startsWith(`trophy:${lv}:`)) cache.delete(k);
     cache.set(key, c); return c;
   }
-  function concat(parts, key) {
-    let n = 0; for (const p of parts) n += p[key].pos.length;
-    const pos = new Float32Array(n), col = new Float32Array(n), lit = key === 'solid' ? null : new Float32Array(n), tag = key === 'solid' ? null : new Float32Array(n / 3);
-    let o = 0, ot = 0;
-    for (const p of parts) { const L = p[key]; pos.set(L.pos, o); col.set(L.col, o); if (lit) { lit.set(L.lit, o); tag.set(L.tag, ot); } o += L.pos.length; ot += L.pos.length / 3; }
-    return { pos, col, lit, tag, n: n / 3 };
+  /** The triangles of L again with its big parts first and its small ones after them, size by size (smallParts). */
+  function bigFirst(L, p) {
+    const { order, ends, box } = smallParts(L.pos, p); L.ends = ends; L.box = box;
+    for (const k of ['pos', 'col', 'nrm', 'lit', 'tag']) { const A = L[k]; if (!A) continue; const w = k === 'tag' ? 3 : 9, B = new Float32Array(A.length); for (let i = 0; i < order.length; i++) for (let j = 0, a = i * w, b = order[i] * w; j < w; j++) B[a + j] = A[b + j]; L[k] = B; }
   }
-  function geoOf(A) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(A.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(A.col, 3)); return g; }
+  function flatNormals(P) {
+    const N = new Float32Array(P.length);
+    for (let i = 0; i < P.length; i += 9) {
+      const ax = P[i + 6] - P[i + 3], ay = P[i + 7] - P[i + 4], az = P[i + 8] - P[i + 5], bx = P[i] - P[i + 3], by = P[i + 1] - P[i + 4], bz = P[i + 2] - P[i + 5];
+      const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = Math.hypot(x, y, z) || 1;
+      for (let v = 0; v < 9; v += 3) { N[i + v] = x / l; N[i + v + 1] = y / l; N[i + v + 2] = z / l; }
+    }
+    return N;
+  }
+  /** Each box gets r, its reach (world.js near() then needs no square root), and top, the height the camera must clear (camera.js): what stands on it without a gap. */
+  function boxTops(boxes, P) {
+    for (const b of boxes) {
+      b.r = Math.hypot(b.hw, b.hd); if (b.top != null) continue;
+      const c = Math.cos(b.rot), s = Math.sin(b.rot), spans = [];
+      for (let i = 0; i < P.length; i += 9) {
+        const dx = (P[i] + P[i + 3] + P[i + 6]) / 3 - b.x, dz = (P[i + 2] + P[i + 5] + P[i + 8]) / 3 - b.z; if (dx * dx + dz * dz > (b.r + 0.1) ** 2) continue;
+        if (Math.abs(dx * c - dz * s) < b.hw + 0.1 && Math.abs(dx * s + dz * c) < b.hd + 0.1) spans.push([Math.min(P[i + 1], P[i + 4], P[i + 7]), Math.max(P[i + 1], P[i + 4], P[i + 7])]);
+      }
+      let top = H(b.x, b.z) + 0.6; spans.sort((p, q) => p[0] - q[0]);
+      for (const [lo, hi] of spans) { if (lo > top + 0.35) break; if (hi > top) top = hi; }
+      b.top = top;
+    }
+  }
+  /** One layer of several pieces in one. part: 'big' or 'small' only those parts of each, else all of it. */
+  function concat(parts, key, part = '') {
+    const Ls = parts.map((c) => { const L = c[key], n = L.pos.length / 9, a = part === 'small' ? L.ends[0] : 0, b = part === 'big' ? L.ends[0] : n, cut = (A, w) => A && A.subarray(a * w, b * w); return { pos: cut(L.pos, 9), col: cut(L.col, 9), nrm: cut(L.nrm, 9), lit: cut(L.lit, 9), tag: cut(L.tag, 3) }; });
+    let n = 0; for (const L of Ls) n += L.pos.length;
+    const pos = new Float32Array(n), col = new Float32Array(n), solid = key === 'solid', nrm = solid ? new Float32Array(n) : null, lit = solid ? null : new Float32Array(n), tag = solid ? null : new Float32Array(n / 3);
+    let o = 0, ot = 0;
+    for (const L of Ls) { pos.set(L.pos, o); col.set(L.col, o); if (solid) nrm.set(L.nrm, o); else { lit.set(L.lit, o); tag.set(L.tag, ot); } o += L.pos.length; ot += L.pos.length / 3; }
+    return { pos, col, nrm, lit, tag, n: n / 3 };
+  }
+  function geoOf(A) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(A.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(A.col, 3)); if (A.nrm) g.setAttribute('normal', new THREE.BufferAttribute(A.nrm, 3)); return g; }
   function dropMesh(m) { if (!m) return; group.remove(m); m.geometry.dispose(); }
   let building = null;   // { id, level, t } while a building goes up
-  const placed = { boxes: [], obstacles: [], walk: [], info: {} };   // what the built buildings add to the walker's world
+  let stale = false;   // changed while away from home: drawn on coming back
+  const unsettled = new Set();   // buildings whose walls and floors have just changed: see that the player is not in one (settle)
+  const work = { meshes: [], fresh: null, old: null, scaf: null, solid: false };   // the meshes of the build moment (makeWork below)
+  // under: the island's own rocks that a building stands over. boxes, obstacles, floors, walk: what the built buildings add to the walker's world. info: each building as it stands now (its spots, berths, beds)
+  const placed = { boxes: [], obstacles: [], walk: [], floors: [], info: {}, of: {}, under: [] };
+  /** The step of a building that stands: while the next one goes up the old one does, until the new walls are up. 0: nothing yet. */
+  const standing = (id) => (building && building.id === id && !work.solid ? building.level - 1 : lvOf(id));
+  /** Everything about the look and the walls again, from what is shown now. Away from home the ground under the Key does not answer: later, then. */
+  function redraw() {
+    if (!atHome()) { stale = true; return; }
+    stale = false; if (building && !work.meshes.length) makeWork();
+    rebuild(); placeStakes(); placePlants();
+  }
   function rebuild() {
-    const parts = [], farK = Kit.makeKit(H);
+    const parts = [], farK = Kit.makeKit(H), used = new Set();
     for (const m of ['solid', 'glass', 'glow']) { dropMesh(near[m]); near[m] = null; }
     if (near.lights) { dropMesh(near.lights.mesh); near.lights = null; }
-    dropMesh(farMesh); dropMesh(shadowMesh); farMesh = shadowMesh = null;
-    placed.info = {};
+    if (near.detail) { dropMesh(near.detail.mesh); near.detail = null; }
+    dropMesh(farMesh); dropMesh(shadowMesh); farMesh = shadowMesh = null; const ids = [];
     for (const id of IDS) {
       const lv = lvOf(id); if (!lv) continue;
-      const c = piece(id, lv); placed.info[id] = c.info;
-      if (building && building.id === id) continue;
-      parts.push(c); farShell(farK, plots[id], lv);
+      if (building && building.id === id) { used.add(piece(id, building.level)); if (building.level > 1) used.add(piece(id, building.level - 1)); continue; }   // drawn by the build moment, with its own shadow
+      const c = piece(id, lv); used.add(c); parts.push(c); ids.push(id); farShell(farK, plots[id], lv);
     }
+    for (const [k, c] of cache) if (!used.has(c)) cache.delete(k);   // steps that are gone
     if (parts.length) {
-      const sA = concat(parts, 'solid'), gA = concat(parts, 'glass'), wA = concat(parts, 'glow');
-      const s = new THREE.Mesh(geoOf(sA), solidMat); s.geometry.computeVertexNormals(); s.name = 'home-buildings'; s.castShadow = false; s.receiveShadow = true; near.solid = s; group.add(s);
+      const sA = concat(parts, 'solid', 'big'), dA = concat(parts, 'solid', 'small'), fish = ids.indexOf('aquarium'), gA = concat(fish < 0 ? parts : [...parts.filter((c, i) => i !== fish), parts[fish]], 'glass'), wA = concat(parts, 'glow');
+      const s = new THREE.Mesh(geoOf(sA), solidMat); s.name = 'home-buildings'; s.castShadow = false; s.receiveShadow = true; near.solid = s; group.add(s);
+      if (dA.n) {   // every small part in one mesh too; its index holds only those near enough to be seen (details below)
+        const g = geoOf(dA), index = new THREE.BufferAttribute(new Uint32Array(dA.n), 1); index.setUsage(THREE.DynamicDrawUsage); g.setIndex(index); g.setDrawRange(0, 0);
+        const m = new THREE.Mesh(g, solidMat); m.name = 'home-detail'; m.castShadow = false; m.receiveShadow = true; m.visible = false; group.add(m); let at = 0;
+        near.detail = { mesh: m, of: parts.map((c, i) => { const L = c.solid, q = { id: ids[i], at, ends: L.ends, box: L.box }; at += L.ends[L.ends.length - 1] - L.ends[0]; return q; }), fish: fish < 0 ? null : parts[fish].glass.box, glass: fish < 0 ? null : parts[fish].glass.ends.map((v) => gA.n - (parts[fish].glass.pos.length / 9 - v) * 3), key: '' };
+      }
       if (gA.n) { const m = new THREE.Mesh(geoOf(gA), glassMat); m.name = 'home-glass'; near.glass = m; near.glassBase = Float32Array.from(gA.col); near.glassLit = gA.lit; near.glassTag = gA.tag; group.add(m); }
       // the lit windows as soft points of light (town-kit lightsLayer), so from the air or the sea at night the buildings show
       // their lamps (Phase 14, S-15: the glass alone is a few pixels from there); close by the glass itself shows
-      if (gA.n) { const Lp = Kit.glassLights(gA, { fade: 0.3 }); if (Lp.size.length) { near.lights = Kit.lightsLayer(Lp, 'home-lights'); group.add(near.lights.mesh); } }
-      if (wA.n) { const m = new THREE.Mesh(geoOf(wA), glowMat); m.name = 'home-glow'; m.renderOrder = 2; near.glow = m; near.glowBase = Float32Array.from(wA.col); near.glowLit = wA.lit; near.glowTag = wA.tag; group.add(m); }
+      { const Lp = {}; for (const k in parts[0].lights) Lp[k] = parts.flatMap((c) => c.lights[k]); if (Lp.size.length) { near.lights = Kit.lightsLayer(Lp, 'home-lights'); group.add(near.lights.mesh); } }
+      if (wA.n) { const m = new THREE.Mesh(geoOf(wA), glowMat); m.name = 'home-glow'; m.renderOrder = 2; near.glow = m; near.glowBase = Float32Array.from(wA.col); near.glowDay = near.glowBase.some((v) => v > 0.002); near.glowLit = wA.lit; near.glowTag = wA.tag; group.add(m); }
       if (farK.solid.tris) {
         farMesh = new THREE.Mesh(farK.solid.geometry(), S.mats().solid2); farMesh.name = 'home-far'; farMesh.castShadow = false; group.add(farMesh);
         shadowMesh = new THREE.Mesh(farMesh.geometry, proxyMat); shadowMesh.name = 'home-shadow'; shadowMesh.castShadow = true; shadowMesh.receiveShadow = false; group.add(shadowMesh);
@@ -361,26 +536,86 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     lastGlow = -1; lodState = null;
     placeColliders();
   }
-  // ---- the walker's world: boxes, obstacles and the jetty and slip walkways
+  // ---- the walker's world: boxes, obstacles and what you stand on (terraces, stairs, verandas, the jetty). Only at home (redraw): away, world.boxes is an empty list
   function placeColliders() {
-    const B = world.boxes, O = world.obstacles;
-    for (const b of placed.boxes) { const i = B.indexOf(b); if (i >= 0) B.splice(i, 1); }
-    for (const o of placed.obstacles) { const i = O.indexOf(o); if (i >= 0) O.splice(i, 1); }
-    placed.boxes = []; placed.obstacles = []; placed.walk = [];
-    for (const id in placed.info) {
-      if (building && building.id === id && building.t < BUILD_SECONDS) continue;
-      const I = placed.info[id]; for (const b of I.boxes) { B.push(b); placed.boxes.push(b); } for (const o of I.obstacles) { O.push(o); placed.obstacles.push(o); }
+    const drop = (L, gone) => { if (!gone.length) return; const S0 = new Set(gone); let n = 0; for (let i = 0; i < L.length; i++) if (!S0.has(L[i])) L[n++] = L[i]; L.length = n; };
+    const inPlot = (o) => Object.keys(placed.of).some((id) => { const p = plots[id], c = Math.cos(p.ry), s = Math.sin(p.ry), dx = o.x - p.x, dz = o.z - p.z; return Math.abs(dx * c - dz * s) < p.w / 2 && Math.abs(dx * s + dz * c) < p.d / 2; });
+    const was = placed.of; drop(world.boxes, placed.boxes); drop(world.obstacles, placed.obstacles);
+    for (const o of placed.under) world.obstacles.push(o); placed.under = [];
+    placed.boxes = []; placed.obstacles = []; placed.walk = []; placed.floors = []; placed.info = {}; placed.of = {};
+    for (const id of IDS) {
+      if (!lvOf(id)) continue;
+      const lv = standing(id); placed.info[id] = piece(id, lv || lvOf(id)).info; if (!lv) continue;   // (a first step going up: its places are known, its walls not up yet)
+      const c = piece(id, lv), I = c.info; placed.of[id] = I;
+      for (const b of I.boxes) { world.boxes.push(b); placed.boxes.push(b); }
+      for (const o of I.obstacles) { world.obstacles.push(o); placed.obstacles.push(o); }
       for (const w of I.walk) placed.walk.push({ ...w, p: plots[id] });
+      if (c.floors) placed.floors.push(c.floors);
     }
+    // a shore boulder or a palm of the island's own whose middle is on a built plot, under a deck or under a wall of ours: the building stands over it, so it stops nobody up there
+    if (placed.boxes.length || placed.floors.length) { placed.under = world.obstacles.filter((o) => !o.home && !o.bush && (walkAt(o.x, o.z) != null || inPlot(o) || !clearOf(o.x, o.z, placed.boxes, [], 0.1))); drop(world.obstacles, placed.under); }
+    for (const id of IDS) if (was[id] !== placed.of[id]) unsettled.add(id);
+    doors.clear();
   }
-  const walkAt = (x, z) => {
-    for (const w of placed.walk) {
-      const p = w.p, dx = x - p.x, dz = z - p.z, c = Math.cos(p.ry), s = Math.sin(p.ry), lx = dx * c - dz * s, lz = dx * s + dz * c;
-      if (lx >= w.x0 && lx <= w.x1 && lz >= w.z0 && lz <= w.z1) return w.y;
+  /** A building's walk rectangles for walkAt: numbers in one flat list, the highest first, with the plot's turn and their bounds. */
+  function floorsOf(id, walk) {
+    if (!walk.length) return null;
+    const p = plots[id], W = walk.slice().sort((a, b) => b.y - a.y), r = new Float64Array(W.length * 5); W.forEach((w, i) => r.set([w.x0, w.x1, w.z0, w.z1, w.y], i * 5));
+    const lo = (k) => Math.min(...W.map((w) => w[k])), hi = (k) => Math.max(...W.map((w) => w[k]));
+    const F = { id, x: p.x, z: p.z, c: Math.cos(p.ry), s: Math.sin(p.ry), x0: lo('x0'), x1: hi('x1'), z0: lo('z0'), z1: hi('z1'), r, R2: 0 };
+    F.R2 = Math.max(F.x0 * F.x0, F.x1 * F.x1) + Math.max(F.z0 * F.z0, F.z1 * F.z1); return F;
+  }
+  /** The floor of the Key's buildings at (x, z), or null: the highest one, but for someone at height y the highest they could be on (a
+   *  platform overhead does not hide the terrace under it). Many times a frame: a distance and a bounds test a building, nothing made. */
+  function walkAt(x, z, y = Infinity) {
+    const L = placed.floors; let out = null, over = null;
+    for (let i = 0; i < L.length; i++) {
+      const F = L[i], dx = x - F.x, dz = z - F.z; if (dx * dx + dz * dz > F.R2) continue;
+      const lx = dx * F.c - dz * F.s, lz = dx * F.s + dz * F.c; if (lx < F.x0 || lx > F.x1 || lz < F.z0 || lz > F.z1) continue;
+      const r = F.r;
+      for (let k = 0; k < r.length; k += 5) if (lx >= r[k] && lx <= r[k + 1] && lz >= r[k + 2] && lz <= r[k + 3]) {
+        const h = r[k + 4]; if (h - 0.75 >= y) { if (over == null || h > over) over = h; continue; }
+        if (out == null || h > out) out = h; break;
+      }
     }
-    return null;
-  };
-  if (world.walkHeight) { const base = world.walkHeight; world.walkHeight = (x, z) => { const y = placed.walk.length ? walkAt(x, z) : null; return y != null ? y : base.call(world, x, z); }; }
+    return out ?? over;
+  }
+  let baseWalk = null;
+  if (world.walkHeight) {
+    const base = baseWalk = world.walkHeight;
+    world.walkHeight = (x, z) => {
+      const q = base.call(world, x, z); if (!placed.floors.length) return q;
+      const P = player && player.mode === 'walk' ? player.position : null, by = P && Math.abs(P.x - x) < 2 && Math.abs(P.z - z) < 2;   // round the walker: the floor they are on
+      const y = walkAt(x, z, by ? P.y : Infinity); return y != null && y > q ? y : q;
+    };
+  }
+  /** What someone coming from height y stands on at (x, z), and the walls round there. */
+  const surface = (x, z, y) => { const q = baseWalk ? baseWalk.call(world, x, z) : H(x, z), w = walkAt(x, z, y); return w != null && w > q ? w : q; };
+  const wallsBy = (x, z, R) => ({ surface, ground: H, boxes: (world.boxesNear ? world.boxesNear(x, z, R) : world.boxes).slice(), posts: (world.obstaclesNear ? world.obstaclesNear(x, z, R) : world.obstacles).slice(), R });
+  /** Is (x, z) in or right beside what stands of building id? */
+  function reachOf(id, x, z) {
+    const I = placed.of[id], p = plots[id]; if (!I) return false;
+    for (const b of I.boxes) if ((b.x - x) ** 2 + (b.z - z) ** 2 < (b.r + 2) ** 2) return true;
+    for (const o of I.obstacles) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 2) ** 2) return true;
+    const c = Math.cos(p.ry), s = Math.sin(p.ry), dx = x - p.x, dz = z - p.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
+    if (Math.abs(lx) < p.w / 2 + 1 && Math.abs(lz) < p.d / 2 + 1) return true;   // (shut in by walls further off)
+    return I.walk.some((w) => lx > w.x0 - 1 && lx < w.x1 + 1 && lz > w.z0 - 1 && lz < w.z1 + 1);
+  }
+  /** The walls and floors have changed: a player on foot where a wall stands now, or under a new low floor, or shut in, goes to the nearest place to stand. */
+  function settle() {
+    if (!player || (player.mode !== 'walk' && player.mode !== 'swim')) return;
+    const p = player.position, near1 = [...unsettled].some((id) => reachOf(id, p.x, p.z)); if (!near1) return;
+    const W = wallsBy(p.x, p.z, 9);
+    if (player.mode === 'swim' && clearOf(p.x, p.z, W.boxes, W.posts)) return;
+    const top = walkAt(p.x, p.z), g = baseWalk ? baseWalk.call(world, p.x, p.z) : H(p.x, p.z);
+    const y = top != null && top > p.y + 0.02 && top - g < WALKER.head ? top : p.y, up = clearOf(p.x, p.z, W.boxes, W.posts) && Math.abs(surface(p.x, p.z, y) - y) < 0.3 && y - g > WALKER.head;
+    const q = up ? null : standNear(p.x, p.z, y, W);   // y: up onto a floor laid over where they stand; up: at the top of a tower, by its ladder, they are well placed
+    if (q === false) return;
+    if (!q && y === p.y) return;
+    const to = q || { x: p.x, y, z: p.z };
+    if (player.mode === 'swim' && player.setMode) player.setMode('walk', { ...to, facing: player.facing }); else { p.x = to.x; p.y = to.y; p.z = to.z; }
+    if (player.velocity) player.velocity.set(0, 0, 0);
+  }
 
   // ---- instanced bits: plot stakes, gather heaps, scaffolding, garden crops
   const stakeGeo = (() => { const b = new S.Builder(5), P = new Kit.Poly(b); P.at(0, 0, 0, 0); P.box(0, 0.55, 0, 0.09, 1.3, 0.09, Kit.PAL.woodL); P.box(0.02, 1.12, 0.06, 0.05, 0.22, 0.14, Kit.lin('#d8492e')); return b.geometry(); })();
@@ -392,8 +627,6 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   };
   const heaps = {}, spots = [];
   for (const k of ['driftwood', 'stone', 'thatch']) { const m = new THREE.InstancedMesh(heapGeo[k], S.mats().solid2, GATHER[k].spots); m.name = 'home-heaps-' + k; m.castShadow = false; m.frustumCulled = false; heaps[k] = m; group.add(m); }
-  const scafGeo = new THREE.BoxGeometry(0.12, 1, 0.12).translate(0, 0.5, 0); scafGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(scafGeo.attributes.position.count * 3).fill(0.62), 3));
-  const scaffold = new THREE.InstancedMesh(scafGeo, S.mats().solid, 20); scaffold.name = 'home-scaffold'; scaffold.visible = false; scaffold.frustumCulled = false; group.add(scaffold);
   const plantGeo = (() => { const b = new S.Builder(9), P = new Kit.Poly(b); P.at(0, 0, 0, 0); P.lathe(0, 0, 0, [[0.05, 0], [0.2, 0.12], [0.22, 0.25], [0.12, 0.36], [0, 0.4]], 5, [1, 1, 1]); return b.geometry(); })();
   const plants = new THREE.InstancedMesh(plantGeo, S.mats().solid, 96); plants.name = 'home-crops'; plants.castShadow = false; plants.count = 0; group.add(plants);
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
@@ -409,7 +642,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   }
   function placePlants() {
     const lv = lvOf('garden'), I = placed.info.garden; let n = 0;
-    if (lv && I && I.beds && !(building && building.id === 'garden' && building.t < BUILD_SECONDS)) {
+    if (lv && I && I.beds && !(building && building.id === 'garden')) {
       const crops = cropsAt(lv), h = G();
       I.beds.forEach((b, bi) => {
         for (let k = 0; k < 18 && n < 96; k++) {
@@ -491,7 +724,22 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   // ---- interactables: the marker post, and one at each plot's front
   state.addInteractable({ id: 'home-claim', x: CLAIM.x, z: CLAIM.z, r: 2.6, label: 'E claim Driftwood Key', enabled: () => !view.claimed && !guest(), use: () => open(null) });
   state.addInteractable({ id: 'home-plan', x: CLAIM.x, z: CLAIM.z, r: 2.6, label: 'E open the building plan for the Key', enabled: () => view.claimed, use: () => open(null) });
-  const doorOf = (id) => { const I = placed.info[id]; if (lvOf(id) && I && I.spots.door) return I.spots.door; const p = plots[id], [x, z] = toWorld(p, 0, p.d / 2 + 1.6); return { x, y: p.y, z }; };
+  // where E answers at a plot: the building's door, or before it stands the ground before the plot; somewhere dry you can stand and walk to
+  const doors = new Map();
+  function doorOf(id) {
+    let q = doors.get(id); if (q) return q;
+    const I = placed.info[id], p = plots[id], d = lvOf(id) && I && (I.spots.door || I.spots.root), [x, z] = d ? [d.x, d.z] : toWorld(p, 0, p.shore ? -p.d / 2 - 1.2 : p.d / 2 + 1.6), y = d ? d.y : p.y;
+    q = { x, y, z };
+    if (!atHome()) return q;
+    const W = wallsBy(x, z, 6), h = surface(x, z, y);
+    if (h < 0.15 || !clearOf(x, z, W.boxes, W.posts) || !wayOut(x, z, h, W)) { const s = standNear(x, z, h, { ...W, min: 0.15 }); if (s) q = s; }
+    doors.set(id, q); return q;
+  }
+  /** Four metres straight ahead one way or another: enough to know a place is not shut in, for much less than the flood. */
+  function wayOut(x, z, y, W) {
+    for (let a = 0; a < 12; a++) { const dx = Math.sin(a * Math.PI / 6), dz = Math.cos(a * Math.PI / 6); let h = y, d = 0.25; for (; d <= 4; d += 0.25) { const n = surface(x + dx * d, z + dz * d, h); if (n < 0 || Math.abs(n - h) > 0.35 || !clearOf(x + dx * d, z + dz * d, W.boxes, W.posts)) break; h = n; } if (d > 4) return true; }
+    return false;
+  }
   for (const id of IDS) {
     const it = { id: 'home-plot-' + id, x: 0, z: 0, r: 2.4, get label() { return lvOf(id) ? `E ${nameOf(id)}: ${BUILDINGS[id].levels[lvOf(id) - 1].name.toLowerCase()}` : `E build here: the ${nameOf(id)}`; },
       enabled: () => view.claimed && !(building && building.id === id), use: () => open(id) };
@@ -500,24 +748,81 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   }
 
   // ---- building
-  function startBuild(id, level) {
-    building = { id, level, t: 0 };
-    rebuild();
-    const c = piece(id, level), g = geoOf(concat([c], 'solid')), p = plots[id];
-    g.translate(-p.x, -p.y, -p.z); g.computeVertexNormals();
-    risingMesh = new THREE.Mesh(g, solidMat); risingMesh.name = 'home-rising'; risingMesh.position.set(p.x, p.y, p.z); risingMesh.scale.set(1, 0.02, 1); group.add(risingMesh);
-    // scaffold poles round the footprint
-    let n = 0; const hw = p.w / 2 + 0.6, hd = p.d / 2 + 0.6;
-    for (let i = 0; i < 5 && n < 20; i++) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      if (n >= 20) break; const lx = sx * hw * (i < 4 ? 1 : 0.2), lz = sz * hd * (i % 2 ? 0.4 : 1), [x, z] = toWorld(p, lx, lz); setI(scaffold, n++, x, H(x, z) - 0.2, z, p.ry, 1, 0.1);
-    }
-    scaffold.count = n; scaffold.visible = true; scaffold.instanceMatrix.needsUpdate = true;
-    placeStakes();
+  // The build moment (BUILD_SECONDS): scaffolding and stacks of the step's materials go up, the new step grows part by part from the ground
+  // while the old one goes the same way under it, and the scaffolding comes down. Three meshes drawn by range (workOrder), gone at the end.
+  function workMesh(pos, col, name) {
+    const nrm = flatNormals(pos), m = new THREE.Mesh(geoOf({ pos, col, nrm }), solidMat); m.name = name; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; group.add(m); work.meshes.push(m); return m;
   }
+  function orderedMesh(c, p, top, along, name) {   // (the panes with it, dark: the lamps are lit when the work is done)
+    const pos = new Float32Array(c.solid.pos.length + c.glass.pos.length), col = new Float32Array(pos.length); pos.set(c.solid.pos); pos.set(c.glass.pos, c.solid.pos.length); col.set(c.solid.col); col.set(c.glass.col, c.solid.col.length);
+    const { order, key } = workOrder(pos, p, top, along), P2 = new Float32Array(pos.length), C2 = new Float32Array(pos.length);
+    for (let i = 0; i < order.length; i++) { const o = order[i] * 9; for (let k = 0; k < 9; k++) { P2[i * 9 + k] = pos[o + k]; C2[i * 9 + k] = col[o + k]; } }
+    return { mesh: workMesh(P2, C2, name), key };
+  }
+  function makeWork() {
+    const { id, level } = building, p = plots[id], c = piece(id, level), was = level > 1 ? piece(id, level - 1) : null, along = id === 'docks'; let top = 1;
+    for (const q of was ? [c, was] : [c]) for (let i = 0; i < q.solid.pos.length; i += 3) top = Math.max(top, along ? (q.solid.pos[i] - p.x) * Math.sin(p.ry) + (q.solid.pos[i + 2] - p.z) * Math.cos(p.ry) : q.solid.pos[i + 1] - p.y);
+    work.fresh = orderedMesh(c, p, top, along, 'home-rising'); work.old = was ? orderedMesh(was, p, top, along, 'home-replaced') : null;
+    const sc = scaffolding(id, c, costOf(id, level)); work.scaf = sc ? { mesh: workMesh(sc.pos, sc.col, 'home-scaffold'), n: sc.n, heaps: sc.heaps } : null;
+    showWork(building.t);
+  }
+  function dropWork() { for (const m of work.meshes) dropMesh(m); work.meshes.length = 0; work.fresh = work.old = work.scaf = null; work.solid = false; }
+  /** The work as it looks t seconds in (any t: a guest may join in the middle), and the walls that count then. */
+  function showWork(t) {
+    const r = shownAt(t), k = t / BUILD_SECONDS, solid = r >= (building.id === 'docks' ? 1 : WORK.solid);   // (a longer jetty holds nobody before its planks are down)
+    if (work.fresh) { const { mesh, key } = work.fresh; mesh.geometry.setDrawRange(0, (r >= 1 ? key.length : countBelow(key, r)) * 3); }
+    if (work.old) { const { mesh, key } = work.old, a = r >= 1 ? key.length : countBelow(key, r - WORK.lag); mesh.geometry.setDrawRange(a * 3, (key.length - a) * 3); }
+    if (work.scaf) { const { mesh, n, heaps } = work.scaf, u = k < WORK.up ? k / WORK.up : k > WORK.strike ? Math.max(0, (1 - k) / (1 - WORK.strike)) : 1; mesh.geometry.setDrawRange(0, Math.round(heaps * Math.min(1, u * 6) + (n - heaps) * u) * 3); }
+    if (solid !== work.solid) { work.solid = solid; if (atHome()) placeColliders(); }
+  }
+  /** Poles, ledgers, braces, a ladder and planks round the new step, and stacks of what it is made of by the way in. Triangles bottom up, the stacks first. */
+  function scaffolding(id, c, cost) {
+    const p = plots[id], K = Kit.makeKit(H), P = K.P, pole = Kit.lin('#b3925f'), poleD = Kit.lin('#8f7046'), plank = Kit.lin('#c9a870'), mul = (a, k) => a.map((v) => v * k);
+    const gy = (lx, lz) => { const [x, z] = toWorld(p, lx, lz); return H(x, z) - p.y; }, cs = Math.cos(p.ry), sn = Math.sin(p.ry);
+    let x0 = 0, x1 = 0, z0 = 0, z1 = 0, top = 0; const L = c.solid.pos, wx = p.w / 2 + 1.5, wz = p.d / 2 + 1.5;
+    for (let i = 0; i < L.length; i += 3) { const y = L[i + 1] - p.y; if (y < 1) continue; const dx = L[i] - p.x, dz = L[i + 2] - p.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs; if (Math.abs(lx) > wx || Math.abs(lz) > wz) continue; x0 = Math.min(x0, lx); x1 = Math.max(x1, lx); z0 = Math.min(z0, lz); z1 = Math.max(z1, lz); top = Math.max(top, y); }
+    // the stacks: up to four of the step's materials, on dry ground either side of the way in
+    P.at(p.x, p.y, p.z, p.ry); const back = p.shore ? -1 : 1, at = [];
+    for (const [u, v] of [[-1, 0.7], [1, 0.7], [-1, -0.1], [1, -0.1], [-1, 1.5], [1, 1.5]]) { const lx = u * (p.w / 2 + 2.1), lz = back * (v * p.d / 2 + (v > 1 ? 1 : 0)), [x, z] = toWorld(p, lx, lz); if (gy(lx, lz) + p.y > 0.4 && clearOf(x, z, c.info.boxes, world.obstacles, 0.7)) at.push([lx, lz]); }
+    Object.entries(cost.mats).sort((a, b) => b[1] - a[1]).slice(0, 4).forEach(([m], i) => {
+      if (!at[i]) return; const [lx, lz] = at[i]; P.push(lx, gy(lx, lz), lz, 0.4 * (hash2(i, p.w) - 0.5));
+      if (m === 'stone') for (let k = 0; k < 6; k++) P.box((k % 3 - 1) * 0.42, 0.14 + (k > 2 ? 0.26 : 0), (k % 2 - 0.5) * 0.3, 0.4, 0.3, 0.42, mul(Kit.PAL.stone, 0.8 + 0.3 * hash2(k, 3)), { ry: hash2(k, 5) });
+      else if (m === 'brick') for (let k = 0; k < 6; k++) P.box(0, 0.08 + k * 0.13, 0, 1.0 - (k === 5 ? 0.5 : 0), 0.12, 0.55, mul(Kit.PAL.brick, 0.85 + 0.25 * hash2(k, 7)));
+      else if (m === 'thatch') for (let k = 0; k < 5; k++) { P.push(-0.55, 0.17 + (k > 2 ? 0.27 : 0), (k % 3 - 1) * 0.36 + (k > 2 ? 0.18 : 0), 0.1 * (hash2(k, 8) - 0.5), 0, -Math.PI / 2); P.lathe(0, 0, 0, [[0, 0], [0.21, 0.02], [0.14, 0.5], [0.2, 1.1], [0, 1.12]], 6, mul(Kit.lin('#b59a5e'), 0.8 + 0.3 * hash2(k, 9))); P.pop(); }   // tied bundles lying side by side
+      else if (m === 'rope') P.lathe(0, 0, 0, [[0.3, 0], [0.36, 0.1], [0.32, 0.22], [0.16, 0.24], [0.14, 0.06]], 8, Kit.PAL.rope);
+      else if (m === 'iron' || m === 'glass') { P.box(0, 0.24, 0, 0.7, 0.44, 0.5, poleD); P.box(0, 0.48, 0, 0.76, 0.05, 0.56, plank); }
+      else for (let k = 0; k < 7; k++) P.box(0.1 * (hash2(k, 2) - 0.5), 0.08 + Math.floor(k / 3) * 0.14, (k % 3 - (k > 5 ? 0 : 1)) * 0.24, 1.9, 0.12, 0.2, mul(m === 'timber' ? plank : Kit.lin('#b9ad98'), 0.82 + 0.3 * hash2(k, 4)));
+      P.pop();
+    });
+    const heaps = K.solid.pos.length / 9;
+    if (top > 2 && !['docks', 'garden', 'carepen'].includes(id)) {   // (a jetty, beds and pens need none)
+      const o = 0.55, X0 = x0 - o, X1 = x1 + o, Z0 = z0 - o, Z1 = z1 + o, lifts = []; for (let y = 2; y < Math.max(2.1, top - 0.7); y += 1.9) lifts.push(y); const h = lifts[lifts.length - 1] + 1.05;
+      const sides = [[[X0, Z1], [X1, Z1]], [[X1, Z0], [X0, Z0]], [[X1, Z1], [X1, Z0]], [[X0, Z0], [X0, Z1]]];
+      sides.forEach(([[ax, az], [bx, bz]], si) => {
+        const len = Math.hypot(bx - ax, bz - az), n = Math.max(2, Math.round(len / 2.4)), ux = (bx - ax) / len, uz = (bz - az) / len, at2 = (t) => [ax + (bx - ax) * t, az + (bz - az) * t];
+        for (let i = 0; i < n; i++) { const [x, z] = at2(i / n), g = Math.min(gy(x, z), 0); P.box(x, (h + g - 0.2) / 2, z, 0.09, h - g + 0.2, 0.09, mul(pole, 0.85 + 0.25 * hash2(i, si)), { ry: hash2(i, si + 4) }); }
+        for (const y of [...lifts, h - 0.12]) P.beam([ax - ux * 0.25, y - 0.09, az - uz * 0.25], [bx + ux * 0.25, y - 0.09, bz + uz * 0.25], 0.075, poleD);
+        for (let l = 0; l < lifts.length; l++) {
+          const [qx, qz] = at2((l + si) % 2 ? 0 : 1 / n), [rx, rz] = at2((l + si) % 2 ? 1 / n : 0), lo = l ? lifts[l - 1] : Math.max(0.1, gy(qx, qz) + 0.1); P.beam([qx, lo, qz], [rx, lifts[l], rz], 0.06, pole);
+          if (si < 2 || lifts.length > 1) for (let i = 0; i < n; i++) for (const w of [-0.02, 0.24]) {   // planks along the lift, inside the poles, one short here and there
+            if (hash2(i * 7 + l, si * 3 + w) < 0.18) continue; const [mx, mz] = at2((i + 0.5) / n); P.box(mx + uz * -(w + 0.1), lifts[l], mz + ux * (w + 0.1), len / n - 0.05 + 0.3 * hash2(i, l + si), 0.05, 0.22, mul(plank, 0.8 + 0.3 * hash2(i + l, w * 9 + si)), { ry: -Math.atan2(uz, ux) });
+          }
+        }
+      });
+      const lx = X1 - 0.5, g = gy(lx, Z1 + 0.7); for (const u of [-0.2, 0.2]) P.beam([lx + u, g, Z1 + 0.75], [lx + u, lifts[0] + 0.6, Z1 + 0.05], 0.06, poleD); for (let y = g + 0.3; y < lifts[0] + 0.4; y += 0.33) { const t = (y - g) / (lifts[0] + 0.6 - g); P.box(lx, y, Z1 + 0.75 - 0.7 * t, 0.42, 0.04, 0.05, pole); }
+    }
+    // bottom up (the stacks stay first)
+    const A = K.solid, n = A.pos.length / 9; if (!n) return null;
+    const low = (t) => Math.min(A.pos[t * 9 + 1], A.pos[t * 9 + 4], A.pos[t * 9 + 7]), part = Array.from({ length: n }, (_, i) => i), yOf = new Float32Array(n);
+    for (let t = 0; t < n; t += 12) { let y = 1e9; for (let i = t; i < Math.min(n, t + 12); i++) y = Math.min(y, low(i)); for (let i = t; i < Math.min(n, t + 12); i++) yOf[i] = y; }
+    part.sort((a, b) => (a < heaps ? 0 : 1) - (b < heaps ? 0 : 1) || (a < heaps ? a - b : yOf[a] - yOf[b] || a - b));
+    const pos = new Float32Array(n * 9), col = new Float32Array(n * 9); part.forEach((t, i) => { for (let k = 0; k < 9; k++) { pos[i * 9 + k] = A.pos[t * 9 + k]; col[i * 9 + k] = A.col[t * 9 + k]; } });
+    return { pos, col, n, heaps };
+  }
+  function startBuild(id, level, t = 0) { dropWork(); building = { id, level, t }; redraw(); }
+  function stopWork() { if (!building && !work.meshes.length) return; building = null; dropWork(); }
   function finishBuild() {
-    const b = building; building = null;
-    dropMesh(risingMesh); risingMesh = null; scaffold.visible = false;
-    rebuild(); placeStakes(); placePlants();
+    const b = building; stopWork(); redraw();
     if (b) { emit('built', b.id, b.level); state.emit('home-built', b.id, b.level); emit('change'); say(`The ${BUILDINGS[b.id].levels[b.level - 1].name.toLowerCase()} is built.`); }
   }
   function build(id, o = {}) {
@@ -529,7 +834,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     if (!r.ok) return r;
     if (r.coins) { const p = payBuild(r.coins, h.fund, money); h.fund = (h.fund | 0) - p.fromFund; if (p.fromPurse) state.addMoney(-p.fromPurse); r.fromFund = p.fromFund; }
     view = shown(); state.emit('change'); state.save && state.save();
-    if (o.instant) { rebuild(); placeStakes(); placePlants(); emit('built', id, r.level); state.emit('home-built', id, r.level); emit('change'); }
+    if (o.instant) { redraw(); emit('built', id, r.level); state.emit('home-built', id, r.level); emit('change'); }
     else startBuild(id, r.level);
     return r;
   }
@@ -552,14 +857,33 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       for (let v = 0, i = 0; v < tag.length; v++, i += 3) { const k = g * tag[v]; a[i] = base[i] + (lit[i] - base[i]) * k; a[i + 1] = base[i + 1] + (lit[i + 1] - base[i + 1]) * k; a[i + 2] = base[i + 2] + (lit[i + 2] - base[i + 2]) * k; }
       m.geometry.attributes.color.needsUpdate = true;
     }
+    if (near.glow) near.glow.material.visible = g > 0 || near.glowDay;   // by day the lamps' spill adds nothing: drawn only for what shines by day too (the sheen on the pools)
     if (near.lights) { const Ly = near.lights, a = Ly.attr.array; for (let v = 0; v < Ly.tag.length; v++) for (let c = 0; c < 3; c++) a[v * 3 + c] = Ly.lit[v * 3 + c] * g * Ly.tag[v]; Ly.attr.needsUpdate = true; }
   }
   // ---- level of detail: the detailed buildings near the Key, the shells from afar, nothing past the haze
   let lodState = null;
   function lod(focus) {
     const d = Math.hypot(focus.x, focus.z), st = d > FAR_D ? 'off' : d > (lodState === 'near' ? NEAR_D + 40 : NEAR_D) ? 'far' : 'near';
-    if (st === lodState) return; lodState = st;
-    for (const m of [near.solid, near.glass, near.glow, stakes, plants, heaps.driftwood, heaps.stone, heaps.thatch, shadowMesh]) if (m) m.visible = st === 'near';
+    if (st !== lodState) { lodState = st; layers(st); }
+    details(focus, st === 'near');
+  }
+  // the small parts: each building's own when the lens is near enough, by how big they look (a raised lens narrows camera.fov, as in
+  // outposts.js). The index is only written when a building changes, a few times on a walk across the Key.
+  const sizes = {};   // building -> how many of DETAIL.sizes show (kept over a rebuild)
+  function details(focus, on) {
+    const D = near.detail; if (!D) return; if (!on) { D.mesh.visible = false; return; }
+    const e = camera ? camera.position : focus, k = camera && camera.fov ? Math.min(1, Math.tan(camera.fov * Math.PI / 360) / FOV0) : 1; let key = '';
+    for (const q of D.of) key += sizes[q.id] = q.box[0] > q.box[1] ? 0 : detailFrom(plots[q.id], q.box, e.x, e.z, k, sizes[q.id], camera ? e.y : 0);
+    if (D.fish) key += sizes.fish = detailFrom(plots.aquarium, D.fish, e.x, e.z, k, sizes.fish, camera ? e.y : 0);
+    if (key !== D.key) {
+      D.key = key; const g = D.mesh.geometry, I = g.index.array; let n = 0;
+      for (const q of D.of) for (let v = q.at * 3, end = (q.at + q.ends[sizes[q.id]] - q.ends[0]) * 3; v < end; v++) I[n++] = v;
+      g.index.needsUpdate = true; g.setDrawRange(0, n); if (D.glass && near.glass) near.glass.geometry.setDrawRange(0, D.glass[sizes.fish]);   // (the fish are last in the panes' mesh)
+    }
+    D.mesh.visible = D.mesh.geometry.drawRange.count > 0;
+  }
+  function layers(st) {
+    for (const m of [near.solid, near.glass, near.glow, stakes, plants, heaps.driftwood, heaps.stone, heaps.thatch, shadowMesh, ...work.meshes]) if (m) m.visible = st === 'near';
     if (farMesh) farMesh.visible = st === 'far';
     if (near.lights) near.lights.mesh.visible = st !== 'off';   // the window lights show over the far shells too
   }
@@ -579,12 +903,12 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     const hb = v.b;
     if (s !== sig) {
       sig = s; view = v;
-      if (hb && !building) { startBuild(hb.id, hb.level); building.t = hb.t; }
-      else rebuild();
-      placeStakes(); placePlants(); emit('change');
+      if (hb && !building) startBuild(hb.id, hb.level, hb.t);
+      else redraw();
+      emit('change');
     } else {
       const s2 = JSON.stringify([v.mat, v.fund, v.crops]); view = v; if (s2 !== sig2) { sig2 = s2; emit('change'); if (openId !== undefined) render(); }
-      if (hb && !building) { startBuild(hb.id, hb.level); building.t = hb.t; }
+      if (hb && !building) startBuild(hb.id, hb.level, hb.t);
     }
     if (building && !hb && building.t > 0.5) building.t = Math.max(building.t, BUILD_SECONDS);   // the host's build is up: finish ours now
     else if (building && hb && hb.id === building.id && Math.abs(hb.t - building.t) > 1) building.t = hb.t;
@@ -649,14 +973,20 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     }
   });
   // the save follows a session change (a guest goes back to its own Key)
-  if (net && net.on) net.on('mode', () => { sig = ''; pubT = 0; refresh(true); });
+  let wasGuest = guest();
+  if (net && net.on) net.on('mode', () => {
+    const g = guest(), own = building && g && !wasGuest ? building : null;
+    if (g || wasGuest) stopWork();   // the building going up was on the other Key (your own step is in your save already)
+    wasGuest = g; if (own) state.emit('home-built', own.id, own.level);
+    sig = ''; pubT = 0; refresh(true);
+  });
 
   // ---- catches: the biggest of each species goes on the trophy wall
-  state.on('catch', (item) => { if (guest()) return; if (addTrophy(G(), item) && lvOf('trophy')) { view = shown(); rebuild(); emit('change'); } });
+  state.on('catch', (item) => { if (guest()) return; if (addTrophy(G(), item) && lvOf('trophy')) { const was = mountSig(); view = shown(); if (mountSig() !== was) redraw(); emit('change'); } });   // (a fish that hangs on the wall)
   // the garden grows each morning
   state.on('time', () => { if (guest()) return; if (growCrops(G(), state.g.day)) { placePlants(); emit('change'); } });
 
-  function refresh(geo) { view = shown(); if (geo) rebuild(); placeStakes(); placePlants(); showHeaps(); emit('change'); }
+  function refresh(geo) { view = shown(); if (geo) redraw(); else { placeStakes(); placePlants(); } showHeaps(); emit('change'); }
 
   // ═════════════════════════════ the panel ═════════════════════════════
   injectCss();
@@ -823,26 +1153,26 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     boatGround(x, z) {
       for (const id of ['docks', 'boatshed']) {
         if (!lvOf(id)) continue; const p = plots[id], dx = x - p.x, dz = z - p.z, c = Math.cos(p.ry), s = Math.sin(p.ry), lx = dx * c - dz * s, lz = dx * s + dz * c;
-        if (id === 'docks') { const L = CAPACITY.docks.length[lvOf(id) - 1]; if ((Math.abs(lx) < 1.4 && lz > -1 && lz < L + 0.3) || (lvOf(id) === 3 && Math.abs(lx) < 4.8 && lz > L && lz < L + 4.8)) return 1; }
-        else if (Math.abs(lx) < 3.4 && lz > -6 && lz < 6.5) return 1;
+        if (id === 'docks') { const L = CAPACITY.docks.length[lvOf(id) - 1]; if ((Math.abs(lx) < 1.4 && lz > -1 && lz < L + 0.3) || (lvOf(id) === 3 && lx > -4.8 && lx < (lz > L + 0.3 ? 8.1 : 4.8) && lz > L && lz < L + 4.8)) return 1; }   // the landing, with the lee stage and its punt at the +x end
+        else if (lvOf(id) === 1 ? Math.abs(lx) < 3 && lz > -7 && lz < 5.3 : Math.abs(lx) < (lz > 7.6 ? 4.6 : 3.75) && lz > -6 && lz < 9.8) return 1;   // the slip shed's walks; the dock's quays, gates and balance beams
       }
       return null;
     },
     update(dt, t, focus) {
       coop(dt);
+      if (stale) redraw();   // changed while away: the Key's own ground answers again now
       if (building) {
-        building.t += dt; const k = Math.min(1, building.t / BUILD_SECONDS), e = 1 - Math.pow(1 - k, 3);
-        if (risingMesh) risingMesh.scale.y = 0.02 + 0.98 * e;
-        if (scaffold.visible) { for (let i = 0; i < scaffold.count; i++) { scaffold.getMatrixAt(i, _m); _m.decompose(_p, _q, _s); _s.y = 0.1 + Math.min(6, 1 + 5 * e); scaffold.setMatrixAt(i, _m.compose(_p, _q, _s)); } scaffold.instanceMatrix.needsUpdate = true; }
-        if (k >= 1 && !(guest() && view.b && view.b.id === building.id)) finishBuild();   // a guest finishes with the host
+        building.t += dt; showWork(building.t);
+        if (building.t >= BUILD_SECONDS && !(guest() && view.b && view.b.id === building.id)) finishBuild();   // a guest finishes with the host
       }
+      if (unsettled.size && !state.worldHeld) { settle(); unsettled.clear(); }   // (after a load: once the player stands where the save says)
       if (focus) lod(focus);
       lights();
     },
     open, close, get isOpen() { return openId !== undefined; }, build, claim, sightings, shopHtml, shopAct,
     get building() { return building ? { ...building } : null; },
     refresh: () => refresh(true),
-    _plots: plots, _placed: placed, _group: group, _spots: spots, _sharedW: sharedW,
+    _plots: plots, _placed: placed, _group: group, _near: near, _spots: spots, _sharedW: sharedW,
   };
   refresh(true);
   return api;

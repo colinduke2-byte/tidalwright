@@ -48,7 +48,7 @@ export const FJORDBOAT = {
   thwarts: [-2.15, 0.1, 1.05, 2.1],                     // the helm's, a rower's, the mast thwart, a rower's
   cuddy: { z0: 2.75, z1: 4.42, rise: 0.36 },            // the cuddy forward: from its aft face to the breasthook, the roof's rise over the sheer
   stem: { up: 0.42, curl: 0.12 }, stern: { up: 0.36, curl: 0.1 },   // the stem and sternpost rise this far over the sheer, curling over at the head
-  rudder: { z: -2.55, out: 0.07, head: 0.12, deep: 0.78, chord: [0.24, 0.36], grip: 0.6 },   // the side rudder on the starboard quarter: see buildSteering
+  rudder: { z: -2.55, out: 0.07, head: 0.12, deep: 0.78, chord: [0.24, 0.36], grip: 0.72, hand: [0.3, -0.34] },   // the side rudder on the starboard quarter: see buildSteering (hand: the grip stands this far inboard of the stock and over its head: down to the seated helmsman's chest, still over the gunwale when it is hard over)
   lantern: [0, 2.06, -3.17],                            // her stern light, hung from an iron on the sternpost
   staff: { top: 2.62 },                                 // the ensign staff, stepped in the sternpost's head
   // rowing.js: three pairs of oars from tholes on the gunwale (filled in from her lines by deck(): x and y of each pair), how
@@ -74,7 +74,7 @@ export const SMALL_ENTRY = { lines: O.lines, floor: O.floor, sole: O.sole, seat:
 // namePlate: her name on the sternpost's after face, [x, y, z, size]. clear 'free': nothing for the yard to lie against.
 export const RIG_ENTRY = { small: 'fjordboat', L: 8.5, beamK: 0.8, sprit: 0, heads: [], houses: [], clear: 'free', lantern: O.lantern,
   masts: [{ z: O.mastZ, y: O.sq.footY, s: 0.4, sy: 1, top: O.mastTop, name: 'Square sail' }], locks: O.locks,
-  namePlate: [0, 1.14, -3.36, 0.24], parts: ['rudder', 'copper', 'lights'] };
+  namePlate: [0, 1.14, -3.36, 0.24], compass: [0, O.seat, 0.1, 0.03, 0.75], parts: ['rudder', 'copper', 'lights'] };
 
 // Her paint as built (hulls.js HULLS, registered under her tier by ship.js): oiled pine, a red ochre sheer strake, a tarred bottom.
 export const HULL = { name: 'fjordboat', paint: { hull: '#a8743f', stripe: '#8c3423', bottom: '#2e2621', boot: '#7d5a36' } };
@@ -102,6 +102,11 @@ FJORDBOAT.row = { name: 'oars', pairs: 3, Lo: O.locks.len, inb: 0.62, blade: 1.0
 let _tier = -1; const _wait = [];
 export function setFjordTier(t) { _tier = t; for (const f of _wait.splice(0)) f(t); }
 export function onFjordTier(f) { if (_tier >= 0) f(_tier); else _wait.push(f); }
+// The stem and the sternpost drawn in one sweep from the keel up to the head (the skin's vertices only; the lines, and the sailing,
+// are as they were): each end is drawn in, most just over the forefoot and nothing at the sheer.
+const END_Y = 0.42, ENDS = (p) => {
+  const f = clamp((p.z - 4.1) / 1.1, 0, 1), a = clamp((-2.75 - p.z) / 0.55, 0, 1); if (!f && !a) return p;
+  const k = Math.exp(-Math.pow((p.y - END_Y) / 0.62, 2)); p.z -= 0.3 * f * f * k - 0.2 * a * a * k; return p; };
 export const fjordTier = () => _tier;
 
 /**
@@ -133,7 +138,7 @@ export function* buildFjordBoatSteps(B, D, R, up, glass, G, K, fine = true) {
   const bow = G.lines.bow, sh = K.sheerAt, up0 = V(0, 1, 0);
   // The skin: nine lapped strakes a side, the top one red; the inside oiled pine. (Her ends are pointed: the transom the skin
   // draws aft is a sliver the sternpost covers.)
-  const skin = yield* K.buildSmallSkinSteps(B, { sub: 4, strakes: 9, lap: 0.022, sheerN: 1, inner: O.inner, thick: 0.02, transom: C.trim, cap: [0.022, 0.045, 0.014], stemL: 0.9,
+  const skin = yield* K.buildSmallSkinSteps(B, { sub: 4, strakes: 9, lap: 0.022, sheerN: 1, inner: O.inner, thick: 0.02, transom: C.trim, cap: [0.022, 0.045, 0.014], stemL: 0.9, warp: ENDS,
     lapShade: { tone: 0.08, band: 0.3, shadow: 0.62, edge: 0.4 } }, fine);   // (each strake reads from the helm and the chase camera: ship.js buildSmallSkin)
   // The stem and the sternpost: each carried up from the keel past the sheer and curled over at its head (hulls.js counts the stem).
   B.tag('hullsstem');
@@ -149,7 +154,7 @@ export function* buildFjordBoatSteps(B, D, R, up, glass, G, K, fine = true) {
   O.staffAt = sternPts[sternPts.length - 2].clone();   // (buildYard: the ensign flies from the staff's head)
   buildBoss(B, K);
   // the sternpost below the sheer: from the keel up the after end (the skin's own keel strip stops at the stem)
-  B.rod(V(0, K.keelAt(-3.25) - 0.01, -3.32), V(0, sh(-3.3) - 0.24, -3.31), 0.03, 0.032, C.trim, 6, true);
+  { const ya = K.keelAt(-3.25) - 0.01, yb = sh(-3.3) - 0.24, N = 5, P = (k) => ENDS(V(0, lerp(ya, yb, k / N), lerp(-3.32, -3.31, k / N))); for (let k = 0; k < N; k++) B.rod(P(k), P(k + 1), 0.03, 0.032, C.trim, 6, k === 0 || k === N - 1); }
   // Breasthook and stern sheets: short decks at each end, following the sheer up.
   B.tag('cap');
   const endDeck = (za, zb, st) => { for (let k = 0; k < st; k++) { const a = lerp(za, zb, k / st), b = lerp(za, zb, (k + 1) / st), y = (z) => sh(z) + 0.004,
@@ -228,7 +233,7 @@ export function* buildFjordBoatSteps(B, D, R, up, glass, G, K, fine = true) {
   // Her stern light on an iron from the sternpost, and the ensign staff stepped in the sternpost's head.
   { const [lx, ly, lz] = O.lantern; B.tag('lanternpole');
     B.rod(V(0, ly + 0.14, -3.33), V(lx, ly + 0.14, lz), 0.012, 0.012, C.dark, 4); B.rod(V(lx, ly + 0.14, lz), V(lx, ly + 0.09, lz), 0.01, 0.01, C.dark, 4);
-    B.geo(new THREE.CylinderGeometry(0.02, 0.066 * 0.9, 0.05, 6), C.dark, B.at(lx, ly + 0.075, lz)); B.geo(new THREE.CylinderGeometry(0.06, 0.06, 0.025, 6), C.dark, B.at(lx, ly - 0.105, lz)); }
+    B.geo(new THREE.CylinderGeometry(0.02, 0.08, 0.055, 8), C.brass, B.at(lx, ly + 0.075, lz)); B.geo(new THREE.CylinderGeometry(0.07, 0.062, 0.03, 8), C.brass, B.at(lx, ly - 0.105, lz)); }
   { const tp = sternPts[sternPts.length - 2]; B.tag('staff'); B.rod(V(0, tp.y - 0.04, tp.z), V(0, O.staff.top, tp.z - 0.02), 0.016, 0.011, C.spar, 5, true);
     B.geo(new THREE.SphereGeometry(0.02, 6, 4), C.brass, B.at(0, O.staff.top + 0.01, tp.z - 0.02)); }
   // Small gear: a wooden baler on the floor, a coil of line by the mast, a grapnel anchor's coil in the bows.
@@ -340,13 +345,14 @@ export function buildSteering(TB, G, up, K) {
   TB.box(0.05, 0.06, c1 * 0.7, C.bottom, 0, yFoot - 0.02, 0.02 - c1 * 0.4);   // its foot
   TB.rod(V(0, yFoot + 0.55, 0.02), V(0, 0.02, 0.02 - c0 * 0.45), 0.02, 0.016, C.trim, 5, true);   // the upper blade's batten, up to the head
   if (band) for (const y of [yFoot + 0.12, yFoot + 0.45]) TB.box(0.055, 0.03, c1 + 0.02, band, 0, y, 0.02 - c1 / 2);
-  // the tiller: forward from the head along the gunwale, rising a little, its end turned up as a grip
-  TB.rod(V(0, 0.07, 0.04), V(0, 0.12, Rd.grip + 0.06), 0.026, 0.02, O.timber, 6, true);
-  TB.rod(V(0, 0.12, Rd.grip + 0.06), V(0, 0.16, Rd.grip + 0.14), 0.02, 0.018, O.timber, 5, true);
+  // the tiller: forward from the head and down along the falling gunwale to his hand, its end levelled off as a grip
+  const [hx, hy] = Rd.hand, k = (Rd.grip - 0.12) / Rd.grip;
+  TB.rod(V(0, 0.05, 0.04), V(hx * k, hy + 0.02, Rd.grip - 0.12), 0.028, 0.021, O.timber, 6, true);
+  TB.rod(V(hx * k, hy + 0.02, Rd.grip - 0.12), V(hx * 1.15, hy, Rd.grip + 0.09), 0.021, 0.019, O.timber, 6, true);
   TB.geo(new THREE.TorusGeometry(0.05, 0.013, 4, 10), O.rope, TB.at(0, -0.12, 0.02, Math.PI / 2, 0, 0));   // the withy that holds the stock to the boss
 }
-/** ship.js: the helmsman's hand on her tiller (model.helmGrip, along the tiller frame's z). */
-export const HELM_GRIP = O.rudder.grip;
+/** ship.js: the helmsman's hand on her tiller (model.helmHand: a point in the tiller's frame). */
+export const HELM_GRIP = O.rudder.grip, HELM_HAND = [O.rudder.hand[0], O.rudder.hand[1] + 0.03, O.rudder.grip];
 
 /** The rudder's boss on the starboard quarter (in the hull batch; ship.js calls it after the skin). */
 export function buildBoss(B, K) {

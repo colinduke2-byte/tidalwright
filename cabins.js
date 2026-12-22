@@ -143,7 +143,7 @@ function houseHull(tier) {
 //             it at z with an open doorway (dx: the doorway's middle, + to port), the room forward of it named name (a ship's
 //             hold and her crew's fo'c'sle beyond it, the brigantine) }; cabinfit.js furnishes it
 const SPECS = {
-  0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true, pal: 'cuddy' },
+  0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true, pal: 'cuddy', roam: 1.0, chartAt: { x: -0.06, y: 1.06, w: 0.38, dials: 0.31 } },
   // (walkZ1 1.45: from 1.78, where your eyes were 14 cm from the chart on the forward bulkhead)
   1: { sole: -0.5, za: -0.41, zf: 1.99, xs: 0.42, seat: -0.1, shelf: 0.28, berth: -0.07, ladder: 0.12, hatch: 0.58, walkZ1: 1.45, room: 'saloon', pal: 'yacht',
     fwd: { z1: 3.95, step: 0.2, name: 'forepeak', doorX: 0.17, hatch: [3.55, 3.93] } },
@@ -158,7 +158,7 @@ const SPECS = {
   // the pearl lugger (tier 7): under her deckhouse (z 0.8 to 3.3, its roof 1.15 above the water), shut off forward where the
   // roof's ceiling ends; you come out on deck to port of the mizzen, which stands 0.35 m aft of the house
   7: { sole: -0.33, za: 0.84, zf: 3.14, xs: 0.3, seat: -0.03, shelf: 0.29, berth: -0.03, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.52,
-    seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin', pal: 'white' },
+    seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin', pal: 'white', roam: 1.0, chartAt: { x: 0.08, y: 0.98, w: 0.42, dials: 0.5 } },
   // the catamaran (tier 8): her low pod on the platform (z -0.45 to 2.45, 2.4 m wide, its roof 0.9 m above the platform:
   // ship.js RIG[8]), the sole sunk 0.1 m into the platform; low settees so you sit up under the roof, windows above the shelf
   8: { sole: 0.56, za: -0.41, zf: 2.29, xs: 0.5, seat: 0.7, shelf: 1.02, berth: 0.7, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.5,
@@ -535,6 +535,7 @@ function aimSpots(plan, ctx) {
     if (sp.reach == null) {   // from the nearest place you can stand, and a step more
       const zs = (W.zones || [W]).concat(W), d = Math.min(...zs.map((q) => Math.hypot(clamp(sp.at[0], q.x0 ?? -W.x, q.x1 ?? W.x) - sp.at[0], Math.max(0, Math.abs(clamp(sp.at[1], q.z0, q.z1) - sp.at[1]) - (sp.aimZr || 0)))));
       sp.reach = clamp(d + 0.6, 0.9, 1.6);
+      if (sp.id === 'chart' && sp.x != null) sp.reach = Math.max(sp.reach, Math.min(1.6, Math.hypot(sp.at[0] - sp.x, sp.at[1] - sp.z) + 0.1));   // (a chart on the bulkhead: read from its own place too)
     }
   }
 }
@@ -812,6 +813,9 @@ export function buildInterior(tier, up = {}) {
   const run = (z0, z1, fn) => { const n = Math.max(2, Math.ceil((z1 - z0) / 0.16)); for (let i = 0; i < n; i++) fn(lerp(z0, z1, i / n), lerp(z0, z1, (i + 1) / n)); };
   const zLadder = za + 0.55 + S.ladder;                  // furniture starts forward of the ladder's foot... the lockers fill the corners beside it
   const zStove0 = zf - 0.42;
+  // A shelf's fiddle: a rail along its inner edge (`in` m in from the hull at the shelf's height ys), following the hull's curve.
+  const fiddle = (sx, z0, z1, ys, inn) => run(z0 + 0.02, z1 - 0.02, (a, b) => { const xa = xh(a, ys) - inn, xb = xh(b, ys) - inn, l = Math.hypot(b - a, xb - xa);
+    B.box(0.02, 0.05, l + 0.004, COL.wood, sx * (xa + xb) / 2, ys + 0.022, (a + b) / 2, 0, sx * Math.atan2(xb - xa, b - a), 0, PANEL); });
   // Settee: a panelled front, a cushion, a back cushion leaning on the hull, a shelf with a fiddle behind it.
   let bookZ = null, bookZ1 = null;   // the open bookshelf to starboard (the journal lives there), or the port one when the starboard side has none
   const settee = (sx, z0, z1) => {
@@ -839,8 +843,7 @@ export function buildInterior(tier, up = {}) {
       for (const o of [-0.22, 0.22]) B.geo(new THREE.SphereGeometry(0.011, 6, 4), COL.brass, B.at(sx * (xm - 0.043) + sx * o * lp * Math.sin(yaw), ym + 0.02, zm + o * lp), METAL);
     }
     // the fiddle along the shelf's edge
-    const xf = xh((z0 + z1) / 2, ysh) - 0.17;
-    B.box(0.02, 0.05, z1 - z0 - 0.04, COL.wood, sx * xf, ysh + 0.022, (z0 + z1) / 2, 0, 0, 0, PANEL);
+    fiddle(sx, z0, z1, ysh, 0.17);
   };
   // Bunk: the made-up berth with a lee board, mattress, patchwork quilt turned down at the head, a pillow forward.
   let bed = null;   // the made-up bunk: where a sleeper lies (x, z the hips; y the quilt's top; px, pz the pillow)
@@ -876,7 +879,7 @@ export function buildInterior(tier, up = {}) {
     }
     // a shelf along the hull above the bunk, and its fiddle
     run(z0, z1, (a, b) => { const n = V(0, 1, 0), ys = ysh + 0.06, x0a = xh(a, ys) - 0.15, x0b = xh(b, ys) - 0.15; B.quad(V(sx * x0a, ys, a), V(sx * x0b, ys, b), V(sx * xh(b, ys), ys, b), V(sx * xh(a, ys), ys, a), COL.wood, n, n, n, n, PANEL); });
-    B.box(0.02, 0.05, z1 - z0 - 0.04, COL.wood, sx * (xh((z0 + z1) / 2, ysh + 0.06) - 0.15), ysh + 0.082, (z0 + z1) / 2, 0, 0, 0, PANEL);
+    fiddle(sx, z0, z1, ysh + 0.06, 0.15);
   };
   // Books, jars and a shell on a shelf (x0 = the shelf's inner edge at the middle).
   const shelfThings = (sx, z0, z1, ys, seed) => {
@@ -884,12 +887,12 @@ export function buildInterior(tier, up = {}) {
     let z = z0, k = seed;
     const rnd = () => { k = (k * 9301 + 49297) % 233280; return k / 233280; };
     while (z < z1 - 0.05) {
-      const xin = xh(z, ys + 0.1) - 0.15;
+      const inAt = (q) => Math.min(xh(q, ys + 0.1), xh(q, ys + 0.002)) - 0.15, xin = Math.min(inAt(z), inAt(z + 0.08));   // (they stand on the shelf: where the hull flares, set out by its width higher up, their feet were behind the lining)
       if (rnd() < 0.78) {   // a run of books
         const n = 3 + Math.floor(rnd() * 6);
         for (let i = 0; i < n && z < z1 - 0.04; i++) {
           const t = 0.022 + rnd() * 0.02, hgt = 0.13 + rnd() * 0.07, d = 0.1 + rnd() * 0.03, lean = i === n - 1 ? 0.18 : 0;
-          B.box(d, hgt, t, COL.books[Math.floor(rnd() * COL.books.length)], sx * (xin + 0.02 + d / 2), ys + hgt / 2 + 0.002, z + t / 2, lean, 0, 0);
+          B.box(d, hgt, t, COL.books[Math.floor(rnd() * COL.books.length)], sx * (inAt(z + t / 2) + 0.02 + d / 2), ys + hgt / 2 + 0.002, z + t / 2, lean, 0, 0);
           z += t + 0.002;
         }
         z += 0.03 + rnd() * 0.05;
@@ -978,6 +981,28 @@ export function buildInterior(tier, up = {}) {
       lamps.push({ local: V(x, y - 0.05, z - 0.14), col: new THREE.Color('#ffc274'), power: 0.09, flicker: 0.4 });
     }
   };
+  // the chart pinned to the forward bulkhead (or, where the cabin runs on under the foredeck, to the step down from the
+  // roof, at eye height), the clock and the barometer either side
+  const chartBoard = () => { B.tag('cabin-chart');
+    const cw = CA ? CA.w : S.board || 0.5, chh = cw * 0.72, cy = chartY(chh), cz = chartZ - 0.006;   // (S.board: a low cabin with a doghouse over its after end has it on the doghouse's forward end)
+    const faces = [[new THREE.PlaneGeometry(cw, chh), 0, 0, 0, 0, 0, 512, 368]];   // the chart and the two dials: one picture, one draw
+    for (const [x, y] of [[-cw / 2 + 0.02, cy + chh / 2 - 0.02], [cw / 2 - 0.02, cy + chh / 2 - 0.02], [-cw / 2 + 0.02, cy - chh / 2 + 0.02], [cw / 2 - 0.02, cy - chh / 2 + 0.02]]) B.geo(new THREE.SphereGeometry(0.008, 5, 3), COL.brass, B.at(chartX + x, y, chartZ - 0.008), METAL);
+    const one = CA ? CA.dials : S.board ? null : bunk ? 0.43 : null;   // (with the stove in, its flue comes up on the starboard side: the two dials hang one over the other to port)
+    for (const [xs0, key, up2] of [[-0.43, 'clock', 0.1], [0.43, 'baro', -0.1]]) {
+      const x = one ?? (S.board ? Math.sign(xs0) * (cw / 2 + 0.11) : xs0), dy = S.board ? 0 : one == null ? 0.12 : up2, gl = key === 'clock' ? 0 : 136;
+      if (Math.abs(x) + 0.08 > (CA ? xh(chartZ, cy) : xWall(cy + dy, chartZ))) continue;
+      faces.push([new THREE.CircleGeometry(0.065, 24), x - chartX, dy, -0.006, gl, 376, 128, 128]);
+      const zh = chartZ - 0.015; clock ||= { dir: -1 };
+      if (key === 'clock') { clock.hour = hand(0.04, 0.008, '#2a2420', x, zh, cy + dy); clock.min = hand(0.056, 0.005, '#2a2420', x, zh - 0.002, cy + dy); } else clock.glass = hand(0.056, 0.005, '#7a1f17', x, zh, cy + dy);
+      B.geo(new THREE.TorusGeometry(0.072, 0.012, 6, 24), COL.brass, B.at(x, cy + dy, chartZ - 0.012), METAL);
+      B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 24, 1, true), COL.brass, B.at(x, cy + dy, chartZ - 0.006, Math.PI / 2, 0, 0), METAL);
+      Bg.geo(new THREE.CircleGeometry(0.065, 20), '#ffffff', Bg.at(x, cy + dy, chartZ - 0.02, 0, Math.PI, 0));
+    }
+    if (clock && !(clock.hour && clock.glass)) clock = null;
+    const pm = new THREE.Mesh(faceSheet(faces), picture('chart-dials', 1024, 1024, (g) => {
+      g.scale(2, 2); drawChart(g, 512, 368); g.translate(0, 376); drawDial('clock')(g, 128, 128); g.translate(136, 0); drawDial('glass')(g, 128, 128);
+    })); pm.name = 'cabin-chart'; pm.position.set(chartX, cy, cz); group.add(pm);
+  };
   if (S.sit) {
     // ── a sitting cabin (the sloop's cuddy): a berth each side running forward into the bow. With a galley (S.galley) the
     //    starboard berth stops short of it and the galley, at sitting height, takes the forward end of that side. ──
@@ -991,7 +1016,11 @@ export function buildInterior(tier, up = {}) {
       B.tag('cabin-chart'); for (const [x, z] of [[0.03, -0.12], [0.37, -0.12], [0.37, 0.12]]) B.geo(new THREE.CylinderGeometry(0.018, 0.022, 0.018, 10), COL.brass, B.at(0.2 + (x - 0.2) * 0.98, sole + 0.647, zf - 0.76 + z), METAL);   // brass weights on its corners
       roamFit();
     }
-    if (!bunk) shelfThings(1, za + 0.5, zf - 0.1, ysh, 29);
+    shelfThings(1, za + 0.5, zf - 0.1, bunk ? ysh + 0.06 : ysh, 29);
+    if (CA || S.board) chartBoard();   // (the chart and the dials on her forward bulkhead)
+    if (S.roam && !S.house) {   // a rug between the berths; a grab rail each side under the deckhead
+      B.tag('cabin-rug'); B.box(2 * xs - 0.08, 0.006, zf - za - 0.75, COL.rug, 0, sole + 0.003, (za + zf) / 2 + 0.14, 0, 0, 0, RUG);
+    }
     if (S.galley) {
       galley = galleyUnit({ ...galleyCtx(), counter: S.counter }, zg, zf);
       // the galley's after end: a panel from the counter's front out to the hull, down to the sole
@@ -1105,31 +1134,7 @@ export function buildInterior(tier, up = {}) {
       B.geo(new THREE.SphereGeometry(0.022, 6, 4), COL.glowLamp, B.at(lx - 0.03, ly - 0.09, lz - 0.05), GLOW);
       lamps.push({ local: V(lx - 0.03, ly - 0.14, lz - 0.08), col: new THREE.Color('#ffc274'), power: 0.08, flicker: 0.4 });
     }
-    // the chart pinned to the forward bulkhead (or, where the cabin runs on under the foredeck, to the step down from the
-    // roof, at eye height), the clock and the barometer either side
-  }
-  if (!S.sit || S.board) {   // (S.board: a low cabin with a doghouse over its after end has it on the doghouse's forward end)
-    B.tag('cabin-chart');
-    {
-      const cw = CA ? CA.w : S.board || 0.5, chh = cw * 0.72, cy = chartY(chh), cz = chartZ - 0.006;
-      const faces = [[new THREE.PlaneGeometry(cw, chh), 0, 0, 0, 0, 0, 512, 368]];   // the chart and the two dials: one picture, one draw
-      for (const [x, y] of [[-cw / 2 + 0.02, cy + chh / 2 - 0.02], [cw / 2 - 0.02, cy + chh / 2 - 0.02], [-cw / 2 + 0.02, cy - chh / 2 + 0.02], [cw / 2 - 0.02, cy - chh / 2 + 0.02]]) B.geo(new THREE.SphereGeometry(0.008, 5, 3), COL.brass, B.at(chartX + x, y, chartZ - 0.008), METAL);
-      const one = CA ? CA.dials : S.board ? null : bunk ? 0.43 : null;   // (with the stove in, its flue comes up on the starboard side: the two dials hang one over the other to port)
-      for (const [xs0, key, up2] of [[-0.43, 'clock', 0.1], [0.43, 'baro', -0.1]]) {
-        const x = one ?? (S.board ? Math.sign(xs0) * (cw / 2 + 0.11) : xs0), dy = S.board ? 0 : one == null ? 0.12 : up2, gl = key === 'clock' ? 0 : 136;
-        if (Math.abs(x) + 0.08 > (CA ? xh(chartZ, cy) : xWall(cy + dy, chartZ))) continue;
-        faces.push([new THREE.CircleGeometry(0.065, 24), x - chartX, dy, -0.006, gl, 376, 128, 128]);
-        const zh = chartZ - 0.015; clock ||= { dir: -1 };
-        if (key === 'clock') { clock.hour = hand(0.04, 0.008, '#2a2420', x, zh, cy + dy); clock.min = hand(0.056, 0.005, '#2a2420', x, zh - 0.002, cy + dy); } else clock.glass = hand(0.056, 0.005, '#7a1f17', x, zh, cy + dy);
-        B.geo(new THREE.TorusGeometry(0.072, 0.012, 6, 24), COL.brass, B.at(x, cy + dy, chartZ - 0.012), METAL);
-        B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 24, 1, true), COL.brass, B.at(x, cy + dy, chartZ - 0.006, Math.PI / 2, 0, 0), METAL);
-        Bg.geo(new THREE.CircleGeometry(0.065, 20), '#ffffff', Bg.at(x, cy + dy, chartZ - 0.02, 0, Math.PI, 0));
-      }
-      if (clock && !(clock.hour && clock.glass)) clock = null;
-      const pm = new THREE.Mesh(faceSheet(faces), picture('chart-dials', 1024, 1024, (g) => {
-        g.scale(2, 2); drawChart(g, 512, 368); g.translate(0, 376); drawDial('clock')(g, 128, 128); g.translate(136, 0); drawDial('glass')(g, 128, 128);
-      })); pm.name = 'cabin-chart'; pm.position.set(chartX, cy, cz); group.add(pm);
-    }
+    chartBoard();
   }
   // The hanging lamp: gimballed from the deckhead (it hangs plumb while the boat rolls about it). Its own group.
   // Standing cabins: over the starboard settee, out of the way of your head as you walk the sole.
@@ -1148,7 +1153,7 @@ export function buildInterior(tier, up = {}) {
     const lm = L.mesh(M.body); lm.castShadow = lm.receiveShadow = false; lampG.add(lm);
     const LG = makeBatch(); LG.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 12, 1, true), '#ffffff', LG.at(0, -drop + 0.02, 0));
     const lgm = LG.mesh(M.glass); lgm.castShadow = lgm.receiveShadow = false; lgm.renderOrder = 2; lampG.add(lgm);
-    lamps.push({ obj: lampG, local: V(0, -drop + 0.02, 0), col: new THREE.Color('#ffc47a'), power: S.roam && S.house ? 0.36 : S.sit ? 0.12 : 0.2, flicker: 0.6, hanging: true });
+    lamps.push({ obj: lampG, local: V(0, -drop + 0.02, 0), col: new THREE.Color('#ffc47a'), power: S.roam && S.house ? 0.36 : S.sit ? (S.roam ? 0.2 : 0.12) : 0.2, flicker: 0.6, hanging: true });
   }
   // ── the second compartment's daylight: its deck hatch (a frosted light in the deckhead with its coaming) or deck prisms ──
   const opens = [];   // { cx, hx (negative: no sun patch), z0, z1, y, rz0, rz1, w, drop }
@@ -1239,6 +1244,7 @@ export function buildInterior(tier, up = {}) {
     for (const sp of plan.spots) { sp.x = sp.at[0]; sp.z = sp.at[1]; sp.y ??= Y[sp.id]; sp.reach = sp.r; }
   } else if (S.roam) {   // a low cabin with a berth each side
     plan.spots.push({ id: 'journal', x: -plan.walk.x, z: za + 1.0, r: 0.5, label: 'E read the journal' });
+    if (CA) plan.spots.push({ id: 'chart', x: chartX, z: plan.walk.z1, at: [chartX, zf], y: chartY(CA.w * 0.72), r: 0.8, label: 'E look at the chart' });
     if (S.chart) plan.spots.push({ id: 'chart', x: S.chart[0], z: S.chart[1], at: S.chart.slice(0, 2), y: S.chart[2], r: 0.8, label: 'E look at the chart' });
   }
   if ((S.roam && !S.house) || !S.sit) plan.spots.push({ id: 'hold', x: plan.walk.x, z: (za + 0.5 + zf) / 2, at: [(S.sit ? -1 : 1) * xs, S.sit ? (za + 0.56 + zf - (S.galley || 0) - 0.12) / 2 : za + 1.05], y: sole + 0.15, r: 0, label: 'E open the hold' });   // (r 0: only by looking down at the locker's front)

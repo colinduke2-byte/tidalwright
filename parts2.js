@@ -51,7 +51,7 @@ export const PARTS2 = {
       { name: 'Padded fighting chair', price: 2700, text: 'Padded, with arm rests and a gimballed rod socket. Big fish tire 30% sooner.' },
       { name: 'Teak fighting chair', price: 8100, text: 'Teak and bronze, with a harness and a rod rack on its back. Big fish tire 40% sooner.' },
       { name: 'Contest fighting chair', price: 12000, rare: true, text: 'The prize of the Gullhaven fishing contest: teak and gilt bronze, with the winner\'s plate. Big fish tire in half the time.' }] },
-  hauler: { name: 'Pot hauler', kind: 'deck', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'junk', 'brig', 'barque'],
+  hauler: { name: 'Pot hauler', kind: 'deck', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'junk', 'brig', 'barque', 'fjordboat'],
     does: 'A davit and sheave on the rail for the pot lines: haul your crab and lobster pots from further off than the 7 metres of a bare rail.',
     levels: [{ name: 'Pot davit', price: 500, text: 'A post and a sheave on the rail. Haul a pot from 11 metres.' },
       { name: 'Geared pot hauler', price: 1500, text: 'A geared drum with a crank. Haul a pot from 15 metres.' },
@@ -67,7 +67,7 @@ export const PARTS2 = {
       { name: 'Barometer and ship\'s clock', price: 1800, text: 'With a ship\'s clock and a chart table below. The glass reads the weather 6 hours ahead.' },
       { name: 'Chart table and storm glass', price: 5400, text: 'With a storm glass as well. The glass reads the weather 12 hours ahead, with the wind it brings.' },
       { name: 'Admiral\'s weather station', price: 10000, rare: true, text: 'Found with a marine chronometer in a wreck: gilt brass instruments on a carved board. The glass reads the weather a full day ahead.' }] },
-  bait: { name: 'Bait tank', kind: 'work', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'junk', 'brig', 'barque', 'fjordboat'],
+  bait: { name: 'Bait tank', kind: 'work', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'junk', 'brig', 'barque', 'fjordboat', 'outrigger'],
     does: 'Live bait and chum aboard: fish bite sooner while she lies at anchor or drifts.',
     levels: [{ name: 'Bait tub', price: 450, text: 'A tub of live bait. Bites come 12% sooner while she lies still.' },
       { name: 'Bait tank and chum bucket', price: 1350, text: 'A tank with an aerator pipe, and chum to scatter. Bites come 20% sooner while she lies still.' },
@@ -138,7 +138,7 @@ export const idOfRig = (G) => (G.cat ? 'catamaran' : G.lugger ? 'lugger' : G.sma
 //   hauler [z, side]                on the rail at z (side 1 port, -1 starboard)
 //   storm  [x, z, on]               the bag's middle; on 'roof' (the house roof over z) or 'deck'
 //   chart  [x, y, z, fwd]           the middle of the instrument board on the aft face of the house at z (fwd: its forward face), y above the deck there
-//   bait   [x, z]                   on deck
+//   bait   [x, z, k]                on deck (k: its size, when not the boat's PART_SIZE)
 //   casks  [x, z, ry]               on deck (the rack's middle; ry: 0 the casks lie fore and aft); a list of them: one rack at each
 // Small keelboats (B2-10): on the cutter, the smack and the lugger the gear stands on one side and leaves the other side deck clear
 // from the cockpit to the foremast, at least 0.6 m wide where the bare boat is (as wide as the bare boat elsewhere): tests/boats/parts2-node.mjs.
@@ -154,15 +154,15 @@ export const PLACE = {
   yacht:     { chair: [0, -1.05, 0], storm: [0.82, 1.55, 'deck'], chart: [0.11, 0.21, 0.62, 'fwd'] },
   junk:      { chair: [0, -0.75, 0], hauler: [5.0, 1], chart: [-0.6, 0.34, -0.45], bait: [1.3, 2.75], casks: [-1.3, 2.55, Math.PI / 2] },
   barque:    { chair: [0, -0.75, 0], hauler: [25.9, -1], storm: [2.6, 21.0, 'deck'], chart: [-0.9, 0.6, -0.45], bait: [2.6, 26.6], casks: [[-2.45, 22.4, Math.PI / 2], [-3.5, 22.4, Math.PI / 2]] },   // (the barque: her waist, about the boat's hatch abaft the mainmast; two cask racks)
-  outrigger: { casks: [1.05, 2.05, 0] },   // (the reef outrigger: on her platform forward of the mast, lying fore and aft; outrigger.js stands them on its slats)
-  fjordboat: { bait: [0, 1.52], casks: [0.1, 0.56, 0] },   // (the fjord boat: on her floorboards, the tub forward of the mast thwart, the casks between it and the rowers' thwart)
+  outrigger: { bait: [1.16, 0.12, 0.66], casks: [1.05, 2.05, 0] },   // (the reef outrigger: on her platform forward of the mast, lying fore and aft; outrigger.js stands them on its slats)
+  fjordboat: { hauler: [-0.51, -1], bait: [0, 1.52], casks: [0.1, 0.56, 0] },   // (the fjord boat: on her floorboards, the tub forward of the mast thwart, the casks between it and the rowers' thwart)
   brig:      { chair: [0, -0.75, 0], hauler: [7.6, -1], storm: [1.7, 4.4, 'deck'], chart: [-0.6, 0.3, -0.45], bait: [1.5, 5.99], casks: [-1.7, 4.9, Math.PI / 2] },   // (the brigantine: her waist, between the main hatch and the deckhouse)
 };
 
 // B2-06: the stores and the gear grow with the ship: the storm sails, the bait tank, the casks, the sea anchor and the hold are drawn this
 // many times their size on a ship (and the barque carries two cask racks). What a hand uses at his own size does not: the chair, the
 // hauler, the glass, the chronometer and the log.
-export const PART_SIZE = { brig: 1.4, barque: 1.8 };
+export const PART_SIZE = { sloop: 0.84, brig: 1.4, barque: 1.8 };
 
 // ───────────────────────────── Drawing ─────────────────────────────
 const ORANGE = '#e8742c', ORANGE2 = '#c95f22', TRYSAIL = '#d4b089', TEAK = '#9a6a43', TEAK2 = '#7a5233', BRASS = '#d6a94c', BRONZE = '#b17b3d', GILT = '#e8c25a',
@@ -226,11 +226,11 @@ function drawChair(B, D, G, K, [x, z, ry], L) {
 // The pot hauler on the rail: a post from the deck, an arm out over the side with a sheave, the line down to the water.
 // good: a geared drum with a crank on the post; best: a bronze drum on a longer arm and a spare pot on deck beside it.
 function drawHauler(B, D, G, K, [z, side], L) {
-  const { V, C } = K, sx = side, edge = K.deckEdge(z), yd = K.deckHeight(z), ys = K.sheerAt(z), bul = (G.bul || 0) > 0.05;
-  const xp = sx * (edge - 0.12), top = Math.max((G.lines0 ? Math.max(yd, ys - G.bul) : yd) + 0.95, ys + 0.45), reach = L >= 3 ? 0.62 : 0.48, best = L >= 3, metal = best ? BRONZE : C.metal;   // (a shaped hull: top over her sheer where it rises above the deck)
+  const open = !!G.small, { V, C } = K, sx = side, edge = open ? K.beamAt(z) : K.deckEdge(z), ys = K.sheerAt(z), yd = open ? ys - 0.1 : K.deckHeight(z), bul = (G.bul || 0) > 0.05;
+  const xp = sx * (edge - (open ? 0.1 : 0.12)), top = Math.max((G.lines0 && G.bul ? Math.max(yd, ys - G.bul) : yd) + 0.95, ys + 0.45), reach = L >= 3 ? 0.62 : 0.48, best = L >= 3, metal = best ? BRONZE : C.metal;   // (a shaped hull: top over her sheer where it rises above the deck)
   const xo = sx * (K.beamAt(z) + reach);
   const yb = Math.min(yd, ys - (G.bul || 0)) - 0.12;   // its heel, through the deck at the side (the deck falls off to the rail)
-  B.rod(V(xp, yb, z), V(xp, top, z), 0.045, 0.04, TEAK, 8, true);                      // the post
+  B.rod(V(xp, yb, z), V(xp, top, z), 0.045, 0.04, TEAK, 8, true);                      // the post (an open boat's: stepped in a cleat inside her gunwale)
 
   B.rod(V(xp, top - 0.05, z), V(xo, top + 0.01, z), 0.03, 0.026, metal, 6, true);            // the arm, to the sheave's pin
   B.rod(V(xp, top - 0.3, z), V(lerp(xp, xo, 0.45), top - 0.02, z), 0.016, 0.016, metal, 4);   // its brace
@@ -246,7 +246,7 @@ function drawHauler(B, D, G, K, [z, side], L) {
     D.geo(new THREE.TorusGeometry(0.075, 0.012, 4, 10), ROPE, D.at(xd, yd2, z, 0, Math.PI / 2, 0));   // turns of line on the drum
   }
   if (best) {   // a spare pot on deck, inboard of the post, aft of it: a slatted box
-    const px = xp - sx * 0.05, pz = z - 0.42, w = 0.36, d = 0.3, h = 0.26, yd = K.deckHeight(pz) - 0.004;
+    const px = open ? 0 : xp - sx * 0.05, pz = open ? -0.95 : z - 0.42, w = 0.36, d = 0.3, h = 0.26, yd = open ? 0.408 : K.deckHeight(pz) - 0.004;   // (the fjord boat's spare pot stands on her fish well's lid)
     B.box(w, 0.025, d, TEAK2, px, yd + 0.0125, pz);
     for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) B.box(0.03, h, 0.03, TEAK2, px + a * (w / 2 - 0.015), yd + h / 2, pz + b * (d / 2 - 0.015));
     for (const yy of [0.1, 0.2, h]) { D.box(w, 0.02, 0.025, TEAK, px, yd + yy, pz - d / 2 + 0.0125); D.box(w, 0.02, 0.025, TEAK, px, yd + yy, pz + d / 2 - 0.0125); D.box(0.025, 0.02, d, TEAK, px - w / 2 + 0.0125, yd + yy, pz); D.box(0.025, 0.02, d, TEAK, px + w / 2 - 0.0125, yd + yy, pz); }
@@ -310,7 +310,8 @@ function drawChart(B, D, G, K, [x, yU, z, fwd], L) {
 
 // The bait tank: a tub with a lid (basic); a tank with an aerator pipe and a chum bucket (good); teak-clad with bronze bands, a
 // hand pump and a chum box (best).
-function drawBait(B, D, G, K, [x, z], L, k = 1) {
+function drawBait(B, D, G, K, [x, z, k1], L, k0 = 1) {   // (k1: its size, when not the boat's PART_SIZE)
+  const k = k1 ?? k0;
   const y0 = K.deckHeight(z), best = L >= 3;
   frame(B, D, x, y0, z, 0, 0, k, pitchAt(K, z, k));
   if (L === 1) {
@@ -387,7 +388,7 @@ function drawCasks(B, D, G, K, [x, z, ry, stand], L, k = 1) {
 // on: 'roof' stands it on the house roof over z (a boat with no room on deck), else on deck.
 const H = Math.PI / 2;
 export const VPLACE = {
-  sloop:     { seaanchor: [0.51, 1.83, 0, '', 0.78], logline: [-1.03, -2.05, 0, 'rail', 1.25], chrono: [-0.33, 0.12, 1.5, 'fwd'], hold: [0.5, 0.5, H, 'roof', 2, 'stand'] },   // (B2-05: the log on her starboard quarter stanchion, by the helm; B2-11: the casks standing, not lying, on her coachroof)
+  sloop:     { seaanchor: [0.51, 1.83, 0, '', 0.78], logline: [-1.0375, -2.05, 0, 'rail', 1.29], chrono: [-0.33, 0.12, 1.5, 'fwd'], hold: [0.5, 0.5, H, 'roof', 2, 'stand'] },   // (B2-05: the log on her starboard quarter stanchion, by the helm; B2-11: the casks standing, not lying, on her coachroof)
   cutter:    { seaanchor: [0.1, 0.4, 0, 'roof'], logline: [-0.4, -0.4, 0, 'roof'], chrono: [-0.48, 0.12, 2.15, 'fwd'], hold: [-0.6, 2.7, -H, '', 2] },
   schooner:  { seaanchor: [0.7, 6.4, 0], logline: [0, -3.6, 0], chrono: [0.59, 0.22, 1.55, 'fwd'], hold: [-0.75, 6.45, H, '', 3] },
   classic:   { seaanchor: [-0.6, 8.3, 0], logline: [0, -3.7, 0], chrono: [0.65, 0.32, 1, 'fwd'], hold: [-0.9, 5.23, H, '', 3] },
