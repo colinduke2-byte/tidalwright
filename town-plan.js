@@ -117,12 +117,16 @@ export function overlap(A, B) {
   }
   return true;
 }
-/** Ground under a footprint on a 9 x 9 grid (the layout review's sampling): { lo, hi }. */
-export function footGround(H, b) {
+/**
+ * Ground under a footprint on a 9 x 9 grid (the layout review's sampling): { lo, hi }. over(lo, hi) (optional) is asked after each row of the grid with
+ * the least and most so far: true gives the footprint up (null), for a caller that already knows it cannot win.
+ */
+export function footGround(H, b, over = null) {
   let lo = Infinity, hi = -Infinity; const c = Math.cos(b.ry || 0), s = Math.sin(b.ry || 0);
   for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
     const lx = (i / 4 - 1) * b.w / 2, lz = (j / 4 - 1) * b.d / 2, h = H(b.x + lx * c + lz * s, b.z - lx * s + lz * c);
     if (h < lo) lo = h; if (h > hi) hi = h;
+    if (j === 8 && over && over(lo, hi)) return null;
   }
   return { lo, hi };
 }

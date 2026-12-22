@@ -146,7 +146,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function* layoutGen() {
     let tick = performance.now();
     const due = () => performance.now() - tick > 1.5, resume = () => { tick = performance.now(); };
-    const I = GULL, SH = cliffShape(I), P = SH.plan, H = (x, z) => world.groundAt(x, z), Hs = SH.height;
+    const I = GULL, SH = cliffShape(I), P = SH.plan, H = groundMemo(), Hs = SH.height;
     // the beach at the head of the inlet, found the way islands/cliffs.js finds it for its dock
     let hx = I.x + P.bs * 150, hz = I.z + P.bc * 150;
     for (let i = 0; i < 300 && Hs(hx, hz) > 0.55; i++) { hx += P.bs; hz += P.bc; }
@@ -241,8 +241,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       for (const db of [0, 0.5, 1, 1.5, 2.5]) for (const da of [0, -0.75, 0.75, -1.5, 1.5, -2.5, 2.5, -3.5, 3.5]) {
         if (due()) { yield; resume(); }
         const x = base.x + tx * da + nx * (back + db + hd), z = base.z + tz * da + nz * (back + db + hd), rec = { x, z, ry, w: spec.w, d: spec.d };
-        if (!clearSite(rec)) continue;
-        const { lo, hi } = TP.footGround(H, rec), fr = { x: x - nx * (hd + 1.8), z: z - nz * (hd + 1.8) }; fr.y = H(fr.x, fr.z);
+        // a place that cannot beat the best so far is given up as soon as that is sure: by its distance alone, or by the plinth the ground seen so
+        // far already asks for (more ground only makes it higher). The same winner; the layout took 0.4 s of samples without this.
+        const far = Math.abs(da) * 0.12 + db * 0.35, lost = (lo, hi) => { const q = Math.max(hi - lo - 0.18, 0.18); return Math.max(0, q - 0.6) * 2 + q * 0.3 + far > bs + 1e-6; };
+        if (far + 0.054 > bs + 1e-6 || !clearSite(rec)) continue;
+        const fg = TP.footGround(H, rec, lost); if (!fg) continue;
+        const { lo, hi } = fg, fr = { x: x - nx * (hd + 1.8), z: z - nz * (hd + 1.8) }; fr.y = H(fr.x, fr.z);
         if (lo < 0.6) continue;
         const y = Math.max(hi - 0.18, fr.y + 0.22, lo + 0.18), ped = y - lo;   // at most a hand's breadth of turf against the uphill plinth, never the wall
         const score = Math.max(0, ped - 0.6) * 2 + ped * 0.3 + Math.max(0, y - fr.y - 1.2) * 1.5 + Math.abs(da) * 0.12 + db * 0.35 + (ped > 1.5 ? 20 : 0);
@@ -325,6 +329,18 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   // perf review 2 (P2-01 b): what the town builds once and never moves composes its matrix once (as world.js freezeMatrix);
   // the moored boats, the buoys and the gulls move and are left alone (tests/perf/builders-node.mjs)
   const freeze = (...os) => { for (const o of os) if (o) { o.updateMatrix(); o.matrixAutoUpdate = false; o.userData.staticMatrix = true; } };
+  /**
+   * The ground for one build: a small memo in front of world.groundAt (about 5 us a sample here), keyed by the exact coordinates, so what comes
+   * back is the very number the field gives. Neighbouring paving, props and the lamplight ask for the same points again and again.
+   */
+  const groundMemo = () => {
+    const N = 16384, K = new Float64Array(N * 3).fill(NaN);
+    return (x, z) => {
+      let h = (Math.imul((x * 8192) | 0, 73856093) ^ Math.imul((z * 8192) | 0, 19349663)); h = ((h ^ (h >>> 15)) & (N - 1)) * 3;
+      if (K[h] === x && K[h + 1] === z) return K[h + 2];
+      const y = world.groundAt(x, z); K[h] = x; K[h + 1] = z; K[h + 2] = y; return y;
+    };
+  };
   // the near and far builds yield on elapsed time inside their long steps (P2-03): stepBuild and stepFar set the deadline
   let stepUntil = Infinity;
   const over = () => performance.now() > stepUntil;
@@ -332,8 +348,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   /** The near town's solid mesh, as shore.js Builder.geometry makes it, in steps: the arrays, then the normals (three vertices a face, none shared) a stretch at a time. */
   function* solidGeo(b) {
     if (b.lf && b.lf.length) return b.geometry();   // (leaf cards bring normals of their own)
-    const geo = new THREE.BufferGeometry(), pa = Float32Array.from(b.pos); geo.setAttribute('position', new THREE.BufferAttribute(pa, 3)); yield 'mesh:pos';
-    geo.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(b.col), 3)); yield 'mesh:col';
+    const geo = new THREE.BufferGeometry(), pa = new Float32Array(b.pos); geo.setAttribute('position', new THREE.BufferAttribute(pa, 3)); yield 'mesh:pos';
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(b.col), 3)); yield 'mesh:col';
     const na = new Float32Array(pa.length), P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), P2 = new THREE.Vector3();
     for (let i = 0; i < pa.length; i += 9) {
       if (i % 90000 === 0 && i && over()) yield 'mesh:normals';
@@ -396,8 +412,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
 
   // The lookout trail (the carve and the paint are in islands-extra/gullhaven.js): timber steps across it where it climbs, rope and wooden
   // rails where the ground falls away beside it, white cairns and a bench as waymarks, a trailhead sign, three lamps.
-  function trailProps(b, g, signs, obstacles, T, rng) {
-    const H = (x, z) => world.groundAt(x, z), n = T.pts.length, ROPE_C = ROPE, TIMBER = C('#8a6a48'), TIMBER_D = C('#6d5238');
+  function trailProps(b, g, signs, obstacles, T, rng, H) {
+    const n = T.pts.length, ROPE_C = ROPE, TIMBER = C('#8a6a48'), TIMBER_D = C('#6d5238');
     const dirAt = (i) => { const a = T.pts[Math.max(0, i - 1)], c = T.pts[Math.min(n - 1, i + 1)], dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
     const gradeAt = (i) => { const a = Math.max(0, i - 1), c = Math.min(n - 1, i + 1); return (T.ys[c] - T.ys[a]) / Math.max(0.1, T.s[c] - T.s[a]); };
     // 1. steps: a timber sunk across the trail every ~0.18 m of climb
@@ -492,7 +508,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function* buildGen() {
     if (!L) { const l0 = yield* layoutGen(); if (!L) L = l0; }   // the far and near builds may both start from nothing: the first layout stays
     yield 'layout';
-    const H = (x, z) => world.groundAt(x, z), rng = mulberry(4242), Q = L.quay;
+    const H = groundMemo(), rng = mulberry(4242), Q = L.quay;
     const Kt = Kit.makeKit(H); KT = Kt; Kt.wins = []; Kt.posts = []; Kt.doorLamps = []; const b = Kt.solid, g = Kt.glass, P = Kt.P;
     const obstacles = Kt.obstacles, boxes = [], walk = [];
     doorsAcc = [];
@@ -711,7 +727,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       for (let k = 0; k < 5; k++) { const cx = o.x - Math.sin(o.ry) * 7 + Math.cos(o.ry) * 3.2, cz = o.z - Math.cos(o.ry) * 7 - Math.sin(o.ry) * 3.2; b.add(S.unitIco, S.mat(cx, H(cx, cz) + 0.3 + k * 0.32, cz, k, k * 1.3, 0, 0.55 - k * 0.08), C('#ece7da')); }
     }
     yield 'lookout';
-    { const m0 = Kit.markOf(Kt); if (L.trail) trailProps(b, g, [], obstacles, L.trail, rng); Kit.assign(Kt, m0, -1); }
+    { const m0 = Kit.markOf(Kt); if (L.trail) trailProps(b, g, [], obstacles, L.trail, rng, H); Kit.assign(Kt, m0, -1); }
     yield 'trail';
     // ── lamps along the street and the quay, and a market cart at the root of the quay
     { const m0 = Kit.markOf(Kt); for (const l of L.lamps) { lampPost(b, g, l.x, l.y, l.z); obstacles.push({ x: l.x, z: l.z, r: 0.12 }); } Kit.assign(Kt, m0, -1); }
@@ -752,7 +768,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const plain = (B) => { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3)); return gg; };
     const layerOf = (B, ranges, name, mat, order) => {
       const geo = plain(B), m = new THREE.Mesh(geo, mat); m.name = name; m.castShadow = false; m.receiveShadow = false; m.renderOrder = order;
-      return { mesh: m, geo, attr: geo.attributes.color, base: Float32Array.from(B.col), lit: Float32Array.from(B.lit), tag: Float32Array.from(B.sway), owner: Kit.ownerArray(B, ranges) };
+      return { mesh: m, geo, attr: geo.attributes.color, base: new Float32Array(B.col), lit: new Float32Array(B.lit), tag: new Float32Array(B.sway), owner: Kit.ownerArray(B, ranges) };
     };
     const glassL = layerOf(Kt.glass, Kt.owner.glass, 'town-glass', glassMat, 0), glowL = layerOf(Kt.glow, Kt.owner.glow, 'town-glow', glowMat, 2);
     if (over()) yield 'lights';
@@ -833,7 +849,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function* farGen() {
     if (!L) { const l0 = yield* layoutGen(); if (!L) L = l0; }   // the far and near builds may both start from nothing: the first layout stays
     yield 'layout';
-    const H = (x, z) => world.groundAt(x, z), Kt = Kit.makeKit(H);
+    const H = groundMemo(), Kt = Kit.makeKit(H);
     const specs = houseSpecs(), hs = yield* Kit.buildFarSteps(Kt, L, specs, over), yards = yield* yardsOf(L, H, over);
     yield 'yards:far';
     buildYardsFar(Kt, yards);

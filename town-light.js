@@ -64,17 +64,30 @@ function lightAt(near, x, y, z, nx, ny, nz) {
   return sum > 0.7 ? 0.7 + (sum - 0.7) * 0.4 : sum;   // a wall right beside a lamp, or between two, does not burn out
 }
 /** Lay the light of `src` on triangles [t0, t1) of the solid target b; put(tri positions, light x albedo per corner, peak) takes each lit piece. */
-function* litTriangles(b, tris, src, put, over, seen, H) {
-  // the sources by 8 m cells, a triangle's length further than they reach (a first look at one corner is enough to pass most of the town by)
-  const CELL = 8, FAR = 11, grid = new Map();
+function* litTriangles(b, tris, src, put, over, seen, H, grid = gridOf(src), list = null) {
+  for (let t = 0; t < tris; t += 256) { litRun(b, t, Math.min(tris, t + 256), grid, CELL, put, seen, H, list); if (over()) yield 'lamplight'; }
+}
+// the sources by 8 m cells, a triangle's length further than they reach (a first look at one corner is enough to pass most of the town by)
+const CELL = 8, FAR = 11;
+function gridOf(src) {
+  const grid = new Map();
   for (const l of src) { const R = l.reach + FAR; for (let i = Math.floor((l.x - R) / CELL); i <= Math.floor((l.x + R) / CELL); i++) for (let j = Math.floor((l.z - R) / CELL); j <= Math.floor((l.z + R) / CELL); j++) { const k = i * 65536 + j, g = grid.get(k); if (g) g.push(l); else grid.set(k, [l]); } }
-  for (let t = 0; t < tris; t += 256) { litRun(b, t, Math.min(tris, t + 256), grid, CELL, put, seen, H); if (over()) yield 'lamplight'; }
+  return grid;
+}
+/** Which of the triangles [t0, t1) start in a cell of each grid: their numbers, in order, into the grid's list. */
+function shortList(P, t0, t1, grids, lists) {
+  let last = NaN, hit = 0;   // (neighbours in the array stand in the same cell: the grids are asked only when it changes; hit: one bit a grid)
+  for (let t = t0; t < t1; t++) {
+    const k = Math.floor(P[t * 9] / CELL) * 65536 + Math.floor(P[t * 9 + 2] / CELL);
+    if (k !== last) { last = k; hit = 0; for (let i = 0; i < grids.length; i++) if (grids[i].has(k)) hit |= 1 << i; }
+    if (hit) for (let i = 0; i < grids.length; i++) if (hit & (1 << i)) lists[i].push(t);
+  }
 }
 /** The triangles [t0, t1) (a plain function: the engine makes it fast, which it does not a loop inside a generator). */
-function litRun(b, t0, t1, grid, CELL, put, seen, H) {
-  const P = b.pos, C = b.col, near = [], st = [];
-  for (let t = t0; t < t1; t++) {
-    const o = t * 9, x0 = P[o], z0 = P[o + 2], cand = grid.get(Math.floor(x0 / CELL) * 65536 + Math.floor(z0 / CELL)); if (cand === undefined) continue;
+function litRun(b, t0, t1, grid, CELL, put, seen, H, list = null) {
+  const P = b.pos, C = b.col, near = [], st = []; let last = NaN, cand;
+  for (let q = t0; q < t1; q++) {
+    const t = list ? list[q] : q, o = t * 9, x0 = P[o], z0 = P[o + 2], ck = Math.floor(x0 / CELL) * 65536 + Math.floor(z0 / CELL); if (ck !== last) { last = ck; cand = grid.get(ck); } if (cand === undefined) continue;
     const y0 = P[o + 1], x1 = P[o + 3], y1 = P[o + 4], z1 = P[o + 5], x2 = P[o + 6], y2 = P[o + 7], z2 = P[o + 8];
     const cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3, cz = (z0 + z1 + z2) / 3;
     const r2 = Math.max((x0 - cx) ** 2 + (y0 - cy) ** 2 + (z0 - cz) ** 2, (x1 - cx) ** 2 + (y1 - cy) ** 2 + (z1 - cz) ** 2, (x2 - cx) ** 2 + (y2 - cy) ** 2 + (z2 - cz) ** 2), r = Math.sqrt(r2);
@@ -176,12 +189,15 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
   // the door lanterns, each house's into the glow target under its own name
   if (K.doorLamps && K.doorLamps.length && K.wins) {
     const G = K.glow;
-    for (const d of K.doorLamps) {
-      const m0 = Kit.markOf(K), [s] = sources([{ x: d.x, y: d.y, z: d.z, ...LAMPLIGHT.door }], boxes);
-      yield* litTriangles(b, tris, [s], (A, B, D) => {
+    // (one look over the town for all of them: which triangles start in a cell a lantern can reach; a look each was a tenth of a second)
+    const srcD = K.doorLamps.map((d) => sources([{ x: d.x, y: d.y, z: d.z, ...LAMPLIGHT.door }], boxes)[0]), grids = srcD.map((s) => gridOf([s])), lists = srcD.map(() => []), P0 = b.pos;
+    for (let t = 0; t < tris; t += 8192) { shortList(P0, t, Math.min(tris, t + 8192), grids, lists); if (over()) yield 'lamplight:door'; }
+    for (const [di, d] of K.doorLamps.entries()) {
+      const m0 = Kit.markOf(K), s = srcD[di];
+      yield* litTriangles(b, lists[di].length, [s], (A, B, D) => {
         if (Math.max(topOf(A), topOf(B), topOf(D)) <= F * 1.6) return;
         const n0 = G.lit.length; writeLit(G.pos, G.lit, A, B, D, F * 1.6); for (let i = n0; i < G.lit.length; i++) G.col.push(0); G.sway.push(1, 1, 1);
-      }, over, null, H);
+      }, over, null, H, grids[di], lists[di]);
       Kit.winRange(K, m0, 'lantern', -1, d.key);
       if (over()) yield 'lamplight:door';
     }
