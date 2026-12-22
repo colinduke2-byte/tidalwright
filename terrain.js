@@ -16,6 +16,7 @@ const { islands: ISLANDS, zones: ZONES } = homeRegion().atlas;
 import { shadowOnly, frameBudget } from './lod.js';
 import { SHARED } from './shared.js';
 import { WET_LOOK } from './tide-wet.js';
+import { wetFrag2, wetSheen2 } from './tide-wet.js';   // the shore up close: wet sand, the high-water mark, rock at the tide line
 import { GROUND_DETAIL } from './ground-detail.js';   // grass, sand and stone per pixel, close to the camera
 import { SEABED_DETAIL } from './seabed-detail.js';   // and the sea floor's sand, rubble and rock
 import { ROCK_LOOK, rockV2, rockUniforms, STONE_HEAD, ROCK_FRAG2 } from './rock-look.js';   // rock on steep ground
@@ -666,6 +667,23 @@ const ROCK_FRAG = () => !ROCK_LOOK.on ? '' : rockV2() ? ROCK_FRAG2() : `
             diffuseColor.rgb = mix(diffuseColor.rgb, twStone, twHi * twOut);
           }
         }`;
+// The sand's part of the shader. v 2 (tide-wet.js wetFrag2, wetSheen2) needs the shared ground texture; without it, or with WET_LOOK.v = 1, the text below, as it was.
+const wetTex = () => (GROUND_DETAIL.on || SEABED_DETAIL.on ? 'uTwGdTex' : rockV2() ? 'uTwRockTex' : '');
+const wetV2 = () => WET_LOOK.v === 2 && wetTex() !== '';
+const WET_FRAG2 = () => wetFrag2({ tex: wetTex(), rock: rockV2() });
+const WET_FRAG1 = () => `        float twWetK = 0.0;
+        if (uWet.z > 0.0 && vTwWorld.y > -0.12 && vTwWorld.y < max(${gf(WET_LOOK.seaDamp[1])}, max(uWet.x, 0.3) * ${gf(WET_LOOK.reach)} + ${gf(WET_LOOK.runup)})) {      // (all other ground is dry: twWetAt gives 0)
+          float twLand = 1.0 - smoothstep(0.0, 0.07, diffuseColor.g - diffuseColor.r);        // not on grass
+          twWetK = twWetAt(vTwWorld.y) * twLand * uWet.z * smoothstep(-0.12, 0.04, vTwWorld.y);
+          float twLum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+          vec3 twDamp = max(mix(vec3(twLum), diffuseColor.rgb, 1.12), 0.0) * vec3(${WET_LOOK.damp.map(gf).join(', ')});   // darker and a touch richer, not grey (I-07)
+          diffuseColor.rgb = mix(diffuseColor.rgb, twDamp, twWetK);
+        }`;
+const WET_SHEEN1 = () => `        if (twWetK > 0.01) {
+          vec3 twV = normalize(cameraPosition - vTwWorld), twN = twNu, twR = reflect(-normalize(uWetSun), twN);
+          float twSpec = pow(max(dot(twR, twV), 0.0), 22.0) * 0.7 + pow(1.0 - max(dot(twN, twV), 0.0), 4.0) * 0.26;
+          outgoingLight += vec3(0.9, 0.96, 1.0) * twSpec * twWetK * (1.0 - 0.8 * uWetNight);
+        }`;
 // Once per material: world.js makes a fresh set of tiles on the one terrain material at every region switch (setRegion), and
 // a second patch would declare vTwShoreK, twWetK and the rest twice. The program cache key does not change with the patch, so
 // that only showed when a region was entered before the home ground's program was built (index.html?region=coral).
@@ -686,21 +704,10 @@ function patchWetSand(material) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 twDx = dFdx(vTwWorld), twDy = dFdy(vTwWorld), twNu = normalize(vTwNormal);   // for everything below: derivatives are taken once, before any branch
         float twWayK = 0.0;   // how much of the pixel is a footpath (ground-ways.js), for ground-detail.js${GROUND_WAYS.frag()}${ROCK_FRAG()}${GROUND_DETAIL.frag()}${SEABED_DETAIL.frag()}
-        float twWetK = 0.0;
-        if (uWet.z > 0.0 && vTwWorld.y > -0.12 && vTwWorld.y < max(${gf(WET_LOOK.seaDamp[1])}, max(uWet.x, 0.3) * ${gf(WET_LOOK.reach)} + ${gf(WET_LOOK.runup)})) {      // (all other ground is dry: twWetAt gives 0)
-          float twLand = 1.0 - smoothstep(0.0, 0.07, diffuseColor.g - diffuseColor.r);        // not on grass
-          twWetK = twWetAt(vTwWorld.y) * twLand * uWet.z * smoothstep(-0.12, 0.04, vTwWorld.y);
-          float twLum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
-          vec3 twDamp = max(mix(vec3(twLum), diffuseColor.rgb, 1.12), 0.0) * vec3(${WET_LOOK.damp.map(gf).join(', ')});   // darker and a touch richer, not grey (I-07)
-          diffuseColor.rgb = mix(diffuseColor.rgb, twDamp, twWetK);
-        }
+${wetV2() ? WET_FRAG2() : WET_FRAG1()}
         ${FAR_SHORE_FRAG}`)
       .replace('#include <opaque_fragment>', `
-        if (twWetK > 0.01) {
-          vec3 twV = normalize(cameraPosition - vTwWorld), twN = twNu, twR = reflect(-normalize(uWetSun), twN);
-          float twSpec = pow(max(dot(twR, twV), 0.0), 22.0) * 0.7 + pow(1.0 - max(dot(twN, twV), 0.0), 4.0) * 0.26;
-          outgoingLight += vec3(0.9, 0.96, 1.0) * twSpec * twWetK * (1.0 - 0.8 * uWetNight);
-        }
+${wetV2() ? wetSheen2() : WET_SHEEN1()}
         #include <opaque_fragment>`);
   };
   material.needsUpdate = true;
