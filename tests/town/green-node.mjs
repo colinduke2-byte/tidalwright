@@ -59,7 +59,7 @@ ok(P.trees.length >= 45 && Object.keys(kinds).length === 5 && Object.values(kind
     for (const a of aims) { const dx = a[0] - eye[0], dz = a[2] - eye[2], k = Math.max(0, Math.min(1, ((x - eye[0]) * dx + (z - eye[2]) * dz) / (dx * dx + dz * dz))); if (Math.hypot(eye[0] + dx * k - x, eye[2] + dz * k - z) < r * 0.9 && Math.abs(eye[1] + (a[1] - eye[1]) * k - y) < ry) { view.push(tag(t)); break; } }
   }
   const u1 = (a) => [...new Set(a)].slice(0, 6); ok(!low.length, 'crowns clear a walker’s head by a good way over every street', u1(low)); ok(!lamp.length, 'no crown on a lamp', u1(lamp)); ok(!sign.length, "no crown before a working building's front or its sign", u1(sign)); ok(!view.length, "no crown between the lookout's telescope and the harbour, the quay or the tavern", u1(view));
-  const front = P.trees.filter((t) => { const [u, v] = L.toUV(t.x, t.z), S = L.streets.quay.pts, q = TP.nearestOnLine(S, t.x, t.z), [qu, qv] = L.toUV(q.x, q.z); return u > 8 && Math.abs(v) < Math.abs(qv) && Math.abs(u - qu) < 6; }); ok(!front.length, 'no tree on the water side of the quay street before the houses', front.map(tag));
+  const front = P.trees.filter((t) => { const [u, v] = L.toUV(t.x, t.z), S = L.streets.quay.pts, q = TP.nearestOnLine(S, t.x, t.z), [qu, qv] = L.toUV(q.x, q.z); return u > -7.5 && Math.abs(v) < Math.abs(qv) && Math.abs(u - qu) < 9; }); ok(!front.length, 'no tree on the hard or anywhere on the water side of the quay street', front.map(tag));
 }
 // 3. colliders
 {

@@ -37,10 +37,10 @@ export const TREES = [
   // among the terraces, so that the slope behind the tavern and the loft is wooded
   ['sycamore', 8, -63.6, 1.05], ['elm', 16.5, -68.2, 1.12], ['elm', 11, -58.6, 0.95], ['sycamore', 66, -74, 1.05],
   // the head of the inlet and the east bank
-  ['sycamore', -9.5, -34, 0.95], ['tamarisk', -10.6, -25, 1], ['tamarisk', -4.6, 38, 1], ['sycamore', -8, 52, 1], ['thorn', 6, 60, 1.05], ['tamarisk', 14, 52, 1], ['pine', -7, 63, 0.95], ['sycamore', -8.6, 44.6, 1.05], ['elm', -10.6, -26.6, 0.95], ['sycamore', 4, 56, 1], ['sycamore', 2, 64, 1.05], ['elm', -5, 58, 0.95],
+  ['sycamore', -9.5, -34, 0.95], ['tamarisk', -10.6, -25, 1], ['tamarisk', -4.6, 38, 1], ['sycamore', -8, 52, 1], ['thorn', 6, 60, 1.05], ['tamarisk', 14, 52, 1], ['pine', -7, 63, 0.95], ['sycamore', -8.6, 44.6, 1.05], ['sycamore', -14.5, -20.8, 1.12], ['sycamore', -25, -20.6, 1.05], ['sycamore', 4, 56, 1], ['sycamore', 2, 64, 1.05], ['elm', -5, 58, 0.95],
 ];
 // Then the ground between is filled: a jittered grid over the built-up ground, the kind by where it is, up to `most` more.
-export const FILL = { step: 4.6, apart: 5.6, most: 15 };
+export const FILL = { step: 4.6, apart: 5.6, most: 12 };
 const kindAt = (u, v, h) => (u < -84 ? (h < 0.5 ? 'pine' : h < 0.8 ? 'sycamore' : 'thorn') : u < -10 ? (h < 0.42 ? 'sycamore' : h < 0.75 ? 'elm' : 'thorn') : v < -40 ? (h < 0.4 ? 'elm' : h < 0.7 ? 'sycamore' : h < 0.85 ? 'pine' : 'thorn') : v < 0 ? (h < 0.5 ? 'thorn' : 'tamarisk') : h < 0.25 ? 'sycamore' : h < 0.65 ? 'thorn' : 'tamarisk');
 // Hedgebanks: [u, v] from and to. What does not fit is left out, as a gap in the hedge.
 export const HEDGES = [
@@ -54,7 +54,7 @@ export const SHORE = [
   // west, between the net loft and the head of the inlet: the boat park
   ['crabber', -6.6, -31.5, 0.25, 2.5], ['gig', -6.4, -16.6, 1.35, 2.5], ['upturned', -9.6, -20.6, 1.2, 2.5, 1], ['winch', -10.4, -8.6, 0, 1.5], ['spars', -10.6, -29, 0.12, 2.5], ['anchors', -4.6, -25.8, 0.5, 2],
   // east, between the head and the slip
-  ['netbox', -9.8, 30.6, 1.62, 2.5], ['netbox', -8, 34, 1.5, 2.5], ['drying', -3.4, 43.6, 0.2, 3], ['drying', -3, 47.6, 0.25, 3], ['upturned', 3.4, 38.6, 0.9, 2.5, 2], ['upturned', 5.4, 41.4, 1.0, 2.5, 4], ['spars', 6.6, 47.6, 0.55, 3], ['coal', 1.4, 34, 0.95, 3],
+  ['netbox', -9, 29.4, -0.3, 2.5], ['netbox', -7.4, 34.2, -0.42, 2.5], ['drying', -3.4, 43.6, 0.2, 3], ['drying', -3, 47.6, 0.25, 3], ['upturned', 3.4, 38.6, 0.9, 2.5, 2], ['upturned', 5.4, 41.4, 1.0, 2.5, 4], ['spars', 6.6, 47.6, 0.55, 3], ['coal', 1.4, 34.6, -0.4, 3],
 ];
 const SIZE = { crabber: [1.5, 3.3, 2.6], gig: [0.95, 2.75, 1.3], upturned: [0.75, 1.8, 0.7], winch: [0.95, 0.75, 1.1], spars: [0.7, 2.4, 0.8], coal: [1.5, 1.1, 1], netbox: [1.75, 0.75, 1.9], drying: [2.7, 0.12, 2], anchors: [0.8, 0.8, 0.7] };
 
@@ -66,8 +66,8 @@ export function grow(kind, x, y, z, s, sd) {
   const p = (d, c, yy) => [x + wx * d - wz * c, y + yy, z + wz * d + wx * c], limb = (a, b, t0, t1) => limbs.push([...a, ...b, t0, t1]), clump = (d, c, yy, r, ry, i) => { const q = p(d, c, yy); clumps.push([q[0], q[1], q[2], r, ry, Math.floor(hash(sd, i, 202) * 4)]); };
   if (kind === 'sycamore') {   // a broad dome, shorn low on the weather side and drawn out to leeward
     const h = 9.6 * s * (0.92 + 0.16 * h2), R = 3.1 * s, fork = p(0.5 * s, 0, h * 0.34), foot = p(0, 0, -0.3); limb(foot, fork, 0.44 * s, 0.3 * s);
-    for (let i = 0; i < 4; i++) { const a = a0 + i * 1.57, r = R * 0.55; limb(fork, p(1.0 * s + Math.cos(a) * r, Math.sin(a) * r, h * (0.6 + 0.06 * Math.cos(a))), 0.2 * s, 0.09 * s); }
     for (let i = 0; i < 9; i++) { const a = a0 + i * 2.4, q = i === 0 ? 0 : Math.sqrt((i + 0.4) / 9), d = Math.cos(a) * q * R, c = Math.sin(a) * q * R * 0.95, r = s * (2.1 - 0.55 * q + 0.35 * (hash(sd, i, 203) - 0.5)); clump(1.0 * s + d * (d > 0 ? 1.2 : 0.85), c, h * (0.83 - 0.27 * q * q + 0.045 * d / s) + (hash(sd, i, 204) - 0.5) * 0.5, r, r * 0.74, i); }
+    for (const i of [1, 4, 6, 8]) { const q = clumps[i]; limb(fork, [q[0], q[1] - q[4] * 0.3, q[2]], 0.2 * s, 0.08 * s); }   // each limb ends in a clump, never in the air
   } else if (kind === 'elm') {   // the Cornish elm: tall and narrow, its head nodding downwind
     const h = 11 * s * (0.9 + 0.2 * h2), m = p(0.5 * s, 0.1, h * 0.45), t = p(1.5 * s, 0, h * 0.86); limb(p(0, 0, -0.3), m, 0.38 * s, 0.26 * s); limb(m, t, 0.24 * s, 0.08 * s);
     for (let i = 0; i < 8; i++) { const k = i / 7, a = a0 + i * 2.4, w = s * (i === 7 ? 0 : 1.05 * Math.sin(0.5 + 2.2 * k)), r = s * (1.6 - 0.45 * k + 0.4 * (hash(sd, i, 203) - 0.5)); clump(s * (0.45 + 1.35 * k * k) + Math.cos(a) * w, Math.sin(a) * w, h * (0.4 + 0.54 * k), r, r * 0.92, i); }
@@ -115,10 +115,11 @@ export function* planGreenSteps(L, H, yards, over = () => false) {
     if (!TP.keepClear(u, v)) return false;   // the crown's middle stays over the town's own ground
     return !blocks(q);
   });
+  const seaward = (x, z) => { const [u, v] = L.toUV(x, z), q = TP.nearestOnLine(L.streets.quay.pts, x, z), [, b] = L.toUV(q.x, q.z); return u > -7.5 && Math.abs(v) < Math.abs(b) + 0.5; };   // the hard and the water side of the quay street stay open
   const plant = (kind, u, v, s, slack, apart) => {
     for (let k = 0; k < (slack ? 14 : 1); k++) {
       const a = k * 2.4, d = slack * Math.sqrt(k / 13), w = L.W(u + Math.cos(a) * d, v + Math.sin(a) * d), sd = Math.round(w.x * 7 + w.z * 3), size = s, r = (kind === 'thorn' ? 0.24 : kind === 'tamarisk' ? 0.42 : 0.42) * size;
-      if (!stands(w.x, w.z, r) || trees.some((t) => Math.hypot(t.x - w.x, t.z - w.z) < apart * (t.small || kind === 'thorn' || kind === 'tamarisk' ? 0.7 : 1))) continue;
+      if (seaward(w.x, w.z) || !stands(w.x, w.z, r) || trees.some((t) => Math.hypot(t.x - w.x, t.z - w.z) < apart * (t.small || kind === 'thorn' || kind === 'tamarisk' ? 0.7 : 1))) continue;
       const y = Math.min(H(w.x + r, w.z), H(w.x - r, w.z), H(w.x, w.z + r), H(w.x, w.z - r)), T = grow(kind, w.x, y, w.z, size, sd); if (!crownOK(T)) continue;
       trees.push({ kind, x: w.x, z: w.z, y, r, size, seed: sd, small: kind === 'thorn' || kind === 'tamarisk', ...T }); circles.push({ x: w.x, z: w.z, r }); return true;
     }
@@ -205,7 +206,9 @@ const TUFT = {
   bramble(P, q, sd) { clump(P, q.x, q.y + 0.18, q.z, 0.75 * q.s, 0.5 * q.s, sd, leafC(BRAMBLE, q.y - 0.2, q.y + 0.6, q.y + 0.2, 0.5)); },
   thrift(P, q, sd) { P.lathe(q.x, q.y - 0.03, q.z, [[0.27 * q.s, 0], [0, 0.17]], 5, THRIFTG); dots(P, q.x, q.y + 0.19, q.z, 0.2 * q.s, 3, sd, 0.05, THRIFT); },
   beet(P, q, sd) { for (let i = 0; i < 5; i++) { const a = i * 1.26 + sd, c = Math.cos(a), s = Math.sin(a), l = q.s * (0.3 + 0.16 * hash(sd, i, 262)), t = [q.x + c * l, q.y + 0.1 + 0.1 * hash(sd, i, 263), q.z + s * l], e = [q.x + c * l * 0.55 + s * 0.13, q.y + 0.17, q.z + s * l * 0.55 - c * 0.13], f = [q.x + c * l * 0.55 - s * 0.13, q.y + 0.17, q.z + s * l * 0.55 + c * 0.13]; P.tri([q.x, q.y, q.z], f, e, i % 2 ? BEET : BEET2); P.tri(f, t, e, i % 2 ? BEET : BEET2); } },
-  reed(P, q, sd) { for (let i = 0; i < 6; i++) { const a = i * 2.4 + sd, r = 0.32 * q.s * Math.sqrt(i / 6), x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r, h = q.s * (0.75 + 0.5 * hash(sd, i, 264)), lx = WIND[0] * 0.16 * h, lz = WIND[1] * 0.16 * h; P.lathe(x, q.y - 0.05, z, [[0.028, 0], [0.018, h * 0.7]], 3, i % 2 ? REED : REED2); P.tri([x - 0.035, q.y + h * 0.62, z], [x + 0.035, q.y + h * 0.62, z + 0.02], [x + lx, q.y + h, z + lz], REED2); P.tri([x + 0.035, q.y + h * 0.62, z + 0.02], [x - 0.035, q.y + h * 0.62, z], [x + lx, q.y + h, z + lz], REED2); } },
+  reed(P, q, sd) {   // a stand of blades bent by the wind, a few with a plume
+    for (let i = 0; i < 15; i++) { const a = i * 2.4 + sd, r = 0.38 * q.s * Math.sqrt(i / 15), x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r, h = q.s * (0.6 + 0.55 * hash(sd, i, 264)), w = 0.05, dx = Math.sin(a * 1.7) * w, dz = Math.cos(a * 1.7) * w, t = [x + WIND[0] * 0.2 * h + Math.cos(a) * 0.1, q.y + h, z + WIND[1] * 0.2 * h + Math.sin(a) * 0.1], c = mulc(i % 3 ? REED : REED2, 0.85 + 0.3 * hash(sd, i, 265)); P.tri([x - dx, q.y - 0.05, z - dz], [x + dx, q.y - 0.05, z + dz], t, c); P.tri([x + dx, q.y - 0.05, z + dz], [x - dx, q.y - 0.05, z - dz], t, c); if (i % 4 === 0) P.lathe(t[0], t[1] - 0.12, t[2], [[0.045, 0], [0, 0.24]], 3, REED2); }
+  },
 };
 /** Ivy grown over the top of a wall piece: a low lump astride the coping, spilling down both faces. */
 function drawIvy(P, q) { const u = (hash(q.seed, 271) - 0.5) * q.hw, c = Math.cos(q.rot), s = Math.sin(q.rot), y = q.top - 0.14; clump(P, q.x + u * c, y, q.z - u * s, 0.46 + 0.16 * hash(q.seed, 272), 0.36 + 0.2 * hash(q.seed, 273), q.seed + 400, leafC(IVY[Math.floor(hash(q.seed, 274) * 3)], y - 0.5, y + 0.4, y, 0.4)); }
