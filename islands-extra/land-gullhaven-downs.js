@@ -18,13 +18,13 @@ const FARM = [
 ];
 const WALKS = [
   // the top walk: from the garden's corner over the summit, its lower wall half gone; the ground west of it was never taken in
-  { id: 'walk-top', pts: [G, J, K, L, [-1592, -3536], [-1668, -3518], [-1690, -3468]], edge: ['wall', 'wall', 'wall', 'wall', 'wall', 'wall', 'wall'], gates: [{ e: 1, t: 0.5, w: 4 }], crop: null, ground: 'pasture', cover: 0.5, tumble: 0.3 },
-  // the east walk: along the skyline over the town, then down to the fold
-  { id: 'walk-east', pts: [K, [-1536, -3424], [-1470, -3402], [-1448, -3452], [-1454, -3512], [-1500, -3518]], edge: ['wall', 'wall', 'wall', null, 'wall', 'wall'], gates: [{ e: 5, t: 0.5, w: 4, kind: 'gap' }], crop: null, ground: 'pasture', cover: 0.5, tumble: 0.2 },
+  { id: 'walk-top', pts: [G, J, K, L, [-1592, -3536], [-1668, -3518], [-1690, -3468]], edge: ['wall', 'wall', 'wall', 'wall', 'wall', 'wall', 'wall'], gates: [{ e: 1, t: 0.5, w: 4 }], crop: null, ground: 'pasture', cover: 0.5, tumble: 0.38 },
+  // the east walk: along the skyline over the town, then down to the fold; its north side lies open to the down
+  { id: 'walk-east', pts: [K, [-1536, -3424], [-1470, -3402], [-1448, -3452], [-1454, -3512], [-1500, -3518]], edge: ['wall', 'wall', 'wall', null, null, null], crop: null, ground: 'pasture', cover: 0.36, tumble: 0.2 },
   { id: 'walk-fold', pts: [[-1470, -3402], [-1404, -3424], [-1374, -3472], [-1412, -3500], [-1454, -3512], [-1448, -3452]], edge: ['wall', 'wall', 'wall', 'wall', null, null], gates: [{ e: 2, t: 0.45, w: 3.4 }], crop: null, ground: 'fallow', cover: 0.45, tumble: 0.34 },
   { id: 'fold', pts: [[-1371, -3473], [-1366, -3463], [-1354, -3460], [-1343, -3466], [-1341, -3478], [-1350, -3487], [-1363, -3485]], edge: 'wall', gates: [{ e: 6, t: 0.45, w: 2.6 }, { e: 2, t: 0.5, w: 2.4, kind: 'gap' }], crop: null, ground: 'fallow', tumble: 0.08 },
-  // the west walk: the old outfield toward the western cliffs, its seaward walls half fallen
-  { id: 'walk-west', pts: [[-1800, -3374], [-1850, -3380], [-1912, -3356], [-1928, -3304], [-1884, -3262], [-1826, -3286], [-1802, -3334]], edge: 'wall', gates: [{ e: 0, t: 0.3, w: 3.4 }, { e: 3, t: 0.6, w: 16, kind: 'gap' }, { e: 2, t: 0.5, w: 11, kind: 'gap' }, { e: 4, t: 0.35, w: 20, kind: 'gap' }], crop: null, ground: 'pasture', cover: 0.45, tumble: 0.5 },
+  // the west walk: the old outfield toward the western cliffs, its walls half fallen and none left toward the sea
+  { id: 'walk-west', pts: [[-1800, -3374], [-1850, -3380], [-1912, -3356], [-1928, -3304], [-1884, -3262], [-1826, -3286], [-1802, -3334]], edge: ['wall', 'wall', 'wall', null, null, 'wall', 'wall'], gates: [{ e: 0, t: 0.3, w: 3.4 }, { e: 2, t: 0.5, w: 11, kind: 'gap' }], crop: null, ground: 'pasture', cover: 0.36, tumble: 0.5 },
   // the croft's lost garden and its two rigs, given up long ago
   { id: 'croft-garden', pts: [[-1880, -3575], [-1859, -3572], [-1857, -3553], [-1879, -3550]], edge: 'wall', gates: [{ e: 3, t: 0.5, w: 2.4, kind: 'gap' }], crop: null, ground: 'green', tumble: 0.45 },
   { id: 'croft-rigs', pts: [[-1880, -3547], [-1856, -3550], [-1850, -3526], [-1892, -3514], [-1906, -3534]], edge: [null, 'wall', 'wall', null, 'wall'], crop: null, ground: 'fallow', rows: 0.2, strips: 3.4, tumble: 0.6 },
@@ -62,7 +62,8 @@ export const DOWNS = {
     { id: 'cliff-cave', name: 'The Tide-gate headland', pts: [[-1610, -3634], [-1614, -3664], [-1628, -3692], [-1654, -3707], [-1680, -3699], [-1704, -3702], [-1730, -3698], [-1760, -3687], [-1794, -3676], [-1818, -3667], [-1816, -3646], [-1813, -3628], [-1826, -3611], [-1842, -3599], [-1860, -3597], [-1880, -3588], [-1894, -3577], [-1901, -3564]], surface: 'grit' },
     { id: 'cliff-west', name: 'The west cliffs', pts: [[-1901, -3564], [-1918, -3552], [-1926, -3530], [-1926, -3504], [-1914, -3480], [-1898, -3464], [-1885, -3455], [-1890, -3444], [-1906, -3433], [-1920, -3414], [-1932, -3392], [-1952, -3370], [-1982, -3358], [-2005, -3348], [-2006, -3322], [-2002, -3290], [-1998, -3264], [-1984, -3240], [-1968, -3214], [-1970, -3190], [-1982, -3166], [-1990, -3144], [-1984, -3126]], surface: 'grit' },
     { id: 'cliff-home', name: 'The Keyhole to the farm', pts: [[-1984, -3126], [-1962, -3128], [-1936, -3146], [-1908, -3164], [-1880, -3184], [-1852, -3212], [-1826, -3244], [-1808, -3278], [-1794, -3316], [-1780, -3342], [-1758, -3344], [-1704, -3348], [-1662, -3354], [-1628, -3359]], surface: 'grit' },
+    { id: 'brow-link', name: 'From the brow above the town to the west cliffs', pts: [[-1847, -3218], [-1826, -3208], [-1798, -3202], [-1764, -3194], [-1734, -3186], [-1706, -3183]], surface: 'grit' },
   ],
   yards: [{ x: -1688, z: -3386, r: 15 }, { x: -1356, z: -3473, r: 9 }],
-  joins: [[-1590, -3335, 6]],   // the near hill's lane ends here
+  joins: [[-1590, -3335, 6], [-1706, -3183, 6]],   // where the near hill's lane and its brow track are met
 };
