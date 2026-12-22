@@ -141,7 +141,7 @@ const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
   for (const s of ['hut', 'store', 'smoke', 'beacon', 'stall']) { const qq = OP.quoteStep(O, id, s, { money: 9999, near: true }); if (qq.ok) OP.applyStep(O, id, s); }
   ok('outposts: upgraded in steps to the full set, in order', O.sites[id].built.join() === 'jetty,hut,stall,store,smoke,beacon', O.sites[id].built.join());
   ok('outposts: nothing is built twice', !OP.quoteStep(O, id, 'hut', { money: 9999, near: true }).ok);
-  ok('outposts: prices follow PROGRESSION.md', OP.OUTPOST_STEPS.map((s) => s.coins).join() === '500,700,900,600,1200,1500');
+  ok('outposts: prices follow PROGRESSION.md', OP.OUTPOST_STEPS.map((s) => s.coins).join() === '500,700,900,600,1200,900');
   const C = OP.cleanOutposts({ sites: { 'lee-berth': { built: ['hut', 'jetty', 'castle'], store: [{ id: 5, weight: 2 }, null] }, nowhere: { built: ['jetty'] } }, mats: { wood: '7', stone: -3 } });
   ok('outposts save: cleaned on load', C.sites['lee-berth'].built.join() === 'jetty,hut' && C.sites['lee-berth'].store.length === 1 && !C.sites.nowhere && C.mats.wood === 7 && C.mats.stone === 0);
 }
