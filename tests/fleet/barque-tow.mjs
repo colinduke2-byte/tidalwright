@@ -18,7 +18,8 @@ const BQ = tierOf('barque');
 let fails = 0;
 const check = (ok, text, extra) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}${!ok && extra !== undefined ? ' ' + JSON.stringify(extra) : ''}`); if (!ok) fails++; };
 
-check(takesTow(BQ) && TIERS.every((T, t) => t === BQ || !takesTow(t)), 'only the barque takes the tow');
+const BR = tierOf('brig');
+check(takesTow(BQ) && takesTow(BR) && TIERS.every((T, t) => t === BQ || t === BR || !takesTow(t)), 'the two ships too big to row, the barque and the brigantine, take the tow');
 check(TOW.fee === 400 && TOW.speed > 1 && TOW.speed < 3 && TOW.inOff < TOW.out && TOW.near >= 400, `a ${TOW.fee} coin tow at ${TOW.speed} m/s, in to ${TOW.inOff} m off a dock head, out to ${TOW.out} m, within ${TOW.near} m`);
 check(/anchor off/i.test(NO_MOOR) && /tow/.test(NO_MOOR) && /too big/i.test(ROW_TIERS[BQ].noRow), 'she lies alongside no quay and rows no sweeps, and says why');
 
