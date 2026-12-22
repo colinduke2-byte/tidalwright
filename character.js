@@ -354,7 +354,7 @@ function spring(s, target, k, c, dt) {
 
 // Skeleton sizes (metres). The animator's reach maths reads them from rig.dims.
 const DIM = { pelvisY: 0.86, chestY: 0.2, neckY: 0.36, headY: 0.07, shX: 0.2, shY: 0.27, upper: 0.27, fore: 0.25, hipX: 0.095, thigh: 0.4, shin: 0.4,
-  ankle: 0.06, gripX: 0.04, gripY: -0.09 };      // the grip point in the palm of the bigger hand (it was 0.03, -0.078)
+  ankle: 0.06, gripX: 0.04, gripY: -0.068 };      // the grip point: the hollow of the closed fist, where the arm reach (fore + 0.07) puts it too
 // The head (model space, bind pose): centre and radii of the skull, the scale that maps gear fitted to the older, bigger
 // head onto it, and the lines of the face: eyes (EY, +-EX), brows (BY), mouth (MY).
 const HEAD = { C: 1.636, RX: 0.127, RY: 0.147, RZ: 0.14, SX: 0.83, SY: 0.875, SZ: 0.875, EY: 1.632, EX: 0.05, BY: 1.672, MY: 1.549, Y0: 1.49 };
@@ -363,7 +363,7 @@ const hmY = (y) => HEAD.C + (y - 1.63) * HEAD.SY - HEAD.Y0, hmZ = (z) => 0.002 +
 // (HPY), so the figure is about 5.6 heads tall instead of 6.2 and the chin comes down over the top of the neck; the
 // hands are drawn bigger about the wrist (length, width across the knuckles, thickness). The skeleton keeps its
 // lengths and the head bone keeps its place (the rig contract); the bones on the head move out with the drawing.
-const HK = 1.14, HPY = 1.64, HAND = { L: 1.17, W: 1.34, T: 1.34 };
+const HK = 1.14, HPY = 1.64, HAND = { L: 1.17, W: 1.34, T: 1.34, UP: 0.025 };
 const hsY = (y) => HPY - HEAD.Y0 + (y - HPY) * HK;     // a model-space height on the head -> its scaled head-bone offset
 const LID_Y = hsY(HEAD.EY + 0.018), LID_DROP = 0.034 * HK, BROW_Y = hsY(HEAD.BY), MOUTH_Y = hsY(HEAD.MY);
 const LID_Y0 = HEAD.EY + 0.018 - HEAD.Y0, BROW_Y0 = HEAD.BY - HEAD.Y0, MOUTH_Y0 = HEAD.MY - HEAD.Y0;   // the same, unscaled (the bones are made here, then moved out)
@@ -490,6 +490,7 @@ function makeCharacter(opts, steps) {
   // the bigger head and hands (A1): move every bone on them out with the drawing
   head.traverse((b) => { if (b === head) return; const p = b.position; if (b.parent === head) p.set(p.x * HK, hsY(HEAD.Y0 + p.y), p.z * HK); else p.multiplyScalar(HK); });
   for (const ar of [L, R]) ar.hand.traverse((b) => { if (b !== ar.hand) b.position.multiply(_v.set(HAND.T, HAND.L, HAND.W)); });
+  for (const ar of [L, R]) for (const b of [ar.f1, ar.i1, ar.th]) b.position.y += HAND.UP;     // the hand is drawn from 0.835, its bone sits at 0.81: each finger turns at its own knuckle (a closed fist showed loose fingertips)
   root.updateMatrixWorld(true);
   const W = (b) => b.getWorldPosition(new THREE.Vector3());
   const rigid = (b) => { const i = b.userData.i; return (x, y, z, o) => { o[0] = i; o[1] = i; o[2] = 0; }; };

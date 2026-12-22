@@ -42,4 +42,17 @@ for (const reg of ['coral', 'north']) {
 for (const [ty, max] of [['cat', 3600], ['parrot', 2500]]) for (let c = 0; c < PM.COAT_NAMES[ty].length; c++) { const r = PM.buildPet(ty, c), g = r.mesh.geometry, w = g.attributes.skinWeight, s = g.attributes.skinIndex, nb = r.mesh.skeleton.bones.length; let e = 0;
   for (let i = 0; i < w.count; i++) if (Math.abs(w.getX(i) + w.getY(i) - 1) > 1e-6 || s.getX(i) >= nb || s.getY(i) >= nb) e++;
   for (const k of ['position', 'normal', 'color']) for (const x of g.attributes[k].array) if (!Number.isFinite(x)) e++; ok(!e && r.tris <= max, `${ty} ${PM.COAT_NAMES[ty][c]}: a sound skin, ${r.tris} triangles`, e); }
+
+// a closed fist stays in one piece (the finger bones sat 2.5 cm under the knuckles: loose fingertips), and closes round the grip point
+{ const r = CH.buildCharacter({}); r.setGrip('L', 1); r.setGrip('R', 1); r.root.updateMatrixWorld(true); const g = r.mesh.geometry.attributes.skinIndex, of = (b) => { const id = r.bones.indexOf(b), l = []; for (let i = 0; i < g.count; i++) if (g.getX(i) === id) l.push(r.mesh.getVertexPosition(i, V()).applyMatrix4(r.mesh.matrixWorld)); return l; };
+  let worst = 0; for (const H of [r.L, r.R]) for (const [p, q] of [['hand', 'f1'], ['f1', 'f2'], ['hand', 'i1'], ['i1', 'i2']]) { const A = of(H[p]), B = of(H[q]); let d = 9; for (const x of A) for (const y of B) d = Math.min(d, x.distanceTo(y)); worst = Math.max(worst, d); }
+  ok(worst < 0.015, 'a closed fist: every finger joint shut', worst);
+  for (const [H, h] of [[r.L, r.handL], [r.R, r.hand]]) { const c = h.getWorldPosition(V()), near = Math.min(...['f1', 'f2', 'i1', 'i2'].flatMap((k) => of(H[k])).map((p) => Math.hypot(p.x - c.x, p.y - c.y))); ok(near > 0.004, 'and the shaft lies in the hollow of it, not through a finger', near); } }
+
+// a rescued hand at the sails holds a sheet: through both fists, on the planks at both ends, put away when they leave the station
+{ const CS = await import('../../crew-stations.js'), rig = CH.buildCharacter({}), pr = { rig, anim: CH.createAnimator(rig), S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 } }; let d, off = 0;
+  const m = new THREE.Matrix4(), end = (i, y) => { d.line.getMatrixAt(i, m); return V().set(0, y, 0).applyMatrix4(m).applyMatrix4(rig.root.matrixWorld); };
+  for (let i = 0; i < 240; i++) { d = CS.driveCrewman(pr, 1 / 60, i / 60, 'sails', {}); if (i < 90) continue; rig.root.updateMatrixWorld(true); off = Math.max(off, end(0, 1).distanceTo(rig.handL.getWorldPosition(V())), end(1, 1).distanceTo(rig.hand.getWorldPosition(V())), end(2, 0).distanceTo(rig.hand.getWorldPosition(V()))); }
+  ok(d.line?.visible && off < 0.003 && end(0, 0).y < 0.06 && end(2, 1).y < 0.06, 'the sheet runs through both fists and to the deck', off);
+  for (let i = 0; i < 60; i++) CS.driveCrewman(pr, 1 / 60, 4 + i / 60, 'look', {}); ok(!d.line.visible, 'and is put away at another station'); }
 console.log(bad ? 'FAILED ' + bad : 'ALL PASS'); process.exit(bad ? 1 : 0);
