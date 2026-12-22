@@ -16,6 +16,7 @@ import { groundDirtySince } from './terrain.js';   // P2-02: the ground-mod boxe
 import { REGION, islands as regionIslands } from './region.js';
 import { createRockBursts } from './rockburst.js';   // the swell bursting on rock
 import { answer as hullAnswer, TOUCH } from './hullcontact.js';   // what a touch does to her
+import { createWindField } from './windfield.js';   // lee, funnels and bends of the wind round the land
 import { createSeaForce, FORCE } from './seaforce.js';   // shelter, surf, currents and wakes at a place
 import { foamTexture, FOAM_GLSL } from './foamtex.js';   // what everything white on the water is made of
 import { createWaveField, broke, breaking, WAVEFIELD_GLSL } from './wavefield.js';   // what depth and shelter do to the waves near land (read by the water and by heightAt alike)
@@ -57,10 +58,12 @@ const WX = { windDir: WIND_DIR, windSpeed: WIND_SPEED, wave: 1, chop: 1, gust: n
 // strength in a fair breeze, all of it in a blow.
 const gustAuto = (ws) => 0.8 * sstep(2.5, 7, ws) + 0.2 * sstep(9, 15, ws);
 // Pure function of time: slow direction drift (about ±8°) and gusts (within ±25%).
-function windAt(t, out) {
+// land (windfield.js): what the land round the player makes of it, { k, turn }; the same wind for the sails, the flags, the smoke and the compass.
+function windAt(t, out, land = null) {
   out.dir = WX.windDir + 0.09 * Math.sin(t * TAU / 71) + 0.05 * Math.sin(t * TAU / 37 + 1.3);
   out.speed = WX.windSpeed * (1 + 0.14 * Math.sin(t * TAU / 53 + 0.6) + 0.07 * Math.sin(t * TAU / 17 + 2.1)
     + 0.04 * Math.sin(t * TAU / 6.1 + 4.0));
+  if (land) { out.dir += land.turn; out.speed *= land.k; }
   return out;
 }
 
@@ -1567,7 +1570,9 @@ function createHulls(scene, sprayFx = null) {
 
 export function createOcean(scene, world = null) {
   const wind = windAt(SHARED.time.value, { dir: WIND_DIR, speed: WIND_SPEED });
+  const landWind = createWindField({ origin: ORIGIN, region: () => REGION.pkg.atlas }), seaW = { dir: WIND_DIR, speed: WIND_SPEED }; let windT = null;
   const gusts = createGusts();   // seaway: cat's-paws (gusts.js)
+  gusts.land = (x, z, dir) => landWind.near(x, z, dir);   // (few in a lee, strong ones where the wind is squeezed)
   let gustShift = 0;             // s added to the clock for the paws (a co-op guest takes the host's, index.html)
   const uniforms = {
     uWaveA: { value: ALL_WAVES.map((w) => new THREE.Vector4(w.dx, w.dz, w.k, w.A)) },
@@ -1658,8 +1663,10 @@ export function createOcean(scene, world = null) {
     // The sea surface pass (seadetail.js): settings.js turns it off with the reflections on Low quality (the plain look).
     seaDetail: { get enabled() { return uniforms.uDetailK.value > 0; }, set enabled(v) { uniforms.uDetailK.value = v ? 1 : 0; } },
     uniforms, look: LOOK,                      // sky.js drives uShallow / uMid / uDeep and LOOK through these
-    windAt: (t) => windAt(t, wind),            // also refreshes ocean.wind
-    attachWorld: (w) => { depthMap.attach(w); farDepth.attach(w); field.attach(w); rocks.attach(w); },   // createBoat calls this so shoreline foam knows the seabed
+    windAt: (t) => windAt(t, wind, landWind),  // also refreshes ocean.wind: the wind where the player is (the focus of the last update)
+    seaWind: (t, out = seaW) => windAt(t, out),   // the wind clear of any land (ships far from the player)
+    landWind,                                  // windfield.js: .k and .turn where the player is, .at(x, z, dir) anywhere
+    attachWorld: (w) => { landWind.attach(w); depthMap.attach(w); farDepth.attach(w); field.attach(w); rocks.attach(w); },   // createBoat calls this so shoreline foam knows the seabed
     depthStats: () => ({ near: depthMap.stats, far: farDepth.stats }),   // (perf probes: groundAt calls and cells copied by the two depth maps)
     // setZoneTint(fn): zones.js hands over its tint function, fn(x, z) -> { shallow, mid, deep } colour multipliers; the
     // surface then takes each zone's colour where that zone is, instead of one tint for the whole sea. setZoneTint(fn, { x, z })
@@ -1714,7 +1721,8 @@ export function createOcean(scene, world = null) {
     // force: shelterAt, depthAt, surfAt, currentAt, wakeAt; feelAt(x, z, t, except): heightAt with the wakes of other boats (seaforce.js)
     force, feelAt,
     update(t, focus) {
-      windAt(t, wind);
+      landWind.update(windT === null ? NaN : t - windT, focus.x, focus.z, WX.windDir); windT = t;
+      windAt(t, wind, landWind);
       gusts.update(t + gustShift, WX.windDir, WX.windSpeed, WX.gust ?? gustAuto(WX.windSpeed), focus.x, focus.z);   // seaway: cat's-paws
       uniforms.uT.value = t;
       uniforms.uFocus.value.copy(focus);
@@ -2379,7 +2387,7 @@ export function createBoat(scene, ocean, world) {
   const st = { lee: 0, yawRate: 0, sheet: -1, boom: 0, side: 0, luff: 0, hoist: 1, jib: 0, wing: 0, fillM: 0, fillJ: 0,
     twa: 0, awa: 0, aws: 0, ideal: 0.5, quality: 1, point: 'Beam reach', hint: '', trimHint: 0,
     heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, heel: 0, press: 0, bump: 0, capX: 0,
-    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0, dig: 0, yo: 0, swing: 0 };
+    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0, gustT: 0, dig: 0, yo: 0, swing: 0 };
   const anc = { state: 'up', x: 0, z: 0, y: 0, depth: 0, rode: 0, scope: 0, t: 0, lie: 0, yaw: 0 };
   const kn = { s: 0, dx: 0, dz: 0 };
   let duck = 0;   // the helmsman ducking under the boom as it comes across (0 to 1; drawing only)
@@ -2523,9 +2531,10 @@ export function createBoat(scene, ocean, world) {
   // (GUST_LAG s per metre). Exactly 0 while no paw is over her, so a day without gusts sails exactly as before.
   function feelGust(x, z, t, dt) {
     const g = ocean.gustAt ? ocean.gustAt(x, z, t) : 0;
-    if (g === 0 && st.gust < 1e-5) return (st.gust = 0);
+    if (g === 0 && st.gust < 1e-5) return (st.gust = st.gustT = 0);
     seaway.shape(model.geom ? model.geom.tier | 0 : 0);
-    st.gust += (g - st.gust) * Math.min(1, dt / (GUST_LAG * seaway.len));
+    const e = Math.min(1, dt / (GUST_LAG * seaway.len)); st.gust += (g - st.gust) * e;
+    st.gustT += ((g > 0 && ocean.gusts ? ocean.gusts.turn : 0) - st.gustT) * e;   // (gusts.js: a paw fans out, so it lifts her or heads her as she sails through)
     return st.gust;
   }
   const bowX = () => group.position.x + Math.sin(boat.heading) * ROLLER.z, bowZ = () => group.position.z + Math.cos(boat.heading) * ROLLER.z;
@@ -2723,12 +2732,12 @@ export function createBoat(scene, ocean, world) {
 
       // Apparent wind = true wind minus boat velocity; (px, pz) is where it comes from, in the boat frame.
       const wsp = feelGust(pos.x, pos.z, t, dt) > 0 ? wind.speed * (1 + st.gust) : wind.speed;   // seaway: a cat's-paw over her
-      const wx = Math.sin(wind.dir) * wsp, wz = Math.cos(wind.dir) * wsp;
+      const wdir = wind.dir + st.gustT, wx = Math.sin(wdir) * wsp, wz = Math.cos(wdir) * wsp;
       const ax = wx - (fx * boat.speed + lx * st.lee), az = wz - (fz * boat.speed + lz * st.lee);
       let aws = Math.hypot(ax, az), awa = Math.atan2(-(ax * lx + az * lz), -(ax * fx + az * fz));   // + = from port
       const pupWind = !!pup && Number.isFinite(pup.awa) && Number.isFinite(pup.aws);   // co-op guest: the host's apparent wind, so every sail sets as the host's
       if (pupWind) { awa = pup.awa; aws = pup.aws; }
-      const twa = wrapPi(wind.dir + Math.PI - boat.heading);                                        // true wind angle
+      const twa = wrapPi(wdir + Math.PI - boat.heading);                                        // true wind angle
       const windward = awa >= 0 ? 1 : -1;
 
       // Sheet: W hauls in, S eases. The boom goes as far to leeward as the sheet and the wind allow.

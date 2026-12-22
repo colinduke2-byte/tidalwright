@@ -286,6 +286,7 @@ export const MODULES = {
   'save-place.js': ['global', 'where the player was in a save, and putting them back (Phase 14)'],
   'lifefloor.js': ['global', 'the bed under fish and corals'],
   'wavefield.js': ['global', 'depth, shelter and breaking of the swell round the islands it is given'],
+  'windfield.js': ['global', 'lee, funnels and bends of the wind round whatever land is there (sounded round the player, forgotten on a region change)'],
   'seaforce.js': ['global', 'surf, currents and wakes at a place'],
   'rockburst.js': ['global'],
   'foamtex.js': ['global'],

@@ -785,7 +785,7 @@ ${rows ? `<div class="twm-rows">${rows}</div>` : '<p class="q">Nothing she carri
   let pubT = 0, buildT = 0;
   const byD = (a, b) => V[a].d - V[b].d;
   function update(dt, t) {
-    const wd = ocean && ocean.wind ? ocean.wind.dir : 0, ws = ocean && ocean.wind ? ocean.wind.speed : 8, m = mode(), C = coopHub && coopHub.inst;
+    const W = ocean ? (ocean.seaWind ? ocean.seaWind(t) : ocean.wind) : null, wd = W ? W.dir : 0, ws = W ? W.speed : 8, m = mode(), C = coopHub && coopHub.inst;
     const simDt = state.paused && m !== 'host' ? 0 : clamp(dt, 0, 0.1);   // (a paused solo game stops the ships; a host's ships sail on for the guests)
     if (m === 'guest') { const w = C ? C.hostW('tr') : null; if (w) fleet.apply(w); fleet.guest(simDt, wd); }
     else if (simDt > 0) {
