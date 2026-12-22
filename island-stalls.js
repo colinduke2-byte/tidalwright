@@ -260,7 +260,8 @@ export function createIslandStalls({ scene, world, state = null, player = null, 
     const p = focus || (camera && camera.position) || (player && player.position); if (!p) return;
     const k = Math.round(clamp((SHARED.night.value - 0.15) / 0.5, 0, 1) * 20) / 20; if (lampMat.opacity !== k) lampMat.opacity = k;
     if ((tick -= dt) <= 0) { tick = 0.4;
-      for (const q of stalls) { q.d = Math.hypot(p.x - q.S.x, p.z - q.S.z); if (q.d < T.drawR) recheck(q); if (!q.mesh && q.d < T.drawR + 60) frameBudget.run('stalls', 1, () => build(q), { d: Math.max(0, q.d - 80) }); if (q.mesh) { q.mesh.visible = q.d < (q.id === 'cliffs' ? T.barrowR : T.drawR); q.mesh.castShadow = q.d < T.shadowR; } if (!q.rig && !q.job && q.d < T.keeperR + 40) frameBudget.run('stalls', 1, () => keeper(q), { d: q.d }); } }
+      for (const q of stalls) { q.d = Math.hypot(p.x - q.S.x, p.z - q.S.z); if (q.d < T.drawR) recheck(q); if (!q.mesh && q.d < T.drawR + 60) frameBudget.run('stalls', 1, () => build(q), { d: Math.max(0, q.d - 80) }); if (q.mesh) { const c = camera && camera.position; q.mesh.visible = q.id === 'cliffs' && c ? Math.hypot(c.x - q.S.x, c.z - q.S.z) < T.barrowR : q.d < T.drawR;   // (the barrow by how far it is from the eye: at the helm that is well astern)
+        q.mesh.castShadow = q.d < T.shadowR; } if (!q.rig && !q.job && q.d < T.keeperR + 40) frameBudget.run('stalls', 1, () => keeper(q), { d: q.d }); } }
     for (const q of stalls) {
       if (q.lamps) q.lamps.visible = k > 0 && q.d < T.drawR;
       if (!q.rig) { if (q.job) frameBudget.run('stalls', 1, (ms) => keeper(q, ms), { d: q.d }); continue; } const on = q.d < T.keeperR; if (q.rig.root.visible !== on) { q.rig.root.visible = on; if (!on) folkActs(scene).keeper(q.fa, null, 0, dt, t, 0, q.S.y, false); } if (!on) continue;
