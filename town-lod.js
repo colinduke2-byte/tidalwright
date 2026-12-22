@@ -54,13 +54,13 @@ const LAMP_AREA = [2, 0, 0, 0, 2, 1, 1];         // the lamplight in three: the 
 const KEYS = LOD.steps + 1;
 
 /**
- * Put `tris` triangles in the order of their keys (area x steps), those of one key in the order they had: a face that lies on another
- * in the same area and step is still drawn after it. from: attribute arrays (9 numbers a triangle) and where they go.
+ * Where each key (area x steps) starts when the triangles go in the order of their keys; those of one key keep the order they had:
+ * a face that lies on another in the same area and step is still drawn after it.
  */
 function countOut(keys, nArea) {
   const n = new Uint32Array(nArea * KEYS + 1); for (let t = 0; t < keys.length; t++) n[keys[t] + 1]++;
   for (let k = 0; k < nArea * KEYS; k++) n[k + 1] += n[k];
-  return n;   // where each key starts
+  return n;
 }
 const _b = new Float64Array(7);   // a stretch's box, and the square of its sphere's radius
 /** The box of vertices [i0, i1) of P into _b, and how far (squared) the farthest of them is from its middle. A plain function, called a run at a time: the engine makes it fast. */
