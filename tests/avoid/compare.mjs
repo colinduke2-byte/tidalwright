@@ -4,6 +4,8 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 const dir = new URL('../../p4shots/avoid/', import.meta.url).pathname;
 const [a, b, re] = [process.argv[2], process.argv[3], new RegExp(process.argv[4] || '.')];
+// A tool, not a pass or fail test: with nothing to do (as when a sweep runs every file) it says how to run it; a wrong call still fails.
+if (!a || !b) { console.log('usage: node tests/avoid/compare.mjs <off-label> <on-label> [category-regex]   (the labels are result files of tests/avoid/measure.mjs)'); process.exit(a ? 1 : 0); }
 const A = JSON.parse(readFileSync(join(dir, a + '.json'), 'utf8')), B = JSON.parse(readFileSync(join(dir, b + '.json'), 'utf8'));
 const TOL = +(process.env.TOL || 0.05);   // m: a category is "worse with avoid on" when its worst overlap grows by more than this
 const worse = [];

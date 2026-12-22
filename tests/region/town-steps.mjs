@@ -5,6 +5,7 @@
 // three longest times (another process can stall any one run); each must be at most 30 ms. The split must not change what is
 // built: the triangle and vertex counts are pinned (175121 triangles, 497817 vertices in the near mesh since the yards, the dressing, the trees
 // and the lamplight; the pin before that, 93788 and 267738, was already stale: the ground had changed under it).
+import '../cputime.mjs';   // step times are this thread's processor time, not the wall clock of a shared machine
 import * as THREE from 'three';
 const { collect } = await import('../layout/collect-node.mjs');
 const C = await collect(), W = C.W;

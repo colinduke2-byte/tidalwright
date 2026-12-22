@@ -8,6 +8,7 @@
 //   ... --write   rebuilds outposts-sites.js (the outpost site table) from findSite, then checks it
 // 1. landproxy.js: every home island's proxy built in steps of 0.05 ms (hundreds of yields) is byte for byte the proxy built in one go
 //    (position, normal, colour, index), its normals are three's computeVertexNormals bit for bit, and no step ran far past its deadline.
+import '../cputime.mjs';   // step times are this thread's processor time, not the wall clock of a shared machine
 import { createHash } from 'node:crypto';
 import * as THREE from 'three';
 const { W } = await import('../layout/world-node.mjs');

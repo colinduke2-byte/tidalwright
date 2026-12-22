@@ -20,7 +20,7 @@ Safety: None.
 Sources: none given in the draft.
 
 ### Bluefin tuna
-In the game: reefs, open water, deep water; 4 to 22 m; common; 1.554 to 2.646 m long; rod and spear; about 150 coins.
+In the game: reefs, open water, deep water; 4 to 22 m; common; 1.554 to 2.646 m long; rod and spear; about 216 coins.
 
 Field note: The Atlantic bluefin has a thick body, a dark blue back and short fins behind the gills. It ranges widely across the North Atlantic and also enters the Mediterranean. A school feeding near the surface can send small fish scattering ahead of it in patches of broken water.
 Photo tip: From the boat, frame the clear water beside the feeding school and wait for a fish to turn.
@@ -123,7 +123,7 @@ Check: The tip needs a seal hauled out at low tide. The game has none.
 Sources: fisheries.noaa.gov harbor-seal.
 
 ### Blue marlin
-In the game: deep water, open water; 3 to 22 m; uncommon; 2.28 to 3.72 m long; rod and spear; about 229 coins.
+In the game: deep water, open water; 3 to 22 m; uncommon; 2.28 to 3.72 m long; rod and spear; about 504 coins.
 
 Field note: A long pointed bill extends from the head, and the dark blue back gives way to pale sides. Blue marlin live in warm open seas and sometimes come up to feed near the surface. A fisher may see the tall front of the back fin rise as the fish turns after prey.
 Photo tip: Stay aboard and leave space in front of the fish to fit the whole bill.
@@ -272,7 +272,7 @@ Safety: None.
 Sources: none given in the draft.
 
 ### Opah
-In the game: deep water; 8 to 30 m; rare; 0.9 to 1.8 m long; rod and spear; about 173 coins.
+In the game: deep water; 8 to 30 m; rare; 0.9 to 1.8 m long; rod and spear; about 242 coins.
 
 Field note: The body is deep and round, with pale spots along the sides and red fins. Opah live in open seas and often swim well below the surface. A lowered camera may show one swimming with steady strokes of the fins behind its gills, which are set low on the sides.
 Photo tip: Use a lowered camera and wait for one of the red side fins to extend against clear water.
@@ -2050,7 +2050,7 @@ Safety: None.
 Sources: fisheries.noaa.gov red-snapper.
 
 ### Swordfish
-In the game: deep water; 6 to 30 m; night; uncommon; 1.976 to 3.224 m long; rod and spear; about 185 coins.
+In the game: deep water; 6 to 30 m; night; uncommon; 1.976 to 3.224 m long; rod and spear; about 411 coins.
 
 Field note: A long flat bill, a tall first back fin and no pelvic fins mark the swordfish. It lives in warm and temperate seas around the world. It rises towards the surface at night and spends much of the day in deep, cold water, where large eyes help it find prey.
 Photo tip: From the boat at night, frame the bill and the tall first back fin together.
@@ -2081,7 +2081,7 @@ In the islands: On the Tangle Isles flats only, 0.8 to 4 m. The reefs listed in 
 Sources: floridamuseum.ufl.edu southern-stingray.
 
 ### Sailfish
-In the game: open water; 1.5 to 12 m; uncommon; 1.9 to 3.1 m long; rod and spear; about 119 coins.
+In the game: open water; 1.5 to 12 m; uncommon; 1.9 to 3.1 m long; rod and spear; about 156 coins.
 
 Field note: A long bill projects ahead of the mouth, and the first back fin rises like a tall sail when spread. Sailfish live in warm open seas and often hunt near the surface. Several may work around a school of small fish, raising their fins as they crowd the school together.
 Photo tip: Watch from the boat for a fish to raise its back fin along the edge of the school.
@@ -2254,7 +2254,7 @@ Safety: None.
 Sources: none given in the draft.
 
 ### Striped marlin
-In the game: open water, deep water; 2 to 25 m; day; uncommon; 1.8 to 3 m long; rod and spear; about 130 coins.
+In the game: open water, deep water; 2 to 25 m; day; uncommon; 1.8 to 3 m long; rod and spear; about 234 coins.
 
 Field note: A tall first back fin and pale blue stripes along the sides mark the striped marlin. It lives in the Indo-Pacific and hunts schools of sardines and anchovies. It often leaps clear of the water when hooked.
 Photo tip: From the boat, watch for a bill at the surface and frame the whole fish when it rises.
@@ -2263,7 +2263,7 @@ Safety: Keep clear of the bill when a fish is boated.
 Sources: none given.
 
 ### Shortbill spearfish
-In the game: open water, deep water; 8 to 40 m; rare; 1.4 to 2.2 m long; rod and spear; about 69 coins.
+In the game: open water, deep water; 8 to 40 m; rare; 1.4 to 2.2 m long; rod and spear; about 98 coins.
 
 Field note: The dark blue back gives way to silver sides, and the upper jaw extends into a short, pointed bill. Shortbill spearfish live in warm open waters of the Pacific and Indian oceans. A fisher may see one moving near the surface as it hunts small fish or squid.
 Photo tip: From the boat, take a clean side view with the tip of the bill clear of the spray.

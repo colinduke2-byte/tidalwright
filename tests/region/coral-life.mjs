@@ -3,7 +3,7 @@
 // The real reef-life.js, encounters.js, sharks.js and birds.js on the coral package's own ground (terrain.js createField with its
 // seabed and island generators, as world.setRegion builds it) and plain stand-ins for the scene, camera, player and boat:
 //   1. home is unchanged: no region life site in any home zone, no region encounter kind, no patrol, and the home encounter
-//      table still hashes to its pin (ee49b966685cce39);
+//      table still hashes to its pin (e8f61da5a20f8999);
 //   2. the Manta Rock cleaning station sits at Manta Rock (layout.js SITES) and is the only station; its mantas circle it, one
 //      at a time hangs over the bommie, and they take turns;
 //   3. the turtles of the lagoon off Brightwater stay in lagoon water through a day and a night;
@@ -52,7 +52,9 @@ ok('home: no region encounter kind and no shark patrol', Object.keys(EN.regionKi
   const enc = EN.createEncounters({ scene: new THREE.Scene(), world, ocean, camera: new THREE.PerspectiveCamera(), player: { mode: 'helm', position: new THREE.Vector3(), say() {} }, boat: { position: new THREE.Vector3(), speed: 0, heading: 0 }, state });
   const K = enc.kinds, desc = Object.keys(K).map((id) => [id, K[id].chance, K[id].cooldown, !!K[id].colony, K[id].region ?? null, String(K[id].cond)]);
   const hash = createHash('sha256').update(JSON.stringify(desc)).digest('hex').slice(0, 16);
-  ok('home: the encounter table hashes to its pin', hash === 'ee49b966685cce39', hash);
+  // e8f61da5 (was ee49b966): cfc19ce 'Warm-water life stays out of the cold north' put warmWater() && on mantas, nesting, whaleshark and barnacle
+  // (always true at home). With those four guards taken out of the conditions' text the table hashes to ee49b966 again: nothing else changed.
+  ok('home: the encounter table hashes to its pin', hash === 'e8f61da5a20f8999', hash);
   ok('home: the encounters have no region kinds to roll', Object.keys(enc.regionKinds).length === 0);
   enc.dispose();
 }

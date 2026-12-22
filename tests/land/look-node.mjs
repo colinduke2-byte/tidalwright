@@ -17,6 +17,8 @@ import { ISLANDS } from '../../atlas.js';
 import { makeToonMaterial } from '../../shared.js';
 import { mulberry } from '../../islands/common.js';
 const args = process.argv.slice(2), flags = new Set(args.filter((a) => a.startsWith('--'))), [id, outFile, ...views] = args.filter((a) => !a.startsWith('--'));
+// A tool, not a pass or fail test: with nothing to do (as when a sweep runs every file) it says how to run it; a wrong call still fails.
+if (!id || !outFile) { console.log('usage: node --import ./tests/reef/register.mjs tests/land/look-node.mjs <island id> <out.png> <view> [<view> ...]'); process.exit(id ? 1 : 0); }
 const isle = async () => {
   const I = ISLANDS.find((i) => i.id === id), mod = await import(`../../islands/${I.kind}.js`), base = mod.shape(I);
   return { I, base, res: S.runToEnd(mod.build(I, { makeToonMaterial, THREE, groundAt: null, rng: mulberry(I.seed * 7919 + 13), shore: S, budget: { ms: 6 } })), at: {} };

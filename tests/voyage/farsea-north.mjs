@@ -70,12 +70,14 @@ ok('the package has an approach at Ravenhithe', !!RAVEN);
   chart.open(); const p = chart.plan('north:ravenhithe'); chart.close();
   ok('a plan from home to Ravenhithe is about 130 km, bearing a little east of north', p && Math.abs(p.metres - Math.hypot(NORTH.at.x + RAVEN.x, NORTH.at.z + RAVEN.z)) < 1 && p.metres > 125000 && p.metres < 136000 && p.bearing > 2 && p.bearing < 15, p && `${Math.round(p.metres / 1000)} km, ${Math.round(p.bearing)}°, ${p.need.food} food`);
   ok('once heard, the rumour leaves the pool', !far('north'));
+  // Saved here, before the second game below: that one saves over the same key, and since the two-tabs guard (state.js otherTabSaved) a game
+  // then leaves another's save alone, so st.save() after it wrote nothing and this check read the second game's chart.
+  st.save(); const st3 = createGameState(); st3.load();
+  ok('a save keeps the north on the chart with its approaches', R.regionState(st3.g.chart, 'north') === 'heard' && (st3.g.chart.regions.north.approaches || []).length === NORTH.approaches.length);
   { const st2 = createGameState(); st2.newGame(); st2.g.day = 12; st2.g.money = 50;
     const town2 = createTown({ scene: new THREE.Scene(), world: W, state: new Proxy(st2, { get: (t, k) => (k in t ? t[k] : stub()) }), player: stub(), boat: { position: new THREE.Vector3(), heading: 0 }, camera: new THREE.PerspectiveCamera(), cam: null, net: null, get: () => null });
     const a = town2.hearRumour(); st2.g.day = 13; const b = town2.hearRumour();
     ok('with both untold, the chain comes first and the north the next day', a.ok && b.ok && a.rumour.region === 'coral' && b.rumour.region === 'north', `${a.ok && a.rumour.id} then ${b.ok && b.rumour.id}`); }
-  st.save(); const st3 = createGameState(); st3.load();
-  ok('a save keeps the north on the chart with its approaches', R.regionState(st3.g.chart, 'north') === 'heard' && (st3.g.chart.regions.north.approaches || []).length === NORTH.approaches.length);
 }
 
 // ---- 2. the chart for sale -------------------------------------------------------------------------------------------------------

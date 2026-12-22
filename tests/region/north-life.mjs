@@ -16,6 +16,7 @@
 //   6. the birds: Puffin Stack's colony from the package's bird list, the eagles over the walls, the eider and the eagle in
 //      birds.js, the north's sea mix (no booby or frigatebird).
 // Prints PASS / FAIL lines and ALL PASS; exit code 1 on a failure.
+import '../cputime.mjs';   // step times are this thread's processor time, not the wall clock of a shared machine
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 import { createHash } from 'node:crypto';
@@ -88,7 +89,9 @@ for (const pkg of [HOME, CORAL]) {
   const r = encRig({ hour: 12, x: 0, z: 0 });
   const Kd = r.enc.kinds, desc = Object.keys(Kd).map((id) => [id, Kd[id].chance, Kd[id].cooldown, !!Kd[id].colony, Kd[id].region ?? null, String(Kd[id].cond)]);
   const hash = createHash('sha256').update(JSON.stringify(desc)).digest('hex').slice(0, 16);
-  ok('home: the encounter table hashes to its pin', hash === 'ee49b966685cce39', hash);
+  // e8f61da5 (was ee49b966): cfc19ce 'Warm-water life stays out of the cold north' put warmWater() && on mantas, nesting, whaleshark and barnacle
+  // (always true at home). With those four guards taken out of the conditions' text the table hashes to ee49b966 again: nothing else changed.
+  ok('home: the encounter table hashes to its pin', hash === 'e8f61da5a20f8999', hash);
   r.enc.dispose();
 }
 /** A seeded run of a region's encounters, from a boat under way over 60 m of water, 20 minutes at each of four hours: what starts
