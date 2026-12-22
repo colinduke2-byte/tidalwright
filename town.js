@@ -22,6 +22,7 @@ import { DAY_SECONDS } from './state.js';
 import { ISLANDS } from './atlas.js';
 import { atHome } from './regiongate.js';   // Phase 14: a save on the quay lays the town out at once, only in the home sea
 import { buildCharacterSteps, createAnimator } from './character.js';
+import { createDay, TUNE as DAY_TUNE } from './town-day.js';   // where the townsfolk are by the hour, storms, whom they notice
 import { folkActs, lookOf as personaOf, lanes } from './folk-acts.js';   // Phase 9 (charfolk): work, talk, seats, lanterns, oilskins, who they are
 import { shape as cliffShape } from './islands/cliffs.js';
 import * as S from './shore.js';
@@ -614,7 +615,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     {
       const Sq = L.square, at = (u, v) => [Sq.x + L.ax * u + L.px * v, Sq.z + L.az * u + L.pz * v], yaw = Math.atan2(L.ax, L.az);
       { const [x, z] = at(0, -4.5); Kit.onGround(Kt, x, z, yaw, 0.5, 0); P.box(0, 0.12, 0, 1.6, 0.24, 1.6, Kit.PAL.granite); P.push(0, 0.24, 0); Kit.prop.pump(P); P.pop(); P.box(0.45, 0.36, 0, 0.6, 0.24, 0.5, Kit.PAL.stoneD); obstacles.push({ x, z, r: 0.9 }); }
-      for (const [u, v, ry] of [[-Sq.hu + 1.2, -4.5, 0], [Sq.hu - 1.2, -4.5, Math.PI], [-Sq.hu + 1.2, 4.8, 0]]) { const [x, z] = at(u, v), gb = Kit.onGround(Kt, x, z, yaw + ry, 0.8, 0.7); Kit.prop.bench(P, 1.6, u + v); benches.push({ x, z, y: gb.y }); obstacles.push({ x, z, r: 0.7 }); }
+      for (const [u, v, ry] of [[-Sq.hu + 1.2, -4.5, 0], [Sq.hu - 1.2, -4.5, Math.PI], [-Sq.hu + 1.2, 4.8, 0]]) { const [x, z] = at(u, v), gb = Kit.onGround(Kt, x, z, yaw + ry, 0.8, 0.7); Kit.prop.bench(P, 1.6, u + v); benches.push({ x, z, y: gb.y, face: yaw + ry }); obstacles.push({ x, z, r: 0.7 }); }
       { const [x, z] = at(4, Sq.hv - 2.2); Kit.onGround(Kt, x, z, yaw + 1.9, 1.0, 1); Kit.prop.cart(P); obstacles.push({ x, z, r: 1.0 }); }
       // (S-09: the square was a bare paved slab) a tree in a raised bed on the east half, a grower's barrow under an awning
       // facing the pump, and tubs of flowers at the corners where the lanes come in
@@ -907,7 +908,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   const folk = FOLK.map((d, i) => {
     const look = personaOf(d.id, { palette: d.pal, kit: false, ...d.look });
     return { d, look, rig: null, anim: null, S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 }, x: 0, z: 0, y: 0, yaw: 0, path: [], wait: 2 + i * 3, si: i % d.stops.length,
-      on: false, inside: false, talkT: 0, it: null, seed: i, st: 'out', hold: false, lead: 0.6, leadT: 0, fa: null };
+      on: false, inside: false, talkT: 0, planT: 0, it: null, seed: i, st: 'out', hold: false, lead: 0.6, leadT: 0, fa: null };
   });
   function* folkGen() {
     for (const F of folk) {
@@ -927,16 +928,28 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   const HOURS_PER_S = 24 / DAY_SECONDS;
   // should this person be indoors by now? (They set off early enough to get to the door by their bedtime: F.lead, in hours.)
   const wantIn = (F, h) => h >= F.d.bed - F.lead || h < F.d.rise;
-  const lurking = (F, h) => !!F.d.late && h >= 19.0 && h < F.d.bed - F.lead;   // standing about at the tavern door in the evening
-  function enterAt(F) { const D = homeDoor(F); F.x = D.x - D.nx * 0.9; F.z = D.z - D.nz * 0.9; F.y = D.y; }
+  // town-day.js: the plan of the day, storms, whom they notice and what they make of a big fish or a fine boat (the hooks are in updateFolk)
+  const DAY = createDay({ state, player, boat, get, FA, folk, ground: (x, z) => (world.walkHeight ? world.walkHeight(x, z) : world.groundAt(x, z)), town: () => ({ L, built }), route: (F, s) => routeTo(F, s) });
+  const doorNow = (F) => F.door ?? homeDoor(F);
+  const mustIn = (F, h) => wantIn(F, h) || (F.kind === 'in' && DAY.slotDoor(F, homeDoor(F)) === doorNow(F)) || DAY.stormIn(F);
+  const lampTime = (F, h) => F.d.night === 'lamps' && (h >= 19.5 || h < 6.5);
+  let lastH = -1;
+  function enterAt(F) { const D = doorNow(F); F.x = D.x - D.nx * 0.9; F.z = D.z - D.nz * 0.9; F.y = D.y; }
+  // everybody where the hour, the day and the weather have them: when the town is built, and when the clock jumps (a night slept)
   function placeFolk() {
-    const h = hrs();
+    const h = hrs(); lastH = h;
+    DAY.frame(1);
+    for (const F of folk) { F.goal.x = F.goal.z = 0; F.inside = false; F.path.length = 0; FA.release(F); }
     for (const F of folk) {
-      const s = L.spots[F.d.stops[F.si]] ?? L.spots.head; F.x = s.x + (F.seed % 3 - 1) * 1.2; F.z = s.z + ((F.seed >> 1) % 3 - 1) * 1.2; F.y = world.groundAt(F.x, F.z);
-      F.path.length = 0; F.inside = false; F.st = 'out'; F.hold = false; F.lead = 0.6;
-      if (lurking(F, h)) { const t = L.spots.tavern; if (t) { F.x = t.x + (F.seed % 3 - 1) * 1.4; F.z = t.z + ((F.seed >> 1) % 3 - 1) * 1.4; F.y = world.groundAt(F.x, F.z); } }
-      if (!F.inside && !wantIn(F, h) && built) { const c = clearOfProps(F); F.x = c.x; F.z = c.z; F.y = world.groundAt(F.x, F.z); }
-      else if (wantIn(F, h)) { F.st = 'in'; F.inside = true; enterAt(F); }   // already in for the night when the town builds
+      F.slot = -1; F.re.on = false; F.st = 'out'; F.hold = false; F.lead = 0.6; F.door = null; F.stormed = false; F.wait = 4 + (F.seed * 5) % 11;
+      DAY.plan(F, h);
+      const s = L.spots[F.place] ?? L.spots.head; F.x = s.x; F.z = s.z;
+      if (wantIn(F, h)) F.st = 'in';   // already in for the night
+      else if (DAY.stormIn(F)) { F.st = 'in'; F.door = DAY.stormDoor(F, homeDoor(F)); }
+      else if (F.kind === 'in') { F.st = 'in'; F.door = DAY.slotDoor(F, homeDoor(F)); }
+      else if (built) { const q = DAY.target(F, h); F.x = q.x; F.z = q.z; }
+      if (F.st === 'in') { F.inside = true; enterAt(F); }
+      F.y = world.groundAt(F.x, F.z);
       if (!F.it) { F.it = { id: 'folk-' + F.d.id, x: F.x, z: F.z, r: 2.2, label: `E talk to ${F.d.name}`, enabled: () => F.on && !F.inside && !!built, use: () => talk(F) }; state.addInteractable(F.it); }
     }
   }
@@ -961,9 +974,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   }
   function routeTo(F, s) {
     F.path.length = 0;
+    if (F.via) { F.path.push({ x: F.via.x, z: F.via.z, tight: true }); F.via = null; }   // up from a bench the way they sat down
     lanes(netPath(nearestNode(F.x, F.z), nearestNode(s.x, s.z)), F.seed, built.obstacles, F.path);   // folk-acts.js: each walks their own side of the street, not in single file
     if (s.via) F.path.push(clearOfProps(s.via));   // folk-acts.js: a bench seat is stepped into from its open side
     F.path.push(s.tight ? s : clearOfProps(s));
+    DAY.round(F.path, F.x, F.z);
   }
   // nobody stands inside a table, a barrel, the hull on the slip or a lamp post: move a stop out to the nearest clear ground
   function clearOfProps(s) {
@@ -986,9 +1001,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   }
   // walkers slide round props and each other like the player does (the street polyline cuts across the slip, the tavern tables, lamp posts)
   function slideFolk(F) {
-    for (const o of built.obstacles) {
-      const dx = F.x - o.x, dz = F.z - o.z, rr = o.r + 0.3;
-      if (dx * dx + dz * dz < rr * rr && dx * dx + dz * dz > 1e-8) { const d = Math.sqrt(dx * dx + dz * dz); F.x = o.x + dx / d * rr; F.z = o.z + dz / d * rr; }
+    for (let k = 0, hit = true; k < 3 && hit; k++) {   // again where one prop has pushed them into the next (the hulls, the slip)
+      hit = false;
+      for (const o of built.obstacles) {
+        const dx = F.x - o.x, dz = F.z - o.z, rr = o.r + 0.3;
+        if (dx * dx + dz * dz < rr * rr && dx * dx + dz * dz > 1e-8) { const d = Math.sqrt(dx * dx + dz * dz); F.x = o.x + dx / d * rr; F.z = o.z + dz / d * rr; hit = true; }
+      }
     }
     for (const G of folk) {
       if (G === F || !G.on || G.inside) continue;
@@ -1001,33 +1019,42 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     routeTo(F, { x: D.fx, z: D.fz, tight: true });
     F.path.push({ x: D.x, z: D.z, tight: true }, { x: D.x - D.nx * 0.9, z: D.z - D.nz * 0.9, tight: true, last: true });
   }
+  /** Off to a door, and in. */
+  function goIn(F, D) { F.door = D === homeDoor(F) ? null : D; F.st = 'toDoor'; F.re.on = false; FA.release(F); routeDoor(F, D); }
   const pathLen = (F) => { let l = 0, x = F.x, z = F.z; for (const p of F.path) { l += Math.hypot(p.x - x, p.z - z); x = p.x; z = p.z; } return l; };
   function talk(F) {
     const h = state.hour(), night = h >= 21 || h < 6, lines = F.d.lines;
     const said = get('seasons')?.townLine?.(F.d.id, { night }) || get('people')?.townLine?.(F.d.id, { night });   // seasons.js (Phase 8): a festival's line; villagers.js (Phase 6): greetings, gossip, milestones, favours; null keeps these lines
     const line = said || (night && F.d.id !== 'lamp' ? 'It is late. Come to the Gull and Anchor if you want company.' : lines[(state.g.day + Math.floor(h / 3)) % lines.length]);
     say(`<b>${esc(F.d.name)}</b>, ${esc(F.d.job)}<span>${esc(line)}</span>`);
-    F.talkT = 4; F.path.length = 0;
+    F.talkT = 4; F.path.length = 0; F.re.on = false; F.slot = -1; if (!F.inside) F.st = 'out';   // (then back to their day: caught on the way to a door they are still in the street)
   }
   const _v = new THREE.Vector3();
   function updateFolk(dt, t) {
     const h = hrs(), camX = camera.position.x, camZ = camera.position.z, px = player.position.x, pz = player.position.z;
     FCTX.h = h; FCTX.folk = folk; FCTX.benches = built.benches; FCTX.lamps = L.lamps; FCTX.camX = camX; FCTX.camZ = camZ;
+    if (lastH >= 0 && Math.abs((h - lastH + 36) % 24 - 12) > 0.75) placeFolk(); lastH = h;   // a night slept, a time skip
+    DAY.frame(dt);
     for (const k in L.doors) { const D = L.doors[k]; D.want = false; D.inside = 0; D.lit = false; }
     for (const F of folk) {
       if (!F.on) continue;
-      const HD = homeDoor(F);
+      const bed = wantIn(F, h), blow = DAY.stormIn(F);
+      if (bed && F.door && F.st === 'in') { F.door = null; enterAt(F); }   // bedtime behind another door: unseen, they are home
+      const HD = doorNow(F);
       // in the evening: how long does the walk home take from here? (checked each second, whatever they are doing) Set off that long before bedtime
       if (F.st === 'out' && h >= F.d.bed - 4 && h < 24 && (F.leadT -= dt) <= 0) {
-        F.leadT = 1; const keep = F.path.slice(); routeDoor(F, HD); F.lead = pathLen(F) / 1.3 * HOURS_PER_S + 0.04; F.path.length = 0; F.path.push(...keep);
+        F.leadT = 1; const keep = F.path.slice(); routeDoor(F, homeDoor(F)); F.lead = pathLen(F) / 1.3 * HOURS_PER_S + 0.04; F.path.length = 0; F.path.push(...keep);
       }
-      if (F.st === 'out' && F.path.length && wantIn(F, h) && !F.path[0].tight) { F.st = 'toDoor'; routeDoor(F, HD); }   // time to go home: drop whatever they were doing
+      if (F.st === 'out' && F.path.length && (bed || blow) && !F.path[0].tight) { goIn(F, bed && !blow ? homeDoor(F) : DAY.stormDoor(F, homeDoor(F))); }   // time to go home, or a storm: drop whatever they were doing
       // ---- indoors: wait for the morning, then the door opens and out they come
       if (F.st === 'in') {
         F.inside = true; F.rig.root.visible = false; HD.inside++;
+        if (DAY.storm) F.stormed = true;
+        if (((blow || F.stormed) && h >= F.d.rise && h < F.d.bed + 1.8) || F.kind === 'in') HD.lit = true;   // sitting a storm out, or in for a meal, by lamplight
         if (((h - F.d.bed + 24) % 24) < 1.8 && h >= 16 || (h < F.d.rise + 0.3 && h > F.d.rise - 0.8)) HD.lit = true;   // a lamp in the window for the evening, and again before they come out
-        if (!wantIn(F, h)) {
-          F.st = 'leaving'; F.hold = true; F.inside = true; enterAt(F); F.yaw = Math.atan2(HD.nx, HD.nz); F.path.length = 0;
+        if ((F.planT -= dt) <= 0) { F.planT = 0.5; DAY.plan(F, h); }
+        if (!mustIn(F, h)) {
+          F.stormed = false; F.st = 'leaving'; F.hold = true; F.inside = true; enterAt(F); F.yaw = Math.atan2(HD.nx, HD.nz); F.path.length = 0;
           F.path.push({ x: HD.x, z: HD.z, tight: true }, { x: HD.fx, z: HD.fz, tight: true, last: true }); F.wait = 1.5 + F.seed * 0.7;
         }
         continue;
@@ -1039,22 +1066,21 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       }
       // ---- where to next
       if (!F.path.length) {
-        if (F.st === 'leaving') { F.st = 'out'; F.wait = 3 + F.seed; }
+        if (F.st === 'leaving') { F.st = 'out'; F.door = null; F.slot = -1; F.planT = 0; F.kind = 'idle'; }
         else if (F.st === 'toDoor') { F.st = 'in'; F.inside = true; F.rig.root.visible = false; HD.inside++; continue; }
         if (F.talkT > 0) { F.talkT -= dt; F.yaw = turnTo(F.yaw, Math.atan2(px - F.x, pz - F.z), dt * 4); }
+        else if (F.re.on) { /* looking at your fish, or your boat: town-day.js sees it through */ }
         else {
-          // in the evening: how long does the walk home take from here? Set off that long before bedtime
-
-          if (wantIn(F, h)) { F.st = 'toDoor'; routeDoor(F, HD); }
-          else if ((F.wait -= dt) <= 0) {
-            let target;
-            if (lurking(F, h)) { const tv = L.spots.tavern ?? L.spots.head, a = (t * 0.37 + F.seed * 2.1) % TAU; target = { x: tv.x + Math.cos(a) * 1.5, z: tv.z + Math.sin(a) * 0.9 }; }
-            else if (F.d.night === 'lamps' && (h >= 19.5 || h < 6.5)) { const lp = L.lamps[(Math.floor(t / 14) + F.seed) % L.lamps.length]; target = { x: lp.x + 0.9, z: lp.z, y: lp.y }; }
-            else { F.si = (F.si + 1) % F.d.stops.length; target = L.spots[F.d.stops[F.si]] ?? L.spots.head; }
-            const seat = FA.seat(F, h, built.benches, lurking(F, h), F.d.stops[F.si]);   // folk-acts.js: a bench at the tavern of an evening
-            if (!seat?.here) routeTo(F, seat ?? { x: target.x + (F.seed % 3 - 1) * (lurking(F, h) ? 0 : 1.1), z: target.z + ((F.seed >> 1) % 3 - 1) * (lurking(F, h) ? 0 : 1.1) });
-            F.wait = lurking(F, h) ? 5 + F.seed : 6 + ((F.seed * 7 + state.g.day) % 9) * 2.5;
-          }
+          const ty = DAY.turnsTo(F); if (ty !== null) F.yaw = turnTo(F.yaw, ty, dt * 1.8);
+          if (bed) goIn(F, homeDoor(F));
+          else if (blow) goIn(F, DAY.stormDoor(F, homeDoor(F)));
+          else if (lampTime(F, h)) {   // the lamplighter's round
+            if ((F.wait -= dt) <= 0) { const lp = L.lamps[(Math.floor(state.g.time / 14) + F.seed) % L.lamps.length]; F.slot = -1; F.kind = null; F.place = null; FA.release(F); F.goal.x = lp.x; F.goal.z = lp.z; routeTo(F, { x: lp.x + 0.9, z: lp.z, y: lp.y }); F.wait = 6 + ((F.seed * 7 + state.g.day) % 9) * 2.5; }
+          } else if ((F.planT -= dt) <= 0 && ((F.planT = 0.5), DAY.plan(F, h))) {   // the next thing in their day
+            const to = DAY.slotDoor(F, homeDoor(F));
+            if (to) { FA.release(F); goIn(F, to); }
+            else { const q = DAY.target(F, h); if (!q.here && Math.hypot(q.x - F.x, q.z - F.z) > 0.7) routeTo(F, q); F.wait = 12 + (F.seed * 7 % 9) * 1.5; }
+          } else if ((F.wait -= dt) <= 0) F.wait = 16 + ((F.seed * 7 + state.g.day) % 9) * 2.5;   // a breather, then on with it (F.rest: folk-acts.js)
         }
         F.S.speed += (0 - F.S.speed) * Math.min(1, dt * 6);
       } else {
@@ -1064,16 +1090,16 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         const near = !p.tight && Math.hypot(px - F.x, pz - F.z) < 1.3;
         F.blockT = near ? (F.blockT ?? 0) + dt : 0;
         const blocked = near && F.blockT < 3;
-        const sp = blocked ? 0 : (1.25 + (F.seed % 3) * 0.12) * (F.fa.look.pace ?? 1);
+        const sp = blocked ? 0 : (1.25 + (F.seed % 3) * 0.12) * (F.fa.look.pace ?? 1) * (F.d.scale ? 1.3 : 1) * (blow && F.st === 'toDoor' ? DAY_TUNE.stormHurry : 1);
         if (d < (p.tight ? 0.1 : 0.6)) F.path.shift();
         else { const x0 = F.x, z0 = F.z; F.x += dx / d * Math.min(sp * dt, d) ; F.z += dz / d * Math.min(sp * dt, d); F.yaw = turnTo(F.yaw, Math.atan2(dx, dz), dt * (p.tight ? 9 : 5)); if (!p.tight) slideFolk(F);
           // folk-acts.js lanes: pinned in a pocket between props (the hulls on the slip), they give up this waypoint for the next
-          F.stallT = sp > 0 && Math.hypot(F.x - x0, F.z - z0) < sp * dt * 0.1 ? (F.stallT ?? 0) + dt : 0; if (F.stallT > 1.5 && F.path.length > 1) { F.path.shift(); F.stallT = 0; } }
+          F.stallT = sp > 0 && Math.hypot(F.x - x0, F.z - z0) < sp * dt * 0.1 ? (F.stallT ?? 0) + dt : 0; if (F.stallT > (F.path.length > 1 ? 1.5 : 4)) { F.path.shift(); F.stallT = 0; } }
         F.S.speed += (sp - F.S.speed) * Math.min(1, dt * 6);
         // the door opens as they come up to it (or go out of it)
         if ((F.st === 'toDoor' || F.st === 'leaving') && (F.x - HD.x) ** 2 + (F.z - HD.z) ** 2 < 3.4 * 3.4) HD.want = true;
         // evening plans change if the clock jumps: a long sleep, a time skip
-        if (F.st === 'toDoor' && !wantIn(F, h)) { F.st = 'out'; F.path.length = 0; }
+        if (F.st === 'toDoor' && !p.tight && !mustIn(F, h)) { F.st = 'out'; F.door = null; F.slot = -1; F.path.length = 0; }
       }
       F.rig.root.visible = !F.inside;
       if (F.inside) continue;
@@ -1089,6 +1115,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       // animate only near the camera (they hold their pose further off)
       const cd = (camX - F.x) ** 2 + (camZ - F.z) ** 2;
       if (cd < 90 * 90) { F.S.mode = 'walk'; F.anim.update(dt, t, F.S); }
+      DAY.person(F, dt);         // town-day.js: whom they look at, a greeting, a stir
       FA.town(F, dt, t, FCTX);   // folk-acts.js: the act over the animator, props, contact shadow
     }
     updateDoors(dt);

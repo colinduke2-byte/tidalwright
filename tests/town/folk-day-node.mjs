@@ -57,14 +57,14 @@ function watch(S, secs, each = null, out = null) {
       if (!lg.length || lg[lg.length - 1][1] !== key) lg.push([h, key]);
       if (f.inside) { last[k].t = 0; continue; }
       out.outdoors++;
-      if (act === 'sit') add(out.sat, h < 16 ? 'day' : 'evening');
-      const seated = act === 'sit', door = f.st === 'toDoor' || f.st === 'leaving' || (f.path[0] && f.path[0].tight);
-      if (!f.path.length) for (const [n, u] of prot) if (Math.hypot(f.x - u.x, f.z - u.z) < 2.15) add(out.atSpot, id + '@' + n);
-      if (!door) for (const b of boxes) { const cs = Math.cos(b.rot), sn = Math.sin(b.rot), dx = f.x - b.x, dz = f.z - b.z; if (Math.abs(dx * cs - dz * sn) < b.hw - 0.05 && Math.abs(dx * sn + dz * cs) < b.hd - 0.05) { add(out.inBox, id + '@' + near(L, f.x, f.z)); break; } }
-      if (!seated && !(f.path[0] && f.path[0].tight)) for (const o of obs) if (Math.hypot(f.x - o.x, f.z - o.z) < o.r - 0.05) { add(out.inObs, id + '@' + near(L, f.x, f.z)); break; }
-      const dy = f.y - S.world.walkHeight(f.x, f.z); if (Math.abs(dy) > 0.3 && !door) add(out.float, id);
+      if ((act === 'sit' || act === 'eat') && !f.path.length) add(out.sat, h < 16 ? 'day' : 'evening');
+      const seated = act === 'sit' || act === 'eat', door = f.st === 'toDoor' || f.st === 'leaving' || (f.path[0] && f.path[0].tight);
+      if (!f.path.length && f.S.speed < 0.3) for (const [n, u] of prot) if (Math.hypot(f.x - u.x, f.z - u.z) < 2.15) add(out.atSpot, id + '@' + n);
+      if (!door) for (const b of boxes) { const cs = Math.cos(b.rot), sn = Math.sin(b.rot), dx = f.x - b.x, dz = f.z - b.z; if (Math.abs(dx * cs - dz * sn) < b.hw - 0.05 && Math.abs(dx * sn + dz * cs) < b.hd - 0.05) { add(out.inBox, id + '@' + near(L, f.x, f.z)); if (VERB) console.log('  wall', id, clock(h), f.st, 'legs', f.path.length, 'in by', Math.min(b.hw - Math.abs(dx * cs - dz * sn), b.hd - Math.abs(dx * sn + dz * cs)).toFixed(2), 'box', (b.hw * 2).toFixed(1), (b.hd * 2).toFixed(1)); break; } }
+      if (!seated && !(f.path[0] && f.path[0].tight)) for (const o of obs) if (Math.hypot(f.x - o.x, f.z - o.z) < o.r - 0.05) { add(out.inObs, id + (f.path.length ? '>' : '@') + near(L, f.x, f.z)); break; }
+      const dy = f.y - S.world.walkHeight(f.x, f.z); if (Math.abs(dy) > 0.3 && !door && !Object.values(L.doors).some((D) => { const ex = f.x - D.x, ez = f.z - D.z; return Math.abs(ex * D.nz - ez * D.nx) < 1.3 && ex * D.nx + ez * D.nz < D.stair; })) add(out.float, id);   // (a doorstep is climbed)
       const q = last[k]; if (!f.path.length || Math.hypot(f.x - q.x, f.z - q.z) > 0.5) { q.x = f.x; q.z = f.z; q.t = 0; } else if ((q.t += DT) > 8) add(out.stuck, id + '@' + near(L, f.x, f.z));
-      for (let j = k + 1; j < F.length; j++) { const e = F[j]; if (!e.inside && Math.hypot(f.x - e.x, f.z - e.z) < 0.35) add(out.pair, id + '+' + e.d.id); }
+      for (let j = k + 1; j < F.length; j++) { const e = F[j]; if (!e.inside && Math.hypot(f.x - e.x, f.z - e.z) < 0.35) add(out.pair, id + (f.path.length || e.path.length ? '>' : '+') + e.d.id); }
     }
   }
   return out;
