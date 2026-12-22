@@ -4,6 +4,9 @@
 //   the cane ground    the broad shelf on the old slide's delta in the south-west, sheltered by the scar: cane, an orchard and yams round the
 //                      ruined boiling house, a day's work from the Cinder shelter's landing
 //   the high garden    the one flat in the scar under the headwall, with a hut to sit out the rain in
+//   the north shelf    an old house and its fruit trees gone wild, over the lava arch
+// One way goes right round the island by the shore (over both stream mouths), with spurs to the footbridge, the south bananas and up the scar.
+// The hot springs stay on the summit trail alone: every bank between it and the Ravine steps is steeper than a walker climbs.
 export const LAND = {
   stone: ['#5c5850', '#6b655c', '#4a4642'], worn: '#6f5e48',
   fields: [
@@ -55,5 +58,5 @@ export const LAND = {
     { id: 'headwall', name: 'the high garden to the foot of the headwall', surface: 'soil', pts: [[-2764, 1611], [-2735, 1591], [-2720, 1586], [-2712, 1588]] },
   ],
   yards: [{ x: -2794, z: 1742, r: 11 }, { x: -2507, z: 1470, r: 6 }, { x: -2770, z: 1605, r: 4 }],
-  joins: [[-2712, 1588, 4], [-2795, 1789, 4], [-2511, 1518, 3]],
+  joins: [[-2712, 1588, 4], [-2795, 1789, 4]],
 };
