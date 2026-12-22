@@ -429,7 +429,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   // ---- meshes: merged near layers (solid, glass, glow), the far shells, a coarse shadow caster
   const group = new THREE.Group(); group.name = 'home-key'; scene.add(group);
   const glassMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide, forceSinglePass: true });   // both sides: the town kit's lamp spill is wound face down
   const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const solidMat = S.mats().solid2;
   const near = { solid: null, detail: null, glass: null, glow: null, lights: null, glassBase: null, glassLit: null, glassTag: null, glowBase: null, glowLit: null, glowTag: null };
@@ -527,7 +527,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       // the lit windows as soft points of light (town-kit lightsLayer), so from the air or the sea at night the buildings show
       // their lamps (Phase 14, S-15: the glass alone is a few pixels from there); close by the glass itself shows
       { const Lp = {}; for (const k in parts[0].lights) Lp[k] = parts.flatMap((c) => c.lights[k]); if (Lp.size.length) { near.lights = Kit.lightsLayer(Lp, 'home-lights'); group.add(near.lights.mesh); } }
-      if (wA.n) { const m = new THREE.Mesh(geoOf(wA), glowMat); m.name = 'home-glow'; m.renderOrder = 2; near.glow = m; near.glowBase = Float32Array.from(wA.col); near.glowLit = wA.lit; near.glowTag = wA.tag; group.add(m); }
+      if (wA.n) { const m = new THREE.Mesh(geoOf(wA), glowMat); m.name = 'home-glow'; m.renderOrder = 2; near.glow = m; near.glowBase = Float32Array.from(wA.col); near.glowDay = near.glowBase.some((v) => v > 0.002); near.glowLit = wA.lit; near.glowTag = wA.tag; group.add(m); }
       if (farK.solid.tris) {
         farMesh = new THREE.Mesh(farK.solid.geometry(), S.mats().solid2); farMesh.name = 'home-far'; farMesh.castShadow = false; group.add(farMesh);
         shadowMesh = new THREE.Mesh(farMesh.geometry, proxyMat); shadowMesh.name = 'home-shadow'; shadowMesh.castShadow = true; shadowMesh.receiveShadow = false; group.add(shadowMesh);
@@ -857,7 +857,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       for (let v = 0, i = 0; v < tag.length; v++, i += 3) { const k = g * tag[v]; a[i] = base[i] + (lit[i] - base[i]) * k; a[i + 1] = base[i + 1] + (lit[i + 1] - base[i + 1]) * k; a[i + 2] = base[i + 2] + (lit[i + 2] - base[i + 2]) * k; }
       m.geometry.attributes.color.needsUpdate = true;
     }
-    if (near.glow) near.glow.material.visible = g > 0;   // by day the spill adds nothing: not drawn
+    if (near.glow) near.glow.material.visible = g > 0 || near.glowDay;   // by day the lamps' spill adds nothing: drawn only for what shines by day too (the sheen on the pools)
     if (near.lights) { const Ly = near.lights, a = Ly.attr.array; for (let v = 0; v < Ly.tag.length; v++) for (let c = 0; c < 3; c++) a[v * 3 + c] = Ly.lit[v * 3 + c] * g * Ly.tag[v]; Ly.attr.needsUpdate = true; }
   }
   // ---- level of detail: the detailed buildings near the Key, the shells from afar, nothing past the haze

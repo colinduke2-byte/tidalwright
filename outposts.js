@@ -1448,7 +1448,7 @@ export function createOutposts({ scene, world, state, player, boat, market, came
     const wh = world.walkHeight.bind(world);
     world.walkHeight = (x, z) => {
       for (let i = 0; i < sites.length; i++) {
-        const s = sites[i]; if (!s.key || s.key === '-') continue;
+        const s = sites[i]; if (!builtOf(s.id).length) continue;   // by what is built, not what is drawn: a load stands you on the floor before its mesh is made
         const ox = x - s.x, oz = z - s.z, u = ox * Math.sin(s.a) + oz * Math.cos(s.a), v = ox * Math.cos(s.a) - oz * Math.sin(s.a);
         if (u > -3.2 && u < s.len + 0.2 && Math.abs(v) < 0.95) { const gy = wh(x, z); return Math.max(gy, OUTPOST.deckY + 0.08); }
         if (Math.abs(x - s.hut.x) < 7.5 && Math.abs(z - s.hut.z) < 7.5) {   // the hut's steps, porch and floor
