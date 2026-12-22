@@ -9,6 +9,7 @@
 // Runtime (islands-extra/places.js): createGullhaven(env) -> the buttress and grotto (rock SDF, streamed), the tide gate,
 // the chest, collide / solidAt / airAt / boatGround.
 import * as THREE from 'three';
+import { SHARED } from '../shared.js';
 import { TAU, N, sm, mix, clamp, mulberry, angDiff } from '../islands/common.js';
 import { dropOverCuts } from '../islands/landform.js';
 import { ISLANDS } from '../atlas.js';
@@ -725,6 +726,7 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
       const tide = force === true ? -1 : force === false ? 1 : tideNow();
       const k = sm(GATE_OPEN_BELOW - 0.15, 0.75, tide), wy = mix(-0.05, mo.y + C.mouthR - 0.18, k);
       st.water.position.y = wy; st.water.visible = k > 0.03;
+      const lit = 1 - 0.8 * SHARED.night.value; waterMat.color.set('#5fb8c0').multiplyScalar(lit); st.curtain.material.color.set('#4fa6b4').multiplyScalar(lit);   // (unlit water: dark after dark)
       st.curtain.material.opacity = 0.88 * sm(0.35, 0.9, k); st.curtain.visible = k > 0.35;
       const sp = st.spray.geometry.attributes.position.array, shut = !isOpen();
       sprayT += dt;

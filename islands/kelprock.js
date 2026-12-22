@@ -5,7 +5,7 @@ import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend, waterline, mulberry }
 import * as S from '../shore.js';
 import { dropOverCuts, KEEP, keepWeight, LANDFORMS } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
-import { twinMaterial } from '../shared.js';
+import { twinMaterial, SHARED } from '../shared.js';
 import { landPaint } from '../farmland.js';
 import { addFarLand, farStands } from '../farmland-far.js';
 import { LAND as WORKED } from '../islands-extra/land-stillwater.js';
@@ -215,7 +215,7 @@ function* landmarksI16(K, shp, I, obstacles) {
     if (!spout.visible) return;
     spout.scale.set(Z.hole * (0.5 + 0.9 * k), root + 3 + 9 * k, Z.hole * (0.5 + 0.9 * k));
     mist.scale.setScalar(Z.hole * (1 + 2.2 * k)); mist.position.y = hy + 2 + 8 * k;
-    m.opacity = 0.75 * k;
+    m.opacity = 0.75 * k; m.color.set('#f4f6f4').multiplyScalar(1 - 0.72 * SHARED.night.value);
   });
   obstacles.push({ x: hx, z: hz, r: Z.hole * 0.8 });
   K.landmarks.push({ name: 'Stillwater blowhole', x: hx, y: hy + 3, z: hz });

@@ -709,7 +709,8 @@ function foamRibbon(lines, w, y, opacity) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeBoundingSphere();
   const m = new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 3; mesh.name = 'lm-foam';
-  mesh.userData.tick = (t) => { m.opacity = opacity * (0.75 + 0.25 * Math.sin(t * 0.9)) * (1 - 0.5 * SHARED.night.value); };
+  const day = m.color.clone();   // (unlit: at night foam is grey by the moon, not white: it shone round the arches and the cave mouths)
+  mesh.userData.tick = (t) => { const n = SHARED.night.value; m.color.copy(day).multiplyScalar(1 - 0.72 * n); m.opacity = opacity * (0.75 + 0.25 * Math.sin(t * 0.9)) * (1 - 0.2 * n); };
   return mesh;
 }
 let LINES_CACHE = {};
