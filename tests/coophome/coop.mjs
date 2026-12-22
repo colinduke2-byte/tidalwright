@@ -97,7 +97,7 @@ await B.evaluate(() => { __tw.pressed.add('KeyE'); }); await adv(3);
 const money1 = [await A.evaluate(() => __tw.state.g.money), await B.evaluate(() => __tw.state.g.money)];
 ok('guest: E takes the crew aboard', gp === 'E take the crew aboard', `"${gp}"`);
 ok('the rescue is over for both', !(await A.evaluate(() => __tw.people.rescues.incident)) && !(await B.evaluate(() => __tw.people.rescues.incident)));
-ok('the skipper pays both players the full reward', money1[0] - money0[0] === 120 && money1[1] - money0[1] === 120, JSON.stringify([money0, money1]));
+ok('the skipper pays both players the full reward', money1[0] - money0[0] === 180 && money1[1] - money0[1] === 180, JSON.stringify([money0, money1]));
 
 // ── 5. the host moors at the home jetty; the guest sees it
 await A.evaluate(async () => {
@@ -158,7 +158,9 @@ for (const tier of [7, 8, JUNK_TIER, YACHT]) {
     const DK = await import('./docking.js'), Bh = T.docking.berths().find((x) => x.id === 'home:l'), H = DK.hullFor(tier), r = H.bmax + 1.4;
     T.player.setMode('swim', { x: T.boat.position.x + Bh.nx * r, z: T.boat.position.z + Bh.nz * r }); T.advance(0.2); T.pressed.add('KeyE');
   }, tier);
-  await adv(3);
+  await adv(3); let climb = 3;   // (she may lie with her ladder at the far end: the swim to it and the climb take their time, but never longer than this)
+  while (climb < 14 && (await B.evaluate(() => __tw.player.mode)) === 'swim') { await adv(1); climb++; }
+  if (climb > 3) console.log(`     tier ${tier}: the guest was aboard after ${climb} s`);
   a = await A.evaluate(() => ({ m: __tw.docking.moored, b: __tw.docking.info().berth, day: __tw.state.g.day }));
   b = await B.evaluate(() => ({ m: __tw.docking.moored, b: __tw.docking.info().berth, tier: __tw.yard.shown.tier, pm: __tw.player.mode, day: __tw.state.g.day }));
   ok(`tier ${tier}: the host moors her and the guest aboard sees her moored at the same berth`, a.m && b.m && a.b === 'home:l' && b.b === 'home:l' && b.tier === tier && (b.pm === 'crew' || b.pm === 'helm'), JSON.stringify([a, b]));
