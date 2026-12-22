@@ -1569,7 +1569,7 @@ export function createOutposts({ scene, world, state, player, boat, market, came
     const q = quote(id, step); if (!q.ok) return q;
     if (!mats.take(q.mats)) return { ...q, ok: false, reason: 'Not enough materials.' };
     state.addMoney(-q.coins); applyStep({ sites: O().sites, mats: {} }, id, step);
-    makeMesh(byId[id]); refreshMap(); state.emit('change');
+    makeMesh(byId[id]); refreshMap(); state.emit('outpost-built', id); state.emit('change');   // (homestead.js clears the ground)
     return q;
   }
 

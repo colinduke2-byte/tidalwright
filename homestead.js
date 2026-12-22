@@ -199,8 +199,10 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
     CLEARINGS.push(...mine);
   }
 
+  const partsOf = (s) => [['hut', 6], ['store', 3], ['stall', 3], ['smoke', 3]].filter(([k]) => s[k] && outposts.has && outposts.has(s.id, k)).map(([k, w]) => ({ x: s[k].x, z: s[k].z, ry: s[k].ry || 0, w, d: w }));
+  if (state.on) state.on('outpost-built', (id) => { const s = byId(id); if (s) clearLive(scene, partsOf(s)); });
   onFinishIsland(function* (K) { const L = []; for (const s of sites) if (s.island === K.I.id && H().sites[s.id]) for (const b of AWAY) { const a = H().sites[s.id].at[b]; if (a) L.push({ x: s.x + a[0], z: s.z + a[1], ry: a[2], w: PLOTS[b].w, d: PLOTS[b].d }); }
-    for (const s of sites) if (s.island === K.I.id) for (const [k, w] of [['hut', 6], ['store', 3], ['stall', 3], ['smoke', 3]]) if (s[k] && outposts.has(s.id, k)) L.push({ x: s[k].x, z: s[k].z, ry: s[k].ry || 0, w, d: w });   // and no palm through the roof of the landing's own hut
+    for (const s of sites) if (s.island === K.I.id) L.push(...partsOf(s));   // and no palm through the roof of the landing's own hut
     clearPlots(K, L); });   // (a plot chosen from afar, before the island's plants were there)
   // ---- buying
   function quote(id, b) {
