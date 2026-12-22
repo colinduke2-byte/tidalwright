@@ -165,7 +165,7 @@ const SPECS = {
 // the racing yacht (yacht.js): a little sitting cabin under her doghouse (z -0.45 to 0.62) and on forward under the flush deck
 // to aft of the mast; her hull is a narrow, deep V, so the sole is high and narrow, a settee and a berth either side and a
 // small galley forward to starboard
-SPECS[tierOf('yacht')] = { sole: -0.3, za: -0.41, zf: 2.6, xs: 0.22, seat: 0.05, shelf: 0.4, berth: 0.05, ladder: 0.0, hatch: 0.58, sit: true, galley: 0.8,
+SPECS[tierOf('yacht')] = { sole: -0.3, za: -0.41, zf: 2.6, xs: 0.22, seat: 0.05, shelf: 0.4, berth: 0.05, ladder: 0.0, hatch: 0.58, sit: true, galley: 0.8, board: 0.34, chart: [0, 0.46, 0.7],
   counter: 0.45, seatZ: 0.3, room: 'cabin', pal: 'racer', roam: 1.0,   // (seatZ 0.3: under the doghouse roof; at 1.2 your eyes were above her flush deck)
   fwd: { z1: 4.5, step: 0.1, name: 'forepeak', door: 'open', prisms: [3.0, 3.95] } };
 
@@ -661,7 +661,7 @@ export function buildInterior(tier, up = {}) {
   // forward of the roof: the deck right across, and the step from the ceiling down to it
   const CA = S.chartAt || null, chartX = CA ? CA.x : 0;   // (S.chartAt { x, y, w, dials }: a cabin whose chart hangs beside the door in the forward bulkhead, not on the step over your head)
   const chartZ = CA ? zf : zf > zr + 1e-3 ? zr : zf;
-  const chartY = (hh) => CA ? sole + CA.y : chartZ === zf ? sole + 1.42 : clamp(sole + 1.42, yd(zr) + hh / 2 + 0.06, yc - hh / 2 - 0.1);
+  const chartY = (hh) => CA ? sole + CA.y : S.board ? clamp(sole + 1.02, yd(zr) + hh / 2 + 0.05, yc - hh / 2 - 0.05) : chartZ === zf ? sole + 1.42 : clamp(sole + 1.42, yd(zr) + hh / 2 + 0.06, yc - hh / 2 - 0.1);
   if (zf > zr + 1e-3) {   // a trapezoid: the house walls lean in, so it is wider at the deck than at the roof
     const xt = xWall(yc, zr), y0 = yd(zr) - 0.012, xb = xWall(y0, zr);
     B.quad(V(-xb, y0, zr), V(xb, y0, zr), V(xt, yc, zr), V(-xt, yc, zr), cBulk, V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), kBulk);
@@ -1102,14 +1102,16 @@ export function buildInterior(tier, up = {}) {
     }
     // the chart pinned to the forward bulkhead (or, where the cabin runs on under the foredeck, to the step down from the
     // roof, at eye height), the clock and the barometer either side
+  }
+  if (!S.sit || S.board) {   // (S.board: a low cabin with a doghouse over its after end has it on the doghouse's forward end)
     B.tag('cabin-chart');
     {
-      const cw = CA ? CA.w : 0.5, chh = cw * 0.72, cy = chartY(chh), cz = chartZ - 0.006;
+      const cw = CA ? CA.w : S.board || 0.5, chh = cw * 0.72, cy = chartY(chh), cz = chartZ - 0.006;
       const faces = [[new THREE.PlaneGeometry(cw, chh), 0, 0, 0, 0, 0, 512, 368]];   // the chart and the two dials: one picture, one draw
       for (const [x, y] of [[-cw / 2 + 0.02, cy + chh / 2 - 0.02], [cw / 2 - 0.02, cy + chh / 2 - 0.02], [-cw / 2 + 0.02, cy - chh / 2 + 0.02], [cw / 2 - 0.02, cy - chh / 2 + 0.02]]) B.geo(new THREE.SphereGeometry(0.008, 5, 3), COL.brass, B.at(chartX + x, y, chartZ - 0.008), METAL);
-      const one = CA ? CA.dials : bunk ? 0.43 : null;   // (with the stove in, its flue comes up on the starboard side: the two dials hang one over the other to port)
+      const one = CA ? CA.dials : S.board ? null : bunk ? 0.43 : null;   // (with the stove in, its flue comes up on the starboard side: the two dials hang one over the other to port)
       for (const [xs0, key, up2] of [[-0.43, 'clock', 0.1], [0.43, 'baro', -0.1]]) {
-        const x = one ?? xs0, dy = one == null ? 0.12 : up2, gl = key === 'clock' ? 0 : 136;
+        const x = one ?? (S.board ? Math.sign(xs0) * (cw / 2 + 0.11) : xs0), dy = S.board ? 0 : one == null ? 0.12 : up2, gl = key === 'clock' ? 0 : 136;
         if (Math.abs(x) + 0.08 > (CA ? xh(chartZ, cy) : xWall(cy + dy, chartZ))) continue;
         faces.push([new THREE.CircleGeometry(0.065, 24), x - chartX, dy, -0.006, gl, 376, 128, 128]);
         const zh = chartZ - 0.015; clock ||= { dir: -1 };
