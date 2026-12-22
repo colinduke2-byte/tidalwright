@@ -19,19 +19,19 @@ export const GROUND_LOOK = {
   fine: [3100, 0], broad: [622, 468], mottle: [137, -50],   // the three scales, as (cos, sin) of 1 / 4096 a metre: repeats of 1.3, 5.3 and 28 m, each turned. Whole numbers: the marks keep their place when the origin moves by 4096 m
   near: [30, 65],                 // the strokes and the grain dissolve between these
   far: [90, 170],                 // and the mottling between these
-  side: [0.7, 0.16],              // painted from the side below this up component of the normal, the line wandering by this much
+  side: [0.58, 0.12],              // painted from the side below this up component of the normal, the line wandering by this much (until there, strokes painted from above only get longer down the slope, as grass hangs)
   hang: 0.62,                     // on the side the strokes are longer down the fall line (their scale up and down)
   root: [0.5, 0.62, 0.7], tip: [1.5, 1.38, 1.3],            // grass: the tone at the root (cooler) and at the tip (yellower); they average 1
   grassMix: 0.64,                 // how much of the grass is the fine strokes, the rest the broad ones
   grassLift: 1.005,               // evens out what the eye loses to the darker roots
   sand: 0.34, sandBroad: 0.16, sandDark: 1.8,    // the grain, and how many times stronger on black sand (the eye sees less of it there)
   ripple: 0.085, rippleLen: 0.19, rippleH: [0.9, 1.5, 4, 7], rippleFlat: [0.965, 0.99],   // wind ripples: how strong, m from crest to crest, on dry sand between these heights, where it lies this flat
-  stone: 0.62,                    // the slabs of level grey ground
+  stone: 0.56,                    // the slabs of level grey ground
   snow: 0.035,                    // the drift on snow
   mottleTint: [0.26, 0.17, 0.12], // the large blotches: warm where light, cool where dark
   mottleSand: 0.5,                // and how much of that on sand
   edge: 1.1, edgeWander: 0.7, edgeSoft: 0.1,     // how far the tufts push the grass's edge about, how far it wanders between them, and how soft it is up close
-  edgeGrass: [0.76, 0.99, 0.78], edgeSand: [1.18, 1.05, 1.04],   // either side of the edge the blurred colour is drawn towards grass and towards sand
+  edgeGrass: [0.82, 0.99, 0.84], edgeSand: [1.15, 1.05, 1.04],   // either side of the edge the blurred colour is drawn towards grass and towards sand
 };
 const f = (v) => { const s = String(+(+v).toFixed(7)); return /[.e]/.test(s) ? s : s + '.0'; };
 const v3 = (a) => `vec3(${a.map(f).join(', ')})`;
@@ -76,7 +76,7 @@ const FRAG = () => { const L = GROUND_LOOK; return `
               float twGj = max(length(twGx.xz), length(twGy.xz)) / ${f(L.rippleLen)};      // crests a pixel covers
               twGy1 += ${f(L.ripple)} * twGi * (1.0 - smoothstep(0.12, 0.4, twGj)) * smoothstep(-0.25, 0.2, twGo) * sin(dot(vTwWorld.xz, vec2(${f(6.28319 * 0.8 / L.rippleLen)}, ${f(6.28319 * 0.6 / L.rippleLen)})) + twGo * 26.0 + (twG2.a - 0.5) * 9.0);
             }
-            twGy1 = mix(twGy1, (mix(twG1.b, twG2.b, 0.6) - 0.5) * ${f(L.stone)} * smoothstep(0.62, 0.78, twGn), twGz);
+            twGy1 = mix(twGy1, (twG1.b * 0.5 + twG2.b * 0.3 + twG2.a * 0.2 - 0.5) * ${f(L.stone)} * smoothstep(0.62, 0.78, twGn), twGz);
             twGy1 = mix(twGy1, (twG2.a - 0.5) * ${f(L.snow)} * 2.0, twGw);
             twGt *= mix(vec3(1.0), mix(vec3(1.0 + twGy1), twGu, twGv), twGf);
           }

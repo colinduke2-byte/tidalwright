@@ -1,0 +1,55 @@
+// The ground up close (ground-detail.js) and its one painted texture (ground-tex.js), node only:
+//   node --import ./tests/zone/on-index.mjs tests/land/ground-detail-node.mjs        prints ok / FAIL lines, exits 1 on a failure
+//  1. the texture: 256 x 256, tiles without a seam, every channel's mean 0.5 with a good spread and level over each quarter, the same
+//     every time, made once (one shared uniform), repeats and has mipmaps, quick to make;
+//  2. the shader text: one texture, three reads and no more, every read a textureGrad, derivatives taken before the first branch, braces
+//     balanced, no number without a point; it is in the ground's program after the rock and before the wet sand;
+//  3. the switch off: no text and no uniforms, and the ground's shader is what it was;
+//  4. GROUND_LOOK's numbers are sane: grass marks average to 1, the scales are whole 4096ths (they keep their place at a move of the origin).
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { bakeGroundTex, groundTex, groundTexStats, GROUND_TEX } from '../../ground-tex.js';
+import { GROUND_DETAIL as G, GROUND_LOOK as L } from '../../ground-detail.js';
+import { SHIFT_STEP } from '../../origin.js';
+let bad = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
+
+// 1. the texture
+ok(groundTexStats.made === 0, 'nothing is made at import');
+const U = groundTex(), t = U.value, S = GROUND_TEX.size, d = t.image.data, cold = groundTexStats.ms;
+ok(groundTex() === U && G.uniforms.uTwGdTex === U && groundTexStats.made === 1, 'made once, one uniform object for everybody');
+ok(t.isDataTexture && S === 256 && d.length === S * S * 4 && t.wrapS === THREE.RepeatWrapping && t.wrapT === THREE.RepeatWrapping && t.generateMipmaps && t.minFilter === THREE.LinearMipmapLinearFilter && t.colorSpace === THREE.NoColorSpace && t.anisotropy >= 4 && t.anisotropy <= 8, '256 x 256 RGBA8, repeats, mipmaps, anisotropy 4 to 8, no colour space');
+let ms = Infinity, same = true; for (let k = 0; k < 5; k++) { const a = performance.now(), e = bakeGroundTex(); ms = Math.min(ms, performance.now() - a); if (k === 0) same = e.every((v, i) => v === d[i]); }
+ok(same, 'the same every time'); ok(ms < 60, `made in ${ms.toFixed(1)} ms warm (${cold.toFixed(1)} ms the first time, code cold)`);
+'grass,sand,stone,mottle'.split(',').forEach((name, c) => {
+  const at = (x, y) => d[((y & (S - 1)) * S + (x & (S - 1))) * 4 + c] / 255; let m = 0, q = 0; const Q = [0, 0, 0, 0];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const v = at(x, y); m += v; q += v * v; Q[(y >> 7) * 2 + (x >> 7)] += v; }
+  m /= S * S; const sd = Math.sqrt(q / S / S - m * m); let inn = 0, seam = 0;
+  for (let i = 0; i < S; i++) { seam += Math.abs(at(S - 1, i) - at(0, i)) + Math.abs(at(i, S - 1) - at(i, 0)); for (let k = 15; k < 240; k += 16) inn += (Math.abs(at(k, i) - at(k + 1, i)) + Math.abs(at(i, k) - at(i, k + 1))) / 15; }
+  ok(Math.abs(m - 0.5) < 0.004 && sd > 0.12 && sd < 0.25, `${name}: mean ${m.toFixed(3)}, spread ${sd.toFixed(3)}`);
+  ok(seam < inn * 1.35, `${name}: no seam (step over the edge ${(seam / S / 2).toFixed(3)}, inside ${(inn / S / 2).toFixed(3)})`);
+  if (c < 3) ok(Math.max(...Q) - Math.min(...Q) < 0.07 * S * S / 4, `${name}: no quarter stands out, so the repeat does not show`);
+});
+
+// 2. the shader text
+const head = G.fragHead(), frag = G.frag(), code = (head + frag).replace(/\/\/.*$/gm, ''), n = (r) => (code.match(r) || []).length;
+ok(n(/uniform sampler2D/g) === 1 && n(/textureGrad\(/g) === 3 && n(/texture2?D?\(/g) === 0, 'one texture, three reads, all with their own derivatives');
+ok(code.lastIndexOf('dFd') < code.indexOf('if (') && n(/fwidth/g) === 0, 'derivatives are taken before the first branch');
+ok(n(/\{/g) === n(/\}/g) && n(/\(/g) === n(/\)/g) && !/undefined|NaN|\[object/.test(code), 'braces and numbers are whole');
+ok(!/[^\w.-]\d+(?![\w.])(?!\s*\/)/.test(code.replace(/vec\d|mat\d/g, '')), 'every number is a float');
+ok(/uTwUw\.x < 0\.5/.test(code) && /uTwRefl < 0\.5/.test(code) && /vTwWorld\.y > -0\.05/.test(code), 'nothing under water or in the mirror');
+const src = readFileSync(new URL('../../terrain.js', import.meta.url), 'utf8'), a = src.indexOf('GROUND_DETAIL.frag()');
+ok(a > src.indexOf('ROCK_FRAG()}') && a > 0 && a < src.indexOf('float twWetK = 0.0'), 'in the ground\'s program, after the paths and the rock, before the wet sand');
+
+// 3. the switch
+G.on = false; ok(G.fragHead() === '' && G.frag() === '' && Object.keys(G.uniforms).length === 0, 'off: no text, no uniforms'); G.on = true;
+ok(G.frag() === frag && Object.keys(G.uniforms).length === 2, 'and on again');
+
+// 4. the numbers
+for (const k of ['fine', 'broad', 'mottle']) { const r = SHIFT_STEP / Math.hypot(...L[k]); ok(L[k].every(Number.isInteger) && r > 1 && r < 40, `${k}: repeats every ${r.toFixed(1)} m, in step with the origin`); }
+const lum = (c) => c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15, avg = L.root.map((v, i) => (v + L.tip[i]) / 2);
+ok(avg.every((v) => Math.abs(v * L.grassLift - 1) < 0.02), `grass marks average ${avg.map((v) => v.toFixed(2)).join(', ')}: the island keeps its colours`);
+ok(lum(L.root) < 0.8 && L.tip[0] / L.tip[2] > 1 && L.root[0] / L.root[2] < 1, 'roots darker and cooler, tips yellower');
+ok(Math.abs((lum(L.edgeGrass) + lum(L.edgeSand)) / 2 - 1) < 0.03, 'the two sides of the grass\'s edge even out');
+ok(L.near[0] < L.near[1] && L.near[1] >= 45 && L.near[1] <= 70 && L.far[0] >= L.near[1] && L.far[1] <= 200, `strokes to ${L.near[1]} m, mottling to ${L.far[1]} m`);
+ok(L.snow < 0.06 && L.sand * L.sandDark < 0.8 && L.stone < 0.9 && L.strength > 0 && L.strength <= 1.5, 'the marks stay soft');
+console.log(bad ? `${bad} FAILED` : 'ALL PASS'); process.exit(bad ? 1 : 0);

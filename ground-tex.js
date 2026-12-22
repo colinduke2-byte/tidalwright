@@ -10,7 +10,7 @@
 // World mapping: with uv = world metres * k / 4096 (k whole) the marks stay put when the origin moves (origin.js moves by 4096 m).
 import * as THREE from 'three';
 
-export const GROUND_TEX = { size: 256, seed: 5821, anisotropy: 6, spread: [0.2, 0.15, 0.19, 0.17] };   // spread: each channel's standard deviation
+export const GROUND_TEX = { size: 256, seed: 5825, anisotropy: 6, spread: [0.2, 0.15, 0.19, 0.17] };   // spread: each channel's standard deviation; this seed has no quarter lighter or darker than the rest, which would show as a grid
 
 const rng = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
