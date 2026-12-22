@@ -613,6 +613,13 @@ const STAIN = C('#a9a06c');
 const patch = (K, p, f) => clamp(0.5 + 0.8 * fbm(p[0] * f * 0.01 + 11.3, p[1] * f * 0.01 - 4.1, 2), 0, 1);
 /** True the first time a post, pier or corner is asked for within about 0.4 m of a spot (neighbouring plots share their corners). */
 function postAt(K, q, tag = '') { const X = Math.round(q[0] * 2.5), Z = Math.round(q[1] * 2.5); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (K.landPosts.has(tag + (X + i) + ',' + (Z + j))) return false; K.landPosts.add(tag + X + ',' + Z); return true; }
+/** The farm's small things that are set down on the ground, not dug in: how far each leans with the slope (0 plumb, 1 flat on it). */
+const LIE = { barrow: 1, creels: 1, woodpile: 0.9, trough: 0.6, skep: 0, scarecrow: 0 };
+/** Lay a prop on the ground at its middle, leaning share k of the slope both ways. */
+function layOn(K, key, x, z, o, k) {
+  const H = K.H, c = Math.cos(o.ry), sn = Math.sin(o.ry), e = 0.6, h = H(x, z) ?? 0, g = (ax, az) => Math.atan(((H(x + ax * e, z + az * e) ?? h) - (H(x - ax * e, z - az * e) ?? h)) / (2 * e)) * k;
+  K.sc.add(key, x, h + 0.015, z, { ...o, tilt: -g(sn, c), tz: g(c, -sn) });
+}
 function* buildField(K, plan, f, trails, rng) {
   const H = K.H, n = f.pts.length, gates = f.gates || [], leafs = [], kindOf = (e) => (Array.isArray(f.edge) ? f.edge[e] : f.edge);
   for (let e = 0; e < n; e++) {
@@ -654,9 +661,8 @@ function* buildField(K, plan, f, trails, rng) {
     if (blds.some((b) => Math.hypot(b.x - x, b.z - z) < 4.5) || prs.some((p) => Math.hypot(p.x - x, p.z - z) < 1.3)) continue;
     const s = (cr.size[0] + rng() * (cr.size[1] - cr.size[0])) * (1 + 0.28 * clamp(g, -0.8, 0.6)), v0 = 0.88 + rng() * 0.24, dry = clamp(-g * 0.5, 0, 0.25);
     const o = { ry: cr.r ? rng() * TAU : a + (rng() < 0.5 ? Math.PI : 0) + (rng() - 0.5) * 0.2, s, c: new THREE.Color().setRGB(v0 * (0.95 + rng() * 0.12) * (1 + dry), v0, v0 * 0.95 * (1 - dry)) }
-    if (low) {   // low rows lie in the plane of the slope; tall crops stand plumb, on roots that reach down to it
-      const c = Math.cos(o.ry), sn = Math.sin(o.ry), e = 0.6, h = H(x, z) ?? 0; K.sc.add(cr.key, x, h + 0.015, z, { ...o, tilt: -Math.atan(((H(x + sn * e, z + c * e) ?? h) - (H(x - sn * e, z - c * e) ?? h)) / (2 * e)), tz: Math.atan(((H(x + c * e, z - sn * e) ?? h) - (H(x - c * e, z + sn * e) ?? h)) / (2 * e)) });
-    } else if (K.sc.addOn(H, cr.key, x, z, o) !== null && cr.r) K.obstacles.push({ x, z, r: cr.r * s });
+    if (low) layOn(K, cr.key, x, z, o, 1);   // low rows lie in the plane of the slope; tall crops stand plumb, on roots that reach down to it
+    else if (K.sc.addOn(H, cr.key, x, z, o) !== null && cr.r) K.obstacles.push({ x, z, r: cr.r * s });
     if (K.pace.due()) { yield 'land'; K.pace.resume(); }
   }
 }
@@ -682,7 +688,9 @@ export function* landDress(K, trails) {
     if (D.boxes) for (const q of D.boxes) put(...q); else if (D.solid !== false) put(0, 0, w / 2 + 0.06, d / 2 + 0.06); else if (D.posts) for (const x of [-1, 1]) for (const z of [-1, 1]) K.obstacles.push({ x: F.at(x * (w / 2 - 0.1), z * (d / 2 - 0.1))[0], z: F.at(x * (w / 2 - 0.1), z * (d / 2 - 0.1))[1], r: 0.12 });
     if (K.pace.due()) { yield 'land'; K.pace.resume(); }
   }
-  for (const p of plan.props || []) { K.sc.addOn(H, p.key, p.x, p.z, { ry: p.ry || 0, s: p.s || 1, sy: p.sy || 1, c: p.c ? C(p.c) : undefined }); if (p.r) K.obstacles.push({ x: p.x, z: p.z, r: p.r }); }
+  for (const p of plan.props || []) {
+    const o = { ry: p.ry || 0, s: p.s || 1, sy: p.sy || 1, c: p.c ? C(p.c) : undefined }, lie = LIE[p.key];
+    if (lie === undefined) K.sc.addOn(H, p.key, p.x, p.z, o); else layOn(K, p.key, p.x, p.z, o, lie); if (p.r) K.obstacles.push({ x: p.x, z: p.z, r: p.r }); }
   // the plant layers test their own spot, but the undergrowth they strew round a tree outside a wall can land inside it: refuse it here
   const sc = K.sc, addOn = sc.addOn; sc.addOn = function (H2, key, x, z, o) { return inLand(plan, x, z, 0) ? null : addOn.call(this, H2, key, x, z, o); };
   yield 'land';
