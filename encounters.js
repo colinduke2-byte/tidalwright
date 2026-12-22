@@ -611,6 +611,7 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
   const fx = { parts: null };
   const getFx = () => { if (!fx.parts) fx.parts = new Particles(scene); return fx; };   // (sand and bubbles; the animals' water is animalwater.js)
   const water = WATER = createAnimalWater({ scene, ocean, camera, ground });
+  water.onBig = (x, z, big, L) => { if (life && life.scare) life.scare(x, -0.8, z, 5 + L * 1.3, 2 + 2 * big); };   // what swims near a leap's or a breach's landing darts off
   const focus = { x: 0, z: 0 };
   const onBoat = () => player.mode === 'helm' || player.mode === 'crew';
   function updFocus() { const p = onBoat() ? boat.position : player.position; focus.x = p.x; focus.z = p.z; return focus; }
@@ -901,6 +902,22 @@ function hookE(player, { interact, near }) {
 const MAKERS = { whale: makeWhale, dolphins: makeDolphins, mantas: makeMantas, nesting: makeNesting, whaleshark: makeWhaleShark,
   sealions: makeSeaLions, barnacle: makeBarnacle };   // (the open-sea makers and the north's join below)
 
+/** How a big animal at (x, z) takes the boats about it (the player's and every other in the water, so in co-op all see much the same):
+ *  o.fear 0..1 (one under way and bearing down on it), o.lure 0..1 (one lying quiet near by), and (o.ax, o.az) the way off from the one
+ *  that matters most. reach: metres within which it minds one. Reads places only: it takes no random number. */
+function boatsAbout(K, x, z, reach, o) {
+  o.fear = o.lure = 0; o.ax = o.az = 0; let best = 0;
+  const mind = (bx, bz, vx, vz) => {
+    const dx = x - bx, dz = z - bz, d = Math.hypot(dx, dz); if (d > reach || d < 1e-3) return;
+    const v = Math.hypot(vx, vz), close = (vx * dx + vz * dz) / d, near = 1 - sstep(0.35, 1, d / reach), f = near * sstep(1.2, 4.5, close), l = near * (1 - sstep(0.8, 2.2, v)), m = Math.max(f, l * 0.6);
+    o.fear = Math.max(o.fear, f); o.lure = Math.max(o.lure, l);
+    if (m > best) { best = m; const s = v > 0.5 ? Math.sign(dx * vz - dz * vx) || 1 : 0; if (s && f > l) { o.ax = vz / v * s; o.az = -vx / v * s; } else { o.ax = dx / d; o.az = dz / d; } }   // (off a moving boat: straight out from her line)
+  };
+  const B = K.boat, v = B.speed || 0, h = B.heading || 0; mind(B.position.x, B.position.z, Math.sin(h) * v, Math.cos(h) * v);
+  const H = K.ocean && K.ocean.hulls && K.ocean.hulls.list; if (H) for (const q of H) if (q.on && q.object && q.object.visible) { const e = q.object.matrixWorld.elements, V = q.speed || 0; mind(e[12], e[14], e[8] * V, e[10] * V); }
+  return o;
+}
+
 // ---- humpback whale and calf: pass the boat, blow, breach once, show the flukes and sound ----
 function makeWhale(K, c, forced) {
   const sp = specOf('humpback'); if (!sp) return null;
@@ -921,12 +938,15 @@ function makeWhale(K, c, forced) {
   const calf = { x: 0, y: -8, z: 0, vy: 0, lag: [], blew: true }, G = shapeOf(sp), TOP = backOut(G, 1, 0.75), TAIL = -G.z[5], SW = { y: 0, pitch: 0, arch: 0 };   // SW: the dive with the tail up (sounding)
   // Script: [phase, seconds]
   const plan = [['swim', 5], ['surface', 10], ['swim', 5], ['surface', 10], ['breach', 9], ['swim', 4], ['surface', 10], ['fluke', 10]];
+  // no two alike: its pace, how high and which way round it breaches, and some lie head down and beat the sea with their flukes on the way out
+  const pace = rnd(2.1, 3.1), up0 = rnd(17, 18.7), turn = rand() < 0.5 ? 1 : -1, slaps = rand() < 0.4 ? 2 + Math.floor(rand() * 3) : 0, N = { fear: 0, lure: 0, ax: 0, az: 0 }; let duck = 0, ox = 0, oz = 0, slapped = -1;
+  if (slaps) plan[6] = ['slap', 5 + slaps * 1.7];
   // Some whales spy-hop (stand up in the water, look around, sink back) instead of the second ordinary surfacing; some
   // roll onto a flank at the first one. Same total time, so the breach still comes near the closest point.
   const spyHop = rand() < 0.5, rollOver = rand() < 0.5, rollSide = rand() < 0.5 ? 1 : -1;
   if (spyHop) plan[3] = ['spyhop', 10];
   // Breach as it comes alongside: stretch the swim before it so the breach is near the closest point.
-  const total = 95 / W.v; let before = 0; for (let i = 0; i < 4; i++) before += plan[i][1];
+  W.v = pace; const total = 95 / W.v; let before = 0; for (let i = 0; i < 4; i++) before += plan[i][1];
   plan[2][1] = Math.max(2, plan[2][1] + (total - before - 2));
   let yawOff = 0, pi = 0, pt = 0, blew = false, exitSplash = false, entrySplash = false, called = false;
   const blow = () => { herd.blow(0); K.sound.blow(K.vol(W.x, W.z)); };
@@ -957,10 +977,10 @@ function makeWhale(K, c, forced) {
           const u = pt / 1.6; W.y = lerp(W.y, -12, damp(3, dt)); W.pitch = lerp(W.pitch, 1.2 * u, damp(4, dt)); W.roll = lerp(W.roll, 0, damp(3, dt));
           if (!called) { called = true; K.sound.whaleCall(K.vol(W.x, W.z, 400)); }
         } else {
-          const tau = pt - 1.6, vy0 = 17.5;
+          const tau = pt - 1.6, vy0 = up0;
           if (!entrySplash) W.y = -12 + vy0 * tau - 4.9 * tau * tau;
           else { W.vy = (W.vy ?? -10) * Math.exp(-2.6 * dt) - 0.4 * dt; W.y = Math.max(W.y + W.vy * dt, -8.5); }   // the water stops it: it settles under its own foam
-          W.pitch = clamp(1.25 - 0.42 * tau, -0.2, 1.3); W.roll = Math.min(1.7, 0.55 * tau * tau);
+          W.pitch = clamp(1.25 - 0.42 * tau, -0.2, 1.3); W.roll = turn * Math.min(1.7, 0.55 * tau * tau);
           arch = 1.2 * sstep(0.7, 1.4, tau) * (1 - sstep(2.6, 3.2, tau));   // the back hollows as it hangs in the air
           if (!exitSplash && W.y > -4) { exitSplash = true; K.sound.splash(K.vol(W.x, W.z) * 0.6); K.witness(); }
           if (!entrySplash && tau > 2.2 && W.y < 0.6) {   // flat on its side: the sheets come from the body itself (animalwater.js), this is the haze and the white water it leaves
@@ -970,6 +990,12 @@ function makeWhale(K, c, forced) {
           }
         }
         if (pt > 5.6) { direct = false; ty = -4.8; }
+      } else if (phase === 'slap') {   // it hangs head down with its flukes in the air and brings them down flat, again and again
+        direct = true; v = 0.5; const in1 = sstep(0, 2.6, pt), out = 1 - sstep(dur - 2, dur, pt), c = (pt - 3) / 1.7, b = c > 0 && c < slaps ? c % 1 : -1;
+        const beat = b < 0 ? 0 : b < 0.62 ? sstep(0, 0.62, b) : 1 - sstep(0.62, 0.8, b);   // up slowly, down hard
+        const rootY = lerp(-0.7, 2.5, beat); W.pitch = lerp(W.pitch, -(0.3 + 0.22 * beat) * in1 * out, damp(9, dt)); arch = (0.5 - 1.3 * beat) * in1 * out;
+        W.y = lerp(lerp(W.fy, rootY + TAIL * Math.sin(W.pitch), in1), -4.8, 1 - out); W.roll = lerp(W.roll, 0, damp(3, dt));
+        if (b > 0.74 && slapped !== Math.floor(c)) { slapped = Math.floor(c); const e = -TAIL * 1.15, hx = W.x + fwdX * e, hz = W.z + fwdZ * e; K.water.slam(hx, hz, 1.5, 9); K.sound.splash(K.vol(hx, hz, 400) * 0.8); K.witness(); }
       } else if (phase === 'fluke') {
         direct = true; sounding(SW, pt, W.fy, TOP, TAIL); W.y = SW.y; W.pitch = SW.pitch; arch = SW.arch; W.roll = lerp(W.roll, 0, damp(2, dt));
         v = 2.4 * (1 - 0.6 * sstep(3.5, 6, pt));
@@ -981,22 +1007,24 @@ function makeWhale(K, c, forced) {
       }
       herd.archAdd[0] += (arch - herd.archAdd[0]) * damp(5, dt);
       W.x += fwdX * v * dt; W.z += fwdZ * v * dt;
+      // a boat bearing down on it: it leans away from her line and keeps lower in the water till she is past; one lying quiet: it comes a little closer
+      boatsAbout(K, W.x + ox, W.z + oz, 62, N); { const air = phase === 'breach' ? 0 : 1; duck += (N.fear * air - duck) * damp(0.6, dt); const g = 14 * N.fear - 7 * N.lure; ox += (N.ax * g - ox) * damp(0.22, dt) * air; oz += (N.az * g - oz) * damp(0.22, dt) * air; }
       // Keep off the seabed.
       const sp1 = Math.sin(W.pitch), cp1 = Math.cos(W.pitch), end = sp1 < 0 ? G.z[0] : G.z[6];   // the end of it that hangs lowest, nose or flukes
       const floor = Math.max(K.ground(W.x, W.z) + 3.5, K.ground(W.x + fwdX * cp1 * end, W.z + fwdZ * cp1 * end) - sp1 * end + 1.6); if (W.y < floor) W.y = floor;
-      herd.stroke(0, dt, phase === 'breach' && pt > 1.6 && W.y > -1 ? 0.1 : phase === 'fluke' ? 1 - 0.85 * sstep(2.4, 3.6, pt) : phase === 'spyhop' ? 0.5 : 1);   // no beat in the air, and the flukes go up still
+      herd.stroke(0, dt, phase === 'breach' && pt > 1.6 && W.y > -1 ? 0.1 : phase === 'fluke' ? 1 - 0.85 * sstep(2.4, 3.6, pt) : phase === 'spyhop' ? 0.5 : phase === 'slap' ? 0.12 : 1);   // no beat in the air, and the flukes go up still
       if (phase !== 'spyhop') yawOff *= 1 - damp(4, dt);
-      herd.set(0, W.x, W.y, W.z, W.yaw + yawOff, W.pitch, W.roll, 1);
+      herd.set(0, W.x + ox, Math.max(W.y - 3.2 * duck, Math.min(W.y, floor)), W.z + oz, W.yaw + yawOff, W.pitch, W.roll, 1);
       // The calf: half size, off the mother's flank. It comes up a moment after her, takes its own small breath, and never breaches
       // or lifts its tail: it slips under where she went down.
       calf.lag.push(this.t, W.y); while (calf.lag.length > 4 && calf.lag[2] < this.t - 1.5) calf.lag.splice(0, 2);
       const mu = clamp((calf.lag[1] + 4.8) / (TOP + 4.8), 0, 1), ctop = backOut(G, 0.42, 0.22);
-      const cy = phase === 'breach' ? -5 : phase === 'fluke' ? lerp(lerp(-4, ctop, sstep(0.8, 2.8, pt)), -16, sstep(3.4, 11, pt)) : phase === 'spyhop' ? -3 : lerp(-4.2, ctop, mu);
+      const cy = phase === 'breach' ? -5 : phase === 'fluke' ? lerp(lerp(-4, ctop, sstep(0.8, 2.8, pt)), -16, sstep(3.4, 11, pt)) : phase === 'spyhop' || phase === 'slap' ? -3 : lerp(-4.2, ctop, mu);
       const oy = calf.y; calf.y += (cy - calf.y) * damp(2, dt); calf.vy += ((calf.y - oy) / Math.max(dt, 1e-3) - calf.vy) * damp(4, dt);
-      const cx = W.x - fwdX * 5 + fwdZ * 7, cz = W.z - fwdZ * 5 - fwdX * 7;
+      const cx = W.x + ox - fwdX * 5 + fwdZ * 7, cz = W.z + oz - fwdZ * 5 - fwdX * 7;
       if (calf.y > ctop - 0.35) { if (!calf.blew) { calf.blew = true; herd.blow(1); } } else if (calf.y < -2) calf.blew = false;
       herd.stroke(1, dt, 1);
-      herd.set(1, cx, Math.max(calf.y, K.ground(cx, cz) + 2), cz, W.yaw + 0.05 * Math.sin(t * 0.4), clamp(Math.atan2(calf.vy, 2.4), -0.6, 0.5), 0, 0.42);
+      herd.set(1, cx, Math.max(calf.y - 2 * duck, K.ground(cx, cz) + 2), cz, W.yaw + 0.05 * Math.sin(t * 0.4), clamp(Math.atan2(calf.vy, 2.4), -0.6, 0.5), 0, 0.42);
       herd.flush();
       if (pt >= dur) { pi++; pt = 0; blew = false; W.fy = W.y; if (pi >= plan.length) return false; }
       return true;
@@ -1024,35 +1052,41 @@ function sounding(o, t, from, top, tail) {
 // ---- dolphins: ride the bow wave, leap ahead of the boat; circle a still boat; then peel away ----
 function makeDolphins(K, c, forced) {
   const sp = specOf('dolphin'); if (!sp) return null;
-  const N = 5, herd = new Herd(K.scene, sp, N), B = K.boat;
-  const D = [];
+  // no two meetings alike: how many come, how long they stay and what they are in the mood for. Playful ones leap often and high, some
+  // spin; steady ones sit on the bow wave and hardly leave it; ones passing by take a look, a short ride, and lose interest.
+  const N = 3 + Math.floor(rand() * 4), mq = rand(), M = mq < 0.45 ? { leap: [3, 8], high: [1.2, 2.1], spin: 0.4, side: 0.35, ride: [48, 72] } : mq < 0.75 ? { leap: [9, 18], high: [0.9, 1.5], spin: 0.15, side: 0.2, ride: [58, 85] } : { leap: [6, 13], high: [1.0, 1.7], spin: 0.25, side: 0.5, ride: [28, 42] };
+  const herd = new Herd(K.scene, sp, N), B = K.boat, from = rnd(0, TAU), D = [];
   for (let i = 0; i < N; i++) {
-    const side = i % 2 ? 1 : -1, a = rnd(0, TAU);
+    const side = i % 2 ? 1 : -1, a = from + rnd(-0.5, 0.5);   // (they come up together, from one side)
     D.push({ x: B.position.x + Math.sin(a) * 45, z: B.position.z + Math.cos(a) * 45, y: -3, yaw: 0, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0,
-      ahead: 5.2 + (i >> 1) * 1.7 + rnd(-0.4, 0.4), lat: side * (0.9 + (i >> 1) * 0.8), depth: rnd(0.7, 1.4), leap: null, next: rnd(3, 8), ang: i / N * TAU, ph: rnd(0, TAU) });
+      ahead: 5.2 + (i >> 1) * 1.7 + rnd(-0.4, 0.4), lat: side * (0.9 + (i >> 1) * 0.8), depth: rnd(0.7, 1.4), leap: null, next: rnd(...M.leap), out: 0, turn: rnd(6, 20), sd: side, go: rnd(0, 5), way: from + Math.PI + rnd(-0.5, 0.5), ang: i / N * TAU, ph: rnd(0, TAU) });
   }
-  const RIDE = 55;
+  const RIDE = rnd(...M.ride); let bored = 0;   // (bored: seconds the boat has lain still: they lose interest in one that does nothing)
   let whistleT = 2;
   return {
     species: ['dolphin'],
     update(dt, t) {
-      const E = this, leaving = E.t > RIDE, h = B.heading, bfx = Math.sin(h), bfz = Math.cos(h), bs = Math.abs(B.speed || 0), still = bs < 1.2;
+      const E = this, h = B.heading, bfx = Math.sin(h), bfz = Math.cos(h), bs = Math.abs(B.speed || 0), still = bs < 1.2; bored = still ? bored + dt : Math.max(0, bored - dt); const leaving = E.t > RIDE || bored > 26; if (leaving && E.left === undefined) E.left = E.t;
       if ((whistleT -= dt) <= 0) { whistleT = vrnd(2.5, 6); if (!leaving) K.sound.whistle(K.vol(B.position.x, B.position.z, 80)); }
       let anyNear = false;
       for (let i = 0; i < N; i++) {
-        const d = D[i];
+        const d = D[i], gone = leaving && E.t - E.left > d.go, off = d.out > 0;   // (they go one after another, not at a word)
         if (d.breath === undefined) { d.breath = rnd(2, 9); d.puffed = true; }
         d.breath -= dt;
         // where it wants to be
         let tx, tz, ty;
-        if (leaving) { const a = d.ang + (i % 2 ? 1.2 : -1.2); tx = d.x + Math.sin(h + (i % 2 ? 1 : -1) * 1.1) * 30; tz = d.z + Math.cos(h + (i % 2 ? 1 : -1) * 1.1) * 30; ty = -6 - a * 0; }
+        if (gone) { const w = d.way + 0.25 * Math.sin(t * 0.4 + d.ph); tx = d.x + Math.sin(w) * 30; tz = d.z + Math.cos(w) * 30; ty = E.t - E.left < d.go + 9 ? -0.9 : -6;   // away together, porpoising low and fast, then down
+          const rx = (d.x - B.position.x) * bfz - (d.z - B.position.z) * bfx, rz = (d.x - B.position.x) * bfx + (d.z - B.position.z) * bfz, hb = (B.hullBow ?? 3.5) + 3; if (Math.abs(rx) < 4 + hb * 0.15 && Math.abs(rz) < hb + 2) { const sd = rx >= 0 ? 1 : -1; tx = d.x + bfz * sd * 12 + bfx * 6; tz = d.z - bfx * sd * 12 + bfz * 6; } }   // (never across her)
         else if (still) { d.ang += dt * 0.35; const r = 7 + (i % 3) * 1.5 + Math.max(0, (B.hullBow ?? 3.5) - 3.5) * 1.3; tx = B.position.x + Math.sin(d.ang) * r; tz = B.position.z + Math.cos(d.ang) * r; ty = -d.depth - 0.4; }
         else { const ah = d.ahead + Math.max(0, (B.hullBow ?? 3.5) - 3.5) * 1.1 + ((B.hullBow ?? 3.5) > 3.6 ? 1.3 : 0);   // a longer hull (shipyard.js hullBow): ride beyond her stem, not inside it
-          tx = B.position.x + bfx * ah + bfz * d.lat; tz = B.position.z + bfz * ah - bfx * d.lat;
+          // now and then one peels off the bow, runs out abeam where the helm can see it, leaps there, and comes back to the wave
+          if ((d.turn -= dt) <= 0) { d.turn = rnd(9, 24); if (!off && rand() < M.side + 0.3) { d.out = rnd(5, 9); d.sd = d.lat < 0 ? -1 : 1; d.next = Math.min(d.next, 1.8); } }
+          if (off) d.out -= dt;
+          const wide1 = off ? d.sd * (11 + 5 * Math.sin(d.ph)) : 0; tx = B.position.x + bfx * (ah + (off ? 5 : 0)) + bfz * (d.lat + wide1); tz = B.position.z + bfz * (ah + (off ? 5 : 0)) - bfx * (d.lat + wide1);
           // not yet abreast of her stem: swim up her side, never through her (the hull is in the way of a straight line to the bow)
           const rz = (d.x - B.position.x) * bfx + (d.z - B.position.z) * bfz, rx = (d.x - B.position.x) * bfz - (d.z - B.position.z) * bfx, hb = (B.hullBow ?? 3.5) + 0.5, wide = 3 + Math.max(0, hb - 4) * 0.12;
           if (rz < ah - 1 && Math.abs(rx) < wide + 3 && rz > -hb - 10) { const sd = rx >= 0 ? 1 : -1; tx = B.position.x + bfx * (rz + 7) + bfz * sd * (wide + 2.5); tz = B.position.z + bfz * (rz + 7) - bfx * sd * (wide + 2.5); } ty = -d.depth + 0.25 * Math.sin(t * 1.3 + d.ph); }
-        if (!d.leap && !leaving && d.breath < 0.9) ty = -0.3;   // comes up to breathe (most of her stays in the water: only the back and the fin roll through, below)
+        if (!d.leap && !gone && d.breath < 0.9) ty = -0.3;   // comes up to breathe (most of her stays in the water: only the back and the fin roll through, below)
         if (d.leap) {
           const L = d.leap; L.t += dt;
           d.vy -= 9.8 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
@@ -1063,10 +1097,10 @@ function makeDolphins(K, c, forced) {
           d.pitch = Math.atan2(d.vy, sp2) * (L.spin && d.vy < 0 ? 0.3 : 1); d.yaw = Math.atan2(d.vx, d.vz);
         } else {
           const ex = tx - d.x, ez = tz - d.z, ey = ty - d.y, dist = Math.hypot(ex, ez);
-          const want = (still ? 2.6 : bs) + clamp(dist * 0.9, 0, 6) + (leaving ? 3 : 0);
+          const want = (still ? 2.6 : bs) + clamp(dist * 0.9, 0, 6) + (gone ? 3.5 : 0);
           const ux = dist > 0.01 ? ex / dist : bfx, uz = dist > 0.01 ? ez / dist : bfz;
           // ride: match the boat's velocity and close the gap
-          const gx = still || leaving ? ux * want : bfx * bs + ex * 1.2, gz = still || leaving ? uz * want : bfz * bs + ez * 1.2;
+          const gx = still || gone ? ux * want : bfx * bs + ex * 1.2, gz = still || gone ? uz * want : bfz * bs + ez * 1.2;
           const k = damp(2.2, dt); d.vx += (gx - d.vx) * k; d.vz += (gz - d.vz) * k; d.vy += (clamp(ey * 1.5, -2, 2) - d.vy) * damp(3, dt);
           d.x += d.vx * dt; d.z += d.vz * dt; d.y += d.vy * dt;
           const hs = Math.hypot(d.vx, d.vz);
@@ -1074,10 +1108,11 @@ function makeDolphins(K, c, forced) {
           d.pitch = lerp(d.pitch, Math.atan2(d.vy, Math.max(1, hs)), damp(4, dt));
           // a leap now and then, from close to the surface
           d.next -= dt;
-          if (!leaving && d.next <= 0 && dist < 4 && d.y > -2.2) {
-            d.next = rnd(4, 10); const s = Math.max(hs, 4) + 1.5;
-            d.leap = { t: 0, out: false, spin: ((q) => (q < 0.2 ? 1 : q < 0.4 ? -1 : 0))(rand()) }; d.vy = Math.sqrt(2 * 9.8 * (rnd(1.1, 1.8) - d.y)); d.vx = Math.sin(d.yaw) * s; d.vz = Math.cos(d.yaw) * s;
+          if (d.next <= 0 && (gone ? ty > -2 : dist < (off ? 9 : 4)) && d.y > -2.2) {
+            d.next = gone ? rnd(1.6, 3.2) : rnd(...M.leap); const s = Math.max(hs, 4) + 1.5;
+            d.leap = { t: 0, out: false, spin: ((q) => (gone ? 0 : q < M.spin / 2 ? 1 : q < M.spin ? -1 : 0))(rand()) }; d.vy = Math.sqrt(2 * 9.8 * ((gone ? rnd(0.35, 0.7) : rnd(...M.high)) - d.y)); d.vx = Math.sin(d.yaw) * s; d.vz = Math.cos(d.yaw) * s;
             if (!E.witnessed) K.witness();
+            if (!gone && rand() < 0.35) { const m = D[(i + 2) % N]; if (m !== d && !m.leap && m.y > -2) m.next = Math.min(m.next, rnd(0.12, 0.4)); }   // often a second one goes up with it
           }
         }
         const floor = K.ground(d.x, d.z) + 1; if (!d.leap && d.y < floor) d.y = floor;
@@ -1087,18 +1122,18 @@ function makeDolphins(K, c, forced) {
         } else if (d.leap) d.breath = Math.max(d.breath, 3);
         if (d.leap && d.leap.spin && d.leap.out) d.roll = d.leap.spin * (d.leap.t - 0.1) * 8;   // a spinning leap: a full turn or two about its own axis
         else d.roll = lerp(d.roll - Math.round(d.roll / TAU) * TAU * (d.leap ? 0 : 1), d.leap ? 0.4 * Math.sin(d.leap.t * 3) : 0.15 * Math.sin(t * 0.8 + d.ph) + (still ? 0.7 : 1.1) * (d.lat > 0 ? -1 : 1) * sstep(0.8, 0.97, Math.sin(t * 0.31 + d.ph * 5)), damp(3, dt));   // now and then it rolls over on its side to look up at the boat
-        herd.stroke(i, dt, d.leap && d.y > 0 ? 0.1 : d.leap || leaving || still || Math.hypot(tx - d.x, tz - d.z) > 3 ? 1 : 0.35 + 0.25 * Math.sin(t * 0.7 + d.ph * 3));   // on the bow wave it is carried: a lazy beat now and then
+        herd.stroke(i, dt, d.leap && d.y > 0 ? 0.1 : d.leap || gone || still || Math.hypot(tx - d.x, tz - d.z) > 3 ? 1 : 0.35 + 0.25 * Math.sin(t * 0.7 + d.ph * 3));   // on the bow wave it is carried: a lazy beat now and then
         // the roll of a breath, drawn over the script's level swim: head up, the back humped and rolling through behind it, head down
         if (d.leap) d.rl = 0; else if (!(d.rl > 0) && d.breath < 0.55 && d.breath > 0 && d.y > -0.75) d.rl = 1e-6;
         if (d.rl > 0) d.rl = (d.rl += dt / 1.45) >= 1 ? 0 : d.rl;
         const rq = d.rl > 0 ? d.rl : 0, rs = Math.sin(Math.PI * rq);
         herd.archAdd[i] = (d.leap ? 0 : -0.9 * rs * rs);
         herd.set(i, d.x, d.y + 0.2 * rs, d.z, d.yaw, d.pitch + (rq ? 0.3 * Math.cos(Math.PI * rq) * Math.min(1, 6 * rs) : 0), rq ? d.roll * (1 - rs) : d.roll, 1);
-        if (Math.hypot(d.x - B.position.x, d.z - B.position.z) < 120 && (!leaving || d.y > -5.5)) anyNear = true;
+        if (Math.hypot(d.x - B.position.x, d.z - B.position.z) < 120 && (!gone || d.y > -5.5)) anyNear = true;
       }
       if (!E.witnessed && E.t > 6) K.witness();
       herd.flush();
-      return !(leaving && (!anyNear || E.t > RIDE + 14));
+      return !(leaving && (!anyNear || E.t > E.left + 22));
     },
     shift(dx, dz) { shiftXZ(dx, dz, ...D); herd.shift(dx, dz); },
     dispose() { herd.dispose(); },
@@ -1283,7 +1318,7 @@ function makeWhaleShark(K, c, forced) {
   if (K.ground(px, pz) > -6 && !forced) return null;
   const herd = new Herd(K.scene, sp, 1, { beat: true }), NP = small ? 9 : 0, pilots = small ? new Herd(K.scene, small, NP) : null;
   const off = []; for (let i = 0; i < NP; i++) off.push({ a: rnd(-0.6, 0.6), b: rnd(-1.1, -0.6), f: rnd(0.15, 0.4), ph: rnd(0, TAU) });
-  const v = 1.35, L = sp.length;
+  const v = 1.35, L = sp.length, SY = { near: 0, sd: 1 };
   return {
     species: ['whaleshark'],
     update(dt, t) {
@@ -1291,7 +1326,9 @@ function makeWhaleShark(K, c, forced) {
       S.yaw += 0.04 * Math.sin(t * 0.13) * dt;
       S.x += Math.sin(S.yaw) * v * dt; S.z += Math.cos(S.yaw) * v * dt;
       const ty = wantY(S.x, S.z); S.y += (ty - S.y) * damp(0.4, dt); S.pitch = lerp(S.pitch, clamp((ty - S.y) * 0.08, -0.15, 0.15), damp(1, dt));
-      herd.stroke(0, dt, 1); herd.set(0, S.x, S.y, S.z, S.yaw, S.pitch, 0, 1); herd.flush();
+      // a swimmer close alongside: it leans its back to them, bears off and sinks a little, then comes level again
+      { const rx = (P.x - S.x) * Math.cos(S.yaw) - (P.z - S.z) * Math.sin(S.yaw), d = Math.hypot(P.x - S.x, P.y - S.y, P.z - S.z), w = 1 - sstep(4, 8.5, d); if (SY.near < 0.05) SY.sd = rx >= 0 ? 1 : -1; SY.near += (w - SY.near) * damp(0.7, dt); S.yaw -= SY.sd * SY.near * 0.06 * dt; }
+      herd.stroke(0, dt, 1 + 0.5 * SY.near); herd.set(0, S.x, Math.max(S.y - 0.9 * SY.near, Math.min(S.y, K.ground(S.x, S.z) + 2)), S.z, S.yaw, S.pitch - 0.08 * SY.near, SY.sd * 0.32 * SY.near, 1); herd.flush();
       if (pilots) {
         const fx2 = Math.sin(S.yaw), fz2 = Math.cos(S.yaw);
         for (let i = 0; i < NP; i++) {
@@ -1567,7 +1604,7 @@ function makePod(K, c, forced) {
   const W = Array.from({ length: n }, (_, i) => ({ lat: (i - (n - 1) / 2) * rnd(9, 14), lag: rnd(-12, 12), ph: rand(), per: rnd(22, 30),
     s: n > 3 && i === n - 1 ? 0.55 : rnd(0.85, 1.05), x: 0, y: -8, z: 0, pitch: 0, blew: false }));
   const G = shapeOf(sp);
-  let run = 0;
+  let run = 0; const N = { fear: 0, lure: 0, ax: 0, az: 0 };
   const E = {
     species: ['humpback'], at: P, outcome: null,
     update(dt) {
@@ -1579,9 +1616,11 @@ function makePod(K, c, forced) {
         const q = u / 0.24, k = Math.floor(q), f = q - k, top = backOut(G, w.s, 0.6 * w.s), y = k < 3 ? lerp(k ? -3.6 : -8, top, sstep(0, 0.4, f)) + (f > 0.5 ? (-3.6 - top) * sstep(0.5, 1, f) : 0) : lerp(-3.6, -8, sstep(0, 0.12, u - 0.72));
         const vy = (y - w.y) / Math.max(dt, 1e-3); if (Math.abs(vy) < 8) w.pitch = lerp(w.pitch, clamp(Math.atan2(vy, v), -0.45, 0.45), damp(3, dt)); w.y = y;
         w.x = P.x + dx * w.lag + dz * w.lat; w.z = P.z + dz * w.lag - dx * w.lat;
-        if (k < 3 && f > 0.36 && f < 0.6 && w.blew !== k) { w.blew = k; herd.blow(i); K.sound.blow(K.vol(w.x, w.z)); }
+        // a boat bearing down on one: it bears away and stays lower till she is by; the others keep their own pace
+        boatsAbout(K, w.x + (w.ox || 0), w.z + (w.oz || 0), 55, N); w.ox = lerp(w.ox || 0, N.ax * 13 * N.fear, damp(0.25, dt)); w.oz = lerp(w.oz || 0, N.az * 13 * N.fear, damp(0.25, dt)); w.duck = lerp(w.duck || 0, N.fear, damp(0.6, dt)); w.x += w.ox; w.z += w.oz;
+        if (k < 3 && f > 0.36 && f < 0.6 && w.blew !== k && !(w.duck > 0.35)) { w.blew = k; herd.blow(i); K.sound.blow(K.vol(w.x, w.z)); }
         if (k > 2) w.blew = false;
-        herd.stroke(i, dt, 1); herd.set(i, w.x, w.y, w.z, yaw, w.pitch, 0, w.s);
+        herd.stroke(i, dt, 1); herd.set(i, w.x, w.y - 3 * w.duck, w.z, yaw, w.pitch, 0, w.s);
         if (w.y > -2.5 && fromFocus(K, w.x, w.z) < 260) seen = true;
       }
       herd.flush();
