@@ -64,10 +64,16 @@ setRegion(HOME);
   // every open-sea condition true, a voyage under way, inside the home square: still only home kinds
   R.state.g.voyage = { seed: 7, stores: { water: 10, food: 10 } }; R.boat.speed = 3;   // fast enough for dolphins
   const real = Math.random; let s = 99; Math.random = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  R.put(1000, 3200, 3);   // the home sea's own waters (5000, 5000, where the rig starts, is open water beyond them since the seas were joined: the next check)
   const started = new Set(); R.enc.onSea(() => started.add('sea'));
   for (let i = 0; i < 4000; i++) { R.step(4); for (const id of R.enc.active) started.add(id); }
   Math.random = real;
   ok('at home over 4000 checks no open-sea kind starts', ![...started].some((id) => id === 'sea' || SEA_IDS.includes(id)), [...started].join(','));
+  {   // in the open water of the one sea the few that belong there are met, now and then, and no others
+    const Q = rig({ x: 2500, z: -4900 }), met = new Set(); Math.random = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; Q.boat.speed = 3; let n = 0; Q.enc.onSea((e) => { if (e.phase === 'start') { met.add(e.id); n++; } });
+    for (let i = 0; i < 9000; i++) Q.step(4); Math.random = real;
+    ok('in the open water of the one sea a pod, a derelict, a castaway or a bottle is met now and then', met.has('pod') && met.has('derelict') && [...met].every((id) => ['pod', 'derelict', 'castaway', 'bottle'].includes(id)) && n < 60, `${n} in ten hours: ${[...met].join(',')}`);
+  }
   ok('and the home kinds still do (dolphins on the bow in the open home sea)', [...started].some((id) => R.enc.kinds[id]), [...started].join(','));
   R.enc.stop();
   // a voyage outside the home square (before a loader switches the region): the open-sea table
