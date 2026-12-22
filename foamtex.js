@@ -61,10 +61,11 @@ export const FOAM_GLSL = /* glsl */`
   vec4 twFoamTex(vec2 p) {
     vec4 a = texture2D(uFoamTex, p * 0.125), b = texture2D(uFoamTex, vec2(p.y, -p.x) * 0.03125);
     float c = 0.5 + ((a.r - 0.5) * 0.62 + (b.r - 0.5) * 0.62) * (1.0 + 0.28 * abs(a.r - b.r));
-    return vec4(clamp(c + (a.g - 0.5) * 0.10, 0.0, 1.0), a.g, b.b, b.a);
+    return vec4(clamp(c + (a.g - 0.5) * 0.22, 0.0, 1.0), a.g, b.b, b.a);
   }
   float twFoam(float c, float k, float soft, float fp) {
     float e = 1.0 - k, s = smoothstep(e - soft, e + soft, c) * smoothstep(0.0, 0.06, k);
+    s *= mix(0.42, 1.0, smoothstep(-soft, 0.42, c - e));                               // thin and watery at its rim, thick in the middle: never one flat white
     return mix(s, clamp(k, 0.0, 1.0) * 0.9, smoothstep(0.35, 1.6, fp));
   }
 `;
