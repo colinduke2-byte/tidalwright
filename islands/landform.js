@@ -30,7 +30,7 @@ export const KEEP = {
     { x: -2528.4, z: 1533.9, r: 12, what: 'emberpeak.js hot spring, middle pool' },
     { x: -2593.0, z: 1523.9, r: 12, what: 'emberpeak.js hot spring, top pool' },
     { x: -2571.2, z: 1539.1, r: 14, what: 'emberpeak.js rope bridge' },
-    { x: -2814.1, z: 1360.8, r: 80, what: 'volcano.js parasitic cone and the steam vent' },
+    { x: -2814.1, z: 1360.8, r: 20, what: 'volcano.js the mouth of the parasitic cone and the steam vent' },
     { x: -2700, z: 1500, r: 50, what: 'emberpeak.js crater and its lake' },
   ],
   whalebone: [
