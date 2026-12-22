@@ -176,7 +176,7 @@ export function* build(I, ctx) {
   K.landmarks.push({ name: 'Stillwater cairn', x: top.x, y: top.y + 2.5, z: top.z }, { name: 'Seal ledges', x: spots[0]?.x ?? I.x, y: 1, z: spots[0]?.z ?? I.z });
   yield* granite(K, shp, I, top, spots);
   yield* crown(K, shp, I);
-  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
+  yield* dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);
 }
 

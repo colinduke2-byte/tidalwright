@@ -227,7 +227,7 @@ export function* build(I, ctx) {
   K.anchors.bar = { x: I.x, z: I.z, rot: ROT, halfLength: 345, halfWidth: 58, note: 'sandbar axis is (cos rot, sin rot); the drop-off where sharks patrol is just outside halfWidth' };
   K.landmarks.push({ name: 'Old lighthouse', x: lx, y: ly + 15, z: lz }, { name: 'Lantern Cays jetty', x: dk.dock.x, y: dk.dock.y, z: dk.dock.z });
   yield 'veg';
-  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
+  yield* dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   S.onFinishIsland(shoreWork);   // (added here, so it runs after the trails, the worked land and the plants)
   return yield* S.finishIsland(K, null);   // the far version comes from buildFar
 }

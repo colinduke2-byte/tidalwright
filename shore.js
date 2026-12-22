@@ -1211,7 +1211,7 @@ export function* finishIsland(K, far) {
   for (const f of FINISH_HOOKS) { try { yield* f(K); } catch (e) { console.warn(`Island ${K.I.id}: a finishing hook failed (${e.message})`); } }
   yield* K.sc.finishG(K.group, null, K.pace);
   if (K.pace.due()) { yield; K.pace.resume(); }
-  if (K.builder.tris) { const m = new THREE.Mesh(K.builder.geometry(), solidPlain()); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(freezeMatrix(m)); }
+  if (K.builder.tris) { const m = new THREE.Mesh(K.builder.geometry(), solidPlain()); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(freezeMatrix(m)); if (K.pace.due()) { yield; K.pace.resume(); } }
   if (K.swayBuilder && K.swayBuilder.tris) { const m = new THREE.Mesh(K.swayBuilder.geometry(true), mats().sway); m.castShadow = m.receiveShadow = true; m.name = 'isle-sway'; K.group.add(freezeMatrix(m)); }
   for (const b of [K.builder, K.swayBuilder]) if (b) { b.pos = []; b.col = []; b.sway = []; b.lf = []; b.nrm = []; }   // in the meshes now: the island's hooks keep K for as long as it stands (about 7 MB at Gullhaven's)
   const group = K.group, ups = K.updaters, shs = K.sc.shadowSets;

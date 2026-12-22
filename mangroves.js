@@ -17,6 +17,7 @@
 //   clear water at the tightest place (canalPinch). A boat that needs more room than that (BOATS[i].room) is stopped at the mouth (boatGround)
 //   with the name of the canal and why; the others row it.
 //     .stats                       counts and triangles of the loaded forest (tests)
+import { frameBudget } from './lod.js';
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { Builder, tubeGeo, blobGeo, C, lerpC, mat as M4, coastPoints } from './shore.js';
@@ -577,10 +578,12 @@ export const EXTRA = [];
 /** Ground kept clear of trees, { ax, az, bx, bz, r }: within r m of the segment a-b no stand grows (cliffdive.js pushes Root Bridge's at import). */
 export const CLEARINGS = [];
 const NO_CANALS = { canalDist: () => 1e9, canalGap: () => 1e9, canalNear: { d: 1e9, c: -1, s: 0 }, poolDist: () => 1e9 };
-function buildStand(A, groundAt, avoid = null) {
-  const G = (() => { const g = geosG(); let r; do { r = g.next(); } while (!r.done); return r.value; })(), MT = mats();
+// (a generator: streamExtras gives it a slice of the frame's build ledger at a time; it was 70 to 100 ms in one frame)
+function* buildStand(A, groundAt, avoid = null) {
+  const G = yield* geosG(), MT = mats();
   const rng = mulberry(A.x * 7 + A.z * 13 + 5), stands = [], group = new THREE.Group(); group.name = 'mangrove-stand-' + A.id;
   for (let k = 0; k < 4000 && stands.length < A.n; k++) {
+    if ((k & 63) === 63) yield;
     const a = rng() * TAU, d = Math.sqrt(rng()) * A.r, x = A.x + Math.sin(a) * d, z = A.z + Math.cos(a) * d, h = groundAt(x, z);
     if (!(h > -0.7 && h < 0.35) || (avoid && avoid(x, z))) continue;
     // a low, sheltered shore: land close by, and no steep drop
@@ -592,9 +595,9 @@ function buildStand(A, groundAt, avoid = null) {
     const sc = 0.75 + rng() * 0.4;
     stands.push({ x, z, h, y: Math.max(0.05, h + 0.35), s: sc, ry: rng() * TAU, root: 2.1 * sc, c: new THREE.Color().setHSL(0.27 + rng() * 0.07, 0.35 + rng() * 0.2, 0.42 + rng() * 0.16) });
   }
-  let tris = 0; const lodSets = [];
+  let tris = 0; const lodSets = []; yield;
   if (stands.length) {
-    tris += chunkedLod(group, G, MT, stands, 'mangrove-crown', true, lodSets).tris;
+    tris += chunkedLod(group, G, MT, stands, 'mangrove-crown', true, lodSets).tris; yield;
     tris += chunked(group, G.hi, MT.bark, stands, 'mangrove-roots-near', false).tris;
   }
   const grid = new Map(), SC = 8;
@@ -675,20 +678,26 @@ export function createMangroves({ scene = null, world = null, boat = null, playe
     if (!world || !world.groundAt || !scene) return;
     for (const E of extras) {
       const d = Math.hypot(f.x - E.A.x, f.z - E.A.z) - E.A.r;
-      if (!E.F && d < 700) {
+      if (!E.F && !E.gen && d < 700) {
         // keep clear of docks and the home harbour approach (the boat must still reach the dock)
         const avoid = E.A.id === 'driftwood-lee' ? (x, z) => z < -10 || Math.abs(x) < 25 : null;
-        E.F = buildStand(E.A, world.groundAt, avoid); scene.add(E.F.group); REG.forests.add(E.F);
-      } else if (E.F && d > 1000) {
+        E.gen = buildStand(E.A, world.groundAt, avoid);
+      } else if (E.gen && d > 1000) E.gen = null;
+      else if (E.F && d > 1000) {
         REG.forests.delete(E.F); E.F.group.removeFromParent();
         E.F.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });   // geometries and materials are shared
         E.F = null;
       }
     }
   }
+  const growExtra = (E, ms) => {
+    const t0 = performance.now(); let r; do r = E.gen.next(); while (!r.done && performance.now() - t0 < ms);
+    if (r.done) { E.gen = null; E.F = r.value; scene.add(E.F.group); REG.forests.add(E.F); }
+  };
   let extraT = 0;
   function update(dt, t, focus) {
     if ((extraT -= dt) <= 0 && focus) { extraT = 1; streamExtras(focus); }
+    for (const E of extras) if (E.gen) { frameBudget.run('mangroves', 2, (ms) => growExtra(E, ms), { d: Math.max(0, Math.hypot(focus.x - E.A.x, focus.z - E.A.z) - E.A.r - 300) }); break; }
     if (camera) for (const F of REG.forests) if (F.lodSets) lodUpdate(F.lodSets, camera.position);
     if (!REG.forests.size) { CUT.a.value.w = 0; return; }
     // canopy cut-away along the line from the boat or the player to the camera

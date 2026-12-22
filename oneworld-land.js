@@ -42,7 +42,7 @@ export function oneFloor(homeSeabed) {
   return (x, z) => {
     const q = homeOut(x, z), base = homeSeabed(x, z);
     if (q <= 0) return base;                                     // the home waters, exactly as they were
-    const ab = Math.max(base + drop(q), Math.min(base, openSeabed(x, z)));
+    const own = base + drop(q), ab = own > -700 ? own : Math.max(own, Math.min(base, openSeabed(x, z)));   // (the open floor is never above -712 m: not asked for where it cannot matter)
     const n = northFloor(x, z), nh = n.h;
     return Math.max(n.own > 0 ? mix(Math.max(ab, nh), nh, n.own) : Math.max(ab, nh), chainFloor(x, z));
   };

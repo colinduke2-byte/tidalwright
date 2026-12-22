@@ -344,7 +344,7 @@ export function* build(I, ctx) {
     { name: 'Palm Ring dock', x: dk.dock.x, y: dk.dock.y, z: dk.dock.z });
 
   yield 'veg';
-  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
+  yield* dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   S.onFinishIsland(shoreWork);   // (added here, not when the module loads, so it runs after the trails, the worked land and the plants)
   return yield* S.finishIsland(K, null);   // the far version comes from buildFar
 }

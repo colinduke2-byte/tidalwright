@@ -349,12 +349,15 @@ export function settleRocks(K, keys = SETTLE.keys) {
 // stands more than `over` m above the ground, the prop goes (and its walk obstacle with it). Run it just before finishIsland.
 // ---------------------------------------------------------------------------------------------------------------------
 export const OVERCUT = { cut: 0.8, over: 0.6 };
-export function dropOverCuts(K) {
+/** A generator, paced by K.pace: it asks the ground under every plant and stone of an island. */
+export function* dropOverCuts(K) {
+  const pace = K.pace || { due: () => false, resume() {} };
   const G = K.ctx && K.ctx.groundAt, H = K.H; if (typeof G !== 'function') return 0;
   const sc = K.sc, gone = [];
   for (const [key, l] of [...sc.items]) {
     let w = 0;
     for (let o = 0; o < l.length; o += 13) {
+      if (o % 416 === 0 && pace.due()) { yield; pace.resume(); }
       const x = l[o], y = l[o + 1], z = l[o + 2], h = H(x, z), g = G(x, z);
       if (h != null && h - g > OVERCUT.cut && y - g > OVERCUT.over) { gone.push(x, z); continue; }
       if (w !== o) for (let k = 0; k < 13; k++) l[w + k] = l[o + k];

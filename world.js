@@ -841,7 +841,7 @@ class Islands {
     for (const E of this.list) {
       const de = here(E) ? Math.hypot(f.x - E.I.x, f.z - E.I.z) - E.I.r : Infinity;   // another region's island (2.2): unloads, never loads
       if (E.state === 'far' && de < LOAD_AT && E.mod && typeof E.mod.build === 'function' && !this.stats.loading) this.start(E);
-      else if ((E.state === 'loaded' || E.state === 'loading') && de > UNLOAD_AT) this.unload(E, !atHome());   // away (2.1): freed through the queue
+      else if ((E.state === 'loaded' || E.state === 'loading') && de > UNLOAD_AT) this.unload(E, true);   // freed through the queue, a piece at a time (the region loader runs it)
       // far version: B's optional buildFar(I, ctx), made once when the island first comes within view
       if (!E.far && E.mod && typeof E.mod.buildFar === 'function' && de < 7000) {
         try { E.far = E.mod.buildFar(E.I, this.ctx(E.I, E.field)) || null; if (E.far) { const o = E.far.group || E.far; this.group.add(o); hideFarLand(o); } } catch (e) { console.warn(`Island ${E.I.id}: buildFar failed (${e.message})`); E.far = false; }
@@ -865,6 +865,7 @@ class Islands {
     if (this.keyFar) this.keyFar.visible = on;
   }
   start(E) {
+    if (E.free) E.free();
     E.state = 'loading'; E.t0 = performance.now(); this.stats.loading = E.I.id;
     try {
       const r = E.mod.build(E.I, this.ctx(E.I, E.field));
@@ -893,12 +894,13 @@ class Islands {
     E.rec.loaded = true; E.rec.landmarks = res.landmarks || []; E.rec.docks = res.docks || [];
     for (const fn of this.loadFns) fn(E.rec);
   }
-  unload(E, queued = false) {
+  unload(E, queued = true) {
     if (E.state === 'loading') { E.gen = null; this.stats.loading = null; }
     if (E.res) {
       if (E.res.group) this.group.remove(E.res.group);
       if (E.res.far && E.res.far.parent === this.group) this.group.remove(E.res.far);
-      const res = E.res, free = () => { try { res.dispose?.(); } catch (e) { console.warn(`Island ${E.I.id}: dispose failed (${e.message})`); } };
+      const res = E.res, free = () => { if (E.free !== free) return; E.free = null; try { res.dispose?.(); } catch (e) { console.warn(`Island ${E.I.id}: dispose failed (${e.message})`); } };
+      if (E.free) E.free(); E.free = free;   // (free it now, whatever waits in the queue, before the same island is built again: start)
       if (queued && this.queue) this.queue.push(free, `island ${E.I.id}`); else free();   // away from home: one island a step (2.1)
       this.stats.loaded--;
     }

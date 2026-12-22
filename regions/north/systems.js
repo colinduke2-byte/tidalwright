@@ -29,11 +29,14 @@ function cairns(ctx) { return createCairns(ctx); }
 /** Ravenhithe's stall and boat shed (task 2.5): where they stand is town.js TOWN.stall and TOWN.shed. */
 function trade(ctx) { return installTrade(ctx, { stall: TOWN && TOWN.stall, shed: TOWN && TOWN.shed, hall: TOWN && TOWN.hall, smokehouse: TOWN && TOWN.smokehouse, racks: TOWN && TOWN.racks }); }
 
-export function install(ctx = {}) {
+/** All of it at once (a load, a teleport, a test); near.js takes installSteps, a system a frame, as she sails in. */
+export function install(ctx = {}) { const g = installSteps(ctx); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+export function* installSteps(ctx = {}) {
   const stats = { updates: 0, hidden: false, disposed: false };
   const parts = {};
   for (const [name, fn] of [['boats', boats], ['ice', ice], ['town', town], ['trade', trade], ['cairns', cairns]]) {
     try { parts[name] = fn(ctx); } catch (e) { console.warn(`The cold north's ${name} failed to start (${e.message})`); }
+    yield name;
   }
   const each = (f) => { for (const p of Object.values(parts)) if (p) f(p); };
   return {

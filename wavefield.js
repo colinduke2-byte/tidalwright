@@ -71,7 +71,7 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
     const { nxC, nzC, x0, z0 } = P, D = new Float32Array(nxC * nzC), data = new Float32Array(nxC * nzC * CH);
     const at = (i, j) => -world.groundAt(x0 + i * C - ORIGIN.x, z0 + j * C - ORIGIN.z);
     // depth: every fourth cell, then the ones between only where it is shallow enough to matter (nxC, nzC are 4 n + 1)
-    for (let j = 0; j < nzC; j += 4) { for (let i = 0; i < nxC; i += 4) D[j * nxC + i] = at(i, j); if (!(j & 7)) yield; }
+    for (let j = 0; j < nzC; j += 4) { for (let i = 0; i < nxC; i += 4) D[j * nxC + i] = at(i, j); if (!(j & 7) || nxC > 200) yield; }
     for (const q of [4, 2]) {
       const m = q / 2;
       for (let j = 0; j < nzC; j += m) {
@@ -81,11 +81,11 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
           const a = D[j0 * nxC + i0], b = D[j0 * nxC + i1], c = D[j1 * nxC + i0], d = D[j1 * nxC + i1];
           D[j * nxC + i] = C === FIELD.cell && Math.min(a, b, c, d) > (q === 4 ? 36 : 30) ? (a + b + c + d) / 4 : at(i, j);
         }
-        if (!(j & 1)) yield;
+        if (!(j & 1) || nxC > 200) yield;
       }
     }
     P.msD = P.ms;
-    for (let i = 0; i < nxC * nzC; i++) neutral(data, i * CH);
+    for (let i = 0; i < nxC * nzC; i++) { neutral(data, i * CH); if ((i & 8191) === 8191) yield; }   // (a big patch: tens of milliseconds in one go)
     const cxm = (nxC - 1) / 2, czm = (nzC - 1) / 2, depthAt = (gx, gz) => {
       if (gx < 0 || gz < 0 || gx > nxC - 1.001 || gz > nzC - 1.001) return 60;
       const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, o = j * nxC + i;
@@ -151,10 +151,10 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
           if (chP >= 0 && phase) data[q + chP] = mix(lead) * k;
           if (chA >= 0) { let m = mix(amp); if (chA > 3) m = Math.max(m, FIELD.regen[chA - 7]); data[q + chA] = 1 + (m - 1) * k; }
         }
-        if (!(j & 7)) yield;
+        if (!(j & 7) || nxC > 200) yield;
       }
     }
-    for (let i = 0; i < nxC * nzC; i++) data[i * CH + 9] = clamp(D[i], -2, 60);
+    for (let i = 0; i < nxC * nzC; i++) { data[i * CH + 9] = clamp(D[i], -2, 60); if ((i & 32767) === 32767) yield; }
     // what differs from the open sea by less than a hair is the open sea: ocean.js then skips the field there
     P.data = data; P.gen = null; stale = true;
   }

@@ -364,7 +364,7 @@ export function* build(I, ctx) {
   yield* streamsBuild(K);  // streams.js
   yield* rockPools(K, LAND.pools);
   settleRocks(K);          // islands/landform.js: no rock left buried in the reworked ground
-  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
+  yield* dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);
 }
 

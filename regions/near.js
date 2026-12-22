@@ -46,7 +46,17 @@ export function createNear({ world, warmer = null, ctx = {}, shared = () => [], 
     })().catch((e) => { R.status = 'failed'; R.failT = 0; stats.failed++; console.warn(`The people and the life of the ${R.id} shores could not be loaded (${e.message}). They are asked for again.`); return null; });
     return R.wait;
   }
+  // The systems of a shore, one a frame as she sails in (a package's installSteps); a load or a teleport takes them all at once (show).
+  function begin(R) {
+    if (R.making === undefined || R.making === null) R.making = R.sysMod.installSteps({ world, pkg: R.pkg, ...ctx });
+    frameBudget.take('region-cross', 0, true); let r = null;
+    try { r = R.making.next(); } catch (e) { console.warn(`The ${R.id} region's systems failed to start (${e.message})`); R.sysMod = null; R.making = null; }
+    frameBudget.spend('region-cross');
+    if (r && r.done) { R.making = null; R.sys = r.value; stats.installs++; R.shown = !!R.sys; }
+  }
   function show(R) {
+    while (R.making) begin(R);
+    if (R.shown) return;
     if (!R.sys) {
       if (!R.sysMod || typeof R.sysMod.install !== 'function') return;
       frameBudget.take('region-cross', 0, true);
@@ -81,7 +91,7 @@ export function createNear({ world, warmer = null, ctx = {}, shared = () => [], 
         R.dist = d[R.id];
         if (R.status === 'failed') { R.failT += dt; if (R.failT >= RETRY_AFTER) R.status = 'far'; }
         if (R.status === 'far' && R.dist < FETCH_AT) fetch(R);
-        if (R.status === 'ready' && !R.shown && R.dist < INSTALL_AT && !built) { built = !R.sys; show(R); }
+        if (R.status === 'ready' && !R.shown && R.dist < INSTALL_AT && !built) { built = !R.sys; if (!R.sys && R.sysMod && R.sysMod.installSteps) begin(R); else show(R); }
         else if (R.shown && R.dist > HIDE_AT) hide(R);
         if (R.sys && R.dist > FREE_AT) free(R);
         if (R.sys && R.shown) R.sys.update(dt);
