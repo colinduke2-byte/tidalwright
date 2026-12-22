@@ -20,7 +20,7 @@ import { buildCharacter, createAnimator, finRest, AIR } from './character.js';
 import { createBedSettle } from './seabed.js';
 import { onMarkedWay } from './trails.js';   // p14 I-05: a marked path's cut steps climb like a stair (SLOPE_MAX_BUILT)
 import { held, toggleOn } from './controls-settings.js';   // the player's chosen keys, and hold or toggle for aiming
-import { helmLean, HELM as HELMSEAT, wheelGrips } from './helmseats.js';   // the helmsman's seat: the lean of his back
+import { helmLean, tillerLean, wheelGrips } from './helmseats.js';   // the helmsman's seat: the lean of his back
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
 import { createSpearKit, SHAFT_TAIL } from './spear.js';
 import { ensureBoarding, boardRoute, descendRoute, jumpRoute, onSwimDeck, nearestPoint, nearestHead, BOARD } from './ladders.js';   // boarding ladders: the way aboard each boat without passing through her
@@ -1692,12 +1692,12 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     HS.mode = wheel && wheel.obj ? 'wheel' : 'helm';   // a ship: standing at her wheel, both hands on it (helmseats.js)
     if (HS.mode === 'wheel') { wheelGrips(boat.debug.model, HS.wheelL, HS.wheelR); HS.tiller = null; }
     else if (tillerObj) {
-      HS.tillerSide = captain.position.x < -0.06 ? 1 : captain.position.x > 0.06 ? -1 : HS.tillerSide;    // sitting to starboard: the left hand steers
+      { const dx = boat.debug.model.tiller.position.x - captain.position.x; HS.tillerSide = dx > 0.06 ? 1 : dx < -0.06 ? -1 : HS.tillerSide; }    // the tiller to port of him: the left hand steers (the fjord boat's is on her starboard quarter: always the right)
       tillerObj.updateWorldMatrix(true, false);
       HS.tiller = tillerObj.localToWorld(_till.set(0, 0.12, boat.debug?.model?.helmGrip ?? 0.95));     // on top of the tiller, beside the hip, ahead of the seat (helmseats.js)
     }
     HS.duck = boat.duck ?? 0;   // ocean.js: he ducks while the boom comes across in a tack or a gybe
-    HS.heel = helmLean(boat); HS.tillerLean = HELMSEAT.tillerLean;   // he sits on the seat as she heels, leans his back against it and over to the tiller
+    HS.heel = helmLean(boat); HS.tillerLean = tillerLean(boat.debug?.model);   // he sits on the seat as she heels, leans his back against it and over to the tiller
     helmAnim.update(dt, t, HS);
   }
 

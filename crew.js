@@ -64,7 +64,7 @@ import { isLookCode, rigOptsFor } from './looks-char.js';
 import { held } from './controls-settings.js';   // the player's chosen keys
 import { ownBoatRecord, boatAfterSession } from './coopboat-rules.js';   // Phase 14: a guest's own boat when the session ends
 import { REGION } from './region.js';
-import { helmLean, HELM as HELMSEAT, wheelGrips, WHEEL_ROOT_Y } from './helmseats.js';
+import { helmLean, tillerLean, wheelGrips, WHEEL_ROOT_Y } from './helmseats.js';
 import { deckAt, tab } from './partboxes.js';   // the walked height across a catamaran's hulls
 import { setSloopDeck } from './ladders.js';   // boarding ladders: the sloop's deck to plan on
 import { onShift, shiftXZ, shiftArray, ORIGIN } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // a friend at the helm sits on the same seat and leans as the local helmsman does
@@ -604,13 +604,13 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       if (seat === 'helm') {   // the steering hand on the tiller (as player.js does for the helmsman), the rudder as the boat's own
         const model = boat.debug && boat.debug.model, tobj = model && model.tiller ? model.tiller : null, wh = model && model.helmWheel && model.helmWheel.obj;
         e.rud += ((mode === 'guest' ? cur.rud : applied.rudder) - e.rud) * Math.min(1, dt * 6); o.rudder = e.rud;
-        root.position.y = wh ? WHEEL_ROOT_Y : -0.42;   // a ship: standing at her wheel (helmseats.js), both hands on it
+        root.position.x = wh ? 0 : model?.helmAt || 0; root.position.y = wh ? WHEEL_ROOT_Y : -0.42;   // a ship: standing at her wheel (helmseats.js), both hands on it
         if (wh) { o.kind = 'wheel'; o.wheelL = o.wheelL || new THREE.Vector3(); o.wheelR = o.wheelR || new THREE.Vector3(); wheelGrips(model, o.wheelL, o.wheelR); o.tiller = null; }
         else if (tobj) {
-          e.side = cap.position.x < -0.06 ? 1 : cap.position.x > 0.06 ? -1 : e.side;
+          { const dx = boat.debug.model.tiller.position.x - cap.position.x; e.side = dx > 0.06 ? 1 : dx < -0.06 ? -1 : e.side; }   // (as player.js animateHelm)
           tobj.updateWorldMatrix(true, false); o.tiller = tobj.localToWorld(_till.set(0, 0.12, model.helmGrip ?? 0.95));
         } else o.tiller = null;
-        o.tillerSide = e.side; o.tillerLean = HELMSEAT.tillerLean;
+        o.tillerSide = e.side; o.tillerLean = tillerLean(model);
       }
     } else {
       const tx = num(c && c.x, -2, 2, 0), tz = num(c && c.z, -3.4, 14, 0), tf = num(c && c.f, -7, 7, 0);   // (the bigger decks reach 12 m forward)
