@@ -64,7 +64,7 @@ function scaleHud(css, skip) {
 export const HUD_ZOOM_SELECTORS = ['.hud', '.keys', '.hint', '.tool', '.breath', '.tw-tip-toast', '.sailhint', '.msg', '.tw-tide', '.twc-hint', '.twc-cross', '.tw-toast',
   '.tw-spear', '.tw-best', '.twd-hud', '.tw-health', '.twb-hud', '.twb-toast', '.twt-toast', '.gd-toast', '.kelp-toast', '.isx-toast', '.poi-toast', '.poi-note', '.geo-toast',
   '.wk-toast', '.wk-note', '.ru-toast', '.lm-toast', '.lm-note', '.lh-toast', '.lh-card', '.bw-toast', '.bw-gauge', '.twev', '.twl-toasts', '.rp-toasts', '.twsn-read',
-  '.fx-panel', '.fx-lure', '.inv-bar', '.inv-note', '.twg-fps', '.twg-gear', '.twmap-open', '.twj-toast', '.tw-hudnote'];
+  '.fx-panel', '.fx-lure', '.inv-bar', '.inv-note', '.twg-fps', '.twg-gear', '.twmap-open', '.twj-toast', '.tw-hudnote', '.twbd-heard'];
 // small floating prompts and name tags are placed by script in window pixels, so they cannot take a zoom: size them instead
 const HUD_PROMPTS = ['.poi-prompt', '.lm-prompt', '.wk-prompt', '.kelp-prompt', '.lh-prompt', '.ru-prompt', '.geo-prompt'];
 // What has no work to do while a panel is open. LIVE: the readouts and controls of sailing and walking; NEWS: passing notices, which a shop

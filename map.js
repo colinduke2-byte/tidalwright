@@ -181,6 +181,7 @@ const CSS = `
 .twmap .twmap-title .twmap-stat { margin-top: 4px; color: #ffd27a; }
 .twmap kbd { background: rgba(255,255,255,0.12); color: #eaf7ff; border-radius: 4px; padding: 1px 5px; font: inherit; }
 .twmap .twmap-btns { position: absolute; right: max(16px, env(safe-area-inset-right)); top: max(16px, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; }
+.twmap.twmap .twmap-btns .twwc-open { font-size: 11px; }   /* (worldchart.js fixes it at 11 px; it grows with the button) */
 .twmap button, .twmap-open { width: 40px; height: 40px; border: 0; border-radius: 10px; background: rgba(8,30,46,0.72); color: #eaf7ff; cursor: pointer;
   display: grid; place-items: center; font: inherit; font-size: 20px; line-height: 1; padding: 0; backdrop-filter: blur(4px); }
 .twmap button:hover, .twmap-open:hover { color: #ffd27a; }
