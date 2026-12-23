@@ -132,6 +132,8 @@ export const MODULES = {
   'town.js': ['home-bound', 'Gullhaven (cliffs) town; plan 0 lists it'],
   'trade-ui.js': ['home-bound', 'counters by island id; Key stall (:52)'],
   'island-stalls.js': ['home-bound', 'the counters\' stalls and keepers, placed by island beside each landing; group hidden away'],
+  'shoreyards.js': ['home-bound', 'the boatyard and shipwright by each home island\'s landing; group hidden away'],
+  'shoreyards-look.js': ['home-bound', 'those yards drawn: places, meshes, what is solid, by island id'],
   'island-yards.js': ['home-bound', 'which boat parts each island\'s counter sells, by island id'],
   'homestead.js': ['home-bound', 'the homestead: orders, steps on the outposts\' islands, placed as offsets from each jetty root; group hidden away'],
   'homestead-ui.js': ['home-bound', 'the Homestead page: a market tab and an outpost panel'],

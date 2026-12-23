@@ -239,6 +239,7 @@ import { createOutposts } from './outposts.js';                         // Phase
 import { craftPriceSource } from './econ-wire.js';                  // Phase 7 fix: the workshop reads economy.js prices
 import { createEconomy } from './economy.js';                           // market (Phase 7): island prices, requests, cargo
 import { createIslandStalls } from './island-stalls.js';                    // homestead: the counters' stalls and keepers
+import { createShoreyards } from './shoreyards.js';                         // yards: the boatyard by each island's landing
 import { createTradeUI } from './trade-ui.js';                          // market (Phase 7): the trade counters
 import { createTravel } from './travel.js';                             // Phase 6 travel: sleep aboard, the vane, skipper, fast travel, hired hands
 import { createTips } from './tips.js';                                 // discover: one-time hints for the Phase 6 features and the morning tip card
@@ -498,6 +499,7 @@ const voyage = window.__twVoyage = createVoyage({ state, boat, ocean, player, ya
 const economy = createEconomy({ state, net, boatId: () => BOAT_TIERS[yard.record.tier]?.id ?? 'sloop', fishPrice: (it) => market.price(it), partPrice: (k, lv) => UPGRADES[k]?.levels[lv - 1]?.price });   // market: the trade economy (one API)
 const trade = createTradeUI({ state, economy, player, boat, world, market, town, outposts, boats: { names: BOAT_TIERS.map((T) => T.name), parts: Object.keys(UPGRADES).length } });   // market: the trade counters
 const stalls = createIslandStalls({ scene, world, state, player, camera, trade, outposts, town });   // homestead: the trade counters stand where you can see them
+const shoreyards = createShoreyards({ scene, world, state, player, camera, trade, outposts, stalls });   // yards: a shipwright at work by each home island's landing
 integ = createIntegration({ state, world, boat, player, home, docking, outposts, cooking, wildlife, modes, log });   // docks, live fish, garden, story rewards
 const tips = createTips({ state, player, boat, travel, outposts, busy: () => state.paused || panelOpen(),
   watch: { yardOpen: () => yard.isOpen, oarsOut: () => rowing.out, vaneFitted: () => player.mode === 'helm' && !!yard.shown?.up?.vane, sailHint: () => player.mode === 'helm' ? boat.sailHint : '',
@@ -709,7 +711,7 @@ homeBound('market.js', market); homeBound('firsthour.js', firstHour); homeBound(
 homeBound('landmarks.js', landmarks); homeBound('islands-extra/places.js', isle, ['update', 'afterSky', 'warmCloudyAt'], { warmCloudyAt: 0 });
 homeBound('trails.js', trails); homeBound('seacaves.js', caves); homeBound('lagoons.js', lagoons); homeBound('seafloor.js', seafloor);
 homeBound('lighthouse.js', lighthouse); homeBound('tavaren.js', tavaren); homeBound('quests.js', quests); homeBound('town.js', town);
-homeBound('outposts.js', outposts); homeBound('trade-ui.js', trade); homeBound('island-stalls.js', stalls); if (homestead) homeBound('homestead.js', homestead); homeBound('integrate.js', integ); homeBound('home.js', home);
+homeBound('outposts.js', outposts); homeBound('trade-ui.js', trade); homeBound('island-stalls.js', stalls); homeBound('shoreyards.js', shoreyards); if (homestead) homeBound('homestead.js', homestead); homeBound('integrate.js', integ); homeBound('home.js', home);
 homeBound('missions.js', missions); homeBound('wrecks.js', wrecks); homeBound('kelpforest.js', kelp); homeBound('corals.js', reefSites, ['updateCorals']);
 homeBound('guides.js', guides); homeBound('island-life.js', islandLife); homeBound('coophome.js', coophome); homeBound('wildlife.js', wildlife);
 homeBound('landlife.js', landlife); homeBound('birding.js', birding); homeBound('events.js', events); homeBound('seasons.js', seasons);
@@ -1010,7 +1012,7 @@ function step(dt) {
   lighthouse.update(dt, t, focus);   // after the camera, so the beam does not lag a frame
   tavaren.update(dt, t, focus); quests.update(dt);   // story (Phase 7)
   town.update(dt, t); barks.update(dt);
-  outposts.update(dt, t, focus); travel.update(dt, t); trade.update(dt); stalls.update(dt, t, focus); if (homestead) homestead.update(dt, t, focus); integ.update(dt); tips.update(dt);   // Phase 6 travel; integrate.js; discover
+  outposts.update(dt, t, focus); travel.update(dt, t); trade.update(dt); stalls.update(dt, t, focus); shoreyards.update(dt, t, focus); if (homestead) homestead.update(dt, t, focus); integ.update(dt); tips.update(dt);   // Phase 6 travel; integrate.js; discover
   home.update(dt, t, focus);
   missions.update(dt);
   cooking.update(dt);
@@ -1166,7 +1168,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
   player.setMode(mode, { x, z, y: y ?? undefined, facing: yaw }); player.velocity.set(0, 0, 0);
   cam.reset(yaw, pitch); cam.settle();
 };
-window.__tw = { openSea, stalls, homestead, homesteadPage, surf, gamepad, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
+window.__tw = { openSea, stalls, shoreyards, homestead, homesteadPage, surf, gamepad, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, cold, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
   town, barks, frameBudget, frameGrant, shownMatrices, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, leadMarks, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode, beta, whatsNew, trailer, focusPause, bench,
   feel, regionLoader, tierId: (rec) => (BOAT_TIERS[rec?.tier | 0] ?? BOAT_TIERS[0]).id, pauseHolders: () => pauseHolders(state), get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };

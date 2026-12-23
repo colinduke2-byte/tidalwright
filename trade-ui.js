@@ -122,6 +122,8 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
   // ───────── boat work (open list 6.01, 6.03): the shipyard's own panel, with the parts this island sells (the same words as the market's Shipyard tab) ─────────
   const yardMod = () => { try { return (typeof window !== 'undefined' && window.__tw && window.__tw.yard) || null; } catch (e) { return null; } };
   function yardWhere(m) { const c = byMarket[m]; return c && c.it ? yardAt(m, c.seg, c.reach, MARKET_NAMES[m]) : null; }
+  /** The island's shipyard panel: from the counter's button, and from the shipwright in the yard by the landing (shoreyards.js). */
+  function openYard(m) { const w = yardWhere(m), Y = yardMod(); if (!w || !Y || typeof Y.open !== 'function') return false; close(); return Y.open(w); }
   function yardRow(m) {
     const Y = yardMod(), w = yardWhere(m); if (!Y || !w || typeof Y.open !== 'function') return '';
     if (!boats) return '';
@@ -257,7 +259,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
   /** A button pressed: returns { note, bad } (the market tab shows it) and refreshes. */
   function act(m, a, d) {
     let r = null;
-    if (a === 'tr-yard') { const w = yardWhere(m), Y = yardMod(); if (w && Y) { close(); Y.open(w); } return { note: '', bad: false }; }
+    if (a === 'tr-yard') { openYard(m); return { note: '', bad: false }; }
     // (tr- names: the fish market's own panel already answers 'buy' and 'sell')
     if (a === 'tr-buy' || a === 'tr-sell' || a === 'tr-deliver') {
       if (!boatNear(m)) return { note: 'The boat is not at the landing. Bring her alongside to load or unload cargo.', bad: true };
@@ -540,7 +542,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     return true;
   }
 
-  return { update, open, close, renderBody, act, counters, moveCounter, boatNear, get isOpen() { return isOpen; },
+  return { update, open, close, renderBody, act, counters, moveCounter, boatNear, openYard, get isOpen() { return isOpen; },
     openStall, stallAct, stallBody, stallRecord, regionTick, get stall() { return curStall; } };
 }
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
