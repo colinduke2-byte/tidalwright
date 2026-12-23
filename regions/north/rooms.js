@@ -16,17 +16,15 @@ const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }
 const C = { board: lin('#8a6a4a'), boardD: lin('#5f4833'), dark: lin('#4a382a'), post: lin('#7a5a3c'), carve: lin('#a07a4e'), stone: lin('#8f9294'), stoneL: lin('#adb0ae'), soot: lin('#24211f'), ash: lin('#6a6660'), iron: lin('#3b4249'), rope: lin('#b39a6c'),
   madder: lin('#a8412f'), woad: lin('#3b5f7c'), weld: lin('#d0a344'), wool: lin('#e4dac4'), moss: lin('#5d6f49'), cod: lin('#c9bfa2'), codD: lin('#9a8d70'), oak: lin('#74563a'), clay: lin('#a86a4a'), ember: [2.4, 0.8, 0.16], fleece: lin('#d8d2c2') };
 
-/** The panes seen from within: day in them by day, night after dark. In the room's frame, inside the kit's own list, marked for paint(). */
+/** The panes seen from within: day in them by day, night after dark. In the room's frame, inside the kit's own list, marked for the light (room-kit.js: tag 3). */
 function panes(G, R) {
-  const S0 = G.K.solid, n0 = S0.pos.length / 3; R.panes = [n0, n0];
+  G.P.tag = 3;
   for (const q of R.ops) {
     const A = R.at[q.side], o = q.o ?? -0.012, n = 2; for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { const u0 = q.u0 + (q.u1 - q.u0) * i / n, u1 = q.u0 + (q.u1 - q.u0) * (i + 1) / n, v0 = q.v0 + (q.v1 - q.v0) * j / 2, v1 = q.v0 + (q.v1 - q.v0) * (j + 1) / 2; G.P.quad(A(u0, v0, o), A(u1, v0, o), A(u1, v1, o), A(u0, v1, o), [1, 1, 1]); }
   }
-  R.panes[1] = S0.pos.length / 3;
+  G.P.tag = 0;
   for (const q of R.ops) { const A = R.at[q.side], um = (q.u0 + q.u1) / 2, vm = (q.v0 + q.v1) / 2, bar = (a, b) => G.P.beam(a, b, 0.018, C.wool); bar(A(um, q.v0, 0), A(um, q.v1, 0)); bar(A(q.u0, vm, 0), A(q.u1, vm, 0)); }
 }
-/** After the bake: the panes take the sky's own light. */
-export function paint(r, list) { if (!list) return; for (let v = list[0]; v < list[1]; v++) { const o = v * 3; r.day.set([0.72, 0.88, 1.02], o); r.night.set([0.025, 0.035, 0.07], o); } }
 
 /** A woven hanging on a wall: bands of madder, woad and weld with a row of lozenges, a rod and a fringe. at(u, v, o) as town-rooms.js gives. */
 function hanging(G, at, u, v, w, h, k) {
@@ -108,10 +106,10 @@ function* hall(G, R) {
   G.rug(0, 2.35, 0.9, 0.42, [C.madder, C.wool, C.woad]);
   panes(G, R);
 }
-const withPanes = (fn) => (G, R) => { fn(G, R); panes(G, R); };
+const withPanes = (fn) => function* (G, R) { yield* fn(G, R); panes(G, R); };
 /** The net loft: a workroom, its bench under the lamp, nets and floats, a line of cod, and the stove side of a fisher's house. */
-const loft = withPanes((G, R) => { R.tableAt = [R.X1 - 0.72, 0.4];   /* (by the wall: this door is where the home net loft has its table) */ FURNISH.netloft(G, R); codPole(G, [R.X0 + 1.6, R.h - 0.22, 0.62], [R.X1 - 0.5, R.h - 0.22, 0.62], 11); });
-const cabin = withPanes((G, R) => { FURNISH.home(G, R); hanging(G, R.at.r, 0.9, R.fl + 1.55, 1.0, 1.0, 1); });
+const loft = withPanes(function* (G, R) { R.tableAt = [R.X1 - 0.72, 0.4];   /* (by the wall: this door is where the home net loft has its table) */ yield* FURNISH.netloft(G, R); codPole(G, [R.X0 + 1.6, R.h - 0.22, 0.62], [R.X1 - 0.5, R.h - 0.22, 0.62], 11); });
+const cabin = withPanes(function* (G, R) { yield* FURNISH.home(G, R); hanging(G, R.at.r, 0.9, R.fl + 1.55, 1.0, 1.0, 1); });
 
 export const ROOMED = { h2: { kind: 'cabin', furnish: cabin, wall: lin('#c9b48c'), dado: lin('#8c4a3c') }, h4: { kind: 'loft', furnish: loft, wall: lin('#a98a62'), dado: lin('#6f6a5c') } };
 /** The hall's floor for its room (town.js hall(): the boards' top is 0.11 over `floor`). */

@@ -19,13 +19,11 @@ export const openings = (h) => (h.kind === 'stilt' ? [{ side: 'b', a: 0, y: 1.11
 // ---- what the three rooms share ---------------------------------------------------------------------------------------------------------
 /** The panes seen from within (day in them by day, night after dark), and a lattice over them; an open window has none. */
 function panes(G, R) {
-  const S0 = G.K.solid; R.panes = [S0.pos.length / 3, 0];
+  G.P.tag = 3;
   for (const q of R.ops) if (!q.open) { const A = R.at[q.side]; G.P.quad(A(q.u0, q.v0, -0.012), A(q.u1, q.v0, -0.012), A(q.u1, q.v1, -0.012), A(q.u0, q.v1, -0.012), [1, 1, 1]); }
-  R.panes[1] = S0.pos.length / 3;
+  G.P.tag = 0;
   for (const q of R.ops) if (!q.open) { const A = R.at[q.side], n = 5; for (let i = 1; i < n; i++) { const u = q.u0 + (q.u1 - q.u0) * i / n; G.P.beam(A(u, q.v0, 0.01), A(u, q.v1, 0.01), 0.012, C.bamboo); } G.P.beam(A(q.u0, (q.v0 + q.v1) / 2, 0.02), A(q.u1, (q.v0 + q.v1) / 2, 0.02), 0.012, C.bamboo); }
 }
-/** After the bake: the panes take the sky's own light. */
-export function paint(r) { const l = r.panes; if (l) for (let v = l[0]; v < l[1]; v++) { r.day.set([0.72, 0.9, 1.02], v * 3); r.night.set([0.025, 0.035, 0.07], v * 3); } }
 /** The inside of the thatch over the walls: leaf between the battens, rafters, a ridge pole, tie beams; and the woven fill from the wall up to it. */
 function under(G, R, roof) {
   const { P } = G, { X1, Z1, h } = R, Rw = roof.w / 2, Rd = roof.d / 2, rr = roof.w * roof.r, z0 = roof.z, top = roof.y;
