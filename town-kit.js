@@ -1176,7 +1176,7 @@ export const LIGHTS = {
   dimFloor: 0.07,                    // ... but never less than this share
   air: 0.55,                         // the share of the haze that a light keeps: transmitted = (1 - haze) ^ air
   fade: [140, 520],                  // the window points of the near town come in over this range (m): close by, the glass is lit
-  window: lin('#ffb862').map((c) => c * 1.7), lamp: lin('#ffcf86').map((c) => c * 2.2), lift: lin('#ff9a48').map((c) => c * 0.05),
+  window: lin('#ffb862').map((c) => c * 1.7), lamp: lin('#ffc06a').map((c) => c * 1.9), lift: lin('#ff9a48').map((c) => c * 0.05),
 };
 /** The light of a street lamp standing at (x, y, z): a soft point in the lantern (near and far alike). */
 export function lampLight(K, x, y, z) { lightPoint(K, x, y + 3.25, z, 0.75, LIGHTS.lamp, { kind: 1 }); }

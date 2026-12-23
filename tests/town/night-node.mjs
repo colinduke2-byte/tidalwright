@@ -84,8 +84,8 @@ ok(count[6] > 4 && count[6] < count[21], 'at six the early risers', count[6]);
   const val = (p) => {   // (the lantern's own panes, on its post)
     const c = B.glassL.ch, P0 = B.glassL.geo.attributes.position.array; for (let i = 0; i < c.length; i++) if (Math.hypot(P0[i * 3] - p.x, P0[i * 3 + 2] - p.z) < 0.25 && P0[i * 3 + 1] > p.y + 2.8) return TL.valueOf(c[i]); return -1; };
   const row = [...B.posts].sort((a, b) => a.ph - b.ph), on = new Map(); let odd = 0, half = 0;
-  settle(19.7); const day = row.every((p) => val(p) === 0);
-  for (let h = 19.8; h < 21.05; h += 0.02) { settle(h, 0.2); const v = row.map(val); v.forEach((x, i) => { if (x > 0.5 && !on.has(i)) on.set(i, h); if (i && x > v[i - 1] + 0.01) odd++; }); if (v[0] > 0.9 && v[v.length - 1] < 0.1) half++; }
+  settle(18.9); const day = row.every((p) => val(p) === 0);
+  for (let h = 19; h < 21.05; h += 0.02) { settle(h, 0.2); const v = row.map(val); v.forEach((x, i) => { if (x > 0.5 && !on.has(i)) on.set(i, h); if (i && x > v[i - 1] + 0.01) odd++; }); if (v[0] > 0.9 && v[v.length - 1] < 0.1) half++; }
   const hs = [...on.values()]; if (!hs.length) hs.push(0);
   ok(day && on.size === row.length && odd === 0 && half > 2 && hs[hs.length - 1] - hs[0] > 0.2, 'the lamps come on one after another in the dusk', { first: +hs[0].toFixed(2), last: +hs[hs.length - 1].toFixed(2), odd });
   const U = M.material.userData.wave, u = (p) => p.x * U.ax.value.x + p.z * U.ax.value.y + U.ax.value.z; ok(row.every((p) => Math.abs(Math.min(1, Math.max(0, (82 - u(p)) / 180)) - p.ph) < 1e-3), 'the lamplight on the walls follows the same front');

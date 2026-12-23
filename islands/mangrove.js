@@ -10,6 +10,7 @@ import { palmSize } from '../veg-kit.js';
 import { landPaint, inLand } from '../farmland.js';
 import { addFarLand, farStands } from '../farmland-far.js';
 import { LAND } from '../islands-extra/land-tangle.js';
+import { tangleCamps } from '../islands-extra/tangle-camps.js';   // the hearths, dugouts and nets, and the green round them
 
 // channels in local metres (x east, z south of the centre): two crossings and a loop, all at least 2.2 m deep. Phase 9 (isles): they
 // were straight lines between a few points, so the islets read as city blocks from the air; now each winds through more points
@@ -264,6 +265,7 @@ export function* build(I, ctx) {
   K.updaters.push(up);
   K.anchors.channels = shp.chans.map((c) => c.map(([x, z]) => ({ x, z })));
   K.landmarks.push({ name: 'Tangle Isles channels', x: I.x + 10, y: 0, z: I.z + 15 });
+  yield* tangleCamps(K, shp);
   yield* dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);
 }

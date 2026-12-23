@@ -1322,7 +1322,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function updateLights(dt = 0) {
     if (!built && !far) return;
     const W = get('weather'), sd = stormDark(W && W.state); stormK += clamp(sd - stormK, -dt * 0.25, dt * 0.25); if (dt === 0 && LO.h === 0) stormK = sd;
-    const night = clamp((SHARED.night.value - 0.15) / 0.5, 0, 1), glow = Math.max(night, stormK);
+    // the lamplighter does not wait for the dark: he starts at sundown, while the sky is still red, and the first windows with him
+    const hr = state.hour(), ev = hr > 18.9 && hr < 21 ? clamp((hr - 18.95) / 1.4, 0, 1) : 0, night = Math.max(clamp((SHARED.night.value - 0.15) / 0.5, 0, 1), ev * ev * (3 - 2 * ev)), glow = Math.max(night, stormK);
     LO.dt = dt; LO.h = state.hour(); LO.glow = glow; LO.storm = night > 0.5 ? 0 : stormK; LO.doors = built ? L.doors : null; LO.dusk = night; LO.base = stormK;
     TL.update(LO);
     if (far) far.glowL.mesh.visible = far.reflL.mesh.visible = glow > 0;

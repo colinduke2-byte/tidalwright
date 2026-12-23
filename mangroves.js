@@ -86,11 +86,12 @@ function mats() {
           float keep = smoothstep(uMgR * 0.55, uMgR, d) + smoothstep(0.55, 0.9, u);
           float dz = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
           if (dz > keep * 1.05 + 0.08) discard;
-        }${far ? '' : `
-        // the solid heart of a leaf mass is what you see from under it: it carries the leaves' own drawing, so it is foliage and not a slab
+        }`);
+    // the solid heart of a leaf mass is what you see from under it: it carries the leaves' own drawing, so it is foliage and not a slab
+    if (!far) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         if (vLf.z > 1.5) { vec2 q = vTwWorld.xz * 0.5 + vTwWorld.y * vec2(0.31, 0.43), f = fract(q);
           vec4 lt = textureGrad(uLeafTex, vec2(0.5 + 0.5 * f.x, 0.25 * f.y), dFdx(q) * vec2(0.5, 0.25), dFdy(q) * vec2(0.5, 0.25));
-          diffuseColor.rgb *= mix(vec3(0.5), lt.rgb * 1.25, smoothstep(0.2, 0.6, lt.a)); }`}`);
+          diffuseColor.rgb *= mix(vec3(0.5), lt.rgb * 1.25, smoothstep(0.2, 0.6, lt.a)); }`);
     // by day the leaves let light through: the underside of the wood glows a dull green instead of going black
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * vec3(0.62, 0.74, 0.30) * (1.0 - uNight) * (1.0 - clamp(vTwNormal.y * 0.5 + 0.5, 0.0, 1.0)) * ${far ? '0.35' : '0.8'};
         #include <opaque_fragment>`);
@@ -192,10 +193,10 @@ function* geosG() {   // built once per session, a piece per step
   // near: trunk and nine prop roots, aerial roots dropping from the low branches
   const hi = new Builder(5101);
   hi.add(tubeGeo([new V3(0.02, 0.35, 0), new V3(0, 1.15, 0.02), new V3(-0.06, 3.0, 0.06), new V3(0.02, 4.7, 0)], [0.035, 0.23, 0.16, 0.1], 6, false), null, barkCol);
-  for (const r of ROOTS) hi.add(tubeGeo(rootCurve(r.a, r.R, r.y0), [0.085, 0.075, 0.065, 0.055, 0.05], 3, false), null, barkCol);
+  for (const r of ROOTS) hi.add(tubeGeo(rootCurve(r.a, r.R, r.y0, 8), [0.1, 0.088, 0.078, 0.07, 0.063, 0.057, 0.053, 0.05], 4, false), null, barkCol);   // (seven pieces: five showed their knees)
   for (let k = 0; k < 3; k++) {   // aerial (drop) roots from the branches straight down into the water
     const a = 0.7 + k * 2.1, x = Math.sin(a) * 1.6, z = Math.cos(a) * 1.6;
-    hi.add(tubeGeo([new V3(0, 3.3, 0), new V3(x * 0.75, 4.05, z * 0.75), new V3(x, 3.1, z), new V3(x * 1.06, -1.2, z * 1.06)], [0.075, 0.055, 0.035, 0.03], 3, false), null, barkCol);
+    hi.add(tubeGeo([new V3(0, 3.0, 0), new V3(x * 0.42, 3.72, z * 0.42), new V3(x * 0.74, 3.84, z * 0.74), new V3(x * 0.93, 3.42, z * 0.93), new V3(x * 1.0, 2.3, z * 1.0), new V3(x * 1.06, -1.2, z * 1.06)], [0.075, 0.062, 0.05, 0.042, 0.036, 0.03], 3, false), null, barkCol);
   }
   // far: the trunk and four of the same roots, a little thinner so they hide inside the near ones
   // (the water's edge is what you see from the sea: five arching roots, thick enough to read from 100 m, and a trunk that bends)
