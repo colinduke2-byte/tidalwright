@@ -415,7 +415,7 @@ export function applyWaterTint(mat, onShader, key = '') {
         if (vTwWorld.y < uTwSea) {
           float depth = uTwSea - vTwWorld.y;
           float up = clamp(vTwNormal.y, 0.0, 1.0);
-          float caus = twCaustic(vTwWorld.xz, uTime) * up * exp(-depth / 9.0);
+          float caus = twCaustic(vTwWorld.xz, uTime) * up * exp(-depth / 9.0) * smoothstep(0.02, 0.25, depth);
           gl_FragColor.rgb += uCaustic * caus * 0.55 * (1.0 - 0.7 * uDive);${afar}${fishy}
           // The water the light really crosses: down to here from the surface along the bent sunbeam, and back up along the
           // bent line of sight. Light bends toward the vertical as it enters, so each leg is at most about 1.5 times the depth

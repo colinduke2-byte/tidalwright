@@ -979,13 +979,13 @@ const WATER_FRAG = /* glsl */`
     if (uFldR.w > 0.5) sfPh = (1.75 - (uWaveA[0].z * dot(uWaveA[0].xy, p) - sfW * uT + uWavePh[0] + fldA.x)) / 6.2831853 + (sqrt(max(depth, 0.0)) - sqrt(max(fldC.y, 0.0))) * SF_SPACE * 0.6 * step(fldC.y, 20.0);
     sfPh += (ft.z - 0.5) * 0.2 + (ft.w - 0.5) * 0.12;                  // (the front bows and frays: it is not ruled along a depth contour)
     float sfLw = min(fwidth(sfPh), 0.25);                             // (outside the branch: derivatives need every pixel)
-    float shore = 0.0, sfSlope = SF_FAR_SLOPE;                         // the seabed's slope (near map; the far one is too coarse)
-    if (sfBase * (1.0 - smoothstep(sfDb * 0.8, sfDb * 1.6, depth)) > 0.002) {   // (wide enough for the face band too)
+    float shore = 0.0, sfSlope = SF_FAR_SLOPE, lipW = 0.36;                         // the seabed's slope (near map; the far one is too coarse)
+    if (sfBase * (1.0 - smoothstep(sfDb * 0.8, sfDb * 1.6, depth)) > 0.002 || (thick < 0.5 && wet > 0.5)) {   // (wide enough for the face band too)
       if (uDepthRect.z > 0.0 && fine > 0.5) {
         vec2 uvS = (vWorld.xz - uDepthRect.xy) / uDepthRect.z + 0.5, hS = vec2(SF_PROBE / uDepthRect.z, 0.0);
         float gx = depthDecode(texture2D(uDepthTex, uvS + hS.xy).r) - depthDecode(texture2D(uDepthTex, uvS - hS.xy).r);
         float gz = depthDecode(texture2D(uDepthTex, uvS + hS.yx).r) - depthDecode(texture2D(uDepthTex, uvS - hS.yx).r);
-        sfSlope = length(vec2(gx, gz)) / (2.0 * SF_PROBE);
+        sfSlope = length(vec2(gx, gz)) / (2.0 * SF_PROBE); lipW = clamp(sfSlope * 2.4, 0.07, 0.36);   // (the lip is about as wide along the ground on any slope: on a flat the ebb is baring, 0.36 m of depth were a white field)
       }
       float sfSlopeK = smoothstep(SF_SLOPE.x, SF_SLOPE.y, sfSlope);
       sfK *= sfSlopeK;
@@ -1005,7 +1005,7 @@ const WATER_FRAG = /* glsl */`
     // just awash takes its white from the waves that break on it, never a slab. It runs up as one line of fresh foam behind the
     // wave that threw it, and slides back torn into holes and threads, until the next.
     float lipS = smoothstep(0.012, 0.05, sfSlope), sfB = fract(sfPh), drain = smoothstep(0.06, 0.4, sfB) * (1.0 - smoothstep(0.72, 0.95, sfB)) * (1.0 - smoothstep(0.1, 0.3, sfLw));
-    float edge = smoothstep(0.0, 0.05, thick) * (1.0 - smoothstep(0.05, 0.36 - 0.1 * drain, thick));
+    float edge = smoothstep(0.0, 0.05, thick) * (1.0 - smoothstep(0.14 * lipW, lipW * (1.0 - 0.28 * drain), thick));
     shore = max(shore, twFoam(fcH, edge * wet * lipS * (0.96 - 0.38 * drain), 0.2, fp) * 0.95);
     lace = max(lace, twFoam(ft.x, (1.0 - smoothstep(0.10, 0.80, thick)) * wet * (0.50 + 0.12 * drain) * mix(0.35, 1.0, lipS), 0.2, fp) * 0.6);
     // Whatever else stands in the water: a sea stack's foot, a cliff, a rock, the legs of a jetty. The picture of the
@@ -1024,7 +1024,7 @@ const WATER_FRAG = /* glsl */`
     }
     float film = (1.0 - smoothstep(0.05, 0.55, thick)) * wet;
     col = mix(col, mix(cDeep, cMid, 0.3), film * 0.45);
-    alpha = mix(alpha, 0.2, film);
+    alpha = mix(alpha, 0.2 * (uGrabInfo.x > 0.5 ? smoothstep(0.0, 0.07, thick0 * cosT) : 1.0), film);   // (to nothing at its very edge)
     foam = max(foam, shore);
     col = mix(col, mix(cShallow, uFoam, 0.30), clamp(milk, 0.0, 1.0) * 0.38 * lit);
 

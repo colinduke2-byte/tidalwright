@@ -20,6 +20,8 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), sm = (a, b, x) => { cons
 /** D: depths (m, > 0 water), nx * nz cells of C m. Yields now and then; returns Float32Array [x, z] a cell. */
 export function* solveStream(D, nx, nz, C) {
   const fx = Math.sin(STREAM.set), fz = Math.cos(STREAM.set), out = new Float32Array(nx * nz * 2), Q = STREAM.open * (STREAM.H[0] + STREAM.H[1]);
+  let top = 1e9; for (let i = 0; i < D.length; i++) if (D[i] < top) top = D[i];
+  if (top > STREAM.deep[0]) return out;   // no shoal, no land: nothing for a stream to run round
   let psi = null, pn = 0, pm = 0, pq = 0;
   for (const [q, sweeps] of STREAM.sweeps) {
     if (Math.min(nx, nz) / q < 6 || (q === 1 && nx * nz > STREAM.full)) continue;
@@ -47,9 +49,11 @@ export function* solveStream(D, nx, nz, C) {
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
       const o = j * nx + i, h = D[o]; if (!(h > STREAM.shore[0]) || h > STREAM.deep[1]) continue;
+      let w = 0; for (let b = Math.max(0, j - 1); b <= Math.min(nz - 1, j + 1); b++) for (let c = Math.max(0, i - 1); c <= Math.min(nx - 1, i + 1); c++) if (D[b * nx + c] > STREAM.shore[0]) w++;
+      if (w < 4) continue;   // a creek narrower than the cells: they cannot tell along it from across it, so it lies slack
       const H = STREAM.H[0] + Math.min(h, STREAM.H[1]), i0 = Math.max(0, i - e), i1 = Math.min(nx - 1, i + e), j0 = Math.max(0, j - e), j1 = Math.min(nz - 1, j + e);
       let x = (at(i, j1) - at(i, j0)) / d2 / H, z = -(at(i1, j) - at(i0, j)) / d2 / H;
-      const v = Math.hypot(x, z), k = sm(STREAM.shore[0], STREAM.shore[1], h) * (1 - sm(STREAM.deep[0], STREAM.deep[1], h)) / Math.sqrt(Math.sqrt(1 + (v / STREAM.most) ** 4));   // (a sharp limit: what runs harder keeps its lead)
+      const v = Math.hypot(x, z), k = sm(3, 7, w) * sm(STREAM.shore[0], STREAM.shore[1], h) * (1 - sm(STREAM.deep[0], STREAM.deep[1], h)) / Math.sqrt(Math.sqrt(1 + (v / STREAM.most) ** 4));   // (a sharp limit: what runs harder keeps its lead)
       out[o * 2] = x * k; out[o * 2 + 1] = z * k;
     }
     if (!(j % out16)) yield;

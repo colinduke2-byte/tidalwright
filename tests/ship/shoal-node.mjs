@@ -10,7 +10,8 @@ const h = 1 / 30, wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)),
 const I = isles.find((q) => q.r > 100) ; const cx = I.x, cz = I.z;
 const ground = (x, z) => { const d = Math.hypot(x - cx, z - cz); return -Math.min(60, 1.9 + Math.max(0, d - 60) / 22); };
 for (const id of ['sloop', 'skiff', 'yacht', 'catamaran', 'barque']) for (const wx of [{ windSpeed: 7, wave: 1, chop: 1, gust: 0 }, { windSpeed: 12.6, wave: 2, chop: 1.7, gust: 0 }]) {
-  const tier = tierOf(id), scene = new THREE.Scene(), ocean = createOcean(scene); ocean.setWeather(wx); ocean.setRogue(null); const wd = ocean.windAt(0).dir, ux = Math.sin(wd), uz = Math.cos(wd);
+  const tier = tierOf(id), scene = new THREE.Scene(), ocean = createOcean(scene); ocean.setWeather(wx); ocean.setRogue(null); ocean.force.hush = true; ocean.force.slack = 0;   // (the bank alone: at slack water, as a race is sailed)
+  const wd = ocean.windAt(0).dir, ux = Math.sin(wd), uz = Math.cos(wd);
   const boat = createBoat(scene, ocean, { groundAt: ground, spawn: { x: cx - ux * 260, z: cz - uz * 260, heading: wd + 0.5 } }); if (tier) refitBoatModel(boat.debug.model, ocean.look, { tier }); applyTune(boat, tier, {}); boat.tune.probes = []; boat.autoTrim = true;
   ocean.field.update(boat.position, true); const st = boat.debug.st; let t = 0, vx = 0, vo = 0, no = 0, pmax = 0, rmax = 0, ho = 0, amax = 0, v0 = 0, surf = 0, sr = 0, hh = []; const o = { r: 0 };
   for (let n = 0; n < 110 / h; n++) { t += h; SHARED.time.value = t; ocean.update(t, boat.position); const e = wrap(boat.heading - (wd + 0.5)); boat.update(h, t, { rudder: clamp(-3 * e - 1.5 * boat.yawRate, -1, 1), trim: 0, crewed: true });

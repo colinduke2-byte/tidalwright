@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial, twinMaterial } from './shared.js';
 import { LOOK } from './ocean.js';
+import { SEA, TIDE_SEA, TW_SEA_GLSL } from './sealevel.js';   // the tide: the swash goes with it
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 import { shadowNear, lodSplit, frameBudget } from './lod.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
@@ -166,9 +167,18 @@ export function mats() {
   const swash = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   swash.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = SHARED.time; sh.uniforms.uFoam = LOOK.foam;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSw;\nvarying vec3 vSw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSw = aSw;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 aSw;\nvarying vec3 vSw;\n${TW_SEA_GLSL}\nattribute vec2 aSwN; attribute vec4 aSwX, aSwY; varying float vSwK;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+      vSw = aSw; vSwK = 1.0;
+      if (uTwSea != 0.0) {   // the tide carries the ribbon along the beach: where its line stands, and how high the ground is, at four other levels
+        float k = clamp(abs(uTwSea) / ${SWASH_L[0].toFixed(2)}, 0.0, 2.0); vec2 a = uTwSea < 0.0 ? aSwX.xy : aSwX.zw, b = uTwSea < 0.0 ? aSwY.xy : aSwY.zw;
+        vec2 far = step(90.0, a); a = mix(a, vec2(0.0, a.x), far); b = mix(b, vec2(position.y, b.x), far);
+        float s = k < 1.0 ? a.x * k : mix(a.x, a.y, k - 1.0), y = k < 1.0 ? mix(position.y, b.x, k) : mix(b.x, b.y, k - 1.0);
+        vSwK = k < 1.0 ? 1.0 - k * far.x : (1.0 - far.x) * (1.0 - (k - 1.0) * far.y);   // (too far off: it fades, as on a flat the ebb bares)
+        transformed.xz += aSwN * s; transformed.y = y;
+      }`);
+    sh.uniforms.uTwSea = SEA.u;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float uTime; uniform vec3 uFoam; varying vec3 vSw;
+      uniform float uTime; uniform vec3 uFoam; varying vec3 vSw; varying float vSwK;
       float swH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float swN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(swH(i), swH(i + vec2(1, 0)), f.x), mix(swH(i + vec2(0, 1)), swH(i + vec2(1, 1)), f.x), f.y); }`)
@@ -186,7 +196,7 @@ export function mats() {
         // last high-water line: a faint dashed scum line at the top of the reach
         float mark = (1.0 - smoothstep(0.0, 0.1, abs(across - reach * 0.96 + (n1 - 0.5) * 0.4))) * step(0.6, n2) * 0.12;
         float a = max(max(lace * 0.92, web), max(sheet, mark));
-        a *= smoothstep(-1.25, -0.6, across) * (1.0 - smoothstep(reach + 0.2, reach + 0.6, across));
+        a *= vSwK * smoothstep(-1.25, -0.6, across) * (1.0 - smoothstep(reach + 0.2, reach + 0.6, across));
         vec4 diffuseColor = vec4(mix(uFoam * 0.82 + vec3(0.02, 0.06, 0.07), uFoam, max(lace, web)), a);`);
   };
   swash.customProgramCacheKey = () => 'isle-swash';
@@ -641,6 +651,7 @@ export function walkCoast(lines, H, ds, fn, minLen = 6) {
   }
 }
 
+const SWASH_L = [0.27, 0.54], SWASH_FAR = 9;   // m: the levels of the sea a ribbon knows its place at (each way), and the farthest it goes along the ground
 /**
  * Swash ribbons: foam lace running up and down gentle beaches. Only where the beach rises slowly; rocky and cliff
  * shores get none. opts.skip(x, z) -> true to leave a spot out (docks, mangrove roots). Returns a Mesh or null.
@@ -648,7 +659,13 @@ export function walkCoast(lines, H, ds, fn, minLen = 6) {
 export function* swashMesh(lines, H, opts = {}) {
   const pace = opts.pace ?? NOPACE;
   const ds = opts.ds ?? 1.6, maxReach = opts.maxReach ?? 4.2, A = [-1.3, -0.6, 0.0, 0.7, 1.5, 2.4, 3.4, 4.6];
-  const pos = [], sw = [], idx = [], n = [0, 0];
+  const pos = [], sw = [], idx = [], n = [0, 0], nn = [], sx = [], sy = [], S4 = [0, 0, 0, 0], tide = TIDE_SEA.on;
+  // where along the normal (m, + inland) the ground stands at `lev`, or 99 where that is farther than the ribbon goes
+  const lineAt = (x, z, lev, from) => {
+    const d = Math.sign(lev) * 0.9; let s = from, h0 = H(x + n[0] * s, z + n[1] * s) ?? 0;
+    for (let k = 0; k < SWASH_FAR / 0.9; k++) { const h1 = H(x + n[0] * (s + d), z + n[1] * (s + d)) ?? 0; if ((h1 - lev) * d >= 0) return s + d * Math.min(1, Math.max(0, (lev - h0) / ((h1 - h0) || 1))); s += d; h0 = h1; }
+    return 99;
+  };
   let along = 0;
   for (const L of lines) {
     const pts = resample(L.pts, ds, L.closed);
@@ -660,7 +677,12 @@ export function* swashMesh(lines, H, opts = {}) {
       const ok = reach >= 1.2 && !(opts.skip && opts.skip(x, z));
       if (!ok) { prev = -1; along += ds; if (pace.due()) { yield; pace.resume(); } continue; }
       const base = pos.length / 3;
+      if (tide) { S4[0] = lineAt(x, z, -SWASH_L[0], 0); S4[1] = S4[0] > 90 ? 99 : lineAt(x, z, -SWASH_L[1], S4[0]); S4[2] = lineAt(x, z, SWASH_L[0], 0); S4[3] = S4[2] > 90 ? 99 : lineAt(x, z, SWASH_L[1], S4[2]); }
       for (const a of A) {
+        if (tide) {
+          nn.push(n[0], n[1]);
+          for (let q = 0; q < 4; q++) { const lev = (q < 2 ? -1 : 1) * SWASH_L[q & 1], s = S4[q]; sx.push(s); sy.push(s > 90 ? lev : Math.max(H(x + n[0] * (s + a), z + n[1] * (s + a)) ?? lev, lev) + 0.05); }
+        }
         const px = x + n[0] * a, pz = z + n[1] * a, h = H(px, pz);
         pos.push(px, Math.max(h == null ? 0 : h, 0) + 0.05, pz); sw.push(a, along, reach);
       }
@@ -673,7 +695,8 @@ export function* swashMesh(lines, H, opts = {}) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aSw', new THREE.Float32BufferAttribute(sw, 3));
-  g.setIndex(idx); g.computeBoundingSphere();
+  if (tide) { g.setAttribute('aSwN', new THREE.Float32BufferAttribute(nn, 2)); g.setAttribute('aSwX', new THREE.Float32BufferAttribute(sx, 4)); g.setAttribute('aSwY', new THREE.Float32BufferAttribute(sy, 4)); }
+  g.setIndex(idx); g.computeBoundingSphere(); g.boundingSphere.radius += SWASH_FAR;
   const m = new THREE.Mesh(g, mats().swash); m.renderOrder = 2; m.name = 'isle-swash';
   return freezeMatrix(m);
 }
