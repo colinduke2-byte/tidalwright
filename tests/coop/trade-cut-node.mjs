@@ -58,7 +58,7 @@ function trial(kind, aHosts, brk, heal) {
   }
   const steps = { msgs: link.used - m0, a: A.saves - s0[0], b: B.saves - s0[1] };
   part(A, B); for (const P of [A, B]) { P.killAt = Infinity; if (P.dead || heal.load) P.start(); }
-  const check = (when, done) => {
+  const whole = (when, done) => {
     const a = worth(A), b = worth(B), mine = a.fish + a.held + b.fish, why = { when, kind, aHosts, brk, heal, a, b };
     if (mine > 1) return { bad: 'two of it', ...why }; if (a.money + b.money + (a.over ? 0 : b.aside) !== 200) return { bad: 'coins lost or from nothing', ...why };   // (put aside: still the buyer's until it is handed over)
     if (mine + a.over < 1) return { bad: 'lost', ...why };
@@ -68,9 +68,9 @@ function trial(kind, aHosts, brk, heal) {
     const sold = b.fish === 1 && kind !== 'gift'; if (a.money !== (sold ? 130 : 100)) return { bad: 'paid and not had, or the other way', ...why };
     return null;
   };
-  let e = check('apart', brk.msg == null && brk.save == null); if (e) return e;
-  for (let again = 0; again < 2 && !e; again++) { const R = (heal.swap ? !aHosts : aHosts) ? meet(A, B) : meet(B, A); R.run(14); e = check('together again', again === 1); part(A, B); if (heal.load) for (const P of [A, B]) P.start(); e ||= check('after that'); }
-  e ||= check('at the end', true); return e || { steps, b: worth(B) };
+  let e = whole('apart', brk.msg == null && brk.save == null); if (e) return e;
+  for (let again = 0; again < 2 && !e; again++) { const R = (heal.swap ? !aHosts : aHosts) ? meet(A, B) : meet(B, A); R.run(14); e = whole('together again', again === 1); part(A, B); if (heal.load) for (const P of [A, B]) P.start(); e ||= whole('after that'); }
+  e ||= whole('at the end', true); return e || { steps, b: worth(B) };
 }
 for (const kind of ['gift', 'sale', 'decline', 'withdraw']) for (const aHosts of [true, false]) {
   const base = trial(kind, aHosts, {}, {}); ok(`${kind}, ${aHosts ? 'the host gives' : 'a guest gives'}: goes through`, !base.bad && (kind === 'gift' || kind === 'sale' ? base.b.fish === 1 : true), base); if (base.bad) continue;
