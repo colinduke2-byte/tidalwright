@@ -265,16 +265,16 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
     const u = { uT: U.uT, uFog: U.uFog, uSpotPos: U.uSpotPos, uSpotDir: U.uSpotDir, uSpotCol: U.uSpotCol, uCenter: { value: new THREE.Vector3() },
-      uScale: { value: 600 }, uK: { value: 0 }, uTop: { value: 0 }, uUw: U.uUw };
+      uScale: { value: 600 }, uK: { value: 0 }, uTop: { value: 0 }, uUw: U.uUw, uRun: { value: new THREE.Vector2() } };
     const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
       uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-      vertexShader: /* glsl */`attribute float aSeed; uniform float uT, uScale, uK, uTop; uniform vec3 uCenter, uSpotCol; uniform vec4 uSpotPos, uSpotDir, uUw;
+      vertexShader: /* glsl */`attribute float aSeed; uniform float uT, uScale, uK, uTop; uniform vec2 uRun; uniform vec3 uCenter, uSpotCol; uniform vec4 uSpotPos, uSpotDir, uUw;
         ${FOG_GLSL}
         varying vec3 vC;
         void main() {
           vec3 box = vec3(26.0, 16.0, 26.0);
           // each speck sinks slowly and wanders; the box wraps around the lens, so the specks stay put as you swim past
-          vec3 p = position + vec3(sin(uT * 0.13 + aSeed * 40.0) * 0.5 + uT * 0.04, -uT * (0.02 + aSeed * 0.035) + sin(uT * 0.21 + aSeed * 23.0) * 0.25, cos(uT * 0.11 + aSeed * 31.0) * 0.5);
+          vec3 p = position + vec3(sin(uT * 0.13 + aSeed * 40.0) * 0.5 + uT * 0.04, -uT * (0.02 + aSeed * 0.035) + sin(uT * 0.21 + aSeed * 23.0) * 0.25, cos(uT * 0.11 + aSeed * 31.0) * 0.5) + vec3(uRun.x, 0.0, uRun.y);   // (uRun: how far the tidal stream has carried them)
           vec3 lo = uCenter - box * 0.5;
           p = lo + mod(p - lo, box);
           vec3 e = min(p - lo, lo + box - p) / box;
@@ -725,6 +725,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       let amp = 0; const wa = ocean.uniforms?.uWaveA?.value; if (wa) for (let i = 0; i < wa.length; i++) amp += Math.abs(wa[i].w);
       rays.u.uSway.value = clamp(0.35 + amp * 0.5, 0.35, 1.3);
       // marine snow: sparse in the bright shallows, plain to see in dim water and at night
+      if (ocean.force?.streamNow && !paused) { const v = ocean.force.streamNow(cp.x, cp.z), r = snow.u.uRun.value; r.x = (r.x + v.x * dt) % 26; r.y = (r.y + v.z * dt) % 26; }
       snow.u.uCenter.value.copy(cp); snow.u.uTop.value = surf - 0.15;
       snow.u.uK.value = lerp(0.28, 0.7, Math.max(sstep(4, 26, d), 1 - day)) * (light.k > 0.5 ? 1.15 : 1);
       renderer.getDrawingBufferSize(_buf);

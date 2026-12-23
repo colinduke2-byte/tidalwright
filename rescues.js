@@ -25,6 +25,7 @@
 // of the host (request 'rsc'), who does it with the shared boat. A guest swimming someone back carries them on the guest's
 // screen (gc: people carried by guests). The rescued crew join the host's roster. A ship's skipper pays every player who joined
 // (helped, or was within COOP_RULES.rescueJoinR of her, aboard or not) the full reward, each into their own purse.
+import { TIDE_SEA } from './sealevel.js';   // the tide moves the sea
 import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import * as THREE from 'three';
 import { CREW, SHIPS } from './people-data.js';
@@ -430,7 +431,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       return Math.hypot(player.position.x - ax, player.position.z - az) < TUNE.diveReach && (m === 'dive' || player.depth > TUNE.diveDepth) ? 'dive' : null;
     }
     if ((m === 'helm' || m === 'crew') && bd < TUNE.alongside + hull() && Math.abs(boat.speed) < TUNE.alongsideSpeed && !player.indoors) {
-      if (step === 'tow' && SITES[inc.ref].flood) { const ph = tidePh(); if (ph != null && ph >= 0.5) return 'waitTide'; }
+      if (step === 'tow' && SITES[inc.ref].flood) { const ph = tidePh(); if (ph != null && (ph >= 0.5 || (TIDE_SEA.on && ph < 0.15))) return 'waitTide'; }
       if (step === 'tow' && inc.towing) return null;
       if (step === 'pump' && inc.pump > 0) return null;
       return step;

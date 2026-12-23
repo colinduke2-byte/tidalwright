@@ -161,7 +161,7 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
     for (let i = 0; i < nxC * nzC; i++) { data[i * CH + 9] = clamp(D[i], -2, 60); if ((i & 32767) === 32767) yield; }
     if (TIDE_SEA.on) {   // the tidal stream: at a patch's edge it is the open sea's
       const V = yield* solveStream(D, nxC, nzC, C), f = FIELD.fade * Math.min(nxC, nzC);
-      for (let j = 0; j < nzC; j++) { for (let i = 0; i < nxC; i++) { const o = j * nxC + i; if (V[o * 2] === 0 && V[o * 2 + 1] === 0) continue; const k = sm(0, f, Math.min(i, j, nxC - 1 - i, nzC - 1 - j)); data[o * CH + 10] = V[o * 2] * k; data[o * CH + 11] = V[o * 2 + 1] * k; } if (!(j & 63)) yield; }
+      for (let j = 0; j < nzC; j++) { for (let i = 0; i < nxC; i++) { const o = j * nxC + i; if (V[o * 2] === 0 && V[o * 2 + 1] === 0) continue; const k = sm(0, f, Math.min(i, j, nxC - 1 - i, nzC - 1 - j)); data[o * CH + 10] = V[o * 2] * k; data[o * CH + 11] = V[o * 2 + 1] * k; } if (!(j & 7)) yield; }
     }
     // what differs from the open sea by less than a hair is the open sea: ocean.js then skips the field there
     P.data = data; P.gen = null; stale = true;

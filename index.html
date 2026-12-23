@@ -172,6 +172,7 @@ import { createSurf } from './surf.js';                               // Phase 9
 import { createBaitGathering } from './tackle-look.js';                 // R: digging bait
 import { createBirds } from './birds.js';                               // S
 import { createIslandPlaces } from './islands-extra/places.js';         // T: Emberpeak, Gullhaven, tides
+import { streamBite } from './tidestream.js';
 import { SEA } from './sealevel.js';                               // the tide: the level of the sea, one number for everything
 import { updateTidePools } from './tide-pools.js';                  // wet sand and rock pools follow the tide
 import { createRowing } from './rowing.js';                             // U
@@ -674,7 +675,7 @@ import('./regatta.js').then((m) => { regatta = homeBound('regatta.js', m.createR
 let fishing = null;
 import('./fishing.js').then((m) => {
   // C: rarity weights the bite, a bait ball nearby speeds it; T: so does the turn of the tide near land. (W's events chain themselves on top.)
-  if (m.BITE_HOOKS) { m.BITE_HOOKS.weight = (sp, x, z, water) => biteWeight(sp, rarity.ctx(x, z, water)); m.BITE_HOOKS.speed = chainBiteSpeed((x, z) => schools.biteBoost(x, z) * isle.tides.biteSpeed(x, z), () => activities); }   // world: logs and frenzies bite faster (activities.biteBoost)
+  if (m.BITE_HOOKS) { m.BITE_HOOKS.weight = (sp, x, z, water) => biteWeight(sp, rarity.ctx(x, z, water)); m.BITE_HOOKS.speed = chainBiteSpeed((x, z) => schools.biteBoost(x, z) * isle.tides.biteSpeed(x, z) * (ocean.force ? streamBite(ocean.force.streamAt(x, z)) : 1), () => activities); }   // world: logs and frenzies bite faster (activities.biteBoost)
   fishing = m.createFishing({ scene, ocean, world, life, log, camera, state, market, boat }); window.__tw.fishing = fishing; player.fishing = fishing;
   fishing.setWeather?.(weather);   // R
   if (fishing.debug?.chum) fishing.debug.chum.onScent = (x, z, k) => sharks.scent(x, z, k);   // R: chum draws sharks

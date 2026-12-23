@@ -86,6 +86,7 @@ export function createTrack(L, max = L.max) {
   };
   return K;
 }
+const NOW = { x: 0, z: 0 };
 /** field: wavefield.js. swell(): its amplitude at sea (m). main(): the 58 m wave { k, w, dx, dz, ph } now. hulls: ocean.hulls. broke, breaking: wavefield.js. */
 export function createSeaForce({ waveAt = null, field, swell, main, hulls, broke, breaking, heightAt, wake: LW, windK }) {
   const track = createTrack(LW), OW = { h: 0, p: 0, r: 0, twist: 0, on: false, amp: 0 };   // her own track; what of it is under her now
@@ -97,6 +98,10 @@ export function createSeaForce({ waveAt = null, field, swell, main, hulls, broke
      *  (a race: hush, eased by ocean.update, so every start and every ghost meets the same water). */
     range: null, slack: 1, hush: false,
     flow: (t) => (TIDE_SEA.on && F.slack > 0 && FORCE.stream > 0 ? Math.sin((F.tide ? F.tide() : t / FORCE.period) * TAU) * (F.range ? F.range() : 1) * F.slack : 0),
+    /** m/s: how hard the stream runs at (x, z) now. */
+    streamAt(x, z) { const v = F.streamNow(x, z); return Math.hypot(v.x, v.z); },
+    /** The tidal stream alone at (x, z) now, m/s (one shared object: read it at once). */
+    streamNow(x, z) { NOW.x = NOW.z = 0; if (TIDE_SEA.on && field.near(x, z)) { const f = field.at(x, z), k = F.flow(0); NOW.x = f[10] * k; NOW.z = f[11] * k; } return NOW; },
     tide: null,   // () => tides.js phase 0 low water .. 0.5 high .. 1 (index.html): the stream turns with the tide that wets the sand, also after a night's sleep
     own(obj, x, z, fx, fz, v, len, t, wk = 1, wl = 1) { own.on = true; own.obj = obj; own.x = x; own.z = z; own.fx = fx; own.fz = fz; own.v = v; own.len = len; if (t !== undefined) track.lay(t, x, z, fx, fz, v, len, wk, wl); },
     track, shift(dx, dz) { track.shift(dx, dz); own.x -= dx; own.z -= dz; if (hulls) for (const h of hulls.list) if (h._tr) h._tr.shift(dx, dz); },
