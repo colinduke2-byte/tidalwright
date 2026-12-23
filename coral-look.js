@@ -105,7 +105,7 @@ const TRI_GLSL = `
   vec3 coW(vec3 n) { vec3 w = n * n; w *= w; w /= (w.x + w.y + w.z); w = max(w - 0.02, 0.0); return w / (w.x + w.y + w.z); }
   vec3 coBend(vec3 n, vec3 vp, float h) {
     vec3 sx = dFdx(vp), sy = dFdy(vp), r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1);
-    vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(det) * n - clamp(length(g) > 0.0 ? 1.0 / length(g) * min(length(g), abs(det) * 1.3) : 0.0, 0.0, 1.0) * g);
+    vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize((abs(det) + 1e-15) * n - clamp(length(g) > 0.0 ? 1.0 / length(g) * min(length(g), abs(det) * 1.3) : 0.0, 0.0, 1.0) * g);
   }`;
 const CORAL_FRAG = (holes) => `#include <normal_fragment_maps>
   {

@@ -16,4 +16,14 @@ RIG.forEach((G, tier) => {
 });
 C.setDeck(null);
 ok('drawn in, over the stern and counted once on all 16 boats', !bad.length, bad.join(' | ')); ok('it takes about five seconds', n.every((v) => v > 4 && v < 5.5), n[0]?.toFixed(1));
+// closed, or another save loaded, between the strike and the deck: the fish is in the save and is counted once when that game is played again
+{
+  const store = new Map(); globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  const { createGameState } = await import('../../state.js'), state = createGameState(), got = () => ({ speciesId: 'mahi', name: sp.name, length: 0.9, weight: 6, method: 'rod', prefer: 'hold' });
+  const strike = { busy: false, show(s, l, r, t, done) { this.busy = true; this.done = done; return true; }, land() { this.busy = false; this.done(); }, drop() { this.busy = false; this.done = null; } };
+  state.on('load', () => strike.drop()); const log = { add: (f) => state.addCatch(f, { nearBoat: true }) }, keep = T.createTrollKeep({ state, log, strike }), held = () => state.g.hold.length + state.g.bag.length;
+  state.newGame(); keep.catchOne(got(), sp, 0, 3); keep.update(); const mid = held(); strike.land(); keep.update(); keep.update(); ok('played on, it is counted once, on deck', mid === 0 && held() === 1 && !('trolled' in state.g), `${mid} then ${held()}`);
+  keep.catchOne(got(), sp, 0, 3); state.save({ now: true }); state.newGame(); keep.update(); const other = held(); state.load(); keep.update(false); const early = held(); keep.update(); keep.update(); ok('closed on the way in: a new game has none of it, the saved one gets it once', other === 0 && early === 1 && held() === 2 && !('trolled' in state.g), `${other}, ${early} then ${held()}`);
+  state.g.trolled = { speciesId: 'mahi', name: 'x', length: null, weight: 2 }; keep.update(); ok('an unreadable one is dropped', held() === 2 && !('trolled' in state.g));
+}
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

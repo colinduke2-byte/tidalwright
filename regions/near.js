@@ -84,7 +84,8 @@ export function createNear({ world, warmer = null, ctx = {}, shared = () => [], 
       for (const R of list) { R.dist = d[R.id]; if (R.status === 'ready' && R.dist <= INSTALL_AT) { while (warmer && warmer.pending) warmer.step(); if (!R.shown) show(R); } else if (R.shown && R.dist > HIDE_AT) hide(R); }
       rule();
     },
-    rest() { for (const R of list) hide(R); if (REGION.pkg !== HOME && by.has(REGION.id)) setRegion(HOME); },
+    rest() { for (const R of list) { while (R.making) begin(R); hide(R); }   // (a shore half made is finished first: what stands of it has no other way to be put out of sight)
+      if (REGION.pkg !== HOME && by.has(REGION.id)) setRegion(HOME); },
     update(dt, x, z) {
       setNow(x, z);
       const d = partDistance(x, z); let built = false;
