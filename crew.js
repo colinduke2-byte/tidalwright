@@ -172,6 +172,7 @@ function shaftFouls(x, z, f, y, gun) {
   const s = Math.sin(f), c = Math.cos(f), px = x - 0.25 * c, pz = z + 0.25 * s, B = DECK ? DECK.boxes : SLOOP_DECK.boxes;   // (the right hand is on the -x side of the body)
   for (const d of gun ? GUN : SHAFT) {
     const qx = px + s * d, qz = pz + c * d, qy = y + 0.8 + (gun ? -0.34 : 0.85) * d;
+    if (gun && Math.abs(qx) > deckOf(qz, DW) + 0.05) return true;   // (the rail: the muzzle hangs lower than its top)
     for (const b of B) if (Math.abs(qx - (b.cx || 0)) < (b.hx ?? b.x) && qz > b.z0 && qz < b.z1 && qy < (b.top ?? y + 1.2) + 0.1) return true;
   }
   return false;

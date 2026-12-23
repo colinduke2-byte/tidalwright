@@ -32,6 +32,7 @@ import { constrain, deckY as deckTop } from './crew.js';
 import { touch } from './watertouch.js';   // splashes, rings, foam, drips: what everything small does to the water
 import { createFootmarks } from './footmarks.js';
 import { onShift, shiftXZ, shiftObjects, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
+import { shaftBlocked } from './spearhold.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -1030,7 +1031,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const out = S.state !== 'hand' && S.state !== 'lost'; HL.out = out && !up ? _so.copy(S.pos).addScaledVector(S.dir, -0.6) : null; HL.show = catchShow.on; HL.haul = out && !up && (S.state === 'return' || S.state === 'fight');
     HL.slide = gun ? (S.state === 'hand' ? 0.45 * Math.min(1, st.reloadT / Math.max(0.05, kit.gear.reload)) : 0.45) + (HL.gear === 3 && kit.bands < 1 ? 0.5 : 0) : 0;
     HL.back = !gun && S.state === 'hand' ? 0.25 * Math.min(1, st.reloadT / RELOAD) : 0;
-    HL.tight = player.mode === 'crew' ? player.tight || 0 : 0; HL.deck = player.mode === 'crew'; HL.away = back.w > 0 && !!st.transit;
+    HL.tight = player.mode === 'crew' ? player.tight || 0 : st.close || 0; HL.room = player.mode === 'walk'; HL.deck = player.mode === 'crew'; HL.away = back.w > 0 && !!st.transit;
     HL.floor = holdFloor; HL.sea = SEA.y;
   }
   /** What is seen in the hand: _grip, _gq, _gdir. While the hold is easing in or out (a throw on land, the back) it lies between the two hands. */
@@ -1281,6 +1282,16 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // Solid props from world.js: circles (palms, rocks, fire, posts) and rotated boxes (hut, crates, rowboat).
   // Both push you straight out, so you slide along them instead of sticking.
   const PR = 0.35, PROP_SLIDE = 0.6, homeObstacles = world.obstacles ?? [], homeBoxes = world.boxes ?? [];
+  // The long end of a spear or gun comes upright under a roof, and where a wall, a door post or a piece of furniture is in front of it (spearhold.js).
+  let closeT = 0, closeOn = false;
+  function shaftClear(dt) {
+    if (player.tool !== 'spear' || player.mode !== 'walk') { st.close = 0; closeT = 0; return; }
+    if ((closeT -= dt) <= 0) {
+      closeT = 0.1; const x = position.x, z = position.z, s = Math.sin(st.yaw), c = Math.cos(st.yaw);
+      closeOn = shaftBlocked(x, position.y, z, s, c, 1.75 + (closeOn ? 0.25 : 0) + 0.45 * Math.max(0, velocity.x * s + velocity.z * c), world.boxesNear ? world.boxesNear(x, z, 2) : homeBoxes, world.obstaclesNear ? world.obstaclesNear(x, z, 2) : homeObstacles, player.solidAt);
+    }
+    st.close = clamp((st.close || 0) + (closeOn ? dt / 0.2 : -dt / 0.35), 0, 1);
+  }
   function collideProps(p, dt = 0) {
     // every loaded island where the world can tell us (shared arrays, valid until the next call), else the home island's lists
     const obstacles = world.obstaclesNear ? world.obstaclesNear(p.x, p.z, 1.5) : homeObstacles;
@@ -1427,7 +1438,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     }
     groundContactNote(dt, t, has, Math.hypot(position.x - ox, position.z - oz) > 0.5 * Math.hypot(tx, tz) * dt);
     if (!deck && st.grounded && st.wade < 0.3) slideBack(dt); else st.slideV = 0;
-    collideProps(position, dt);
+    collideProps(position, dt); shaftClear(dt);
     // vertical: follow the ground (eased, so steps and ripples do not pop), or fall
     const s = surfaceAt(position.x, position.z, position.y);
     const sea = ocean.heightAt(position.x, position.z, t);

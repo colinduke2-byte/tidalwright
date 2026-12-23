@@ -62,7 +62,7 @@ import { sfx } from './sfx.js';   // a friend's footsteps
 
 import { SEA } from './sealevel.js';
 import { catchShow } from './catchshow.js';   // a catch held up
-import { armTo } from './spearhold.js';
+import { armTo, shaftBlocked } from './spearhold.js';
 import { onShift } from './origin.js';   // the moving origin (PHASE11.md)   // a friend's stringer: the fish as spear.js hangs them
 
 const TAU = Math.PI * 2;
@@ -641,6 +641,10 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     H.gear = cur[GEAR] | 0; H.aim = c > 0.02 || e.throwT > 0; if (H.aim) H.dir.copy(e.throwT > 0 && sp.state !== 0 ? sp.dir : e.tdir); H.snap = e.throwT > 0; H.away = !!kind && kind !== 'hop';
     H.out = sp.state !== 0 && !H.aim ? H.o.copy(sp.pos).addScaledVector(sp.dir, -0.6) : null; H.haul = !!H.out && sp.state === 3; H.slide = H.gear >= 2 && sp.state !== 0 ? 0.45 : 0;
     H.deck = m === 0 && e.dy - world.groundAt(e.dx, e.dz) > 0.35; H.sea = m === 1 ? SEA.y : null;
+    if (m === 0 && !H.deck) {   // (upright where something is in front of it, as on your own)
+      if (!(e.closeN-- > 0)) { const x = e.dx, z = e.dz; e.closeN = 8; e.closeOn = shaftBlocked(x, e.dy, z, Math.sin(e.fAng), Math.cos(e.fAng), 1.9, world.boxesNear && world.boxesNear(x, z, 2), world.obstaclesNear && world.obstaclesNear(x, z, 2), api.solidAt); }
+      H.room = true; H.tight = clamp(H.tight + (e.closeOn ? 0.08 : -0.05), 0, 1);
+    } else H.tight = 0;
     H.floor = e.holdFloor ??= (x, z) => (e.S.hold.deck ? Math.max(e.dy, world.groundAt(x, z)) : world.groundAt(x, z));
   }
 
