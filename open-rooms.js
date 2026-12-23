@@ -1,9 +1,10 @@
 // open-rooms.js: places you walk into that are no closed room of a house (town-rooms.js openPlace): the lighthouse from its door up, and
 // Brightwater's open meeting hall. Their walls, posts and roofs are the site's own meshes; this lines them, a centimetre or two proud, and
 // furnishes them in the rooms' materials and light, only while somebody is near.
-//   towerPlace(T, wins, lit)      T: lighthouse.js TOWER, wins: towerWindows(), lit(): is there somebody to light the lanterns on the stair
+//   towerPlace(T, wins, lit)      T: lighthouse.js TOWER, wins: towerWindows(), lit(): are the lanterns up the stair lit too (the one by the door always is, by night)
 //   towerRounds(T)                what stands on its floor, in the walker's way: [{ x, z, r }]
 //   trophyPlace(t)                the mounts and what stands about them (home-look.js info.trophy)
+//   poolPlace(a)                  the fish in the owner's pools and tanks (home-look.js info.pools)
 //   hallPlace(M, shape)           M: the village plan's meeting, shape: village-green.js meetingShape(M)
 import { K } from './room-kit.js';
 import { lin, mul, mixc, rnd, C } from './room-goods.js';
@@ -20,7 +21,7 @@ export function towerPlace(T, wins, lit) {
   const W = wins.map((w) => ({ j: ((w.j - Math.round(T.DOOR_A / STEP)) % SEG + SEG) % SEG, b: w.a - T.DOOR_A, y0: w.y0 - T.FLOOR, y1: w.y1 - T.FLOOR })), light = W.map((w) => [...on(w.b, RI, (w.y0 + w.y1) / 2), ...inn(w.b).filter((_, i) => i !== 1), 0.9]);
   // the lanterns: one by the door's side, one to each turn of the stair, on brackets
   const LAMPS = [[-0.52, 1.92], [th0 + 21 * DTH, 21 * RISE + 1.95], [th0 + 40 * DTH, 40 * RISE + 1.95]].map(([b, y]) => ({ b, y, p: on(b, RI - 0.27, y) }));
-  const lamps = () => (lit() ? LAMPS.map((l) => [l.p[0], l.p[1] + 0.12, l.p[2], 1.15]) : []);
+  const lamps = () => LAMPS.slice(0, lit() ? 3 : 1).map((l) => [l.p[0], l.p[1] + 0.12, l.p[2], lit() ? 1.15 : 0.9]);
   function* lay(G, R) {
     const { P, as, box } = G, burning = lit(), wash = (y) => mixc(C.lime, lin('#a9ab98'), 0.35 * Math.max(0, 1 - y / 3.5)), foot = lin('#5e7f7a'), WALL = [0.07, 0.95, 1.0];
     // the wall: a panel to each face, cut round the windows and the door; a rail between the paint and the whitewash
@@ -57,7 +58,7 @@ export function towerPlace(T, wins, lit) {
     yield;
     // what the keeper keeps here. wall(b, fn): on the wall at b, x along it, z into the room
     const wall = (b, fn) => { P.push(...on(b, IN, 0), b + Math.PI); G.out = [0, 1]; fn(); P.pop(); };
-    for (const l of LAMPS) wall(l.b, () => { as(K.metal, () => { P.tube([[0, l.y + 0.42, 0], [0, l.y + 0.42, 0.26], [0, l.y + 0.36, 0.26]], 0.008, 6, C.iron); P.tube([[0, l.y + 0.2, 0], [0, l.y + 0.41, 0.17]], 0.006, 5, C.iron); P.box(0, l.y + 0.31, 0.006, 0.05, 0.3, 0.012, C.iron); }); const n = R.lamps.length; G.lantern(0, l.y, 0.26, 1.05, C.brass, burning ? 1 : 0, true); R.lamps.length = n; });
+    for (const [li, l] of LAMPS.entries()) wall(l.b, () => { as(K.metal, () => { P.tube([[0, l.y + 0.42, 0], [0, l.y + 0.42, 0.26], [0, l.y + 0.36, 0.26]], 0.008, 6, C.iron); P.tube([[0, l.y + 0.2, 0], [0, l.y + 0.41, 0.17]], 0.006, 5, C.iron); P.box(0, l.y + 0.31, 0.006, 0.05, 0.3, 0.012, C.iron); }); const n = R.lamps.length; G.lantern(0, l.y, 0.26, 1.05, C.brass, burning || !li ? 1 : 0, true);   /* (the one by the door burns all night) */ R.lamps.length = n; });
     // the store: a chest with iron straps, two shelves of oil jars, wicks and lamp glasses over it
     wall(th0 + 4.25, () => {
       const oak = C.oak; as(K.wood, () => { P.box(0, 0.235, 0.27, 1.06, 0.37, 0.36, oak); P.box(0, 0.445, 0.27, 1.12, 0.05, 0.41, C.wood); for (const s of [-1, 1]) P.box(s * 0.42, 0.025, 0.27, 0.1, 0.05, 0.38, C.dark); });
@@ -87,7 +88,7 @@ export function towerPlace(T, wins, lit) {
 export function hallPlace(M, shape) {
   const c = Math.cos(M.ry), s = Math.sin(M.ry), U = M.w / 2 + 0.55, V = M.dp / 2 + 0.55, loc = (p) => { const dx = p[0] - M.x, dz = p[2] - M.z; return [dx * c - dz * s, p[1] - M.floor, dx * s + dz * c]; }, at = (t, k, l) => { const a = shape.at(t, k, l); return (sd) => loc(a(sd)); };
   const posts = M.posts.map((p) => loc([p.x, M.floor, p.z])), STRAW = lin('#c2a266'), LEAF = lin('#94763f'), POST = lin('#7a5437'), RED = lin('#b14a36'), BLUE = lin('#2f7488'), DARK = lin('#4a3324'), PALE = lin('#e7d9b4');
-  const LAMPS = [[0, 2.42, 0], [-0.28 * M.w, 2.3, M.dp / 2 - 0.3], [0.28 * M.w, 2.3, M.dp / 2 - 0.3]].map((p, i) => [...p, i ? 0.8 : 1.5]);
+  const LAMPS = [[0, 2.42, 0], [-0.28 * M.w, 2.3, M.dp / 2 - 0.3], [0.28 * M.w, 2.3, M.dp / 2 - 0.3]].map((p, i) => [...p, i ? 0.34 : 0.6]);   // (the village's own pools lie on the floor too: regions/coral/village-lights.js)
   function* lay(G) {
     const { P, as } = G;
     // coral flags, no two alike, their joints open a finger (the site's own lie a hand's breadth under none of them)
@@ -106,7 +107,7 @@ export function hallPlace(M, shape) {
     for (const v of [-1, 1]) as(K.wood, () => P.box(0, 2.75, v * (M.dp / 2 - 0.3), M.w + 0.04, 0.23, 0.23, mul(POST, 0.86), { cell: 0.8 }));
     yield;
     // the roof from under: leaf in lapped courses on battens, round rafters bound to them, the ridge
-    { const nt = 22, ks = [0.02, 0.1, 0.19, 0.28, 0.37, 0.46, 0.55, 0.64, 0.73, 0.82, 0.91, 0.985], d = (k) => -0.36 + (k < 0.45 ? 0.04 : 0);
+    { const nt = 22, ks = [0.02, 0.1, 0.19, 0.28, 0.37, 0.46, 0.55, 0.64, 0.73, 0.82, 0.91, 0.985], d = (k) => -0.46 + (k < 0.45 ? 0.04 : 0);
       for (const sd of [-1, 1]) { for (let j = 0; j + 1 < ks.length; j++) { for (let i = 0; i < nt; i++) { const t0 = -0.97 + 1.94 * i / nt, t1 = -0.97 + 1.94 * (i + 1) / nt, a = at(t0, ks[j], d(ks[j]))(sd), b = at(t1, ks[j], d(ks[j]))(sd), e = at(t1, ks[j + 1] + 0.012, d(ks[j]) - 0.035)(sd), f = at(t0, ks[j + 1] + 0.012, d(ks[j]) - 0.035)(sd), k = mul(mixc(LEAF, STRAW, 0.2 + 0.7 * rnd(i, j, sd + 3)), 0.82 + 0.3 * rnd(i, j, sd)), L = Math.hypot(e[0] - b[0], e[1] - b[1], e[2] - b[2]), u = t0 * shape.half, w = t1 * shape.half; as(K.wood, () => (sd > 0 ? P.quad(a, f, e, b, k, { uv: [[0, u], [L, u], [L, w], [0, w]], cell: 1.3 }) : P.quad(b, e, f, a, k, { uv: [[0, w], [L, w], [L, u], [0, u]], cell: 1.3 })), i + j); }
           if (j % 3 === 2) yield; }
         as(K.wood, () => { for (let i = 0; i <= 10; i++) { const t = -0.93 + 1.86 * i / 10, pts = [0.03, 0.2, 0.4, 0.6, 0.8, 0.98].map((k) => at(t, k, d(k) - 0.1)(sd)); P.tube(pts, 0.05, 9, mul(POST, 0.9)); } for (let j = 1; j + 1 < ks.length; j += 2) { const pts = []; for (let i = 0; i <= 12; i++) pts.push(at(-0.95 + 1.9 * i / 12, ks[j], d(ks[j]) - 0.055)(sd)); P.tube(pts, 0.02, 6, C.board); } });
@@ -134,7 +135,7 @@ export function hallPlace(M, shape) {
     yield;
     { const x = M.w / 2 - 1.0, z = 0; for (const [i, a] of [[-0.12, 0], [0.13, 0], [0.005, 1]].entries()) { const y = 0.02 + 0.115 + a[1] * 0.2; as(K.wicker, () => P.tube([[x + a[0], y, z - 0.75], [x + a[0], y, z + 0.75]], 0.115, 14, i % 2 ? STRAW : PALE, { caps: mul(STRAW, 0.5) }), 0); as(K.rope, () => { for (const v of [-0.45, 0.45]) P.tube([[x + a[0], y, z + v - 0.012], [x + a[0], y, z + v + 0.012]], 0.121, 14, i % 2 ? RED : BLUE); }); } }
   }
-  const o = { f: { x: M.x, y: M.floor, z: M.z, ry: M.ry }, box: { X0: -60, X1: 60, Z0: -60, Z1: 60, fl: 0.02, h: 60, open: true, sky: 0.16, moon: 0.05 }, lamps: LAMPS, wins: [[-4.6, 1.5, 5.6, 0, -1, 2.8], [0, 1.5, 5.6, 0, -1, 2.8], [4.6, 1.5, 5.6, 0, -1, 2.8], [-8.3, 1.5, -2, 1, 0, 2.4], [-8.3, 1.5, 2, 1, 0, 2.4], [8.3, 1.5, -2, -1, 0, 2.4], [8.3, 1.5, 2, -1, 0, 2.4], [0, 1.5, -5.6, 0, 1, 2]], lay, show: 40, inside: (x, y, z) => y > -0.4 && y < 4 && Math.abs(x) < U && Math.abs(z) < V };
+  const o = { f: { x: M.x, y: M.floor, z: M.z, ry: M.ry }, box: { X0: -60, X1: 60, Z0: -60, Z1: 60, fl: 0.02, h: 60, open: true, sky: 0.16, moon: 0.05 }, lamps: LAMPS, wins: [[-4.6, 1.5, 5.6, 0, -1, 2.8], [0, 1.5, 5.6, 0, -1, 2.8], [4.6, 1.5, 5.6, 0, -1, 2.8], [-8.3, 1.5, -2, 1, 0, 2.4], [-8.3, 1.5, 2, 1, 0, 2.4], [8.3, 1.5, -2, -1, 0, 2.4], [8.3, 1.5, 2, -1, 0, 2.4], [0, 1.5, -5.6, 0, 1, 2]], lay, show: 40, inside: (x, y, z) => y > -0.4 && y < 2.6 && Math.abs(x) < M.w / 2 && Math.abs(z) < M.dp / 2 };
   return openPlace(o, 'meeting-hall');
 }
 
@@ -164,6 +165,16 @@ export function trophyPlace(t) {
   }
   const at = lv === 1 ? { X0: -20, X1: 20, Z0: -20, Z1: 20, fl: 0, h: 9, open: true, sky: 0.3, moon: 0.06 } : lv === 2 ? { X0: -2.55, X1: 2.55, Z0: -1.08, Z1: 20, fl: 0.1, h: 2.75, open: true, sky: 0.16, moon: 0.05 } : { X0: -3.4, X1: 3.4, Z0: -1.8, Z1: 1.85, fl: 0.12, h: 3.05, open: true, sky: 0.08, moon: 0.03 };
   const wins = lv === 1 ? [[0, 1.7, 2.2, 0, -1, 5]] : lv === 2 ? [[-1.3, 1.6, 1.4, 0, -1, 2.6], [1.3, 1.6, 1.4, 0, -1, 2.6]] : [[0, 1.6, 1.9, 0, -1, 3.4], [-2.6, 1.7, 1.8, 0, -1, 1.3], [2.6, 1.7, 1.8, 0, -1, 1.3], [-3.4, 1.7, 0.45, 1, 0, 1.2], [3.4, 1.7, 0.45, -1, 0, 1.2]];
-  const o = { f, box: at, lamps: LAMPS, wins, lay, show: 34, inside: lv === 1 ? null : (x, y, z) => y > -0.5 && y < 2.4 && Math.abs(x) < (lv === 2 ? 2.6 : 3.5) && z > -1.9 && z < (lv === 2 ? 1.2 : 1.95) };
+  const o = { f, box: at, lamps: LAMPS, wins, lay, show: 34, inside: lv === 1 ? null : (x, y, z) => y > -0.5 && y < 2.4 && Math.abs(x) < (lv === 2 ? 2.6 : 3.5) && z > -1.9 && z < (lv === 2 ? 3.0 : 3.2) };
   return lampLit(openPlace(o, 'trophy-room'));
+}
+
+// ── the fish in the owner's pools and tanks ──────────────────────────────────────────────────────────────────────────────────────────
+/** a: home-look.js's info.pools { lv, f, fish: [{ x, y, z, ry, L, k, deep }] }: real animals of the game where the plain ones were. The water in front of
+ *  them is the building's own; its colour is on them already. */
+const POOLED = [['garibaldi', 'coraltrout'], ['queenangel', 'yellowtail'], ['bluetang', 'queentrigger'], ['sardine', 'sardine'], ['squirrelfish', 'snapper']], WATER = lin('#2a8f98');
+export function poolPlace(a) {
+  const { lv, f, fish } = a; function* lay(G) { const { P } = G; for (const [i, q] of fish.entries()) { const id = POOLED[q.k % 5][q.L > 0.38 ? 1 : i % 2]; P.push(q.x, q.y, q.z, q.ry + Math.PI / 2); mountFish(G, id, { x: 0, y: 0, z: 0, len: q.L, high: q.L * 0.62, plain: q.L < 0.5, round: true, middle: true, tint: (c) => mixc(c, WATER, q.sunk ?? 0.22) }); P.pop(); if (i % 2) yield; } }
+  const tanks = lv === 3 ? [[-2.8, 2.1, -5.6, 1.1], [2.8, 2.1, -5.6, 1.1]] : [[0, 2.4, 0.5, 0.5]];
+  return openPlace({ f, box: { X0: -30, X1: 30, Z0: -30, Z1: 30, fl: -3, h: 9, open: true, sky: 0.42, moon: 0.08 }, lamps: tanks, wins: tanks.map((t) => [t[0], t[1], t[2] + 1.4, 0, -1, 1.5]), lay, show: 30 }, 'aquarium-fish');
 }

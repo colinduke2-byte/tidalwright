@@ -51,7 +51,7 @@ import { drawBuilding, farShell, floorOf, toWorld, roomSolid, BUILDING_IDS, KEEP
 import { groundPlots } from './home-ground.js';
 import { grainOf, grainMaterial } from './grain.js';
 import { coopHub } from './coophome.js';
-import { trophyPlace } from './open-rooms.js';
+import { trophyPlace, poolPlace } from './open-rooms.js';
 import { oneRoom } from './town-rooms.js';   // the room in the house: its furniture and its light
 import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
 import { encodeCounts, decodeCounts, payBuild, guestPays, giftOf, missingMats, pickShare, coinsMayPass, COOP_RULES } from './coophome-rules.js';
@@ -442,7 +442,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide, forceSinglePass: true });   // both sides: the town kit's lamp spill is wound face down
   const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const solidMat = grainMaterial();   // the shore kit's solid, with the grain of its wood
-  const near = { solid: null, detail: null, glass: null, glow: null, lights: null, glassBase: null, glassLit: null, glassTag: null, glowBase: null, glowLit: null, glowTag: null, room: null, trophy: null };
+  const near = { solid: null, detail: null, glass: null, glow: null, lights: null, glassBase: null, glassLit: null, glassTag: null, glowBase: null, glowLit: null, glowTag: null, room: null, trophy: null, pools: null };
   let farMesh = null, shadowMesh = null;
   const cache = new Map();   // `${id}:${level}:${sig}` -> { solid, glass, glow (arrays), info, floors }
   const mountsAt = (lv) => view.trophies.slice(0, CAPACITY.trophy.mounts[lv - 1] || 0);
@@ -520,7 +520,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     for (const m of ['solid', 'glass', 'glow']) { dropMesh(near[m]); near[m] = null; }
     if (near.lights) { dropMesh(near.lights.mesh); near.lights = null; }
     if (near.detail) { dropMesh(near.detail.mesh); near.detail = null; }
-    if (near.room) { group.remove(near.room.group); near.room.dispose(); near.room = null; } if (near.trophy) { group.remove(near.trophy.group); near.trophy.dispose(); near.trophy = null; }
+    if (near.room) { group.remove(near.room.group); near.room.dispose(); near.room = null; } if (near.trophy) { group.remove(near.trophy.group); near.trophy.dispose(); near.trophy = null; } if (near.pools) { group.remove(near.pools.group); near.pools.dispose(); near.pools = null; }
     dropMesh(farMesh); dropMesh(shadowMesh); farMesh = shadowMesh = null; const ids = [];
     for (const id of IDS) {
       const lv = lvOf(id); if (!lv) continue;
@@ -535,6 +535,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       const inn = (parts[ids.indexOf('house')] || { info: {} }).info.inside;   // the house's room (town-rooms.js): furnished when somebody comes near, drawn from the door on
       if (inn) { near.room = oneRoom(inn, ROOM_D); group.add(near.room.group); }
       const tr = (parts[ids.indexOf('trophy')] || { info: {} }).info.trophy; if (tr) { near.trophy = trophyPlace(tr); group.add(near.trophy.group); }   // the mounts
+      const po = (parts[ids.indexOf('aquarium')] || { info: {} }).info.pools; if (po && po.fish.length) { near.pools = poolPlace(po); group.add(near.pools.group); }   // the fish in the pools
       if (dA.n) {   // every small part in one mesh too; its index holds only those near enough to be seen (details below)
         const g = geoOf(dA), index = new THREE.BufferAttribute(new Uint32Array(dA.n), 1); index.setUsage(THREE.DynamicDrawUsage); g.setIndex(index); g.setDrawRange(0, 0);
         const m = new THREE.Mesh(g, solidMat); m.name = 'home-detail'; m.castShadow = false; m.receiveShadow = true; m.visible = false; group.add(m); let at = 0;
@@ -886,6 +887,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     const d = Math.hypot(focus.x, focus.z), st = d > FAR_D ? 'off' : d > (lodState === 'near' ? NEAR_D + 40 : NEAR_D) ? 'far' : 'near';
     if (st !== lodState) { lodState = st; layers(st); }
     details(focus, st === 'near');
+    if (near.pools) near.pools.update(st === 'near' ? (player && player.position) || focus : null, Math.min(1, Math.max(0, (SHARED.night.value - 0.15) / 0.5)));
     if (near.trophy) near.trophy.update(st === 'near' ? (player && player.position) || focus : null, Math.min(1, Math.max(0, (SHARED.night.value - 0.15) / 0.5)));
     if (near.room) { const P = st === 'near' ? (player && player.position) || focus : null, inn = near.room.update(P, Math.min(1, Math.max(0, (SHARED.night.value - 0.15) / 0.5))); if (near.lights) near.lights.mesh.visible = st !== 'off' && !inn; }   // (the points of light are for afar: from in here none shows)
   }
