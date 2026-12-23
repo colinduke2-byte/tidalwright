@@ -1087,9 +1087,10 @@ const WATER_FRAG = /* glsl */`
     col += uGlint * (sheen * 0.16 * (1.0 - 0.85 * occl));
     glint *= 1.0 - 0.85 * occl;   // no sparkle where an island or a sail stands between the water and the light
     // Stars reflected in the swell: sparse twinkling points looked up along the reflected ray.
-    if (uStars > 0.0 && R.y > 0.05) {
-      vec2 sq = R.xz / R.y * 34.0, cell = floor(sq);
-      float hs = twHash(cell), star = step(0.988, hs) * (1.0 - smoothstep(0.08, 0.26, length(fract(sq) - 0.5)));
+    // (only where a pixel takes in less than a star: in a chop the ray turns so much from one pixel to the next that each star was a lone white speck)
+    if (uStars > 0.0) {
+      vec2 sq = R.xz / max(R.y, 0.05) * 34.0, cell = floor(sq); float sqp = length(fwidth(sq));
+      float hs = twHash(cell), star = step(0.05, R.y) * (1.0 - smoothstep(0.10, 0.32, sqp)) * step(0.988, hs) * (1.0 - smoothstep(0.08, 0.26, length(fract(sq) - 0.5)));
       col += vec3(0.85, 0.9, 1.0) * star * uStars * 0.6 * (0.55 + 0.45 * sin(uT * 3.0 + hs * 60.0)) * (1.0 - uDive * 0.7) * (1.0 - occl) * (1.0 - cloudRef.a);
     }
 
