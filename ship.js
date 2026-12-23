@@ -3335,13 +3335,14 @@ function* buildShipsBoatSteps(G, base, mat) {
   const q = G.shipsBoat, ti = RIG.findIndex((g) => g.small === q.small), D = RIG[ti], keepHL = HL, keepCol = { ...C }, keepFin = { ...FIN };
   const dv = q.davits ? q.davits.plan(G, KIT) : null;
   let B = makeBatch(), Db = makeBatch(), probe = null; const R = makeBatch(), yDeck = deckAt(G, q.z), y0 = dv ? dv.keelY : yDeck + q.clear;
-  let zc = 0, kz = [], hang = null;
+  let zc = 0, kz = [], hang = null, at = null;
   try {
     HL = D.lines; Object.assign(C, base); HULLS.paintAsBuilt(C, ti, {}); FIN.wood = FIN.metal = 0;
     zc = (HL.stern + HL.bow) / 2;
     // her lowest point: the skeg's heel at the transom (buildDinghy: skeg 0.2 m down); under each chock, the keel strip or the skeg
     const low = -0.2, under = (z) => { const k = keelAt(z) - 0.036; return z < -2.2 ? Math.min(k, lerp(low, keelAt(-2.2) - 0.034, (z + 3.28) / 1.08)) : k; };
-    const m = new THREE.Matrix4().makeTranslation(dv ? dv.x : 0, y0 - low, q.z - zc);
+    at = [dv ? dv.x : 0, y0 - low, q.z - zc];
+    const m = new THREE.Matrix4().makeTranslation(...at);
     // built twice: once to measure her bottom for the chocks, then for good (the chocks go in her own batch, as one piece with her)
     const build = function* (Bx, Dx, Rx) { Bx.xform(m); Dx.xform(m); Bx.tag('ship-boat'); Dx.tag('ship-boat'); yield* buildDinghySteps(Bx, Dx, Rx, { stowed: 1 }, []); Bx.xform(null); Dx.xform(null); };
     yield* build(B, Db, R); probe = B.mesh(mat);
@@ -3385,6 +3386,7 @@ function* buildShipsBoatSteps(G, base, mat) {
   if (DUE()) yield;
   B.tag('ship-boat');
   if (DUE()) yield;
+  const chock0 = B.triangles * 3;
   for (const k of kz) { const h = k.top - k.deck + 0.02; B.box(2 * k.w + 0.1, h, 0.14, C.trim, 0, k.deck + h / 2 - 0.02, k.z); }
   let falls = null, gripes = null, extra = 0;
   if (DUE()) yield;
@@ -3410,7 +3412,7 @@ function* buildShipsBoatSteps(G, base, mat) {
     gripes = Gr.mesh(mat); gripes.name = 'ship-boat-gripes';
     extra = F.triangles + Gr.triangles;
   }
-  const mesh = B.mesh(mat); mesh.name = 'ship-boat';
+  const mesh = B.mesh(mat); mesh.name = 'ship-boat'; mesh.userData.at = at; if (kz.length) mesh.userData.chocks = [chock0, B.triangles * 3 - chock0];   // (where the small boat's own origin sits in the ship, and which vertices are the chocks: shipsboat.js)
   const det = Db.mesh(mat); det.name = 'ship-boat-detail'; mesh.add(det);
   if (DUE()) yield;
   if (gripes) mesh.add(gripes);
