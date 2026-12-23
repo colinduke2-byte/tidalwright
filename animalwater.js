@@ -415,7 +415,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
     slam(x, z, w, v) { const k = quiet ? 0 : near(x, z); if (k > 0) impact(x, z, w * 0.35, w * 2.2, v, 0.01, 0.01, 0.1, k, 1); },
     /** A small body (a diving bird, a flying fish) going in at (x, z), half breadth w, at V m/s going (vx, vz). */
     plunge(x, z, w, V, vx = 0, vz = 0, clean = 1) { const k = quiet ? 0 : near(x, z); if (k > 0) impact(x, z, w, w * 5, V, vx, vz, clean, k * 0.6); },
-    lift: (x, z, y, L) => { let k = liftShare(y, L); if (k > 0 && ground) k *= clamp(-ground(x, z) / 1.5, 0, 1); return k > 0 ? surf(x, z) * k : 0; },   // (none on the rocks and the beach)
+    lift: (x, z, y, L) => { const k = liftShare(y, L), T = TIDE.y; return k > 0 ? k * (T + (surf(x, z) - T) * (ground ? clamp((T - ground(x, z)) / 1.5, 0, 1) : 1)) : 0; },   // (no wave on the rocks and the beach; the tide's level everywhere)
     surf, get quiet() { return quiet; }, set quiet(v) { quiet = !!v; },
     update(dt, t) {
       T = t; const W = ocean && ocean.wind; if (W && Number.isFinite(W.dir) && Number.isFinite(W.speed)) { fx.wx = Math.sin(W.dir) * W.speed * 0.3; fx.wz = Math.cos(W.dir) * W.speed * 0.3; }

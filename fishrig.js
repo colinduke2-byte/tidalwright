@@ -570,8 +570,8 @@ const FRAG_BODY = /* glsl */`
 #include <color_fragment>
 if (vRig.y < 0.5) diffuseColor.rgb = slBody(vSurf, vRig.x);
 else if (vRig.y < 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, uTip.rgb, slAA(uTip.w, vSurf.x));
-if (uWetK > 0.0 && vTwWorld.y > -0.25) {   // out of the water: wet skin, darker, with the sky on it at a glancing angle
-  float wk = uWetK * smoothstep(-0.25, 0.1, vTwWorld.y), fr = 1.0 - abs(dot(normalize(vTwNormal), normalize(cameraPosition - vTwWorld)));
+if (uWetK > 0.0 && vTwWorld.y - uTwSea > -0.25) {   // out of the water: wet skin, darker, with the sky on it at a glancing angle
+  float wk = uWetK * smoothstep(-0.25, 0.1, vTwWorld.y - uTwSea), fr = 1.0 - abs(dot(normalize(vTwNormal), normalize(cameraPosition - vTwWorld)));
   float up = 0.5 + 0.5 * normalize(vTwNormal).y;
   diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.28 * wk), vec3(0.86, 0.93, 1.0), wk * (0.13 * fr * fr * fr + 0.05 * smoothstep(0.93, 1.0, up)) );
 }

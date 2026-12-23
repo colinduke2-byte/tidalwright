@@ -574,10 +574,10 @@ const setMix = (out, a, b, t) => { const A = PP.C(a), B = PP.C(b), k = clamp(t, 
 /** The sea in the shut mouth: surging, streaked with torn foam, broken off unevenly where the rock takes over and under the sea outside. (A flat disc stood before the hole.) */
 function curtainWater(mat, R) {
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = SHARED.time;
+    sh.uniforms.uTime = SHARED.time; sh.uniforms.uTwSea = SEA.u;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCw = vec3(position.xy, (modelMatrix * vec4(position, 1.0)).y);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vCw; uniform float uTime;
+      varying vec3 vCw; uniform float uTime, uTwSea;
       float ch(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
       float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ch(i), ch(i + vec2(1.0, 0.0)), f.x), mix(ch(i + vec2(0.0, 1.0)), ch(i + 1.0), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -586,7 +586,7 @@ function curtainWater(mat, R) {
         float edge = 1.0 - smoothstep(${(R - 0.35).toFixed(2)}, ${(R + 0.3).toFixed(2)}, r + (n - 0.5) * 0.7), rim = smoothstep(${(R - 1.3).toFixed(2)}, ${(R - 0.2).toFixed(2)}, r + (n - 0.5) * 1.1);
         float foam = smoothstep(0.62, 0.74, st + 0.16 * rim + 0.07 * sw) * 0.75;
         diffuseColor.rgb = mix(diffuseColor.rgb * mix(0.34, 0.62, smoothstep(-1.5, 1.6, y + n)), diffuseColor.rgb * 0.4 + vec3(0.5) * dot(diffuseColor.rgb, vec3(0.9)), foam);
-        diffuseColor.a *= edge * smoothstep(-0.25, 0.1, vCw.z); if (diffuseColor.a < 0.01) discard; }`);
+        diffuseColor.a *= edge * smoothstep(-0.25, 0.1, vCw.z - uTwSea); if (diffuseColor.a < 0.01) discard; }`);
   };
 }
 
@@ -749,7 +749,7 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
       st.curtain.material.opacity = 0.88 * sm(0.35, 0.9, k); st.curtain.visible = k > 0.35;
       const shut = !isOpen();
       if (shut && (sprayT -= dt) <= 0) {   // the sea works at the shut mouth: a slap of water now here, now there
-        sprayT = 0.2 + 0.35 * Math.random(); surge = (surge + 1) % 13; const big = surge < 3, a = (Math.random() * 2 - 1) * C.mouthR * 0.9, x = face.x + C.tx * a + C.rx * 0.8, z = face.z + C.tz * a + C.rz * 0.8, y = Math.random() < 0.6 ? 0.05 : mo.y + Math.sqrt(Math.max(0, C.mouthR * C.mouthR - a * a)) - 0.1;   // at the sea's edge or along the lip; every few seconds a swell comes home harder
+        sprayT = 0.2 + 0.35 * Math.random(); surge = (surge + 1) % 13; const big = surge < 3, a = (Math.random() * 2 - 1) * C.mouthR * 0.9, x = face.x + C.tx * a + C.rx * 0.8, z = face.z + C.tz * a + C.rz * 0.8, y = Math.random() < 0.6 ? SEA.y + 0.05 : mo.y + Math.sqrt(Math.max(0, C.mouthR * C.mouthR - a * a)) - 0.1;   // at the sea's edge or along the lip; every few seconds a swell comes home harder
         touch.drops(big ? 12 : 5, x, y, z, 0.2, (big ? 2.2 : 1) + 1.2 * Math.random(), 0.6, big ? 0.02 : 0.015, C.rx * (big ? 1.3 : 0.7), C.rz * (big ? 1.3 : 0.7)); touch.foam(big ? 3 : 1, x + C.rx * 0.7, z + C.rz * 0.7, 0.5, big ? 0.5 : 0.35, 3, 0.75, 0.6);
       }
       // places and messages

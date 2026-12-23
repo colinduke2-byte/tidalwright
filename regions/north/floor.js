@@ -4,6 +4,7 @@
 // kelp forest (kelp.js) has its own floor and gets only the small life. Nothing is drawn or worked out unless the camera is under water.
 //   installFloor(ctx) -> { update, hide, dispose, stats }   a region system (systems.js)
 //   floorPlan(ground, ix, iz, kelp)  -> the things of one cell (pure: the same on every visit and for everyone)
+import { SEA } from '../../sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import { makeToonMaterial, twinMaterial, SHARED } from '../../shared.js';
 import { mulberry, N, sm, TAU } from '../../islands/common.js';
@@ -119,7 +120,7 @@ export function installFloor(ctx = {}) {
   return {
     stats,
     update() {
-      const p = camera.position, on = !hidden && p.y < 0.2 && ground(p.x, p.z) < -1; stats.on = on;
+      const p = camera.position, on = !hidden && p.y < SEA.y + 0.2 && ground(p.x, p.z) < -1; stats.on = on;
       if (!on) { if (group) group.visible = false; return; }
       if (!group) make(); group.visible = true;
       const L = F.cell, n = Math.ceil(F.reach / L), ix = Math.floor(p.x / L), iz = Math.floor(p.z / L); let left = 2;   // (up to two cells a frame, nearest first)
