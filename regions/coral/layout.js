@@ -145,7 +145,7 @@ export const LOOK = {
   // Underwater visibility in metres for dive.js (task 1.3 reads it; home keeps dive.js VIS, 105 m).
   // absorb, colour: ocean water with next to nothing in it. The light goes far deeper than at home (absorb, per metre of depth), so a wall at 40 m stands in a
   // full blue and its corals keep some colour of their own.
-  water: { vis: 230, glow: 1, colour: '#1f9cc2', absorb: [0.048, 0.022, 0.0068] },
+  water: { vis: 230, glow: 1, colour: '#1f9cc2', absorb: [0.046, 0.021, 0.0125] },
   haze: {   // horizon.js ISLE_AIR shape, by island id
     'coral-ringwater': { tint: '#fffaec', mist: 0.15, height: 6 },    // bright salt haze off the reef ring
     'coral-shearwater': { tint: '#eef2ea', mist: 0.22, height: 32 },  // damp air on the green slopes
