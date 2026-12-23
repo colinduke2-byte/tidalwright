@@ -21,6 +21,7 @@ const C = { fresh: lin('#cf9f66'), frame: lin('#b07c48'), oak: lin('#8f633c'), p
 export const YARD_SITES = {
   atoll: { x: 2001, z: -1563.3, ry: 2.92 },
   volcano: { x: -2914.5, z: 1688, ry: -0.907 },
+  mangrove: { x: 2281, z: 2396, ry: -1.27 },
 };
 /** The yard's frame on the ground H(x, z): S.y the ground at its middle, gl(lx, lz) the ground in the frame. */
 export function yardFrame(site, H) {
