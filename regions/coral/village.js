@@ -644,12 +644,19 @@ function hallSkin(b, plan) {
   SK.sides(M.x, M.z, M.ry, M.w + 1.2, M.dp + 1.2).forEach((f, i) => SK.coralStone(Q, f, y - KERB.d, y, 300 + i, { h: 0.24 }));
   SK.sides(M.x, M.z, M.ry, M.w + 1.2 + 2 * KERB.w, M.dp + 1.2 + 2 * KERB.w).forEach((f, i) => SK.coralStone(Q, f, y - KERB.d - 0.5, y - KERB.d, 310 + i, { h: 0.25 }));
   for (const p of M.posts) SK.lashing(Q, p.x, y + 1.95, p.z, 0.165);
-  const P = loc(M.x, M.z, M.ry), v = -(M.dp / 2 - 0.3); [-0.81, -0.41, 0.41, 0.81].forEach((u, i) => { const [x, z] = P(u * (M.w / 2 - 0.3), v); for (const f of SK.sides(x, z, M.ry, M.w * 0.18, 0.04).slice(0, 2)) { SK.weave(Q, f, y + 0.55, y + 1.85, 330 + i, u > 0 ? {} : { a: COL.tapaD, b: C('#6e3d28') }); SK.painted(Q, f, -f.half, f.half, y + 1.85, y + 2.33, 0.014, i); } });
+  SK.underCurve(Q, R.at, R.half, 60);
+  const P = loc(M.x, M.z, M.ry), v = -(M.dp / 2 - 0.3); [[0, 0.4, 3.4, 2.4, 0], [-3.9, -0.7, 2.6, 2.0, 0.08], [4.0, -0.5, 2.6, 2.0, -0.06], [-1.9, 2.6, 2.4, 1.3, 0.03], [2.4, 2.7, 2.4, 1.3, -0.04]].forEach(([a, c, w, d, t], i) => { const [x, z] = P(a, c); SK.mat(Q, x, y + 0.035, z, M.ry + t, w, d, i); });
+  { // the floor under them: coral flags, no two alike
+    const U = M.w / 2 + 0.55, V = M.dp / 2 + 0.55, nu = 17, nv = 11, g = 0.03; for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const s = (j % 2) * 0.4, a0 = Math.max(-U, -U + (2 * U * (i - s)) / nu), a1 = -U + (2 * U * (i + 1 - s)) / nu, b0 = -V + 2 * V * j / nv, b1 = -V + 2 * V * (j + 1) / nv, c = [SK.TONE.coral, SK.TONE.coralB, SK.TONE.coral, SK.TONE.coralC][Math.floor(SK.rnd(i, j, 3) * 4)].clone().multiplyScalar(0.84 + 0.22 * SK.rnd(i, j)), q = (u, w) => { const [x, z] = P(u, w); return [x, y + 0.012, z]; }; Q.quad(q(a0 + g, b0 + g), q(a1 - g, b0 + g), q(a1 - g, b1 - g), q(a0 + g, b1 - g), [0, 1, 0], c); } } [-0.81, -0.41, 0.41, 0.81].forEach((u, i) => { const [x, z] = P(u * (M.w / 2 - 0.3), v); for (const f of SK.sides(x, z, M.ry, M.w * 0.18, 0.04).slice(0, 2)) { SK.weave(Q, f, y + 0.55, y + 1.85, 330 + i, u > 0 ? {} : { a: COL.tapaD, b: C('#6e3d28') }); SK.painted(Q, f, -f.half, f.half, y + 1.85, y + 2.33, 0.014, i); } });
 }
 function shedSkin(b, plan) {
   const Q = new SK.Skin(b), D = plan.shed, y = D.floor, [x, z] = loc(D.x, D.z, D.ry)(0, -D.dp / 2);
   SK.thatchRoof(Q, D.x, D.z, D.ry, y + 2.9, D.w + 1.4, D.dp + 1.6, 1.9, 0.5, 9);
   for (const f of SK.sides(x, z, D.ry, D.w, 0.18).slice(0, 2)) SK.weave(Q, f, y, y + 2.4, 350);
+  // the stall's lean-to in thatch, its counter front in boards
+  { const T = plan.stall, g = plan.H(T.x, T.z), hw = STALL_K.hw, [pb, pf] = STALL_K.posts, P = loc(T.x, T.z, T.ry), W = hw + 0.42, m = (pb + pf) / 2, R = (pf - pb) / 2 + 0.45, pitch = Math.atan2(0.4, pf - pb), p = (u, t) => { const [a, b] = P(u, m + t * R * Math.cos(pitch)); return [a, g + 2.57 - t * R * Math.sin(pitch), b]; }, n = P(0, 1);
+    SK.thatchSlope(Q, p(-W, 1), p(W, 1), p(-W, -1), p(W, -1), [(n[0] - T.x) * 0.2, 1, (n[1] - T.z) * 0.2], 77);
+    const F = SK.sides(...P(0, (STALL_K.counter[0] + STALL_K.counter[1]) / 2), T.ry, 2 * hw - 0.2, STALL_K.counter[1] - STALL_K.counter[0])[0]; SK.boards(Q, F, g + 0.02, g + 0.74, WASH[1], 78, { out: 0.03, bare: true }); SK.painted(Q, F, -F.half, F.half, g + 0.72, g + 0.9, 0.05, 4); }
 }
 /** The stall (STALL_K): four posts, a thatch over the keeper and a striped cloth awning out over the customer, a counter of fish on
  *  leaves, coconuts and taro, tackle hung from the front beam (lines, lures, floats), baskets and a fish trap behind, a lantern. */

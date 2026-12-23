@@ -17,6 +17,7 @@
 // fine cells. The near build traces the waterline only round each motu (the reef flat is awash, never land), and the far build
 // draws the reef crest's surf from the plan, not from a traced contour. Every loop yields through the kit's pace (shore.js
 // makePace, which also stops when lod.js frameBudget.over()), so each step stays within the slice world.js gives it.
+import { UNDER } from '../grove.js';
 import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, profile, edgeBlend, mulberry, angDiff } from '../../../islands/common.js';
 import * as S from '../../../shore.js';
@@ -431,6 +432,7 @@ export function* build(I, ctx) {
   yield 'anchors';
   const v0 = P.motu[0], kept = v0.id === 'brightwater' ? (x, z) => Math.hypot(x - v0.x, z - v0.z) < 185 && N((x - OX) * 0.045 + 3, (z - OZ) * 0.045 + 8) > 0 : () => false;   // round the village the thickets are cut back to stands (and their near models with them)
   K.floraClear = (x, z, r) => vClear(x, z) || kept(x, z) || !offTrail(x, z, 1.5 + r) || K.anchors.sights.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + r) || STORY.stones.some((s) => Math.hypot(s.x - x, s.z - z) < 4 + r) || Math.hypot(x - P.gateIslet.x, z - P.gateIslet.z) < P.gateIslet.r * 1.3 + r;   // flora.js: Brightwater's ground, the stones and the Gate's palm islet (a pilot's mark) stay clear
+  UNDER.clear = (x, z, r) => vClear(x, z) || !offTrail(x, z, 1.1 + r) || K.anchors.sights.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + r) || STORY.stones.some((s) => Math.hypot(s.x - x, s.z - z) < 4 + r);   // grove.js
   yield* bakeProps(K.builder, K.pace);
   const res = yield* S.finishIsland(K, null);   // the far version comes from buildFar
   // the coconuts take their lighter nut here, not by key: flora.js sets its seedlings beside the fallen 'coconut's as the island is finished

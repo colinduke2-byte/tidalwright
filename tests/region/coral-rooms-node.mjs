@@ -57,7 +57,7 @@ const skin = find('brightwater-skin');
 ok('the skin is a mesh of its own, hidden until the updaters see somebody near', !!skin && skin.visible === false);
 if (skin) {
   const p = skin.geometry.attributes.position.array, n = p.length / 9; console.log('INFO  skin triangles', n); ok('the skin is under 36 000 triangles', n < 36000, String(n));
-  let far = 0, nan = 0; const near = [...plan.houses.map((h) => [h.x, h.z, 8]), [plan.meeting.x, plan.meeting.z, 14], [plan.shed.x, plan.shed.z, 10]];
+  let far = 0, nan = 0; const near = [...plan.houses.map((h) => [h.x, h.z, 8]), [plan.meeting.x, plan.meeting.z, 14], [plan.shed.x, plan.shed.z, 10], [plan.stall.x, plan.stall.z, 4]];
   for (let k = 0; k < p.length; k += 9) { if (!Number.isFinite(p[k] + p[k + 1] + p[k + 2])) nan++; else if (!near.some(([x, z, r]) => Math.hypot(p[k] - x, p[k + 2] - z) < r)) far++; }
   ok('the skin stands on the buildings', !far && !nan, `${far} far, ${nan} nan`);
   res.update?.(0.016, 1, { x: plan.centre.x + 60, y: 2, z: plan.centre.z }); ok('it shows from the green', skin.visible, String(skin.visible)); res.update?.(0.016, 1, { x: plan.centre.x + 600, y: 2, z: plan.centre.z }); ok('it is not drawn from 600 m', !skin.visible);

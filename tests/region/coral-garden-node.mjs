@@ -1,13 +1,13 @@
 // The corals, fans and sea grass close round a diver in the coral chain (regions/coral/garden.js), node only:
 //   node --import ./tests/zone/on-index.mjs tests/region/coral-garden-node.mjs
-// Pure and seeded; nothing above the water; a wall carries fans, the lagoon's sand has grass; the wreck's ring stays clear; every kind is drawn within
-// its cap and the triangles of a dive stay small on the chain's own ground; not drawn from above the water, and gone when the region goes.
+// Pure and seeded; every top more than 1.2 m under the water; a wall carries fans, the lagoon's sand has grass; the wreck's ring stays clear; every kind is drawn within
+// its cap and the triangles of a dive stay small on the chain's own ground; few or none from above the water, and gone when the region goes.
 import { register } from 'node:module'; register('../ship/hooks.mjs', import.meta.url);
 let fails = 0; const ok = (n, c, i = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${i ? '  ' + i : ''}`); if (!c) fails++; };
 const THREE = await import('three'), { gardenPlan, installGarden, GARDEN, gardenWarm } = await import('../../regions/coral/garden.js');
 const steep = (x) => -14 - 0.8 * x, flat = () => -9, gather = (g, n = 14, cl) => { const L = []; for (let i = -n; i < n; i++) for (let j = -n; j < n; j++) L.push(...gardenPlan(g, i, j, cl)); return L; };
 const A = gardenPlan(steep, 1, 2), B = gardenPlan(steep, 1, 2); ok('the same cell is the same every time', A.length === B.length && A.every((o, i) => o.k === B[i].k && o.m.equals(B[i].m)));
-const shore = (x) => -0.4 * x, S = gather(shore), hi = Math.max(...S.map((o) => o.y)); ok('nothing on ground above 1.9 m deep', S.length > 50 && hi < -1.9, `highest ${hi.toFixed(2)} m, ${S.length} things`);
+const shore = (x) => -0.4 * x, S = gather(shore), hi = Math.max(...S.map((o) => o.y + 0.9 * o.m.getMaxScaleOnAxis())); ok('every top is more than 1.1 m under the water', S.length > 50 && hi < -1.1, `highest ${hi.toFixed(2)} m, ${S.length} things`);
 const F9 = gather(flat), count = (L, k) => L.filter((o) => o.k === k).length; ok('the flat has grass, tables, heads and thickets', ['grass', 'table', 'head', 'stag'].every((k) => count(F9, k) > 20), ['grass', 'table', 'head', 'stag'].map((k) => k + ' ' + count(F9, k)).join(', '));
 const wall = (x) => -14 - 0.8 * (((x % 40) + 40) % 40), W = gather(wall); ok('a wall carries fans and whips', count(W, 'fan') > 100 && count(W, 'whip') > 40, `${count(W, 'fan')} fans, ${count(W, 'whip')} whips`);
 ok('no bad numbers', [...S, ...W, ...F9].every((o) => o.m.elements.every(Number.isFinite)));
@@ -18,7 +18,11 @@ for (const [zone, id] of [['coral-wall', 'blue-edge-4'], ['coral-longreef', 'bac
   const s = PLAN.ZONES[zone].sites().find((q) => q.id === id), y = G(s.x, s.z), scene = new THREE.Scene(), camera = { position: new THREE.Vector3(s.x, Math.min(-2, y + 4), s.z) }, I = installGarden({ scene, camera, world: { groundAt: G } });
   let ms = 0, n = 0; for (let i = 0; i < 70; i++) { const t = performance.now(); I.update(); const d = performance.now() - t; if (i > 6) { ms = Math.max(ms, d); if (d > 4) n++; } }
   const g = scene.getObjectByName('coral-garden'); ok(`${id}: drawn, each kind within its cap, under 90 000 triangles`, g.visible && I.stats.shown > 20 && I.stats.tris < 90000 && g.children.every((m) => m.count <= GARDEN.cap[m.name.slice(13)]), `ground ${y.toFixed(1)} m, ${I.stats.shown} things, ${Math.round(I.stats.tris)} triangles; slowest frame ${ms.toFixed(1)} ms, ${n} over 4 ms; ${g.children.map((m) => m.name.slice(13) + ' ' + m.count).join(', ')}`);
-  camera.position.y = 2; I.update(); ok(`${id}: not drawn from above the water`, !g.visible); I.dispose(); ok(`${id}: gone when the region goes`, !scene.getObjectByName('coral-garden'));
+  camera.position.y = 2; I.update(); ok(`${id}: from a deck, only over the shallows, and less of it`, g.visible === (y > -13) && (!g.visible || I.stats.tris < 26000), `${g.visible ? Math.round(I.stats.tris) + ' triangles' : 'not drawn'}`); camera.position.y = 30; I.update(); ok(`${id}: not drawn from high up`, !g.visible); I.dispose(); ok(`${id}: gone when the region goes`, !scene.getObjectByName('coral-garden'));
 }
+// ---- the undergrowth on the motu (grove.js)
+{ const { grovePlan, installGrove, GROVE, UNDER, groveWarm } = await import('../../regions/coral/grove.js'), L = []; for (let i = -9; i < 9; i++) for (let j = -9; j < 9; j++) L.push(...grovePlan(() => 3, i, j)); const has = Object.keys(GROVE.cap).filter((k) => !L.some((o) => o.k === k)); ok('every kind of plant grows on the crown', !has.length, `${L.length} plants${has.length ? ', none of ' + has : ''}`);
+  ok('nothing grows on the wet sand, and none where it is kept clear', !L.some((o) => !o.m.elements.every(Number.isFinite)) && [...Array(80)].every((_, i) => !grovePlan(() => 1, i, 2).length && !grovePlan(() => 3, i, 2, () => true).length));
+  const scene = new THREE.Scene(), camera = { position: new THREE.Vector3(0, 5, 0) }, I = installGrove({ scene, camera, world: { groundAt: () => 3 } }); UNDER.clear = null; I.update(); ok('waits until the island says where it is clear', !scene.children.length); UNDER.clear = () => false; for (let i = 0; i < 80; i++) I.update(); const g = scene.getObjectByName('coral-grove'); ok('drawn within its caps, under 32 000 triangles', I.stats.shown > 60 && I.stats.tris < 32000, `${I.stats.shown} plants, ${I.stats.tris} triangles; ${g.children.map((m) => `${m.name.slice(12)} ${m.count} x ${m.geometry.attributes.position.count / 3}`).join(', ')}`); camera.position.y = -2; I.update(); ok('not drawn under water', !g.visible); I.dispose(); UNDER.clear = null; ok('grove program on the warm list', groveWarm().length === 1); }
 ok('its programs are on the warm list', gardenWarm().length === 2);
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

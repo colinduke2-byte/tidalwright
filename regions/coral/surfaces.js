@@ -42,7 +42,7 @@ export const round = (F, y0, d0, d1, dTop) => [[part(F, -F.half, d0), y0], [part
 
 /** Walls of woven palm: a twill of split leaf in two tones, a greener leaf here and there, damp and worn at the foot. */
 export function weave(Q, F, y0, y1, seed, o = {}) {
-  const A = o.a ?? TONE.palm, B = o.b ?? TONE.palmD, nu = Math.max(1, Math.round(F.half * 2 / 0.26)), nv = Math.max(1, Math.round((y1 - y0) / 0.2)), du = F.half * 2 / nu, dv = (y1 - y0) / nv, p = o.out ?? 0.014;
+  const A = o.a ?? TONE.palm, B = o.b ?? TONE.palmD, nu = Math.max(1, Math.round(F.half * 2 / 0.3)), nv = Math.max(1, Math.round((y1 - y0) / 0.23)), du = F.half * 2 / nu, dv = (y1 - y0) / nv, p = o.out ?? 0.014;
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
     const a = -F.half + i * du, y = y0 + j * dv, over = (i + j) % 3 === 0, g = Math.max(0, 1 - j * dv / 0.6);
     let c = sh(over ? B : A, 0.86 + 0.26 * rnd(seed, i, j)); if (rnd(seed, i >> 1, j + 40) < 0.07) c = mix(c, TONE.palmG, 0.55); if (g) c = mix(c, TONE.foot, 0.45 * g);
@@ -140,6 +140,19 @@ export function thatchCurve(Q, at, tiers, half, seed) {
       const t0 = r / rows, t1 = Math.min(1, (r + 1.12) / rows), a = -1 + 2 * i / n, b = -1 + 2 * (i + 1) / n, sd = seed + ti * 40 + r * 3 + s, c = sh(rnd(sd, i, 1) < 0.2 ? TONE.thatchL : TONE.thatch, 0.84 + 0.24 * rnd(sd, i, 2)), dk = mix(c, TONE.thatchD, 0.62), lo = (j) => { const q = p(j ? b : a, t0, 0.12); q[1] -= (r ? 0.05 : 0.16) * (0.4 + 1.6 * rnd(sd, i + j, 3)); return q; };
       Q.quad(lo(0), lo(1), p(b, t1, 0.025), p(a, t1, 0.025), N, c, sh(c, 0.93), dk, dk);
     } });
+}
+/** The underside of the same roof, seen from the floor: leaf between battens, rafters bound to them. drop: how far under the surface. */
+export function underCurve(Q, at, half, seed, drop = 0.3) {
+  const N = [0.02, -1, 0.01], nt = 16, nk = 9, ks = (j) => 0.02 + 0.96 * j / nk, lf = (k) => -drop + (k < 0.45 ? 0.05 : 0);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < nt; i++) for (let j = 0; j < nk; j++) { const a = -0.96 + 1.92 * i / nt, b = -0.96 + 1.92 * (i + 1) / nt, k0 = ks(j), k1 = ks(j + 1), c = sh(j % 2 ? TONE.thatch : TONE.thatchD, 0.8 + 0.4 * rnd(seed + s, i, j)); Q.quad(at(a, k0, lf(k0))(s), at(b, k0, lf(k0))(s), at(b, k1, lf(k1))(s), at(a, k1, lf(k1))(s), N, c, c, sh(c, 0.85), sh(c, 0.85)); }
+    const e = 0.07 / half; for (let i = 0; i <= 8; i++) { const t = -0.93 + 1.86 * i / 8; for (let j = 0; j < nk; j += 3) { const k0 = ks(j), k1 = ks(j + 3), l0 = lf(k0) - 0.1, l1 = lf(k1) - 0.1, p = (u, k, l) => at(u, k, l)(s); Q.quad(p(t - e, k0, l0), p(t + e, k0, l0), p(t + e, k1, l1), p(t - e, k1, l1), N, TONE.postL); for (const m of [-1, 1]) Q.quad(p(t + m * e, k0, l0), p(t + m * e, k0, l0 + 0.1), p(t + m * e, k1, l1 + 0.1), p(t + m * e, k1, l1), [at(m, 0.5)(s)[0] - at(0, 0.5)(s)[0], 0, at(m, 0.5)(s)[2] - at(0, 0.5)(s)[2]], TONE.post); } }
+  }
+}
+/** A plaited mat on a floor at (x, y, z) turned ry: a check of two tones inside a coloured border. */
+export function mat(Q, x, y, z, ry, w, d, k) {
+  const P = loc(x, z, ry), n = Math.round(w / 0.26), m = Math.round(d / 0.26), B = [TONE.red, TONE.blue, TONE.dark][k % 3], q = (i, j) => { const [a, b] = P(-w / 2 + w * i / n, -d / 2 + d * j / m); return [a, y, b]; };
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const e = i === 0 || j === 0 || i === n - 1 || j === m - 1, f = (i === 1 || i === n - 2 || j === 1 || j === m - 2); Q.quad(q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1), UP, sh(e ? B : f && !((i + j) % 2) ? TONE.white : (i + j) % 2 ? TONE.palm : TONE.palmD, 0.86 + 0.24 * rnd(k, i, j))); }
 }
 /** A Builder's geometry (shore.js Builder geometry(): flat normals, no sway), made in slices. */
 export function* skinGeo(b, tick) {

@@ -1,7 +1,8 @@
 // Tidewright: what grows on the bottom close round a diver in the coral chain, between and beyond the reef's own colonies (corals.js): coral
 // heads, table corals, thickets of branching coral, sea fans and whips on the walls, meadows of sea grass on the lagoon's sand, a blue star here and
 // there. Kinds the chain's reefs already grow (reefs.js KINDS), drawn as whole shapes that read across the water. Dressing only: nothing here can
-// be caught, taken or bumped (every piece is lower than a diver's fins, or thin). Nothing is drawn or worked out unless the camera is under water.
+// be caught, taken or bumped (every piece is lower than a diver's fins, or thin). Drawn while the camera is under water, and
+// (fewer, nearer) from a deck over the shallows, where the reef shows through the surface.
 //   installGarden(ctx) -> { update, hide, dispose, stats }   a region system (systems.js)
 //   gardenPlan(ground, ix, iz, clear)  -> the things of one cell (pure: the same on every visit and for everyone)
 import * as THREE from 'three';
@@ -9,11 +10,12 @@ import { makeToonMaterial, twinMaterial, SHARED } from '../../shared.js';
 import { mulberry, N, sm, TAU } from '../../islands/common.js';
 import * as S from '../../shore.js';
 
-export const GARDEN = { cell: 12, reach: 50, fade: 10, cap: { head: 70, table: 60, stag: 80, leaf: 60, fan: 55, whip: 50, grass: 210, star: 24 }, top: -1.9, deep: 95 };
+export const GARDEN = { cell: 12, reach: 50, fade: 10, cap: { head: 70, table: 60, stag: 80, leaf: 60, fan: 55, whip: 50, grass: 210, star: 24 }, top: -1.2, deep: 95,
+  air: { y: 14, deep: 13, reach: 34, k: 0.4 } };   // air: from above the water, the camera's height, how deep the floor may lie, how far it goes and what share of the caps
 const C = S.C, V = THREE.Vector3, W1 = C('#ffffff');
 
 // ---- the shapes (one unit each, foot at the origin, y up): vertex colour is light and shade and pale tips, the instance colour the coral's own ----
-class Shape {
+export class Shape {
   constructor() { this.p = []; this.c = []; }
   tri(a, b, c, ka, kb = ka, kc = kb) { for (const [q, k] of [[a, ka], [b, kb], [c, kc]]) { this.p.push(q[0], q[1], q[2]); if (typeof k === 'number') this.c.push(k, k, k); else this.c.push(k[0], k[1], k[2]); } }
   quad(a, b, c, d, ka, kb = ka, kc = ka, kd = kb) { this.tri(a, b, c, ka, kb, kc); this.tri(a, c, d, ka, kc, kd); }
@@ -68,7 +70,7 @@ function sway() {
       { float cgP = instanceMatrix[3].x * 0.23 + instanceMatrix[3].z * 0.19, cgK = position.y * position.y; transformed.x += cgK * (0.11 * sin(uCgT * 0.8 + cgP) + 0.03 * sin(uCgT * 2.1 + cgP * 3.0)); transformed.z += cgK * 0.09 * sin(uCgT * 0.65 + cgP * 1.7); }
       #endif`); } }));
 }
-const leafMat = () => (geos.leaf ??= makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'coral-garden-still' }));
+let LEAF = null; const leafMat = () => (LEAF ??= makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'coral-garden-still' }));
 const matOf = (k) => (SOFT[k] ? sway() : k === 'leaf' ? leafMat() : twinMaterial(S.mats().solid, 'icol'));
 let WARM = null;
 /** For the package's warm list: the programs only this draws, linked at sea. */
@@ -84,8 +86,8 @@ const seedOf = (ix, iz) => (Math.imul(ix, 73856093) ^ Math.imul(iz, 19349663) ^ 
 export function gardenPlan(ground, ix, iz, clear = null) {
   const out = [], L = GARDEN.cell, r = mulberry(seedOf(ix, iz)), cx = (ix + 0.5) * L, cz = (iz + 0.5) * L, g0 = ground(cx, cz); if (!Number.isFinite(g0) || clear && clear(cx, cz)) return out;
   const gx = (ground(cx + 3, cz) - ground(cx - 3, cz)) / 6, gz = (ground(cx, cz + 3) - ground(cx, cz - 3)) / 6, slope = Math.hypot(gx, gz), span = slope * L * 0.6;
-  if (g0 - span > GARDEN.top || g0 + span < -GARDEN.deep) return out;
-  const put = (k, x, z, n, s, tone, sy = 1, ry = r() * TAU, sink = 0.03) => { const y = ground(x, z); if (!(y < GARDEN.top - s * 0.4)) return; _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, ry)); const T = TINTS[k]; out.push({ k, x, y, z, m: new THREE.Matrix4().compose(_p.set(x, y - s * sink, z), _q, _s.set(s, s * sy, s)), c: T[tone % T.length].clone().multiplyScalar(0.86 + 0.28 * r()) }); };
+  if (g0 - span > GARDEN.top - 0.2 || g0 + span < -GARDEN.deep) return out;
+  const put = (k, x, z, n, s, tone, sy = 1, ry = r() * TAU, sink = 0.03) => { const y = ground(x, z); if (!(y + s * 0.9 < GARDEN.top)) return; _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, ry)); const T = TINTS[k]; out.push({ k, x, y, z, m: new THREE.Matrix4().compose(_p.set(x, y - s * sink, z), _q, _s.set(s, s * sy, s)), c: T[tone % T.length].clone().multiplyScalar(0.86 + 0.28 * r()) }); };
   const nrm = (x, z, k) => new V(ground(x - 0.8, z) - ground(x + 0.8, z), 1.6, ground(x, z - 0.8) - ground(x, z + 0.8)).normalize().lerp(UP, k).normalize();
   const d = -g0, wall = sm(0.45, 0.95, slope), light = sm(62, 16, d), grow = N(cx * 0.031 + 11.3, cz * 0.031 - 4.1), mead = N(cx * 0.022 - 7.7, cz * 0.022 + 15.2), face = Math.min(2.6, Math.hypot(1, slope));
   if (wall > 0.3) {   // a face: fans across the current, whips, plates and lettuce standing out of it, in crowds of one kind and tone
@@ -112,35 +114,43 @@ export function gardenPlan(ground, ix, iz, clear = null) {
   return out;
 }
 
-export function installGarden(ctx = {}) {
-  const { scene = null, camera = null, world = null, clear = null } = ctx, none = { update() {}, hide() {}, dispose() {}, stats: {} };
-  if (!scene || !camera || !world || typeof world.groundAt !== 'function') return none;
-  const ground = (x, z) => world.groundAt(x, z), F = GARDEN, cells = new Map(), near = {}, stats = { cells: 0, shown: 0, tris: 0, on: false, cellMs: 0, fillMs: 0 };
-  let ims = null, group = null, hidden = false, lx = NaN, lz = NaN, dirty = false;
-  function make() { group = new THREE.Group(); group.name = 'coral-garden'; ims = {}; for (const k of Object.keys(SHAPES)) { near[k] = []; const im = new THREE.InstancedMesh(geos()[k], matOf(k), F.cap[k]); im.name = 'coral-garden-' + k; im.setColorAt(0, W1); im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); ims[k] = im; group.add(im); } scene.add(group); }
+/** What stands close round the camera, kind by kind: whole shapes in instances, planned a cell at a time, two cells a frame, the nearest first.
+ *  def: { name, cell, reach, fade, cap: { kind: most drawn }, geos(), matOf(kind), plan(ix, iz) -> things, state(p) -> 0 (not drawn) or { reach, k } } */
+export function nearField({ scene, camera }, def) {
+  const cells = new Map(), near = {}, stats = { cells: 0, shown: 0, tris: 0, on: false, cellMs: 0, fillMs: 0 }, L = def.cell;
+  let ims = null, group = null, hidden = false, lx = NaN, lz = NaN, dirty = false, was = null;
+  function make() { group = new THREE.Group(); group.name = def.name; ims = {}; const G = def.geos(); for (const k of Object.keys(G)) { near[k] = []; const im = new THREE.InstancedMesh(G[k], def.matOf(k), def.cap[k]); im.name = def.name + '-' + k; im.setColorAt(0, W1); im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = !!def.shade; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); ims[k] = im; group.add(im); } scene.add(group); }
   const byD = (a, b) => a.d - b.d;
-  function fill(x, z) {   // the nearest things of each kind, small at the edge of sight so none pops in
+  function fill(x, z, st) {   // the nearest things of each kind, small at the edge of sight so none pops in
     const t0 = performance.now(); for (const k in ims) near[k].length = 0;
-    for (const c of cells.values()) for (const o of c) { o.d = Math.hypot(o.x - x, o.z - z); if (o.d < F.reach) near[o.k].push(o); }
+    for (const c of cells.values()) for (const o of c) { o.d = Math.hypot(o.x - x, o.z - z); if (o.d < st.reach) near[o.k].push(o); }
     stats.shown = stats.tris = 0;
-    for (const k in ims) { const im = ims[k], L = near[k], max = F.cap[k]; let edge = F.reach; if (L.length > max) { L.sort(byD); edge = L[max].d; L.length = max; }
-      const w = Math.min(F.fade, edge * 0.3); for (let i = 0; i < L.length; i++) { const o = L[i], s = 1 - sm(edge - w, edge, o.d); _m.copy(o.m); if (s < 1) _m.scale(_s.set(s, s, s)); im.setMatrixAt(i, _m); im.setColorAt(i, o.c); }
-      im.count = L.length; im.visible = L.length > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; stats.shown += L.length; stats.tris += L.length * im.geometry.attributes.position.count / 3; }
+    for (const k in ims) { const im = ims[k], l = near[k], max = Math.round(def.cap[k] * st.k); let edge = st.reach; if (l.length > max) { l.sort(byD); edge = l[max].d; l.length = max; }
+      const w = Math.min(def.fade, edge * 0.3); for (let i = 0; i < l.length; i++) { const o = l[i], s = 1 - sm(edge - w, edge, o.d); _m.copy(o.m); if (s < 1) _m.scale(_s.set(s, s, s)); im.setMatrixAt(i, _m); im.setColorAt(i, o.c); }
+      im.count = l.length; im.visible = l.length > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; stats.shown += l.length; stats.tris += l.length * im.geometry.attributes.position.count / 3; }
     stats.fillMs = Math.max(stats.fillMs, performance.now() - t0);
   }
   return {
     stats,
     update() {
-      const p = camera.position, on = !hidden && p.y < 0.2 && ground(p.x, p.z) < -1.4; stats.on = on;
-      if (!on) { if (group) group.visible = false; return; }
-      if (!group) make(); group.visible = true;
-      const L = F.cell, n = Math.ceil(F.reach / L), ix = Math.floor(p.x / L), iz = Math.floor(p.z / L); let left = 2; const tf = performance.now();   // (up to two cells a frame, nearest first; one when it was dear)
-      for (let r = 0; r <= n && left > 0; r++) for (let a = -r; a <= r && left > 0; a++) for (let b = -r; b <= r && left > 0; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const k = (ix + a) * 100003 + iz + b; if (cells.has(k)) continue; const t0 = performance.now(), c = gardenPlan(ground, ix + a, iz + b, clear); c.ix = ix + a; c.iz = iz + b; cells.set(k, c); left--; dirty = true; if (performance.now() - tf > 1.2) left = 0; stats.cellMs = Math.max(stats.cellMs, performance.now() - t0); }
+      const p = camera.position, st = hidden ? null : def.state(p); stats.on = !!st;
+      if (!st) { if (group) group.visible = false; return; }
+      if (!group) make(); group.visible = true; if (st !== was) { was = st; lx = NaN; }
+      const n = Math.ceil(st.reach / L), ix = Math.floor(p.x / L), iz = Math.floor(p.z / L); let left = 2; const tf = performance.now();   // (one cell when it was dear)
+      for (let r = 0; r <= n && left > 0; r++) for (let a = -r; a <= r && left > 0; a++) for (let b = -r; b <= r && left > 0; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const k = (ix + a) * 100003 + iz + b; if (cells.has(k)) continue; const t0 = performance.now(), c = def.plan(ix + a, iz + b); c.ix = ix + a; c.iz = iz + b; cells.set(k, c); left--; dirty = true; if (performance.now() - tf > 1.2) left = 0; stats.cellMs = Math.max(stats.cellMs, performance.now() - t0); }
       if (cells.size > 220) for (const [k, c] of cells) if (Math.abs(c.ix - ix) > n + 2 || Math.abs(c.iz - iz) > n + 2) cells.delete(k);
-      if (dirty && left > 0 || !(Math.hypot(p.x - lx, p.z - lz) < 2.5)) { fill(p.x, p.z); lx = p.x; lz = p.z; dirty = left <= 0; }
+      if (dirty && left > 0 || !(Math.hypot(p.x - lx, p.z - lz) < 2.5)) { fill(p.x, p.z, st); lx = p.x; lz = p.z; dirty = left <= 0; }
       stats.cells = cells.size;
     },
     hide(v = true) { hidden = !!v; if (hidden && group) group.visible = false; },
+    forget() { cells.clear(); lx = NaN; },
     dispose() { if (group) { scene.remove(group); for (const k in ims) ims[k].dispose(); group = ims = null; } cells.clear(); },
   };
+}
+
+export function installGarden(ctx = {}) {
+  const { scene = null, camera = null, world = null, clear = null } = ctx; if (!scene || !camera || !world || typeof world.groundAt !== 'function') return { update() {}, hide() {}, dispose() {}, stats: {} };
+  const ground = (x, z) => world.groundAt(x, z), F = GARDEN, under = { reach: F.reach, k: 1 }, air = { reach: F.air.reach, k: F.air.k };
+  return nearField(ctx, { ...F, name: 'coral-garden', geos, matOf, plan: (ix, iz) => gardenPlan(ground, ix, iz, clear),
+    state: (p) => { if (p.y > F.air.y) return null; const g = ground(p.x, p.z); return p.y < 0.2 ? (g < -1 ? under : null) : g < -0.3 && g > -F.air.deep ? air : null; } });
 }
