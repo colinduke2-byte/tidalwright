@@ -752,8 +752,9 @@ class Population {
         this.gy[i] = gN;
         p[k] = nx; p[k + 1] = ny; p[k + 2] = nz; v[k] = vx; v[k + 1] = pod ? 0 : vy; v[k + 2] = vz;
         this.orient(i, dt, vx, vyO, vz, s, cruise, fear);
-        if (nearHull) for (let it = 0; it < 2; it++) {   // still touching her (with this frame's heading and pitch): slide out past her side (or ahead of her stem), and no velocity left into her
+        if (nearHull) for (let it = 0; it < 6; it++) {   // (at her stem one end may slide back in as the other comes clear: a few goes) still touching her (with this frame's heading and pitch): slide out past her side (or ahead of her stem), and no velocity left into her
           const d = this.hullBody(i, nx, ny, nz, 0.2); if (d <= 0) break;
+          if (it > 2 && (nx - HULL.x) * HULL.fx + (nz - HULL.z) * HULL.fz - HULL.mid > 0.5 * HULL.hl) { HP.x = HULL.fx * d; HP.z = HULL.fz * d; }   // athwart her stem, head to one side and tail to the other: the two ways out undo each other, so on ahead of her
           const ux = HP.x / d, uz = HP.z / d, e = d + 0.02; HULL.slides++; if (e > HULL.maxSlide) HULL.maxSlide = e;
           nx = Math.fround(nx + ux * e); nz = Math.fround(nz + uz * e); p[k] = nx; p[k + 2] = nz;
           const vn = (v[k] - HULL.vx) * ux + (v[k + 2] - HULL.vz) * uz; if (vn < 0) { v[k] -= ux * vn; v[k + 2] -= uz * vn; }
@@ -848,7 +849,7 @@ class Population {
   hullBody(i, x, y, z, m) {
     const C = this.capsule(), sc = this.scale[i], r = C ? C.r * sc : Math.max(this.halfW, this.halfH) * sc, h = C ? C.h * sc : Math.max(0.5 * this.sp.length * sc - r, 0);
     const oz = C ? C.cz * sc : 0, oy = C ? C.cy * sc : 0, cp = Math.cos(this.pitch[i]), fx = Math.sin(this.yaw[i]) * cp, fy = Math.sin(this.pitch[i]), fz = Math.cos(this.yaw[i]) * cp;
-    const n = h > 2 ? 5 : h > 0.3 ? 3 : 1, sg = (i & 1) ? 1 : -1, mm = m + 0.15 * r;   // (mm: a sphere swept round an ellipse reaches a little past the grown ellipse)
+    const n = h > 2 ? 7 : h > 0.8 ? 5 : h > 0.3 ? 3 : 1, sg = (i & 1) ? 1 : -1, mm = m + 0.15 * r;   // (mm: a sphere swept round an ellipse reaches a little past the grown ellipse)
     let best = 0, bx = 0, bz = 0;
     for (let s = 0; s < n; s++) {
       const q = oz + (n === 1 ? 0 : (2 * s / (n - 1) - 1) * h), d = hullPush(x + fx * q, y + oy + fy * q, z + fz * q, r, mm, sg);
