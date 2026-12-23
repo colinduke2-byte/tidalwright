@@ -79,7 +79,7 @@ export const SEA_LOOK = {
   // Within eyeNear metres of the lens a surface loses only eyeKeep of the red, green and blue the depth would take; the rest comes
   // back by eyeFar metres (the lens follows some 5 m behind him, so what he can touch is 6 to 8 m from it), and with the depth of the surface between eyeTop and eyeDeep, down to eyeLow of it. Sides and
   // undersides keep more of the blue (tops warm, hollows cool), bare sand most of it.
-  eyeNear: 12, eyeFar: 36, eyeTop: 13, eyeDeep: 34, eyeLow: 0.3, eyeKeep: [0.18, 0.46, 0.95], eyeSand: 0.42,
+  eyeNear: 12, eyeFar: 36, eyeTop: 13, eyeDeep: 34, eyeLow: 0.3, eyeKeep: [0.18, 0.46, 0.95], eyeSand: 0.42, eyeKelp: 0.55,
   fogFallMid: 0.22,  // dive.js: how fast the level (straight ahead) fog darkens with depth
 };
 export const glf = (x) => x.toFixed(3);   // a number written as a GLSL float
@@ -208,7 +208,7 @@ export function applyWaterTint(mat, onShader, key = '') {
           if (uDive > 0.0 && cameraPosition.y > 0.0) {   // reef view: looked down on from the boat, the living rock keeps the light and the colour it has for a diver
             float twRv = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor.rgb = mix(gl_FragColor.rgb, max(mix(vec3(twRv), gl_FragColor.rgb, 1.2), 0.0) * vec3(1.20, 1.24, 1.20), uDive * smoothstep(0.0, 1.5, cameraPosition.y) * smoothstep(0.2, 1.2, depth)); }
           if (uTwRefr > 0.5) { float twRl = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-            gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(gl_FragColor.rgb, vec3(twRl), 0.28) * vec3(0.82, 0.78, 0.68) * min(1.0, 0.30 / max(twRl, 0.02)), smoothstep(16.0, 55.0, length(cameraPosition - vTwWorld)) * (1.0 - uDive) * smoothstep(0.2, 1.2, depth)); }`;
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(gl_FragColor.rgb, vec3(twRl), 0.1) * vec3(0.96, 0.86, 0.74) * min(1.0, 0.36 / max(twRl, 0.02)), smoothstep(16.0, 55.0, length(cameraPosition - vTwWorld)) * (1.0 - uDive) * smoothstep(0.2, 1.2, depth)); }`;
   // Fish in the dive view, looked down on: their backs are made to match the bottom, so there they get a pale edge and more light.
   const fishy = !FISHY.test(key) ? '' : `
           if (uDive > 0.0) { float twRim = 1.0 - abs(dot(normalize(vTwNormal), normalize(cameraPosition - vTwWorld)));
@@ -381,7 +381,7 @@ export function applyWaterTint(mat, onShader, key = '') {
           float up = clamp(vTwNormal.y * 0.7 + 0.3, 0.0, 1.0);
           vec3 twTo = vTwWorld - cameraPosition; float twDist = length(twTo);
           // near the lens the eye makes up for part of what the water takes (SEA_LOOK.eyeNear)
-          float twEye = uTwUwEye * (1.0 - smoothstep(${glf(SEA_LOOK.eyeNear)}, ${glf(SEA_LOOK.eyeFar)}, twDist)) * mix(1.0, ${glf(SEA_LOOK.eyeLow)}, smoothstep(${glf(SEA_LOOK.eyeTop)}, ${glf(SEA_LOOK.eyeDeep)}, depth)) * (0.72 + 0.28 * up)${SANDY.test(key) ? ' * ' + glf(SEA_LOOK.eyeSand) : ''};
+          float twEye = uTwUwEye * (1.0 - smoothstep(${glf(SEA_LOOK.eyeNear)}, ${glf(SEA_LOOK.eyeFar)}, twDist)) * mix(1.0, ${glf(SEA_LOOK.eyeLow)}, smoothstep(${glf(SEA_LOOK.eyeTop)}, ${glf(SEA_LOOK.eyeDeep)}, depth)) * (0.72 + 0.28 * up)${SANDY.test(key) ? ' * ' + glf(SEA_LOOK.eyeSand) : /-kelp$/.test(key) ? ' * ' + glf(SEA_LOOK.eyeKelp) : ''};
           vec3 att = max(exp(-depth * uTwUwAbs * mix(vec3(1.0), vec3(${SEA_LOOK.eyeKeep.map(glf).join(', ')}), twEye)), vec3(0.012, 0.03, 0.05));
           float caus = twCausticUw(vTwWorld.xz, uTime, depth) * up * exp(-depth / 11.0) * step(0.001, depth) * uTwUw.w;
           // (the water between washes the surface's own colour toward its brightness before the water tints it: SEA_LOOK)
