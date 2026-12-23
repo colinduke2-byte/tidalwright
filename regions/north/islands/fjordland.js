@@ -850,7 +850,7 @@ function fallMesh(W, G, H, f) {
       const ya = H(a.x, a.z) ?? 0, yb = H(b.x, b.z) ?? 0, ym = H(m.x, m.z) ?? 0, yn = H(n.x, n.z) ?? ym, lift = c < 2 ? 0.25 : 0.8, g = Math.max(0, (yn - ym) / 2.5);
       if (!q && !pc) topY = ym;
       if (pc) run += Math.hypot(m.x - pc.x, m.z - pc.z, ym - py); pc = { x: m.x, z: m.z }; py = ym;
-      const sp = 8, i = W.pos.length / 3; tc.copy(blue).lerp(white, 0.35 + 0.65 * sm(0.4, 1.2, g));
+      const sp = 8, i = W.pos.length / 3; tc.copy(blue).lerp(white, c < 10 ? 1 : 0.35 + 0.65 * sm(0.4, 1.2, g));
       W.pos.push(a.x, Math.max(-0.5, Math.max(ya, ym - 1) + lift), a.z, m.x, Math.max(-0.35, ym + lift * 1.35), m.z, b.x, Math.max(-0.5, Math.max(yb, ym - 1) + lift), b.z);
       for (const e of [-1, 0, 1]) { W.col.push(tc.r, tc.g, tc.b); W.flow.push(run * 0.5, e, sp); }
       if (prev >= 0) for (const e of [0, 1]) W.idx.push(prev + e, i + e, prev + e + 1, prev + e + 1, i + e, i + e + 1);
@@ -896,9 +896,9 @@ export function* build(I, ctx) {
       if (rng() > dens * 0.6 || inTown(x, z, 30) || nearFront(x, z)) continue;
       const f = P.frame(x, z), side = f.u >= 0 ? 1 : -1, k = 1 + ((rng() * 3.2) | 0);
       for (let j = 0; j < k; j++) {
-        const c = -3 + Math.pow(rng(), 1.4) * 9, q = G.shore(f.s + (rng() - 0.5) * 9, side, c), sz = 1.3 + Math.pow(rng(), 1.5) * 4.8;
+        const c = -3 + Math.pow(rng(), 1.4) * 9, q = G.shore(f.s + (rng() - 0.5) * 9, side, c), sz = 1 + Math.pow(rng(), 2) * 4;
         const key = rng() < 0.12 ? 'rockA' : 'rockB';
-        const y = wallRock(sc, H, key, q.x, q.z, sz, rng() * TAU, tc.copy(cols[(rng() * 4) | 0]).multiplyScalar(0.46 + rng() * 0.2).clone(), 0.24);
+        const y = wallRock(sc, H, key, q.x, q.z, sz, rng() * TAU, tc.copy(cols[(rng() * 4) | 0]).multiplyScalar(0.3 + rng() * 0.16).clone(), 0.34);
         if (y != null) { apron++; if (y + sz * 0.5 > -0.3 && sz > 1.2) obstacles.push({ x: q.x, z: q.z, r: sz * 0.9 }); }
       }
     }
@@ -961,7 +961,7 @@ export function* build(I, ctx) {
     if (inTown(p.x, p.z, 40)) continue;
     G.geo(p.x, p.z, g); if ((g.ice && g.cV < 30) || g.cE < 20) continue;
     const sz = 2.5 + Math.pow(rng(), 1.7) * 7, key = rng() < 0.85 ? 'rockB' : 'rockA';
-    if (wallRock(sc, H, key, p.x, p.z, sz, Math.atan2(P.d.x, P.d.z) + (rng() - 0.5) * 0.8, tc.copy(cols[(rng() * 4) | 0]).multiplyScalar(0.5 + rng() * 0.18).clone(), 0.55) != null) outcrops++;
+    if (wallRock(sc, H, key, p.x, p.z, sz, Math.atan2(P.d.x, P.d.z) + (rng() - 0.5) * 0.8, tc.copy(cols[(rng() * 4) | 0]).multiplyScalar(0.34 + rng() * 0.14).clone(), 0.55) != null) outcrops++;
   }
   yield 'outcrops';
   // the plateau's rock piles: split blocks and slabs on the tors (the record's places, a sequence of its own: nothing planted on the shore moves them)

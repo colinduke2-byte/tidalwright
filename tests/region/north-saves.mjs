@@ -1,7 +1,7 @@
 // Save and load in the cold north, in the real page (Phase 13 task 3.4). One headless browser, run alone, a few minutes:
 //   flock $S/browser.lock node --import ./tests/zone/on-index.mjs tests/region/north-saves.mjs
 // The world is one connected sea (oneworld.js), so the north has no map of its own: a save made there says region 'home', origin 0, 0, and its
-// places are world metres; the north's own systems are up round her when it loads (regions/near.js).
+// places are world metres (the loader's `state` names the part of that sea she is in, 'north' here, and its `current` stays the home sea); the north's own systems are up round her when it loads (regions/near.js).
 // ?region=north starts in the north. The fjord boat is made the player's own boat in the save (the tier with regionYard 'north'), a
 // cairn is read through cairns.js, two of the Kenwyn's points and a disc are found, the stall has traded, the drysuit is bought and
 // the cold meter is part full. Four saves are made where a player makes them: on foot by the stall in Ravenhithe, diving on the
@@ -13,6 +13,7 @@
 //     fjord boat where she was saved, the anchor and reef as saved, the player at the helm, and the diver (Phase 14, save-place.js)
 //     back under water over the Kenwyn where and as deep as she saved, no longer at the helm. In the
 //     ice she is still where she was after three seconds of play: no floe was over her to put her out of it, and she took no hit.
+//   - on foot over water on the quay; on the barque's deck and below in her cabin at anchor in the fjord: back at the same spot aboard.
 // No console errors.
 import { open } from '../dive/harness.mjs';
 
@@ -98,12 +99,12 @@ await h.page.waitForFunction(() => { const R = window.__tw.regionLoader.regions.
 await h.adv(0.5);
 const back = await h.ev(async () => {
   const tw = window.__tw, O = await import('/origin.js'), G = tw.state.g, sys = tw.regionLoader.regions.get('north').sys;
-  return { state: tw.regionLoader.state, origin: [O.ORIGIN.x, O.ORIGIN.z], mode: tw.player.mode, p: [tw.player.position.x, tw.player.position.z], b: [tw.boat.position.x, tw.boat.position.z], anchor: !!tw.boat.anchored,
+  return { state: tw.regionLoader.state, world: tw.regionLoader.current.id, origin: [O.ORIGIN.x, O.ORIGIN.z], mode: tw.player.mode, p: [tw.player.position.x, tw.player.position.z], b: [tw.boat.position.x, tw.boat.position.z], anchor: !!tw.boat.anchored,
     cairn: sys.cairns.thread.isRead('quarry'), cairns: sys.cairns.thread.count(), disc: !!(G.discs && G.discs.kenwyn), log: !!G.found['north-trawler/log'], floats: !!G.found['north-trawler/floats'],
     stall: G.regionTrade && G.regionTrade.north, suit: tw.cold.drysuit, cold: tw.cold.meter, tier: tw.yard.spec().tier, seen: window.__seen.slice() };
 });
-ok(`after Continue the world stays the one sea (${back.seen.length} frames: ${[...new Set(back.seen)].join(', ')})`, back.seen.length > 0 && back.seen.every((r) => r === 'home' || r === 'home-held'));
-ok('the town save loads in the one sea, its origin where it was', back.state === 'home' && back.origin[0] === AT.x && back.origin[1] === AT.z, JSON.stringify(back));
+ok(`after Continue the world stays the one sea (${back.seen.length} frames: ${[...new Set(back.seen)].join(', ')})`, back.seen.length > 0 && back.seen.every((r) => /^(home|north)(-held)?$/.test(r)));
+ok('the town save loads in the one sea, its origin where it was', back.world === 'home' && back.state === 'north' && back.origin[0] === AT.x && back.origin[1] === AT.z, JSON.stringify(back));
 ok(`she stands by the stall where she saved (${back.mode}, ${Math.hypot(back.p[0] - town.p[0], back.p[1] - town.p[1]).toFixed(2)} m off)`, back.mode === 'walk' && Math.hypot(back.p[0] - town.p[0], back.p[1] - town.p[1]) < 0.5);
 ok('the fjord boat lies at the anchorage, at anchor, and is still the boat she sails', Math.hypot(back.b[0] - town.b[0], back.b[1] - town.b[1]) < 1 && back.anchor && back.tier === fjTier);
 ok(`the cairn read (${back.cairns.join(' of ')}), the Kenwyn's log and floats, the disc and the stall's record came back`, back.cairn && back.cairns[0] === 1 && back.log && back.floats && back.disc && JSON.stringify(back.stall) === JSON.stringify(stall), JSON.stringify(back.stall));
@@ -124,7 +125,7 @@ for (const [k, R, want] of [['diving on the Kenwyn', kenwyn, 'diving over her wh
         for (const off of [T.bow * 0.85, T.mid, -T.stern * 0.7]) for (const o of I.pack.obstacles(b, 40)) w = Math.min(w, Math.hypot(b.x + fx * off - o.x, b.z + fz * off - o.z) - o.r - T.beam / 2); return w; })() };
   }, [KEY, R.text, k === 'in the pack ice' ? 3 : 0, TIER]);
   const off = Math.hypot(L.b[0] - R.b[0], L.b[1] - R.b[1]), off1 = Math.hypot(L.b1[0] - R.b[0], L.b1[1] - R.b[1]);
-  const base = L.loaded && L.state === 'home' && L.origin[0] === AT.x && L.origin[1] === AT.z && off < 1 && L.anchor === R.anchor && L.reef === R.reef && L.tier === fjTier && (R.mode === 'dive' ? L.mode === 'dive' && Math.hypot(L.p[0] - R.p[0], L.p[1] - R.p[1]) < 0.5 && Math.abs(L.y - R.y) < 0.5 : L.mode === 'helm');
+  const base = L.loaded && L.state === 'north' && L.origin[0] === AT.x && L.origin[1] === AT.z && off < 1 && L.anchor === R.anchor && L.reef === R.reef && L.tier === fjTier && (R.mode === 'dive' ? L.mode === 'dive' && Math.hypot(L.p[0] - R.p[0], L.p[1] - R.p[1]) < 0.5 && Math.abs(L.y - R.y) < 0.5 : L.mode === 'helm');
   // (in the 3 s her sail moves her on a little, slowed by the ice: no floe put her out of its way, she touches none and took no hit)
   if (k === 'in the pack ice') ok(`${k}: loads by Longfjord, the fjord boat where she was (${off.toFixed(2)} m), in the ice (drag ${(+L.drag).toFixed(2)}); after 3 s of play ${off1.toFixed(2)} m on at ${L.v.toFixed(2)} m/s, ${L.clear.toFixed(1)} m clear of every solid floe, no hit, at ${want}`, base && off1 < 4 && L.clear > 0.5 && L.drag > 0.5 && !L.hit, JSON.stringify(L));
   else ok(`${k}: loads by Longfjord, the fjord boat where she was (${off.toFixed(2)} m), anchor ${L.anchor ? 'down' : 'up'}, reef ${L.reef}, at ${want}`, base, JSON.stringify(L));
@@ -141,10 +142,38 @@ const reload = (text) => h.ev(async ([key, text]) => {
 }, [KEY, text]);
 for (const [name, f] of [['the outer half of the quay', 0.75], ['the quay\'s head', 0.95]]) {
   const q = { x: QY.x + qd.x * QY.len * f, z: QY.z + qd.z * QY.len * f };
-  const S = await save((tw, a) => { window.__twTeleport(a.x, a.z, 'walk', null, 0.4, 0.1); tw.boat.position.set(a.bx, 0, a.bz); tw.boat.speed = 0; tw.boat.restoreRig({ reef: 0, anchor: 1 }); return { g: tw.world.groundAt(a.x, a.z), wh: tw.world.walkHeight(a.x, a.z) }; }, { x: q.x, z: q.z, bx: H.x, bz: H.z });
+  const S = await save((tw, a) => { window.__twTeleport(a.x, a.z, 'walk', null, 0.4, 0.1); tw.boat.position.set(a.bx, 0, a.bz); tw.boat.speed = 0; tw.boat.restoreRig({ reef: 0, anchor: 1 });
+    for (let i = 0; i < 900 && !(tw.world.walkHeight(a.x, a.z) > 0); i++) tw.advance(0.05);   // (up the fjord a moment ago: the quay is built as she comes back to it)
+    window.__twTeleport(a.x, a.z, 'walk', null, 0.4, 0.1); return { g: tw.world.groundAt(a.x, a.z), wh: tw.world.walkHeight(a.x, a.z) }; }, { x: q.x, z: q.z, bx: H.x, bz: H.z });
   ok(`${name}: a save on foot over water (ground ${S.g.toFixed(2)} m, quay top ${S.wh.toFixed(2)} m, saved ${S.mode})`, S.g < -0.75 && S.wh > 0 && S.mode === 'walk' && Math.hypot(S.p[0] - q.x, S.p[1] - q.z) < 0.5);
   const R = await reload(S.text), off = Math.hypot(R.p[0] - S.p[0], R.p[1] - S.p[1]);
-  ok(`${name}: loads on foot where she saved (${R.mode}, ${off.toFixed(2)} m off, at ${R.y.toFixed(2)} m)`, R.loaded && R.state === 'home' && R.mode === 'walk' && off < 0.2 && Math.abs(R.y - S.wh) < 0.3, JSON.stringify(R));
+  ok(`${name}: loads on foot where she saved (${R.mode}, ${off.toFixed(2)} m off, at ${R.y.toFixed(2)} m)`, R.loaded && R.state === 'north' && R.mode === 'walk' && off < 0.2 && Math.abs(R.y - S.wh) < 0.3, JSON.stringify(R));
+}
+// ---- aboard in the fjord: on her deck, and below in her cabin (the barque, at anchor on the Sill) ----
+{
+  const spot = F.at(220, 0);   // (on the Sill, 25 m deep: an anchor holds there)
+  const aboard = await h.ev(async (at) => {
+    const tw = window.__tw, Y = await import('/shipyard.js'), { RIG } = await import('/ship.js'), tier = Y.tierOf('barque');
+    const R = JSON.parse(JSON.stringify(tw.yard.record)); R.owned = [...new Set([...(R.owned || [0]), tier])]; R.tier = tier; tw.state.g.yard = R; tw.advance(0.1);
+    tw.player.setMode('helm'); tw.boat.position.set(at.x, 0, at.z); tw.boat.heading = 0.8; tw.boat.speed = 0; tw.boat.restoreRig({ reef: 0, anchor: 1 }); tw.advance(1);
+    const D = RIG[tier].deck; tw.crew.standAt(1.6, D.zmin + 1.3); tw.advance(0.2);
+    tw.player.setMode('crew', { x: tw.player.position.x, y: tw.player.position.y, z: tw.player.position.z, facing: tw.boat.heading + 1.2 }); tw.advance(0.1);
+    tw.state.save({ now: true }); const c = tw.crew.local, out = { tier, shown: tw.yard.spec().tier, mode: tw.player.mode, deck: [c.x, c.z], b: [tw.boat.position.x, tw.boat.position.z], deckText: localStorage.getItem(tw.state.saveKey) };
+    tw.player.setMode('helm'); tw.advance(0.1); const G = RIG[tier]; tw.crew.standAt(0, G.houses[G.cabin || 0].z0 - 0.4); tw.advance(0.1);
+    const C = tw.cabins; out.went = C.goBelow(); for (let i = 0; i < 80 && (C.busy || !C.below); i++) tw.advance(0.1);
+    tw.advance(0.3); out.below = C.below; out.cab = [C.local.x, C.local.z]; tw.state.save({ now: true }); out.belowText = localStorage.getItem(tw.state.saveKey); return out;
+  }, { x: spot.x, z: spot.z });
+  ok(`saves on her deck (${aboard.mode}) and below (${aboard.below ? 'below' : 'not below'}) at anchor in the fjord`, aboard.shown === aboard.tier && aboard.mode === 'crew' && aboard.went && aboard.below);
+  for (const [name, text, low] of [['on her deck', aboard.deckText, false], ['below in her cabin', aboard.belowText, true]]) {
+    const L = await h.ev(async ([key, text]) => {   // (put ashore at home first, so nothing is still standing where it was)
+      const tw = window.__tw; if (tw.cabins.below) { tw.player.setMode('helm'); tw.advance(0.2); } window.__twTeleport(0, 0, 'walk', null, 0, 0.1); tw.advance(0.2); localStorage.setItem(key, text);
+      const loaded = tw.state.load(); if (loaded) tw.menu.onContinue(); tw.advance(0.4); const c = tw.crew.local, k = tw.cabins.local;
+      return { loaded, mode: tw.player.mode, below: tw.cabins.below, deck: [c.x, c.z], cab: [k.x, k.z], b: [tw.boat.position.x, tw.boat.position.z], tier: tw.yard.spec().tier };
+    }, [KEY, text]);
+    const was = low ? aboard.cab : aboard.deck, now = low ? L.cab : L.deck, off = Math.hypot(now[0] - was[0], now[1] - was[1]), bo = Math.hypot(L.b[0] - aboard.b[0], L.b[1] - aboard.b[1]);
+    ok(`${name}: loads at the same spot aboard (${L.below ? 'below' : L.mode}, ${off.toFixed(3)} m off; the ship ${bo.toFixed(2)} m)`, L.loaded && L.mode === 'crew' && L.below === low && off < 0.05 && bo < 1.5 && L.tier === aboard.tier, JSON.stringify(L));
+  }
+  await h.ev(() => { const tw = window.__tw; if (tw.cabins.below) tw.player.setMode('helm'); tw.advance(0.2); });
 }
 { // a home save on the home pier: the same save with the region and origin at home
   const w0 = JSON.parse(town.text);
