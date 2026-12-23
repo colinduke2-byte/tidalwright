@@ -10,7 +10,7 @@
 //   createRooms(list)                -> { group, walkAt, solidAt, inRoom, update(p, dark), boxes(all), dispose }
 // A room is drawn only while you stand near its door (SHOW), so from the street or the sea it costs nothing.
 import * as THREE from 'three';
-import { roomSolid } from './home-look.js';
+import { roomSolid, ROOMER } from './home-look.js';
 import { K, bakeSteps, roomGeometry, roomMaterial, setDark } from './room-kit.js';
 import { kitOf, lin, mul, mixc, rnd, C } from './room-goods.js';
 import { frameBudget } from './lod.js';
@@ -166,6 +166,52 @@ function* house(G, R, k) {
   if (k) { const x = -0.66, y = Z0 + 0.36; as(K.wood, () => { box(x, 0.24, y, 0.74, 0.03, 0.34, C.wood); for (const s of [-1, 1]) { box(x, 0.36, y + s * 0.18, 0.78, 0.24, 0.024, C.oak); box(x + s * 0.39, s > 0 ? 0.44 : 0.38, y, 0.024, s > 0 ? 0.42 : 0.3, 0.38, C.oak); const r = []; for (let i = 0; i <= 8; i++) { const a = -0.75 + 1.5 * i / 8; r.push([x + s * 0.28, 0.022 + 0.42 * (1 - Math.cos(a)) * 0.35, y + Math.sin(a) * 0.4]); } tube(r, 0.02, 7, C.dark); box(x + s * 0.28, 0.14, y, 0.04, 0.2, 0.05, C.dark); } }); as(K.quilt, () => P.blob(x - 0.08, R.fl + 0.25, y, 0.56, 0.17, 0.33, [0.96, 0.94, 0.9], 6, 18, 5), 4); G.pillow(x + 0.27, 0.256, y, 0.17, 0.26, C.white, 0.09); block(x, y, 0.42, 0.24, 0.6); }
 }
 
+/** The owner's own house (home-look.js houseInside): the hearth on the gable, the bed in the back corner, a table under the front window, a dresser, a desk with
+ *  the chart, and the keepsakes people gave (box.keep). bed: where one stands to go to sleep. */
+FURNISH.homestead = function* (G, R) {
+  const { X0, X1, Z0, Z1, at } = R, { box, lathe, as, block, P, tube } = G, B = R.box, hz = B.hearth, keep = B.keep, dr = R.door, cl = mixc(mul(B.col, 0.8), C.oak, 0.12), bx = beamsX(R), wins = (s) => R.ops.filter((q) => q.side === s), sill = (q) => q.v0 - R.fl + 0.001, quilt = cl[2] > cl[0] ? 0 : 1;
+  // the hearth; over it the clock, or the two plates of birds
+  G.hearth(X0, hz, 1, 0.5); { const m = 1.565, x = X0 + 0.49, pl = keep.includes('p') || keep.includes('c'); G.out = [1, 0]; G.jar(x, m, hz - 0.62, 0.055, 0.17, C.blue); if (!pl) G.clock(X0 + 0.394, 1.93, hz); G.candle(x, m, hz - 0.34); G.tin(x, m, hz + 0.34, 0.045, 0.11, C.red); G.jar(x, m, hz + 0.6, 0.05, 0.15, C.clay); G.kettle(X0 + 0.62, 0.06, hz + 0.3, 0.9);
+    const hang = (z, y, w, k) => G.item('plate of a bird', () => { P.push(X0 + 0.4, R.fl + y, z, Math.PI / 2); B.plate(P, 0, 0, 0, w, k); P.pop(); }, true); if (keep.includes('p')) hang(hz - 0.29, 1.98, 0.42, 'p'); if (keep.includes('c')) hang(hz + 0.29, 1.98, 0.42, 'c'); G.out = [0, 1]; }
+  yield;
+  // the bed, its chest, a mat before it
+  { const x = X1 - 1.04, z = Z0 + 0.54; G.bed(x, z, 2.04, 0.98, 1, quilt); R.bed = [x - 0.28, z + 0.95]; }
+  yield;
+  { const x = X1 - 2.36, z = Z0 + 0.38; as(K.planks, () => box(x, 0.2, z, 0.5, 0.4, 0.62, C.dark, { skip: '+y' }), 6); as(K.wood, () => box(x, 0.43, z, 0.54, 0.06, 0.66, C.wood)); as(K.metal, () => { for (const s of [-1, 1]) box(x + s * 0.18, 0.21, z + 0.315, 0.035, 0.42, 0.012, C.iron); }); G.knob(x, 0.32, z + 0.31, 0, 1, 0.022); G.folded(x, 0.46, z, 0.4, 0.3, 3, [C.white, cl, C.linen]); block(x, z, 0.27, 0.34, 0.6); }
+  yield;
+  // the table under the front window, laid
+  { const x = X1 - 0.74, z = Z1 - 0.56, t = 0.77; G.table(x, z, 1.1, 0.7, 0.74); G.chair(x - 0.8, z + 0.04, Math.PI / 2); G.bowl(x + 0.12, t, z + 0.14, 0.14, C.white); for (let i = 0; i < 4; i++) G.fruit(x + 0.12 + 0.058 * Math.cos(i * 1.57 + 0.4), t + 0.033, z + 0.14 + 0.058 * Math.sin(i * 1.57 + 0.4), 0.04, [C.red, C.yellow, C.green, C.red][i]); G.plate(x - 0.34, t, z - 0.06); G.loaf(x - 0.34, t + 0.008, z - 0.06, 0.6); G.mug(x - 0.36, t, z + 0.19, C.blue); G.mug(x + 0.36, t, z - 0.16, C.clay); G.candle(x - 0.1, t, z - 0.02); G.cheese(x + 0.12, t, z - 0.2, 0.07); }
+  yield;
+  // a dresser on the back wall between the windows, plates over it
+  { const x1 = X1 - 2.72, x0 = Math.max(x1 - 1.02, X0 + 1.86), x = (x0 + x1) / 2, z = Z0 + 0.23, w = x1 - x0; G.out = [0, 1]; as(K.paint, () => { box(x, 0.45, z, w, 0.78, 0.42, cl, { skip: '+y' }); for (const s of [-1, 1]) { box(x + s * w / 4, 0.36, z + 0.216, w / 2 - 0.07, 0.5, 0.018, mul(cl, 1.22)); box(x + s * w / 4, 0.73, z + 0.216, w / 2 - 0.07, 0.16, 0.018, mul(cl, 1.22)); G.knob(x + s * 0.07, 0.45, z + 0.225, 0, 1); G.knob(x + s * w / 4, 0.73, z + 0.225, 0, 1); } }); box(x, 0.03, z - 0.02, w - 0.06, 0.06, 0.36, C.dark); G.top(x, 0.885, z, w + 0.05, 0.46, C.wood, 0.045); block(x, z, w / 2, 0.25, 0.9);
+    G.item('jug', () => as(K.gloss, () => { const a = x - w / 2 + 0.14; lathe(a, 0.885, z, [[0.07, 0], [0.1, 0.05], [0.105, 0.12], [0.06, 0.2], [0.055, 0.23], [0.075, 0.27], [0.066, 0.27], [0, 0.2]], 18, C.blue, { cols: [C.blue, C.blue, C.white, C.blue, C.blue, C.white, C.blue] }); tube([[a, 1.13, z + 0.06], [a + 0.02, 1.12, z + 0.13], [a + 0.02, 1.03, z + 0.13], [a, 0.97, z + 0.085]], 0.012, 7, C.blue); })); G.plate(x, 0.885, z + 0.05); G.cheese(x, 0.893, z + 0.05, 0.075); for (let i = 0; i < 3; i++) G.book(x + w / 2 - 0.2 + i * 0.045, 0.885, z - 0.04, 0.19 + 0.03 * (i % 2), [C.red, C.green, C.dark][i], 0);
+    yield* G.shelving(at.b, -x1 + 0.03, -x0 - 0.03, [1.35, 1.7], 0.17, (px, v, pz, i, j) => { if (j) { i % 3 === 2 ? G.jar(px, v, pz, 0.045, 0.15, C.cream) : G.mug(px, v, pz, [C.white, C.blue][i % 2]); return; } G.item('plate', () => { P.push(px, R.fl + v + 0.118, pz - 0.03, 0, Math.PI / 2 - 0.2, 0); as(K.gloss, () => P.lathe(0, 0, 0, [[0.05, -0.012], [0.112, 0.006], [0.115, 0.01], [0.07, -0.002], [0, -0.002]], 20, C.white, { cols: [C.white, C.white, i % 2 ? C.blue : mixc(C.white, C.blue, 0.4), C.white] })); P.pop(); }); }, { bay: 1.1, foot: 1.26, head: 0.3 }); }
+  yield;
+  // the desk in the back corner: the chart unrolled, a lantern, ink and books; its stool
+  { const x = X0 + 0.62, z = Z0 + 0.29, t = 0.77; G.out = [0, 1]; G.table(x, z, 1.1, 0.5, 0.74, C.oak); G.item('chart', () => { P.quad([x - 0.26, R.fl + t + 0.004, z + 0.2], [x + 0.3, R.fl + t + 0.004, z + 0.17], [x + 0.28, R.fl + t + 0.004, z - 0.2], [x - 0.28, R.fl + t + 0.004, z - 0.17], lin('#e6d9b2')); const q = (a, b, c, d, k) => P.quad([x + a, R.fl + t + 0.006, z + d], [x + b, R.fl + t + 0.006, z + d], [x + b, R.fl + t + 0.006, z + c], [x + a, R.fl + t + 0.006, z + c], k); q(-0.22, 0.24, -0.14, 0.14, lin('#bcd6d4')); q(-0.12, 0.02, -0.06, 0.05, C.leaf); q(0.09, 0.17, 0.0, 0.08, C.leaf); }); G.roll([x - 0.18, t + 0.028, z - 0.215], [x + 0.26, t + 0.028, z - 0.215]); G.lantern(x + 0.42, t, z - 0.08, 0.9, C.brass, 0); for (let i = 0; i < 3; i++) G.book(x - 0.4, t + i * 0.034, z - 0.02 + 0.01 * i, 0.034, [C.red, C.blue, C.green][i], 1); G.stool(x + 0.12, z + 0.44); }
+  yield;
+  // the wall this side of the hearth: a bench with boots under it and coils on it; a net with floats over it, or the burgee and the needle
+  { const z0 = hz + 0.98, z1 = Z1 - 0.12, z = (z0 + z1) / 2, x = X0 + 0.2, w = z1 - z0; as(K.wood, () => { box(x, 0.42, z, 0.36, 0.045, w, C.wood); for (const q of [-1, 1]) box(x, 0.2, z + q * (w / 2 - 0.05), 0.32, 0.4, 0.045, C.oak); }); block(x, z, 0.19, w / 2, 0.6); G.boots(x + 0.02, 0, z - 0.12, Math.PI / 2, C.dark); G.basket(x, 0, z + 0.18, 0.13, 0.2); G.coil(x, 0.443, z - w / 2 + 0.2, 0.13, 4); if (w > 0.6) G.pillow(x - 0.01, 0.443, z + w / 2 - 0.2, 0.26, 0.3, cl, 0.12);
+    yield;
+    const k = Math.min(hz + 1.25, Z1 - 0.42); if (keep.includes('b')) G.item('burgee', () => { P.push(X0 + 0.004, 0, k, Math.PI / 2); as(K.wood, () => P.beam([-0.33, R.fl + 2.1, 0.03], [-0.33, R.fl + 1.42, 0.03], 0.03, C.dark)); as(K.cloth, () => { for (const [a, b, c] of [[0, 1, C.white], [0.34, 0.66, lin('#b5493c')]]) P.quad([-0.31, R.fl + 2.05 - 0.5 * b, 0.026 + a * 0.01], [0.36, R.fl + 1.87 - 0.14 * b, 0.026 + a * 0.01], [0.36, R.fl + 1.87 - 0.14 * a, 0.026 + a * 0.01], [-0.31, R.fl + 2.05 - 0.5 * a, 0.026 + a * 0.01], c); }); P.pop(); }, true);
+    else { G.netting([X0 + 0.05, 2.12, k - 0.4], [X0 + 0.05, 2.14, k + 0.34], 0.7, 0.08, C.tar, 9, 7); for (let i = 0; i < 3; i++) G.item('float', () => G.float(X0 + 0.1, 2.0 - 0.04 * Math.sin((i + 0.5) / 3 * Math.PI), k - 0.27 + i * 0.25, 0.066, [C.red, C.glass, C.yellow][i]), true); }
+    if (keep.includes('n')) G.item('net needle', () => { P.push(X0 + 0.004, R.fl, k, Math.PI / 2); as(K.wood, () => { P.box(0, 1.24, 0.02, 0.44, 0.07, 0.02, lin('#d9b27a')); P.tri([0.22, 1.205, 0.031], [0.32, 1.24, 0.031], [0.22, 1.275, 0.031], lin('#d9b27a')); }); as(K.rope, () => P.box(0.02, 1.24, 0.034, 0.26, 0.075, 0.012, C.rope)); P.pop(); }, true); }
+  yield;
+  // the door's leaf stands open against the wall; coats on the other side of it
+  { const w = dr.u1 - dr.u0, H = dr.v1 - R.fl; P.push(dr.u0 - 0.03, R.fl, Z1 - 0.05, Math.PI - 0.1); G.item('door', () => { as(K.paint, () => { for (let i = 0; i < 5; i++) P.box(w * (i + 0.5) / 5, H / 2 + 0.01, 0, w / 5 - 0.008, H - 0.06, 0.045, mul(cl, 0.9 + 0.2 * rnd(i, 5, 7))); for (const v of [0.22, 0.78]) P.box(w / 2, H * v, 0.036, w - 0.08, 0.13, 0.03, mul(cl, 0.85)); }); as(K.metal, () => { P.box(w - 0.1, H * 0.5, 0.034, 0.05, 0.16, 0.012, C.iron); P.lathe(w - 0.1, H * 0.5, 0.06, [[0, -0.02], [0.02, 0], [0, 0.02]], 10, C.brass); }); }, true); P.pop(); }
+  yield;
+  { const e = wins('f').filter((q) => q.u0 > dr.u1).map((q) => q.u0)[0] ?? X1, a = dr.u1 + 0.14, b = Math.min(e - 0.22, a + 0.62); if (b - a > 0.3) pegs(G, at.f, a, b, 1.74, b - a > 0.55 ? 2 : 1, (p, i) => G.oilskin(p[0], 1.74, Z1 - 0.032, i ? C.blue : C.yellow, !i, 0.9)); }
+  yield;
+  // curtains, plants on the sills, the rug and the lamp, a picture; the light of every window
+  for (const [i, q] of wins('f').entries()) G.curtain(at.f, q.u0, q.u1, q.v0, q.v1, i ? C.linen : C.red); for (const q of wins('b')) { const u = -(q.u0 + q.u1) / 2; if (sill(q) > 0.8) { G.plant(u - 0.16, sill(q), Z0 + 0.075, 0.6, C.leaf); G.jar(u + 0.2, sill(q), Z0 + 0.075, 0.045, 0.13, C.blue); } } for (const q of wins('r')) { const z = -(q.u0 + q.u1) / 2; G.curtain(at.r, q.u0, q.u1, q.v0, q.v1, C.red); G.plant(X1 - 0.075, sill(q), z, 0.66, lin('#4f7f58')); }
+  G.out = [0, 1]; { const b = wins('b').map((q) => -q.u0).filter((x) => x > 0), x = (Math.max(0, ...b) + 0.12 + X1) / 2; if (X1 - x > 0.3) G.frame(X1 - 0.3, 1.62, Z0 + 0.004, 0.34, 0.42, C.cream, (q, poly) => { q(0.08, 0.92, 0.07, 0.93, lin('#d9cfa8')); poly([[0.3, 0.16], [0.7, 0.16], [0.64, 0.5], [0.36, 0.5]], C.blue); poly([[0.5, 0.84], [0.64, 0.72], [0.58, 0.5], [0.42, 0.5], [0.36, 0.72]], C.clay); }); }
+  yield;
+  G.rug((X0 + X1) / 2 - 0.2, 0.12, 0.92, 0.56, [cl, C.linen, C.red]); G.lamp(bx[Math.floor((bx.length - 1) / 2)], 0.1, 0.36);
+  yield;
+  P.tag = 3; for (const q of R.ops) { const A = at[q.side], n = 2, o = -0.1; for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { const a = q.u0 + (q.u1 - q.u0) * i / n, b = q.u0 + (q.u1 - q.u0) * (i + 1) / n, c = q.v0 + (q.v1 - q.v0) * j / 2, d = q.v0 + (q.v1 - q.v0) * (j + 1) / 2; P.quad(A(b, c, o), A(a, c, o), A(a, d, o), A(b, d, o), [1, 1, 1]); } } P.tag = 0;
+  as(K.wood, () => { for (const q of R.ops) { const A = at[q.side], um = (q.u0 + q.u1) / 2, vm = (q.v0 + q.v1) / 2, o = -0.085; P.beam(A(um, q.v0, o), A(um, q.v1, o), 0.028, C.white); P.beam(A(q.u0, vm, o), A(q.u1, vm, o), 0.028, C.white); } });
+};
+
 /** The room of one house: kind (a FURNISH key), f (the house on its plot), box (what buildHouse returned: the faces with their openings, the plot). */
 export function buildRoom(kind, f, box) { const go = (g) => { for (;;) { const s = g.next(); if (s.done) return s.value; } }, r = go(roomSteps(kind, f, box)), q = go(meshSteps(kind, f, box)); r.geo = roomGeometry(q); r.tris = q.n / 3; r.baked = q; return r; }
 /** The shell and the furniture, written into a RoomPoly. dry: only what the walker, the lamps and the camera need; nothing is drawn yet. */
@@ -173,7 +219,7 @@ function* lay(kind, f, box, dry) {
   const w = f.w, d = f.d, X1 = w / 2 - T, Z1 = d / 2 - T, X0 = -X1, Z0 = -Z1, fl = FLOOR, h = box.h ?? Math.min(2.56, box.wallH - 0.12), faces = box.faces;
   const door = faces.f[4].find((q) => q.door && !q.planks), u0 = door.u0, u1 = door.u1;
   const at = { f: (u, v, o = 0) => [u, v, Z1 - o], b: (u, v, o = 0) => [-u, v, Z0 + o], r: (u, v, o = 0) => [X1 - o, v, -u], l: (u, v, o = 0) => [X0 + o, v, u] };
-  const R = { X0, X1, Z0, Z1, W: w, D: d, fl, h, at, lamps: [], wins: [], counter: null, ops: box.ops, top: h, door }, G = kitOf(R, dry), { P, as } = G, wood = box.trim || C.oak;
+  const R = { X0, X1, Z0, Z1, W: w, D: d, fl, h, at, lamps: [], wins: [], counter: null, ops: box.ops, top: h, door, box }, G = kitOf(R, dry), { P, as } = G, wood = box.trim || C.oak;
   // the floor: boards along the room, a stone at the door; the ceiling of boards between its beams
   as(K.planks, () => P.quad([X0, fl, Z1], [X1, fl, Z1], [X1, fl, Z0], [X0, fl, Z0], box.floor || mul(C.board, 0.92), { uv: [[X0, Z1], [X1, Z1], [X1, Z0], [X0, Z0]], cell: 0.42 }), 1);
   as(K.stone, () => P.quad([u0, fl, d / 2 - 0.02], [u1, fl, d / 2 - 0.02], [u1, fl, Z1], [u0, fl, Z1], C.stoneL)); P.boxes.push([X0, X1, -1, fl, Z0, Z1, 0]);
@@ -182,7 +228,7 @@ function* lay(kind, f, box, dry) {
   const wall = (side, L, ops) => {
     const A = at[side], us = new Set([-L, L]), vs = new Set([fl, fl + 0.9, 1.5, 2.05, h]), lx = side === 'f' || side === 'b'; for (const q of ops) { us.add(q.u0); us.add(q.u1); vs.add(q.v0); vs.add(q.v1); }
     const U = [...us].filter((u) => u >= -L && u <= L).sort((a, b) => a - b), V = [...vs].filter((v) => v >= fl && v <= h).sort((a, b) => a - b), uu = []; for (let i = 0; i + 1 < U.length; i++) { const n = Math.max(1, Math.round((U[i + 1] - U[i]) / 0.55)); for (let k = 0; k < n; k++) uu.push(U[i] + (U[i + 1] - U[i]) * k / n); } uu.push(L);
-    for (let i = 0; i + 1 < uu.length; i++) for (let j = 0; j + 1 < V.length; j++) { const a = uu[i], b = uu[i + 1], c = V[j], e = V[j + 1], um = (a + b) / 2, vm = (c + e) / 2, low = vm < fl + 0.9; if (e - c < 0.004 || ops.some((q) => um > q.u0 && um < q.u1 && vm > q.v0 && vm < q.v1)) continue; as(low ? K.planks : box.wall ? box.wallK ?? K.planks : K.plaster, () => P.quad(A(b, c), A(a, c), A(a, e), A(b, e), low ? box.dado || C.dado : box.wall || C.lime, { uv: low ? [[c, b], [c, a], [e, a], [e, b]] : [[b, c], [a, c], [a, e], [b, e]], cell: 0.6 }), low ? 7 : box.wall ? box.wallS ?? 6 : 2); }
+    for (let i = 0; i + 1 < uu.length; i++) for (let j = 0; j + 1 < V.length; j++) { const a = uu[i], b = uu[i + 1], c = V[j], e = V[j + 1], um = (a + b) / 2, vm = (c + e) / 2, low = vm < fl + 0.9; if (e - c < 0.004 || ops.some((q) => um > q.u0 && um < q.u1 && vm > q.v0 && vm < q.v1)) continue; as(box.wallK || low ? box.wallK ?? K.planks : box.wall ? K.planks : K.plaster, () => P.quad(A(b, c), A(a, c), A(a, e), A(b, e), low ? box.dado || C.dado : box.wall || C.lime, { uv: low ? [[c, b], [c, a], [e, a], [e, b]] : [[b, c], [a, c], [a, e], [b, e]], cell: 0.6 }), box.wallS ?? (low ? 7 : box.wall ? 6 : 2)); }
     // the rail, the skirting and the plate under the ceiling, in lengths that miss the openings
     const put = (ua, ub, va, vb, o, c, sk) => { const m = A((ua + ub) / 2, 0, o / 2); as(K.wood, () => (lx ? P.box(m[0], (va + vb) / 2, m[2], ub - ua, vb - va, o, c, { cell: 0.6, skip: sk }) : P.box(m[0], (va + vb) / 2, m[2], o, vb - va, ub - ua, c, { cell: 0.6, skip: sk }))); };
     const bar = (v, hh, o, c) => { let a = -L; const cut = ops.filter((q) => v > q.v0 - 0.05 && v < q.v1 + 0.05).sort((p, q) => p.u0 - q.u0); for (const q of [...cut, { u0: L + 0.1, u1: L }]) { const e = Math.min(L, q.u0 - (q.u0 < L ? 0.08 : 0)); if (e - a > 0.05) put(a, e, v - hh / 2, v + hh / 2, o, c); a = q.u1 + 0.08; } };
@@ -215,10 +261,14 @@ export function* roomSteps(kind, f, box, over = () => false) {
     room: { x0: X0, x1: X1, z0: Z0, z1: Z1, y0: fl, y1: (box.open ?? h) - 0.2, ox0: -w / 2, ox1: w / 2, oz0: -d / 2, oz1: d / 2, d0: u0, d1: u1, dt } };
 }
 
+ROOMER.plan = (kind, f, box) => { const g = lay(kind, f, box, true); let s; while (!(s = g.next()).done); const { R, G } = s.value; return { boxes: G.blocks, obstacles: G.rounds, bed: R.bed }; };   // (home-look.js: the walls and the floor are the house's own)
+/** One house's room by itself (the homesteads): what createRooms gives, for { kind, f, box }. */
+export function oneRoom(o, show = SHOW, mark = 'home-room') { const g = roomsSteps([{ key: mark, ...o, box: { ...o.box, show } }], () => false, mark); let s; while (!(s = g.next()).done); s.value.group.name = mark; return s.value; }
+
 /** What a room's mesh holds until it is furnished: one triangle of no size. */
 const stand = () => roomGeometry({ pos: new Float32Array(9), day: new Float32Array(9), night: new Float32Array(9), nk: new Int8Array(12), pat: new Int16Array(12) });
 /** All a town's rooms. list: [{ key, f, box, kind }]; mat: a basic vertex-coloured material. */
-export function* roomsSteps(list, over = () => false) {
+export function* roomsSteps(list, over = () => false, mark = 'town-rooms') {
   const group = new THREE.Group(), rooms = []; group.name = 'town-rooms';
   const mat = roomMaterial();
   for (const { key, f, box, kind } of list) {
@@ -252,7 +302,7 @@ export function* roomsSteps(list, over = () => false) {
         if (!r.ready) { if (d < 2.5 || r === last) r.make(1e9); else if (d < Math.max(MAKE, r.show + 14)) { if (!next || d < next.near) next = r; } } else if (d > DROP && r !== last) r.drop();
         r.mesh.visible = r.ready && (d < r.show || r === last);
       }
-      if (next) { target = next; frameBudget.run('town-rooms', 1.5, make, { d: next.near }); }
+      if (next) { target = next; frameBudget.run(mark, 1.5, make, { d: next.near }); }
       return last;
     },
     dispose() { for (const r of rooms) r.drop(); },
