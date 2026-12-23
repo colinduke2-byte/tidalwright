@@ -87,7 +87,8 @@ export default [
       shape: { at: [0, 0.03, 0.08, 0.2, 0.4, 0.62, 0.82, 1], depth: [0.1, 0.17, 0.21, 0.22, 0.19, 0.12, 0.06, 0.035], width: [0.08, 0.14, 0.17, 0.18, 0.16, 0.1, 0.045, 0.03], centre: [-0.02, -0.02, -0.005, 0, 0, 0, 0, 0], belly: 0.5 },
       colors: { dorsal: '#4a5058', flank: '#5c636a', belly: '#9aa0a2', fin: '#4a5058' },
     },
-    beh: { bow: false, agility: 0.35, turn: 0.15, near: [60, 90], arc: { T: 7, base: -5, every: [8, 20] } },   // (a great whale: slow to turn, no bow rider)
+    speed: [1.5, 2.8],
+    beh: { bow: false, agility: 0.35, turn: 0.15, near: [60, 90], arc: { T: 9, base: -3.6, every: [8, 20] } },   // (a great whale: slow to turn, no bow rider)
   },
   {
     id: 'bluewhale', name: 'Blue whale', latin: 'Balaenoptera musculus',
@@ -108,10 +109,10 @@ export default [
         { t: 'dorsal', at: 0.76, root: 0.03, h: 0.013, sweep: 0.9 },
       ],
       eye: { at: 0.17, r: 0.0034, ang: -14, col: '#1a1c20' },
-      color: { dorsal: '#4d6374', flank: '#5f7687', belly: '#8398a4', line: [-0.55, 0.1, 0.25], fin: '#4b6072', stripes: { h: [-0.6, -0.72, -0.84, -0.94], w: 0.014, until: 0.52, col: '#6d828f' } },
-      pattern: [{ type: 'spots', size: 0.018, fill: 0.38, top: 0.95, bottom: -0.45, jitter: 1, colour: '#7f95a3' }],
+      color: { dorsal: '#4d6374', flank: '#5f7687', belly: '#8398a4', line: [-0.55, 0.1, 0.25], fin: '#4b6072', stripes: { h: [-0.6, -0.72, -0.84, -0.94], w: 0.014, until: 0.52, col: '#6d828f' }, spots: { cell: 0.02, r: 0.42, h: [-0.5, 0.95], s: [0.2, 0.92], col: '#677e8d', jitter: 1 } },   // (mottled all over, no two alike)
     },
-    beh: { bow: false, agility: 0.35, turn: 0.15, near: [60, 90], arc: { T: 9, base: -7, every: [9, 26] } },   // (a great whale: slow to turn, no bow rider)
+    speed: [2.4, 4],
+    beh: { bow: false, agility: 0.35, turn: 0.15, near: [60, 90], arc: { T: 13, base: -4.6, every: [8, 24] } },   // (a great whale: slow to turn, no bow rider)
   },
   {
     id: 'graywhale', name: 'Gray whale', latin: 'Eschrichtius robustus',
@@ -127,7 +128,8 @@ export default [
       colors: { dorsal: '#5a6068', flank: '#7c8288', belly: '#a8acac', fin: '#50565c' },
       pattern: [{ type: 'spots', size: 0.04, fill: 0.45, jitter: 0.9, bottom: -0.5, colour: '#c8c8c0' }],
     },
-    beh: { bow: false, agility: 0.35, turn: 0.15, near: [60, 90], arc: { T: 6, base: -4.5, every: [8, 22] } },   // (a great whale: slow to turn, no bow rider)
+    speed: [1.3, 2.6],
+    beh: { bow: false, agility: 0.35, turn: 0.15, near: [60, 90], arc: { T: 9, base: -3.2, every: [8, 22] } },   // (a great whale: slow to turn, no bow rider)
   },
   {
     id: 'manatee', name: 'West Indian manatee', latin: 'Trichechus manatus',
