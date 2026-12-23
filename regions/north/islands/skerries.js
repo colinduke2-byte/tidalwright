@@ -151,7 +151,10 @@ export function shape(I) {
       let v = smax(sb, islet(q, x, z), 2);
       if (q.ledge) {   // the seal ledge: worn beds of the rock, all but level where the seals lie, with low steps up behind (dry at any tide) and down to the water
         const L = q.ledge, e = ledgeE(L, x, z);
-        if (e < L.r + 9) v = mix(v, ledgeY(L, x, z) - 0.17 * Math.max(0, e - L.r + 2), sm(L.r + 9, L.r + 3, e));   // (it runs on under the water as a worn apron: a wall there cut the waterline into square steps, a ground cell each)
+        if (e < L.r + 9) {   // (to seaward it runs on under the water as a worn apron: a wall there cut the waterline into square steps, a ground cell each)
+          const sea = sm(-0.4, 0.2, ((x - L.x) * Math.sin(L.heading) + (z - L.z) * Math.cos(L.heading)) / (Math.hypot(x - L.x, z - L.z) + 0.01));
+          v = mix(v, ledgeY(L, x, z) - 0.17 * sea * Math.max(0, e - L.r + 2), sm(L.r + 9, L.r + 3 * sea, e));
+        }
       }
       v = mix(v, sb, sm(2.0, REACH - 0.05, dn));
       h = h === null ? v : Math.max(h, v);
@@ -241,7 +244,7 @@ export function* build(I, ctx) {
   // blocks (12, square to the joints, tipped where they fell)
   const cob = [0, 1, 2].map((k) => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = 1 + 0.24 * Math.sin(x * 5.1 + k * 2 + z * 3.7) * Math.cos(y * 4.3 + k); p.setXYZ(i, x * d, y * d * 0.72, z * d); } return g; });
   // the same stones without the faces that lie in the ground
-  const cobTop = cob.map((g) => trim(g, (a, b, c) => a + b + c > -0.75));
+  const cobTop = cob.map((g) => trim(g, (a, b, c) => a + b + c > -0.6));
   const cobble = (x, z, s, c) => { const y = H(x, z); if (y != null) K.builder.add(cobTop[(rng() * 3) | 0], S.mat(x, y + s * 0.12, z, (rng() - 0.5) * 0.4, rng() * TAU, (rng() - 0.5) * 0.4, s, s, s * (0.75 + rng() * 0.3)), c, { jitter: 0.12 }); };
   const greys = ['#7c7f80', '#6f7273', '#8a8c8b', '#646768'].map(S.C), grey = () => greys[(rng() * 4) | 0].clone().multiplyScalar(0.9 + rng() * 0.2);
   for (const q of P.landings) {   // each landing: cobbles along its walls, an old mooring post and ring stone, flat stones up to the back
