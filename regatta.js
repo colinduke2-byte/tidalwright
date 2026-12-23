@@ -39,7 +39,8 @@ import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: ta
 import * as THREE from 'three';
 import { CLIMATE } from './atlas.js';
 import { TIERS, tierOf, UPGRADES } from './shipyard.js';
-import { makeToonMaterial } from './shared.js';
+import { makeToonMaterial, SHARED } from './shared.js';
+import { craftSteps, craftMaterial, litMaterial, setLit, craftSize, craftProfile } from './npcboats.js';   // the committee launch
 import { audio } from './audio.js';
 import { createRide, leanOf, floatOn } from './boatride.js';   // how the past boats and the committee boat ride the sea
 import { cleanCook } from './cooking.js';
@@ -574,7 +575,7 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
     }).catch(() => {});
     if (steward) steward.root.visible = !!land;
   }
-  function teardown() { group.visible = false; buoys.count = 0; ghostHull.count = 0; ghostSail.count = 0; beacon.visible = false; if (steward) { group.remove(steward.root); steward.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); steward = null; } }
+  function teardown() { group.visible = false; if (cSea) cSea.on = false; buoys.count = 0; ghostHull.count = 0; ghostSail.count = 0; beacon.visible = false; if (steward) { group.remove(steward.root); steward.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); steward = null; } }
   function bob(t) {
     if (!R || !ocean || !ocean.heightAt) return;
     let i = 0;
@@ -582,15 +583,16 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
       buoys.getMatrixAt(i, _m); _p.setFromMatrixPosition(_m); _s.setFromMatrixScale(_m); floatOn(_fl, ocean, t, _p.x, _p.z, 0, MARK_FLOAT); _m.compose(_p, _fl.quaternion, _s); buoys.setMatrixAt(i, _m);
     }
     buoys.instanceMatrix.needsUpdate = true;
-    { const g = committee.group, q = cRide.step(rideDt, ocean, t, g.position.x, g.position.z, g.rotation.y, 0); committee.bob(q.y, q.pitch, q.roll); }   // at anchor on the swell (boatride.js)
+    { const g = committee.group, q = cRide.step(rideDt, ocean, t, g.position.x, g.position.z, g.rotation.y, 0); committee.bob(q.y, q.pitch, q.roll); committee.build(); committee.light(SHARED.night.value); if (ocean.hulls && !cSea) { cSea = ocean.hulls.add({ object: g, profile: craftProfile('launch') }); cSea.solid = false; } if (cSea) cSea.on = true; }   // at anchor on the swell (boatride.js)
     if (steward) {
       const p = steward.root.position; if (world) p.y = world.walkHeight ? world.walkHeight(p.x, p.z) : world.groundAt(p.x, p.z);
       if (player && Math.hypot(player.position.x - p.x, player.position.z - p.z) < 120) steward.anim.update(1 / 30, t, steward.S);   // idle, only when someone is near
     }
   }
   const _fl = { position: _p, quaternion: _q }, MARK_FLOAT = { half: 0.9, beam: 0.9, sink: 0.35, share: 0.7, lag: 0.15, wind: 0.09 };
+  let cSea = null;   // the sea parts round her (she is solid through cSolid)
   let rideDt = 0; const cRide = createRide('dinghy', 3.5, 1.2), _ge = new THREE.Euler();
-  const cSolid = [{ id: 'committee', name: '', x: 0, z: 0, h: 0, z0: -3.5, z1: 3.5, half: () => 1.2 }];   // the committee boat is solid while she lies there (damage.js addSolidSource)
+  const cSolid = [{ id: 'committee', name: '', x: 0, z: 0, h: 0, z0: -3.5, z1: 3.5, half: craftSize('launch').half }];   // the committee boat is solid while she lies there (damage.js addSolidSource)
   function drawGhosts(rt, t) {
     if (!R) { ghostHull.count = 0; ghostSail.count = 0; return; }
     let n = 0;
@@ -946,9 +948,8 @@ function ghostSailGeo() {
 /** The committee boat: a small motorless launch at anchor with a mast, the orange flag, the class flag, P and X. */
 function buildCommittee() {
   const group = new THREE.Group(); group.name = 'regatta-committee'; group.rotation.order = 'YXZ';
-  const hullMat = makeToonMaterial({ color: 0xf2efe6 }), woodMat = makeToonMaterial({ color: 0x8a5a36 });
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.0, 7).translate(0, 0.3, 0), hullMat); hull.name = 'regatta-committee-hull'; group.add(hull);
-  const mast = new THREE.Mesh(mergeGeos([new THREE.CylinderGeometry(0.07, 0.09, 6.5, 6).translate(0, 4, 0.8), new THREE.BoxGeometry(1.6, 1.1, 1.8).translate(0, 1.3, -1.6)]), woodMat); mast.name = 'regatta-committee-mast'; group.add(mast);
+  const hull = new THREE.Mesh(new THREE.BufferGeometry(), craftMaterial()); hull.name = 'regatta-committee-hull'; hull.receiveShadow = true; group.add(hull);   // (npcboats.js: built the first time she is wanted, a part a frame)
+  const lamps = new THREE.Mesh(new THREE.BufferGeometry(), litMaterial()); lamps.name = 'regatta-committee-lamps'; lamps.visible = false; group.add(lamps); let job = null, made = false;
   const flagMat = new THREE.MeshBasicMaterial({ vertexColors: false, side: THREE.DoubleSide });
   const flags = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.7).translate(0.5, 0, 0), flagMat, 6); flags.name = 'regatta-flags'; group.add(flags);
   const col = new THREE.Color(), m = new THREE.Matrix4(), hide = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -968,7 +969,10 @@ function buildCommittee() {
   set({ cls: false, P: false, X: false });
   return {
     group, set,
+    /** Her hull a part at a time; night: her lamp and cabin lights. */
+    build(ms = 3) { if (made) return true; if (!job) job = craftSteps('launch', { hull: '#f3efe4', seed: 2 }, 0); const t0 = performance.now(); let r; do r = job.next(); while (!r.done && performance.now() - t0 < ms); if (r.done) { made = true; hull.geometry.dispose(); lamps.geometry.dispose(); hull.geometry = r.value.geo; lamps.geometry = r.value.lit; } return made; },
+    light(night) { lamps.visible = made && setLit(night); },
     place(x, z, h, cls) { group.position.set(x, 0, z); group.rotation.y = h; clsCol = cls || clsCol; set({ cls: false, P: false, X: false }); },
-    bob(y, pitch = 0, roll = 0) { group.position.y = y - 0.2; group.rotation.x = -pitch; group.rotation.z = roll; },
+    bob(y, pitch = 0, roll = 0) { group.position.y = y; group.rotation.x = -pitch; group.rotation.z = roll; },
   };
 }

@@ -19,7 +19,7 @@
 // starts with no tow.
 import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
-import { buildTug as tugBoat, tugLights } from './trader-boat.js';
+import { tugShell as tugBoat, tugLights, tugProfile } from './trader-boat.js';
 import { TIERS } from './shipyard.js';
 import { BARQUE } from './barque.js';
 import { RIG } from './ship.js';
@@ -54,7 +54,7 @@ export function dockHeads(berths) {
   return [...by.values()];
 }
 
-/** The tug (trader-boat.js buildTug) and the towline. */
+/** The tug (trader-boat.js tugShell: built a few parts a frame) and the towline. */
 function buildTug() {
   const T = tugBoat(), line = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 5), makeToonMaterial({ color: '#c9b182', key: 'tow-#c9b182' })); line.name = 'towline';
   return { ...T, line };
@@ -158,13 +158,13 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
   function start(p) {
     job = { kind: p.kind, tx: p.tx, tz: p.tz, v: 0, name: p.name, sound: 0, t: 0 };
     if (!tug) { tug = buildTug(); }
-    scene.add(tug.g); scene.add(tug.line);
+    scene.add(tug.g); scene.add(tug.line); if (ocean && ocean.hulls && !tug.sea) { tug.sea = ocean.hulls.add({ object: tug.g, profile: tugProfile(), wake: true }); tug.sea.name = 'the tug'; }   // solid, with her own bow wave and wake
     boat.puppet = { x: boat.position.x, z: boat.position.z, h: boat.heading, spd: 0, sheet: boat.sheet, hoist: 0, yawRate: 0, anchor: 0 };
   }
   function stop(anchor) {
     if (!job) return;
     job = null; boat.puppet = null; boat.speed = Math.min(boat.speed, 0.5);
-    if (tug) { scene.remove(tug.g); scene.remove(tug.line); }
+    if (tug) { scene.remove(tug.g); scene.remove(tug.line); if (tug.sea) { tug.sea.remove(); tug.sea = null; } }
     if (anchor && boat.setAnchor) boat.setAnchor(true);
   }
 
@@ -221,7 +221,7 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
     if (ld > reach) { T.x = bx + lx / ld * reach; T.z = bz + lz / ld * reach; }   // the line is taut: she drags it along
     const th = ld > 0.5 ? Math.atan2(T.x - bx, T.z - bz) : P.h, q = ride.step(dt, ocean, t, T.x, T.z, th, 0);
     tug.g.position.set(T.x, q.y, T.z); tug.g.rotation.set(-q.pitch, th, q.roll, 'YXZ');
-    tugLights(tug, SHARED.night.value);
+    tug.step(4); tugLights(tug, SHARED.night.value); if (tug.sea) tug.sea.speed = job.v;
     _a.set(bx, 3, bz); _b.set(bx + (T.x - bx) * (TOW.rope / reach), 1.2 + q.y, bz + (T.z - bz) * (TOW.rope / reach));
     tug.line.position.copy(_a).lerp(_b, 0.5); tug.line.scale.set(1, _a.distanceTo(_b), 1);
     tug.line.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), _b.clone().sub(_a).normalize());

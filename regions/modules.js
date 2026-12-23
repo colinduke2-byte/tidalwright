@@ -436,6 +436,9 @@ export const MODULES = {
   'regions/coral/boats.js': ['global', 'Ringwater\'s village outriggers: two fish the lagoon, two sail between the motu, placed by the game clock; a far model (systems.js)'],
   // Phase 12 task 2.7 (near boats)
   'boatgear.js': ['global', 'fittings drawn on every boat (parts of a boat model); reads no geography'],
+  'tradeboats.js': ['global', 'the trading ketch, the tug and the castaway raft, as geometry; reads no geography'],
+  'npcboats.js': ['global', 'the boats that are not the player\'s, as geometry; reads no geography'],
+  'moorings.js': ['global', 'boats lying to their buoys: the places are given to it; reads no geography'],
   'boatkit.js': ['global', 'the boat kit handed to region systems as ctx.boatKit: a full boat model of any yard tier (ship.js) and her sail; reads nothing of any region'],
 
   // Phase 12 task 2.6

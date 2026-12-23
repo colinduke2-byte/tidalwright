@@ -14,7 +14,8 @@
 // Nothing here is made while homestead-text.js HOMESTEAD_TEXT_OK is false (it is on since its words were approved).
 import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
-import { makeKit, lin, PAL, drawBoat, hash } from './town-kit.js';
+import { makeKit, lin, PAL, hash } from './town-kit.js';
+import { craftAt } from './npcboats.js';
 import { drawBuilding, farShell, floorOf, toWorld, roomSolid, ISLAND_STYLES } from './home-look.js';
 import { BUILDINGS, IDS, PLOTS, MATERIALS, costOf, levelOf, workOrder, countBelow } from './home.js';
 import { PANTRY_BY } from './cooking.js';
@@ -142,9 +143,9 @@ export function drawSite(K, p, g, top, cost, k = 0) {
 }
 /** The delivery boat with what is still aboard, at the origin, bow to +z. */
 export function drawSupply(K, k = 0) {
-  const P = K.P; P.at(0, 0, 0, 0); drawBoat(P, 'crabber', lin('#3f6f7c'), 5, { whole: true, bare: true });
-  for (let i = 0; i < Math.ceil(10 * (1 - k)); i++) P.box((i % 4 - 1.5) * 0.3, 0.62 + Math.floor(i / 4) * 0.13, -0.3, 0.24, 0.12, 2.6, lin(i % 3 ? '#c9a870' : '#b08a58'));
-  P.box(0, 0.6, 1.75, 0.8, 0.6, 0.6, lin('#8f7046')); P.box(0, 1.9, -1.3, 0.1, 3.0, 0.1, lin('#b3925f')); P.beam([0, 3.2, -1.3], [0, 2.5, 1.6], 0.07, lin('#b3925f')); P.beam([0, 2.5, 1.6], [0, 1.5, 1.6], 0.025, PAL.rope);
+  const P = K.P; P.at(0, 0, 0, 0); craftAt(P, 'crabber', '#3f6f7c', 5, { bare: true });
+  for (let i = 0; i < Math.ceil(10 * (1 - k)); i++) P.box((i % 4 - 1.5) * 0.3, 0.68 + Math.floor(i / 4) * 0.13, -1.6, 0.24, 0.12, 2.6, lin(i % 3 ? '#c9a870' : '#b08a58'));
+  P.box(0, 1.08, 1.85, 0.72, 0.5, 0.5, lin('#8f7046'));   // (her own mast and derrick stand over the hold)
 }
 /** Water at least `deep` m deep beside a jetty, on the side away from the berth: { x, z, ry }. */
 export function supplyBerth(g, s, deep = 0.8) {

@@ -4,6 +4,7 @@
 // added. Its own random numbers, after everything else is placed: nothing that stood here before moves.
 import * as THREE from 'three';
 import * as S from '../shore.js';
+import { craftIn } from '../npcboats.js';
 import { TAU, mulberry, segDist } from '../islands/common.js';
 import { LAND } from './land-tangle.js';
 
@@ -16,7 +17,7 @@ const CAMPS = [
   { yard: [2355, 2590, 7], fire: [2360.2, 2588.6], net: [2347.2, 2597.6, 2352, 2598.6] },
   { yard: [2142, 2643, 7], fire: [2145.8, 2641.4], boat: [2145.2, 2653, 0.2] },
 ];
-const WOOD = ['#7b6143', '#8d7250', '#6a533a'].map((c) => C(c)), CHAR = C('#2c2825'), ASH = C('#8f8a80'), STONE = ['#7c7564', '#8d8674', '#6a6455'].map((c) => C(c)), NET = C('#5d6b5a'), CORK = C('#c98b4e'), HULL = C('#6f4f33'), HULLD = C('#46331f');
+const WOOD = ['#7b6143', '#8d7250', '#6a533a'].map((c) => C(c)), CHAR = C('#2c2825'), ASH = C('#8f8a80'), STONE = ['#7c7564', '#8d8674', '#6a6455'].map((c) => C(c)), NET = C('#5d6b5a'), CORK = C('#c98b4e');
 const log = (b, x0, y0, z0, x1, y1, z1, r0, r1, c, sides = 6) => b.add(S.tubeGeo([new V3(x0, y0, z0), new V3((x0 + x1) / 2, (y0 + y1) / 2 + 0.02, (z0 + z1) / 2), new V3(x1, y1, z1)], [r0, (r0 + r1) / 2, r1], sides, true), null, c, { jitter: 0.1 });
 
 function hearth(b, H, x, z, rng, solid) {
@@ -31,13 +32,10 @@ function hearth(b, H, x, z, rng, solid) {
     log(b, cx - ux, H(cx - ux, cz - uz) + 0.15, cz - uz, cx + ux, H(cx + ux, cz + uz) + 0.15, cz + uz, 0.19, 0.17, WOOD[d ? 1 : 0], 7); solid(cx - ux * 0.5, cz - uz * 0.5, 0.35); solid(cx + ux * 0.5, cz + uz * 0.5, 0.35);
   }
 }
-/** A dugout, bottom up on two poles: rings of a half round, narrowing to both ends. */
+/** A dugout, bottom up on two poles (npcboats.js). */
 function dugout(b, H, x, z, ry, solid) {
-  const g = new THREE.BufferGeometry(), P = [], ix = [], n = 9, m = 7, L = 4.6, y = Math.max(H(x, z), H(x + Math.sin(ry) * 1.6, z + Math.cos(ry) * 1.6), H(x - Math.sin(ry) * 1.6, z - Math.cos(ry) * 1.6)) + 0.16;
-  for (let i = 0; i < n; i++) { const t = i / (n - 1) * 2 - 1, w = 0.42 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), 2.6)), 0.6) + 0.03, h = 0.46 - 0.12 * t * t, k = 0.1 * t * t; for (let j = 0; j < m; j++) { const a = j / (m - 1) * Math.PI; P.push(Math.cos(a) * w, Math.pow(Math.sin(a), 0.7) * h - k * 0, t * L / 2); } }
-  for (let i = 0; i + 1 < n; i++) for (let j = 0; j + 1 < m; j++) { const a = i * m + j, c = a + 1, d = a + m, e = d + 1; ix.push(a, c, d, c, e, d); }
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(ix);
-  b.add(g, S.mat(x, y, z, 0, ry, 0.03), (v) => S.lerpC(HULLD, HULL, (v.y - y) * 2.4, new THREE.Color()), { jitter: 0.12, double: true });
+  const y = Math.max(H(x, z), H(x + Math.sin(ry) * 1.6, z + Math.cos(ry) * 1.6), H(x - Math.sin(ry) * 1.6, z - Math.cos(ry) * 1.6)) + 0.16;
+  craftIn(b, 'canoe', { hull: '#6f4f33', trim: '#8a6642', keelUp: true, seed: 2 }, 1, x, y + 0.42, z, ry, 0, Math.PI + 0.03, 1.2, 1, 0.86);
   const s = Math.sin(ry), c = Math.cos(ry); for (const t of [-1.2, 1.2]) { const cx = x + s * t, cz = z + c * t; log(b, cx - c * 0.75, y - 0.08, cz + s * 0.75, cx + c * 0.75, y - 0.08, cz - s * 0.75, 0.075, 0.07, WOOD[2], 5); }
   for (const t of [-1.5, -0.5, 0.5, 1.5]) solid(x + s * t, z + c * t, 0.5);
   log(b, x + c * 0.62 - s * 0.9, y + 0.0, z - s * 0.62 - c * 0.9, x + c * 0.58 + s * 1.1, y + 0.03, z - s * 0.58 + c * 1.1, 0.025, 0.025, WOOD[1], 4);   // the paddle beside it

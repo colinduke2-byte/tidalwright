@@ -7,7 +7,7 @@
 //  3. every trunk has its circle, every hedge and boat its box; no tree in front of a door or a shop front
 //  4. a player (0.35 m round) can still walk from the head of the inlet into every garden and along every street, and nothing is closed off
 //  5. seated: every foot within 0.35 m of its lowest ground; no trunk's foot in the air
-//  6. the drawing: near within 20,000 triangles, far within 1,500, finite, the solid mesh only, the same plan every time; the far trees stand
+//  6. the drawing: near within 22,000 triangles (20,000 before the boats drawn up were npcboats.js's), far within 1,500, finite, the solid mesh only, the same plan every time; the far trees stand
 //     where the near ones do and no smaller than three quarters of them
 //  7. the built town has the boxes and circles, and none stands in one of the town's own props
 import * as THREE from 'three';
@@ -91,7 +91,7 @@ ok(P.trees.length >= 45 && Object.keys(kinds).length === 5 && Object.values(kind
 // 6. drawing
 {
   const run = () => { const K = Kit.makeKit(H), out = { obstacles: [], boxes: [] }, it = G.buildGreenSteps(K, P, out); let r; while (!(r = it.next()).done); return [K, out]; }, [K, out] = run(), F = Kit.makeKit(H); G.buildGreenFar(F, P);
-  const near = K.solid.pos.length / 9, far = F.solid.pos.length / 9, fin = (a) => a.every(Number.isFinite); ok(near <= 20000 && near > 8000, 'the near green is within 20,000 triangles', near); ok(far <= 1500 && far > 500, 'the far green is within 1,500 triangles', far);
+  const near = K.solid.pos.length / 9, far = F.solid.pos.length / 9, fin = (a) => a.every(Number.isFinite); ok(near <= 22000 && near > 8000, 'the near green is within 22,000 triangles', near); ok(far <= 1500 && far > 500, 'the far green is within 1,500 triangles', far);
   ok(fin(K.solid.pos) && fin(K.solid.col) && fin(F.solid.pos) && fin(F.solid.col) && !K.glass.pos.length && !K.glow.pos.length, 'finite numbers, the solid mesh only (no new draw call)'); ok(out.boxes.length === P.boxes.length && out.obstacles.length === P.circles.length, 'the build hands over every box and circle');
   const Q = G.planGreen(L, H, yards), sig = (p) => [...p.trees, ...p.hedges, ...p.shore, ...p.tufts].map((q) => `${q.x.toFixed(4)}${q.z.toFixed(4)}`).join(); ok(sig(Q) === sig(P), 'the plan is the same every time');
   const one = (fn) => P.trees.map((t) => { const k = Kit.makeKit(H), e = { trees: [t], hedges: [], shore: [], tufts: [], ivy: [], boxes: [], circles: [] }; fn(k, e); const p = k.solid.pos, B = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (let i = 0; i < p.length; i += 3) for (let a = 0; a < 3; a++) { B[a * 2] = Math.min(B[a * 2], p[i + a]); B[a * 2 + 1] = Math.max(B[a * 2 + 1], p[i + a]); } return B; });
