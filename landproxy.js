@@ -19,7 +19,7 @@ const REACH = 6500;          // build an island's proxy when the focus is this n
 // A big land (I.proxyCell: Longfjord, 8 km of it) is drawn in blocks of BLOCK x BLOCK cells, each culled on its own and, from FAR_BLOCK[0] and [1] m
 // off, over every second and every fourth point of the same grid. In one piece it stood in the mirror of every view at home from 7 to 15 km away, looking
 // at it or not: 118,000 triangles. At 6 km a 50 m cell's bend is under a pixel of the mirror's half-size picture at 3840x2160.
-const BLOCK = 64, FAR_BLOCK = [6000, 10000];
+const BLOCK = 128, FAR_BLOCK = [6000, 10000];
 const FLOOR = -0.7, CUT = 0.05;   // vertices are held at FLOOR; cells wholly under CUT are dropped
 
 // A toon look without three's light system (so the mirrored pass needs no lights of its own): the hemisphere light and
