@@ -84,6 +84,7 @@ export const SEA_LOOK = {
   // back by eyeFar metres (the lens follows some 5 m behind him, so what he can touch is 6 to 8 m from it), and with the depth of the surface between eyeTop and eyeDeep, down to eyeLow of it. Sides and
   // undersides keep more of the blue (tops warm, hollows cool), bare sand most of it.
   eyeNear: 12, eyeFar: 36, eyeTop: 13, eyeDeep: 34, eyeLow: 0.3, eyeKeep: [0.18, 0.46, 0.95], eyeSand: 0.42, eyeKelp: 0.55,
+  purityK: 0.42, purityMax: 0.58,   // under water: how far a colour's strongest and weakest channel may stand apart (display values) before it is eased, and at most
   eyeWreck: 64,      // a wreck is one big thing, looked at whole: her planks and growth keep their colour from further off
   fogFallMid: 0.22,  // dive.js: how fast the level (straight ahead) fog darkens with depth
 };
@@ -402,7 +403,7 @@ export function applyWaterTint(mat, onShader, key = '') {
           float up = clamp(vTwNormal.y * 0.7 + 0.3, 0.0, 1.0);
           vec3 twTo = vTwWorld - cameraPosition; float twDist = length(twTo);
           // near the lens the eye makes up for part of what the water takes (SEA_LOOK.eyeNear)
-          float twEye = uTwUwEye * (1.0 - smoothstep(${glf(SEA_LOOK.eyeNear)}, ${glf(/wreck/.test(key) ? SEA_LOOK.eyeWreck : SEA_LOOK.eyeFar)}, twDist / (1.0 + 0.7 * clamp(uTwUwEye - 1.0, 0.0, 1.0)))) * mix(1.0, ${glf(SEA_LOOK.eyeLow)}, smoothstep(${glf(SEA_LOOK.eyeTop)}, ${glf(SEA_LOOK.eyeDeep)}, depth)) * (0.72 + 0.28 * up)${SANDY.test(key) ? ' * ' + glf(SEA_LOOK.eyeSand) : /-kelp$/.test(key) ? ' * ' + glf(SEA_LOOK.eyeKelp) : ''}; twEye = min(twEye, 1.0);
+          float twEye = uTwUwEye * (1.0 - smoothstep(${glf(SEA_LOOK.eyeNear)}, ${glf(/wreck/.test(key) ? SEA_LOOK.eyeWreck : SEA_LOOK.eyeFar)}, twDist / (1.0 + 0.7 * clamp(uTwUwEye - 1.0, 0.0, 1.0)))) * mix(1.0, ${glf(SEA_LOOK.eyeLow)}, smoothstep(${glf(SEA_LOOK.eyeTop)}, ${glf(SEA_LOOK.eyeDeep)}, depth)) * (0.72 + 0.28 * up)${SANDY.test(key) ? ' * ' + glf(SEA_LOOK.eyeSand) : /-kelp$/.test(key) ? ' * ' + glf(SEA_LOOK.eyeKelp) : ''}; twEye = min(twEye, 0.88);
           vec3 att = max(exp(-depth * uTwUwAbs * mix(vec3(1.0), vec3(${SEA_LOOK.eyeKeep.map(glf).join(', ')}), twEye)), vec3(0.012, 0.03, 0.05));
           float caus = twCausticUw(vTwWorld.xz, uTime, depth) * up * exp(-depth / 11.0) * step(0.001, depth) * uTwUw.w;
           // (the water between washes the surface's own colour toward its brightness before the water tints it: SEA_LOOK)
@@ -427,6 +428,10 @@ export function applyWaterTint(mat, onShader, key = '') {
           vec3 twFogC = twUp > 0.0 ? mix(uTwUwFog[1], uTwUwFog[0], smoothstep(0.0, 1.0, twUp)) : mix(uTwUwFog[1], uTwUwFog[2], smoothstep(0.0, 1.0, -twUp));
           // with distance the water takes red first, then green: far things go blue-green before they are lost in it
           gl_FragColor.rgb = mix(lit, twFogC, twLitK - twLitK * exp(-twDist * (1.0 + twDist * 0.012) * mix(0.36, 1.0, smoothstep(${/wreck/.test(key) ? '14.0, 64.0' : '8.0, 36.0'}, twDist)) * uTwUw.y * vec3(1.5, 1.0, 0.84)));   // (more than in step with the distance: clear near by, and no edge where the far floor ends)
+          { // Nothing under water is one pure colour: the water between always lends the channels a surface lacks. Past purityK the spread between the strongest and the
+            // weakest channel is eased toward purityMax, so a blue fish, a yellow fin or a red fan by the lens stays rich and never glares (tests/coral/squares.mjs).
+            float twHi = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)), twSpr = twHi - min(gl_FragColor.r, min(gl_FragColor.g, gl_FragColor.b));
+            if (twSpr > ${glf(SEA_LOOK.purityK)}) { float twSp2 = ${glf(SEA_LOOK.purityMax)} - ${glf(SEA_LOOK.purityMax - SEA_LOOK.purityK)} * exp((${glf(SEA_LOOK.purityK)} - twSpr) / ${glf(SEA_LOOK.purityMax - SEA_LOOK.purityK)}); gl_FragColor.rgb = twHi - 0.4 * (twSpr - twSp2) - (twHi - gl_FragColor.rgb) * (twSp2 / twSpr); } }
         } else {
         if (vTwWorld.y < uTwSea) {
           float depth = uTwSea - vTwWorld.y;

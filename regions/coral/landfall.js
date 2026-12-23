@@ -112,7 +112,7 @@ export function* landfallSteps(ctx = {}) {
     const C = yield* crestOf((x, z) => world.groundAt(x, z)), n = Math.ceil(C.length / LANDFALL.sectors);
     for (let i = 0; i < LANDFALL.sectors; i++) { const l = C.slice(i * n, (i + 1) * n + 1), part = l.map((p) => p || { x: NaN }); if (!l.some(Boolean)) continue;
       const s = createSurf({ scene: root, ocean, world: { reefApi: { crestLine: () => part.map((p) => (Number.isFinite(p.x) ? p : { ...FAR })) }, groundAt: () => -1.05 }, corals: null }); if (!s.meshes.length) { s.dispose(); continue; }
-      const m = s.meshes[0], U = s.material.userData.uniforms; m.name = 'coral-landfall-surf-' + i; U.uSurfA.value.set(0.05, 0.32, U.uSurfA.value.z, 0.8); U.uSurfB.value.y = 0.8; U.uSurfC.value.x *= 3; U.uSurfC.value.y *= 5;   // (the open sea's swell stands higher on this reef than on a bay's, and wraps round to its lee)
+      const m = s.meshes[0], U = s.material.userData.uniforms; m.name = 'coral-landfall-surf-' + i; U.uSurfA.value.set(0.05, 0.32, U.uSurfA.value.z, 0.8); U.uSurfB.value.y = 0.8; U.uSurfB.value.z = 0.45; s.U = U;   // (the open sea's swell stands higher on this reef than on a bay's, and wraps round to its lee)
       s.at = m.geometry.boundingSphere.center; s.r = m.geometry.boundingSphere.radius; surfs.push(s); stats.surf += s.stats.triangles; yield; }
   }
   const look = ocean && ocean.look, cl = look && look.cloud, one = (h) => ({ value: new THREE.Color(h) }), uLit = cl ? cl.uCloudLit : one('#ffffff'), uShade = cl ? cl.uCloudShade : one('#a9c4dc'), uHaze = look && look.fogCol ? look.fogCol : one('#8cc8dc'), uT = SHARED.time;
@@ -129,7 +129,9 @@ export function* landfallSteps(ctx = {}) {
     stats, root, canoes,
     update(dt = 0) {
       T += dt; const p = camera.position, dx = p.x - RW.x, dz = p.z - RW.z, d = Math.hypot(dx, dz), on = !hidden && p.y > SEA.y - 0.3 && d < LANDFALL.seen; root.visible = on; if (!on) return;
-      for (const s of surfs) s.root.visible = Math.hypot(p.x - s.at.x, p.z - s.at.z) < LANDFALL.surfFar + s.r;
+      let hs = 0; if (surfs.length) { const A = ocean.uniforms.uWaveA.value, n = ocean.uniforms.uWaveN.value; for (let i = 0; i < n; i++) hs += A[i].w * A[i].w; hs = Math.max(0.12, 2.8 * Math.sqrt(hs)); }   // (surf.js's own swell height)
+      const lip = Math.max(0.6, 1.7 / hs), spl = Math.max(0.4, 1.3 / hs);   // even on a calm day the ocean's long swell stands up a good metre here before it falls; in a gale no higher than elsewhere
+      for (const s of surfs) { s.root.visible = Math.hypot(p.x - s.at.x, p.z - s.at.z) < LANDFALL.surfFar + s.r; const C = s.U.uSurfC.value; C.x = lip; C.y = spl; C.z = 0.3 * spl; }
       const sun = SHARED.sunDir.value.y, day = sm(0.02, 0.35, sun) * (1 - SHARED.night.value); birds.visible = day > 0.05 && Math.hypot(p.x - G.x, p.z - G.z) < 2600;
       if (cloud) {   // it stands beyond the far side of the lagoon from wherever she looks, so its foot lies on the lagoon's far rim; ashore and over the lagoon it is gone overhead
         const k = sm(P.R0 * 0.8, P.R0 * 1.12, d) * sm(LANDFALL.seen, LANDFALL.seen - 2500, d) * cl.uCloudK.value * (1 - sm(0.75, 1, cl.uCloudCov.value)); cloud.visible = k > 0.01;
