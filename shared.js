@@ -68,6 +68,7 @@ export const SEA_LOOK = {
   washTop: 0.85,     // seen from above through the water (refraction): at most this share,
   washTopK: 0.7,     //   per metre of water the light crosses
   reefDark: 0.42, sandLight: 1.10, reefLo: 0.07, reefHi: 0.36,   // seen from above: how much darker coral and rock and lighter sand are drawn, between these brightnesses (at noon)
+  kelpTop: [0.66, 0.62, 1.60], kelpKeep: 0.35, kelpClear: 0.55,   // kelp near the surface seen from a boat: its own golden colour held down to brown and olive, the share of the light the water takes from it, and how much of the surface's own colour is left off
   reefKeep: [0.12, 0.55, 0.65], reefNear: [2.2, 1.6, 1.5], reefSat: -0.75, reefClear: 0.6,   // seen from a boat close over a shallow reef: this share of the red, green and blue the water takes, its brightness (a little warm), its colour (below 0: more than it has, to be read through the water) and how much of the surface's own colour is left off
   deepLiftG: 0.12,   // dive.js: green and blue added to the deep-water fog by day, so deep water stays a full blue,
   deepLiftB: 0.15,   //   not indigo, as the water takes the red and green away
@@ -120,6 +121,7 @@ export const SHARED = {
   uw: { value: new THREE.Vector4(0, 0.03, 0, 1) },          // x: camera under water (0 or 1), y: fog density per metre, z: sway amount, w: caustic gain
   uwFog: flatUniform([new FlatColor(PALETTE.shallow), new FlatColor(PALETTE.mid), new FlatColor(PALETTE.deep)]),   // water colour looking up, level, down (.vec[i]; flat, as lampPos)
   uwEye: { value: 1 },                                      // how far the eye makes up for the water near the lens (SEA_LOOK.eye...): 1 by day, less at night (dive.js)
+  kelpK: { value: 0 },                                      // 1 while a kelp zone is within sight of the player (zones.js): only there does the sea look for kelp in what it shows (ocean.js)
   uwBal: { value: new THREE.Vector3(1, 1, 1) },              // a low sun's orange, partly taken back out of what a diver sees, or coral, fins and skin are all one orange (dive.js: 1, 1, 1 by day)
   uwAbs: { value: new THREE.Vector3(0.14, 0.05, 0.016) },   // sunlight lost per metre of depth (r, g, b): red goes first, so the reef turns blue, not green (= UW_ABS_HOME; tests/water read these numbers as text)
   spotPos: { value: new THREE.Vector4(0, -999, 0, 0) },     // dive light: position, reach in m (0 = off)
