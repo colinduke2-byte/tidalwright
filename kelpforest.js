@@ -39,6 +39,7 @@ import { N, mulberry } from './terrain.js';
 import { SITES } from './sealife.js';
 import { frameBudget } from './lod.js';
 import { SEA } from './sealevel.js';   // the tide (0 while it is off)
+import { WAVEFIELD_GLSL } from './wavefield.js';   // the waves the canopy rides
 import { touch } from './watertouch.js';   // where her hull opens the mat; the white along it
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
@@ -116,12 +117,16 @@ function runKelp(ocean, x, z, dt) {
   const F = ocean && ocean.force, v = F && F.streamNow ? F.streamNow(x, z) : null, e = 1 - Math.exp(-Math.min(dt, 1) * 0.4);
   RUN.x += ((v ? v.x : 0) * 0.9 - RUN.x) * e; RUN.y += ((v ? v.z : 0) * 0.9 - RUN.y) * e;
 }
+// Each tall plant leans its own way, and hangs in a bow when the tide leaves its stem slack: a stem of length H with s metres to spare bows by
+// about 0.64 sqrt(H s). At high water it is drawn straight. Metres at kH, 0 at the holdfast (reference for the shader).
+const kelpOwn = (kH, kHt, sea) => sm(5, 10, kHt) * (0.8 * Math.pow(Math.max(kH, 0), 1.4) + 0.4 * Math.sqrt(kHt * Math.max(0.35 - sea, 0)) * Math.sin(Math.PI * clamp(kH, 0, 1)));
 // The surge sway (reference for the shader): offset in metres at normalised height kH of a plant at (ix, iz), kHt tall.
 export function kelpSway(ix, iz, kH, kHt, t, surge, out) {
   const bend = Math.pow(Math.max(kH, 0), 1.4), ph = t * surge.z + ix * 0.021 + iz * 0.017, s = Math.sin(ph) * bend * (0.4 + 0.035 * kHt);
   const l = bend * kHt;   // the tidal stream lays the plants over, all one way (RUN)
-  out.x = RUN.x * l + surge.x * s + Math.sin(t * 0.7 + ix * 0.3 + kH * 4) * 0.22 * bend;
-  out.z = RUN.y * l + surge.y * s + Math.cos(t * 0.6 + iz * 0.3 + kH * 3) * 0.22 * bend;
+  const own = kelpOwn(kH, kHt, SEA.y);   // its own lean, and the bow a slack stem hangs in at low water
+  out.x = RUN.x * l + Math.sin(ix * 0.61 + iz * 0.83) * own + surge.x * s + Math.sin(t * 0.7 + ix * 0.3 + kH * 4) * 0.22 * bend;
+  out.z = RUN.y * l + Math.cos(ix * 0.47 - iz * 0.71) * own + surge.y * s + Math.cos(t * 0.6 + iz * 0.3 + kH * 3) * 0.22 * bend;
   return out;
 }
 
@@ -131,11 +136,12 @@ const KELP_VERT = /* glsl */`
   float kH = clamp(position.y, 0.0, 1.0);
   float kBend = pow(kH, 1.4);
   float kPh = uTime * uKSurge.z + dot(kIp.xz, vec2(0.021, 0.017));
-  vec2 kOff = uKRun * kBend * kHt + uKSurge.xy * (sin(kPh) * kBend * (0.4 + 0.035 * kHt))
+  float kOwn = smoothstep(5.0, 10.0, kHt) * (0.8 * kBend + 0.4 * sqrt(kHt * max(0.35 - uTwSea, 0.0)) * sin(3.14159 * kH));   // kelpOwn above
+  vec2 kOff = uKRun * kBend * kHt + kOwn * vec2(sin(kIp.x * 0.61 + kIp.z * 0.83), cos(kIp.x * 0.47 - kIp.z * 0.71)) + uKSurge.xy * (sin(kPh) * kBend * (0.4 + 0.035 * kHt))
             + vec2(sin(uTime * 0.7 + kIp.x * 0.3 + kH * 4.0), cos(uTime * 0.6 + kIp.z * 0.3 + kH * 3.0)) * 0.22 * kBend;
   kOff += vec2(sin(uTime * 2.1 + position.y * 37.0 + kIp.z + position.x * 3.0), cos(uTime * 1.9 + position.z * 5.0 + kIp.x)) * 0.08 * aFlex * uKSurge.w;
   vec3 kW = (instanceMatrix * vec4(position, 1.0)).xyz + vec3(kOff.x, 0.0, kOff.y);
-  float kStiff = smoothstep(0.02, 0.2, kH), kSink = 0.0; vec2 kOff0 = kOff;
+  float kStiff = smoothstep(0.02, 0.2, kH), kSink = 0.0, kHull = 0.0; vec2 kOff0 = kOff;
   for (int i = 0; i < 4; i++) {
     vec4 P = uKPush[i];
     if (P.w <= 0.0) continue;
@@ -152,17 +158,28 @@ const KELP_VERT = /* glsl */`
       float u = clamp(dot(q, e) / l2, 0.0, 1.0), v = min(1.0, u / 0.35), R = uKBoat[2].z * (i == 0 ? 0.3 + 0.7 * v * (2.0 - v) : pow(1.0 - u, 0.7)) + 0.12; if (R < 0.14) continue;
       vec2 o = q - e * u; float dl = length(o); o = dl < 0.05 ? vec2(e.y, -e.x) / sqrt(l2) : o / dl;
       float m = (sqrt(dl * dl + R * R) - dl) * (1.0 - clamp((dl - R) / (2.0 * R), 0.0, 1.0)) * kDeep;
-      kOff += o * m; kSink = max(kSink, 0.35 * smoothstep(R * 1.6, 0.0, dl) * kDeep);
+      kHull = max(kHull, kDeep * (1.0 - smoothstep(R, 3.0 * R, dl))); kOff += o * m; kSink = max(kSink, 0.35 * smoothstep(R * 1.6, 0.0, dl) * kDeep);
     }
   }
-  // the canopy floats: it lies on the sea that is there, wave by wave (uKSea: its height on a net of 7 by 7 points round you), some of it awash
-  float kUp = smoothstep(0.86, 0.935, kH);   // (its tops lie flat: what is only their last twelfth of a tall plant hung a metre and more under the surface)
-  if (kUp > 0.0 && uKOrg.z > 0.0) {
-    vec2 g = (kW.xz + kOff - kOff0 - uKOrg.xy) / uKOrg.z; vec2 fr = fract(clamp(g, 0.0, 5.999)), e6 = min(g, 6.0 - g); int gi = int(clamp(g.x, 0.0, 5.999)) + 7 * int(clamp(g.y, 0.0, 5.999));
-    float sea = mix(mix(uKSea[gi], uKSea[gi + 1], fr.x), mix(uKSea[gi + 7], uKSea[gi + 8], fr.x), fr.y);
-    kSink -= kUp * ((1.0 - kH) * kHt * 0.93 + 0.02 + 0.26 * fract(sin(dot(kIp.xz, vec2(0.129, 0.782))) * 437.58) + (sea - uTwSea) * smoothstep(-1.0, 0.0, min(e6.x, e6.y)));
+  // the canopy floats at the surface, some of it awash
+  float kUp = smoothstep(0.86, 0.935, kH) * uKRide;   // (its tops lie flat: what is only their last twelfth of a tall plant hung a metre and more under the surface)
+  kSink -= kUp * ((1.0 - kH) * kHt * 0.93 + 0.02 + 0.26 * fract(sin(dot(kIp.xz, vec2(0.129, 0.782))) * 437.58));
+  vec3 kWo = vec3(kOff.x, uTwSea * mix(kH, 1.0, kUp) - kSink, kOff.y);   // (the tide: the floats hold the top at the surface, the stipe stretches straight or bows)
+  // and it gives way to every wave: it goes where the water it lies in goes (the sea's own sum, ocean.js), less and less with depth, so what
+  // is under the surface in a calm is under it in a blow, near and far
+  #ifdef KELP_WAVES
+  float kRide = uKRide * smoothstep(0.5, 0.8, kH);
+  if (kRide > 0.0) {
+    vec2 p0 = kW.xz + kOff - kOff0; float dp = max(uTwSea - kW.y - kWo.y, 0.0), dist = length(p0 - uFocus.xz); vec3 d = vec3(0.0); twField(p0);
+    for (int i = 0; i < KELP_WAVES; i++) {
+      if (i >= uWaveN) break;
+      vec4 a = uWaveA[i]; float f = a.z * dot(a.xy, p0) - uWaveB[i].x * uT + uWavePh[i] + twPh(i);
+      float k = twAm(i) * exp(-a.z * dp) * (1.0 - smoothstep(10.0, 22.0, dist * a.z / 6.2832));   // (the water's own fade of the short ones)
+      d += vec3(a.xy * (uWaveB[i].y * cos(f)), a.w * sin(f)).xzy * k;
+    }
+    kWo += kRide * vec3(d.x * (1.0 - kHull), d.y, d.z * (1.0 - kHull));
   }
-  vec3 kWo = vec3(kOff.x, uTwSea * mix(kH, 1.0, kUp) - kSink, kOff.y);   // (the tide: the floats hold the top at the surface, the stipe stretches straight or lies over)
+  #endif
   vec3 kc0 = instanceMatrix[0].xyz, kc1 = instanceMatrix[1].xyz, kc2 = instanceMatrix[2].xyz;
   transformed += vec3(dot(kc0, kWo) / dot(kc0, kc0), dot(kc1, kWo) / dot(kc1, kc1), dot(kc2, kWo) / dot(kc2, kc2));`;
 
@@ -177,9 +194,13 @@ const LEAF_FRAG = `
     if (lfX > lfW) discard;
     float lfR = sin((lfV * 13.0 - lfX * 1.3) * 6.2832 + vLeaf.z), lfE = smoothstep(0.55, 1.0, lfX / max(lfW, 0.01));
     diffuseColor.rgb *= (0.92 + 0.13 * lfR * lfN * (1.0 - lfE)) * mix(0.78, 1.0, smoothstep(0.0, 0.16, lfX)) * (1.0 + 0.28 * lfE) * (0.84 + 0.26 * lfV);
+  } else {   // a stem, a float: round, with a soft sheen down its middle
+    float lfS = abs(dot(normalize(vNormal), normalize(vViewPosition))); diffuseColor.rgb *= 0.74 + 0.34 * lfS * lfS;
   }`;
+const TC = new THREE.Color();
 class KB {
-  constructor(seed) { this.p = []; this.c = []; this.f = []; this.u = []; this.rng = mulberry(seed); }
+  constructor(seed) { this.p = []; this.c = []; this.f = []; this.u = []; this.n = [];   // (n: normals given by hand, by their place in p)
+    this.rng = mulberry(seed); }
   tri(a, b, c, col, fa = 0, fb = 0, fc = 0) {
     this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
     for (let k = 0; k < 3; k++) this.c.push(col.r, col.g, col.b);
@@ -188,6 +209,19 @@ class KB {
   /** A leaf in the two triangles of the strip a, b (foot), c, d (tip): the shader cuts its outline and draws its ribs. */
   leaf(a, b, c, d, col, fa, fb) { const n = this.u.length; this.tri(a, b, c, col, fa, fa, fb); this.tri(a, c, d, col, fa, fb, fb); [-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1].forEach((v, i) => { this.u[n + i] = v; }); }
   quad(a, b, c, d, col, fa = 0, fb = 0, fc = 0, fd = 0) { this.tri(a, b, c, col, fa, fb, fc); this.tri(a, c, d, col, fa, fc, fd); }
+  /** A round stem from p0 to p1 (y in shares of H metres): rings of `sides` points, half as wide as w along `q` (level, across it) and h the other way,
+   *  turned by a; t: the way it runs there (m). shade(k) darkens one side of it, so that its twist shows. */
+  stem(p0, p1, q, H, sides, col0, col1, fa, fb) {
+    const ring = (p) => { const T = V1.set(p.t[0], p.t[1], p.t[2]).normalize(), Bx = T.y * q[2], By = T.z * q[0] - T.x * q[2], Bz = -T.y * q[0], out = [];
+      for (let k = 0; k < sides; k++) { const an = p.a + k / sides * TAU, c = Math.cos(an), s = Math.sin(an), nx = q[0] * c / p.w + Bx * s / p.h, ny = By * s / p.h, nz = q[2] * c / p.w + Bz * s / p.h, l = Math.hypot(nx, ny * H, nz) || 1;
+        out.push([p.p[0] + (q[0] * c * p.w + Bx * s * p.h), p.p[1] + By * s * p.h / H, p.p[2] + (q[2] * c * p.w + Bz * s * p.h), nx / l, ny * H / l, nz / l]); }
+      return out; };
+    const A = ring(p0), D = ring(p1);
+    for (let k = 0; k < (sides < 3 ? 1 : sides); k++) {   // (two sides: a ribbon, for the plants farther off)
+      const m = (k + 1) % sides, sh = k ? 1 : 0.8, a = A[k], b = A[m], c = D[m], d = D[k];
+      for (const [x, y, z, f0, f1, f2, c0] of [[a, b, c, fa, fa, fb, col0], [a, c, d, fa, fb, fb, col1]]) { if (sides > 2) this.n[this.tris] = [...x.slice(3), ...y.slice(3), ...z.slice(3)]; this.tri(x, y, z, TC.copy(c0).multiplyScalar(sh), f0, f1, f2); }
+    }
+  }
   /** Adds a three.js geometry (indexed or not) through matrix m with colour col (or fn(v) -> Color). */
   add(geo, m, col, flex = 0) {
     const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, v = new THREE.Vector3(), q = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
@@ -205,6 +239,7 @@ class KB {
     for (let i = 0; i < P.length; i += 9) {
       const ux = P[i + 3] - P[i], uy = P[i + 4] - P[i + 1], uz = P[i + 5] - P[i + 2], vx = P[i + 6] - P[i], vy = P[i + 7] - P[i + 1], vz = P[i + 8] - P[i + 2];
       let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      if (this.n[i / 9]) { Nn.set(this.n[i / 9], i); continue; }
       for (let k = 0; k < 9; k += 3) { Nn[i + k] = nx; Nn[i + k + 1] = ny; Nn[i + k + 2] = nz; }
     }
     const g = new THREE.BufferGeometry();
@@ -253,6 +288,10 @@ const KCOL = {
   bladder: C('#c0923a'), hold: C('#3a2e16'),
 };
 for (const k in KCOL) KCOL[k].multiplyScalar(1.35);
+const BEND0 = 0.86;   // where a stem starts to bend over
+const kUpAt = (h) => h + sm(BEND0, 0.935, h) * (1 - h) * 0.93;   // where the shader puts height h (KELP_VERT kUp)
+/** The plant height that comes to lie at share v of the way from the start of the bend to the surface. */
+const bendAt = (v) => { let a = BEND0, b = 0.945; const w = BEND0 + (kUpAt(b) - BEND0) * v; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (kUpAt(m) < w) a = m; else b = m; } return (a + b) / 2; };
 function kelpGeo(seed, lod) {
   const b = new KB(seed), r = b.rng, H0 = KELP.H0, tc = new THREE.Color(), tc2 = new THREE.Color();
   const stipes = lod === 0 ? 3 : lod === 1 ? 2 : 1, lines = [];
@@ -264,35 +303,46 @@ function kelpGeo(seed, lod) {
       b.tri([Math.sin(a0) * r0, -0.1 / H0, Math.cos(a0) * r0], [Math.sin(a1) * r1, -0.1 / H0, Math.cos(a1) * r1], top, tc.copy(KCOL.hold).multiplyScalar(0.8 + r() * 0.3));
     }
   }
+  const a0 = r() * TAU;
   for (let k = 0; k < stipes; k++) {
-    const a = r() * TAU, rad = lod === 2 ? 0 : 0.12 + r() * 0.2, ox = Math.sin(a) * rad, oz = Math.cos(a) * rad;
-    const la = r() * TAU, lean = 0.3 + r() * 0.9, lx = Math.sin(la) * lean, lz = Math.cos(la) * lean, dir = la + (r() - 0.5) * 1.2;
+    // the stems of one plant leave the holdfast together and spread as they rise, each with its own lean
+    const a = a0 + (k + (r() - 0.5) * 0.5) / stipes * TAU, rad = lod === 2 ? 0 : 0.45 + r() * 0.55, foot = lod === 2 ? 0 : 0.07;
+    const la = a + (r() - 0.5) * 1.6, lean = 0.4 + r() * 1.1, lx = Math.sin(la) * lean, lz = Math.cos(la) * lean, dir = la + (r() - 0.5) * 1.2;
     const cdx = Math.sin(dir), cdz = Math.cos(dir), canopyL = 3 + r() * 3, wig = r() * 6;
-    const NS = lod === 0 ? 16 : lod === 1 ? 8 : 4, NC = lod === 0 ? 6 : lod === 1 ? 3 : 2, pts = [];
-    for (let j = 0; j <= NS; j++) { const s = j / NS, h = s * 0.92; pts.push([ox + lx * s * s + Math.sin(s * 5 + wig) * 0.18 * s, h, oz + lz * s * s + Math.cos(s * 4 + wig) * 0.18 * s]); }
-    const last = pts[NS];
-    for (let j = 1; j <= NC; j++) { const s = j / NC; pts.push([last[0] + cdx * canopyL * s, 0.92 + 0.08 * Math.sin(s * Math.PI / 2), last[2] + cdz * canopyL * s]); }
+    const NS = lod === 0 ? 7 : lod === 1 ? 5 : 3, NB = lod === 0 ? 6 : lod === 1 ? 3 : 1, NC = lod === 0 ? 3 : 2, pts = [];
+    for (let j = 0; j <= NS; j++) {
+      const s = j / NS, h = s * BEND0, sp = foot + (rad - foot) * (1 - (1 - s) * (1 - s));
+      pts.push([Math.sin(a) * sp + lx * s * s + Math.sin(s * 5 + wig) * 0.24 * s, h, Math.cos(a) * sp + lz * s * s + Math.cos(s * 4 + wig) * 0.24 * s]);
+    }
+    // the bend: a quarter round over into the canopy (the shader lifts its top to the surface: bendAt undoes that, so the round is round)
+    const last = pts[NS], RB = lod === 2 ? 0.8 : 1.5;
+    for (let j = 1; j <= NB; j++) { const th = j / NB * Math.PI / 2, o = RB * (1 - Math.cos(th)); pts.push([last[0] + cdx * o, bendAt(Math.sin(th)), last[2] + cdz * o]); }
+    const TOP = pts.length - 1, flat = pts[TOP];
+    for (let j = 1; j <= NC; j++) { const s = j / NC; pts.push([flat[0] + cdx * (canopyL - RB) * s, mix(flat[1], 1, Math.sin(s * Math.PI / 2)), flat[2] + cdz * (canopyL - RB) * s]); }
     lines.push(pts.slice(0, NS + 1));
-    // the stipe: a ribbon that twists as it rises (near: crossed with a second one so it has body from every side)
-    const hw = lod === 0 ? 0.03 : lod === 1 ? 0.05 : 0.16, ribbons = lod === 1 ? 1 : 2;
-    for (let rb = 0; rb < ribbons; rb++) {
-      for (let j = 0; j < NS; j++) {
-        const p0 = pts[j], p1 = pts[j + 1], tw0 = dir + rb * Math.PI / 2 + j * 0.45, tw1 = tw0 + 0.45;
-        const s0x = Math.cos(tw0) * hw, s0z = -Math.sin(tw0) * hw, s1x = Math.cos(tw1) * hw, s1z = -Math.sin(tw1) * hw;
-        tc.copy(KCOL.stipeLo).lerp(KCOL.stipeHi, p0[1]).multiplyScalar(under(p0[1]));
-        if (lod === 2) tc.lerp(KCOL.bladeHi, 0.25 + 0.35 * p0[1]);
+    const qx = -cdz, qz = cdx, Q3 = [qx, 0, qz];
+    if (lod === 2) {   // far: a crossed ribbon that twists as it rises, and a wide flat golden mat that reads from a boat
+      for (let rb = 0; rb < 2; rb++) for (let j = 0; j < (rb ? NS : TOP); j++) {
+        const p0 = pts[j], p1 = pts[j + 1], tw0 = dir + rb * Math.PI / 2 + j * 0.45, tw1 = tw0 + 0.45, h0 = 0.16 - 0.11 * p0[1], h1 = 0.16 - 0.11 * p1[1];   // (thin toward the top: as wide as the foot they read as posts from a boat)
+        const s0x = Math.cos(tw0) * h0, s0z = -Math.sin(tw0) * h0, s1x = Math.cos(tw1) * h1, s1z = -Math.sin(tw1) * h1;
+        tc.copy(KCOL.stipeLo).lerp(KCOL.stipeHi, p0[1]).multiplyScalar(under(p0[1])).lerp(KCOL.bladeHi, 0.25 + 0.35 * p0[1]);
         b.quad([p0[0] - s0x, p0[1], p0[2] - s0z], [p1[0] - s1x, p1[1], p1[2] - s1z], [p1[0] + s1x, p1[1], p1[2] + s1z], [p0[0] + s0x, p0[1], p0[2] + s0z], tc);
       }
-    }
-    // canopy: the top lies along the surface; far plants get a wide flat golden mat that reads from a boat
-    const qx = -cdz, qz = cdx;
-    for (let j = NS; j < pts.length - 1; j++) {
-      const p0 = pts[j], p1 = pts[j + 1], w0 = lod === 2 ? 0.7 : 0.06, w1 = lod === 2 ? 0.55 : 0.06;
-      tc.copy(KCOL.canopy);
-      b.quad([p0[0] - qx * w0, p0[1], p0[2] - qz * w0], [p1[0] - qx * w1, p1[1], p1[2] - qz * w1], [p1[0] + qx * w1, p1[1], p1[2] + qz * w1], [p0[0] + qx * w0, p0[1], p0[2] + qz * w0], tc, 0, 0.3, 0.3, 0);
+      for (let j = TOP; j < pts.length - 1; j++) {
+        const p0 = pts[j], p1 = pts[j + 1], w0 = 0.7, w1 = 0.55;
+        tc.copy(KCOL.canopy);
+        b.quad([p0[0] - qx * w0, p0[1], p0[2] - qz * w0], [p1[0] - qx * w1, p1[1], p1[2] - qz * w1], [p1[0] + qx * w1, p1[1], p1[2] + qz * w1], [p0[0] + qx * w0, p0[1], p0[2] + qz * w0], tc, 0, 0.3, 0.3, 0);
+      }
+    } else {   // near: one round stem with a slight twist, thin (a ribbon at mid distance), flattening where it lies on the water and running out to a point
+      const ringAt = (j) => {
+        const p = pts[j], n = pts.length - 1, A = pts[Math.max(0, j - 1)], D = pts[Math.min(n, j + 1)], f = sm(NS + NB * 0.4, TOP, j), end = j === n ? 0.3 : 1, w = lod === 0 ? mix(0.026, 0.017, j / n) : 0.034;
+        return { p, a: j * 0.5 + wig, w: mix(w, lod === 0 ? 0.05 : 0.075, f) * end, h: mix(w, 0.012, f) * end, t: j >= TOP ? [cdx, 0, cdz] : j > NS ? (() => { const th = (j - NS) / NB * Math.PI / 2; return [cdx * Math.sin(th), Math.cos(th), cdz * Math.sin(th)]; })() : [D[0] - A[0], (D[1] - A[1]) * H0, D[2] - A[2]] };
+      };
+      const colAt = (o, j) => { const h = pts[j][1]; return o.copy(KCOL.stipeLo).lerp(KCOL.stipeHi, h).multiplyScalar(under(h)).lerp(KCOL.canopy, sm(NS + NB * 0.3, TOP, j)); };
+      for (let j = 0; j < pts.length - 1; j++) b.stem(ringAt(j), ringAt(j + 1), Q3, H0, lod === 0 ? 3 : 2, colAt(tc, j), colAt(tc2, j + 1), j < TOP ? 0 : 0.3 * (j - TOP) / NC, j < TOP ? 0 : 0.3 * (j + 1 - TOP) / NC);
     }
     if (lod === 2) {   // a loose fan of mat around the canopy's middle
-      const m = pts[NS + 1], n = 5, R = 1.3;
+      const m = pts[TOP + 1], n = 5, R = 1.3;
       for (let i = 0; i < n; i++) {
         const a0 = i / n * TAU + dir, a1 = (i + 1) / n * TAU + dir, r0 = R * (0.6 + 0.5 * r()), r1 = R * (0.6 + 0.5 * r());
         b.tri([m[0], 0.995, m[2]], [m[0] + Math.sin(a0) * r0, 0.99, m[2] + Math.cos(a0) * r0], [m[0] + Math.sin(a1) * r1, 0.99, m[2] + Math.cos(a1) * r1], tc.copy(KCOL.canopy2).lerp(KCOL.canopy, r()), 0.2, 0.6, 0.6);
@@ -300,16 +350,16 @@ function kelpGeo(seed, lod) {
       continue;
     }
     // blades: alternating leaves up the stipe, rising up and out on their gas bladders
-    const nb = lod === 0 ? 30 : 10;
-    for (let i = 0; i < nb; i++) {
-      const u = 0.06 + 0.86 * (i + r() * 0.6) / nb, fj = u * NS, j = Math.min(NS - 1, Math.floor(fj)), f = fj - j;
+    const nb = lod === 0 ? 34 : 12;
+    for (let i = 0; i < nb; i++) {   // (all the way up, closer together toward the top, and round the bend)
+      const u = 1 - Math.pow(1 - (i + 0.3 + r() * 0.6) / nb, 1.4), fj = u < 0.9 ? 0.05 * NS + u / 0.9 * NS * 0.95 : NS + (u - 0.9) / 0.1 * NB, j = Math.min(TOP - 1, Math.floor(fj)), f = fj - j;
       const p0 = pts[j], p1 = pts[j + 1], px = mix(p0[0], p1[0], f), py = mix(p0[1], p1[1], f), pz = mix(p0[2], p1[2], f);
       const ba = dir + (i & 1 ? 1.7 : -1.7) + (r() - 0.5) * 1.4, L = (lod === 0 ? 0.55 : 0.75) + r() * 0.4, W = (lod === 0 ? 0.09 : 0.13) + r() * 0.05;
       const ex = Math.sin(ba), ez = Math.cos(ba), wx = Math.cos(ba) * W, wz = -Math.sin(ba) * W, rise = (L * (0.35 + r() * 0.4)) / H0;
       const bl = lod === 0 ? 0.1 : 0;   // the bladder at the base
       const B = [px + ex * bl, py + 0.03 / H0, pz + ez * bl];
       const ta = (r() - 0.5) * 0.08 / H0, tb = (r() - 0.5) * 0.08 / H0, K1 = 0.62;   // (a little twist)
-      const T = [B[0] + ex * L, B[1] + rise, B[2] + ez * L];
+      const T = [B[0] + ex * L, Math.min(B[1] + rise, Math.max(B[1], 0.985)), B[2] + ez * L];
       tc.copy(KCOL.bladeLo).lerp(KCOL.bladeHi, clamp(Math.pow(py, 0.8) + (r() - 0.5) * 0.2, 0, 1)).multiplyScalar(under(py));
       tc2.copy(tc).multiplyScalar(0.86);
       b.leaf([B[0] - wx * K1, B[1] + ta, B[2] - wz * K1], [B[0] + wx * K1, B[1] - ta, B[2] + wz * K1], [T[0] + wx * K1, T[1] + tb, T[2] + wz * K1], [T[0] - wx * K1, T[1] - tb, T[2] - wz * K1], tc, 0.1, 1);
@@ -323,7 +373,7 @@ function kelpGeo(seed, lod) {
     // canopy blades: lying flat on the surface either side of the floating top
     const nc = lod === 0 ? 12 : 4;
     for (let i = 0; i < nc; i++) {
-      const u = (i + 0.5) / nc, fj = NS + u * NC, j = Math.min(pts.length - 2, Math.floor(fj)), f = fj - j;
+      const u = (i + 0.5) / nc, fj = TOP - NB * 0.3 + u * (NC + NB * 0.3), j = Math.min(pts.length - 2, Math.floor(fj)), f = fj - j;
       const p0 = pts[j], p1 = pts[j + 1], px = mix(p0[0], p1[0], f), py = mix(p0[1], p1[1], f), pz = mix(p0[2], p1[2], f);
       const ba = dir + (i & 1 ? 1 : -1) * (0.5 + r() * 0.9), L = 0.7 + r() * 0.5, W = 0.14 + r() * 0.06;
       const ex = Math.sin(ba), ez = Math.cos(ba), wx = Math.cos(ba) * W, wz = -Math.sin(ba) * W, y = py - 0.004;
@@ -534,7 +584,6 @@ function makeInstanced(geo, material, cap, name, colors = false) {
   im.userData.tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
   return im;
 }
-const SEA_NET = 11;   // m between the points where the canopy asks how high the sea is
 const HALF_DIAG = KELP.cell * 0.7072;
 /** Fill an InstancedMesh from the cells' baked lists `key`, taking items at a distance in (r0, r1] from (fx, fz). */
 function fillRing(im, cells, key, fx, fz, r0, r1) {
@@ -589,15 +638,19 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
   const U = {
     push: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
     boat: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },   // bow, stern, the end of the lane (x, z); the last one: half her breadth (0: no boat in the kelp), how deep she reaches
-    sea: { value: new Float32Array(49) }, org: { value: new THREE.Vector3() },   // the sea's height round you, and where that net lies (x, z of its corner, m between its points; 0: not used)
+    ride: { value: 0 },   // 1: the tops float and ride the waves (home's tall kelp), 0: a forest that ends under the surface
     surge: { value: new THREE.Vector4(0.6, 0.25, 0.55, 1) },
   };
   const pushes = U.push.value;
   const mKelp = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'kelpforest-kelp', onShader: (sh) => {
-    sh.uniforms.uKPush = U.push; sh.uniforms.uKBoat = U.boat; sh.uniforms.uKSea = U.sea; sh.uniforms.uKOrg = U.org; sh.uniforms.uKSurge = U.surge; sh.uniforms.uKUw = SHARED.uw; sh.uniforms.uKSun = SHARED.sunDir; sh.uniforms.uTwSea = SEA.u; sh.uniforms.uKRun = { value: RUN };
+    sh.uniforms.uKPush = U.push; sh.uniforms.uKBoat = U.boat; sh.uniforms.uKRide = U.ride; sh.uniforms.uKSurge = U.surge; sh.uniforms.uKUw = SHARED.uw; sh.uniforms.uKSun = SHARED.sunDir; sh.uniforms.uTwSea = SEA.u; sh.uniforms.uKRun = { value: RUN };
+    const W = ocean && ocean.uniforms && ocean.uniforms.uWaveA ? ocean.uniforms : null;   // the sea's waves, as surf.js takes them
+    if (W) for (const k of ['uWaveA', 'uWaveB', 'uWavePh', 'uWaveN', 'uT', 'uFocus', 'uFldA', 'uFldB', 'uFldC', 'uFldR', 'uFldS', 'uTwFlow']) sh.uniforms[k] = W[k];
+    const NWK = W ? W.uWaveA.value.length : 0, sea = W ? `${WAVEFIELD_GLSL}\n#define KELP_WAVES ${NWK}\nuniform vec4 uWaveA[${NWK}]; uniform vec2 uWaveB[${NWK}]; uniform float uWavePh[${NWK}]; uniform int uWaveN; uniform float uT; uniform vec3 uFocus;\n` : 'uniform float uTwSea;\n';
     // (seen from above water the gold is held down to brown and olive, awash or dry alike, and a low sun's orange partly taken back out, or the blades burn neon: the reefs do the same in ocean.js)
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uTwSea; uniform vec2 uKRun;\nuniform vec4 uKPush[4];\nuniform vec4 uKBoat[3];\nuniform float uKSea[49]; uniform vec3 uKOrg;\nuniform vec4 uKSurge;\nuniform vec4 uKUw; uniform vec3 uKSun;\nattribute float aFlex;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0);\nif (uKUw.x < 0.5) vColor.rgb *= mix(vec3(0.21, 0.72, 2.6), vec3(0.50, 0.64, 1.6), smoothstep(0.12, 0.5, uKSun.y));\n' + KELP_VERT);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + sea + 'uniform float uTime, uKRide; uniform vec2 uKRun;\nuniform vec4 uKPush[4];\nuniform vec4 uKBoat[3];\nuniform vec4 uKSurge;\nuniform vec4 uKUw; uniform vec3 uKSun;\nattribute float aFlex;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0);\nif (uKUw.x < 0.5) vColor.rgb *= mix(vec3(0.21, 0.72, 2.6), vec3(0.50, 0.64, 1.6), smoothstep(0.12, 0.5, uKSun.y));\n' + KELP_VERT)
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nif (aLeaf.y < -0.5) vTwNormal = normalize(vec3(vTwNormal.x, min(vTwNormal.y, 0.0) - 0.35, vTwNormal.z));');   // (the dancing light ran along the thin stems as white glitter: it plays on the blades only)
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;').replace('#include <color_fragment>', '#include <color_fragment>\n' + LEAF_FRAG);
   } });
   const mSolid = makeToonMaterial({ vertexColors: true, key: 'kelpforest-solid' });
@@ -724,13 +777,13 @@ void crabAnim(inout vec3 p, inout vec3 n) {
           if (h % 3) continue;
           const cr = crabs[n++];
           if (cr.on && Math.abs(cr.x - P[o]) < 0.01 && Math.abs(cr.z - P[o + 2]) < 0.01) continue;   // the same plant: keep its crab where it is
-          Object.assign(cr, { on: true, x: P[o], y: P[o + 1], z: P[o + 2], yaw: P[o + 3], s: P[o + 4], ht: P[o + 5], line: h % LINES.length, kh: 0.15 + ((h >>> 8) % 100) / 100 * 0.6, v: ((h >>> 4) & 1) ? 0.004 : -0.004, flee: 0, rn: h | 1, ph: (h % 628) / 100, bt: 0.5 + (h % 300) / 100 });
+          Object.assign(cr, { on: true, x: P[o], y: P[o + 1], z: P[o + 2], yaw: P[o + 3], s: P[o + 4], ht: P[o + 5], line: h % LINES.length, kh: 0.12 + ((h >>> 8) % 100) / 100 * 0.48, v: ((h >>> 4) & 1) ? 0.004 : -0.004, flee: 0, rn: h | 1, ph: (h % 628) / 100, bt: 0.5 + (h % 300) / 100 });
         }
       }
       for (let k = n; k < CRAB_N; k++) crabs[k].on = false;
     }
     function stipeAt(line, kh, out) {   // normalised centre line point at height kh
-      const L = lines()[line], f = clamp(kh / 0.92, 0, 1) * (L.length - 1), j = Math.min(L.length - 2, Math.floor(f)), u = f - j;
+      const L = lines()[line], top = L[L.length - 1][1], f = clamp(kh / (top > 0.8 ? top : 0.92), 0, 1) * (L.length - 1), j = Math.min(L.length - 2, Math.floor(f)), u = f - j;
       out.x = mix(L[j][0], L[j + 1][0], u); out.y = mix(L[j][1], L[j + 1][1], u); out.z = mix(L[j][2], L[j + 1][2], u);
       return out;
     }
@@ -752,8 +805,8 @@ void crabAnim(inout vec3 p, inout vec3 n) {
         cr.flee = Math.max(0, cr.flee - dt);
         cr.bt -= dt; if (cr.bt <= 0) { cr.go = !cr.go; cr.bt = cr.go ? 0.7 + crabRnd(cr) * 1.1 : 1.5 + crabRnd(cr) * 3.5; }
         const kh0 = cr.kh;
-        cr.kh = clamp(cr.kh + (cr.flee > 0 ? -0.05 : cr.go ? cr.v * 3 : 0) * dt, 0.06, 0.85);
-        if (cr.kh <= 0.07 || cr.kh >= 0.84) cr.v = -cr.v;
+        cr.kh = clamp(cr.kh + (cr.flee > 0 ? -0.05 : cr.go ? cr.v * 3 : 0) * dt, 0.06, 0.62);
+        if (cr.kh <= 0.07 || cr.kh >= 0.61) cr.v = -cr.v;
         // the feet follow the distance covered: one half stroke per 7 cm, reversed when the crab heads up the stalk
         cr.ph = (cr.ph - (cr.kh - kh0) * cr.ht / 0.07 * Math.PI) % 6283.185;
         const moving = cr.flee > 0 || cr.go;
@@ -1282,7 +1335,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
     function rest() {   // out of the forest's reach: nothing of its life drawn, the push slots free
       if (!on) return; on = false;
       if (shafts) shafts.mesh.visible = false; if (crabs) crabs.im.visible = false; if (seals) { seals.im.visible = false; seals.active = false; }
-      for (const P of pushes) P.w = 0; U.boat.value[2].z = 0; U.org.value.z = 0;
+      for (const P of pushes) P.w = 0; U.boat.value[2].z = 0; U.ride.value = 0;
       if (rustle.g) rustle.g.gain.setTargetAtTime(0, rustle.ctx.currentTime, 0.2);
       stats.slow = 0; stats.density = 0; stats.cover = 0;
     }
@@ -1339,7 +1392,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
           pushes[0].set(pp.x, pp.y, pp.z, 1.5);
           trailT -= dt; if (trailT <= 0) { trailT = 0.35; pushes[1].set(trail.x, trail.y, trail.z, 1.1); trail.copy(pp); }
         } else { pushes[0].w = 0; pushes[1].w = 0; trail.set(0, -1e4, 0); }
-        pushes[2].w = 0; U.org.value.z = 0;
+        pushes[2].w = 0; U.ride.value = 0;
         // swimming through it (below the tops) is slower, and rustles
         let dk = 0;
         if (pp && inWater) {
@@ -1462,7 +1515,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       kelpOn = inZone;
       if (!inZone) {
         shafts.mesh.visible = false; otter.im.visible = false; lions.im.visible = false; bass.im.visible = false; crabIM.visible = false; glint.pts.visible = false;
-        for (const P of pushes) P.w = 0; U.boat.value[2].z = 0; U.org.value.z = 0;
+        for (const P of pushes) P.w = 0; U.boat.value[2].z = 0; U.ride.value = 0;
         if (rustle.g) rustle.g.gain.setTargetAtTime(0, rustle.ctx.currentTime, 0.2);
         ui.prompt(null); near = null;
         stats.cpuMs = performance.now() - t0; return;
@@ -1472,10 +1525,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       U.surge.value.set(Math.sin(wd) * amp, Math.cos(wd) * amp, 0.55, 0.8 + 0.6 * sm(2, 12, wind));
       runKelp(ocean, fx, fz, dt);
 
-      if (ocean && ocean.heightAt) {   // the water the canopy floats on
-        const O = U.org.value, q = SEA_NET; O.set(Math.round(fx / q) * q - 3 * q, Math.round(fz / q) * q - 3 * q, q); const Y = U.sea.value;
-        for (let j = 0, i = 0; j < 7; j++) for (let k = 0; k < 7; k++, i++) Y[i] = ocean.heightAt(O.x + k * q, O.y + j * q, t);
-      }
+      U.ride.value = 1;
       // the diver (and the boat's bow) push the kelp aside
       const pp = player ? player.position : null, pm = player ? player.mode : mode, inWater = pm === 'swim' || pm === 'dive';
       if (pp && inWater) {
