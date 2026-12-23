@@ -16,6 +16,7 @@ export const TIDE_SEA = {
 export const SEA = {
   y: 0,
   u: { value: 0 },          // the shaders' uTwSea
+  high: { value: TIDE_SEA.share },   // the shaders' uTwHigh: how high these days' high waters stand (m over the mean; tide-pools.js keeps it)
   v: 0,                     // m/s: how fast it rises (0 over a jump of the clock)
   live: false,              // true once a game's clock drives it (with the switch on): the ground takes a boat, and lets her go
   jump: 0,                  // m: how far it jumped this frame (a sleep, a load, a watch), 0 when it only crept
