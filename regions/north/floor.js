@@ -9,7 +9,7 @@ import { makeToonMaterial, twinMaterial, SHARED } from '../../shared.js';
 import { mulberry, N, sm, TAU } from '../../islands/common.js';
 import * as S from '../../shore.js';
 
-export const FLOOR = { cell: 11, reach: 44, fade: 9, cap: { rock: 90, weed: 110, red: 110, hand: 90, dahlia: 80, urchin: 60, star: 45 }, deep: 70 };
+export const FLOOR = { cell: 11, reach: 44, fade: 9, cap: { rock: 105, weed: 130, red: 130, hand: 120, dahlia: 95, urchin: 70, star: 50 }, deep: 70 };
 const C = S.C, V = THREE.Vector3;
 
 // ---- the shapes (one unit each, foot at the origin, y up), vertex-coloured -------------------------------------------------------
@@ -78,7 +78,7 @@ export function floorPlan(ground, ix, iz, kelp = () => 0) {
   const out = [], L = FLOOR.cell, r = mulberry(seedOf(ix, iz)), put = (k, x, y, z, n, ry, sx, sy = sx, sz = sx) => { _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, ry)); const c = C(TINTS[k][Math.floor(r() * TINTS[k].length)]).multiplyScalar(0.82 + 0.36 * r()); out.push({ k, x, y, z, m: new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)), c }); };
   const cx = (ix + 0.5) * L, cz = (iz + 0.5) * L, g0 = ground(cx, cz); if (!(g0 < -1.6) || g0 < -FLOOR.deep) return out;
   const slope = Math.hypot(ground(cx + 3, cz) - ground(cx - 3, cz), ground(cx, cz + 3) - ground(cx, cz - 3)) / 6, kf = kelp(cx, cz);
-  const hard = Math.min(1, sm(0.12, 0.45, slope) + sm(-0.05, 0.4, N(cx * 0.021 + 5.1, cz * 0.021 - 2.7)) * 0.85), nR = Math.round((0.7 + 4.4 * hard) * (0.5 + r()) * (1 - 0.7 * kf));
+  const hard = Math.min(1, sm(0.12, 0.45, slope) + sm(-0.05, 0.4, N(cx * 0.021 + 5.1, cz * 0.021 - 2.7)) * 0.85 + 0.45 * sm(0.14, 0.4, N(cx * 0.047 - 9.3, cz * 0.047 + 4.4)) + 0.06), nR = Math.round((0.7 + 4.4 * hard) * (0.5 + r()) * (1 - 0.7 * kf));
   const nrm = (x, z) => _n.set(ground(x - 0.6, z) - ground(x + 0.6, z), 1.2, ground(x, z - 0.6) - ground(x, z + 0.6)).normalize().clone();
   const animal = (x, y, z, n, big = 1) => { const lit = sm(-22, -9, y), q = r(); if (q < 0.34 * lit) put('red', x, y, z, n, r() * TAU, 0.3 + 0.28 * r()); else if (q < 0.62) put('hand', x, y, z, n, r() * TAU, (0.22 + 0.24 * r()) * big); else if (q < 0.84) put('dahlia', x, y, z, n, r() * TAU, (0.17 + 0.17 * r()) * big); else if (q < 0.95) put('urchin', x, y, z, n, r() * TAU, 0.1 + 0.07 * r()); else put('star', x, y, z, n, r() * TAU, 0.19 + 0.14 * r()); };
   for (let i = 0; i < nR; i++) {

@@ -788,7 +788,7 @@ function stall(b, T, H, rng) {
   { const [px, pz] = at(-2.45, 0.6); post(b, px, y - 0.2, pz, y + 2.0, 0.06, COL.woodD); const [x, z] = at(-2.45, 0.66); box(b, x, y + 1.7, z, 0.9, 0.5, 0.05, COL.board, T.ry);
     const [fx, fz] = at(-2.45, 0.7); box(b, fx, y + 1.7, fz, 0.5, 0.16, 0.02, COL.birch, T.ry); const [tx, tz] = at(-2.15, 0.7); box(b, tx, y + 1.7, tz, 0.12, 0.2, 0.02, COL.birch, T.ry, 0, 0.5); }
   // behind: barrels of salt and tar, a crate, a sack of wool
-  for (const [u, v, r] of STALL.barrels) { const [x, z] = at(u, v); b.add(S.unitCyl, M4(x, y, z, 0, 0, 0, r * 0.85, 0.9, r * 0.85), COL.board); b.add(S.unitCyl5, M4(x, y + 0.9, z, 0, 0, 0, r * 0.86, 0.04, r * 0.86), COL.iron); }
+  for (const [u, v, r] of STALL.barrels) { const [x, z] = at(u, v); b.add(S.unitCyl, M4(x, y, z, 0, 0, 0, r * 0.85, 0.9, r * 0.85), COL.wood); b.add(S.unitCyl5, M4(x, y + 0.9, z, 0, 0, 0, r * 0.86, 0.04, r * 0.86), COL.iron); }
   { const [x, z] = at(0.2, -2.75); box(b, x, y + 0.25, z, 0.6, 0.5, 0.5, COL.woodL, T.ry + 0.2, 0, 0, { jitter: 0.15 }); b.add(S.unitIco, M4(x + 0.05, y + 0.68, z, 0.4, 0.2, 0, 0.32, 0.26, 0.3), COL.pale); }
   // the lantern on the front right post (the lights draw its flame)
   { const [x, z] = at(STALL.posts[1][0] - 0.25, STALL.posts[1][1] + 0.05); lanternBody(b, x, y + 1.95, z); }
@@ -822,7 +822,7 @@ function derrick(b, D, Qy) {
 function gear(b, G, H, rng) {
   const P = loc(G.x, G.z, G.ry), y = H(G.x, G.z);
   if (G.kind === 'boxes') for (let i = 0; i < 7; i++) { const [x, z] = P((i % 3) * 0.62 - 0.6, Math.floor(i / 3) % 2 ? 0.35 : -0.2); box(b, x, y + 0.17 + Math.floor(i / 6) * 0.32 + (i > 5 ? 0 : 0), z, 0.58, 0.3, 0.42, rng() < 0.5 ? COL.woodL : COL.wood, G.ry + (rng() - 0.5) * 0.1, 0, 0, { jitter: 0.12 }); }
-  else if (G.kind === 'barrels') for (const [u, v, hgt] of [[-0.4, 0, 0], [0.38, 0.15, 0], [0, -0.45, 0], [0, 0, 0.92]]) { const [x, z] = P(u, v); b.add(S.unitCyl, M4(x, y + hgt, z, 0, 0, 0, 0.32, 0.88, 0.32), COL.board); b.add(S.unitCyl5, M4(x, y + hgt + 0.6, z, 0, 0, 0, 0.33, 0.04, 0.33), COL.iron); }
+  else if (G.kind === 'barrels') for (const [u, v, hgt] of [[-0.4, 0, 0], [0.38, 0.15, 0], [0, -0.45, 0], [0, 0, 0.92]]) { const [x, z] = P(u, v); b.add(S.unitCyl, M4(x, y + hgt, z, 0, 0, 0, 0.32, 0.88, 0.32), COL.woodD); b.add(S.unitCyl5, M4(x, y + hgt + 0.6, z, 0, 0, 0, 0.33, 0.04, 0.33), COL.iron); }
   else if (G.kind === 'cart') {
     box(b, G.x, y + 0.62, G.z, 0.95, 0.32, 1.5, COL.wood, G.ry + 0.3, 0.08, 0, { jitter: 0.1 });
     for (const s of [-1, 1]) { const [x, z] = loc(G.x, G.z, G.ry + 0.3)(s * 0.56, 0.2); b.add(S.unitCyl, M4(x, y + 0.42, z, 0, G.ry + 0.3, Math.PI / 2, 0.42, 0.08, 0.42), COL.woodD); }
