@@ -99,6 +99,7 @@ import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat, HULL } from './ocean.js';
 import { createWorld } from './world.js';
+import { hookUploads } from './uploads.js';
 import { frameBudget, hookShadowPass, updateShownMatrices, shownMatrices, createFrameGrant } from './lod.js';   // the frame's one build ledger: every time-sliced builder takes from it
 import { withDiscoveries, createDiscoveries } from './discoveries.js';
 import { createSeaLife, SITES as LIFE_SITES, ALL_SPECIES as LIFE_SPECIES } from './sealife.js';
@@ -267,6 +268,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+hookUploads(renderer);   // uploads.js: an island's or the town's big arrays go to the card a piece a frame
 hookShadowPass(renderer);   // lod.js: shadow-only stand-ins are drawn in the sun's shadow pass alone, not listed in the other passes
 document.body.prepend(renderer.domElement);
 const post = createPost(renderer);   // post.js: draws the scene off screen, then bloom and the grade (falls back to a plain draw)
