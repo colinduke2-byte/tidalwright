@@ -10,6 +10,9 @@
 //   recipes.js and discs.js (2.5)                                           story.js and wreck.js (2.6)
 //   islands/    the ringatoll and highisle generators (1.2)                  systems.js  install(ctx) (later tasks add theirs)
 // Nothing in regions/coral/ imports a home-bound module (regions/modules.js); tests/region/coral-region.mjs checks.
+import { gardenWarm } from './garden.js';
+import { groveWarm } from './grove.js';
+import { roomMaterial } from '../../town-rooms.js';
 import * as THREE from 'three';
 import { mats } from '../../shore.js';
 import { makeToonMaterial } from '../../shared.js';
@@ -77,6 +80,9 @@ export default {
     ...Object.values(loaded).flatMap((m) => (typeof m.warm === 'function' ? m.warm() : [])),
     ...warmExtra(),
     ...lightsWarm(),   // Brightwater's lights (P14 S-02): the glow, the fire's flame and the far points
+    ...groveWarm(),   // the motu's undergrowth (grove.js)
+    ...gardenWarm(),   // the sea floor's fans, grass and lettuce coral (garden.js)
+    roomMaterial(),   // the rooms (rooms.js)
     ...kitWarm({ boats: ['outrigger'], rigs: [{ ...PEOPLE[0].look, age: PEOPLE[0].age, kit: false }] }),   // the near outrigger and a village person's rig
   ],
 };

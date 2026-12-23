@@ -9,6 +9,7 @@
 //   - the wall, lagoon and aboard saves are loaded in turn in that page (state.load and the menu's Continue, as the title does):
 //     the boat where it was saved, the anchor and reef as saved, the player at the helm, and the diver (Phase 14, save-place.js)
 //     back under water where and as deep as she saved, no longer at the helm.
+// (The world is one connected sea, oneworld.js: a save made in the chain says region 'home', origin 0, 0, its places in world metres.)
 // No console errors but the one task 2.3 lists as KNOWN (terrain.js's ground shader in the chain, on main).
 import { open } from '../dive/harness.mjs';
 
@@ -60,7 +61,7 @@ const aboard = await save((tw, a) => { if (a.tier >= 0) { const Y = JSON.parse(J
 ok(`a save aboard the reef outrigger at the helm by the jetty, anchor up (tier ${aboard.tier}, the coral yard's boat ${coralTier})`, coralTier >= 0 && aboard.tier === coralTier && aboard.mode === 'helm' && !aboard.anchor);
 for (const [k, R] of Object.entries({ village, dive, anchor, aboard })) {
   const w = JSON.parse(R.text).world;
-  ok(`the ${k} save says the far coral chain at its origin`, w.region === 'coral' && w.origin.ix * 4096 === P.at.x && w.origin.iz * 4096 === P.at.z, JSON.stringify(w));
+  ok(`the ${k} save says the one sea, its places in world metres`, w.region === 'home' && w.origin.ix === 0 && w.origin.iz === 0 && Math.hypot(w.player.x - R.p[0], w.player.z - R.p[1]) < 1 && Math.hypot(w.boat.x - R.b[0], w.boat.z - R.b[1]) < 1, JSON.stringify(w));
 }
 
 // ---- the village save: open the game again and Continue ----

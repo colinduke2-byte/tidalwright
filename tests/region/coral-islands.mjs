@@ -182,7 +182,7 @@ for (const [I, M, sh] of [[RING, RA, rs], [ISLE, HI, hs]]) {
   r.group.traverse((o) => {
     if (!o.isMesh && !o.isLine && !o.isPoints) return;
     meshes++; const g = o.geometry, p = g.attributes.position;
-    tris += (g.index ? g.index.count : p.count) / 3 * (o.isInstancedMesh ? o.count : 1);
+    if (!/^(brightwater-skin|town-room)/.test(o.name)) tris += (g.index ? g.index.count : p.count) / 3 * (o.isInstancedMesh ? o.count : 1);   // (Brightwater's close-up surfaces and rooms are drawn only near them and have caps of their own: coral-rooms-node.mjs)
     for (let i = 0; i < p.array.length; i++) if (!Number.isFinite(p.array[i])) { badPos++; break; }
     if (o.isInstancedMesh) for (let i = 0; i < o.count * 16; i++) if (!Number.isFinite(o.instanceMatrix.array[i])) { badPos++; break; }
     for (const m of [].concat(o.material)) mats.add(m);
