@@ -119,6 +119,8 @@ async function look(name, x, z, d = 6, up = 2.6, a = null) {
 }
 
 if (process.env.ANOLES) { await ev(() => { const I = T.ISL.volcano; T.put(I.x + 153, I.z + 55); __tw.advance(3); }); console.log(await ev(async () => JSON.stringify((await T.animals()).filter((a) => a.key === 'land:anole').map((a) => [Math.round(a.x), Math.round(a.z)])))); }
+// NODRAW=1: nothing is drawn at all (a software frame can take minutes on a busy machine); what a picture counts as is worked out, not seen
+if (process.env.NODRAW) await ev(() => { __tw.renderer.render = () => {}; if (__tw.post?.render) __tw.post.render = () => {}; });
 const results = [];
 async function play(id, choice) {
   const tag = id + choice, faults = [], notes = [], Qm = MORE.find((q) => q.id === id);
