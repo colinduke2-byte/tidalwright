@@ -1,5 +1,5 @@
 // What a furnished room (town-rooms.js meshSteps) must keep: no thing cuts into another, into a shelf's upright or a board, and none floats.
-//   check(q) -> { cuts, shelf, floats, out }  lists of words, empty when the room is right.   q: what meshSteps returns (pos, items, boxes)
+//   check(q) gives { cuts, shelf, floats, out }: lists of words, empty when the room is right.   q: what meshSteps returns (pos, items, boxes)
 const IN = 0.006;   // m: touching is not cutting
 const HOLDS = { bowl: 1, plate: 1, bucket: 1, basket: 1, stand: 1, tray: 1, net: 1, curtain: 1, boat: 1, rack: 1 };   // things that hold others in or on them
 export function check(q) {

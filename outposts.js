@@ -1462,10 +1462,12 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   function furnish(ms) {
     const s = goodsNext, end = performance.now() + ms; if (!s || !s.near || s.goods) return;
     if (!goodsJob || goodsJob.s !== s || goodsJob.near !== s.near) { const B = new Builder(outpostStyle(s), g); goodsJob = { s, near: s.near, B, it: hutGoods(B, s, g) }; }
-    do { if (!goodsJob.it.next().done) continue;
-      const a = s.near, b = goodsJob.B.geometry(), q = new THREE.BufferGeometry(); for (const k of ['position', 'color', 'normal']) { const u = a.attributes[k].array, v = b.attributes[k].array, w = new Float32Array(u.length + v.length); w.set(u); w.set(v, u.length); q.setAttribute(k, new THREE.BufferAttribute(w, 3)); }
+    if (goodsJob.done && !goodsJob.geo) { goodsJob.geo = goodsJob.B.geometry(); return; }
+    if (goodsJob.geo) {
+      const a = s.near, b = goodsJob.geo, q = new THREE.BufferGeometry(); for (const k of ['position', 'color', 'normal']) { const u = a.attributes[k].array, v = b.attributes[k].array, w = new Float32Array(u.length + v.length); w.set(u); w.set(v, u.length); q.setAttribute(k, new THREE.BufferAttribute(w, 3)); }
       q.computeBoundingSphere(); s.near = q; s.goods = true; goodsJob = null; if (s.mesh && s.mesh.geometry === a) s.mesh.geometry = q; a.dispose(); b.dispose(); return;
-    } while (performance.now() < end);
+    }
+    do goodsJob.done = goodsJob.it.next().done; while (!goodsJob.done && performance.now() < end);
   }
   function nearGeo(s) { if (!s.near) { const log = paneLog = []; try { s.near = buildOutpostGeometry(s, builtOf(s.id), g, true); s.goods = !builtOf(s.id).includes('hut'); } finally { paneLog = null; } s.panes = log; } return s.near; }
   // The full mesh or the far one, by how big the site looks: its distance, less when a lens is up (birding.js narrows camera.fov). The
