@@ -321,11 +321,18 @@ export function rockShape(seed, slab) {
   else for (let i = 0; i < 2; i++) b.add(blobGeo(1, 0.2, seed + i * 5, -0.3), mat((r() - 0.5) * 0.4, i * 0.35, (r() - 0.5) * 0.4, 0, r() * 6, 0, 1 - i * 0.35, 0.4, 0.8 - i * 0.2), (v) => gray(0.68 + 0.35 * clamp01(v.y)), { pat: PAT.crust });
   return b;
 }
-/** A loose boulder with a worn ledge or two (80 triangles, base sunk by the caller). */
+/** A loose boulder with a worn ledge or two (84 triangles, base sunk by the caller): rings from the top down, open below where it stands in the
+ *  sand, so that its outline is a boulder's from above too (an icosahedron of as many triangles is a hexagon seen from the boat). */
 export function ledgeRock(seed) {
-  const b = new GB(seed), g = blobGeo(1, 0.3, seed, -0.4), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = y > 0.35 ? 0.82 : y > -0.1 ? 1.1 : 0.94; p.setXYZ(i, x * k, y > 0.35 ? 0.35 + (y - 0.35) * 0.72 : y, z * k); }
-  return b.add(g, null, (v) => gray(0.78 + 0.32 * clamp01(v.y * 0.7 + 0.3)));
+  const b = new GB(seed), SEG = 12, Y = [[0.62, 0.78], [0.2, 0.98], [-0.12, 0.99], [-0.4, 0.92]], pos = [], idx = [], v = new V3();
+  const put = (x, y, z) => { v.set(x, y, z).normalize(); const k = 1 + 0.3 * lump(v.x * 1.7 + seed, v.y * 1.7 + seed * 0.7, v.z * 1.7 - seed) + 0.12 * lump(v.x * 3.9 - seed, v.y * 3.9, v.z * 3.9 + seed), w = y > 0.35 ? 0.9 : y > -0.1 ? 1.08 : 0.96; let h = v.y * k; h = h > 0.35 ? 0.35 + (h - 0.35) * 0.72 : h; pos.push(v.x * k * w, Math.max(h, -0.4), v.z * k * w); };
+  put(0.05, 1, 0.03);
+  Y.forEach(([y, r], i) => { for (let j = 0; j < SEG; j++) { const a = (j + (i & 1) * 0.5) / SEG * TAU; put(Math.sin(a) * r, y, Math.cos(a) * r); } });
+  const P = (i, j) => 1 + i * SEG + (j % SEG);
+  for (let j = 0; j < SEG; j++) idx.push(0, P(0, j), P(0, j + 1));
+  for (let i = 0; i < Y.length - 1; i++) for (let j = 0; j < SEG; j++) { const o = i & 1; if (o) idx.push(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j), P(i + 1, j + 1), P(i, j + 1)); else idx.push(P(i, j), P(i + 1, j), P(i, j + 1), P(i, j + 1), P(i + 1, j), P(i + 1, j + 1)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  return b.add(g, null, (q) => gray(0.78 + 0.32 * clamp01(q.y * 0.7 + 0.3)));
 }
 export function featherDuster(seed) {   // tube (anim 0) + crown (anim 1) that pulls into the tube
   const b = new GB(seed), r = b.rng, top = new V3(0, 0.45, 0);

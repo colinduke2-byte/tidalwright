@@ -31,6 +31,35 @@ export const PAT = {
   blade: 11,     // a leaf of grass or weed: u = -1 .. 1 across, v = 0 .. 1 to the tip
 };
 
+// ---------- each reef's own colours ----------
+// Every reef has a scheme, so a diver knows where he is by its colours alone. crust: what grows over its bare rock, drawn by the rock
+// shader (coralline algae, living coral tissue, turf, sponge, a rare accent); pal: the colours of its colonies by kind (the names of
+// corals.js PAL; a kind that is not named keeps the kit's own colours). at: where it holds (x, z), the nearest wins; the far
+// seas go by the region (coral, north). Colours as they are in white light, soft enough that nothing looks lit from inside.
+export const REEF_SCHEMES = {
+  home: { at: [60, -84], crust: ['#a8708a', '#a08c44', '#7c8248', '#c07840', '#7a6090'], pal: {} },   // gold and violet, orange sponge
+  atoll: { at: [1900, -1300], crust: ['#c06a94', '#9678ac', '#869650', '#d6826c', '#48909a'], pal: {   // Palm Ring: rose, lilac and sea green
+    star: ['#9a84ac', '#908e5e', '#b08a78', '#86886c', '#a8788e', '#8f86b4'], brain: ['#98915a', '#a8965e', '#9a8ea6', '#87906c'], stag: ['#b8a07e', '#a492b8', '#c0a884', '#9a8ab0'], finger: ['#c09aa6', '#b4a26c', '#a694b0'], lettuce: ['#b07c90', '#938f64', '#a8886a'],
+    plate: ['#9a7f98', '#a88a76', '#84907a'], fan: ['#a4528c', '#8a58a0', '#c06a92', '#7a5aa8'], whip: ['#8a6a90', '#a07a86', '#7a7092'], tube: ['#8a62b0', '#c07a9a', '#5f8fa0'], encrust: ['#c47a8e', '#a87aa8', '#d08a7a', '#6f9aa0'], barrel: ['#94606a', '#84586c'], vase: ['#5a94b0', '#8a7ac0'] } },
+  cays: { at: [4300, -300], crust: ['#c27c70', '#c29038', '#a0953e', '#cc5f2c', '#b84a48'], pal: {   // Lantern Cays: amber, apricot and rust
+    star: ['#b88a44', '#a8803e', '#b06a42', '#97863e', '#c09a56', '#a0603c'], brain: ['#bc9a40', '#b08a3c', '#a89440', '#c48c48'], stag: ['#c8963e', '#bc7f38', '#cfa24e'], elk: ['#c0853a', '#b57732', '#cc9444'], finger: ['#c8a850', '#c08a4a', '#b89a4a'], lettuce: ['#b48a3e', '#a87a3a', '#96863e'],
+    fan: ['#c88f34', '#b8562e', '#d0a040', '#a84a3a', '#8e4e86'], whip: ['#b87a38', '#a85a3a', '#c49a48'], tube: ['#d4a82e', '#c8702e', '#d8b84a'], encrust: ['#cc7a34', '#d49a3c', '#c05a3c', '#b8788a'], rope: ['#bc3e30', '#c85a32'], barrel: ['#a05a38', '#94503a'] } },
+  volcano: { at: [-2700, 1500], crust: ['#9c4a62', '#6f7a4a', '#5c6e44', '#c8582c', '#c9a232'], pal: {} },   // Emberpeak: black rock, crimson crusts, sulphur yellow
+  kelp: { at: [-4300, -1900], crust: ['#a8486e', '#9a6a3a', '#7a7434', '#c4602e', '#d8cdb4'], pal: {} },   // Stillwater Rock: magenta crusts and rust under the green
+  coral: { region: 'coral', crust: ['#c06a9c', '#6f9a92', '#93a458', '#e0884a', '#7a62b8'], pal: {} },     // the coral chain: every colour, clearest water (its colonies: regions/coral/reefs.js)
+  north: { region: 'north', crust: ['#8e4a60', '#7d7a46', '#6a6a34', '#c06a3a', '#d6cbb8'], pal: {} },     // the north: maroon, rust and white
+};
+for (const k in REEF_SCHEMES) { const Q = REEF_SCHEMES[k]; Q.id = k; for (const p in Q.pal) Q.pal[p] = Q.pal[p].map((h) => new THREE.Color(h)); Q.rgb = new Float32Array(Q.crust.flatMap((h) => new THREE.Color(h).toArray())); }
+/** The scheme that holds at (x, z); region: 'coral' or 'north' in the far seas. */
+export function reefScheme(x, z, region = null) {
+  if (REEF_SCHEMES[region]?.region) return REEF_SCHEMES[region];
+  let b = REEF_SCHEMES.home, bd = Infinity; for (const k in REEF_SCHEMES) { const a = REEF_SCHEMES[k].at; if (!a) continue; const d = (a[0] - x) * (a[0] - x) + (a[1] - z) * (a[1] - z); if (d < bd) { bd = d; b = REEF_SCHEMES[k]; } }
+  return b;
+}
+const CRUST = { value: REEF_SCHEMES.home.rgb };
+/** Once a frame, where the player is (dive.js): the crusts on every reef rock take that reef's colours. Reefs lie a kilometre apart, so the change is never seen. */
+export function setReefScheme(x, z, region = null) { CRUST.value = reefScheme(x, z, region).rgb; }
+
 // ---------- the painted texture ----------
 let TEX = null;
 export function lookTex() {
@@ -136,30 +165,39 @@ export function coralLook(sh, holes = false) {
 }
 
 // Reef rock. The scales are whole numbers of 1 / 4096 a metre, so the marks would stay put even in world space.
+// What grows on it lies in patches with ragged edges, each with its own colour, height and grain, as a living reef is covered: coralline
+// algae on the sides, living coral on the tops and shoulders, turf, sponge. The colours are the reef's own (REEF_SCHEMES, uReefC). The
+// patches show as far as the reef does (one look-up from each side); beds, cracks and grain end where they could not be seen.
 const ROCK_FRAG = (wet) => `#include <normal_fragment_maps>
   {
-    float coD = length(vTwWorld - cameraPosition), coN1 = (1.0 - smoothstep(26.0, 60.0, coD))${wet ? ' * smoothstep(0.3, -0.7, vTwWorld.y)' : ''};
-    if (coN1 > 0.0) {
-      vec3 n = normalize(vCoN), w = coW(n), dx = dFdx(vCoO), dy = dFdy(vCoO); vec4 b = coTri(vCoO, w, dx, dy, 0.17), s = coTri(vCoO, w, dx, dy, 0.93);
-      float side = 1.0 - smoothstep(0.55, 0.9, n.y);
+    float coD = length(vTwWorld - cameraPosition), coW0 = 1.0 - smoothstep(110.0, 190.0, coD)${wet ? ', coWet = smoothstep(0.3, -0.7, vTwWorld.y)' : ', coWet = 1.0'}, coN1 = (1.0 - smoothstep(26.0, 60.0, coD)) * coWet; coW0 *= coWet;
+    if (coW0 > 0.0) {
+      vec3 n = normalize(vCoN), w = coW(n), dx = dFdx(vCoO), dy = dFdy(vCoO); vec4 b = coTri(vCoO, w, dx, dy, 0.17), s = vec4(0.5); if (coN1 > 0.0) s = mix(s, coTri(vCoO, w, dx, dy, 0.93), coN1);
+      float side = 1.0 - smoothstep(0.55, 0.9, n.y), foot = smoothstep(0.54, 0.40, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)));   // (pale: sand lies against its foot, little grows)
       // ledges: beds that wander, each with a worn lip and a shadow under it
-      float y = vCoO.y * 1.25 + (b.a - 0.5) * 2.6 + (b.b - 0.5) * 0.25, l = fract(y), led = smoothstep(0.0, 0.16, l) * (1.0 - smoothstep(0.80, 1.0, l));
-      float cr = 1.0 - smoothstep(0.0, 0.10, abs(b.r - 0.5)); cr *= smoothstep(0.5, 0.62, b.a) * smoothstep(0.42, 0.6, s.a);           // cracks, in places
+      float y = vCoO.y * 1.25 + (b.a - 0.5) * 2.6 + (b.b - 0.5) * 0.25, l = fract(y), led = mix(0.9, smoothstep(0.0, 0.16, l) * (1.0 - smoothstep(0.80, 1.0, l)), coN1);
+      float cr = 1.0 - smoothstep(0.0, 0.10, abs(b.r - 0.5)); cr *= smoothstep(0.5, 0.62, b.a) * smoothstep(0.42, 0.6, s.a) * coN1;           // cracks, in places
       float h = (led * 0.10 * side + b.a * 0.16 - cr * 0.05) + (s.a * 0.045 + s.b * 0.012 + s.g * 0.012);
-      vec3 c = diffuseColor.rgb; float lum = dot(c, vec3(0.3, 0.55, 0.15));
-      c *= (1.0 - 0.42 * side * (1.0 - led)) * (1.0 - 0.45 * cr) * (0.78 + 0.44 * s.a) * (0.9 + 0.2 * s.b);
-      // what grows on it: pink and purple crusts on the sides, ochre and olive turf on top, each in patches with sharp ragged edges
-      float p1 = smoothstep(0.55, 0.61, b.a + (s.a - 0.5) * 0.35), p2 = smoothstep(0.52, 0.58, b.b * 0.35 + b.g * 0.2 + s.a * 0.5), p3 = smoothstep(0.50, 0.60, 1.0 - b.a + (s.b - 0.5) * 0.3);
-      c = mix(c, lum * vec3(1.42, 0.80, 0.98) + 0.02, p1 * 0.62 * (0.4 + 0.6 * side));
-      c = mix(c, lum * vec3(1.50, 1.02, 0.52), p2 * 0.42);
-      c = mix(c, lum * vec3(0.86, 0.98, 0.50) * (0.8 + 0.5 * s.b), p3 * 0.6 * (1.0 - 0.7 * side));
-      h += (p1 * 0.014 + p2 * 0.012 + p3 * s.b * 0.02);
+      vec3 c = diffuseColor.rgb;
+      c *= (1.0 - 0.38 * side * (1.0 - led)) * (1.0 - 0.45 * cr) * (0.78 + 0.44 * s.a) * (0.9 + 0.2 * s.b);
+      // the patches: bands of one wandering height, moved by a second, so that neighbours differ and every edge is ragged
+      float q = b.a + (b.r - 0.5) * 0.16 + (s.a - 0.5) * 0.30 + (s.b - 0.5) * 0.10, e2 = b.b * 0.6 + b.g * 0.4 + (s.a - 0.5) * 0.3, tone = 0.72 + 0.4 * s.a + 0.16 * s.b;
+      float p1 = smoothstep(0.46, 0.59, q) * (0.4 + 0.6 * side), p3 = smoothstep(0.53, 0.41, q) * (1.0 - 0.6 * side);
+      float p2 = smoothstep(0.585, 0.65, q) * (1.0 - 0.45 * side), p4 = smoothstep(0.59, 0.66, e2) * smoothstep(0.30, 0.42, q) * smoothstep(0.62, 0.54, q), p5 = smoothstep(0.35, 0.29, q);
+      float ply = smoothstep(0.3, 0.8, s.g), lum = 0.35 + 1.9 * dot(c, vec3(0.3, 0.55, 0.15)) / tone;   // (a crust takes the light and dark of the rock it lies on)
+      c = mix(c, uReefC[0] * tone * lum, p1 * 0.52 * foot);
+      c = mix(c, uReefC[2] * tone * lum * (0.75 + 0.5 * s.b), p3 * 0.6 * foot);
+      c = mix(c, uReefC[1] * mix(1.0, 0.84 + 0.28 * ply, coN1) * (0.8 + 0.4 * s.a), p2 * 0.8 * foot);
+      c = mix(c, uReefC[3] * tone * (0.8 + 0.4 * s.b), p4 * 0.6 * foot);
+      c = mix(c, uReefC[4] * tone * lum, p5 * 0.6 * foot);
+      h += p1 * 0.014 + p2 * (0.045 + 0.016 * ply) + p3 * s.b * 0.02 + p4 * 0.028 + p5 * 0.02;
+      c *= 1.0 - 0.3 * coN1 * (p2 * (1.0 - p2) + p4 * (1.0 - p4) + p5 * (1.0 - p5)) * 4.0;   // a thin shadow where one grows over another
       if (coD < 9.0) {   // a hand's breadth away: pits, nubs and tufts
         vec4 e = coTri(vCoO + 5.1, w, dx, dy, 4.6); float k = 1.0 - smoothstep(4.0, 9.0, coD), pit = smoothstep(0.36, 0.22, e.b);
         c *= mix(1.0, (0.80 + 0.4 * e.a) * (1.0 - 0.4 * pit), k); h += k * (e.a * 0.010 + e.g * 0.004 * (p1 + p2) - pit * 0.004);
       }
-      diffuseColor.rgb = mix(diffuseColor.rgb, max(c, 0.0), coN1);
-      normal = coBend(normal, -vViewPosition, h * coN1);
+      diffuseColor.rgb = mix(diffuseColor.rgb, max(c, 0.0), coW0);
+      if (coN1 > 0.0) normal = coBend(normal, -vViewPosition, h * coN1);
     }
   }`;
 const PLACE_V = `#include <begin_vertex>
@@ -168,11 +206,11 @@ const PLACE_V = `#include <begin_vertex>
     vCoO = vCoO * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)) + instanceMatrix[3].zxy * 0.37;
   #endif`;
 /** wet: the rock also stands above the water, where it keeps the look it has. */
-export function rockLook(sh, wet = false) { surface(sh, ROCK_FRAG(wet === true)); }
-function surface(sh, frag) {
+export function rockLook(sh, wet = false) { sh.uniforms.uReefC = CRUST; surface(sh, ROCK_FRAG(wet === true), 'uniform vec3 uReefC[5];'); }
+function surface(sh, frag, head = '') {
   sh.uniforms.uCoTex = texUniform;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoN; varying vec3 vCoO;').replace('#include <begin_vertex>', PLACE_V);
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoN; varying vec3 vCoO;' + TRI_GLSL).replace('#include <normal_fragment_maps>', frag);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoN; varying vec3 vCoO;' + head + TRI_GLSL).replace('#include <normal_fragment_maps>', frag);
 }
 // A wreck: planks run its length (z), one strake 0.34 m; silt and weed lie on what is flat; crusts and sponge spread from the edges.
 const WRECK_FRAG = `#include <normal_fragment_maps>

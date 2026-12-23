@@ -122,12 +122,13 @@ try {
     m.setWaypoint(900, 900); const wpAfter = m.waypoint;
     const before = m.exploredCount(); __tw.boat.position.set(-6500, 0, 5500); m.update(1); m.update(1); const after = m.exploredCount();
     const unchanged = after === before;
+    document.querySelector('[data-a="world"]').click(); m.update(0.1); const mid = [m.view.cx, m.view.cz];   // (where the button for the whole world puts it)
     m.close();
-    return { stat, view: [ov, oz], wpAfter, unchanged, before, after };
+    return { mid, stat, view: [ov, oz], wpAfter, unchanged, before, after };
   });
   check(/position is not shown/.test(mapRes.stat) && mapRes.wpAfter && mapRes.wpAfter.x === -500, 'the map says your position is hidden, takes no new waypoint, keeps the old one', mapRes);
   check(mapRes.unchanged, 'no explored trail is drawn while blind', { before: mapRes.before, after: mapRes.after });
-  check(Math.abs(mapRes.view[0]) < 1 && Math.abs(mapRes.view[1]) < 1, 'the map opens on the whole world, not on you', mapRes.view);
+  check(Math.abs(mapRes.view[0] - mapRes.mid[0]) < 1 && Math.abs(mapRes.view[1] - mapRes.mid[1]) < 1, 'the map opens on the whole world, not on you', mapRes.view);
 
   // ---- the course is given once; nothing changes while sailing; fixes are limited, spaced, and true
   const sky = (S) => { __tw.stars.update(0, __tw.clock.t, { hour: S.hour(), day: S.g.day, night: __tw.sky.night, cloud: 0, fog: 0 }); };
@@ -268,9 +269,9 @@ try {
   const jr = await page.evaluate(async () => {
     const j = __tw.journal; j.open && j.open(); await new Promise((r) => setTimeout(r, 200));
     const tab = [...document.querySelectorAll('.twj button, .twj [role=tab]')].find((b) => /Night voyages/.test(b.textContent)); if (tab) tab.click(); await new Promise((r) => setTimeout(r, 200));
-    const txt = document.querySelector('.twj') ? document.querySelector('.twj').textContent : ''; return { tab: !!tab, has: /Night voyages/.test(txt) && /\d+ minutes out of/.test(txt), sample: txt.slice(txt.indexOf('Night voyages'), txt.indexOf('Night voyages') + 300) };
+    const txt = document.querySelector('.twj') ? document.querySelector('.twj').textContent : ''; return { both: [...document.querySelectorAll('.twj button, .twj [role=tab]')].some((b) => /^Voyages/.test(b.textContent.trim())), tab: !!tab, has: /Night voyages/.test(txt) && /\d+ minutes out of/.test(txt), sample: txt.slice(txt.indexOf('Night voyages'), txt.indexOf('Night voyages') + 300) };
   });
-  check(jr.tab && jr.has, 'the journal page "Night voyages" lists the voyage', jr.sample);
+  check(jr.tab && jr.has && jr.both, 'the journal page "Night voyages" lists the voyage', jr.sample);
   await page.screenshot({ path: OUT + 'journal-note.png' });
   await page.evaluate(() => { __tw.journal.close && __tw.journal.close(); });
 

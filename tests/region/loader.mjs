@@ -215,7 +215,7 @@ ok('in the test region the home is still asleep (anchors null, the stand-in hidd
 const freed = new Set(); for (const g of geos) g.addEventListener('dispose', () => freed.add(g));
 // the shore kit's library geometries (palms, rocks, grass: shore.js LIB, shared with the home islands) are kept on purpose
 const S = await import('../../shore.js'), shared = new Set();
-for (const g of geos) { const k = (where.get(g) || '').split('/isle-')[1]; try { const e = k && S.libGeo(k); if (e && (e.geo === g || e.lodGeo === g)) shared.add(g); } catch { /* not a library key */ } }
+for (const g of geos) { const k = ((where.get(g) || '').split('/isle-')[1] || '').replace(/-far$/, ''); try { const e = k && S.libGeo(k); if (e && (e.geo === g || e.lodGeo === g)) shared.add(g); } catch { /* not a library key */ } }
 await sailTo(TEST.at.x - testRing - 900, TEST.at.z, 1500, () => Rg.REGION.id === 'open');
 const sys = R.sys;
 ok('past the test ring: the open sea again, AUTO_SHIFT on, the test records gone', Rg.REGION.id === 'open' && O.AUTO_SHIFT.on && !W.islands.some((r) => r.region === 'test') && !W._islands.list.some((E) => E.region === 'test'));

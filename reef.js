@@ -18,7 +18,7 @@
 // reef.anchors lists places for reef life (see the schema at the end of buildReef).
 import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
-import { GB, coralLook, rockLook, gridNormals } from './coral-look.js';
+import { GB, coralLook, rockLook, gridNormals, REEF_SCHEMES } from './coral-look.js';
 import { coarse, tubeGeo, blobGeo, ico0, staghorn, elkhorn, pillar, brain, starBoulder, seaWhips, seaFan, barrelSponge, tubeSponge, encrusting, grassTuft, rubble, rockShape, featherDuster, anemone, carpetAnemone, finger, fireCoral } from './coral-shapes.js';
 import { ISLANDS as ISLANDS_REF } from './atlas.js';
 import { frameBudget } from './lod.js';
@@ -273,24 +273,24 @@ function reefMaterial(kind, opts = {}) {
 // Caribbean colours (the same earth palette as corals.js): ochre, tan, golden and olive brown, muted purple, with bright
 // colour kept for accents (purple fans, yellow tube sponges, orange crusts). Never brightened on placement.
 const PAL = {
-  fire: ['#c4a24c', '#b89c52', '#ccac5a', '#b0904a'],
-  stag: ['#b08850', '#a47c48', '#bc965c', '#9a7a4c'],
-  elk: ['#b48648', '#a67a42', '#c09252', '#9c7444'],
-  pillar: ['#c2ae84', '#b6a47c', '#bcae88'],
+  fire: ['#be9744', '#b88b40', '#c6a45a'],
+  stag: ['#be8a43', '#ad7c3e', '#c59c58', '#a87f6e'],
+  elk: ['#b4813f', '#a7743a', '#c1934c', '#a06c38'],
+  pillar: ['#c4a878', '#b89a6c', '#bfae80'],
   table: ['#8e7c52', '#7e7a52', '#a08458'],
-  brain: ['#a98a52', '#9c8a58', '#b09662', '#8e8a5c', '#a07e50', '#867f5a'],
-  boulder: ['#8e7c52', '#7e7a52', '#a08458', '#727452', '#98806a', '#8a7a5e'],
+  brain: ['#b5953f', '#a08a3e', '#bd9a4c', '#968c48', '#ad7f3e', '#82925a'],
+  boulder: ['#9c8238', '#8c8446', '#b08040', '#8a7aa6', '#a8604a', '#83935e'],
   mush: ['#c8bca2', '#bfb39a'],
   bubble: ['#b09662', '#a98a52'],
-  soft: ['#7a6450', '#8a6a5a', '#6e5a62', '#967858'],
-  whip: ['#7a6450', '#8a6a5a', '#6e5a62', '#967858', '#64566a'],
-  fan: ['#7c5480', '#8a5c88', '#6e4c74', '#b0944c', '#946a8c'],
-  barrel: ['#8a5a48', '#7c5046', '#946452', '#86604c'],
-  tube: ['#c8a83c', '#7c5c8c', '#a06a58', '#b08a48'],
-  encrust: ['#a46a5a', '#ae7a52', '#8a6a6a', '#c08c50', '#9a7a8a', '#b48a92'],
+  soft: ['#8f5f4a', '#9a5a62', '#7c5678', '#ae8440', '#6c5a8a'],
+  whip: ['#8f5f4a', '#9a5a62', '#7c5678', '#ae8440', '#6c5a8a'],
+  fan: ['#8a4a98', '#9c5298', '#744894', '#c4982e', '#a8588e'],
+  barrel: ['#a05840', '#8c4c44', '#ac6a4c', '#94583e'],
+  tube: ['#d8b22e', '#8352a0', '#c0643c', '#cf962e'],
+  encrust: ['#c05a48', '#cc7a34', '#a85a84', '#d6982e', '#9a62a4', '#c47c92'],
   clam: ['#6a7a8a'],
-  duster: ['#a85a4a', '#c09a5a', '#8a6a8a', '#d8ccb0'],
-  anem: ['#d2c2a4', '#c4b09e', '#b8a0aa'],
+  duster: ['#b8483a', '#d09a3e', '#8f5a9c', '#e0d2ac'],
+  anem: ['#dcc49c', '#cfa69c', '#bc96b4'],
   rubble: ['#d6cab0', '#c8bca2', '#bfb39a', '#cec2a8'],
   rock: ['#8a8578', '#958a76', '#7c7a70', '#9a8c78', '#76766c', '#8c8070'],
   grass: ['#ffffff', '#e8ffe0', '#f0f8d0'],
@@ -601,7 +601,7 @@ export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, ne
   const blobs = [];
   function rockBlob(x, y, z, sx, sy, sz, ry = R() * TAU, col = '#857f78', collide = true, detail = 1) {
     const base = C(col);
-    sb.add(blobGeo(detail, 0.26, R() * 60), mat(x, y, z, (R() - 0.5) * 0.3, ry, (R() - 0.5) * 0.3, sx, sy, sz), (v) => { const c = rockCol(base)(v); return c.lerp(TURF, sm(y + sy * 0.5, y + sy, v.y) * 0.3); }, { jitter: 0.1 });
+    sb.add(blobGeo(Math.max(sx, sz) > 1.6 ? detail + 1 : detail, 0.26, R() * 60), mat(x, y, z, (R() - 0.5) * 0.3, ry, (R() - 0.5) * 0.3, sx, sy, sz), (v) => { const c = rockCol(base)(v); return c.lerp(TURF, sm(y + sy * 0.5, y + sy, v.y) * 0.3); }, { jitter: 0.1 });
     if (collide) colliders.push({ x, y, z, r: Math.min(sx, sy, sz) * 0.92 });
     blobs.push({ x, y, z, sx, sy, sz });
   }
@@ -1001,11 +1001,11 @@ export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, ne
 // sit right whatever island shape is loaded. Rock heads built here are solid through collide(); they are not part of
 // world.groundAt (solidTop(x, z, h) is exported so the world can fold them in later).
 // =====================================================================================================
+const schemePal = (k) => { const p = REEF_SCHEMES[k].pal; return { ...p, boulder: p.star, soft: p.whip }; };   // (this file's names for the kinds)
 const PERSONALITY = {
   'reef-atoll': {   // oceanic outer reef: clear blue water, olive and grey-brown corals, purple fans
     island: 'atoll', seed: 2201,
-    pal: { stag: ['#a08a5a', '#968458', '#aa9262'], brain: ['#8e8a62', '#9a9068', '#a0946a', '#82846a'], boulder: ['#7a7c5c', '#86806a', '#8a7c62', '#747a66'],
-      fan: ['#6e4c7a', '#7c5488', '#5e4a78', '#8a5c86'], whip: ['#6e5a62', '#7a6450', '#64566a'], tube: ['#7c5c8c', '#c8a83c', '#8a6a9a'], encrust: ['#8a6a7a', '#9a7a8a', '#a46a5a', '#b48a92'] },
+    pal: schemePal('atoll'),
     rock: ['#7f8a94', '#78838c', '#8a8f99'], turf: '#7fa29a',
     sites: [
       { id: 'gate', name: 'The gate', theme: 'spurs', bearing: -0.4, depth: -6.5, r: 46 },
@@ -1016,8 +1016,7 @@ const PERSONALITY = {
   },
   'reef-cays': {   // sandbar reef: bright sand, golden and ochre corals, sea rods, sea grass at the edges
     island: 'cays', seed: 6601,
-    pal: { stag: ['#bc965c', '#b08850', '#c4a064'], brain: ['#b09662', '#a98a52', '#b8a06a', '#a08a5a'], boulder: ['#a08458', '#98806a', '#a8905e', '#8e7c52'],
-      fan: ['#8a5c88', '#b0944c', '#7c5480', '#bca050'], whip: ['#967858', '#8a6a5a', '#a08060'], encrust: ['#ae7a52', '#c08c50', '#a46a5a', '#b48a92'], finger: ['#b4a26c', '#ae9a64', '#bca874'] },
+    pal: schemePal('cays'),
     rock: ['#a89c8a', '#9a9488', '#b0a490'], turf: '#a8b070',
     sites: [
       { id: 'eels', name: 'Eel garden', theme: 'eels', u: -70, side: 1, depth: -7, r: 30 },
@@ -1027,7 +1026,7 @@ const PERSONALITY = {
     ],
   },
 };
-for (const k in PERSONALITY) { const P = PERSONALITY[k]; for (const p in P.pal) P.pal[p] = P.pal[p].map(C); P.rock = P.rock.map(C); P.turf = C(P.turf); }
+for (const k in PERSONALITY) { const P = PERSONALITY[k]; P.rock = P.rock.map(C); P.turf = C(P.turf); }
 
 // site placement: march from an origin along a direction until the floor reaches the target depth
 function placeSite(zone, spec, I, groundAt) {
@@ -1376,7 +1375,7 @@ function* buildSiteGen(site, P, ctx) {
   const flushRock = (b) => { if (!b.tris) return; const m = new THREE.Mesh(b.geometry('plain'), siteRockMat()); m.name = 'reefs-rock'; m.castShadow = m.receiveShadow = true; group.add(m); rockMeshes.push(m); rockTris += b.tris; };
   for (let i = 0; i < rocks.domes.length; i += 16) { const b = new GB(P.seed + i); rocks.mesh(b, P, i, i + 16); yield 1542; flushRock(b); yield 1542; }
   const sb = new GB(P.seed + 5);
-  for (const c of colliders) if (c.sx) sb.add(blobGeo(1, 0.22, c.x * 0.37), mat(c.x, c.y, c.z, (R() - 0.5) * 0.2, c.ry, 0, c.sx, c.sy, c.sz), (v) => tmpC.copy(P.rock[0]).multiplyScalar(0.9 + 0.2 * clamp01(v.y - c.y + 0.4)).lerp(P.turf, sm(c.y, c.y + 0.4, v.y) * 0.4), { jitter: 0.1 });
+  for (const c of colliders) if (c.sx) sb.add(blobGeo(Math.max(c.sx, c.sz) > 1.3 ? 2 : 1, 0.22, c.x * 0.37), mat(c.x, c.y, c.z, (R() - 0.5) * 0.2, c.ry, 0, c.sx, c.sy, c.sz), (v) => tmpC.copy(P.rock[0]).multiplyScalar(0.9 + 0.2 * clamp01(v.y - c.y + 0.4)).lerp(P.turf, sm(c.y, c.y + 0.4, v.y) * 0.4), { jitter: 0.1 });
   flushRock(sb);
   // lip slabs are elliptic: approximate each with three spheres for collisions
   const cols = [];

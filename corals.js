@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { frameBudget } from './lod.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { partOf } from './oneworld.js';
-import { GB, coralLook, rockLook, gridNormals } from './coral-look.js';
+import { GB, coralLook, rockLook, gridNormals, reefScheme } from './coral-look.js';
 import { coarse, blobGeo, staghorn, elkhorn, pillar, brain, starBoulder, seaWhips, seaFan, barrelSponge, tubeSponge, encrusting, grassTuft, rubble, anemone, carpetAnemone, finger, fireCoral, lettuce, plateCoral, coralline, cupCoral, zoanthids, seaPen, blackCoral, vaseSponge, ropeSponge, deadStag } from './coral-shapes.js';
 import { REGION as CUR_REGION, onRegionChange } from './region.js';   // Phase 12 task 2.1: a region's reef zones (section 11)
 // Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
@@ -145,34 +145,34 @@ for (const key of KIND_KEYS) {
   const d = CORAL_KINDS[key], [H, W] = KIT_SIZE[key], [bH, bW] = KIT_BIG[key] ?? [H, W];
   d.sCap = Math.min(H / d.h, W / d.w); d.bigCap = Math.min(bH / d.h, bW / d.w);
 }
-// Caribbean colours: about 80 percent earth tones (ochre, tan, golden and olive brown, mustard, muted purple) and the
-// rest accents (purple fans, yellow tube sponges, red rope sponges, an azure vase, orange cup corals). Water and the
-// dive light do the rest; recipeColour only nudges these a little and never brightens them.
+// Caribbean colours: about 80 percent of the stony corals in warm, full earth tones (gold, ochre, rust, olive), the rest green and
+// lilac; the accents are the soft corals and sponges (violet fans, yellow tubes, red ropes, an azure vase, orange cups). A reef with a
+// scheme of its own (coral-look.js REEF_SCHEMES) takes its colours from there. recipeColour only nudges them a little.
 const PAL = {
-  brain: ['#a98a52', '#9c8a58', '#b09662', '#8e8a5c', '#a07e50', '#867f5a'],
-  stag: ['#b08850', '#a47c48', '#bc965c', '#9a7a4c'],
-  elk: ['#b48648', '#a67a42', '#c09252', '#9c7444'],
-  plate: ['#8a7458', '#9a8462', '#7e6e5a', '#a08a6a'],
-  pillar: ['#c2ae84', '#b6a47c', '#bcae88'],
-  finger: ['#b4a26c', '#a69e72', '#9a8e86', '#ae9a64'],
-  lettuce: ['#a68c5c', '#9a8a62', '#8c8a5e'],
-  star: ['#8e7c52', '#7e7a52', '#a08458', '#727452', '#98806a', '#8a7a5e'],
-  fire: ['#c4a24c', '#b89c52', '#ccac5a'],
-  fan: ['#7c5480', '#8a5c88', '#6e4c74', '#b0944c', '#946a8c'],
-  whip: ['#7a6450', '#8a6a5a', '#6e5a62', '#967858', '#64566a'],
-  anem: ['#d2c2a4', '#c4b09e', '#b8a0aa'],
-  carpet: ['#a49a6a', '#8f9670'],
-  zoan: ['#a8985a', '#9a9062', '#b0a070'],
-  barrel: ['#8a5a48', '#7c5046', '#946452', '#86604c'],
-  tube: ['#c8a83c', '#7c5c8c', '#a06a58', '#b08a48'],
-  vase: ['#5f86b0', '#8a7aa2'],
-  rope: ['#a84a3c', '#b0643e', '#7a5a8a'],
-  encrust: ['#a46a5a', '#ae7a52', '#8a6a6a', '#c08c50', '#9a7a8a'],
-  coralline: ['#b48a92', '#a6808e', '#bc9098'],
+  brain: ['#b5953f', '#a08a3e', '#bd9a4c', '#968c48', '#ad7f3e', '#82925a'],
+  stag: ['#be8a43', '#ad7c3e', '#c59c58', '#a87f6e'],
+  elk: ['#b4813f', '#a7743a', '#c1934c', '#a06c38'],
+  plate: ['#9a7650', '#a88450', '#87706a', '#a86f4a'],
+  pillar: ['#c4a878', '#b89a6c', '#bfae80'],
+  finger: ['#bda25c', '#ab9a5c', '#a8869a', '#b58f58'],
+  lettuce: ['#ae8a48', '#918c54', '#a4704c'],
+  star: ['#9c8238', '#8c8446', '#b08040', '#8a7aa6', '#a8604a', '#83935e'],
+  fire: ['#be9744', '#b88b40', '#c6a45a'],
+  fan: ['#8a4a98', '#9c5298', '#744894', '#c4982e', '#a8588e'],
+  whip: ['#8f5f4a', '#9a5a62', '#7c5678', '#ae8440', '#6c5a8a'],
+  anem: ['#dcc49c', '#cfa69c', '#bc96b4'],
+  carpet: ['#a89a4e', '#7fa06a'],
+  zoan: ['#b89a3e', '#959350', '#c08a4a'],
+  barrel: ['#a05840', '#8c4c44', '#ac6a4c', '#94583e'],
+  tube: ['#d8b22e', '#8352a0', '#c0643c', '#cf962e'],
+  vase: ['#4f8cc0', '#8a72b8'],
+  rope: ['#bc3c30', '#c8622e', '#8c4c9a'],
+  encrust: ['#c05a48', '#cc7a34', '#a85a84', '#d6982e', '#9a62a4'],
+  coralline: ['#c47c92', '#b86c8c', '#cc8c9c'],
   grass: ['#ffffff', '#e8ffe0', '#f0f8d0'],
   pen: ['#c4a678', '#b89a70', '#a88a74'],
   black: ['#e6dec6', '#d8cfa8', '#e0d4b4'],
-  cup: ['#d0782c', '#c86a32', '#d88a3a'],
+  cup: ['#de7a22', '#d4642a', '#e4902e'],
   bleach: ['#ece6d6', '#e2dccc', '#eee8de'],
   dead: ['#7e8070', '#8a8a7a', '#727866', '#908a7c'],
   rubble: ['#d6cab0', '#c8bca2', '#bfb39a', '#cec2a8'],
@@ -551,7 +551,7 @@ export function reefRecipe(type, seed) {
 }
 const _hsl = {}, WHITE = C('#ffffff');
 function recipeColour(key, R, rng, depth) {
-  const pal = PAL[CORAL_KINDS[key].pal], c = pal[(rng() * pal.length) | 0].clone();
+  const pk = CORAL_KINDS[key].pal, pal = R.pal?.[pk] ?? PAL[pk], c = pal[(rng() * pal.length) | 0].clone();
   if (key === 'grass' || key === 'bleached' || key === 'dead' || key === 'rubble') return c.multiplyScalar(key === 'grass' ? 1 : 1.05);
   c.getHSL(_hsl);
   c.setHSL((_hsl.h + R.hue + (rng() - 0.5) * 0.03 + 1) % 1, clamp01(_hsl.s + R.sat), clamp01(_hsl.l + R.light + (rng() - 0.5) * 0.06));
@@ -603,7 +603,7 @@ function placeSpot(spec, groundAt, islands) {
   return finishSpot(spec, best);
 }
 function finishSpot(spec, p) {
-  return Object.assign({ id: spec.id, name: spec.name, type: spec.type, life: REEF_TYPES[spec.type]?.life, r: spec.r, seed: spec.seed, recipe: reefRecipe(spec.type, spec.seed), state: 'out', reef: null }, p);
+  return Object.assign({ id: spec.id, name: spec.name, type: spec.type, life: REEF_TYPES[spec.type]?.life, r: spec.r, seed: spec.seed, recipe: Object.assign(reefRecipe(spec.type, spec.seed), { pal: reefScheme(p.x, p.z).pal }), state: 'out', reef: null }, p);
 }
 
 // =====================================================================================================
@@ -612,9 +612,9 @@ function finishSpot(spec, p) {
 const ROCKS = {
   fringing: { rock: ['#b0a07c', '#a8987a', '#b8a682'], turf: '#a8a070' },
   barrier: { rock: ['#8a8f99', '#7f8790', '#9a8f7c'], turf: '#8fa890' },
-  patch: { rock: ['#b0a490', '#a89c8a', '#bcb09a'], turf: '#b0b078' },
+  patch: { rock: ['#9c9080', '#958878', '#a69a86'], turf: '#9c9c64' },
   pinnacle: { rock: ['#6e7a80', '#767f8c', '#7a7480'], turf: '#7f9a92' },
-  lagoon: { rock: ['#c0b49e', '#b8ad98', '#c8bca4'], turf: '#c0c090' },
+  lagoon: { rock: ['#a0958a', '#988e84', '#a89d8c'], turf: '#a0a070' },
   mesophotic: { rock: ['#5e6a74', '#66707a', '#5a6470'], turf: '#6a8088' },
   spurgroove: { rock: ['#9a9488', '#a89c8a', '#8f8a80'], turf: '#9ab070' },
   cave: { rock: ['#7f8790', '#878079', '#8a8f99'], turf: '#8a9a80' },
@@ -988,9 +988,21 @@ function* buildSiteGen(site, ctx) {
   const P0 = ROCKS[type] ?? ROCKS.patch, L = lib(), meshes = []; let rockTris = 0;
   const flush = (b, name, m = L.rockMat, cast = false) => { if (!b.tris) return; const mm = new THREE.Mesh(b.geometry('plain'), m); mm.name = name; mm.castShadow = cast; mm.receiveShadow = true; group.add(freezeMatrix(mm)); meshes.push(mm); rockTris += b.tris; };
   for (let i = 0; i < rocks.domes.length; i += 8) { const b = new GB(site.seed + i); for (let q = i; q < Math.min(i + 8, rocks.domes.length); q += 2) { rocks.mesh(b, P0, q, q + 2); yield 8; } flush(b, 'coral-rock'); }
+  if (type === 'barrier') {   // the crest grew together: rubble and old coral lie wedged between its heads (never over their tops, and no way through before), so that it is one broken wall and not a row of pipes
+    const b = new GB(site.seed + 77), q = mulberry(site.seed + 78), cr = rocks.domes.filter((d) => d.crest), tc = new THREE.Color();
+    for (let i = 0; i + 1 < cr.length; i++) {
+      const A = cr[i], B = cr[i + 1]; if (Math.hypot(A.x - B.x, A.z - B.z) > 6) continue;
+      for (let k = 0; k < 2; k++) {
+        const f = 0.42 + q() * 0.16, out = (k ? 0.7 + q() * 0.7 : -0.2 + q() * 0.5), x = mix(A.x, B.x, f) + nx * out, z = mix(A.z, B.z, f) + nz * out, g = ground(x, z), h = Math.min(top(A.x, A.z), top(B.x, B.z)) - g, w = 0.8 + q() * 0.5;
+        const y = g + h * (k ? 0.12 + q() * 0.12 : 0.42 + q() * 0.14), sy = h * (k ? 0.26 : 0.36);
+        b.add(blobGeo(1, 0.3, i * 3.7 + k), mat(x, y, z, (q() - 0.5) * 0.5, q() * TAU, (q() - 0.5) * 0.5, w, sy, w), (v) => tc.copy(P0.rock[(i + k) % P0.rock.length]).multiplyScalar(0.72 + 0.25 * N(v.x * 0.8, v.z * 0.8 + v.y)).lerp(P0.turf, sm(y, y + sy, v.y) * 0.35));
+      }
+    }
+    flush(b, 'coral-rock-blobs'); yield 8;
+  }
   if (blobs.length) {
     const b = new GB(site.seed + 99), tc = new THREE.Color();
-    let q = 0; for (const o of blobs) { b.add(blobGeo(1, 0.26, o.x * 0.37 + o.z), mat(o.x, o.y, o.z, (r() - 0.5) * 0.3, o.ry, (r() - 0.5) * 0.3, o.sx, o.sy, o.sz), (v) => tc.copy(P0.rock[0]).multiplyScalar(0.85 + 0.25 * N(v.x * 0.8, v.z * 0.8 + v.y)).lerp(C('#c98ba6'), 0.25 * sm(0.2, 0.6, N(v.x * 0.5 + 3, v.y * 0.5))).lerp(P0.turf, sm(o.y, o.y + o.sy, v.y) * 0.35), { jitter: 0.1 }); if (++q % 3 === 0) yield 8; }
+    let q = 0; for (const o of blobs) { b.add(blobGeo(Math.max(o.sx, o.sz) > 1.3 ? 2 : 1, 0.26, o.x * 0.37 + o.z), mat(o.x, o.y, o.z, (r() - 0.5) * 0.3, o.ry, (r() - 0.5) * 0.3, o.sx, o.sy, o.sz), (v) => tc.copy(P0.rock[0]).multiplyScalar(0.85 + 0.25 * N(v.x * 0.8, v.z * 0.8 + v.y)).lerp(C('#c98ba6'), 0.25 * sm(0.2, 0.6, N(v.x * 0.5 + 3, v.y * 0.5))).lerp(P0.turf, sm(o.y, o.y + o.sy, v.y) * 0.35), { jitter: 0.1 }); if (++q % 3 === 0) yield 8; }
     flush(b, 'coral-rock-blobs');
   }
   yield 9;
@@ -1076,7 +1088,7 @@ const DRESS_THEME = {   // reef.js site themes -> what this reef gets more of
   home: { lettuce: 1.2, star: 1.4, pillar: 0.6, zoanthid: 1.2, coralline: 1.2, plate: 0.6, vase: 0.4, whip: 1.2, rope: 0.6, carpet: 0.3 },
 };
 function dressGen({ anchors, top, seed, theme, id, x, z, bleachChance = 0.35, k = 1 }) {
-  const rng = mulberry(seed), r = () => rng(), R = reefRecipe('patch', seed), items = {}, big = [], ownAnchors = { anemones: [] };
+  const rng = mulberry(seed), r = () => rng(), R = { ...reefRecipe('patch', seed), pal: reefScheme(x, z).pal }, items = {}, big = [], ownAnchors = { anemones: [] };
   const bleach = [];
   const heads = anchors?.heads ?? [];
   if (heads.length > 3 && r() < bleachChance) { const h = heads[heads.length - 1 - ((r() * Math.min(4, heads.length - 1)) | 0)]; bleach.push({ x: h.x, z: h.z, r: Math.min(5, h.r + 1.5) }); }

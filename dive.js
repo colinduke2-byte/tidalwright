@@ -31,7 +31,9 @@ import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { HULL_GLSL, RAIN_GLSL, nz, nzAt } from './ocean.js';   // the boats' hull masks and their own waves, and the rain's rings, drawn on the surface from below as well
 import { WAVEFIELD_GLSL } from './wavefield.js';
 import { audio as sharedAudio } from './audio.js';   // the one shared context and master bus: the player's volume, mute and ?mute=1 apply
-import { look as regionLook } from './region.js';   // Phase 12 (1.3): the current region's look.water (vis; colour and absorb from Phase 13, 1.3)
+import { setReefScheme } from './coral-look.js';
+import { NOW, ONE } from './oneworld.js';
+import { REGION, look as regionLook } from './region.js';   // Phase 12 (1.3): the current region's look.water (vis; colour and absorb from Phase 13, 1.3)
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -666,6 +668,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     // ---- the look under water: colours by depth, fog, sway (toon shader and this module's materials)
     const day = clamp(1 - SHARED.night.value, 0, 1) * sstep(0.02, 0.35, SHARED.sunDir.value.y);
     U.uDay.value = lerp(0.12, 1, day);
+    setReefScheme(camera.position.x, camera.position.z, ONE ? (NOW.w.coral > 0.5 ? 'coral' : NOW.w.north > 0.5 ? 'north' : null) : REGION.id);   // the crusts on the rock: this reef's colours
     if (under) {
       const clarity = clamp(SHARED.clarity.value, 0.25, 1.3), d = S.depth, ab = SHARED.uwAbs.value, wl = S.water ? regionLook() : null;
       // low sun (dawn, dusk): its warm light crosses far more water on the slant, so the red goes sooner and the reef,
@@ -673,6 +676,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       const lowSun = (1 - sstep(0.1, 0.5, SHARED.sunDir.value.y)) * clamp(1 - SHARED.night.value, 0, 1);
       const a0 = waterAbsorb(wl, _abs0);   // the region's look.water.absorb, else home's (shared.js UW_ABS_HOME)
       ab.set(a0.x * (1 + 2.4 * lowSun), a0.y * (1 + 0.5 * lowSun), a0.z);
+      SHARED.uwEye.value = (1 - 0.72 * lowSun) * (1 - 0.65 * clamp(SHARED.night.value, 0, 1));   // (by night there is little colour to see without a lamp)
       const sh = SHARED.waterShallow.value, dp = SHARED.waterDeep.value;
       // (the sky's deep-water colour is tuned for looking down from a boat: seen from inside it is a fuller blue. Clear
       //  Caribbean water is blue from a couple of metres down, cyan only right under the surface: no green in the daylight)
