@@ -6,17 +6,20 @@ mkdirSync(ROOT + 'p4shots/damage', { recursive: true });
 const label = process.argv[2] || 'now';
 const rows = []; const ok = (name, pass, info = '') => rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + (typeof info === 'string' ? info : JSON.stringify(info)) : ''}`);
 const h = await open('index.html', 'play=1&hour=11', { width: 1280, height: 720 });
+h.page.on('crash', () => console.log('THE PAGE CRASHED')); h.page.on('close', () => console.log('page closed'));
 h.page.on('pageerror', (e) => console.log('pageerror stack:', String(e.stack).slice(0, 600)));
 // DOM clicks go through element.click(): a Playwright mouse click can stall on this page while the game holds the pointer
 const click = (sel) => h.page.$eval(sel, (el) => el.click());
 const raf = () => h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 await h.ev(async () => {
-  const tw = __tw; tw.freeze = true; tw.noRender = false; tw.state.g.money = 400;
+  const tw = __tw; tw.freeze = true; tw.noRender = true; tw.state.g.money = 400;
   const L = tw.town.layout || tw.town.computeLayout(), q = L.spots.chandlery;
   __twTeleport(q.x, q.z + 1, 'walk', null, 0); for (let i = 0; i < 40; i++) tw.advance(0.1);
+  for (let i = 0; i < 60 && !tw.state.interactables.some((x) => x.id === 'chandlery'); i++) { tw.advance(0.1); await new Promise((r) => setTimeout(r, 250)); }   // (the town is built over many frames)
 });
 const it = await h.ev(() => { const i = __tw.state.interactables.find((x) => x.id === 'chandlery'); if (i) i.use(); return !!i; });
-await raf(); await h.page.waitForSelector('.twt-body');
+await raf(); ok('the chandlery is there to use', it, await h.ev(() => ({ at: __tw.player.position.toArray().map(Math.round), open: !!document.querySelector('.twt-body'), near: __tw.state.interactables.length })));
+await h.page.waitForSelector('.twt-body', { timeout: 20000 }).catch(async () => { console.log(rows.join('\n'), await h.ev(() => [...document.querySelectorAll('[class*="twt"]')].map((e) => e.className + ' ' + getComputedStyle(e).display + ' ' + e.getBoundingClientRect().height))); process.exit(1); });
 await click('[data-act="chtab"][data-tab="boat"]'); await raf();   // Phase 14: the chandlery has tabs; the kits are on the Boat tab
 ok('chandlery panel opens with the kit stock', it && (await h.page.locator('[data-act="dmgkit"]').count()) === 3, { it });
 await h.page.screenshot({ path: `${ROOT}p4shots/damage/${label}-chandlery-0.png` });

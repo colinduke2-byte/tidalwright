@@ -634,7 +634,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   function showTab(b) { if (tabs.scrollWidth > tabs.clientWidth + 1) tabs.scrollLeft += (b.getBoundingClientRect().left - tabs.getBoundingClientRect().left) - (tabs.clientWidth - b.offsetWidth) / 2; }
   const mkTab = ([id, label]) => { const b = el('button', 'twj-tab', tabs); b.type = 'button'; b.dataset.page = id; b.setAttribute('role', 'tab'); b.innerHTML = `${label}<small></small>`; b.addEventListener('click', () => { page = id; render(); scroller.scrollTop = 0; }); return b; };
   // the order of the pages: what lives in the sea, where you have been, whom you met, finding the way, and what you keep. A page nobody listed goes last.
-  const GROUPS = [['creatures', 'birds', 'landlife', 'encounters'], ['places', 'caves', 'glowbays', 'wrecks', 'lost'], ['quests', 'jobs', 'people', 'rescues'], ['voyages', 'stars', 'wayfind', 'lighthouse', 'year'], ['rewards', 'achievements', 'photos', 'discs']];
+  const GROUPS = [['creatures', 'birds', 'landlife', 'encounters'], ['places', 'caves', 'glowbays', 'wrecks', 'lost'], ['quests', 'jobs', 'people', 'rescues'], ['voyages', 'nightvoyages', 'stars', 'wayfind', 'lighthouse', 'year'], ['rewards', 'achievements', 'photos', 'discs']];
   const rankOf = (id) => { const g = GROUPS.findIndex((G) => G.includes(id)); return g < 0 ? 99e2 : g * 100 + GROUPS[g].indexOf(id); };
   const tabBtns = PAGES.map(mkTab);
   function sortTabs() {
