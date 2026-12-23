@@ -18,6 +18,7 @@ import * as Kit from './town-kit.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const ROOM_LAMP = Kit.lin('#ffcf94');   // (what a room's own lamps cast on the people in it: over the night's blue the street's deep orange made their faces red)
 const LAMP = Kit.lin('#ffa64a');   // (a flame's colour: paler, and pale walls and paving beside a lamp burnt out to white)
 
 export const LAMPLIGHT = {
@@ -433,7 +434,7 @@ export function createTownLights({ folk = [] } = {}) {
       s.k += clamp(t - s.k, -rate, rate); s.w += clamp(wt - s.w, -rate, rate);
       const L = LAMPLIGHT, back = clamp((s.l.wet - 1.5) / 6, 0, 1), a = s.k * (L.slot + (L.water + (L.waterFar - L.water) * back - L.slot) * s.w) * (s.l.weak ?? 1) * (o.dusk == null ? o.glow : Math.max(lampUp(o.dusk, s.l.ph ?? 0), o.base || 0));
       if (a <= 0.0005) { P.w = 0; Cc.set(0, 0, 0); continue; }
-      P.set(s.l.x, s.l.y + 2.8, s.l.z, L.slotReach + (Math.max(L.waterReach, 8 + s.l.wet * 0.6) - L.slotReach) * s.w); Cc.set(LAMP[0] * a, LAMP[1] * a, LAMP[2] * a);
+      P.set(s.l.x, s.l.y + 2.8, s.l.z, L.slotReach + (Math.max(L.waterReach, 8 + s.l.wet * 0.6) - L.slotReach) * s.w); const Lc = o.room ? ROOM_LAMP : LAMP; Cc.set(Lc[0] * a, Lc[1] * a, Lc[2] * a);
     }
   }
   return { house, chans, layer, drop, update, slots, winLit, stats, slot, get wins() { return wins; }, houses, valueOf: (c) => val[c], chan };

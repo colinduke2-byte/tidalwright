@@ -16,34 +16,34 @@ const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }
 const C = { board: lin('#8a6a4a'), boardD: lin('#5f4833'), dark: lin('#4a382a'), post: lin('#7a5a3c'), carve: lin('#a07a4e'), stone: lin('#8f9294'), stoneL: lin('#adb0ae'), soot: lin('#24211f'), ash: lin('#6a6660'), iron: lin('#3b4249'), rope: lin('#b39a6c'),
   madder: lin('#a8412f'), woad: lin('#3b5f7c'), weld: lin('#d0a344'), wool: lin('#e4dac4'), moss: lin('#5d6f49'), cod: lin('#c9bfa2'), codD: lin('#9a8d70'), oak: lin('#74563a'), clay: lin('#a86a4a'), ember: [2.4, 0.8, 0.16], fleece: lin('#d8d2c2') };
 
-/** The panes seen from within: day in them by day, night after dark. In the room's frame, inside the kit's own list, marked for paint(). */
+/** The panes seen from within: day in them by day, night after dark. In the room's frame, inside the kit's own list, marked for the light (room-kit.js: tag 3). */
 function panes(G, R) {
-  const S0 = G.K.solid, n0 = S0.pos.length / 3; R.panes = [n0, n0];
+  G.P.tag = 3;
   for (const q of R.ops) {
     const A = R.at[q.side], o = q.o ?? -0.012, n = 2; for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { const u0 = q.u0 + (q.u1 - q.u0) * i / n, u1 = q.u0 + (q.u1 - q.u0) * (i + 1) / n, v0 = q.v0 + (q.v1 - q.v0) * j / 2, v1 = q.v0 + (q.v1 - q.v0) * (j + 1) / 2; G.P.quad(A(u0, v0, o), A(u1, v0, o), A(u1, v1, o), A(u0, v1, o), [1, 1, 1]); }
   }
-  R.panes[1] = S0.pos.length / 3;
+  G.P.tag = 0;
   for (const q of R.ops) { const A = R.at[q.side], um = (q.u0 + q.u1) / 2, vm = (q.v0 + q.v1) / 2, bar = (a, b) => G.P.beam(a, b, 0.018, C.wool); bar(A(um, q.v0, 0), A(um, q.v1, 0)); bar(A(q.u0, vm, 0), A(q.u1, vm, 0)); }
 }
-/** After the bake: the panes take the sky's own light. */
-export function paint(r, list) { if (!list) return; for (let v = list[0]; v < list[1]; v++) { const o = v * 3; r.day.set([0.72, 0.88, 1.02], o); r.night.set([0.025, 0.035, 0.07], o); } }
 
 /** A woven hanging on a wall: bands of madder, woad and weld with a row of lozenges, a rod and a fringe. at(u, v, o) as town-rooms.js gives. */
 function hanging(G, at, u, v, w, h, k) {
   const { P } = G, cs = [[C.madder, C.wool, C.woad], [C.woad, C.weld, C.madder], [C.moss, C.wool, C.madder]][k % 3], q = (a, b, c, d, o, col) => P.quad(at(a, c, o), at(b, c, o), at(b, d, o), at(a, d, o), col), rows = 9;
-  for (let r = 0; r < rows; r++) { const a = v - h / 2 + h * r / rows, b = a + h / rows; q(u - w / 2, u + w / 2, a, b, 0.035, r % 4 === 0 ? cs[1] : r % 2 ? cs[0] : mul(cs[2], 0.9)); }
-  for (let i = 0, n = Math.round(w / 0.22); i < n; i++) for (const m of [-0.17, 0.22]) { const x = u - w / 2 + (i + 0.5) * w / n, y = v + m * h, e = 0.07; P.quad(at(x, y - e, 0.045), at(x + e * 0.8, y, 0.045), at(x, y + e, 0.045), at(x - e * 0.8, y, 0.045), i % 2 ? cs[1] : C.weld); }
+  G.as(KD.cloth, () => { for (let r = 0; r < rows; r++) { const a = v - h / 2 + h * r / rows, b = a + h / rows; q(u - w / 2, u + w / 2, a, b, 0.035, r % 4 === 0 ? cs[1] : r % 2 ? cs[0] : mul(cs[2], 0.9)); }
+  for (let i = 0, n = Math.round(w / 0.22); i < n; i++) for (const m of [-0.17, 0.22]) { const x = u - w / 2 + (i + 0.5) * w / n, y = v + m * h, e = 0.07; P.quad(at(x, y - e, 0.045), at(x + e * 0.8, y, 0.045), at(x, y + e, 0.045), at(x - e * 0.8, y, 0.045), i % 2 ? cs[1] : C.weld); } });
   P.beam(at(u - w / 2 - 0.08, v + h / 2 + 0.02, 0.05), at(u + w / 2 + 0.08, v + h / 2 + 0.02, 0.05), 0.022, C.post);
   for (let i = 0, n = Math.round(w / 0.09); i < n; i++) { const x = u - w / 2 + (i + 0.5) * w / n; P.quad(at(x - 0.02, v - h / 2 - 0.09, 0.04), at(x + 0.02, v - h / 2 - 0.09, 0.04), at(x + 0.02, v - h / 2, 0.04), at(x - 0.02, v - h / 2, 0.04), C.wool); }
 }
-/** A pole of split cod hung in pairs under the beams. */
+/** A pole of split cod hung in pairs under the beams: each opened flat and curled by the smoke, the tail over the pole. */
 function codPole(G, a, b, n) {
-  const { P, R } = G; P.beam(a, b, 0.03, C.post);
+  const { P, R } = G; G.as(KD.wood, () => G.tube([a, b].map((q) => [q[0], q[1] - R.fl, q[2]]), 0.022, 8, C.post, { caps: true })); const W = [0.05, 0.015, 0.038, 0.07, 0.078, 0.06, 0.022];
+  const at2 = (v) => { const q = v * 6, i = Math.min(5, Math.floor(q)), t = q - i, p = (k) => W[Math.max(0, Math.min(6, k))]; return Math.max(0.012, 0.5 * (2 * p(i) + (p(i + 1) - p(i - 1)) * t + (2 * p(i - 1) - 5 * p(i) + 4 * p(i + 1) - p(i + 2)) * t * t + (3 * p(i) - p(i - 1) - 3 * p(i + 1) + p(i + 2)) * t * t * t)); }, M = 11;
   for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t, L = 0.42 + 0.16 * rnd(i, x, z), along = Math.abs(b[0] - a[0]) > Math.abs(b[2] - a[2]), c = mul(i % 3 ? C.cod : C.codD, 0.85 + 0.3 * rnd(i, 3));
-    for (const s of [-1, 1]) { const o = 0.05 * s, w = 0.075, p = (d, h, e) => (along ? [x + d, y - h, z + o + e * s] : [x + o + e * s, y - h, z + d]); P.quad(p(-0.02, 0, 0), p(0.02, 0, 0), p(w, L * 0.55, 0.03), p(-w, L * 0.55, 0.03), c); P.quad(p(-w, L * 0.55, 0.03), p(w, L * 0.55, 0.03), p(0.015, L, 0.01), p(-0.015, L, 0.01), mul(c, 0.85)); } }
+    G.item('cod', () => G.as(KD.cloth, () => { for (const s of [-1, 1]) { const r = Array.from({ length: M + 1 }, (_, k) => { const v = k / M, w = at2(v), q = []; for (let j = -2; j <= 2; j++) { const u = j / 2 * w * (1 + 0.1 * rnd(i, k >> 1, j)), e = s * (0.024 + 0.03 * Math.min(1, v * 3) + 0.016 * Math.sin(v * 3 + i) + 0.03 * (j * j / 4) * (i % 2 ? 1 : -0.6)); q.push(along ? [x + u, y - L * v + 0.012, z + e] : [x + e, y - L * v + 0.012, z + u]); } return q; }); P.loft(r, (k, j) => (j === 1 || j === 2 ? mul(c, 1.08) : mul(c, 0.84)), { close: false, flip: s < 0 !== along }); } }), true); }
 }
-/** A fleece thrown over a seat. */
-const fleece = (G, x, y, z, w, d) => { for (let i = 0; i < 9; i++) G.box(x + (rnd(i, x, z) - 0.5) * w * 0.75, y + 0.015 + 0.02 * rnd(i, 5), z + (rnd(i, z, 2) - 0.5) * d * 0.7, w * 0.45, 0.05, d * 0.45, mul(C.fleece, 0.85 + 0.25 * rnd(i, 9))); };
+/** A fleece thrown over a seat: soft tufts, a ragged edge, hanging a little over it. */
+const fleece = (G, x, y, z, w, d) => G.item('fleece', () => { const n = 14, m = 7, r = []; for (let i = 0; i <= n; i++) { const q = []; for (let j = 0; j <= m; j++) { const u = i / n * 2 - 1, v = j / m * 2 - 1, k = Math.max(Math.abs(u), Math.abs(v)), l = Math.hypot(u, v) || 1, sq = 1 - 0.2 * (l - 1) * (l > 1 ? 1 : 0), rag = k > 0.99 ? 1 - 0.09 * rnd(i, j, x) : 1; q.push([x + u * sq * rag * w / 2, G.R.fl + y + (k > 0.99 ? 0.002 : 0.034 + 0.03 * rnd(i, j, z)), z + v * sq * rag * d / 2]); } r.push(q); } G.as(KD.cloth, () => G.P.loft(r, (i, j) => mul(C.fleece, 0.9 + 0.2 * rnd(i, j, 4)), { close: false })); });
+const KD = { wood: 1, cloth: 5, stone: 9 };
 
 const HALLH = { in: 2.5, aisle: 1.5, nave: 2.85, ridge: 6.0, high: [-6.4, -3.2, 0, 3.2, 6.4], high0: 2.2 };   // (town.js HALL: heights over the wall's top)
 /** The hall: posts and tie beams, the long hearth, tables down both ends, benches, hangings and the winter's cod in the smoke. */
@@ -55,7 +55,7 @@ function* hall(G, R) {
   const inn = (a, b, c, d, col) => { const m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; (-m[0] * n[0] * 0.3 + (2 - m[1]) * n[1] - m[2] * n[2] > 0 ? P.quad(a, b, c, d, col) : P.quad(d, c, b, a, col)); };
   const NX = X1 - 0.52, tint = (i, k) => mul(rnd(i, k, 7) < 0.3 ? C.boardD : C.board, (0.5 + 0.3 * rnd(i, k)) * k);
   for (const s of [-1, 1]) {
-    const run = (x0, x1, z0, y0, z1, y1, m, n, k) => { for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = x0 + (x1 - x0) * i / n, b = x0 + (x1 - x0) * (i + 1) / n - 0.012, t0 = j / m, t1 = (j + 1) / m, zz = (t) => s * (z0 + (z1 - z0) * t), yy = (t) => y0 + (y1 - y0) * t; inn([a, yy(t0), zz(t0)], [b, yy(t0), zz(t0)], [b, yy(t1), zz(t1)], [a, yy(t1), zz(t1)], tint(i + s * 40, k)); } };
+    const run = (x0, x1, z0, y0, z1, y1, m, n, k) => { for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = x0 + (x1 - x0) * i / n, b = x0 + (x1 - x0) * (i + 1) / n, t0 = j / m, t1 = (j + 1) / m, zz = (t) => s * (z0 + (z1 - z0) * t), yy = (t) => y0 + (y1 - y0) * t; inn([a, yy(t0), zz(t0)], [b, yy(t0), zz(t0)], [b, yy(t1), zz(t1)], [a, yy(t1), zz(t1)], tint(i + s * 40, k)); } };
     const tilt = (z) => top + K.aisle * (Z1 + 0.35 - z) / (Z1 + 0.35 - K.in) - 0.07;
     run(X0, X1, Z1, tilt(Z1), K.in - 0.1, tilt(K.in - 0.1), 2, 36, 1); run(X0 + 0.52, NX, K.in - 0.23, top + K.aisle - 0.08, K.in - 0.23, top + K.nave, 1, 30, 1.1); run(X0 + 0.52, NX, K.in - 0.23, top + K.nave - 0.02, 0, top + K.ridge - 0.2, 3, 34, 0.95);
     // the ends, up to the ridge
@@ -63,9 +63,9 @@ function* hall(G, R) {
     for (let i = 0; i < 4; i++) { const w = X1 * s, zz = (y) => Z1 + 0.35 - (y - top + 0.07) * (Z1 + 0.35 - K.in) / K.aisle, y0 = top - 0.02 + i * 0.36, y1 = y0 + 0.35; for (const q of [-1, 1]) inn([w, y0, 0], [w, y0, q * Math.min(Z1, zz(y0))], [w, y1, q * Math.min(Z1, zz(y1))], [w, y1, 0], tint(i + 20, 1.1)); }
     inn([NX * s, top + K.aisle - 0.09, -K.in], [X1 * s, top + K.aisle - 0.09, -K.in], [X1 * s, top + K.aisle - 0.09, K.in], [NX * s, top + K.aisle - 0.09, K.in], tint(3, 1));
     beam([X0 + 0.52, top + K.aisle - 0.05, s * (K.in - 0.2)], [NX, top + K.aisle - 0.05, s * (K.in - 0.2)], 0.1, C.dark);   // the wall plate of the raised middle
-    box(0, top - fl - 0.02, s * (Z1 - 0.1), X1 - X0, 0.16, 0.2, C.dark);
+    box(0, top - fl + 0.04, s * (Z1 - 0.1), X1 - X0, 0.28, 0.2, C.dark);
   }
-  beam([X0 + 0.52, top + K.ridge - 0.32, 0], [NX, top + K.ridge - 0.32, 0], 0.1, C.dark);
+  beam([X0 + 0.52, top + K.ridge - 0.24, 0], [NX, top + K.ridge - 0.24, 0], 0.2, C.dark);
   yield;
   // tie beams, king posts, rafters, and four carved posts from the floor
   for (const u of [-5.4, -1.8, 1.8, 5.4]) {
@@ -79,11 +79,11 @@ function* hall(G, R) {
   }
   yield;
   // the hearth: a kerb of stones, ash and embers, the pot on its chain from a beam
-  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, r = 0.98 + 0.05 * rnd(i, 1); P.push(Math.sin(a) * r, fl + 0.13, Math.cos(a) * r, a); P.box(0, 0, 0, 0.37, 0.27 + 0.06 * rnd(i, 2), 0.3, mul(i % 3 ? C.stone : C.stoneL, 0.8 + 0.3 * rnd(i, 3))); P.pop(); }
-  lathe(0, 0, 0, [[0.86, 0.1], [0.5, 0.15], [0, 0.18]], 12, C.ash); glow(() => { for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 0.1 + 0.4 * rnd(i, 4); box(Math.sin(a) * r, 0.18 + 0.03 * rnd(i, 6), Math.cos(a) * r, 0.16, 0.07, 0.13, mul(C.ember, 0.6 + 0.6 * rnd(i, 5))); } }, 2);
-  for (const [x, z, r] of [[-0.25, 0.1, 0.5], [0.2, -0.15, 1.4], [0.02, 0.05, 2.5]]) beam([x - Math.sin(r) * 0.5, fl + 0.22, z - Math.cos(r) * 0.5], [x + Math.sin(r) * 0.5, fl + 0.3, z + Math.cos(r) * 0.5], 0.075, C.soot);
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, r = 0.98 + 0.05 * rnd(i, 1); P.push(Math.sin(a) * r, fl + 0.13, Math.cos(a) * r, a); const h = 0.27 + 0.06 * rnd(i, 2); G.as(KD.stone, () => P.blob(0, -0.13, 0, 0.385, h, 0.31, mul(i % 3 ? C.stone : C.stoneL, 0.8 + 0.3 * rnd(i, 3)), 4.5, 16, 6), i); P.pop(); }
+  lathe(0, 0, 0, [[0.86, 0.1], [0.5, 0.15], [0, 0.18]], 12, C.ash); glow(() => { for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 0.1 + 0.4 * rnd(i, 4); P.blob(Math.sin(a) * r, fl + 0.15 + 0.03 * rnd(i, 6), Math.cos(a) * r, 0.17, 0.075, 0.14, mul(C.ember, 0.6 + 0.6 * rnd(i, 5)), 2.6, 9, 3); } for (let i = 0; i < 9; i++) { const a = i * 2.4 + 0.5, r = 0.05 + 0.26 * Math.sqrt(i / 9), h = (0.5 - 0.7 * r) * (0.75 + 0.5 * rnd(i, 7)), x = Math.sin(a) * r, z = Math.cos(a) * r; for (const [k, c0, c1] of [[1]]) P.tube([[x, fl + 0.18, z], [x + 0.02, fl + 0.18 + h * 0.4 * k, z], [x - 0.02 * (i % 2), fl + 0.18 + h * 0.75 * k, z + 0.01], [x + 0.01, fl + 0.18 + h * k, z]], (t) => 0.062 * k * Math.sin(Math.min(1, t * 1.6 + 0.3) * Math.PI / 2) * (1 - t) ** 0.8 + 0.002, 8, (q) => [[3.1, 1.9, 0.5], [2.9, 1.2, 0.18], [2.3, 0.55, 0.06], [2, 0.4, 0.05]][q] || C.ember); } }, 2);
+  for (const [x, z, r] of [[-0.25, 0.1, 0.5], [0.2, -0.15, 1.4], [0.02, 0.05, 2.5]]) G.as(KD.wood, () => G.tube([[x - Math.sin(r) * 0.55, 0.2, z - Math.cos(r) * 0.55], [x + Math.sin(r) * 0.55, 0.29, z + Math.cos(r) * 0.55]], 0.055, 10, mul(C.soot, 1.6), { caps: C.boardD }));
   R.lamps.push([0, fl + 0.75, 0, 2.6, 1], [0, fl + 1.6, 0, 1.4, 1]); round(0, 0, 1.12);
-  beam([-1.8, top - 0.05, 0], [1.8, top - 0.05, 0], 0.07, C.dark); for (const [a, b] of [[top - 0.1, 1.62]]) beam([0.0, a, 0], [0.0, b, 0], 0.014, C.iron); for (const s of [-1, 1]) beam([0, 1.62, 0], [s * 0.2, 1.34, 0], 0.01, C.iron); lathe(0, 0.9, 0, [[0, 0], [0.2, 0.03], [0.27, 0.16], [0.25, 0.32], [0.22, 0.36], [0.25, 0.4], [0, 0.34]], 12, C.iron);
+  beam([-1.8, top - 0.05, 0], [1.8, top - 0.05, 0], 0.07, C.dark); for (const [a, b] of [[top - 0.1, 1.62]]) beam([0.0, a, 0], [0.0, b, 0], 0.014, C.iron); for (const s of [-1, 1]) beam([0, 1.62, 0], [s * 0.2, 1.34, 0], 0.01, C.iron); lathe(0, 0.9, 0, [[0, 0], [0.11, 0.008], [0.19, 0.045], [0.245, 0.1], [0.27, 0.17], [0.265, 0.24], [0.245, 0.31], [0.225, 0.35], [0.235, 0.38], [0.262, 0.4], [0.25, 0.41], [0.21, 0.37], [0, 0.33]], 24, C.iron, { kind: 7 });
   // a long table down each end, benches to it, the bread and bowls on it
   for (const s of [-1, 1]) {
     const x = s * 6.55, L = 4.3; shade(x, 0, 0.46, L / 2 + 0.1); for (const q of [-1, 0, 1]) box(x + q * 0.27, 0.76, 0, 0.26, 0.06, L, mul(C.oak, 1.1 + 0.12 * q)); for (const z of [-1.6, 0, 1.6]) { box(x, 0.37, z, 0.1, 0.74, 0.12, C.dark); box(x, 0.68, z, 0.72, 0.09, 0.1, C.dark); box(x, 0.05, z, 0.66, 0.09, 0.12, C.dark); } block(x, 0, 0.42, L / 2, 0.8);
@@ -98,7 +98,7 @@ function* hall(G, R) {
   for (const [i, u] of [-6.2, -3.7, 3.7, 6.2].entries()) hanging(G, at.b, u, fl + 1.75, 1.5, 1.35, i); hanging(G, at.b, 0, fl + 1.85, 2.2, 1.5, 1);
   for (const s of [-1, 1]) { hanging(G, s < 0 ? at.l : at.r, 0, fl + 1.95, 2.6, 1.2, s < 0 ? 2 : 0); }
   for (const s of [-1, 1]) for (const d of [0, 0.22]) { beam(at.b(s * 1.75 + d * s, fl + 0.55, 0.12), at.b(s * (2.35 + d), fl + 2.75, 0.06), 0.028, C.carve); const p = at.b(s * (1.78 + d), fl + 0.75, 0.115); box(p[0], 0.75, p[2], 0.13, 0.6, 0.025, C.carve); }
-  { const y = top - 0.95, z = 1.35, c = C.madder; for (const [q, e] of [[-1.8, 1], [1.8, 1]]) if (q > 0) { for (let i = 0; i < 8; i++) { const a = -0.9 + i * 0.225, b = a + 0.225, h = (t) => 0.3 * (t / 0.9) ** 2, w = (t) => 0.2 * (1 - (Math.abs(t) / 0.92) ** 2.4); for (const s of [-1, 1]) { P.quad([a, y + h(a), z], [b, y + h(b), z], [b, y + 0.2 + h(b), z + s * w(b)], [a, y + 0.2 + h(a), z + s * w(a)], i % 2 ? c : mul(c, 0.8)); P.beam([a, y + 0.2 + h(a), z + s * w(a)], [b, y + 0.2 + h(b), z + s * w(b)], 0.012, C.weld); } } beam([0, y + 0.05, z], [0, y + 0.85, z], 0.014, C.post); P.quad([-0.3, y + 0.35, z], [0.3, y + 0.35, z], [0.3, y + 0.78, z + 0.04], [-0.3, y + 0.78, z + 0.04], C.wool); for (const d of [-0.7, 0.7]) beam([d, y + 0.4, z], [d * 0.5, top + 0.02, z], 0.006, C.rope); } }
+  { const y = top - 0.95, z = 1.35, c = C.madder; for (const [q, e] of [[-1.8, 1], [1.8, 1]]) if (q > 0) { { const w = (t) => 0.2 * (1 - Math.min(1, Math.abs(t) / 0.93) ** 2.4), h = (t) => 0.3 * (t / 0.9) ** 2, rows = []; for (let i = 0; i <= 16; i++) { const t = -0.92 + 1.84 * i / 16, q = []; for (let j = 0; j <= 8; j++) { const e = (j / 8 * 2 - 1) * Math.PI / 2; q.push([t, y + h(t) + 0.2 * (1 - Math.cos(e) ** 0.8), z + Math.sin(e) * (w(t) + 0.004)]); } rows.push(q); } G.as(KD.wood, () => P.loft(rows, (i, j) => (j === 1 || j === 6 ? C.weld : c), { close: false })); for (const s of [-1, 1]) G.as(KD.wood, () => G.tube(rows.map((q) => { const p = q[s < 0 ? 0 : 8]; return [p[0], p[1] - fl, p[2]]; }), 0.011, 6, C.weld, { caps: true })); } beam([0, y + 0.05, z], [0, y + 0.85, z], 0.014, C.post); { const q = []; for (let i = 0; i <= 6; i++) { const e = []; for (let j = 0; j <= 4; j++) { const u = i / 3 - 1, v = j / 4; e.push([u * 0.31, y + 0.33 + 0.46 * v, z + 0.02 + 0.09 * (1 - u * u) * Math.sin(v * Math.PI)]); } q.push(e); } G.as(KD.cloth, () => P.loft(q, (i) => (i % 2 ? C.wool : C.madder), { close: false })); G.as(KD.wood, () => G.tube([[-0.34, y - fl + 0.8, z + 0.02], [0.34, y - fl + 0.8, z + 0.02]], 0.01, 6, C.post, { caps: true })); } for (const d of [-0.7, 0.7]) beam([d, y + 0.4, z], [d * 0.5, top + 0.02, z], 0.006, C.rope); } }
   for (const s of [-1, 1]) for (const [z, y] of [[-1.1, 0.5], [0.9, 0.9]]) codPole(G, [s * 1.9, top + y, z], [s * 5.3, top + y, z], 15);
   G.barrel(-2.35, Z1 - 0.45, 1.05); G.barrel(-3.1, Z1 - 0.42, 0.9); lathe(-2.35, 0.86, Z1 - 0.45, [[0.05, 0], [0.12, 0.06], [0.1, 0.1], [0, 0.04]], 8, C.carve);
   box(2.75, 0.3, Z1 - 0.4, 1.2, 0.6, 0.56, C.oak); box(2.75, 0.62, Z1 - 0.4, 1.26, 0.07, 0.62, C.post); for (const d of [-0.42, 0.42]) box(2.75 + d, 0.33, Z1 - 0.4, 0.07, 0.64, 0.6, C.iron); block(2.75, Z1 - 0.4, 0.64, 0.33, 0.66); fleece(G, 2.75, 0.67, Z1 - 0.4, 1.0, 0.4);
@@ -108,10 +108,10 @@ function* hall(G, R) {
   G.rug(0, 2.35, 0.9, 0.42, [C.madder, C.wool, C.woad]);
   panes(G, R);
 }
-const withPanes = (fn) => (G, R) => { fn(G, R); panes(G, R); };
+const withPanes = (fn) => function* (G, R) { yield* fn(G, R); panes(G, R); };
 /** The net loft: a workroom, its bench under the lamp, nets and floats, a line of cod, and the stove side of a fisher's house. */
-const loft = withPanes((G, R) => { R.tableAt = [R.X1 - 0.72, 0.4];   /* (by the wall: this door is where the home net loft has its table) */ FURNISH.netloft(G, R); codPole(G, [R.X0 + 1.6, R.h - 0.22, 0.62], [R.X1 - 0.5, R.h - 0.22, 0.62], 11); });
-const cabin = withPanes((G, R) => { FURNISH.home(G, R); hanging(G, R.at.r, 0.9, R.fl + 1.55, 1.0, 1.0, 1); });
+const loft = withPanes(function* (G, R) { R.tableAt = [R.X1 - 0.72, 0.4];   /* (by the wall: this door is where the home net loft has its table) */ yield* FURNISH.netloft(G, R); codPole(G, [R.X0 + 1.6, R.h - 0.22, 0.62], [R.X1 - 0.5, R.h - 0.22, 0.62], 11); });
+const cabin = withPanes(function* (G, R) { yield* FURNISH.home(G, R); hanging(G, R.at.r, 0.9, R.fl + 1.55, 1.0, 1.0, 1); });
 
 export const ROOMED = { h2: { kind: 'cabin', furnish: cabin, wall: lin('#c9b48c'), dado: lin('#8c4a3c') }, h4: { kind: 'loft', furnish: loft, wall: lin('#a98a62'), dado: lin('#6f6a5c') } };
 /** The hall's floor for its room (town.js hall(): the boards' top is 0.11 over `floor`). */

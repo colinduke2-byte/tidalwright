@@ -12,7 +12,7 @@ const inBox = (b, x, z, r) => { const c = Math.cos(b.rot), s = Math.sin(b.rot), 
 // Triangles: one building at one step; the whole Key at its finest as it is really drawn, by night (panes and spill of light with it): from the
 // sea only the big parts (home.js smallParts), ashore those and the small parts in reach of the worst place to stand; one outpost.
 const MAX_LEVEL = 6600,   // (6000 before the boats in the dock and the shed were npcboats.js's)
-   MAX_SEA = 50000, MAX_ASHORE = 66000, MAX_OUTPOST = 12000;
+   MAX_SEA = 50000, MAX_ASHORE = 66000, MAX_OUTPOST = 12000, MAX_HUT = 9500;   // (what stands in the hut, hut-inside.js, is added within 45 m of it and counted on its own)
 const loc = (p, q) => { const c = Math.cos(p.ry), s = Math.sin(p.ry), dx = q.x - p.x, dz = q.z - p.z; return `(${f1(dx * c - dz * s)}, ${f1(dx * s + dz * c)})`; };
 const drawn = [];   // each building at step 3: { p, always, solid, glass (smallParts, the fish behind the panes) }
 for (const id of H.IDS) {
@@ -46,7 +46,7 @@ if (want('outposts')) for (const S of O.SITES) {
   const P = { ...S, ...O.findSite(G, ISLANDS.find((I) => I.id === S.island), S) }, ALL = O.OUTPOST_STEPS.map((s) => s.id), deck = (x, z) => { const dx = x - P.x, dz = z - P.z, a = dx * Math.sin(P.a) + dz * Math.cos(P.a), b = dx * Math.cos(P.a) - dz * Math.sin(P.a); return a > -2 && a < P.len + 0.3 && Math.abs(b) < 1.05 ? Math.max(O.OUTPOST.deckY, G(x, z)) : G(x, z); };
   for (let n = 1; n <= ALL.length; n++) {
     const built = ALL.slice(0, n), geo = O.buildOutpostGeometry(P, built, G), pos = Array.from(geo.attributes.position.array), C = O.outpostColliders(P, built, G), tag = `${S.id} with ${built[n - 1]}`, W2 = O.outpostWalk(P, built, G), stand = (x, z) => W2.reduce((y, q) => (inBox(q, x, z, 0.02) ? Math.max(y, q.y) : y), deck(x, z));   // the hut's porch, floor and steps are floors too
-    if (n === ALL.length) ok(pos.length / 9 < MAX_OUTPOST, `${S.id}: ${pos.length / 9} triangles (under ${MAX_OUTPOST})`);
+    if (n === ALL.length) { const q = O.buildOutpostGeometry(P, built, G, true), b = q.attributes.position.count / 3, in_ = pos.length / 9 - b; q.dispose(); ok(b < MAX_OUTPOST, `${S.id}: ${b} triangles (under ${MAX_OUTPOST})`); ok(in_ < MAX_HUT, `${S.id}: ${in_} more in the hut (under ${MAX_HUT})`); }
     const loose = looseParts(pos, G); ok(!loose.length, `${tag}: nothing floats${loose.length ? `: ${loose.length}, e.g. ${loose.slice(0, V ? 20 : 3).map((q) => `(${f1(q.x)}, ${f1(q.z)}) ${f2(q.above)} m up, ${q.size.map(f2).join('x')}`).join('; ')}` : ''}`);
     const open = openWalls(pos, G, C.boxes, C.obs, { floor: stand }); ok(!open.length, `${tag}: every wall is solid${open.length ? `: ${open.length}, e.g. ${open.slice(0, V ? 20 : 3).map((q) => `(${f1(q.x)}, ${f1(q.z)}) ${f1(q.area)} m2`).join('; ')}` : ''}`);
     geo.dispose();

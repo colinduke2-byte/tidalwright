@@ -134,7 +134,7 @@ export async function homeWarm() {
   if (HOME) return HOME;
   const [{ makeToonMaterial }, { rockMaterial }, { wreckMaterial }, { coralWarm }, { mats: shoreMats, plume }, { encounterWarm }, { reefLifeWarm }] = await Promise.all([
     import('./shared.js'), import('./poi-sdf.js'), import('./zones.js'), import('./corals.js'), import('./shore.js'), import('./encounters.js'), import('./reef-life.js')]);
-  const { chalkMaterial } = await import('./cliff-kit.js');
+  const { chalkMaterial } = await import('./cliff-kit.js'), { roomMaterial } = await import('./room-kit.js');
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), 3));
   g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
@@ -152,6 +152,7 @@ export async function homeWarm() {
     stand(rockMaterial(), { inst: true, recv: true }, 'poi-rock-set'),
     stand(wreckMaterial(), { recv: true }, 'wreck-lit'),
     stand(chalkMaterial(), { recv: true }, 'chalk-cliffs'),
+    stand(roomMaterial(), {}, 'rooms'),   // the furnished rooms (town-rooms.js, the owner's house): the first door you go in at links nothing new
     ...corals,
     stand(leaf, { inst: true, icol: true, recv: true, cast: true, depth: leaf.userData.depth }, 'leaf-cast'),
     stand(makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'lagoon-grass' }), { inst: true }, 'lagoon-grass'),
