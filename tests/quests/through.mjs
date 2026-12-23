@@ -234,7 +234,7 @@ async function doStep(id, choice, S, i, name, fault, notes) {
   if (S.k === 'shot') {
     const l = await ev(([id, S]) => T.xz(id, S, S.look), [id, S]);
     if (on === 'under') {
-      await ev(([x, z]) => { T.load(x, z); const s = T.seaStart(x, z, 14, 3); T.put(s.x, s.z, 'dive', -3); __tw.advance(0.3); }, [at.x, at.z]);
+      await ev(([x, z, lx, lz]) => { T.load(x, z); const back = Math.hypot(x - lx, z - lz) > 1 ? Math.atan2(x - lx, z - lz) : 0; const s = T.seaStart(x, z, 14, 3, back); T.put(s.x, s.z, 'dive', -3); __tw.advance(0.3); }, [at.x, at.z, l.x, l.z]);
       const r = await ev(([x, z, lx, lz, rr]) => T.swim(x, -4, z, () => Math.hypot(__tw.player.position.x - x, __tw.player.position.z - z) < 4, 3, 60), [at.x, at.z, l.x, l.z, S.r]);
       if (!r.ok) fault(`step ${i}: ${JSON.stringify(r)}`);
       await ev(([lx, lz, x, z]) => { const p = __tw.player.position; if (Math.hypot(lx - p.x, lz - p.z) < 3) p.set(lx, p.y, lz - 7); __tw.cam.reset(Math.atan2(lx - p.x, lz - p.z)); __tw.advance(0.5); }, [l.x, l.z, at.x, at.z]);
