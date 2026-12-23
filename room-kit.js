@@ -77,10 +77,10 @@ export class RoomPoly extends Kit.Poly {
   }
   /** A round section led along points: rope, wire, a handle. */
   tube(pts, r, sides, col, o = {}) {
-    if (this.dry) return; const n = pts.length, k = this._k(col), closed = !!o.closed, dir = pts.map((p, i) => { const a = pts[closed ? (i + n - 1) % n : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)]; return unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]); });
+    if (this.dry) return; const n = pts.length, cf = typeof col === 'function' ? col : null, k = this._k(cf ? cf(0) : col), closed = !!o.closed, dir = pts.map((p, i) => { const a = pts[closed ? (i + n - 1) % n : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)]; return unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]); });
     let u = Math.abs(dir[0][1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], len = 0; const rings = []; for (let i = 0; i < n + (closed ? 1 : 0); i++) { const q = i % n, d = dir[q], w = unit(cross(d, u)); u = cross(w, d); if (i) { const p = pts[i - 1]; len += Math.hypot(pts[q][0] - p[0], pts[q][1] - p[1], pts[q][2] - p[2]); } const R = typeof r === 'function' ? r(i / (n - 1)) : r, ring = [];
       for (let s = 0; s <= sides; s++) { const a = s / sides * TAU, c = Math.cos(a), e = Math.sin(a), nn = [w[0] * c + u[0] * e, w[1] * c + u[1] * e, w[2] * c + u[2] * e]; ring.push([[pts[q][0] + nn[0] * R, pts[q][1] + nn[1] * R, pts[q][2] + nn[2] * R], nn, len, s / sides, R]); } rings.push(ring); }
-    for (let i = 0; i + 1 < rings.length; i++) for (let s = 0; s < sides; s++) { const A = rings[i], B = rings[i + 1]; for (const v of [A[s], A[s + 1], B[s], A[s + 1], B[s + 1], B[s]]) this._c(v[0], v[1], col, v[2], v[3], v[4], 0, k); }
+    for (let i = 0; i + 1 < rings.length; i++) for (let s = 0; s < sides; s++) { const A = rings[i], B = rings[i + 1]; for (const v of [A[s], A[s + 1], B[s], A[s + 1], B[s + 1], B[s]]) this._c(v[0], v[1], cf ? cf(i) : col, v[2], v[3], v[4], 0, k); }
     if (o.caps && !closed) for (const [e, sg] of [[0, -1], [n - 1, 1]]) { const d = dir[e].map((q) => q * sg), c = o.caps === true ? col : o.caps; for (let s = 0; s < sides; s++) for (const v of [pts[e], rings[e][s + (sg > 0 ? 0 : 1)][0], rings[e][s + (sg > 0 ? 1 : 0)][0]]) this._c(v, d, c, v[0], v[2], 0, 0, 16 * (this.seed & 7)); }
   }
   /** Rings of points joined smoothly (the same number in each); o.close: each ring closes on itself; o.caps. For hulls, coats, curtains, cushions. */
