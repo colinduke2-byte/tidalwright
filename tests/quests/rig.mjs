@@ -38,7 +38,7 @@ export function rig({ mode = 'solo', hour = 12, list = MORE, g = null, ready = t
   R.tw = { boat: R.boat, camera: R.camera, rowing: R.rowing, net: R.net, world: R.world, economy: R.economy, people: { rescues: R.rescues }, isle: { tides: { height: () => 0.3 } },
     cooking: { addIngredient: (id, n) => { state.g.cook.pantry[id] = (state.g.cook.pantry[id] || 0) + n; return true; } },
     home: { addMaterial: (id, n) => { const m = state.g.home.mat; m[id] = Math.max(0, (m[id] | 0) + n); } },
-    seasons: { now: () => ({ season: R.season }), crabsNear: () => (R.crab && state.questCrabs ? 5 : Infinity) },
+    seasons: { now: () => ({ season: R.season }), crabsSeen: () => (R.crab && state.questCrabs ? 1 : 0) },
     encounters: { get: (k) => (k === 'whale' ? R.whale : null), pass: (k, x, z, h) => { R.passed.push([k, x, z, h]); R.whale = { witnessed: false }; return true; } } };
   let gen = 0; const on0 = state.on.bind(state);   // the quests made before a reload hear nothing more
   R.make = () => { const my = ++gen; state.on = (type, fn) => on0(type, (...a) => { if (gen === my) fn(...a); }); R.quests = createQuests({ state, player: R.player, list: R.list, get: () => R.tw }); state.on = on0; };
@@ -86,7 +86,8 @@ export function doStep(R, Q, S, rec, c) {
     if (inc.towing) { const to = QUEST_SITES[S.boat].to, end = to.harbour ? { x: -1500, z: -3060 } : to; for (let i = 0; i < 4000 && R.rescues.incident; i++) { const dx = end.x - R.boat.position.x, dz = end.z - R.boat.position.z, d = Math.hypot(dx, dz) || 1; R.boat.heading = Math.atan2(dx, dz); const v = Math.min(0.7, d); R.boat.position.x += dx / d * v; R.boat.position.z += dz / d * v; R.player.position.copy(R.boat.position); R.tick(1); } }
     return true;
   }
-  if (S.k === 'crab') { R.tick(2); R.crab = true; R.tick(1); st.emit('photo', { key: 'scene:isle-volcano@dusk', stars: 2 }); R.crab = false; return true; }
+  if (S.k === 'crab') { const s0 = rec.s; R.tick(2); st.emit('photo', { key: 'scene:isle-volcano@dusk', stars: 5 }); if (rec.s !== s0) return false;   // a picture beside them with no crab in it
+    R.crab = true; R.tick(1); st.emit('photo', { key: 'scene:isle-volcano@dusk', stars: 2 }); R.crab = false; return true; }
   if (S.k === 'whale') { for (let i = 0; i < (S.n || 1); i++) { R.at(w.x, w.z, 'land'); R.tick(2 + 4 * 41 * (i ? 1 : 0)); if (!R.whale) return false; R.whale.witnessed = true; if (S.photo) st.emit('photo', { key: 'humpback', stars: 2 }); else R.tick(2); R.whale = null; if (i + 1 < (S.n || 1)) st.g.day++; } return true; }
   return false;
 }

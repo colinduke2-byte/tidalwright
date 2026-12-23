@@ -77,7 +77,7 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
     return true;
   }
   state.on('rescue', (e) => {
-    if (!e || e.kind !== 'ship') return;
+    if (!e || e.kind !== 'ship' || e.quest) return;   // (a side quest's boat: the quest gives its own thanks, and the parcels wait for a skipper of your own finding)
     const c = C(), id = RESCUE_GIFTS[c.rescues]; c.rescues++;
     if (id) give(id, 'The skipper presses a parcel on you as thanks: a');
   });

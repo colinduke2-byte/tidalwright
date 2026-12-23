@@ -179,9 +179,9 @@ export function mats() {
         float front = -0.7 + (reach + 0.7) * up;
         float n1 = swN(vec2(along * 0.5, across * 1.4 - uTime * 0.15)), n2 = swN(vec2(along * 1.9 + 7.0, across * 2.7));
         float edge = front + (n1 - 0.5) * 0.55;
-        float lace = (1.0 - smoothstep(0.0, 0.28 + 0.2 * up, abs(across - edge))) * (0.55 + 0.45 * step(0.3, n2));
+        float lace = (1.0 - smoothstep(0.0, 0.28 + 0.2 * up, abs(across - edge))) * (0.55 + 0.45 * smoothstep(0.2, 0.42, n2));
         float behind = 1.0 - smoothstep(edge - 0.15, edge + 0.05, across);
-        float web = step(0.62, swN(vec2(along * 2.6 + uTime * 0.05, across * 2.6))) * behind * (0.25 + 0.35 * (1.0 - up));
+        float web = smoothstep(0.54, 0.72, swN(vec2(along * 2.6 + uTime * 0.05, across * 2.6))) * behind * (0.25 + 0.35 * (1.0 - up));
         float sheet = behind * 0.16;
         // last high-water line: a faint dashed scum line at the top of the reach
         float mark = (1.0 - smoothstep(0.0, 0.1, abs(across - reach * 0.96 + (n1 - 0.5) * 0.4))) * step(0.6, n2) * 0.12;
@@ -649,17 +649,26 @@ export function* swashMesh(lines, H, opts = {}) {
   const pace = opts.pace ?? NOPACE;
   const ds = opts.ds ?? 1.6, maxReach = opts.maxReach ?? 4.2, A = [-1.3, -0.6, 0.0, 0.7, 1.5, 2.4, 3.4, 4.6];
   const pos = [], sw = [], idx = [], n = [0, 0];
-  let along = 0;
+  let along = 0, run = -1;
+  // A stretch ends where the beach grows steep: the wash dies out over its last few metres there and never climbs much further at one station than
+  // at the next (cut off square it lay on the sand as a white tile). Reach -1.3: nothing is drawn (see the shader). A few stations by themselves between steep places get none.
+  const N = A.length, soften = (end) => {
+    if (run < 0) return; const n = (end - run) / N, R = []; for (let i = 0; i < n; i++) R.push(Math.min(sw[(run + i * N) * 3 + 2], -1.3 + 1.1 * ds * 0.62 * Math.min(i, n - 1 - i)));
+    if (n < 4 || n * ds < 10) R.fill(-1.3);
+    for (let i = 1; i < n; i++) R[i] = Math.min(R[i], R[i - 1] + 0.7 * ds); for (let i = n - 2; i >= 0; i--) R[i] = Math.min(R[i], R[i + 1] + 0.7 * ds);
+    for (let i = 0; i < n; i++) for (let k = 0; k < N; k++) sw[(run + i * N + k) * 3 + 2] = R[i]; run = -1;
+  };
   for (const L of lines) {
     const pts = resample(L.pts, ds, L.closed);
     if (pts.length < 4) continue;
-    let prev = -1;
+    let prev = -1, n0 = 0, n1 = 0;
     for (let i = 0; i < pts.length; i++) {
       const [x, z] = pts[i]; inland(H, x, z, n, 1.0);
+      if (prev >= 0 && n[0] * n0 + n[1] * n1 < 0.7) { soften(pos.length / 3); prev = -1; } n0 = n[0]; n1 = n[1];   // the shore turns a sharp corner: the ribbon would fold over itself there
       let reach = 0; for (let s = 0.4; s <= maxReach; s += 0.4) { if (H(x + n[0] * s, z + n[1] * s) > 0.42) break; reach = s; }
       const ok = reach >= 1.2 && !(opts.skip && opts.skip(x, z));
-      if (!ok) { prev = -1; along += ds; if (pace.due()) { yield; pace.resume(); } continue; }
-      const base = pos.length / 3;
+      if (!ok) { soften(pos.length / 3); prev = -1; along += ds; if (pace.due()) { yield; pace.resume(); } continue; }
+      const base = pos.length / 3; if (run < 0) run = base;
       for (const a of A) {
         const px = x + n[0] * a, pz = z + n[1] * a, h = H(px, pz);
         pos.push(px, Math.max(h == null ? 0 : h, 0) + 0.05, pz); sw.push(a, along, reach);
@@ -668,6 +677,7 @@ export function* swashMesh(lines, H, opts = {}) {
       prev = base; along += ds;
       if (pace.due()) { yield; pace.resume(); }
     }
+    soften(pos.length / 3);
   }
   if (!idx.length) return null;
   const g = new THREE.BufferGeometry();
