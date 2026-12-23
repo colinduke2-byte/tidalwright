@@ -472,6 +472,7 @@ function HEWN() {
   ring(-0.5, 1.02); ring(0.36, 1); ring(0.5, 0.86); for (let r = 0; r < 2; r++) for (let k = 0; k < 8; k++) { const a = r * 8 + k, q = r * 8 + (k + 1) % 8; ix.push(a, a + 8, q, q, a + 8, q + 8); } for (let k = 1; k < 7; k++) ix.push(16, 16 + k + 1, 16 + k);
   _hewn = new THREE.BufferGeometry(); _hewn.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); _hewn.setIndex(ix); return _hewn;
 }
+const STEP_Q = [-1, -0.5, 0, 0.5, 1], STEP_BENT = 0.16;   // where across a timber the ground is measured; m the ground may bend under one
 function* cutSteps(K, T, rng) {
   const H = K.H, b = K.builder, P = T.pts, laid = K.stepsLaid || (K.stepsLaid = []); let rise = 0;
   for (let i = 1; i < P.length; i++) {
@@ -482,12 +483,18 @@ function* cutSteps(K, T, rng) {
     if (laid.some((q) => q[2] !== T && Math.hypot(q[0] - x, q[1] - z) < TRAIL.hw * 2)) continue;   // where two ways meet the first one's steps serve both: timbers never cross
     laid.push([x, z, T]); if (K.pace.due()) { yield; K.pace.resume(); }
     if (K.I.id === 'kelprock') { rockStep(K, x, z, ry, dy > 0 ? -1 : 1, rng); T.steps.push(i); continue; }   // (nobody carries timber to a bare rock: its steps are its own stone)
-    // the timber lies along the ground's own cross fall, so neither end stands out of a hillside; two pegs hold it on the downhill side
-    const c = Math.cos(ry), sn = Math.sin(ry), w = TRAIL.hw * 1.05, hR = H(x + c * w, z - sn * w) ?? 0, hL = H(x - c * w, z + sn * w) ?? 0, rz = clamp(Math.atan2(hR - hL, 2 * w), -0.45, 0.45), y = Math.min(H(x, z) ?? 0, drawn(H, x, z) + 0.03, (hR + hL) / 2 + 0.04), col = rng() < 0.5 ? WOOD : WOOD_D, dn = dy > 0 ? -1 : 1;
+    // the timber lies along the ground's own cross fall (the straight line that fits it best over the timber's length), with its top just clear
+    // of the ground all along; where the ground is too crooked for one straight timber, or another way comes in, there is none
+    const col = rng() < 0.5 ? WOOD : WOOD_D, dn = dy > 0 ? -1 : 1, c = Math.cos(ry), sn = Math.sin(ry), w = TRAIL.hw * 1.05, gs = STEP_Q.map((q) => Math.max(drawn(H, x + c * w * q, z - sn * w * q), H(x + c * w * q, z - sn * w * q) ?? 0));
+    if (laid.some((q) => q !== laid[laid.length - 1] && q[2] !== T && Math.hypot(q[0] - x, q[1] - z) < TRAIL.hw * 3.6)) { laid.pop(); continue; }
+    let m = 0, kk = 0, sq = 0; STEP_Q.forEach((q, j) => { m += gs[j] / gs.length; kk += gs[j] * q * w; sq += q * q * w * w; }); const k = clamp(kk / sq, -0.48, 0.48), rz = Math.atan(k);
+    let up = -9, lo = 9; STEP_Q.forEach((q, j) => { const e = gs[j] - m - k * q * w; up = Math.max(up, e); lo = Math.min(lo, e); }); if (up - lo > STEP_BENT) { laid.pop(); continue; }
+    const y = m + up - 0.02;   // (the top is 55 mm over this line: 35 mm clear where the ground comes highest)
     // it is a riser, not a rail: its foot goes down to the lowest ground that is drawn under it, so on rough rock no daylight shows beneath it
-    let deep = 0.1; for (const q of [-0.9, -0.45, 0, 0.45, 0.9]) for (const f of [-0.08, 0.12]) { const gx = x + c * w * q + sn * dn * f, gz = z - sn * w * q + c * dn * f; deep = Math.max(deep, y + Math.tan(rz) * w * q - drawn(H, gx, gz) + 0.05); }
+    let deep = 0.1; for (const q of [-0.9, -0.45, 0, 0.45, 0.9]) for (const f of [-0.08, 0.12]) { const gx = x + c * w * q + sn * dn * f, gz = z - sn * w * q + c * dn * f; deep = Math.max(deep, y + k * w * q - drawn(H, gx, gz) + 0.05); }
     deep = Math.min(deep, 0.55); S.box(b, x, y + 0.055 - (deep + 0.055) / 2, z, w * 2, deep + 0.055, 0.16, col, ry, 0, rz);
-    if (T.footpath) for (const q of [-0.62, 0.62]) { const px = x + c * q + sn * dn * 0.11, pz = z - sn * q + c * dn * 0.11, g = drawn(H, px, pz), t = Math.max(g + 0.1, y + Math.tan(rz) * q + 0.02); S.box(b, px, (t + g - 0.16) / 2, pz, 0.06, t - g + 0.16, 0.06, WOOD_D, ry); }
+    // two pegs hold it on the downhill side
+    if (T.footpath) for (const q of [-0.62, 0.62]) { const px = x + c * q + sn * dn * 0.11, pz = z - sn * q + c * dn * 0.11, g = drawn(H, px, pz), t = y + k * q + 0.075; S.box(b, px, (t + Math.min(g, t) - 0.16) / 2, pz, 0.06, t - Math.min(g, t) + 0.16, 0.06, WOOD_D, ry); }
     T.steps.push(i);
   }
 }

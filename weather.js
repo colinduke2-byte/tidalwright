@@ -45,7 +45,7 @@ import { atHome } from './regiongate.js';
 import { createRogue } from './rogue.js';
 import { softFlash } from './comfort.js';
 import { createWaterspouts } from './waterspouts.js';
-import { createSqualls, squallFlash } from './squalls.js';
+import { createSqualls, SQUALL } from './squalls.js';
 import { WET, stepWet, SNOW, stepSnow, snowRime } from './wet.js';
 import { HULL } from './ocean.js';
 import { createWisps } from './foamtex.js';
@@ -581,7 +581,7 @@ function createBolt() {
     mesh,
     /** Shape a new bolt from the cloud base down to the sea at (x, z); (sx, sz) is the sideways unit vector as seen. */
     strike(x, z, sx, sz, dist, rnd) {
-      const top = 230, w = dist * 0.0032;
+      const top = 345, w = dist * 0.0032;
       let ox = (rnd() - 0.5) * 60, branchAt = 4 + Math.floor(rnd() * 6), bx = 0, by = 0;
       for (let k = 0, o = 0; k <= BOLT_SEG; k++, o += 6) {
         const u = k / BOLT_SEG, y = top * (1 - u);
@@ -705,18 +705,24 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   const wetAbout = (out) => {
     if (forced) return 0;
     let n = 0; const dx = regionDX(), dz = regionDZ(); sqTick = (sqTick + 1) % WET_CELLS;   // (one cell's middle is read again each frame: it changes over minutes)
+    const one = ONE && atHome(), V = viewAt(sqX + dx, sqZ + dz), vx = V.dx, vz = V.dz;
     for (let i = 0; i < WET_CELLS; i++) {
-      const c = cellAt(i, T), o = out[n]; if (c.e * c.env < 0.1) continue;
-      o.id = i; o.x = c.x - dx; o.z = c.z - dz; o.r = c.r; if (sqJump || i === sqTick) sqSig[i] = sampleHere(o.x, o.z, T, _sqs).sigma; o.sigma = sqSig[i]; n++;
+      const c = cellAt(i, T); if (c.e * c.env < 0.1) continue;
+      // the cell itself and its images (fromCell, viewAt: the weather repeats beyond the square it was made for, and each far shore reads it in a square of its own)
+      const cx = c.x + vx - dx, cz = c.z + vz - dz, r = c.r;
+      for (let a = one ? -1 : 0; a <= (one ? 1 : 0); a++) for (let b = one ? -1 : 0; b <= (one ? 1 : 0) && n < out.length; b++) {
+        const x = cx + a * TRACK * DRIFT_X + b * ACROSS * DRIFT_Z, z = cz + a * TRACK * DRIFT_Z - b * ACROSS * DRIFT_X, q = i * 9 + (a + 1) * 3 + b + 1; if (Math.hypot(x - sqX, z - sqZ) > SQUALL.far[1]) { sqSig[q] = -1; continue; }
+        const o = out[n++]; o.id = q; o.x = x; o.z = z; o.r = r; o.long = 1; if (sqJump || sqSig[q] < 0 || i === sqTick) sqSig[q] = sampleHere(x, z, T, _sqs).sigma; o.sigma = sqSig[q]; o.snow = snowShare(airAt(x + dx, z + dz, T));
+      }
     }
     if (voy) for (const f of voy.fronts) {   // a front is a long line: its nearest part to you, three depths across
       if (T <= f.Ta || T >= f.Tb || n >= out.length) continue;
       frontCentre(f, T, _sq); const gx = toGlobalX(sqX) - _sq.x, gz = toGlobalZ(sqZ) - _sq.z, c = clamp(gx * f.dz - gz * f.dx, -0.6 * f.len, 0.6 * f.len), o = out[n];
-      o.id = 100 + f.id; o.x = toLocalX(_sq.x + f.dz * c); o.z = toLocalZ(_sq.z - f.dx * c); o.r = f.r; o.sigma = sampleHere(o.x, o.z, T, _sqs).sigma; n++;
+      o.id = 100 + f.id; o.x = toLocalX(_sq.x + f.dz * c); o.z = toLocalZ(_sq.z - f.dx * c); o.r = f.r; o.long = 2.4; o.sigma = sampleHere(o.x, o.z, T, _sqs).sigma; o.snow = 0; n++;
     }
     return n;
   };
-  let sqX = 0, sqZ = 0, sqJump = true, sqTick = 0; const sqSig = new Float32Array(WET_CELLS);
+  let sqX = 0, sqZ = 0, sqJump = true, sqTick = 0; const sqSig = new Float32Array(WET_CELLS * 9).fill(-1);
   // The voyage (task 3.2): { v (normVoyage), fronts (routeFronts), remote (set by the host's snapshot) } or null for no voyage.
   let voy = null;
   // a local place: the cells read it region-local (task 1.1), the fronts globally
@@ -895,9 +901,9 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       lightning(dt, t);
       rogues(dt, t);
       spouts.update(dt, t, focus);
-      if (squalls) { sqX = focus ? focus.x : 0; sqZ = focus ? focus.z : 0; squalls.update(sqJump ? 1e9 : dt, sqX, sqZ, T, wetAbout, Math.max(cur.cloud, cur.fog)); sqJump = false;
+      if (squalls) { sqX = focus ? focus.x : 0; sqZ = focus ? focus.z : 0; squalls.update(sqJump ? 1e9 : dt, sqX, sqZ, T, wetAbout, Math.max(cur.cloud, cur.fog), PREVAILING_TOWARD, cur.cloud); sqJump = false;
         // The lightning in a squall some way off: its thunder comes after it, low and faint, when it is near enough to hear at all.
-        for (const s of squalls.slots) { const f = s.k > 0.3 && s.id >= 0 ? squallFlash(s.id, T, s.sigma) : 0; if (f > 0.35 && !s.lit && s.d < 6500) audio.thunder(s.d / 340, 0, 0.45 * (1 - s.d / 7500) * s.k); s.lit = f > 0.05; } }
+        for (const s of squalls.slots) { const f = s.k > 0.3 && s.id >= 0 ? s.flash : 0; if (f > 0.35 && !s.lit && s.d < 6500) audio.thunder(s.d / 340, 0, 0.45 * (1 - s.d / 7500) * s.k); s.lit = f > 0.05; } }
       // A snow shower shuts the view in as fog does, white, and more than rain of the same strength.
       const thick = cur.snow > 0 && cur.rain > 0 ? Math.max(cur.fog, 0.86 * cur.snow * sstep(0, 0.7, cur.rain)) : cur.fog;
       sky?.setWeather?.({ cloud: cur.cloud, rain: cur.rain, fog: thick, flash: L.flash });

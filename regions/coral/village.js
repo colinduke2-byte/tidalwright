@@ -44,7 +44,7 @@ import { createBarker, TUNE as BARK } from '../../bark-rules.js';
 import { frameBudget } from '../../lod.js';
 import { SHARED } from '../../shared.js';
 import * as SK from './surfaces.js';   // the walls' mats, boards and coral stone, the thatch, windows: what the houses look like close up
-import { ROOMED, FOLK as INDOORS, roomList, openings, paint } from './rooms.js';   // three houses you can walk into
+import { ROOMED, FOLK as INDOORS, roomList, openings } from './rooms.js';   // three houses you can walk into
 import { roomsSteps } from '../../town-rooms.js';
 import { createIndoors } from '../../town-indoors.js';
 import { createDays, createNotice, withMeal, ringSpot, severity, newLife, live, actOf, pose, watchFor, LIFE } from './folk-life.js';
@@ -827,7 +827,7 @@ export function* dressVillage(K, I) {
   if (K.group) {
     // the rooms (rooms.js), their light baked in slices; the furniture stands in the way as the walls do
     const it = roomsSteps(roomList(plan.houses, lookOf), () => pace.due()); let r; while (!(r = it.next()).done) { yield 'village rooms'; pace.resume(); }
-    const rooms = r.value; for (const q of rooms.rooms) { paint(q); q.mixed = -1; K.boxes.push(...q.solid.slice(q.walls)); K.obstacles.push(...q.round.map((o) => ({ ...o, room: q.key }))); }
+    const rooms = r.value; for (const q of rooms.rooms) { K.boxes.push(...q.solid.slice(q.walls)); K.obstacles.push(...q.round.map((o) => ({ ...o, room: q.key }))); }
     K.group.add(rooms.group); BUILT.rooms = rooms; UNDER.indoors = GARDEN.indoors = () => !!BUILT.rooms?.inside; K.disposers.push(() => { if (BUILT.rooms === rooms) BUILT.rooms = null; rooms.dispose(); }); yield* tick();
     const M = []; for (const b of skins) { if (!b.pos.length) continue; const m = new THREE.Mesh(yield* SK.skinGeo(b, tick), S.mats().solid); m.name = 'brightwater-skin'; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; m.visible = false; K.group.add(m); M.push(m); yield 'village'; }
     K.updaters.push((dt, t, f) => { for (const m of M) { const c = m.geometry.boundingSphere; m.visible = Math.hypot(f.x - c.center.x, f.z - c.center.z) < SKIN_AT; } });

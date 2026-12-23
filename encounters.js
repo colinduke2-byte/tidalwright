@@ -1853,7 +1853,7 @@ function makeSquall(K, c, forced) {
   const h = headingOf(c) + Math.PI + rnd(-1.1, 1.1);   // its course: toward the boat, so it comes from forward of the beam
   const ux = Math.sin(h), uz = Math.cos(h), Q = SQUALL_LINE;
   const yaw = Math.atan2(ux, uz), v = rnd(9, 12), wantSpout = rand() < 0.35;
-  const S = { x: c.x - ux * 1400, z: c.z - uz * 1400 }, bank = { id: Q.id, x: S.x, z: S.z, r: Q.r, sigma: Q.sigma };
+  const S = { x: c.x - ux * 1400, z: c.z - uz * 1400 }, bank = { id: Q.id, x: S.x, z: S.z, r: Q.r, sigma: Q.sigma, long: 2.6, snow: 0 };
   const sky = () => (typeof window !== 'undefined' && window.__tw?.weather?.squalls) || K.squalls || null;
   const root = new THREE.Group(); root.name = 'encounter-squall'; root.rotation.y = yaw;
   const rainM = new THREE.MeshBasicMaterial({ color: '#7c8790', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, vertexColors: true });

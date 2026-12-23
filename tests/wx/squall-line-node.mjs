@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createEncounters, SQUALL_LINE, squallRain } from '../../encounters.js';
 import { createSqualls } from '../../squalls.js';
-import { CLOUDS } from '../../clouds.js';
+import { cloudUniforms } from '../../clouds.js';
 import { createGameState } from '../../state.js';
 import { setRegion } from '../../region.js';
 import HOME from '../../regions/home/region.js';
@@ -12,7 +12,7 @@ const store = new Map(); globalThis.localStorage = { getItem: (k) => store.get(k
 let fails = 0; const ok = (n, c, i = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + (i !== '' ? '  ' + i : '')); if (!c) fails++; };
 let s0 = 7; Math.random = () => { s0 = (Math.imul(s0, 1664525) + 1013904223) >>> 0; return s0 / 4294967296; };
 setRegion(HOME);
-const u = { uCloudCell: { value: Array.from({ length: CLOUDS.cells }, () => new THREE.Vector4()) }, uCloudCellY: { value: new THREE.Vector3() }, uCloudCellF: { value: new THREE.Vector3() } };
+const u = cloudUniforms();
 const squalls = createSqualls(u); globalThis.window = { __tw: { weather: { squalls } } };
 const state = createGameState(); state.newGame();
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1.6, 0.1, 5000), boat = { position: new THREE.Vector3(3000, 0, 3000), speed: 0, heading: 0, hullBow: 3.5 };
