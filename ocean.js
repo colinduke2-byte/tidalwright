@@ -1922,18 +1922,19 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aData', new THREE.BufferAttribute(dat, 4));   // across (-1..1), age (0..1), strength, distance from bow
+  g.setAttribute('aRim', new THREE.BufferAttribute(Float32Array.from({ length: WAKE_MAX * 2 }, (_, i) => (i % 2 ? -1 : 1)), 1));   // the strip's own two borders (on the inside of a turn it ends before `across` gets to 1)
   g.setIndex(idx);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, uRim: { value: rim }, uNzO: NZ_O, uFoamTex: { value: foamTexture() }, uGrain: { value: 1 }, uShallow: ocean.uniforms?.uShallow ?? { value: new THREE.Color('#4fc3cf') }, ...HULL, ...HULLX },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
-      attribute vec4 aData; varying vec4 vData; varying vec2 vW; varying vec3 vP;${WAKE_LAY}
-      void main() { vData = aData; vW = position.xz; vP = position; gl_Position = twLay(position); }`,
+      attribute vec4 aData; attribute float aRim; varying vec4 vData; varying vec2 vW; varying vec3 vP; varying float vRim;${WAKE_LAY}
+      void main() { vData = aData; vRim = aRim; vW = position.xz; vP = position; gl_Position = twLay(position); }`,
     fragmentShader: /* glsl */`
       ${NOISE_GLSL}
       ${HULL_GLSL}
       ${FOAM_GLSL}
-      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK, uRim, uGrain; varying vec4 vData; varying vec2 vW; varying vec3 vP;
+      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK, uRim, uGrain; varying vec4 vData; varying vec2 vW; varying vec3 vP; varying float vRim;
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
         if (twInHullX(vP)) discard;                                                         // nor inside another boat
@@ -1952,7 +1953,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
         float churn = smoothstep(5.0, 7.4, d) * (1.0 - smoothstep(0.30, 0.80, ue)) * left * sqrt(left) * stern;
         float tr = (1.0 - smoothstep(0.10, 0.36 + 0.3 * vData.z, ue)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life);   // the track down the middle outlives them
         float m = clamp(max(max(arms * 0.92, churn * 0.86), tr * 0.5) * vData.z, 0.0, 0.80);
-        m *= smoothstep(0.0, 0.16, 1.0 - u - 0.34 * clamp(ft.x * 0.7 + ft.z * 0.5 - 0.35, 0.0, 1.0));   // always nothing at the strip's own border, by a ragged line (where the patches pushed an arm outward it was cut there, ruler-straight, from her quarter on)
+        m *= smoothstep(0.0, 0.16, 1.0 - abs(vRim) - 0.34 * clamp(ft.x * 0.7 + ft.z * 0.5 - 0.35, 0.0, 1.0));   // always nothing at the strip's own border, by a ragged line (where the patches pushed an arm outward it was cut there, ruler-straight, from her quarter on)
         float soft = 0.13 + 0.20 * age, foamA = twFoam(ft.x, m, soft, fp) * mix(1.0, 0.5, age);
         float milk = m * (1.0 - 0.35 * age) * 0.58 * (1.0 - uBio) * (1.0 - smoothstep(0.42, 0.95, u + (ft.z - 0.5) * 0.7 + (ft.x - 0.5) * 0.25));                         // the air in the water between the patches: one soft wake, not scraps
         float a = max(foamA * 0.92, milk); a = mix(a, a * 0.4, uDive);
@@ -2047,6 +2048,7 @@ export function createLongWake(scene, ocean) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aData', new THREE.BufferAttribute(dat, 4));   // across (-1..1), age (0..1), strength, distance from bow (m)
+  g.setAttribute('aRim', new THREE.BufferAttribute(Float32Array.from({ length: M * 3 }, (_, i) => i % 3 - 1), 1));   // its own borders, as the white wake's
   g.setIndex(idx);
   const U = ocean.uniforms;
   const uniforms = {
@@ -2056,13 +2058,13 @@ export function createLongWake(scene, ocean) {
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
-      attribute vec4 aData; varying vec4 vData; varying vec3 vP;${WAKE_LAY}
-      void main() { vData = aData; vP = position; gl_Position = twLay(position); }`,
+      attribute vec4 aData; attribute float aRim; varying vec4 vData; varying vec3 vP; varying float vRim;${WAKE_LAY}
+      void main() { vData = aData; vRim = aRim; vP = position; gl_Position = twLay(position); }`,
     fragmentShader: /* glsl */`
       ${NOISE_GLSL}
       ${HULL_GLSL}
       ${SEA_DETAIL_GLSL}
-      uniform vec3 uFoam, uMid, uDeep; uniform float uDive, uT, uNight, uWindK, uWidthK; varying vec4 vData; varying vec3 vP;
+      uniform vec3 uFoam, uMid, uDeep; uniform float uDive, uT, uNight, uWindK, uWidthK; varying vec4 vData; varying vec3 vP; varying float vRim;
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
         if (twInHullX(vP)) discard;
@@ -2096,7 +2098,7 @@ export function createLongWake(scene, ocean) {
         float ac = crest * waveK * 0.26; col = mix(col, pale, ac / max(a + ac, 1e-4)); a = max(a, ac);
         float asl = slick * 0.18; col = mix(col, mix(uDeep, uMid, 0.5), asl / max(a + asl, 1e-4)); a = max(a, asl);
         float al = lace * 0.30; col = mix(col, mix(uMid, uFoam, 0.6) * (1.0 - 0.6 * uNight), al / max(a + al, 1e-4)); a = max(a, al);
-        a *= fadeFar * (1.0 - uDive);
+        a *= fadeFar * (1.0 - uDive) * (1.0 - smoothstep(0.75, 1.0, abs(vRim)));
         if (a < 0.006) discard;
         gl_FragColor = vec4(col, a);
         #include <tonemapping_fragment>

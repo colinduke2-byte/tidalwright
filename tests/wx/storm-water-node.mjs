@@ -19,9 +19,9 @@ ok('a clear sky keeps its own dusk', moved === 0 && clear[0] > 0.1, clear.join('
 // the shaders' own lines, read as they stand
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const src = fs.readFileSync(new URL('../../ocean.js', import.meta.url), 'utf8'), rim = /m \*= (smoothstep\(.*\)); {3}\/\/ always nothing/.exec(src);
-ok('the wake has its border rule', !!rim);
-if (rim) { const f = new Function('u', 'ft', 'smoothstep', 'clamp', 'return ' + rim[1]); let edge = 0, mid = 1, cut = new Set();
-  for (let x = 0; x <= 1; x += 0.05) for (let z = 0; z <= 1; z += 0.05) { edge = Math.max(edge, f(1, { x, z }, ss, clamp)); mid = Math.min(mid, f(0.5, { x, z }, ss, clamp)); let u = 1; while (u > 0 && f(u, { x, z }, ss, clamp) < 0.5) u -= 0.01; cut.add(u.toFixed(2)); }
+ok('the wake has its border rule', !!rim); ok('measured from the strip itself, which is narrower inside a turn', (src.match(/setAttribute\('aRim'/g) || []).length === 2);
+if (rim) { const f = new Function('vRim', 'ft', 'smoothstep', 'clamp', 'abs', 'return ' + rim[1]); let edge = 0, mid = 1, cut = new Set();
+  for (let x = 0; x <= 1; x += 0.05) for (let z = 0; z <= 1; z += 0.05) { edge = Math.max(edge, f(1, { x, z }, ss, clamp, Math.abs)); mid = Math.min(mid, f(0.5, { x, z }, ss, clamp, Math.abs)); let u = 1; while (u > 0 && f(u, { x, z }, ss, clamp, Math.abs) < 0.5) u -= 0.01; cut.add(u.toFixed(2)); }
   ok('nothing at the border, whatever the foam does', edge === 0, edge); ok('and nothing taken from the middle', mid === 1, mid); ok('along a line that wanders', cut.size > 12, cut.size + ' different places'); }
 const W = createWisps(8, { name: 'w' }), fs2 = W.mesh.material.fragmentShader, body = /body = (.*);/.exec(fs2);
 { const f = new Function('x', 'y', 'smoothstep', 'return ' + body[1]); let e = 0; for (let s = 0; s <= 1; s += 0.05) e = Math.max(e, Math.abs(f(1, s, ss)), Math.abs(f(s, 0, ss)), Math.abs(f(s, 1, ss))); ok('a wisp fades out before its border', e < 1e-9, e); }
