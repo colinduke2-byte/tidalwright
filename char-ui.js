@@ -18,6 +18,7 @@
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
+import { SEA } from './sealevel.js';
 import { buildCharacter, createAnimator, PALETTES } from './character.js';
 import { WEAR, coldOpts, coldSwitch, dress, undress, dressTick } from './coldwear.js';   // warm clothes in the cold north
 import { NOW } from './oneworld.js';
@@ -195,11 +196,12 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
   const _cc = new THREE.Color(), _hp = new THREE.Vector3();
   const pvOpts = (L) => { const o = lookOpts(L); if (o.suit) o.suit.bare = true; return o; };   // the picture of the bathing costume shows the costume alone: no knife, no creel strap
   function renderTo(sc, cam, rt, buf) {
-    const R = renderer, prevRT = R.getRenderTarget(), auto = R.autoClear, alpha = R.getClearAlpha(); R.getClearColor(_cc);
+    const R = renderer, sea = SEA.u.value, prevRT = R.getRenderTarget(), auto = R.autoClear, alpha = R.getClearAlpha(); R.getClearColor(_cc);
+    SEA.u.value = 0;   // (the sailor stands at 0 in a picture of their own: with the tide up the feet were drawn as if under water)
     try {
       R.setRenderTarget(rt); R.setClearColor(0x000000, 0); R.autoClear = true; R.clear(); R.render(sc, cam);
       R.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, buf);
-    } finally { R.setRenderTarget(prevRT); R.setClearColor(_cc, alpha); R.autoClear = auto; }
+    } finally { SEA.u.value = sea; R.setRenderTarget(prevRT); R.setClearColor(_cc, alpha); R.autoClear = auto; }
   }
   function blit(canvas, buf, W, H, keep) {   // the buffer is bottom-up: flip it onto the 2d canvas
     const ctx = canvas.getContext('2d'); if (!ctx) return;

@@ -166,7 +166,7 @@ const GLASS_OFF = new THREE.Color('#5a4a32'), GLASS_ON = new THREE.Color('#ffd98
 
 // Weather (weather.js, through sky.setWeather): overcast greys and darkens the palette, fog and rain pull the haze in,
 // a lightning flash lights the sky for an instant. With everything at 0 the palette is untouched.
-const WX_SKY = ['bg', 'hemiSky', 'sky', 'zenith'], WX_SEA = ['shallow', 'mid', 'deep', 'uwShallow', 'uwDeep', 'hemiGround'];
+const WX_SKY = ['bg', 'hemiSky', 'sky', 'zenith'], WX_WATER = ['shallow', 'mid', 'deep'], WX_SEA = ['shallow', 'mid', 'deep', 'uwShallow', 'uwDeep', 'hemiGround'];
 const WX_FLASH = new THREE.Color('#dfe8ff'), WX_COOL = new THREE.Color('#eef2f8'), WX_FOGLIFT = new THREE.Color('#0c0e12');
 function overcast(c, grey, dark) {
   const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
@@ -193,6 +193,7 @@ function applyWeather(P, W) {
   if (c > 0) {
     for (const k of WX_SKY) overcast(P[k], 0.85 * c, 0.4 * c);
     for (const k of WX_SEA) overcast(P[k], 0.62 * c, 0.36 * c);
+    for (const k of WX_WATER) cool(P[k], 0.8 * sstep(0.12, 0.55, c), 0.62, 1.05, 0.98);   // the sea itself goes slate green, not plain grey
     overcast(P.key, 0.7 * c, 0); overcast(P.foam, 0.4 * c, 0.14 * c); overcast(P.glint, 0.6 * c, 0.3 * c); overcast(P.caustic, 0.5 * c, 0);
     P.keyI *= 1 - 0.72 * c; P.hemiI *= 1 - 0.22 * c; P.causticK *= 1 - 0.8 * c; P.clarity *= 1 - 0.3 * c;
     P.sail *= 1 - 0.3 * c; P.stars *= 1 - c; P.skyK = lerp(P.skyK, Math.max(P.skyK, 0.3), c);

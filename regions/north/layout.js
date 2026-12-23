@@ -185,7 +185,7 @@ export const LOOK = {
   // zones.js's kelp kind adds there. absorb keeps some red to 10 m (home 0.14), so the kelp reads brown and gold, not olive;
   // blue goes about as fast as green (green-grey, not blue, with depth). vis 60: cold water is clear water, and the Kenwyn, 28 m down,
   // is seen as a ship and not as a shadow (35, and half as much again taken by the depth before the second visual pass).
-  water: { vis: 60, colour: '#2fadb0', absorb: [0.1, 0.021, 0.020], temp: 4 },
+  water: { vis: 60, colour: '#2fadb0', absorb: [0.1, 0.021, 0.022], temp: 4 },
   haze: {   // horizon.js ISLE_AIR shape, by island id
     'north-longfjord': { tint: '#e4eaee', mist: 0.34, height: 140 },   // cold pale air along the walls
     'north-skerries': { tint: '#dde5e9', mist: 0.3, height: 18 },      // spray and sea smoke over the low rocks
