@@ -105,7 +105,8 @@ export function* bakeWays(ways, L = WAYS_LOOK) {
   const E = new Float32Array(nx * nz).fill(L.hi); yield;
   const D = new Float32Array(nx * nz), data = new Uint8Array(nx * nz); yield;
   const cx = (x) => Math.min(nx - 1, Math.max(0, Math.round((x - x0) / cell - 0.5))), cz = (z) => Math.min(nz - 1, Math.max(0, Math.round((z - z0) / cell - 0.5)));
-  let n = 0;
+  let n = 0;   // cells touched since the last yield: a step is about SLICE of them
+  const SLICE = 24000;
   for (const w of ways) {
     const P = w.pts, r = w.hw + L.hi + cell;
     let a0 = Infinity, a1 = -1, b0 = Infinity, b1 = -1;
@@ -113,14 +114,15 @@ export function* bakeWays(ways, L = WAYS_LOOK) {
     for (let j = b0; j <= b1; j++) D.fill(1e9, j * nx + a0, j * nx + a1 + 1);
     for (let s = 0; s < Math.max(1, P.length - 1); s++) {
       const [ax, az] = P[s], [qx, qz] = P[s + 1] || P[s];
-      legInto(D, nx, x0, z0, cell, ax, az, qx, qz, cx(Math.min(ax, qx) - r), cx(Math.max(ax, qx) + r), cz(Math.min(az, qz) - r), cz(Math.max(az, qz) + r));
-      if ((++n & 7) === 0) yield;
+      const i0 = cx(Math.min(ax, qx) - r), i1 = cx(Math.max(ax, qx) + r), j0 = cz(Math.min(az, qz) - r), j1 = cz(Math.max(az, qz) + r), wide = i1 - i0 + 1, rows = Math.max(1, Math.floor(SLICE / wide));
+      for (let j = j0; j <= j1; j += rows) { const e = Math.min(j1, j + rows - 1); legInto(D, nx, x0, z0, cell, ax, az, qx, qz, i0, i1, j, e); if ((n += wide * (e - j + 1)) >= SLICE) { n = 0; yield; } }
     }
-    for (let j = b0; j <= b1; j += 32) { joinInto(E, D, nx, w.hw, a0, a1, j, Math.min(b1, j + 31), L.hi, L.join); if (j + 32 <= b1) yield; }
+    const rows = Math.max(1, Math.floor(SLICE / (a1 - a0 + 1)));
+    for (let j = b0; j <= b1; j += rows) { joinInto(E, D, nx, w.hw, a0, a1, j, Math.min(b1, j + rows - 1), L.hi, L.join); if (j + rows <= b1) yield; }
   }
-  for (let j = 0; j < nz; j += 64) { yield; toBytes(E, data, j * nx, Math.min(nz, j + 64) * nx, L.lo, 255 / (L.hi - L.lo)); }
+  for (let j = 0; j < nz; j += 32) { yield; toBytes(E, data, j * nx, Math.min(nz, j + 32) * nx, L.lo, 255 / (L.hi - L.lo)); }
   const M = { data, nx, nz, x0, z0, cell, grid: new Int32Array(16) };
-  for (let j = 0; j < L.grid; j++) { if (j % 4 === 0) yield; gridRow(M, j, M.grid, L); }
+  for (let j = 0; j < L.grid; j++) { yield; gridRow(M, j, M.grid, L); }
   return M;
 }
 

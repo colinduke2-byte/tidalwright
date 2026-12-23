@@ -609,7 +609,7 @@ export function createMissions({ state, world = null, boat = null, player = null
   });
   state.on('sighting', (spId) => { for (const j of M().act.slice()) if (j.k === 'observe' && !j.ok && j.sp === spId && j.enc === 'whaleshark') { j.ok = 1; complete(j); } });
   state.on('encounter', (encId) => { for (const j of M().act.slice()) if (j.k === 'observe' && !j.ok && j.enc === encId) { j.ok = 1; complete(j); } });
-  state.on('load', () => { cache.clear(); if (isOpen) render(); });
+  state.on('load', () => { turns.drop('missions'); cache.clear(); if (isOpen) render(); });   // (a notice still waiting belongs to the game before)
   function peerCatch(spId, kg) {
     for (const j of M().act.slice()) if (j.k === 'coop' && spId === j.sp && kg >= j.min) { j.ok = 1; complete(j); }
   }

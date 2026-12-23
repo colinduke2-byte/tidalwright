@@ -151,7 +151,8 @@ const same = (a, b) => Object.keys(a).every((k) => Math.abs(a[k] - b[k]) < 1e-9)
 ok('the walls are in the island\'s boxes, the posts in its obstacles', plan.boxes.every((b) => res.boxes.some((q) => same(b, q))) && plan.obstacles.every((o) => res.obstacles.some((q) => same(o, q))));
 ok('the anchors and landmarks name Ravenhithe', !!res.anchors.ravenhithe && res.landmarks.some((l) => l.name === 'Ravenhithe'));
 const inB = (B, x, z) => { const c = Math.cos(B.ry), sn = Math.sin(B.ry), dx = x - B.x, dz = z - B.z; return Math.abs(dx * c - dz * sn) < B.w / 2 && Math.abs(dx * sn + dz * c) < B.dp / 2; };
-const intruders = res.obstacles.filter((o) => !plan.obstacles.includes(o) && bldg.some((B) => inB(B, o.x, o.z)));
+const intruders = res.obstacles.filter((o) => !plan.obstacles.includes(o) && !o.room && bldg.some((B) => inB(B, o.x, o.z)));
+// (o.room: a table, a post or the hearth of a room you can walk into)
 ok('no rock, tree or scree of the walls stands inside a building', !intruders.length, intruders.slice(0, 3).map((o) => f1(o.x) + ',' + f1(o.z)).join(' '));
 const fg = FL.buildFar(LF, ctx), far = fg && (fg.group || fg);
 let farT = null; if (far) far.traverse((o) => { if (o.name === 'far-ravenhithe') farT = o; });

@@ -12,7 +12,8 @@ for (const S of O.SITES) { const P = O.placeSite(G, ISLANDS.find((i) => i.id ===
 const counters = sites.filter((s) => s.island !== 'kelprock').map((s) => ({ market: s.island, it: true, x: s.x + (s.hut.x - s.x) * 0.4, z: s.z + (s.hut.z - s.z) * 0.4, seg: [s.x, s.z, s.x, s.z] })), moved = {};
 const scene = new THREE.Scene(), w = { groundAt: G, boxesNear: () => [], obstaclesNear: () => [] };
 const api = IS.createIslandStalls({ scene, world: w, state: mkState(), player: mkPlayer(), trade: { counters, moveCounter: (m, x, z) => { moved[m] = [x, z]; } }, outposts: { sites } });
-api.update(0.1, 0, { x: 0, z: 0 });
+for (let i = 0; i < 2000 && api.stalls.length < counters.length; i++) api.update(0.1, 0, { x: 0, z: 0 });   // (a ring of places a frame, one counter at a time)
+api.stalls.sort((a, b) => a.n - b.n);
 ok('each of the five islands with a counter has room for its stall', api.stalls.length === 5, api.stalls.map((q) => q.id).join(' '));
 ok('nothing is drawn far away', scene.children[0].children.length === 0);
 const cells = [], only = arg('only');
@@ -37,7 +38,7 @@ function inside(b, x, z, r) { const c = Math.cos(b.rot), s = Math.sin(b.rot), dx
   let meshes = 0; scene.traverse((o) => { if (o.isMesh && o.visible) meshes++; }); ok('close by it is one mesh and one keeper, by day', !!q.mesh && !!q.rig && meshes <= 3, `${meshes} meshes with the lamps' and the keeper's`);
   ok('solid to walk into', w.boxesNear(q.S.x, q.S.z, 1).length > 0); api.update(0.5, 9, { x: 0, z: 0 }); ok('hidden again from far off', !q.mesh.visible && !q.rig.root.visible); }
 // ---- a tree that turns up later (the island's own planting streams in): the stall moves off it
-{ const q = api.stalls[1], x0 = q.S.x, z0 = q.S.z; w.obstaclesNear = (x, z, r) => (Math.hypot(x - x0, z - z0) < r + 1 ? [{ x: x0, z: z0, r: 0.5 }] : []); for (let i = 0; i < 4; i++) api.update(0.5, i, { x: x0 + 4, z: z0 });
+{ const q = api.stalls[1], x0 = q.S.x, z0 = q.S.z; w.obstaclesNear = (x, z, r) => (Math.hypot(x - x0, z - z0) < r + 1 ? [{ x: x0, z: z0, r: 0.5 }] : []); for (let i = 0; i < 4 || (i < 200 && !(q.mesh && q.S.x !== x0)); i++) api.update(0.5, i, { x: x0 + 4, z: z0 });
   ok('a stall moves off a tree that streams in later, and its counter with it', Math.hypot(q.S.x - x0, q.S.z - z0) > 1.2 && moved[q.id][0] === q.S.front.x && !!q.mesh); }
 if (arg('out')) writeFileSync(arg('out'), sheet(cells, 3));
 console.log(bad ? `${bad} FAILED` : 'ALL PASS'); process.exit(bad ? 1 : 0);

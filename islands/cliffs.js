@@ -33,8 +33,16 @@ function plan(I) {
   // and the stacks' bearings; the windward cliffs stand higher. Both fade to nothing inside every kept place (landform.js KEEP).
   const W = 1.2;   // atlas.js CLIMATE.prevailingDir: the wind's FROM bearing
   const bends = [[0.95, -46, 0.05], [1.75, 34, 0.11], [2.25, -38, 0.045], [3.3, -52, 0.06], [3.62, 30, 0.09], [4.45, -40, 0.05], [5.45, 26, 0.1]].map(([a, k, w]) => ({ th: thB + a, k, w }));
-  const pinned = (th) => { let p = sm(0.75, 1.0, Math.abs(angDiff(th, thB))); for (const k of stacks) p *= sm(0.05, 0.14, Math.abs(angDiff(th, k.th))); return p; };
-  const bend = (th) => { let v = 0; for (const b of bends) { const e = angDiff(th, b.th) / b.w; if (e > -3 && e < 3) v += b.k * Math.exp(-e * e); } return v * pinned(th); };
+  // (gap: about |angDiff| with no sines, to tell a bearing that is well clear of a stack's or a cove's, where the exact one changes nothing: a factor of 1, a term of 0.
+  // One point asks for pinned() up to four times with the same bearing: the last answer is kept.)
+  const gap = (a, b) => { const d = a - b; return Math.abs(d - TAU * Math.round(d / TAU)); };
+  let pinTh = NaN, pin = 0;
+  const pinned = (th) => {
+    if (th === pinTh) return pin; const q = gap(th, thB); let p = q > 1.001 ? 1 : q < 0.749 ? 0 : sm(0.75, 1.0, Math.abs(angDiff(th, thB)));
+    if (p > 0) for (let i = 0; i < stacks.length; i++) { const k = stacks[i].th; if (gap(th, k) < 0.141) p *= sm(0.05, 0.14, Math.abs(angDiff(th, k))); }
+    pinTh = th; pin = p; return p;
+  };
+  const bend = (th) => { let v = 0; for (let i = 0; i < bends.length; i++) { const b = bends[i]; if (gap(th, b.th) > 3.01 * b.w) continue; const e = angDiff(th, b.th) / b.w; if (e > -3 && e < 3) v += b.k * Math.exp(-e * e); } return v * pinned(th); };
   // the open cliffs are cut by the sea into buttresses with narrow clefts between them, 25 to 60 m apart
   const teeth = (c, s) => { const a = Math.abs(N(c * 15 + 3, s * 15 - 8)), b = Math.abs(N(c * 34 - 6, s * 34 + 2)); return 2.6 - 6.4 * Math.max(0, 1 - a * 4) - 1.6 * Math.max(0, 1 - b * 3.4); };
   const windward = (th) => Math.max(0, Math.cos(th - W)) * pinned(th);

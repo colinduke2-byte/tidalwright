@@ -8,7 +8,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { BALL_SOURCES } from './birds.js';
 import { sharedDay } from './net.js';           // in co-op everyone goes by the host's day
 import { isPlainPrompt } from './prompts.js';
-import { buildTrader, dismastTrader, buildFarTrader } from './trader-boat.js';
+import { traderSteps, dismastTrader, buildFarTrader } from './trader-boat.js';
 import { lampPoints } from './opensea-places.js';
 import * as R from './opensea-rules.js';
 
@@ -105,7 +105,7 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
   // ---- the lamp boats: two hulls made once and shared; each lies to her net with a line of floats streaming from her bow
   const HULLS = [['#3f5a6e', 3], ['#7a4a32', 5]]; let kits = null, making = null; const fleet = []; let lamps = null;
   function* makeKit(i) {   // a part a frame
-    const T = buildTrader('#e9dfc6', HULLS[i][0], HULLS[i][1]); yield; dismastTrader(T); yield;
+    const T = yield* traderSteps('#e9dfc6', HULLS[i][0], HULLS[i][1]); yield; dismastTrader(T); yield;
     const b = new P.Batch(), rng = (() => { let n = i * 50; return () => R.hash(++n, 13); })();
     // on her deck: fish baskets, a heap of net, a lamp on a boom over the side; ahead of her the corks of the net in a long curve
     for (const [x, z] of [[0.7, 0.3], [-0.6, 0.9], [0.4, 4], [-0.7, -4.2]]) { b.add(P.cylG(), x, 1.2, z, { sx: 0.6, sy: 0.42, sz: 0.6, color: '#b08a52', jitter: 0.12 }); b.add(P.sphG(), x, 1.4, z, { sx: 0.5, sy: 0.22, sz: 0.5, color: '#b9c6cc', jitter: 0.12 }); }

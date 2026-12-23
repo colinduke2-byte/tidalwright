@@ -12,23 +12,33 @@
 //   ct.priceOf(lot)                   the fair price: economy.js when it is wired, else the market's price (see fairPrice)
 //
 // THE RULES (also in the report):
-//  - The host keeps the book (offers and the shared stall) and publishes it as sharedW.ct; nothing is ever in two places. A thing
-//    you give, offer or put on the stall leaves your bag, hold or storage at once and is held for you ("in escrow", state.g.ctrade.esc)
-//    until the host hands it on. If the game ends first, or the other player leaves, it comes back to your gift crate.
+//  - A thing you give, offer or put on the stall leaves your bag, hold or storage at once and is held for you ("in escrow",
+//    state.g.ctrade.esc). If the game ends first, or the other player leaves, it comes back to your gift crate.
 //  - A gift and a bought lot go to the receiver's gift crate (state.g.ctrade.inbox), never straight into a full bag: E at the
 //    crate's tab moves it to the bag (or the hold near the boat), a part to the shipyard storage. A gift is final once it arrived.
-//  - A sale: the buyer pays when accepting; the seller is paid when the host hands the lot over. An offer that was withdrawn in the
-//    meantime gives the buyer the coins back.
+//  - A gift or a sale is settled between the two players themselves, in steps that are written in both saves before anything changes hands
+//    (THE HANDOVER below), so a lost link, a closed game or a load at any point gives it, or its coins, to exactly one of them.
 //  - The shared stall sells one lot every COOP_TRADE.stallEvery seconds of the host's play, oldest first, at the price set when it
 //    was put up (the fair price), and pays whoever put it there. Any player may take their own lots back.
 //  - A Creative sandbox never trades with a normal game (money is no object there): both sides must be Creative, or neither.
 //  - Prices: fairPrice() asks economy.js (the market agent's island prices) when index.html passes it, else the home market's
 //    price of the day (market.price). This is the one function to change when economy.js lands.
 //
-// Wire (all through the host, like coophome.js): a guest asks with coop.send (net.request); the host answers through its own
-// delivery list in sharedW.ct.d, which each guest confirms in its presence (cta: delivery ids). The host gives up on an
-// unconfirmed delivery after COOP_TRADE.ackWait seconds or when that guest leaves; a gift then goes back to its giver.
-// Lots on the wire are short arrays: a fish or find ['f', speciesId, kg, m, age in days, method, loot, name], a part ['p', key, level].
+// THE HANDOVER. Every player shows in their own presence `cx` = { v: TRADE_V, u: my trade id (kept in the save), o: what I hand over, i: what I am
+// taking, n: what I no longer have or do not want }. Nothing is sent once: each side shows how things stand, so a lost message only costs time.
+//   giver   o [tid, to, 'g' | 'o', price, lot, 'h']   held: still the giver's, who may take it back at any time
+//   taker   i [tid, from, 'r']                        ready: written in the taker's save, and for a sale the coins are already put aside
+//   giver   o [..., 'c']                              handed over: written in the giver's save (a sale's coins come in now), never taken back
+//   taker   i [tid, from, 'd']                        done: it is in the gift crate. The giver forgets it, answers n [tid], and the taker forgets it too
+// n for a tid the taker is ready for: it was withdrawn, and the coins put aside come back. n from the taker: turned down.
+// When the link is lost between 'ready' and the answer, only the giver knows how it ended: the taker's record waits in the save until the two meet
+// again in any game. tids are never used twice. A game without this (no cx, or another v) can neither give nor be given to: canHand().
+//
+// The shared stall goes through the host, like coophome.js: a guest asks with coop.send (net.request); the host answers through its own delivery
+// list in sharedW.ct.d, which each guest confirms in its presence (cta: delivery ids). The lot itself never leaves its owner's save until the
+// owner reads 'paid', and coins are only taken for a lot that is still there.
+// Lots on the wire are short arrays: a fish or find ['f', speciesId, kg, m, age in days, method, loot, name], and, when it has been salted, smoked,
+// dried or iced, [how, days since, freshness then, where, smokehouse factor] and [days on ice, days of ice left]; a part ['p', key, level].
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { UPGRADES as PARTS } from './shipyard.js';
 import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
@@ -37,7 +47,6 @@ import { REQ_FULL } from './net.js';   // the line when the host has not answere
 export const COOP_TRADE = {
   maxOffers: 5,       // open offers in the whole game (the host's presence carries them: keep it small)
   maxStall: 6,        // lots on the shared stall at once
-  maxInbox: 40,       // things waiting in one gift crate
   maxEscrow: 12,      // things one player has given, offered or put up that the host has not handed on yet
   stallEvery: 40,     // s of the host's play between two sales at the shared stall
   stallK: 1,          // the stall asks the fair price times this
@@ -49,8 +58,12 @@ export const COOP_TRADE = {
   priceMax: 1000000,
   soldLines: 3,       // sale lines the stall shows
   tick: 0.25,         // s between delivery checks
+  gone: 3,            // s the other player is out of the game before what I held for them comes back
+  showOut: 8, showIn: 24,   // handovers shown at once (the oldest first; the rest wait their turn)
 };
 const DAY = 20 * 60;   // state.js DAY_SECONDS
+/** The handover this game speaks. Games before it gave through the host and could lose or double things: they do not trade with it. */
+export const TRADE_V = 2;
 
 // ───────────────────────────── pure functions (node tests) ─────────────────────────────
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -60,8 +73,16 @@ const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/
 /** A fish or find from a save -> a lot. Its age (days since caught) travels instead of a catch day, so freshness is kept. */
 export function lotOfItem(item, day, time) {
   const age = Math.max(0, (day - (item.caughtDay ?? day)) + (time - (item.caughtTime ?? time)) / DAY);
-  return ['f', String(item.speciesId), r2(item.weight), r2(item.length || 0), r2(age), str(item.method || '', 12), item.loot ? (typeof item.loot === 'string' ? str(item.loot, 40) : 1) : 0, str(item.name || '', 24)];
+  const lot = ['f', String(item.speciesId), Math.max(0.01, r2(item.weight)), r2(item.length || 0), r2(age), str(item.method || '', 12), item.loot ? (typeof item.loot === 'string' ? str(item.loot, 40) : 1) : 0, str(item.name || '', 24)];   // (0.01 kg at least: a fish of 4 g was no lot at all, and was lost)
+  const now = day + time / DAY, pres = keptOf([item.pres, now - (item.presAt ?? now), item.presF ?? 1, item.presWhere || '', item.presK ?? 1]), ice = !pres && iceOf([now - item.iceAt, item.iceUntil - now]);
+  if (pres || ice) lot.push(pres); if (ice) lot.push(ice);
+  return lot;
 }
+const KEPT = ['salt', 'smoke', 'dry'], num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+/** How a lot was kept (cooking.js pres, presAt, presF, presWhere, presK), checked, or null. */
+const keptOf = (a) => (Array.isArray(a) && KEPT.includes(a[0]) ? [a[0], r2(num(a[1], 0, 3650, 0)), r2(num(a[2], 0, 1, 1)), str(a[3], 16), r2(num(a[4], 1, 1.12, 1))] : null);
+/** The ice it lies on (iceAt, iceUntil, as days from now), checked, or null. */
+const iceOf = (a) => (Array.isArray(a) && Number.isFinite(a[0]) && Number.isFinite(a[1]) && a[0] + a[1] > 0 ? [r2(num(a[0], 0, 3650, 0)), r2(num(a[1], -3650, 30, 0))] : null);
 export const lotOfPart = (k, lv) => ['p', k, lv | 0];
 /** A lot as one short string, for a request to the host (net.js passes only numbers and strings of up to 64 characters in a
  *  request). The name is cut to fit; the receiver falls back on the species id. */
@@ -86,13 +107,18 @@ export function cleanLot(a) {
   const w = +a[2], l = +a[3], age = +a[4];
   if (!(w > 0 && w <= 5000) || !(l >= 0 && l <= 50) || !(age >= 0 && age <= 3650)) return null;
   const loot = typeof a[6] === 'string' ? str(a[6], 40) : a[6] ? 1 : 0;
-  return ['f', a[1], r2(w), r2(l), r2(age), str(a[5], 12), loot, str(a[7], 24)];
+  const out = ['f', a[1], Math.max(0.01, r2(w)), r2(l), r2(age), str(a[5], 12), loot, str(a[7], 24)], pres = keptOf(a[8]), ice = !pres && iceOf(a[9]);
+  if (pres || ice) out.push(pres); if (ice) out.push(ice);
+  return out;
 }
 /** A lot -> an item for a save (without an id: state.giveItem gives it one), dated against this player's clock. */
 export function itemOfLot(lot, day, time) {
   const t = day * DAY + time - lot[4] * DAY, cd = Math.floor(t / DAY);
   const it = { speciesId: lot[1], name: lot[7] || lot[1], length: lot[3], weight: lot[2], method: lot[5] || 'gift', caughtDay: cd, caughtTime: t - cd * DAY };
   if (lot[6]) it.loot = lot[6] === 1 ? true : lot[6];
+  const now = day + time / DAY, K = lot[8], C = lot[9];
+  if (K) { it.pres = K[0]; it.presAt = now - K[1]; it.presF = K[2]; if (K[3]) it.presWhere = K[3]; if (K[4] > 1) it.presK = K[4]; }
+  if (C) { it.iceAt = now - C[0]; it.iceUntil = now + C[1]; }
   return it;
 }
 export function lotLabel(lot) {
@@ -175,13 +201,36 @@ export function decodeDeliveries(w, self, seen) {
   }
   return out;
 }
+/** The deliveries had, as one number: the host numbers them upwards (gid 'run.seq'), and hands over in that order, so everything up to the last one
+ *  read has been had. It never grows and nothing old comes in twice. */
+export function readUpTo() { let top = 0; const n = (gid) => { const v = parseInt(String(gid).split('.')[1], 36); return Number.isFinite(v) ? v : 0; }; return { has: (gid) => n(gid) <= top, add: (gid) => { top = Math.max(top, n(gid)); }, clear() { top = 0; } }; }
+const ID_RE = /^[a-z0-9]{6,24}$/, isId = (v) => typeof v === 'string' && ID_RE.test(v);
+const newId = (n) => { let s = ''; for (let i = 0; i < n; i++) s += Math.floor(Math.random() * 36).toString(36); return s; };
+/** inbox: the gift crate. esc: what I hold for others { id, w: 's' stall | 'g' gift | 'o' offer, to, lot, price, item; tid, st: 'h' held | 'c' handed over }.
+ *  rx: what I am taking { tid, from, name, w, lot, price (put aside), st: 'r' ready | 'd' done }. u: my trade id. */
 export const emptyTrade = () => ({ inbox: [], esc: [], n: 0 });
 export function migrateTrade(t) {
   const out = emptyTrade(); if (!t || typeof t !== 'object') return out;
-  for (const e of Array.isArray(t.inbox) ? t.inbox.slice(0, COOP_TRADE.maxInbox * 2) : []) { const lot = e && cleanLot(e.lot); if (lot) out.inbox.push({ lot, from: str(e.from, 16), day: e.day | 0, item: e.item && typeof e.item === 'object' ? e.item : null }); }
-  for (const e of Array.isArray(t.esc) ? t.esc : []) { const lot = e && cleanLot(e.lot); if (lot) out.esc.push({ id: e.id | 0, w: e.w === 's' ? 's' : e.w === 'g' ? 'g' : 'o', to: str(e.to, 64), lot, price: cleanPrice(e.price), item: e.item && typeof e.item === 'object' ? e.item : null }); }
+  const obj = (v) => (v && typeof v === 'object' ? v : null);
+  const lotIn = (e) => cleanLot(e.lot) || (obj(e.item) && e.item.speciesId ? cleanLot(lotOfItem(e.item, e.item.caughtDay | 0, +e.item.caughtTime || 0)) : null);
+  for (const e of Array.isArray(t.inbox) ? t.inbox : []) { const lot = obj(e) && lotIn(e); if (lot) out.inbox.push({ lot, from: str(e.from, 16), day: e.day | 0, item: obj(e.item) }); }   // (all of it: a full crate once lost what was over 80)
+  for (const e of Array.isArray(t.esc) ? t.esc : []) {
+    const lot = obj(e) && lotIn(e); if (!lot) continue;
+    const x = { id: e.id | 0, w: e.w === 's' ? 's' : e.w === 'g' ? 'g' : 'o', to: str(e.to, 64), lot, price: cleanPrice(e.price), item: obj(e.item) };
+    if (x.w !== 's' && isId(e.tid)) { x.tid = e.tid; x.st = e.st === 'c' ? 'c' : 'h'; }
+    out.esc.push(x);
+  }
   out.n = Math.max(0, t.n | 0);
+  if (isId(t.u)) out.u = t.u;
+  if (Array.isArray(t.rx) && t.rx.length) { out.rx = []; for (const e of t.rx) { const lot = obj(e) && cleanLot(e.lot); if (lot && isId(e.tid) && isId(e.from)) out.rx.push({ tid: e.tid, from: e.from, name: str(e.name, 16), w: e.w === 'o' ? 'o' : 'g', lot, price: cleanPrice(e.price), st: e.st === 'd' ? 'd' : 'r' }); } }
   return out;
+}
+/** What a friend shows of their handovers, checked: { u, o: [{ tid, to, w, price, lot, st }], i: [{ tid, from, st }], n: Set }, or null when their game does not speak TRADE_V. */
+export function readCx(c) {
+  if (!c || typeof c !== 'object' || c.v !== TRADE_V || !isId(c.u)) return null;
+  const L = (a) => (Array.isArray(a) ? a.filter((e) => Array.isArray(e) && isId(e[0]) && isId(e[1])) : []);
+  const o = []; for (const e of L(c.o)) { const lot = cleanLot(e[4]); if (lot) o.push({ tid: e[0], to: e[1], w: e[2] === 'o' ? 'o' : 'g', price: cleanPrice(e[3]), lot, st: e[5] === 'c' ? 'c' : 'h' }); }
+  return { u: c.u, o, i: L(c.i).map((e) => ({ tid: e[0], from: e[1], st: e[2] === 'd' ? 'd' : 'r' })), n: new Set((Array.isArray(c.n) ? c.n : []).filter(isId)) };
 }
 
 // ───────────────────────────── the game side ─────────────────────────────
@@ -216,7 +265,15 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
   const myName = () => { if (!net) return 'A friend'; for (const i of net.peers()) if (i.isMe || i.peer === self()) return i.name || 'A friend'; return 'A friend'; };
   const friends = () => (net && mode() !== 'solo' ? net.peers().filter((i) => !i.isMe && i.peer !== self()) : []);
   const peerCreative = (peer) => { if (peer === self()) return creative(); for (const i of net ? net.peers() : []) if (i.peer === peer) return !!(i.p && i.p.ctc); return false; };
+  const me = () => { const t = T(); if (!t.u) t.u = newId(10); return t.u; };
+  const rx = () => { const t = T(); return (t.rx = Array.isArray(t.rx) ? t.rx : []); };
+  const cxOf = (peer) => { for (const i of net ? net.peers() : []) if (i.peer === peer) return readCx(i.p && i.p.cx); return null; };
+  /** Can this friend's game take a handover (see THE HANDOVER)? A game from before it cannot, nor one that shares this save's trade id. */
+  const canHand = (peer) => { const c = cxOf(peer); return !!c && c.u !== me(); };
   const priceOf = (lot) => fairPrice(lot, { economy: typeof economy === 'function' ? economy() : economy, market, day: state.g.day, time: state.g.time });
+  let lastFail = 'store'; state.on('savefail', (why) => { lastFail = why; });
+  /** Why this game cannot be saved now (another tab saved it, a full disk), in the menu's words, or '': a handover needs the save, so nothing leaves the bag or the purse without it. */
+  const trouble = () => (state.save && state.save({ now: true }) === false ? (menu && menu.saveTrouble ? menu.saveTrouble(lastFail) : ' ') : '');
   const changed = () => { state.emit('change'); if (state.save) state.save(); render(); };
   const toInbox = (lot, from, item = null) => { const t = T(); t.inbox.push({ lot, from: str(from, 16), day: state.g.day | 0, item }); };
   if (net && net.setPresence) net.setPresence({ ctc: creative() ? 1 : null });
@@ -246,38 +303,9 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
     const from = peer === 'self' ? self() : peer, fromName = from === self() ? myName() : nameOf(from);
     const lot = typeof a.lot === 'string' ? lotFromStr(a.lot) : null, id = (a.cid | 0) || 0;
     switch (req.k) {
-      case 'ctGive': {
-        if (!lot) return;
-        if (!canTrade(peerCreative(from), peerCreative(a.to)) || !(a.to === self() || friends().some((f) => f.peer === a.to))) { back(from, id, 'k'); break; }
-        const toName = a.to === self() ? myName() : nameOf(a.to);   // the giver's hold is let go only once the gift has arrived
-        deliver(a.to, 'item', { name: fromName, lot, lost: () => back(from, id, 'x'), done: () => deliver(from, 'given', { ref: id, name: toName }) });
-        break;
-      }
-      case 'ctOffer': {
-        if (!lot) return;
-        if (!canTrade(peerCreative(from), peerCreative(a.to)) || !(a.to === self() || friends().some((f) => f.peer === a.to))) { back(from, id, 'k'); break; }
-        const r = bookOffer(B, { id, from, to: a.to, lot, price: a.price, name: fromName });
-        if (!r.ok) { back(from, id, 'f'); break; }
-        if (!r.dup && a.to === self()) say(`${fromName} offers you ${lotLabel(lot)} for ${cleanPrice(a.price)} coins. Open Trade with friends to answer.`);
-        else if (!r.dup) deliver(a.to, 'note', { name: fromName });
-        dirty = true; break;
-      }
-      case 'ctBuy': {
-        const o = B.offers.find((x) => x.from === a.from && x.id === id);
-        const paid = cleanPrice(a.price);
-        if (!o || o.to !== from || o.price !== paid) { deliver(from, 'coins', { coins: paid, name: 'g' }); break; }
-        bookTake(B, o.from, o.id);
-        deliver(from, 'item', { name: o.name, lot: o.lot });
-        deliver(o.from, 'paid', { coins: o.price, ref: o.id, name: fromName });
-        dirty = true; break;
-      }
-      case 'ctDrop': {   // the buyer declines, or the seller withdraws
-        const o = B.offers.find((x) => x.from === a.from && x.id === id);
-        if (!o || (from !== o.from && from !== o.to)) break;
-        bookTake(B, o.from, o.id); back(o.from, o.id, from === o.from ? 'c' : 'd');
-        if (from === o.from && o.to !== self()) deliver(o.to, 'note', { name: '' });
-        dirty = true; break;
-      }
+      // an older game's gift, offer or purchase: this one does not hand over that way, so it goes straight back
+      case 'ctGive': case 'ctOffer': back(from, id, ''); break;
+      case 'ctBuy': deliver(from, 'coins', { coins: cleanPrice(a.price), name: 'g' }); break;
       case 'ctStall': {
         if (!lot) return;
         const r = bookStallPut(B, { id, owner: from, lot, price: a.price, name: fromName });
@@ -308,54 +336,116 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
   }
 
   // ───── every player's side: what the host hands over ─────
-  const seen = new Set(), acks = [];
+  const seen = readUpTo(), acks = [];
   let lastNonce = null;
+  /** false: not taken, so the host is not told that it arrived. */
   function receive(d) {
-    const t = T(), e = (ref) => { const i = t.esc.findIndex((x) => x.id === ref); return i < 0 ? null : t.esc.splice(i, 1)[0]; };
+    const t = T(), e = (ref) => { const i = t.esc.findIndex((x) => x.id === ref && !x.tid); return i < 0 ? null : t.esc.splice(i, 1)[0]; };
     switch (d.kind) {
-      case 'item': {
-        if (!d.lot) return;
-        toInbox(d.lot, d.name);
-        say(`${d.name || 'A friend'} sent you ${lotLabel(d.lot)}. It is in your gift crate.`);
-        break;
-      }
-      case 'given': { const x = e(d.ref); if (x) say(`${d.name || 'Your friend'} has your gift: ${lotLabel(x.lot)}.`); break; }
+      case 'item': return false;   // from an older host, whose gift may still go back to its giver when I leave: not taken, it goes back to them now
       case 'paid': {
-        const x = e(d.ref);
+        const x = e(d.ref); if (!x) return true;   // it came back to me before: no coins for a lot I still have
         if (d.coins > 0) state.addMoney(d.coins);
-        say(x ? (d.name ? `${d.name} bought your ${lotLabel(x.lot)} for ${d.coins} coins.` : `The shared stall sold your ${lotLabel(x.lot)} for ${d.coins} coins.`) : `You were paid ${d.coins} coins.`);
+        say(`The shared stall sold your ${lotLabel(x.lot)} for ${d.coins} coins.`);
         break;
       }
       case 'back': {
-        const x = e(d.ref); if (!x) return;
-        toInbox(x.lot, 'You', x.item);
-        say({ c: `You withdrew your offer. ${lotLabel(x.lot)} is in your gift crate.`, d: `Your offer was declined. ${lotLabel(x.lot)} is back in your gift crate.`,
-          u: `You took ${lotLabel(x.lot)} back from the shared stall. It is in your gift crate.`, s: 'The shared stall is full. Your lot is back in your gift crate.',
-          f: `There are already ${COOP_TRADE.maxOffers} offers open in this game. Your lot is back in your gift crate.`,
-          k: 'A Creative sandbox and a normal game cannot trade. Your lot is back in your gift crate.',
-          x: `Your gift did not arrive: the other player left. ${lotLabel(x.lot)} is back in your gift crate.` }[d.name] || `${lotLabel(x.lot)} is back in your gift crate.`);
+        const x = e(d.ref); if (!x) return true;
+        toInbox(x.lot, 'You', x.item); say(backLine(x.lot, d.name));
         break;
       }
-      case 'coins': { if (d.coins > 0) state.addMoney(d.coins); say(`The offer was gone before you took it. Your ${d.coins} coins are back.`); break; }
-      case 'note': { if (d.name) say(`${d.name} has an offer for you. Open Trade with friends in the pause menu to answer.`); break; }
-      default: return;
+      default: return true;
     }
-    changed();
+    changed(); return true;
+  }
+  const backLine = (lot, why) => ({ c: `You withdrew your offer. ${lotLabel(lot)} is in your gift crate.`, d: `Your offer was declined. ${lotLabel(lot)} is back in your gift crate.`,
+    u: `You took ${lotLabel(lot)} back from the shared stall. It is in your gift crate.`, s: 'The shared stall is full. Your lot is back in your gift crate.',
+    x: `Your gift did not arrive: the other player left. ${lotLabel(lot)} is back in your gift crate.` }[why] || `${lotLabel(lot)} is back in your gift crate.`);
+
+  // ───── the handover (every player, with every other): see the top of the file ─────
+  let peersCx = new Map();        // peer -> readCx, of the friends in the game (one entry per trade id: the one that spoke last)
+  const no = new Set(), told = new Set(), away = new Map();   // tids turned down; offers told of; tid -> when their player was first missing
+  let cxSent = '', unsaved = 0;   // (unsaved: when to try again)
+  /** Written to the disk before it is shown to anybody: the other side acts on it. */
+  const commit = () => { state.emit('change'); unsaved = state.save && state.save({ now: true }) === false ? clock + 5 : 0; render(); };
+  function readPeers() {
+    const byU = new Map(); peersCx = new Map();
+    for (const i of friends()) { const c = readCx(i.p && i.p.cx); if (!c || c.u === me()) continue; const o = byU.get(c.u); if (!o || (i.sent || 0) > (o.i.sent || 0)) byU.set(c.u, { i, c }); }   // (a friend who came back is there twice for a moment)
+    for (const { i, c } of byU.values()) { c.name = i.name || 'Your friend'; c.creative = !!(i.p && i.p.ctc); peersCx.set(i.peer, c); }
+  }
+  const byU = (u) => { for (const [peer, c] of peersCx) if (c.u === u) return { peer, c }; return null; };
+  /** A held thing comes back to its owner. */
+  function recall(x, why) { const t = T(), i = t.esc.indexOf(x); if (i < 0) return; t.esc.splice(i, 1); toInbox(x.lot, 'You', x.item); say(backLine(x.lot, why)); commit(); }
+  function handTick() {
+    if (mode() === 'solo') return;
+    if (unsaved) { if (clock < unsaved) return; commit(); if (unsaved) return; }   // the save could not be written (state.js says why): nothing goes on until it can
+    const t = T(), R = rx();
+    for (const i of friends()) { const c = readCx(i.p && i.p.cx); if (c && c.u === t.u && self() > i.peer && !R.length && !t.esc.some((x) => x.tid)) t.u = newId(10); }   // two games from one copied save: one of them takes a new trade id
+    readPeers(); const mine = me();
+    // what I hand over
+    for (const x of t.esc.slice()) {
+      if (x.w === 's') continue;
+      if (!x.tid) { recall(x, ''); continue; }   // held by an older version of this game
+      const P = byU(x.to);
+      if (!P) { if (x.st !== 'c') { if (!away.has(x.tid)) away.set(x.tid, clock); else if (clock - away.get(x.tid) > COOP_TRADE.gone) { away.delete(x.tid); recall(x, 'x'); } } continue; }
+      away.delete(x.tid);
+      const r = P.c.i.find((e) => e.tid === x.tid && e.from === mine);
+      if (x.st !== 'c') {
+        if (r) { x.st = 'c'; if (x.w === 'o') { if (x.price > 0) state.addMoney(x.price); say(`${P.c.name} bought your ${lotLabel(x.lot)} for ${x.price} coins.`); } commit(); }
+        else if (P.c.n.has(x.tid)) { recall(x, x.w === 'o' ? 'd' : ''); continue; }
+      }
+      if (x.st === 'c' && r && r.st === 'd') { t.esc.splice(t.esc.indexOf(x), 1); if (x.w === 'g') say(`${P.c.name} has your gift: ${lotLabel(x.lot)}.`); commit(); }
+    }
+    // what I take
+    for (const c of peersCx.values()) for (const o of c.o) {
+      if (o.to !== mine) continue;
+      let r = R.find((e) => e.tid === o.tid);
+      if (!r) {
+        if (no.has(o.tid)) continue;
+        if (o.w === 'o' && o.st !== 'c') { if (!told.has(o.tid)) { told.add(o.tid); say(`${c.name} offers you ${lotLabel(o.lot)} for ${o.price} coins. Open Trade with friends to answer.`); } continue; }   // mine to answer: accept, decline
+        if (!canTrade(creative(), c.creative)) { if (o.st !== 'c') no.add(o.tid); continue; }
+        if (trouble()) { if (o.st === 'c') { unsaved = clock + 5; return; } no.add(o.tid); continue; }   // a gift I could not keep goes back to its giver; one that is mine already waits
+        const pay = o.w === 'o' ? Math.min(o.price, Math.max(0, Math.round(state.g.money))) : 0;   // (handed over, yet not in my save: an older save of mine was loaded since)
+        r = { tid: o.tid, from: c.u, name: c.name, w: o.w, lot: o.lot, price: pay, st: 'r' }; R.push(r); if (pay) state.addMoney(-pay); commit();
+      }
+      if (r.st === 'r' && o.st === 'c') { r.st = 'd'; r.price = 0; toInbox(r.lot, r.name); commit(); say(`${r.name || 'A friend'} sent you ${lotLabel(r.lot)}. It is in your gift crate.`); }
+    }
+    for (const r of R.slice()) {   // the giver has it no longer: done with, or withdrawn before it was handed over
+      const P = byU(r.from); if (!P || !P.c.n.has(r.tid)) continue;
+      R.splice(R.indexOf(r), 1);
+      if (r.st === 'r' && r.price > 0) { state.addMoney(r.price); say(`The offer was gone before you took it. Your ${r.price} coins are back.`); }
+      commit();
+    }
+    for (const S of [no, told]) for (const tid of S) { let on = false; for (const c of peersCx.values()) if (c.o.some((o) => o.tid === tid)) on = true; if (!on) S.delete(tid); }
+    for (const tid of away.keys()) if (!t.esc.some((x) => x.tid === tid)) away.delete(tid);
+    showCx();
+  }
+  function showCx() {
+    if (!net || !net.setPresence || mode() === 'solo' || unsaved) return;
+    const t = T(), here = (u) => !!byU(u), mine = me(), n = [...no].slice(-12);
+    for (const c of peersCx.values()) for (const e of c.i) if (e.from === mine && n.length < 30 && !t.esc.some((x) => x.tid === e.tid)) n.push(e.tid);
+    const out = t.esc.filter((x) => x.tid && here(x.to)).sort((a, b) => (b.st === 'c') - (a.st === 'c') || (b.w === 'o') - (a.w === 'o') || a.id - b.id).slice(0, COOP_TRADE.showOut);
+    const cx = { v: TRADE_V, u: mine, o: out.map((x) => [x.tid, x.to, x.w, x.price, x.lot, x.st]), i: rx().filter((r) => here(r.from)).slice(0, COOP_TRADE.showIn).map((r) => [r.tid, r.from, r.st]), n };
+    const s = JSON.stringify(cx); if (s === cxSent) return; cxSent = s; net.setPresence({ cx });
   }
   function guestTick() {
     const w = coop && coop.hostW ? coop.hostW('ct') : null;
     if (!w) return;
     if (w.n !== lastNonce) { lastNonce = w.n; seen.clear(); acks.length = 0; }
     const got = decodeDeliveries(w, self(), seen);
-    for (const d of got) { receive(d); acks.push(d.gid); }
-    if (got.length) { while (acks.length > 24) acks.shift(); net.setPresence({ cta: acks.slice() }); }
+    let took = 0; for (const d of got) if (receive(d) !== false) { acks.push(d.gid); took++; }
+    if (took) { while (acks.length > 24) acks.shift(); net.setPresence({ cta: acks.slice() }); }
   }
 
   // ───── the session starts or ends ─────
+  /** Everything still held comes back; what was handed over does not (it is the other player's: it waits for them in this save). Returns how many. */
+  function unhold() {
+    const t = T(), L = t.esc.filter((x) => x.st !== 'c'); t.esc = t.esc.filter((x) => x.st === 'c');
+    for (const x of L) toInbox(x.lot, 'You', x.item);
+    return L.length;
+  }
   function returnEscrow(why) {
-    const t = T(); if (!t.esc.length) return;
-    const n = t.esc.length;
-    for (const x of t.esc.splice(0)) toInbox(x.lot, 'You', x.item);
+    const n = unhold(); if (!n) return;
     say(`${why} ${n === 1 ? 'What you had given or put up is' : `The ${n} things you had given or put up are`} back in your gift crate.`);
     changed();
   }
@@ -363,17 +453,17 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
     net.on('mode', (m) => {
       if (m === 'host') { run = (run + 1) % 1296; B = emptyBook(); dl.length = 0; dirty = true; }
       if (m === 'solo') { B = emptyBook(); dl.length = 0; lastNonce = null; seen.clear(); acks.length = 0; returnEscrow('The game with friends ended.'); }
-      if (net.setPresence) net.setPresence({ ctc: creative() ? 1 : null, cta: null });
+      peersCx = new Map(); no.clear(); told.clear(); away.clear(); cxSent = '';
+      if (net.setPresence) net.setPresence({ ctc: creative() ? 1 : null, cta: null, cx: null });
+      showCx();
       render();
     });
     net.on('peerLeave', (info) => {
       if (mode() !== 'host' || !info || !info.peer) return;
-      const r = bookDropPeer(B, info.peer);
-      for (const o of r.offers) if (o.from !== info.peer) back(o.from, o.id, 'x');   // my offers to the one who left come back
-      if (r.offers.length || r.stall.length) dirty = true;
+      if (bookDropPeer(B, info.peer).stall.length) dirty = true;
     });
   }
-  state.on('load', () => { state.g.ctrade = migrateTrade(state.g.ctrade); const t = T(); if (t.esc.length && mode() === 'solo') { for (const x of t.esc.splice(0)) toInbox(x.lot, 'You', x.item); } render(); });
+  state.on('load', () => { state.g.ctrade = migrateTrade(state.g.ctrade); if (mode() === 'solo') unhold(); peersCx = new Map(); cxSent = ''; unsaved = 0; render(); });
 
   // ───── what a player can do ─────
   const nearBoat = () => !!(boat && player && player.position && (player.mode === 'helm' || player.mode === 'crew' || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) < COOP_TRADE.holdReach));
@@ -408,7 +498,8 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
     if (mode() === 'solo') return 'Trading needs a game with friends. Host or join one from the pause menu.';
     if (to != null && !friends().some((f) => f.peer === to)) return 'That player is not in this game any more.';
     if (to != null && !canTrade(creative(), peerCreative(to))) return 'A Creative sandbox and a normal game cannot trade.';
-    if (T().esc.length >= COOP_TRADE.maxEscrow) return `You already have ${COOP_TRADE.maxEscrow} things on their way. Wait for them to be handed on.`;
+    if (to != null && !canHand(to)) return ' ';   // (their game is older, or not heard yet: there is no approved line for it, and the buttons are off)
+    if (T().esc.filter((x) => x.st !== 'c').length >= COOP_TRADE.maxEscrow) return `You already have ${COOP_TRADE.maxEscrow} things on their way. Wait for them to be handed on.`;
     return '';
   }
   function escrowSend(kind, w, src, extra) {
@@ -422,15 +513,21 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
     changed();
     return { ok: true, id, lot: r.lot };
   }
+  /** Hold a thing for a friend (w: 'g' gift, 'o' offer): written in the save, then shown to them. */
+  function hold(w, to, src, price) {
+    const why = check(to) || trouble(); if (why) return { ok: false, reason: why.trim() };
+    const c = cxOf(to), t = T(), r = takeOut(src); if (!r.lot) return { ok: false, reason: r.reason };
+    const id = ++t.n, tid = newId(10) + id.toString(36);
+    t.esc.push({ id, w, to: c.u, tid, st: 'h', lot: r.lot, price, item: r.item }); commit(); readPeers(); showCx();
+    return { ok: true, id, lot: r.lot };
+  }
   function give(to, src) {
-    const why = check(to); if (why) return { ok: false, reason: why };
-    const r = escrowSend('ctGive', 'g', src, { to });
+    const r = hold('g', to, src, 0);
     return r.ok ? { ...r, text: `You give ${lotLabel(r.lot)} to ${nameOf(to)}.` } : r;
   }
   function offer(to, src, price) {
-    const why = check(to); if (why) return { ok: false, reason: why };
-    const p = cleanPrice(price);
-    const r = escrowSend('ctOffer', 'o', src, { to, price: p });
+    if (book().offers.length >= COOP_TRADE.maxOffers) return { ok: false, reason: `There are already ${COOP_TRADE.maxOffers} offers open in this game. Wait for one to be taken or withdrawn.` };
+    const p = cleanPrice(price), r = hold('o', to, src, p);
     return r.ok ? { ...r, text: `You offer ${lotLabel(r.lot)} to ${nameOf(to)} for ${p} coins. It is held for you until they answer.` } : r;
   }
   /** key: `${from}:${id}` of an offer made to you. You pay now; the coins come back if the offer is gone. */
@@ -439,19 +536,20 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
     if (!o) return { ok: false, reason: 'That offer is no longer open.' };
     if (!canTrade(creative(), peerCreative(o.from))) return { ok: false, reason: 'A Creative sandbox and a normal game cannot trade.' };
     if (state.g.money < o.price) return { ok: false, reason: `It costs ${o.price} coins and you have ${Math.round(state.g.money)}.` };
-    state.addMoney(-o.price);
-    const args = { from: o.from, cid: o.id, price: o.price };
-    if (coop) coop.send('ctBuy', args, () => state.addMoney(o.price)); else handle('self', { k: 'ctBuy', ...args });
-    changed();
+    const c = peersCx.get(o.from); if (!c || rx().some((r) => r.tid === o.id)) return { ok: false, reason: 'That offer is no longer open.' };
+    const why = trouble(); if (why) return { ok: false, reason: why.trim() };
+    rx().push({ tid: o.id, from: c.u, name: c.name, w: 'o', lot: o.lot, price: o.price, st: 'r' });   // the coins are put aside: theirs when they hand it over, mine again if they do not
+    if (o.price > 0) state.addMoney(-o.price); commit(); showCx();
     return { ok: true, text: `You pay ${o.price} coins for ${lotLabel(o.lot)}. It goes to your gift crate.` };
   }
   function decline(key) {
     const o = book().offers.find((x) => `${x.from}:${x.id}` === key && (x.to === self() || x.from === self()));
     if (!o) return { ok: false, reason: 'That offer is no longer open.' };
-    if (coop) coop.send('ctDrop', { from: o.from, cid: o.id }); else handle('self', { k: 'ctDrop', from: o.from, cid: o.id });
+    if (o.from === self()) { const x = T().esc.find((e) => e.tid === o.id && e.st !== 'c'); if (x) recall(x, 'c'); } else no.add(o.id);
+    showCx();
     return { ok: true, text: o.from === self() ? 'You withdraw the offer.' : 'You turn the offer down.' };
   }
-  const cancel = (id) => decline(`${self()}:${id}`);
+  const cancel = (tid) => decline(`${self()}:${tid}`);
   const stallSpot = () => { const st = market && market.stall; if (!st) return null; const f = st.front || st; return { x: f.x + Math.cos(st.ry || 0) * COOP_TRADE.stallSide, z: f.z - Math.sin(st.ry || 0) * COOP_TRADE.stallSide }; };
   const atStall = () => { const s = stallSpot(); return !!(s && player && player.position && Math.hypot(player.position.x - s.x, player.position.z - s.z) <= COOP_TRADE.stallReach + 0.5); };
   function putOnStall(src, price) {
@@ -481,8 +579,15 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
     return { ok: true, text: `${lotLabel(e.lot)} is in your ${where === 'bag' ? 'bag' : 'boat\'s hold'}.` };
   }
   function takeAll() { let n = 0, last = null; for (let i = T().inbox.length - 1; i >= 0; i--) { const r = takeGift(i); if (r.ok) n++; else last = r; } return n ? { ok: true, text: `You took ${n} thing${n === 1 ? '' : 's'} from the gift crate.${last ? ' ' + last.reason : ''}` } : last || { ok: false, reason: 'The gift crate is empty.' }; }
-  /** The book as this player sees it: the host's own, or the host's published copy. */
-  function book() { if (mode() === 'host') return B; if (mode() === 'guest') return decodeBook(coop && coop.hostW ? coop.hostW('ct') : null); return emptyBook(); }
+  /** The book as this player sees it: the open offers to and from me (from the handovers), and the stall as the host has it (its own, or its published copy). */
+  function book() {
+    const b = mode() === 'host' ? B : mode() === 'guest' ? decodeBook(coop && coop.hostW ? coop.hostW('ct') : null) : emptyBook(), offers = [], mine = T().u, R = T().rx || [];
+    if (mode() !== 'solo') {
+      for (const x of T().esc) if (x.w === 'o' && x.st === 'h') { const P = byU(x.to); if (P) offers.push({ id: x.tid, from: self(), to: P.peer, lot: x.lot, price: x.price, name: 'You' }); }
+      for (const [peer, c] of peersCx) for (const o of c.o) if (o.w === 'o' && o.st === 'h' && o.to === mine && !no.has(o.tid) && !R.some((r) => r.tid === o.tid)) offers.push({ id: o.tid, from: peer, to: self(), lot: o.lot, price: o.price, name: c.name });
+    }
+    return { offers, stall: b.stall, sold: b.sold };
+  }
 
   // ───── the shared stall on Driftwood Key ─────
   if (typeof state.addInteractable === 'function' && market && market.stall) {
@@ -495,11 +600,11 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
   function rowsGive() {
     const fr = friends(); if (!fr.length) return '<p>Nobody else is in this game. Host or join a game with friends from the pause menu.</p>';
     if (!pick || !fr.some((f) => f.peer === pick)) pick = fr[0].peer;
-    const L = lots();
+    const L = lots(), off = canHand(pick) ? '' : ' disabled';
     return `<p>To: ${fr.map((f) => `<button data-act="pick" data-p="${esc(f.peer)}" class="${f.peer === pick ? 'on' : ''}">${esc(f.name || 'Friend')}</button>`).join(' ')}</p>
       ${!canTrade(creative(), peerCreative(pick)) ? '<p class="twct-note">A Creative sandbox and a normal game cannot trade.</p>' : ''}
       ${L.length ? L.map((x, i) => `<div class="twct-row"><span>${esc(lotLabel(x.lot))}<small>${esc(x.where)} · fair price ${x.price} coins</small></span>
-        <div><button data-act="give" data-i="${i}">Give</button><input type="number" min="0" step="1" value="${x.price}" data-i="${i}" aria-label="Price in coins"><button data-act="offer" data-i="${i}">Offer</button></div></div>`).join('')
+        <div><button data-act="give" data-i="${i}"${off}>Give</button><input type="number" min="0" step="1" value="${x.price}" data-i="${i}" aria-label="Price in coins"><button data-act="offer" data-i="${i}"${off}>Offer</button></div></div>`).join('')
         : '<p>Your bag is empty, and there are no parts in your shipyard storage.</p>'}
       <p class="twct-note">Fish in the hold show here when you are at your boat. A gift goes to your friend's gift crate. An offer is held for you until they answer.</p>`;
   }
@@ -520,8 +625,8 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
         : '<p class="twct-note">Stand at the shared stall beside the market on Driftwood Key to put something up.</p>'}`;
   }
   function rowsCrate() {
-    const t = T();
-    return t.inbox.length ? `${t.inbox.map((e, i) => `<div class="twct-row"><span>${esc(lotLabel(e.lot))}<small>${e.from === 'You' ? 'Came back to you' : `From ${esc(e.from || 'a friend')}`}, day ${e.day}</small></span><div><button data-act="take" data-i="${i}">Take</button></div></div>`).join('')}
+    const t = T(), due = rx().filter((r) => r.st === 'r').map((r) => `<div class="twct-row"><span>${esc(lotLabel(r.lot))}<small>From ${esc(r.name || 'a friend')}</small></span><div><button disabled>Take</button></div></div>`).join('');   // (on its way, or waiting until you meet again)
+    return t.inbox.length || due ? `${due}${t.inbox.map((e, i) => `<div class="twct-row"><span>${esc(lotLabel(e.lot))}<small>${e.from === 'You' ? 'Came back to you' : `From ${esc(e.from || 'a friend')}`}, day ${e.day}</small></span><div><button data-act="take" data-i="${i}">Take</button></div></div>`).join('')}
       <p><button data-act="takeall">Take everything</button></p>` : '<p>The gift crate is empty.</p>';
   }
   function html() {
@@ -534,7 +639,7 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
   }
   let sig = '';
   function render() { if (!root) return; sig = signature(); root.innerHTML = html(); }
-  const signature = () => { const b = book(); return [tab, pick, T().inbox.length, T().esc.length, b.offers.map((o) => o.from + o.id).join(), b.stall.map((s) => s.owner + s.id).join(), b.sold.length, state.g.bag.length, friends().length].join('|'); };
+  const signature = () => { const b = book(); return [tab, pick, pick && canHand(pick), T().inbox.length, T().esc.length, b.offers.map((o) => o.from + o.id).join(), b.stall.map((s) => s.owner + s.id).join(), b.sold.length, state.g.bag.length, friends().length].join('|'); };
   function act(btn) {
     const a = btn.dataset.act; let r = null;
     const L = () => (tab === 'stall' ? lots().filter((x) => x.src.from !== 'store') : lots())[btn.dataset.i | 0];
@@ -545,7 +650,7 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
     else if (a === 'offer') { const x = L(), inp = root.querySelector(`input[data-i="${btn.dataset.i}"]`); r = x ? offer(pick, x.src, inp ? inp.value : x.price) : null; }
     else if (a === 'accept') r = accept(btn.dataset.key);
     else if (a === 'decline') r = decline(btn.dataset.key);
-    else if (a === 'cancel') r = cancel(btn.dataset.id | 0);
+    else if (a === 'cancel') r = cancel(btn.dataset.id);
     else if (a === 'stall') { const x = L(); r = x ? putOnStall(x.src) : null; }
     else if (a === 'unstall') r = takeBack(btn.dataset.id | 0);
     else if (a === 'take') r = takeGift(btn.dataset.i | 0);
@@ -585,6 +690,7 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
     if (mode() === 'host') hostStall(dt);
     if ((tickT -= dt) > 0) return; tickT = COOP_TRADE.tick;
     if (mode() === 'host') hostTick(); else if (mode() === 'guest') guestTick();
+    handTick();
     if (isOpen && signature() !== sig) render();
   }
   state.g.ctrade = migrateTrade(state.g.ctrade);

@@ -172,9 +172,10 @@ export const APPROACHES = [
 
 // ---- the look of the water and the air (regions/north/region.js look) ---------------------------------------------------------------
 export const LOOK = {
-  // Green-grey northern water: darker and greener than home's (zones.js open water mid #1670b4, reef shallows #2eb2e2).
-  // (No module reads look.tint yet: the surface takes zones.js's tint by zone kind. Kept as the package's stated look.)
-  tint: { shallow: '#4f8a80', open: '#2a5c63', deep: '#163942' },
+  // Slate-blue northern water seen from above: darker and greyer than home's (zones.js open water mid #1670b4, reef shallows #2eb2e2);
+  // (their red stays close to home's: more of it turns the sea purple under cloud and at dusk, when the palette's own red is up)
+  // zones.js PLACE_TINT lays it on the surface by how much of the north's climate rules at a place. kelp: the ground over Kelp Sound.
+  tint: { shallow: '#229491', open: '#1d5674', deep: '#0e3048', kelp: '#1e7f88' },
   // Underwater: visibility in metres (dive.js; home keeps VIS, 105 m). colour and absorb (task 1.3: dive.js's water volume
   // and shared.js uwAbs, absorption per metre in red, green and blue; home's are 0.14, 0.05, 0.016). temp (degrees C) is task
   // 1.6's: coldwater.js chills a swimmer by it (home, the open sea and the coral chain set none).
@@ -183,7 +184,7 @@ export const LOOK = {
   // at 15 m (zones.js 'deep') it gives a dark teal-grey, and Kelp Sound's own `water` (kelp.js) takes out the extra green that
   // zones.js's kelp kind adds there. absorb keeps some red to 10 m (home 0.14), so the kelp reads brown and gold, not olive;
   // blue goes a little faster than green (green-grey, not blue, with depth). vis 35: the forest 8 m down reads from 3 m.
-  water: { vis: 35, colour: '#6ab87e', absorb: [0.1, 0.05, 0.06], temp: 4 },
+  water: { vis: 35, colour: '#2fadb0', absorb: [0.1, 0.0385, 0.039], temp: 4 },
   haze: {   // horizon.js ISLE_AIR shape, by island id
     'north-longfjord': { tint: '#e4eaee', mist: 0.34, height: 140 },   // cold pale air along the walls
     'north-skerries': { tint: '#dde5e9', mist: 0.3, height: 18 },      // spray and sea smoke over the low rocks

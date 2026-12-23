@@ -257,11 +257,11 @@ for (const [I, M, sh] of [[FJ, FL, fs], [SKR, SK, ks]]) {
   all.sort((a, b) => a - b); const p50 = all[Math.floor(all.length * 0.5)], p90 = all[Math.floor(all.length * 0.9)];
   ok(`${I.id}: steps stay near the ledger's ${SLICE} ms slice (median ${p50.toFixed(1)} ms, 90% within ${p90.toFixed(1)} ms, worst ${worst.toFixed(1)} ms)`,
     p50 <= P50_MAX && p90 <= P90_MAX && !long.length, `limits ${P50_MAX}, ${P90_MAX} and under ${STEP_MAX} ms; ${long.slice(0, 4).join(', ')}`);
-  let meshes = 0, tris = 0, badPos = 0; const mats = new Set(), per = {};
+  let meshes = 0, tris = 0, close = 0, badPos = 0; const mats = new Set(), per = {};
   r.group.traverse((o) => {
     if (!o.isMesh && !o.isLine && !o.isPoints) return;
     meshes++; const g = o.geometry, p = g.attributes.position, t = (g.index ? g.index.count : p.count) / 3 * (o.isInstancedMesh ? o.count : 1);
-    tris += t; per[o.name] = (per[o.name] || 0) + t;
+    if (/^(ravenhithe-(boards|door)|town-room)/.test(o.name)) close += t; else tris += t; per[o.name] = (per[o.name] || 0) + t;
     for (let i = 0; i < p.array.length; i++) if (!Number.isFinite(p.array[i])) { badPos++; break; }
     if (o.isInstancedMesh) for (let i = 0; i < o.count * 16; i++) if (!Number.isFinite(o.instanceMatrix.array[i])) { badPos++; break; }
     for (const m of [].concat(o.material)) mats.add(m);
@@ -270,6 +270,7 @@ for (const [I, M, sh] of [[FJ, FL, fs], [SKR, SK, ks]]) {
   // Longfjord carries Ravenhithe (task 2.4) on top of the island guide: the town's own share, 25 000 (as north-region.mjs).
   const nearCap = ctx.budget.nearTris + (I.id === 'north-longfjord' && I.town ? 25000 : 0);
   ok(`${I.id}: the near group has triangles under the near budget (${nearCap})`, meshes > 0 && tris > 0 && tris < nearCap, `${Math.round(tris)}`);
+  ok(`${I.id}: what is drawn only close by (Ravenhithe's boards within 330 m, its rooms one at a time) is under 60000`, close < 60000, `${Math.round(close)}`);
   ok(`${I.id}: no NaN in any vertex or instance`, badPos === 0, `${badPos} buffers`);
   const onIsle = (o) => { const h = groundAt(o.x, o.z); if (h > 0) return true; if (h < -4) return false; for (let a = 0; a < 6.3; a += 0.5) if (groundAt(o.x + Math.sin(a) * 12, o.z + Math.cos(a) * 12) > 0) return true; return false; };
   const floe = (o) => I === FJ && P.frame(o.x, o.z).s > G.len - 120 && P.frame(o.x, o.z).s < G.len;   // fallen ice at the Ice Wall's foot floats

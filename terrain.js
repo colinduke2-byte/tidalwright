@@ -20,6 +20,7 @@ import { wetFrag2, wetSheen2 } from './tide-wet.js';   // the shore up close: we
 import { GROUND_DETAIL } from './ground-detail.js';   // grass, sand and stone per pixel, close to the camera
 import { SEABED_DETAIL } from './seabed-detail.js';   // and the sea floor's sand, rubble and rock
 import { ROCK_LOOK, rockV2, rockUniforms, STONE_HEAD, ROCK_FRAG2 } from './rock-look.js';   // rock on steep ground
+import { COLD_UNI, COLD_HEAD, COLD_FRAG, coldTick } from './cold-rock.js';   // the cold north's snow and rock, pixel by pixel
 import { GROUND_WAYS } from './ground-ways.js';       // the footpaths, drawn by the ground itself
 import { TILE_MORPH, createTileMorph } from './tile-morph.js';         // a new tile eases from its parent's shape and colour
 
@@ -680,7 +681,7 @@ const WET_FRAG1 = () => `        if (uWet.z > 0.0 && vTwWorld.y > -0.12 && vTwWo
         }`;
 const WET_SHEEN1 = () => `        if (twWetK > 0.01) {
           vec3 twV = normalize(cameraPosition - vTwWorld), twN = twNu, twR = reflect(-normalize(uWetSun), twN);
-          float twSpec = pow(max(dot(twR, twV), 0.0), 22.0) * 0.7 + pow(1.0 - max(dot(twN, twV), 0.0), 4.0) * 0.26;
+          float twSpec = pow(max(dot(twR, twV), 0.0), 22.0) * 0.7 + pow(1.0 - clamp(dot(twN, twV), 0.0, 1.0), 4.0) * 0.26;
           outgoingLight += vec3(0.9, 0.96, 1.0) * twSpec * twWetK * (1.0 - 0.8 * uWetNight);
         }`;
 /** The sand's part of the ground's shader as it would be built now (tests/shore/wet-sand.mjs). */
@@ -695,18 +696,18 @@ function patchWetSand(material) {
   const prev = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     if (prev) prev.call(material, shader, renderer);
-    Object.assign(shader.uniforms, WET_UNI, FAR_SHORE_UNI, GROUND_DETAIL.uniforms, SEABED_DETAIL.uniforms, GROUND_WAYS.uniforms, TILE_MORPH.uniforms, rockUniforms());
+    Object.assign(shader.uniforms, WET_UNI, FAR_SHORE_UNI, GROUND_DETAIL.uniforms, SEABED_DETAIL.uniforms, GROUND_WAYS.uniforms, TILE_MORPH.uniforms, rockUniforms(), COLD_UNI);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + FAR_SHORE_VERT_HEAD + TILE_MORPH.vertHead())
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + TILE_MORPH.vertNormal())
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + FAR_SHORE_VERT + TILE_MORPH.vert());
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + WET_GLSL + FAR_SHORE_FRAG_HEAD + ROCK_HEAD() + GROUND_DETAIL.fragHead() + SEABED_DETAIL.fragHead() + GROUND_WAYS.fragHead())
+      .replace('#include <common>', '#include <common>\n' + WET_GLSL + FAR_SHORE_FRAG_HEAD + ROCK_HEAD() + (rockV2() ? COLD_HEAD() : '') + GROUND_DETAIL.fragHead() + SEABED_DETAIL.fragHead() + GROUND_WAYS.fragHead())
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 twDx = dFdx(vTwWorld), twDy = dFdy(vTwWorld), twNu = normalize(vTwNormal);   // for everything below: derivatives are taken once, before any branch
         float twWayK = 0.0;   // how much of the pixel is a footpath (ground-ways.js), for ground-detail.js
         // the ground texture's reads that two layers want are made once, by the first that needs one (below 0: not read yet): the mottling, and the strokes from above
-        float twMo = -1.0; vec4 twBr = vec4(-1.0);${GROUND_WAYS.frag()}${ROCK_FRAG()}${GROUND_DETAIL.frag()}${SEABED_DETAIL.frag()}
+        float twMo = -1.0; vec4 twBr = vec4(-1.0);${GROUND_WAYS.frag()}${rockV2() ? COLD_FRAG() : ''}${ROCK_FRAG()}${GROUND_DETAIL.frag()}${SEABED_DETAIL.frag()}
         float twWetK = 0.0;
 ${wetV2() ? WET_FRAG2() : WET_FRAG1()}
         ${FAR_SHORE_FRAG}`)
@@ -978,6 +979,7 @@ export function createTerrainTiles({ field, material, parent }) {
     if (n.children) for (const c of n.children) markStale(c, D);
   }
   function update(focus, budgetMs = 4, free = false) {
+    coldTick();
     if (dirtySeen !== GROUND_SEQ && field.mods !== false) { for (const D of GROUND_DIRTY) if (D.seq > dirtySeen) for (const r of roots) markStale(r, D); dirtySeen = GROUND_SEQ; }   // (a region package's field has no home ground mods)
     frame++; now = performance.now() / 1000;
     if (morph) {

@@ -33,6 +33,9 @@ const CAYS = [ // along the bar (m), across, half-length, half-width, height
   { u: 112, v: -8, a: 42, b: 28, h: 2.1, dune: 1.3, spit: 0, rock: -1, palms: 24, tall: 0.45, sp: { u: 118, v: -6, a: 38, b: 20, spit: 0.8 } },
   { u: 238, v: 2, a: 26, b: 15, h: 1.1, dune: 0.8, spit: 1, rock: 0, palms: 3 },
 ];
+// The same numbers in rows, for height() (asked thousands of times a frame while the ground is built): the cays' records differ in
+// shape and mix whole and broken numbers, and V8 threw the compiled height() away over it again and again.
+const CN = 14, CROW = new Float64Array(CAYS.flatMap((c) => { const P = c.sp || c; return [c.u, c.v, c.a, c.b, c.h, c.dune, c.rock, c.taper || 0, P.u, P.v, P.a, P.b, P.spit, 0]; }));
 // I-18: a tiny bird rock on the weather edge of the bar between the west cays (grey beachrock, white with lime), and a
 // sandbar that joins the west cay to the long spit and dries at low water (its crest is above the lowest tides, under the mean).
 export const BIRD_ROCK = { u: -196, v: 40, r: 8, h: 3.2 };
@@ -76,21 +79,22 @@ export function shape(I) {
       if (L.v < -w && e < 70) { const k = sm(0.55, 0.8, N(x * 0.035 + 9, z * 0.035 - 2)) * sm(6, 18, e) * sm(70, 45, e); if (k > 0) h = mix(h, Math.max(h, -3.2 + 0.6 * N(x * 0.2, z * 0.2)), k); }
     }
     void w;
-    if (Math.abs(L.v) < 60) for (const c of CAYS) {
-      const du = (L.u - c.u) / c.a; if (du * du > 6) continue;
-      const dv = (L.v - c.v) / (c.b * (1 - (c.taper || 0) * Math.max(-1, Math.min(1, -du)))), m = 1 - du * du - dv * dv + 0.1 * N(x * 0.05 + c.u, z * 0.05);
+    if (Math.abs(L.v) < 60) for (let ci = 0; ci < CROW.length; ci += CN) {
+      const cu = CROW[ci], cv = CROW[ci + 1], ca = CROW[ci + 2], cb = CROW[ci + 3], rock = CROW[ci + 6];
+      const du = (L.u - cu) / ca; if (du * du > 6) continue;
+      const dv = (L.v - cv) / (cb * (1 - CROW[ci + 7] * Math.max(-1, Math.min(1, -du)))), m = 1 - du * du - dv * dv + 0.1 * N(x * 0.05 + cu, z * 0.05);
       if (m > -0.3) {
-        let land = -1.15 + (c.h + 1.15) * Math.pow(sm(-0.1, 0.8, m), 0.8) + 0.25 * fbm(x * 0.08, z * 0.08, 2) * sm(0.3, 0.8, m);
+        let land = -1.15 + (CROW[ci + 4] + 1.15) * Math.pow(sm(-0.1, 0.8, m), 0.8) + 0.25 * fbm(x * 0.08, z * 0.08, 2) * sm(0.3, 0.8, m);
         // dunes along the weather side (+v), hummocky along their length, and a blown-sand apron behind them
         const dn = Math.exp(-(((dv - 0.42) / 0.24) ** 2)) * sm(0.95, 0.6, Math.abs(du)) * sm(-0.15, 0.35, m);
-        land += dn * c.dune * (0.65 + 0.35 * N(L.u * 0.06 + c.u, 2.3)) + 0.4 * fbm(x * 0.03 + c.u, z * 0.03, 2) * sm(0.2, 0.7, m);
+        land += dn * CROW[ci + 5] * (0.65 + 0.35 * N(L.u * 0.06 + cu, 2.3)) + 0.4 * fbm(x * 0.03 + cu, z * 0.03, 2) * sm(0.2, 0.7, m);
         // a beachrock ledge at the weather end: a low step the paint turns to rock
-        if (c.rock) { const r = sm(0.55, 0.85, c.rock * du) * sm(-0.25, 0.1, m); land = Math.max(land, mix(land, 0.4 + 0.5 * N(x * 0.2, z * 0.2), r)); }
+        if (rock) { const r = sm(0.55, 0.85, rock * du) * sm(-0.25, 0.1, m); land = Math.max(land, mix(land, 0.4 + 0.5 * N(x * 0.2, z * 0.2), r)); }
         if (land > h) h = land;
       }
       // a sand spit trailing off the lee end
-      const P = c.sp || c, su = (L.u - P.u) * P.spit / P.a;   // (c.sp: the spit of the cay as it was, kept where Stick lagoon's cut meets it)
-      if (P.spit && su > 0.6 && su < 2.0) { const sv = (L.v - P.v - 5 * P.spit * (su - 0.6) ** 2) / (P.b * 0.45 * (2.0 - su) / 1.4), q = sv * sv + 0.1 * N(x * 0.06, z * 0.06); if (q < 1) { const sp = -1.15 + 1.7 * sm(1, 0.15, q) * sm(2.0, 1.2, su); if (sp > h) h = sp; } }
+      const spit = CROW[ci + 12], su = (L.u - CROW[ci + 8]) * spit / CROW[ci + 10];   // (c.sp: the spit of the cay as it was, kept where Stick lagoon's cut meets it)
+      if (spit && su > 0.6 && su < 2.0) { const sv = (L.v - CROW[ci + 9] - 5 * spit * (su - 0.6) ** 2) / (CROW[ci + 11] * 0.45 * (2.0 - su) / 1.4), q = sv * sv + 0.1 * N(x * 0.06, z * 0.06); if (q < 1) { const sp = -1.15 + 1.7 * sm(1, 0.15, q) * sm(2.0, 1.2, su); if (sp > h) h = sp; } }
     }
     // the low-water bar between the west cay and the spit: a sand ridge with a wandering crest
     if (L.u > LOW_BAR.u0 - 12 && L.u < LOW_BAR.u1 + 12 && Math.abs(L.v) < 40) {

@@ -111,7 +111,7 @@ export function createGameState() {
     bagFull() { return S.g.bag.length >= S.stat('bagSlots'); },
     /** Add a catch. Goes to the bag; if the bag is full and nearBoat, to the hold if it fits. Returns 'bag' | 'hold' | null (no room).
      *  entry.prefer === 'hold' (a big fish landed at the boat): near the boat it goes to the hold only, never the bag. */
-    addCatch(entry, { nearBoat = false } = {}) {
+    addCatch(entry, { nearBoat = false, at = null } = {}) {
       const item = { id: nextId++, speciesId: entry.speciesId, name: entry.name, length: entry.length, weight: entry.weight,
         method: entry.method, caughtDay: S.g.day, caughtTime: S.g.time };
       let where = null;
@@ -122,7 +122,7 @@ export function createGameState() {
       if (!where) { S.emit('message', holdOnly ? 'No room in the boat\'s hold for this fish. Sell fish or buy a bigger hold.' : 'Your fish bag is full. Put fish in the boat\'s hold or sell them.'); return null; }
       S.g.stats.caught++;
       const b = S.g.stats.best; b[item.speciesId] = Math.max(b[item.speciesId] ?? 0, item.weight);
-      S.emit('catch', item, where); S.emit('change');
+      S.emit('catch', item, where, at); S.emit('change');   // (at: { x, z } when it was not caught where you are: a pot)
       return where;
     },
     /** Treasure found while diving (discoveries.js): goes in the bag like a fish, never spoils, is not a catch. Returns 'bag' or null. */

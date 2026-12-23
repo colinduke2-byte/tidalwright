@@ -244,7 +244,7 @@ const DRAW = {   // each in its own frame, y measured from the ground at its low
 export function* buildGreenSteps(K, plan, out, over = () => false) {
   const { P } = K, props = out.obstacles.slice(); P.at(0, 0, 0, 0); P.jit = 0.09;
   for (const T of plan.trees) { P.at(0, 0, 0, 0); drawTree(P, T); if (over()) yield 'green'; }
-  for (const [i, q] of plan.hedges.entries()) { P.at(0, 0, 0, 0); drawHedge(P, q); if (i % 6 === 5 && over()) yield 'green'; }
+  for (const [i, q] of plan.hedges.entries()) { P.at(0, 0, 0, 0); drawHedge(P, q); if (over()) yield 'green'; }
   for (const [i, q] of plan.tufts.entries()) { P.at(0, 0, 0, 0); if (!props.some((o) => Math.abs(o.x - q.x) < 2.5 && Math.hypot(o.x - q.x, o.z - q.z) < o.r + 0.25)) TUFT[q.k](P, q, i); if (i % 8 === 7 && over()) yield 'green'; }
   for (const q of plan.ivy) { drawIvy(P, q); } if (over()) yield 'green';
   P.jit = 0.04;

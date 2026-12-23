@@ -687,7 +687,7 @@ export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, ne
     const m = new THREE.Matrix4().compose(new V3(h.x + h.nx * 0.15, h.y + h.ny * 0.15, h.z + h.nz * 0.15), q, new V3(1, 1, 1));
     sb.add(new THREE.ConeGeometry(0.32, 0.6, 7, 1, true).rotateX(Math.PI).translate(0, 0.3, 0), m, DARK, { double: true });
   }
-  const structGeo = sb.geometry('plain');
+  const structGeo = sb.geometry('plain'); sb.free();
   mark('structures');
   const structMesh = new THREE.Mesh(structGeo, makeToonMaterial({ vertexColors: true, key: 'reef-rock', onShader: (sh) => rockLook(sh, true) }));
   structMesh.castShadow = structMesh.receiveShadow = true; structMesh.name = 'reef-rock'; group.add(structMesh);

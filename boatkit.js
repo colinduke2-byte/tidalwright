@@ -118,7 +118,7 @@ export function createBoatKit({ ocean = null } = {}) {
       if (gone) return; gone = true;
       if (hull && hull.remove) hull.remove();
       root.removeFromParent();
-      root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.skeleton) o.skeleton.dispose(); });   // (the ties' places and the moving parts' bones on the card too)
     }
     return { root, model, tier, triangles: tris, st, set, show, dispose, get hull() { return hull; } };
   }

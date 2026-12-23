@@ -978,7 +978,7 @@ const WATER_FRAG = /* glsl */`
       milk = max(milk, sfC * sfOn);
       shore = mix(shore, sfOn * 0.4, smoothstep(0.08, 0.3, sfLw));    // far off: a plain band, not shimmering lines
       // the face standing up just before it breaks: a darker band seaward of the break line
-      float sfPre = exp(-pow((depth - sfDb * 1.05) / (0.22 * sfDb), 2.0)) * smoothstep(0.72, 0.98, sfX) * sfSet;
+      float sfPre = exp(-pow(abs((depth - sfDb * 1.05) / (0.22 * sfDb)), 2.0)) * smoothstep(0.72, 0.98, sfX) * sfSet;
       col = mix(col, cDeep, sfPre * SF_FACE * sfBase * sfSlopeK);   // (fades on its own: the band ends well inside the branch)
     }
     // the lip that washes up and back, and lace on the thin water behind it. Only where the water moves over a slope: a bank
@@ -1015,7 +1015,7 @@ const WATER_FRAG = /* glsl */`
     // dawn, dusk and night sky colouring the whole sea.
     vec3 R = reflect(-V, Nd);
     // (near by, a face of the chop that leans away from the eye still shows some water: taken as a mirror it was a flat pale scrap of sky)
-    float ndv = dot(Nd, V); ndv = mix(max(ndv, 0.0), 0.5 + 0.5 * ndv, 0.36 * nearK * smoothstep(0.4, 1.4, uWind));
+    float ndv = min(dot(Nd, V), 1.0); ndv = mix(max(ndv, 0.0), 0.5 + 0.5 * ndv, 0.36 * nearK * smoothstep(0.4, 1.4, uWind));
     float fres = pow(1.0 - ndv, 3.0);
     // The sky itself, as the sea mirrors it (the same gradient and glow as the sky dome): at grazing angles the far sea
     // takes the horizon and sunset colours, and a low sun lays a broad glow road across it.
@@ -1184,7 +1184,7 @@ const WATER_FRAG = /* glsl */`
     // the water it is seen through: clear over sand at the edge, turquoise over the shallows, deep blue as it deepens.
     // A sample that lands on something in front of the water (a hull above it, the shore) is not used: the straight-through
     // one is, so nothing standing in the water gets a halo. The surface's own colour then goes over it as before.
-    vec3 under = vec3(0.0); float underK = 0.0;
+    vec3 under = vec3(0.0); float underK = 0.0, reefSee = 0.0;
     if (uGrabInfo.x > 0.5 && alpha < 0.999) {
       // (suv, zW, thick0: the shoreline block above. The depth buffer gives the straight line of sight; light bends down into the
       //  water, so the path it really takes is the depth of the point seen over the cosine of the bent ray: never more than about
@@ -1206,11 +1206,16 @@ const WATER_FRAG = /* glsl */`
       // The light crosses the water twice: down from the surface to the seabed along the sunbeam (about the depth there),
       // then back up to the eye (th). The seabed's own colour is washed toward its plain brightness by the water between
       // (scattering), and that brightness the water then colours: pale sand turns turquoise, dark reef and grass stay dark.
+      float seenL = dot(seen, vec3(0.2126, 0.7152, 0.0722)), pale = smoothstep(${glf(SEA_LOOK.reefLo)}, ${glf(SEA_LOOK.reefHi)}, seenL / max(uSeaKey, 0.03));
+      // A reef under a few metres of clear water, looked down on from a boat near by, keeps its own colours (gold, violet, rust): the water
+      // takes and washes less of what is dark there. It fades with depth, with distance and at a low angle, and by night; pale sand stays turquoise.
+      // (a low sun is orange already: the warmth added is taken back)
+      float reefK = (1.0 - smoothstep(0.20, 0.40, seenL / max(uSeaKey, 0.03))) * (1.0 - smoothstep(3.0, 14.0, th * cosT)) * (1.0 - smoothstep(60.0, 190.0, camDist)) * smoothstep(0.01, 0.20, V.y) * (1.0 - smoothstep(14.0, 24.0, dC)) * (1.0 - uDive) * (1.0 - uMurk) * (1.0 - 0.9 * uNight);
+      sigma *= mix(vec3(1.0), vec3(${SEA_LOOK.reefKeep.map(glf).join(', ')}), reefK);
       vec3 T = exp(-sigma * (th + 1.1 * th * cosT));
       // Reefs to steer by: under a metre or more of water the dark of coral, rock and grass goes darker and pale sand paler, so
       // a reef is a dark patch on the turquoise from far off and not a thing of thin outlines.
-      float seenL = dot(seen, vec3(0.2126, 0.7152, 0.0722));
-      seen *= mix(1.0, mix(${glf(SEA_LOOK.reefDark)}, ${glf(SEA_LOOK.sandLight)}, smoothstep(${glf(SEA_LOOK.reefLo)}, ${glf(SEA_LOOK.reefHi)}, seenL / max(uSeaKey, 0.03))), smoothstep(0.7, 2.6, th) * (1.0 - uDive));
+      seen *= mix(vec3(1.0), mix(mix(vec3(${glf(SEA_LOOK.reefDark)}), vec3(${SEA_LOOK.reefNear.map(glf).join(', ')}) * mix(vec3(0.36, 1.02, 1.55), vec3(1.0), smoothstep(0.12, 0.5, uSun.y)), reefK), vec3(${glf(SEA_LOOK.sandLight)}), pale), smoothstep(0.7, 2.6, th) * (1.0 - uDive));
       if (uDive > 0.0) {
         // The dive view: the bottom drawn as a chart of itself. Its slopes are lit from the upper left by their own shape (from the
         // depth picture), high ground warm and pale, low ground cool and blue, its colours full, and as bright at dusk as by day.
@@ -1230,7 +1235,8 @@ const WATER_FRAG = /* glsl */`
         dv *= 1.12 * mix(1.0, 0.62, uNight);
         seen = mix(seen, max(dv, 0.0), uDive);
       }
-      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), (1.0 - 0.75 * uDive) * ${glf(SEA_LOOK.washTop)} * (1.0 - exp(-th * ${glf(SEA_LOOK.washTopK)})));
+      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), (1.0 - 0.75 * uDive) * mix(${glf(SEA_LOOK.washTop)}, ${glf(SEA_LOOK.reefSat)}, reefK) * (1.0 - exp(-th * ${glf(SEA_LOOK.washTopK)})));   // (below 0: a little more colour than it has, to be read through the glitter)
+      seen = max(seen, 0.0);
       // the light the water itself sends back: the colour of the water seen from inside it (sky.js uwShallow, uwDeep, as the
       //  toon tint used before), cyan over the shallows to cobalt, carrying the sea zone's tint; dimmer in murky or dark water.
       //  (most of it only where the water is deep enough to send much back: over a shallow reef the reef's dark shows)
@@ -1238,12 +1244,12 @@ const WATER_FRAG = /* glsl */`
       vec3 body = mix(uUwShallow * zs, uUwDeep * zd, max(smoothstep(0.0, 1.0, th / (28.0 * uTwClarity)), 0.85 * swim * (1.0 - uDive)));
       body *= (1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6)) * mix(0.55, 1.0, smoothstep(1.0, 8.0, th));
       under = seen * T + body * mix(1.0, 0.8 / max(uSeaKey, 0.3), 0.6 * uDive) * (1.0 - T) * (1.0 - 0.42 * shade);
-      underK = 1.0;
+      underK = 1.0; reefSee = reefK;
     }
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-    if (underK > 0.0) gl_FragColor = vec4(mix(twToSrgb(under), gl_FragColor.rgb, alpha), 1.0);   // (mixed as the blend did: in display values)
+    if (underK > 0.0) gl_FragColor = vec4(mix(twToSrgb(under), gl_FragColor.rgb, alpha * (1.0 - ${glf(SEA_LOOK.reefClear)} * reefSee)), 1.0);   // (mixed as the blend did: in display values)
 #ifdef TW_DEBUG_FLAT
     gl_FragColor = vec4(0.0, 1.0, 0.0, 1.0);   // tests/water/hullmask.mjs: every water pixel flat green, to count where the sea is drawn
 #endif
@@ -1365,9 +1371,10 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
     softTex.minFilter = softTex.magFilter = THREE.LinearFilter; softTex.needsUpdate = true;
     uniforms[softKey].value = softTex;
   }
-  const bakeSoft = (src) => {
+  let softRow = 0;   // rows of the soft copy worked out for the map being baked
+  const softRows = (src, done) => {   // the rows of it that the first `done` rows of the map settle (each needs one more row of cells below)
     const N = DEPTH_N;
-    for (let j = 0; j < SN; j++) for (let i = 0; i < SN; i++) {   // 4 x 4 box: mean depth (as encoded), share of cliff cells
+    for (; softRow < SN && (softRow * 4 + 4 < done || done >= N); softRow++) for (let i = 0, j = softRow; i < SN; i++) {   // 4 x 4 box: mean depth (as encoded), share of cliff cells
       let a = 0, c = 0;
       for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) {
         const x = i * 4 + u, y = j * 4 + v, x0 = Math.max(0, x - 1), x1 = Math.min(N - 1, x + 1), y0 = Math.max(0, y - 1), y1 = Math.min(N - 1, y + 1);
@@ -1377,6 +1384,8 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
       }
       softA[j * SN + i] = a / 16; softD[j * SN + i] = c / 16;
     }
+  };
+  const bakeSoft = () => {
     for (let j = 0, o = 0; j < SN; j++) for (let i = 0; i < SN; i++, o += 4) { softB[o] = blur3(softA, i, j); softB[o + 1] = clamp(blur3(softD, i, j), 0, 1) * 255; }
     softTex.needsUpdate = true;
   };
@@ -1405,16 +1414,16 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
     }
   };
   const checkChanges = () => {
-    if (REGION.pkg.atlas !== regionSeen) { regionSeen = REGION.pkg.atlas; forget(); }
+    if (REGION.pkg.atlas !== regionSeen) { regionSeen = REGION.pkg.atlas; forget(); if (row >= 0) countFresh(); }
     const g = groundDirtySince(groundSeen);
     if (g.seq === groundSeen) return;
     if (g.boxes.length < g.seq - groundSeen) forget();   // some boxes already fell off terrain.js's list: trust nothing
     else for (const D of g.boxes) {
       if (!(Number.isFinite(D.x0) && Number.isFinite(D.z0) && Number.isFinite(D.x1) && Number.isFinite(D.z1))) { forget(); break; }
       if (baked) dirtyCells(prevOk, cx, cz, DEPTH_N, D);
-      if (row > 0) dirtyCells(backOk, nx, nz, row, D);
+      if (row >= 0) dirtyCells(backOk, nx, nz, Math.min(DEPTH_N, row + 1), D);
     }
-    groundSeen = g.seq;
+    groundSeen = g.seq; if (row >= 0) countFresh();
   };
   const startBake = () => {   // map the new map's columns and rows onto the published map's (exact float equality of the sample points)
     for (let i = 0; i < DEPTH_N; i++) { colSrc[i] = -1; rowSrc[i] = -1; }
@@ -1425,41 +1434,52 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
       const t = i + dj; if (t >= 0 && t < DEPTH_N && xAt(cz, t) === xAt(nz, i)) rowSrc[i] = t;
     }
   };
-  const bakeRows = (count) => {
-    for (let end = Math.min(DEPTH_N, row + count); row < end; row++) {
+  // A bake takes as many frames as it has always taken (a row count each), but the ground calls, which are what it costs, are shared out
+  // evenly: sailing north or south the new cells lie together in a few rows, and a frame used to take twelve rows of them at once.
+  let col = 0, framesLeft = 0, fresh = 0;   // where the bake stands in its row; frames it has left; ground calls it still needs (counted)
+  const isKept = (i) => rowSrc[row] >= 0 && colSrc[i] >= 0 && prevOk[rowSrc[row] * DEPTH_N + colSrc[i]] === 1;
+  const countFresh = () => {
+    const r = row, c = col; fresh = 0;
+    for (; row < DEPTH_N; row++, col = 0) for (let i = col; i < DEPTH_N; i++) if (!isKept(i)) fresh++;
+    row = r; col = c;
+  };
+  const bakeSome = () => {   // one frame of it
+    let calls = framesLeft > 1 ? Math.ceil(fresh / framesLeft) : Infinity; framesLeft--;
+    for (; row < DEPTH_N; row++, col = 0) {
       const z = nz + (row + 0.5 - DEPTH_N / 2) * DEPTH_CELL, t = rowSrc[row], o = row * DEPTH_N;
-      for (let i = 0; i < DEPTH_N; i++) {
-        const s = colSrc[i];
+      for (; col < DEPTH_N; col++) {
+        const i = col, s = colSrc[i];
         if (t >= 0 && s >= 0 && prevOk[t * DEPTH_N + s]) { back[o + i] = pub[t * DEPTH_N + s]; backOk[o + i] = 1; stats.reused++; continue; }
-        const d = -world.groundAt(nx + (i + 0.5 - DEPTH_N / 2) * DEPTH_CELL, z); stats.groundAt++;
+        if (calls-- <= 0) { if (softTex) softRows(back, row); return; }
+        const d = -world.groundAt(nx + (i + 0.5 - DEPTH_N / 2) * DEPTH_CELL, z); stats.groundAt++; fresh--;
         back[o + i] = Math.sqrt(clamp((d + 2) / DEPTH_RANGE, 0, 1)) * 255;   // sqrt: fine near the shore, reaches 80 m
         backOk[o + i] = 1;
       }
     }
-    if (row >= DEPTH_N) {   // finished: publish
-      tex.image.data.set(back); tex.needsUpdate = true;
-      prevOk.set(backOk);
-      if (softTex) bakeSoft(back);
-      cx = nx; cz = nz; row = -1; baked = true;
-      uniforms['uDepthRect' + key].value.set(cx, cz, DEPTH_SIZE);
-    }
+    if (softTex) softRows(back, row);
+    if (framesLeft > 0) return;   // (all sampled before its last frame: it is still shown in the frame it always was)
+    tex.image.data.set(back); tex.needsUpdate = true;   // finished: publish
+    prevOk.set(backOk);
+    if (softTex) bakeSoft();
+    cx = nx; cz = nz; row = -1; baked = true;
+    uniforms['uDepthRect' + key].value.set(cx, cz, DEPTH_SIZE);
   };
   return {
     attach(w) { if (w !== world) forget(); world = w; },
     // The origin moved (origin.js): the baked map stays where it was in the world, so only its rectangle moves.
     shift(dx, dz) {
       cx -= dx; cz -= dz; nx -= dx; nz -= dz;
-      forget();   // (the lattice moves off the cells: 4096 m is not a whole number of them)
+      forget(); if (row >= 0) countFresh();   // (the lattice moves off the cells: 4096 m is not a whole number of them)
       if (baked) uniforms['uDepthRect' + key].value.set(cx, cz, DEPTH_SIZE);
     },
     update(focus) {
       if (!world || typeof world.groundAt !== 'function') return;
       checkChanges();
-      if (row >= 0) { bakeRows(DEPTH_ROWS); return; }
+      if (row >= 0) { bakeSome(); return; }
       if (!baked || Math.abs(focus.x - cx) > DEPTH_REBAKE || Math.abs(focus.z - cz) > DEPTH_REBAKE) {
-        nx = Math.round(focus.x / DEPTH_CELL) * DEPTH_CELL; nz = Math.round(focus.z / DEPTH_CELL) * DEPTH_CELL; row = 0;
-        startBake();
-        bakeRows(baked ? DEPTH_ROWS : DEPTH_N);   // first bake is done in one go
+        nx = Math.round(focus.x / DEPTH_CELL) * DEPTH_CELL; nz = Math.round(focus.z / DEPTH_CELL) * DEPTH_CELL; row = col = softRow = 0;
+        startBake(); framesLeft = baked ? Math.ceil(DEPTH_N / DEPTH_ROWS) : 1;   // the first bake is done in one go
+        if (baked) countFresh(); bakeSome();
       }
     },
     stats, tex, busy: () => row >= 0,
@@ -1863,7 +1883,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         float ue = u + (ft.z - 0.5) * (0.24 + 0.42 * smoothstep(1.0, 4.0, d) * exp(-0.1 * d)) + 0.16 * exp(-0.14 * d);   // ragged, not ruled, edges (most of all beside her, where the strip is narrow and its rim runs dead straight from the bow)
         float edge = smoothstep(0.28, 0.72, ue) * (1.0 - smoothstep(0.76, 1.0, ue));      // the two arms of the V
         float rw = smoothstep(1.0, 1.6, uWindK);                                          // a rough sea tears the wake up sooner
-        float left = 1.0 - age, stern = 1.0 + 0.5 * exp(-max(d - 6.4, 0.0) / 5.0);        // churned hardest right behind the stern
+        float left = max(1.0 - age, 0.0), stern = 1.0 + 0.5 * exp(-max(d - 6.4, 0.0) / 5.0);        // churned hardest right behind the stern
         float arms = edge * pow(left, 1.3 + 0.5 * rw);
         float churn = smoothstep(5.0, 7.4, d) * (1.0 - smoothstep(0.30, 0.80, ue)) * left * sqrt(left) * stern;
         float tr = (1.0 - smoothstep(0.10, 0.36 + 0.3 * vData.z, ue)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life);   // the track down the middle outlives them
