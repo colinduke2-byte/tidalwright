@@ -2,7 +2,49 @@
 
 The player sends ideas as they come; the lead files each one here under a phase and gives it to an agent. Status:
 **running** (an agent is on it), **queued** (brief written, waits for a free agent slot), **later** (planned for a
-later phase), **done** (in a demo).
+later phase), **done** (in a demo). Anything marked **CHECK:** is not certain and needs a look.
+
+## Where things stand (draft of 23 December 2026)
+The game today:
+- **One connected sea.** The home islands, the far coral chain (about 9 km east) and the cold north (about 11 km north)
+  are on one sea and one map. There are no separate region maps to load between.
+- **16 boats**, quests (the first ten and 26 written ones), homesteads, village stalls and 61 achievements.
+- Co-op for up to 4 players, the desktop app code and the closed-beta tools. Nothing is on Steam yet.
+
+The ten-phase plan "one sea, better everywhere" (started 22 December) reviews and improves what is already built. Its
+parts are numbered 1 to 10. Those numbers are not the phase numbers of this roadmap.
+
+| Part of that plan | State |
+|---|---|
+| 1. Baseline | done |
+| 2. One connected world | being finished now (CHECK: which demo first holds it) |
+| 3. Water and sailing physics | being finished now |
+| 4. Boats | being finished now |
+| 5. Land and layout | being finished now |
+| 6. Towns, shops and homesteads | being finished now |
+| 7. Reefs, fish, wildlife and open water | being finished now |
+| 8. Character, fishing and progress | being finished now |
+| 9. Weather, light and sound | being finished now |
+| 10. Co-op, screens, controls and final pass | being finished now |
+
+Also being finished now, inside that plan: the cold north brought up to the standard of the rest of the world (then the
+same check on the coral chain), the final performance review, the full old-save and test runs, and the last demo.
+
+The plan left these out on purpose: the Steam release, a move to another graphics engine, and new boats, islands,
+species, wrecks, caves and town interiors. The open-water finds, homesteads and home sea fill-ins were its only additions.
+
+## What is left to the end of development, in order
+Details, dependencies and what only the player can do are in docs/PHASES.md.
+1. Finish the ten-phase plan (being finished now).
+2. Phase 10: early access on Steam for Windows.
+3. The first updates after launch (docs/EARLY-ACCESS.md).
+4. Phase 15: the mangrove delta.
+5. Phase 16: the deep ocean crossing.
+6. Phase 17: the drowned capital.
+7. Phase 18: the Fire Coast and the Pearl Banks.
+8. Version 1.0: leave Early Access.
+
+Phases 11 to 14 are already built (docs/PHASES.md).
 
 ## The showcase (player's direction, applies to every phase)
 The boats, the ocean and the base mechanics (sailing, swimming, diving, fishing, spearfishing, walking) are the
@@ -74,6 +116,11 @@ the schooners' aftmost sail touching its lower shrouds when deeply reefed on a b
 ocean.js near the luff); the shallow and deep seabed seam (seabed shading); wake and lantern glow on the water.
 
 ## Phase 5: the showcase (Demo 5)
+**Now: done.** The boats, water, sky and interface named here have since been built or rebuilt, and the ten-phase plan
+is taking them further. The status below is the old record of 4 December.
+CHECK: soft shadows to the horizon and the swimming overhaul were listed as not started on 4 December; confirm on screen
+that both are now as wanted.
+
 **Status, 4 December (Demo 5 so far, on main and in the demo link).**
 - Done:
   - horizon, sky and real stars, star charts, the sextant fix and the starlit voyage;
@@ -166,6 +213,8 @@ discs hidden across the world (wrecks, ruins, landmarks, the tavern, rare finds)
 player aboard or at home, with an option for music on or off. Open: the player's "home island" idea, still to hear.
 
 ## Phase 6: home and life at sea (Demo 7)
+**Now: done.** The house, outposts, settlers, stalls, docking, cooking, crew, pets and trophies are in the game. The
+ten-phase plan added homesteads on other islands (its part 6).
 Your island becomes a home, the boat becomes a place you live on, and every catch is useful.
 Fleet (docs/BOATS.md): the pearl lugger, the fishing smack and the catamaran; deck customising (teak or painted,
 rails, fittings, awnings), boat lights (lantern style, string lights, cabin glow) and furnishing the cabins.
@@ -222,6 +271,8 @@ with style points; climbing to bird nests for photos and feathers (never eggs); 
 campfire nights on a beach to sleep, cook and hear a story or rumour.
 
 ## Phase 7: trade, fleet and the found story (Demo 8)
+**Now: done.** Traders, the bigger fleet (16 boats in all), crafting, night fishing, cliff diving, the story and its
+ending, and co-op trading are in. Trader prices and earnings were tuned again in the ten-phase plan.
 Moved from Phase 6 (player's decision, so Demo 7 is not held up):
 - crafting at the workshop: lures, nets, pots, spear tips and lift bags;
 - better dive lights: a wide-beam torch, a long-throw torch, a blue torch that makes coral and some fish glow, and a head lamp;
@@ -243,6 +294,8 @@ traders (player's note: up close today they are grey placeholder shapes, a box h
 civilisation, the lighthouse keeper, Captain Hale and the lost submarine together; deeper dive gear for the trench.
 
 ## Phase 8: the home sea complete (Demo 9)
+**Now: done, and covered again by the ten-phase plan** (fleet, land, seasons, weather, storms and racing). The home sea
+is now one part of the larger connected sea, and there are 16 boats, not 12.
 Everything in the current 16 km sea finished to the AA standard before the world grows.
 Fleet finishing pass (docs/BOATS.md): carving, gold leaf, nameboards, sail emblems, signal flags and island burgees,
 bell, wheel and tiller styles; every option checked on every boat; all 12 boats brought up to the best one. More
@@ -271,6 +324,9 @@ Racing (player's pick): regattas around buoys at Gullhaven with ghost boats to b
 and co-op races between friends.
 
 ## Phase 9: technology review, polish and closed beta
+**Now: done, except what needs the player.** The decision was to stay on the web code with a desktop app (docs/TECH.md).
+The beta build and its feedback form are built. CHECK: no record that any tester has been sent a build. The WebGPU
+measurement on a real PC is still to run.
 Technology review (player's choice: web now, decide later): measure what three.js on WebGPU in a desktop wrapper can do for the huge world (streaming, view distance, water, crowds of fish, 4 players), and decide whether to stay on the web code or port to a full engine before the far regions. The decision and its evidence go in docs/TECH.md. The browser link stays playable either way.
 Accessibility (player's picks): rebindable keys, controller support, hold or toggle, mouse sensitivity; difficulty
 helpers (aim assist, easier fish fights, longer breath, auto-trim).
@@ -283,14 +339,22 @@ testing; co-op between real players on the published link; the Phase 4 leftovers
 Closed beta (wave 5, 14 December 2026): the beta build is marked 0.9.4-beta.1 with an on-screen beta label, an error log
 and a Send feedback form on the title screen and pause menu (docs/BETA.md); the Steam page text and art list are drafts in
 docs/STEAM-PAGE.md and docs/STEAM-ART.md. Where reports go, sending the build to testers and everything on Steam wait for
-Colin.
+the player.
 
 ## Phase 10: early access on Steam (PC)
+**Now: later. This is the next phase after the ten-phase plan.** The game-side work of its first waves is built; the
+Steam side is not set up. The early-access game is now the whole connected sea (home, coral chain and north), not only
+the home sea. See docs/PHASES.md.
+
 The home sea as the early-access game, on Steam for PC, with a browser link kept alive. Co-op up to 4 players. Business model still to decide.
 
 A desktop build, Steam co-op and achievements, cloud saves, trailer and store art, an early-access update plan.
 
 ## Phase 11 and on: the huge world (player's direction: a huge world, AA quality)
+**Now:** the region technology (Phase 11), the far coral chain (12), the cold north (13) and the feel and systems pass
+(14) are built. The ten-phase plan then replaced the long separate voyages with one connected sea, a few minutes apart.
+The mangrove delta, deep ocean crossing, drowned capital, Fire Coast and Pearl Banks are still to build.
+CHECK: whether new regions join the connected sea at a short distance, or are reached by a long voyage as written below.
 New regions reached by long voyages from the home sea, one big update each, each with its own islands, sea life,
 weather, people, boats, recipes, music discs, wrecks and story threads. The travel tools from Phase 6 (sleep, autopilot, skippers, fast travel between outposts) keep long voyages fun.
 Reaching them takes the right boat and gear
