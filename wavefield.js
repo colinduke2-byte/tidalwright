@@ -13,7 +13,7 @@
 // ones, so a shift of the origin (origin.js) moves nothing. An island that moves, or a new one, is simply another patch.
 import * as THREE from 'three';
 import { ORIGIN } from './origin.js';
-import { solveStream, STREAM } from './tidestream.js';
+import { solveStream, psiOpen, STREAM } from './tidestream.js';
 import { SEA, TIDE_SEA, TW_SEA_GLSL } from './sealevel.js';   // the tide: the field is worked out at the mean level, what breaks goes by the water that is there
 
 export const FIELD = {
@@ -50,7 +50,7 @@ export function groupRatio(k0, k, h) { if (k0 * h > 6) return 1; const c = k0 / 
 
 // channels of a patch and of the window: 0..2 lead of waves 0, 1, 2; 3 strength of the long waves; 4..6 lead of the storm swells;
 // 7 strength of the 21 m wave; 8 strength of the short waves; 9 depth (m, at most 60); 10, 11 the tidal stream at full flood, x and z (m/s, tidestream.js)
-const CH = 12;
+const CH = 13;
 /**
  * createWaveField({ waves, groundAt, islands })
  *   waves     [{ dx, dz, k }] the eight waves of ocean.js (0..4 fair weather, 5..7 storm)
@@ -60,9 +60,10 @@ const CH = 12;
 export function createWaveField({ waves, wavesAt = () => waves, islands, onChange = null } = {}) {
   const N = FIELD.n, C = FIELD.cell, patches = new Map(), queue = [];
   const tex = [0, 1, 2].map((i) => { const t = new THREE.DataTexture(new Float32Array(N * N * 4), N, N, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.name = 'tw-wavefield-' + i; return t; });
+  const texP = new THREE.DataTexture(new Float32Array(N * N), N, N, THREE.RedFormat, THREE.FloatType); texP.minFilter = texP.magFilter = THREE.LinearFilter; texP.generateMipmaps = false; texP.name = 'tw-wavefield-psi';   // the stream function: which streamline a place lies on (ocean.js draws the smooth lanes along them)
   let front = new Float32Array(N * N * CH), back = new Float32Array(N * N * CH);
   const B = 16, BN = N / B; let live = new Uint8Array(BN * BN), liveB = new Uint8Array(BN * BN);
-  const uniforms = { uFldA: { value: tex[0] }, uFldB: { value: tex[1] }, uFldC: { value: tex[2] }, uFldR: { value: new THREE.Vector4(0, 0, 1 / (N * C), 0) }, uTwSea: SEA.u, uTwFlow: { value: new THREE.Vector4(0, 0, 0, 0) } };   // uTwFlow: how hard the stream runs now (-1 .. 1, + the flood), the wind's way (x, z) times its share in wind against stream
+  const uniforms = { uFldA: { value: tex[0] }, uFldB: { value: tex[1] }, uFldC: { value: tex[2] }, uFldP: { value: texP }, uFldR: { value: new THREE.Vector4(0, 0, 1 / (N * C), 0) }, uTwSea: SEA.u, uTwFlow: { value: new THREE.Vector4(0, 0, 0, 0) } };   // uTwFlow: how hard the stream runs now (-1 .. 1, + the flood), the wind's way (x, z) times its share in wind against stream
   const FLOW = uniforms.uTwFlow.value;
   let world = null, wx = 0, wz = 0, on = false, nx = 0, nz = 0, row = -1, stale = false, lastF = null, sig = '', lastIsles = null;
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -160,8 +161,8 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
     }
     for (let i = 0; i < nxC * nzC; i++) { data[i * CH + 9] = clamp(D[i], -2, 60); if ((i & 32767) === 32767) yield; }
     if (TIDE_SEA.on) {   // the tidal stream: at a patch's edge it is the open sea's
-      const V = yield* solveStream(D, nxC, nzC, C), f = FIELD.fade * Math.min(nxC, nzC);
-      for (let j = 0; j < nzC; j++) { for (let i = 0; i < nxC; i++) { const o = j * nxC + i; if (V[o * 2] === 0 && V[o * 2 + 1] === 0) continue; const k = sm(0, f, Math.min(i, j, nxC - 1 - i, nzC - 1 - j)); data[o * CH + 10] = V[o * 2] * k; data[o * CH + 11] = V[o * 2 + 1] * k; } if (!(j & 7)) yield; }
+      const V = yield* solveStream(D, nxC, nzC, C, P.i0 * C, P.j0 * C), f = FIELD.fade * Math.min(nxC, nzC);
+      for (let j = 0; j < nzC; j++) { for (let i = 0; i < nxC; i++) { const o = j * nxC + i; data[o * CH + 12] = V[o * 3 + 2]; if (V[o * 3] === 0 && V[o * 3 + 1] === 0) continue; const k = sm(0, f, Math.min(i, j, nxC - 1 - i, nzC - 1 - j)); data[o * CH + 10] = V[o * 3] * k; data[o * CH + 11] = V[o * 3 + 1] * k; } if (!(j & 7)) yield; }
     }
     // what differs from the open sea by less than a hair is the open sea: ocean.js then skips the field there
     P.data = data; P.gen = null; stale = true;
@@ -204,7 +205,7 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
     }
   }
   // the stream of two patches that lie over one another is one stream, worked out twice: the stronger answer (a patch's own fades at its edge)
-  const flowOver = (o, x, z) => { if (x * x + z * z > back[o + 10] * back[o + 10] + back[o + 11] * back[o + 11]) { back[o + 10] = x; back[o + 11] = z; } };
+  const flowOver = (o, x, z, psi) => { if (x * x + z * z > back[o + 10] * back[o + 10] + back[o + 11] * back[o + 11]) { back[o + 10] = x; back[o + 11] = z; back[o + 12] = psi; } };
   // one row of a coarse patch, read between its cells
   const _cs = new Float64Array(CH);
   function layCoarse(P, j, i0, j0, o0) {
@@ -212,8 +213,8 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
     for (let i = 0; i < N; i++) {
       const u = (i0 + i) / P.m - P.i0, a = Math.floor(u), fu = u - a; if (a < 0 || a >= P.nxC - 1) continue;
       const q = (b * P.nxC + a) * CH, r = P.nxC * CH, o = o0 + i * CH;
-      for (let c = 0; c < 12; c++) _cs[c] = (D[q + c] * (1 - fu) + D[q + CH + c] * fu) * (1 - fv) + (D[q + r + c] * (1 - fu) + D[q + r + CH + c] * fu) * fv;
-      for (const c of [0, 1, 2, 4, 5, 6]) back[o + c] += _cs[c]; flowOver(o, _cs[10], _cs[11]);
+      for (let c = 0; c < CH; c++) _cs[c] = (D[q + c] * (1 - fu) + D[q + CH + c] * fu) * (1 - fv) + (D[q + r + c] * (1 - fu) + D[q + r + CH + c] * fu) * fv;
+      for (const c of [0, 1, 2, 4, 5, 6]) back[o + c] += _cs[c]; flowOver(o, _cs[10], _cs[11], _cs[12]);
       for (const c of [3, 7, 8]) back[o + c] *= _cs[c];
       if (_cs[9] < back[o + 9]) back[o + 9] = _cs[9];
     }
@@ -222,7 +223,7 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
   function layRows(count) {
     const i0 = nx - N / 2, j0 = nz - N / 2;
     for (const end = Math.min(N, row + count); row < end; row++) {
-      const j = row, o0 = j * N * CH; for (let i = 0; i < N; i++) neutral(back, o0 + i * CH);
+      const j = row, o0 = j * N * CH; for (let i = 0; i < N; i++) { neutral(back, o0 + i * CH); back[o0 + i * CH + 12] = psiOpen((i0 + i) * C, (j0 + j) * C); }
       for (const P of patches.values()) {
         if (P.m > 1) { layCoarse(P, j, i0, j0, o0); continue; }
         const pj = j0 + j - P.j0; if (!P.data || pj < 0 || pj >= P.nzC) continue;
@@ -230,7 +231,7 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
           const q = (pj * P.nxC + i0 + i - P.i0) * CH, o = o0 + i * CH, D = P.data;
           back[o] += D[q]; back[o + 1] += D[q + 1]; back[o + 2] += D[q + 2]; back[o + 4] += D[q + 4]; back[o + 5] += D[q + 5]; back[o + 6] += D[q + 6];
           back[o + 3] *= D[q + 3]; back[o + 7] *= D[q + 7]; back[o + 8] *= D[q + 8]; if (D[q + 9] < back[o + 9]) back[o + 9] = D[q + 9];
-          flowOver(o, D[q + 10], D[q + 11]);
+          flowOver(o, D[q + 10], D[q + 11], D[q + 12]);
         }
       }
       if (F.quiet) {   // ice on the water (ice.js): it takes the short waves first and lets some of the long swell through
@@ -247,11 +248,12 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
         if (d > 0.004 || Math.abs(back[o + 3] - 1) > 0.002 || Math.abs(back[o + 7] - 1) > 0.002 || Math.abs(back[o + 8] - 1) > 0.002 || back[o + 9] < 12 || Math.abs(back[o + 10]) + Math.abs(back[o + 11]) > 0.02) mark(i, j);
         else neutral(back, o);
       }
-      for (let t = 0; t < 3; t++) { const a = tex[t].image.data; for (let i = j * N * 4, o = o0 + t * 4, e = i + N * 4; i < e; i += 4, o += CH) { a[i] = back[o]; a[i + 1] = back[o + 1]; a[i + 2] = back[o + 2]; a[i + 3] = back[o + 3]; } }   // (sent to the card only when all of it is laid)
+      for (let t = 0; t < 3; t++) { const a = tex[t].image.data; for (let i = j * N * 4, o = o0 + t * 4, e = i + N * 4; i < e; i += 4, o += CH) { a[i] = back[o]; a[i + 1] = back[o + 1]; a[i + 2] = back[o + 2]; a[i + 3] = back[o + 3]; } }
+      { const a = texP.image.data; for (let i = 0; i < N; i++) a[j * N + i] = back[o0 + i * CH + 12]; }   // (sent to the card only when all of it is laid)
     }
     if (row < N) return;
     [front, back] = [back, front]; [live, liveB] = [liveB, live];
-    for (const t of tex) t.needsUpdate = true;
+    for (const t of tex) t.needsUpdate = true; texP.needsUpdate = true;
     wx = nx; wz = nz; row = -1; on = true; F.any = live.some((v) => v); place(); if (onChange) onChange();
   }
   const mark = (i, j) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const x = (i + a) >> 4, y = (j + b) >> 4; if (x >= 0 && y >= 0 && x < BN && y < BN) liveB[y * BN + x] = 1; } };

@@ -111,7 +111,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       uniforms: { uWaveA: ou.uWaveA, uWaveB: ou.uWaveB, uWavePh: ou.uWavePh, uNzO: ou.uNzO, uT: ou.uT, uFocus: ou.uFocus, uRogueA: ou.uRogueA, uRogueB: ou.uRogueB, uRogueC: ou.uRogueC,
         uHullInv: ou.uHullInv, uHull: ou.uHull, uHullZ: ou.uHullZ, uHullM: ou.uHullM,   // the boat's mask and waves (ocean.js HULL)
         uHullXN: ou.uHullXN, uHullXInv: ou.uHullXInv, uHullXZ: ou.uHullXZ, uHullXM: ou.uHullXM, uHullXC: ou.uHullXC, uHullXTex: ou.uHullXTex,   // and the other boats' (ocean.js HULLX)
-        uFldA: ou.uFldA, uFldB: ou.uFldB, uFldC: ou.uFldC, uFldR: ou.uFldR, uFldS: ou.uFldS, uTwSea: ou.uTwSea, uTwFlow: ou.uTwFlow,   // the waves near land (wavefield.js)
+        uFldA: ou.uFldA, uFldB: ou.uFldB, uFldC: ou.uFldC, uFldP: ou.uFldP, uFldR: ou.uFldR, uFldS: ou.uFldS, uTwSea: ou.uTwSea, uTwFlow: ou.uTwFlow,   // the waves near land (wavefield.js)
         uRain: ou.uRain,                                                                // rain rings from below
         uFog: U.uFog, uUw: U.uUw, uSun: U.uSun, uSky: U.uSky, uGlare: U.uGlare, uDay: U.uDay, uCamDepth: U.uCamDepth },
       vertexShader: ocean.mesh.material.vertexShader, side: THREE.BackSide, transparent: true, depthWrite: true, fog: false,

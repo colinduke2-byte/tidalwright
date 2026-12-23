@@ -17,9 +17,11 @@ export const STREAM = {
 /** Fish feed where the stream carries food past them: the mean wait for a bite there, for a stream of v m/s (1 at slack). */
 export const streamBite = (v) => 1 - 0.2 * sm(0.12, 0.34, v);
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-/** D: depths (m, > 0 water), nx * nz cells of C m. Yields now and then; returns Float32Array [x, z] a cell. */
-export function* solveStream(D, nx, nz, C) {
-  const fx = Math.sin(STREAM.set), fz = Math.cos(STREAM.set), out = new Float32Array(nx * nz * 2), Q = STREAM.open * (STREAM.H[0] + STREAM.H[1]);
+/** The stream function of the open sea at (x, z): it grows across the stream, and along a streamline it stays the same. */
+export const psiOpen = (x, z) => STREAM.open * (STREAM.H[0] + STREAM.H[1]) * (Math.sin(STREAM.set) * z - Math.cos(STREAM.set) * x);
+/** D: depths (m, > 0 water), nx * nz cells of C m, the first at (X0, Z0). Yields now and then; returns Float32Array [x, z, psi] a cell. */
+export function* solveStream(D, nx, nz, C, X0 = 0, Z0 = 0) {
+  const fx = Math.sin(STREAM.set), fz = Math.cos(STREAM.set), out = new Float32Array(nx * nz * 3), Q = STREAM.open * (STREAM.H[0] + STREAM.H[1]);
   let top = 1e9; for (let i = 0; i < D.length; i++) if (D[i] < top) top = D[i];
   if (top > STREAM.deep[0]) return out;   // no shoal, no land: nothing for a stream to run round
   let psi = null, pn = 0, pm = 0, pq = 0;
@@ -45,16 +47,16 @@ export function* solveStream(D, nx, nz, C) {
   }
   if (!psi) return out;
   const at = (i, j) => { const u = clamp(i / pq, 0, pn - 1.001), v = clamp(j / pq, 0, pm - 1.001), a = u | 0, b = v | 0, s = u - a, t = v - b, r = b * pn + a; return (psi[r] * (1 - s) + psi[r + 1] * s) * (1 - t) + (psi[r + pn] * (1 - s) + psi[r + pn + 1] * s) * t; };
-  const e = pq, d2 = 2 * e * C, out16 = Math.max(1, Math.floor(3000 / nx));
+  const psi0 = psiOpen(X0, Z0), e = pq, d2 = 2 * e * C, out16 = Math.max(1, Math.floor(3000 / nx));
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
-      const o = j * nx + i, h = D[o]; if (!(h > STREAM.shore[0]) || h > STREAM.deep[1]) continue;
+      const o = j * nx + i, h = D[o]; out[o * 3 + 2] = at(i, j) + psi0; if (!(h > STREAM.shore[0]) || h > STREAM.deep[1]) continue;
       let w = 0; for (let b = Math.max(0, j - 1); b <= Math.min(nz - 1, j + 1); b++) for (let c = Math.max(0, i - 1); c <= Math.min(nx - 1, i + 1); c++) if (D[b * nx + c] > STREAM.shore[0]) w++;
       if (w < 4) continue;   // a creek narrower than the cells: they cannot tell along it from across it, so it lies slack
       const H = STREAM.H[0] + Math.min(h, STREAM.H[1]), i0 = Math.max(0, i - e), i1 = Math.min(nx - 1, i + e), j0 = Math.max(0, j - e), j1 = Math.min(nz - 1, j + e);
       let x = (at(i, j1) - at(i, j0)) / d2 / H, z = -(at(i1, j) - at(i0, j)) / d2 / H;
       const v = Math.hypot(x, z), k = sm(3, 7, w) * sm(STREAM.shore[0], STREAM.shore[1], h) * (1 - sm(STREAM.deep[0], STREAM.deep[1], h)) / Math.sqrt(Math.sqrt(1 + (v / STREAM.most) ** 4));   // (a sharp limit: what runs harder keeps its lead)
-      out[o * 2] = x * k; out[o * 2 + 1] = z * k;
+      out[o * 3] = x * k; out[o * 3 + 1] = z * k;
     }
     if (!(j % out16)) yield;
   }

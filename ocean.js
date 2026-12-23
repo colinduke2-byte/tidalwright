@@ -326,7 +326,7 @@ const WATER_VERT = /* glsl */`
   varying vec3 vWorld;
   varying vec3 vRogue;       // rogue wave: height 0..1, slope x, slope z
   varying vec4 vFA, vFB, vFC, vFG;   // the waves near land (wavefield.js), and the turn of the two longest
-  varying vec2 vFlow;        // the tidal stream (m/s)
+  varying vec3 vFlow; uniform sampler2D uFldP;        // the tidal stream (m/s), and which of its streamlines runs here
   #ifdef TW_ZONE_TINT
   uniform sampler2D uZoneS, uZoneM, uZoneD;   // colour multipliers by sea zone over the whole world (setZoneTint)
   uniform vec3 uZoneRect;                     // centre x, centre z, 1 / size
@@ -341,7 +341,7 @@ const WATER_VERT = /* glsl */`
     vTintS = texture2D(uZoneS, zuv).rgb; vTintM = texture2D(uZoneM, zuv).rgb; vTintD = texture2D(uZoneD, zuv).rgb;
     #endif
     float dist = length(p0 - uFocus.xz);
-    twField(p0); vFA = fldA; vFB = fldB; vFC = fldC; vFG = vec4(0.0); vFlow = fldW;
+    twField(p0); vFA = fldA; vFB = fldB; vFC = fldC; vFG = vec4(0.0); vFlow = vec3(fldW, uFldR.w > 0.5 ? texture2D(uFldP, (p0 - uFldR.xy) * uFldR.z + 0.5).r : 0.0);
     if (abs(fldA.x) + abs(fldA.y) > 0.01) {   // how the leads of the two longest fair-weather waves change along x and z: their crests' turn
       vec4 k = fldA, kb = fldB, kc = fldC; vec2 e = vec2(6.0, 0.0);
       twField(p0 + e.xy); vec2 x1 = fldA.xy; twField(p0 - e.xy); vec2 x0 = fldA.xy; twField(p0 + e.yx); vec2 z1 = fldA.xy; twField(p0 - e.yx); vec2 z0 = fldA.xy;
@@ -566,7 +566,7 @@ const WATER_FRAG = /* glsl */`
   varying vec2 vP0;
   varying vec3 vWorld;
   varying vec3 vRogue;
-  varying vec4 vFA, vFB, vFC, vFG; varying vec2 vFlow;
+  varying vec4 vFA, vFB, vFC, vFG; varying vec3 vFlow;
   uniform vec4 uSpout, uSpoutB;   // waterspout marks: x, z, spot radius, darkness; spin, streaks, spray ring
   #ifdef TW_ZONE_TINT
   varying vec3 vTintS, vTintM, vTintD;
@@ -685,23 +685,26 @@ const WATER_FRAG = /* glsl */`
         paw *= min(uGustDir.z, 1.0) * (1.0 - uDive) * (1.0 - smoothstep(100.0, 380.0, camDist));
       }
     }
-    // The tidal stream (tidestream.js) shows as the water itself does: long smooth lanes lie along it between ruffled water, with
-    // threads of old foam gathered in them, and all of it moves with the stream. The foam's pattern is read four times along
-    // the stream (so it is drawn out that way wherever the stream turns) in two layers that take over from each other.
-    float lane = 0.0, thread = 0.0, flowV = length(vFlow), flowK = smoothstep(0.07, 0.30, flowV) * (1.0 - smoothstep(260.0, 620.0, camDist)) * (1.0 - uDive), flowFp = length(fwidth(vWorld.xz));
+    // The tidal stream (tidestream.js) shows as the water itself does: long smooth lanes lie along its streamlines between ruffled
+    // water, part round an island and close again behind it, with broken threads of old foam gathered in them. What breaks them up
+    // moves with the stream (two layers that take over from each other).
+    float lane = 0.0, thread = 0.0, flowV = length(vFlow.xy), flowK = smoothstep(0.07, 0.26, flowV) * (1.0 - smoothstep(300.0, 700.0, camDist)) * (1.0 - uDive);
+    float flowFp = length(fwidth(vWorld.xz)), psiFp = min(fwidth(vFlow.z) / 480.0, 1.0);   // (outside the branch: derivatives need every pixel)
     if (flowK > 0.0) {
-      vec2 fd = vFlow / flowV, fs = vec2(0.0); float lod = log2(max(flowFp * 3.0, 1.0));
+      vec2 br = vec2(0.0); float lod = log2(max(flowFp, 0.125));
       for (int m = 0; m < 2; m++) {
-        float ph = fract(uT / 28.0 + float(m) * 0.5); vec2 q = p - vFlow * ((ph - 0.5) * 28.0) + float(m) * vec2(19.0, 37.0), r = vec2(0.0);
-        for (int k = 0; k < 4; k++) r += textureLod(uFoamTex, (q + fd * ((float(k) - 1.5) * 8.0)) * 0.015625, lod).br;
-        fs += r * 0.25 * (1.0 - abs(2.0 * ph - 1.0));
+        float ph = fract(uT / 28.0 + float(m) * 0.5), w = 1.0 - abs(2.0 * ph - 1.0); vec2 q = p - vFlow.xy * ((ph - 0.5) * 28.0) + float(m) * vec2(19.0, 37.0);
+        br += w * vec2(textureLod(uFoamTex, q * 0.0078125, lod + 1.0).a, textureLod(uFoamTex, q * 0.03125, lod + 3.0).r);
       }
-      lane = smoothstep(0.47, 0.66, fs.x) * flowK; thread = smoothstep(0.55, 0.72, fs.y) * (0.35 + 0.65 * lane) * flowK;
+      float s = vFlow.z / 480.0, ls = log2(max(psiFp * 256.0, 1.0));
+      lane = smoothstep(0.38, 0.70, textureLod(uFoamTex, vec2(s, 0.37), ls).b * 0.7 + br.x * 0.3) * flowK;
+      float tq = abs(textureLod(uFoamTex, vec2(s + 0.31, 0.71), ls).b - 0.5 + (br.y - 0.5) * 0.10), tw = 0.03 + 0.05 * br.x;
+      thread = (1.0 - smoothstep(tw * 0.4, tw + 6.0 * psiFp, tq)) * smoothstep(0.38, 0.62, br.y) * smoothstep(0.35, 0.65, br.x) * flowK * (1.0 - smoothstep(120.0, 380.0, camDist));
     }
     // Light airs leave glassy patches between the cat's-paws; from a fair breeze up the whole sea is ruffled.
     float glassy = (1.0 - smoothstep(0.35, 0.85, uWind)) * (1.0 - smoothstep(0.24, 0.68, gustN + (n1 - 0.5) * 0.3)) * (1.0 - paw);
-    glassy = max(glassy, lane * 0.8);
-    float ruffle = (0.5 + 0.8 * gust + 0.9 * paw + 0.35 * flowK) * uChop * (1.0 - 0.88 * glassy);
+    glassy = max(glassy, lane * 0.9);
+    float ruffle = (0.5 + 0.8 * gust + 0.9 * paw + 0.6 * flowK) * uChop * (1.0 - 0.88 * glassy);
     float ruffleK = 0.3 + 0.7 * smoothstep(0.35, 0.85, uWind) - 0.3 * glassy;   // sparkles need ripples (1 from a fair breeze up)
     vec2 w1 = uWindDir, w2 = vec2(uWindDir.x * 0.6 - uWindDir.y * 0.8, uWindDir.y * 0.6 + uWindDir.x * 0.8);
     vec2 w3 = vec2(uWindDir.x * 0.75 + uWindDir.y * 0.66, uWindDir.y * 0.75 - uWindDir.x * 0.66);
@@ -939,7 +942,7 @@ const WATER_FRAG = /* glsl */`
       float sv = texture2D(uFoamTex, st).r * 0.75 + ft.y * 0.25;
       lace = smoothstep(0.86 - 0.22 * sk, 1.04 - 0.18 * sk, sv) * (0.10 + 0.20 * sk);
     }
-    lace = max(lace, twFoam(ft.x, thread * 0.42, 0.22, fp) * 0.42);   // the stream's threads of foam
+    lace = max(lace, twFoam(ft.x, thread * 0.62, 0.22, fp) * 0.55);   // the stream's threads of foam
     float breaking = max(foam, lace);         // open-sea foam only (for the night glow)
     // The rogue wave: dark steep faces, a breaking crest, lace streaming down its back.
     col = mix(col, cDeep, smoothstep(0.06, 0.4, length(vRogue.yz)) * 0.55);
