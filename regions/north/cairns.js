@@ -128,7 +128,10 @@ function kerbOf(S, si, groundAt) {
 /** What is solid at the cairns for someone on foot: { x, z, r } (the pile and its terrace's kerb). */
 export function cairnSolids(sites) { return sites.map((S) => ({ x: S.x, z: S.z, r: TERRACE_R - 0.15 })); }
 
-export function cairnGeometry(sites, paves = [], groundAt = null) {
+const drain = (g) => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+export function cairnGeometry(sites, paves = [], groundAt = null) { return drain(cairnGeometrySteps(sites, paves, groundAt)); }
+/** A cairn a step (near.js takes a step a frame as she sails in). */
+function* cairnGeometrySteps(sites, paves, groundAt) {
   const pos = [], nor = [], col = [];
   const tri = (a, b, d, ca, cb = ca, cd = ca) => {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
@@ -141,7 +144,8 @@ export function cairnGeometry(sites, paves = [], groundAt = null) {
     if (top) { const T = rings[rings.length - 1], k = cols[cols.length - 1]; for (let i = 1; i + 1 < T.length; i++) tri(T[0], T[i], T[i + 1], k); }
   };
   const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k), round = (x, y, z, r, n, a0 = 0) => { const R = []; for (let i = 0; i < n; i++) { const a = a0 + i / n * Math.PI * 2; R.push([x + Math.sin(a) * r, y, z + Math.cos(a) * r]); } return R; };   // (sin, cos): anticlockwise from above
-  sites.forEach((S, si) => {
+  for (let si = 0; si < sites.length; si++) {
+    const S = sites[si]; if (si) yield;
     const rng = mulberry(1306 + si * 97), grey = () => GREYS[Math.floor(rng() * GREYS.length)], G = (x, z) => { const g = groundAt ? groundAt(x, z) : S.ground; return Number.isFinite(g) ? g : S.ground; };
     const sx = Math.sin(S.sea), sz = Math.cos(S.sea), P = PILES[S.id] || PILES.sky, at = (u, y, v) => [S.x + sz * u + sx * v, y, S.z - sx * u + sz * v];   // v out to sea, u to the right as you look at the face from the water
     /** A rough stone: w along ry's right, d deep; rough 0..1. soft: its shoulders worn off (18 triangles, or 10 square). */
@@ -161,6 +165,7 @@ export function cairnGeometry(sites, paves = [], groundAt = null) {
     loft([round(S.x, lo - 0.1, S.z, TERRACE_R - 0.3 + nc * 0.05, 9), round(S.x, S.foot - 0.07, S.z, TERRACE_R - 0.32, 9)], [shade(TINT.heart, 0.9), shade('#7d807a', 1)]);
     for (let k = 0; k < 5; k++) { const a = S.sea + (k - 2) * 0.5, d = 1.48, x = S.x + Math.sin(a) * d, z = S.z + Math.cos(a) * d; if (G(x, z) > S.foot) continue; stone(x, S.foot - 0.12, z, 0.68 + rng() * 0.1, 0.13 + rng() * 0.02, 0.56, a, '#8f928c', { rough: 0.6, soft: false }); }   // the flags where people stand to read it, worn pale
     for (const K of kerbOf(S, si, groundAt)) { const y = Math.max(S.foot - 0.1, G(K.x, K.z) - 0.08); stone(K.x, y, K.z, K.r * 1.9, K.h + 0.12, K.r * 1.5, K.a + (rng() - 0.5) * 0.5, grey(), { rough: 1 }); }
+    yield;
     // ---- the pile
     let y = S.foot - 0.04; const H0 = P.courses.reduce((q, [, h]) => q + h, 0), fit = (PILE_H - 0.3) / H0;
     P.courses.forEach(([r, h0, n], ci) => {
@@ -201,7 +206,8 @@ export function cairnGeometry(sites, paves = [], groundAt = null) {
       for (const a of [0.3, 1.5, 2.6]) rod(at(O[0] - Math.sin(a) * 0.2, F + 0.03, O[1] - Math.cos(a) * 0.2), at(O[0] + Math.sin(a) * 0.14, F + 0.11, O[1] + Math.cos(a) * 0.14), 0.032, TINT.char, '#5a4a3c');
       for (let i = 0; i < 5; i++) rod(at(-1.42 + (i % 3) * 0.1, F + 0.04 + (i > 2) * 0.08, 0.55), at(-1.18 + (i % 3) * 0.1, F + 0.04 + (i > 2) * 0.08, 1.15), 0.045, TINT.wood);
     } else if (S.id === 'last') { rod(at(1.05, F - 0.05, 1.2), at(1.3, F + 0.62, 1.02), 0.075, TINT.bone); rod(at(1.3, F + 0.62, 1.02), at(1.2, F + 1.15, 0.72), 0.055, TINT.bone); coil(-1.1, 1.08, 0.2); { const p = at(-1.1, 0, 1.08); stone(p[0], F, p[2], 0.16, 0.12, 0.13, 1, TINT.quartz, { rough: 1.2 }); } }   // a whale's rib stood in the kerb, a last coil of rope with a white stone in it
-  });
+  }
+  yield;
   // the flagstones a disc lies on (regions/north/discs.js site.pave): flat slabs in a rough ring round a middle one, their tops level
   // at the patch's top, sunk deep enough to meet the ground on its low side
   const box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), bp = box.attributes.position.array, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3();
@@ -258,11 +264,12 @@ function makeCard(doc) {
   return card;
 }
 
-export function createCairns(ctx = {}) {
+export function createCairns(ctx = {}) { return drain(cairnSteps(ctx)); }
+export function* cairnSteps(ctx = {}) {
   const story = ctx.pkg && ctx.pkg.story, stats = { updates: 0, hidden: false, disposed: false, drawn: false, interactables: 0 };
   if (!story || !Array.isArray(story.cairns)) return { stats, thread: null, sites: [], mesh: null, update() {}, hide() {}, dispose() {} };
   const groundAt = ctx.world && typeof ctx.world.groundAt === 'function' ? (x, z) => ctx.world.groundAt(x, z) : () => 2;
-  const sites = placeCairns(story, groundAt);
+  const sites = placeCairns(story, groundAt); yield;
   const paves = placePaving(ctx.pkg.discs, groundAt);
   const state = ctx.state && ctx.state.g ? ctx.state : null;
   const thread = state ? createThread({ state, story }) : null;
@@ -271,7 +278,7 @@ export function createCairns(ctx = {}) {
   const undo = [];
   let mesh = null;
   if (ctx.scene && ctx.scene.add) {
-    mesh = new THREE.Mesh(cairnGeometry(sites, paves, groundAt), mats().rock); mesh.name = 'north-cairns'; mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh = new THREE.Mesh(yield* cairnGeometrySteps(sites, paves, groundAt), mats().rock); mesh.name = 'north-cairns'; mesh.castShadow = true; mesh.receiveShadow = true;
     ctx.scene.add(mesh); stats.drawn = true;
   }
   if (stats.drawn && ctx.world) undo.push(addSolids(ctx.world, cairnSolids(sites)));   // nobody walks through them

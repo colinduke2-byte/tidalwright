@@ -3083,7 +3083,7 @@ function buildSmallSkin(B, o) { return drain(buildSmallSkinSteps(B, o, false)); 
 // The same skin in steps (Phase 14: a fjord boat's fit-out was 34 to 48 ms in one frame, most of it this skin): a generator that
 // yields, when fine, after every SKIN_ROWS stations of planking and between the parts after it, and returns what buildSmallSkin
 // returns. The same code runs either way, so the skin is the same; refitBoatModelSteps keeps the module state across the yields.
-const SKIN_ROWS = 16;
+const SKIN_ROWS = 8;
 function* buildSmallSkinSteps(B, o, fine = true) {
   const zs = [];
   { const Z = HL.Z; for (let i = 0; i < Z.length - 1; i++) for (let k = 0; k < o.sub; k++) zs.push(lerp(Z[i], Z[i + 1], k / o.sub)); zs.push(Z[Z.length - 1]); }
@@ -3355,6 +3355,7 @@ function* buildShipsBoatSteps(G, base, mat) {
           return { z, k, g, pts }; }) };
     }
   } finally { HL = keepHL; Object.assign(C, keepCol); Object.assign(FIN, keepFin); }
+  yield;
   // the chocks: a timber across the deck under each end (q.chocks: where, from her middle), her bottom resting on it. Each one's
   // top is found on the boat as built (her keel strip, skeg or plate there, whatever the small boat's lines make them), 4 mm
   // under her lowest point over the chock's width: no clash.
@@ -4002,7 +4003,7 @@ export function refitBoatModel(model, LOOK, spec = {}) { return drain(refitSteps
 // state (the colours C, the lines HL, the finish FIN and the bow roller) is the caller's again, and this job's is put back for the
 // next part, so the player's boat or another built in between is not changed and does not change this one. The last call leaves the
 // roller where the fit-out puts it, as refitBoatModel does (boatkit.js puts the player's back). Other boats refit in fewer parts.
-export const REFIT_STEPS_MAX = 10;   // no fit-out takes more parts than this (tests/perf/build-steps-node.mjs; boatkit.js kitWarm)
+export const REFIT_STEPS_MAX = 16;   // no fit-out takes more parts than this (tests/perf/build-steps-node.mjs; boatkit.js kitWarm)
 export function refitBoatModelSteps(model, LOOK, spec = {}) {
   const gen = refitSteps(model, LOOK, spec, true);
   const grab = () => ({ C: { ...C }, HL, FIN: { ...FIN }, R: { ...ROLLER } });
@@ -4077,7 +4078,7 @@ function* refitSteps(model, LOOK, spec, fine) {
   let far = 0, near = 0;
   try {
     const HB_ = makeBatch(), DB = makeBatch(), RB = makeBatch();
-    if (G.small === 'outrigger') OUTRIG.buildOutrigger(HB_, DB, RB, up, glass, G, OKIT);   // (outrigger.js)
+    if (G.small === 'outrigger') yield* OUTRIG.buildOutriggerSteps(HB_, DB, RB, up, glass, G, OKIT, fine);   // (outrigger.js)
     else if (G.small === 'fjordboat') yield* FJORD.buildFjordBoatSteps(HB_, DB, RB, up, glass, G, OKIT, fine);   // (fjordboat.js; in parts when fine)
     else if (G.small) { yield* (G.small === 'dinghy' ? buildDinghySteps : buildSkiffSteps)(HB_, DB, RB, smallBase(up), glass, G); yield* buildSmallTiersSteps(HB_, DB, G, up); }
     else if (G.cat) FLEET.buildCatHulls(HB_, G, KIT, (L) => { const s = HL; HL = L; buildBigHull(HB_); HL = s; });   // (each of her hulls is drawn as a keelboat's)

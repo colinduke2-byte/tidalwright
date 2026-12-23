@@ -2,13 +2,14 @@
 //   node --expose-gc --import ./tests/zone/on-index.mjs tests/hitch/route.mjs <route> [--top=30] [--step=2] [--json=file]
 import { writeFileSync } from 'fs';
 import { openPage } from './page.mjs';
-import { recorder } from './rec.mjs';
+import { recorder, watchSteps } from './rec.mjs';
 const args = process.argv.slice(2), arg = (k, d) => (args.find((a) => a.startsWith(`--${k}=`)) || '').slice(k.length + 3) || d;
 const name = args[0] || 'gull', STEP = +arg('step', 2), MS = 1000 / 120;
 const page = await openPage({ query: `play=1&hour=${arg('hour', 11)}&prewarm=1` }), { tw } = page;
 for (let i = 0; i < 400 && !globalThis.__prewarm; i++) await page.settle(5);
 await page.settle(20);
 const HB = await import('../../oneworld.js'), W = tw.world;
+if (args.some((a) => a.startsWith('--steps'))) watchSteps(+arg('steps', 4));
 const R = await recorder(page, { profile: !args.includes('--noprofile') });
 const wait = async (n) => { for (let i = 0; i < n; i++) await R.frame(MS); };
 const at = (x, z, h = 0) => { tw.boat.position.set(x, 0, z); tw.boat.heading = h; tw.boat.speed = 6; if (tw.player.mode !== 'helm') tw.player.setMode('helm'); try { tw.boat.restoreRig({ reef: 0, anchor: 0 }); } catch { /* none */ } try { tw.docking.castOff?.(); } catch { /* free */ } };
@@ -32,6 +33,13 @@ const ROUTES = {
     await sail('approach', [[gx, gz], [G.x + Math.sin(G.gate) * (G.rim - 600), G.z + Math.cos(G.gate) * (G.rim - 600)]], 4); const V = C.sys?.parts?.village; if (V?.plan) { const j = V.plan.jetty.end; await sail('lagoon', [[j.x + 12, j.z]], 3); await wait(60); await ashore('village', j.x, j.z, 500); } await dive('reef', gx, gz, -8); },
   north: async () => { await jump(-1200, -4700); await sail('crossing', [[-1000, -7000]], 4); const C = tw.regionLoader.of('north'); for (let i = 0; i < 200 && C.status !== 'ready'; i++) { await page.settle(10); await R.frame(MS); }
     const { FJORD } = await import('../../regions/north/layout.js'); const p = (s) => FJORD.at(s, 0); await sail('approach', [p(-1500), p(0)], 4); await sail('fjord', [FJORD.harbour], 3); await wait(100); const { ravenhithe } = await import('../../regions/north/town.js'), T = ravenhithe(); await ashore('town', T.centre.x, T.centre.z, 600); at(p(2500).x, p(2500).z); await sail('ice', [p(FJORD.iceFront.s - 350)], 4); },
+  // four jumps, as fast travel makes them: the first frame at each place
+  jumps: async () => { await wait(60); await jump(H.gullhaven.x, H.gullhaven.z); await wait(60); await jump(-1200, -4700); await wait(60); await jump(6000, 200); await wait(60); await jump(60, -400); await wait(60); },
+  // the three long sails, home to the town, the town to the north, home to the coral islands: all the way under way, no jump
+  sailgull: async () => { await sail('leave', [[60, -400]], 1); await sail('open', [[-1000, -2400]], 3); await sail('arrive', [H.gullhaven], 1.5); await wait(150); },
+  sailnorth: async () => { await jump(H.gullhaven.x, H.gullhaven.z); await wait(200); const { FJORD } = await import('../../regions/north/layout.js'), p = (s) => FJORD.at(s, 0); await sail('leave', [[-1400, -4700]], 2); await sail('open', [[-1000, -7000]], 4); const C = tw.regionLoader.of('north'); R.leg('coming in'); for (let i = 0; i < 300 && C.status !== 'ready'; i++) { await page.settle(10); await R.frame(MS); } await sail('approach', [p(-1500), p(0)], 3); await sail('fjord', [FJORD.harbour], 2); await wait(200); },
+  sailcoral: async () => { await sail('leave', [[60, -400]], 1); await sail('open', [[3600, 200], [6500, 200]], 4); const C = tw.regionLoader.of('coral'); R.leg('coming in'); for (let i = 0; i < 300 && C.status !== 'ready'; i++) { await page.settle(10); await R.frame(MS); }
+    const G = HB.FAR_ISLANDS.find((I) => I.id === 'coral-ringwater'), gx = G.x + Math.sin(G.gate) * (G.rim + 500), gz = G.z + Math.cos(G.gate) * (G.rim + 500); await sail('approach', [[gx, gz], [G.x + Math.sin(G.gate) * (G.rim - 600), G.z + Math.cos(G.gate) * (G.rim - 600)]], 3); await wait(200); },
   sker: async () => { await jump(H.skerries.x + 3000, H.skerries.z + 3000); await sail('approach', [H.skerries], 3); await wait(150); },
   cabin: async () => { await wait(100); const n = (await import('../../shipyard.js')).TIERS.length; tw.state.g.money = 1e8; for (const i of [0, 1, 3, 6, 9, 13]) { if (i >= n) continue; tw.yard.preview({ tier: i, up: {}, look: {} }); R.leg('settle'); await wait(40); tw.player.setMode('helm'); tw.crew.standAt(0, 0); await wait(30); R.leg('below ' + i); tw.cabins.goBelow(); await wait(260); if (!tw.cabins.below) console.log('not below', i); R.leg('up ' + i); tw.cabins.goUp(); await wait(200); } },
   boats: async () => { const Y = tw.yard; tw.state.g.money = 1e8; R.leg('settle'); await wait(100); const n = (await import("../../shipyard.js")).TIERS.length; for (let i = 1; i < n; i++) { R.leg('boat ' + i); Y.preview({ tier: i, up: {}, look: {} }); await wait(25); } },
@@ -40,5 +48,6 @@ await wait(30);
 await ROUTES[name]();
 console.log(await R.report({ top: +arg('top', 30), tree: +arg('tree', 0) }));
 const F = arg('json', ''); if (F) writeFileSync(F, JSON.stringify(R.rows.map((r) => ({ leg: r.leg, d: +r.d.toFixed(2), over: +r.over.toFixed(2), led: r.led, path: r.path }))));
+{ const { GROUND_WAYS: G } = await import('../../ground-ways.js'); console.log('ways map: longest step', G.stats.maxStepMs.toFixed(1), 'ms of', G.stats.ms.toFixed(0), 'ms,', G.stats.bakes, 'maps', G.live ? `${G.live.M.nx} x ${G.live.M.nz}` : ''); }
 console.log('heap', (globalThis.gc?.(), process.memoryUsage().heapUsed / 1048576).toFixed(0), 'MB; ', JSON.stringify(tw.renderer.info.memory), 'programs', tw.renderer.info.programs.length);
 process.exit(0);

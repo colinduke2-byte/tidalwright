@@ -259,6 +259,7 @@ export const MODULES = {
   'ketch.js': ['global'],
   'lobby-ui.js': ['global'],
   'instup.js': ['global', 'instance buffer uploads (perf review 2 P2-05): no world reads'],
+  'uploads.js': ['global', 'large geometry sent to the card a piece a frame (perf3): no world reads'],
   'lod.js': ['global'],
   'looks-char.js': ['global'],
   'mangroves.js': ['global'],

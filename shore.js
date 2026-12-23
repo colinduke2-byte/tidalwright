@@ -54,13 +54,18 @@ export class Builder { // accumulates flat-shaded, vertex-coloured triangles (op
     return this;
   }
   get tris() { return this.pos.length / 9; }
-  geometry(withSway) {
+  geometry(withSway) { return runToEnd(this.geometrySteps(withSway)); }
+  /** The same, giving way between the arrays (a whole island's or the town's leaves took 8 to 12 ms in one go). */
+  *geometrySteps(withSway) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    yield;
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     if (withSway) g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sway, 1));
+    yield;
     g.computeVertexNormals();
-    if (this.lf.length) {   // leaf cards (foliage.js): atlas uv and a leaf flag per vertex, and the cluster's own rounded normals on the card vertices
+    if (this.lf.length) {
+      yield;   // leaf cards (foliage.js): atlas uv and a leaf flag per vertex, and the cluster's own rounded normals on the card vertices
       const n = this.pos.length / 3; while (this.lf.length < n * 3) this.lf.push(0, 0, 0); while (this.nrm.length < n * 3) this.nrm.push(0, 0, 0);
       g.setAttribute('aLf', new THREE.Float32BufferAttribute(this.lf, 3));
       const na = g.attributes.normal;
@@ -1279,8 +1284,8 @@ export function* finishIsland(K, far) {
   bakeFew(K);
   yield* K.sc.finishG(K.group, null, K.pace);
   if (K.pace.due()) { yield; K.pace.resume(); }
-  if (K.builder.tris) { const m = new THREE.Mesh(K.builder.geometry(), solidPlain()); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(freezeMatrix(m)); if (K.pace.due()) { yield; K.pace.resume(); } }
-  if (K.swayBuilder && K.swayBuilder.tris) { const m = new THREE.Mesh(K.swayBuilder.geometry(true), mats().sway); m.castShadow = m.receiveShadow = true; m.name = 'isle-sway'; K.group.add(freezeMatrix(m)); }
+  if (K.builder.tris) { const m = new THREE.Mesh(yield* K.builder.geometrySteps(), solidPlain()); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(freezeMatrix(m)); if (K.pace.due()) { yield; K.pace.resume(); } }
+  if (K.swayBuilder && K.swayBuilder.tris) { const m = new THREE.Mesh(yield* K.swayBuilder.geometrySteps(true), mats().sway); m.castShadow = m.receiveShadow = true; m.name = 'isle-sway'; K.group.add(freezeMatrix(m)); }
   for (const b of [K.builder, K.swayBuilder]) if (b) { b.pos = []; b.col = []; b.sway = []; b.lf = []; b.nrm = []; }   // in the meshes now: the island's hooks keep K for as long as it stands (about 7 MB at Gullhaven's)
   const group = K.group, ups = K.updaters, shs = K.sc.shadowSets;
   if (shs.length) ups.push((dt, t, focus) => { if (focus) for (let i = 0; i < shs.length; i++) shs[i].update(focus, SHARED.sunDir.value); });

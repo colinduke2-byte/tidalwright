@@ -63,7 +63,8 @@ function spill(G, x, z, r, k, ground, own, clip = null, lift = 0.08) {
     const u = Math.max(-clip.hw, Math.min(clip.hw, dx * c - dz * s)), v = Math.max(-clip.hd, Math.min(clip.hd, dx * s + dz * c));
     return [clip.x + c * u + s * v, clip.z - s * u + c * v];
   };
-  const at = (ri, i) => { const a = i / n * Math.PI * 2, [px, pz] = inside(x + Math.cos(a) * rings[ri], z + Math.sin(a) * rings[ri]); return [px, ground(px, pz) + lift, pz]; };
+  const PT = [], at = (ri, i) => PT[ri * n + i % n] || (PT[ri * n + i % n] = put(ri, i % n));   // (each point is a corner of up to six faces: the ground is asked for once)
+  const put = (ri, i) => { const a = i / n * Math.PI * 2, [px, pz] = inside(x + Math.cos(a) * rings[ri], z + Math.sin(a) * rings[ri]); return [px, ground(px, pz) + lift, pz]; };
   const c = [x, ground(x, z) + lift, z];
   for (let i = 0; i < n; i++) {
     quad(G, c, at(1, i + 1), at(1, i), c, ks[0], ks[1], ks[1], ks[0], own);
@@ -163,7 +164,9 @@ void main() {
  * }
  * -> { group, update(dt, t, { cam, hour, wind }), hide(on), dispose(), stats }
  */
-export function createLights(spec) {
+export function createLights(spec) { const g = lightSteps(spec); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+/** The same in short steps, for a town that comes into reach while she sails (town.js ensureLights). */
+export function* lightSteps(spec) {
   const group = new THREE.Group(); group.name = 'north-town-lights';
   const owners = spec.owners.map((o) => ({ ...o, k: 0 }));
   const lampOwner = owners.findIndex((o) => o.kind === 'lamp');
@@ -171,7 +174,8 @@ export function createLights(spec) {
   // ---- glow: panes, bulbs and pools
   const G = { pos: [], col: [], own: [] };
   for (const W of spec.windows) pane(G, W, W.owner);
-  for (const L of spec.lamps) { bulb(G, L.x, L.y, L.z, 0.11, L.owner ?? lampOwner); spill(G, L.x, L.z, L.r ?? 4.2, L.k ?? 0.8, (x, z) => (L.flat != null ? L.flat : spec.ground(x, z)), L.owner ?? lampOwner, L.clip, L.flat != null ? 0.08 : 0.15); }   // (over the street and the flagstones, which lie up to 0.12 m over the ground)
+  yield;
+  for (const L of spec.lamps) { bulb(G, L.x, L.y, L.z, 0.11, L.owner ?? lampOwner); spill(G, L.x, L.z, L.r ?? 4.2, L.k ?? 0.8, (x, z) => (L.flat != null ? L.flat : spec.ground(x, z)), L.owner ?? lampOwner, L.clip, L.flat != null ? 0.08 : 0.15); yield; }   // (over the street and the flagstones, which lie up to 0.12 m over the ground)
   if (spec.hearth) spill(G, spec.hearth.x, spec.hearth.z, 3.4, 0.16, () => spec.hearth.y, -2);   // the hearth's glow on the floor (flickers)
   const gGeo = new THREE.BufferGeometry();
   gGeo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3));
@@ -185,6 +189,7 @@ export function createLights(spec) {
   let gFull = true; gCol.onUpload(() => { gFull = false; });
   const glow = new THREE.Mesh(gGeo, glowMaterial('panes')); glow.name = 'ravenhithe-glow'; glow.renderOrder = 2; glow.frustumCulled = false; group.add(glow);
 
+  yield;
   // ---- points: lantern halos (near and far) and the houses' lit fronts (far only)
   const PT = [];
   for (const L of spec.lamps) PT.push({ x: L.x, y: L.y, z: L.z, size: 1.5, owner: L.owner ?? lampOwner, near: 1, col: [0.95, 0.6, 0.26] });
