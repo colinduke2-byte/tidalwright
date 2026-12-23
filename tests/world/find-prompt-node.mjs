@@ -19,7 +19,7 @@ stand(a, 1.2); ok('near a find with no other prompt, the line offers it', /^E pi
 other.text = 'E talk to Nell'; stand(b, 1.2); ok('another prompt stays on the line', player.prompt === other.text, player.prompt); r = press(); ok('and E does that, not the find', r.took === 0 && r.used === 1, r);
 stand(b, 0.3); ok('standing on the find, the line offers it', /^E pick up /.test(player.prompt)); r = press(); ok('and E picks it up', r.took === 1 && r.used === 0, r);
 stand(b, 0.3); ok('then the other prompt is back', player.prompt === other.text); r = press(); ok('and works', r.used === 1 && r.took === 0);
-for (const p of PLAIN_PROMPTS) { other.text = p; const s = stand(c, 1.2); if (!/^E pick up /.test(s)) ok('a find beats: ' + p, false, s); } ok('a find beats the plain ways on and off the boat', true);
+for (const p of PLAIN_PROMPTS) { other.text = p; const s = stand(c, 1.2); if (!/^E pick up /.test(s)) ok('a find beats: ' + p, /^E pick up /.test(s), s); } ok('a find beats the plain ways on and off the boat', true);
 // no room: never in front of something else
 state.g.activities.pocket = { corknetfloat: A.TUNE.pocketMax }; for (let i = 0; i < 40; i++) state.g.bag.push({ id: i + 1, speciesId: 'sardine', name: 'Sardine', length: 0.1, weight: 0.1 });
 other.text = 'E board the boat'; stand(c, 0.2); ok('with full pockets and bag it does not stand in front of the boat', player.prompt === other.text); r = press(); ok('and E boards', r.used === 1);

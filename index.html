@@ -119,6 +119,7 @@ import { createPost } from './post.js';                                  // the 
 import { createStars, SYNODIC_MONTH, MOON_AGE_AT_START } from './stars.js';
 import { createStarNav, getStarNav } from './starnav.js';
 import { createHud, setHudTextScale } from './hud.js';
+import { createTouchKeys } from './touchkeys.js';
 import { UI_PX } from './ui-style.js';
 import { prewarmGame, portraitWarm, prewarmWanted, createWarmer, homeWarm } from './prewarm.js';   // the loading card: shaders, geometry and textures ready before the first frame
 import { speciesShaderStandIns } from './fishrig.js';   // one hidden fish per swim mode, so the sea life's shaders are linked behind the card (the Set sail hitch)
@@ -527,6 +528,7 @@ const steamPresence = createPresence({ bridge: desktopSteam, read: () => ({ onTi
   x: (player.mode === 'helm' ? boat.position : player.position).x, z: (player.mode === 'helm' ? boat.position : player.position).z, photo: !!photoMode.on, coop: net.mode }) });
 steamAch.start(); steamPresence.start(); showNoSteamNotice({ bridge: desktopSteam });
 const controlsSettings = createControlsSettings({ cam, map, setHudTextScale, uiPx: UI_PX });   // keys and accessibility rows in Settings
+const touchKeys = createTouchKeys({ player, rodState: () => (fly && fly.on ? fly.state : fishing ? fishing.state : ''), busy: () => state.paused || panelOpen() });   // touch screens: the prompt is a button, and one for the moment
 const gamepad = createGamepad({ cam, player, state, uiOpen: () => panelOpen(), canvas: renderer.domElement, photo, photoZoom: () => wildlife.camera?.zoom || 1, lensZoom: () => birding.active ? birding.zoom : wildlife.camera?.active ? wildlife.camera.zoom : 1, controls: controlsSettings });   // controllers (gamepad.js): updated first thing in step()
 setLatchGate(() => !panelOpen() && !photoMode.on);   // hold-or-toggle: a toggle key pressed inside a panel or photo mode does not latch
 const assist = createAssist({ player, boat, menu, state });   // difficulty helpers: own section in Settings, a title button for a new game (after discoveries: wraps player.breathSeconds)
@@ -1025,7 +1027,7 @@ function step(dt) {
   if (net.mode === 'host') sharedW.enc = encounters.share();                 // co-op: the host's encounters, replayed by guests
   else if (net.mode === 'guest') { const hf = net.hostFrame(); encounters.follow(!hf || hf.rg === net.frame().rg ? net.hostPresence()?.w?.enc : NO_ENC); }   // (4.1: not the host's while in another region)
   encounters.update(dt, t);
-  touch.boat(boat, dt); touch.update(dt, t);
+  touch.boat(boat, dt); touch.update(dt, t); touchKeys.update();
   openSea.update(dt, t, focus);
   pelagic.update(dt, t, focus, player.mode);
   islandLife.update(dt, t, focus, player.mode);
