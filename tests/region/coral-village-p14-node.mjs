@@ -17,6 +17,7 @@ const { makeToonMaterial, SHARED } = await import('../../shared.js');
 const { mulberry } = await import('../../islands/common.js');
 const { default: P } = await import('../../regions/coral/region.js');
 const RA = await import('../../regions/coral/islands/ringatoll.js');
+const { ROOMED } = await import('../../regions/coral/rooms.js');
 const V = await import('../../regions/coral/village.js');
 const LI = await import('../../regions/coral/village-lights.js');
 const { dockBerths, shoreDockSpec } = await import('../../docking.js');
@@ -40,7 +41,7 @@ for (const h of shoreH) {
   const up = worstStep({ x: h.foot.x + (h.foot.x - h.door.x) * 0.3, z: h.foot.z + (h.foot.z - h.door.z) * 0.3 }, h.door);
   ok(`${h.id} (${h.look}): up the stair to the door, no step over 0.45 m (worst ${f2(up.worst)}), ending on the veranda at its floor (${f2(up.end)} of ${f2(h.floor)} m)`, up.worst < 0.45 && Math.abs(up.end - h.floor) < 1e-6);
   ok(`${h.id}: ${h.treads.length} treads, every riser at most 0.3 m (${f2(h.rise)}), the foot on the ground`, h.rise <= 0.3 + 1e-9 && h.treads.length >= 1 && walkAt(h.foot.x, h.foot.z) == null);
-  ok(`${h.id}: the door spot is on the veranda and outside the walls; the walls are a box of the island`, walkAt(h.door.x, h.door.z) === h.floor && !res.boxes.some((b) => inBox(b, h.door.x, h.door.z)) && res.boxes.some((b) => Math.abs(b.x - h.x) < 1e-9 && Math.abs(b.z - h.z) < 1e-9));
+  ok(`${h.id}: the door spot is on the veranda and outside the walls; the walls are colliders of the island`, walkAt(h.door.x, h.door.z) === h.floor && !res.boxes.some((b) => inBox(b, h.door.x, h.door.z)) && (ROOMED[h.id] ? [[-0.5, 0], [0.5, 0], [0, -0.5]].every(([u, v]) => res.boxes.some((b) => inBox(b, h.x + Math.cos(h.ry) * u * h.w + Math.sin(h.ry) * v * h.dp, h.z - Math.sin(h.ry) * u * h.w + Math.cos(h.ry) * v * h.dp))) : res.boxes.some((b) => Math.abs(b.x - h.x) < 1e-9 && Math.abs(b.z - h.z) < 1e-9)));   // (a house with a room to walk into has a wall on each side in place of one block)
   ok(`${h.id}: its ${h.posts.length} veranda posts are obstacles, none on the stair`, h.posts.length >= 2 && h.posts.every((p) => res.obstacles.some((o) => Math.abs(o.x - p.x) < 1e-9 && Math.abs(o.z - p.z) < 1e-9)) && h.posts.every((p) => Math.abs(p.u - h.du) > V.TUNE.deckY * 0 + 0.6));
 }
 const worn = V.villageGround(RW, H);

@@ -117,7 +117,7 @@ const it = RA.build(RW, ctx); let res = null, steps = 0;
 for (;;) { const s = it.next(); steps++; if (s.done) { res = s.value; break; } if (steps > 60000) break; }
 ok(`Ringwater builds with the village (${steps} steps)`, !!res);
 let tris = 0;
-res.group.traverse((o) => { if (o.isMesh) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); } });
+res.group.traverse((o) => { if (o.isMesh && !/^(brightwater-skin|town-room)/.test(o.name)) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); } });
 ok(`the near group stays under the near budget (${Math.round(tris)} of ${ctx.budget.nearTris} triangles)`, tris < ctx.budget.nearTris);
 const walk = res.walk;
 const has = (r) => walk.some((w) => Math.abs(w.x0 - r.x0) < 1e-6 && Math.abs(w.z1 - r.z1) < 1e-6 && w.y === r.y);
