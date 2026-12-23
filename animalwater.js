@@ -343,7 +343,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
           }
         }
         // white water where the skin meets the sea, more the faster it goes
-        if (now === 1) { let m = k * dt * (0.25 + Math.min(U, 5) * 0.42) * (0.7 + big); m = r() < m ? 1 : 0; if (m) { const sd = r() < 0.5 ? -1 : 1, ex = lx * sd, ez = lz * sd; const qx = px + ex * wide, qz = pz + ez * wide; fx.spawn(WK.foam, qx, sea + 0.07, qz, ex * 0.25 + b.vx * 0.08, 0, ez * 0.25 + b.vz * 0.08, (0.14 + 0.42 * wide) * rr(0.7, 1.3), rr(1.6, 2.8) * (0.6 + 0.6 * big), 0.62, 0, 0.5); } }
+        if (now === 1) { let m = k * dt * (0.25 + Math.min(U, 5) * 0.42) * (0.7 + big) * (L > 3 ? 1.9 : 1); m = r() < m ? 1 : 0; if (m) { const sd = r() < 0.5 ? -1 : 1, ex = lx * sd, ez = lz * sd; const qx = px + ex * wide, qz = pz + ez * wide; fx.spawn(WK.foam, qx, sea + 0.07, qz, ex * 0.25 + b.vx * 0.08, 0, ez * 0.25 + b.vz * 0.08, (0.14 + 0.42 * wide) * rr(0.7, 1.3), rr(1.6, 2.8) * (0.6 + 0.6 * big), 0.62, 0, 0.5); } }
       }
     }
     b.high = Math.max(b.high, clear); if (!clear && back < 0) b.high = 0;
@@ -356,7 +356,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
     }
     // the first of it to part the water, and a back fin on its own, push a small V
     const h = Math.atan2(b.vx, b.vz);
-    if (U > 0.6 && front >= 0 && b.out[front] === 1 && Math.abs(pitch) < 0.7) { A[0] += dt * (1.5 + U) * 0.9; if (A[0] > 1) { A[0] = 0; const zi = G.z[front] * s; vee(x + fxx * zi, z + fzz * zi, h, U, G.w[front] * s + 0.05, 0.3 + 0.75 * big, 0.55 * k); } }
+    if (U > 0.6 && front >= 0 && b.out[front] === 1 && Math.abs(pitch) < 0.7) { A[0] += dt * (1.5 + U) * 0.9; if (A[0] > 1) { A[0] = 0; const zi = G.z[front] * s; vee(x + fxx * zi, z + fzz * zi, h, U, G.w[front] * s + 0.05, 0.32 + 0.85 * big, (L > 3 ? 0.95 : 0.6) * k, L > 3 ? 1.35 : 1); } }
     if (G.fin && U > 0.35 && (front < 0 || !G.cet)) {
       const F = G.fin, fy = y + sp * F.z * s + cp * Math.cos(roll) * F.top * s, qx = x + fxx * F.z * s, qz = z + fzz * F.z * s, sea = seaN + (seaT - seaN) * 0.4;
       const o = fy - sea; if (o > 0.02 && o < 3) {

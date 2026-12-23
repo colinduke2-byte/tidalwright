@@ -117,6 +117,8 @@ for (const [id, sid, secs, speed] of [['whale', 'humpback', 75, 0], ['orcas', 'o
   const sig = (seed) => { const R = script('dolphins', 100, { speed: 5, seed }); let top = -9, air = 0; for (const fr of R.rows) for (const a of fr) { top = Math.max(top, a.y - a.sea); if (a.y - a.sea > 0.7) air++; } return `${R.rows[5].length} for ${(R.rows.length / 30).toFixed(0)} s, ${top.toFixed(1)} m, ${(air / 30).toFixed(0)} s in the air`; };
   const S = [3, 11, 29, 47, 71].map(sig); ok('five dolphin meetings, five different ones', new Set(S).size === 5, S.join(' | ')); ok('the same seed gives the same one', sig(29) === S[2]);
   const A = script('whale', 40, { seed: 5 }), B = script('whale', 40, { seed: 5 }); let d = 0; for (let k = 0; k < A.rows.length; k++) d = Math.max(d, Math.hypot(A.rows[k][0].x - B.rows[k][0].x, A.rows[k][0].y - B.rows[k][0].y)); ok('and the same whale', d < 1e-6);
+  let hop = 0; for (const seed of [2, 3, 4]) { const O = script('orcas', 110, { seed }); for (const fr of O.rows) for (const a of fr) if (a.f[1] > 0.75 && a.y > -4) hop++; }
+  ok('orcas passing a boat that lies quiet: now and then one stands up for a look', hop > 30, `${(hop / 30).toFixed(0)} s in three passes`);
 }
 { const R = script('whale', 75, { depth: -16 }); let low = 9; const G = shapeOf(speciesById('humpback')); for (const fr of R.rows) for (const a of fr) low = Math.min(low, a.y + Math.min(a.f[1] * G.z[0], a.f[1] * G.z[6]) * a.s + 16); ok('over a bed 16 m down nose and tail stay out of the sand', low > 0, `closest ${low.toFixed(1)} m`); }
 // ---- flying fish: never through the player's hull, small or great, and clear of the waves
