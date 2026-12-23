@@ -69,11 +69,11 @@ export function* tangleCamps(K, shp) {
     const r = rng(), key = big ? (r < 0.5 ? 'undergrowthA' : r < 0.75 ? 'shrubA' : 'fern') : r < 0.5 ? 'fern' : r < 0.85 ? 'grass' : 'reeds';
     sc.addOn(H, key, x, z, { ry: rng() * TAU, s: (big ? 0.75 : 0.8) + rng() * 0.5 });
   };
-  for (const { yard: [x, z, r] } of CAMPS) for (let k = 0; k < 26; k++) { const a = k / 26 * TAU + rng() * 0.2, d = r + 0.4 + rng() * rng() * 4; grow(x + Math.sin(a) * d, z + Math.cos(a) * d, k % 3 === 0); }
+  for (const { yard: [x, z, r] } of CAMPS) for (let k = 0; k < 40; k++) { const a = k / 40 * TAU + rng() * 0.2, d = r + 0.4 + rng() * 5; grow(x + Math.sin(a) * d, z + Math.cos(a) * d, k % 3 === 0); }
   yield 'camp green';
   for (const P of LAND.paths) for (let i = 1; i < P.pts.length; i++) {
     const [ax, az] = P.pts[i - 1], [bx, bz] = P.pts[i], L = Math.hypot(bx - ax, bz - az) || 1;
-    for (let d = 0; d < L; d += 1.5) for (const s of [-1, 1]) { if (rng() < 0.3) continue; const o = s * (1.15 + rng() * rng() * 3.2), f = d / L; grow(ax + (bx - ax) * f - (bz - az) / L * o, az + (bz - az) * f + (bx - ax) / L * o, Math.abs(o) > 2.2 && rng() < 0.45); }
+    for (let d = 0; d < L; d += 1.15) for (const s of [-1, 1]) { if (rng() < 0.3) continue; const o = s * (1.15 + rng() * rng() * 3.2), f = d / L; grow(ax + (bx - ax) * f - (bz - az) / L * o, az + (bz - az) * f + (bx - ax) / L * o, Math.abs(o) > 2.2 && rng() < 0.45); }
     yield 'way green';
   }
 }

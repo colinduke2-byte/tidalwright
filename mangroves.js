@@ -203,10 +203,7 @@ function* geosG() {   // built once per session, a piece per step
   const hi = new Builder(5101);
   hi.add(tubeGeo([new V3(0.02, 0.74, 0), new V3(0.01, 0.84, 0), new V3(0, 1.3, 0.02), new V3(-0.06, 3.0, 0.06), new V3(0.02, 4.7, 0)], [0.05, 0.19, 0.22, 0.16, 0.1], 6, false), null, barkCol);
   for (const r of ROOTS) hi.add(tubeGeo(rootCurve(r.a, r.R, r.y0, 8), [0.1, 0.088, 0.078, 0.07, 0.063, 0.057, 0.053, 0.05], 5, false), null, barkCol);   // (seven pieces: five showed their knees)
-  for (let k = 0; k < 3; k++) {   // aerial (drop) roots from the branches straight down into the water
-    const a = 0.3 + k * 2.1, d = 1.15 + k * 0.22, x = Math.sin(a) * d, z = Math.cos(a) * d;   // (out of the leaves over them, not in a hoop from the trunk)
-    hi.add(tubeGeo([new V3(x * 0.9, 4.9, z * 0.9), new V3(x * 0.98, 3.3, z * 1.02), new V3(x * 1.05, 1.4, z * 0.98), new V3(x * 1.02, -1.2, z * 1.04)], [0.03, 0.034, 0.03, 0.036], 3, false), null, barkCol);
-  }
+  for (let k = 0; k < 4; k++) hi.add(tubeGeo(rootCurve(0.5 + k * 1.62, 1.75 + (k % 2) * 0.55, 2.15 + (k * 0.37) % 0.7, 8), [0.07, 0.064, 0.058, 0.053, 0.049, 0.046, 0.044, 0.042], 4, false), null, barkCol);   // stilt roots from higher up the trunk, thinner and wider than the first ring
   // far: the trunk and four of the same roots, a little thinner so they hide inside the near ones
   // (the water's edge is what you see from the sea: five arching roots, thick enough to read from 100 m, and a trunk that bends)
   const lo = new Builder(5102);
@@ -821,6 +818,7 @@ export function createMangroves({ scene = null, world = null, boat = null, playe
     CUT.a.value.set(fp.x, fp.y + (atHelm ? 0.5 : 0.9), fp.z, inForest ? 1 : 0);
     if (camera) CUT.b.value.copy(camera.position);
     CUT.r.value = atHelm ? 8 : 5;
+    if (camera && camera.position.distanceToSquared(fp) > 900) CUT.a.value.w = 0;   // (a camera away on its own, photo mode or a scene: there is no walker to uncover, and it took the crowns off every tree on the line between)
     // the canals are too tight to sail: the branches snag the sails; row them
     if (boat && !boat.puppet) {
       const c = canalAt(boat.position.x, boat.position.z), inCanal = !!c && c.off < c.canal.half + 0.6;
