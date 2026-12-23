@@ -330,6 +330,7 @@ export const MODULES = {
   'sky.js': ['global', 'lamps at the Key dock and hut (:251-265); no atlas read'],
   'soundwire.js': ['global', 'festival place ids (:19)'],
   'spear.js': ['global'],
+  'spearhold.js': ['global'],
   'spray-rules.js': ['global'],
   'spray.js': ['global'],
   'starnav.js': ['global'],

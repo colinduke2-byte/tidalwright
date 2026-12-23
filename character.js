@@ -43,6 +43,7 @@
 // createAnimator(rig) -> the blended animation state machine shared by player.js (local player and the helm sailor)
 //   and remote-players.js (other players). See the block comment above createAnimator.
 import * as THREE from 'three';
+import { createHold } from './spearhold.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { createFootPlant } from './footplant.js';
 
@@ -1653,6 +1654,7 @@ function makeCharacter(opts, steps) {
       hatPivot.position.set(0, -0.02 * e, -0.075 * e);
       hatPivot.rotation.set(clamp(S.hatX.x, -0.35, 0.35) - 0.5 * e + (water ? Math.sin(t * 1.7) * 0.04 * e : 0), 0, clamp(S.hatZ.x, -0.3, 0.3));
       S.over += (clamp(face.over, 0, 1) - S.over) * damp(3, dt); if (S.over > 0.002 && hatKind !== 'bandana') { const o = S.over * S.over * (3 - 2 * S.over); hatPivot.position.y -= 0.045 * o; hatPivot.position.z += 0.085 * o; hatPivot.rotation.x += 0.95 * o; }
+      rig.hatHang = S.hang;   // (how far the hat is down his back: what is slung there goes outside it)
       if (S.hang > 0) {
         // on its cord: the pose against the back, in the hat bone's frame (the hat bone rides the head, so undo the neck)
         const h = S.hang * S.hang * (3 - 2 * S.hang);
@@ -1907,7 +1909,7 @@ export function createAnimator(rig) {
     turnPh: 0, gv: 0, airSide: 0, stopT: 9, stopAmp: 0, peakHs: 0, runT: 0, tired: 0, rain: 0, storm: 0, wind: 0, night: 0, deck: 0, deckRoll: 0, deckTilt: 0,   // Phase 9 (charanim)
     fid: '', fidU: 0, fidDur: 1, fidW: 0, fidReact: false, fidSide: 1, fidL: new THREE.Vector3(), fidLW: 0, fidNext: 6, stillT: 0, mood: '', brim: 0,
     sitting: false, sitW: 0, sitSlump: 0, actRaw: null, actName: '', actKind: '', actT: 0, actOff: 0, gestT: 0, gestL: 0, gestR: 0, gL2: 0, gR2: 0, wasClimb: false, breathe: 0, chill: 0, hug: 0, hugR: 0, lieT: 0, lieW: 0, wfx: 0, wfz: 0 };
-  const AH = { wL: 0, wR: 0 }, fp = createFootPlant(rig);
+  const AH = { wL: 0, wR: 0 }, fp = createFootPlant(rig), hold = createHold(rig), HA = { mb: 0, cw: 0, asc: 0, duck: 0, bed: 0, ph: 0, free: true };   // (hold: how a spear or a gun is carried, spearhold.js)
   const tL = new THREE.Vector3(0.16, 0, 0.28), tR = new THREE.Vector3(-0.16, 0, 0.28), gL = new THREE.Vector3(), gR = new THREE.Vector3();
   const qFK = new THREE.Quaternion(), qIK = new THREE.Quaternion(), qP = new THREE.Quaternion(), mB = new THREE.Matrix4();
   const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), vx = new THREE.Vector3(), dirL = new THREE.Vector3();
@@ -1915,7 +1917,7 @@ export function createAnimator(rig) {
   const rnd = () => { st.seed = (Math.imul(st.seed, 1664525) + 1013904223) >>> 0; return st.seed / 4294967296; };
   st.seed = (st.seed ^ Math.imul((rig.bones?.length ?? 0) + Math.round((rig.root.id ?? 0) * 7919), 2654435761)) >>> 0;   // each person a little different
   st.sitSlump = rnd(); st.actOff = rnd() * 40; st.fidNext = 5 + rnd() * 6;
-  const anim = { state: 'idle', cur, target: P, st, rig, update, snap() { st.snap = true; }, react, feet: fp };
+  const anim = { state: 'idle', cur, target: P, st, rig, update, snap() { st.snap = true; }, react, feet: fp, hold };
 
   const setP = (K) => { for (let i = 0; i < KEYS.length; i++) P[KEYS[i]] = K[KEYS[i]]; };
   const mixP = (A, B, s) => { for (let i = 0; i < KEYS.length; i++) { const k = KEYS[i]; P[k] = A[k] + (B[k] - A[k]) * s; } };
@@ -2768,12 +2770,18 @@ export function createAnimator(rig) {
       if (S.transit) { tL.z = Math.max(tL.z, 0.1); tR.z = Math.max(tR.z, 0.1); }   // (over her rail the hold passes behind him: the arm hangs, it does not whirl round after it)
       reach(rig.L, tL, st.wL); reach(rig.R, tR, st.wR);
     }
+    hold.restore();   // (the wrist as it was posed here, not as the gun turned it)
     let dir = S.toolDir ?? null;
     if (!dir && S.tool === 'rod' && !water && !S.transit && mode !== 'helm' && mode !== 'sails' && mode !== 'wheel') { rig.chest.getWorldQuaternion(qP); dir = v3.copy(dirL).applyQuaternion(qP); }
     const aimR = dir && C.gR > 0.5 && !S.transit ? 1 : 0, aimL = dir && st.wL > 0.5 && S.tool === 'rod' && !S.transit ? 1 : 0;
     st.aimR += (aimR - st.aimR) * damp(12, dt); st.aimL += (aimL - st.aimL) * damp(12, dt);
     if (dir) { v2.copy(dir); aimWrist(rig.R, v2, st.aimR); aimWrist(rig.L, v2, st.aimL); }
     else { if (st.aimR > 0.004 || rig.R.hand.quaternion.w < 0.9999) rig.R.hand.quaternion.slerp(qFK.identity(), 1 - st.aimR * 0.9); rig.L.hand.quaternion.slerp(qFK.identity(), 1 - st.aimL * 0.9); }
+    if (S.hold) {   // the spear or the gun as he carries it (the look only: the shot is worked out from the hand as posed above)
+      HA.mb = st.mb; HA.cw = st.cw; HA.asc = mode === 'dive' ? st.asc : 0; HA.duck = mode === 'dive' ? st.duckK : 0; HA.bed = S.mode === 'dive' ? S.bed ?? 0 : 0; HA.ph = st.ph;
+      HA.free = !(S.transit && S.transit.kind !== 'hop') && mode !== 'helm' && mode !== 'sails' && mode !== 'wheel';
+      if (st.snap) hold.reset(); hold.update(dt, t, S, HA);
+    }
     st.snap = false;
 
     secCtx.t = t; secCtx.speed = hs; secCtx.mode = mode; secCtx.water = water; secCtx.indoors = !!S.indoors; secCtx.yawRate = S.yawRate ?? 0; secCtx.lie = lying || st.lieW > 0.01 ? st.lieW : 0;

@@ -1012,6 +1012,37 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (isGun()) { st.throwT = 0; st.recoilT = 1; st.postT = 0.45; fireDir.copy(S.dir); GD.copy(S.dir); }   // a trigger pull: no throw, a kick
   }
   const isGun = () => kit.gear.mode === 'gun';
+  // How the spear or the gun is carried is drawn by spearhold.js. Every shot, jab and haul is still worked out from the hand as
+  // character.js poses it for the aim (shotHand), so nothing about the look moves a shot. What is drawn on its way out of the hand
+  // or back into it is eased over to the hand that is seen (drawnOff).
+  const HO = anim.hold, HL = AS.hold = { on: false, gear: 0, aim: false, dir: new THREE.Vector3(0, 0, 1), snap: false, recoil: 0, load: -1, work: null, out: null, haul: false, tight: 0, deck: false, away: false, slide: 0, back: 0, floor: null, sea: null };
+  const _grip = new THREE.Vector3(), _gdir = new THREE.Vector3(0, 0, 1), _gq = new THREE.Quaternion(), _off = new THREE.Vector3(), _so = new THREE.Vector3();
+  function shotHand(out) { ch.root.updateWorldMatrix(true, false); anim.rig.chest.updateWorldMatrix(true, false); return anim.rig.chest.localToWorld(out.copy(HO.shot)); }
+  const holdFloor = (x, z) => (player.mode === 'crew' ? position.y : player.mode === 'walk' ? Math.max(world.groundAt(x, z), Math.min(position.y, groundUnder(x, z))) : world.groundAt(x, z));
+  function setHold() {   // before the pose, once a frame
+    const S = spearSt, gun = isGun(), up = st.charging || (gun ? st.postT > 0 && S.state !== 'hand' && S.state !== 'return' : st.throwT > 0);
+    HL.on = player.tool === 'spear' && player.mode !== 'helm' && !player.indoors && !satDown() && !kit.lost;
+    HL.gear = kit.gear.id === 'pneu' ? 3 : gun ? 2 : kit.gear.id === 'sling' ? 1 : 0;
+    HL.aim = up; if (up) HL.dir.copy(gun ? GD : st.charging ? A.dir : S.dir); HL.snap = st.postT > 0; HL.recoil = st.recoilT;
+    HL.load = up || S.state !== 'hand' ? -1 : kit.loadPhase; HL.work = HL.load >= 0 && kit.loadHandOn ? kit.work : null;
+    const out = S.state !== 'hand' && S.state !== 'lost'; HL.out = out && !up ? _so.copy(S.pos).addScaledVector(S.dir, -0.6) : null; HL.haul = out && !up && (S.state === 'return' || S.state === 'fight');
+    HL.slide = gun ? (S.state === 'hand' ? 0.45 * Math.min(1, st.reloadT / Math.max(0.05, kit.gear.reload)) : 0.45) + (HL.gear === 3 && kit.bands < 1 ? 0.5 : 0) : 0;
+    HL.back = !gun && S.state === 'hand' ? 0.25 * Math.min(1, st.reloadT / RELOAD) : 0;
+    HL.tight = player.mode === 'crew' ? player.tight || 0 : 0; HL.deck = player.mode === 'crew'; HL.away = back.w > 0 && !!st.transit;
+    HL.floor = holdFloor; HL.sea = SEA.y;
+  }
+  /** What is seen in the hand: _grip, _gq, _gdir. While the hold is easing in or out (a throw on land, the back) it lies between the two hands. */
+  function seenHand() {
+    const k = smooth(HO.w); spearDir(_gdir);
+    if (k <= 0.001) { _grip.copy(_hand); _gq.setFromUnitVectors(Z, _gdir); return false; }
+    anim.rig.chest.localToWorld(_grip.copy(HO.gripC)); _gdir.lerp(HO.dir, k).normalize(); if (k > 0.999) { _gdir.copy(HO.dir); _gq.copy(HO.quat); } else _gq.setFromUnitVectors(Z, _gdir).slerp(HO.quat, k);
+    return true;
+  }
+  const _back = new THREE.Vector3(), _s1 = new THREE.Vector3(), _s2 = new THREE.Vector3();
+  function drawnOff(S) {   // how far what is on its way is drawn from where it is reckoned to be: all of it at the hand, nothing 1.6 m out
+    if (isGun()) { kit.seatFor(_hand, GD, _s1, 0.45); kit.seatIn(_grip, _gq, _s2, 0.45); } else { _s1.copy(_hand); _s2.copy(_grip); }
+    return _off.copy(_s2).sub(_s1).multiplyScalar(1 - smooth(clamp((S.pos.distanceTo(_s1) - 0.05) / 1.6, 0, 1)));
+  }
   // where the gun points, once a frame before the pose: along the aim while it is up, at the shaft while it is out
   // (the line runs to it), along the body in the water, and forward and a little down in one hand on land
   function updateGunDir(dt) {
@@ -1091,7 +1122,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   function updateSpear(dt, t) {
     const S = spearSt;
     sling(dt);
-    ch.hand.getWorldPosition(_hand);
+    shotHand(_hand); seenHand();
     if (st.hitT > 0) { st.hitT += dt; if (st.hitT > 0.5) st.hitT = 0; }
     if (hitFlash.visible) {   // a quick white ring where the spear struck
       const u = st.hitT > 0 ? st.hitT / 0.28 : 1;
@@ -1099,7 +1130,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       else { hitFlash.scale.setScalar(lerp(0.25, 1.3, 1 - (1 - u) * (1 - u))); hitMat.opacity = 0.95 * (1 - u); hitFlash.quaternion.copy(camera.quaternion); }
     }
     if (S.state === 'lost') {   // ripped away by a big fish: it lies on the seabed until you swim to it (spear.js)
-      tether.visible = false; spear.visible = true; kit.placeGun(_hand, spearDir(_v), player.tool === 'spear' && player.mode !== 'helm' && !player.indoors);
+      tether.visible = false; spear.visible = true; kit.placeGun(_grip, _gdir, player.tool === 'spear' && player.mode !== 'helm' && !player.indoors, 0, 0, false, _gq);
       if (kit.lostUpdate(S, _hand, t) && inWaterMode()) { S.state = 'hand'; kit.onRecover(t, false); return updateSpear(0, t); }
       spear.position.copy(S.pos); _v.set(S.dir.x, 0, S.dir.z); if (_v.lengthSq() < 1e-4) _v.set(0, 0, 1); spear.quaternion.setFromUnitVectors(Z, _v.normalize());
       return;
@@ -1108,19 +1139,19 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       player.aiming = st.charging; spear.visible = !satDown() && player.tool === 'spear' && player.mode !== 'helm' && !player.indoors && !(st.transit && st.transit.kind !== 'hop' && !back.w);   // not in a dive or a tumble
       tether.visible = false;
       if (back.w > 0 && spear.visible) {
-        const k = smooth(back.w); _hand.lerp(back.pos, k); _v.copy(spearDir(_v)).lerp(back.dir, k).normalize();
-        kit.placeGun(_hand, _v, true, 0, 0, true); if (!isGun()) { spear.position.copy(_hand); spear.quaternion.setFromUnitVectors(Z, _v); }
+        const k = smooth(back.w), c = anim.rig.chest, gun = isGun(), o = 0.46 * Math.sin(Math.PI * k);   // (round the shoulder, not through it)
+        _back.set(gun ? -0.2 : -0.14, gun ? -0.34 : -0.12, -0.25 - 0.2 * (anim.rig.hatHang || 0)); c.localToWorld(_back); _grip.lerp(_back, k); _back.set(-1, 0.2, -1).transformDirection(c.matrixWorld); _grip.addScaledVector(_back, o); back.dir.set(0.52, 0.85, -0.03).transformDirection(c.matrixWorld); _v.copy(_gdir).lerp(back.dir, k).normalize();
+        kit.placeGun(_grip, _v, true, 0, 0, true); if (!isGun()) { spear.position.copy(_grip); spear.quaternion.setFromUnitVectors(Z, _v); }
         return;
       }
       if (isGun()) {   // the shaft lies home in the gun (sliding the last bit in after the reel-in)
-        kit.placeGun(_hand, GD, spear.visible, st.recoilT, 0.45 * Math.min(1, st.reloadT / Math.max(0.05, kit.gear.reload)), true);
+        kit.placeGun(_grip, _gdir, spear.visible, st.recoilT, 0.45 * Math.min(1, st.reloadT / Math.max(0.05, kit.gear.reload)), true, _gq);
         return;
       }
-      kit.placeGun(_hand, spearDir(_v), spear.visible);
+      kit.placeGun(_grip, _gdir, spear.visible, 0, 0, false, _gq);
       if (!spear.visible) return;
-      // carried: in water it points along the body; on land it is held upright, point up and forward
-      spearDir(_v);
-      spear.position.copy(_hand);
+      _v.copy(_gdir);
+      spear.position.copy(_grip);
       if (st.charging) spear.position.addScaledVector(_v, -0.4 * st.charge + (st.charge >= 1 ? Math.sin(t * 40) * 0.012 : 0));   // drawn back, trembling at full
       if (st.reloadT > 0) spear.position.addScaledVector(_v, -0.25 * Math.min(1, st.reloadT / RELOAD));
       if (st.jabT > 0) spear.position.addScaledVector(_v, 0.45 * Math.sin(Math.PI * st.jabT / 0.22));   // the thrust of a jab that struck
@@ -1128,7 +1159,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       return;
     }
     spear.visible = true; tether.visible = true;
-    kit.placeGun(_hand, spearDir(_v), player.tool === 'spear' && !player.indoors, st.recoilT);
+    kit.placeGun(_grip, _gdir, player.tool === 'spear' && !player.indoors, st.recoilT, 0, false, _gq);
     if (S.state === 'fly') {
       S.t += dt; S.prev.copy(S.pos);
       const u = clamp(S.d / S.range, 0, 1);
@@ -1203,7 +1234,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       const step = Math.min(d, (5 + S.t * 26) * kit.haul(S) * (S.hit ? 1 + 0.8 * clamp((S.hit.weight - 1) / 7, 0, 1) * Math.sin(S.t * 8.5) : 1) * dt);   // (a heavy one comes in pull by pull)
        // hauled in hand over hand: 8 m in about 0.7 s (a gun reels; a heavy fish is slow)
       if (d > 1e-4) S.pos.addScaledVector(_v, step / d);
-      if (gunOn && d < 1.6) S.dir.lerp(GD, Math.min(1, dt * 10)).normalize();   // lined up with the barrel for the last bit
+      if (gunOn && d < 1.6) S.dir.lerp(_gdir, Math.min(1, dt * 10)).normalize();   // lined up with the barrel for the last bit
       else if (d > 0.6) { _u.copy(_v).divideScalar(-d); S.dir.lerp(_u, Math.min(1, dt * 6)).normalize(); }   // tail first toward the hand
       if (d < (gunOn ? 0.1 : 0.35) || S.t > (S.hit ? 9 : 3)) {
         S.state = 'hand'; st.reloadT = kit.gear.reload; kit.onReturned();
@@ -1213,19 +1244,19 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       }
     }
     // place spear mesh: S.pos is the grip point, spear points along dir
-    spear.position.copy(S.pos);
+    drawnOff(S); spear.position.copy(S.pos).add(_off);
     if (S.state === 'stop' && S.stuck) { _v.copy(S.dir); _v.x += Math.sin(t * 38) * 0.05 * Math.exp(-S.t * 9); _v.normalize(); spear.quaternion.setFromUnitVectors(Z, _v); }   // quivers in the sand
     else spear.quaternion.setFromUnitVectors(Z, S.dir);
     // tether from hand to spear tail (a gun: the shooting line, from the muzzle)
-    const gunLine = isGun() && player.tool === 'spear' && kit.debug.gun.visible, from = gunLine ? kit.muzzle : _hand;
-    _w.copy(S.pos).addScaledVector(S.dir, gunLine ? -SHAFT_TAIL : -0.7);
+    const gunLine = isGun() && player.tool === 'spear' && kit.debug.gun.visible, from = gunLine ? kit.muzzle : _grip;
+    _w.copy(S.pos).add(_off).addScaledVector(S.dir, gunLine ? -SHAFT_TAIL : -0.7);
     _v.copy(_w).sub(from); const len = _v.length();
     tether.position.copy(from); tether.scale.set(1, 1, Math.max(0.01, len));
     if (len > 1e-3) tether.quaternion.setFromUnitVectors(Z, _v.divideScalar(len));
     if (S.hit && S.fishMesh) {   // the speared fish, crosswise on the point, thrashing hard at first then tiring
       const frozen = S.state === 'hitstop', age = frozen ? 0 : (S.state === 'stop' ? S.t : 0.42 + S.t);
       const thrash = frozen ? 0 : S.state === 'fight' ? 0.9 : S.shot && S.shot.stoned ? 0.05 : 0.2 + 0.8 * Math.exp(-age * 2.2);   // a stone shot hangs limp
-      _w.copy(S.pos).addScaledVector(S.dir, TIP - 0.3);
+      _w.copy(S.pos).add(_off).addScaledVector(S.dir, TIP - 0.3);
       _e.set(Math.sin(t * 23) * 0.25 * thrash, Math.atan2(S.dir.x, S.dir.z) + Math.PI / 2 + Math.sin(t * 31) * 0.5 * thrash, Math.sin(t * 19) * 0.45 * thrash, 'YXZ');
       _q.setFromEuler(_e);
       _m.compose(_w, _q, _s.setScalar(S.fishScale * (frozen ? 1.3 - 0.3 * (S.t / HIT_STOP) : 1)));
@@ -1677,7 +1708,6 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       AS.transit = null;
       if (tool === 'spear' && isGun() && !kit.lost) {   // a speargun stays in the hand: raised, loading, carried
         GS.aim = st.charging || st.postT > 0; GS.recoil = st.recoilT; GS.load = GS.aim ? -1 : kit.loadPhase;
-        GS.leftOn = kit.loadHandOn && !GS.aim; if (GS.leftOn) GS.left.copy(kit.loadHand);
         AS.gun = GS; AS.toolDir = GD;
       }
       else if (tool === 'spear') { if (AS.holding) AS.toolDir = spearDir(_tool); else if (st.throwT > 0) AS.toolDir = _tool.copy(spearSt.dir); }
@@ -1699,7 +1729,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     ch.root.rotation.y = st.yaw;
     if (T && T.path) tiltWithBoat(T);   // (on a ladder: leaning with her)
     const ph0 = anim.st.ph;
-    anim.update(dt, t, AS);
+    setHold(); anim.update(dt, t, AS);
     ch.root.updateMatrixWorld(true);
     BED.settle((m === 'swim' || m === 'dive') && !st.transit, dt);
     if (WC.pend) { WC.pend = false; BED.soft = 0.8; const d = WC.y - ch.pelvis.getWorldPosition(_wc).y; if (Math.abs(d) < WADE_CARRY.most) WC.off += d; }
@@ -1884,8 +1914,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       st.wantCharge = false;
       if (canSpear && mouse.aim && !st.charging) { st.charging = true; A.searchT = 0; A.lock = null; }
       if (st.charging && (!canSpear || !mouse.aim)) st.charging = false;
-      if (canSpear && mouse.pressed && st.jabT <= 0) { st.charging = true; st.charge = 1; ch.hand.getWorldPosition(_hand); solveAim(dt, t); throwSpear(t); }
-      else if (st.charging) { st.charge = 1; ch.hand.getWorldPosition(_hand); solveAim(dt, t); }
+      if (canSpear && mouse.pressed && st.jabT <= 0) { st.charging = true; st.charge = 1; shotHand(_hand); solveAim(dt, t); throwSpear(t); }
+      else if (st.charging) { st.charge = 1; shotHand(_hand); solveAim(dt, t); }
     } else {
     if (spearMode && mouse.pressed) st.wantCharge = true;
     if (!mouse.held && !mouse.released) st.wantCharge = false;
@@ -1894,7 +1924,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       if (!canSpear) st.charging = false;
       else {
         st.charge = Math.min(1, st.charge + dt / kit.chargeTime);
-        ch.hand.getWorldPosition(_hand);
+        shotHand(_hand);
         solveAim(dt, t);
         if (mouse.released || !mouse.held) throwSpear(t);
       }

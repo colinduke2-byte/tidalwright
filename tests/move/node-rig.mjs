@@ -15,7 +15,8 @@ export async function playerRig() {
   const boat = createBoat(scene, ocean, { groundAt: (x, z) => W.groundAt(x, z), spawn: { x: 200, z: -300, heading: 0 } });
   const life = { scare() {}, fishNear: () => [], reset() {} };
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 5000);
-  const dom = { addEventListener() {}, removeEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), style: { setProperty() {}, removeProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, appendChild() {} };
+  const on = {}, dom = { on, addEventListener(n, f) { (on[n] ??= []).push(f); }, removeEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), style: { setProperty() {}, removeProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, appendChild() {} };
+  const winOn = {}, wa = window.addEventListener; window.addEventListener = (n, f, o) => { (winOn[n] ??= []).push(f); return wa?.call(window, n, f, o); };   // (the button is let go anywhere on the page)
   const player = createPlayer(scene, ocean, W, boat, life, { add() {} }, camera, dom, null, {});
   document.addEventListener ??= () => {}; document.removeEventListener ??= () => {}; document.documentElement ??= dom; document.getElementById ??= () => null; document.querySelector ??= () => null; globalThis.innerWidth ??= 1280; globalThis.innerHeight ??= 720;
   const { createCamera } = await import('../../camera.js');
@@ -25,6 +26,8 @@ export async function playerRig() {
   const keys = new Set(), pressed = new Set();
   let t = 0;
   const R = {
+    /** a mouse button on the game: R.mouse('down' | 'up', 0 left | 2 right) */
+    mouse(way, button = 0) { const e = { button, pointerType: 'mouse', target: dom, clientX: 640, clientY: 360 }; for (const f of on['pointer' + way] ?? []) f(e); if (way === 'up') for (const f of winOn.pointerup ?? []) f(e); },
     THREE, scene, ocean, boat, player, world: W, camera, cam, keys, pressed, H: 1 / 60, get t() { return t; },
     /** one frame of h seconds: the sea, the boat (held still unless moving), the player, the camera, as index.html runs them */
     step(h = R.H) {
