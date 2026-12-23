@@ -12,6 +12,7 @@
 //   canoe(b, C), meetingRoof(b, M, far), almond(b, T, far)   models shared with village.js
 // Global kits only (shore.js, islands/common.js): nothing home-bound. No text a player reads.
 import * as S from '../../shore.js';
+import { craftIn } from '../../npcboats.js';
 import { mulberry } from '../../islands/common.js';
 
 const C = S.C, TAU = Math.PI * 2;
@@ -278,16 +279,10 @@ export function almond(b, T, far = false) {
   for (let k = 0; k < N; k++) { const a = k / N * TAU, c = (k + 1) / N * TAU, m = (a + c) / 2, P = (t, r, yy) => [x + Math.sin(t) * r, yy, z + Math.cos(t) * r], col = k % 2 ? COL.plank : COL.postL, o = [Math.sin(m), 0, Math.cos(m)];
     quad(b, P(a, r1, sy), P(c, r1, sy), P(c, r0, sy), P(a, r0, sy), col, [0, 1, 0]); quad(b, P(a, r1, sy), P(c, r1, sy), P(c, r1, sy - 0.09), P(a, r1, sy - 0.09), COL.post, o); if (k % 2) pole(b, x + Math.sin(a) * (r1 - 0.12), y - 0.35, z + Math.cos(a) * (r1 - 0.12), sy - 0.02, 0.07, COL.post, false); }
 }
-/** An outrigger canoe: a hull drawn from sections, its ends swept up, a slim float on two booms. C { x, z, ry, len, side, y0 (stern), y1 (bow), k, rollers } */
+/** An outrigger canoe (npcboats.js): her ends swept up, a slim float on two booms. C { x, z, ry, len, side, y0 (stern), y1 (bow), k, rollers } */
 export function canoe(b, K) {
-  const { len, side = -1, k = 0 } = K, P = fr(K.x, K.z, K.ry), yAt = (v) => K.y0 + (K.y1 - K.y0) * (v / len + 0.5), out = [COL.hull, COL.white, COL.hullL, COL.hull][k % 4], band = [COL.red, COL.red, COL.dark, COL.white][k % 4];
-  const T = [-1, -0.74, -0.38, 0, 0.38, 0.74, 1], sec = T.map((t) => { const v = t * len / 2, e = Math.abs(t), w = 0.33 * Math.pow(1 - e * e, 0.55), kl = 0.02 + 0.5 * e ** 4, gn = 0.5 + 0.36 * e ** 4, y = yAt(v); const at = (u, yy) => { const [x, z] = P(u, v); return [x, y + yy, z]; };
-    return { L: at(-w, gn), R: at(w, gn), l: at(-w * 0.92, kl + (gn - kl) * 0.62), r: at(w * 0.92, kl + (gn - kl) * 0.62), K: at(0, kl), I: at(0, Math.max(kl + 0.1, gn - 0.3)) }; });
-  const rx = Math.cos(K.ry), rz = -Math.sin(K.ry);
-  for (let i = 1; i < T.length; i++) { const a = sec[i - 1], c = sec[i];
-    for (const [g, m, s] of [['L', 'l', -1], ['R', 'r', 1]]) { const o = [rx * s, -0.2, rz * s]; quad(b, a[g], c[g], c[m], a[m], band, o); quad(b, a[m], c[m], c.K, a.K, out, [rx * s, -0.8, rz * s]); quad(b, a[g], c[g], c.I, a.I, COL.inner, [-rx * s, 0.8, -rz * s]); } }
-  const fy = 0.12, F = (v) => { const [x, z] = P(side * 1.75, v); return [x, yAt(v) + fy, z]; }; stick(b, F(-1.6), F(1.2), 0.12, COL.float); { const q = F(1.75); q[1] += 0.12; stick(b, F(1.2), q, 0.12, COL.float, 0.03); }
-  for (const v of [-0.85, 0.75]) { const p = P(-side * 0.42, v), q = P(side * 1.75, v); stick(b, [p[0], yAt(v) + 0.55, p[1]], [q[0], yAt(v) + 0.5, q[1]], 0.045, COL.postL); stick(b, [q[0], yAt(v) + 0.52, q[1]], [q[0], yAt(v) + 0.15, q[1]], 0.035, COL.rope); }
+  const { len, side = -1, k = 0 } = K, P = fr(K.x, K.z, K.ry), yAt = (v) => K.y0 + (K.y1 - K.y0) * (v / len + 0.5);
+  craftIn(b, 'canoe', { hull: ['#7a4c2c', '#c9bda0', '#8d5d38', '#6a4028'][k % 4], trim: ['#c8503a', '#c8503a', '#4a382a', '#e9dfc4'][k % 4], side, seed: k }, 1, K.x, (K.y0 + K.y1) / 2 + 0.17, K.z, K.ry, -Math.atan2(K.y1 - K.y0, len), 0, 1, 1, len / 5.4);
   if (K.rollers) for (const v of [-1.7, 1.6]) { const p = P(-0.6, v), q = P(0.6, v); stick(b, [p[0], yAt(v) - 0.09, p[1]], [q[0], yAt(v) - 0.09, q[1]], 0.13, COL.post); }
 }
 /** The meeting house's saddle roof as a surface: at(t, k, lift)(side): t -1..1 along the ridge, k 0 at the ridge to 1 at the eave; its upper tier ends at mid. */
