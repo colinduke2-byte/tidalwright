@@ -686,6 +686,7 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
   }
   const shareOut = { x: 0, z: 0, e: [] };
   let followAt = -1e9, hostAt = null;   // co-op guest: when the host's list was last read, and where the host is
+  const following = (c = focus) => simT - followAt < 3 && (!hostAt || Math.hypot(c.x - hostAt[0], c.z - hostAt[1]) < FAR_FROM_HOST);
   function end(id) {
     const E = active.get(id); if (!E) return;
     active.delete(id);
@@ -721,6 +722,8 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
     get regionKinds() { return regionKinds(); },
     get active() { return [...active.keys()]; },
     get(id) { return active.get(id) ?? null; },
+    /** May this player's game start one now? Not in the guided first hour, and not a co-op guest near the host, who is shown the host's. */
+    mayStart() { return !guided() && !following(); },
     /** Debug: start `kind` now near the player whatever the conditions. Returns true if it started. */
     force(kind) { if (!MAKERS[kind]) return false; end(kind); return !!start(kind, true); },
     /** A side quest's whales (quest-parts.js): `kind` passes (x, z), heading h, for somebody watching from the shore. A guest sees it as any other. */
@@ -794,7 +797,7 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
       if (guided() && noteHeld('encounter')) return;   // none starts during the guided first hour (hour-flag.js)
       const c = snapshot();
       // A co-op guest sees the host's encounters; its own only when it is far from the host (the host does not see those).
-      if (simT - followAt < 3 && (!hostAt || Math.hypot(c.x - hostAt[0], c.z - hostAt[1]) < FAR_FROM_HOST)) return;
+      if (following(c)) return;
       const away = seaTable(c);   // Phase 11 (3.4): the open-sea table away from home; at home exactly as before
       if (away) {
         const L = landNear(c.x, c.z), v = state.g.voyage;
