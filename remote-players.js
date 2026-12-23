@@ -51,6 +51,7 @@
 // ---------------------------------------------------------------------------------------------------------------
 import { touch } from './watertouch.js';
 import { bodyWater, newBodyWet } from './bodywater.js';   // the waterline on him
+import { friendRod } from './friendrod.js';   // his reel, and the hand that winds it
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { buildCharacter, createAnimator, PALETTES } from './character.js';
@@ -397,7 +398,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
   function ensureTools(e) {
     if (!e.spearMesh) { e.spearMesh = new THREE.Mesh(spearGeo, e.mat); e.spearMesh.castShadow = true; e.spearMesh.visible = false; e.spearMesh.frustumCulled = false; scene.add(e.spearMesh); }
     if (!e.rodMesh) {
-      const g = buildRodGeo(); fillRod(g, 0);
+      const g = buildRodGeo(); fillRod(g, 0); e.fr = friendRod(g);
       e.rodMesh = new THREE.Mesh(g, e.mat); e.rodMesh.castShadow = true; e.rodMesh.visible = false; e.rodMesh.frustumCulled = false; scene.add(e.rodMesh);
       e.bobMesh = new THREE.Mesh(bobberGeo, e.mat); e.bobMesh.castShadow = true; e.bobMesh.visible = false; e.bobMesh.frustumCulled = false; scene.add(e.bobMesh);
       const lg = new THREE.BufferGeometry();
@@ -614,7 +615,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     S.grounded = !(cur[AIR] > 0); S.tool = tool === 2 ? 'rod' : tool >= 3 ? 'camera' : 'spear'; S.holding = e.sp.state === 0;
     S.charge = tool === 1 ? c : 0; S.throwT = e.throwT / 0.3;
     S.rod = tool === 2 ? rs : 0; S.rodPower = c; S.rodT = rt; S.rodRun = rf; S.reel = rs === 6 || rs === 8 ? 9 : 0;
-    S.toolDir = tool === 1 && e.hasDir && !kind && e.sp.state === 0 ? e.tdir : null;      // last frame's spear direction (see updateTools)
+    S.toolDir = tool === 1 && e.hasDir && !kind && e.sp.state === 0 ? e.tdir : tool === 2 && rs >= 3 && e.rodOn === rs ? e.rodDir : null;      // last frame's spear direction (see updateTools)
     S.knocked = cur[KN]; S.chill = e.chill || 0; S.lie = m === 0 && !kind && hs < 0.35 ? e.lie ?? null : null; S.lieProp = e.lieProp || 0;
     if (m === 1 && ocean) {   // a swimmer lies on the wave face: the slopes along and across the body, read off the local sea (nothing is sent for this)
       const x = cur[X], z = cur[Z], tt = SHARED.time.value, fx = Math.sin(cur[F]), fz = Math.cos(cur[F]);
@@ -687,7 +688,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     const rig = e.rig, sp = e.sp, vis = e.alpha > 0.002;
     if (e.spearMesh) { e.spearMesh.visible = false; e.spearMesh.scale.z = 1; }
     if (e.gunMesh) e.gunMesh.visible = false;
-    if (e.rodMesh) { e.rodMesh.visible = false; e.bobMesh.visible = false; e.lineMesh.visible = false; }
+    e.rodOn = -1; if (e.rodMesh) { e.rodMesh.visible = false; e.bobMesh.visible = false; e.lineMesh.visible = false; }
     if (e.camMesh) e.camMesh.visible = false;
     if (!vis) return;
     rig.hand.getWorldPosition(_hand);
@@ -783,7 +784,8 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       }
       e.rodMesh.position.copy(_w); e.rodMesh.quaternion.copy(_q); e.rodMesh.visible = true;
       _tip.set(0, bendAt(1, e.rBend * 0.62), ROD_L * (1 - 0.05 * Math.abs(e.rBend))).applyQuaternion(_q).add(_w);
-      e.reel += (rs === 6 && rf !== 2 ? 7 + 3 * rt : rs === 8 ? 12 : 0) * dt;
+      const rv = rs === 6 && rf !== 2 ? 7 + 3 * rt : rs === 8 ? 12 : 0; if (rv) { e.reel = (e.reel + rv * dt) % TAU; e.fr.turn(e.reel); }
+      e.rodDir.set(0, 0, 1).applyQuaternion(_q); e.rodOn = rs;
       if (hasBob) {
         const wet = rs === 4 || rs === 5 || rs === 6;
         const under = rs === 5 || (rs === 6 && rf > 0);
@@ -919,10 +921,10 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     rig.root.updateMatrixWorld(true);
     e.bed.settle(m === 2 || m === 1, dt);   // (seabed.js: out of the ground, and lying on it when still)
     updateTools(e, dt, t, m === 2 ? 2 : m === 1 ? 1 : 0, tool, rs, rf, rt, c, cur);
-    updateGear(e, dt, t, m);
-    updateTag(e);
     if (e.fr) { const on = e.rodOn >= 0; e.fr.hand(dt, rig, { mesh: on ? e.rodMesh : null, state: ROD_STATES[on ? rs : 0], reel: on && (rs === 6 || rs === 8) ? 1 : 0, run: rf === 2, away: e.armK > 0 || !!(cur[TK] & 7), walk: m !== 1 && m !== 2 }); }
     bodyWater.step(e.body, rig, m === 2 ? 'dive' : m === 1 ? 'swim' : cur[M] >= 3 ? 'crew' : 'walk', dt, SHARED.time.value, e.mat);
+    updateGear(e, dt, t, m);
+    updateTag(e);
   }
 
   // A friend's float on the surface with its line down to the fish, and the fish at their hip (placed as spear.js places its own).
