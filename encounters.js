@@ -1397,7 +1397,7 @@ function makeSeaLions(K, c, forced) {
   // Haul-out spots: low dry rock near the waterline, on the side nearest the player first.
   const spots = [], clearOf = (x, z, m) => { for (const o of K.world.obstaclesNear?.(x, z, m) || []) if (!o.bush && Math.hypot(o.x - x, o.z - z) < o.r + m) return false; return true; };   // (no boulder where it would lie or go)
   /** Down to the water: the way the rock falls, over no ridge and down no face. */
-  const toSea = (s) => { let best = null; const g0 = K.ground(s.x, s.z); for (let k = 0; k < 24; k++) { const a = k * TAU / 24; let gp = g0; for (let d = 1; d < 26; d++) { if (best && d >= best.d) break; const x = s.x + Math.sin(a) * d, z = s.z + Math.cos(a) * d; g = K.ground(x, z); if (!clearOf(x, z, 0.35) || g > g0 + 0.4 || Math.abs(g - gp) > 0.75) break; gp = g; if (g < -0.7) { best = { d, x, z }; break; } } } return best; };
+  const toSea = (s) => { let best = null; const g0 = K.ground(s.x, s.z); for (let k = 0; k < 24; k++) { const a = k * TAU / 24; let gp = g0; for (let d = 1; d < 26; d++) { if (best && d >= best.d) break; const x = s.x + Math.sin(a) * d, z = s.z + Math.cos(a) * d, g = K.ground(x, z); if (!clearOf(x, z, 0.35) || g > g0 + 0.4 || Math.abs(g - gp) > 0.75) break; gp = g; if (g < -0.7) { best = { d, x, z }; break; } } } return best; };
   const a0 = Math.atan2(c.px - I.x, c.pz - I.z);
   for (let k = 0; k < 64 && spots.length < 5; k++) {
     const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.09;

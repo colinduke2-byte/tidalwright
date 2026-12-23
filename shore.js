@@ -654,7 +654,7 @@ export function* swashMesh(lines, H, opts = {}) {
   // at the next (cut off square it lay on the sand as a white tile). Reach -1.3: nothing is drawn (see the shader). A few stations by themselves between steep places get none.
   const N = A.length, soften = (end) => {
     if (run < 0) return; const n = (end - run) / N, R = []; for (let i = 0; i < n; i++) R.push(Math.min(sw[(run + i * N) * 3 + 2], -1.3 + 1.1 * ds * 0.62 * Math.min(i, n - 1 - i)));
-    if (n < 7) R.fill(-1.3);
+    if (n < 4 || n * ds < 10) R.fill(-1.3);
     for (let i = 1; i < n; i++) R[i] = Math.min(R[i], R[i - 1] + 0.7 * ds); for (let i = n - 2; i >= 0; i--) R[i] = Math.min(R[i], R[i + 1] + 0.7 * ds);
     for (let i = 0; i < n; i++) for (let k = 0; k < N; k++) sw[(run + i * N + k) * 3 + 2] = R[i]; run = -1;
   };
