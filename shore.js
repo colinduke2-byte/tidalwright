@@ -464,7 +464,7 @@ const ROCK_DEFS = rockDefs();
 for (const [k, make] of Object.entries(ROCK_DEFS)) { if (k.endsWith('Lo')) continue; libAdd(k, k.startsWith('granite') ? () => wearGeo(make(), 0.55) : make, 'rock', true, ROCK_DEFS[k + 'Lo'] || null); KIND_OF[k] = 'rock'; }   // rock-kit.js: basalt, granite, coral rag, limestone
 for (const k of ['pebbles', 'shell', 'seaweed', 'coconut']) KIND_OF[k] = 'flat';
 // The beach's small litter is not drawn at all past a distance where a piece is a few pixels: a set wholly beyond it costs no draw call either.
-for (const [k, d] of [['pebbles', 170], ['shell', 150], ['coconut', 190], ['seaweed', 280], ['flowers', 190], ['fern', 280], ['undergrowthB', 330]]) Object.assign(LIB[k], { makeLod: () => libGeo(k).geo, farD: d, gone: true });
+for (const [k, d] of [['pebbles', 170], ['shell', 150], ['coconut', 190], ['seaweed', 280], ['flowers', 270], ['fern', 450], ['undergrowthB', 700]]) Object.assign(LIB[k], { makeLod: () => libGeo(k).geo, farD: d, gone: true });
 /** Declare the kind of a new prop key (rock-kit.js and any later prop library call this). opt overrides the kind's defaults (sink, tiltK, dy, share). */
 export function setKind(key, kind, opt = null) { KIND_OF[key] = kind; if (opt) KIND_OVER[key] = opt; if (FOOT[key]) delete FOOT[key]; }
 const KIND_OVER = {}, FOOT = {};
