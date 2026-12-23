@@ -305,7 +305,7 @@ export function* roomsSteps(list, over = () => false, mark = 'town-rooms') {
       if (next) { target = next; frameBudget.run(mark, 1.5, make, { d: next.near }); }
       return last;
     },
-    dispose() { for (const r of rooms) r.drop(); },
+    dispose() { for (const r of rooms) { r.drop(); r.mesh.geometry.dispose(); } },
   };
   return api;
 }
