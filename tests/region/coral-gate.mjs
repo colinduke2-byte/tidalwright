@@ -134,7 +134,7 @@ const R = await h.ev(async ([PLACES, HW]) => {
   out.sections = tw.wrecks.sections.map((s) => `${s.id}:${s.region ? 'region' : 'home'}:${s.state}`);
   out.homeLive = tw.wrecks.sections.filter((s) => !s.region && s.state === 'live').map((s) => s.id);
   // the steamer: dive beside her until her section is live (it builds a few ms a frame)
-  { const sw = pkg.atlas.wrecks[0]; window.__twTeleport(sw.x + 6, sw.z + 6, 'dive', -24, 0, 0.12);
+  { const sw = pkg.atlas.wrecks.find((q) => /^coral-/.test(q.id)); window.__twTeleport(sw.x + 6, sw.z + 6, 'dive', -24, 0, 0.12);
     for (let k = 0; k < 120 && !tw.wrecks.sections.some((s) => s.region && s.state === 'live'); k++) tw.advance(0.25);
     out.coralLive = tw.wrecks.sections.filter((s) => s.region && s.state === 'live').map((s) => s.id);
     out.homeLive2 = tw.wrecks.sections.filter((s) => !s.region && s.state === 'live').map((s) => s.id); }

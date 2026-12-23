@@ -40,6 +40,7 @@ import { createNets, NET_TUNE } from './nets.js';
 import { isAction, held as heldKey, kbd, hintKey, getDevice } from './controls-settings.js';   // the player's chosen keys
 import { FX as SKILL_FX } from './skills.js';   // agent char: the fishing skill widens the strike window
 import { atHome } from './regiongate.js';
+import { partOf } from './oneworld.js';   // (whose reef it is)
 import { touch } from './watertouch.js';   // splashes, rings, foam: what everything small does to the water
 import { layFish, liftAt, liftSecs } from './landing.js';   // a big fish comes over the rail of whichever hull this is
 import { deckY, SLOOP_DECK } from './crew.js';
@@ -759,9 +760,9 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   const reefD = (x, z) => { const r = world.reef; if (!r) return 9; return Math.hypot((x - r.x) / r.rx, (z - r.z) / r.rz); };
   /** Sea zone kind for fishing: the atlas zone, with the home reef's own outline and depth refining it near home. */
   function zoneAt(x, z) {
-    let kind = atlasZoneAt(x, z).kind;
+    const Z = atlasZoneAt(x, z); let kind = Z.kind;
     const dep = depthAt(x, z);
-    if (kind === 'reef' && atHome() && world.reef && reefD(x, z) > 1.6 && dep > 12) kind = 'open';   // deep water off the home reef (only at home: world.reef is the Key's, Phase 12 3.6)
+    if (kind === 'reef' && atHome() && (partOf(Z.id) || 'home') === 'home' && world.reef && reefD(x, z) > 1.6 && dep > 12) kind = 'open';   // deep water off the home reef (only the home sea's reefs: world.reef is the Key's, Phase 12 3.6)
     return kind;
   }
   function placeLabel(x, z, kind) {
