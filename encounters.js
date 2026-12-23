@@ -1395,7 +1395,7 @@ function makeSeaLions(K, c, forced) {
   const sp = specOf('sealion'); if (!sp) return null;
   const I = STILLWATER, P = K.player.position;
   // Haul-out spots: low dry rock near the waterline, on the side nearest the player first.
-  const spots = [];
+  const spots = [], clearOf = (x, z, m) => { for (const o of K.world.obstaclesNear?.(x, z, m) || []) if (!o.bush && Math.hypot(o.x - x, o.z - z) < o.r + m) return false; return true; };   // (no boulder where it would lie or go)
   const a0 = Math.atan2(c.px - I.x, c.pz - I.z);
   for (let k = 0; k < 64 && spots.length < 5; k++) {
     const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.09;
@@ -1404,16 +1404,16 @@ function makeSeaLions(K, c, forced) {
       if (g < 0.35) continue;
       if (g > 3.5) break;
       const s = Math.hypot(K.ground(x + 1, z) - K.ground(x - 1, z), K.ground(x, z + 1) - K.ground(x, z - 1)) / 2;
-      if (s < 0.5 && spots.every((q) => Math.hypot(q.x - x, q.z - z) > 4)) spots.push({ x, z, y: g, yaw: a + Math.PI + rnd(-0.8, 0.8), ph: rnd(0, TAU), look: 0 });
+      if (s < 0.5 && clearOf(x, z, 1.15) && spots.every((q) => Math.hypot(q.x - x, q.z - z) > 4)) spots.push({ x, z, y: g, yaw: a + Math.PI + rnd(-0.8, 0.8), ph: rnd(0, TAU), look: 0 });
       break;
     }
   }
   const NW = 4, NH = spots.length, herd = new Herd(K.scene, sp, NW + NH);
   // on the rock: a big dark bull, cows, and a pup close by its mother
   spots.forEach((s, j) => { s.home = { x: s.x, z: s.z }; s.r = newRest(s.ph); s.k = j === 0 ? 1.28 : j === 2 ? 0.55 : 0.88 + 0.16 * restHash(s.ph, 9); s.st = 'out'; s.calm = 0; s.w = null; s.shy = (j === 0 ? 0.55 : 1) * (0.75 + 0.5 * restHash(s.ph, 4)); });
-  if (NH > 2) { const m = spots[1], p = spots[2], x = m.x + Math.cos(m.yaw) * 1.3, z = m.z - Math.sin(m.yaw) * 1.3, g = K.ground(x, z); if (g > 0.3 && Math.abs(g - m.y) < 0.6) { p.x = p.home.x = x; p.z = p.home.z = z; p.y = g; p.yaw = m.yaw + 0.5; } }
+  if (NH > 2) { const m = spots[1], p = spots[2], x = m.x + Math.cos(m.yaw) * 1.3, z = m.z - Math.sin(m.yaw) * 1.3, g = K.ground(x, z); if (g > 0.3 && Math.abs(g - m.y) < 0.6 && clearOf(x, z, 0.6)) { p.x = p.home.x = x; p.z = p.home.z = z; p.y = g; p.yaw = m.yaw + 0.5; } }
   /** Down to the water: the way the rock falls. */
-  const toSea = (s) => { let best = null; for (let k = 0; k < 16; k++) { const a = k * TAU / 16; for (let d = 1; d < 26; d++) { if (best && d >= best.d) break; const x = s.x + Math.sin(a) * d, z = s.z + Math.cos(a) * d; if (K.ground(x, z) < -0.7) { best = { d, x, z }; break; } } } return best; };
+  const toSea = (s) => { let best = null; for (let k = 0; k < 16; k++) { const a = k * TAU / 16; for (let d = 1; d < 26; d++) { if (best && d >= best.d) break; const x = s.x + Math.sin(a) * d, z = s.z + Math.cos(a) * d; if (!clearOf(x, z, 0.35)) break; if (K.ground(x, z) < -0.7) { best = { d, x, z }; break; } } } return best; };
   const W = [], swimmer = (i, x, z, yaw) => ({ i, x, z, y: -0.5, yaw, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0, k: 1, ang: rnd(0, TAU), rad: rnd(2.8, 5), dir: rand() < 0.5 ? 1 : -1, act: 'orbit', at: rnd(3, 7), loop: 0, ph: rnd(0, TAU), bub: rnd(1, 4) });
   for (let i = 0; i < NW; i++) {
     const a = a0 + rnd(-0.8, 0.8), r = I.r + rnd(10, 30);

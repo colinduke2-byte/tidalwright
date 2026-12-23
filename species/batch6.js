@@ -16,8 +16,8 @@ export default [
     ],
     body: {
       plan: 'seal',
-      shape: { at: [0, 0.03, 0.075, 0.12, 0.17, 0.25, 0.36, 0.48, 0.64, 0.8, 0.93, 1], depth: [0.032, 0.05, 0.066, 0.086, 0.094, 0.128, 0.182, 0.172, 0.138, 0.095, 0.055, 0.036],
-        width: [0.036, 0.054, 0.068, 0.084, 0.09, 0.12, 0.165, 0.164, 0.14, 0.098, 0.052, 0.036], centre: [-0.01, -0.007, -0.003, 0.004, 0.003, 0, -0.004, -0.003, 0, 0.002, 0.003, 0.003], belly: 0.5 },
+      shape: { at: [0, 0.03, 0.075, 0.12, 0.17, 0.25, 0.36, 0.48, 0.64, 0.8, 0.93, 1], depth: [0.034, 0.052, 0.07, 0.092, 0.108, 0.144, 0.186, 0.176, 0.148, 0.112, 0.07, 0.044],
+        width: [0.038, 0.056, 0.071, 0.09, 0.102, 0.136, 0.17, 0.168, 0.15, 0.116, 0.07, 0.046], centre: [-0.01, -0.007, -0.003, 0.004, 0.003, 0, -0.004, -0.003, 0, 0.002, 0.003, 0.003], belly: 0.5 },
       fins: [{ t: 'pectoral', at: 0.4, root: 0.08, h: 0.25, sweep: 0.45, elev: -40, ang: -35, shape: 'round', flap: 1 }],   // (drawn by sealrig.js)
       tail: { kind: 'forked', len: 0.13, span: 0.12 }, eye: { at: 0.1, r: 0.0125, ang: 24, col: '#15110e' },
       color: { dorsal: '#5a4230', flank: '#77583f', belly: '#8d6d4e', fin: '#3b2d22', muzzle: '#8a6c50', chin: '#7d6047', line: [-0.45, 0.15, 0.2] },
@@ -87,6 +87,7 @@ export default [
       shape: { at: [0, 0.03, 0.08, 0.2, 0.4, 0.62, 0.82, 1], depth: [0.1, 0.17, 0.21, 0.22, 0.19, 0.12, 0.06, 0.035], width: [0.08, 0.14, 0.17, 0.18, 0.16, 0.1, 0.045, 0.03], centre: [-0.02, -0.02, -0.005, 0, 0, 0, 0, 0], belly: 0.5 },
       colors: { dorsal: '#4a5058', flank: '#5c636a', belly: '#9aa0a2', fin: '#4a5058' },
     },
+    beh: { bow: false, agility: 0.35, turn: 0.15, near: [60, 90], arc: { T: 7, base: -5, every: [8, 20] } },   // (a great whale: slow to turn, no bow rider)
   },
   {
     id: 'bluewhale', name: 'Blue whale', latin: 'Balaenoptera musculus',
@@ -98,10 +99,19 @@ export default [
       'It eats tiny krill, up to several tonnes a day, and its call is among the loudest in the sea.',
     ],
     body: {
-      plan: 'whale', deep: 0.85, wide: 0.85,
-      colors: { dorsal: '#4a6278', flank: '#7a92a6', belly: '#c8d4da', fin: '#4a6278' },
-      pattern: [{ type: 'spots', size: 0.03, fill: 0.5, top: 1, bottom: -0.2, jitter: 0.8, colour: '#a9bac6' }],
+      plan: 'whale',   // long and slim, a broad flat head like the bow of a boat, small flippers, a stub of a fin far back
+      shape: { at: [0, 0.03, 0.08, 0.15, 0.24, 0.36, 0.5, 0.64, 0.77, 0.89, 1], depth: [0.018, 0.045, 0.073, 0.102, 0.126, 0.136, 0.128, 0.104, 0.074, 0.046, 0.03],
+        width: [0.036, 0.078, 0.108, 0.125, 0.134, 0.138, 0.127, 0.098, 0.062, 0.034, 0.022], centre: [0.004, -0.002, -0.006, -0.008, -0.006, 0, 0.002, 0.004, 0.005, 0.005, 0.005], belly: 0.56 },
+      tail: { kind: 'fluke', len: 0.065, span: 0.24, col: '#4b6072' },
+      fins: [
+        { t: 'pectoral', at: 0.29, root: 0.036, h: 0.125, sweep: 0.75, elev: -28, ang: -34, shape: 'falcate', flap: 1 },
+        { t: 'dorsal', at: 0.76, root: 0.03, h: 0.013, sweep: 0.9 },
+      ],
+      eye: { at: 0.17, r: 0.0034, ang: -14, col: '#1a1c20' },
+      color: { dorsal: '#4d6374', flank: '#5f7687', belly: '#8398a4', line: [-0.55, 0.1, 0.25], fin: '#4b6072', stripes: { h: [-0.6, -0.72, -0.84, -0.94], w: 0.014, until: 0.52, col: '#6d828f' } },
+      pattern: [{ type: 'spots', size: 0.018, fill: 0.38, top: 0.95, bottom: -0.45, jitter: 1, colour: '#7f95a3' }],
     },
+    beh: { bow: false, agility: 0.35, turn: 0.15, near: [60, 90], arc: { T: 9, base: -7, every: [9, 26] } },   // (a great whale: slow to turn, no bow rider)
   },
   {
     id: 'graywhale', name: 'Gray whale', latin: 'Eschrichtius robustus',
@@ -117,6 +127,7 @@ export default [
       colors: { dorsal: '#5a6068', flank: '#7c8288', belly: '#a8acac', fin: '#50565c' },
       pattern: [{ type: 'spots', size: 0.04, fill: 0.45, jitter: 0.9, bottom: -0.5, colour: '#c8c8c0' }],
     },
+    beh: { bow: false, agility: 0.35, turn: 0.15, near: [60, 90], arc: { T: 6, base: -4.5, every: [8, 22] } },   // (a great whale: slow to turn, no bow rider)
   },
   {
     id: 'manatee', name: 'West Indian manatee', latin: 'Trichechus manatus',

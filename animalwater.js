@@ -196,6 +196,7 @@ export function shapeOf(sp) {
     print: cet && L > 5 && L * 0.16, blow: cet && !/manatee|dugong/.test(sp.id) ? BLOW[sp.id] ?? { h: clamp(L * 0.35, 0.5, 3), w: 0.6, lean: 0, n: 6, T: 0.22 } : null, hole: L * (0.42 - (sp.id === 'spermwhale' ? 0.02 : 0.13)) };
   for (const s of STATIONS) { const q = F.sec(Math.min(1, s / F.bodyEnd)); G.z.push(F.zOf(s)); G.up.push(q.cy + q.dt); G.down.push(q.db - q.cy); G.w.push(q.w); }
   for (const f of sp.fins || []) if (f.t === 'dorsal' && f.h * L > 0.03 * L && !(G.fin && G.fin.h > f.h * L)) { const q = F.sec(Math.min(1, f.at / F.bodyEnd)); G.fin = { z: F.zOf(f.at + (f.root ?? 0.05) * 0.7), h: f.h * L, top: q.cy + q.dt + f.h * L * 0.92, root: (f.root ?? 0.06) * L }; }
+  if (cet && L > 6) { const f = (sp.fins || []).find((q) => q.t === 'pectoral'); if (f) { const q = F.sec(Math.min(1, f.at / F.bodyEnd)), e = (f.elev ?? -25) * Math.PI / 180, h = f.h * L * 0.9; G.flip = { z: F.zOf(f.at + (f.root ?? 0.05) / 2), x: q.w * 0.9, y: q.cy - q.db * 0.35, tx: q.w * 0.9 + Math.cos(e) * h, ty: q.cy - q.db * 0.35 + Math.sin(e) * h, back: (f.sweep ?? 0.5) * h * 0.4 }; } }   // a whale's flippers, shoulder to tip: rolled over, one stands in the air
   if (Math.max(...G.w) > 0.6 * L) G.w = G.w.map((v) => Math.min(v, 0.2 * L));   // (a ray's wing is a thin blade: it parts no more water than a body a fifth as broad)
   shapes.set(sp, G); return G;
 }
@@ -311,12 +312,12 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
     const L = G.L * s, c = camera.position;
     if (quiet || !(dt > 0) || y < -0.62 * L - 1.5 || y > L + 12 || Math.abs(x - c.x) > REACH || Math.abs(z - c.z) > REACH) { if (L > 5 && dt > 0 && !quiet) farTouch(b, G, x, y, z, yaw, pitch, s, dt, L); else b.on = false; return; }
     const k = near(x, z); if (!(k > 0)) { if (L > 5) farTouch(b, G, x, y, z, yaw, pitch, s, dt, L); else b.on = false; return; }
-    if (!b.out) { b.out = new Uint8Array(NS); b.wet = new Float32Array(NS); b.top = new Float32Array(NS); b.acc = new Float32Array(8); b.vx = b.vz = b.vy = 0; b.slick = 0; }
+    if (!b.out) { b.out = new Uint8Array(NS); b.wet = new Float32Array(NS); b.top = new Float32Array(NS); b.acc = new Float32Array(9); b.vx = b.vz = b.vy = 0; b.slick = 0; }
     const cp = Math.cos(pitch), sp = Math.sin(pitch), sy = Math.sin(yaw), cy = Math.cos(yaw), fxx = sy * cp, fzz = cy * cp, lx = cy, lz = -sy;   // f: the nose, l: its left
     const cr = Math.abs(Math.cos(roll)), sr = Math.abs(Math.sin(roll)), belly = Math.cos(roll) < 0;
     const zn = G.z[0] * s, zt = G.z[NS - 1] * s, seaN = surf(x + fxx * zn, z + fzz * zn), seaT = L > 3 ? surf(x + fxx * zt, z + fzz * zt) : seaN;
     const first = !b.on || Math.hypot(x - b.x, z - b.z) > 6 + 30 * dt;   // new here (or it was moved): no wake from nowhere
-    if (first) { b.on = true; b.vx = b.vz = b.vy = 0; b.slick = 1; b.high = 0; b.trail = 0; } else { b.vy += ((y - b.y) / dt - b.vy) * Math.min(1, dt * 14); const q = Math.min(1, dt * 6); b.vx += ((x - b.x) / dt - b.vx) * q; b.vz += ((z - b.z) / dt - b.vz) * q; }
+    if (first) { b.on = true; b.roll = b.tip0 = b.tip1 = undefined; b.vx = b.vz = b.vy = 0; b.slick = 1; b.high = 0; b.trail = 0; } else { b.vy += ((y - b.y) / dt - b.vy) * Math.min(1, dt * 14); const q = Math.min(1, dt * 6); b.vx += ((x - b.x) / dt - b.vx) * q; b.vz += ((z - b.z) / dt - b.vz) * q; }
     b.x = x; b.y = y; b.z = z;
     const U = Math.min(12, Math.hypot(b.vx, b.vz)), big = Math.min(1.6, Math.sqrt(L / 13)), ds = 0.008 + 0.024 * big, A = b.acc;   // ds: a drop's size
     let front = -1, back = -1, spill = 0, clear = 0;
@@ -386,6 +387,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
     if (back >= 0 && U < (L < 3 ? 1.7 : 0.9)) {   // lying there, awash: the swell laps at it and small broken wavelets go out from its sides
       A[5] += dt * k * 1.6; if (A[5] > 1) { A[5] = rr(-0.5, 0.2); const i = front + Math.floor(r() * (back - front + 1)), sd = r() < 0.5 ? -1 : 1, w = G.w[i] * s + 0.05, a = yaw + sd * (Math.PI / 2 + rr(-0.5, 0.5)); for (let q = 0; q < 2; q++) { const e = w + q * (0.16 + 0.12 * big); crest(x + fxx * G.z[i] * s + Math.sin(a) * e, z + fzz * G.z[i] * s + Math.cos(a) * e, a + Math.PI / 2, Math.sin(a) * 0.3, Math.cos(a) * 0.3, (0.32 + 0.25 * big) * rr(0.8, 1.3), rr(1.3, 2.1), 1.15 - 0.35 * q); } foamAt(x + fxx * G.z[i] * s + Math.sin(a) * w, z + fzz * G.z[i] * s + Math.cos(a) * w, 0.05, 0.12 + 0.2 * big, rr(1.8, 3), 0.8, 0.1); }
     }
+    if (G.flip && back >= 0 && !first) rolling(b, G, x, y, z, fxx, fzz, sp, cp, lx, lz, roll, s, dt, k, ds, big, seaN, front, back);
     // a whale's footprint: each beat of the fluke close under the sea turns up a round smooth patch, and one more as it goes under
     if (G.print) {
       const ty = y + sp * G.z[5] * s; b.slick -= dt * (0.35 + 0.3 * Math.min(U, 3));
@@ -394,6 +396,31 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
     if (c.y < 0 && b.trail > 0 && y < 0.4) for (let q = Math.floor(dt * 130 * k * b.trail + r()); q > 0; q--) { const e = rr(zt, zn * 0.6); fx.spawn(WK.bubble, x + fxx * e + rr(-0.2, 0.2), Math.min(-0.1, y + sp * e + rr(-0.15, 0.15)), z + fzz * e + rr(-0.2, 0.2), b.vx * 0.25 + rr(-0.4, 0.4), b.vy * 0.2 + rr(0.2, 1), b.vz * 0.25 + rr(-0.4, 0.4), rr(0.008, 0.045) * (0.7 + big), rr(0.8, 2.2), 0.7, -0.5, 0.8); }   // the silver trail it drags down: it slows, scatters and rises
     if (c.y < 0 && y < 0.5 && U > 1.5 && back >= 0 && r() < dt * 14 * k) bubbles(1 + (U > 4 ? 2 : 0), x + fxx * zt * rr(-0.6, 0.6), Math.min(-0.25, y - 0.1), z + fzz * zt * rr(-0.6, 0.6), 0.12 + 0.1 * big, 0.02 + 0.03 * big);
     b.spill = spill;   // how hard it came down this frame (m2/s2 of body, about): for its sound
+  }
+  /** A whale turning over at the surface: the side that comes up lifts the sea and sheds it in sheets, the side that goes down draws a lip of
+   *  white along her, and the flipper that stands up streams from its edge and is laid down along its length. */
+  function rolling(b, G, x, y, z, fxx, fzz, sp, cp, lx, lz, roll, s, dt, k, ds, big, sea, front, back) {
+    const rate = Math.max(-1.2, Math.min(1.2, (roll - (b.roll ?? roll)) / dt)), P = G.flip, sr = Math.sin(roll), cr = Math.cos(roll), o = b.flip ??= [0, 0], hi = b.flipHi ??= [0, 0], A = b.acc; b.roll = roll; b.rr = (b.rr ?? 0) + (rate - (b.rr ?? 0)) * Math.min(1, dt * 5);
+    const turn = Math.min(1, Math.abs(b.rr) / 0.5), upSide = b.rr > 0 ? 1 : -1;
+    if (turn > 0.15) {
+      A[8] += dt * k * turn * 16;
+      while (A[8] > 1) { A[8] -= 1; const i = Math.round(rr(front, back)), q = G.z[i] * s + rr(-0.5, 0.5) * G.L * s / NS, w = (Math.abs(cr) * G.w[i] + Math.abs(sr) * G.up[i]) * s, sd = r() < 0.6 ? -upSide : upSide, e = w * rr(0.92, 1.1), px = x + fxx * q + lx * sd * e, pz = z + fzz * q + lz * sd * e, out = sd * rr(0.3, 0.9) * turn;
+        fx.spawn(WK.foam, px, sea + 0.08, pz, lx * out + b.vx * 0.3, 0, lz * out + b.vz * 0.3, rr(0.3, 0.8) * (0.4 + 0.5 * big), rr(1.6, 3.6), 0.75, 0, 0.6);
+        if (r() < 0.55) crest(px + lx * sd * 0.25, pz + lz * sd * 0.25, Math.atan2(fxx, fzz) + rr(-0.2, 0.2), lx * out * 1.3 + b.vx * 0.4, lz * out * 1.3 + b.vz * 0.4, rr(0.5, 1.1) * (0.5 + 0.5 * big), rr(1, 1.8), 0.9);
+        if (sd !== upSide && r() < 0.3 * turn) sheet(px, pz, rr(0.25, 0.5) * turn * (0.6 + 0.6 * big), 1.3, 0.6, lx * out + b.vx * 0.5, lz * out + b.vz * 0.5, 0.7); }
+    }
+    for (let j = 0; j < 2; j++) {
+      const sd = j ? -1 : 1, at = (u) => { const a = (P.x + (P.tx - P.x) * u) * s * sd, h = (P.y + (P.ty - P.y) * u) * s, q = P.z * s - P.back * u * s, l = a * cr - h * sr; return [x + fxx * q + lx * l, y + sp * q + cp * (a * sr + h * cr), z + fzz * q + lz * l]; };
+      const t = at(1), h = t[1] - sea, was = b['tip' + j] ?? h, v = (h - was) / dt; b['tip' + j] = h;
+      if (h > 0.05) {
+        if (was <= 0.05 && v > 0.4) { crown(Math.round(k * 16), t[0], sea, t[2], 0.5, 1.6 + v * 0.4, 0.5, ds, b.vx * 0.5, b.vz * 0.5); o[j] = 1; }
+        hi[j] = Math.max(hi[j], h); o[j] *= Math.exp(-dt / 2.6); let m = k * dt * (12 + 150 * o[j]) * Math.min(1, h); m = Math.floor(m) + (r() < m % 1 ? 1 : 0);
+        for (; m > 0; m--) { const q = at(Math.sqrt(rr(0.05, 1))); if (q[1] > sea + 0.1) drop(q[0] - fxx * rr(0, 0.5), q[1] - 0.05, q[2] - fzz * rr(0, 0.5), b.vx * 0.6, rr(-0.8, 0), b.vz * 0.6, ds * 1.1, sea); }   // it streams, then drips, along the hind edge
+      } else {
+        if (hi[j] > 1) { const e = Math.min(6.5, 3 + 0.8 * -Math.min(0, v)); for (let n = 1; n <= 3; n++) { const q = at(n / 3); splashAt(q[0], sea, q[2], fxx, fzz, 0.3 + 0.1 * n, (P.tx - P.x) * s / 3, e * (0.6 + 0.16 * n), k * 0.7, ds, big); } sheet(t[0], t[2], 0.12 * e * (0.7 + 0.5 * big), 1.6, 0.8, b.vx * 0.5, b.vz * 0.5); mist(2, t[0], sea + 0.2, t[2], 0.6, 1, 0.5, 1.4, 0.2); }   // laid down on the sea: a line of white from shoulder to tip
+        hi[j] = 0; o[j] = 1;
+      }
+    }
   }
   /** Both arms of a V from (x, z) for something going the way h at U m/s. */
   function vee(x, z, h, U, w, size, alpha, last = 1) {

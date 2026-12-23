@@ -31,6 +31,7 @@ void slSpine(inout vec3 p, inout vec3 n) {   // the land pose of anything fixed 
   slArc(p, n, 0.32, -0.02 * uLenG, 0.13, on * neck, 1.0);
   slArc(p, n, mix(0.45, 0.64, e), -uSealA.x, mix(0.16, 0.24, e), on * hip, 1.0);
   slArc(p, n, mix(0.62, 0.8, e), -uSealA.x, 0.24, on * (1.0 - e) * (0.3 + 0.3 * up - 0.25 * g), -1.0);
+  slArc(p, n, 0.72, 0.0, 0.1, -0.26 * on * e, -1.0);   // a sea lion's hips sit down on the rock
 }
 void slSealPose(inout vec3 p, inout vec3 n) {
   float on = aLand.x; float part = aRig.y;
@@ -56,8 +57,8 @@ void slSealPose(inout vec3 p, inout vec3 n) {
     vec3 N = normalize(mix(vec3(side, 0.1, -0.25 * side), vec3(0.0, 1.0, 0.0), smoothstep(0.35, 0.6, u))); q += N * th * L * mix(0.016, 0.005, smoothstep(0.2, 0.7, u)); m = N * (th < 0.0 ? -1.0 : 1.0) + C * chord / L * 6.0;
   } else {   // the hind feet turned forward beside the hips, flat on the rock
     float ph = aGait.x - side * 1.57, scr = max(0.0, -aLand.w) * step(0.0, side);
-    vec3 A = vec3(side * uSealA.w, aRig.w, aSurf.y), D = normalize(vec3(side * 0.62, 0.0, 0.8 - 0.25 * scr));
-    q = A + D * u * uSealA.y; q.y = mix(aRig.w, G + 0.008 * L, smoothstep(0.0, 0.35, u)); q.z += 0.05 * L * aGait.y * cos(ph) * u; q.y += 0.03 * L * aGait.y * max(0.0, -sin(ph)) * u;
+    vec3 A = vec3(side * uSealA.w, aRig.w, aSurf.y), an = vec3(0.0, 1.0, 0.0); slSpine(A, an); A.y = max(A.y, G + 0.03 * L); vec3 D = normalize(vec3(side * 0.62, 0.0, 0.8 - 0.25 * scr));
+    q = A + D * u * uSealA.y; q.y = mix(A.y, G + 0.008 * L, smoothstep(0.0, 0.35, u)); q.z += 0.05 * L * aGait.y * cos(ph) * u; q.y += 0.03 * L * aGait.y * max(0.0, -sin(ph)) * u;
     q.y += scr * L * u * (0.2 + 0.03 * sin(aGait.x * 5.0)); q.z += scr * L * u * (0.08 + 0.035 * cos(aGait.x * 5.0));
     vec3 C = vec3(-D.z, 0.0, D.x) * side; q += C * chord; q.y += th * L * 0.006; m = normalize(vec3(0.0, th < 0.0 ? -1.0 : 1.0, 0.0) + C * chord / L * 6.0);
   }
