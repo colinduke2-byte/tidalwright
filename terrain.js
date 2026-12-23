@@ -20,7 +20,7 @@ import { wetFrag2, wetSheen2 } from './tide-wet.js';   // the shore up close: we
 import { GROUND_DETAIL } from './ground-detail.js';   // grass, sand and stone per pixel, close to the camera
 import { SEABED_DETAIL } from './seabed-detail.js';   // and the sea floor's sand, rubble and rock
 import { ROCK_LOOK, rockV2, rockUniforms, STONE_HEAD, ROCK_FRAG2 } from './rock-look.js';   // rock on steep ground
-import { COLD_UNI, COLD_HEAD, COLD_FRAG, coldTick } from './cold-rock.js';   // the cold north's snow and rock, pixel by pixel
+import { COLD_UNI, COLD_HEAD, COLD_FRAG, COLD_DEEP, coldTick } from './cold-rock.js';   // the cold north's snow and rock, pixel by pixel
 import { GROUND_WAYS } from './ground-ways.js';       // the footpaths, drawn by the ground itself
 import { TILE_MORPH, createTileMorph } from './tile-morph.js';         // a new tile eases from its parent's shape and colour
 
@@ -707,7 +707,7 @@ function patchWetSand(material) {
         vec3 twDx = dFdx(vTwWorld), twDy = dFdy(vTwWorld), twNu = normalize(vTwNormal);   // for everything below: derivatives are taken once, before any branch
         float twWayK = 0.0;   // how much of the pixel is a footpath (ground-ways.js), for ground-detail.js
         // the ground texture's reads that two layers want are made once, by the first that needs one (below 0: not read yet): the mottling, and the strokes from above
-        float twMo = -1.0; vec4 twBr = vec4(-1.0);${GROUND_WAYS.frag()}${rockV2() ? COLD_FRAG() : ''}${ROCK_FRAG()}${GROUND_DETAIL.frag()}${SEABED_DETAIL.frag()}
+        float twMo = -1.0; vec4 twBr = vec4(-1.0);${GROUND_WAYS.frag()}${rockV2() ? COLD_FRAG() + COLD_DEEP() : ''}${ROCK_FRAG()}${GROUND_DETAIL.frag()}${SEABED_DETAIL.frag()}
         float twWetK = 0.0;
 ${wetV2() ? WET_FRAG2() : WET_FRAG1()}
         ${FAR_SHORE_FRAG}`)

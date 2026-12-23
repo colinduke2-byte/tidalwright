@@ -14,6 +14,19 @@ export const WET = {
   foam: { value: new THREE.Color(0.93, 0.97, 1) },          // white water in the light of the hour (spray.js; weather.js hands it over)
   inv: { value: new THREE.Matrix4() }, hull: { value: new THREE.Vector4(0, 0, 0, 1.1) },
 };
+// Snow lying on things: x how much lies 0..1, y the height of the sea (m, the swell smoothed out: what the wash reaches keeps no snow).
+export const SNOW = { value: new THREE.Vector4(0, 0, 0, 0) };
+export const SNOW_LOOK = { settle: 42, melt: 300, gone: 70, frost: 0.34 };
+/** One step of the snow that lies (pure). falling 0..1; air: degrees C, null where the climate has no cold air; sun 0..1. In a shower the
+ *  ground is white in about a minute; it thaws in a few minutes above freezing and stays below it, where a clear night leaves a thin rime. */
+export function stepSnow(v, dt, falling, air, sun = 0.5) {
+  if (!(dt > 0)) return v;
+  if (falling > 0.02) return v + (1 - v) * (1 - Math.exp(-dt * (0.35 + falling) / SNOW_LOOK.settle));
+  if (air === null || air === undefined) return Math.max(0, v - dt / SNOW_LOOK.gone);
+  const rime = snowRime(air); if (v <= rime) return Math.min(rime, v + dt / 400);
+  return Math.max(rime, v - dt * (0.12 + 0.28 * Math.max(0, air) + 0.5 * sun * Math.max(0, Math.min(1, (air + 2) / 3))) / SNOW_LOOK.melt);
+}
+export const snowRime = (air) => { if (air === null || air === undefined) return 0; const u = Math.max(0, Math.min(1, (0.5 - air) / 2)); return SNOW_LOOK.frost * u * u * (3 - 2 * u); };
 export const WET_LOOK = { soak: 12, dry: [360, 170], dark: 0.72, sheen: 0.8, ringFar: 26, streakFar: 60 };
 
 export function stepWet(w, dt, rain, sun = 0.5, wind = 7) {
@@ -47,7 +60,7 @@ export const SHADE_GLSL = /* glsl */`
   }
 `;
 export const WET_GLSL = /* glsl */`
-  uniform vec4 uTwWet, uTwWash; uniform vec3 uTwFoam; uniform mat4 uTwWetB; uniform vec4 uTwWetH;
+  uniform vec4 uTwSnow; uniform vec4 uTwWet, uTwWash; uniform vec3 uTwFoam; uniform mat4 uTwWetB; uniform vec4 uTwWetH;
   float twWetH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float twWetN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(twWetH2(i), twWetH2(i + vec2(1.0, 0.0)), f.x), mix(twWetH2(i + vec2(0.0, 1.0)), twWetH2(i + 1.0), f.x), f.y); }
   // Rings where drops land: one drop a cell a cycle, its ring growing and fading. fp: a pixel's size (m)
@@ -61,6 +74,21 @@ export const WET_GLSL = /* glsl */`
     return a;
   }
 `;
+// What of the snow a surface takes, by its material's key: none on water, on what swims, flies or burns; a dusting on hats and shoulders.
+const BARE = /water|pool|fauna|bird|critter|sealife|encounter|enc-|reef|coral|north-weed|glow|lamp|fx-|fly-|fish|sail|flap|isle-sway|weed/;
+/** The snow, laid on the surface's own colour before the light falls on it, so the lamps, the sun and the shade are on it as on all else. */
+export const SNOW_LAY = (key = '') => (BARE.test(key) ? '' : /* glsl */`
+        if (uTwSnow.x > 0.004 && uTwUw.x < 0.5) {
+          vec3 twSn = normalize(vTwNormal), twSp = vTwWorld, twSq = (uTwWetB * vec4(vTwWorld, 1.0)).xyz; bool twSo = abs(twSq.x) < uTwWetH.x && twSq.z > uTwWetH.y && twSq.z < uTwWetH.z;
+          if (twSo) twSp = twSq;                                                                                  // aboard: it lies where it lies and sails with her
+          if (twSn.y > ${key === 'character' ? '0.55' : '0.2'}) {
+            float twSa = twWetN(twSp.xz * 0.23 + twSp.y * 0.11) * 0.35 + twWetN(twSp.xz * 1.1 - twSp.y * 0.7) * 0.4 + twWetN(twSp.xz * 4.3 + twSp.y * 2.9) * 0.25;   // drifts, patches, grain
+            float twSk = smoothstep(0.0, 0.30, uTwSnow.x * 1.3 - twSa * 0.85) * smoothstep(${key === 'character' ? '0.62, 0.92' : '0.34, 0.74'}, twSn.y + (twSa - 0.5) * 0.35);
+            if (!twSo) twSk *= smoothstep(0.35, 1.5, vTwWorld.y - uTwSnow.y + (twSa - 0.5) * 1.2);                 // the wash keeps the shore's foot bare
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.62, 0.71, 0.84), vec3(0.87, 0.915, 0.97), clamp(0.25 + twSa * 0.9 + uTwSnow.x * 0.25, 0.0, 1.0)), twSk * ${key === 'character' ? '0.8' : '0.96'});
+          }
+        }
+`);
 export const WET_APPLY = /* glsl */`
         if (uTwWet.w > 0.01 && uTwUw.x < 0.5) {   // dusk and night: tarred walls and dark roofs keep a breath of the sky, or they are black holes (sky.js sets how much)
           float twDk = 1.0 - smoothstep(0.02, 0.22, dot(gl_FragColor.rgb, vec3(0.3, 0.6, 0.1)));

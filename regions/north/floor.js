@@ -9,7 +9,7 @@ import { makeToonMaterial, twinMaterial, SHARED } from '../../shared.js';
 import { mulberry, N, sm, TAU } from '../../islands/common.js';
 import * as S from '../../shore.js';
 
-export const FLOOR = { cell: 11, reach: 44, fade: 9, cap: { rock: 85, weed: 140, red: 95, hand: 170, dahlia: 85, urchin: 45, star: 45 }, deep: 70 };
+export const FLOOR = { cell: 11, reach: 44, fade: 9, cap: { rock: 105, weed: 120, red: 85, hand: 170, dahlia: 85, urchin: 45, star: 45 }, deep: 70 };
 const C = S.C, V = THREE.Vector3;
 
 // ---- the shapes (one unit each, foot at the origin, y up), vertex-coloured -------------------------------------------------------
@@ -52,7 +52,13 @@ function urchinShape() { const s = new Shape(), body = C('#5e7434'), tip = C('#a
   return s.done(); }
 function starShape() { const s = new Shape(), top = C('#c8693a'), rim = C('#8e4426'), mid = [0, 0.17, 0]; for (let i = 0; i < 5; i++) { const a = i / 5 * TAU, b = a + TAU / 10, d = a - TAU / 10, bend = 0.12 * Math.sin(i * 2.3), T = [Math.sin(a + bend), 0.03, Math.cos(a + bend)], M = [Math.sin(a) * 0.5, 0.13, Math.cos(a) * 0.5], p = [Math.sin(b) * 0.27, 0.02, Math.cos(b) * 0.27], q = [Math.sin(d) * 0.27, 0.02, Math.cos(d) * 0.27];
   s.tri(q, M, mid, rim, top, top); s.tri(M, p, mid, top, rim, top); s.tri(q, T, M, rim, rim, top); s.tri(T, p, M, rim, rim, top); } return s.done(); }
-const SHAPES = { rock: rockShape, weed: weedShape, red: redShape, hand: handShape, dahlia: dahliaShape, urchin: urchinShape, star: starShape };
+function plumeShape() {   // a plumose anemone: a tall smooth trunk and a full frilled crown, the flower of every northern wreck
+  const s = new Shape(), lo = C('#b9ab98'), mid = C('#e6dccb'), hi = C('#fbf6ea'); s.tube([{ y: 0, r: 0.3, c: lo }, { y: 0.1, r: 0.19, c: lo }, { y: 0.62, r: 0.17, c: mid }, { y: 0.72, r: 0.26, c: mid }], 7);
+  for (let i = 0; i < 7; i++) { const a = i / 7 * TAU, x = Math.sin(a) * 0.24, z = Math.cos(a) * 0.24; s.tube([{ y: 0.64, r: 0.05, x: x * 0.5, z: z * 0.5, c: mid }, { y: 0.8, r: 0.17, x: x * 1.25, z: z * 1.25, c: hi }, { y: 0.95, r: 0.13, x: x * 1.15, z: z * 1.15, c: hi }, { y: 1.0, r: 0, x: x * 1.05, z: z * 1.05, c: hi }], 5); }
+  s.tube([{ y: 0.8, r: 0.16, c: hi }, { y: 1.0, r: 0.15, c: hi }, { y: 1.08, r: 0, c: hi }], 5); return s.done();
+}
+const SHAPES = { rock: rockShape, weed: weedShape, red: redShape, hand: handShape, dahlia: dahliaShape, urchin: urchinShape, star: starShape };   // (the floor's; the wreck's plume is made in dressWreck)
+let PLUME = null;
 let GEO = null, SWAY = null; const geos = () => (GEO ??= Object.fromEntries(Object.entries(SHAPES).map(([k, f]) => [k, f()])));
 /** The weed's material: the surge rocks it, more toward the tips. */
 function sway() {
@@ -89,11 +95,19 @@ export function floorPlan(ground, ix, iz, kelp = () => 0) {
     for (let j = 0; j < many; j++) { at = (at + 1 + ((r() * 5) | 0)) % T.length; const t = T[at]; _v.set(t.x, t.y, t.z).applyMatrix4(M); const nn = new V(t.nx / sx, t.ny / sy, t.nz / R).applyQuaternion(_q.setFromRotationMatrix(new THREE.Matrix4().extractRotation(M))).normalize(); animal(_v.x, _v.y - 0.01, _v.z, nn, 1); }
     if (y > -15 && r() < 0.6 * (1 - kf)) { const t = T[(r() * T.length) | 0]; _v.set(t.x, t.y, t.z).applyMatrix4(M); put('weed', _v.x, _v.y - 0.02, _v.z, UP, r() * TAU, 0.9 + 0.9 * r()); }
   }
+  // a steep wall breaks into ledges: long flat blocks standing out of it along its own line, each with its crowd on top
+  const st = sm(0.4, 0.8, slope), nL = Math.round(st * (1.1 + 1.4 * r()) * face);
+  for (let i = 0; i < nL; i++) {
+    const x = (ix + r()) * L, z = (iz + r()) * L, y = ground(x, z); if (!(y < -2.4)) continue;
+    const n = nrm(x, z), ry = Math.atan2(n.x, n.z), W = 1.5 + 2.6 * r() * r(), D = 0.8 + 0.7 * r(), H = 0.38 + 0.4 * r(); put('rock', x, y - H * 0.3, z, UP, ry + 0.3 * (r() - 0.5), W, H, D);
+    const M = out[out.length - 1].m.clone(), T = tops().filter((t) => t.ny > 0.45 && t.z > -0.35), many = Math.round(W * (2.2 + 2.4 * r())), one = r() < 0.7 ? (r() < 0.62 ? 'hand' : 'dahlia') : null, tone = one ? Math.floor(r() * TINTS[one].length) : 0;
+    for (let j = 0; j < many; j++) { const t = T[(r() * T.length) | 0]; _v.set(t.x + 0.2 * (r() - 0.5), t.y, t.z + 0.2 * (r() - 0.5)).applyMatrix4(M); if (one && r() < 0.8) { put(one, _v.x, _v.y - 0.03, _v.z, UP, r() * TAU, (one === 'hand' ? 0.4 + 0.34 * r() : 0.3 + 0.2 * r())); out[out.length - 1].c.set(TINTS[one][tone]); } else animal(_v.x, _v.y - 0.02, _v.z, UP, 1.25); }
+  }
   const nG = Math.round((2 + 11 * hard * (0.4 + 0.6 * r()) + 2 * r() - 5 * hard * sm(0.45, 0.9, slope)) * face);   // and on the ground itself: weed and red tufts on hard ground, starfish and urchins on any
   for (let i = 0; i < nG; i++) { const x = (ix + r()) * L, z = (iz + r()) * L, y = ground(x, z); if (!(y < -1.8)) continue; const n = nrm(x, z);
     if (r() < 0.25 + 0.6 * hard) { if (y > -15 && r() < 0.5 * (1 - kf)) put('weed', x, y - 0.03, z, UP, r() * TAU, 0.8 + 0.8 * r()); else animal(x, y - 0.01, z, n); } else put(r() < 0.6 ? 'star' : 'urchin', x, y, z, n, r() * TAU, r() < 0.5 ? 0.2 : 0.14); }
   // the walls carry colonies: soft corals or anemones in a crowd, big enough to read across the water, and higher up a stand of weed
-  const st = sm(0.4, 0.8, slope), nC = Math.round(st * (1.6 + 1.6 * r()) * face);
+  const nC = Math.round(st * (1.6 + 1.6 * r()) * face);
   for (let i = 0; i < nC; i++) {
     const X = (ix + r()) * L, Z = (iz + r()) * L, Y = ground(X, Z), q = r(), k = Y > -13 && q < 0.4 * (1 - kf) ? 'weed' : q < 0.8 ? 'hand' : 'dahlia', rad = 1 + 1.1 * r(), m = 5 + Math.floor(r() * 5), tone = Math.floor(r() * TINTS[k].length);
     for (let j = 0; j < m; j++) { const a = j * 2.39996 + r(), d = rad * Math.sqrt((j + 0.5) / m), x = X + Math.sin(a) * d, z = Z + Math.cos(a) * d, y = ground(x, z); if (!(y < -1.8)) continue; const n = nrm(x, z), e = 1.15 - 0.45 * d / rad;
@@ -102,9 +116,29 @@ export function floorPlan(ground, ix, iz, kelp = () => 0) {
   return out;
 }
 
+/**
+ * The growth of a wreck in this water: where zones.js would set a reef's fans, sponges and crusts, soft corals, plumose anemones and pink, white
+ * and rust crusts sit instead, a crowd to each. w: zones.js's wreck, just built (onWreck 'in'); its own growth meshes are taken away.
+ */
+export function dressWreck(w) {
+  if (!w || w.type !== 'trawler' || !w.group || !w.growth || w.coldGrowth) return null;
+  const r = mulberry((w.seed || 1) * 13 + 5), lists = { hand: [], plume: [], dahlia: [], crust: [] }, col = new THREE.Color(), pos = new V(), q = new THREE.Quaternion(), sc = new V(), m = new THREE.Matrix4();
+  const put = (k, x, y, z, s, sy, pal, lean = 0.3) => { q.setFromEuler(new THREE.Euler((r() - 0.5) * lean, r() * TAU, (r() - 0.5) * lean)); lists[k].push([new THREE.Matrix4().compose(new V(x, y, z), q, new V(s, sy, s)), C(pal[(r() * pal.length) | 0]).multiplyScalar(0.9 + 0.3 * r())]); };
+  for (const im of w.growth) { const kind = im.name.slice(im.name.lastIndexOf('-') + 1);
+    for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, m); m.decompose(pos, q, sc);
+      if (kind === 'encrust') { lists.crust.push([m.clone(), C(['#a85c70', '#c9a08c', '#b0552e', '#d8cdb8', '#8c4258'][(r() * 5) | 0])]); if (r() < 0.4) put('hand', pos.x, pos.y + 0.02, pos.z, 0.3 + 0.25 * r(), 0.3 + 0.2 * r(), TINTS.hand); continue; }
+      const k = kind === 'fan' ? 'plume' : r() < 0.7 ? 'hand' : 'dahlia', n = k === 'dahlia' ? 1 : 3 + ((r() * 3) | 0), tone = k === 'plume' ? [r() < 0.6 ? '#ffffff' : r() < 0.6 ? '#f0a860' : '#b98a6a'] : k === 'hand' ? [TINTS.hand[(r() * 4) | 0]] : TINTS.dahlia;
+      for (let j = 0; j < n; j++) { const a = j * 2.4 + r(), d = j ? 0.2 + 0.16 * j * r() : 0, s = k === 'plume' ? 0.5 + 0.55 * r() : 0.4 + 0.3 * r(); put(k, pos.x + Math.sin(a) * d, pos.y - (j ? 0.05 : 0), pos.z + Math.cos(a) * d, k === 'plume' ? s * 0.8 : s, s, tone); } } }
+  const crustGeo = w.growth.find((im) => /encrust$/.test(im.name))?.geometry; for (const im of w.growth) { w.group.remove(im); im.dispose(); } w.growth = []; let tris = 0;
+  for (const [k, L] of Object.entries(lists)) { const g = k === 'crust' ? crustGeo : k === 'plume' ? (PLUME ??= plumeShape()) : geos()[k]; if (!L.length || !g) continue;
+    const im = new THREE.InstancedMesh(g, matOf(k), L.length); im.name = 'north-wreck-' + k; L.forEach(([M, c], i) => { im.setMatrixAt(i, M); im.setColorAt(i, col.copy(c)); }); im.castShadow = false; im.receiveShadow = true; im.computeBoundingSphere(); w.group.add(im); w.growth.push(im); tris += L.length * (g.index ? g.index.count : g.attributes.position.count) / 3; }
+  w.coldGrowth = true; return { tris, n: Object.fromEntries(Object.entries(lists).map(([k, L]) => [k, L.length])) };
+}
+
 export function installFloor(ctx = {}) {
   const { scene = null, camera = null, world = null, kelpAt = () => 0 } = ctx, none = { update() {}, hide() {}, dispose() {}, stats: {} };
   if (!scene || !camera || !world || typeof world.groundAt !== 'function') return none;
+  const offWreck = ctx.zones?.onWreck?.((w, ev) => { if (ev === 'in') { w.coldGrowth = false; dressWreck(w); } });
   const ground = (x, z) => world.groundAt(x, z), F = FLOOR, cells = new Map(), stats = { cells: 0, shown: 0, tris: 0, on: false };
   let ims = null, group = null, hidden = false, lx = NaN, lz = NaN, dirty = false;
   function make() { group = new THREE.Group(); group.name = 'north-floor'; ims = {}; for (const k of Object.keys(SHAPES)) { const im = new THREE.InstancedMesh(geos()[k], matOf(k), F.cap[k]); im.name = 'north-floor-' + k; im.setColorAt(0, C('#ffffff')); im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = false; ims[k] = im; group.add(im); } scene.add(group); }
@@ -129,6 +163,6 @@ export function installFloor(ctx = {}) {
       stats.cells = cells.size;
     },
     hide(v = true) { hidden = !!v; if (hidden && group) group.visible = false; },
-    dispose() { if (group) { scene.remove(group); for (const k in ims) ims[k].dispose(); group = ims = null; } cells.clear(); },
+    dispose() { offWreck?.(); if (group) { scene.remove(group); for (const k in ims) ims[k].dispose(); group = ims = null; } cells.clear(); },
   };
 }

@@ -458,6 +458,7 @@ export const MODULES = {
 
   // Phase 13 task 1.6
   'coldwater.js': ['generic', 'cold water and the drysuit: the meter fills only where the current region\'s look.water.temp is set (none at home, the open sea or the coral chain); region fires from the package\'s town.fires and ctx.cold.addWarmth'],
+  'coldwear.js': ['global', 'warm clothes in the cold north: what a sailor puts on over the chosen look while the north\'s climate rules, and the queue that dresses a rig in slices (pure)'],
   // Phase 13 task 1.5
   'fjordboat.js': ['global', 'the fjord boat: her numbers, lapstrake hull, cuddy, fish well, square sail on a yard and side rudder, drawn by ship.js; reads nothing of any region'],
   // Phase 13 task 2.2

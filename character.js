@@ -1438,7 +1438,7 @@ function makeCharacter(opts, steps) {
   }
   let suitCrowd = null;
   // every model, one after the other: the full one, far, crowd, then the suit's
-  function* geosSteps(due) { return { near: yield* makeGeoSteps(false, due), far: yield* makeGeoSteps(true, due), crowd: yield* makeGeoSteps(2, due), suit: yield* suitSteps(opts, due) }; }
+  function* geosSteps(due, opts2 = opts) { return { near: yield* makeGeoSteps(false, due), far: yield* makeGeoSteps(true, due), crowd: yield* makeGeoSteps(2, due), suit: yield* suitSteps(opts2, due) }; }
   if (steps) return { geos: geosSteps(steps), finish: finishRig };
   { const it = geosSteps(NEVER); let r; do r = it.next(); while (!r.done); return finishRig(r.value); }
   function finishRig(geos) {
@@ -1712,10 +1712,27 @@ function makeCharacter(opts, steps) {
     hat.visible = hasHat && (!rig.inDive || hatKind === 'bandana') && !rig.hatOff;   // the animator's rule (below), so a restyle while diving does not show a hat for one frame
     return rig;
   }
+  // restyleSteps(opts): the same change made in slices for a caller that must not stop the game (clothes put on under way, wardrobe.js):
+  // step(ms) until it is true, then finish(). The new look's own colours and choices stand in only while a slice is being made.
+  function restyleSteps(o = {}) {
+    const read = () => [C, F, hairStyle, hasHat, hatKind, build, suitCrowd, suitBare], put = (a) => { [C, F, hairStyle, hasHat, hatKind, build, suitCrowd, suitBare] = a; };
+    const N2 = lookOf(o); let there = [N2.C, N2.F, N2.hairStyle, N2.hasHat, N2.hatKind, N2.build, null, false], end = 0, got = null, spent = false;
+    const it = geosSteps(() => performance.now() > end, o);
+    const step = (ms = RIG_SLICE_MS) => { if (got) return true; const here = read(); put(there); end = performance.now() + ms; let r; try { r = it.next(); } finally { there = read(); put(here); } if (r.done) got = r.value; return !!got; };
+    return { step,
+      finish() {
+        if (spent) return rig; spent = true; while (!got) step(Infinity);
+        const h0 = height, old = allGeos(); put(there); height = N2.height; if (height !== h0) root.scale.multiplyScalar(height / h0);
+        geometry = got.near; geometryFar = got.far; geometryCrowd = got.crowd; suitGeo = got.suit; together(); mesh.geometry = pickGeo(); old[0].dispose();
+        const w = wetState.w; wetState.sets = null; wetState.w = -1; setWet(w); Object.assign(rig, lookFields());
+        hat.visible = hasHat && (!rig.inDive || hatKind === 'bandana') && !rig.hatOff; return rig;
+      },
+      drop() { if (spent) return; spent = true; if (got) for (const g of [got.near, got.far, got.crowd, ...(got.suit ?? [])]) if (g) g.dispose(); } };
+  }
   const lookFields = () => ({ outfit: { top: C.top, sleeve: C.sleeve, tuck: C.tuck, legs: C.legs, feet: C.feet, scarf: C.scarf, face: F }, hairStyle, hasHat, hatKind, palette: C, build, height,
     stats: { triangles: geometry.attributes.position.count / 3, trianglesFar: geometryFar.attributes.position.count / 3, trianglesCrowd: geometryCrowd.attributes.position.count / 3, meshes: 1, bones: bones.length }, geometries: [geometry, geometryFar, ...(suitGeo ?? [])] });
   const rig = { root, mesh, pelvis, chest, neck, head, hat, mask, L, R, LL, RL, hand: handTool, handL, mats: { body: material() }, bones,
-    updateSecondary, setGrip, setHandPose, setLOD, setWet, setSuit, restyle, autoLOD: true, autoWet: true, get lod() { return far; }, get wet() { return wetState.w; }, get suit() { return suitOn && !!suitGeo; }, face, dims: DIM,
+    updateSecondary, setGrip, setHandPose, setLOD, setWet, setSuit, restyle, restyleSteps, autoLOD: true, autoWet: true, get lod() { return far; }, get wet() { return wetState.w; }, get suit() { return suitOn && !!suitGeo; }, face, dims: DIM,
     parts: { eyes, iris, lids, mouth, brows, browL, browR, mouthL, mouthR, brimF, brimB, hatPivot, ribbon, pony1, pony2, scarf, creel, hair: hairB }, ...lookFields() };
   root.userData.rig = rig;
   return rig;

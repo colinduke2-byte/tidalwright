@@ -3,7 +3,7 @@
 // Headings and directions use forward = (sin(a), 0, cos(a)).
 import * as THREE from 'three';
 import { HAZE, SKY_GLSL, HAZE_GLSL, FlatVector4, FlatVector3, FlatColor, flatUniform } from './horizon.js';
-import { WET, WET_GLSL, WET_APPLY, SHADE, SHADE_GLSL } from './wet.js';
+import { WET, WET_GLSL, WET_APPLY, SHADE, SHADE_GLSL, SNOW, SNOW_LAY } from './wet.js';
 export { FlatVector4, FlatVector3, FlatColor, flatUniform };
 
 // A region's water under the surface (Phase 13, task 1.3). A region package's `look.water` may set:
@@ -251,7 +251,7 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uTwVeilTex = SHARED.veilTex;
     shader.uniforms.uTwVeilRect = SHARED.veilRect;
     shader.uniforms.uTwRefl = SHARED.reflPass;
-    shader.uniforms.uTwWet = WET.k; shader.uniforms.uTwWash = WET.wash; shader.uniforms.uTwFoam = WET.foam; shader.uniforms.uTwWetB = WET.inv; shader.uniforms.uTwWetH = WET.hull; shader.uniforms.uTwShade = SHADE;   // rain on things (wet.js)
+    shader.uniforms.uTwWet = WET.k; shader.uniforms.uTwWash = WET.wash; shader.uniforms.uTwFoam = WET.foam; shader.uniforms.uTwWetB = WET.inv; shader.uniforms.uTwWetH = WET.hull; shader.uniforms.uTwShade = SHADE; shader.uniforms.uTwSnow = SNOW;   // rain on things (wet.js)
     shader.uniforms.uTwRefr = SHARED.grab.on;
     shader.uniforms.uTwFarTex = SHARED.farTex;
     shader.uniforms.uTwFarMat = SHARED.farMat;
@@ -362,6 +362,7 @@ export function applyWaterTint(mat, onShader, key = '') {
       // the water's mirrored pass: nothing from under the sea shows in a reflection
       .replace('#include <clipping_planes_fragment>', 'if (uTwRefl > 0.5 && vTwWorld.y < -0.12) discard;\n#include <clipping_planes_fragment>')
       // the far shadow layer dims the key light (the sun or moon) exactly as the near shadow map does
+      .replace('#include <lights_toon_fragment>', SNOW_LAY(key) + '#include <lights_toon_fragment>')
       .replace('#include <lights_fragment_begin>', 'float twFarSh = twFarShadow(vTwWorld, inverseTransformDirection(normal, viewMatrix));\n'
         + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= twFarSh * twCloudShade(vTwWorld.xz);'))
       .replace('#include <fog_fragment>', WET_APPLY + `if (uTwUw.x < 0.5) {
