@@ -7,6 +7,7 @@
 //   reef        under water near living reef: shrimp snaps and fish grunts, fewer over sand
 //   shore       waves on the nearest beach or rocks, one after another: near and loud at the water's edge, gone a hundred metres off
 //   deckrain, leafrain, roofrain   what the rain falls on where you stand: planks, leaves, or roofs and stones (weather.js has the rain in the air)
+//   coldwind, falls, ice   the cold north's own: wind over bare rock and snow, a fall's roar as you near it, and pack ice (creaks, pops, drips; no palms there)
 //   palms       wind in palms: a dry rustle as the breeze rises and taps from loose fronds, while you are ashore
 // Each bed is code-made: filtered noise for the steady part and short scheduled hits for the separate sounds. recordings.js can hand
 // a bed a licensed recording (ambience.useRecording(id, buffer)); the recording then loops in place of the noise and the hits stay.
@@ -27,9 +28,12 @@ export const AMB = {
   deckrain: { gain: 0.085, dripRate: 5, drip: 0.32 },           // rain on planks underfoot: hollow, with single fat drops
   leafrain: { gain: 0.060, dripRate: 2, drip: 0.20 },           // rain in the trees, ashore
   roofrain: { gain: 0.055, dripRate: 3, drip: 0.28 },           // rain on roofs and stones, in a town, and the gutters
+  coldwind: { gain: 0.05, from: 1.5, full: 11 },                // the wind over rock and snow: low and hollow, in slow gusts
+  falls: { gain: 0.085, near: 45, r: 700 },                     // a waterfall: its roar at `near` m is half of what it is at the foot; nothing past r
+  ice: { gain: 0.022, popRate: 2.4, pop: 0.16, creakRate: 0.16, creak: 0.3, r: [1500, 2500] },   // loose ice: water lapping under the floes, old air popping out, a floe grinding on another now and then
   HIT: { max: 14 },                                             // hits per second over all beds
 };
-export const AMB_IDS = ['sailcloth', 'quay', 'surf', 'reef', 'palms', 'shore', 'deckrain', 'leafrain', 'roofrain'];
+export const AMB_IDS = ['sailcloth', 'quay', 'surf', 'reef', 'palms', 'shore', 'deckrain', 'leafrain', 'roofrain', 'coldwind', 'falls', 'ice'];
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -39,7 +43,8 @@ export function ambTargets(s, tw, out) {
   const zw = tw?.zones?.weights?.reef ?? 0, wave = tw?.weather?.state?.wave ?? 1;
   out.sailcloth = aboard && !s.under ? clamp01(s.rain * 1.4) : 0;
   out.flap = aboard && !s.under && s.speed < A.sailcloth.slack && (tw?.boat?.anchorState === 'up') ? A.sailcloth.flapRate * clamp01(s.wind / 6) : 0;
-  const q = s.quayDist < A.quay.r ? clamp01((A.quay.r - s.quayDist) / (A.quay.r - A.quay.near)) : 0;
+  const cold = clamp01(s.cold || 0), qd = Math.min(s.quayDist, s.quayN ?? 1e9);   // (quayN: Ravenhithe's quay; the music keeps to Gullhaven's)
+  const q = qd < A.quay.r ? clamp01((A.quay.r - qd) / (A.quay.r - A.quay.near)) : 0;
   const onWater = tw?.player?.mode === 'helm' || tw?.player?.mode === 'swim';
   out.quay = s.under ? 0 : q * (onWater ? 0.35 : 1) * (s.hour > 6 && s.hour < 21 ? 1 : 0.25);   // the words blur from the water; quiet at night
   out.knock = s.under ? 0 : q * A.quay.knockRate; out.rope = s.under ? 0 : q * A.quay.ropeRate;
@@ -51,16 +56,20 @@ export function ambTargets(s, tw, out) {
   const p = tw?.player, ashore = p && p.mode === 'walk' && !s.under && !(tw?.docking?.moored && aboard) &&
     (typeof tw?.world?.groundAt === 'function' ? tw.world.groundAt(p.position.x, p.position.z) > A.palms.ground : false);
   const w = clamp01((s.wind - A.palms.windFrom) / (A.palms.windFull - A.palms.windFrom));
-  out.palms = ashore ? w : 0; out.tap = ashore ? w * A.palms.tapRate : 0;
+  out.palms = ashore ? w * (1 - cold) : 0; out.tap = out.palms * A.palms.tapRate;
+  out.coldwind = s.under ? 0 : cold * (ashore ? 1 : 0.55) * (0.12 + 0.88 * clamp01((s.wind - A.coldwind.from) / (A.coldwind.full - A.coldwind.from)));
+  const fd = s.fallD ?? 1e9; out.falls = fd < A.falls.r ? (s.under ? 0.25 : 1) * (1 - fd / A.falls.r) / (1 + fd / A.falls.near) : 0;
+  const ik = clamp01(s.iceK || 0); out.ice = s.under ? 0 : ik; out.pop = ik * A.ice.popRate * (s.under ? 2 : 1); out.creak = ik * A.ice.creakRate;
   const near = s.under || !(s.shoreD < 400) ? 0 : 1 / (1 + s.shoreD / A.shore.fall);
   out.shore = clamp01(near * near * 1.6) * clamp01(0.35 + 0.4 * wave);
-  const rain = s.under ? 0 : clamp01(s.rain * 1.3), deck = p && (p.mode === 'helm' || p.mode === 'crew'), town = s.quayDist < 260 || s.tavernDist < 200;
+  const rain = s.under ? 0 : clamp01(s.rain * 1.3), deck = p && (p.mode === 'helm' || p.mode === 'crew'), town = qd < 260 || s.tavernDist < 200;
   out.deckrain = deck ? rain : 0; out.dripD = out.deckrain * A.deckrain.dripRate;
   out.roofrain = !deck && town ? rain : 0; out.dripR = out.roofrain * A.roofrain.dripRate;
-  out.leafrain = ashore && !town ? rain : 0; out.dripL = out.leafrain * A.leafrain.dripRate;
+  out.leafrain = ashore && !town ? rain * (1 - 0.6 * cold) : 0;   // (turf and rock there, no trees)
+  out.dripL = out.leafrain * A.leafrain.dripRate;
   return out;
 }
-export const newAmbTargets = () => ({ sailcloth: 0, flap: 0, quay: 0, knock: 0, rope: 0, surf: 0, crash: 0, snap: 0, grunt: 0, palms: 0, tap: 0, shore: 0, deckrain: 0, dripD: 0, leafrain: 0, dripL: 0, roofrain: 0, dripR: 0 });
+export const newAmbTargets = () => ({ sailcloth: 0, flap: 0, quay: 0, knock: 0, rope: 0, surf: 0, crash: 0, snap: 0, grunt: 0, palms: 0, tap: 0, shore: 0, deckrain: 0, dripD: 0, leafrain: 0, dripL: 0, roofrain: 0, dripR: 0, coldwind: 0, falls: 0, ice: 0, pop: 0, creak: 0 });
 
 /** The engine on a context (exported for tests with a fake context). */
 export function createAmbience(ctx, out, rng = Math.random) {
@@ -84,8 +93,9 @@ export function createAmbience(ctx, out, rng = Math.random) {
   bed('palms', 1800, 7000, A.palms.gain);
   bed('shore', 110, 850, A.shore.gain); bed('shoreHiss', 1400, 6500, A.shore.hiss);
   bed('deckrain', 220, 1500, A.deckrain.gain); bed('leafrain', 600, 3800, A.leafrain.gain); bed('roofrain', 1100, 6000, A.roofrain.gain);
+  bed('coldwind', 170, 620, A.coldwind.gain); bed('falls', 130, 3200, A.falls.gain); bed('ice', 500, 2200, A.ice.gain);
   let hitsThisSec = 0, secT = 0, hitsAll = 0;
-  const rate = { flap: 0, knock: 0, rope: 0, crash: 0, snap: 0, grunt: 0, tap: 0, dripD: 0, dripL: 0, dripR: 0 };
+  const rate = { flap: 0, knock: 0, rope: 0, crash: 0, snap: 0, grunt: 0, tap: 0, dripD: 0, dripL: 0, dripR: 0, pop: 0, creak: 0 };
   function hit(t, f, q, dur, gain, type = 'bandpass', tone = 0) {   // a short noise hit, or a tone (grunt) when tone > 0
     if (hitsThisSec >= A.HIT.max) return; hitsThisSec++; hitsAll++;
     const g = ctx.createGain(); g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + Math.min(0.01, dur * 0.2));
@@ -106,6 +116,8 @@ export function createAmbience(ctx, out, rng = Math.random) {
     dripD: (t) => hit(t, 340 + rng() * 420, 5, 0.06, A.deckrain.drip * A.deckrain.gain * (0.4 + 0.6 * rng()) * 6),
     dripL: (t) => hit(t, 900 + rng() * 900, 4, 0.04, A.leafrain.drip * A.leafrain.gain * (0.4 + 0.6 * rng()) * 6),
     dripR: (t) => hit(t, 1300 + rng() * 1500, 7, 0.05, A.roofrain.drip * A.roofrain.gain * (0.4 + 0.6 * rng()) * 6),
+    pop: (t) => hit(t, 1900 + rng() * 2600, 6, 0.018 + rng() * 0.02, A.ice.pop * (0.3 + 0.7 * rng())),
+    creak: (t) => hit(t, 420 + rng() * 260, 2, 0.35 + rng() * 0.5, A.ice.creak * (0.4 + 0.6 * rng()), 'bandpass', 130 + rng() * 110),
     tap: (t) => hit(t, 2400 + rng() * 1200, 2.5, 0.05, A.palms.tap * A.palms.gain * 6),
   };
   return {
@@ -119,8 +131,8 @@ export function createAmbience(ctx, out, rng = Math.random) {
       const ph = t / A.shore.period + 0.11 * Math.sin(t * 0.23), n = Math.floor(ph), u = ph - n, h = Math.sin(n * 91.7) * 43758.5453, size = 0.55 + 0.45 * (h - Math.floor(h));
       const wash = size * (u < 0.34 ? 0.25 + 0.75 * Math.pow(u / 0.34, 2) : 0.25 + 0.75 * Math.pow(1 - (u - 0.34) / 0.66, 2.2)), draw = size * (u < 0.30 ? 0.12 : 0.12 + 0.88 * Math.sin(Math.PI * Math.min(1, (u - 0.30) / 0.55)) ** 2);
       for (const id in beds) {
-        const B = beds[id], sh = id === 'shore' ? wash : id === 'shoreHiss' ? draw : 1, want = (id === 'shoreHiss' ? T.shore || 0 : T[id] || 0) * B.gain * sh;
-        if (Math.abs(want - B.lvl) > 1e-4) { B.lvl = want; B.g.gain.setTargetAtTime(want, t, sh === 1 ? A.tc : 0.3); }
+        const B = beds[id], sh = id === 'shore' ? wash : id === 'shoreHiss' ? draw : id === 'coldwind' ? 0.62 + 0.26 * Math.sin(t * 0.41) + 0.12 * Math.sin(t * 1.07 + 2) : 1, want = (id === 'shoreHiss' ? T.shore || 0 : T[id] || 0) * B.gain * sh;
+        if (Math.abs(want - B.lvl) > 1e-4) { B.lvl = want; B.g.gain.setTargetAtTime(want, t, sh === 1 ? A.tc : id === 'coldwind' ? 0.6 : 0.3); }
       }
       for (const k in rate) {
         const r = T[k] || 0; if (r <= 0) continue;

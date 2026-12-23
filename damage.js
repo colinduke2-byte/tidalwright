@@ -46,6 +46,53 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const seeded = (n) => { let s = (n * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 
+/**
+ * What a ray straight across the boat hits first: cast(ray, y, z) gives the first of ray.intersectObjects(meshes, false), or null, for
+ * a ray along her x axis at (y, z) in her own space (inv: the world to that space). Every ray used to be tried against every triangle of her, up to
+ * sixteen times in one frame (26 ms). Where each corner lies across the ray is worked out once; three's own test then sees only the
+ * triangles whose outline is over (y, z), in the same order, and a part with bones (each corner is worked out anew for every ray) only
+ * when it reaches out further than what was hit already (tests/perf2/marks-node.mjs).
+ */
+export function acrossCaster(meshes, inv) {
+  const E = new THREE.Matrix4(), PAD = 0.01, W = new THREE.Sphere(), V = new THREE.Vector3();
+  const parts = meshes.map((m) => {
+    const G = m.geometry, P = G && G.attributes && G.attributes.position;
+    if (!P || m.raycast !== THREE.Mesh.prototype.raycast || m.isSkinnedMesh || Array.isArray(m.material) || (G.morphAttributes && G.morphAttributes.position)) return { m, whole: true };
+    const e = E.multiplyMatrices(inv, m.matrixWorld).elements, n = P.count, Y = new Float32Array(n), Z = new Float32Array(n), A = P.isInterleavedBufferAttribute || P.normalized ? null : P.array, S = P.itemSize;
+    for (let i = 0; i < n; i++) {
+      const x = A ? A[i * S] : P.getX(i), y = A ? A[i * S + 1] : P.getY(i), z = A ? A[i * S + 2] : P.getZ(i);
+      Y[i] = e[1] * x + e[5] * y + e[9] * z + e[13]; Z[i] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    }
+    return { m, whole: false, Y, Z, I: G.index ? G.index.array : null, a: Math.max(0, G.drawRange.start), b: Math.min(G.index ? G.index.count : n, G.drawRange.start + G.drawRange.count) };
+  });
+  return (ray, y, z) => {
+    const see = [], late = [], y0 = y - PAD, y1 = y + PAD, z0 = z - PAD, z1 = z + PAD;
+    for (const q of parts) {
+      if (q.m.isSkinnedMesh) { late.push(q.m); continue; }
+      if (q.whole) { see.push(q.m); continue; }
+      const { Y, Z, I } = q, tri = [];
+      for (let k = q.a; k + 2 < q.b; k += 3) {
+        const a = I ? I[k] : k, b = I ? I[k + 1] : k + 1, c = I ? I[k + 2] : k + 2;
+        if (Y[a] < y0 && Y[b] < y0 && Y[c] < y0) continue; if (Y[a] > y1 && Y[b] > y1 && Y[c] > y1) continue;
+        if (Z[a] < z0 && Z[b] < z0 && Z[c] < z0) continue; if (Z[a] > z1 && Z[b] > z1 && Z[c] > z1) continue;
+        tri.push(a, b, c);
+      }
+      if (!tri.length) continue;
+      const G = new THREE.BufferGeometry(); G.setAttribute('position', q.m.geometry.attributes.position); G.setIndex(tri);
+      if (!q.m.geometry.boundingSphere) q.m.geometry.computeBoundingSphere(); G.boundingSphere = q.m.geometry.boundingSphere; G.boundingBox = q.m.geometry.boundingBox;
+      const o = new THREE.Mesh(G, q.m.material); o.layers.mask = q.m.layers.mask; o.matrixWorld.copy(q.m.matrixWorld); see.push(o);
+    }
+    let h = ray.intersectObjects(see, false)[0] || null;
+    for (const m of late) {
+      if (!m.boundingSphere) m.computeBoundingSphere();
+      W.copy(m.boundingSphere).applyMatrix4(m.matrixWorld);
+      if (h && !W.containsPoint(ray.ray.origin) && (!ray.ray.intersectSphere(W, V) || V.distanceTo(ray.ray.origin) > h.distance + PAD)) continue;
+      const k = ray.intersectObject(m, false)[0]; if (k && (!h || k.distance < h.distance || (k.distance === h.distance && meshes.indexOf(m) < meshes.indexOf(h.object)))) h = k;
+    }
+    return h;
+  };
+}
+
 export function createDamage({ world, state, boat, yard, player, net = null, market = null, town = null, sharedW = null, camera = null, ocean = null, quayAt = null, uiOpen = () => false } = {}) {
   const mode = () => (net && (net.mode === 'host' || net.mode === 'guest') ? net.mode : 'solo');
   const aboard = () => player.mode === 'helm' || player.mode === 'crew';
@@ -389,22 +436,26 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; texCache.set(seed, t); return t;
   }
   const decalCount = (hull) => (hull < 3 ? 0 : hull < 18 ? 1 : hull < 35 ? 2 : hull < 55 ? 3 : 4);
-  let decalKey = '';
-  function buildDecals(v) {
-    while (decals.children.length) { const m = decals.children.pop(); m.geometry.dispose(); m.material.dispose(); }
-    const cnt = decalCount(v.hull); if (!cnt) return;
+  let decalKey = '', marking = null;
+  // the marks are found one a frame (a step), and take the old ones' place together when the last is found
+  function* buildDecals(v) {
+    const found = [], show = () => { while (decals.children.length) { const m = decals.children.pop(); m.geometry.dispose(); m.material.dispose(); } for (const m of found) decals.add(m); };
+    const cnt = decalCount(v.hull); if (!cnt) return show();
     const T = TIERS[v.tier] || TIERS[0], R = seeded(v.tier * 31 + 11), meshes = [];
     group.updateMatrixWorld(true); inv.copy(group.matrixWorld).invert();
-    group.traverse((m) => { if (m.isMesh && m.visible && !m.userData.twDmg && !(m.geometry.attributes && m.geometry.attributes.aSail) && m.parent !== decals) meshes.push(m); });
+    group.traverse((m) => { if (m.isMesh && m.visible && !m.userData.twDmg && !(m.isSkinnedMesh && m.name === 'character') && !(m.geometry.attributes && m.geometry.attributes.aSail) && m.parent !== decals) meshes.push(m); });
+    // (not the people aboard: a scuff is on her side, and the captain alone was half of what the rays were tried against)
+    const cast = acrossCaster(meshes, inv);
     const side0 = R() < 0.5 ? 1 : -1, small = !!(T.tune && T.tune.ground), K = clamp((T.loa || 9) / 9, 0.55, 1.8);   // the small boats sit low: marks go nearer the waterline
     for (let i = 0; i < cnt; i++) {
+      if (i) { yield; group.updateMatrixWorld(true); inv.copy(group.matrixWorld).invert(); }
       const side = i % 2 ? -side0 : side0;
       let h = null;
       for (let tryN = 0; tryN < 4 && !h; tryN++) {   // a ray can miss at one spot (a cabin step, the bow tuck): move a little
         const z = (i === 0 ? T.bow * (0.45 + 0.2 * R()) : (T.bow * 0.7 - (T.bow + T.stern) * (0.2 + 0.7 * R()))) * (1 - 0.1 * tryN), y = (small ? 0.14 + 0.1 * R() : 0.42 + 0.2 * R()) * (K > 1 ? 1 + (K - 1) * 0.35 : 1) * (1 - 0.12 * tryN);
         o.set(side * 12, y, z).applyMatrix4(group.matrixWorld); d.set(-side, 0, 0).transformDirection(group.matrixWorld);
         ray.set(o, d); ray.far = 24;
-        const hits = ray.intersectObjects(meshes, false); if (hits.length && hits[0].face) h = hits[0];
+        const q = cast(ray, y, z); if (q && q.face) h = q;
       }
       if (!h) continue;
       p.copy(h.point).applyMatrix4(inv); n.copy(h.face.normal).transformDirection(h.object.matrixWorld).transformDirection(inv);
@@ -412,8 +463,9 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
       const sz = (1.1 + 0.6 * R()) * K * (small ? 0.75 : 1), mat = new THREE.MeshLambertMaterial({ map: scuffTexture(1 + ((i + v.tier) % 5)), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, opacity: clamp(0.55 + v.hull / 160, 0.6, 1) });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz * 0.44), mat); mesh.userData.twDmg = true; mesh.renderOrder = 3;
       mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); mesh.rotateZ((R() - 0.5) * 0.5);
-      mesh.position.copy(p).addScaledVector(n, 0.018); decals.add(mesh);
+      mesh.position.copy(p).addScaledVector(n, 0.018); found.push(mesh);
     }
+    show();
   }
   // sails: chafe and a tear painted in the cloth's own shader (the cloth is re-shaped every frame, so a painted mark moves with it)
   const DMG_GLSL = `
@@ -518,7 +570,8 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     // looks
     scanT -= dt; if (scanT <= 0) { scanT = 0.8; scanSails(); sailKey = ''; }
     const key = `${v.tier}|${decalCount(v.hull)}|${group.children.length}`;
-    if (key !== decalKey) { decalKey = key; buildDecals(v); }
+    if (key !== decalKey) { decalKey = key; marking = buildDecals(v); }
+    if (marking && marking.next().done) marking = null;
     setSailLook(v);
     updateHud(v);
   }

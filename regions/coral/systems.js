@@ -9,7 +9,7 @@
 import { installVillage, STALL, CANOE_SHED } from './village.js';
 import { installTrade } from './trade.js';
 import { installBoats } from './boats.js';
-import { createStones } from './stones.js';
+import { stonesSteps } from './stones.js';
 import { installLights } from './village-lights.js';
 import './islands/ringatoll.js';   // Ringwater's shape: village.js works out Brightwater's plan from it
 
@@ -21,8 +21,8 @@ function boats(ctx) { return installBoats(ctx); }
 function trade(ctx) { return installTrade(ctx, { stall: STALL, shed: CANOE_SHED }); }
 /** Brightwater's lights at night (P14 S-02). */
 function lights(ctx) { return installLights(ctx); }
-/** The reef stones of Ringwater (task 2.6). */
-function stones(ctx) { return createStones(ctx); }
+/** The reef stones of Ringwater (task 2.6), cut a stone a step. */
+function* stones(ctx) { return yield* stonesSteps(ctx); }
 
 /** All of it at once (a load, a teleport, a test); near.js takes installSteps, a system a frame, as she sails in. */
 export function install(ctx = {}) { const g = installSteps(ctx); for (;;) { const r = g.next(); if (r.done) return r.value; } }
@@ -30,7 +30,7 @@ export function* installSteps(ctx = {}) {
   const stats = { updates: 0, hidden: false, disposed: false };
   const parts = {};
   for (const [name, fn] of [['village', village], ['trade', trade], ['boats', boats], ['stones', stones], ['lights', lights]]) {
-    try { parts[name] = fn(ctx); } catch (e) { console.warn(`The far coral chain's ${name} failed to start (${e.message})`); }
+    try { const p = fn(ctx); parts[name] = p && typeof p.next === 'function' ? yield* p : p; } catch (e) { console.warn(`The far coral chain's ${name} failed to start (${e.message})`); }
     yield name;
   }
   const each = (f) => { for (const p of Object.values(parts)) if (p) f(p); };

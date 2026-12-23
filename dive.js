@@ -244,7 +244,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
           float x = vUv.x - 0.5;
           float a = exp(-x * x * 14.0) - 0.0302;                          // a soft bell across, exactly 0 at the ribbon's edge
           a *= 0.62 + 0.38 * sin(vUv.x * 19.0 + vSeed * 3.0 + uT * 0.35) * sin(vUv.x * 7.0 - vSeed + uT * 0.21);   // fine streaks
-          a *= smoothstep(0.0, 0.08, vUv.y) * pow(1.0 - vUv.y, 1.6);     // in from the surface, out into the water below
+          a *= smoothstep(0.0, 0.08, vUv.y) * pow(max(1.0 - vUv.y, 0.0), 1.6);     // in from the surface, out into the water below
           a *= smoothstep(0.4, 3.5, vZ);                                   // a shaft that sweeps past the lens fades before the near plane cuts it
           gl_FragColor = vec4(uCol * max(a, 0.0) * vF * uInt, 1.0);
         }`,
@@ -677,6 +677,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       const a0 = waterAbsorb(wl, _abs0);   // the region's look.water.absorb, else home's (shared.js UW_ABS_HOME)
       ab.set(a0.x * (1 + 2.4 * lowSun), a0.y * (1 + 0.5 * lowSun), a0.z);
       SHARED.uwEye.value = (1 - 0.72 * lowSun) * (1 - 0.65 * clamp(SHARED.night.value, 0, 1));   // (by night there is little colour to see without a lamp)
+      SHARED.uwBal.value.set(1 - 0.18 * lowSun, 1 + 0.05 * lowSun, 1 + 0.8 * lowSun);
       const sh = SHARED.waterShallow.value, dp = SHARED.waterDeep.value;
       // (the sky's deep-water colour is tuned for looking down from a boat: seen from inside it is a fuller blue. Clear
       //  Caribbean water is blue from a couple of metres down, cyan only right under the surface: no green in the daylight)
@@ -797,7 +798,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       const flick = 1 + 0.015 * Math.sin(t * 31);
       SHARED.spotPos.value.set(light.pos.x, light.pos.y, light.pos.z, SPOT_REACH);
       SHARED.spotDir.value.set(light.dir.x, light.dir.y, light.dir.z, SPOT_CONE);
-      SHARED.spotCol.value.set(1.25, 1.12, 0.9).multiplyScalar(light.k * flick);
+      SHARED.spotCol.value.set(1.5, 1.14, 0.74).multiplyScalar(light.k * flick);
       // the beam: where the axis meets the seabed or the surface it is soaked up (softly, in the shader)
       let hit = BEAM_LEN;
       if (under) {

@@ -209,7 +209,7 @@ function createLook(look, shared) {
       varying float vV, vU, vRim, vTip;
       void main() {
         float band = 0.5 + 0.5 * sin(vU * 6.28318 * 5.0 + vV * 44.0 * uSpin - uT * 8.0 * uSpin);
-        float a = (0.42 + 0.5 * pow(vRim, 1.5)) * (0.72 + 0.28 * band) * uK * smoothstep(0.0, 0.05, uGrow) * (1.0 - 0.5 * smoothstep(0.82, 1.0, vV));
+        float a = (0.42 + 0.5 * pow(max(vRim, 0.0), 1.5)) * (0.72 + 0.28 * band) * uK * smoothstep(0.0, 0.05, uGrow) * (1.0 - 0.5 * smoothstep(0.82, 1.0, vV));
         if (a < 0.004) discard;
         gl_FragColor = vec4(twFog(mix(uDark, uLight, vRim * 0.55 + band * 0.18)), a);
         ${END}
@@ -230,7 +230,7 @@ function createLook(look, shared) {
       varying float vV, vU, vRim;
       void main() {
         float band = 0.5 + 0.5 * sin(vU * 6.28318 * 7.0 - vV * 9.0 - uT * 5.0 * uSpin);
-        float a = uRing * pow(1.0 - vV, 1.3) * smoothstep(0.0, 0.08, vV) * (0.22 + 0.4 * vRim) * (0.6 + 0.4 * band);
+        float a = uRing * pow(max(1.0 - vV, 0.0), 1.3) * smoothstep(0.0, 0.08, vV) * (0.22 + 0.4 * vRim) * (0.6 + 0.4 * band);
         if (a < 0.004) discard;
         gl_FragColor = vec4(twFog(uFoam * 0.93), a);
         ${END}

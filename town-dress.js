@@ -384,7 +384,9 @@ function dryingRail(P, pts, top, kind, seed) {
  * across (positive toward the berth). What stands on it keeps to |lat| - r >= 0.8, so a lane 1.6 m wide stays free down the middle, and
  * nothing new stands on the berth side past 11 m. walk: the town's walk surfaces ({x0, x1, z0, z1, y}): the steps add theirs.
  */
-export function dressQuay(K, Q, obstacles, walk) {
+export function dressQuay(K, Q, obstacles, walk) { const s = dressQuaySteps(K, Q, obstacles, walk); while (!s.next().done); }
+/** The same in parts: it gives way wherever over() says the step's time is up. */
+export function* dressQuaySteps(K, Q, obstacles, walk, over = () => false) {
   const { P, H } = K, sa = [-Q.dv[1], Q.dv[0]], bt = Math.sign((Q.moor.x - Q.root.x) * sa[0] + (Q.moor.z - Q.root.z) * sa[1]) || 1, yaw = Math.atan2(Q.dv[0], Q.dv[1]);
   const wx = (a, l) => [Q.root.x + Q.dv[0] * a + sa[0] * bt * l, Q.root.z + Q.dv[1] * a + sa[1] * bt * l];
   const X = (l) => -bt * l;                                                    // local x of a lateral offset in the frame below (local z runs along the quay)
@@ -392,28 +394,39 @@ export function dressQuay(K, Q, obstacles, walk) {
   const put = (a, l, r, turn, fn) => { P.push(X(l), 0, a, turn); fn(P); P.pop(); if (r) { const [x, z] = wx(a, l); obstacles.push({ x, z, r }); } };
   const water = (l) => (X(l) > 0 ? Math.PI / 2 : -Math.PI / 2);                // turn local +z to face off that side of the quay
   put(5.7, -1.5, 0.4, water(-1) + 0.45 * Math.sign(X(-1)), (p) => { crane(p); p.push(0, 0.92, 2.2, 0.2); stack(p, 2, 3); for (const s of [-1, 1]) p.beam([s * 0.26, 0.46, 0], [0, 0.64, 0], 0.02, PAL.rope); p.pop(); });
+  if (over()) yield 'quay:goods';
   put(11.7, -1.5, 0.5, water(1), (p) => tripodScale(p));
+  if (over()) yield 'quay:goods';
   put(14.4, -1.55, 0.4, 0.15, (p) => stack(p, 3, 6));   // (the head of the quay is kept clear: people come and go there)
+  if (over()) yield 'quay:goods';
   put(6.5, 1.5, 0.42, water(-1) + 0.3, (p) => sackBarrow(p, 2));
+  if (over()) yield 'quay:goods';
   put(10.0, 1.55, 0.42, 0.2, (p) => stack(p, 3, 11)); put(10.75, 1.6, 0, 0.9, (p) => stack(p, 1, 15));
+  if (over()) yield 'quay:goods';
   put(24.7, -1.5, 0.4, 0, (p) => prop.barrel(p, 31)); put(25.5, -1.5, 0.4, 0.3, (p) => prop.barrel(p, 34, 0.8)); put(26.4, -1.52, 0.42, 1.4, (p) => stack(p, 3, 19));
+  if (over()) yield 'quay:goods';
   // nets on three poles along the edge between the ladder and the next bollard
   dryingRail(P, [20.45, 21.4, 22.35].map((a) => [X(-1.82), 0, a]), 2.2, 'net', 4);
   for (const a of [20.45, 21.0, 21.4, 21.8, 22.35]) { const [x, z] = wx(a, -1.82); obstacles.push({ x, z, r: 0.2 }); }
+  if (over()) yield 'quay:goods';
   // turns of rope on most of the bollards, the tail led off along the coping
   for (let a = 3, i = 0; a < Q.len - 0.5; a += 5) for (const l of [-1.68, 1.68]) if (hash(i++, 88) < 0.72) P.push(X(l), 0, a), ropeTurns(P, i), P.beam([0.14, 0.17, 0.1], [0.05 * l, 0.03, 0.75], 0.04, PAL.rope), P.beam([0.05 * l, 0.03, 0.75], [-0.06 * l, 0.03, 1.35], 0.04, PAL.rope), P.pop();
+  if (over()) yield 'quay:goods';
   // rope fenders between the fender timbers (no prouder than those, docking.js quaySpec) and tufts of weed along the tide line
   for (const l of [-1, 1]) {
+    if (over()) yield 'quay:weed';
     const gate = l > 0 ? Q.len - 5.5 : Q.len - 9.5;   // the ladder on that side
     for (let a = 6.45; a < Q.len - 0.6; a += 3.1) {
       if (Math.abs(a - gate) < 0.6) continue;
       P.push(X(l * 2.17), 0, a); P.beam([X(-l * 0.09), -0.16, 0], [0, -0.55, 0], 0.03, PAL.rope); P.lathe(0, -1.12, 0, [[0.03, 0], [0.07, 0.07], [0.075, 0.3], [0.07, 0.52], [0.02, 0.6]], 6, (x, y, z) => mul(PAL.rope, 0.55 + 0.35 * hash(Math.floor(y * 14), 3))); P.pop();
     }
+    if (over()) yield 'quay:weed';
     for (let i = 0; i < 64; i++) {
       const a = 5 + (Q.len - 5.3) * hash(i, l, 89), y = -Q.y + 0.02 + 0.32 * hash(i, l, 90), w = 0.12 + 0.22 * hash(i, l, 91), h = 0.18 + 0.4 * hash(i, l, 92), x = X(l * 2.122), c = mul(mix(PAL.weed, lin('#5e4f22'), hash(i, l, 93) * 0.7), 0.75 + 0.4 * hash(i, l, 94));
       P.tri([x, y, a - w], [x, y + 0.05, a + w], [X(l * 2.15), y - h, a + w * 0.3], c); if (i % 2) P.tri([x, y + 0.02, a - w * 0.4], [x, y, a + w * 1.2], [X(l * 2.15), y - h * 0.7, a + w * 0.9], mul(c, 1.15));
     }
   }
+  if (over()) yield 'quay:goods';
   // worn stone steps from the root down to the foreshore on the inner side, treads the walker can climb
   const run = 0.34, rise = 0.17, l0 = -2.12, l1 = -3.12;
   for (let i = 0; i < 12; i++) {

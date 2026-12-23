@@ -34,8 +34,9 @@ export const COAST = [
   { th: Math.PI, add: -3.6, w: 0.1 },  // the head of the landing cove, so the jetty's root stays where it was
 ];
 /** 0..1: how much (x, z) faces the weather (west round to north-west), less inside the cove. */
-export function weather(x, z) {
-  const r = Math.hypot(x, z) || 1, dot = (x * WX + z * WZ) / r;
+export function weather(x, z) { return weatherAt(x, z, Math.hypot(x, z)); }
+function weatherAt(x, z, r0) {   // (r0: how far (x, z) is from the middle)
+  const r = r0 || 1, dot = (x * WX + z * WZ) / r;
   const f = clamp(-dot * 1.5 - 0.15, 0, 1); if (f === 0 || r >= 60) return f;
   return f * (1 - g(ang(Math.atan2(x, z), Math.PI), 0.42) * sm(60, 30, r));
 }
@@ -44,7 +45,7 @@ export function coast(x, z, s0) {
   const r = Math.hypot(x, z), th = Math.atan2(x, z);
   let dR = 0;
   for (let i = 0; i < COAST.length; i++) { const c = COAST[i], d = ang(th, c.th); if (d < 8.5 * c.w && d > -8.5 * c.w) dR += c.add * g(d, c.w); }
-  const w = weather(x, z);
+  const w = weatherAt(x, z, r);
   if (w > 0) dR += 2.2 * w * N(Math.cos(th) * 6.1 + 3, Math.sin(th) * 6.1 - 1);   // the weather shore is ragged
   return s0 - dR * sm(3, 16, r);
 }

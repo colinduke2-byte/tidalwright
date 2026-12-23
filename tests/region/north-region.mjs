@@ -207,11 +207,13 @@ for (const I of IS) {
   // Longfjord carries Ravenhithe (task 2.4) on top of the island's 250 000: the town's own share, 25 000. The region's views stay
   // within REGION_BUDGET.north (task 3.6 measures them); world.js's nearTris is a guide no generator reads.
   const TOWN_SHARE = 25000;
+  // What is drawn only close by (the houses' boards and stones within 330 m, one room at a time from inside it or its door) has a cap of its own.
+  const CLOSE = /^(ravenhithe-(boards|door)|town-room)/, CLOSE_MAX = 60000; let close = 0;
   let meshes = 0, tris = 0, badPos = 0, far = 0; const mats = new Set();
   r.group.traverse((o) => {
     if (!o.isMesh && !o.isLine && !o.isPoints) return;
     meshes++; const g = o.geometry, p = g.attributes.position;
-    tris += (g.index ? g.index.count : p.count) / 3 * (o.isInstancedMesh ? o.count : 1);
+    const t = (g.index ? g.index.count : p.count) / 3 * (o.isInstancedMesh ? o.count : 1); if (CLOSE.test(o.name)) close += t; else tris += t;
     for (let i = 0; i < p.array.length; i++) if (!Number.isFinite(p.array[i])) { badPos++; break; }
     if (o.isInstancedMesh) for (let i = 0; i < o.count * 16; i++) if (!Number.isFinite(o.instanceMatrix.array[i])) { badPos++; break; }
     for (const m of [].concat(o.material)) mats.add(m);
@@ -219,6 +221,7 @@ for (const I of IS) {
   const box = new THREE.Box3().setFromObject(r.group), c = box.getCenter(new THREE.Vector3());
   console.log(`${I.id}: ${meshes} meshes, ${Math.round(tris)} triangles, ${r.obstacles.length} obstacles, landmarks ${r.landmarks.map((l) => l.name).join(', ')}`);
   ok(`${I.id}: the near group has meshes and triangles under the near budget`, meshes > 0 && tris > 0 && tris < ctx.budget.nearTris + (I.id === 'north-longfjord' ? TOWN_SHARE : 0), `${meshes} meshes, ${Math.round(tris)} triangles`);
+  if (I.id === 'north-longfjord') ok('and what the town draws only close by under its own cap', close > 0 && close < CLOSE_MAX, `${Math.round(close)} of ${CLOSE_MAX}`);
   ok(`${I.id}: no NaN in any vertex or instance`, badPos === 0, `${badPos} buffers`);
   ok(`${I.id}: the build stands on its island (bounds centre within r)`, Math.hypot(c.x - I.x, c.z - I.z) < I.r, `${c.x.toFixed(0)}, ${c.z.toFixed(0)}`);
   ok(`${I.id}: obstacles lie on the island`, r.obstacles.every((o) => Math.hypot(o.x - I.x, o.z - I.z) < I.r * 1.2));

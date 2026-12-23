@@ -172,7 +172,7 @@ export function createLights(spec) {
   const G = { pos: [], col: [], own: [] };
   for (const W of spec.windows) pane(G, W, W.owner);
   for (const L of spec.lamps) { bulb(G, L.x, L.y, L.z, 0.11, L.owner ?? lampOwner); spill(G, L.x, L.z, L.r ?? 4.2, L.k ?? 0.8, (x, z) => (L.flat != null ? L.flat : spec.ground(x, z)), L.owner ?? lampOwner, L.clip, L.flat != null ? 0.08 : 0.15); }   // (over the street and the flagstones, which lie up to 0.12 m over the ground)
-  if (spec.hearth) spill(G, spec.hearth.x, spec.hearth.z, 3.4, 0.9, () => spec.hearth.y, -2);   // the hearth's glow on the floor (flickers)
+  if (spec.hearth) spill(G, spec.hearth.x, spec.hearth.z, 3.4, 0.16, () => spec.hearth.y, -2);   // the hearth's glow on the floor (flickers)
   const gGeo = new THREE.BufferGeometry();
   gGeo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3));
   const gCol = new THREE.Float32BufferAttribute(new Float32Array(G.col.length), 3); gCol.setUsage(THREE.DynamicDrawUsage); gGeo.setAttribute('color', gCol);

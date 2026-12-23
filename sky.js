@@ -9,6 +9,7 @@ import { createSkyDome, HAZE } from './horizon.js';
 import { SHADE, WET } from './wet.js';
 import { onShift, shiftXZ, shiftArray, shiftObjects } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's lanterns light only the home sea
+import { NOW } from './oneworld.js';   // how much of the cold north's climate rules here (coldLight below)
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -173,6 +174,19 @@ function overcast(c, grey, dark) {
 }
 // A slow day-to-day change of the air, 0.8 (cold, dry and very clear) to 1.2 (hazy): a fixed hash of the day number.
 const airMass = (day) => { const x = Math.sin(day * 12.9898 + 4.1414) * 43758.5453; return 0.8 + 0.4 * (x - Math.floor(x)); };
+// The cold north's own light (the one connected sea: k is how much of its climate rules where you are, oneworld.js): a paler, greyer
+// sky with a steel zenith, a whiter sun, slate in the light off the sea, and dusks that go rose and violet rather than orange. At 0
+// (home and the coral chain) nothing here runs.
+function cool(c, k, r, g, b) { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; c.r += (l * r - c.r) * k; c.g += (l * g - c.g) * k; c.b += (l * b - c.b) * k; }
+export function coldLight(P, k) {
+  const low = Math.min(1, Math.max(0, (P.key.r - P.key.b) / Math.max(P.key.r, 1e-3) - 0.4) * 2.2) * k;   // how low and golden the sun is
+  cool(P.bg, 0.5 * k, 0.98, 1.0, 1.06); cool(P.zenith, 0.4 * k, 0.88, 1.0, 1.2); cool(P.sky, 0.45 * k, 0.94, 1.0, 1.1);
+  cool(P.hemiSky, 0.5 * k, 0.95, 1.0, 1.1); cool(P.hemiGround, 0.6 * k, 0.88, 1.0, 1.16); cool(P.key, (0.62 - 0.3 * low) * k, 0.99, 1.0 + 0.16 * low, 1.03 - 0.12 * low);
+  cool(P.glow, 0.4 * k, 1.05, 0.98, 1.0); cool(P.cLit, 0.4 * k, 0.99, 1.0, 1.03); cool(P.cShade, 0.4 * k, 0.94, 1.0, 1.08); for (const c of [P.uwShallow, P.uwDeep]) { c.r *= 1 - 0.2 * k; c.g *= 1 - 0.2 * k; c.b *= 1 + 0.36 * k; }   // (a slate teal under water, not a bottle green)
+  // under the high walls a low sun leaves most of what you see to the sky alone: more of it then, and cool, so the rock stays slate and not brown
+  cool(P.hemiSky, 0.55 * low, 0.8, 1.03, 1.16); cool(P.hemiGround, 0.6 * low, 0.84, 1.0, 1.16);
+  P.hemiI *= (1 + 0.24 * k) * (1 + 0.9 * low); P.gGain.lerp(WX_COOL, 0.35 * k); P.gSat *= 1 - 0.05 * k;
+}
 function applyWeather(P, W) {
   const c = W.cloud, f = W.fog, r = W.rain;
   if (c > 0) {
@@ -334,6 +348,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
       const t = SHARED.time.value;
       sky.hour = hour;
       paletteAt(hour, P);
+      if (NOW.w.north > 0 && atHome()) coldLight(P, NOW.w.north);
       if (wx.cloud > 0 || wx.fog > 0 || wx.rain > 0 || wx.flash > 0) applyWeather(P, wx);
       const night = nightAt(hour);
       sky.night = night; sky.isNight = state?.isNight ? state.isNight() : night > 0.5; sky.lamp = P.lamp;

@@ -16,18 +16,18 @@ export function floorGrid(world) {
   let G = grids.get(world); if (G) return G;
   const kx = new Int32Array(N).fill(0x7fffffff), kz = new Int32Array(N), h = new Float32Array(N);
   let seq = groundDirtySince(Infinity).seq, region = REGION.pkg, fn = world.groundAt;
-  const at = (ix, iz) => {
+  const slot = (ix, iz) => {   // where the point is kept, worked out when it is not (a whole number: a height handed back would be an object of its own each time)
     const s = (Math.imul(ix, 73856093) ^ Math.imul(iz, 19349663) ^ (ix >> 7)) & MASK;
-    if (kx[s] === ix && kz[s] === iz) return h[s];
+    if (kx[s] === ix && kz[s] === iz) return s;
     let g = world.groundAt ? world.groundAt(ix / CELL, iz / CELL) : -30; if (!Number.isFinite(g)) g = -30;
     kx[s] = ix; kz[s] = iz; h[s] = g; G.misses++;
-    return h[s];
+    return s;
   };
   G = {
     misses: 0, steep: false,   // steep: the last q() was beside a rock's edge, where the lattice rounds the corner off
     q(x, z) {
       const X = x * CELL, Z = z * CELL, ix = Math.floor(X), iz = Math.floor(Z), u = X - ix, v = Z - iz;
-      const a = at(ix, iz), b = at(ix + 1, iz), c = at(ix, iz + 1), d = at(ix + 1, iz + 1);
+      const a = h[slot(ix, iz)], b = h[slot(ix + 1, iz)], c = h[slot(ix, iz + 1)], d = h[slot(ix + 1, iz + 1)];
       G.steep = Math.max(a, b, c, d) - Math.min(a, b, c, d) > 0.22;
       return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
     },

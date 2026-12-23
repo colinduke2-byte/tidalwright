@@ -24,7 +24,7 @@ function material() {
       varying vec2 vP; varying vec3 vM; varying vec3 vL;
       // the sole of a sandal, in metres from its middle (toes at +z): broad at the ball, waisted, round at the heel; 1 on its outline
       float sole(vec2 p) {
-        float k = clamp((p.y + 0.125) / 0.25, 0.0, 1.0), hw = 0.034 + 0.016 * smoothstep(0.35, 0.78, k) - 0.007 * exp(-pow((k - 0.38) / 0.16, 2.0)), cx = 0.006 * sin(3.1416 * k);
+        float k = clamp((p.y + 0.125) / 0.25, 0.0, 1.0), hw = 0.034 + 0.016 * smoothstep(0.35, 0.78, k) - 0.007 * exp(-pow(abs((k - 0.38) / 0.16), 2.0)), cx = 0.006 * sin(3.1416 * k);
         float over = max(abs(p.y) - 0.125 + hw * 0.9, 0.0); return length(vec2(p.x - cx, over)) / hw;
       }
       float tread(vec2 p, float f) { return smoothstep(0.25, 0.75, 0.5 + 0.5 * sin(p.y * 260.0 + 9.0 * p.x * p.x * 40.0)) * (1.0 - smoothstep(0.6, 0.85, f)); }   // the ribs under it

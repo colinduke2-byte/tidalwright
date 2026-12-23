@@ -1155,7 +1155,7 @@ export function stats(root) {
 
 // ───────────────────────── small animated things ─────────────────────────
 let SOFT = null;
-function softTex() {
+export function softTex() {
   if (SOFT) return SOFT;
   const n = 32, d = new Uint8Array(n * n * 4);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const r = Math.hypot(i + 0.5 - n / 2, j + 0.5 - n / 2) / (n / 2), a = Math.max(0, 1 - r) ** 1.6, k = (j * n + i) * 4; d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = Math.round(a * 230); }
@@ -1183,12 +1183,15 @@ export function plume(x, y, z, o = {}) {
 }
 
 // ───────────────────────── island scaffolding ─────────────────────────
+const OPEN = new Map();   // island id -> the disposers of a build not finished yet: sailed away from half way, what it had put elsewhere (a stream's foam, a mangrove forest) goes before the next build of the same island
 /**
  * Common start of an island build: group, scatter, collider arrays and the coastline (traced as a generator, so use
  * `const K = yield* beginIsland(I, shape, ctx)`). K.lines are the waterline contours, K.H the pure height function.
  */
 export function* beginIsland(I, shape, ctx, o = {}) {
   yield;
+  for (const d of OPEN.get(I.id) || []) try { d(); } catch (e) { console.warn(`Island ${I.id}: a half-built part was not let go (${e.message})`); }
+  OPEN.delete(I.id);
   const group = freezeMatrix(new THREE.Group()); group.name = 'isle-' + I.id;
   const H = shape.height, ext = o.extent ?? I.r * 1.15, pace = makePace(ctx?.budget?.ms ? ctx.budget.ms * 0.5 : 3);
   const { lines, grid } = yield* traceContours(H, I.x - ext, I.z - ext, I.x + ext, I.z + ext, o.cell ?? 2.5, o.level ?? 0, pace);
@@ -1198,6 +1201,7 @@ export function* beginIsland(I, shape, ctx, o = {}) {
     obstacles: [], boxes: [], walk: [], landmarks: [], docks: [], anchors: { tidePools: [] }, updaters: [], disposers: [],
     builder: new Builder(I.seed * 31 + 7), t0: performance.now(), pace,
   };
+  OPEN.set(I.id, K.disposers);
   return K;
 }
 
@@ -1241,6 +1245,7 @@ export function* finishIsland(K, far) {
   if (cover.length) ups.push(() => { const uw = SHARED.uw.value.x > 0.5; if (uw !== coverOff) { coverOff = uw; for (let i = 0; i < cover.length; i++) { const sp = cover[i].userData.lodSplit; if (sp) sp.hide(uw); else cover[i].visible = !uw; } } });
   const lods = K.sc.lodSets;
   if (lods.length) ups.push((dt, t, focus) => { if (focus) for (let i = 0; i < lods.length; i++) lods[i].update(focus); });
+  if (OPEN.get(K.I.id) === K.disposers) OPEN.delete(K.I.id);
   const res = {
     group, far, obstacles: K.obstacles, boxes: K.boxes, walk: K.walk, landmarks: K.landmarks, docks: K.docks, anchors: K.anchors,
     stats: { near: stats(group), far: far ? stats(far) : null, buildMs: Math.round(performance.now() - K.t0) },

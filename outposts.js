@@ -1388,7 +1388,8 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   const byId = Object.fromEntries(sites.map((s) => [s.id, s]));
   // co-op (coophome.js): a guest sees the host's outposts (hostBuilt), and may sell at their stalls; only the host builds and stores
   let hostBuilt = null, hostSig = '', coopT = 0;
-  const builtOf = (id) => (hostBuilt ? hostBuilt[id] || [] : (O().sites[id] && O().sites[id].built) || []);
+  const NONE = Object.freeze([]);
+  const builtOf = (id) => (hostBuilt ? hostBuilt[id] || NONE : (O().sites[id] && O().sites[id].built) || NONE);
   const has = (id, step) => builtOf(id).includes(step);
 
   // ---- meshes ----
@@ -1463,7 +1464,8 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   }
 
   // ---- what is solid on foot (S-06, Phase 14): the buildings' walls and the posts, chained into the world's lists ----
-  const colOf = (s) => { const b = builtOf(s.id), k = b.join(','); if (s.colKey !== k) { s.colKey = k; s.col = outpostColliders(s, b, g); s.col.walk = outpostWalk(s, b, g); } return s.col; };
+  const sameAs = (k, b) => { if (!k || k.length !== b.length) return false; for (let i = 0; i < k.length; i++) if (k[i] !== b[i]) return false; return true; };   // (asked for every point of the camera's boom)
+  const colOf = (s) => { const b = builtOf(s.id); if (!sameAs(s.colKey, b)) { s.colKey = b.slice(); s.col = outpostColliders(s, b, g); s.col.walk = outpostWalk(s, b, g); } return s.col; };
   const nearOp = (s, x, z, r) => Math.abs(x - s.hut.x) < 60 + r && Math.abs(z - s.hut.z) < 60 + r;
   if (world.boxesNear) { const o = world.boxesNear.bind(world); world.boxesNear = (x, z, r) => { const out = o(x, z, r); for (const s of sites) if (nearOp(s, x, z, r)) { const L = colOf(s).boxes; for (let i = 0; i < L.length; i++) { const q = L[i]; if (Math.abs(x - q.x) < q.hw + q.hd + r && Math.abs(z - q.z) < q.hw + q.hd + r) out.push(q); } } return out; }; }
   if (world.obstaclesNear) { const o = world.obstaclesNear.bind(world); world.obstaclesNear = (x, z, r) => { const out = o(x, z, r); for (const s of sites) if (nearOp(s, x, z, r)) { const L = colOf(s).obs; for (let i = 0; i < L.length; i++) { const q = L[i]; if (Math.abs(x - q.x) < q.r + r && Math.abs(z - q.z) < q.r + r) out.push(q); } } return out; }; }

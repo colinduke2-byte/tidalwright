@@ -46,7 +46,6 @@ function ringMaterial() {
         {   // a short train of waves behind its front, each crest lit on one side of the circle and shaded on the other
           float w = max(fwidth(d), 0.001), keep = 1.0 - smoothstep(0.05, 0.2, w), an2 = atan(vUv.y, vUv.x), wob = 0.035 * sin(an2 * 2.0 + vSeed) + 0.022 * sin(an2 * 5.0 - vSeed * 1.7);
           float q = d + wob, env = (1.0 - smoothstep(0.9, 0.98, q)) * smoothstep(0.15 + 0.35 * vU, 0.75, q), s = sin((0.95 - q) * 27.0) * env * keep, face = 0.5 + 0.5 * sin(an2 + vSeed * 0.2 + 0.7), gap = smoothstep(0.1, 0.75, 0.5 + 0.5 * sin(an2 * 3.0 + vSeed * 1.3 + q * 5.0) * sin(an2 * 2.0 - vSeed + q * 9.0) + 0.25 * face);   // (it catches the light in lengths, never all the way round)
-         
           float lit = max(s, 0.0) * (0.15 + 0.85 * face) * gap, dim = max(-s, 0.0) * (1.0 - 0.7 * face) * (0.4 + 0.6 * gap), k = (vMode > 2.5 ? fract(vMode) : vMode > 1.5 ? 0.45 : 0.75) * (1.0 - vU) * (1.0 - vU * vU), a = (lit * 0.55 + dim * 0.28) * k * 0.7;
           if (a < 0.008) discard;
           gl_FragColor = vec4(uCol * mix(vec3(0.10, 0.22, 0.30), vec3(0.95), lit * 0.55 / max(lit * 0.55 + dim * 0.28, 1e-3)), a);

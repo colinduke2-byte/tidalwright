@@ -32,7 +32,8 @@ import { getRoster } from './roster.js';
 import { floatOn } from './boatride.js';
 const ADRIFT_FLOAT = { half: 2.8, beam: 1, share: 0.7, lag: 0.2 }, SUNK_FLOAT = { half: 2.8, beam: 1, share: 0.45, lag: 0.6 }, _xAxis = new THREE.Vector3(1, 0, 0);
 import { buildCharacter, buildCharacterSteps, createAnimator } from './character.js';
-import { buildTrader, swingSync } from './trader-boat.js';
+import { traderSteps, swingSync } from './trader-boat.js';
+import { frameBudget } from './lod.js';   // the frame's one build ledger
 import { coopHub } from './coophome.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { encodeRescue, decodeRescue, rescueJoiners } from './coophome-rules.js';
@@ -321,9 +322,31 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
   const smokeGeo = new THREE.IcosahedronGeometry(1, 1), flareGeo = new THREE.SphereGeometry(1, 8, 6), flagGeo = new THREE.PlaneGeometry(0.9, 0.55).translate(0.45, 0, 0);
   const poleGeo = new THREE.CylinderGeometry(0.03, 0.03, 2.4, 5).translate(0, 1.2, 0);
   const SMOKE_N = 12, _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _v = new THREE.Vector3();
+  // The boat and her people are made in slices as you come within buildDist (they were made in one frame: a hull and up to four whole people).
+  // Near by (a jump, an incident that starts beside you) what is left is made at once.
+  const NEAR_NOW = 250; let prep = null, sliceMs = 1e9;
+  const keyOf = (inc) => `${inc.ref} ${inc.kind} ${inc.type} ${inc.taken || 0}`;
+  function* partsOf(inc) {
+    const info = incidentInfo(inc.kind, inc.ref);
+    const T = yield* traderSteps(inc.kind === 'crew' ? '#e9e0c8' : '#d9cfb3', ['#6a4a36', '#2f4a5e', '#7a2f2a', '#3b3b40', '#4d6b4a'][hashInt(inc.ref.length * 7 + inc.ref.charCodeAt(0)) % 5], 40 + inc.ref.length), people = [];
+    for (let i = 0; i < (inc.kind === 'crew' ? 1 : info.people) - (inc.taken || 0); i++) {
+      yield; const job = buildPersonSteps(inc.kind === 'crew' ? LOOKS[inc.ref] : HANDS[i % HANDS.length]); while (!job.step(sliceMs)) yield;
+      yield; people.push(job.finish());
+    }
+    return { T, people };
+  }
+  /** Builds for about ms; true once the parts are made. */
+  function stepParts(inc, ms) {
+    const key = keyOf(inc), t0 = performance.now(); if (!prep || prep.key !== key) prep = { key, gen: partsOf(inc), made: null };
+    while (!prep.made) { sliceMs = ms - (performance.now() - t0); if (!(sliceMs > 0)) return false; const q = prep.gen.next(); if (q.done) prep.made = q.value; }
+    return true;
+  }
+  function buildSoon(inc, d) {
+    if (d < NEAR_NOW) { build(inc); return; }
+    let done = false; frameBudget.run('rescue', 1.5, (ms) => { done = stepParts(inc, ms); }, { d }); if (done) build(inc);
+  }
   function build(inc) {
-    const info = incidentInfo(inc.kind, inc.ref), s = SITES[inc.ref], sc = TUNE.scale;
-    const T = buildTrader(inc.kind === 'crew' ? '#e9e0c8' : '#d9cfb3', ['#6a4a36', '#2f4a5e', '#7a2f2a', '#3b3b40', '#4d6b4a'][hashInt(inc.ref.length * 7 + inc.ref.charCodeAt(0)) % 5], 40 + inc.ref.length);
+    const info = incidentInfo(inc.kind, inc.ref), s = SITES[inc.ref], sc = TUNE.scale; stepParts(inc, 1e9); const { T, people: made } = prep.made; prep = null;
     const root = new THREE.Group(); root.name = 'rescue-' + inc.ref;
     T.root.scale.setScalar(sc); root.add(T.root);
     for (const p of T.pivots) p.g.visible = !!s.sails;
@@ -334,7 +357,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     const people = [];
     const n = inc.kind === 'crew' ? 1 : info.people;
     for (let i = 0; i < n - (inc.taken || 0); i++) {
-      const pr = buildPerson(inc.kind === 'crew' ? LOOKS[inc.ref] : HANDS[i % HANDS.length]);
+      const pr = made[i];
       pr.rig.root.position.set((i - (n - 1) / 2) * 0.6, 0.72, -2.2 + (i % 2) * 0.5); pr.rig.root.rotation.y = Math.PI * (i % 2 ? 0.8 : -0.85);
       root.add(pr.rig.root); people.push(pr);
     }
@@ -355,7 +378,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     place(0, 0);
   }
   function drop() {
-    if (!built) return;
+    prep = null; if (!built) return;
     const B = built; built = null;
     for (const o of [B.root, B.smoke, B.flare, B.tow, B.anchor]) if (o && o.parent) o.parent.remove(o);
     B.root.traverse((o) => { if (o.isMesh && o.geometry && o.geometry !== smokeGeo && o.geometry !== flareGeo && o.geometry !== flagGeo && o.geometry !== poleGeo) o.geometry.dispose(); });
@@ -565,7 +588,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     inc.step = g.step; inc.taken = g.taken; inc.towing = g.towing; inc.sink = g.sink; inc.seen = g.seen; inc.pump = g.pump; inc.x = g.x; inc.z = g.z; inc.h = g.h;
     const f = focus(), d = Math.hypot(f.x - inc.x, f.z - inc.z), info = incidentInfo(inc.kind, inc.ref);
     if (inc.seen && !gMarked) { gMarked = true; mark(inc); say(`<b>A boat in trouble</b><span>${esc(cap(info.boat))} is in trouble to the ${bearingWord(f.x, f.z, inc.x, inc.z)}, about ${kmText(d)} off. It is marked on your map.</span>`, 8); }
-    if (!built && d < TUNE.buildDist) build(inc);
+    if (!built && d < TUNE.buildDist) buildSoon(inc, d);
     else if (built && d > TUNE.dropDist && !inc.towing) drop();
     if (!built) return;
     built.inc = inc;
@@ -604,7 +627,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       const hk = Math.floor(hourAbs()); if (hk !== lastHour && !(guided() && noteHeld('rescue'))) { lastHour = hk; hourly(); }   // (the guided first hour holds new incidents, hour-flag.js; the hour's check is then made as soon as it is over)
       const inc = r.inc; if (!inc) { if (built) drop(); return; }
       const f = focus(), d = Math.hypot(f.x - inc.x, f.z - inc.z);
-      if (!built && d < TUNE.buildDist) build(inc);
+      if (!built && d < TUNE.buildDist) buildSoon(inc, d);
       else if (built && d > TUNE.dropDist && !inc.towing) drop();
       // first sight
       const night = state.isNight ? state.isNight() : false;
