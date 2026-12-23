@@ -251,7 +251,7 @@ export function mats() {
 const gray = (v) => new THREE.Color().setRGB(v, v, v);
 const LIB = {}, LIBMAT = {};
 // Phase 6 performance pass: sets of at least LOD_MIN_N instances draw their far look-alike (makeLod) beyond LOD_NEAR_D m of the focus
-const LOD_NEAR_D = 170, LOD_MIN_N = 24;
+const LOD_NEAR_D = 170, LOD_BUSH_D = 115, LOD_MIN_N = 24;   // (bushes and tufts, a metre or so high, go over to their look-alike sooner than the trees)
 // makeLod (optional): a cheaper look-alike drawn for the instances far from the focus (lod.js lodSplit; Scatter.finishG)
 function libAdd(key, makeGeo, matKey, cast = true, makeLod = null, farD = Infinity) { LIB[key] = { make: makeGeo, geo: null, mat: matKey, cast, makeLod, lodGeo: null, farD }; }
 export function libGeo(key) { const e = LIB[key]; if (!e.geo) { e.geo = e.make(); e.tris = (e.geo.index ? e.geo.index.count : e.geo.attributes.position.count) / 3; } return e; }
@@ -339,9 +339,9 @@ function shrubGeo(seed, gs, hi, big = 1, flowers, lod = false) {
   const b = new Builder(seed), rng = b.rng, n = 4 + ((rng() * 2) | 0), lb = lod ? new Builder(seed + 500) : null;
   for (let i = 0; i < n; i++) {
     const r = (0.6 + rng() * 0.5) * big, g = gs[(rng() * gs.length) | 0];
-    const c = new V3((rng() - 0.5) * 1.1 * big, r * 0.45 + r * 0.85 * 0.75, (rng() - 0.5) * 1.1 * big);
-    leafBlob(b, c, r * 1.25, r * 0.85, r * 1.25, 24, g, hi, { size: [r * 0.85, r * 1.4], sway: (v) => Math.max(0, v.y) * 0.02 });
-    if (lb) leafBlob(lb, c.clone(), r * 1.25, r * 0.85, r * 1.25, 10, g.clone().lerp(hi, 0.2), hi, { size: [r * 1.35, r * 1.95], sway: (v) => Math.max(0, v.y) * 0.02, coreK: 0.6 });
+    const c = new V3((rng() - 0.5) * 1.1 * big, r * 0.55, (rng() - 0.5) * 1.1 * big);   // (a dome, near its widest where it meets the ground: with its middle higher up the bush hung in the air)
+    leafBlob(b, c, r * 1.25, r * 0.98, r * 1.25, 24, g, hi, { size: [r * 0.85, r * 1.4], sway: (v) => Math.max(0, v.y) * 0.02 });
+    if (lb) leafBlob(lb, c.clone(), r * 1.25, r * 0.98, r * 1.25, 10, g.clone().lerp(hi, 0.2), hi, { size: [r * 1.35, r * 1.95], sway: (v) => Math.max(0, v.y) * 0.02, coreK: 0.6 });
   }
   if (lb) return lb.geometry(true);
   if (flowers) for (let i = 0; i < 6; i++) { const a = rng() * TAU, d = 0.3 + rng() * 0.6 * big; b.add(unitIco, mat(Math.sin(a) * d, 0.55 * big + rng() * 0.45 * big, Math.cos(a) * d, 0, 0, 0, 0.09), flowers, { sway: () => 0.02 }); }
@@ -464,7 +464,7 @@ const ROCK_DEFS = rockDefs();
 for (const [k, make] of Object.entries(ROCK_DEFS)) { if (k.endsWith('Lo')) continue; libAdd(k, k.startsWith('granite') ? () => wearGeo(make(), 0.55) : make, 'rock', true, ROCK_DEFS[k + 'Lo'] || null); KIND_OF[k] = 'rock'; }   // rock-kit.js: basalt, granite, coral rag, limestone
 for (const k of ['pebbles', 'shell', 'seaweed', 'coconut']) KIND_OF[k] = 'flat';
 // The beach's small litter is not drawn at all past a distance where a piece is a few pixels: a set wholly beyond it costs no draw call either.
-for (const [k, d] of [['pebbles', 170], ['shell', 150], ['coconut', 190], ['seaweed', 280]]) Object.assign(LIB[k], { makeLod: () => libGeo(k).geo, farD: d, gone: true });
+for (const [k, d] of [['pebbles', 170], ['shell', 150], ['coconut', 190], ['seaweed', 280], ['flowers', 190], ['fern', 280], ['undergrowthB', 330]]) Object.assign(LIB[k], { makeLod: () => libGeo(k).geo, farD: d, gone: true });
 /** Declare the kind of a new prop key (rock-kit.js and any later prop library call this). opt overrides the kind's defaults (sink, tiltK, dy, share). */
 export function setKind(key, kind, opt = null) { KIND_OF[key] = kind; if (opt) KIND_OVER[key] = opt; if (FOOT[key]) delete FOOT[key]; }
 const KIND_OVER = {}, FOOT = {};
@@ -564,7 +564,7 @@ export class Scatter {
       // performance: a big casting set casts only from the instances inside the sun's shadow box (lod.js shadowNear)
       if (e.cast && n >= 12) { const sn = shadowNear(im); group.add(sn.mesh); this.shadowSets.push(sn); }
       // performance (Phase 6): far from the focus a cheaper look-alike is drawn (lod.js lodSplit; finishIsland re-packs it)
-      if (e.makeLod && n >= LOD_MIN_N && !matOverride?.[key]) { const sp = lodSplit(im, libLod(key), { nearD: e.gone ? e.farD : LOD_NEAR_D, farD: e.farD }); group.add(sp.mesh); this.lodSets.push(sp); im.userData.lodSplit = sp; }
+      if (e.makeLod && n >= LOD_MIN_N && !matOverride?.[key]) { const sp = lodSplit(im, libLod(key), { nearD: e.gone ? e.farD : KIND_OF[key] === 'bush' || KIND_OF[key] === 'cover' ? LOD_BUSH_D : LOD_NEAR_D, farD: e.farD }); group.add(sp.mesh); this.lodSets.push(sp); im.userData.lodSplit = sp; }
     }
     this.items.clear();
   }

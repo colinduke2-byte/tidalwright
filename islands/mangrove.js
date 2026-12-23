@@ -10,6 +10,7 @@ import { palmSize } from '../veg-kit.js';
 import { landPaint, inLand } from '../farmland.js';
 import { addFarLand, farStands } from '../farmland-far.js';
 import { LAND } from '../islands-extra/land-tangle.js';
+import { tangleCamps } from '../islands-extra/tangle-camps.js';   // the hearths, dugouts and nets, and the green round them
 
 // channels in local metres (x east, z south of the centre): two crossings and a loop, all at least 2.2 m deep. Phase 9 (isles): they
 // were straight lines between a few points, so the islets read as city blocks from the air; now each winds through more points
@@ -192,7 +193,7 @@ export function shape(I) {
   // Under the canopy (islands review I-17): no lawn. Dark wet mud and leaf litter between the roots, a dull olive of sedge and
   // seedlings over it in places, and green only on the few dry hummocks (the higher ground, where the noise lifts it).
   const farm = landPaint(LAND);   // the clearings and their paths (land-tangle.js)
-  const sg = S.C('#5d7a46'), mud = S.C('#5a4a36'), mudDark = S.C('#3f362a'), olive = S.C('#4d5233');
+  const sg = S.C('#5d7a46'), mud = S.C('#5a4a36'), mudDark = S.C('#3f362a'), olive = S.C('#4d5233'), moss = S.C('#5f7a3c'), litter = S.C('#7a5a38');
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     if (h < -0.4 && h > -4) out.lerp(sg, sm(0.0, 0.5, N(x * 0.04 + 3, z * 0.04)) * 0.6);   // seagrass patches on the flats
@@ -201,6 +202,10 @@ export function shape(I) {
       const m = (0.6 + 0.4 * sm(-0.3, 0.4, n1)) * (1 - dry) * sm(-0.05, 0.25, h);
       out.lerp(mud, m * 0.9).lerp(mudDark, m * 0.45 * sm(0.4, -0.3, N(x * 0.19 + 7, z * 0.19 - 3)));   // wet mud, darker in the hollows
       out.lerp(olive, (1 - dry) * 0.35 * sm(0.1, 0.6, N(x * 0.06 + 11, z * 0.06 + 5)) * sm(0.4, 1.0, h));   // sedge and seedlings over it in places
+    }
+    if (h > 0.6 && h < 5) {   // low green in drifts on the higher mud, and the fallen leaves of the trees
+      const d1 = N(x * 0.09 - 5, z * 0.09 + 13) + 0.45 * N(x * 0.31 + 2, z * 0.31), d2 = N(x * 0.12 + 21, z * 0.12 - 9) + 0.5 * N(x * 0.5, z * 0.5 + 6), k = sm(0.6, 1.1, h), gr = sm(0.0, 0.45, d1);
+      out.lerp(moss, k * 0.65 * gr); out.lerp(litter, k * 0.4 * sm(0.2, 0.6, d2) * (1 - gr));
     }
     return farm(x, z, h, ny, out);
   }
@@ -264,6 +269,7 @@ export function* build(I, ctx) {
   K.updaters.push(up);
   K.anchors.channels = shp.chans.map((c) => c.map(([x, z]) => ({ x, z })));
   K.landmarks.push({ name: 'Tangle Isles channels', x: I.x + 10, y: 0, z: I.z + 15 });
+  yield* tangleCamps(K, shp);
   yield* dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);
 }
