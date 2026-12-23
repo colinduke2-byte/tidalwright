@@ -421,11 +421,12 @@ function needle(L, env) {
   def.build = function* (ctx) {
     const res = yield* skin(64, 0, 1.25, ctx.clock);
     const group = new THREE.Group(); group.add(rockMesh(res));
-    const b = new P.Batch(), rng = mulberry(101); if (ctx.clock.over()) yield; foot(b);
+    const b = new P.Batch(), rng = mulberry(101); if (ctx.clock.over()) yield; foot(b); if (ctx.clock.over()) yield;
     // the colony: birds in rows along the ledges, more of them higher up, looking out to sea; a few plants where the droppings are thin
     let birds = 0, plants = 0;
     for (let i = res.spots.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0, q = res.spots[i]; res.spots[i] = res.spots[j]; res.spots[j] = q; }
-    for (const [x, y, z, a, w] of res.spots) {
+    let sn = 0; for (const [x, y, z, a, w] of res.spots) {
+      if (++sn % 12 === 0 && ctx.clock.over()) yield;
       if (birds < 90 && rng() < 0.2 + 0.55 * sstep(5, 20, y)) { const o = w > 1.2 ? (rng() - 0.5) * 0.7 : 0; perchedBird(b, L.x + x + Math.sin(a) * o, y - 0.02, L.z + z + Math.cos(a) * o, a + (rng() - 0.5) * 2.2, 0.95 + rng() * 0.3); birds++; }
       else if (plants < 14 && y < 19 && w > 0.6 && rng() < 0.4) { tuft(b, L.x + x * 0.96, y, L.z + z * 0.96, 0.9 + rng() * 0.7, rng, rng() < 0.6 ? '#7f9648' : '#98a05a'); plants++; }
     }
@@ -440,12 +441,14 @@ function needle(L, env) {
       draw: (q) => { q.add(P.boxG(), ledge.x, ly + 0.09, ledge.z, { ry: 0.4, sx: 0.3, sy: 0.16, sz: 0.22, color: '#7b5a3a' }); q.add(P.boxG(), ledge.x, ly + 0.18, ledge.z, { ry: 0.4, sx: 0.32, sy: 0.03, sz: 0.24, color: '#5d4a36' }); } }];
     return { group, solid, lightAt: null, pickups, tris: res.tris + b.tris };
   };
-  def.far = () => {   // the same stack in fewer columns, from the bench up, with its blocks: one mesh
-    const res = runToEnd(skin(22, 4, 4, null)), b = new P.Batch(), g = res.geometry; foot(b);
+  def.farGen = function* (ctx) {   // the same stack in fewer columns, from the bench up, with its blocks: one mesh
+    const res = yield* skin(22, 4, 4, ctx.clock), b = new P.Batch(), g = res.geometry; foot(b); if (ctx.clock.over()) yield;
     const n = b.pos.length / 3; for (let i = 0; i < g.attributes.position.count; i++) { for (const [to, from] of [[b.pos, g.attributes.position], [b.nor, g.attributes.normal], [b.col, g.attributes.color]]) to.push(from.getX(i), from.getY(i), from.getZ(i)); b.idx.push(n + i); }
     const Lt = new Float32Array(b.pos.length / 3).fill(1); Lt.set(g.attributes.aLight.array, n); g.dispose();
+    if (ctx.clock.over()) yield;
     return b.mesh(null, Lt);
   };
+  def.far = () => runToEnd(def.farGen({ clock: { over: () => false } }));
   def.boatGround = (x, z) => (Math.abs(x - L.x) < 14 && Math.abs(z - L.z) < 14 && Math.hypot(x - L.x, z - L.z) < rad(0) + 1.4 ? 3 : null);
   return def;
 }
@@ -767,11 +770,12 @@ function breaker(L, env) {
     const pickups = [{ id: 'wh-goblet', x: gp.x, y: gpy, z: gp.z, kind: 'loot', loot: 'goblet', label: 'take the silver goblet', draw: (q) => P.goblet(q, gp.x, gpy - 0.05, gp.z) }];
     return { group, solid: shapesSolid(caps, [], []), lightAt: null, pickups, tris: b.tris + (sw ? 2000 : 0) + spray.userData.tris, ticks: [foam, spray].filter(Boolean) };
   };
-  def.far = () => {
-    const lines = LINES_CACHE[L.id] || runToEnd(traceLines((x, z) => env.G(x, z), { x: L.x, z: L.z }, 95, 4, null, 0)).lines;
+  def.farGen = function* (ctx) {
+    const lines = LINES_CACHE[L.id] || (yield* traceLines((x, z) => env.G(x, z), { x: L.x, z: L.z }, 95, 4, { due: () => ctx.clock.over(), resume() {} }, 0)).lines;
     LINES_CACHE[L.id] = LINES_CACHE[L.id] || lines;
     const m = foamRibbon(lines, 3.2, 0.25, 0.85); if (m) m.userData.farR = 2600; return m;
   };
+  def.far = () => runToEnd(def.farGen({ clock: { over: () => false } }));
   return def;
 }
 
@@ -1346,7 +1350,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   for (const q of seaPlaces(env, SEA_KIT)) recs.push({ ...q, state: 'far', gen: null, res: null, far: null, pickMeshes: new Map(), glints: null, x: q.L.x, z: q.L.z, dist: 1e9 });
   const byId = Object.fromEntries(recs.map((r) => [r.L.id, r]));
   const findFns = [];
-  const clock = { t0: 0, ms: 4, over() { return performance.now() - this.t0 > this.ms; } };
+  const clock = { t0: 0, ms: 2.5, over() { return performance.now() - this.t0 > this.ms; } };
   const stats = { live: 0, far: 0, building: null, maxStepMs: 0, buildMs: {}, tris: {} };
   let building = null, farJob = null;
   const rumoured = (L) => { const R = L.rumour; if (!R) return false; if (R.note) return found(R.note); const ch = state.g.charts; return Array.isArray(ch) && ch.includes(R.chart); };
@@ -1552,7 +1556,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
         const { r, g } = farJob; clock.t0 = performance.now(); let s = null;
         try { s = g.next(); } catch (e) { console.error(`Landmarks: far version of ${r.L.id} failed:`, e); r.far = false; farJob = null; }
         const ms = performance.now() - clock.t0; stats.maxFarStepMs = Math.max(stats.maxFarStepMs || 0, ms);
-        if (s && s.done) { farJob = null; r.far = s.value; root.add(r.far); stats.far++; }
+        if (s && s.done) { farJob = null; r.far = s.value || false; if (r.far) { root.add(r.far); stats.far++; } }
       }
       stats.building = building ? building.L.id : null;
       for (const r of recs) if (r.state === 'live') {
