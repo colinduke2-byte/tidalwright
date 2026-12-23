@@ -11,6 +11,7 @@
 // strip; when a fish eats, hold to strip-strike. In the fight: hold to reel, let go when it runs, the mouse wheel sets the drag. A landed
 // fish that may be kept: click to keep it, E to let it go. 1 or 2 puts the fly rod away.
 // Save: state.g.fly (fly-rules.js normalizeFly).
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { sfx } from './sfx.js';
 import { makeToonMaterial } from './shared.js';
@@ -74,7 +75,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     if (tk && tk.flyCarry > 0) { const g = state.g.fly; g.n['fly-shrimp'] = (g.n['fly-shrimp'] | 0) + tk.flyCarry; tk.flyCarry = 0; normalizeFly(g); state.emit?.('message', 'Your old flats flies went into the fly box.'); }
     return state.g.fly;
   };
-  const depthAt = (x, z) => -world.groundAt(x, z);
+  const depthAt = (x, z) => TIDE.y - world.groundAt(x, z);
   const surf = (x, z, t) => (ocean && ocean.heightAt ? ocean.heightAt(x, z, t) : 0);
   const hourNow = () => { try { return state.hour(); } catch (e) { return 12; } };
 

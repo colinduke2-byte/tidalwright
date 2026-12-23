@@ -18,6 +18,7 @@
 // Performance: one InstancedMesh per body plan (all species of that plan share it through a palette), all islands share
 // them, instances are compacted every frame (only visible, in-frustum animals are drawn), behaviour runs only near the
 // player, no allocation per frame.
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import { SEA } from './animalwater.js';
 import * as THREE from 'three';
 import { audio } from './audio.js';
@@ -1874,7 +1875,7 @@ export function createIslandLife({ scene, world, camera, state = null, ocean = n
     if (canvas) flies.mat.uniforms.uScale.value = 600 * Math.max(0.5, canvas.height / 720);
     flies.end(); if (flies.n) draws++;
     splashes.update(dt); if (splashes.mesh.count) { draws++; tris += splashes.mesh.count * 20; }
-    sound.update(camera.position.y < -0.2);
+    sound.update(camera.position.y < TIDE.y - 0.2);
     stats.agents = agents; stats.tris = Math.round(tris); stats.drawCalls = draws; stats.colonies = [...colonies.keys()];
     stats.drawn = Object.values(stats.perKit).reduce((s, v) => s + v, 0); stats.fireflies = flies.n; stats.loading = job ? job.I.id : null;
   }

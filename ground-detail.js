@@ -52,11 +52,11 @@ uniform sampler2D uTwGdTex, uTwGsTex; uniform vec2 uTwGdK;`;
 const MOTTLE = () => (rockV2() ? 'twRockMottle(vTwWorld, twDx, twDy)' : (() => { const p = (v) => `(${v}.xz + ${v}.y * vec2(0.35, -0.6)) * 0.0244140625`; return `textureGrad(uTwGdTex, ${p('vTwWorld')}, ${p('twDx')}, ${p('twDy')}).a`; })());
 const FRAG = () => { const L = GROUND_LOOK; return `
         vec3 twGq0 = (cameraPosition - vTwWorld) * uTwGdK.y; float twGd = dot(twGq0, twGq0);
-        if (vTwWorld.y > -0.05 && twGd < ${f(L.far[1] ** 2)} && uTwUw.x < 0.5 && uTwRefl < 0.5) {
+        if (vTwWorld.y > uTwSea - 0.05 && twGd < ${f(L.far[1] ** 2)} && uTwUw.x < 0.5 && uTwRefl < 0.5) {
           twGd = sqrt(twGd);
           vec3 twGc = diffuseColor.rgb;
           float twGl = dot(twGc, vec3(0.3, 0.55, 0.15)) + 1e-3, twGm = max(twGc.r, max(twGc.g, twGc.b)) + 1e-3, twGs = 1.0 - min(twGc.r, min(twGc.g, twGc.b)) / twGm;
-          float twGn = twNu.y, twGk = uTwGdK.x * smoothstep(-0.05, 0.12, vTwWorld.y);
+          float twGn = twNu.y, twGk = uTwGdK.x * smoothstep(-0.05, 0.12, vTwWorld.y - uTwSea);
           // what is it? green (1) to tan or grey (0); snow
           float twGg = smoothstep(-0.26, 0.24, (twGc.g - twGc.r) / twGl) * smoothstep(0.18, 0.5, twGs);
           float twGw = (1.0 - smoothstep(0.14, 0.24, twGs)) * smoothstep(0.42, 0.58, twGl);

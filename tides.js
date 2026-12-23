@@ -1,5 +1,5 @@
-// Tidewright tides (Phase 4, agent T): a gentle tide clock. It does NOT move the sea: the boat, swimming and the ocean
-// surface stay exactly where they were. The tide is read by the places that care about it (the tide-gate cave at
+// Tidewright tides (Phase 4, agent T): a gentle tide clock, in metres of the tide table. The sea itself moves by a share of it
+// (sealevel.js, fed once a frame by index.html). The table is read by the places that care about it (the tide-gate cave at
 // Gullhaven), by fishing (a bite bonus at the turn of the tide) and by the HUD line under the compass.
 //
 //   T = game hours since day 1, 00:00            gameHours(state) gives it for the running game

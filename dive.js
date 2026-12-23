@@ -24,6 +24,7 @@
 // warm near the surface and blue and dim deep; things fade into the water with distance; caustics fade with depth.
 // How far you see is VIS (105 m) at home; a region package may set look.water.vis (metres) for its own water (waterVis below),
 // and look.water.colour and absorb for its colour and how fast sunlight goes with depth (shared.js waterAbsorb, waterTint; Phase 13, 1.3).
+import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import { seamless } from './noise.js';
 import * as THREE from 'three';
 import { SHARED, SEA_LOOK, makeToonMaterial, waterAbsorb, waterTint } from './shared.js';   // waterAbsorb, waterTint: a region's look.water colour and absorb (Phase 13, 1.3)
@@ -110,7 +111,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       uniforms: { uWaveA: ou.uWaveA, uWaveB: ou.uWaveB, uWavePh: ou.uWavePh, uNzO: ou.uNzO, uT: ou.uT, uFocus: ou.uFocus, uRogueA: ou.uRogueA, uRogueB: ou.uRogueB, uRogueC: ou.uRogueC,
         uHullInv: ou.uHullInv, uHull: ou.uHull, uHullZ: ou.uHullZ, uHullM: ou.uHullM,   // the boat's mask and waves (ocean.js HULL)
         uHullXN: ou.uHullXN, uHullXInv: ou.uHullXInv, uHullXZ: ou.uHullXZ, uHullXM: ou.uHullXM, uHullXC: ou.uHullXC, uHullXTex: ou.uHullXTex,   // and the other boats' (ocean.js HULLX)
-        uFldA: ou.uFldA, uFldB: ou.uFldB, uFldC: ou.uFldC, uFldR: ou.uFldR, uFldS: ou.uFldS,   // the waves near land (wavefield.js)
+        uFldA: ou.uFldA, uFldB: ou.uFldB, uFldC: ou.uFldC, uFldR: ou.uFldR, uFldS: ou.uFldS, uTwSea: ou.uTwSea, uTwFlow: ou.uTwFlow,   // the waves near land (wavefield.js)
         uRain: ou.uRain,                                                                // rain rings from below
         uFog: U.uFog, uUw: U.uUw, uSun: U.uSun, uSky: U.uSky, uGlare: U.uGlare, uDay: U.uDay, uCamDepth: U.uCamDepth },
       vertexShader: ocean.mesh.material.vertexShader, side: THREE.BackSide, transparent: true, depthWrite: true, fog: false,
@@ -739,7 +740,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
 
     // ---- breaths: the diver lets a little air go every few seconds (player.js times it); more often when air is short
     const st = player.debug?.st;
-    if (st && diving && pp.y < -0.5) {
+    if (st && diving && pp.y < SEA.y - 0.5) {
       if (st.bubbleT > S.lastBubT + 0.2 && !paused) {
         const low = player.breath < 0.3, fx = Math.sin(player.facing), fz = Math.cos(player.facing);
         bub.emit(low ? 4 : 8, pp.x + fx * 0.55, pp.y + 0.3, pp.z + fz * 0.55, 0.22, 0.85);
@@ -801,7 +802,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       // the beam: where the axis meets the seabed or the surface it is soaked up (softly, in the shader)
       let hit = BEAM_LEN;
       if (under) {
-        if (light.dir.y > 0.02 && light.pos.y < 0) hit = Math.min(hit, -light.pos.y / light.dir.y);
+        if (light.dir.y > 0.02 && light.pos.y < SEA.y) hit = Math.min(hit, (SEA.y - light.pos.y) / light.dir.y);
         for (let s = 1.5; s <= BEAM_LEN; s += 1.5) { const px = light.pos.x + light.dir.x * s, pz = light.pos.z + light.dir.z * s; if (light.pos.y + light.dir.y * s < world.groundAt(px, pz)) { hit = Math.min(hit, s - 0.75); break; } }
       }
       light.hit += (hit - light.hit) * Math.min(1, dt * 6);

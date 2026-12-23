@@ -14,11 +14,13 @@ import { SEA_DETAIL, SEA_DETAIL_GLSL, makeSeaDetailTexture, seaDetailUniforms } 
 import { ORIGIN, onShift, wrapPhase, wrapMod, nzPeriod, nzWrap } from './origin.js';   // Phase 11: the moving origin (positions here stay local metres)
 import { groundDirtySince } from './terrain.js';   // P2-02: the ground-mod boxes the depth maps' reused cells must rebake
 import { REGION, islands as regionIslands } from './region.js';
+import { SEA as TIDE, TIDE_SEA } from './sealevel.js';   // the tide: the level the sea stands at now
 import { TURN, turnAt } from './oneworld.js';
 import { createRockBursts } from './rockburst.js';   // the swell bursting on rock
 import { bottomOf, sound as soundBottom, press as pressBottom, SMALL } from './grounding.js';   // sand, mud, gravel and rock under her keel
 import { answer as hullAnswer, TOUCH } from './hullcontact.js';   // what a touch does to her
 import { createWindField } from './windfield.js';   // lee, funnels and bends of the wind round the land
+import { STREAM } from './tidestream.js';
 import { createSeaForce, FORCE } from './seaforce.js';   // shelter, surf, currents and wakes at a place
 import { foamTexture, FOAM_GLSL } from './foamtex.js';   // what everything white on the water is made of
 import { createWaveField, broke, breaking, WAVEFIELD_GLSL } from './wavefield.js';   // what depth and shelter do to the waves near land (read by the water and by heightAt alike)
@@ -182,7 +184,8 @@ function solveSource(x, z, t) {
   if (near) fieldAt(px, pz);
   return near;
 }
-function heightAt(x, z, t) {
+function heightAt(x, z, t) { return waveAt(x, z, t) + TIDE.y; }   // the sea as it is: the tide's level and the waves on it
+function waveAt(x, z, t) {
   const near = solveSource(x, z, t);
   let y = 0;
   if (near) for (let i = 0; i < SEA.length; i++) { const w = SEA[i]; y += w.A * GAIN[i] * Math.sin(w.k * (w.dx * _p.x + w.dz * _p.z) - w.w * t + w.ph + LEAD[i]); }
@@ -191,7 +194,7 @@ function heightAt(x, z, t) {
 }
 function normalAt(x, z, t, out = new THREE.Vector3()) {
   if (FLD !== null && FLD.near(x, z)) {   // near land: the slope of the water that is there (its waves turn, so no one formula has it)
-    const e = 0.4, dx = (heightAt(x + e, z, t) - heightAt(x - e, z, t)) / (2 * e), dz = (heightAt(x, z + e, t) - heightAt(x, z - e, t)) / (2 * e);
+    const e = 0.4, dx = (waveAt(x + e, z, t) - waveAt(x - e, z, t)) / (2 * e), dz = (waveAt(x, z + e, t) - waveAt(x, z - e, t)) / (2 * e);
     return out.set(-dx, 1, -dz).normalize();
   }
   solveSource(x, z, t);
@@ -323,6 +326,7 @@ const WATER_VERT = /* glsl */`
   varying vec3 vWorld;
   varying vec3 vRogue;       // rogue wave: height 0..1, slope x, slope z
   varying vec4 vFA, vFB, vFC, vFG;   // the waves near land (wavefield.js), and the turn of the two longest
+  varying vec2 vFlow;        // the tidal stream (m/s)
   #ifdef TW_ZONE_TINT
   uniform sampler2D uZoneS, uZoneM, uZoneD;   // colour multipliers by sea zone over the whole world (setZoneTint)
   uniform vec3 uZoneRect;                     // centre x, centre z, 1 / size
@@ -337,7 +341,7 @@ const WATER_VERT = /* glsl */`
     vTintS = texture2D(uZoneS, zuv).rgb; vTintM = texture2D(uZoneM, zuv).rgb; vTintD = texture2D(uZoneD, zuv).rgb;
     #endif
     float dist = length(p0 - uFocus.xz);
-    twField(p0); vFA = fldA; vFB = fldB; vFC = fldC; vFG = vec4(0.0);
+    twField(p0); vFA = fldA; vFB = fldB; vFC = fldC; vFG = vec4(0.0); vFlow = fldW;
     if (abs(fldA.x) + abs(fldA.y) > 0.01) {   // how the leads of the two longest fair-weather waves change along x and z: their crests' turn
       vec4 k = fldA, kb = fldB, kc = fldC; vec2 e = vec2(6.0, 0.0);
       twField(p0 + e.xy); vec2 x1 = fldA.xy; twField(p0 - e.xy); vec2 x0 = fldA.xy; twField(p0 + e.yx); vec2 z1 = fldA.xy; twField(p0 - e.yx); vec2 z0 = fldA.xy;
@@ -562,7 +566,7 @@ const WATER_FRAG = /* glsl */`
   varying vec2 vP0;
   varying vec3 vWorld;
   varying vec3 vRogue;
-  varying vec4 vFA, vFB, vFC, vFG;
+  varying vec4 vFA, vFB, vFC, vFG; varying vec2 vFlow;
   uniform vec4 uSpout, uSpoutB;   // waterspout marks: x, z, spot radius, darkness; spin, streaks, spray ring
   #ifdef TW_ZONE_TINT
   varying vec3 vTintS, vTintM, vTintD;
@@ -681,9 +685,23 @@ const WATER_FRAG = /* glsl */`
         paw *= min(uGustDir.z, 1.0) * (1.0 - uDive) * (1.0 - smoothstep(100.0, 380.0, camDist));
       }
     }
+    // The tidal stream (tidestream.js) shows as the water itself does: long smooth lanes lie along it between ruffled water, with
+    // threads of old foam gathered in them, and all of it moves with the stream. The foam's pattern is read four times along
+    // the stream (so it is drawn out that way wherever the stream turns) in two layers that take over from each other.
+    float lane = 0.0, thread = 0.0, flowV = length(vFlow), flowK = smoothstep(0.07, 0.30, flowV) * (1.0 - smoothstep(260.0, 620.0, camDist)) * (1.0 - uDive), flowFp = length(fwidth(vWorld.xz));
+    if (flowK > 0.0) {
+      vec2 fd = vFlow / flowV, fs = vec2(0.0); float lod = log2(max(flowFp * 3.0, 1.0));
+      for (int m = 0; m < 2; m++) {
+        float ph = fract(uT / 28.0 + float(m) * 0.5); vec2 q = p - vFlow * ((ph - 0.5) * 28.0) + float(m) * vec2(19.0, 37.0), r = vec2(0.0);
+        for (int k = 0; k < 4; k++) r += textureLod(uFoamTex, (q + fd * ((float(k) - 1.5) * 8.0)) * 0.015625, lod).br;
+        fs += r * 0.25 * (1.0 - abs(2.0 * ph - 1.0));
+      }
+      lane = smoothstep(0.47, 0.66, fs.x) * flowK; thread = smoothstep(0.55, 0.72, fs.y) * (0.35 + 0.65 * lane) * flowK;
+    }
     // Light airs leave glassy patches between the cat's-paws; from a fair breeze up the whole sea is ruffled.
     float glassy = (1.0 - smoothstep(0.35, 0.85, uWind)) * (1.0 - smoothstep(0.24, 0.68, gustN + (n1 - 0.5) * 0.3)) * (1.0 - paw);
-    float ruffle = (0.5 + 0.8 * gust + 0.9 * paw) * uChop * (1.0 - 0.88 * glassy);
+    glassy = max(glassy, lane * 0.8);
+    float ruffle = (0.5 + 0.8 * gust + 0.9 * paw + 0.35 * flowK) * uChop * (1.0 - 0.88 * glassy);
     float ruffleK = 0.3 + 0.7 * smoothstep(0.35, 0.85, uWind) - 0.3 * glassy;   // sparkles need ripples (1 from a fair breeze up)
     vec2 w1 = uWindDir, w2 = vec2(uWindDir.x * 0.6 - uWindDir.y * 0.8, uWindDir.y * 0.6 + uWindDir.x * 0.8);
     vec2 w3 = vec2(uWindDir.x * 0.75 + uWindDir.y * 0.66, uWindDir.y * 0.75 - uWindDir.x * 0.66);
@@ -752,6 +770,7 @@ const WATER_FRAG = /* glsl */`
       depth = mix(depth, depthDecode(texture2D(uDepthTex, uv).r), inside);
       fine = inside;
     }
+    depth += uTwSea; soft += uTwSea;   // (the maps hold the seabed below the mean sea: the tide stands over it)
     // Colour by depth over a wide, eased range so shallows fade into blue water instead of ending at a line.
     // The colour follows a blurred depth, so a shelf that ends in a cliff (the flats, a sandbar, a reef wall) still
     // fades over a wide band, and where the true seabed differs much from it the water thickens to veil the step.
@@ -777,7 +796,7 @@ const WATER_FRAG = /* glsl */`
 
     // The water really standing over the seabed here: the waterline rides the swell up and down the beach (inside the
     // near map; the far one is too coarse for that).
-    float thick = depth + vWorld.y * fine;
+    float thick = depth + (vWorld.y - uTwSea) * fine;
     float wet = step(-1.5, depth);            // not under the land
 
     // Light and shade on the water, from the same slopes the waves have. Three soft tones, never cut out: the faces turned to the
@@ -920,6 +939,7 @@ const WATER_FRAG = /* glsl */`
       float sv = texture2D(uFoamTex, st).r * 0.75 + ft.y * 0.25;
       lace = smoothstep(0.86 - 0.22 * sk, 1.04 - 0.18 * sk, sv) * (0.10 + 0.20 * sk);
     }
+    lace = max(lace, twFoam(ft.x, thread * 0.42, 0.22, fp) * 0.42);   // the stream's threads of foam
     float breaking = max(foam, lace);         // open-sea foam only (for the night glow)
     // The rogue wave: dark steep faces, a breaking crest, lace streaming down its back.
     col = mix(col, cDeep, smoothstep(0.06, 0.4, length(vRogue.yz)) * 0.55);
@@ -1216,7 +1236,7 @@ const WATER_FRAG = /* glsl */`
         // depth picture), high ground warm and pale, low ground cool and blue, its colours full, and as bright at dusk as by day.
         vec3 Pw = vWorld - V * (max(twViewZ(texture2D(uGrabDepth, suv).r) - zW, 0.0) * camDist / zW);   // (straight through: the ripples' bending would show as a hatching)
         vec3 nw = cross(dFdy(Pw), dFdx(Pw)); nw *= (nw.y < 0.0 ? -1.0 : 1.0) / max(length(nw), 1e-6);
-        float rel = clamp(dot(nw, vec3(-0.46, 0.78, -0.42)) / 0.78, 0.0, 1.35), dn = max(-Pw.y, 0.0);
+        float rel = clamp(dot(nw, vec3(-0.46, 0.78, -0.42)) / 0.78, 0.0, 1.35), dn = max(uTwSea - Pw.y, 0.0);
         // (a low sun is orange: most of that is taken out, or the whole bottom turns yellow)
         float lowS = 1.0 - smoothstep(0.15, 0.55, uSun.y);
         vec3 ds = seen * mix(vec3(1.0), vec3(0.72, 1.0, 1.55), lowS * (1.0 - uNight));
@@ -1647,7 +1667,7 @@ function createHulls(scene, sprayFx = null) {
 
 export function createOcean(scene, world = null) {
   const wind = windAt(SHARED.time.value, { dir: WIND_DIR, speed: WIND_SPEED });
-  const landWind = createWindField({ origin: ORIGIN, region: () => REGION.pkg.atlas }), seaW = { dir: WIND_DIR, speed: WIND_SPEED }; let windT = null;
+  const landWind = createWindField({ origin: ORIGIN, region: () => REGION.pkg.atlas }), seaW = { dir: WIND_DIR, speed: WIND_SPEED }; let windT = null, flowT = null;
   const gusts = createGusts();   // seaway: cat's-paws (gusts.js)
   gusts.land = (x, z, dir) => landWind.near(x, z, dir);   // (few in a lee, strong ones where the wind is squeezed)
   let gustShift = 0;             // s added to the clock for the paws (a co-op guest takes the host's, index.html)
@@ -1724,13 +1744,13 @@ export function createOcean(scene, world = null) {
     if (uniforms.uSpout.value.w > 0) { uniforms.uSpout.value.x -= dx; uniforms.uSpout.value.y -= dz; }
     hulls.shift(dx, dz); force.shift(dx, dz); sprayFx.shift?.(dx, dz); rocks.shift(dx, dz);
   }, 'ocean');
-  const { force, feelAt } = createSeaForce({ field, swell: () => SWELL, main: () => WAVES[0], hulls, broke, breaking, heightAt, wake: LONG_WAKE, windK: () => LOOK.windK.value }); hulls.follow = force.follow;
+  const { force, feelAt, feelWave } = createSeaForce({ field, waveAt, swell: () => SWELL, main: () => WAVES[0], hulls, broke, breaking, heightAt, wake: LONG_WAKE, windK: () => LOOK.windK.value }); hulls.follow = force.follow;
   const rocks = createRockBursts({ sea: { heightAt, shelterAt: force.shelterAt, swell: () => SWELL }, spray: sprayFx }); let rockT = null; if (world) rocks.attach(world);
   const offShift = () => { offOcean(); gusts.offShift(); };
   mesh.userData.twOrigin = true;   // re-centred by its own subscriber (tests/region: what is not marked, a test moves by hand)
   return {
     offShift,                                  // unregister this ocean from origin shifts (tests that build many)
-    wind, mesh, heightAt, normalAt, hulls, sprayFx,
+    wind, mesh, heightAt, waveAt, normalAt, hulls, sprayFx,   // waveAt: heightAt without the tide's level
     /** No crest is higher than this now (m): the sum of the wave amplitudes the CPU samples, plus a rogue wave's. */
     crestMax: () => { let a = 0; for (const w of SEA) a += Math.abs(w.A); return a + Math.max(0, ROGUE.amp); },
     // gustAt(x, z, t): the cat's-paw field (gusts.js) as the boat feels it, the relative extra wind there (0 = none, 0.3 =
@@ -1800,14 +1820,18 @@ export function createOcean(scene, world = null) {
     },
     rogueAt, field,
     // force: shelterAt, depthAt, surfAt, currentAt, wakeAt; feelAt(x, z, t, except): heightAt with the wakes of other boats (seaforce.js)
-    force, feelAt,
+    force, feelAt, feelWave,   // (feelWave: feelAt without the tide's level)
     update(t, focus) {
       landWind.update(windT === null ? NaN : t - windT, focus.x, focus.z, WX.windDir); windT = t;
       windAt(t, wind, landWind);
       gusts.update(t + gustShift, WX.windDir, WX.windSpeed, WX.gust ?? gustAuto(WX.windSpeed), focus.x, focus.z);   // seaway: cat's-paws
       uniforms.uT.value = t;
       uniforms.uFocus.value.copy(focus);
-      mesh.position.set(Math.round(focus.x / GRID_SNAP) * GRID_SNAP, 0, Math.round(focus.z / GRID_SNAP) * GRID_SNAP);
+      mesh.position.set(Math.round(focus.x / GRID_SNAP) * GRID_SNAP, TIDE.y, Math.round(focus.z / GRID_SNAP) * GRID_SNAP);
+      if (TIDE.live) {   // the stream now, for the shader and the waves (wavefield.js), with the wind it runs with or against
+        force.slack = clamp(force.slack + (force.hush ? -0.3 : 0.15) * clamp(t - flowT || 0, 0, 0.1), 0, 1); flowT = t;
+        const k = Math.min(uniforms.uWind.value, 1.4) / STREAM.chopAt; uniforms.uTwFlow.value.set(force.flow(t), Math.sin(WX.windDir) * k, Math.cos(WX.windDir) * k, 0);
+      }
       depthMap.update(focus); farDepth.update(focus); field.update(focus);
       hulls.sync(t, focus);
       rocks.update(rockT === null ? 0 : Math.min(0.1, t - rockT), t, focus); rockT = t;
@@ -2324,7 +2348,7 @@ function createSeaway(ocean) {
     },
     /** Fit the surface under her: position (px, pz), forward (fx, fz), port (lx, lz). */
     fit(px, pz, fx, fz, lx, lz, t, own = null, fair = false) {   // fair: a fair-weather sea, six points do (her middle line, and both sides amidships)
-      let sm = 0, smz = 0, sd = 0, tw = 0; const h = ocean.feelAt ?? ocean.heightAt;   // (with the wakes of other boats)
+      let sm = 0, smz = 0, sd = 0, tw = 0; const h = ocean.feelWave ?? ocean.feelAt ?? ocean.heightAt;   // (with the wakes of other boats)
       for (let i = 0; i < SEAWAY_N; i++) {
         const zb = zs[i], xb = xs[i], cx = px + fx * zb, cz = pz + fz * zb;
         if (fair && i !== 2) { const m = h(cx, cz, t, own); sm += ws[i] * m; smz += ws[i] * m * (zb - zbar); continue; }
@@ -2480,7 +2504,7 @@ export function createBoat(scene, ocean, world) {
   const wake = createWake(scene, ocean), spray = createSpray(scene), sprayFx = ocean.sprayFx || null, spraySrc = sprayFx ? sprayFx.source({ bow: false }) : null;   // (her bow throws its drops from createSpray: one source at the bow)
   const seaway = createSeaway(ocean);   // the water moves the boat (nothing of it runs in a fair-weather sea)
   const gear = makeAnchorGear(scene), sound = makeChainSound();
-  const groundAt = (x, z) => (world && world.groundAt ? world.groundAt(x, z) : -30);
+  const groundAt = (x, z) => (world && world.groundAt ? world.groundAt(x, z) - TIDE.y : -30);   // the ground over the sea as it stands now (the tide): she floats, touches and anchors by the water that is there
   // The wind where SHE is: ocean.windAt is the player's, and he may be ashore behind a hill while she lies out in it (or the other way round).
   const windOf = (t) => {
     const w = ocean.windAt ? ocean.windAt(t) : ocean.wind, f = ocean.uniforms && ocean.uniforms.uFocus.value, p = group.position;
@@ -2494,8 +2518,8 @@ export function createBoat(scene, ocean, world) {
   const st = { lee: 0, yawRate: 0, sheet: -1, boom: 0, side: 0, luff: 0, hoist: 1, jib: 0, wing: 0, fillM: 0, fillJ: 0,
     twa: 0, awa: 0, aws: 0, ideal: 0.5, quality: 1, point: 'Beam reach', hint: '', trimHint: 0,
     heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, heel: 0, press: 0, bump: 0, capX: 0,
-    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0, gustT: 0, plane: 0, dig: 0, yo: 0, swing: 0, heap: 0, ownA: 0, ownU: 0, ownL: 0, ownLost: 0 };
-  const anc = { state: 'up', x: 0, z: 0, y: 0, depth: 0, rode: 0, scope: 0, t: 0, lie: 0, yaw: 0 };
+    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0, gustT: 0, plane: 0, dig: 0, yo: 0, swing: 0, heap: 0, sit: 0, sitP: 0, list: 0, ownA: 0, ownU: 0, ownL: 0, ownLost: 0 };
+  const anc = { state: 'up', x: 0, z: 0, y: 0, depth: 0, bed: 0, rode: 0, scope: 0, t: 0, lie: 0, yaw: 0 };
   const kn = { s: 0, dx: 0, dz: 0 };
   let duck = 0;   // the helmsman ducking under the boom as it comes across (0 to 1; drawing only)
   const sh = { on: false, x: 0, z: 0, yaw: 0 };   // boat.shove: an outside force for the next step (waterspouts.js)
@@ -2516,7 +2540,7 @@ export function createBoat(scene, ocean, world) {
   // she is pushed off, her bow falls off along the face and she slides clear (hullcontact.js, as with other boats). A shelving shore is not
   // this: there she grounds, below. Her sides are felt a point at a time until something is near.
   const GB = { over: 0, end: 0, x: 0, z: 0 }, GC = { v: 0, lee: 0, slide: 0, hard: false, lies: false, q: 0 };
-  const WALL = 0.5, WALL_U = [0.72, 0.4, 0.05, -0.35, -0.75], wallMe = { h: 0, x: 0, z: 0, z0: 0, z1: 1, cz: 0 }, wallM = { v: 0, lee: 0, yaw: 0 }, wallT = { pen: 0, nx: 0, nz: 0, px: 0, pz: 0 }, still = { x: 0, z: 0 };
+  let WALL = 0.5; const WALL_U = [0.72, 0.4, 0.05, -0.35, -0.75], wallMe = { h: 0, x: 0, z: 0, z0: 0, z1: 1, cz: 0 }, wallM = { v: 0, lee: 0, yaw: 0 }, wallT = { pen: 0, nx: 0, nz: 0, px: 0, pz: 0 }, still = { x: 0, z: 0 };
   let wallTurn = 0, wallCd = 0; const wallOut = { x: 0, z: 0 };
   function wallPoint(x, z, dt, helm) {   // her point (x, z) is in it: the way out from the ground round about, and what it does to her
     let nx = 0, nz = 0;
@@ -2554,6 +2578,22 @@ export function createBoat(scene, ocean, world) {
     else { wallTurn = (wallTurn + 1) % (WALL_U.length * 2); const u = WALL_U[wallTurn >> 1] * (wallTurn >> 1 < 3 ? z1 : -maskZ.z0), b = (TU.twin ? Math.max(TU.twin, hullSt(u, 0)) : hullSt(u, 0)) * 0.92; at(u, wallTurn & 1 ? b : -b); }
     if (any) { st.wallNear = 2; st.fend = TOUCH.fend; if (hard > 0.3 && wallCd <= 0) { wallCd = 0.8; st.wallHit = hard; st.pitchV -= Math.min(0.8, hard * 0.3); st.heaveV += 0.4 * Math.min(1, hard); } }
     return any;
+  }
+  /**
+   * The tide has left her: she takes the ground where she lies, leans over on her bilge (a small boat, a catamaran and one made fast sit up), and
+   * comes up again as the water does. In: pos.y as the waves have her. st.sit: m she stands above her own waterline.
+   */
+  function takeGround(pos, fx, fz, lx, lz, dt, moored) {
+    const P = TU.probes, tw = TU.twin || 0, b = TU.bw || 1; let top = -1e9, gb = -30, gs = -30;
+    for (let i = 0; i < P.length; i++) { const o = P[i], g = Math.min(WALL, tw ? Math.max(groundAt(pos.x + fx * o + fz * tw, pos.z + fz * o - fx * tw), groundAt(pos.x + fx * o - fz * tw, pos.z + fz * o + fx * tw)) : groundAt(pos.x + fx * o, pos.z + fz * o)); if (i === 0) gb = g; gs = g; if (g > top) top = g; }
+    const want = Math.max(0, top + TU.ground - TIDE_SEA.sink - pos.y), k0 = st.sit;
+    if (want === 0 && k0 < 1e-4) { st.sit = st.sitP = st.list = 0; return; }
+    st.sit += (want - k0) * (TIDE.jump ? 1 : Math.min(1, dt * (want > k0 ? 2.5 : 1.6)));   // (a night slept through, a save loaded: she lies there already)
+    const k = sstep(0.02, 0.3, st.sit), len = Math.max(2, P[0] - P[P.length - 1]), side = st.listSide || (st.listSide = groundAt(pos.x + lx * b * 2, pos.z + lz * b * 2) < groundAt(pos.x - lx * b * 2, pos.z - lz * b * 2) ? 1 : -1);
+    if (k0 < 0.01) st.listSide = 0;
+    const lean = -side * (tw || TU.ama > 0 ? 0 : (moored ? 0.03 : TU.ground <= SMALL ? 0.07 : 0.24) * sstep(0.06, 0.6, st.sit));   // (toward the lower side: + is port up)
+    st.sitP += (clamp(Math.atan2(gb - gs, len), -0.1, 0.1) * k - st.sitP) * Math.min(1, dt * 1.2); st.list += (lean - st.list) * Math.min(1, dt * 0.8);
+    pos.y += st.sit; const calm = 1 - 0.95 * k; st.heave *= 1 - Math.min(1, dt * 3) * (1 - calm); st.pitch *= 1 - Math.min(1, dt * 3) * (1 - calm); st.roll *= 1 - Math.min(1, dt * 3) * (1 - calm);   // (no swell moves her there)
   }
   const insideHull = (p) => {   // world point inside her, below the deck (spray that would show through the hull)
     hb_.copy(p).applyMatrix4(hullInv);
@@ -2662,6 +2702,7 @@ export function createBoat(scene, ocean, world) {
   function letGo(quiet = false) {   // start the anchor down from the bow roller
     const x = bowX(), z = bowZ();
     anc.depth = clamp(-groundAt(x, z), 1.5, ANCHOR_DEPTH + 5);
+    anc.bed = TIDE.y - anc.depth;   // (the bottom does not move with the tide)
     anc.x = x; anc.z = z; anc.y = group.position.y + ROLLER.y - 0.5; anc.lie = 0; anc.t = 0; anc.yaw = boat.heading;
     anc.rode = clamp(anc.depth * 1.5 + 7, 9, 75);
     anc.scope = Math.sqrt(Math.max(1, anc.rode * anc.rode - (anc.depth + 1) * (anc.depth + 1)));
@@ -2741,7 +2782,7 @@ export function createBoat(scene, ocean, world) {
         st.reef = Math.round(reef); st.reefA = (TU.reefArea || REEF_AREA)[st.reef]; st.reefF = REEF_LUFF[st.reef]; st.jibK = JIB_ROLL[st.reef];
       }
       if (anchor === 1 && anc.state === 'up' && -groundAt(bowX(), bowZ()) <= ANCHOR_DEPTH) {
-        letGo(true); anc.y = -anc.depth + 0.1; anc.state = 'set'; anc.lie = 1; st.hoist = 0;
+        letGo(true); anc.y = anc.bed + 0.1; anc.state = 'set'; anc.lie = 1; st.hoist = 0;
       }
       else if (anchor === 0 && anc.state !== 'up') { anc.state = 'up'; anc.lie = 0; anc.scope = 0; }   // stowed at once (a new game)
       return { reef: st.reef, anchored: boat.anchored };
@@ -2826,6 +2867,7 @@ export function createBoat(scene, ocean, world) {
     debug: { st, anc, roller: () => roller, model, gear, sound, wake, spray, mainClear, seaway },
     update(dtIn, t, input) {
       const dt = clamp(dtIn || 0, 0, 0.05), pos = group.position;
+      WALL = 0.5 - Math.min(0, TIDE.y);   // (what is wall at the mean tide is wall at any; a beach the tide has left is not)
       const crewed = boat.crewed && input?.crewed !== false;
       const rudder = crewed ? clamp(input?.rudder || 0, -1, 1) : 0, trim = crewed ? clamp(input?.trim || 0, -1, 1) : 0;
       const pup = boat.puppet;
@@ -3005,7 +3047,7 @@ export function createBoat(scene, ocean, world) {
       // Move, unless that would put the hull on land: then bounce off and nudge toward deeper water.
       let nx = pos.x + (fx * boat.speed + lx * st.lee) * dt, nz = pos.z + (fz * boat.speed + lz * st.lee) * dt;
       if (sh.on) { sh.on = false; if (!pup && !moored) { nx += sh.x * dt; nz += sh.z * dt; boat.heading += sh.yaw * dt; } }   // boat.shove
-      if (ocean.force && !pup && !moored && !riding && st.bump <= 0) { ocean.force.currentAt(pos.x, pos.z, t, seaCur); nx += seaCur.x * SEA_CARRY * dt; nz += seaCur.z * SEA_CARRY * dt; }   // seaforce.js: a coastal stream, a breaking wave (0 in open water; none while she is hard on the ground)
+      if (ocean.force && !pup && !moored && !riding && st.bump <= 0 && (!TIDE.live || boat.crewed)) { ocean.force.currentAt(pos.x, pos.z, t, seaCur); nx += seaCur.x * SEA_CARRY * dt; nz += seaCur.z * SEA_CARRY * dt; }   // seaforce.js: a coastal stream, a breaking wave (0 in open water; none while she is hard on the ground)
       st.bump = Math.max(0, st.bump - dt);
       let hit = 0;
       // a bowsprit (TU.spar, shipyard.js) overhangs the water: it stops her only at what stands at the surface or above (roots read -0.2)
@@ -3019,12 +3061,13 @@ export function createBoat(scene, ocean, world) {
           const small = TU.ground <= SMALL, first = !(st.aground > 0), v0 = boat.speed; metAt(hit || GB.end);
           if (first) { st.heldT = 0; st.heldX = pos.x; st.heldZ = pos.z; } else if (Math.hypot(pos.x - st.heldX, pos.z - st.heldZ) > 1.5) { st.heldT = 0; st.heldX = pos.x; st.heldZ = pos.z; } else st.heldT += dt;
           if (first) { st.bed = hit ? bottomOf(groundAt, nx, nz, 'rock') : bottomOf(groundAt, GB.x, GB.z, world.bottomAt ? world.bottomAt(GB.x, GB.z) : ''); st.bump = 0.6; }
-          const lift = Math.max(0, (ocean.feelAt ?? ocean.heightAt)(pos.x, pos.z, t, group)) * 0.7;   // (a wave under her takes her weight off it)
+          const lift = Math.max(0, (ocean.feelWave ?? ocean.feelAt ?? ocean.heightAt)(pos.x, pos.z, t, group)) * 0.7;   // (a wave under her takes her weight off it)
           pressBottom(GC, st.bed, hit ? 9 : Math.max(0.01, GB.over - lift), boat.speed, st.lee, dt, small, Math.abs(rudder) > 0.2 || Math.abs(trim) > 0.2 || rowOut);
           if (GC.hard && st.aground !== 2 && Math.abs(v0) > 0.3) { const e = hit || GB.end, k = st.bed.rest > 0 ? 1 : 0.5; st.pitchV -= e * k * Math.min(1.2, Math.abs(v0) * 0.4); st.heaveV += 0.5 * k; st.bump = 0.6; }
           if ((GC.hard || first) && Math.abs(v0) > 0.3 && !(small && st.bed.beach)) st.groundHit = Math.max(st.groundHit || 0, Math.abs(v0));   // (damage.js: what it does to her planks)
           boat.speed = GC.v; st.lee = GC.lee; st.aground = GC.hard ? 2 : 1; st.lies = GC.lies; st.bump = Math.max(st.bump, 0.3);   // (she is held: no stream carries her)
           if (GC.hard) { nx = pos.x; nz = pos.z; } else if (GC.lies && GC.v === 0) { nx = pos.x; nz = pos.z; }
+          if (TIDE.live && (riding || !boat.crewed) && Math.abs(rudder) < 0.2 && Math.abs(trim) < 0.2 && !rowOut) GC.slide = 0;   // nobody at her helm: the tide leaves her where she lies and lifts her again
           if (GC.slide > 0) {
             const e = 4, gx = groundAt(pos.x + e, pos.z) - groundAt(pos.x - e, pos.z), gz = groundAt(pos.x, pos.z + e) - groundAt(pos.x, pos.z - e), gl = Math.hypot(gx, gz), en = hit || GB.end;
             // (downhill: away from the shore. Where that has not freed her in a few seconds, as when a long hull lies over the lip of a creek, the lead
@@ -3043,7 +3086,7 @@ export function createBoat(scene, ocean, world) {
       else if (moored) boat.moor.place(pos);   // docking.js: exactly where her lines and fenders hold her
 
       // Buoyancy: sample the swell under the hull and spring toward it.
-      const feel = ocean.feelAt ?? ocean.heightAt;   // (with the wakes of other boats: seaforce.js)
+      const feel = ocean.feelWave ?? ocean.feelAt ?? ocean.heightAt;   // (with the wakes of other boats: seaforce.js; without the tide's level, which is added to her place below: a spring never chases the tide)
       const ride = TU.fit ? 1 : swRide;
       if (ride < 1 || TU.ama > 0) {   // (riding the fitted surface alone needs none of the five points)
         const hB = feel(pos.x + fx * TU.b0, pos.z + fz * TU.b0, t, group), hS = feel(pos.x - fx * TU.b1, pos.z - fz * TU.b1, t, group);
@@ -3090,7 +3133,9 @@ export function createBoat(scene, ocean, world) {
       }
       if (st.wet > 0) st.wet = Math.max(0, st.wet - dt * 0.3);
       pos.y = st.heave - 0.03 * Math.abs(st.press); if (TU.cz) pos.y -= TU.cz * Math.sin(st.pitch);   // (a long hull pitches about her middle; in here, so the hole in the sea, the foam and the wet line go with her)
-      group.rotation.set(-st.pitch, boat.heading, st.roll);
+      if (TIDE.live) takeGround(pos, fx, fz, lx, lz, dt, moored);
+      pos.y += TIDE.y;
+      group.rotation.set(-st.pitch - st.sitP, boat.heading, st.roll + st.list);
 
       // Rig: boom swings to leeward and slams about when luffing; sails fill to leeward or flap.
       const gust = clamp(aws / 7, 0.4, 1.3);
@@ -3186,7 +3231,7 @@ export function createBoat(scene, ocean, world) {
       { const wd = model.extra && model.extra.wind; if (wd) { const w = anc.state === 'dropping' ? 13 : anc.state === 'raising' ? -4.5 : 0; anc.w = (anc.w || 0) + (w - (anc.w || 0)) * Math.min(1, dt * 6); if (Math.abs(anc.w) > 0.02) wd.rotation.x = (wd.rotation.x + anc.w * dt) % (2 * Math.PI); } }   // the windlass's drum turns with the chain
       if (anc.state === 'up') gear.stow(roller, stowQ.copy(group.quaternion).multiply(tiltQ));
       else {
-        const floor = -anc.depth + 0.1;
+        const floor = anc.bed + 0.1;
         if (anc.state === 'dropping') {
           anc.y -= ANCHOR_DROP * TU.anchorK * dt;   // (TU.anchorK: the pearl lugger's quick anchor, shipyard.js; 1 on every other boat)
           if (anc.y <= floor) { anc.y = floor; anc.state = 'set'; sound.clunk(0.3); }

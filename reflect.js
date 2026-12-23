@@ -15,6 +15,7 @@
 // Cost: the land proxies in view plus the tagged boat parts, typically 5 to 20 draw calls and under 60k triangles.
 import * as THREE from 'three';
 import { SHARED, LAYER, PASS } from './shared.js';
+import { SEA } from './sealevel.js';   // the tide: the mirror lies where the sea does
 
 const _f = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3(), _size = new THREE.Vector2(), _col = new THREE.Color(), _fog = new THREE.Color(), _clear = new THREE.Color();
 
@@ -40,17 +41,17 @@ export function createReflection({ renderer, scene, camera, ocean, land, sun = n
       camera.updateMatrixWorld();
       const cy = camera.matrixWorld.elements[13];
       // above the water only; skipped for the first frames (until the scene has been drawn once and its shadow map exists)
-      const k = api.enabled && frames > 2 ? THREE.MathUtils.clamp((cy - 0.25) / 0.5, 0, 1) * (1 - SHARED.diveMix.value) : 0;
+      const k = api.enabled && frames > 2 ? THREE.MathUtils.clamp((cy - SEA.y - 0.25) / 0.5, 0, 1) * (1 - SHARED.diveMix.value) : 0;
       U.uReflK.value = k;
       if (k <= 0.01) return false;
       renderer.getDrawingBufferSize(_size);
       const w = Math.max(2, Math.round(_size.x / 2)), h = Math.max(2, Math.round(_size.y / 2));
       if (w !== stats.w || h !== stats.h) { rt.setSize(w, h); stats.w = w; stats.h = h; }
-      // the camera's mirror image in the plane y = 0 (a true camera: position, look point and up vector all mirrored)
+      // the camera's mirror image in the plane of the sea, y = SEA.y (a true camera: position, look point and up vector all mirrored)
       const e = camera.matrixWorld.elements;
       _f.set(-e[8], -e[9], -e[10]); _u.set(e[4], e[5], e[6]);
-      vcam.position.set(e[12], -e[13], e[14]);
-      _t.set(e[12] + _f.x, -(e[13] + _f.y), e[14] + _f.z);
+      vcam.position.set(e[12], 2 * SEA.y - e[13], e[14]);
+      _t.set(e[12] + _f.x, 2 * SEA.y - (e[13] + _f.y), e[14] + _f.z);
       vcam.up.set(_u.x, -_u.y, _u.z);
       vcam.lookAt(_t);
       vcam.near = camera.near; vcam.far = camera.far;

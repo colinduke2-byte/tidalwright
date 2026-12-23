@@ -149,7 +149,7 @@ const faceTide = () => {
   return `
         if (vTwWorld.y < ${gf(L.to)} && vTwWorld.y > ${gf(L.from)}) {
           float sWn = 1.0 - smoothstep(${gf(L.near[0])}, ${gf(L.near[1])}, distance(cameraPosition, vTwWorld)), sWl = dot(sR, vec3(0.3, 0.55, 0.15)), sWq = vTwWorld.y + (sM - 0.5) * 0.5 + sS.w * 0.3;
-          float sWd = (1.0 - smoothstep(${gf(K.weed[0])}, ${gf(K.weed[1])}, sWq - sS.z * 0.35)) * smoothstep(-0.75, -0.2, vTwWorld.y);
+          float sWd = (1.0 - smoothstep(${gf(K.weed[0])}, ${gf(K.weed[1])}, sWq - sS.z * 0.35)) * smoothstep(${gf(L.from)}, ${gf(L.from + 0.55)}, vTwWorld.y);
           sR = mix(sR, ${v3(K.weedCol)} * (min(sWl, 0.3) * 0.6 + 0.03) * (1.0 + sS.z * 1.6), 0.75 * sWd * sWn);
           float sWb = smoothstep(${gf(K.barn[0])}, ${gf(+(K.barn[0] + 0.15).toFixed(4))}, sWq) * (1.0 - smoothstep(${gf(+(K.barn[1] - 0.3).toFixed(4))}, ${gf(K.barn[1])}, sWq)) * smoothstep(0.38, 0.6, sM);
           sR = mix(sR, vec3(0.62, 0.59, 0.52) * (0.4 + 0.9 * min(sWl, 0.6)), 0.36 * sWb * sWn * smoothstep(0.13, 0.2, twStGrain) * smoothstep(0.03, 0.09, abs(sS.z)) * (1.0 - smoothstep(0.03, 0.09, sFw)));

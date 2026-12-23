@@ -20,6 +20,7 @@
 //   gaffed into the hold.
 // rodState (for the character's arms): { bend, tip, reel, phase, hand, butt, reelHandle, tension, lineOut }.
 // Upgrades are read live from state.stat: castRange, lineStrength, reelSpeed.
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { audio } from './audio.js';
 import { sfx } from './sfx.js';
@@ -211,7 +212,7 @@ const hash = (x) => { const s = Math.sin(x * 127.1) * 43758.5453; return s - Mat
 
 export function createFishing({ scene, ocean, world, life, log, camera, state: game = null, market = null, boat = null }) {
   const stat = (name, def) => { try { const v = game && game.stat ? game.stat(name) : def; return Number.isFinite(v) ? v : def; } catch (e) { return def; } };
-  const depthAt = (x, z) => -world.groundAt(x, z);
+  const depthAt = (x, z) => TIDE.y - world.groundAt(x, z);   // (the water that is there at this state of the tide)
   const deckSegs = world.dockDeck?.segments ?? [];
   const onDeck = (x, z) => { if (!atHome()) return false; for (const s of deckSegs) if (x >= s.x0 - 0.4 && x <= s.x1 + 0.4 && z >= s.z0 - 0.4 && z <= s.z1 + 0.4) return true; return false; };
   const isWater = (x, z) => depthAt(x, z) > WATER_DEPTH && !onDeck(x, z);

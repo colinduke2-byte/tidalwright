@@ -172,6 +172,7 @@ import { createSurf } from './surf.js';                               // Phase 9
 import { createBaitGathering } from './tackle-look.js';                 // R: digging bait
 import { createBirds } from './birds.js';                               // S
 import { createIslandPlaces } from './islands-extra/places.js';         // T: Emberpeak, Gullhaven, tides
+import { SEA } from './sealevel.js';                               // the tide: the level of the sea, one number for everything
 import { updateTidePools } from './tide-pools.js';                  // wet sand and rock pools follow the tide
 import { createRowing } from './rowing.js';                             // U
 import { createDocking } from './docking.js';                           // dock: moor alongside docks, jetties and the quay
@@ -440,7 +441,7 @@ const avoid = createAvoid({ scene, camera, world, ocean, boat, player, yard });
 life.setDrawnOffset(avoid.offsetOf); sharks.setDrawnOffset(avoid.offsetOf); critters.setDrawnOffset(avoid.offsetOf);   // spear, hook and sonar hits are where the animal is drawn, not where its script put it
 isle = createIslandPlaces({ scene, world, state, player, log, ocean, hemi, danger,
   hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });   // T
-if (ocean.force) ocean.force.tide = () => isle.tides.phase();   // seaforce.js: the coastal stream and the tide are one
+if (ocean.force) { ocean.force.tide = () => isle.tides.phase(); ocean.force.range = () => isle.tides.range() / 1.15; }   // seaforce.js: the coastal stream and the tide are one
 const trails = createTrails({ world, state, player, ocean, weather, ui: isle.ui, tides: isle.tides });   // Phase 8 plants
 const rowing = createRowing({ scene, boat, player, ocean, net, state });   // U: O at the helm, oars out or in
 mangroves = createMangroves({ scene, world, boat, player, camera, state, rowing });   // U
@@ -874,6 +875,7 @@ function sailTrouble() {
 
 // Weather: the host (or a solo player) runs it and shares it as w.wx; guests follow the host's. It must run before the boat.
 function stepWeather(dt, t) {
+  { const j = SEA.update(isle.tides.height(), dt); if (j && player.mode === 'swim') player.position.y += j; }   // the tide first: everything after it this frame asks the same sea
   if (net.mode === 'host') { sharedW.wx = weather.snapshot(); sharedW.ev = events.snapshot(); sharedW.sea = seasons.snapshot(); coopDay = null; }
   else if (net.mode === 'guest') { const hw = net.hostPresence()?.w; weather.apply(hw?.wx); events.apply(hw?.ev); seasons.apply(hw?.sea); const d = hw?.clock?.day; coopDay = Number.isInteger(d) && d > 0 ? d : null; }
   else { events.leaveCoop(); seasons.leaveCoop(); coopDay = null; }
@@ -1092,7 +1094,7 @@ function updateUI(dt) {
   const inWater = player.mode === 'swim' || player.mode === 'dive';
   const label = inWater ? 'your depth, m' : 'depth, m';
   if (label !== cache.depthLabel) { cache.depthLabel = label; ui.depthLabel.textContent = label; }
-  ui.depth.textContent = inWater ? player.depth.toFixed(1) : Math.max(0, -world.groundAt(focus.x, focus.z)).toFixed(0);
+  ui.depth.textContent = inWater ? player.depth.toFixed(1) : Math.max(0, SEA.y - world.groundAt(focus.x, focus.z)).toFixed(0);
   // ashore and well away from the boat, her speed and the depth say nothing: both readouts go (below deck counts as aboard)
   const inland = player.mode === 'walk' && !player.indoors && Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) > ASHORE_FAR;
   ui.boat.parentElement.style.display = ui.depth.parentElement.style.display = inland ? 'none' : '';

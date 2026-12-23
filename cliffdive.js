@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { tideHeight } from './tides.js';
+import { SEA } from './sealevel.js';   // the tide: how far the sea itself rises with it
 import { hookInteract } from './nightfish.js';
 import { addGroundMod } from './terrain.js';
 import { CLEARINGS } from './mangroves.js';
@@ -217,7 +218,7 @@ export function createCliffDive({ scene, state, player, ocean = null, world = nu
   const D = () => { if (!Dc || state.g.cliffdive !== Dc) Dc = diveData(state.g); return Dc; };
   const dbg = { wind: null, wave: null, rain: null, tide: null, keys: null };
   const say = (s, sub) => { const txt = sub ? `${s}. ${sub}` : s; if (player && player.say) player.say(txt, player._t); else state.emit('message', txt); };
-  const tideNow = () => (dbg.tide != null ? dbg.tide : tideHeight(((state.g.day || 1) - 1) * 24 + (state.hour ? state.hour() : 12)));
+  const tideNow = () => (dbg.tide != null ? dbg.tide : SEA.of(tideHeight(((state.g.day || 1) - 1) * 24 + (state.hour ? state.hour() : 12))));   // m the sea stands over its mean
   const G = world ? world.groundAt : () => -10;
   if (typeof document !== 'undefined' && !document.getElementById('twcd-css')) { const st = document.createElement('style'); st.id = 'twcd-css'; st.textContent = CSS; document.head.appendChild(st); }
 

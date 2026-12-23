@@ -66,7 +66,7 @@ export const WET_APPLY = /* glsl */`
           float twDk = 1.0 - smoothstep(0.02, 0.22, dot(gl_FragColor.rgb, vec3(0.3, 0.6, 0.1)));
           gl_FragColor.rgb += vec3(0.075, 0.088, 0.125) * (uTwWet.w * twDk * (0.75 + 0.35 * normalize(vTwNormal).y));
         }
-        if (uTwWet.x + uTwWash.x > 0.004 && uTwUw.x < 0.5 && uTwRefl < 0.5 && vTwWorld.y > -0.05) {
+        if (uTwWet.x + uTwWash.x > 0.004 && uTwUw.x < 0.5 && uTwRefl < 0.5 && vTwWorld.y > uTwSea - 0.05) {
           vec3 twWn = normalize(vTwNormal), twWv = cameraPosition - vTwWorld; float twWd = length(twWv); twWv /= max(twWd, 0.001);
           vec3 twWp = vTwWorld, twWm = twWn, twWq = (uTwWetB * vec4(vTwWorld, 1.0)).xyz; bool twWo = abs(twWq.x) < uTwWetH.x && twWq.z > uTwWetH.y && twWq.z < uTwWetH.z;
           if (twWo) { twWp = twWq; twWm = mat3(uTwWetB) * twWn; }                                                 // aboard: in her own frame, so the marks sail with her

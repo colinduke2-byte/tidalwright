@@ -50,7 +50,7 @@ const FRAG = () => { const L = WAYS_LOOK, B = m2(GROUND_LOOK.strokes), N = f(L.g
         if (uTwWayRect.z > 0.0) {
           vec2 twYu = (vTwWorld.xz - uTwWayRect.xy) * uTwWayRect.zw;
           float twYe = ${f(L.hi)}, twYl = max(dot(twDx.xz, twDx.xz), dot(twDy.xz, twDy.xz));             // m outside the path's edge; m of ground a pixel covers, lengthways, squared
-          if (vTwWorld.y > -0.05 && twYl < ${f(L.far[1] ** 2)} && min(twYu.x, twYu.y) > 0.0 && max(twYu.x, twYu.y) < 1.0) {
+          if (vTwWorld.y > uTwSea - 0.05 && twYl < ${f(L.far[1] ** 2)} && min(twYu.x, twYu.y) > 0.0 && max(twYu.x, twYu.y) < 1.0) {
             ivec2 twYi = ivec2(twYu * ${N}); int twYj = twYi.y * ${L.grid} + twYi.x;
             if (((uTwWayGrid[twYj >> 7][(twYj >> 5) & 3] >> (twYj & 31)) & 1) == 1) twYe = textureLod(uTwWayTex, twYu, 0.0).r * ${f(L.hi - L.lo)} + ${f(L.lo)};
           }
@@ -61,7 +61,7 @@ const FRAG = () => { const L = WAYS_LOOK, B = m2(GROUND_LOOK.strokes), N = f(L.g
             if (twYn > 0.0) { twBr = textureGrad(uTwGsTex, ${B} * vTwWorld.xz, ${B} * twDx.xz, ${B} * twDy.xz); twYb = (twBr.ar - 0.5) * twYn; }
             float twYd = twYe + dot(twYb, vec2(${L.wander.map(f).join(', ')}));
             float twYk = (1.0 - smoothstep(-twYs, twYs, twYd)) * min(1.0, 1.7 / max(twYw, 0.01)) * (1.0 - smoothstep(${f(L.far[0])}, ${f(L.far[1])}, twYl));
-            twYk *= smoothstep(-0.05, 0.15, vTwWorld.y); twWayK = twYk;
+            twYk *= smoothstep(-0.05, 0.15, vTwWorld.y - uTwSea); twWayK = twYk;
             // beside it the turf is worn thin and dry
             float twYg = smoothstep(0.0, 0.06, diffuseColor.g - diffuseColor.r) * (1.0 - smoothstep(0.0, ${f(L.fringe)}, twYd + twYb.y * 0.5));
             vec3 twYt = vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(1.3, 1.1, 0.58) * 0.75 + uTwWaySide * 0.25;

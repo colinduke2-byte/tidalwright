@@ -33,6 +33,7 @@
 // The moving origin (origin.js, Phase 11): the cells run in the region's own frame (region-local, as atlas CLIMATE is), so
 // this module reads a local place as local + ORIGIN - REGION_FRAME, and hands cells to waterspouts.js in local metres. At
 // home both are 0 and every + 0 is exact. Only the voyage's route fronts (task 3.2) will be global.
+import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import { ORIGIN, REGION_FRAME, onShift } from './origin.js';
 import { audio as sharedAudio } from './audio.js';
@@ -411,7 +412,7 @@ function createRain(look) {
   return {
     mesh,
     update(dt, camera, amount, windDir, windSpeed, snow = 0) {
-      const on = amount > 0.01 && camera.position.y > 0.1;
+      const on = amount > 0.01 && camera.position.y > SEA.y + 0.1;
       mesh.visible = on;
       if (!on) return;
       if (snow > 0 || uniforms.uSnow.value > 0) {
@@ -500,7 +501,7 @@ function createSmoke(look) {
   return {
     mesh,
     update(dt, camera, amount, windDir, windSpeed) {
-      const on = amount > 0.01 && camera.position.y > 0.1 && camera.position.y < 60;
+      const on = amount > 0.01 && camera.position.y > SEA.y + 0.1 && camera.position.y < 60;
       mesh.visible = on;
       if (!on) return;
       const o = uniforms.uOff.value, k = 0.12 * windSpeed;   // the smoke creeps with the light air
@@ -918,7 +919,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       W.cloud = cur.cloud; W.wave = cur.wave; W.chop = cur.chop; W.kind = kindOf(cur.sigma, cur.fog);
       W.snow = cur.snow; W.smoke = cur.smoke; W.gust = cur.fall; W.air = air;   // task 3.2 (0, 0, 0 and null where the climate has no air)
 
-      const under = camera.position.y < 0.1 || SHARED.diveMix.value > 0.5 || SHARED.indoors.value > 0.5;   // (below deck: no rain in the cabin)
+      const under = camera.position.y < SEA.y + 0.1 || SHARED.diveMix.value > 0.5 || SHARED.indoors.value > 0.5;   // (below deck: no rain in the cabin)
       rain.update(dt, camera, under ? 0 : cur.rain, wind.dir, wind.speed, cur.snow);
       smoke.update(dt, camera, under ? 0 : cur.smoke, wind.dir, wind.speed);
       // Rain on things (wet.js). By the weather clock, so a night slept through dries the deck; not in the cabin; snow does not soak.
@@ -927,7 +928,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
 { const sp = ocean.sprayFx && ocean.sprayFx.drops && ocean.sprayFx.drops.material.uniforms.uCol; if (sp) WET.foam.value = sp.value; }
 WET.inv.value = HULL.uHullInv.value; const z = HULL.uHullZ.value, L = z.y - z.x; WET.hull.value.set(z.z > 0.5 ? Math.max(1.2, L * 0.24) : 0, z.x - 1.5, z.y + 2, 0.6 + L * 0.06); }   // (w: how high the foam of a sea on deck stands: her deck, not her roofs)
       spindrift.update(dt, t, focus, wind.dir, wind.speed, cur.wave);
-      audio.update(cur.snow > 0 ? cur.rain * (1 - 0.85 * cur.snow) : cur.rain, wind.speed, t, camera.position.y < 0.1, cur.wave);   // snow falls quietly
+      audio.update(cur.snow > 0 ? cur.rain * (1 - 0.85 * cur.snow) : cur.rain, wind.speed, t, camera.position.y < SEA.y + 0.1, cur.wave);   // snow falls quietly
     },
 
     /** Co-op, host: a small object for the presence field w.wx (reused; about 60 bytes as JSON). */

@@ -16,6 +16,7 @@ import { ISLANDS } from '../atlas.js';
 import { meshSDF, pushOut, noise3, fbm3, sdCapsule, sdEllipsoid, smin, ssub, rockMaterial } from '../poi-sdf.js';
 import * as PP from '../poi-props.js';
 import { tideHeight, gameHours, hoursUntilBelow } from '../tides.js';
+import { SEA } from '../sealevel.js';
 import { DAY_SECONDS } from '../state.js';
 import { landPaint } from '../farmland.js';
 import { addFarLand, farStands } from '../farmland-far.js';
@@ -707,7 +708,7 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
       return moved;
     },
     solidAt(x, y, z) { return st.state === 'live' && inBox(x, y, z, 0.5) && solid(x, y, z) < 0.3; },
-    airAt(p) { return st.state === 'live' && inChamber(p) && p.y > -1.0; },
+    airAt(p) { return st.state === 'live' && inChamber(p) && p.y > SEA.y - 1.0; },
     boatGround(x, z) {   // the buttress stands in the water: the boat treats it as land
       const [s, u] = local(x, z); return Math.hypot(s / 13, u / 16) < 1.05 || Math.hypot(x - mo.x, z - mo.z) < 4 ? 2 : null;
     },
@@ -723,7 +724,7 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
       if (st.state !== 'live') return;
       // gate water: from the sea surface at low tide to the roof at high tide; spray bursts while it is shut
       const tide = force === true ? -1 : force === false ? 1 : tideNow();
-      const k = sm(GATE_OPEN_BELOW - 0.15, 0.75, tide), wy = mix(-0.05, mo.y + C.mouthR - 0.18, k);
+      const k = sm(GATE_OPEN_BELOW - 0.15, 0.75, tide), wy = mix(SEA.y - 0.05, mo.y + C.mouthR - 0.18, k);
       st.water.position.y = wy; st.water.visible = k > 0.03;
       const lit = 1 - 0.8 * SHARED.night.value; waterMat.color.set('#5fb8c0').multiplyScalar(lit); st.curtain.material.color.set('#4fa6b4').multiplyScalar(lit);   // (unlit water: dark after dark)
       st.curtain.material.opacity = 0.88 * sm(0.35, 0.9, k); st.curtain.visible = k > 0.35;

@@ -18,6 +18,7 @@
 // Performance: one InstancedMesh per body plan (four near kits, one cheap far kit shared by every species, one for nests),
 // instances compacted every frame (only visible birds in the view are drawn), far birds use about 20 triangles, behaviour
 // runs only near the player, nothing allocates per frame.
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { islands as regionIslands, climate as regionClimate, islandNear, isHome, worldId, onRegionChange, life as regionLife } from './region.js';
@@ -2187,7 +2188,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     E.fearK = mode === 'dive' ? (fy < -0.8 ? 0.15 : 0.7) : mode === 'swim' ? 0.75 : 1;
     if (!E.boat && mode === 'walk' && spd > 4.2 && spd < 30) E.fearK *= 1.4;
     E.night = SHARED.night ? SHARED.night.value : 0; E.hour = state && state.hour ? state.hour() : 12;
-    E.under = camera.position.y < -0.2;
+    E.under = camera.position.y < TIDE.y - 0.2;
     seaT -= dt;
     if (seaT <= 0) { seaT = 0.5; manageSea(fx, fz, E.boat); regionColonies(fx, fz); }
     runCrowdJobs();

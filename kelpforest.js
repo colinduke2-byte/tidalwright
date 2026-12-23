@@ -38,6 +38,7 @@ import { ZONES, ISLANDS } from './atlas.js';
 import { N, mulberry } from './terrain.js';
 import { SITES } from './sealife.js';
 import { frameBudget } from './lod.js';
+import { SEA } from './sealevel.js';   // the tide (0 while it is off)
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 import { isHome, onRegionChange, current as currentRegion } from './region.js';   // Phase 13 (2.1): a region's own forest (section 6)
@@ -135,7 +136,7 @@ const KELP_VERT = /* glsl */`
     vec2 dir = d.xz / max(length(d.xz), 0.05);
     kOff += dir * f * P.w * 0.9 * kStiff;
   }
-  vec3 kWo = vec3(kOff.x, 0.0, kOff.y);
+  vec3 kWo = vec3(kOff.x, uTwSea * kH, kOff.y);   // (the tide: the floats hold the top at the surface, the stipe stretches straight or lies over)
   vec3 kc0 = instanceMatrix[0].xyz, kc1 = instanceMatrix[1].xyz, kc2 = instanceMatrix[2].xyz;
   transformed += vec3(dot(kc0, kWo) / dot(kc0, kc0), dot(kc1, kWo) / dot(kc1, kc1), dot(kc2, kWo) / dot(kc2, kc2));`;
 
@@ -564,8 +565,8 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
   };
   const pushes = U.push.value;
   const mKelp = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'kelpforest-kelp', onShader: (sh) => {
-    sh.uniforms.uKPush = U.push; sh.uniforms.uKSurge = U.surge;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec4 uKPush[4];\nuniform vec4 uKSurge;\nattribute float aFlex;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
+    sh.uniforms.uKPush = U.push; sh.uniforms.uTwSea = SEA.u; sh.uniforms.uKSurge = U.surge;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uTwSea;\nuniform vec4 uKPush[4];\nuniform vec4 uKSurge;\nattribute float aFlex;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0);\n' + KELP_VERT);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;').replace('#include <color_fragment>', '#include <color_fragment>\n' + LEAF_FRAG);
   } });
