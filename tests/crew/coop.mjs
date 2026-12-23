@@ -140,6 +140,9 @@ const hpS = await sample(HP);
 log(`   ${helmNow} comes back: mode/seat ${hpS.mode} ${hpS.seat} | seats: ${seatsStr(await sample(A))}`);
 
 // 7. overboard and back: the other guest jumps over the side (away from the seats), swims, boards
+for (const p of [OP, HP]) await p.evaluate(() => { window.__tw.state.g.activities.potsOwned = 0; });   // (no pot aboard: out here E on the side deck would set it)
+/** the seat a guest's body is at is the one the host's book gives (tests/coop/helm-node.mjs has every case) */
+const booked = async (n, p, peer) => { const s = await sample(p), h = (await sample(A)).seats, at = s.mode === 'helm' ? !/^deck/.test(s.seat || '') : /^deck/.test(s.seat || ''); ok(`${n}: host and guest agree on the place`, at && h[s.seat] === peer); };
 await OP.evaluate(() => { const m = window.__tw.crew.debug.my; m.lx = 0.8; m.lz = 0.9; });
 await run([A, B, C], 0.3); let o = await sample(OP);
 log('7 overboard prompt on the side deck:', JSON.stringify(o.prompt));
@@ -150,6 +153,7 @@ ok('over the side: in the water, her place given back', o.mode === 'swim' && !Ob
 log('   in the water near the boat, prompt:', JSON.stringify(o.prompt), '| near.boat', await OP.evaluate(() => window.__tw.player.near.boat));
 await press(OP, 'KeyE'); await aboard(OP, [A, B, C]); o = await sample(OP);
 log('   after E: mode/seat', o.mode, o.seat, '| host seats:', seatsStr(await sample(A)), '| message:', JSON.stringify(o.msg));
+await booked('back aboard', OP, helmNow === 'B' ? 'C' : 'B');
 // and the third player the same way, now that the helm is taken: comes aboard on deck
 await HP.evaluate(() => { const m = window.__tw.crew.debug.my; m.lx = -0.8; m.lz = 0.9; });
 await run([A, B, C], 0.3); await press(HP, 'KeyE'); await run([A, B, C], 3); o = await sample(HP);
@@ -159,6 +163,7 @@ await run([A, B, C], 0.3); log(`   alongside again, prompt ${JSON.stringify((awa
 await press(HP, 'KeyE'); await aboard(HP, [A, B, C]); o = await sample(HP);
 log(`   ${helmNow} pressed E in the water: mode/seat ${o.mode} ${o.seat} | place in boat space ${(await HP.evaluate(() => window.__tw.local())).map((v) => f(v, 2))} | host seats: ${seatsStr(await sample(A))}`);
 ok('back aboard from the water', o.mode !== 'swim' && !!o.seat);
+await booked('the third player', HP, helmNow);
 
 // 8. host leaves: guests keep the boat where it was and sail on alone
 await press(A, 'KeyE'); await run([A, B, C], 1);   // host leaves whatever seat

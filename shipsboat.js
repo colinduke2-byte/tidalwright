@@ -296,7 +296,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
       if (otherN) otherN();
       if (!plain(player.prompt)) return;
       if (rec()) { if (player.mode === 'helm' && canHoist().ok) player.prompt = P_HOIST; }
-      else if (byTheBoat() && canLower().ok) player.prompt = P_LOWER;
+      else if (player.prompt !== 'E step ashore' && byTheBoat() && canLower().ok) player.prompt = P_LOWER;   // (with a landing in reach E steps ashore)
     };
     Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
     Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
