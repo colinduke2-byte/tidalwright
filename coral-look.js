@@ -48,7 +48,7 @@ export const REEF_SCHEMES = {
     fan: ['#c88f34', '#b8562e', '#d0a040', '#a84a3a', '#8e4e86'], whip: ['#b87a38', '#a85a3a', '#c49a48'], tube: ['#d4a82e', '#c8702e', '#d8b84a'], encrust: ['#cc7a34', '#d49a3c', '#c05a3c', '#b8788a'], rope: ['#bc3e30', '#c85a32'], barrel: ['#a05a38', '#94503a'] } },
   volcano: { at: [-2700, 1500], crust: ['#7a3642', '#943c34', '#42443f', '#a44a34', '#4a4442'], pal: {} },   // Emberpeak: black rock, crimson and rust crusts
   kelp: { at: [-4300, -1900], crust: ['#a8486e', '#9a6a3a', '#7a7434', '#c4602e', '#d8cdb4'], pal: {} },   // Stillwater Rock: magenta crusts and rust under the green
-  coral: { region: 'coral', crust: ['#c06a9c', '#6f9a92', '#93a458', '#e0884a', '#7a62b8'], pal: {} },     // the coral chain: every colour, clearest water (its colonies: regions/coral/reefs.js)
+  coral: { region: 'coral', crust: ['#c06a9c', '#b89058', '#93a458', '#e0884a', '#a85c8c'], pal: {} },     // the coral chain: every colour, clearest water (its colonies: regions/coral/reefs.js)
   north: { region: 'north', crust: ['#8e4a60', '#7d7a46', '#6a6a34', '#c06a3a', '#d6cbb8'], pal: {} },     // the north: maroon, rust and white
 };
 for (const k in REEF_SCHEMES) { const Q = REEF_SCHEMES[k]; Q.id = k; for (const p in Q.pal) Q.pal[p] = Q.pal[p].map((h) => new THREE.Color(h)); Q.rgb = new Float32Array(Q.crust.flatMap((h) => new THREE.Color(h).toArray())); }

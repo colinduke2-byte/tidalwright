@@ -11,6 +11,7 @@
 // strip; when a fish eats, hold to strip-strike. In the fight: hold to reel, let go when it runs, the mouse wheel sets the drag. A landed
 // fish that may be kept: click to keep it, E to let it go. 1 or 2 puts the fly rod away.
 // Save: state.g.fly (fly-rules.js normalizeFly).
+import { catchShow } from './catchshow.js';   // the catch in the angler's hand
 import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { sfx } from './sfx.js';
@@ -76,6 +77,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     return state.g.fly;
   };
   const depthAt = (x, z) => TIDE.y - world.groundAt(x, z);
+  let lastT = 0;
   const surf = (x, z, t) => (ocean && ocean.heightAt ? ocean.heightAt(x, z, t) : 0);
   const hourNow = () => { try { return state.hour(); } catch (e) { return 12; } };
 
@@ -113,6 +115,8 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   const gripGeo = new THREE.CylinderGeometry(0.016, 0.014, 0.26, 8).rotateX(Math.PI / 2).translate(0, 0, 0.08);
   const kitMesh = new THREE.Group(); kitMesh.name = 'fly-reel';
   kitMesh.add(new THREE.Mesh(gripGeo, makeToonMaterial({ color: 0xc9a46a, key: 'fly-grip' })), new THREE.Mesh(reelGeo, makeToonMaterial({ color: 0xb08a3a, key: 'fly-reel' })));
+  // the handle: on his left, for the hand that is not casting; it goes round with the spool
+  const crank = new THREE.Group(); crank.position.set(0.016, -0.05, 0.05); { const met = makeToonMaterial({ color: 0xd9c58a, key: 'fly-crank' }); crank.add(new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.05, 0.01).translate(0.003, -0.014, 0), met), new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.009, 0.026, 8).rotateZ(Math.PI / 2).translate(0.018, -0.033, 0), makeToonMaterial({ color: 0x2a2018, key: 'fly-knob' }))); } kitMesh.add(crank);
   kitMesh.visible = false; scene.add(kitMesh);
   const flyMat = makeToonMaterial({ color: 0xe8d8b0, key: 'fly-fly' });
   const flyMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035, 0), flyMat); flyMesh.visible = false; flyMesh.name = 'fly-fly'; scene.add(flyMesh);
@@ -159,7 +163,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   const dbg = { events: [], lastEnd: '', aimAt: null, trueCast: false, noSpawn: false, fixedFish: false, safeHands: false };
   function note(e) { dbg.events.push(e); if (dbg.events.length > 60) dbg.events.shift(); }
   const hand = new THREE.Vector3(), tip = new THREE.Vector3(), butt = new THREE.Vector3(), look = new THREE.Vector3();
-  const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand, butt, reelHandle: null, tension: 0, lineOut: 0 };
+  const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand, butt, reelHandle: new THREE.Vector3(), reelAxis: new THREE.Vector3(1, 0, 0), fore: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), gaffAt: null, get shown() { return kitMesh.visible; }, get face() { return api.on && raw !== 'idle' && raw !== 'landed' ? wrap(castYaw + (raw === 'fight' ? (F.side || 0) * 1.05 : 0)) : null; }, pitch: 0.6, side: 0, lift: 0, tension: 0, lineOut: 0 };
   api.rodState = rodState;
   let yaw = 0, castYaw = 0, elev = FLY.rod.rest, elevV = 0, bendAmt = 0;
   // casting
@@ -386,7 +390,8 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
       C[i * 3] = c.r; C[i * 3 + 1] = c.g; C[i * 3 + 2] = c.b;
     }
     butt.set(P[0], P[1], P[2]); tip.set(P[(ROD_N - 1) * 3], P[(ROD_N - 1) * 3 + 1], P[(ROD_N - 1) * 3 + 2]);
-    kitMesh.position.copy(hand); kitMesh.quaternion.setFromUnitVectors(_c.set(0, 0, 1), D); kitMesh.visible = true;
+    kitMesh.position.copy(hand); kitMesh.quaternion.setFromEuler(_e.set(-elev, yaw, 0, 'YXZ')); kitMesh.scale.set(Math.min(vis, 1.6), Math.min(vis, 1.6), 1); kitMesh.visible = true;   // (the reel always hangs under the rod, whichever way he looks)
+    crank.rotation.x += rodState.reel * Math.PI * 2 * dt; crank.updateWorldMatrix(true, false); rodState.reelHandle.set(0.022, -0.033, 0).applyMatrix4(crank.matrixWorld); rodState.reelAxis.set(1, 0, 0).applyQuaternion(kitMesh.quaternion); rodState.fore.copy(hand).addScaledVector(D, 0.19); rodState.dir.copy(D); rodState.pitch = elev; rodState.side = raw === 'fight' ? F.side || 0 : 0; rodState.lift = raw === 'fight' ? F.lift || 0 : 0;
     rodState.bend = bendAmt;
     return vis;
   }
@@ -586,6 +591,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     const sp = hook.sp, rule = flyRule(sp), g = G();
     landed.sp = sp; landed.len = hook.len; landed.wt = hook.wt; landed.rule = rule; landed.decided = false; landed.kept = false; landed.t = 0;
     g.landed++; setRaw('landed');
+    { const f = hook.fish; catchShow.from(F.x, surf(F.x, F.z, lastT) - 0.1, F.z); catchShow.fish({ speciesId: sp.id, length: hook.len, weight: hook.wt }, 60, 'bag'); catchShow.photo(60); if (f) dropFish(f); }
     try { sfx.splash(0.3); } catch (e) { /* sound is a nicety */ }
     const cm = Math.round(hook.len * 100), hz = HAZARD[hazardOf(sp)];
     const ruleBar = `<div class="rule"><i style="width:${clamp(hook.len / Math.max(0.3, sp.length * 1.7), 0.06, 1) * 100}%"></i></div>`;
@@ -600,7 +606,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   /** Keep (release = false) or let go. auto: the rules decided. */
   function decide(keep, auto = false) {
     if (landed.decided || !landed.sp) return false;
-    landed.decided = true; landed.t = 0;
+    landed.decided = true; landed.t = 0; catchShow.done(landed.rule === 'release' ? 3.2 : 1.6, keep && landed.rule === 'choice' ? 'bag' : 'free'); catchShow.photo(keep ? 0 : 3.2);
     const sp = landed.sp, g = G();
     const entry = { speciesId: sp.id, name: sp.name, length: landed.len, weight: landed.wt, method: 'rod', gear: 'fly' };
     if (keep && landed.rule === 'choice') {
@@ -622,8 +628,8 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   }
 
   function swimOff() {   // a fish let go swims off from your feet
-    const f = hook.fish; if (!f) return;
-    f.mode = 'spooked'; f.speed = 2.4; f.gone = 0; f.x = hand.x + Math.sin(yaw) * 0.8; f.z = hand.z + Math.cos(yaw) * 0.8; f.hx = Math.sin(yaw); f.hz = Math.cos(yaw); hook.fish = null;
+    const f = hook.fish; if (!f) return; const i = fishes.indexOf(f);   // (catchshow.js lets it go from his hand when its size has been read)
+    dropFish(f); if (i >= 0) fishes.splice(i, 1); hook.fish = null;
   }
   function flushMeshes() {
     for (const m of meshes.values()) if (m.dirty) {
@@ -634,7 +640,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   // ------------------------------------------------------------------ per frame
   const _aim = new THREE.Vector3();
   api.update = function update(dt, t, ctx) {
-    dt = clamp(dt, 0, 0.05); lastCtx = ctx; st += dt; if (raw !== 'fight' && api.on) rodHand.update(dt, false, ctx, 0); heldT = ctx.held ? heldT + dt : 0;
+    dt = clamp(dt, 0, 0.05); lastCtx = ctx; lastT = t; st += dt; if (raw !== 'fight' && api.on) rodHand.update(dt, false, ctx, 0); heldT = ctx.held ? heldT + dt : 0;
     wadeSpeed = player ? Math.hypot(player.velocity.x, player.velocity.z) : 0;
     if (msgT > 0) { msgT -= dt; if (msgT <= 0) { msg = ''; msgSub = ''; msgTone = ''; } }
     if (panelHold > 0) panelHold -= dt;
@@ -770,9 +776,6 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
         if (!landed.decided && press) decide(true);
         else if (!landed.decided && landed.t > 12) decide(true);   // nothing chosen: it goes in the bag
         vis = placeRod(dt, 1.25, 6); hangLine(t); lineColours(vis, 2);
-        const f = hook.fish;
-        if (f && !landed.decided) { const fx = hand.x + Math.sin(yaw) * 0.45, fz = hand.z + Math.cos(yaw) * 0.45; drawFish(f.m, f.slot, fx, hand.y - 0.1, fz, yaw + Math.PI / 2, 0, 0.1 * Math.sin(t * 8), f.len, 0.3, f.ph += dt * 8); }
-        else if (f && landed.kept) { dropFish(f); const i = fishes.indexOf(f); if (i >= 0) fishes.splice(i, 1); hook.fish = null; }
         if (landed.decided && landed.t > (landed.rule === 'release' ? 3.2 : 1.6)) { card.style.display = 'none'; hook.sp = null; clearFightFish(); hook.fish = null; setRaw('idle'); }
         flyMesh.visible = false; api.active = true; break;
       }
@@ -907,6 +910,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     get landed() { return landed; }, get kit() { return G(); }, get hook() { return hook; }, get standing() { return standing(player.position.x, player.position.z); },
     spawn: (id, o) => spawnFish(id, o), clearFish: () => { for (const f of fishes) dropFish(f); fishes.length = 0; tracked = null; },
     keep: () => decide(true), release: () => decide(false), meshes,
+    forceFight(id, o = {}) { const f = spawnFish(id, { x: hand.x + Math.sin(yaw) * 9, z: hand.z + Math.cos(yaw) * 9, heading: yaw + 1.6, show: 'tail', life: 999, ...o }); if (!f) return false; tracked = f; castYaw = yaw; fl.x = f.x; fl.z = f.z; beginFight(1); return true; },   // for pictures
   }));
   api.debug = dbg;
   // The origin moved (origin.js): the rod, the line, the fly, the rings, the fight and the sight fish move by (-dx, -dz).

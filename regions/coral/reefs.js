@@ -38,14 +38,14 @@ export const ONE_VARIANT = ['encrust', 'coralline', 'zoanthid', 'carpet', 'cup',
 
 // The clearest water in the game shows the colour: brighter and bluer than the home sea's earth tones (corals.js PAL), still mostly
 // soft, with the accents of the Indo-Pacific (red and orange fans, yellow whips, blue-tipped branches, purple and pink crusts).
-export const PALETTE = {
-  plate: ['#84a678', '#8ca8c8', '#b89c62', '#6ea698', '#c4907a', '#8a8cc0'],
-  star: ['#c2a066', '#a484b8', '#98a86a', '#7c9cc0', '#cf9a80'],
+export const PALETTE = {   // (few blues: the water lends its own, and a blue coral on a deep wall is lost in it)
+  plate: ['#84a678', '#c8a26a', '#b89c62', '#7ea678', '#c4907a', '#b07aa6'],
+  star: ['#c2a066', '#a484b8', '#98a86a', '#c07c86', '#cf9a80'],
   finger: ['#c2b08c', '#b4a6b8', '#a8b49a'],
   brain: ['#98a85c', '#b09450', '#78a886', '#bc8a5a'],
   fire: ['#d0b456', '#c4aa5c'],
   staghorn: ['#a8b6c0', '#b8a88a', '#9cb4a8', '#c4b49a'],
-  encrust: ['#b27a9a', '#9a7ab4', '#c48a7a', '#7a96b0', '#b4906c'],
+  encrust: ['#b27a9a', '#9a7ab4', '#c48a7a', '#c09a6a', '#b4906c'],
   coralline: ['#c890a6', '#bc86a0', '#d09cb0'],
   zoanthid: ['#a8b468', '#8cb48a', '#b4a46a'],
   anemone: ['#d8a0a8', '#e0b49c', '#c4a8c8'],
@@ -54,7 +54,7 @@ export const PALETTE = {
   whip: ['#d4b040', '#c8743c', '#b84a4a', '#d6c060'],
   fan: ['#c4503c', '#d07a38', '#b84660', '#d8a040', '#9c5a8a'],
   barrel: ['#8c5c4a', '#7c6a52', '#946a5a'],
-  tube: ['#8a6ab0', '#6a7ab8', '#b0a040'],
+  tube: ['#a06ab0', '#c08040', '#b0a040'],
   black: ['#e8e4c8', '#d8e0b8', '#e4d6b0'],
   cup: ['#e08a2c', '#d6782e', '#3c5a3a'],
   grass: ['#ffffff', '#eaffd8'],
@@ -63,8 +63,8 @@ export const PALETTE = {
 };
 export const ROCK = {   // reef rock: grey limestone furred pink and lilac with coralline algae; darker deep down
   shallow: ['#a89c8c', '#b0a48e', '#9e968a'],
-  wall: ['#a49aa4', '#aea2b0', '#9a9cac', '#b2a496'],
-  deep: ['#7c8292', '#868a98', '#787e8e'],
+  wall: ['#b09a98', '#b8a09c', '#a8988e', '#bca48c'],
+  deep: ['#98847e', '#a48c84', '#8e8280'],
   lagoon: ['#c8bca4', '#bcb29c', '#d0c4aa'],
 };
 

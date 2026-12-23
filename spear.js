@@ -23,6 +23,7 @@
 //   a shot through the head cannot reach it (see 'cover' below). The near miss: a spear that passes close to an octopus
 //   makes it jet away in ink (critters.js spearNearMiss).
 //   Feedback. Sounds, a sand puff, a short line under the breath bar, a personal-best toast, the stringer at the hip.
+import { catchShow } from './catchshow.js';   // the catch in the free hand
 import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import { audio } from './audio.js';
@@ -483,20 +484,21 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
      * in after the reel-in); seated: the shaft is home, so the spear mesh is put in the gun (the caller shows it).
      * Also refreshes kit.muzzle (world) and kit.loadHand / kit.loadHandOn (where the free hand works the load).
      */
-    placeGun(hand, dir, show, recoil = 0, slide = 0, seated = false) {
+    placeGun(hand, dir, show, recoil = 0, slide = 0, seated = false, quat = null) {
       const on = show && K.gear.mode === 'gun' && !K.lost;
       gun.visible = on; kit.loadHandOn = false; if (!on) return;
       const pneu = K.gear.id === 'pneu', G = pneu ? GUN_GEO.pneu : GUN_GEO.gun, nb = pneu ? 0 : K.gear.bands;
-      gunBasis(dir, gun.quaternion);
+      if (quat) gun.quaternion.copy(quat); else gunBasis(dir, gun.quaternion);   // (quat: turned as it lies in the hand, spearhold.js)
       if (recoil > 0) gun.quaternion.multiply(_q.setFromAxisAngle(_x, -0.16 * recoil));
-      gun.position.copy(hand).addScaledVector(dir, -0.07 * recoil);
+      gun.position.copy(hand).addScaledVector(dir, quat ? 0 : -0.07 * recoil);   // (in the hand the arm takes the kick)
       // loading: the band that is going on, or the one push of the pneumatic's shaft
       const ph = K.loading ? clamp(K.bandT / K.gear.bandTime, 0, 1) : 0;
       if (pneu && K.bands < 1) slide += 0.5 * (1 - sstep(clamp((ph - 0.25) / 0.6, 0, 1)));   // the shaft rests half out until it is pushed home
       if (seated && spear) {
         spear.quaternion.copy(gun.quaternion);
         spear.position.copy(_a.set(0, G.track, G.seat + slide).applyQuaternion(gun.quaternion).add(gun.position));
-        if (pneu && K.loading && K.bands < 1 && ph < 0.88) { kit.loadHandOn = true; kit.loadHand.copy(spear.position).addScaledVector(dir, TIP + 0.12); }   // a palm on the point
+        if (pneu && K.loading && K.bands < 1 && ph < 0.88) { kit.loadHandOn = true; kit.loadHand.copy(spear.position).addScaledVector(dir, TIP + 0.12);   // a palm on the point
+          kit.work.set(0, G.track, clamp(G.muzzle + slide - 0.06, G.muzzle + 0.12, G.muzzle + 0.4)); }   // both hands on the shaft, as far out as arms reach, down to the muzzle
       }
       kit.muzzle.copy(_a.set(0, G.track, G.muzzle).applyQuaternion(gun.quaternion).add(gun.position));
       for (let i = 0; i < 3; i++) {
@@ -507,16 +509,16 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
         else if (seated && i === K.bands && K.loading && ph > 0.18) {
           const u = clamp((ph - 0.18) / 0.62, 0, 1), up = sstep(clamp(u / 0.25, 0, 1)), back = sstep(clamp((u - 0.2) / 0.8, 0, 1));
           B.at.copy(hang).lerp(_s.set(0, G.notchY + 0.02, G.muzzle - 0.02), up); B.at.z += (nz - B.at.z) * back; B.at.y += (G.notchY - B.at.y) * back;
-          if (ph < 0.86) { kit.loadHandOn = true; kit.loadHand.copy(B.at).applyQuaternion(gun.quaternion).add(gun.position); }
+          if (ph < 0.86) { kit.loadHandOn = true; kit.work.copy(B.at); kit.loadHand.copy(B.at).applyQuaternion(gun.quaternion).add(gun.position); }
         } else {
           B.at.copy(hang);
-          if (seated && i === K.bands && K.loading) { kit.loadHandOn = true; kit.loadHand.copy(hang).applyQuaternion(gun.quaternion).add(gun.position); }   // reaching for it
+          if (seated && i === K.bands && K.loading) { kit.loadHandOn = true; kit.work.copy(hang); kit.loadHand.copy(hang).applyQuaternion(gun.quaternion).add(gun.position); }   // reaching for it
         }
         B.w.position.copy(B.at); B.w.rotation.x = B.at.y > 0.09 ? 0 : 1.2;
         strand(B.a, -0.026, G, B.at); strand(B.b, 0.026, G, B.at);
       }
     },
-    muzzle: new THREE.Vector3(), loadHand: new THREE.Vector3(), loadHandOn: false,
+    muzzle: new THREE.Vector3(), loadHand: new THREE.Vector3(), loadHandOn: false, work: new THREE.Vector3(),   // (work: where the hands work the load, in gun space)
     /** The origin moved (origin.js; player.shift calls it): the gun, the float and its line, the beacon, the sand, the last
      *  hand place (the speed), the hiding fish's targets and the stringer, by (-dx, -dz). */
     shift(dx, dz) {
@@ -532,6 +534,8 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       gunBasis(dir, _q2);
       return out.set(0, G.track, G.seat + slide).applyQuaternion(_q2).add(hand);
     },
+    /** The same for a gun turned as it lies in the hand (spearhold.js). */
+    seatIn(hand, quat, out, slide = 0) { const G = K.gear.id === 'pneu' ? GUN_GEO.pneu : GUN_GEO.gun; return out.set(0, G.track, G.seat + slide).applyQuaternion(quat).add(hand); },
     /** 0..1 through loading the next band (or the pneumatic's push), -1 while not loading. */
     get loadPhase() { return K.loading ? clamp(K.bandT / K.gear.bandTime, 0, 1) : -1; },
     /** A lost spear: lies at S.pos on the seabed. True when the diver has reached it. */
@@ -770,6 +774,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     for (let i = 0; i < stringer.n; i++) {
       const it = stringer.items[i]; let m = stringer.meshes.get(it.sp.id);
       if (!m) { m = buildSpeciesMesh(it.sp, 4); m.castShadow = false; m.frustumCulled = false; m.name = 'stringer-' + it.sp.id; scene.add(m); stringer.meshes.set(it.sp.id, m); m.count = 0; }
+      if (i === 0 && catchShow.by === 'spear') continue;   // (still in the hand)
       const k = m.count++, drop = 0.12 + i * 0.1 + it.sp.length * it.scale * 0.5, sway = Math.sin(t * 2.1 + i * 1.7) * 0.12;
       // hangs head up from the hip; trails behind when you swim
       _a.set(player.position.x + rx * 0.24 + bx * (0.15 + trail * drop), player.position.y + (water ? -0.05 : 0.95) - drop * (1 - trail * 0.8), player.position.z + rz * 0.24 + bz * (0.15 + trail * drop));
@@ -809,7 +814,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
   function showBest(h, was) {
     if (!best) return;
     best.innerHTML = `Personal best: <b>${String(h.species.name)}</b><span>${fmtKg(h.weight)}${was > 0 ? `, up from ${fmtKg(was)}` : ', your first'}</span>`;
-    best.classList.add('show'); clearTimeout(bestTimer); bestTimer = setTimeout(() => best.classList.remove('show'), 3600);
+    best.classList.add('show'); clearTimeout(bestTimer); bestTimer = setTimeout(() => best.classList.remove('show'), 3600); catchShow.fish({ speciesId: h.species.id, length: h.length }, 3.6);
   }
   const PIPS = ['', '●', '●●', '●●●'], HOLLOW = ['', '○', '○○', '○○○'];
   function updateHud(dt, t, wet, spearOn, S) {

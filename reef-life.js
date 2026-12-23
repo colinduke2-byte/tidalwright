@@ -643,6 +643,43 @@ const RF_FRAG_INDO = (() => {
 ` + RF_FRAG.slice(b);
 })();
 
+/** What the named schools are painted with (indo: the far chain's kinds). */
+function swarmMat(indo) {
+  const RFK = indo ? INDO_KINDS : RF.kinds;
+  return lifeMat(indo ? 'swarm-indo' : 'swarm', {
+    uniforms: { uSun: SHARED.sunDir, uNight: SHARED.night, uRFC: { value: rfCols(RFK) }, uRFP: { value: rfParam(RFK) } },
+    vdecl: 'uniform vec3 uSun; uniform float uNight; attribute vec2 aKind;' + RF_GLSL_DECL,
+    vert: `vec4 rfP = uRFP[int(aKind.x + 0.5)];
+      float rlPh = uTime * 15.0 * rfP.w + dot(instanceMatrix[3].xyz, vec3(3.1, 5.3, 1.7));
+      vRL = position; vRK = vec3(aKind, aP.w); if (aKind.y > 50.0) transformed *= 0.0;   // (drawn in full by the near mesh instead)
+      transformed.x += sin(rlPh - position.z * 5.0) * 0.13 * aP.x * rfP.z;`,
+    color: `{ vec3 rlSide = normalize(mat3(instanceMatrix)[0]);
+      float rlG = pow(abs(dot(rlSide, normalize(uSun))), 5.0) * (1.0 - uNight);
+      vColor.rgb *= 1.0 + 0.6 * rlG; }`,
+    fdecl: RF_GLSL_DECL,
+    frag: indo ? RF_FRAG_INDO : RF_FRAG,
+  });
+}
+/** The far chain's named small fish as two meshes anyone may fill afresh each frame (regions/coral/shoals.js): far and near shapes, the kinds and paint of
+ *  INDO_KINDS. begin(); add(kind, variant 0..1, x, y, z, yaw, pitch, length, near); end(). */
+export function reefSwarm(parent, cap, nearCap) {
+  const mat = swarmMat(true), make = (geo, n, name) => { const k = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2); k.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aKind', k); const m = makeInstanced(geo, mat, n, name); m.count = 0; m.visible = false; parent.add(m); return { m, k, n: 0, cap: n, tris: (geo.index ? geo.index.count : geo.attributes.position.count) / 3 }; };
+  const far = make(reefFishGeo(), cap, 'shoals'), near = make(reefFishNearGeo(), nearCap, 'shoals-near'), both = [far, near];
+  return {
+    kinds: INDO_KINDS, meshes: [far.m, near.m],
+    begin() { far.n = near.n = 0; },
+    add(kind, v, x, y, z, yaw, pitch, L, close) {
+      const q = close && near.n < near.cap ? near : far; if (q.n >= q.cap) return false;
+      const K = INDO_KINDS[kind]; writeTRS(q.m.instanceMatrix.array, q.n * 16, x, y, z, yaw, -pitch, 0, L * K.slim, L * K.deep, L); q.k.array[q.n * 2] = kind; q.k.array[q.n * 2 + 1] = v; q.n++; return true;
+    },
+    end() { for (const q of both) { q.m.count = q.n; q.m.visible = q.n > 0; if (q.n) { q.m.instanceMatrix.needsUpdate = true; q.k.needsUpdate = true; } } },
+    get tris() { return far.n * far.tris + near.n * near.tris; },
+    dispose() { for (const q of both) { q.m.removeFromParent(); q.m.geometry.dispose(); q.m.dispose(); } mat.dispose(); },
+  };
+}
+/** The spear and the journal for fish drawn elsewhere by the same rules (shoals.js): speared.add(fn), .delete(fn); the species a spear can take; a hit; a sighting. */
+export const reefSpear = { speared: SPEARED, speciesOf: spearSp, hit: reefHit, put: reefPut, sighted };
+
 function createSchools(scene, A, world, rng, indo = false) {
   const RFK = indo ? INDO_KINDS : RF.kinds;
   const heads = spread(A.heads, RF.heads, RF.headGap), H = heads.length;
@@ -663,19 +700,7 @@ function createSchools(scene, A, world, rng, indo = false) {
   const G = groups.length;
   const STN = new Set(A.heads.slice().sort((a, b) => b.r - a.r).slice(0, RF.clean.stations));   // (the same three as createShrimp)
   let n = 0; for (const g of groups) { g.i0 = n; n += g.n; g.i1 = n; }
-  const mat = lifeMat(indo ? 'swarm-indo' : 'swarm', {
-    uniforms: { uSun: SHARED.sunDir, uNight: SHARED.night, uRFC: { value: rfCols(RFK) }, uRFP: { value: rfParam(RFK) } },
-    vdecl: 'uniform vec3 uSun; uniform float uNight; attribute vec2 aKind;' + RF_GLSL_DECL,
-    vert: `vec4 rfP = uRFP[int(aKind.x + 0.5)];
-      float rlPh = uTime * 15.0 * rfP.w + dot(instanceMatrix[3].xyz, vec3(3.1, 5.3, 1.7));
-      vRL = position; vRK = vec3(aKind, aP.w); if (aKind.y > 50.0) transformed *= 0.0;   // (drawn in full by the near mesh instead)
-      transformed.x += sin(rlPh - position.z * 5.0) * 0.13 * aP.x * rfP.z;`,
-    color: `{ vec3 rlSide = normalize(mat3(instanceMatrix)[0]);
-      float rlG = pow(abs(dot(rlSide, normalize(uSun))), 5.0) * (1.0 - uNight);
-      vColor.rgb *= 1.0 + 0.6 * rlG; }`,
-    fdecl: RF_GLSL_DECL,
-    frag: indo ? RF_FRAG_INDO : RF_FRAG,
-  });
+  const mat = swarmMat(indo);
   const geo = reefFishGeo();
   const kindAttr = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 2), 2); kindAttr.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aKind', kindAttr);
@@ -2294,7 +2319,8 @@ export function createReefSites({ scene, world, ocean, camera, budgetMs = 3, cor
     if (!R) return regionLifeFor(zone);   // Phase 12 (2.2): a region zone reef.js does not dress may hold the region's own sites
     const Z = { R, group, lives: new Map(), pending: [], dress: new Map() };
     // Phase 12 (2.1): a region zone dressed by corals.js (R.regionReef) keeps the region's own life sites (2.2) beside the coral
-    const RL = R.regionReef ? regionLifeFor(zone) : null; if (RL) group.add(RL.object);
+    // (in the one sea the reef may be built before its region's life table is the current one: then it is asked again when that changes)
+    let RL = null, asked = null; const askLife = () => { asked = regionLife(); RL = R.regionReef ? regionLifeFor(zone) : null; if (RL) { group.add(RL.object); if (Z.handle) Z.handle.sites = RL.sites; } }; askLife();
     R.onLoad((site) => {
       Z.pending.push({ site, gen: createReefLifeGen({ scene: group, world, ocean, camera, anchors: site.anchors, profile: site.theme, features: site.features, centre: site, seed: 1000 + (Math.abs(site.x * 13 + site.z * 7) | 0) % 9000 }) });
       if (corals) Z.dress.set(site, corals.dressSite(site));   // corals.js: extra coral kinds on this site (agent P)
@@ -2317,6 +2343,7 @@ export function createReefSites({ scene, world, ocean, camera, budgetMs = 3, cor
           }
         }, { d: Math.hypot(Z.pending[0].site.x - _f.x, Z.pending[0].site.z - _f.z) });
         for (const L of Z.lives.values()) L.update(dt, t, null, null);
+        if (!RL && R.regionReef && regionLife() !== asked) askLife();
         if (RL) RL.update(dt, t, focus);
       },
       dispose() { if (RL) RL.dispose(); for (const L of Z.lives.values()) L.dispose(); Z.lives.clear(); Z.pending.length = 0; for (const d of Z.dress.values()) d.dispose(); Z.dress.clear(); R.dispose(); zonesLive.delete(zone.id); },
