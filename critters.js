@@ -341,6 +341,15 @@ function lumpInto(b, rng, [x, y, z, sx, sy, sz], detail, yaw) {
   const m = M(x, y, z, 0, yaw, 0, sx, sy, sz);
   b.add(g, m, (v, c) => reefRockCol(v, c, (v.y - y) / sy), ZERO4);
 }
+/** One normal where corners meet, so that a stone is a round, worn form and not a cut one (the crack between two stones keeps its edge: they do not share corners). */
+function roundNormals(g) {
+  const P = g.attributes.position, N = g.attributes.normal, at = new Map(), ix = g.index.array, sum = [];
+  const id = new Int32Array(P.count); for (let i = 0; i < P.count; i++) { const k = Math.round(P.getX(i) * 2048) + ',' + Math.round(P.getY(i) * 2048) + ',' + Math.round(P.getZ(i) * 2048); let q = at.get(k); if (q === undefined) { at.set(k, q = sum.length / 3); sum.push(0, 0, 0); } id[i] = q; }
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < ix.length; i += 3) { a.fromBufferAttribute(P, ix[i]); b.fromBufferAttribute(P, ix[i + 1]).sub(a); c.fromBufferAttribute(P, ix[i + 2]).sub(a); b.cross(c); for (let k = 0; k < 3; k++) { const q = id[ix[i + k]] * 3; sum[q] += b.x; sum[q + 1] += b.y; sum[q + 2] += b.z; } }
+  for (let i = 0; i < P.count; i++) { a.fromArray(sum, id[i] * 3); if (a.lengthSq() > 1e-12) { a.normalize(); N.setXYZ(i, a.x, a.y, a.z); } }
+  return g;
+}
 /** A crevice between two reef rocks under a cap stone, with a back rock closing it: the moray's den. */
 function denRockGeo() {
   const b = new GeoBuilder(), rng = mulberry(913);
@@ -349,7 +358,7 @@ function denRockGeo() {
   b.add(new THREE.PlaneGeometry(0.42, 0.56), M(0, 0.12, -0.42), C('#0b0907'), ZERO4);
   b.add(new THREE.PlaneGeometry(0.4, 0.5), M(0, 0.012, -0.2, -Math.PI / 2, 0, 0), C('#2a241c'), ZERO4);
   for (const s of [1, -1]) b.add(new THREE.PlaneGeometry(0.5, 0.5), M(s * 0.2, 0.12, -0.18, 0, s * -Math.PI / 2, 0), C('#100d0a'), ZERO4);   // the crevice's side walls in shadow
-  return b.build(1.8);
+  return roundNormals(b.build(1.8));
 }
 /** A broken piece of hull side lying in the sand, leaning back, with a hole low in it where two planks are stove in. */
 const DEN_TIMBERS = { lean: 0.62, plank: 0.17, n: 6, half: 1.05 };
@@ -391,19 +400,20 @@ function denLook(sh) {
 const ROCK_HOLE = { y: 0.34, z: 0.74 };
 function rockGeo() {
   const b = new GeoBuilder();
-  const g = new THREE.IcosahedronGeometry(1, 2), P = g.attributes.position, rng = mulberry(31);
+  const g = new THREE.IcosahedronGeometry(1, 4), P = g.attributes.position, rng = mulberry(31);
   const bumps = Array.from({ length: 9 }, () => [rng() * 2 - 1, rng() * 2 - 1, rng() * 2 - 1, 0.1 + rng() * 0.12]);
   for (let i = 0; i < P.count; i++) {
     _gv.set(P.getX(i), P.getY(i), P.getZ(i)); let k = 1;
     for (const [x, y, z, a] of bumps) k += a * Math.max(0, _gv.x * x + _gv.y * y + _gv.z * z) ** 3;
     const front = sstep(0.55, 0.95, _gv.z) * sstep(-0.1, 0.5, _gv.y);   // keep the face round the hole smooth
+    k += 0.035 * Math.sin(_gv.x * 7.1 + _gv.z * 3.3) * Math.sin(_gv.y * 6.3 - _gv.x * 2.9) + 0.02 * Math.sin(_gv.z * 13.1 + _gv.y * 9.7);   // worn hollows
     k = k * (1 - front) + 1.02 * front;
     P.setXYZ(i, _gv.x * k * 0.95, Math.max(-0.25, _gv.y * k * 0.62 + 0.12), _gv.z * k * 0.85);
   }
   b.add(g, null, (v, c) => c.set('#8d8476').multiplyScalar(0.78 + 0.3 * clamp(v.y + 0.3, 0, 1)), ZERO4);
   b.add(new THREE.CircleGeometry(0.17, 9), M(0, ROCK_HOLE.y, ROCK_HOLE.z + 0.025, -0.2, 0, 0, 1, 0.8, 1), C('#100c0a'), [0, 0, 0, 1]);
   b.add(new THREE.TorusGeometry(0.17, 0.035, 4, 9), M(0, ROCK_HOLE.y, ROCK_HOLE.z + 0.02, -0.2, 0, 0, 1, 0.8, 1), C('#6c6458'), [0, 0, 0, 1]);
-  return b.build(1.4);
+  return roundNormals(b.build(1.4));
 }
 /** A low sand mound with two eyes and spiracles peeking out: a ray buried in the sand. Unit: a 1 m ray. */
 function sandCoverGeo() {
@@ -1054,7 +1064,7 @@ function createMorays(root, world, stats, cap = MORAY.cap) {
     fdecl: MORAY_GLSL.fdecl, frag: MORAY_GLSL.frag,
   });
   const body = new Body(root, geo, mat, cap, 'moray', { fixed: true });
-  const dens = { rock: new Body(root, denRockGeo(), critMat('denrock'), cap, 'den-rock', { anim: false, fixed: true }),
+  const dens = { rock: new Body(root, denRockGeo(), critMat('denrock', { look: denLook }), cap, 'den-rock', { anim: false, fixed: true }),
     wreck: new Body(root, denWreckGeo(), critMat('denwreck'), cap, 'den-wreck', { anim: false, fixed: true }) };
   const slots = [];
   for (let k = 0; k < cap; k++) slots.push({ on: false, site: null, kind: MORAY_KINDS[0], den: 'rock', rx: 0, ry: 0, rz: 0, ryaw: 0, rs: 1, mx: 0, my: 0, mz: 0, L: 1.4, shade: 1,

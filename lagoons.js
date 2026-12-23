@@ -159,15 +159,14 @@ function jellyGeo() {
   JELLY_GEO = g; return g;
 }
 let GRASS_GEO = null;
-function grassGeo() {   // three crossed blades
+function grassGeo() {   // eight blades, lying over a little, in the space of the old crossed cards
   if (GRASS_GEO) return GRASS_GEO;
-  const parts = [];
-  for (let k = 0; k < 3; k++) { const p = new THREE.PlaneGeometry(0.5, 0.55).translate(0, 0.27, 0).rotateY(k * Math.PI / 3); parts.push(p); }
-  const pos = [], nor = [], col = [], idx = []; let base = 0;
-  for (const p of parts) {
-    const P = p.attributes.position, N = p.attributes.normal;
-    for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); const top = P.getY(i) > 0.3; col.push(top ? 0.36 : 0.16, top ? 0.52 : 0.3, top ? 0.26 : 0.16); }
-    for (let i = 0; i < p.index.count; i++) idx.push(base + p.index.getX(i)); base += P.count;
+  const pos = [], nor = [], col = [], idx = [];
+  for (let k = 0; k < 8; k++) {
+    const a = k * 2.4, d = 0.05 + 0.024 * k, h = 0.36 + 0.19 * ((k * 5) % 8) / 7, o = 0.1 + 0.03 * (k % 4), x = Math.sin(a) * d, z = Math.cos(a) * d, f = a * 1.7, sx = Math.cos(f) * 0.034, sz = -Math.sin(f) * 0.034, i = pos.length / 3;
+    pos.push(x - sx, -0.02, z - sz, x + sx, -0.02, z + sz, x + Math.sin(a) * o, h, z + Math.cos(a) * o);
+    for (let q = 0; q < 3; q++) nor.push(Math.sin(f) * 0.6, 0.8, Math.cos(f) * 0.6);
+    col.push(0.2, 0.32, 0.16, 0.2, 0.32, 0.16, 0.44, 0.54, 0.24); idx.push(i, i + 1, i + 2);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
