@@ -335,10 +335,10 @@ function* moorStones(K) {
   const beds = [], own = mulberry(77041);
   for (const T of ways) {
     const L = wayPoints(T.pts, 10);
-    for (let i = 1; i < L.length - 1; i++) {
-      yield* breathe();
-      const [ax, az] = L[i - 1], [bx, bz] = L[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, sd = own() < 0.5 ? -1 : 1, off = 3.4 + own() * 3.2, x = L[i][0] + (az - bz) / l * sd * off, z = L[i][1] + (bx - ax) / l * sd * off, h = H(x, z), stone = own() < 0.27, big = 0.7 + own() * 0.6;
-      if (h == null || h < 3.4 || K.shape.geo(x, z).beach > 0.4 && h < 5 || beds.some((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 90) || !open(x, z, 1.6)) continue;
+    for (let i = 1; i < L.length - 1; i++) for (const sd of [-1, 1]) {
+      yield* breathe(); if (own() < 0.12) continue;
+      const [ax, az] = L[i - 1], [bx, bz] = L[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, off = 2.7 + own() * own() * 5, x = L[i][0] + (az - bz) / l * sd * off, z = L[i][1] + (bx - ax) / l * sd * off, h = H(x, z), shoreBed = h != null && h > 1.9 && h < 5 && K.shape.geo(x, z).beach > 0.4, stone = !shoreBed && own() < 0.17, big = 0.7 + own() * 0.6;
+      if (h == null || h < 3.4 && !shoreBed || beds.some((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 34) || !open(x, z, 1.6)) continue;
       beds.push([x, z]);
       if (stone) {
         const n = 4 + (own() * 5 | 0), ry = own() * TAU;
@@ -346,7 +346,7 @@ function* moorStones(K) {
         solid(x, z, 0.75 * Math.sqrt(n / 4) * big);
         { const a = own() * TAU, r = 0.26 + own() * 0.14, px = x + Math.sin(a) * 1.9 * big, pz = z + Math.cos(a) * 1.9 * big; if (open(px, pz, r)) drum(pos, col, px, H(px, pz) + r * 0.35, pz, r, r * 3, own() * TAU, 0, own); }
       }
-      bankPlants.push([x, z, stone ? 1.5 * big : 0.3]);
+      bankPlants.push([x, z, stone ? 1.5 * big : 0.3, shoreBed]);
     }
   }
   yield 'way stones';
@@ -358,6 +358,7 @@ function* moorStones(K) {
     yield* breathe();
     const h = H(x, z); if (h == null || h < 5.5 || h > 40) continue;
     const g = grad(x, z, 1.6); if (g[2] < 0.66 || K.shape.geo(x, z).shore - Math.hypot(gx, gz) < 24 || keepWeight(keep, x, z) < 0.5) continue;
+    if (grad(x - g[1] * 2.6, z + g[0] * 2.6, 1.6)[2] < 0.55 || grad(x + g[1] * 2.6, z - g[0] * 2.6, 1.6)[2] < 0.55) continue;   // (part of a step some metres long: one block in a hollow looked like a dropped crate)
     const R = 0.78 + u * 0.34; if (!open(x, z, R + 0.2)) continue;
     const up = H(x + g[0] * R, z + g[1] * R), front = H(x - g[0] * R, z - g[1] * R), top = up + 0.06 + (v - 0.4) * 0.6; if (top - front < 0.8) continue;
     column(pos, col, x, front - 0.4, z, top, R, w * TAU, own, { sides: 5, skip: top - up < 0.12 ? [g[0], g[1]] : null, moss: 0.5 }); if (top - front > 2) solid(x, z, R * 0.9);
@@ -389,8 +390,9 @@ function* moorStones(K) {
   // the plants of the banks by the ways: scrub, fern and long grass in a knot, flowers on the side toward the path
   { const r2 = mulberry(40127), has = (k) => { try { S.libGeo(k); return true; } catch { return false; } }, fern = has('fern') ? 'fern' : 'tussock';
     const grow = (key, x, z, s) => { const h = H(x, z); if (h < 2.4 || !open(x, z, 0.3)) return; sc.addOn(H, key, x, z, { ry: r2() * TAU, s }); };
-    for (const [bx, bz, r0] of bankPlants) { yield* breathe();
+    for (const [bx, bz, r0, shoreBed] of bankPlants) { yield* breathe();
       const a0 = back + (r2() - 0.5) * 0.8, at = (a, d) => [bx + Math.sin(a) * d, bz + Math.cos(a) * d], low = r2() < 0.6;
+      if (shoreBed) { for (let k = 0; k < 4; k++) grow(k ? 'dunegrass' : 'tussock', ...at(r2() * TAU, 0.3 + r2() * 1.5), 0.8 + r2() * 0.6); if (r2() < 0.5) grow('flowers', ...at(r2() * TAU, 1.2), 0.9); continue; }
       for (let k = 0; k < 2; k++) grow(low ? fern : k ? 'undergrowthB' : bush, ...at(a0 + (k - 0.5) * 1.1, r0 + 0.5 + r2() * 0.7), low ? 1 + r2() * 0.5 : 0.75 + r2() * 0.5);
       for (let k = 0; k < 3; k++) grow('tussock', ...at(r2() * TAU, r0 + 0.5 + r2() * 1.5), 0.9 + r2() * 0.6);
       for (let k = 0; k < 2; k++) grow('flowers', ...at(r2() * TAU, r0 + 0.8 + r2() * 1.6), 0.8 + r2() * 0.4);
