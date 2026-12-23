@@ -599,7 +599,7 @@ const WATER_FRAG = /* glsl */`
   vec4 twHullFoam(vec3 b, float g, vec4 Z, vec4 M, float st0, float st1, float fc, float rag, float fp) {
     float V = abs(Z.w), K = M.z, L = Z.y - Z.x, along = Z.y - b.z, in0 = step(-0.05, g), go = max(g, 0.0);
     // along her side: a soft skirt of broken water, none when she lies still, thinning toward the stern
-    float sideW = (0.10 + 0.10 * V) * sqrt(K), sideK = (smoothstep(1.2, 5.0, V) * (1.0 - 0.6 * smoothstep(0.3 * L, L, along)) + 0.5 * M.y) * exp(-go / (sideW + 0.02))
+    float shp = smoothstep(12.2, 13.2, L), sideW = (0.10 + 0.10 * V) * sqrt(K) * (1.0 + 0.7 * shp * (K - 1.0)), sideK = (smoothstep(1.2, 5.0, V) * (1.0 - 0.6 * smoothstep(0.3 * L, L, along)) + 0.5 * M.y) * exp(-go / (sideW + 0.02))
       * smoothstep(-0.6, 0.3, along);
     // turning hard: her quarter is swept sideways through the water, and shoves it up white on that side; it closes in swirls on the other
     float sweep = M.w * b.z * clamp(b.x / (0.3 * K), -1.0, 1.0), sw = smoothstep(0.35, 1.5, abs(sweep));
@@ -607,12 +607,17 @@ const WATER_FRAG = /* glsl */`
     // the bow wave's breaking edge: a plume that starts at the stem and leaves her side as it goes aft, with the water it has
     // torn up lying between it and her. How much is by her speed for her length (a brig ghosting along makes none) and by how
     // full her bow is (st1: her half breadth an eighth of the way aft): a sharp bow slices, a bluff one shoves.
-    float full = clamp(st1 / (0.055 * L), 0.6, 1.7), run = smoothstep(0.10, 0.42, V / sqrt(9.81 * L)) * full * smoothstep(-0.2, 0.3, Z.w), aftK = max(along, 0.0);
+    float full = clamp(st1 / (0.055 * L), 0.6, 1.7), ship = smoothstep(12.2, 13.2, L), run = smoothstep(0.10 - 0.03 * ship, 0.42 - 0.11 * ship, V / sqrt(9.81 * L)) * full * smoothstep(-0.2, 0.3, Z.w), aftK = max(along, 0.0);
     // (its line bends aft as it leaves her and wanders with the water's own patches, never a ruled V)
-    float ridge = go - along * 0.42 / (1.0 + 0.6 * aftK / L) + rag * (0.5 * K + 0.22 * aftK) * smoothstep(0.0, 1.5, aftK), rw = 0.05 * K + 0.035 * V + 0.012 * aftK * aftK;
-    float bowK = exp(-ridge * ridge / rw) * exp(-aftK / (0.22 * L * (0.5 + 0.5 * run) + 0.4)) * min(run * 1.25, 1.1) * smoothstep(-0.45, 0.1, along);
-    bowK = max(bowK, 0.52 * run * smoothstep(0.3, -0.3 - 0.12 * aftK, ridge) * exp(-aftK / (0.30 * L)) * exp(-go / (0.35 * K + 0.25 * V)) * smoothstep(-0.2, 0.3, along));
+    float ridge = go - along * 0.42 / (1.0 + 0.6 * aftK / L) + rag * (0.5 * K + 0.22 * aftK) * smoothstep(0.0, 1.5, aftK), rw = (0.05 * K + 0.035 * V) * (1.0 + 2.2 * ship * (K - 0.6)) + 0.012 * aftK * aftK / (1.0 + 1.5 * ship * (K - 1.0));
+    float bowK = exp(-ridge * ridge / rw) * exp(-aftK / ((0.22 + 0.08 * ship) * L * (0.5 + 0.5 * run) + 0.4)) * min(run * (1.25 + 0.35 * ship), 1.1) * smoothstep(-0.45, 0.1, along);
+    bowK = max(bowK, (0.52 + 0.16 * ship) * run * smoothstep(0.3, -0.3 - 0.12 * aftK, ridge) * exp(-aftK / (0.30 * L)) * exp(-go / (0.35 * K + 0.25 * V)) * smoothstep(-0.2, 0.3, along));
     bowK = max(bowK, M.y * exp(-max(along, 0.0) / (0.16 * L + 0.3)) * exp(-go / (0.8 * K + 0.1)) * smoothstep(-0.9, 0.25, along));
+    if (ship > 0.0) {   // a ship's length: the wave along her side breaks where it crests, and a second roll of white peels off her quarter
+      float lam = max(0.64 * V * V, 1.0), cr = 0.5 + 0.5 * cos(6.2832 * along / lam), qa = along - 0.84 * L, rq = go - max(qa, 0.0) * 0.40 + rag * (0.3 * K + 0.12 * max(qa, 0.0));
+      bowK = max(bowK, ship * run * 0.62 * cr * cr * cr * exp(-go / (0.30 * K + 0.12 * V)) * smoothstep(0.3 * lam, 0.75 * lam, along) * smoothstep(-0.5, 0.5, b.z - Z.x));
+      bowK = max(bowK, ship * min(run * 1.3, 1.0) * 0.85 * exp(-rq * rq / (0.12 * K + 0.05 * V)) * smoothstep(-0.02 * L, 0.05 * L, qa) * (1.0 - smoothstep(0.0, 0.10 * L, Z.x - b.z)));
+    }
     float aftD = Z.x - b.z;                                                           // behind the transom
     float churnK = smoothstep(0.8, 3.5, V) * smoothstep(-1.5 * K, 0.35 * K, aftD) * exp(-max(aftD, 0.0) / (1.2 * K + 0.6 * V))
       * (1.0 - smoothstep(st0 * 0.7 + aftD * 0.18, st0 * 1.35 + aftD * 0.32 + 0.35, abs(b.x)));
@@ -2170,12 +2175,12 @@ export function createLongWake(scene, ocean) {
 // keeps its fine drops, so a bow wave still reads as flying spray, never a cloud, from a chase camera far back. A droplet sinks into the water as it reaches
 // the surface and is gone below it. One draw call, two triangles a particle, live ones only.
 const SPRAY_MAX = 320;
+const { uniforms: SPRAY_LIGHT, vert: SPRAY_LIGHT_VERT, frag: SPRAY_LIGHT_FRAG } = sprayLight(LOOK);   // (spray.js: the sun and the lamps on the drops)
 function createSpray(scene) {
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   geo.setIndex([0, 1, 2, 0, 2, 3]);
   const aA = new THREE.InstancedBufferAttribute(new Float32Array(SPRAY_MAX * 4), 4);   // x, y, z, radius (m)
-const { uniforms: SPRAY_LIGHT, vert: SPRAY_LIGHT_VERT, frag: SPRAY_LIGHT_FRAG } = sprayLight(LOOK);   // (spray.js: the sun and the lamps on the drops)
   const aB = new THREE.InstancedBufferAttribute(new Float32Array(SPRAY_MAX * 4), 4);   // velocity, age 0..1
   const aC = new THREE.InstancedBufferAttribute(new Float32Array(SPRAY_MAX * 2), 2);   // seed 0..1, kind (0 drops .. 1 mist)
   aA.setUsage(THREE.DynamicDrawUsage); aB.setUsage(THREE.DynamicDrawUsage); aC.setUsage(THREE.DynamicDrawUsage);
@@ -2201,13 +2206,13 @@ const { uniforms: SPRAY_LIGHT, vert: SPRAY_LIGHT_VERT, frag: SPRAY_LIGHT_FRAG } 
         vec2 dir = sp > 1e-3 ? vv.xy / sp : vec2(0.0, 1.0);
         float st = min(sp * 0.022 * (1.0 - kind) * (1.0 - age) * (1.0 - vFar), r * 2.5);
         c.xy += dir * (position.y * (r + st)) + vec2(dir.y, -dir.x) * (position.x * r);
+        vEl = 1.0 / (1.0 + min(sp * 0.42 * (1.0 - 0.7 * age), 2.6) * (1.0 - kind) * (1.0 - 0.6 * vFar));   // a flying drop is a short streak along its path, a slow one a bead
+        sprayLight(aA.xyz, c.xyz, dir);
         vUv = position.xy; vK = vec4(age, aC.x, kind, r / max(r + st, 1e-5));       // (drawn out, it is thinner)
         gl_Position = projectionMatrix * c;
       }`,
     fragmentShader: /* glsl */`
       uniform vec3 uCol; uniform float uWet, uBio; varying vec2 vUv; varying vec4 vK; varying float vSw, vFar, vEl; ${SPRAY_LIGHT_FRAG}
-        vEl = 1.0 / (1.0 + min(sp * 0.42 * (1.0 - 0.7 * age), 2.6) * (1.0 - kind) * (1.0 - 0.6 * vFar));   // a flying drop is a short streak along its path, a slow one a bead
-        sprayLight(aA.xyz, c.xyz, dir);
       vec2 sprHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
       void main() {
         float r2 = dot(vUv, vUv);
@@ -2247,7 +2252,7 @@ const { uniforms: SPRAY_LIGHT, vert: SPRAY_LIGHT_VERT, frag: SPRAY_LIGHT_FRAG } 
   mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.name = 'tw-spray'; scene.add(mesh);
   // kind: 0 drops .. 1 mist; drag (1/s): how fast the wind takes it; g: how fast it falls (m/s2)
   const parts = Array.from({ length: SPRAY_MAX }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, max: 1, size: 0.1, kind: 0, drag: 0, g: 9, seed: 0 }));
-  let seed = 12345, next = 0, debt = 0, mistDebt = 0, windX = 0, windZ = 0, windy = 0;
+  let seed = 12345, next = 0, debt = 0, mistDebt = 0, windX = 0, windZ = 0, windy = 0, vfx = 0, vfz = 0;   // (vfx, vfz: half her own way, taken off a drop's streak: from her side and her deck it is drawn along the path it is seen to take)
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };   // deterministic
   const take = () => { const s = parts[next]; next = (next + 1) % SPRAY_MAX; s.kind = 0; s.g = 9; s.drag = 0.9 * windy; s.seed = rnd(); return s; };
   mesh.userData.twOrigin = true;
@@ -2266,27 +2271,30 @@ const { uniforms: SPRAY_LIGHT, vert: SPRAY_LIGHT_VERT, frag: SPRAY_LIGHT_FRAG } 
     // half: the hull's half breadth where the droplets leave her (they start just outside her side); inside(p): true when a
     // world point is inside the hull (those droplets are dropped: spray never shows through her).
     // sea, t: the ocean and its time; a droplet sinks into the water (shrinks away) as it reaches the surface, and is gone below it.
-    update(dt, bow, fx, fz, lx, lz, speed, rate, big = 1, half = 0.2, inside = null, sea = null, t = 0) {
+    update(dt, bow, fx, fz, lx, lz, speed, rate, big = 1, half = 0.2, inside = null, sea = null, t = 0, ship = null) {
+      const S = ship ? ship.k : 1, S5 = Math.sqrt(S), run = ship ? ship.run : 0.9; if (ship) rate *= 0.45 + 1.1 * Math.max(0, Math.sin(t * 1.9 + 0.8 * Math.sin(t * 0.7))) ** 2;   // (a ship shoves her water up in heaves, not in one steady fountain)
+      vfx = fx * speed * 0.5; vfz = fz * speed * 0.5;
       debt = Math.min(debt + rate * dt, 40);
       while (debt >= 1) {
         debt -= 1;
         const s = take();
-        const side = rnd() < 0.5 ? -1 : 1, out = (0.8 + rnd() * 1.4) * big, up = (1.4 + rnd() * 1.6) * big, fw = speed * (0.35 + rnd() * 0.3);
-        const back = rnd() * 0.9, w = half + 0.08 + back * 0.12;
-        s.p.set(bow.x + lx * side * w - fx * back, bow.y + 0.1, bow.z + lz * side * w - fz * back);
-        s.v.set(lx * side * out + fx * fw, up, lz * side * out + fz * fw);
-        s.max = s.life = (0.45 + rnd() * 0.35) * (0.7 + 0.3 * big); s.size = (0.07 + rnd() * 0.09) * (0.75 + 0.25 * big);
+        const side = rnd() < (ship ? 0.5 + 0.16 * ship.lee : 0.5) ? 1 : -1, j = rnd(), out = (0.8 + rnd() * 1.4) * big * S5, up = (1.4 + j * 1.6) * big * S5, fw = speed * (0.35 + rnd() * 0.3);   // (ship.lee: the lee bow shoves up more)
+        const back = rnd() * (ship ? rnd() : 1) * run, w = (ship ? ship.half(back) : half) + 0.08 + back * 0.12;
+        s.p.set(bow.x + lx * side * w - fx * back, bow.y + 0.1, bow.z + lz * side * w - fz * back); if (ship && sea) s.p.y = sea.heightAt(s.p.x, s.p.z, t) + ship.crest(back, speed);   // (off the top of her bow wave)
+        const o = ship ? out * 0.7 + ship.clear(back, up, speed) : out;
+        s.v.set(lx * side * o + fx * fw, up, lz * side * o + fz * fw);
+        s.max = s.life = (0.45 + rnd() * 0.35) * (0.7 + 0.3 * big); s.size = (0.055 + 0.15 * rnd() * rnd()) * (0.75 + 0.25 * big) * S; if (ship) { s.life = s.max *= 0.5 + 0.5 * S5; s.kind = 0.25 * rnd(); }
       }
       // the veil of mist that hangs over the bow wave and is left astern
-      mistDebt = Math.min(mistDebt + rate * 0.09 * dt, 12);
+      mistDebt = Math.min(mistDebt + rate * 0.07 * dt, 12);
       while (mistDebt >= 1) {
         mistDebt -= 1;
         const s = take();
-        const side = rnd() < 0.5 ? -1 : 1, back = rnd() * 1.6, w = half + 0.15 + back * 0.3;
+        const side = rnd() < 0.5 ? -1 : 1, back = rnd() * 1.6 * run, w = (ship ? ship.half(back) : half) + 0.15 + back * 0.3;
         s.p.set(bow.x + lx * side * w - fx * back, bow.y + 0.15 + rnd() * 0.25, bow.z + lz * side * w - fz * back);
         s.v.set(lx * side * (0.3 + rnd() * 0.5) * big + fx * speed * 0.3, 0.5 + rnd() * 0.7 * big, lz * side * (0.3 + rnd() * 0.5) * big + fz * speed * 0.3);
         s.kind = 1; s.g = 2.2; s.drag = 0.7 + 0.9 * windy;
-        s.max = s.life = (0.9 + rnd() * 0.7) * (0.8 + 0.2 * big); s.size = (0.16 + rnd() * 0.16) * (0.7 + 0.3 * big);
+        s.max = s.life = (0.9 + rnd() * 0.7) * (0.8 + 0.2 * big); s.size = (0.16 + rnd() * 0.16) * (0.7 + 0.3 * big) * S5;
       }
       const A = aA.array, B = aB.array, C = aC.array;
       let n = 0;
@@ -2307,7 +2315,7 @@ const { uniforms: SPRAY_LIGHT, vert: SPRAY_LIGHT_VERT, frag: SPRAY_LIGHT_FRAG } 
           sink = s.kind > 0.5 ? 1 : sstep(-0.05, 0.35, above);   // (mist hangs over the water, it does not sink)
         }
         A[n * 4] = s.p.x; A[n * 4 + 1] = s.p.y; A[n * 4 + 2] = s.p.z; A[n * 4 + 3] = s.size * (s.kind > 0.5 ? 1 : 1.5) * sink;
-        B[n * 4] = s.v.x; B[n * 4 + 1] = s.v.y; B[n * 4 + 2] = s.v.z; B[n * 4 + 3] = 1 - s.life / s.max;
+        B[n * 4] = s.v.x - vfx; B[n * 4 + 1] = s.v.y; B[n * 4 + 2] = s.v.z - vfz; B[n * 4 + 3] = 1 - s.life / s.max;
         C[n * 2] = s.seed; C[n * 2 + 1] = s.kind;
         n++;
       }
@@ -2683,6 +2691,10 @@ export function createBoat(scene, ocean, world) {
     if (hb_.z < maskZ.z0 || hb_.z > maskZ.z1 || hb_.y > hullSt(hb_.z, 1) - 0.03) return false;
     return Math.abs(hb_.x) < hullHalf(hb_.z, hb_.y);
   };
+  // A vessel over about 13 m throws her bow wave from further aft along her shoulders, higher, and more of it to leeward (createSpray update).
+  const shipS = { k: 1, run: 1, lee: 1, crest: (back, V) => 0.05 + 0.7 * Math.min(0.018 * V * V, 0.32 * shipS.k) * Math.exp(-back / (3.3 * shipS.run)), half: (back) => hullHalf(TU.bow - 0.45 - back, 0.1),
+    clear: (back, up, V) => { const z = TU.bow - 0.45 - back, a = hullHalf(z, 0.1); return Math.max(0, hullHalf(z, 1.9) - a) / 1.8 * up + Math.max(0, hullHalf(z - 2, 0.6) - hullHalf(z, 0.6)) / 2 * 0.6 * Math.abs(V); } };   // (how fast out a drop must go to follow the flare of her bow and stay clear of it as she comes on)
+  const shipSpray = (lee) => { const L = maskZ.z1 - maskZ.z0; shipS.k = Math.sqrt(L / 7); shipS.run = 0.075 * L; shipS.lee = lee; return shipS; };
   // A strong wind tears spume off the breaking edge of her bow wave and of the wake's two arms astern, and carries it
   // off downwind (look only; none of that below a fresh breeze). Driven hard, past her hull speed, the same edges smoke
   // a little in any wind: a thin mist over the bow wave and the churn.
@@ -3351,11 +3363,12 @@ export function createBoat(scene, ocean, world) {
       slamK = Math.max(slamK * Math.exp(-dt * 2.5), clamp((slam - 0.25) * 1.2, 0, 1));
       HULL.uHullZ.value.w = boat.speed; HULL.uHullM.value.set(-st.roll, slamK, HULL.uHullM.value.z, st.yawRate);
       let rate = boat.speed > 1.6 ? ((boat.speed - 1.6) * 16 + slam * 60) * (1 + 0.7 * rough) * (1 + 3 * TU.plane * st.plane) : 0;   // (and more as a light hull lifts and goes)
+      if (maskZ.z1 - maskZ.z0 > 12.5 && !TU.twin) rate *= Math.min(2.2, 0.55 + 0.6 * HULL.uHullM.value.z);   // (a ship pushes more water aside)
       if (rough > 0 && slam > 0.35) rate += slam * 50 * rough;          // in a seaway the bow throws water even when she is slow
       if (st.broach > 0) rate += 40 * st.broach;
       spray.setWind(wx, wz);
       tearSpray(dt, t, fx, fz, lx, lz, sp, rough);
-      spray.update(dt, bow, fx, fz, lx, lz, boat.speed, rate, 1 + 0.25 * sstep(2.6, 5, sp) + 0.45 * Math.min(2.5, rough), TU.twin ? 0.3 : hullHalf(TU.bow - 0.45, 0.1), insideHull, ocean, t);
+      spray.update(dt, bow, fx, fz, lx, lz, boat.speed, rate, 1 + 0.25 * sstep(2.6, 5, sp) + 0.45 * Math.min(2.5, rough), TU.twin ? 0.3 : hullHalf(TU.bow - 0.45, 0.1), insideHull, ocean, t, maskZ.z1 - maskZ.z0 > 12.5 && !TU.twin ? shipSpray(-Math.sign(st.awa || 1)) : null);
       if (sprayFx && !TU.twin) sprayFx.boat(spraySrc, dt, t, bow.x, bow.z, pos.x + fx * maskZ.z0, pos.z + fz * maskZ.z0, fx, fz, lx, lz, boat.speed, slamK, ocean.weather.wave, maskZ.z1 - maskZ.z0, hullHalf(TU.bow - 0.45, 0.1));   // Phase 7 spray.js: size-scaled drops off the bow and the wake
       if (rough > 0.3 && slam > 0.9 && st.slam <= 0) {                  // green water over the bow (thrown from above her deck)
         spray.burst(18 + Math.round(10 * Math.min(2, rough)), bow.x - fx * 0.6, pos.y + Math.max(0.6, hullSt(TU.bow - 0.6, 1) + 0.1), bow.z - fz * 0.6, lx * 0.6, lz * 0.6, -fx * 2.5 + fx * boat.speed, -fz * 2.5 + fz * boat.speed, 3.4, 1.3);
