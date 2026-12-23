@@ -47,6 +47,8 @@ export function createFakeNet({ role = 'host', peer = 'A', name = peer, pal = 'i
     setPresence(patch) { for (const k in patch) { if (patch[k] == null) delete own[k]; else own[k] = patch[k]; } },
     peers: () => list,
     hostPresence() { if (mode === 'host') return own; for (const i of infos.values()) if (i.role === 'host') return i.p; return null; },
+    // both players are in the home sea with their origins at its middle (net.js frame(), hostFrame())
+    frame: () => ({ rg: 'home', ox: 0, oz: 0 }), hostFrame() { return mode === 'host' || net.hostPresence() ? net.frame() : null; },
     request(k, args) { const id = ++reqSeq, r = { ...(args || {}), id, k }; if (mode === 'guest') myReqs.push(r); else for (const fn of reqHandlers) fn(peer, r); return id; },
     onRequest(fn) { reqHandlers.add(fn); },
     on(ev, fn) { if (!handlers.has(ev)) handlers.set(ev, new Set()); handlers.get(ev).add(fn); },

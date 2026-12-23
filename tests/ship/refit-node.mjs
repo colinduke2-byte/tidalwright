@@ -21,5 +21,12 @@ for (const tier of [0, 1, 2, 3, 6, 7, 8, Y.tierOf('yacht')].filter((t) => t >= 0
   }
   console.log(`tier ${tier}: ${row.join(', ')}`);
 }
+// each refit frees the bone textures of the parts it takes off (they are on the card; the renderer makes them, so here they are made by hand)
+{
+  const refit = (tier) => refitBoatModel(model, ocean.look, Y.specOf(Y.cleanYard({ tier, owned: [0, tier], up: {}, look: {} }), 3)); let made = 0, freed = 0;
+  for (const tier of [8, Y.tierOf('brig'), Y.tierOf('ketch'), 8]) { refit(tier); model.hull.parent.traverse((o) => { if (/^ship-/.test(o.name) && o.skeleton && !o.skeleton.boneTexture) { o.skeleton.computeBoneTexture(); made++; o.skeleton.boneTexture.addEventListener('dispose', () => freed++); } }); }
+  refit(0); let left = 0; model.hull.parent.traverse((o) => { if (/^ship-/.test(o.name) && o.skeleton && o.skeleton.boneTexture) left++; });
+  console.log(`bone textures: ${made} made, ${freed} freed, ${left} still on her`); if (!(made > 2) || left || freed !== made) { bad++; console.log('FAIL a refit left bone textures behind'); }
+}
 console.log(bad ? `${bad} builds failed` : 'every build ran');
 process.exit(bad ? 1 : 0);

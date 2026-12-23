@@ -4,6 +4,7 @@ const L = await launch();
 const A = await L.open('fnet=host&peer=A&name=Ana&lag=150&jit=40&seed=11', 'A');
 const B = await L.open('fnet=guest&peer=B&name=Ben&pal=coral&lag=150&jit=40&seed=22', 'B');
 const log = (...a) => console.log(...a);
+let fails = 0; const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) fails++; };
 await A.evaluate(() => { const tw = window.__tw, w = tw.ocean.wind; tw.boat.position.set(-60, 0, -260); tw.boat.heading = w.dir + Math.PI / 2; });
 await run([A, B], 8);
 // guest walks: forward to the cabin, port to the rail, forward along the side deck to the bow, while the host turns
@@ -40,10 +41,12 @@ const loc = await B.evaluate(() => window.__tw.local());
 await run([A, B], 4);
 const loc2 = await B.evaluate(() => window.__tw.local());
 log(`  hold the mouse: fishing state "${st1}" -> release: ${JSON.stringify(st2)} | angler still at the same deck point: moved ${Math.hypot(loc2[0] - loc[0], loc2[2] - loc[2]).toExponential(2)} m`);
+ok('the rod is swung back and the line goes out, from the same place on deck', st1 === 'charge' && st2.active && Math.hypot(loc2[0] - loc[0], loc2[2] - loc[2]) < 0.05);
 await B.evaluate(() => window.__tw.pressed.add('Escape')); await run([A, B], 1);
 // spear from the deck: charge and throw without errors
 await B.evaluate(() => { window.__tw.player.tool = 'spear'; }); await run([A, B], 0.3);
 await B.mouse.down(); await run([A, B], 0.8); const ch = await B.evaluate(() => window.__tw.player.charge); await B.mouse.up(); await run([A, B], 2.5);
 log(`  spear from the deck: charge ${f(ch, 2)} then thrown, spear out afterwards: ${await B.evaluate(() => window.__tw.player.spearOut)} | mode ${(await sample(B)).mode}`);
-log('console errors:', L.errors.length, L.errors.slice(0, 5));
-await L.browser.close();
+ok('the spear is drawn from the deck', ch > 0.2); ok('no console errors', !L.errors.length);
+log('console errors:', L.errors.length, L.errors.slice(0, 5)); log(fails ? `${fails} FAILED` : 'ALL PASS');
+await L.browser.close(); process.exit(fails ? 1 : 0);
