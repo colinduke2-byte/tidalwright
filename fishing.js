@@ -1245,7 +1245,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   function yawTarget(ctx) {
     if (state === 'fight') return Math.atan2(F.x - ctx.origin.x, F.z - ctx.origin.z) - F.side * 1.05;   // laid over to the side the angler leans it
     if (state === 'idle') return ctx.facing;
-    if (state === 'charge') return castYaw;
+    if (state === 'charge' || state === 'whip' || state === 'flight') return castYaw;   // (till it lands: the float is still at the rod's tip, behind him, as the rod comes over)
     if (state === 'landed') return yaw;
     const ex = state === 'fight' || state === 'gaff' ? F.x : bob.x, ez = state === 'fight' || state === 'gaff' ? F.z : bob.z;
     const dx = ex - ctx.origin.x, dz = ez - ctx.origin.z;
