@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { frameBudget } from './lod.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { partOf } from './oneworld.js';
-import { GB, coralLook, rockLook, gridNormals, reefScheme } from './coral-look.js';
+import { GB, PAT, coralLook, rockLook, gridNormals, reefScheme } from './coral-look.js';
 import { coarse, blobGeo, staghorn, elkhorn, pillar, brain, starBoulder, seaWhips, seaFan, barrelSponge, tubeSponge, encrusting, grassTuft, rubble, anemone, carpetAnemone, finger, fireCoral, lettuce, plateCoral, coralline, cupCoral, zoanthids, seaPen, blackCoral, vaseSponge, ropeSponge, deadStag } from './coral-shapes.js';
 import { REGION as CUR_REGION, onRegionChange } from './region.js';   // Phase 12 task 2.1: a region's reef zones (section 11)
 // Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
@@ -1354,7 +1354,7 @@ function regionGeo() {
       const k = 1 + 0.22 * N(v.x * 1.7 + seed, v.y * 1.9 + v.z * 1.3) + 0.1 * N(v.x * 4.3 - v.z * 3.1, v.y * 4.1 + seed);
       p.setXYZ(i, v.x * k, v.y * k, v.z * k);
     }
-    return new GB(seed).add(g, null, (q) => gray(0.62 + 0.3 * sm(-0.9, 0.8, q.y) + 0.08 * N(q.x * 3 + q.z, q.y * 3)), { jitter: 0.12 }).geometry();
+    return new GB(seed).add(g, null, (q) => gray(0.62 + 0.3 * sm(-0.9, 0.8, q.y) + 0.08 * N(q.x * 3 + q.z, q.y * 3)), { pat: PAT.rock }).geometry();
   };
   const lump = (detail, seed) => {
     const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new V3();
@@ -1363,7 +1363,7 @@ function regionGeo() {
       const k = 1 + 0.25 * N(v.x * 2.3 + seed, v.z * 2.3 - seed);
       p.setXYZ(i, v.x * k, Math.max(-0.15, v.y) * 0.55 * k, v.z * k);
     }
-    return new GB(seed).add(g, null, (q) => gray(0.8 + 0.2 * sm(-0.1, 0.5, q.y) + 0.1 * N(q.x * 5, q.z * 5)), { jitter: 0.2 }).geometry();
+    return new GB(seed).add(g, null, (q) => gray(0.8 + 0.2 * sm(-0.1, 0.5, q.y) + 0.1 * N(q.x * 5, q.z * 5)), { pat: PAT.star }).geometry();
   };
   const set = (hi, lo, def) => ({ def, geo: { hi: [hi], lo: [lo], tris: [hi.attributes.position.count / 3], loTris: [lo.attributes.position.count / 3] } });
   REGION_GEO = {
@@ -1536,8 +1536,8 @@ export function createRegionReef(zone, ctx, plan) {
     let k = 0;
     for (; k < n; k++) {
       if ((k & 15) === 15) yield;
-      const p = at((r() - 0.5) * c.w, (r() - 0.5) * c.l), g = top(p.x, p.z), d = -g;
-      if (d < dmin || d > dmax) continue;
+      let p = at((r() - 0.5) * c.w, (r() - 0.5) * c.l); if (F.heads.length && r() < 0.5) { const h = F.heads[(r() * F.heads.length) | 0], a = r() * TAU, o = Math.sqrt(r()) * h.r * 0.95; p = { x: h.x + Math.sin(a) * o, z: h.z + Math.cos(a) * o }; }   // (half of it on the heads, as on any reef: they stood bare)
+      const g = top(p.x, p.z), d = -g; if (d < dmin || d > dmax) continue;
       if (B.onHeads && g < F.lowest + B.onHeads && g < -13) { if (B.sand && A.sand.length < 12 && r() < 0.15) A.sand.push({ x: p.x, z: p.z, r: 3 + r() * 3 }); continue; }
       Pl.grow(p.x, p.z, B.exposure ?? 0.5, { weights: bandWeights(P, B, d, W) });
     }

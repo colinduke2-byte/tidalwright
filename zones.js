@@ -238,12 +238,13 @@ function writeInst(a, o, x, y, z, yaw, sx, sy, sz, tx = 0, tz = 0) {
 }
 
 // Sway material: vertices move with height (object y) times `amp`, phase from the instance position.
-function swayToon(key, { amp = 0.05, speed = 1.2, pow = 2, side = THREE.DoubleSide, surge = 0 } = {}) {
+function swayToon(key, { amp = 0.05, speed = 1.2, pow = 2, side = THREE.DoubleSide, surge = 0, fill = 0 } = {}) {
   return makeToonMaterial({ vertexColors: true, side, key, onShader: (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
       float zsH = max(position.y, 0.0);
       #ifdef USE_INSTANCING
-        vec3 zsIp = instanceMatrix[3].xyz;
+        vec3 zsIp = instanceMatrix[3].xyz;${fill ? `
+        if (length(instanceMatrix[2].xyz) < 0.97 * length(instanceMatrix[0].xyz)) transformed.y *= 1.0 - smoothstep(${(fill * 0.6).toFixed(1)}, ${fill.toFixed(1)}, distance((modelMatrix * vec4(zsIp, 1.0)).xz, cameraPosition.xz));` : ''}
       #else
         vec3 zsIp = vec3(0.0);
       #endif
@@ -348,9 +349,8 @@ function bake(L) {
   B = { m, c, n }; BAKED.set(L, B);
   return B;
 }
-function fillFrom(im, cells, pick, fx = 0, fz = 0, r2 = -1, inside = true) {
+function fillFrom(im, cells, pick, fx = 0, fz = 0, r2 = -1, inside = true, n = 0) {   // n: keep what is already there and go on after it
   const a = im.instanceMatrix.array, cap = im.instanceMatrix.count, col = im.instanceColor ? im.instanceColor.array : null;
-  let n = 0;
   for (const c of cells.values()) {
     const L = pick(c.data); if (!L || !L.length) continue;
     const B = bake(L), M = B.m, Cc = B.c;
@@ -883,7 +883,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
 
   // ---------- materials (shared) ----------
   const mKelp = swayToon('zones-kelp', { amp: 1.25, speed: 0.55, pow: 1.6, surge: 0.5 });
-  const mGrass = swayToon('zones-grass', { amp: 0.16, speed: 1.6, pow: 2 });
+  const mGrass = swayToon('zones-grass', { amp: 0.16, speed: 1.6, pow: 2, fill: 19 });
   const mSolid = makeToonMaterial({ vertexColors: true, key: 'zones-solid' });
   const mWreck = wreckMaterial();
   const mWeed = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'zones-weed' });
@@ -966,7 +966,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   })();
 
   // ---------- seagrass flats ----------
-  const FLAT_NEAR = 55, FLAT_R = 125;
+  const FLAT_NEAR = 38, FLAT_FILL = 21, FLAT_R = 125;   // full tufts to FLAT_NEAR; the thick of the meadow, only round the diver, to FLAT_FILL (it sinks into the sand toward the edge, so no tuft pops)
   const grassNearGeo = seagrassGeo(201, 7, 3), grassFarGeo = seagrassGeo(202, 3, 2);
   const grassNear = makeInstanced(grassNearGeo, mGrass, 6000, 'zones-grass-near'), grassFar = makeInstanced(grassFarGeo, mGrass, 9000, 'zones-grass-far');
   root.add(grassNear, grassFar);
@@ -984,11 +984,24 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
     }
     return items.length ? { items } : null;
   }, 2);
+  // The meadow between the tufts, for a diver's own neighbourhood: thick where it is thick already. Its tufts are a hair narrower one way, which is how the shader knows them.
+  const fillStream = new CellStream(20, FLAT_FILL + 6, (i, j, cx, cz, r) => {
+    const fill = []; if (!nearZone('flats', cx, cz, 15)) return null;
+    for (let k = 0; k < 280; k++) {
+      const x = cx + (r() - 0.5) * 20, z = cz + (r() - 0.5) * 20, dens = 0.5 + 0.5 * N(x * 0.03 - 11, z * 0.03 + 5) + 0.3 * N(x * 0.11, z * 0.11);
+      if (r() > sm(0.38, 0.72, dens) || !nearZone('flats', x, z, 0)) continue;
+      const g = ground(x, z); if (g > -0.6 || g < -7) continue;
+      const s = 0.85 + r() * 0.6; pushRec(fill, x, g - 0.03, z, r() * TAU, s, s * (0.55 + r() * 0.6) * Math.min(1, -g / 1.2), s * 0.94);
+    }
+    return fill.length ? { fill } : null;
+  }, 12);
   let flatsVer = -1, flatsFX = 1e9, flatsFZ = 1e9, flatsT = 0;
-  const FN2 = FLAT_NEAR * FLAT_NEAR, pickItems = (d) => d && d.items;
+  const FN2 = FLAT_NEAR * FLAT_NEAR, pickItems = (d) => d && d.items, pickFill = (d) => d && d.fill; let fillVer = -1;
   function flatsRefresh(fx, fz) {
     flatsFX = fx; flatsFZ = fz;
     fillFrom(grassNear, flatsStream.cells, pickItems, fx, fz, FN2, true);
+    if (fillStream.cells.size) fillFrom(grassNear, fillStream.cells, pickFill, fx, fz, (FLAT_FILL + 4) ** 2, true, grassNear.count);
+    fillVer = fillStream.version;
     fillFrom(grassFar, flatsStream.cells, pickItems, fx, fz, FN2, false);
     flatsVer = flatsStream.version; flatsT = 0;
   }
@@ -1232,7 +1245,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   // Another region: its zones (ZG, rebuilt by the module's own listener), its wrecks and outer reefs; every streamed cell goes,
   // the water tint is baked again from its zones (centred on local zero, where the region stands), and the next update snaps
   // the weights and tint as on the first frame. At home nothing here runs.
-  const streams = [kelpStream, flatsStream, trenchStream, weedStream];
+  const streams = [kelpStream, flatsStream, fillStream, trenchStream, weedStream];
   const offRegion = onWorldChange(() => {
     for (const w of wrecks) dropWreck(w);
     wrecks.length = 0; for (const L of regionWrecks()) wrecks.push(wreckRec(L));
@@ -1289,7 +1302,8 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
       kelpStream.update(fx, fz, budget, !kelpHidden() && (W.kelp > 0.001 || nearZone('kelp', fx, fz, KELP_R)));
       if ((kelpVer !== kelpStream.version && (kelpT > 0.25 || !kelpStream.more || jump)) || Math.hypot(fx - kelpFX, fz - kelpFZ) > 12) kelpRefresh(fx, fz);
       flatsStream.update(fx, fz, budget, nearZone('flats', fx, fz, FLAT_R));
-      if ((flatsVer !== flatsStream.version && (flatsT > 0.25 || !flatsStream.more || jump)) || Math.hypot(fx - flatsFX, fz - flatsFZ) > 10) flatsRefresh(fx, fz);
+      fillStream.update(fx, fz, budget, SHARED.uw.value.x > 0.5 && nearZone('flats', fx, fz, FLAT_FILL));   // (not from the boat, where it could not be told apart)
+      if ((flatsVer !== flatsStream.version && (flatsT > 0.25 || !flatsStream.more || jump)) || Math.hypot(fx - flatsFX, fz - flatsFZ) > (fillStream.cells.size ? 3 : 10) || fillVer !== fillStream.version) flatsRefresh(fx, fz);
       const tr = performance.now();
       reefStep(dt, t, fx, fz);
       const reefMs = performance.now() - tr;

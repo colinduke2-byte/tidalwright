@@ -28,6 +28,7 @@ export const PAT = {
   net: 8,        // a sea fan's lace (holes; sway materials only); u, v = from the holdfast, 1 = the rim
   plume: 9,      // a feather of polyps (holes; sway materials only); u = -1 .. 1 across, v = metres along
   soft: 10,      // smooth flesh, u = 0 .. 1 to a pale tip
+  rock: 12,      // reef rock under the reef's own crusts
   blade: 11,     // a leaf of grass or weed: u = -1 .. 1 across, v = 0 .. 1 to the tip
 };
 
@@ -44,7 +45,7 @@ export const REEF_SCHEMES = {
   cays: { at: [4300, -300], crust: ['#c27c70', '#c29038', '#a0953e', '#cc5f2c', '#b84a48'], pal: {   // Lantern Cays: amber, apricot and rust
     star: ['#b88a44', '#a8803e', '#b06a42', '#97863e', '#c09a56', '#a0603c'], brain: ['#bc9a40', '#b08a3c', '#a89440', '#c48c48'], stag: ['#c8963e', '#bc7f38', '#cfa24e'], elk: ['#c0853a', '#b57732', '#cc9444'], finger: ['#c8a850', '#c08a4a', '#b89a4a'], lettuce: ['#b48a3e', '#a87a3a', '#96863e'],
     fan: ['#c88f34', '#b8562e', '#d0a040', '#a84a3a', '#8e4e86'], whip: ['#b87a38', '#a85a3a', '#c49a48'], tube: ['#d4a82e', '#c8702e', '#d8b84a'], encrust: ['#cc7a34', '#d49a3c', '#c05a3c', '#b8788a'], rope: ['#bc3e30', '#c85a32'], barrel: ['#a05a38', '#94503a'] } },
-  volcano: { at: [-2700, 1500], crust: ['#9c4a62', '#6f7a4a', '#5c6e44', '#c8582c', '#c9a232'], pal: {} },   // Emberpeak: black rock, crimson crusts, sulphur yellow
+  volcano: { at: [-2700, 1500], crust: ['#84404c', '#8a3a3c', '#54564c', '#d0682c', '#b8942e'], pal: {} },   // Emberpeak: black rock, crimson crusts, sulphur yellow
   kelp: { at: [-4300, -1900], crust: ['#a8486e', '#9a6a3a', '#7a7434', '#c4602e', '#d8cdb4'], pal: {} },   // Stillwater Rock: magenta crusts and rust under the green
   coral: { region: 'coral', crust: ['#c06a9c', '#6f9a92', '#93a458', '#e0884a', '#7a62b8'], pal: {} },     // the coral chain: every colour, clearest water (its colonies: regions/coral/reefs.js)
   north: { region: 'north', crust: ['#8e4a60', '#7d7a46', '#6a6a34', '#c06a3a', '#d6cbb8'], pal: {} },     // the north: maroon, rust and white
@@ -108,7 +109,7 @@ const TRI_GLSL = `
   }`;
 const CORAL_FRAG = (holes) => `#include <normal_fragment_maps>
   {
-    float coD = length(vTwWorld - cameraPosition), coN1 = 1.0 - smoothstep(15.0, 32.0, coD); int coId = int(vCoK.x + 0.5); vec2 coU = vCoK.yz;
+    float coD = length(vTwWorld - cameraPosition); int coId = int(vCoK.x + 0.5); float coN1 = coId == 12 ? 1.0 - smoothstep(60.0, 140.0, coD) : 1.0 - smoothstep(15.0, 32.0, coD); vec2 coU = vCoK.yz;
     vec3 coN = normalize(vCoN), coDx = dFdx(vCoO), coDy = dFdy(vCoO); vec3 coC = vec3(1.0); float coH = 0.0, coTip = 0.0;${holes ? `
     if (coId == 8) {   // the fan: veins that fork on their way out, tied by cross threads, and a ragged rim
       float r = length(coU), a = atan(coU.x, coU.y), fw = fwidth(r) * 30.0;
@@ -126,7 +127,7 @@ const CORAL_FRAG = (holes) => `#include <normal_fragment_maps>
       coC = mix(vec3(0.55, 0.5, 0.5), vec3(1.1), smoothstep(0.02, 0.3, x)); coTip = smoothstep(0.55, 1.0, x) * 0.5;
     } else` : ''}
     if (coId == 11) { coC = vec3(0.86 + 0.24 * smoothstep(0.0, 0.25, abs(coU.x))) * (0.7 + 0.42 * coU.y); coC = mix(coC, vec3(1.15, 0.95, 0.62), 0.55 * smoothstep(0.72, 1.0, coU.y)); }
-    else if (coId > 0 && coId < 8 || coId == 10) {
+    else if (coId > 0 && coId < 8 || coId == 10 || coId == 12) {
       vec3 w = coW(coN); float bl = 0.5;
       if (coN1 > 0.0) {
         float sc = coId == 1 ? 2.1 : coId == 2 ? 1.5 : coId == 3 ? 4.6 : coId == 7 ? 1.9 : 2.6;
@@ -137,6 +138,13 @@ const CORAL_FRAG = (holes) => `#include <normal_fragment_maps>
         else if (coId == 4) { float r = length(coU), a = atan(coU.y, coU.x), k = r < 0.22 ? 22.0 : 44.0, rg = sin(a * k + 5.0 * (t.a - 0.5)), gr = sin(r * 44.0 + 7.0 * (t.a - 0.5)); coC = vec3(0.94 + 0.12 * rg + 0.1 * gr); coH = (rg * 0.35 + gr * 0.4) * 0.008; }
         else if (coId == 5) { float rg = sin(coU.x * 95.0 + 5.0 * (t.a - 0.5)); coC = vec3(0.95 + 0.13 * rg); coH = rg * 0.004; }
         else if (coId == 6) { float rb = sin(coU.x * 6.2832 * 15.0 + 4.0 * (t.a - 0.5)), po = smoothstep(0.38, 0.22, t.b); coC = vec3(1.0 + 0.13 * rb) * (1.0 - 0.5 * po); coH = rb * 0.014 - po * 0.012; }
+        else if (coId == 12) {   // reef rock drawn with the corals (the coral chain's heads and outcrops): the reef's own crusts in ragged patches, ledges and pits
+          vec4 b = coTri(vCoO + vCoS * 9.1, w, coDx, coDy, 0.19); vec4 f = coTri(vCoO + vCoS * 5.3, w, coDx, coDy, 0.8);
+          float q = b.a + (b.r - 0.5) * 0.16 + (f.a - 0.5) * 0.34 + (t.b - 0.5) * 0.08, lum = 0.35 + 1.5 * dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), po = smoothstep(0.36, 0.22, t.b);
+          float p1 = smoothstep(0.50, 0.60, q), p3 = smoothstep(0.47, 0.38, q), p4 = smoothstep(0.58, 0.65, b.b * 0.6 + f.g * 0.4) * (1.0 - p1);
+          vec3 c = diffuseColor.rgb * (0.66 + 0.5 * f.a); c = mix(c, uReefC[0] * lum, p1 * 0.72); c = mix(c, uReefC[2] * lum, p3 * 0.62); c = mix(c, uReefC[3] * lum, p4 * 0.6); c = mix(c, uReefC[4] * lum, smoothstep(0.66, 0.72, q) * 0.7);
+          diffuseColor.rgb = c * (0.74 + 0.4 * t.a) * (1.0 - 0.45 * po); coH = b.a * 0.20 + f.a * 0.07 + t.a * 0.02 + p1 * 0.02 - po * 0.008;
+        }
         else if (coId == 7) { float po = smoothstep(0.36, 0.22, t.b); coC = vec3(0.82 + 0.4 * t.a) * (1.0 - 0.45 * po); coH = t.a * 0.03 + t.r * 0.006 - po * 0.008; }
         else { coC = vec3(0.92 + 0.16 * t.a); coTip = smoothstep(0.72, 1.0, coU.x); }
         coC = mix(vec3(1.0), coC, coN1); coH *= coN1;
@@ -159,9 +167,9 @@ const CORAL_VERT = `#include <begin_vertex>
 const VARY = 'varying vec3 vCoK; varying vec3 vCoN; varying vec3 vCoO; varying float vCoS;';
 /** Adds the surface patterns to a toon material's shader (call it first in onShader). holes: the material draws fans and plumes. */
 export function coralLook(sh, holes = false) {
-  sh.uniforms.uCoTex = texUniform;
+  sh.uniforms.uCoTex = texUniform; sh.uniforms.uReefC = CRUST;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aK; ' + VARY).replace('#include <begin_vertex>', CORAL_VERT);
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VARY + TRI_GLSL).replace('#include <normal_fragment_maps>', CORAL_FRAG(holes));
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uReefC[5];\n' + VARY + TRI_GLSL).replace('#include <normal_fragment_maps>', CORAL_FRAG(holes));
 }
 
 // Reef rock. The scales are whole numbers of 1 / 4096 a metre, so the marks would stay put even in world space.
@@ -187,7 +195,8 @@ const ROCK_FRAG = (wet) => `#include <normal_fragment_maps>
       float ply = smoothstep(0.3, 0.8, s.g), lum = 0.35 + 1.9 * dot(c, vec3(0.3, 0.55, 0.15)) / tone;   // (a crust takes the light and dark of the rock it lies on)
       c = mix(c, uReefC[0] * tone * lum, p1 * 0.52 * foot);
       c = mix(c, uReefC[2] * tone * lum * (0.75 + 0.5 * s.b), p3 * 0.6 * foot);
-      c = mix(c, uReefC[1] * mix(1.0, 0.84 + 0.28 * ply, coN1) * (0.8 + 0.4 * s.a), p2 * 0.8 * foot);
+      tone *= min(1.0, 0.42 + 0.62 * lum);   // (black basalt: what grows on it is dark too, not a bright patchwork)
+      c = mix(c, uReefC[1] * min(1.0, 0.42 + 0.62 * lum) * mix(1.0, 0.84 + 0.28 * ply, coN1) * (0.8 + 0.4 * s.a), p2 * 0.8 * foot);
       c = mix(c, uReefC[3] * tone * (0.8 + 0.4 * s.b), p4 * 0.6 * foot);
       c = mix(c, uReefC[4] * tone * lum, p5 * 0.6 * foot);
       h += p1 * 0.014 + p2 * (0.045 + 0.016 * ply) + p3 * s.b * 0.02 + p4 * 0.028 + p5 * 0.02;
