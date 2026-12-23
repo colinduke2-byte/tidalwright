@@ -8,18 +8,19 @@ let fails = 0, checks = 0; const ok = (n, c, i = '') => { checks++; if (c) retur
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
 /** One player: a save on their own disk, and a game that can be started from it again. */
-function player(name) {
-  const disk = new Map(), P = { name, disk, saves: 0, killAt: Infinity, dead: false };
+function player(name, disk = new Map(), key = 'k-' + name) {
+  const P = { name, disk, saves: 0, killAt: Infinity, dead: false };
   P.start = () => {
     const on = {}, reqs = []; P.dead = false;
-    const state = P.state = createGameState(); state.saveKey = 'k-' + name;
+    const state = P.state = createGameState(); state.saveKey = key;
     state.store = { getItem: (k) => disk.get(k) ?? null, setItem: (k, v) => { if (P.dead) return; if (P.full) throw new Error('disk full'); disk.set(k, String(v)); if (++P.saves === P.killAt) { P.dead = true; P.room = null; } }, removeItem: (k) => disk.delete(k) };
     P.own = {}; P.said = [];
     const net = P.net = { mode: 'solo', selfPeer: null, setPresence(p) { for (const k in p) if (p[k] == null) delete P.own[k]; else P.own[k] = p[k]; P.dirty = true; },
       peers: () => (P.room ? [...P.room.get(P).values()] : []), hostPresence: () => net.peers().find((i) => i.role === 'host')?.p || null, on: (e, f) => { (on[e] ||= []).push(f); }, onRequest: (f) => { P.onReq = f; }, request: (k, a) => { reqs.push({ k, ...a }); return reqs.length; } };
     P.emit = (e, ...a) => { for (const f of on[e] || []) f(...a); }; P.reqs = reqs;
     const coop = { send: (k, a) => (net.mode === 'host' ? (P.onReq('self', { k, ...a }), 1) : net.request(k, a)), hostW: (k) => clone(net.hostPresence()?.w?.[k]) ?? null, publish: (k, v) => { P.own.w ||= {}; if (v == null) delete P.own.w[k]; else P.own.w[k] = v; }, peerName: (p) => net.peers().find((i) => i.peer === p)?.name || 'Your friend' };
-    P.ct = createCoopTrade({ state, net, coop, market: { price: () => 7, stall: { x: 0, z: 0 } }, player: { position: { x: COOP_TRADE.stallSide, z: 0 }, mode: 'walk', say: (t) => P.said.push(t) } });
+    const menu = { saveTrouble: (why) => (why === 'tab' ? 'This game was saved in another tab.' : 'The game could not be saved.') };
+    P.ct = createCoopTrade({ state, net, coop, menu, market: { price: () => 7, stall: { x: 0, z: 0 } }, player: { position: { x: COOP_TRADE.stallSide, z: 0 }, mode: 'walk', say: (t) => P.said.push(t) } });
     if (!state.load()) { state.newGame(); state.g.money = 100; state.save(); }
     return P;
   };
@@ -101,6 +102,13 @@ for (const kind of ['gift', 'sale', 'decline', 'withdraw']) for (const aHosts of
 for (const who of ['A', 'B']) for (const at of [0, 1, 2, 3, 4]) { // a save that cannot be written: nothing moves on until it can, and a game killed meanwhile makes no second fish
   for (const kill of [true, false]) { const A = player('Ana'), B = player('Ben'), P = who === 'A' ? A : B; fish(A); const R = meet(A, B); R.run(3); if (at === 0) P.full = true; A.ct.give(B.peer, A.ct.lots()[0].src); for (let i = 1; i < 30; i++) { if (i === at) P.full = true; R.step(); }
     P.full = false; if (kill) { P.dead = true; part(A, B); P.start(); } else R.run(30); part(A, B); const R2 = meet(A, B); R2.run(20); part(A, B); const a = worth(A), b = worth(B); ok('a full disk', a.fish + b.fish === 1 && !a.over && !b.rx, { who, at, kill, a, b }); } }
+{ // two games on one save, as two tabs of one browser are: only one of them can save (state.js 'tab'), and the other one is told so before anything leaves it
+  const disk = new Map(), A = player('Ana', disk, 'k'), B = player('Ben', disk, 'k'); for (const P of [A, B]) { P.state.newGame(); P.state.g.money = 100; } fish(B); fish(B); fish(A); const R = meet(A, B); R.run(3);
+  ok('one of the two cannot save', A.state.save() === false);
+  for (const how of ['give', 'offer']) { const r = A.ct[how](B.peer, A.ct.lots()[0].src, 5); R.run(20); ok(how + ': refused with the reason, and still in the bag', !r.ok && /another tab/.test(r.reason) && A.state.g.bag.length === 1 && !A.state.g.ctrade.esc.length, { r, a: worth(A) }); }
+  B.ct.offer(A.peer, B.ct.lots()[0].src, 5); R.run(5); const o = A.ct.book().offers[0], r = o ? A.ct.accept(`${o.from}:${o.id}`) : null; ok('buying: refused, no coins gone', r && !r.ok && /another tab/.test(r.reason) && A.state.g.money === 100 && !worth(A).rx, { o, r, a: worth(A) });
+  B.ct.give(A.peer, B.ct.lots()[0]?.src); R.run(10); ok('a gift to a game that cannot save goes back (the offer still stands)', worth(B).held === 1 && worth(A).fish === 1 && worth(B).fish === 1, { a: worth(A), b: worth(B) });
+  A.state.save({ now: true, over: true }); ok('saved over by hand: it buys', A.ct.accept(`${o.from}:${o.id}`).ok); }
 { // an older game: it is never given to, and what it sends goes back to it
   const A = player('Ana'), B = player('Ben'); fish(A); const R = meet(A, B); R.run(2); const old = { peer: B.peer, role: 'guest', name: 'Ben', sent: 99, p: { v: 1 } }; A.room.get(A).set(B.peer, old);
   const r = A.ct.give(B.peer, A.ct.lots()[0].src); ok('nothing leaves the bag for an older game', !r.ok && A.state.g.bag.length === 1 && !A.state.g.ctrade.esc.length, r);

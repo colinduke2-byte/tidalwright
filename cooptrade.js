@@ -271,6 +271,9 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
   /** Can this friend's game take a handover (see THE HANDOVER)? A game from before it cannot, nor one that shares this save's trade id. */
   const canHand = (peer) => { const c = cxOf(peer); return !!c && c.u !== me(); };
   const priceOf = (lot) => fairPrice(lot, { economy: typeof economy === 'function' ? economy() : economy, market, day: state.g.day, time: state.g.time });
+  let lastFail = 'store'; state.on('savefail', (why) => { lastFail = why; });
+  /** Why this game cannot be saved now (another tab saved it, a full disk), in the menu's words, or '': a handover needs the save, so nothing leaves the bag or the purse without it. */
+  const trouble = () => (state.save && state.save({ now: true }) === false ? (menu && menu.saveTrouble ? menu.saveTrouble(lastFail) : ' ') : '');
   const changed = () => { state.emit('change'); if (state.save) state.save(); render(); };
   const toInbox = (lot, from, item = null) => { const t = T(); t.inbox.push({ lot, from: str(from, 16), day: state.g.day | 0, item }); };
   if (net && net.setPresence) net.setPresence({ ctc: creative() ? 1 : null });
@@ -401,6 +404,7 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
         if (no.has(o.tid)) continue;
         if (o.w === 'o' && o.st !== 'c') { if (!told.has(o.tid)) { told.add(o.tid); say(`${c.name} offers you ${lotLabel(o.lot)} for ${o.price} coins. Open Trade with friends to answer.`); } continue; }   // mine to answer: accept, decline
         if (!canTrade(creative(), c.creative)) { if (o.st !== 'c') no.add(o.tid); continue; }
+        if (trouble()) { if (o.st === 'c') { unsaved = clock + 5; return; } no.add(o.tid); continue; }   // a gift I could not keep goes back to its giver; one that is mine already waits
         const pay = o.w === 'o' ? Math.min(o.price, Math.max(0, Math.round(state.g.money))) : 0;   // (handed over, yet not in my save: an older save of mine was loaded since)
         r = { tid: o.tid, from: c.u, name: c.name, w: o.w, lot: o.lot, price: pay, st: 'r' }; R.push(r); if (pay) state.addMoney(-pay); commit();
       }
@@ -511,7 +515,7 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
   }
   /** Hold a thing for a friend (w: 'g' gift, 'o' offer): written in the save, then shown to them. */
   function hold(w, to, src, price) {
-    const why = check(to); if (why) return { ok: false, reason: why.trim() };
+    const why = check(to) || trouble(); if (why) return { ok: false, reason: why.trim() };
     const c = cxOf(to), t = T(), r = takeOut(src); if (!r.lot) return { ok: false, reason: r.reason };
     const id = ++t.n, tid = newId(10) + id.toString(36);
     t.esc.push({ id, w, to: c.u, tid, st: 'h', lot: r.lot, price, item: r.item }); commit(); readPeers(); showCx();
@@ -533,6 +537,7 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
     if (!canTrade(creative(), peerCreative(o.from))) return { ok: false, reason: 'A Creative sandbox and a normal game cannot trade.' };
     if (state.g.money < o.price) return { ok: false, reason: `It costs ${o.price} coins and you have ${Math.round(state.g.money)}.` };
     const c = peersCx.get(o.from); if (!c || rx().some((r) => r.tid === o.id)) return { ok: false, reason: 'That offer is no longer open.' };
+    const why = trouble(); if (why) return { ok: false, reason: why.trim() };
     rx().push({ tid: o.id, from: c.u, name: c.name, w: 'o', lot: o.lot, price: o.price, st: 'r' });   // the coins are put aside: theirs when they hand it over, mine again if they do not
     if (o.price > 0) state.addMoney(-o.price); commit(); showCx();
     return { ok: true, text: `You pay ${o.price} coins for ${lotLabel(o.lot)}. It goes to your gift crate.` };
