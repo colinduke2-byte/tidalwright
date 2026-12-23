@@ -97,7 +97,7 @@ export function floorPlan(ground, ix, iz, kelp = () => 0) {
   for (let i = 0; i < nC; i++) {
     const X = (ix + r()) * L, Z = (iz + r()) * L, Y = ground(X, Z), q = r(), k = Y > -13 && q < 0.4 * (1 - kf) ? 'weed' : q < 0.8 ? 'hand' : 'dahlia', rad = 1 + 1.1 * r(), m = 5 + Math.floor(r() * 5), tone = Math.floor(r() * TINTS[k].length);
     for (let j = 0; j < m; j++) { const a = j * 2.39996 + r(), d = rad * Math.sqrt((j + 0.5) / m), x = X + Math.sin(a) * d, z = Z + Math.cos(a) * d, y = ground(x, z); if (!(y < -1.8)) continue; const n = nrm(x, z), e = 1.15 - 0.45 * d / rad;
-      put(k, x, y - 0.02, z, k === 'weed' ? n.lerp(UP, 0.7).normalize() : n, r() * TAU, k === 'weed' ? (1 + 0.7 * r()) * e : k === 'hand' ? (0.62 + 0.4 * r()) * e : (0.42 + 0.2 * r()) * e); out[out.length - 1].c.set(TINTS[k][tone]); }
+      put(k, x, y - 0.02, z, k === 'weed' ? n.lerp(UP, 0.7).normalize() : n, r() * TAU, k === 'weed' ? (1 + 0.7 * r()) * e : k === 'hand' ? (0.46 + 0.32 * r()) * e : (0.34 + 0.18 * r()) * e); out[out.length - 1].c.set(TINTS[k][tone]); }
   }
   return out;
 }
