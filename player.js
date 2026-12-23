@@ -1755,7 +1755,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       const u = clamp(T.t / T.dur, 0, 1);
       if (T.path) followPath(T, dt, t);
       else if (T.toMode === 'helm') { seatWorld(_b); T.x = _b.x; T.z = _b.z; T.y = boat.position.y + (boat.helmY ?? 0.8); }
-      else if (T.toMode === 'crew') { toWorld(st.boardAt, _b, t); T.x = _b.x; T.z = _b.z; T.y = _b.y; }   // (with her pitch and heel: at the ketch's boat that is 0.4 m)
+      else if (T.toMode === 'crew') { toWorld(st.boardAt, _pa, t); T.x = _pa.x; T.z = _pa.z; T.y = _pa.y; }   // (with her pitch and heel: at the ketch's boat that is 0.4 m)
       if (T.path) { /* followPath placed the body */ }
       else if (T.kind === 'climb') {
         // swim in under the edge, come up past the hands, then over the edge to the spot
