@@ -1087,9 +1087,10 @@ const WATER_FRAG = /* glsl */`
     col += uGlint * (sheen * 0.16 * (1.0 - 0.85 * occl));
     glint *= 1.0 - 0.85 * occl;   // no sparkle where an island or a sail stands between the water and the light
     // Stars reflected in the swell: sparse twinkling points looked up along the reflected ray.
-    if (uStars > 0.0 && R.y > 0.05) {
-      vec2 sq = R.xz / R.y * 34.0, cell = floor(sq);
-      float hs = twHash(cell), star = step(0.988, hs) * (1.0 - smoothstep(0.08, 0.26, length(fract(sq) - 0.5)));
+    // (only where a pixel takes in less than a star: in a chop the ray turns so much from one pixel to the next that each star was a lone white speck)
+    if (uStars > 0.0) {
+      vec2 sq = R.xz / max(R.y, 0.05) * 34.0, cell = floor(sq); float sqp = length(fwidth(sq));
+      float hs = twHash(cell), star = step(0.05, R.y) * (1.0 - smoothstep(0.10, 0.32, sqp)) * step(0.988, hs) * (1.0 - smoothstep(0.08, 0.26, length(fract(sq) - 0.5)));
       col += vec3(0.85, 0.9, 1.0) * star * uStars * 0.6 * (0.55 + 0.45 * sin(uT * 3.0 + hs * 60.0)) * (1.0 - uDive * 0.7) * (1.0 - occl) * (1.0 - cloudRef.a);
     }
 
@@ -1653,7 +1654,7 @@ function createHulls(scene, sprayFx = null) {
         }
         U.uHullXC.value[k].set(e[12] + e[8] * zm, e[14] + e[10] * zm, reach * reach, sstep(0.4, 2.6, Math.abs(V)));
         if (h.wake) {
-          if (!h._wake) h._wake = createWake(scene, sea, h.noBow ? 150 : 84);
+          if (!h._wake) h._wake = createWake(scene, sea, h.noBow ? 150 : 84, h.noBow ? 1 : 0);
           const fl = Math.hypot(e[8], e[10]) || 1, pl = Math.hypot(e[0], e[2]) || 1;
           h._wake.update(t, e[12] + e[8] * P.z1, e[14] + e[10] * P.z1, e[0] / pl, e[2] / pl, sstep(0.3, 3.2, Math.abs(V)) * (fl > 0 ? 1 : 0));
         } else if (h._wake) h._wake.clear();
@@ -1857,7 +1858,7 @@ function trailLength(trail, x, z) { let D = 0; for (let i = 0; i < trail.length;
 function bendOf(trail, x, z, lx, lz) { let i = 0; while (i < trail.length - 1 && i < 7 && Math.hypot(trail[i].x - x, trail[i].z - z) < 2.8) i++; const b = trail[i]; if (!b) return 0; const d = Math.hypot(b.x - x, b.z - z); return d < 0.4 ? b.k || 0 : clamp(Math.asin(clamp(lx * b.lz - lz * b.lx, -1, 1)) / d, -0.3, 0.3); }
 /** The inner side of a tight turn: a wake is no wider there than the circle she makes. (The strip crossed over itself at the middle of the turn: a star of pale spokes.) */
 const innerWidth = (w, k, side) => (k * side > 0.004 ? Math.min(w, 0.88 / Math.abs(k)) : w);
-export function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept; another boat's wake keeps fewer)
+export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_MAX: samples kept; another boat's wake keeps fewer. rim 1: one of a catamaran's two, whose arms fade outward: each stood alone as a thin line beside her)
   const pos = new Float32Array(WAKE_MAX * 6), dat = new Float32Array(WAKE_MAX * 8), idx = [];
   for (let i = 0; i < WAKE_MAX - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   const g = new THREE.BufferGeometry();
@@ -1865,7 +1866,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: sampl
   g.setAttribute('aData', new THREE.BufferAttribute(dat, 4));   // across (-1..1), age (0..1), strength, distance from bow
   g.setIndex(idx);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, uNzO: NZ_O, uFoamTex: { value: foamTexture() }, uGrain: { value: 1 }, uShallow: ocean.uniforms?.uShallow ?? { value: new THREE.Color('#4fc3cf') }, ...HULL, ...HULLX },
+    uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, uRim: { value: rim }, uNzO: NZ_O, uFoamTex: { value: foamTexture() }, uGrain: { value: 1 }, uShallow: ocean.uniforms?.uShallow ?? { value: new THREE.Color('#4fc3cf') }, ...HULL, ...HULLX },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       attribute vec4 aData; varying vec4 vData; varying vec2 vW; varying vec3 vP;${WAKE_LAY}
@@ -1874,7 +1875,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: sampl
       ${NOISE_GLSL}
       ${HULL_GLSL}
       ${FOAM_GLSL}
-      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK, uGrain; varying vec4 vData; varying vec2 vW; varying vec3 vP;
+      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK, uRim, uGrain; varying vec4 vData; varying vec2 vW; varying vec3 vP;
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
         if (twInHullX(vP)) discard;                                                         // nor inside another boat
@@ -1886,6 +1887,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: sampl
         ft.x = clamp(0.5 + (texture2D(uFoamTex, vW * 0.25 * uGrain).r - 0.5) * 0.50 + (texture2D(uFoamTex, vec2(vW.y, -vW.x) * 0.61 * uGrain).r - 0.5) * 0.46 + (ft.x - 0.5) * 0.16, 0.0, 1.0);   // much smaller holes than the open sea's: fine broken foam, never scraps as wide as the wake
         float ue = u + (ft.z - 0.5) * (0.24 + 0.42 * smoothstep(1.0, 4.0, d) * exp(-0.1 * d)) + 0.16 * exp(-0.14 * d);   // ragged, not ruled, edges (most of all beside her, where the strip is narrow and its rim runs dead straight from the bow)
         float edge = smoothstep(0.28, 0.72, ue) * (1.0 - smoothstep(0.76, 1.0, ue));      // the two arms of the V
+        if (uRim > 0.5) edge = smoothstep(0.02, 0.45, ue) * (1.0 - smoothstep(0.30, 0.95, ue)) * (0.45 + 0.75 * smoothstep(0.30, 0.70, texture2D(uFoamTex, vW * 0.07).r));   // (wider inward, thinning outward, and in tufts along her: no ruled rim)
         float rw = smoothstep(1.0, 1.6, uWindK);                                          // a rough sea tears the wake up sooner
         float left = max(1.0 - age, 0.0), stern = 1.0 + 0.5 * exp(-max(d - 6.4, 0.0) / 5.0);        // churned hardest right behind the stern
         float arms = edge * pow(left, 1.3 + 0.5 * rw);

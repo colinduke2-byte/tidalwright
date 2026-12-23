@@ -70,6 +70,10 @@ const sea = { t: 0, heightAt: (x, z, t = 0) => 0.6 * Math.sin(x * 0.12 + t * 0.8
   W.clear(); W.blow({}, shapeOf(speciesById('greatwhite')), 0, 0, 0, 0, 0, 1); W.update(dt, 0); W.update(dt, 0); ok('a shark has no breath to blow', F.live === 0);
   W.blow({}, shapeOf(speciesById('bluewhale')), 0, -1, 0, 0, 0, 1); let topY = 0; for (let k = 0; k < 90; k++) { W.update(dt, k * dt); for (let i = 0; i < F.hi; i++) if (F.life[i] > 0) topY = Math.max(topY, F.p[i * 3 + 1]); }
   ok('a blue whale\'s blow stands 6 to 12 m', topY > 6 && topY < 12, `${topY.toFixed(1)} m`);
+  { const hi = (id, top, vz, roll) => { let h = 0, stay = 0; const G = shapeOf(speciesById(id)), b = {}; W.clear(); let y = top, vy = 0; for (let k = 0; k < 150; k++) { const t = k * dt; vy -= 9.8 * dt; if (y > -2) y += vy * dt; W.setTime(t); W.touch(b, G, 0, y + sea.heightAt(0, t * vz, t), t * vz, 0, roll ? 0 : Math.atan2(vy, vz), roll, 1, dt); W.update(dt, t); for (let i = 0; i < F.hi; i++) if (F.life[i] > 0) { if (F.kind[i] === WK.drop) h = Math.max(h, F.p[i * 3 + 1] - sea.heightAt(F.p[i * 3], F.p[i * 3 + 2], t)); if (k === 149 && F.kind[i] === WK.foam) stay++; } } return { h, stay }; };
+    let told = 0; W.onBig = () => told++; const leap = hi('dolphin', 1.6, 6, 0), hop = hi('dolphin', 0.35, 2.5, 0), n1 = told, br = hi('humpback', 3, 1.6, 1.6); W.onBig = null;
+    ok('a full leap throws water over a metre up and its foam is there 4 s later; a small hop does neither so far', leap.h > 1 && leap.stay >= 8 && hop.h < 0.75 * leap.h && hop.stay < leap.stay, `${leap.h.toFixed(1)} m and ${leap.stay} patches, a hop ${hop.h.toFixed(1)} m and ${hop.stay}`);
+    ok('a breach throws it 3 to 9 m up', br.h > 3 && br.h < 9 && br.stay > 25, `${br.h.toFixed(1)} m, ${br.stay} patches`); ok('and only the big ones frighten what swims there', n1 === 1 && told === 2, `${n1}, ${told}`); }
   let off = 0; for (let k = 0; k < 40; k++) W.foamAt(k, 5, 1, 0.5, 5); for (let k = 0; k < 20; k++) { W.setTime(3); W.update(dt, 3); } for (let i = 0; i < F.hi; i++) if (F.life[i] > 0 && F.kind[i] === WK.foam) off = Math.max(off, Math.abs(F.p[i * 3 + 1] - sea.heightAt(F.p[i * 3], F.p[i * 3 + 2], 3)));
   ok('foam lies on the waves', off < 0.15, `${off.toFixed(3)} m off at most`);
   W.clear(); W.quiet = true; W.splash(0, 0, 1, 8); W.blow({}, shapeOf(speciesById('humpback')), 0, 0, 0, 0, 0, 1); W.update(dt, 0); ok('a replay being caught up makes none', F.live === 0); W.quiet = false;
@@ -108,6 +112,13 @@ for (const [id, sid, secs, speed] of [['whale', 'humpback', 75, 0], ['orcas', 'o
     ok('whale: the flukes stand clear of the sea as it sounds', up / 30 > 0.8 && hi > 1.2 && hi < 6, `${(up / 30).toFixed(1)} s, ${hi.toFixed(1)} m up`);
     const br = Math.max(...R.rows.map((fr) => (fr[0] ? fr[0].y - fr[0].sea : -9))); ok('whale: it breaches', br > 2, `middle ${br.toFixed(1)} m over the sea`);
   }
+}
+{ // no two meetings alike, the same one for host and guest; and a boat bearing down on a whale moves it, one far off does not
+  const sig = (seed) => { const R = script('dolphins', 100, { speed: 5, seed }); let top = -9, air = 0; for (const fr of R.rows) for (const a of fr) { top = Math.max(top, a.y - a.sea); if (a.y - a.sea > 0.7) air++; } return `${R.rows[5].length} for ${(R.rows.length / 30).toFixed(0)} s, ${top.toFixed(1)} m, ${(air / 30).toFixed(0)} s in the air`; };
+  const S = [3, 11, 29, 47, 71].map(sig); ok('five dolphin meetings, five different ones', new Set(S).size === 5, S.join(' | ')); ok('the same seed gives the same one', sig(29) === S[2]);
+  const A = script('whale', 40, { seed: 5 }), B = script('whale', 40, { seed: 5 }); let d = 0; for (let k = 0; k < A.rows.length; k++) d = Math.max(d, Math.hypot(A.rows[k][0].x - B.rows[k][0].x, A.rows[k][0].y - B.rows[k][0].y)); ok('and the same whale', d < 1e-6);
+  let hop = 0; for (const seed of [2, 3, 4]) { const O = script('orcas', 110, { seed }); for (const fr of O.rows) for (const a of fr) if (a.f[1] > 0.75 && a.y > -4) hop++; }
+  ok('orcas passing a boat that lies quiet: now and then one stands up for a look', hop > 30, `${(hop / 30).toFixed(0)} s in three passes`);
 }
 { const R = script('whale', 75, { depth: -16 }); let low = 9; const G = shapeOf(speciesById('humpback')); for (const fr of R.rows) for (const a of fr) low = Math.min(low, a.y + Math.min(a.f[1] * G.z[0], a.f[1] * G.z[6]) * a.s + 16); ok('over a bed 16 m down nose and tail stay out of the sand', low > 0, `closest ${low.toFixed(1)} m`); }
 // ---- flying fish: never through the player's hull, small or great, and clear of the waves

@@ -26,7 +26,7 @@ const TURN = { fusiform: 0.3, tuna: 0.2, elongate: 0.36, deep: 0.26, disc: 0.2, 
 const PIVOT = { eel: 0.5, whale: 0.45, dolphin: 0.42, shark: 0.4, seal: 0.4 };
 // Arch at full pitch rate (aArch = 1, written by swimpose.js): how far (in body lengths, at one body length from the pivot)
 // nose and tail rise in a pull-up and drop in a push-down. Big animals only; small fish keep 0 (they never write aArch).
-const ARCH = { whale: 0.1, dolphin: 0.08, shark: 0.06, manta: 0.05, ray: 0.04, turtle: 0 };
+const ARCH = { whale: 0.1, dolphin: 0.08, shark: 0.06, manta: 0.05, ray: 0.04, turtle: 0, seal: 0.12 };
 
 // Debug and A/B tests: ?nobend in the page URL switches burst and glide and the turn bend off (the spine wave is untouched).
 let NOBEND = false; try { NOBEND = typeof location !== 'undefined' && /[?&]nobend\b/.test(location.search); } catch { /* no page: keep the bend on */ }

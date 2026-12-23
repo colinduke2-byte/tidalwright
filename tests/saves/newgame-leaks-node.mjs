@@ -27,4 +27,10 @@ const enc = createEncounters({ scene, world: { groundAt: () => -200 }, ocean: { 
 ok('an encounter is running', enc.force('dolphins') && enc.active.length === 1);
 state.newGame();
 ok('New game ends it', enc.active.length === 0);
+// who may start one (opensea.js asks before the far blows become the whales): not a co-op guest near the host, nor anyone in the guided first hour
+const { setGuided } = await import('../../hour-flag.js'); enc.update(0.1, 10);
+ok('alone, a game may start one', enc.mayStart());
+enc.follow({ x: 5100, z: 5000, e: [] }); ok('a co-op guest beside the host may not', !enc.mayStart());
+enc.follow({ x: 9000, z: 5000, e: [] }); ok('one far from the host may', enc.mayStart());
+setGuided(true, 'sail'); ok('nobody may in the guided hour', !enc.mayStart()); setGuided(false);
 process.exit(fails ? 1 : 0);

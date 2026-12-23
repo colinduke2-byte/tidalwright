@@ -10,6 +10,7 @@ import { sharedDay } from './net.js';           // in co-op everyone goes by the
 import { isPlainPrompt } from './prompts.js';
 import { traderSteps, dismastTrader, buildFarTrader } from './trader-boat.js';
 import { lampPoints } from './opensea-places.js';
+import { waterMaterial } from './animalwater.js';   // the spray's colour at this hour
 import * as R from './opensea-rules.js';
 
 const TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), hyp = Math.hypot;
@@ -35,13 +36,14 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
   function makeBoils() {
     const n = NB * (FISH + FOAM), q = new THREE.InstancedBufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0, 0.16, 0, 0.5, 0, 0, 0, -0.16, 0], 3)); q.setIndex([0, 2, 1, 0, 3, 2]);
     const a = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const u = i % (FISH + FOAM); a.set([Math.floor(i / (FISH + FOAM)), R.hash(i, 1), R.hash(i, 2), u < FISH ? 0 : 1], i * 4); } q.setAttribute('aS', new THREE.InstancedBufferAttribute(a, 4)); q.instanceCount = n;
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: { value: 0 }, uAt: { value: Array.from({ length: NB }, () => new THREE.Vector4(0, -99, 0, 0)) }, uTilt: { value: Array.from({ length: NB }, () => new THREE.Vector2()) }, uSun: { value: 1 } },
-      vertexShader: `attribute vec4 aS; uniform float uT; uniform vec4 uAt[${NB}]; uniform vec2 uTilt[${NB}]; varying vec3 vC; varying float vA; uniform float uSun;
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: { value: 0 }, uAt: { value: Array.from({ length: NB }, () => new THREE.Vector4(0, -99, 0, 0)) }, uTilt: { value: Array.from({ length: NB }, () => new THREE.Vector2()) }, uSun: { value: waterMaterial().uniforms.uCol.value } },
+      vertexShader: `attribute vec4 aS; uniform float uT; uniform vec4 uAt[${NB}]; uniform vec2 uTilt[${NB}]; varying vec3 vC; varying float vA; uniform vec3 uSun;
         void main() { int k = int(aS.x + 0.5); vec4 A = uAt[k]; vec2 T = uTilt[k]; float per = 0.9 + aS.y * 1.3, c = uT / per + aS.z * 7.0, f = fract(c), id = floor(c), r1 = fract(sin(id * 12.9 + aS.y * 78.2) * 43758.5), r2 = fract(sin(id * 39.3 + aS.z * 11.1) * 24634.6);
           float ang = r1 * 6.2832, rad = (2.0 + 9.0 * sqrt(r2)) * (0.8 + 0.2 * sin(uT * 0.3)), dir = ang + 1.6 + aS.y; vec2 o = vec2(sin(ang), cos(ang)) * rad; vec3 p;
           if (aS.w < 0.5) { float u = f * 2.2, on = step(u, 1.0); vec2 d = vec2(sin(dir), cos(dir)); float vy = 1.0 - 2.0 * u; o += d * (u - 0.5) * 1.1; vec3 ax = normalize(vec3(d.x, vy * 1.1, d.y)); p = vec3(o.x, 0.8 * 4.0 * u * (1.0 - u) - 0.03, o.y) + ax * position.x * 0.62 * on + vec3(0.0, 1.0, 0.0) * position.y * 0.85 * on; vC = mix(vec3(0.5, 0.62, 0.68), vec3(0.95, 0.98, 1.0), step(0.0, position.y)) * uSun; vA = on; }
           else { float s = (0.7 + 1.9 * f) * (0.6 + r2), ca = cos(ang), sa = sin(ang); vec2 q = vec2(position.x, position.y * 2.4) * s; p = vec3(o.x + q.x * ca - q.y * sa, 0.1, o.y + q.x * sa + q.y * ca); vC = vec3(0.93, 0.97, 1.0) * uSun; vA = 0.8 * sin(3.1416 * f); }
-          p.y += A.y + T.x * p.x + T.y * p.z; p.xz += A.xz; vA *= A.w; vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; }`,
+          p.y += A.y + T.x * p.x + T.y * p.z; p.xz += A.xz; vec4 mv = viewMatrix * vec4(p, 1.0); float far = smoothstep(40.0, 260.0, -mv.z); vA *= A.w * (1.0 - far * (aS.w < 0.5 ? 0.5 : 0.8));   // (seen low from far off the patches lie one behind another: they closed up into a solid white lump)
+          gl_Position = projectionMatrix * mv; }`,
       fragmentShader: 'varying vec3 vC; varying float vA; void main() { if (vA < 0.02) discard; gl_FragColor = vec4(vC, vA); }' });
     boilMesh = new THREE.Mesh(q, m); boilMesh.frustumCulled = false; boilMesh.renderOrder = 4; boilMesh.name = 'opensea-boils'; root.add(boilMesh);
   }
@@ -167,7 +169,9 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
     if (turn === 0) { const old = boils; boils = []; R.herringAt(F.x, F.z, 1500, G, depth, (x, z, id) => { if (boils.length < 5) { const o = old.find((q) => q.id === id) || { id, a: 0 }; o.x = x; o.z = z; o.d = hyp(x - F.x, z - F.z); boils.push(o); } }); boils.sort((a, b) => a.d - b.d); stats.boils = boils.length; }
     else if (turn === 1) { const old = blows; blows = []; R.blowsAt(F.x, F.z, 1500, G, depth, (x, z, a, n, id) => { if (met.has(id) || blows.length > 1) return; const o = old.find((q) => q.id === id) || { id }; o.x = x; o.z = z; o.a = a; o.n = n; o.d = hyp(x - F.x, z - F.z); blows.push(o); }); stats.blows = blows.length;
       // come near them and they are the whales themselves (encounters.js), not a sign of them
-      for (const b of blows) if (b.d < 340 && encounters && !encounters.active.length && player && (player.mode === 'helm' || player.mode === 'crew')) { met.add(b.id); if (met.size > 30) met = new Set([b.id]); blows = blows.filter((q) => q !== b); encounters.force('pod'); break; } }
+      // (not in the guided first hour; a co-op guest near the host starts none of its own: the host's come to it, and the sign goes when they do)
+      const own = !encounters || !encounters.mayStart || encounters.mayStart(), ready = encounters && (own ? !encounters.active.length : encounters.active.includes('pod'));
+      for (const b of blows) if (b.d < 340 && ready && player && (player.mode === 'helm' || player.mode === 'crew')) { met.add(b.id); if (met.size > 30) met = new Set([b.id]); blows = blows.filter((q) => q !== b); if (own) encounters.force('pod'); break; } }
     else if (turn === 2) { drift = []; const f = foundMap(); R.driftAt(F.x, F.z, 420, G, depth, (x, z, kind, r, id, k) => { if (drift.length < 6) drift.push({ x, z, kind, r, id, k, taken: kind === 'chest' && !!f[key(id)] }); }); stats.drift = drift.length; for (const [id, m] of shown) if (!drift.some((q) => q.id === id)) { root.remove(m); shown.delete(id); } }
     else { chestNear = null; const p = player && player.position, m = player && player.mode, afloat = m === 'helm' || m === 'crew'; if (p) for (const c of drift) if (c.kind === 'chest' && !c.taken) { const o = afloat && boat ? boat.position : p, slow = !afloat || !boat || Math.abs(boat.speed || 0) < 2.5; if (slow && hyp(c.x - o.x, c.z - o.z) < (afloat ? 9 : 3)) { chestNear = c; break; } } }
   }
@@ -179,7 +183,7 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
       if ((wait -= dt) <= 0) { wait = 0.25; look(G); }
       // herring
       { let any = false; for (let i = 0; i < NB; i++) { const b = boils[i], v = b && b.d < 700; if (v && !boilMesh) makeBoils(); if (!boilMesh) continue; const A = boilMesh.material.uniforms.uAt.value[i], T = boilMesh.material.uniforms.uTilt.value[i]; if (!v) { A.w = 0; continue; } any = true; b.a = Math.min(1, b.a + dt / 4); A.set(b.x, surf(b.x, b.z, t), b.z, b.a); T.set((surf(b.x + 5, b.z, t) - surf(b.x - 5, b.z, t)) / 10, (surf(b.x, b.z + 5, t) - surf(b.x, b.z - 5, t)) / 10); }
-        if (boilMesh) { boilMesh.visible = any; boilMesh.material.uniforms.uT.value = t; boilMesh.material.uniforms.uSun.value = sun; } }
+        if (boilMesh) { boilMesh.visible = any; boilMesh.material.uniforms.uT.value = t; boilMesh.material.uniforms.uSun.value = waterMaterial().uniforms.uCol.value; } }
       // whales
       if (blows.length && !blowMesh) makeBlows();
       if (blowMesh) { const vis = blowMesh.visible = backs.visible = blows.length > 0; if (vis) { blowMesh.material.uniforms.uSun.value = sun; const at = blowAttr[0]; let w = 0; stats.spout = false;

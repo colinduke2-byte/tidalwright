@@ -578,7 +578,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     if (first) { const E = ENCOUNTERS.find((x) => x.id === id) || SEA_ENCOUNTERS.find((x) => x.id === id); fresh.add('e:' + id); if (E) toast(`New encounter in your journal: <b>${esc(E.name)}</b>.`, 5); }
     dirty = true; rewardCheckT = 0.3;
   });
-  state.on('load', () => { for (const a of Object.values(J().p)) if (Array.isArray(a) && a.length > 6) a.length = 6; rebuildKnown(); fresh.clear(); applyHat(); dirty = true; });
+  state.on('load', () => { for (const a of Object.values(J().p)) if (Array.isArray(a) && a.length > 6) a.length = 6; rebuildKnown(); fresh.clear(); applyHat(); dirty = true; toasts.length = 0; toastT = 0; toastEl.classList.remove('on'); });   // (notices of the game before are not this one's)
   rebuildKnown();
 
   // Seeing animals: a diver close to an animal that is in front of the camera; from the surface, big animals near the boat.

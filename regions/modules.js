@@ -213,6 +213,7 @@ export const MODULES = {
   'islands-extra/land-emberpeak.js': ['home-bound', 'worked-land plan data'],
   'islands-extra/land-palmring.js': ['home-bound', 'worked-land plan data'],
   'islands-extra/land-tangle.js': ['home-bound', 'worked-land plan data'],
+  'islands-extra/tangle-camps.js': ['home-bound', 'dresses the Tangle Isles clearings (land-tangle.js)'],
   'islands-extra/land-whalebone.js': ['home-bound', 'worked-land plan data'],
   'islands-extra/land-cays.js': ['home-bound', 'worked-land plan data'],
   'islands-extra/land-stillwater.js': ['home-bound', 'worked-land plan data'],
