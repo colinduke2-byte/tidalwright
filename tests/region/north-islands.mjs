@@ -293,7 +293,9 @@ for (const [I, M, sh] of [[FJ, FL, fs], [SKR, SK, ks]]) {
   if (fg) fg.traverse((o) => { if (o.isMesh || o.isLine) { far++; ftris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; if (o.name === 'far-surf') surf = o; for (const m of [].concat(o.material)) mats.add(m); } });
   console.log(`${I.id}: far model ${far} meshes, ${Math.round(ftris)} triangles, ${times.map((t) => t.toFixed(1)).join(', ')} ms`);
   ok(`${I.id}: buildFar() makes a far model with surf, under 20000 triangles and ${FAR_MS} ms`, !!fg && far >= 2 && !!surf && ftris < 20000 && fms < FAR_MS, `${far} meshes, ${Math.round(ftris)} tris, ${fms.toFixed(1)} ms`);
-  const own = [...mats].filter((m) => !shared.has(twinBase(m) ?? m) && !warmed.has(m));
+  // (the kit's plume makes a material a plume, all of one program that prewarm.js homeWarm links at the start: known by its text)
+  const PL = shore.plume(0, 0, 0, { count: 1 }).obj.material, plumed = (m) => m.isShaderMaterial && m.vertexShader === PL.vertexShader && m.fragmentShader === PL.fragmentShader;
+  const own = [...mats].filter((m) => !shared.has(twinBase(m) ?? m) && !warmed.has(m) && !plumed(m));
   ok(`${I.id}: every material is the kit's or one warm() lists`, !own.length, own.map((m) => m.name || m.type).join(', '));
   r.update(0.1, 1, { x: I.x, z: I.z }); r.dispose();
 }
