@@ -311,9 +311,9 @@ export function applyWaterTint(mat, onShader, key = '') {
           float u = clamp((1.0 - c) / max(1.0 - uTwSpotDir.w, 0.0001), 0.0, 1.0), u2 = u * u, win = 1.0 - u2 * u2;
           float cone = 1.2 * exp(-1.6 * u2) * win * win;
           float fall = 1.0 - clamp(dist / uTwSpotPos.w, 0.0, 1.0);
-          float s = 1.9 * cone * fall * fall * (0.4 + 0.6 * max(dot(n, -d), 0.0)); s /= 1.0 + 0.95 * s;   // (even from an arm's length to ten metres: a pillar beside him is not burnt white)
-          float sp = max(1.0 - dist / 11.0, 0.0);                                                        // what the water round the lamp throws back: the reef at his side shows too
-          return uTwSpotCol * (s + 0.62 * sp * sp * (0.55 + 0.45 * dot(n, -d)));
+          float s = 2.6 * cone * fall * (0.4 + 0.6 * max(dot(n, -d), 0.0)); // (evened out below, from an arm's length to ten metres: a pillar beside him is not burnt white)
+          float sp = max(1.0 - dist / 13.0, 0.0);                                                        // what the water round the lamp throws back: the reef at his side shows too
+          s += 0.8 * sp * sp * (0.55 + 0.45 * dot(n, -d)); return uTwSpotCol * (s / (1.0 + 1.3 * s));
         }
         vec3 twLamps(vec3 p, vec3 n) {
           vec3 acc = vec3(0.0);
@@ -401,7 +401,7 @@ export function applyWaterTint(mat, onShader, key = '') {
             * (1.0 - exp(-(depth + twDist * ${glf(SEA_LOOK.washUwDist)}) * ${glf(SEA_LOOK.washUwK)})));${vivid}
           // the blue of the water all round fills the sides the sun does not reach, so shapes turn from sunlit to blue, not to grey
           vec3 lit = twBase * att * (1.0 + ${SANDY.test(key) ? '0.02' : '0.22'} * up) + twBase * mix(uTwUwFog[1], vec3(dot(uTwUwFog[1], vec3(0.2126, 0.7152, 0.0722))) * vec3(0.85, 1.0, 1.15), 0.88 * twEye) * (0.75 - 0.6 * up + ${glf(SEA_LOOK.deepFill)} * smoothstep(5.0, 20.0, depth)) * (1.0 - exp(-depth * 0.35)) + uCaustic * caus * 0.6 * att.g;
-          vec3 twSp = twSpot(vTwWorld, twNn); lit += diffuseColor.rgb * (twLamp + twSp); float twLitK = 1.0 - 0.7 * min(twSp.g * 1.6, 1.0);   // (what the torch lights cuts through the dark water)
+          vec3 twSp = twSpot(vTwWorld, twNn); lit += diffuseColor.rgb * (twLamp + twSp * (1.9 - 1.25 * min(max(diffuseColor.r, diffuseColor.g), 1.0))); float twLitK = 1.0 - 0.7 * min(twSp.g * 1.6, 1.0);   // (what the torch lights cuts through the dark water)
           if (uTwSpotFl > 0.0) {   // the blue-glass lamp (divelights.js): saturated colours glow their own hue in its cone, sand and rock stay dark
             float twMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), twSat = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - twMn;
             vec3 twHue = (diffuseColor.rgb - twMn) / max(twSat, 0.001);

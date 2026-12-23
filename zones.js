@@ -991,7 +991,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
       const x = cx + (r() - 0.5) * 20, z = cz + (r() - 0.5) * 20, dens = 0.5 + 0.5 * N(x * 0.03 - 11, z * 0.03 + 5) + 0.3 * N(x * 0.11, z * 0.11);
       if (r() > sm(0.28, 0.66, dens) || !nearZone('flats', x, z, 0)) continue;
       const g = ground(x, z); if (g > -0.6 || g < -7) continue;
-      const s = 0.85 + r() * 0.6; pushRec(fill, x, g - 0.03, z, r() * TAU, s, s * (0.55 + r() * 0.6) * Math.min(1, -g / 1.2), s * 0.94);
+      const s = 0.85 + r() * 0.6; pushRec(fill, x, g - 0.03, z, r() * TAU, s * 1.3, s * (0.55 + r() * 0.6) * Math.min(1, -g / 1.2), s * 1.3 * 0.94);
     }
     return fill.length ? { fill } : null;
   }, 12);
