@@ -32,15 +32,16 @@ const r = await h.ev(async () => {
 });
 console.log(JSON.stringify(r.spots)); for (const [n, v] of Object.entries(r.runs)) for (const [k, x] of Object.entries(v)) console.log(n, k, JSON.stringify(x));
 const R = r.runs;
+const deep = (x) => x.msgs.filter((m) => /keel|shallow|bottom|aground|drawing/i.test(m)).length === 0;   // nothing about the depth (a bird frenzy in the offing may speak up at any time)
 ok('found test seabed', r.spots.s12 && r.spots.s22 && r.spots.s32, r.spots);
 ok('three-master touches bottom in 1.2 m, damaged, told why', R.threemaster.d12.hull > 0 && R.threemaster.d12.msgs.some((m) => /The keel touched the bottom at \d+ knots?\./.test(m) && /She was drawing \d\.\d m at that speed and there was 1\.\d m\./.test(m)), R.threemaster.d12);
 ok('schooner too', R.schooner.d12.hull > 0 && R.schooner.d12.msgs.some((m) => /keel touched the bottom/.test(m)), R.schooner.d12);
 ok('slow (1 m/s) touch does nothing', R.threemaster.d12slow.hull === 0, R.threemaster.d12slow);
 ok('warning in plain words before she touches (2.7 m)', R.threemaster.d22.hull === 0 && R.threemaster.d22.msgs.some((m) => /The water is shallow: \d\.\d m under the keel\./.test(m)), R.threemaster.d22);
-ok('3.2 m of water is safe for the three-master (1.2 m to spare): no damage, no warning', R.threemaster.d32.hull === 0 && R.threemaster.d32.msgs.length === 0, R.threemaster.d32);
+ok('3.2 m of water is safe for the three-master (1.2 m to spare): no damage, no warning', R.threemaster.d32.hull === 0 && deep(R.threemaster.d32), R.threemaster.d32);
 ok('dinghy and skiff barely draw anything: no damage in 1.2 m', R.dinghy.d12.hull === 0 && R.skiff.d12.hull === 0, { dinghy: R.dinghy.d12, skiff: R.skiff.d12 });
-ok('at 12 knots she squats: 3.2 m earns the three-master a plain warning, the skiff nothing', R.threemaster.d32fast.msgs.some((m) => /shallow: \d\.\d m under the keel/.test(m)) && R.skiff.d32fast.msgs.length === 0, { t: R.threemaster.d32fast, s: R.skiff.d32fast });
-ok('skiff over 3.2 m: silent', R.skiff.d32.msgs.length === 0 && R.dinghy.d32.msgs.length === 0);
+ok('at 12 knots she squats: 3.2 m earns the three-master a plain warning, the skiff nothing', R.threemaster.d32fast.msgs.some((m) => /shallow: \d\.\d m under the keel/.test(m)) && deep(R.skiff.d32fast), { t: R.threemaster.d32fast, s: R.skiff.d32fast });
+ok('skiff over 3.2 m: silent about the depth', deep(R.skiff.d32) && deep(R.dinghy.d32));
 console.log(rows.join('\n')); console.log(h.errors.length ? h.errors.slice(0, 8).join('\n') : 'no console errors');
 const failed = rows.filter((x) => x.startsWith('FAIL')).length; console.log(failed ? `${failed} FAILED` : 'all passed');
 await h.close(); process.exit(failed || h.errors.length ? 1 : 0);

@@ -71,6 +71,13 @@ export const REEF_FISH = {
   heads: 24, headGap: 6, // at most this many coral heads get schools, this far apart (m)
   far: 20,               // m: schools further than this from the camera (and not near the diver) are moved at 30 Hz
   sight: { r: 5, every: 90 },   // a diver within r m of a school (and looking at it) logs it seen, at most once per `every` s per species
+  // A diver who comes within `near` m of a head's rock at more than `slow` m/s (or within `touch` m at any speed) sends the wrasse cloud
+  // into the coral, one fish after another (`share` of them at most); when he hangs still they come back out over about `back` s.
+  hide: { near: 3.4, touch: 0.7, slow: 0.45, share: 0.85, in: 1.0, back: 9 },
+  // A cleaning station (the shrimps on the three biggest heads): every few seconds one fish of the head's school comes down, hangs
+  // nose up over the shrimps and holds still for them. wait, stay: s; up: m over the head's top.
+  clean: { stations: 3, wait: [6, 16], stay: [7, 12], up: 0.34 },
+  near: { r: 6, max: 48 },   // m from the lens, and how many at most, that are drawn in their full shape
   rCap: 4,               // heads bigger than this (m) get no more fish (outer sites have heads up to 8 m)
   move: {
     rove: 0.45,          // m/s: a blue tang herd travelling between heads
@@ -335,11 +342,30 @@ function reefFishGeo() {   // the named schools' fish: unit length, nose +z. aP.
   const b = new GeoBuilder();
   const tail = (w) => (v) => [clamp((0.05 - v.z) / 0.55, 0, 1), 0, 0, w];
   // body: the pattern is painted from these coordinates in the shader (z -0.28 tail root .. 0.44 snout, y +-0.2)
-  b.add(new THREE.SphereGeometry(1, 6, 5), M(0, 0, 0.08, 0, 0, 0, 0.12, 0.2, 0.36), (v, c) => c.setScalar(0.66 + clamp(-v.y * 2.0 + 0.25, 0, 0.4)), tail(0));
+  b.add(new THREE.SphereGeometry(1, 6, 4), M(0, 0, 0.08, 0, 0, 0, 0.12, 0.2, 0.36), (v, c) => c.setScalar(0.66 + clamp(-v.y * 2.0 + 0.25, 0, 0.4)), tail(0));
   // tail: a flat fan, wide end at the back (z -0.52); the fork is cut in the shader
   b.add(new THREE.ConeGeometry(0.17, 0.32, 4, 1, true), M(0, 0, -0.36, Math.PI / 2, 0, 0, 0.14, 1, 1), C('#dcdcdc'), tail(1));
   // dorsal fin: a low thin keel along the back
   b.add(new THREE.ConeGeometry(0.16, 0.12, 3, 1, true), M(0, 0.2, 0.06, 0, 0, 0, 0.12, 1, 1.4), C('#d0d0d0'), tail(2));
+  return b.build();
+}
+/** The same fish as a diver sees it an arm's length away: a true profile (snout, brow, narrow tail root), round section, two breast fins, a belly fin. The pattern is painted from
+ *  the same coordinates, so a fish does not change when it takes this shape. */
+function reefFishNearGeo() {
+  const b = new GeoBuilder(), RN = 9, SG = 10, pos = [], idx = [], tail = (w) => (v) => [clamp((0.05 - v.z) / 0.55, 0, 1), 0, 0, w];
+  // [z, top, bottom, half width]
+  const Q = [[-0.31, 0.045, -0.04, 0.018], [-0.22, 0.066, -0.06, 0.034], [-0.1, 0.132, -0.128, 0.068], [0.03, 0.188, -0.186, 0.1], [0.15, 0.194, -0.182, 0.112], [0.26, 0.162, -0.148, 0.102], [0.35, 0.106, -0.096, 0.074], [0.41, 0.05, -0.052, 0.042], [0.44, 0.008, -0.022, 0.014]];
+  for (const [z, t, u, w] of Q) for (let j = 0; j < SG; j++) { const a = j / SG * TAU, s = Math.sin(a), c = Math.cos(a); pos.push(Math.sign(s) * Math.pow(Math.abs(s), 0.85) * w, (t + u) / 2 + c * (t - u) / 2, z); }
+  for (let i = 0; i < RN - 1; i++) for (let j = 0; j < SG; j++) { const p = i * SG + j, q = i * SG + (j + 1) % SG; idx.push(p, p + SG, q, q, p + SG, q + SG); }
+  for (let j = 1; j < SG - 1; j++) idx.push((RN - 1) * SG, (RN - 1) * SG + j, (RN - 1) * SG + j + 1);   // the lips
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  b.add(g, null, (v, c) => c.setScalar(0.66 + clamp(-v.y * 2.0 + 0.25, 0, 0.4)), tail(0));
+  // a fin: a thin plate seen from both sides, pts in its own plane
+  const fin = (P3, w, tone, off = 0) => { const n = P3.length, p = [], ix = []; for (const s of [off, -off]) for (const [x, y, z] of P3) p.push(x + s, y, z); for (let k = 1; k < n - 1; k++) { ix.push(0, k, k + 1); ix.push(n, n + k + 1, n + k); } const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); f.setIndex(ix); b.add(f, null, C(tone), tail(w)); };
+  fin([[0, 0.02, -0.27], [0, 0.075, -0.36], [0, 0.165, -0.51], [0, 0.17, -0.52], [0, 0.0, -0.52], [0, -0.17, -0.52], [0, -0.165, -0.51], [0, -0.075, -0.36], [0, -0.02, -0.27]], 1, '#dcdcdc', 0.004);
+  fin([[0, 0.17, 0.2], [0, 0.262, 0.12], [0, 0.25, 0.0], [0, 0.232, -0.12], [0, 0.16, -0.21], [0, 0.07, -0.2], [0, 0.1, 0.0]].reverse(), 2, '#d0d0d0', 0.004);   // back
+  fin([[0, -0.1, 0.02], [0, -0.215, -0.05], [0, -0.2, -0.14], [0, -0.13, -0.21], [0, -0.05, -0.2]], 2, '#d0d0d0', 0.004);    // belly
+  for (const s of [1, -1]) fin([[s * 0.1, -0.03, 0.17], [s * 0.135, 0.03, 0.08], [s * 0.17, -0.01, 0.02], [s * 0.165, -0.07, 0.03], [s * 0.115, -0.085, 0.13]], 2, '#e6e6e6', 0.003);
   return b.build();
 }
 function gardenEelGeo() {   // tube along +y 0..1 (instance scale = height), head at the top facing +z
@@ -618,13 +644,14 @@ function createSchools(scene, A, world, rng, indo = false) {
   }
   for (let k = 0; k < Math.min(RF.herds, H); k++) addGroup(K_ROVE, 'rove', (k * 7) % H, RF.herdSize[0] + rng() * (RF.herdSize[1] - RF.herdSize[0]));
   const G = groups.length;
+  const STN = new Set(A.heads.slice().sort((a, b) => b.r - a.r).slice(0, RF.clean.stations));   // (the same three as createShrimp)
   let n = 0; for (const g of groups) { g.i0 = n; n += g.n; g.i1 = n; }
   const mat = lifeMat(indo ? 'swarm-indo' : 'swarm', {
     uniforms: { uSun: SHARED.sunDir, uNight: SHARED.night, uRFC: { value: rfCols(RFK) }, uRFP: { value: rfParam(RFK) } },
     vdecl: 'uniform vec3 uSun; uniform float uNight; attribute vec2 aKind;' + RF_GLSL_DECL,
     vert: `vec4 rfP = uRFP[int(aKind.x + 0.5)];
       float rlPh = uTime * 15.0 * rfP.w + dot(instanceMatrix[3].xyz, vec3(3.1, 5.3, 1.7));
-      vRL = position; vRK = vec3(aKind, aP.w);
+      vRL = position; vRK = vec3(aKind, aP.w); if (aKind.y > 50.0) transformed *= 0.0;   // (drawn in full by the near mesh instead)
       transformed.x += sin(rlPh - position.z * 5.0) * 0.13 * aP.x * rfP.z;`,
     color: `{ vec3 rlSide = normalize(mat3(instanceMatrix)[0]);
       float rlG = pow(abs(dot(rlSide, normalize(uSun))), 5.0) * (1.0 - uNight);
@@ -633,16 +660,20 @@ function createSchools(scene, A, world, rng, indo = false) {
     frag: indo ? RF_FRAG_INDO : RF_FRAG,
   });
   const geo = reefFishGeo();
-  const kindAttr = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 2), 2);
+  const kindAttr = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 2), 2); kindAttr.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aKind', kindAttr);
   const mesh = makeInstanced(geo, mat, n, 'swarm');
   scene.add(mesh);
+  // the fish within RF.near.r of the lens, in their full shape: a second small mesh filled afresh every frame (the big one folds those away, and pays for them with a body of a ring less)
+  const NC = Math.min(RF.near.max, Math.max(1, n)), nGeo = reefFishNearGeo(), nKind = new THREE.InstancedBufferAttribute(new Float32Array(NC * 2), 2); nKind.setUsage(THREE.DynamicDrawUsage); nGeo.setAttribute('aKind', nKind);
+  const nearMesh = makeInstanced(nGeo, mat, NC, 'swarm-near'); nearMesh.count = 0; nearMesh.visible = false; scene.add(nearMesh);
+  const nArr = nearMesh.instanceMatrix.array, NR = new Uint8Array(n); let nn = 0, kDirty = false;
   const P = new Float32Array(n * 3), V = new Float32Array(n * 3), O = new Float32Array(n * 3), Y = new Float32Array(n), S = new Float32Array(n), PH = new Float32Array(n);
   const WY = new Float32Array(n), KD = new Uint8Array(n), IN = new Uint8Array(n), PT = new Float32Array(n);   // IN: 1 = in its hole or under the sand, not drawn
   // per group: centre (cx, cy, cz), its home and night spots, alarm, spin, physics/shown flags, its own clock
   for (const g of groups) {
     const hd = heads[g.h], K = RFK[g.kind], r = hd.r;
-    g.alarm = 0; g.phys = 0; g.shown = 0; g.dt = 0; g.spin = (rng() < 0.5 ? -1 : 1) * (0.05 + rng() * 0.06); g.def = -1; g.defT = 0; g.defWait = 0; g.cur = 0; g.inN = 0; g.fl = -1e3; g.flx = 1e9; g.flz = 1e9; g.flt = 0; g.rad = 0;
+    g.alarm = 0; g.phys = 0; g.shown = 0; g.dt = 0; g.spin = (rng() < 0.5 ? -1 : 1) * (0.05 + rng() * 0.06); g.def = -1; g.defT = 0; g.defWait = 0; g.cur = 0; g.inN = 0; g.fl = -1e3; g.flx = 1e9; g.flz = 1e9; g.flt = 0; g.rad = 0; g.hide = 0; g.cl = -1; g.clT = 0; g.clWait = 3 + (g.h % 5) * 1.7; g.stn = g.mode === 'top' && STN.has(hd);
     g.hx = hd.x; g.hy = hd.y; g.hz = hd.z; g.ext = r + 3;
     if (g.mode === 'top') { g.hy = Math.min(hd.y + 0.6 + r * 0.35, -0.9); g.spin *= 0.6; }
     else if (g.mode === 'hang') {
@@ -691,7 +722,7 @@ function createSchools(scene, A, world, rng, indo = false) {
     tally() { const t = {}; for (let i = 0; i < n; i++) { const id = RFK[KD[i]].id; t[id] = (t[id] ?? 0) + 1; } return t; },
     update(F, rnd) {
       let any = false, dirty = false;
-      frame++;
+      frame++; nn = 0;
       ACT.shelter = sstep(0.35, 0.8, F.night); ACT.out = sstep(0.4, 0.85, F.night); ACT.emerge = sstep(0.45, 0.8, F.night);
       for (let gi = 0; gi < G; gi++) {
         const g = groups[gi], K = RFK[g.kind], hd = heads[g.h];
@@ -700,10 +731,10 @@ function createSchools(scene, A, world, rng, indo = false) {
         // what the night does to this school (0 by day .. 1 at night)
         const nt = K.night === 'emerge' ? ACT.emerge : K.night === 'out' ? ACT.out : K.night === 'awake' ? 0 : ACT.shelter;
         // wrasse go under the sand at dusk and squirrelfish come out of their holes: each at its own moment, by swimming there
-        const den = K.night === 'bury' ? nt : K.night === 'emerge' ? 1 - nt : -1;
+        const den = K.night === 'bury' ? Math.max(nt, g.hide) : K.night === 'emerge' ? 1 - nt : -1;
         const gone = den > 0.999 && (g.inN === g.n || !g.shown);
         if (gone && den > 0.999) { g.inN = g.n; for (let i = g.i0; i < g.i1; i++) IN[i] = 1; }
-        if (!vis || gone) { if (g.shown) { for (let i = g.i0; i < g.i1; i++) writeHidden(arr, i * 16); g.shown = 0; dirty = true; } if (!vis) g.dt = 0; continue; }
+        if (!vis || gone) { if (g.shown) { for (let i = g.i0; i < g.i1; i++) writeHidden(arr, i * 16); g.shown = 0; dirty = true; } if (!vis) { g.dt = 0; g.hide = 0; if (g.cl >= 0) { g.cl = -1; hd.client = false; } } continue; }
         const dd = diverDist(F, g.cx, g.cy, g.cz);
         const usePhys = F.din && dd < g.ext + 11;
         // far schools move at 30 Hz (every other frame, a double step); near ones and those round the diver every frame
@@ -757,6 +788,17 @@ function createSchools(scene, A, world, rng, indo = false) {
           if (g.mode === 'cloud' || g.mode === 'top' || g.mode === 'night') g.fl = Math.max(g.fl, hd.y + 0.15);
           g.flx = g.cx; g.flz = g.cz; g.flt = tight;
         }
+        // the wrasse cloud shrinks into the coral before a diver who comes on, and comes back out to one who hangs still
+        if (g.mode === 'cloud') {
+          const Hd = RF.hide, on = F.din && (dd < hd.r + Hd.touch || (dd < hd.r + Hd.near && F.dsp > Hd.slow));
+          g.hide = clamp(g.hide + (on ? dt / Hd.in : -dt / Hd.back), 0, Hd.share);
+        }
+        // a client for the cleaner shrimps
+        if (g.stn) {
+          const CL = RF.clean; g.clT -= dt;
+          if (g.cl >= 0 && (g.clT <= 0 || nt > 0.4 || g.alarm > 0.5)) { g.cl = -1; hd.client = false; g.clWait = CL.wait[0] + rnd() * (CL.wait[1] - CL.wait[0]); }
+          else if (g.cl < 0 && (g.clWait -= dt) <= 0 && nt < 0.3 && g.alarm < 0.3) { g.cl = g.i0 + ((rnd() * g.n) | 0); g.clT = CL.stay[0] + rnd() * (CL.stay[1] - CL.stay[0]); }
+        }
         // sergeant majors guard their patch: now and then one dashes at a diver who hangs close
         if (g.mode === 'top') {
           g.defWait -= dt; if (g.defT > 0) g.defT -= dt; else g.def = -1;
@@ -793,7 +835,8 @@ function createSchools(scene, A, world, rng, indo = false) {
               else { hX += Math.sin(r1) * 0.45; hZ += Math.cos(r1) * 0.45; hY += Math.sin(r1 * 3) * 0.2; vmax += 0.5; }
             }
           }
-          let home = 0;
+          let home = 0; const client = i === g.cl;
+          if (client) { hX = hd.x; hY = Math.max(fl, hd.y + RF.clean.up); hZ = hd.z; }
           if (den >= 0) {   // to bed: each fish at its own moment (its phase), down to a hole under its spot
             home = den > 0.04 + 0.86 * (ph / TAU) ? 1 : 0;
             if (IN[i]) {
@@ -801,7 +844,7 @@ function createSchools(scene, A, world, rng, indo = false) {
               IN[i] = 0; P[k] = hX; P[k + 2] = hZ; P[k + 1] = Math.min(fq(hX, hZ), gy(hX, hZ)) - L * 0.5; V[k] = V[k + 2] = 0; V[k + 1] = 0.35;   // out of the hole, nose up
             } else if (home) {
               if (fresh) { IN[i] = 1; inN++; writeHidden(arr, i * 16); continue; }
-              hX = P[k] + V[k] * 0.4; hZ = P[k + 2] + V[k + 2] * 0.4; hY = Math.min(fl, P[k + 1]) - 1; vmax = Math.max(vmax, 0.9);
+              hX = P[k] + V[k] * 0.4; hZ = P[k + 2] + V[k + 2] * 0.4; hY = Math.min(fl, P[k + 1]) - 1; vmax = Math.max(vmax, g.hide > nt ? 1.7 : 0.9);
               if (P[k + 1] < fl - 0.1 - L * 0.55 && P[k + 1] < gy(P[k], P[k + 2]) - L * 0.4) { IN[i] = 1; inN++; writeHidden(arr, i * 16); continue; }
             }
           }
@@ -830,14 +873,20 @@ function createSchools(scene, A, world, rng, indo = false) {
           const nx = Math.sin(Y[i]), nz = Math.cos(Y[i]), fw = Math.max(V[k] * nx + V[k + 2] * nz, 0), sd = clamp((V[k] * nz - V[k + 2] * nx) * 0.3, -0.12 - 0.5 * scared, 0.12 + 0.5 * scared);
           P[k] += (nx * fw + nz * sd) * dt; P[k + 1] += V[k + 1] * dt; P[k + 2] += (nz * fw - nx * sd) * dt;
           if (!home && P[k + 1] < fl) { P[k + 1] = Math.min(fl, P[k + 1] + (den < 0 ? 1.2 * dt + Math.max(0, fl - P[k + 1] - 0.25) : 0.5 * dt)); if (V[k + 1] < 0) V[k + 1] = 0; }   // over the rock, never into it (one coming out of its hole: up)
-          const pitch = home && P[k + 1] < fl + 0.4 ? -0.9 : feed ? -0.75 : clamp(V[k + 1] / Math.max(hs, 0.25) * 0.8, -0.7, 0.7);
+          if (client && !hd.client) { const cx = hX - P[k], cy = hY - P[k + 1], cz = hZ - P[k + 2]; if (cx * cx + cy * cy + cz * cz < 0.12) hd.client = true; }   // in its place: the shrimps set to work
+          const pitch = home && P[k + 1] < fl + 0.4 ? -0.9 : feed ? -0.75 : client && hd.client ? 0.75 : clamp(V[k + 1] / Math.max(hs, 0.25) * 0.8, -0.7, 0.7);
           PT[i] += (pitch - PT[i]) * Math.min(1, dt * 6);
           writeTRS(arr, i * 16, P[k], Math.min(P[k + 1], -0.25), P[k + 2], Y[i], -PT[i], clamp(-WY[i] * 0.08, -0.35, 0.35), L * sc * KK.slim, L * sc * KK.deep, L * sc);
+          const ex = P[k] - F.cx, ey = P[k + 1] - F.cy, ez = P[k + 2] - F.cz, nr = RF.near.r + NR[i] * 0.8, full = nn < NC && ex * ex + ey * ey + ez * ez < nr * nr ? 1 : 0;
+          if (full) { for (let q = 0; q < 16; q++) nArr[nn * 16 + q] = arr[i * 16 + q]; nKind.array[nn * 2] = KD[i]; nKind.array[nn * 2 + 1] = kindAttr.array[i * 2 + 1] % 100; nn++; }
+          if (full !== NR[i]) { NR[i] = full; kindAttr.array[i * 2 + 1] = kindAttr.array[i * 2 + 1] % 100 + full * 100; kDirty = true; }
         }
         g.inN = inN;
       }
       mesh.visible = any;
       if (dirty) mesh.instanceMatrix.needsUpdate = true;
+      if (kDirty) { kindAttr.needsUpdate = true; kDirty = false; }
+      nearMesh.count = nn; nearMesh.visible = nn > 0; if (nn) { nearMesh.instanceMatrix.needsUpdate = true; nKind.needsUpdate = true; }
     },
   };
 }
@@ -1147,6 +1196,9 @@ function createBottom(scene, A, world, rng) {
   const stars = [];
   for (const s of A.sand.slice(0, 5)) for (let j = 0; j < 2; j++) { const [x, z] = around(s.x, s.z, 0.5, s.r); stars.push({ x, z, yaw: rng() * TAU, s: 0.8 + rng() * 0.6, c: j }); }
   for (const h of A.heads.slice(0, 8)) { const [x, z] = around(h.x, h.z, h.r * 0.9, h.r + 1.2); stars.push({ x, z, yaw: rng() * TAU, s: 0.8 + rng() * 0.6, c: 2 + (stars.length % 2) }); }
+  // more of both at the foot of the heads, where the sand meets the rock (their own dice, so that nothing else on the reef moves)
+  const r2 = mulberry(9071), foot = (h, m) => { const a = r2() * TAU, q = h.r + m * r2(); return [h.x + Math.sin(a) * q, h.z + Math.cos(a) * q, a]; };
+  for (const h of A.heads.slice(0, 12)) { const [x, z] = foot(h, 1.4); stars.push({ x, z, yaw: r2() * TAU, s: 0.8 + r2() * 0.7, c: (r2() * 4) | 0 }); }
   const starCols = [C('#3f74e8'), C('#ff6a3d'), C('#9b5fe0'), C('#ff9e3d')];
   kind('starfish', starfishGeo(), lifeMat('star', {
     vert: 'transformed.y += aP.x * aP.x * (0.25 + 0.15 * sin(uTime * 0.4 + instanceMatrix[3].x * 2.0 + atan(position.x, position.z) * 2.0));',
@@ -1156,9 +1208,10 @@ function createBottom(scene, A, world, rng) {
   for (const h of A.holes.slice(0, 8)) for (let j = 0; j < 2; j++) { const a = rng() * TAU; urch.push({ hx: h.x - h.nx * 0.2 + Math.sin(a) * 0.4, hz: h.z - h.nz * 0.2 + Math.cos(a) * 0.4, ox: h.nx * (1 + rng()), oz: h.nz * (1 + rng()), s: 0.8 + rng() * 0.5 }); }
   for (const l of A.ledges.slice(0, 6)) for (let j = 0; j < 2; j++) { const a = rng() * TAU; urch.push({ hx: l.x + Math.sin(a) * 0.5, hz: l.z + Math.cos(a) * 0.5, ox: Math.sin(a) * 1.1, oz: Math.cos(a) * 1.1, s: 0.8 + rng() * 0.5 }); }
   for (const u of urch) { u.x = u.hx; u.z = u.hz; u.yaw = rng() * TAU; }
+  for (const h of A.heads.slice(0, 10)) { const [x, z, a] = foot(h, 0.3); urch.push({ x, z, hx: x, hz: z, ox: Math.sin(a) * 1.2, oz: Math.cos(a) * 1.2, s: 0.7 + r2() * 0.5, yaw: r2() * TAU }); }
   kind('urchin', urchinGeo(), lifeMat('urchin', {
     vert: 'transformed.xz += vec2(sin(uTime * 1.1 + aP.y * 1.7), cos(uTime * 0.9 + aP.y * 2.3)) * 0.035 * aP.x * aP.x;',
-  }), urch, 0, (it, i) => (i % 3 === 0 ? C('#5a2a6e') : i % 3 === 1 ? C('#2a2430') : C('#8a2f3a')), true);
+  }), urch, 0, (it, i) => (i % 3 === 0 ? C('#6e3488') : i % 3 === 1 ? C('#33293c') : C('#a03a44')), true);
   // sea cucumbers on sand: inch along with a peristaltic wave
   const cuc = [];
   for (const s of A.sand.slice(0, 5)) for (let j = 0; j < 2; j++) { const [x, z] = around(s.x, s.z, 0.3, s.r * 0.8); cuc.push({ x, z, cx: s.x, cz: s.z, r: s.r * 0.85, yaw: rng() * TAU, s: 0.9 + rng() * 0.5, sp: 0.012 + rng() * 0.01 }); }
@@ -1241,10 +1294,10 @@ function createShrimp(scene, A, rng) {
         const vis = F.close && nearFocus(F, s.x, s.z, R_NEAR) && inView(F, s.x, s.y, s.z, 0.4);
         if (!vis) { if (shown[i]) { writeHidden(arr, i * 16); shown[i] = 0; dirty = true; } continue; }
         shown[i] = 1; any = true; dirty = true;
-        const dd = diverDist(F, s.x, s.y, s.z), keen = dd < 3 ? 1 : 0;   // "come and be cleaned": they step toward the diver and sway
+        const dd = diverDist(F, s.x, s.y, s.z), keen = dd < 3 ? 1 : 0, busy = s.h.client ? 1 : 0;   // "come and be cleaned": they step toward the diver and sway
         const tx = keen ? clamp((F.dx - s.x) * 0.15, -0.35, 0.35) : 0, tz = keen ? clamp((F.dz - s.z) * 0.15, -0.35, 0.35) : 0;
         s.ox += (tx - s.ox) * lerpK(2, dt); s.oz += (tz - s.oz) * lerpK(2, dt);
-        const sway = Math.sin(F.t * (keen ? 6 : 1.6) + s.ph) * (keen ? 0.5 : 0.18);
+        const sway = Math.sin(F.t * (keen ? 6 : busy ? 4.5 : 1.6) + s.ph) * (keen ? 0.5 : busy ? 0.4 : 0.18);   // (busy: a fish hangs over them to be cleaned)
         const yaw = keen ? Math.atan2(F.dx - s.x, F.dz - s.z) + sway : s.yaw + sway;
         writeTRS(arr, i * 16, s.x + s.ox, s.y + Math.abs(Math.sin(F.t * 2 + s.ph)) * 0.02 * (1 + keen * 2), s.z + s.oz, yaw, -0.2, sway * 0.3, 1.5);
       }
@@ -2014,7 +2067,7 @@ function createLightShafts(scene, rng) {
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: `uniform float uInt; varying vec2 vUv; varying float vF;
-      void main() { float a = sin(3.14159 * vUv.x); a *= a; a *= pow(1.0 - vUv.y, 1.6) * smoothstep(0.0, 0.08, vUv.y);
+      void main() { float a = sin(3.14159 * vUv.x); a *= a; a *= pow(max(1.0 - vUv.y, 0.0), 1.6) * smoothstep(0.0, 0.08, vUv.y);
         gl_FragColor = vec4(vec3(0.75, 0.95, 1.0) * a * vF * uInt, 1.0); }`,
   });
   const mesh = new THREE.Mesh(geo, mat);

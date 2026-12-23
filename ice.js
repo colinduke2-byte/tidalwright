@@ -39,6 +39,7 @@
 import * as THREE from 'three';
 import { mulberry, N, clamp, sm, mix, TAU } from './islands/common.js';
 import * as S from './shore.js';
+import { LAYER } from './shared.js';
 import { frameBudget } from './lod.js';
 import { tidePhase, TIDE_PERIOD } from './tides.js';
 import { sharedDay } from './net.js';   // Phase 13 (3.5): a co-op guest reads the clock on the host's day
@@ -323,9 +324,9 @@ export function* bergGen(q, detail = 3, aboveOnly = false, pace = null) {
   // 3b. fracture planes: where it broke, clean flat faces with hard edges among the worn parts. One or two near-vertical walls (a
   // fresh blue face) and one or two steeper cuts through a shoulder of the top; each shaves off what stands beyond it, above the
   // waterline only (the notch and the keel keep their shape)
-  { const nCut = 2 + Math.floor(r() * 3), sup = (n) => { let m = -1e9; for (let i = 0; i < nv; i++) if (pos[i * 3 + 1] > 0.5) m = Math.max(m, pos[i * 3] * n.x + pos[i * 3 + 1] * n.y + pos[i * 3 + 2] * n.z); return m; };
+  { const nCut = 5 + Math.floor(r() * 4), sup = (n) => { let m = -1e9; for (let i = 0; i < nv; i++) if (pos[i * 3 + 1] > 0.5) m = Math.max(m, pos[i * 3] * n.x + pos[i * 3 + 1] * n.y + pos[i * 3 + 2] * n.z); return m; };
     for (let c = 0; c < nCut; c++) {
-      const wall = c < 1 + (r() < 0.5 ? 1 : 0), th = r() * TAU, ny = wall ? mix(-0.08, 0.12, r()) : mix(0.35, 0.6, r()), h = Math.sqrt(1 - ny * ny);
+      const wall = c < 3 + (r() < 0.5 ? 1 : 0), th = r() * TAU, ny = wall ? mix(-0.08, 0.12, r()) : mix(0.35, 0.6, r()), h = Math.sqrt(1 - ny * ny);
       const n = { x: Math.cos(th) * h, y: ny, z: Math.sin(th) * h }, lim = sup(n) * (wall ? mix(0.8, 0.9, r()) : mix(0.88, 0.95, r()));
       for (let i = 0; i < nv; i++) {
         const y = pos[i * 3 + 1]; if (y < 0.4 || sp.v[i * 3 + 1] < 0) continue;
@@ -350,7 +351,7 @@ export function* bergGen(q, detail = 3, aboveOnly = false, pace = null) {
   yield* step();
   // 5. the colour at each corner: white to pale blue by facing and height, blue in the shade and the cracks, a wet sheen and a
   // soft turquoise notch at the waterline, the turquoise glow below. Every change is a smooth function, so no zigzag at a facet.
-  const vc = new Float32Array(nv * 3), ta = new THREE.Color(), tb = new THREE.Color(), cs = size / 20;
+  const strat = { x: (((q.seed * 0.61803) % 1) - 0.5) * 0.7, z: (((q.seed * 0.41421) % 1) - 0.5) * 0.7, w: 3.2 + 3 * ((q.seed * 0.73205) % 1) }, vc = new Float32Array(nv * 3), ta = new THREE.Color(), tb = new THREE.Color(), cs = size / 20;
   for (let i = 0; i < nv; i++) {
     const y = pos[i * 3 + 1], ny = sn[i * 3 + 1], hol = cav[i] / cs;
     ta.copy(COL.face).lerp(COL.snow, sm(0.3, 0.85, ny));                                  // tops and ledges snow-white
@@ -359,11 +360,12 @@ export function* bergGen(q, detail = 3, aboveOnly = false, pace = null) {
     const dry = sm(0.6, 2.2, y);                                                           // (no crack blue in the wet notch)
     ta.lerp(COL.crack, 0.85 * sm(0.35, 0.8, hol) * dry).lerp(COL.deep, 0.6 * sm(0.8, 1.6, hol) * dry);   // cracks and hollows
     ta.lerp(COL.fresh, 0.75 * cutA[i] * (1 - sm(0.45, 0.85, ny)));                        // fresh breaks: a cleaner blue
+    { const st = (y + pos[i * 3] * strat.x + pos[i * 3 + 2] * strat.z) / strat.w, k = Math.abs(st - Math.round(st)), n = Math.round(st); if (n % 3 !== 0) ta.lerp(n % 2 ? COL.band : COL.crack, 0.6 * sm(0.16, 0.05, k) * sm(1.5, 3.5, y) * (1 - 0.6 * sm(0.5, 0.9, ny))); }   // old layers, tilted since it rolled: clear blue ice between the white
     ta.lerp(COL.wet, 0.45 * sm(2.4, 0.4, y));                                              // the wet sheen near the water
     ta.lerp(COL.wet, 0.6 * sm(0.9, -0.2, y) * (1 - sm(-0.6, -2.4, y)));                    // the notch, soft turquoise
     const dd = clamp(-y / D, 0, 1);
     tb.copy(COL.glow).lerp(COL.under, sm(0.03, 0.4, dd)).lerp(COL.keel, sm(0.4, 1, dd)).lerp(COL.glow, 0.35 * sm(0.3, 0.7, ny));
-    const w = sm(-0.6, -2.6, y), k = mix(aboveOnly ? FAR_LIFT : 1, GLOW, w);   // (the far model a shade brighter: it stays a pale shape in the haze)
+    const w = sm(-0.6, -2.6, y), k = mix(aboveOnly ? FAR_LIFT : 1, GLOW * (1.25 + 1.9 * sm(0.1, -0.7, ny)), w);   // (the far model a shade brighter: it stays a pale shape in the haze)
     ta.lerp(tb, w);
     vc[i * 3] = ta.r * k; vc[i * 3 + 1] = ta.g * k; vc[i * 3 + 2] = ta.b * k;
   }
@@ -622,7 +624,7 @@ export function createPack(ice) {
 
 // ---- the floes' models ------------------------------------------------------------------------------------------------------------
 const FC = {
-  snow: S.C('#f4f8fa'), snow2: S.C('#e6eef2'), bare: S.C('#cfe0e6'), wet: S.C('#b4d0d8'), pond: S.C('#8ec6d3'), rim: S.C('#dbe9ee'),
+  snow: S.C('#f4f8fa'), snow2: S.C('#e6eef2'), bare: S.C('#cfe0e6'), wet: S.C('#b4d0d8'), pond: S.C('#8ec6d3'), rim: S.C('#dbe9ee'), pool: S.C('#7cc3d6'), poolDeep: S.C('#3f97b8'),
   bevel: S.C('#a6d4d6'), edge: S.C('#5fb4b1'), water: S.C('#5cb9b3'), under: S.C('#5fd0cc'), keel: S.C('#3aa6b3'), ridge: S.C('#d3e8ef'),
 };
 const _ca = new THREE.Color(), _cb = new THREE.Color();
@@ -642,17 +644,18 @@ export function floeTris(f, detail, P, C, ox = 0, oz = 0) {
   // edges are worn: each corner ground off into two and the long edges dented a little
   let O = f.poly;
   if (detail === 0 && !pan) O = O.filter((_, i) => i % 2 === 0);
-  if (detail === 0 && pan) { const Q = []; for (let i = 0; i < O.length; i++) { const A = O[i], B = O[(i + 1) % O.length], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, k = Math.min(0.28, 5 / l); Q.push([A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k], [B[0] + (A[0] - B[0]) * k, B[1] + (A[1] - B[1]) * k]); } O = Q; }   // (its corners worn, as near)
-  if (detail > 0 && pan) {   // round, cutting each corner (more off the long edges' ends, never over 5 m), and a dent or bulge
-    for (let pass = 0; pass < 1; pass++) {
-      const Q = [], n = O.length;
-      for (let i = 0; i < n; i++) {
-        const A = O[i], B = O[(i + 1) % n], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, k = Math.min(0.3, 5 / l) * mix(0.75, 1, r());
-        Q.push([A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k], [B[0] + (A[0] - B[0]) * k, B[1] + (A[1] - B[1]) * k]);
-      }
-      O = Q;
+  // a pan's edge is broken, not cut: its corners snapped off, and bites and spurs along the long sides (near and far alike, from
+  // the pan's own seed, so nothing jumps when the near model takes over)
+  if (pan) {
+    const e = mulberry(f.seed ^ 0x51f3), Q = [], m = O.length;
+    for (let i = 0; i < m; i++) {
+      const A = O[i], B = O[(i + 1) % m], dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy) || 1, k = Math.min(0.24, 4 / l) * mix(0.5, 1, e());
+      const at = (t, d) => { const x = A[0] + dx * t, y = A[1] + dy * t, h = Math.hypot(x, y) || 1, q = 1 - d / h; Q.push([x * q, y * q]); };
+      at(k, 0);
+      if (l > 5) { const t = mix(0.32, 0.46, e()), d = Math.min(2.6, l * mix(0.05, 0.13, e())); if (e() < 0.6) { at(t, d); if (l > 14) at(t + mix(0.1, 0.22, e()), e() < 0.5 ? -d * 0.25 : d * 0.4); } else at(t + 0.1, -d * 0.35); }
+      at(1 - k * mix(0.5, 1, e()), 0);
     }
-    O = O.map((p) => { const k = 1 + 0.035 * N(p[0] * 0.25 + f.seed % 97, p[1] * 0.25); return [p[0] * k, p[1] * k]; });
+    O = Q;
   }
   const n = O.length, TH = O.map((p) => Math.atan2(p[1], p[0])), R = O.map((p) => Math.hypot(p[0], p[1]));
   const tone = f.tone, bare = tone > 0.72, wetTop = tone > 0.86;
@@ -680,11 +683,17 @@ export function floeTris(f, detail, P, C, ox = 0, oz = 0) {
     return (P.length - n0) / 3;
   }
   // near: the rings, from the middle out and down
-  const rings = pan ? [[0.55, 'top'], [0.88, 'rim'], [1.0, 'bevel'], [1.02, 'water'], [0.9, 'keel']] : cake ? [[0.95, 'rim'], [1.02, 'water'], [0.88, 'keel']] : [[0.86, 'rim'], [1.0, 'bevel'], [1.02, 'water'], [0.9, 'keel']];
-  const ringPts = rings.map(([q, kind]) => TH.map((th, i) => {
+  const pool = pan && f.r > 6 && !bare && r() < 0.55;   // a melt pool lies in the middle of about half of them
+  const rings = pan ? [...(pool ? [[0.3, 'pond'], [0.345, 'bank']] : []), [0.62, 'top'], [0.93, 'heave'], [1.0, 'bevel'], [1.02, 'water'], [0.9, 'keel']] : cake ? [[0.95, 'rim'], [1.02, 'water'], [0.88, 'keel']] : [[0.86, 'rim'], [1.0, 'bevel'], [1.02, 'water'], [0.9, 'keel']];
+  const ringPts = rings.map(([q0, kind]) => TH.map((th, i) => {
+    let q = q0;
+    if (kind === 'pond' || kind === 'bank') q *= 1 + 0.42 * N(Math.cos(th) * 1.4 + so, Math.sin(th) * 1.4 - so);
     const p0 = pt(th, R[i] * q, 0), x = p0[0], z = p0[2];
     let y, col;
     if (kind === 'top') { y = yTop(x, z, q); col = topAt(x, z, q); }
+    else if (kind === 'pond') { y = fb * 0.93; col = FC.pool; }
+    else if (kind === 'bank') { y = fb * 0.97 + drift * 0.45; col = topAt(x, z, q); }
+    else if (kind === 'heave') { y = yTop(x, z, 0.85) + (0.05 + 0.3 * Math.max(0, N(th * 2.6 + so, so * 0.7))) * Math.min(1, f.r / 9); col = FC.snow; }   // the snow and broken ice pushed up along its edge
     else if (kind === 'rim') { y = yTop(x, z, 0.9) * (cake ? 1 : 0.96); col = topAt(x, z, 0.95); }
     else if (kind === 'bevel') { y = fb * mix(0.45, 0.65, r()); col = _cb.copy(FC.bevel).lerp(FC.rim, 0.3 * r()).clone(); }
     else if (kind === 'water') { y = -0.06; col = FC.edge; }
@@ -692,7 +701,7 @@ export function floeTris(f, detail, P, C, ox = 0, oz = 0) {
     const p = pt(th, R[i] * q, y);
     return V(p, col);
   }));
-  const cTop = V([0, yTop(0, 0, 0), 0], topAt(0, 0, 0)), cBot = V([0, -dr * 1.04, 0], _cb.copy(FC.keel).multiplyScalar(GLOW * 0.7));
+  const cTop = pool ? V([0, fb * 0.93, 0], FC.poolDeep) : V([0, yTop(0, 0, 0), 0], topAt(0, 0, 0)), cBot = V([0, -dr * 1.04, 0], _cb.copy(FC.keel).multiplyScalar(GLOW * 0.7));
   const jit = () => 1 + (r() - 0.5) * 0.06;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
@@ -770,11 +779,11 @@ export function installIce(ctx = {}) {
       const r = V.job.next();
       if (!r.done) return;
       V.job = null;
-      const m = new THREE.Mesh(r.value.geometry, S.mats().solid); m.name = `north-berg-${V.k}`; m.castShadow = true; m.receiveShadow = false;
+      const m = new THREE.Mesh(r.value.geometry, S.mats().solid); m.name = `north-berg-${V.k}`; m.castShadow = true; m.receiveShadow = false; m.layers.enable(LAYER.reflect);   // (the water mirrors it, as it does the land)
       m.userData.triangles = r.value.tris; m.visible = false; group.add(m); V.near = m;
     } catch (e) { V.job = null; V.noNear = true; console.warn(`An iceberg's model could not be built (${e.message})`); }
   }
-  function buildFar(V) { const m = bergMesh(V.q, 2, true); m.name = `north-berg-far-${V.k}`; m.castShadow = false; m.visible = false; group.add(m); V.far = m; }
+  function buildFar(V) { const m = bergMesh(V.q, 2, true); m.name = `north-berg-far-${V.k}`; m.castShadow = false; m.visible = false; m.layers.enable(LAYER.reflect); group.add(m); V.far = m; }
   function drop(V) { for (const m of [V.far, V.near]) if (m) { group && group.remove(m); m.geometry.dispose(); } V.far = V.near = null; V.job = null; }
 
   // ---- the pack ice (task 3.3): the floe field drawn in tiles, its drag on a boat, its floes solid for boats ----
@@ -802,7 +811,7 @@ export function installIce(ctx = {}) {
     for (const t of pack.tiles) { t.ox = (t.x0 + t.x1) / 2; t.oz = (t.z0 + t.z1) / 2; }
     pack.all = gridOf(res.floes, (f) => f.rb);
     pack.solid = gridOf(res.floes.filter((f) => f.r >= KP.floes.solid), (f) => f.rb);
-    pack.push = new Float32Array(res.floes.length * 2);
+    pack.push = new Float32Array(res.floes.length * 2); pack.look = new Float32Array(res.floes.length * 3); pack.near = new Map(); pack.given = new Set();
   }
   function stepPlan() {
     if (!pack.job) pack.job = PK.gen(ppace);
@@ -836,17 +845,41 @@ export function installIce(ctx = {}) {
       m.userData.triangles = r.value.tris; m.userData.ranges = r.value.ranges; m.userData.base = r.value.g.attributes.position.array.slice(); m.visible = false;
       m.position.set(t.ox, 0, t.oz); pack.group.add(m);
       if (isNear) t.near = m; else t.far = m;
-      for (const f of t.floes) if (pack.pushed.has(f.i)) writeFloe(f);   // a berg is pushing some of its floes now
+      for (const f of t.floes) if (pack.pushed.has(f.i) || pack.given.has(f.i)) writeFloe(f);   // a berg is pushing some of its floes now
     } catch (e) { t.job = null; t.broken = true; console.warn(`Part of the pack ice could not be built (${e.message})`); }
   }
-  /** Write floe f's place (its berg push) into its tile's models. */
+  // Ice gives way to her (looks only, on this player's screen: where the floes are, what stops her and what a berg pushes stay a function of the
+  // clock, the same for everybody). Small floes and cakes are shouldered aside and close in again behind her; a big one she leans on moves off a
+  // hand's breadth or two and dips at the edge she touches.
+  const GIVE = { reach: 6, most: 2.6, big: 0.5, out: 3.2, back: 0.12, dip: 0.09 };
+  function giveWay(dt) {
+    if (!pack.plan || !(dt > 0) || !boat || !boat.position || !boat.group) return;
+    const L = pack.look, now = pack.near; now.clear();
+    if (pack.drag > 0.005 && !boat.puppet || pack.given.size) {
+      const T = boat.tune || {}, bow = Math.max(3, (T.bow || 4.5)), hw = Math.max(0.8, bow * 0.27), fx = Math.sin(boat.heading), fz = Math.cos(boat.heading), bx = boat.position.x - F.d.x * pack.sway, bz = boat.position.z - F.d.z * pack.sway;
+      if (pack.drag > 0.005) near(pack.all, bx, bz, bow + GIVE.reach, (f) => {
+        const x = f.x + pack.push[f.i * 2] - bx, z = f.z + pack.push[f.i * 2 + 1] - bz, a = x * fx + z * fz, b = x * fz - z * fx, c = Math.max(-bow, Math.min(bow, a)), w = hw * Math.sqrt(Math.max(0.1, 1 - 0.8 * (c / bow) * (c / bow))), solid = f.r >= KP.floes.solid;
+        const da = a - c, d = Math.hypot(da, b), need = w + f.r * 0.95 + (solid ? 0.5 : 0.15); if (d >= need) return;
+        const k = Math.min(solid ? GIVE.big / (1 + f.r * 0.05) : GIVE.most, need - d), sd = Math.abs(b) > 0.05 ? Math.sign(b) : f.i & 1 ? 1 : -1, ex = (da * fx + (b || sd * 0.1) * fz), ez = (da * fz - (b || sd * 0.1) * fx), el = Math.hypot(ex, ez) || 1;
+        now.set(f.i, [ex / el * k, ez / el * k, -GIVE.dip * Math.min(1, k)]);
+      });
+    }
+    for (const i of now.keys()) pack.given.add(i);
+    for (const i of pack.given) {
+      const q = now.get(i), e = 1 - Math.exp(-dt * (q ? GIVE.out : GIVE.back)); let m = 0;
+      for (let k = 0; k < 3; k++) { const v = L[i * 3 + k], n = v + ((q ? q[k] : 0) - v) * (k === 2 && !q ? 1 - Math.exp(-dt * 1.5) : e); m = Math.max(m, Math.abs(n - v)); L[i * 3 + k] = n; }
+      if (!q && Math.abs(L[i * 3]) + Math.abs(L[i * 3 + 1]) < 0.02) { L[i * 3] = L[i * 3 + 1] = L[i * 3 + 2] = 0; pack.given.delete(i); m = 1; }
+      if (m > 0.0015) writeFloe(pack.plan.floes[i]);
+    }
+  }
+  /** Write floe f's place (its berg push, and how it gives way to her) into its tile's models. */
   function writeFloe(f) {
-    const t = f.tile, j = t.floes.indexOf(f), px = pack.push[f.i * 2], pz = pack.push[f.i * 2 + 1];
+    const t = f.tile, j = t.floes.indexOf(f), px = pack.push[f.i * 2] + pack.look[f.i * 3], pz = pack.push[f.i * 2 + 1] + pack.look[f.i * 3 + 1], py = pack.look[f.i * 3 + 2];
     for (const m of [t.near, t.far]) {
       if (!m) continue;
       const v0 = m.userData.ranges[j * 2], n = m.userData.ranges[j * 2 + 1]; if (v0 < 0) continue;
       const a = m.geometry.attributes.position, A = a.array, B = m.userData.base;
-      for (let v = v0; v < v0 + n; v++) { A[v * 3] = B[v * 3] + px; A[v * 3 + 1] = B[v * 3 + 1]; A[v * 3 + 2] = B[v * 3 + 2] + pz; }
+      for (let v = v0; v < v0 + n; v++) { A[v * 3] = B[v * 3] + px; A[v * 3 + 1] = B[v * 3 + 1] + py; A[v * 3 + 2] = B[v * 3 + 2] + pz; }
       a.addUpdateRange(v0 * 3, n * 3); a.needsUpdate = true;
     }
   }
@@ -925,6 +958,7 @@ export function installIce(ctx = {}) {
         if (obj) obj.position.y = ocean && ocean.heightAt ? ocean.heightAt(T.ox + dx, T.oz + dz, wt) * 0.6 : 0;
       }
       if (t - pack.pushT > 0.3 || t < pack.pushT) { pack.pushT = t; pushFloes(t); }
+      giveWay(dt);
     }
     if (job) frameBudget.run('north-pack', 4, (ms) => { ppace.ms = Math.min(8, Math.max(2, ms)); job.fn(); }, { d: Math.max(0, job.d - 100) });
   }
@@ -1079,7 +1113,7 @@ export function installIce(ctx = {}) {
     /** The pack ice (task 3.3): its plan (createPack), the floes once thrown, the drag on her now, the tiles drawn. */
     get pack() {
       if (!pack) return null;
-      return { plan: PK, floes: pack.plan ? pack.plan.floes : null, brash: pack.plan ? pack.plan.brash : null, drag: pack.drag, sway: pack.sway, pushed: pack.pushed.size,
+      return { plan: PK, floes: pack.plan ? pack.plan.floes : null, brash: pack.plan ? pack.plan.brash : null, drag: pack.drag, sway: pack.sway, pushed: pack.pushed.size, given: pack.given ? pack.given.size : 0, off: (i) => (pack.look ? Math.hypot(pack.look[i * 3], pack.look[i * 3 + 1]) : 0),
         push: pack.push, obstacles: (p, reach) => floeObstacles(p, reach, []), group: pack.group || null,
         tiles: pack.tiles.map((T) => ({ k: T.k, d: T.d, floes: T.floes.length, brash: T.brash.length, near: !!T.near, far: !!T.far, nearOn: T.nearOn, visible: !!((T.near && T.near.visible) || (T.far && T.far.visible)), tris: [T.near ? T.near.userData.triangles : 0, T.far ? T.far.userData.triangles : 0] })) };
     },

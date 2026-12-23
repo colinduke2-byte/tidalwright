@@ -31,7 +31,9 @@ import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { HULL_GLSL, RAIN_GLSL, nz, nzAt } from './ocean.js';   // the boats' hull masks and their own waves, and the rain's rings, drawn on the surface from below as well
 import { WAVEFIELD_GLSL } from './wavefield.js';
 import { audio as sharedAudio } from './audio.js';   // the one shared context and master bus: the player's volume, mute and ?mute=1 apply
-import { look as regionLook } from './region.js';   // Phase 12 (1.3): the current region's look.water (vis; colour and absorb from Phase 13, 1.3)
+import { setReefScheme } from './coral-look.js';
+import { NOW, ONE } from './oneworld.js';
+import { REGION, look as regionLook } from './region.js';   // Phase 12 (1.3): the current region's look.water (vis; colour and absorb from Phase 13, 1.3)
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -242,7 +244,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
           float x = vUv.x - 0.5;
           float a = exp(-x * x * 14.0) - 0.0302;                          // a soft bell across, exactly 0 at the ribbon's edge
           a *= 0.62 + 0.38 * sin(vUv.x * 19.0 + vSeed * 3.0 + uT * 0.35) * sin(vUv.x * 7.0 - vSeed + uT * 0.21);   // fine streaks
-          a *= smoothstep(0.0, 0.08, vUv.y) * pow(1.0 - vUv.y, 1.6);     // in from the surface, out into the water below
+          a *= smoothstep(0.0, 0.08, vUv.y) * pow(max(1.0 - vUv.y, 0.0), 1.6);     // in from the surface, out into the water below
           a *= smoothstep(0.4, 3.5, vZ);                                   // a shaft that sweeps past the lens fades before the near plane cuts it
           gl_FragColor = vec4(uCol * max(a, 0.0) * vF * uInt, 1.0);
         }`,
@@ -666,6 +668,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     // ---- the look under water: colours by depth, fog, sway (toon shader and this module's materials)
     const day = clamp(1 - SHARED.night.value, 0, 1) * sstep(0.02, 0.35, SHARED.sunDir.value.y);
     U.uDay.value = lerp(0.12, 1, day);
+    setReefScheme(camera.position.x, camera.position.z, ONE ? (NOW.w.coral > 0.5 ? 'coral' : NOW.w.north > 0.5 ? 'north' : null) : REGION.id);   // the crusts on the rock: this reef's colours
     if (under) {
       const clarity = clamp(SHARED.clarity.value, 0.25, 1.3), d = S.depth, ab = SHARED.uwAbs.value, wl = S.water ? regionLook() : null;
       // low sun (dawn, dusk): its warm light crosses far more water on the slant, so the red goes sooner and the reef,
@@ -673,6 +676,8 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       const lowSun = (1 - sstep(0.1, 0.5, SHARED.sunDir.value.y)) * clamp(1 - SHARED.night.value, 0, 1);
       const a0 = waterAbsorb(wl, _abs0);   // the region's look.water.absorb, else home's (shared.js UW_ABS_HOME)
       ab.set(a0.x * (1 + 2.4 * lowSun), a0.y * (1 + 0.5 * lowSun), a0.z);
+      SHARED.uwEye.value = (1 - 0.72 * lowSun) * (1 - 0.65 * clamp(SHARED.night.value, 0, 1));   // (by night there is little colour to see without a lamp)
+      SHARED.uwBal.value.set(1 - 0.18 * lowSun, 1 + 0.05 * lowSun, 1 + 0.8 * lowSun);
       const sh = SHARED.waterShallow.value, dp = SHARED.waterDeep.value;
       // (the sky's deep-water colour is tuned for looking down from a boat: seen from inside it is a fuller blue. Clear
       //  Caribbean water is blue from a couple of metres down, cyan only right under the surface: no green in the daylight)
@@ -793,7 +798,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       const flick = 1 + 0.015 * Math.sin(t * 31);
       SHARED.spotPos.value.set(light.pos.x, light.pos.y, light.pos.z, SPOT_REACH);
       SHARED.spotDir.value.set(light.dir.x, light.dir.y, light.dir.z, SPOT_CONE);
-      SHARED.spotCol.value.set(1.25, 1.12, 0.9).multiplyScalar(light.k * flick);
+      SHARED.spotCol.value.set(1.5, 1.14, 0.74).multiplyScalar(light.k * flick);
       // the beam: where the axis meets the seabed or the surface it is soaked up (softly, in the shader)
       let hit = BEAM_LEN;
       if (under) {

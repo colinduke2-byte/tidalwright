@@ -12,7 +12,8 @@
 //   - at the root wall the smack's bowsprit still stops her before her stem reaches it (she stays out where she can turn,
 //     tests/row/canals-node.mjs Grandmother spur).
 //   - before and after: tiers 0 to 5 on every bottom, and the smack at the roots, ground at exactly the frame and position
-//     recorded from the code before the smack fix (tests/ship/ground-old.json, written with --record), bit for bit.
+//     recorded from the code before the smack fix (tests/ship/ground-old.json, written with --record), bit for bit. (Only where
+//     and when since grounding.js: the throw back at 35 % of her speed that followed is gone on purpose.)
 import { FORCE } from '../../seaforce.js';
 import { WINDF } from '../../windfield.js';
 import { register } from 'node:module';
@@ -34,6 +35,8 @@ const SHORES = {
 };
 // The record was made in still water: no coastal stream or surf (seaforce.js, tests/water/wavefield-node.mjs checks those), which
 // would carry her a hand's breadth sideways on the way in. Everything about how and where she grounds is checked as before.
+// (the record was made with the helm of before 22 December 2026, heel.js HELM_TABLE: these are its numbers)
+const OLD_HELM = { rateK: 1, lagK: 1, flowK: 1, turnDrag: 0.12, turnLean: -0.02 }, OLD_SKID = { cutter: 0.03, schooner: 0.05, classic: 0.07, dinghy: 0.02, skiff: 0.09, smack: 0.05 };
 FORCE.stream = FORCE.rush = FORCE.back = FORCE.shoal = 0;
 // And in the even wind and the cat's-paws of that day (windfield.js and gusts.js have their own checks, tests/wx/windfield-node.mjs).
 WINDF.lee = 1; WINDF.funnel = WINDF.corner = WINDF.cushion = WINDF.ahead = WINDF.behind = 0;
@@ -45,7 +48,7 @@ function run(tier, shore) {
   // is 51.5 m ahead of her origin, past them; every boat before her starts at 0, as in the record)
   const back = Math.max(0, (tier ? RIG[tier].bow - 0.2 : 3.5) - 25);
   const boat = createBoat(scene, ocean, { groundAt: ground, spawn: { x: 0, z: -back, heading: 0 } });
-  applyTune(boat, tier, {});
+  applyTune(boat, tier, {}); Object.assign(boat.tune, OLD_HELM, { skid: OLD_SKID[TIERS[tier].id] || 0 });
   boat.position.set(0, 0, -back); boat.heading = 0;
   let t = 0, hitN = -1, at = null, after = null;
   for (let n = 0; n < 30 * 40; n++) {
@@ -53,7 +56,7 @@ function run(tier, shore) {
     const z0 = boat.position.z;
     if (hitN < 0) { boat.heading = 0; boat.speed = SPEED; }
     boat.update(DT, t, { rudder: 0, trim: 0, crewed: true });
-    if (hitN < 0 && boat.position.z < z0 + 0.5 * SPEED * DT) { hitN = n; at = [z0, boat.position.x, boat.position.z]; }
+    if (hitN < 0 && (boat.debug.st.aground > 0 || boat.position.z < z0 + 0.5 * SPEED * DT)) { hitN = n; at = [z0, boat.position.x, boat.position.z]; }
     if (hitN >= 0 && n === hitN + 45) { after = [boat.position.x, boat.position.z, boat.speed, boat.heading]; break; }
   }
   return { hitN, at, after, probe: boat.tune.probes[0], limit: boat.tune.ground };
@@ -78,7 +81,7 @@ for (let tier = 0; tier < TIERS.length; tier++) {
         `tier ${tier} (${name}) ${shore}: grounds with ${(-g0).toFixed(2)} m of water under her forefoot (her limit ${r.limit} m), at z ${z.toFixed(2)}`);
     } else check(stem < 40 + 1e-9, `tier ${tier} (${name}) roots: stops with her stem ${(40 - stem).toFixed(2)} m short of the root wall`);
     if (!o) continue;   // (a boat newer than the record, the pearl lugger and the catamaran: only where she grounds is checked)
-    const same = JSON.stringify(r.at) === JSON.stringify(o.at) && r.hitN === o.hitN && JSON.stringify(r.after) === JSON.stringify(o.after);
+    const same = r.at[0] === o.at[0] && r.hitN === o.hitN;   // (where and when; what follows is no longer the old bounce: grounding-node.mjs)
     if (tier !== 6 || shore === 'roots') check(same, `tier ${tier} (${name}) ${shore}: grounds exactly as before (frame ${r.hitN}, z ${r.at[0]}; before: frame ${o.hitN}, z ${o.at[0]})`);
     else check(r.at[0] - o.at[0] > 1.1, `tier ${tier} (${name}) ${shore}: now grounds at z ${r.at[0].toFixed(2)}, ${(r.at[0] - o.at[0]).toFixed(2)} m further in than before (z ${o.at[0].toFixed(2)}; her old bow probe reached 1.2 m past her forefoot)`);
   }
@@ -91,7 +94,7 @@ for (let tier = 0; tier < TIERS.length; tier++) {
   const scene = new THREE.Scene(), ocean = createOcean(scene); ocean.setWeather({ windSpeed: 4, wave: 0.1 });
   const ground = (x, z) => (z > 40 ? -0.2 : -2.4 + 0.02 * Math.sin(x * 0.9));
   const boat = createBoat(scene, ocean, { groundAt: ground, spawn: { x: 0, z: 0, heading: 0 } });
-  applyTune(boat, tier, {});
+  applyTune(boat, tier, {}); Object.assign(boat.tune, OLD_HELM, { skid: OLD_SKID[TIERS[tier].id] || 0 });
   boat.position.set(0, 0, 40.3 - boat.tune.probes[0]); boat.heading = 0;   // her forefoot 0.3 m into the wall
   let t = 0; const z0 = boat.position.z, x0 = boat.position.x;
   for (let n = 0; n < 90; n++) { t += DT; SHARED.time.value = t; ocean.update(t, boat.position); boat.heading = 0; boat.speed = -0.6; boat.update(DT, t, { rudder: 0, trim: 0, crewed: true }); }

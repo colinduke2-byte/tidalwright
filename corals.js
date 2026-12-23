@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { frameBudget } from './lod.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { partOf } from './oneworld.js';
-import { GB, coralLook, rockLook, gridNormals } from './coral-look.js';
+import { GB, PAT, coralLook, rockLook, gridNormals, reefScheme } from './coral-look.js';
 import { coarse, blobGeo, staghorn, elkhorn, pillar, brain, starBoulder, seaWhips, seaFan, barrelSponge, tubeSponge, encrusting, grassTuft, rubble, anemone, carpetAnemone, finger, fireCoral, lettuce, plateCoral, coralline, cupCoral, zoanthids, seaPen, blackCoral, vaseSponge, ropeSponge, deadStag } from './coral-shapes.js';
 import { REGION as CUR_REGION, onRegionChange } from './region.js';   // Phase 12 task 2.1: a region's reef zones (section 11)
 // Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
@@ -145,34 +145,34 @@ for (const key of KIND_KEYS) {
   const d = CORAL_KINDS[key], [H, W] = KIT_SIZE[key], [bH, bW] = KIT_BIG[key] ?? [H, W];
   d.sCap = Math.min(H / d.h, W / d.w); d.bigCap = Math.min(bH / d.h, bW / d.w);
 }
-// Caribbean colours: about 80 percent earth tones (ochre, tan, golden and olive brown, mustard, muted purple) and the
-// rest accents (purple fans, yellow tube sponges, red rope sponges, an azure vase, orange cup corals). Water and the
-// dive light do the rest; recipeColour only nudges these a little and never brightens them.
+// Caribbean colours: about 80 percent of the stony corals in warm, full earth tones (gold, ochre, rust, olive), the rest green and
+// lilac; the accents are the soft corals and sponges (violet fans, yellow tubes, red ropes, an azure vase, orange cups). A reef with a
+// scheme of its own (coral-look.js REEF_SCHEMES) takes its colours from there. recipeColour only nudges them a little.
 const PAL = {
-  brain: ['#a98a52', '#9c8a58', '#b09662', '#8e8a5c', '#a07e50', '#867f5a'],
-  stag: ['#b08850', '#a47c48', '#bc965c', '#9a7a4c'],
-  elk: ['#b48648', '#a67a42', '#c09252', '#9c7444'],
-  plate: ['#8a7458', '#9a8462', '#7e6e5a', '#a08a6a'],
-  pillar: ['#c2ae84', '#b6a47c', '#bcae88'],
-  finger: ['#b4a26c', '#a69e72', '#9a8e86', '#ae9a64'],
-  lettuce: ['#a68c5c', '#9a8a62', '#8c8a5e'],
-  star: ['#8e7c52', '#7e7a52', '#a08458', '#727452', '#98806a', '#8a7a5e'],
-  fire: ['#c4a24c', '#b89c52', '#ccac5a'],
-  fan: ['#7c5480', '#8a5c88', '#6e4c74', '#b0944c', '#946a8c'],
-  whip: ['#7a6450', '#8a6a5a', '#6e5a62', '#967858', '#64566a'],
-  anem: ['#d2c2a4', '#c4b09e', '#b8a0aa'],
-  carpet: ['#a49a6a', '#8f9670'],
-  zoan: ['#a8985a', '#9a9062', '#b0a070'],
-  barrel: ['#8a5a48', '#7c5046', '#946452', '#86604c'],
-  tube: ['#c8a83c', '#7c5c8c', '#a06a58', '#b08a48'],
-  vase: ['#5f86b0', '#8a7aa2'],
-  rope: ['#a84a3c', '#b0643e', '#7a5a8a'],
-  encrust: ['#a46a5a', '#ae7a52', '#8a6a6a', '#c08c50', '#9a7a8a'],
-  coralline: ['#b48a92', '#a6808e', '#bc9098'],
+  brain: ['#b5953f', '#a08a3e', '#bd9a4c', '#968c48', '#ad7f3e', '#82925a'],
+  stag: ['#be8a43', '#ad7c3e', '#c59c58', '#a87f6e'],
+  elk: ['#b4813f', '#a7743a', '#c1934c', '#a06c38'],
+  plate: ['#9a7650', '#a88450', '#87706a', '#a86f4a'],
+  pillar: ['#c4a878', '#b89a6c', '#bfae80'],
+  finger: ['#bda25c', '#ab9a5c', '#a8869a', '#b58f58'],
+  lettuce: ['#ae8a48', '#918c54', '#a4704c'],
+  star: ['#9c8238', '#8c8446', '#b08040', '#8a7aa6', '#a8604a', '#83935e'],
+  fire: ['#be9744', '#b88b40', '#c6a45a'],
+  fan: ['#8a4a98', '#9c5298', '#744894', '#c4982e', '#a8588e'],
+  whip: ['#8f5f4a', '#9a5a62', '#7c5678', '#ae8440', '#6c5a8a'],
+  anem: ['#dcc49c', '#cfa69c', '#bc96b4'],
+  carpet: ['#a89a4e', '#7fa06a'],
+  zoan: ['#b89a3e', '#959350', '#c08a4a'],
+  barrel: ['#a05840', '#8c4c44', '#ac6a4c', '#94583e'],
+  tube: ['#d8b22e', '#8352a0', '#c0643c', '#cf962e'],
+  vase: ['#4f8cc0', '#8a72b8'],
+  rope: ['#bc3c30', '#c8622e', '#8c4c9a'],
+  encrust: ['#c05a48', '#cc7a34', '#a85a84', '#d6982e', '#9a62a4'],
+  coralline: ['#c47c92', '#b86c8c', '#cc8c9c'],
   grass: ['#ffffff', '#e8ffe0', '#f0f8d0'],
   pen: ['#c4a678', '#b89a70', '#a88a74'],
   black: ['#e6dec6', '#d8cfa8', '#e0d4b4'],
-  cup: ['#d0782c', '#c86a32', '#d88a3a'],
+  cup: ['#de7a22', '#d4642a', '#e4902e'],
   bleach: ['#ece6d6', '#e2dccc', '#eee8de'],
   dead: ['#7e8070', '#8a8a7a', '#727866', '#908a7c'],
   rubble: ['#d6cab0', '#c8bca2', '#bfb39a', '#cec2a8'],
@@ -239,10 +239,13 @@ function coralMaterial(kind) {
     },
   });
 }
+// The flat patches are there to read as colour from the boat: a diver's own neighbourhood has the corals themselves, so there they dissolve.
+const patchLook = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  if (uTwUw.x > 0.5 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > smoothstep(16.0, 30.0, length(vTwWorld - cameraPosition))) discard;`); };
 let LIB = null;
 function lib() {
   if (LIB) return LIB;
-  LIB = { MAT: { static: coralMaterial('static'), sway: coralMaterial('sway'), anem: coralMaterial('anem') }, geo: {}, patchMat: makeToonMaterial({ vertexColors: true, key: 'coral-patch' }), rockMat: makeToonMaterial({ vertexColors: true, key: 'coral-rock', onShader: rockLook }) };
+  LIB = { MAT: { static: coralMaterial('static'), sway: coralMaterial('sway'), anem: coralMaterial('anem') }, geo: {}, patchMat: makeToonMaterial({ vertexColors: true, key: 'coral-patch', onShader: patchLook }), rockMat: makeToonMaterial({ vertexColors: true, key: 'coral-rock', onShader: rockLook }) };
   return LIB;
 }
 /** What a region's warm list needs from the kit (task 3.4b): the three coral materials as the pools draw them (instanced, with an
@@ -264,7 +267,7 @@ function* kindGeoGen(key) {
   const L = lib(); if (L.geo[key]) return;
   const d = CORAL_KINDS[key], hi = [], lo = [];
   const H = d.h / (d.sy?.[1] ?? 1.1), W = d.w / 1.1;
-  for (const f of d.variants) { hi.push(f().within(H, W).geometry()); yield; coarse(true); try { lo.push(f().within(H, W).geometry()); } finally { coarse(false); } yield; }
+  for (const f of d.variants) { let b = f(); yield; hi.push(b.within(H, W).geometry()); yield; coarse(true); try { b = f(); } finally { coarse(false); } lo.push(b.within(H, W).geometry()); yield; }
   if (d.glow === 0) for (const g of [...hi, ...lo]) { const a = g.attributes.aC.array; for (let i = 2; i < a.length; i += 4) a[i] = 0; }
   if (L.geo[key]) { for (const g of [...hi, ...lo]) g.dispose(); return; }   // built meanwhile by a direct call
   L.geo[key] = { hi, lo, tris: hi.map((g) => g.attributes.position.count / 3), loTris: lo.map((g) => g.attributes.position.count / 3) };
@@ -548,7 +551,7 @@ export function reefRecipe(type, seed) {
 }
 const _hsl = {}, WHITE = C('#ffffff');
 function recipeColour(key, R, rng, depth) {
-  const pal = PAL[CORAL_KINDS[key].pal], c = pal[(rng() * pal.length) | 0].clone();
+  const pk = CORAL_KINDS[key].pal, pal = R.pal?.[pk] ?? PAL[pk], c = pal[(rng() * pal.length) | 0].clone();
   if (key === 'grass' || key === 'bleached' || key === 'dead' || key === 'rubble') return c.multiplyScalar(key === 'grass' ? 1 : 1.05);
   c.getHSL(_hsl);
   c.setHSL((_hsl.h + R.hue + (rng() - 0.5) * 0.03 + 1) % 1, clamp01(_hsl.s + R.sat), clamp01(_hsl.l + R.light + (rng() - 0.5) * 0.06));
@@ -600,7 +603,7 @@ function placeSpot(spec, groundAt, islands) {
   return finishSpot(spec, best);
 }
 function finishSpot(spec, p) {
-  return Object.assign({ id: spec.id, name: spec.name, type: spec.type, life: REEF_TYPES[spec.type]?.life, r: spec.r, seed: spec.seed, recipe: reefRecipe(spec.type, spec.seed), state: 'out', reef: null }, p);
+  return Object.assign({ id: spec.id, name: spec.name, type: spec.type, life: REEF_TYPES[spec.type]?.life, r: spec.r, seed: spec.seed, recipe: Object.assign(reefRecipe(spec.type, spec.seed), { pal: reefScheme(p.x, p.z).pal }), state: 'out', reef: null }, p);
 }
 
 // =====================================================================================================
@@ -609,9 +612,9 @@ function finishSpot(spec, p) {
 const ROCKS = {
   fringing: { rock: ['#b0a07c', '#a8987a', '#b8a682'], turf: '#a8a070' },
   barrier: { rock: ['#8a8f99', '#7f8790', '#9a8f7c'], turf: '#8fa890' },
-  patch: { rock: ['#b0a490', '#a89c8a', '#bcb09a'], turf: '#b0b078' },
+  patch: { rock: ['#9c9080', '#958878', '#a69a86'], turf: '#9c9c64' },
   pinnacle: { rock: ['#6e7a80', '#767f8c', '#7a7480'], turf: '#7f9a92' },
-  lagoon: { rock: ['#c0b49e', '#b8ad98', '#c8bca4'], turf: '#c0c090' },
+  lagoon: { rock: ['#a0958a', '#988e84', '#a89d8c'], turf: '#a0a070' },
   mesophotic: { rock: ['#5e6a74', '#66707a', '#5a6470'], turf: '#6a8088' },
   spurgroove: { rock: ['#9a9488', '#a89c8a', '#8f8a80'], turf: '#9ab070' },
   cave: { rock: ['#7f8790', '#878079', '#8a8f99'], turf: '#8a9a80' },
@@ -984,10 +987,22 @@ function* buildSiteGen(site, ctx) {
   // ---------------- meshes: rock (chunks of 16 domes), blobs, far colour patches ----------------
   const P0 = ROCKS[type] ?? ROCKS.patch, L = lib(), meshes = []; let rockTris = 0;
   const flush = (b, name, m = L.rockMat, cast = false) => { if (!b.tris) return; const mm = new THREE.Mesh(b.geometry('plain'), m); mm.name = name; mm.castShadow = cast; mm.receiveShadow = true; group.add(freezeMatrix(mm)); meshes.push(mm); rockTris += b.tris; };
-  for (let i = 0; i < rocks.domes.length; i += 8) { const b = new GB(site.seed + i); rocks.mesh(b, P0, i, i + 8); yield 8; flush(b, 'coral-rock'); }
+  for (let i = 0; i < rocks.domes.length; i += 8) { const b = new GB(site.seed + i); for (let q = i; q < Math.min(i + 8, rocks.domes.length); q += 2) { rocks.mesh(b, P0, q, q + 2); yield 8; } flush(b, 'coral-rock'); }
+  if (type === 'barrier') {   // the crest grew together: rubble and old coral lie wedged between its heads (never over their tops, and no way through before), so that it is one broken wall and not a row of pipes
+    const b = new GB(site.seed + 77), q = mulberry(site.seed + 78), cr = rocks.domes.filter((d) => d.crest), tc = new THREE.Color();
+    for (let i = 0; i + 1 < cr.length; i++) {
+      const A = cr[i], B = cr[i + 1]; if (Math.hypot(A.x - B.x, A.z - B.z) > 6) continue;
+      for (let k = 0; k < 2; k++) {
+        const f = 0.42 + q() * 0.16, out = (k ? 0.7 + q() * 0.7 : -0.2 + q() * 0.5), x = mix(A.x, B.x, f) + nx * out, z = mix(A.z, B.z, f) + nz * out, g = ground(x, z), h = Math.min(top(A.x, A.z), top(B.x, B.z)) - g, w = 0.8 + q() * 0.5;
+        const y = g + h * (k ? 0.12 + q() * 0.12 : 0.42 + q() * 0.14), sy = h * (k ? 0.26 : 0.36);
+        b.add(blobGeo(1, 0.3, i * 3.7 + k), mat(x, y, z, (q() - 0.5) * 0.5, q() * TAU, (q() - 0.5) * 0.5, w, sy, w), (v) => tc.copy(P0.rock[(i + k) % P0.rock.length]).multiplyScalar(0.72 + 0.25 * N(v.x * 0.8, v.z * 0.8 + v.y)).lerp(P0.turf, sm(y, y + sy, v.y) * 0.35));
+      }
+    }
+    flush(b, 'coral-rock-blobs'); yield 8;
+  }
   if (blobs.length) {
     const b = new GB(site.seed + 99), tc = new THREE.Color();
-    for (const o of blobs) b.add(blobGeo(1, 0.26, o.x * 0.37 + o.z), mat(o.x, o.y, o.z, (r() - 0.5) * 0.3, o.ry, (r() - 0.5) * 0.3, o.sx, o.sy, o.sz), (v) => tc.copy(P0.rock[0]).multiplyScalar(0.85 + 0.25 * N(v.x * 0.8, v.z * 0.8 + v.y)).lerp(C('#c98ba6'), 0.25 * sm(0.2, 0.6, N(v.x * 0.5 + 3, v.y * 0.5))).lerp(P0.turf, sm(o.y, o.y + o.sy, v.y) * 0.35), { jitter: 0.1 });
+    let q = 0; for (const o of blobs) { b.add(blobGeo(Math.max(o.sx, o.sz) > 1.3 ? 2 : 1, 0.26, o.x * 0.37 + o.z), mat(o.x, o.y, o.z, (r() - 0.5) * 0.3, o.ry, (r() - 0.5) * 0.3, o.sx, o.sy, o.sz), (v) => tc.copy(P0.rock[0]).multiplyScalar(0.85 + 0.25 * N(v.x * 0.8, v.z * 0.8 + v.y)).lerp(C('#c98ba6'), 0.25 * sm(0.2, 0.6, N(v.x * 0.5 + 3, v.y * 0.5))).lerp(P0.turf, sm(o.y, o.y + o.sy, v.y) * 0.35), { jitter: 0.1 }); if (++q % 3 === 0) yield 8; }
     flush(b, 'coral-rock-blobs');
   }
   yield 9;
@@ -995,18 +1010,21 @@ function* buildSiteGen(site, ctx) {
   {
     const n = patches.length / 6, pos = new Float32Array(n * 7 * 9), col = new Float32Array(n * 7 * 9);
     // a patch ends where the rock falls away or rises (its corner stood out in the water as a dark flap)
-    const onRock = (x, y, z, dx, dz) => { let k = 1; for (let q = 0; q < 5 && Math.abs(y - top(x + dx * k, z + dz * k)) > 0.2 + 0.7 * k * Math.hypot(dx, dz); q++) k *= 0.55; return k; };
+    const lies = (x, y, z, dx, dz) => { const len = Math.hypot(dx, dz), g = top(x + dx, z + dz); return Math.abs(y - g) < 0.12 + 0.3 * len && Math.abs((y + Math.max(y, g)) / 2 - top(x + dx / 2, z + dz / 2)) < 0.1 + 0.15 * len; };
+    const onRock = (x, y, z, dx, dz) => { let k = 1; for (let q = 0; q < 6 && !lies(x, y, z, dx * k, dz * k); q++) k *= 0.55; return k; }, rim = new Float64Array(24);
     let o = 0;
     for (let i = 0; i < n; i++) {
-      if (i % 150 === 149) yield 9;
+      if (i % 50 === 49) yield 9;
       const x = patches[i * 6], z = patches[i * 6 + 1], rr = patches[i * 6 + 2], y = top(x, z) + 0.04;
       if (!Number.isFinite(y)) continue;
       const cr = patches[i * 6 + 3] * 0.8, cg = patches[i * 6 + 4] * 0.8, cb = patches[i * 6 + 5] * 0.8, a0 = r() * TAU;
+      for (let k = 0; k < 7; k++) {   // each corner once: two triangles share it
+        const a = a0 + k / 7 * TAU, r1 = rr * (0.8 + 0.3 * Math.sin(a * 3 + i)), dx = Math.sin(a) * r1, dz = Math.cos(a) * r1, q = onRock(x, y, z, dx, dz);
+        rim[k * 3] = x + dx * q; rim[k * 3 + 2] = z + dz * q; rim[k * 3 + 1] = Math.max(y, top(rim[k * 3], rim[k * 3 + 2]) + 0.03);
+      }
       for (let k = 0; k < 7; k++) {
-        const a = a0 + k / 7 * TAU, b = a0 + (k + 1) / 7 * TAU, r1 = rr * (0.8 + 0.3 * Math.sin(a * 3 + i)), r2 = rr * (0.8 + 0.3 * Math.sin(b * 3 + i));
-        const ka = onRock(x, y, z, Math.sin(a) * r1, Math.cos(a) * r1), kb = onRock(x, y, z, Math.sin(b) * r2, Math.cos(b) * r2);
-        const ax = x + Math.sin(a) * r1 * ka, az = z + Math.cos(a) * r1 * ka, bx = x + Math.sin(b) * r2 * kb, bz = z + Math.cos(b) * r2 * kb;
-        pos.set([x, y + 0.08, z, bx, Math.max(y, top(bx, bz) + 0.03), bz, ax, Math.max(y, top(ax, az) + 0.03), az], o);
+        const a = k * 3, b = (k + 1) % 7 * 3;
+        pos.set([x, y + 0.08, z, rim[b], rim[b + 1], rim[b + 2], rim[a], rim[a + 1], rim[a + 2]], o);
         col.set([cr, cg, cb, cr * 0.85, cg * 0.85, cb * 0.85, cr * 0.85, cg * 0.85, cb * 0.85], o); o += 9;
       }
     }
@@ -1070,7 +1088,7 @@ const DRESS_THEME = {   // reef.js site themes -> what this reef gets more of
   home: { lettuce: 1.2, star: 1.4, pillar: 0.6, zoanthid: 1.2, coralline: 1.2, plate: 0.6, vase: 0.4, whip: 1.2, rope: 0.6, carpet: 0.3 },
 };
 function dressGen({ anchors, top, seed, theme, id, x, z, bleachChance = 0.35, k = 1 }) {
-  const rng = mulberry(seed), r = () => rng(), R = reefRecipe('patch', seed), items = {}, big = [], ownAnchors = { anemones: [] };
+  const rng = mulberry(seed), r = () => rng(), R = { ...reefRecipe('patch', seed), pal: reefScheme(x, z).pal }, items = {}, big = [], ownAnchors = { anemones: [] };
   const bleach = [];
   const heads = anchors?.heads ?? [];
   if (heads.length > 3 && r() < bleachChance) { const h = heads[heads.length - 1 - ((r() * Math.min(4, heads.length - 1)) | 0)]; bleach.push({ x: h.x, z: h.z, r: Math.min(5, h.r + 1.5) }); }
@@ -1336,21 +1354,23 @@ function regionGeo() {
       const k = 1 + 0.22 * N(v.x * 1.7 + seed, v.y * 1.9 + v.z * 1.3) + 0.1 * N(v.x * 4.3 - v.z * 3.1, v.y * 4.1 + seed);
       p.setXYZ(i, v.x * k, v.y * k, v.z * k);
     }
-    return new GB(seed).add(g, null, (q) => gray(0.62 + 0.3 * sm(-0.9, 0.8, q.y) + 0.08 * N(q.x * 3 + q.z, q.y * 3)), { jitter: 0.12 }).geometry();
+    return new GB(seed).add(g, null, (q) => gray(0.62 + 0.3 * sm(-0.9, 0.8, q.y) + 0.08 * N(q.x * 3 + q.z, q.y * 3)), { pat: PAT.rock }).geometry();
   };
-  const lump = (detail, seed) => {
-    const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new V3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).normalize();
-      const k = 1 + 0.25 * N(v.x * 2.3 + seed, v.z * 2.3 - seed);
-      p.setXYZ(i, v.x * k, Math.max(-0.15, v.y) * 0.55 * k, v.z * k);
-    }
-    return new GB(seed).add(g, null, (q) => gray(0.8 + 0.2 * sm(-0.1, 0.5, q.y) + 0.1 * N(q.x * 5, q.z * 5)), { jitter: 0.2 }).geometry();
+  // A low dome with a lobed outline, open underneath: every triangle is spent on what shows (a ball had half of them in the sand, and from
+  // far off its outline was a plain hexagon). rows: [points round, height, spread] from the foot up; each row has as many points as the next, or twice as many.
+  const lump = (rows, seed) => {
+    const v = [], ix = [], out = (a) => 1 + 0.2 * N(Math.cos(a) * 1.5 + seed, Math.sin(a) * 1.5 - seed) + 0.13 * Math.sin(a * 3 + seed) + 0.09 * Math.sin(a * 5 - seed * 2);
+    const first = rows.map(([n, y, w]) => { const f = v.length / 3; for (let i = 0; i < n; i++) { const a = i / n * TAU, k = 1 + (out(a) - 1) * w; v.push(Math.sin(a) * w * k, y * (1 + 0.12 * N(Math.sin(a) * 2 + seed, Math.cos(a) * 2)), Math.cos(a) * w * k); } return f; });
+    for (let r = 0; r + 1 < rows.length; r++) { const n = rows[r][0], m = rows[r + 1][0], A = first[r], B = first[r + 1];
+      for (let i = 0; i < n; i++) { const i1 = (i + 1) % n; if (n === m) ix.push(A + i, A + i1, B + i, A + i1, B + i1, B + i); else { ix.push(A + i, A + i1, B + (((i + 1) >> 1) % m)); if (i & 1) ix.push(A + i, B + (((i + 1) >> 1) % m), B + (i >> 1)); } } }
+    const top = v.length / 3, L = rows.length - 1, m = rows[L][0]; v.push(0, 0.55, 0); for (let i = 0; i < m; i++) ix.push(first[L] + i, first[L] + (i + 1) % m, top);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3)); g.setIndex(ix);
+    return new GB(seed).add(g, null, (q) => gray(0.8 + 0.2 * sm(-0.1, 0.5, q.y) + 0.1 * N(q.x * 5, q.z * 5)), { pat: PAT.star }).geometry();
   };
   const set = (hi, lo, def) => ({ def, geo: { hi: [hi], lo: [lo], tris: [hi.attributes.position.count / 3], loTris: [lo.attributes.position.count / 3] } });
   REGION_GEO = {
     rock: set(rock(2, 3.7), rock(1, 3.7), { name: 'Reef rock', h: 1, sink: 0, near: 45, far: 1e4 }),
-    lump: set(lump(1, 5.1), lump(0, 5.1), { name: 'Coral colour', h: 0.55, sink: 0, near: 22, far: 1e4 }),
+    lump: set(lump([[20, -0.15, 1], [20, 0.2, 0.92], [10, 0.42, 0.6]], 5.1), lump([[10, -0.15, 1], [5, 0.36, 0.7]], 5.1), { name: 'Coral colour', h: 0.55, sink: 0, near: 22, far: 1e4 }),
   };
   return REGION_GEO;
 }
@@ -1518,8 +1538,8 @@ export function createRegionReef(zone, ctx, plan) {
     let k = 0;
     for (; k < n; k++) {
       if ((k & 15) === 15) yield;
-      const p = at((r() - 0.5) * c.w, (r() - 0.5) * c.l), g = top(p.x, p.z), d = -g;
-      if (d < dmin || d > dmax) continue;
+      let p = at((r() - 0.5) * c.w, (r() - 0.5) * c.l); if (F.heads.length && r() < 0.5) { const h = F.heads[(r() * F.heads.length) | 0], a = r() * TAU, o = Math.sqrt(r()) * h.r * 0.95; p = { x: h.x + Math.sin(a) * o, z: h.z + Math.cos(a) * o }; }   // (half of it on the heads, as on any reef: they stood bare)
+      const g = top(p.x, p.z), d = -g; if (d < dmin || d > dmax) continue;
       if (B.onHeads && g < F.lowest + B.onHeads && g < -13) { if (B.sand && A.sand.length < 12 && r() < 0.15) A.sand.push({ x: p.x, z: p.z, r: 3 + r() * 3 }); continue; }
       Pl.grow(p.x, p.z, B.exposure ?? 0.5, { weights: bandWeights(P, B, d, W) });
     }

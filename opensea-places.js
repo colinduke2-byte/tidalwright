@@ -342,6 +342,7 @@ export function seaPlaces(env, kit) {
       const tick = (dt) => { g.position.set(S.x, S.y, S.z); g.rotation.set(S.pit, S.yaw, S.rol); g.updateMatrix(); still.matrix.copy(g.matrix).invert(); still.matrixWorldNeedsUpdate = true; const c = Math.cos(S.yaw), s = Math.sin(S.yaw); pk.x = S.x + lp.x * c + lp.z * s; pk.z = S.z - lp.x * s + lp.z * c; pk.y = S.y + lp.y; if ((bt -= dt) <= 0) { bt = 11 + rng() * 9; env.bell(S.x, S.z, 0.5); } };
       tick(0); return { group: g, solid: d.solid, lightAt: null, tris: b.tris, pickups: [pk], tick, ticks: [ring].filter(Boolean) };
     };
+    d.pose = () => S;   // (she swings on her chain: landmarks.js asks where she is, as it does for the raft)
     d.boatGround = (x, z) => { const dx = x - S.x, dz = z - S.z; if (Math.abs(dx) > 13 || Math.abs(dz) > 13) return null; const c = Math.cos(S.yaw), s = Math.sin(S.yaw), u = dx * c - dz * s, v = dx * s + dz * c; return Math.abs(u) < 3.2 * Math.sqrt(Math.max(0, 1 - (v / 11.8) ** 2)) + 0.3 && Math.abs(v) < 11.6 ? 3 : null; };
     return d;
   }
@@ -483,5 +484,5 @@ export function seaPlaces(env, kit) {
 
   const MAKE = { steeple, steamer, organ, masts, lightship, temple, wreck, watchman };
   const run = (g) => { let s; do { s = g.next(); } while (!s.done); return s.value; };
-  return PLACES.map((p) => ({ p, d: MAKE[p.kind]({ id: p.id, x: p.x, z: p.z }) })).map(({ p, d }) => ({ d: { ...d, farGen: d.far, far: (ctx) => run(d.far(ctx || { clock: { over: () => false } })) }, L: { id: p.id, name: p.id, kind: p.kind, note: '', surface: true, quiet: true, x: p.x, z: p.z, findR: p.findR, life: p.life } }));
+  return PLACES.map((p) => ({ p, d: MAKE[p.kind]({ id: p.id, x: p.x, z: p.z }) })).map(({ p, d }) => ({ d: { ...d, farGen: d.far, far: (ctx) => run(d.far(ctx || { clock: { over: () => false } })) }, L: { id: p.id, name: p.name || '', line: p.line || '', kind: p.kind, note: '', surface: true, quiet: true, x: p.x, z: p.z, findR: p.findR, life: p.life } }));
 }

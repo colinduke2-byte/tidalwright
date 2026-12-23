@@ -60,6 +60,7 @@ export const WIRE_METRES = [
   { path: 'pl', pairs: [['x', 'z']], from: 'remote-players.js localAvatarState (index.html every frame)', fresh: 'set' },
   { path: 'pl.a', pairs: [['bx', 'bz']], from: 'remote-players.js: the bobber', fresh: 'set' },
   { path: 'pl.a.fl', pairs: [[0, 1], [2, 4]], from: 'remote-players.js: the spearfishing float and the spear in the fish', fresh: 'set' },
+  { path: 'pl.a.fh', pairs: [[2, 4]], from: 'remote-players.js: the fish on the line, the gaff or the spear', fresh: 'set' },
   { path: 'fl', pairs: [['x', 'z']], from: 'shipyard.js fireSignal: a signal flare', fresh: 'set' },
   { path: 'bd', pairs: [[1, 2]], from: 'birding.js shareRare: a rare bird', fresh: 'set' },
   { path: 'ac.p.[]', pairs: [[0, 1]], from: 'coophome.js: lobster pots', fresh: 'set' },

@@ -34,7 +34,7 @@ export const KETCH = {
     text: 'A 15 metre gaff ketch built for long voyages and research: a deep long keel, a mizzen mast aft of the main, a staysail and a jib on a bowsprit, a wheelhouse and a deckhouse with a lab below. She handles a gale better than any boat but the square-rigged ships and is good all round, though not the fastest at anything. Her lab bench makes the scientist\'s photo requests one star easier and pays 50% more for research while you are within 300 metres of her. Her big stores hold a 200 litre water cask, make a hired skipper 25% cheaper and half as slowed by bad weather, and let you sleep aboard through rougher weather. She carries a tender on her foredeck: at anchor, lower it and row ashore.',
     tune: { hull: 1.4, acc: 0.46, turn: 0.6, turnLag: 0.54, flow: 3.4, heel: 0.6, lee: 0.84, knock: 0.4, gale: 3.5, point: -0.06 }, K: 0.95,
     polar: { close: 0.78, free: 1.1, run: 0.85 },
-    stats: { speed: 11.0, turn: 8.5, accel: 11.1, heel: 10 },   // measured: polars.mjs, 14 knots of wind
+    stats: { speed: 11.0, turn: 12.4, accel: 11.1, heel: 10 },   // measured: polars.mjs, 14 knots of wind
   },
   slots: [5, 3, 4, 4, 5],
   // her sweeps for the canals (rowing.js ROW_TIERS): three pairs, abreast of the helm, abreast of the deckhouse's after end
@@ -54,7 +54,7 @@ export const KETCH = {
     // keel runs long and deep, the forefoot stays down (no cut-away) so she tracks and lies quiet hove-to.
     shape: { B: [0.85, 0.93, 1, 1.02, 1.02, 0.99, 0.94, 1], K: [0.3, 0.3, 0, 0, 0, 0, 0.02, 0.0] },
     // draw: each gaff sail cut fuller than the numbers she was tuned on (a longer gaff peaked lower); drawn only (ship.js "draw")
-    masts: [{ z: 1.35, y: 2.5, boom: 3.1, luff: 4.0, gaff: 2.1, gam: 0.76, hounds: 5.3, h: 8.4, rake: 0.08, r: 0.1, name: 'Mizzen', draw: { gaff: 2.6, gam: 0.92 } },
+    masts: [{ z: 1.35, y: 2.5, boom: 3.1, luff: 4.0, gaff: 2.1, gam: 0.76, hounds: 5.3, h: 8.4, rake: 0.08, r: 0.1, name: 'Mizzen', horseZ: 0.15, draw: { gaff: 2.6, gam: 0.92 } },
       { z: 5.9, y: 2.6, boom: 4.0, luff: 6.5, gaff: 3.6, gam: 0.8, hounds: 8.1, h: 12.6, rake: 0.06, r: 0.14, name: 'Mainsail', draw: { gaff: 3.8, gam: 1.1 } }],
     heads: ['Staysail', 'Jib'], hullPorts: [0.4, 2.6, 3.9, 7.0, 8.4],
     // the wheelhouse (dog: the shelter by the helm), the deckhouse with the saloon and the lab below (cabin: 1), the forehatch

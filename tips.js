@@ -188,7 +188,8 @@ export function createTips({ state, player, boat, travel = null, outposts = null
     reset() {
       play = 0; queue.length = 0; run.oars = false; run.sail.reset(); const g = state.g, T = tipsOf(state); if (!g) return;
       if ((g.yard && g.yard.tier | 0) > 0) T.seen.dock = 1;            // a save with a bigger boat in it: she has been brought in before
-      if (!g.firstHour || (g.day | 0) > 2 || (g.firstHour.seen && g.firstHour.seen.tack)) T.seen.tack = 1;
+      const old = !g.firstHour && !!(g.world || g.savedAt);            // a save from before the guide; a new game has neither yet (this runs on its 'load', before the guide is made)
+      if (old || (g.day | 0) > 2 || (g.firstHour && g.firstHour.seen && g.firstHour.seen.tack)) T.seen.tack = 1;
     },
   };
 }

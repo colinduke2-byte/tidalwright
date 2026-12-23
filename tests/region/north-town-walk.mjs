@@ -41,6 +41,8 @@ const W = await h.ev(([e]) => ({ quay: window.__tw.world.walkHeight(e.x, e.z), d
 ok(`you can stand on the quay's head (${W.quay.toFixed(2)} m) and it is a dock (${W.docks})`, Math.abs(W.quay - Q.y) < 0.01 && W.docks >= 1);
 const line = await h.ev((id) => window.__tw.regionLoader.regions.get('north').sys.parts.town.talk(id), 'brenna');
 ok('talking to the stall keeper says her line', typeof line === 'string' && /cod, halibut and herring/.test(line), line);
+await h.page.keyboard.press('Escape'); await h.adv(0.3);   // (she also opens her stall, trade.js: closed again, or nobody walks)
+ok('Esc closes her stall', await h.ev(() => !window.__tw.trade?.isOpen));
 await h.ev(([yaw]) => { window.__tw.cam.reset(yaw, 0.12); window.__tw.cam.settle(); }, [yaw]);
 await h.adv(0.5);
 await h.shot('north-town');
@@ -56,6 +58,15 @@ await h.page.keyboard.down('KeyW'); await h.adv(4); await h.page.keyboard.up('Ke
 const I = await h.ev(([c]) => { const p = window.__tw.player.position; return { d: Math.hypot(p.x - c.x, p.z - c.z), x: p.x, z: p.z }; }, [{ x: plan.hall.x, z: plan.hall.z }]);
 ok(`you walk in at the hall's door to the fire (${I.d.toFixed(1)} m from the hearth)`, I.d < 4.5);
 await h.shot('north-town-hall');
+// and in at the doors of the houses you can enter (rooms.js): from 2.5 m outside, straight in
+for (const id of ['h2', 'h4']) {
+  const H = plan.houses.find((q) => q.id === id), c = Math.cos(H.ry), s = Math.sin(H.ry), P = (u, v) => ({ x: H.x + u * c + v * s, z: H.z - u * s + v * c }), a = P(H.doorU, H.dp / 2 + 2.5), b = P(H.doorU, 0);
+  await h.ev(([a, yaw]) => window.__twTeleport(a.x, a.z, 'walk', null, yaw, 0.1), [a, Math.atan2(b.x - a.x, b.z - a.z)]); await h.adv(1);
+  await h.page.keyboard.down('KeyW'); await h.adv(2.5); await h.page.keyboard.up('KeyW'); await h.adv(0.3);
+  const q = await h.ev(() => { const p = window.__tw.player.position; return { x: p.x, y: p.y, z: p.z }; }), dx = q.x - H.x, dz = q.z - H.z, u = dx * c - dz * s, v = dx * s + dz * c;
+  ok(`you walk in at the door of ${id} (${v.toFixed(1)} m from its middle, front wall at ${(H.dp / 2).toFixed(1)} m)`, Math.abs(u) < H.w / 2 && Math.abs(v) < H.dp / 2 - 0.3, JSON.stringify({ q, u, v }));
+  await h.shot('north-town-' + id);
+}
 const errs = h.errors;
 ok('no console errors', errs.length === 0, errs.slice(0, 5).join(' | '));
 await h.close();

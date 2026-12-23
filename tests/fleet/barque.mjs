@@ -121,8 +121,11 @@ check(T.beam > 9.5 && T.beam < 11.5, `beam ${T.beam} m (length to beam ${(55 / T
   // the watch braces every mast's yards to the wind: nearly square running before it, sharp up (as far as the shrouds allow)
   // on a reach, where her own speed brings the apparent wind forward; the other way on the other tack. (At 155 degrees she is
   // fast enough that the apparent wind is near the beam, so the running check is made at 165.)
-  S.boat.heading = S.ocean.windAt(0).dir + Math.PI - 2.88; S.hold(2.88, 80);
-  const br1 = Q.masts.map((s) => s.brace); S.boat.heading = S.ocean.windAt(0).dir + Math.PI - 1.0; S.hold(1.0, 60); const br2 = Q.masts.map((s) => s.brace);
+  S.boat.heading = S.ocean.windAt(0).dir + Math.PI - 2.88; S.hold(2.88, 40);
+  let apart = 0, n1 = 0; const br1 = Q.masts.map(() => 0);   // (over 40 s, not one moment: the yards follow every shift of the wind)
+  S.hold(2.88, 40, () => { const b = Q.masts.map((s) => s.brace); n1++; for (let i = 0; i < b.length; i++) br1[i] += Math.abs(b[i]); apart = Math.max(apart, Math.max(...b) - Math.min(...b)); }); for (let i = 0; i < br1.length; i++) br1[i] /= n1;
+  check(apart < 0.2, `running, her three masts' yards lie together (at most ${apart.toFixed(2)} rad apart)`);
+  S.boat.heading = S.ocean.windAt(0).dir + Math.PI - 1.0; S.hold(1.0, 60); const br2 = Q.masts.map((s) => s.brace);
   const lim = G.masts[1].square.brace;
   check(br1.every((b) => Math.abs(b) < 0.45) && br2.every((b) => Math.abs(b) <= lim + 1e-6 && Math.abs(b) > lim - 0.05), `braced ${br1.map((b) => b.toFixed(2)).join(' / ')} rad running (165 degrees), ${br2.map((b) => b.toFixed(2)).join(' / ')} close reaching (at most ${lim})`);
   S.boat.heading = S.ocean.windAt(0).dir + Math.PI + 1.0; S.hold(-1.0, 60);

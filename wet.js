@@ -10,7 +10,9 @@ import * as THREE from 'three';
 
 export const WET = {
   k: { value: new THREE.Vector4(0, 0, 0, 0) },
-  inv: { value: new THREE.Matrix4() }, hull: { value: new THREE.Vector3(0, 0, 0) },
+  wash: { value: new THREE.Vector4(0, 0, 0, 0) },           // the sea over your boat's deck: how wet it has left her 0..1, water running off her now 0..1, how far it has run (m), her heel (rad, + port down)
+  foam: { value: new THREE.Color(0.93, 0.97, 1) },          // white water in the light of the hour (spray.js; weather.js hands it over)
+  inv: { value: new THREE.Matrix4() }, hull: { value: new THREE.Vector4(0, 0, 0, 1.1) },
 };
 export const WET_LOOK = { soak: 12, dry: [360, 170], dark: 0.72, sheen: 0.8, ringFar: 26, streakFar: 60 };
 
@@ -19,6 +21,15 @@ export function stepWet(w, dt, rain, sun = 0.5, wind = 7) {
   if (rain > 0.02) return w + (Math.max(w, Math.min(1, 0.35 + rain * 1.3)) - w) * (1 - Math.exp(-dt * (0.3 + rain) / WET_LOOK.soak));
   const T = WET_LOOK.dry[0] + (WET_LOOK.dry[1] - WET_LOOK.dry[0]) * Math.min(1, 0.7 * sun + 0.03 * wind);
   return Math.max(0, w - dt / T);
+}
+
+/** The sea over the deck (WET.wash). water: boat.wetness, 0..1, how much is coming over her; heel: rad, + port down. It is wet at once, runs off
+ *  in a few seconds and dries in about a minute and a half, sooner than rain, which lies everywhere. */
+export function stepWash(v, dt, water, heel = 0, indoors = false) {
+  if (!(dt > 0)) return v; const w = Math.max(0, Math.min(1, water || 0));
+  v.x = Math.max(Math.min(1, w * 1.5), v.x - dt / 90); v.y += (Math.min(1, w * 1.25) - v.y) * Math.min(1, dt * (w * 1.25 > v.y ? 9 : 1.1)); if (v.y < 0.004) v.y = 0;
+  v.z = v.y > 0 ? (v.z + dt * (0.5 + 1.4 * Math.min(1, Math.abs(heel) * 3))) % 512 : 0; v.w = heel; if (indoors) v.x = v.y = 0;
+  return v;
 }
 
 // The shade of the clouds on the land (not on the sea: dark patches there read as faults): soft, a few hundred metres across, drifting
@@ -36,7 +47,7 @@ export const SHADE_GLSL = /* glsl */`
   }
 `;
 export const WET_GLSL = /* glsl */`
-  uniform vec4 uTwWet; uniform mat4 uTwWetB; uniform vec3 uTwWetH;
+  uniform vec4 uTwWet, uTwWash; uniform vec3 uTwFoam; uniform mat4 uTwWetB; uniform vec4 uTwWetH;
   float twWetH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float twWetN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(twWetH2(i), twWetH2(i + vec2(1.0, 0.0)), f.x), mix(twWetH2(i + vec2(0.0, 1.0)), twWetH2(i + 1.0), f.x), f.y); }
   // Rings where drops land: one drop a cell a cycle, its ring growing and fading. fp: a pixel's size (m)
@@ -55,13 +66,13 @@ export const WET_APPLY = /* glsl */`
           float twDk = 1.0 - smoothstep(0.02, 0.22, dot(gl_FragColor.rgb, vec3(0.3, 0.6, 0.1)));
           gl_FragColor.rgb += vec3(0.075, 0.088, 0.125) * (uTwWet.w * twDk * (0.75 + 0.35 * normalize(vTwNormal).y));
         }
-        if (uTwWet.x > 0.004 && uTwUw.x < 0.5 && uTwRefl < 0.5 && vTwWorld.y > -0.05) {
+        if (uTwWet.x + uTwWash.x > 0.004 && uTwUw.x < 0.5 && uTwRefl < 0.5 && vTwWorld.y > -0.05) {
           vec3 twWn = normalize(vTwNormal), twWv = cameraPosition - vTwWorld; float twWd = length(twWv); twWv /= max(twWd, 0.001);
           vec3 twWp = vTwWorld, twWm = twWn, twWq = (uTwWetB * vec4(vTwWorld, 1.0)).xyz; bool twWo = abs(twWq.x) < uTwWetH.x && twWq.z > uTwWetH.y && twWq.z < uTwWetH.z;
           if (twWo) { twWp = twWq; twWm = mat3(uTwWetB) * twWn; }                                                 // aboard: in her own frame, so the marks sail with her
           float twWu = twWn.y, twWf = twWd * 0.0011;                                                             // (a pixel at that distance, m, about)
           float twWa = twWetN(twWp.xz * 0.9 + twWp.y * 0.7) * 0.6 + twWetN(twWp.xz * 2.7 - twWp.y * 1.9) * 0.4;   // where it dries first
-          float twWk = smoothstep(twWa * 0.72, twWa * 0.72 + 0.28, uTwWet.x) * smoothstep(-0.45, 0.15, twWu);     // (what faces down stays dry)
+          float twWk = smoothstep(twWa * 0.72, twWa * 0.72 + 0.28, twWo ? max(uTwWet.x, uTwWash.x * (1.0 - smoothstep(1.4, 3.2, twWq.y))) : uTwWet.x) * smoothstep(-0.45, 0.15, twWu);     // (what faces down stays dry)
           if (twWk > 0.003) {
             float twWl = smoothstep(0.86, 0.985, twWu), twWpud = twWo ? 0.0 : twWl * smoothstep(0.985, 0.999, twWu) * smoothstep(0.60, 0.70, twWetN(twWp.xz * 0.37 + 9.0)) * smoothstep(0.25, 0.7, uTwWet.x) * (1.0 - smoothstep(45.0, 90.0, twWd));
             float twWr = 0.0, twWs = 0.0;
@@ -86,8 +97,18 @@ export const WET_APPLY = /* glsl */`
             float twWg = twWk * twWfr * mix(0.45, 1.0, twWl) * ${WET_LOOK.sheen.toFixed(2)};
             twWg = mix(twWg, clamp(twWfr * 1.5 + 0.16, 0.0, 0.85), twWpud);
             twWg = clamp(twWg + (twWr * 0.75 + twWs * 0.42) * twWk, 0.0, 0.9);
+            float twWf2 = 0.0;
+            if (twWo && uTwWash.y > 0.004 && twWu > 0.6 && twWq.y < uTwWetH.w + 0.4 && twWd < 45.0) {   // the sea running off her deck: a thin sheet with lace on it, deepest along the low side
+              float twWlo = clamp(0.5 + 0.5 * twWq.x / uTwWetH.x * clamp(uTwWash.w * 7.0, -1.0, 1.0), 0.0, 1.0);
+              vec2 twWq2 = twWq.xz * vec2(3.4, 2.1) + vec2(-clamp(uTwWash.w * 5.0, -1.0, 1.0), 0.8) * uTwWash.z;
+              float twWn1 = twWetN(twWq2) * 0.55 + twWetN(twWq2 * 2.7 + 3.1) * 0.3 + twWetN(twWq2 * 6.1 - 1.7) * 0.15, twWv1 = uTwWash.y * mix(0.45, 1.0, twWlo);
+              float twWln = 1.0 - smoothstep(0.012 + twWf, 0.05 + twWf * 2.0, abs(twWn1 - 0.52 + 0.1 * (1.0 - twWv1)));
+              twWf2 = (twWln * 0.42 + 0.3 * smoothstep(0.62, 0.8, twWn1) * smoothstep(0.35, 0.6, twWetN(twWq2 * 11.0 + 5.0))) * (1.0 - smoothstep(uTwWetH.w, uTwWetH.w + 0.4, twWq.y)) * smoothstep(0.05, 0.45, twWv1) * smoothstep(0.6, 0.85, twWu);
+              twWg = clamp(twWg + 0.16 * twWv1 * twWk, 0.0, 0.9);
+            }
             vec3 twWc3 = linearToOutputTexel(vec4(twWsk, 1.0)).rgb;
             gl_FragColor.rgb = mix(gl_FragColor.rgb, max(twWc3, gl_FragColor.rgb * (0.9 + 0.5 * (twWr + twWs))), twWg);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, uTwFoam, twWf2);
           }
         }
 `;

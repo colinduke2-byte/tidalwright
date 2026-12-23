@@ -29,6 +29,8 @@ import { LOOT_PRICES } from './catch.js';
 import { ISLANDS as NEAR } from './atlas.js';
 import { ONE, FAR_ISLANDS, HARBOURS } from './oneworld.js';
 const ISLANDS = ONE ? [...NEAR, ...FAR_ISLANDS.map((I) => (I.id === 'north-longfjord' ? { ...I, x: HARBOURS.ravenhithe.x, z: HARBOURS.ravenhithe.z, r: 500 } : I))] : NEAR;   // (Longfjord is 9 km across: its goods go to Ravenhithe)
+/** An island's name by its id (the id itself when there is none). */
+const islandName = (id) => ISLANDS.find((I) => I.id === id)?.name ?? id;
 //   // couriers run to every island of the one connected sea
 import { ENCOUNTERS } from './encounters.js';
 import { TACKLE_BY } from './tackle.js';
@@ -607,7 +609,7 @@ export function createMissions({ state, world = null, boat = null, player = null
   });
   state.on('sighting', (spId) => { for (const j of M().act.slice()) if (j.k === 'observe' && !j.ok && j.sp === spId && j.enc === 'whaleshark') { j.ok = 1; complete(j); } });
   state.on('encounter', (encId) => { for (const j of M().act.slice()) if (j.k === 'observe' && !j.ok && j.enc === encId) { j.ok = 1; complete(j); } });
-  state.on('load', () => { cache.clear(); if (isOpen) render(); });
+  state.on('load', () => { turns.drop('missions'); cache.clear(); if (isOpen) render(); });   // (a notice still waiting belongs to the game before)
   function peerCatch(spId, kg) {
     for (const j of M().act.slice()) if (j.k === 'coop' && spId === j.sp && kg >= j.min) { j.ok = 1; complete(j); }
   }
@@ -639,7 +641,6 @@ export function createMissions({ state, world = null, boat = null, player = null
     }
     hudTick(0);
   }
-  const islandName = (id) => ISLANDS.find((I) => I.id === id)?.name ?? id;
 
   // ───────────────────────────── UI: board panel, HUD tracker, toasts ─────────────────────────────
   injectCss();

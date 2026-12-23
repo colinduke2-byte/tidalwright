@@ -36,6 +36,7 @@ import { BARKS } from './barks-data.js';   // Phase 7 (barks.js): talk lines of 
 import { greenOf, buildGreenSteps, buildGreenFar } from './town-green.js';   // trees, hedgebanks and the working ground along the shore
 import { leafTarget, leafMeshes } from './town-leaves.js';   // the town's trees, hedges and garden plants as leaf cards
 import { ROOMS, roomsSteps } from './town-rooms.js';   // the inn, the shop and two homes, furnished, to walk into
+import { createIndoors } from './town-indoors.js';      // the keeper behind each counter and the inn's guests
 import { splitSolid, splitLamp, createLod } from './town-lod.js';   // the near town by areas, and its small things only as far as they are seen
 import { createTownLights, bakeLamplight, lamplightMaterial, hazed, lampWave, duskPhase, stormDark } from './town-light.js';   // the town at night: windows by the hour, lamplight on the streets and walls
 import { SITES as BAIT_SITES } from './sealife.js';
@@ -539,7 +540,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const specs = houseSpecs(), houses = [], benches = [];
     for (const sp of specs) { const D = L.doors[sp.key]; if (D) { D.k = 0; D.hid = houses.length; houses.push(D); } }
     // ── the stone quay, with its fixtures, and what lies on it
-    Kit.buildQuay(Kt, Q, rng);
+    yield* Kit.buildQuaySteps(Kt, Q, rng, over); if (over()) yield 'quay';
     walk.push(quayWalk(Q));
     {
       const sa = [-Q.dv[1], Q.dv[0]], berth = Math.sign((Q.moor.x - Q.root.x) * sa[0] + (Q.moor.z - Q.root.z) * sa[1]) || 1;
@@ -555,7 +556,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       L.stallAt = Q.len > 20 ? { x: at(17.5, -berth, 0.4)[0], z: at(17.5, -berth, 0.4)[1] } : null;
     }
     yield 'quay';
-    Dress.dressQuay(Kt, Q, obstacles, walk); yield 'quay:dress';
+    yield* Dress.dressQuaySteps(Kt, Q, obstacles, walk, over); yield 'quay:dress';
     // the streets give way where the step's time is up (tests/region/town-steps.mjs), wherever that falls in a street: a step
     // over the town's 3 ms grant ends its frame, so a fixed step per street would cost the arrival a frame each
     { const ways = L.paving, o = { ways, square: L.square, quay: L.quay, doors: Object.values(L.doors) };
@@ -597,7 +598,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         const tx = f.front.x + lx * cs + (lz - 1.8) * sn, tz = f.front.z - lx * sn + (lz - 1.8) * cs;
         Kit.onGround(Kt, tx, tz, f.ry, 0.9, 0.7); Kit.prop.table(P, lx);
         for (const sd of [-1, 1]) { const bx = tx + sd * 0.82 * sn, bz = tz + sd * 0.82 * cs, gb = Kit.onGround(Kt, bx, bz, f.ry, 0.8, 0.7); Kit.prop.bench(P, 1.3, lx + sd, false); benches.push({ x: bx, z: bz, y: gb.y }); }
-        obstacles.push({ x: tx, z: tz, r: 0.75 }); for (const sd of [-1, 1]) obstacles.push({ x: tx + sd * 0.7 * sn, z: tz + sd * 0.7 * cs, r: 0.4 });
+        obstacles.push({ x: tx, z: tz, r: 0.75 }); for (const sd of [-1, 1]) { obstacles.push({ x: tx + sd * 0.7 * sn, z: tz + sd * 0.7 * cs, r: 0.4 }); for (const e of [-0.42, 0.42]) obstacles.push({ x: tx + sd * 0.86 * sn + e * cs, z: tz + sd * 0.86 * cs - e * sn, r: 0.28 }); }   // (and the two ends of each bench: people walked through them)
         Kit.onGround(Kt, tx, tz, 0, 0.3, 0.7); P.push(0, 0.8, 0); P.box(0, 0.08, 0, 0.14, 0.16, 0.14, C('#8a6a46').toArray()); P.pop();
       }
       { const bx = f.front.x - 3.4 * cs - 0.6 * sn, bz = f.front.z + 3.4 * sn - 0.6 * cs; Kit.onGround(Kt, bx, bz, 0, 0.4, 0.6); Kit.prop.barrel(P, 7); obstacles.push({ x: bx, z: bz, r: 0.4 }); }
@@ -864,8 +865,9 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const streetBoxes = boxes.slice(), streetObs = obstacles.slice();   // (what the townsfolk walk round: none of them goes into a room, and to them the house is one block)
     for (const [i, q] of [...roomed.entries()].reverse()) { boxes.splice(q.from, 2, ...rooms.rooms[i].solid); obstacles.push(...rooms.rooms[i].round); }
     grp.add(rooms.group);
+    const indoors = createIndoors({ parent: group, rooms, player, camera, FA, buildCharacterSteps, createAnimator, hour: hrs }); obstacles.push(...indoors.obstacles);
     yield* folkGen();   // the townsfolk, two ledger steps a rig, the first time the town is built (P2-07: they were built at boot)
-    return { lod, leaves, rooms, streetObs, streetBoxes, lampParts, lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
+    return { lod, leaves, rooms, indoors, streetObs, streetBoxes, lampParts, lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
   }
   const hashN = (a, b) => Kit.hash(a, b, 4);
   // The near town's light points (one Points draw): its own lanterns (owner -1, from KT), then the windows and the lift of the far
@@ -932,12 +934,13 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     b.add(new THREE.TorusGeometry(0.46, 0.04, 4, 10).rotateX(Math.PI / 2), S.mat(0, 0.0, 0, 0, 0, 0), steel);
     return (buoyGeos[red] = b.geometry(false));
   }
+  let H = null;   // the sea with the wakes of passing boats
   function updateBuoys(t) {
     const oc = get('ocean'); if (!built || !built.buoys) return;
     for (const q of built.buoys) {
       let y = Math.sin(t * 0.8 + q.ph) * 0.03, rx = 0, rz = 0;
-      if (oc && oc.heightAt) {
-        const e = 0.6, h0 = oc.heightAt(q.x, q.z, t), hx = oc.heightAt(q.x + e, q.z, t) - oc.heightAt(q.x - e, q.z, t), hz = oc.heightAt(q.x, q.z + e, t) - oc.heightAt(q.x, q.z - e, t);
+      if (oc && (H = oc.feelAt || oc.heightAt)) {
+        const e = 0.6, h0 = H(q.x, q.z, t), hx = H(q.x + e, q.z, t) - H(q.x - e, q.z, t), hz = H(q.x, q.z + e, t) - H(q.x, q.z - e, t);
         y = h0 - 0.12 + y; rz = -Math.atan2(hx, 2 * e) * 0.9; rx = Math.atan2(hz, 2 * e) * 0.9;
       }
       q.m.position.y = y; q.m.rotation.set(rx + Math.sin(t * 0.7 + q.ph) * 0.03, 0, rz + Math.cos(t * 0.6 + q.ph) * 0.03);
@@ -951,8 +954,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     for (const q of built.boats) {
       const yaw = (wd == null ? q.yaw0 : q.yaw0 + (wd - q.yaw0) * 0.0) + Math.sin(t * 0.09 + q.ph) * 0.22, fx = Math.sin(yaw), fz = Math.cos(yaw), h2 = q.len / 2 * 0.8;
       let y = Math.sin(t * 0.8 + q.ph) * 0.03, pitch = 0, roll = 0;
-      if (oc && oc.heightAt) {
-        const hb = oc.heightAt(q.x + fx * h2, q.z + fz * h2, t), hs = oc.heightAt(q.x - fx * h2, q.z - fz * h2, t), hp = oc.heightAt(q.x + fz * 0.8, q.z - fx * 0.8, t), hq = oc.heightAt(q.x - fz * 0.8, q.z + fx * 0.8, t);
+      if (oc && (H = oc.feelAt || oc.heightAt)) {
+        const hb = H(q.x + fx * h2, q.z + fz * h2, t), hs = H(q.x - fx * h2, q.z - fz * h2, t), hp = H(q.x + fz * 0.8, q.z - fx * 0.8, t), hq = H(q.x - fz * 0.8, q.z + fx * 0.8, t);
         y = (hb + hs + hp + hq) / 4 - 0.02; pitch = -Math.atan2(hb - hs, 2 * h2) * 0.9; roll = Math.atan2(hp - hq, 1.6) * 0.8;
       }
       _be.set(pitch + Math.sin(t * 0.7 + q.ph) * 0.02, yaw, roll + Math.cos(t * 0.55 + q.ph) * 0.025, 'YXZ'); q.m.quaternion.setFromEuler(_be); q.m.position.y = y; q.h = yaw;
@@ -986,8 +989,9 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function disposeTown() {
     if (!built) return;
     group.remove(built.grp);
+    if (indoors) { indoors = false; SHARED.indoors.value = 0; get('audio')?.setIndoors?.(false); }   // (carried off from inside a room, as by a loaded game: the rain and the sound come back)
     for (const Ly of [built.glassL, built.glowL, built.sprL, built.sprL.refl]) TL.drop(Ly);
-    built.leaves.dispose(); built.rooms.dispose(); for (const c of built.lod.chunks) c.geo.dispose(); built.lampMesh.geometry.dispose(); built.mesh.geometry.dispose(); built.shadowProxy.geometry.dispose(); built.glassL.geo.dispose(); built.glowL.geo.dispose(); built.sprL.geo.dispose(); built.sprL.refl.geo.dispose(); built.doorGeo.dispose();
+    built.leaves.dispose(); built.indoors.dispose(); built.rooms.dispose(); for (const c of built.lod.chunks) c.geo.dispose(); built.lampMesh.geometry.dispose(); built.mesh.geometry.dispose(); built.shadowProxy.geometry.dispose(); built.glassL.geo.dispose(); built.glowL.geo.dispose(); built.sprL.geo.dispose(); built.sprL.refl.geo.dispose(); built.doorGeo.dispose();
     built.grp.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.name === 'town-boat') o.geometry.dispose(); });
     for (const d of disposables) d.dispose(); disposables.length = 0;
     built = null; DAY.drop(); FCTX.benches = FCTX.lamps = null;
@@ -1097,7 +1101,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     F.path.length = 0;
     if (F.via) { F.path.push({ x: F.via.x, z: F.via.z, tight: true }); F.via = null; }   // up from a bench the way they sat down
     lanes(netPath(nearestNode(F.x, F.z), nearestNode(s.x, s.z)), F.seed, built.streetObs, F.path);   // folk-acts.js: each walks their own side of the street, not in single file
-    if (s.via) F.path.push(clearOfProps(s.via));   // folk-acts.js: a bench seat is stepped into from its open side
+    if (s.via) F.path.push({ ...clearOfProps(s.via), exact: true });   // folk-acts.js: a bench seat is stepped into from its open side
     F.path.push(s.tight ? s : clearOfProps(s));
     if (!measuring) DAY.round(F.path, F.x, F.z);
   }
@@ -1172,13 +1176,15 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const Sq = L.square, dx = x - Sq.x, dz = z - Sq.z; if (Math.abs(dx * L.ax + dz * L.az) < Sq.hu && Math.abs(dx * L.px + dz * L.pz) < Sq.hv) return true;
     for (const w of L.paving) if (TP.nearestOnLine(w.pts, x, z).d < w.hw) return true; return false;
   };
+  let doorsOf = null, doorList = [];
   function updateFolk(dt, t) {
     const h = hrs(), camX = camera.position.x, camZ = camera.position.z, px = player.position.x, pz = player.position.z;
     FCTX.h = h; FCTX.folk = folk; FCTX.benches = built.benches; FCTX.lamps = L.lamps; FCTX.camX = camX; FCTX.camZ = camZ;
     if (lastH >= 0 && Math.abs((h - lastH + 36) % 24 - 12) > 0.75) placeFolk(); lastH = h;   // a night slept, a time skip
     if (toPlace === 0) DAY.frame(1); else DAY.frame(dt);
     if (toPlace >= 0) { placeOne(folk[toPlace], h); if (++toPlace >= folk.length) toPlace = -1; }
-    for (const k in L.doors) { const D = L.doors[k]; D.want = false; D.inside = 0; D.lit = false; }
+    if (doorsOf !== L.doors) { doorsOf = L.doors; doorList = Object.values(L.doors); }   // (every person asks every door every frame)
+    for (let i = 0; i < doorList.length; i++) { const D = doorList[i]; D.want = false; D.inside = 0; D.lit = false; }
     for (const F of folk) {
       if (!F.on) continue;
       const bed = wantIn(F, h), blow = DAY.stormIn(F);
@@ -1236,7 +1242,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         const queue = p.tight && F.st === 'toDoor' && queued(F, HD), blocked = queue || (near && F.blockT < 3);
         if (F.st === 'toDoor' && p.tight && F.path.length > 1) apart(F);   // round a doorstep they still keep off each other
         const sp = blocked ? 0 : (1.25 + (F.seed % 3) * 0.12) * (F.fa.look.pace ?? 1) * (F.d.scale ? 1.2 : 1) * (blow && F.st === 'toDoor' ? DAY_TUNE.stormHurry : 1);
-        if (d < (p.tight ? 0.1 : 0.6)) F.path.shift();
+        if (d < (p.tight ? 0.1 : p.exact ? 0.22 : 0.6)) F.path.shift();
         else { const x0 = F.x, z0 = F.z; F.x += dx / d * Math.min(sp * dt, d) ; F.z += dz / d * Math.min(sp * dt, d); F.yaw = turnTo(F.yaw, Math.atan2(dx, dz), dt * (p.tight ? 9 : 5)); if (!p.tight) slideFolk(F);
           { const m = Math.hypot(F.x - x0, F.z - z0), top = sp * dt * 1.05; if (m > top && top > 0) { F.x = x0 + (F.x - x0) * top / m; F.z = z0 + (F.z - z0) * top / m; } }   // eased off a prop at a walk, never flung
           // folk-acts.js lanes: pinned in a pocket between props (the hulls on the slip), they give up this waypoint for the next
@@ -1251,8 +1257,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       if (F.inside) continue;
       F.y = world.walkHeight ? world.walkHeight(F.x, F.z) : world.groundAt(F.x, F.z);
       // the doorstep: stone steps rise to the sill, so climb them (the ground under them is the hillside)
-      for (const k in L.doors) {
-        const D = L.doors[k], ex = F.x - D.x, ez = F.z - D.z; if (ex * ex + ez * ez > 36) continue;
+      for (let i = 0; i < doorList.length; i++) {
+        const D = doorList[i], ex = F.x - D.x, ez = F.z - D.z; if (ex * ex + ez * ez > 36) continue;
         const dd = ex * D.nx + ez * D.nz, lat = Math.abs(ex * D.nz - ez * D.nx);
         if (lat < 1.3 && dd < D.stair && dd > -1.2) { const kk = clamp(1 - dd / D.stair, 0, 1); F.y = Math.max(F.y, F.y + (D.y - F.y) * kk); }
       }
@@ -1266,7 +1272,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       DAY.person(F, dt);         // town-day.js: whom they look at, a greeting, a stir
       FA.town(F, dt, t, FCTX);   // folk-acts.js: the act over the animator, props, contact shadow
     }
-    updateDoors(dt);
+    updateDoors(dt); if (built) built.indoors.update(dt, t);
   }
   // doors: swing open (outward, about the left-hand hinge) while somebody is coming or going, then shut again
   const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion(), _de = new THREE.Euler(), _dp = new THREE.Vector3(), _ds = new THREE.Vector3(0.95, 2.0, 0.08), _rs = new THREE.Vector3();
@@ -1333,7 +1339,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     lampMat.color.setScalar(glow * air); glowMat.color.setScalar(air);
     // pools of lamplight on what moves and on the water: borrow the home island's lamp slots (1 to 3) while we are far from home
     if (glow <= 0 || Math.hypot(cx, cz) <= 1200) return;   // (sky.js puts them out again itself)
-    SO.dt = dt; SO.glow = glow; SO.lamps = built.rooms.inside ? built.rooms.inside.lamps : built.lampsAll; SO.dusk = night; SO.base = stormK; TL.slots(SO);
+    SO.dt = dt; SO.glow = glow; SO.room = !!built.rooms.inside; SO.lamps = built.rooms.inside ? built.rooms.inside.lamps : built.lampsAll; SO.dusk = night; SO.base = stormK; TL.slots(SO);
   }
 
   // ───────────────────────── trading sails ─────────────────────────
@@ -1358,8 +1364,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       R.bound = out ? R.s.to : R.s.from;
       const fx = Math.sin(R.h), fz = Math.cos(R.h), lx = Math.cos(R.h), lz = -Math.sin(R.h);
       let y = Math.sin(t * 0.9 + i) * 0.1, pitch = Math.sin(t * 0.6 + i) * 0.02, roll = 0;
-      if (oc && oc.heightAt) {
-        const hb = oc.heightAt(R.x + fx * 4, R.z + fz * 4, t), hs = oc.heightAt(R.x - fx * 4, R.z - fz * 4, t), hp = oc.heightAt(R.x + lx * 1.4, R.z + lz * 1.4, t), hq = oc.heightAt(R.x - lx * 1.4, R.z - lz * 1.4, t);
+      if (oc && (H = oc.feelAt || oc.heightAt)) {
+        const hb = H(R.x + fx * 4, R.z + fz * 4, t), hs = H(R.x - fx * 4, R.z - fz * 4, t), hp = H(R.x + lx * 1.4, R.z + lz * 1.4, t), hq = H(R.x - lx * 1.4, R.z - lz * 1.4, t);
         y = (hb + hs + hp + hq) / 4 - 0.12; pitch = -Math.atan2(hb - hs, 8); roll = Math.atan2(hp - hq, 2.8);
       }
       let twa = wd + Math.PI - R.h; twa = Math.atan2(Math.sin(twa), Math.cos(twa));
@@ -1388,7 +1394,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const its = [];
     const add = (o) => its.push(state.addInteractable({ ...o, enabled: () => !!built && (o.enabled ? o.enabled() : true) }));
     if (L.boardAt) add({ id: 'board-gull', x: L.boardAt.x, z: L.boardAt.z, r: 2.8, label: 'E read the job board', use: () => missions && missions.openBoard('gull') });
-    if (L.spots.tavern) add({ id: 'tavern', x: L.spots.tavern.x, z: L.spots.tavern.z, r: 3.4, label: 'E go into the Gull and Anchor', use: () => openPanel('tavern') });
+    if (L.spots.tavern) { const r = built && built.rooms.rooms.find((q) => q.kind === 'inn' && q.at), at = r ? r.at : L.spots.tavern; add({ id: 'tavern', x: at.x, z: at.z, r: r ? 2 : 3.4, label: 'E go into the Gull and Anchor', use: () => openPanel('tavern') }); }   // at the bar: the door you just walk through (the words are the approved ones)
     if (L.spots.chandlery) add({ id: 'chandlery', x: L.spots.chandlery.x, z: L.spots.chandlery.z, r: 3, label: 'E open the chandlery', use: () => openPanel('chandlery') });
     { const r = built && built.rooms.rooms.find((q) => q.kind === 'shop'); if (r && r.at) add({ id: 'chandlery-in', x: r.at.x, z: r.at.z, r: 1.7, label: 'E open the chandlery', use: () => openPanel('chandlery') }); }   // at Elowen's counter
     if (L.spots.slip) add({ id: 'shipwright', x: L.spots.slip.x, z: L.spots.slip.z, r: 3.4, label: 'E talk to the shipwright', use: () => openYard() });

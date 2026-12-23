@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { TAU, N, sm, mix, clamp, mulberry } from '../islands/common.js';
 import { ISLANDS } from '../atlas.js';
 import * as PP from '../poi-props.js';
+import { touch } from '../watertouch.js';   // splashes, rings, drips, sand: one look for all of them
 
 const EMBER = ISLANDS.find((I) => I.id === 'volcano');
 export const TRAIL_W = 1.8;            // m: half-width of the flat trail bench
@@ -725,11 +726,10 @@ export function createEmberpeak({ scene, world, state, player = null, log = null
   const lake = { state: 'idle', t: 0, wait: 0, x: 0, z: 0, sp: null };
   api.lake = lake;
   const fishList = species.length ? species : [];
-  let bob = null, ring = null;
+  let bob = null, lap = 0;
   function lakeMeshes() {
     if (bob) return;
     bob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff5a3c' })); bob.visible = false; root.add(bob);
-    ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#e8fbff', transparent: true, opacity: 0, depthWrite: false })); ring.visible = false; root.add(ring);
   }
   const atLakeShore = () => { if (!onFoot()) return false; const d = Math.hypot(player.position.x - EMBER.x, player.position.z - EMBER.z); return d > LAKE.r - 2 && d < LAKE.r + 5 && player.position.y > LAKE.y - 1.5; };
   function pickFish() {
@@ -747,15 +747,15 @@ export function createEmberpeak({ scene, world, state, player = null, log = null
       if (lake.state === 'idle') {
         const px = player.position.x, pz = player.position.z, d = Math.hypot(px - EMBER.x, pz - EMBER.z) || 1;
         lake.x = px + (EMBER.x - px) / d * 6; lake.z = pz + (EMBER.z - pz) / d * 6;
-        lake.state = 'wait'; lake.t = 0; lake.wait = 3 + Math.random() * 8; bob.visible = true; ring.visible = true;
+        lake.state = 'wait'; lake.t = 0; lake.wait = 3 + Math.random() * 8; bob.visible = true; lap = 0;
         player.say('You toss the line out over the warm water.', player._t);
       } else if (lake.state === 'bite') {
         const sp = lake.sp, L = sp.size[0] + (sp.size[1] - sp.size[0]) * Math.pow(Math.random(), 1.4), kg = sp.weightK * L * L * L;
-        lake.state = 'idle'; bob.visible = ring.visible = false;
+        lake.state = 'idle'; bob.visible = false;
         if (log) log.add({ speciesId: sp.id, name: sp.name, length: L, weight: kg, method: 'rod' });
         else state.addCatch({ speciesId: sp.id, name: sp.name, length: L, weight: kg, method: 'rod' });
         if (!found('isx:lakefish:' + sp.id)) { mark('isx:lakefish:' + sp.id); ui.toast(`A ${sp.name.toLowerCase()}`, sp.facts?.[0] ?? 'A fish found only in the crater lake.'); }
-      } else { lake.state = 'idle'; bob.visible = ring.visible = false; player.say('You wind the line in.', player._t); }
+      } else { lake.state = 'idle'; bob.visible = false; player.say('You wind the line in.', player._t); }
     } });
 
   // --- places (journal and map) and discovery
@@ -802,8 +802,8 @@ export function createEmberpeak({ scene, world, state, player = null, log = null
       lake.t += dt;
       const bobY = LAKE.y + 0.02, dip = lake.state === 'bite' ? 0.08 * Math.sin(t * 30) - 0.06 : 0.02 * Math.sin(t * 2.3);
       bob.position.set(lake.x, bobY + dip, lake.z);
-      const rf = (lake.t * 0.6) % 1; ring.position.set(lake.x, bobY, lake.z); ring.scale.setScalar(0.2 + rf * (lake.state === 'bite' ? 2.4 : 1.2)); ring.material.opacity = (1 - rf) * (lake.state === 'bite' ? 0.9 : 0.4);
-      if (!atLakeShore() || Math.hypot(player.position.x - lake.x, player.position.z - lake.z) > 11) { lake.state = 'idle'; bob.visible = ring.visible = false; }
+      if ((lap -= dt) <= 0) { const bite = lake.state === 'bite'; lap = bite ? 0.35 : 1.5; touch.ring(lake.x, lake.z, bite ? 1.1 : 0.55, bite ? 1 : 1.5, bite ? 1 : 0.6, bobY); }   // (the lake is no sea: its own level)
+      if (!atLakeShore() || Math.hypot(player.position.x - lake.x, player.position.z - lake.z) > 11) { lake.state = 'idle'; bob.visible = false; }
       else if (lake.state === 'wait' && lake.t > lake.wait) { lake.state = 'bite'; lake.t = 0; lake.sp = pickFish(); player.say('Something takes the line! Press E to strike.', t); }
       else if (lake.state === 'bite' && lake.t > 1.6) { lake.state = 'wait'; lake.t = 0; lake.wait = 3 + Math.random() * 7; player.say('Too slow. It let go of the bait.', t); }
     }
@@ -822,6 +822,6 @@ export function createEmberpeak({ scene, world, state, player = null, log = null
   /** Tests: force the eruption strength (0..1), or null to follow the day count. */
   api.forceEruption = (k) => { CLOCK.force = k; };
   api.picks = picks; api.available = available; api.refreshPicks = refreshPicks;
-  if (state.on) state.on('load', () => { if (pk.built) refreshPicks(); lake.state = 'idle'; if (bob) bob.visible = ring.visible = false; api.soaking = false; });
+  if (state.on) state.on('load', () => { if (pk.built) refreshPicks(); lake.state = 'idle'; if (bob) bob.visible = false; api.soaking = false; });
   return api;
 }

@@ -44,6 +44,7 @@ import { fitDeck } from './partboxes.js';   // Phase 14: walk boxes for the part
 import { fitBoarding } from './ladders.js';   // boarding ladders, fitted to each boat as she is built
 import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
 import { buyButton, priceCell, createConfirm, ensureShopCss, tabStep, stepId, WALK_AWAY } from './shop-ui.js';   // the shared shop pieces (buy button with the shortfall, two-press big buys, tab keys)
+import { createTrollStrike } from './trollstrike.js';   // a fish on a rod in its holder, drawn in
 import { boatPic, slotPic } from './shop-pics.js';   // small pictures for the cards
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
 
@@ -60,38 +61,38 @@ const KN = 1.943844;
 export const TIERS = [
   { id: 'sloop', name: 'Sloop', price: 0, crew: 2, holdK: 1, lengthM: 7,
     text: 'The boat you started with. One mast and two sails. Quick to turn and easy to sail alone.',
-    tune: {}, K: 1, stats: { speed: 9.1, turn: 5.0, accel: 4.3, heel: 16 } },
+    tune: {}, K: 1, stats: { speed: 9.1, turn: 7.0, accel: 4.3, heel: 16 } },
   { id: 'cutter', name: 'Cutter', price: 4000, crew: 3, holdK: 1.6, lengthM: 9.4,
     text: 'A longer hull with a bowsprit and two headsails. Faster in a breeze, steadier in a blow, and a little slower to turn.',
-    tune: { hull: 1.16, acc: 0.78, turn: 0.84, turnLag: 0.8, flow: 2.9, heel: 0.86, lee: 0.9, knock: 0.8, gale: 1 }, K: 1.0, stats: { speed: 9.8, turn: 6.0, accel: 6.2, heel: 14 } },
+    tune: { hull: 1.16, acc: 0.78, turn: 0.84, turnLag: 0.8, flow: 2.9, heel: 0.86, lee: 0.9, knock: 0.8, gale: 1 }, K: 1.0, stats: { speed: 9.8, turn: 8.7, accel: 6.2, heel: 14 } },
   { id: 'schooner', name: 'Schooner', price: 13500, crew: 4, holdK: 2.6, lengthM: 13,
     text: 'Two masts and four sails on a deep hull. She carries her way, rides out rough weather, and needs room to turn.',
-    tune: { hull: 1.36, acc: 0.6, turn: 0.68, turnLag: 0.62, flow: 3.3, heel: 0.72, lee: 0.82, knock: 0.6, gale: 2 }, K: 1.0, stats: { speed: 10.8, turn: 7.5, accel: 9.1, heel: 12 } },
+    tune: { hull: 1.36, acc: 0.6, turn: 0.68, turnLag: 0.62, flow: 3.3, heel: 0.72, lee: 0.82, knock: 0.6, gale: 2 }, K: 1.0, stats: { speed: 10.8, turn: 10.9, accel: 9.1, heel: 12 } },
   { id: 'classic', name: 'Classic three-master', price: 34000, crew: 4, holdK: 4, lengthM: 14.6,
     text: 'A classic of 48 feet: three raked masts, gaff sails, a long bowsprit, a doghouse and a deckhouse with brass portholes. The fastest monohull with the wind free, and she carries her way. She will not point as high as the schooner, and she likes room to turn.',
     // polar: the gaff rig's own drive by apparent wind angle (createSailPlan): a little less close-hauled, more with the wind free.
     tune: { hull: 1.47, acc: 0.42, turn: 0.58, turnLag: 0.5, flow: 3.5, heel: 0.66, lee: 0.82, knock: 0.5, gale: 2.5, point: -0.06 }, K: 1.0, polar: { close: 0.7, free: 1.4, run: 0.6 },
-    stats: { speed: 11.8, turn: 8.8, accel: 9.7, heel: 11 } },
+    stats: { speed: 11.8, turn: 12.5, accel: 9.7, heel: 11 } },
   // The small boats (new tiers go at the end: a saved boat is her tier's number). ground: the least water she floats in, metres.
   { id: 'dinghy', name: 'Dinghy', price: 300, crew: 1, holdK: 0.25, lengthM: 3.5,
     text: 'A small open boat with a pair of oars and one lug sail. She turns in her own length, floats in a hand of water, and fits the mangrove canals and shallow lagoons where no bigger boat can go.',
-    tune: { hull: 0.5, acc: 1.5, turn: 1.7, turnLag: 1.8, flow: 1.4, heel: 1.2, lee: 1.35, knock: 1.5, gale: -3, ground: 0.3 }, K: 0.62, stats: { speed: 6.1, turn: 2.9, accel: 3.1, heel: 18 } },
+    tune: { hull: 0.5, acc: 1.5, turn: 1.7, turnLag: 1.8, flow: 1.4, heel: 1.2, lee: 1.35, knock: 1.5, gale: -3, ground: 0.3 }, K: 0.62, stats: { speed: 6.1, turn: 4.3, accel: 3.1, heel: 18 } },
   { id: 'skiff', name: 'Flats skiff', price: 2000, crew: 2, holdK: 0.6, lengthM: 6,
     text: 'A flat, quiet hull that floats in knee-deep water, with casting decks and a poling platform over the stern. Over water less than 3.5 metres deep fish bite 20% sooner from her, and 38% sooner when you cast from the platform.',
-    tune: { hull: 0.88, acc: 1.3, turn: 1.25, turnLag: 1.3, flow: 2.0, heel: 0.8, lee: 1.6, knock: 1.3, gale: -2, point: -0.06, ground: 0.25 }, K: 0.85, stats: { speed: 8.2, turn: 4.0, accel: 3.6, heel: 14 } },
+    tune: { hull: 0.88, acc: 1.3, turn: 1.25, turnLag: 1.3, flow: 2.0, heel: 0.8, lee: 1.6, knock: 1.3, gale: -2, point: -0.06, ground: 0.25 }, K: 0.85, stats: { speed: 8.2, turn: 5.7, accel: 3.6, heel: 14 } },
   // The fishing smack (gaff cutter): a working boat. Big hold, deep steady hull, trolling lines that bite sooner (lineK); slower than the
   // schooner, with more leeway and a lower point. Her numbers are measured by tests/yard/polars.mjs --tier=6.
   { id: 'smack', name: 'Fishing smack', price: 9500, crew: 3, holdK: 4.8, lengthM: 12.2, lineK: 0.7,
     text: 'A 40 foot gaff cutter built to work: a deep, beamy hull with a high bulwark, a gaff mainsail with a topsail over it, a staysail and a jib on a long bowsprit. She has the biggest fish hold of any boat but the trading junk, four work slots, and her trolling lines bite sooner. She is slow and steady, slips sideways more than the schooner and will not point as high.',
     tune: { hull: 1.0, acc: 0.52, turn: 0.62, turnLag: 0.56, flow: 3.2, heel: 0.7, lee: 0.98, knock: 0.55, gale: 2, point: -0.12 }, K: 0.9, polar: { close: 0.8, free: 1.0, run: 0.9 },
-    stats: { speed: 8.9, turn: 8.3, accel: 9.5, heel: 12 } },
+    stats: { speed: 8.9, turn: 12.5, accel: 9.5, heel: 12 } },
   // The pearl lugger: a dive boat. Wide, stiff and shallow, two standing lugs: she is handy and steady, slips to leeward more than a
   // keelboat and points lower. boardReach: a swimmer climbs aboard over her dive platforms from this far off (no part needed).
   // anchorK: her anchor falls and comes home this many times faster (ocean.js). Numbers measured by tests/yard/polars.mjs --tier=7.
   { id: 'lugger', name: 'Pearl lugger', price: 5500, crew: 2, holdK: 1.8, lengthM: 10, boardReach: 7,
     text: 'A 10 metre dive boat: a low, wide deck close to the water, a platform that folds down to the water on each side, a hand pump and a copper helmet on the cabin top, and an anchor catted at the bow that goes down and comes home in half the time. She floats in half a metre of water and stands up stiffly under two lug sails. She slips sideways more than a keelboat and will not point high.',
     tune: { hull: 0.93, acc: 0.74, turn: 0.86, turnLag: 0.84, flow: 2.8, heel: 0.6, lee: 1.2, knock: 0.7, gale: 0.5, point: -0.1, ground: 0.5, anchorK: 2 }, K: 0.9, polar: { close: 0.78, free: 1.04, run: 0.9 },
-    stats: { speed: 8.7, turn: 5.9, accel: 6.0, heel: 11 } },
+    stats: { speed: 8.7, turn: 8.9, accel: 6.0, heel: 11 } },
   // The catamaran: two fine hulls far apart. She hardly heels, is the fastest boat on a reach, floats in half a metre, and pays for it:
   // she turns slowly (two long hulls, small rudders), slips to leeward, will not point, and a head sea checks her hard (punch:
   // ocean.js's head-sea check times this). twin: her hulls in the water (ocean.js). Two pairs of sweeps over her outer rails (rowing.js). Measured by polars.mjs --tier=8.
@@ -452,11 +453,15 @@ export function createSailPlan(boat, tier) {
     const A = Math.abs(awa), main = st.sheet, rA0 = Math.max(0.05, st.reefA), dt = plan.dt;
     let drive = plan.share0 * F.drive * rA0, side = plan.share0 * F.side * rA0, q = plan.share0, qn = plan.share0;
     const scan = (scanN++ & 3) === 0;
+    let lead = null, leadB = 0;
     for (let gi = 0; gi < groups.length; gi++) {
       const g = groups[gi], Q = g.square, Ag = Math.min(Math.PI, A + g.lift), lo = Q ? Q.min : SHEET_MIN, hi = Q ? Q.max : SHEET_MAX, reach = Math.min(hi, Ag);   // (Q: square sails brace only so far round)
       if (scan) {   // the best sheet for this group, every fourth step
         let best = -1e9, ideal = g.sheet;
         for (let k = 0; k <= 12; k++) { const b = lerp(lo, Math.max(lo, reach), k / 12); if (sailForces(aws, Ag, b, power, fo).drive > best + 1e-5) { best = fo.drive; ideal = b; } }
+        // Before the wind two very different braces pull almost alike, and one mast's yards would swing to the other while the rest stay: the
+        // watch braces all her masts as the first of them, each a little freer as its wind is.
+        if (Q && A > 1.75) { if (!lead) { lead = g; leadB = ideal; } else ideal = clamp(leadB + g.lift - lead.lift, lo, Math.max(lo, reach)); }
         g.ideal += (ideal - g.ideal) * 0.3; g.best = best;
       }
       if ((plan.auto || Q) && plan.select !== gi && !boat.puppet && !(plan.hands && plan.hands[gi])) g.off +=   // (Q: the watch braces the yards to the wind unless the player has them)
@@ -510,7 +515,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   let tender = null;   // shipsboat.js: the ship's boat this player is in, drawn and sailed instead of the ship (useTender)
   let setDeck = null, sloopDeck = null;   // crew.js: the walkable deck of the hull that is drawn; the sloop's own
   let S = Y, shownKey = '', plan = null, refitted = false, hostStr = null, hostRec = null, wireStr = '';
-  state.on('load', () => { const was = Y; Y = cleanYard(state.g.yard, true); state.g.yard = Y; if (S === was) S = Y; pilot.on = false; if (isOpen) render(); });   // (the drawn boat is the loaded record from now: voyage.js resume() and the vane read S before the next update)
+  state.on('load', () => { strike.drop(); const was = Y; Y = cleanYard(state.g.yard, true); state.g.yard = Y; if (S === was) S = Y; pilot.on = false; if (isOpen) render(); });   // (the drawn boat is the loaded record from now: voyage.js resume() and the vane read S before the next update)
   const cloth = () => state.upgradeLevel('sails');
   const up = (k) => effLv(k, S.up[k] | 0);               // level of an upgrade on the boat that is drawn (a rare part counts as the level it acts as)
 
@@ -702,6 +707,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   }
   const lines = [], table = { ids: [], w: [], W: 0, mean: Infinity };
   let bigToldT = -999;
+  const strike = createTrollStrike({ boat, ocean, wet: (x, y, z, k) => { const f = player && player.fishing; if (f && f.wet) f.wet(x, y, z, k); } });
   function stepLines(dt) {
     const n = Math.min(2, Y.up.rods | 0) * 2, bigKg = BIG_KG[Y.up.rods | 0];
     if (!n || S !== Y || !aboard() || !log) return;
@@ -725,8 +731,9 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
         const len = fsp.length * lerp(0.7, 1.05, (Math.random() + Math.random()) / 2), wt = SL.weightOf(fsp, len);
         if (wt >= bigKg) big = fsp; else got = { speciesId: fsp.id, name: fsp.name, length: len, weight: wt, method: 'rod', prefer: 'hold' };
       }
-      if (got) log.add(got);
-      else if (big && clockT - bigToldT > 240) { bigToldT = clockT; say(`A big ${String(big.name).toLowerCase()} broke a trolling line. Fight the big ones with the rod in your hands.`); }
+      if (got) { const g = got, fsp = SL.speciesById(g.speciesId); if (!fsp || !strike.show(fsp, g.length, i, Y.tier, () => log.add(g))) log.add(g); }   // seen coming in over the stern, then counted (trollstrike.js)
+      else if (big && !strike.busy) strike.part(i, Y.tier);
+      if (!got && big && clockT - bigToldT > 240) { bigToldT = clockT; say(`A big ${String(big.name).toLowerCase()} broke a trolling line. Fight the big ones with the rod in your hands.`); }
     }
   }
 
@@ -862,7 +869,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     else { S = rec; if (wearNow() !== wearApplied) { applyTune(boat, S.tier, S.up); applyWear(); } }   // (S follows the record: a load replaces Y with an equal one)
     if (m === 'host' && w && !lookPreview) { if (wireStr !== key) wireStr = key; w.yard = wireStr; }
     if (m === 'solo') boat.autoTrim = up('winch') >= 2 || !!boat.assistTrim;   // assistTrim: the auto-trim helper (assist.js)
-    stepLines(dt);
+    stepLines(dt); if (strike.busy) strike.update(dt, clockT);
     // lanterns: a pool of light in the free lamp slot, lit with the stern lantern's glass. The slot is held (SHARED.lampHold) while
     // they burn, so the deck lamps (boatlooks.js) leave it to them rather than taking it whenever the glass goes dark for a frame
     // (a refit at night) and keeping it.
@@ -1004,7 +1011,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     const now = clamp(was + points, 0, 100); if (now === was) return now;
     w[part] = now;
     const the = part === 'hull' ? 'The hull is' : 'The sails are', them = part === 'hull' ? 'it' : 'them', by = why ? ` (${why})` : '';
-    for (const [lim, text] of [[75, `${the} badly worn. A shipyard or a repair kit will put ${them} right.`], [50, `${the} getting worn${by}.`], [25, `${the.replace(' is', '').replace(' are', '')} ${part === 'hull' ? 'shows' : 'show'} some wear${by}.`]]) {
+    for (const [lim, text] of [[75, `${the} badly worn. A shipyard or a wear kit will put ${them} right.`], [50, `${the} getting worn${by}.`], [25, `${the.replace(' is', '').replace(' are', '')} ${part === 'hull' ? 'shows' : 'show'} some wear${by}.`]]) {
       if (was < lim && now >= lim) { say(text); break; }
     }
     state.emit('change'); return now;
@@ -1021,21 +1028,21 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     return { ok: true, text: `The shipwright repaired the ${boatName(t)} for ${cost} coins.` };
   }
   function buyKit(n = 1) {
-    if (!Number.isInteger(n) || n < 1) return { ok: false, reason: 'Choose a whole number of repair kits, one or more.' };
-    if (Y.kits + n > 99) return { ok: false, reason: Y.kits >= 99 ? 'You already carry 99 repair kits, the most the locker holds.' : `The locker holds 99 repair kits and you have ${Y.kits}. There is room for ${99 - Y.kits} more.` };
-    const r = pay(KIT_PRICE * n, n > 1 ? `${n} repair kits` : 'a repair kit'); if (!r.ok) return r;
+    if (!Number.isInteger(n) || n < 1) return { ok: false, reason: 'Choose a whole number of wear kits, one or more.' };
+    if (Y.kits + n > 99) return { ok: false, reason: Y.kits >= 99 ? 'You already carry 99 wear kits, the most the locker holds.' : `The locker holds 99 wear kits and you have ${Y.kits}. There is room for ${99 - Y.kits} more.` };
+    const r = pay(KIT_PRICE * n, n > 1 ? `${n} wear kits` : 'a wear kit'); if (!r.ok) return r;
     Y.kits = Math.min(99, Y.kits + n); done();
-    return { ok: true, text: `Bought ${n > 1 ? `${n} repair kits` : 'a repair kit'}. You have ${Y.kits}.` };
+    return { ok: true, text: `Bought ${n > 1 ? `${n} wear kits` : 'a wear kit'}. You have ${Y.kits}.` };
   }
-  /** Use a repair kit on the boat I sail, at sea or in port: takes the worse of hull and sails down by KIT_POINTS. */
+  /** Use a wear kit on the boat I sail, at sea or in port: takes the worse of hull and sails down by KIT_POINTS. */
   function useKit() {
     if (mode() === 'guest') return { ok: false, reason: 'You are crewing a friend\'s boat. Use the kit on your own.' };
-    if (Y.kits <= 0) return { ok: false, reason: 'No repair kits. The shipyard sells them.' };
+    if (Y.kits <= 0) return { ok: false, reason: 'No wear kits. The shipyard sells them.' };
     const w = wearOf(Y.tier), part = w.hull >= w.sail ? 'hull' : 'sail';
     if (w[part] <= 0) return { ok: false, reason: 'Nothing to repair: hull and sails are as good as new. The kit is kept.' };
     if (w[part] <= wearFloor(Y.tier, part)) return { ok: false, reason: `A kit cannot mend what is wrong with the ${part === 'hull' ? 'hull' : 'sails'}: the shipwright has to fix it.` };
     const was = w[part]; w[part] = Math.max(wearFloor(Y.tier, part), w[part] - KIT_POINTS); Y.kits--; done();
-    return { ok: true, text: `Repair kit used: the ${part === 'hull' ? 'hull is' : 'sails are'} ${was - w[part]} points better. ${Y.kits} ${Y.kits === 1 ? 'kit' : 'kits'} left.` };
+    return { ok: true, text: `Wear kit used: the ${part === 'hull' ? 'hull is' : 'sails are'} ${was - w[part]} points better. ${Y.kits} ${Y.kits === 1 ? 'kit' : 'kits'} left.` };
   }
   function setLook(k, i) {
     const Lk = LOOKS[k]; if (!Lk || !(i >= 0 && i < Lk.opts.length)) return { ok: false, reason: 'No such paint.' };
@@ -1142,7 +1149,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (!ry) for (const p of yardPanels) if (p.tab === 'boats') h += p.render(panelCtx);
     h += `<div class="twy-card twy-wide"><div class="twy-cardhead"><div><b>Repairs</b><small>Hull and sails wear a little from groundings, hard knocks and storms. Worn boats are slightly slower; none ever sinks.</small></div>
       <div class="twy-btns">${buyBtn({ act: 'kitbuy' }, KIT_PRICE, 'kitbuy', false, 'Buy a wear kit')}<button data-act="kituse" data-key="kituse"${Y.kits ? '' : ' disabled'}>Use a wear kit</button></div></div>
-      <p>${Y.kits} ${Y.kits === 1 ? 'repair kit' : 'repair kits'} in the locker. A kit takes ${KIT_POINTS} points of wear off the worse of the hull and sails on the boat you sail, at sea or in port. The shipwright repairs any of your boats for coins, priced to the boat. These kits are for wear. The chandlery in Gullhaven and the market's Kits tab sell other kits, for knocks at sea.</p></div>`;
+      <p>${Y.kits} ${Y.kits === 1 ? 'wear kit' : 'wear kits'} in the locker. A kit takes ${KIT_POINTS} points of wear off the worse of the hull and sails on the boat you sail, at sea or in port. The shipwright repairs any of your boats for coins, priced to the boat. These kits are for wear. The chandlery in Gullhaven and the market's Kits tab sell other kits, for knocks at sea.</p></div>`;
     if (ry && !TIERS.some((T, i) => listedAt(T, ry) && !Y.owned.includes(i))) h += `<div class="twy-card twy-wide"><p>No boat is for sale here yet. The shipwright here repairs your boats.</p></div>`;
     TIERS.map((_, i) => i).filter((i) => Y.owned.includes(i) || listedAt(TIERS[i], ry)).sort((a, b) => TIERS[a].price - TIERS[b].price).forEach((i) => {   // smallest first (a boat's number is her place in TIERS, not here)
       const T = TIERS[i];

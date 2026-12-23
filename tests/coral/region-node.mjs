@@ -56,12 +56,14 @@ if (!QUICK) {   // the home coral reefs as on main: every spot built and the hom
   const corals = C.createCoralReefs({ scene: new THREE.Scene(), world: w, camera: new THREE.PerspectiveCamera(50, 1.78, 0.3, 2000), islands: ISLANDS, budgetMs: 50, home: true });
   for (const s of corals.sites) corals.loadNow(s.id);
   corals.finish();
-  let h = 2166136261 >>> 0;
-  const mixF = (a) => { for (let i = 0; i < a.length; i++) h = Math.imul(h ^ (Math.round(a[i] * 1000) | 0), 16777619) >>> 0; };
-  for (const [, p] of [...corals.pools.pools.entries()].sort()) for (const c of p.chunks) { mixF(c.M); mixF(c.Cc); }
-  const hex = h.toString(16), items = corals.pools.count();
+  const mixF = (h, a) => { for (let i = 0; i < a.length; i++) h = Math.imul(h ^ (Math.round(a[i] * 1000) | 0), 16777619) >>> 0; return h; };
+  let hp = 2166136261 >>> 0, hc = hp;
+  for (const [, p] of [...corals.pools.pools.entries()].sort()) for (const c of p.chunks) { hp = mixF(hp, c.M); hc = mixF(hc, c.Cc); }
+  const places = hp.toString(16), colours = hc.toString(16), items = corals.pools.count();
   // (18d96ba0 at first; 6bb9be86 after the home islands' land work moved 298 colonies by 6 cm at most; 1fc59662 with the ridges of the home reef rounded alone; both together:)
-  ok(`the home coral reefs are as they were pinned (hash ${hex}, ${items} colonies; de00dd58, 13787)`, hex === 'de00dd58' && items === 13787);
+  // (places and colours were one hash, de00dd58, until each reef got its own colours; the places are still those)
+  ok(`every colony of the home coral reefs stands where it was pinned (hash ${places}, ${items} colonies; 1346e9d8, 13787)`, places === '1346e9d8' && items === 13787);
+  ok(`and has the colour it was pinned with (hash ${colours}; ec948a23)`, colours === 'ec948a23');
   corals.dispose();
 }
 

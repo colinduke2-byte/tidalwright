@@ -345,7 +345,7 @@ function catPod(B, K, h, glass, i) {
     const n = V(0, 0, 0).subVectors(d, a).cross(V(0, 0, 0).subVectors(b, a)).normalize();
     if (n.x * (a.x + b.x) / 2 + n.z * ((a.z + b.z) / 2 - (z0 + z1) / 2) < 0) n.negate();
     const q = [a, b, e, d]; if (V(0, 0, 0).subVectors(b, a).cross(V(0, 0, 0).subVectors(d, a)).dot(n) < 0) q.reverse();
-    B.quad(...q, r ? C.cabin : C.trim, n, n, n, n);
+    B.quad(...q, r ? C.cabin : C.trim, n, n, n, n, r ? 0.08 : 0);   // (0.08: painted boards, surface.js)
   }
   // the roof: stations closer together at the ends, where its corners round off
   const rz0 = z0 - POD.aft, rz1 = z1 - rake + POD.fwd, R = POD.round, rw = wt + POD.side, y0 = top + 0.02, arc = [0, 0.06, 0.2, 0.42, 0.7, 1];

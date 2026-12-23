@@ -56,4 +56,14 @@ for (const r of rooms ? rooms.rooms : []) {
   mk.position.set(st.x + D.nx * 40, st.y, st.z + D.nz * 40); town.update(1 / 60, 101); ok(!r.mesh.visible && SHARED.indoors.value === 0, `${r.key}: not drawn from 40 m`);
 }
 ok(its.some((o) => o.id === 'chandlery-in'), 'the chandlery opens at its counter too');
+{ // the keepers and the guests (town-indoors.js)
+  const IN = await import('../../town-indoors.js'), inn = rooms.rooms.find((r) => r.kind === 'inn'), q = its.find((o) => o.id === 'tavern'); ok(q && Math.hypot(q.x - inn.at.x, q.z - inn.at.z) < 0.01 && rooms.roomAt(q.x, inn.f.y + 0.1, q.z) === inn, 'the inn opens at its bar, not at its door');
+  for (const r of rooms.rooms) { const who = B.indoors.people.filter((p) => p.r === r); if (!who.length) continue;
+    mk.position.set(r.at.x, r.f.y + R0.FLOOR, r.at.z); camera.position.copy(mk.position); for (let i = 0; i < 90; i++) { frameBudget.begin(20); town.update(1 / 60, 200 + i / 60); }
+    const see = who.filter((p) => p.rig && p.rig.root.visible); ok(see.length === who.filter((p) => IN.hereAt(p.w, 12)).length && see.length > 0, `${r.key}: its people are in at noon`, see.map((p) => p.w.id));
+    ok(!who.some((p) => rooms.roomAt(p.x, p.y, p.z) !== r), `${r.key}: they stand in the room`);
+    ok(!who.some((p) => !p.w.seat && r.solid.some((b) => { const dx = p.x - b.x, dz = p.z - b.z, c = Math.cos(b.rot), s = Math.sin(b.rot); return Math.abs(dx * c - dz * s) < b.hw + 0.16 && Math.abs(dx * s + dz * c) < b.hd + 0.16; })), `${r.key}: the keeper stands clear of the furniture`);
+    mk.position.set(r.f.door.fx + r.f.door.nx * 40, r.f.y, r.f.door.fz + r.f.door.nz * 40); town.update(1 / 60, 300); ok(!who.some((p) => p.rig.root.visible), `${r.key}: nobody drawn from 40 m`); }
+  ok(!IN.hereAt(IN.PEOPLE.inn[0], 4) && IN.hereAt(IN.PEOPLE.inn[0], 1) && IN.hereAt(IN.PEOPLE.inn[2], 20), 'they keep their hours, past midnight too');
+}
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

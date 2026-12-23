@@ -16,7 +16,11 @@ for (const p of R.PLACES) {
 for (const g of R.GROUNDS) ok(`${g.id} fishing ground lies in open water`, D(g.x, g.z) > 12 && Math.min(...ALL.map((I) => Math.hypot(g.x - I.x, g.z - I.z) - I.r)) > 350, `${D(g.x, g.z).toFixed(0)} m deep`);
 // the models
 const api = LM.createLandmarks({ scene: new THREE.Scene(), world: { groundAt: G, field }, state: { g: { found: {}, day: 1, time: 500 } } }), sea = api.recs.filter((r) => r.L.quiet);
-ok('eight quiet places are streamed, none named in the journal or on the map', sea.length === 8 && !api.places.some((p) => p.id.startsWith('os-')), `${api.places.length} named`);
+ok('eight quiet places are streamed, none named in the journal or on the map before it is found', sea.length === 8 && !api.places.some((p) => p.id.startsWith('os-')), `${api.places.length} named`);
+{ const g = { found: { 'lm:os-masts': 3, 'lm:os-temple': 4 }, day: 5, time: 500 }, world = { groundAt: G, field }, a = LM.createLandmarks({ scene: new THREE.Scene(), world, state: { g } });
+  const own = (l) => l.filter((p) => p.id.includes('os-')).map((p) => p.name).sort().join(', '), want = 'The drowned temple, Three masts';
+  ok('a found one stands on the map and in the journal by its name', own(a.places) === want && own(a.mapPlaces()) === want && a.places.every((p) => p.name), own(a.mapPlaces()));
+  ok('all eight have a name, four have a line', R.PLACES.every((p) => p.name) && R.PLACES.filter((p) => p.line).length === 4); }
 const count = (o) => { let t = 0, c = 0; o.traverse((m) => { if (m.isMesh || m.isPoints) { c++; const g = m.geometry; if (m.isMesh) t += (g.index ? g.index.count : g.attributes.position.count) / 3 * (g.isInstancedBufferGeometry ? g.instanceCount : 1); } }); return [Math.round(t), c]; };
 for (const r of sea) {
   let t0 = 0; const clock = { over: () => performance.now() - t0 > 4 }, run = (it) => { let s, most = 0, sum = 0, n = 0; do { t0 = performance.now(); s = it.next(); const m = performance.now() - t0; most = Math.max(most, m); sum += m; n++; } while (!s.done); return { v: s.value, t: `${sum.toFixed(0)} ms over ${n} frames, longest ${most.toFixed(0)}` }; }, fr = run(r.d.farGen({ clock })), nr = run(r.d.build({ clock })), F = count(fr.v), s = { value: nr.v };

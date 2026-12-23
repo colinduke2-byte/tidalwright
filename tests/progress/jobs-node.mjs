@@ -24,4 +24,7 @@ ok('no money, no leaning towards gear', leadOf({ money: 0, tackle: { own: ['bait
 ok('a broken save does not break the board', leadOf({}).type({ kind: 'survey' }) > 1 && leadOf(null).been.has('home'));
 ok('a job pays within 5 % of what it paid', Math.abs(mean(B) / mean(A) - 1) < 0.05, `${mean(A).toFixed(0)} ${mean(B).toFixed(0)}`);
 ok('every kind of job is still there', new Set(B.map((j) => j.t)).size === new Set(A.map((j) => j.t)).size);
+{ const { turns } = await import('../../reward-turns.js'), s = createGameState(); s.newGame();
+  const M = createMissions({ state: s, net: null, boat: { position: { x: 0, y: 0, z: 0 }, speed: 0 }, player: { mode: 'helm', position: { x: 0, y: 0, z: 0 } }, get: () => null });
+  M.toast('one'); M.toast('two'); const w = turns.waiting; s.newGame(); ok('a job notice still waiting is not shown in the next game', w === 1 && turns.waiting === 0, `${w} ${turns.waiting}`); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

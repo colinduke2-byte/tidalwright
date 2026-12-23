@@ -35,6 +35,7 @@
 // Conventions: y up, sea level 0, metres. Model space faces +z. Headings: forward = (sin a, 0, cos a).
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
+import { rockLook } from './coral-look.js';
 import { SPECIES, ALL_SPECIES, buildSpeciesMesh, weightOf, livesHere, regionSpeciesKey, speciesById } from './sealife.js';   // (livesHere: the region's species, Phase 13 leak fix)
 import { zoneAt } from './region.js';   // Phase 11 (2.5): the current region's layout (region.js; the atlas itself at home)
 import { frameBudget } from './lod.js';
@@ -115,6 +116,7 @@ function critMat(key, o = {}) {
       sh.vertexShader = vs;
       if (o.frag) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${o.fdecl ?? ''}`)   // the toon fragment shader already has uTime
         .replace('#include <color_fragment>', `#include <color_fragment>\n${o.frag}`);
+      o.look?.(sh);
     },
   });
   if (o.transparent) { m.transparent = true; m.depthWrite = false; }
@@ -339,6 +341,15 @@ function lumpInto(b, rng, [x, y, z, sx, sy, sz], detail, yaw) {
   const m = M(x, y, z, 0, yaw, 0, sx, sy, sz);
   b.add(g, m, (v, c) => reefRockCol(v, c, (v.y - y) / sy), ZERO4);
 }
+/** One normal where corners meet, so that a stone is a round, worn form and not a cut one (the crack between two stones keeps its edge: they do not share corners). */
+function roundNormals(g) {
+  const P = g.attributes.position, N = g.attributes.normal, at = new Map(), ix = g.index.array, sum = [];
+  const id = new Int32Array(P.count); for (let i = 0; i < P.count; i++) { const k = Math.round(P.getX(i) * 2048) + ',' + Math.round(P.getY(i) * 2048) + ',' + Math.round(P.getZ(i) * 2048); let q = at.get(k); if (q === undefined) { at.set(k, q = sum.length / 3); sum.push(0, 0, 0); } id[i] = q; }
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < ix.length; i += 3) { a.fromBufferAttribute(P, ix[i]); b.fromBufferAttribute(P, ix[i + 1]).sub(a); c.fromBufferAttribute(P, ix[i + 2]).sub(a); b.cross(c); for (let k = 0; k < 3; k++) { const q = id[ix[i + k]] * 3; sum[q] += b.x; sum[q + 1] += b.y; sum[q + 2] += b.z; } }
+  for (let i = 0; i < P.count; i++) { a.fromArray(sum, id[i] * 3); if (a.lengthSq() > 1e-12) { a.normalize(); N.setXYZ(i, a.x, a.y, a.z); } }
+  return g;
+}
 /** A crevice between two reef rocks under a cap stone, with a back rock closing it: the moray's den. */
 function denRockGeo() {
   const b = new GeoBuilder(), rng = mulberry(913);
@@ -347,7 +358,7 @@ function denRockGeo() {
   b.add(new THREE.PlaneGeometry(0.42, 0.56), M(0, 0.12, -0.42), C('#0b0907'), ZERO4);
   b.add(new THREE.PlaneGeometry(0.4, 0.5), M(0, 0.012, -0.2, -Math.PI / 2, 0, 0), C('#2a241c'), ZERO4);
   for (const s of [1, -1]) b.add(new THREE.PlaneGeometry(0.5, 0.5), M(s * 0.2, 0.12, -0.18, 0, s * -Math.PI / 2, 0), C('#100d0a'), ZERO4);   // the crevice's side walls in shadow
-  return b.build(1.8);
+  return roundNormals(b.build(1.8));
 }
 /** A broken piece of hull side lying in the sand, leaning back, with a hole low in it where two planks are stove in. */
 const DEN_TIMBERS = { lean: 0.62, plank: 0.17, n: 6, half: 1.05 };
@@ -379,23 +390,30 @@ function seatY(world, x, z, r) {
   for (let k = 0; k < 6; k++) { const a = k * TAU / 6; g = Math.min(g, world.groundAt(x + Math.sin(a) * r, z + Math.cos(a) * r)); }
   return g;
 }
+/** The den stones wear the reef rock's surface (coral-look.js); the hole itself stays dark. */
+function denLook(sh) {
+  rockLook(sh, true);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nvec3 crKeep = diffuseColor.rgb;')
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ndiffuseColor.rgb = mix(crKeep, diffuseColor.rgb, smoothstep(0.01, 0.04, crKeep.g));');
+}
 /** Rock with a dark hole on its +z face (morays and octopus dens). The hole's mouth is at ROCK_HOLE. */
 const ROCK_HOLE = { y: 0.34, z: 0.74 };
 function rockGeo() {
   const b = new GeoBuilder();
-  const g = new THREE.IcosahedronGeometry(1, 2), P = g.attributes.position, rng = mulberry(31);
+  const g = new THREE.IcosahedronGeometry(1, 4), P = g.attributes.position, rng = mulberry(31);
   const bumps = Array.from({ length: 9 }, () => [rng() * 2 - 1, rng() * 2 - 1, rng() * 2 - 1, 0.1 + rng() * 0.12]);
   for (let i = 0; i < P.count; i++) {
     _gv.set(P.getX(i), P.getY(i), P.getZ(i)); let k = 1;
     for (const [x, y, z, a] of bumps) k += a * Math.max(0, _gv.x * x + _gv.y * y + _gv.z * z) ** 3;
     const front = sstep(0.55, 0.95, _gv.z) * sstep(-0.1, 0.5, _gv.y);   // keep the face round the hole smooth
+    k += 0.035 * Math.sin(_gv.x * 7.1 + _gv.z * 3.3) * Math.sin(_gv.y * 6.3 - _gv.x * 2.9) + 0.02 * Math.sin(_gv.z * 13.1 + _gv.y * 9.7);   // worn hollows
     k = k * (1 - front) + 1.02 * front;
     P.setXYZ(i, _gv.x * k * 0.95, Math.max(-0.25, _gv.y * k * 0.62 + 0.12), _gv.z * k * 0.85);
   }
   b.add(g, null, (v, c) => c.set('#8d8476').multiplyScalar(0.78 + 0.3 * clamp(v.y + 0.3, 0, 1)), ZERO4);
   b.add(new THREE.CircleGeometry(0.17, 9), M(0, ROCK_HOLE.y, ROCK_HOLE.z + 0.025, -0.2, 0, 0, 1, 0.8, 1), C('#100c0a'), [0, 0, 0, 1]);
   b.add(new THREE.TorusGeometry(0.17, 0.035, 4, 9), M(0, ROCK_HOLE.y, ROCK_HOLE.z + 0.02, -0.2, 0, 0, 1, 0.8, 1), C('#6c6458'), [0, 0, 0, 1]);
-  return b.build(1.4);
+  return roundNormals(b.build(1.4));
 }
 /** A low sand mound with two eyes and spiracles peeking out: a ray buried in the sand. Unit: a 1 m ray. */
 function sandCoverGeo() {
@@ -436,7 +454,7 @@ function trinketGeo() {   // a gold ring lying flat, and a glint
   b.add(new THREE.OctahedronGeometry(0.012, 0), M(0.03, 0.02, 0), C('#fff4c0'), [1, 0, 0, 0]);
   return b.build(0.1);
 }
-function puffGeo() { const g = new THREE.IcosahedronGeometry(0.5, 0); const n = g.attributes.position.count; g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3)); g.setAttribute('aP', new THREE.Float32BufferAttribute(new Float32Array(n * 4), 4)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); return g; }
+function puffGeo() { const g = new THREE.IcosahedronGeometry(0.5, 1); const n = g.attributes.position.count; g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3)); g.setAttribute('aP', new THREE.Float32BufferAttribute(new Float32Array(n * 4), 4)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); return g; }
 
 // Species for the bodies drawn with the fish rig: the critter entries (critters-species.js) resolved by fishrig.js,
 // else an existing species as a stand-in, so a change in the rig never stops the critters loading.
@@ -504,11 +522,14 @@ export function hookInteract(player, { interact, near }) {
 
 // ---- puffs: sand clouds, ink and bubbles -----------------------------------------------------
 function createPuffs(root, cap = 220) {
-  const mat = critMat('puff', { transparent: true, vdecl: 'varying float vPA;', color: 'vPA = aA.x;', fdecl: 'varying float vPA;', frag: 'diffuseColor.a *= vPA;' });
+  // soft clouds, not balls: thin at the rim, thick in the middle, torn by a slow noise that is each puff's own (aA.y: its seed, aA.z: a bubble keeps its rim)
+  const mat = critMat('puff', { transparent: true, vdecl: 'varying vec4 vPA; varying vec3 vPN, vPV, vPO;', color: 'vPA = aA; vPO = position; vPN = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * position); vPV = -(modelViewMatrix * instanceMatrix * vec4(position, 1.0)).xyz;',
+    fdecl: 'varying vec4 vPA; varying vec3 vPN, vPV, vPO;\nfloat pn(vec3 p) { vec3 q = p * 5.0 + vPA.y; return sin(q.x + 1.7 * sin(q.y * 1.3)) * sin(q.y + 1.4 * sin(q.z * 1.1)) + 0.5 * sin(q.z * 2.3 + q.x * 1.9 + 2.0 * sin(q.y)); }',
+    frag: 'float pf = abs(dot(normalize(vPN), normalize(vPV))); diffuseColor.a *= vPA.x * mix(smoothstep(0.1, 1.0, pf + 0.4 * pn(vPO)), 1.0, vPA.z);' });
   const body = new Body(root, puffGeo(), mat, cap, 'puffs', { colors: true, fixed: true });
   body.mesh.renderOrder = 2;
   const P = new Float32Array(cap * 3), V = new Float32Array(cap * 3), life = new Float32Array(cap), max = new Float32Array(cap), s0 = new Float32Array(cap), s1 = new Float32Array(cap), kind = new Uint8Array(cap);
-  const cols = [C('#d8c49a'), C('#1a1414'), C('#e8f6ff')];
+  const cols = [C('#bfa678'), C('#1a1414'), C('#e8f6ff')];
   let next = 0, live = 0;
   function emit(x, y, z, vx, vy, vz, k, lt, a, b) {
     const i = next; next = (next + 1) % cap;
@@ -519,7 +540,7 @@ function createPuffs(root, cap = 220) {
     count: 0,
     /** a cloud of sand: n puffs spreading at about `speed` m/s */
     sand(x, y, z, n = 8, speed = 1, size = 0.5) {
-      for (let k = 0; k < n; k++) { const a = Math.random() * TAU, s = speed * (0.4 + Math.random() * 0.8); emit(x, y + 0.05, z, Math.cos(a) * s, 0.25 + Math.random() * 0.5 * speed, Math.sin(a) * s, 0, 2.2 + Math.random() * 1.6, size * 0.25, size * (0.9 + Math.random() * 0.7)); }
+      for (let k = 0; k < n; k++) { const a = Math.random() * TAU, s = speed * (0.4 + Math.random() * 0.8); emit(x + Math.cos(a * 3.1) * size * 0.35 * Math.random(), y + 0.05, z + Math.sin(a * 3.1) * size * 0.35 * Math.random(), Math.cos(a) * s, 0.25 + Math.random() * 0.5 * speed, Math.sin(a) * s, 0, 2.2 + Math.random() * 1.6, size * 0.25, size * (0.9 + Math.random() * 0.7)); }
       api.count += n;
     },
     ink(x, y, z, vx = 0, vz = 0, n = 10, size = 1) { for (let k = 0; k < n; k++) { const a = Math.random() * TAU, s = (0.3 + Math.random() * 0.5) * size; emit(x, y, z, vx * 0.3 + Math.cos(a) * s, 0.15 + Math.random() * 0.3, vz * 0.3 + Math.sin(a) * s, 1, 3.5 + Math.random() * 2.5, 0.15, (0.9 + Math.random() * 0.6) * size); } api.count += n; },
@@ -536,8 +557,8 @@ function createPuffs(root, cap = 220) {
         if (kind[i] === 2 && P[k + 1] > -0.2) { life[i] = 0; continue; }
         const u = 1 - life[i] / max[i], s = s0[i] + (s1[i] - s0[i]) * Math.sqrt(u);
         if (!inView(F, P[k], P[k + 1], P[k + 2], s)) continue;
-        const j = body.put(P[k], P[k + 1], P[k + 2], i, i * 0.7, 0, s, s * 0.8, s);
-        body.a(j, (kind[i] === 1 ? 0.85 : kind[i] === 2 ? 0.7 : 0.55) * (1 - u) * Math.min(1, u * 8 + 0.2), 0, 0, 0); body.col(j, cols[kind[i]]);
+        const j = body.put(P[k], P[k + 1], P[k + 2], i, i * 0.7, 0, s, s * (kind[i] === 0 ? 0.55 : 0.8), s);
+        body.a(j, (kind[i] === 1 ? 0.85 : kind[i] === 2 ? 0.7 : 0.75) * (1 - u) * Math.min(1, kind[i] === 0 ? u * 5 + 0.05 : u * 8 + 0.2), i * 1.37, kind[i] === 2 ? 1 : 0, 0); body.col(j, cols[kind[i]]);
       }
       body.end();
     },
@@ -1043,7 +1064,7 @@ function createMorays(root, world, stats, cap = MORAY.cap) {
     fdecl: MORAY_GLSL.fdecl, frag: MORAY_GLSL.frag,
   });
   const body = new Body(root, geo, mat, cap, 'moray', { fixed: true });
-  const dens = { rock: new Body(root, denRockGeo(), critMat('denrock'), cap, 'den-rock', { anim: false, fixed: true }),
+  const dens = { rock: new Body(root, denRockGeo(), critMat('denrock', { look: denLook }), cap, 'den-rock', { anim: false, fixed: true }),
     wreck: new Body(root, denWreckGeo(), critMat('denwreck'), cap, 'den-wreck', { anim: false, fixed: true }) };
   const slots = [];
   for (let k = 0; k < cap; k++) slots.push({ on: false, site: null, kind: MORAY_KINDS[0], den: 'rock', rx: 0, ry: 0, rz: 0, ryaw: 0, rs: 1, mx: 0, my: 0, mz: 0, L: 1.4, shade: 1,
@@ -1712,7 +1733,7 @@ export function createCritters({ scene, world, camera, state = null, player = nu
   }
 
   const puffs = createPuffs(root);
-  const rocks = new Body(root, rockGeo(), critMat('rock'), 8, 'rocks', { anim: false, fixed: true });
+  const rocks = new Body(root, rockGeo(), critMat('rock', { look: denLook }), 8, 'rocks', { anim: false, fixed: true });
   const hermits = createHermits(root, world, puffs, stats);
   const octopus = createOctopus(root, world, puffs, stats, rocks, memory);
   const seahorses = createSeahorses(root, world, stats, (id) => { sighting(id); sayOnce('seahorse', 'A seahorse, its tail wrapped round a blade of seagrass.', 120); });

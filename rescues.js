@@ -32,10 +32,12 @@ import { getRoster } from './roster.js';
 import { floatOn } from './boatride.js';
 const ADRIFT_FLOAT = { half: 2.8, beam: 1, share: 0.7, lag: 0.2 }, SUNK_FLOAT = { half: 2.8, beam: 1, share: 0.45, lag: 0.6 }, _xAxis = new THREE.Vector3(1, 0, 0);
 import { buildCharacter, buildCharacterSteps, createAnimator } from './character.js';
-import { buildTrader, swingSync } from './trader-boat.js';
+import { traderSteps, swingSync } from './trader-boat.js';
+import { frameBudget } from './lod.js';   // the frame's one build ledger
 import { coopHub } from './coophome.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { encodeRescue, decodeRescue, rescueJoiners } from './coophome-rules.js';
+import { QUEST_SITES, QUEST_BOATS } from './quests-more.js';   // the boats that belong to a side quest (quest-parts.js asks for them)
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // ───────────────────────── numbers (one table, for the economy agent) ─────────────────────────
@@ -84,6 +86,7 @@ export const SITES = {
   willowcup:     { at: P('cays', 112.5, 400), type: 'sinking', wx: null, help: ['crew'], people: 3 },
   shinglewren:   { at: { x: -1480, z: -2900 }, type: 'adrift', wx: null, help: ['tow'], to: { quay: true, name: 'the Gullhaven quay' }, people: 1 },
 };
+for (const id in QUEST_SITES) SITES[id] = { wx: null, quest: true, ...QUEST_SITES[id] };   // never put out by chance (pickIncident reads people-data.js)
 const CANAL_PTS = {   // islands/mangrove.js CANALS, island-local metres (copied so this file needs no island module)
   heron: [[-282, -104], [-250, -96], [-222, -118], [-192, -112], [-164, -90], [-132, -100], [-104, -124], [-76, -110], [-50, -97], [-34, -96]],
   eel: [[-152, 42], [-122, 44], [-96, 30], [-68, 48], [-42, 38], [-20, 54], [-4, 57]],
@@ -166,7 +169,7 @@ export function incidentInfo(kind, ref) {
     const c = CREW.find((o) => o.id === ref), s = SITES[ref];
     return { name: c.name, boat: 'the ' + s.boat, trouble: c.rescue, call: c.onRescue, people: 1, help: ['crew'] };
   }
-  const sh = SHIPS.find((o) => o.id === ref), s = SITES[ref];
+  const s = SITES[ref], sh = s.quest ? QUEST_BOATS[ref.slice(0, 3)] : SHIPS.find((o) => o.id === ref);
   return { name: sh.name, boat: sh.name.replace(/^The /, 'the '), trouble: sh.trouble, arrival: sh.arrival, helpText: sh.help, thanks: sh.thanks, people: s.people || 1, help: s.help };
 }
 
@@ -291,7 +294,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     r.lastCheck = hk;
     const inc = r.inc;
     if (inc) {   // a boat nobody reached is gone after a while (a sinking one has its own clock once seen)
-      if (!inc.near && hourAbs() - inc.born > TUNE.expireHours) {
+      if (!inc.near && !SITES[inc.ref].quest && hourAbs() - inc.born > TUNE.expireHours) {
         if (inc.seen) say(`<b>${esc(incidentInfo(inc.kind, inc.ref).boat.replace(/^the /, 'The '))}</b><span>Another boat reached her first. Her people are safe.</span>`);
         endIncident(false, true);
       }
@@ -319,9 +322,31 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
   const smokeGeo = new THREE.IcosahedronGeometry(1, 1), flareGeo = new THREE.SphereGeometry(1, 8, 6), flagGeo = new THREE.PlaneGeometry(0.9, 0.55).translate(0.45, 0, 0);
   const poleGeo = new THREE.CylinderGeometry(0.03, 0.03, 2.4, 5).translate(0, 1.2, 0);
   const SMOKE_N = 12, _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _v = new THREE.Vector3();
+  // The boat and her people are made in slices as you come within buildDist (they were made in one frame: a hull and up to four whole people).
+  // Near by (a jump, an incident that starts beside you) what is left is made at once.
+  const NEAR_NOW = 250; let prep = null, sliceMs = 1e9;
+  const keyOf = (inc) => `${inc.ref} ${inc.kind} ${inc.type} ${inc.taken || 0}`;
+  function* partsOf(inc) {
+    const info = incidentInfo(inc.kind, inc.ref);
+    const T = yield* traderSteps(inc.kind === 'crew' ? '#e9e0c8' : '#d9cfb3', ['#6a4a36', '#2f4a5e', '#7a2f2a', '#3b3b40', '#4d6b4a'][hashInt(inc.ref.length * 7 + inc.ref.charCodeAt(0)) % 5], 40 + inc.ref.length), people = [];
+    for (let i = 0; i < (inc.kind === 'crew' ? 1 : info.people) - (inc.taken || 0); i++) {
+      yield; const job = buildPersonSteps(inc.kind === 'crew' ? LOOKS[inc.ref] : HANDS[i % HANDS.length]); while (!job.step(sliceMs)) yield;
+      yield; people.push(job.finish());
+    }
+    return { T, people };
+  }
+  /** Builds for about ms; true once the parts are made. */
+  function stepParts(inc, ms) {
+    const key = keyOf(inc), t0 = performance.now(); if (!prep || prep.key !== key) prep = { key, gen: partsOf(inc), made: null };
+    while (!prep.made) { sliceMs = ms - (performance.now() - t0); if (!(sliceMs > 0)) return false; const q = prep.gen.next(); if (q.done) prep.made = q.value; }
+    return true;
+  }
+  function buildSoon(inc, d) {
+    if (d < NEAR_NOW) { build(inc); return; }
+    let done = false; frameBudget.run('rescue', 1.5, (ms) => { done = stepParts(inc, ms); }, { d }); if (done) build(inc);
+  }
   function build(inc) {
-    const info = incidentInfo(inc.kind, inc.ref), s = SITES[inc.ref], sc = TUNE.scale;
-    const T = buildTrader(inc.kind === 'crew' ? '#e9e0c8' : '#d9cfb3', ['#6a4a36', '#2f4a5e', '#7a2f2a', '#3b3b40', '#4d6b4a'][hashInt(inc.ref.length * 7 + inc.ref.charCodeAt(0)) % 5], 40 + inc.ref.length);
+    const info = incidentInfo(inc.kind, inc.ref), s = SITES[inc.ref], sc = TUNE.scale; stepParts(inc, 1e9); const { T, people: made } = prep.made; prep = null;
     const root = new THREE.Group(); root.name = 'rescue-' + inc.ref;
     T.root.scale.setScalar(sc); root.add(T.root);
     for (const p of T.pivots) p.g.visible = !!s.sails;
@@ -332,7 +357,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     const people = [];
     const n = inc.kind === 'crew' ? 1 : info.people;
     for (let i = 0; i < n - (inc.taken || 0); i++) {
-      const pr = buildPerson(inc.kind === 'crew' ? LOOKS[inc.ref] : HANDS[i % HANDS.length]);
+      const pr = made[i];
       pr.rig.root.position.set((i - (n - 1) / 2) * 0.6, 0.72, -2.2 + (i % 2) * 0.5); pr.rig.root.rotation.y = Math.PI * (i % 2 ? 0.8 : -0.85);
       root.add(pr.rig.root); people.push(pr);
     }
@@ -353,7 +378,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     place(0, 0);
   }
   function drop() {
-    if (!built) return;
+    prep = null; if (!built) return;
     const B = built; built = null;
     for (const o of [B.root, B.smoke, B.flare, B.tow, B.anchor]) if (o && o.parent) o.parent.remove(o);
     B.root.traverse((o) => { if (o.isMesh && o.geometry && o.geometry !== smokeGeo && o.geometry !== flareGeo && o.geometry !== flagGeo && o.geometry !== poleGeo) o.geometry.dispose(); });
@@ -466,10 +491,10 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     const r = save(), inc = r.inc, info = incidentInfo(inc.kind, inc.ref);
     inc.step++; inc.pump = 0;
     if (inc.step >= info.help.length) {
-      const pay = TUNE.reward[info.help[info.help.length - 1]] || 0;
-      if (pay) state.addMoney(pay);
+      const pay = TUNE.reward[info.help[info.help.length - 1]] || 0, quest = SITES[inc.ref].quest;   // (a quest pays by itself: quests.js finish)
+      if (pay && !quest) state.addMoney(pay);
       for (const peer of joiners(inc)) coopHub.inst.grant(peer, 'coins', pay, `${cap(info.boat)}: the skipper pays you ${pay} coins.`.slice(0, 64));
-      say(`<b>${esc(info.name)}</b><span>${esc(info.thanks)}${pay ? ` The skipper pays you ${pay} coins.` : ''}</span>`, 8);
+      if (!quest) say(`<b>${esc(info.name)}</b><span>${esc(info.thanks)}${pay ? ` The skipper pays you ${pay} coins.` : ''}</span>`, 8);
       state.emit('rescue', { kind: 'ship', ref: inc.ref, people: info.people, taken: inc.taken | 0, wx: inc.wx || null, tow: info.help.includes('tow') });
       endIncident(true);
     }
@@ -490,7 +515,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     const to = SITES[inc.ref].to || {};
     if (to.quay) { const T = getTown(), q = T && T.layout && T.layout.spots && T.layout.spots.quayEnd; return q ? { x: q.x, z: q.z, r: 40, name: to.name } : { ...HARBOUR, r: TUNE.towArrive, name: to.name }; }
     if (to.harbour) return { ...HARBOUR, r: TUNE.towArrive, name: to.name };
-    const p = siteXZ(to); return { x: p.x, z: p.z, r: TUNE.towArrive, name: to.name };
+    const p = siteXZ(to); return { x: p.x, z: p.z, r: to.r || TUNE.towArrive, name: to.name };
   }
 
   if (player) {   // E and the prompt: in front of whatever is there (only while an action applies)
@@ -563,7 +588,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     inc.step = g.step; inc.taken = g.taken; inc.towing = g.towing; inc.sink = g.sink; inc.seen = g.seen; inc.pump = g.pump; inc.x = g.x; inc.z = g.z; inc.h = g.h;
     const f = focus(), d = Math.hypot(f.x - inc.x, f.z - inc.z), info = incidentInfo(inc.kind, inc.ref);
     if (inc.seen && !gMarked) { gMarked = true; mark(inc); say(`<b>A boat in trouble</b><span>${esc(cap(info.boat))} is in trouble to the ${bearingWord(f.x, f.z, inc.x, inc.z)}, about ${kmText(d)} off. It is marked on your map.</span>`, 8); }
-    if (!built && d < TUNE.buildDist) build(inc);
+    if (!built && d < TUNE.buildDist) buildSoon(inc, d);
     else if (built && d > TUNE.dropDist && !inc.towing) drop();
     if (!built) return;
     built.inc = inc;
@@ -602,7 +627,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       const hk = Math.floor(hourAbs()); if (hk !== lastHour && !(guided() && noteHeld('rescue'))) { lastHour = hk; hourly(); }   // (the guided first hour holds new incidents, hour-flag.js; the hour's check is then made as soon as it is over)
       const inc = r.inc; if (!inc) { if (built) drop(); return; }
       const f = focus(), d = Math.hypot(f.x - inc.x, f.z - inc.z);
-      if (!built && d < TUNE.buildDist) build(inc);
+      if (!built && d < TUNE.buildDist) buildSoon(inc, d);
       else if (built && d > TUNE.dropDist && !inc.towing) drop();
       // first sight
       const night = state.isNight ? state.isNight() : false;
@@ -670,6 +695,15 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     },
     force(ref) { const s = SITES[ref]; if (!s) return false; const kind = CREW.some((c) => c.id === ref) ? 'crew' : 'ship'; const r = save(); r.inc = null; drop(); start(kind, ref, siteXZ(s, reef())); return true; },
     clear() { const r = save(); r.inc = null; drop(); unmark(); },
+    /** The boat a side quest wants out now (a QUEST_SITES id), or null: called a few times a second. She waits while another boat you have seen is
+     *  in trouble; choosing how to help swaps her for the same boat with that help. */
+    questBoat(ref) {
+      if (isGuest()) return; const r = save(), inc = r.inc, mine = inc && SITES[inc.ref].quest;
+      if (!ref || (inc && inc.ref === ref)) { if (!ref && mine) api.clear(); return; }
+      if (inc && !mine && inc.seen) return;
+      const keep = mine && inc.ref.slice(0, 3) === ref.slice(0, 3) ? { x: inc.x, z: inc.z, h: inc.h, near: inc.near } : null;
+      r.inc = null; drop(); unmark(); start('ship', ref, keep || siteXZ(SITES[ref])); r.inc.seen = true; if (keep) r.inc.near = keep.near;   // (seen: quests.js marks her on the chart)
+    },
     onSaved(fn) { savedFns.push(fn); },
     get built() { return built; },
     get action() { return action; },

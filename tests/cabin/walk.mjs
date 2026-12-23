@@ -4,13 +4,15 @@
 // ladder brings you back on deck with the openings closed. For the cutter, the schooner, the classic three-master (her
 // saloon is under the deckhouse; the doghouse has no way below), the sloop's cuddy, the pearl lugger's sitting cabin and
 // the catamaran's saloon in her bridge-deck house; the open boats have no cabin.
-//   node --import ./tests/zone/on-index.mjs tests/cabin/walk.mjs [tiers, default 1,2,3,0,7,8]
+//   node --import ./tests/zone/on-index.mjs tests/cabin/walk.mjs [parts, default all: 1,2,3,0,7,8,6,9,10,11,12,13,end]
+// On a busy computer run it a part at a time, each in its own page: walk.mjs 1, walk.mjs 2 and so on; "end" is the checks after
+// the boats (no bunk part, no way below from the doghouse, the open boat). Nothing is drawn while it runs.
 import { open } from '../zone/harness.mjs';
 const h = await open('index.html', 'play=1', { width: 640, height: 360 });
 let fails = 0;
 const T0 = Date.now(); const ok = (c, msg) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${msg}` + (process.env.CAB_T ? ` [${((Date.now() - T0) / 1000).toFixed(0)} s]` : '')); if (!c) fails++; };
 await h.ev(async () => {
-  const tw = window.__tw; tw.freeze = true;
+  const tw = window.__tw; tw.freeze = true; tw.noRender = true;   // (no pictures here: it only steps the game)
   window.__fit = async (tier, bunk) => {
     // your own boat (the bunk sleeps only on your own boat): the save's yard record, then drawn as she is
     const Y = await import('./shipyard.js');
@@ -20,7 +22,7 @@ await h.ev(async () => {
     tw.weather.force('calm', { instant: true }); tw.state.g.time = 12 * 50; tw.player.setMode('helm');
     tw.boat.position.set(160, 0, -260); tw.boat.heading = 2.2; tw.boat.speed = 0; if (tw.boat.setAnchor) tw.boat.setAnchor(true); tw.advance(1);
     const { RIG } = await import('./ship.js'), G = RIG[tier], hs = G.houses[G.cabin || 0] || { z0: -0.45 };
-    tw.crew.standAt(0, hs.z0 - 0.3); tw.advance(0.3);   // at the companionway, aft of her cabin house
+    tw.crew.standAt(0, hs.z0 - 0.3); tw.advance(1);   // at the companionway, aft of her cabin house
   };
   window.__press = (code, sec = 0.12) => { tw.pressed.add(code); tw.keys.add && tw.keys.add(code); tw.advance(sec); tw.keys.delete && tw.keys.delete(code); };
   window.__st = () => { const c = tw.cabins, r = tw.player.model.userData.rig; return { below: c.below, busy: c.busy, mode: tw.player.mode, indoors: tw.player.indoors, prompt: tw.player.prompt, msg: tw.player.message, lx: c.local.x, lz: c.local.z, hat: r ? r.hat.visible : null, hour: tw.state.hour() }; };
@@ -28,8 +30,9 @@ await h.ev(async () => {
 const st = () => h.ev(() => window.__st());
 const press = (code, sec) => h.ev(([c, s]) => window.__press(c, s), [code, sec]);
 
-for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
-  const T = { 0: 'sloop', 1: 'cutter', 2: 'schooner', 3: 'three-master', 7: 'pearl lugger', 8: 'catamaran' }[tier] ?? (process.argv[3] || `boat ${tier}`);   // (a boat added later: her name is the next argument, her galley fittings the one after)
+const PARTS = (process.argv[2] || '1,2,3,0,7,8,6,9,10,11,12,13,end').split(',');
+for (const tier of PARTS.filter((p) => p !== 'end').map(Number)) {
+  const T = { 0: 'sloop', 1: 'cutter', 2: 'schooner', 3: 'three-master', 6: 'smack', 7: 'pearl lugger', 8: 'catamaran', 9: 'ketch', 10: 'racing yacht', 11: 'junk', 12: 'brigantine', 13: 'barque' }[tier] ?? (process.argv[3] || `boat ${tier}`);   // (a boat added later: her name is the next argument, her galley fittings the one after)
   await h.ev((t) => window.__fit(t, true), tier);
   let s = await st();
   ok(s.prompt === 'E go below', `${T}: at the hatch the prompt is "E go below" (${s.prompt})`);
@@ -136,6 +139,7 @@ for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
   ok(!s.below && !s.indoors && s.mode === 'crew', `${T}: E at the ladder goes back on deck (below ${s.below}, mode ${s.mode})`);
   ok(s.hat === true && cut2 === 0 && !vis, `${T}: on deck the hat is back on, the openings closed and the cabin hidden (hat ${s.hat}, cut ${cut2}, shown ${vis})`);
 }
+if (PARTS.includes('end')) {
 // without the bunk part there is no bunk below; the three-master's doghouse and the open boats have no way below
 await h.ev((t) => window.__fit(t, false), 1);
 await press('KeyE'); await h.ev(() => window.__tw.advance(3));
@@ -146,6 +150,7 @@ await h.ev(() => { window.__tw.crew.standAt(0, -0.75); window.__tw.advance(0.3);
 { const s = await st(); ok(s.prompt !== 'E go below', `three-master: no "E go below" at the doghouse (${s.prompt})`); }
 await h.ev((t) => window.__fit(t, false), 5);
 { const s = await st(); ok(s.prompt !== 'E go below', `flats skiff: no "E go below" (${s.prompt})`); }
+}
 console.log(h.errors.slice(0, 10).join('\n') || 'no console errors');
 ok(h.errors.length === 0, 'no console errors');
 console.log(fails ? `${fails} FAILED` : 'all passed');

@@ -64,7 +64,7 @@ export const BARQUE = {
     text: 'A 55 metre steel four-masted barque, the flagship of the yard: square sails on her fore, main and mizzen masts, six to a mast, a gaff spanker on her jigger and three headsails on a long bowsprit. She carries about 20,000 kilograms of cargo, sleeps her crew in any weather and has the most slots of any boat. She is slow to windward and the fastest ship at sea with the wind on the quarter, and she takes half a minute to turn. She is too big to lie alongside any quay: she anchors off and you row ashore in her boat, and a harbour tow brings her in and out of port for a fee.',
     tune: { hull: 2.5, acc: 0.13, turn: 0.18, turnLag: 0.2, flow: 4.0, heel: 1.05, lee: 1.0, knock: 0.22, gale: 4, point: -0.16, wakeW: 4.0, wakeL: 7.0, longW: 2.2 }, K: 1.2, polar: { close: 0.7, free: 1.2, run: 2.5 },
     square: { close: 0.5, free: 1.3, run: 2.0, min: Math.PI / 2 - 0.7, max: Math.PI / 2 },
-    stats: { speed: 13.3, turn: 27.9, accel: 51.7, heel: 7 },   // measured: polars.mjs (best speed and half a turn at 7 m/s, 90 % of full speed from rest, heel close-hauled at 11 m/s)
+    stats: { speed: 13.3, turn: 30.5, accel: 51.7, heel: 7 },   // measured: polars.mjs (best speed and half a turn at 7 m/s, 90 % of full speed from rest, heel close-hauled at 11 m/s)
     anchorsOff: true,   // she lies alongside no quay (docking.js), anchors off and goes ashore in her boat; the tow (tow.js)
   },
   slots: [8, 6, 8, 10, 8],

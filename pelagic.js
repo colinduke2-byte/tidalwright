@@ -199,7 +199,7 @@ const JELLY_FRAG = /* glsl */`
     vec3 base = pow(vCol, vec3(1.0 / 2.2));        // instance colours are linear; this shader writes display values like the rest
     vec3 col; float a;
     if (part < 0.5) {
-      float rim = 1.0 - abs(dot(normalize(vN), V));          // the bell: clear in the middle, milky toward its silhouette, a faint warm cross of gonads on top
+      float rim = max(1.0 - abs(dot(normalize(vN), V)), 0.0);          // the bell: clear in the middle, milky toward its silhouette, a faint warm cross of gonads on top
       col = base * (0.55 + 0.6 * rim * rim); a = 0.14 + 0.5 * pow(rim, 1.6);
       col += vec3(1.0, 0.85, 0.9) * 0.12 * (1.0 - smoothstep(0.15, 0.45, u));
     } else if (part < 1.5) {   // the frilled rim

@@ -82,9 +82,12 @@ function profile(knots) { // monotone cubic through (distance from coast, depth)
 }
 const seaProfile = profile([[0, 0], [7, -0.9], [22, -2.0], [55, -3.2], [95, -4.6], [125, -6.5], [152, -11], [185, -17], [235, -22], [330, -26], [500, -32], [800, -38]]);
 const ridge = (x, z) => { const r = 1 - Math.abs(N(x * 0.05 + 3, z * 0.05 + 9)); return r * r; };
+// (one height asks for the mask at its place up to four times: the last answer is kept)
+const RM = new Float64Array([NaN, NaN, 0]);
 function reefMask(x, z) {
-  const q = 1 - Math.hypot((x - REEF.x) / REEF.rx, (z - REEF.z) / REEF.rz) + 0.22 * N(x * 0.02 + 7, z * 0.02 + 1);
-  return sm(0.0, 0.42, q);
+  if (RM[0] === x && RM[1] === z) return RM[2];
+  const q = 1 - Math.hypot((x - REEF.x) / REEF.rx, (z - REEF.z) / REEF.rz) + 0.22 * N(x * 0.02 + 7, z * 0.02 + 1), m = sm(0.0, 0.42, q);
+  RM[0] = x; RM[1] = z; RM[2] = m; return m;
 }
 const seagrassMask = (x, z) => sm(0.08, 0.28, fbm(x * 0.03 + 10, z * 0.03 - 4, 2)) * (1 - 0.8 * reefMask(x, z));
 function channelCx(z) { return 2 + 0.2 * (z + 26) + 7 * Math.sin(0.05 * z); }
@@ -104,7 +107,7 @@ function oldSea(x, z, s) {
   let h = seaProfile(Math.max(sw, 0)) + 0.5 * fbm(x * 0.04, z * 0.04, 3) * sm(5, 40, s) + 1.2 * N(x * 0.01 + 20, z * 0.01) * sm(60, 160, s);
   h += knoll(x, z) * sm(7, 0, s);   // the beach runs on from the land's own height at the coast and slopes under the water (no lip at the waterline)
   const rm = reefMask(x, z);
-  if (rm > 0) h = mix(h, -6.6 + 5.0 * Math.pow(ridge(x, z), 1.4) + 0.7 * fbm(x * 0.12, z * 0.12, 2) - 1.6 * sm(0.55, 0.0, ridge(x, z)), rm);
+  if (rm > 0) { const rg = ridge(x, z); h = mix(h, -6.6 + 5.0 * Math.pow(rg, 1.4) + 0.7 * fbm(x * 0.12, z * 0.12, 2) - 1.6 * sm(0.55, 0.0, rg), rm); }
   if (z < -26) { // channel from the cove out to deep water
     const d = Math.abs(x - channelCx(z)), w = Math.exp(-(d / 17) * (d / 17)) * sm(-26, -66, z);
     h = mix(h, Math.min(h, -4.4 - 0.03 * (-z - 40) - 0.4 * N(x * 0.1, z * 0.1)), w);
@@ -119,7 +122,8 @@ function ripple(x, z, h) { // sand ripples, -1..1, strongest on the open shallow
   return Math.sin(ph) * A;
 }
 function padBlend(x, z, h) {
-  const d = Math.hypot(x - wreck.x, z - wreck.z); if (d > wreck.padR + 8) return h;
+  const dx = x - wreck.x, dz = z - wreck.z, R = wreck.padR + 9; if (dx > R || dx < -R || dz > R || dz < -R) return h;
+  const d = Math.hypot(dx, dz); if (d > wreck.padR + 8) return h;
   return mix(wreck.h, h, sm(wreck.padR - 6, wreck.padR + 8, d) * 0.98 + 0.0);
 }
 function terrainAt(x, z) { const h = padBlend(x, z, baseHeight(x, z)); return h + 0.15 * ripple(x, z, h); }
@@ -183,6 +187,8 @@ class Builder { // accumulates flat-shaded, vertex-coloured triangles (optionall
     }
     return this;
   }
+  /** The numbers it was built from, let go once the geometry is made (its attributes are copies): functions that live on with the scene would keep them. */
+  free() { this.pos = []; this.col = []; this.sway = []; this.lf = []; this.nrm = []; }
   geometry(withSway) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
@@ -416,7 +422,7 @@ function buildProps(spots) {
     if (flower) b.add(unitIco, mat(x, h + 0.35, z, 0, 0, 0, 0.1), [C('#fff4e0'), C('#ffd166'), C('#ff8fa3')][(rng() * 3) | 0]), cyl(b, x, h - 0.05, z, 0.025, 0.42, C('#4d9a58'));
     else for (let k = 0; k < 4; k++) b.add(unitCyl4, mat(x + (rng() - 0.5) * 0.3, h - 0.05, z + (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.7, 0, (rng() - 0.5) * 0.7, 0.045, 0.45 + rng() * 0.3, 0.045), rng() < 0.5 ? C('#8fd26a') : C('#5aae58'));
   }
-  const g = b.geometry(true), fm = foliageMaterial('tw-props', (sh) => {   // leaf cards (foliage.js) and the push of a walker through a bush
+  const g = b.geometry(true); b.free(); const fm = foliageMaterial('tw-props', (sh) => {   // leaf cards (foliage.js) and the push of a walker through a bush
     sh.uniforms.uPush = BUSH_PUSH;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uPush;')
       .replace('transformed.z += cos(twPh * 0.9) * aSway * 0.5;', `transformed.z += cos(twPh * 0.9) * aSway * 0.5;

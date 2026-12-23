@@ -9,6 +9,7 @@ import { createSkyDome, HAZE } from './horizon.js';
 import { SHADE, WET } from './wet.js';
 import { onShift, shiftXZ, shiftArray, shiftObjects } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's lanterns light only the home sea
+import { NOW } from './oneworld.js';   // how much of the cold north's climate rules here (coldLight below)
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -70,19 +71,19 @@ const GOLDEN = { ...DAY,
 };
 const SUNSET_P = {
   gLift: '#0a0414', gGain: '#fff4ec', gSat: 1.08, gCon: 1.05, gExp: 1, gBloom: 0.75, gVig: 0.15,
-  cLit: '#ffb07c', cShade: '#6e5088', cCov: 0.45,
-  bg: '#c98a98', hemiSky: '#eaa8a2', hemiGround: '#3a4668', key: '#ff8648', shallow: '#3a9aa8', mid: '#2a6890', deep: '#1a2c56',
-  foam: '#ffe2d4', glint: '#ffa070', sky: '#ea9c98', uwShallow: '#2a88b0', uwDeep: '#0a2652', caustic: '#ffc8a0',
+  cLit: '#ffc093', cShade: '#6a6294', cCov: 0.45,
+  bg: '#c59ca0', hemiSky: '#b3a9cc', hemiGround: '#36506e', key: '#ff9a58', shallow: '#3a9aa8', mid: '#2a6890', deep: '#1a2c56',
+  foam: '#ffe2d4', glint: '#ffa070', sky: '#d8a29c', uwShallow: '#2a88b0', uwDeep: '#0a2652', caustic: '#ffc8a0',
   hemiI: 0.9, keyI: 1.3, skyK: 0.12, causticK: 0.7, clarity: 0.9, sail: 0.46, lamp: 0.3, bio: 0.05, stars: 0, fogNear: 50, fogRange: 520,
-  zenith: '#2c4286', glow: '#ff7f3e', glowK: 1, discK: 1, bandK: 0.24, hazeK: 0.9,
+  zenith: '#345a9e', glow: '#ff7f3e', glowK: 1, discK: 1, bandK: 0.24, hazeK: 0.9,
 };
 const DUSK = {
   gLift: '#050414', gGain: '#f6f2ff', gSat: 1.06, gCon: 1.05, gExp: 1, gBloom: 0.85, gVig: 0.18,
-  cLit: '#d690bc', cShade: '#3a3066', cCov: 0.4,
-  bg: '#5c5596', hemiSky: '#9a84cc', hemiGround: '#34385e', key: '#c494c4', shallow: '#2c7898', mid: '#22487a', deep: '#0e1840',
-  foam: '#a496c8', glint: '#ecb4e2', sky: '#8a78c8', uwShallow: '#1c4e7a', uwDeep: '#08163e', caustic: '#9a88c8',
+  cLit: '#d6a2ac', cShade: '#3c4070', cCov: 0.4,
+  bg: '#566494', hemiSky: '#8796cc', hemiGround: '#2f3f60', key: '#d8a8a8', shallow: '#2c7898', mid: '#22487a', deep: '#0e1840',
+  foam: '#a496c8', glint: '#ecb4e2', sky: '#7e88c4', uwShallow: '#1c4e7a', uwDeep: '#08163e', caustic: '#9a88c8',
   hemiI: 1.05, keyI: 0.45, skyK: 0.2, causticK: 0.35, clarity: 0.7, sail: 0.26, lamp: 0.9, bio: 0.6, stars: 0.3, fogNear: 30, fogRange: 420,
-  zenith: '#161e52', glow: '#e07e9c', glowK: 0.75, discK: 0, bandK: 0.3, hazeK: 0.9,
+  zenith: '#182a5e', glow: '#ec8c80', glowK: 0.75, discK: 0, bandK: 0.3, hazeK: 0.9,
 };
 const NIGHT = {
   gLift: '#02040c', gGain: '#f0f4ff', gSat: 1.0, gCon: 1.06, gExp: 1, gBloom: 0.95, gVig: 0.2,
@@ -173,6 +174,19 @@ function overcast(c, grey, dark) {
 }
 // A slow day-to-day change of the air, 0.8 (cold, dry and very clear) to 1.2 (hazy): a fixed hash of the day number.
 const airMass = (day) => { const x = Math.sin(day * 12.9898 + 4.1414) * 43758.5453; return 0.8 + 0.4 * (x - Math.floor(x)); };
+// The cold north's own light (the one connected sea: k is how much of its climate rules where you are, oneworld.js): a paler, greyer
+// sky with a steel zenith, a whiter sun, slate in the light off the sea, and dusks that go rose and violet rather than orange. At 0
+// (home and the coral chain) nothing here runs.
+function cool(c, k, r, g, b) { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; c.r += (l * r - c.r) * k; c.g += (l * g - c.g) * k; c.b += (l * b - c.b) * k; }
+export function coldLight(P, k) {
+  const low = Math.min(1, Math.max(0, (P.key.r - P.key.b) / Math.max(P.key.r, 1e-3) - 0.4) * 2.2) * k;   // how low and golden the sun is
+  cool(P.bg, 0.5 * k, 0.98, 1.0, 1.06); cool(P.zenith, 0.4 * k, 0.88, 1.0, 1.2); cool(P.sky, 0.45 * k, 0.94, 1.0, 1.1);
+  cool(P.hemiSky, 0.5 * k, 0.95, 1.0, 1.1); cool(P.hemiGround, 0.6 * k, 0.88, 1.0, 1.16); cool(P.key, (0.62 - 0.3 * low) * k, 0.99, 1.0 + 0.16 * low, 1.03 - 0.12 * low);
+  cool(P.glow, 0.4 * k, 1.05, 0.98, 1.0); cool(P.cLit, 0.4 * k, 0.99, 1.0, 1.03); cool(P.cShade, 0.4 * k, 0.94, 1.0, 1.08); for (const c of [P.uwShallow, P.uwDeep]) { c.r *= 1 - 0.2 * k; c.g *= 1 - 0.2 * k; c.b *= 1 + 0.36 * k; }   // (a slate teal under water, not a bottle green)
+  // under the high walls a low sun leaves most of what you see to the sky alone: more of it then, and cool, so the rock stays slate and not brown
+  cool(P.hemiSky, 0.55 * low, 0.8, 1.03, 1.16); cool(P.hemiGround, 0.6 * low, 0.84, 1.0, 1.16);
+  P.hemiI *= (1 + 0.24 * k) * (1 + 0.9 * low); P.gGain.lerp(WX_COOL, 0.35 * k); P.gSat *= 1 - 0.05 * k;
+}
 function applyWeather(P, W) {
   const c = W.cloud, f = W.fog, r = W.rain;
   if (c > 0) {
@@ -334,6 +348,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
       const t = SHARED.time.value;
       sky.hour = hour;
       paletteAt(hour, P);
+      if (NOW.w.north > 0 && atHome()) coldLight(P, NOW.w.north);
       if (wx.cloud > 0 || wx.fog > 0 || wx.rain > 0 || wx.flash > 0) applyWeather(P, wx);
       const night = nightAt(hour);
       sky.night = night; sky.isNight = state?.isNight ? state.isNight() : night > 0.5; sky.lamp = P.lamp;

@@ -272,7 +272,7 @@ export function createStarVoyage({ state, stars, weather = null, boat, player = 
   };
 
   // ---- the journal page
-  if (journal && journal.addPage) journal.addPage({ id: 'voyages', label: 'Night voyages', count: () => [new Set(G().log.map((e) => e.to)).size, ISLANDS.length - 1],
+  if (journal && journal.addPage) journal.addPage({ id: 'nightvoyages', label: 'Night voyages', count: () => [new Set(G().log.map((e) => e.to)).size, ISLANDS.length - 1],
     html: () => {
       const g = G(), j = job(), B = { home: 'Driftwood Key', gull: 'Gullhaven' };
       return `<div class="twj-page"><h3>Night voyages</h3><p>Islands reached by the stars: ${new Set(g.log.map((e) => e.to)).size} of ${ISLANDS.length - 1}. On a clear night the boards offer a voyage with no compass: you steer by the stars alone. Polaris stands due north all night and all year; a bright star over the island works as a mark while it lasts.</p>`

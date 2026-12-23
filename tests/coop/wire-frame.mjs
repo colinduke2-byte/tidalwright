@@ -52,7 +52,7 @@ if (!isMainThread) {
     const v = () => (q ? Math.round((rnd() - 0.5) * 24000 * 4) / 4 : r2((rnd() - 0.5) * 24000));
     return {
       name: 'Ben', pal: 'coral', sent: 1, v: 1, lk: 'abc', zz: 1, ev: [{ id: 1, k: 'catch', name: 'Tuna', kg: 41.2 }],
-      pl: { m: 'swim', x: v(), y: -0.5, z: v(), f: 1.25, vx: 0.5, vz: -0.5, tool: 'rod', a: { c: 0.5, bx: v(), by: 0.25, bz: v(), rs: 4, fl: [v(), v(), v(), -3.5, v()], sf: ['tuna', 40] } },
+      pl: { m: 'swim', x: v(), y: -0.5, z: v(), f: 1.25, vx: 0.5, vz: -0.5, tool: 'rod', a: { c: 0.5, bx: v(), by: 0.25, bz: v(), rs: 4, fl: [v(), v(), v(), -3.5, v()], fh: ['tuna', 90, v(), -1.5, v(), 0.5, 0.25, 1], sf: ['tuna', 40] } },
       cr: { s: 'deck', x: 0.75, z: -1.25, f: 0.5 },   // boat space: never converted
       in: { seat: 'helm', rudder: 0.5, trim: 0, seq: 7 },
       fl: { id: 3, x: v(), z: v(), lv: 2 },
@@ -107,7 +107,7 @@ if (!isMainThread) {
   // ---------------------------------------------------------------- 1. every key, exactly
   console.log('-- 1. every world-metre key, exact conversion');
   const allPaths = WIRE_METRES.map((E) => E.path);
-  ok('WIRE_METRES lists 18 paths, each with a writer and a freshness rule', WIRE_METRES.length === 18 && WIRE_METRES.every((E) => E.from && ['set', 'frame', 'home'].includes(E.fresh)), allPaths.join(' '));
+  ok('WIRE_METRES lists 19 paths, each with a writer and a freshness rule', WIRE_METRES.length === 19 && WIRE_METRES.every((E) => E.from && ['set', 'frame', 'home'].includes(E.fresh)), allPaths.join(' '));
   {
     const F = fixture(), n = places(F).length;
     ok('the fixture holds a place at every path (and every array item)', places(F).every(([, x, z]) => Number.isFinite(x) && Number.isFinite(z)) && allPaths.every((p) => places(F).some(([l]) => l.startsWith(p.replace(/\.\[\]/g, '.0')))), `${n} places`);
@@ -142,7 +142,7 @@ if (!isMainThread) {
       const good = a.length > 0 && a.every(([, x, z], i) => x === b[i][1] + 12288 && z === b[i][2] - 8192) && JSON.stringify(o2) === JSON.stringify(others);
       if (good) each++; else ok(`path ${E.path} converted alone`, false);
     }
-    ok('each of the 18 paths, alone: its places move by the offset and no other path moves', each === WIRE_METRES.length, `${each}/${WIRE_METRES.length}`);
+    ok('each of the 19 paths, alone: its places move by the offset and no other path moves', each === WIRE_METRES.length, `${each}/${WIRE_METRES.length}`);
   }
   function walkOne(p, E, dx, dz) {
     const go = (o, segs, i) => { if (o === null || typeof o !== 'object') return; if (i === segs.length) { for (const [kx, kz] of E.pairs) { if (typeof o[kx] === 'number') o[kx] += dx; if (typeof o[kz] === 'number') o[kz] += dz; } return; }
@@ -173,7 +173,7 @@ if (!isMainThread) {
   const ROOT = new URL('../../', import.meta.url).pathname;
   const src = {}; for (const f of readdirSync(ROOT)) if (/\.(js|html)$/.test(f)) src[f] = readFileSync(ROOT + f, 'utf8');
   const NO_PLACES = {   // top-level and host world-block keys with no world metres in them, and why
-    lk: 'a look code', cs: 'contest scores', ctc: 'a creative flag', cta: 'trade acks', ev: 'catch events (names, kg)', ga: 'gift acks',
+    lk: 'a look code', cs: 'contest scores', ctc: 'a creative flag', cta: 'trade acks', cx: 'trade handovers (ids, lots, prices)', ev: 'catch events (names, kg)', ga: 'gift acks',
     in: 'helm and sheet inputs', zz: 'asleep flag', tw: 'tavern flags and counts', rgb: 'regatta best times', cr: 'a place on deck in BOAT space',
     'w.clock': 'the time of day', 'w.sea': 'the season offset', 'w.dmg': 'damage numbers', 'w.dock': 'a berth id, side and angle',
     'w.home': 'claim and levels', 'w.pet': 'the pet in BOAT space (pet.js clamps it to the deck)', 'w.rg': 'regatta state (touched is a count)',
@@ -195,7 +195,7 @@ if (!isMainThread) {
   ok('every presence key in the sources is either converted (WIRE_METRES) or listed with why it holds no world metres', unknown.length === 0, unknown.length ? 'unclassified: ' + unknown.join(' ') : `${found.size} keys found`);
   const missingRoots = [...roots].filter((k) => !found.has(k) && k !== 'pl');   // pl is written by index.html through localAvatarState
   ok('every WIRE_METRES root is still written somewhere in the sources', missingRoots.length === 0 && /setPresence\(\{ pl: localAvatarState/.test(src['index.html']), missingRoots.join(' '));
-  const WRITERS = { 'pl.a': ['remote-players.js', /a\.bx =|bx:/], 'pl.a.fl': ['remote-players.js', /\bfl\b/], fl: ['shipyard.js', /fl: \{ id:/], bd: ['birding.js', /bd: \[id, Math\.round\(x\)/],
+  const WRITERS = { 'pl.a': ['remote-players.js', /a\.bx =|bx:/], 'pl.a.fl': ['remote-players.js', /\bfl\b/], 'pl.a.fh': ['remote-players.js', /a\.fh =/], fl: ['shipyard.js', /fl: \{ id:/], bd: ['birding.js', /bd: \[id, Math\.round\(x\)/],
     'ac.p.[]': ['coophome.js', /ac: \{ p:/], 'ac.f': ['coophome.js', /f: a && a\.fire \? \[a\.fire\.x, a\.fire\.z\]/], 'w.boat': ['crew.js', /snap\.x = x2; snap\.z = z2/], 'w.boat.cl': ['crew.js', /snap\.cl = \{ i: \+\+callId, p: peer, x:/],
     'w.wx.r': ['rogue.js', /snap\[1\] = Math\.round\(R\.x\); snap\[2\] = Math\.round\(R\.z\)/], 'w.wx.p': ['waterspouts.js', /snap\[1\] = Math\.round\(hand\.x\); snap\[2\] = Math\.round\(hand\.z\)/],
     'w.wx.l': ['weather.js', /l\[1\] = Math\.round\(L\.x\); l\[2\] = Math\.round\(L\.z\)/], 'w.enc': ['encounters.js', /shareOut\.x = Math\.round\(focus\.x\)/], 'w.enc.e.[].c': ['encounters.js', /E\.c0 = \{ x: c\.x, z: c\.z, px: c\.px/],

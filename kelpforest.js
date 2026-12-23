@@ -773,7 +773,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
         }`,
       fragmentShader: /* glsl */`uniform float uInt; uniform vec3 uCol; varying vec2 vUv; varying float vF;
         void main() { float a = sin(3.14159 * vUv.x); a = a * a * (0.65 + 0.35 * smoothstep(0.2, 0.8, sin(vUv.x * 7.0) * 0.5 + 0.5));
-          a *= pow(1.0 - vUv.y, 1.3) * smoothstep(0.0, 0.05, vUv.y);
+          a *= pow(max(1.0 - vUv.y, 0.0), 1.3) * smoothstep(0.0, 0.05, vUv.y);
           gl_FragColor = vec4(uCol * a * vF * uInt, 1.0); }`,
     });
     const mesh = new THREE.Mesh(geo, m); mesh.name = 'kelp-sunbeams'; mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.visible = false;
@@ -1368,7 +1368,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       },
       dispose() {   // its own geometries and the sunbeams' material; the materials are the home forest's and stay
         rest();
-        grp.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+        grp.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
         if (shafts) shafts.mesh.material.dispose();
         regionRoot.remove(grp); gen = null; cells = null;
       },
@@ -1677,9 +1677,11 @@ function oarweedGeo(seed, lod, K) {
   for (let f = 0; f < NF; f++) {
     const u = f / (NF - 1) - 0.5, a = dir + u * spread + (r() - 0.5) * 0.2, ex = Math.sin(a), ez = Math.cos(a), wx = Math.cos(a), wz = -Math.sin(a);
     const out = 0.15 + Math.abs(u) * 0.75 + r() * 0.2, Lf = (1 - ST) * (0.82 + r() * 0.18), w0 = (lod === 2 ? 0.16 : 0.075) + r() * 0.025;
-    const P = (s) => [top[0] + ex * out * Math.pow(s, 0.8), top[1] + 0.05 / HR + Lf * s, top[2] + ez * out * Math.pow(s, 0.8)];
+    // (the middle fingers stand to the plant's full height; the outer ones rise from the palm, lie over and hang at the tip)
+    const hang = Math.abs(u) * 1.5 * (0.7 + r() * 0.5), long = out * (1 + 0.5 * hang);
+    const P = (s) => [top[0] + ex * long * Math.pow(s, 0.8), top[1] + 0.05 / HR + Lf * (s - hang * s * s * 0.95), top[2] + ez * long * Math.pow(s, 0.8)];
     for (let g = 0; g < NG; g++) {
-      const s0 = g / NG, s1 = (g + 1) / NG, A = P(s0), B = P(s1), wa = w0 * (1 - 0.55 * s0), wb = w0 * (1 - 0.55 * s1) * (g === NG - 1 ? 0.25 : 1);
+      const s0 = g / NG, s1 = (g + 1) / NG, A = P(s0), B = P(s1), wa = w0 * (g ? 1.12 - 0.3 * s0 : 0.72), wb = w0 * (1.12 - 0.3 * s1) * (g === NG - 1 ? 0.3 : 1);   // straps: narrow at the palm, full width along, blunt at the tip
       tc.copy(K.bladeLo).lerp(K.bladeHi, clamp(0.25 + 0.75 * s1 + (r() - 0.5) * 0.15, 0, 1)); tc2.copy(tc).multiplyScalar(0.88);
       const fa = 0.15 + 0.85 * s0, fb = 0.15 + 0.85 * s1;
       b.tri([A[0] - wx * wa, A[1], A[2] - wz * wa], [B[0] - wx * wb, B[1], B[2] - wz * wb], [B[0] + wx * wb, B[1], B[2] + wz * wb], tc, fa, fb, fb);
@@ -1692,7 +1694,7 @@ function oarweedGeo(seed, lod, K) {
 // a smooth darker band down its middle and paler ruffled edges (near).
 function sugarGeo(seed, lod, K) {
   const b = new KB(seed), r = b.rng, tc = new THREE.Color();
-  const SH = 0.1, dir = r() * TAU, NB = lod === 0 ? 14 : lod === 1 ? 6 : 3, arc = 0.6 + r() * 0.9, Wm = 0.075 + r() * 0.04, ruf = lod === 0 ? 0.022 : 0.014;
+  const SH = 0.1, dir = r() * TAU, NB = lod === 0 ? 14 : lod === 1 ? 6 : 3, arc = 0.6 + r() * 0.9, Wm = 0.095 + r() * 0.045, ruf = lod === 0 ? 0.036 : 0.022;
   const dx = Math.sin(dir), dz = Math.cos(dir), sx = Math.cos(dir), sz = -Math.sin(dir), ph = r() * TAU;
   if (lod < 2) {   // the stipe
     const hw = 0.02;

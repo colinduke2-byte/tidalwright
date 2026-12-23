@@ -36,7 +36,7 @@ export const GROUND_LOOK = {
   sand: 0.5, sandMix: 0.68, sandDark: 1.8,    // the grain, how much of it is the fine one (in the texture), and how many times stronger on black sand (the eye sees less of it there)
   ripple: 0.085, rippleLen: 0.19, rippleH: [0.9, 1.5, 4, 7], rippleFlat: [0.965, 0.99],   // wind ripples: how strong, m from crest to crest, on dry sand between these heights, where it lies this flat
   stone: 0.56, stoneMix: [0.5, 0.3, 0.2],       // the slabs of level grey ground: small ones, large ones, blotches (in the texture)
-  snow: 0.035,                    // the drift on snow
+  snow: 0.014,                    // the drift on snow
   mottleTint: [0.26, 0.17, 0.12], // the large blotches: warm where light, cool where dark
   mottleSand: 0.5,                // and how much of that on sand
   edge: 1.1, edgeWander: 0.7, edgeSoft: 0.1,     // how far the tufts push the grass's edge about, how far it wanders between them, and how soft it is up close

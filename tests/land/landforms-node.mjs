@@ -120,8 +120,9 @@ ok('Emberpeak: the trail is the same', E0 && E1 && E0.trail.pts.length === E1.tr
 }
 
 // ---- 3. streams -----------------------------------------------------------------------------------------------------
-const chans = [...(ON.volcano.streams || []), ...(ON.whalebone.streams || [])];
-ok('three streams are cut (Fern fall, Shingle run, Spring cut)', chans.map((c) => c.def.id).sort().join() === 'fern-fall,shingle-run,spring-cut');
+const chans = [...(ON.volcano.streams || []), ...(ON.whalebone.streams || []), ...(ON.cliffs.streams || [])];
+ok('four streams are cut (Fern fall, Shingle run, Spring cut, and the nameless bourne on Gullhaven)', chans.map((c) => c.def.id).sort().join() === 'fern-fall,shingle-run,spring-cut,west-bourne');
+ok('the nameless bourne is listed nowhere a player reads', !ST.streamSites().some((s) => !s.name || s.id === 'west-bourne'));
 for (const C of chans) {
   const id = C.def.id, isle = C.def.isle, H = (x, z) => hOn(isle, x, z);
   let up = 0; for (let i = 1; i < C.n; i++) up = Math.max(up, C.bed[i] - C.bed[i - 1]);
@@ -140,6 +141,8 @@ for (const C of chans) {
   for (const F of C.falls) {
     const want = C.def.falls[0].drop;
     ok(`${id}: the fall drops ${want} m`, Math.abs(F.top - F.foot - want) < 0.6, `${(F.top - F.foot).toFixed(2)} m`);
+    let gap = -1; for (let i = F.i + 1; i < C.n && gap < 0; i++) if (C.bed[i] < 0) gap = C.s[i] - C.s[F.i];
+    if (id === 'west-bourne') { ok(`${id}: the fall lands in the sea`, F.foot < 0.8 && gap >= 0 && gap < 6, `foot ${F.foot.toFixed(2)} m, the bed is under the sea ${gap.toFixed(1)} m on`); continue; }   // a cliff-top stream: no plunge pool
     ok(`${id}: the fall lands in its pool`, C.pools.some((Q) => Math.hypot(Q.x - F.x, Q.z - F.z) < Q.r + 14 && Math.abs(Q.level - F.foot) < 0.8));
   }
   for (const Q of C.pools) {

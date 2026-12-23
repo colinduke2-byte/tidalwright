@@ -44,24 +44,32 @@ export const STALL_LOOKS = {
 // ═════════════════════════════ where a counter stands (pure) ═════════════════════════════
 /** A level, dry, free place near (c.x, c.z) for a stall 4 m wide, its front to (c.faceX, c.faceZ). g: ground height; keep: [{ x, z, r }]
  *  places to stay off (the landing's own building plots, the way up from the jetty, trees). null when there is none. */
-export function findStall(g, c, keep = [], o = {}) {
-  const T = STALLS_TUNE, R = o.search ?? T.search, [hw, hd] = T.half; let best = null, bs = Infinity;
-  for (let ring = 0; ring <= R; ring += 1) {
-    const n = ring ? Math.max(8, Math.round(ring * 5)) : 1;
-    for (let i = 0; i < n; i++) {
-      const a = i / n * Math.PI * 2, x = c.x + Math.sin(a) * ring, z = c.z + Math.cos(a) * ring, ry0 = Math.atan2(c.faceX - x, c.faceZ - z);
-      for (const turn of [0, 0.5, -0.5]) {
-        const ry = ry0 + turn, cs = Math.cos(ry), sn = Math.sin(ry); let lo = Infinity, hi = -Infinity, fr = 0;
-        for (const [lx, lz] of [[-hw, -hd], [hw, -hd], [-hw, hd], [hw, hd], [0, 0], [0, -hd], [0, T.front + 0.3], [-1.2, T.front], [1.2, T.front]]) { const h = g(x + lx * cs + lz * sn, z - lx * sn + lz * cs); if (h < lo) lo = h; if (h > hi) hi = h; if (lz === T.front) fr += h / 2; }
-        if (lo < 0.9 || hi - lo > 1.5 || hi + 0.1 - fr > 0.75) continue;   // (the floor stands clear of the highest corner, and the counter must not stand over the customer's head)
-        let clear = true;   // the stall's own rectangle, and the standing room in front of it
-        for (const k of keep) { const dx = k.x - x, dz = k.z - z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, ex = Math.max(0, Math.abs(lx) - hw), ez = Math.max(0, lz > 0 ? lz - T.front - 0.5 : -lz - hd); if (Math.hypot(ex, ez) < k.r) { clear = false; break; } }
-        if (!clear) continue;
-        const s = (hi - lo) * 12 + Math.max(0, hi - fr) * 8 + ring + Math.abs(turn) * 1.5; if (s < bs) { bs = s; best = { x, z, ry, lo, hi }; }
-      }
+export function findStall(g, c, keep = [], o = {}) { const s = findStallSteps(g, c, keep, o); let r; do r = s.next(); while (!r.done); return r.value; }
+/** The same, a ring of places a step: sixteen rings and more of ground heights are too much for one frame. */
+export function* findStallSteps(g, c, keep = [], o = {}) {
+  const T = STALLS_TUNE, R = o.search ?? T.search, B = { best: null, bs: Infinity };
+  for (let ring = 0; ring <= R; ring += 1) { const n = ring ? Math.max(8, Math.round(ring * 5)) : 1; for (let i = 0; i < n; i += 48) { if (ring) yield; stallRing(g, c, keep, ring, n, i, Math.min(n, i + 48), B); } if (B.best && ring > B.bs) break; }
+  return stallOn(B.best);
+}
+const FEET = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1]].map(([a, b]) => [a * STALLS_TUNE.half[0], b * STALLS_TUNE.half[1]]).concat([[0, STALLS_TUNE.front + 0.3], [-1.2, STALLS_TUNE.front], [1.2, STALLS_TUNE.front]]);
+function stallRing(g, c, keep, ring, n, from, to, B) {
+  const T = STALLS_TUNE, [hw, hd] = T.half;
+  for (let i = from; i < to; i++) {
+    const a = i / n * Math.PI * 2, x = c.x + Math.sin(a) * ring, z = c.z + Math.cos(a) * ring, mid = g(x, z); if (mid < 0.9) continue;   // (too low, whichever way it is turned)
+    const ry0 = Math.atan2(c.faceX - x, c.faceZ - z);
+    for (const turn of [0, 0.5, -0.5]) {
+      const ry = ry0 + turn, cs = Math.cos(ry), sn = Math.sin(ry); let lo = mid, hi = mid, fr = 0, k = 0;
+      for (; k < FEET.length; k++) { const lx = FEET[k][0], lz = FEET[k][1], h = g(x + lx * cs + lz * sn, z - lx * sn + lz * cs); if (h < lo) lo = h; if (h > hi) hi = h; if (lz === T.front) fr += h / 2; if (lo < 0.9 || hi - lo > 1.5) break; }
+      if (k < FEET.length || hi + 0.1 - fr > 0.75) continue;   // (the floor stands clear of the highest corner, and the counter must not stand over the customer's head)
+      let clear = true;   // the stall's own rectangle, and the standing room in front of it
+      for (const k of keep) { const dx = k.x - x, dz = k.z - z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, ex = Math.max(0, Math.abs(lx) - hw), ez = Math.max(0, lz > 0 ? lz - T.front - 0.5 : -lz - hd); if (Math.hypot(ex, ez) < k.r) { clear = false; break; } }
+      if (!clear) continue;
+      const s = (hi - lo) * 12 + Math.max(0, hi - fr) * 8 + ring + Math.abs(turn) * 1.5; if (s < B.bs) { B.bs = s; B.best = { x, z, ry, lo, hi }; }
     }
-    if (best && ring > bs) break;
   }
+}
+function stallOn(best) {
+  const T = STALLS_TUNE;
   if (!best) return null;
   const S = best, cs = Math.cos(S.ry), sn = Math.sin(S.ry); S.y = S.hi + 0.1;
   S.front = { x: S.x + T.front * sn, z: S.z + T.front * cs }; S.keeper = { x: S.x - 0.42 * sn, z: S.z - 0.42 * cs };
@@ -215,15 +223,17 @@ export function createIslandStalls({ scene, world, state = null, player = null, 
     for (const b of world.boxesNear ? world.boxesNear(c.x, c.z, T.search + 5) : []) out.push({ x: b.x, z: b.z, r: Math.hypot(b.hw, b.hd) + 0.2 });
     return out;
   }
-  function place(c) {
+  /** A counter's stall is given its place (a ring of places a step: findStallSteps). */
+  function* placeSteps(c, n) {
     done.add(c.market); let S;
     if (c.market === 'cliffs') { const [ax, az, bx, bz] = c.seg, L = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / L, dz = (bz - az) / L; S = { x: c.x, z: c.z, ry: Math.atan2(-dx, -dz), y: g(c.x, c.z), front: { x: c.x - dx * 1.6, z: c.z - dz * 1.6 } }; S.keeper = null; }
-    else { const s = outposts && outposts.sites ? outposts.sites.find((q) => q.island === c.market) : null; S = findStall(g, { x: c.x, z: c.z, faceX: s ? s.x : c.x, faceZ: s ? s.z : c.z + 5 }, keepOff(c)); }
+    else { const s = outposts && outposts.sites ? outposts.sites.find((q) => q.island === c.market) : null; const keep = keepOff(c); yield; S = yield* findStallSteps(g, { x: c.x, z: c.z, faceX: s ? s.x : c.x, faceZ: s ? s.z : c.z + 5 }, keep); }
     if (!S) { console.info(`stalls: no level place for the counter at ${c.market}`); return null; }
-    const q = { id: c.market, c, S, home: { x: c.x, z: c.z }, boxes: stallColliders(c.market, S), mesh: null, lamps: null, rig: null, job: null, anim: null, st: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 }, yaw: S.ry };
+    const q = { id: c.market, n, c, S, home: { x: c.x, z: c.z }, boxes: stallColliders(c.market, S), mesh: null, lamps: null, rig: null, job: null, anim: null, st: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 }, yaw: S.ry };
     stalls.push(q); if (c.market !== 'cliffs' && trade.moveCounter) trade.moveCounter(c.market, S.front.x, S.front.z);   // E answers in front of the stall
     return q;
   }
+  const place = (c) => { const s = placeSteps(c, trade.counters.indexOf(c)); let r; do r = s.next(); while (!r.done); return r.value; };
   function build(q) {
     const K = makeKit(g); drawStall(K, q.id, q.S);
     const mk = (L, col, m, name) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(L.pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); geo.computeBoundingSphere(); const me = new THREE.Mesh(geo, m); me.name = name; me.matrixAutoUpdate = false; me.updateMatrix(); group.add(me); return me; };
@@ -238,29 +248,34 @@ export function createIslandStalls({ scene, world, state = null, player = null, 
     if (!q.job.step(ms)) return;   // (in slices: update() comes back every frame while one is being made)
     const rig = q.job.finish(); q.job = null; rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; }); rig.root.name = 'stall-keeper-' + q.id;
     q.rig = rig; q.anim = rigMod.createAnimator(rig); group.add(rig.root);
-    q.fa = folkActs(scene).add(rig, q.anim, { look: L.look, kind: 'keeper', id: 'stall-' + q.id, seed: stalls.indexOf(q), kit: false, S: q.st }); q.t = q.id.length * 5; q.greet = -1; q.away = true;
+    q.fa = folkActs(scene).add(rig, q.anim, { look: L.look, kind: 'keeper', id: 'stall-' + q.id, seed: q.n, kit: false, S: q.st }); q.t = q.id.length * 5; q.greet = -1; q.away = true;
   }
   /** The island's trees and rocks load after the place is chosen: a stall found to stand in one of them moves once they are known. */
-  function recheck(q) {
+  function* recheckSteps(q) {
     if (q.id === 'cliffs' || (q.moves | 0) >= 3) return; const cs = Math.cos(q.S.ry), sn = Math.sin(q.S.ry), own = new Set(q.boxes);
     const hit = (o, rr) => { const dx = o.x - q.S.x, dz = o.z - q.S.z; return Math.abs(dx * cs - dz * sn) < T.half[0] + rr && dx * sn + dz * cs > -T.half[1] - rr && dx * sn + dz * cs < T.front + rr; };
     const bad = (world.obstaclesNear ? world.obstaclesNear(q.S.x, q.S.z, 4) : []).some((o) => hit(o, o.r)) || (world.boxesNear ? world.boxesNear(q.S.x, q.S.z, 4) : []).some((b) => !own.has(b) && hit(b, Math.min(b.hw, b.hd)));
-    if (!bad) return; q.moves = (q.moves | 0) + 1; const old = q.boxes; q.boxes = [];
-    const s = outposts && outposts.sites ? outposts.sites.find((p) => p.island === q.id) : null, S = findStall(g, { x: q.home.x, z: q.home.z, faceX: s ? s.x : q.home.x, faceZ: s ? s.z : q.home.z + 5 }, keepOff({ ...q.c, x: q.home.x, z: q.home.z }));
-    if (!S) { q.boxes = old; return; }
+    if (!bad) return; q.moves = (q.moves | 0) + 1; const old = q.boxes; q.boxes = []; const keep = keepOff({ ...q.c, x: q.home.x, z: q.home.z }); q.boxes = old; yield;   // (solid where it stands until the new place is found)
+    const s = outposts && outposts.sites ? outposts.sites.find((p) => p.island === q.id) : null, S = yield* findStallSteps(g, { x: q.home.x, z: q.home.z, faceX: s ? s.x : q.home.x, faceZ: s ? s.z : q.home.z + 5 }, keep);
+    if (!S) return;
     q.S = S; q.yaw = S.ry; q.boxes = stallColliders(q.id, S); if (trade.moveCounter) trade.moveCounter(q.id, S.front.x, S.front.z);
     for (const k of ['mesh', 'lamps']) if (q[k]) { group.remove(q[k]); q[k].geometry.dispose(); q[k] = null; }
   }
   // the stalls are solid (chained like the outposts' buildings)
   const near = (q, x, z, r) => Math.abs(x - q.S.x) < 4 + r && Math.abs(z - q.S.z) < 4 + r;
   if (world.boxesNear) { const o = world.boxesNear.bind(world); world.boxesNear = (x, z, r) => { const out = o(x, z, r); for (const q of stalls) if (near(q, x, z, r)) for (const b of q.boxes) if (Math.hypot(b.x - x, b.z - z) < r + Math.hypot(b.hw, b.hd)) out.push(b); return out; }; }
-  let tick = 0;
+  let tick = 0, seek = null, seekD = 0;
   function update(dt = 0, t = 0, focus = null) {
-    if (trade.counters.length > done.size) for (const c of trade.counters) if (c.it && !done.has(c.market)) place(c); else done.add(c.market);
     const p = focus || (camera && camera.position) || (player && player.position); if (!p) return;
+    if (!seek && trade.counters.length > done.size) {   // the nearest counter without a place first, one at a time
+      let near = null; for (const c of trade.counters) if (!done.has(c.market)) { if (!c.it) { done.add(c.market); continue; } const d = Math.hypot(p.x - c.x, p.z - c.z); if (!near || d < seekD) { near = c; seekD = d; } }
+      if (near) seek = placeSteps(near, trade.counters.indexOf(near));
+    }
+    if (seek) frameBudget.run('stalls', 1, (ms) => { const t0 = performance.now(); let r; do r = seek.next(); while (!r.done && performance.now() - t0 < ms); if (r.done) seek = null; }, { d: seekD });
     const k = Math.round(clamp((SHARED.night.value - 0.15) / 0.5, 0, 1) * 20) / 20; if (lampMat.opacity !== k) lampMat.opacity = k;
     if ((tick -= dt) <= 0) { tick = 0.4;
-      for (const q of stalls) { q.d = Math.hypot(p.x - q.S.x, p.z - q.S.z); if (q.d < T.drawR) recheck(q); if (!q.mesh && q.d < T.drawR + 60) frameBudget.run('stalls', 1, () => build(q), { d: Math.max(0, q.d - 80) }); if (q.mesh) { q.mesh.visible = q.d < (q.id === 'cliffs' ? T.barrowR : T.drawR); q.mesh.castShadow = q.d < T.shadowR; } if (!q.rig && !q.job && q.d < T.keeperR + 40) frameBudget.run('stalls', 1, () => keeper(q), { d: q.d }); } }
+      for (const q of stalls) { q.d = Math.hypot(p.x - q.S.x, p.z - q.S.z); if (q.d < T.drawR && !seek) { const s = recheckSteps(q); if (!s.next().done) { seek = s; seekD = q.d; } } if (!q.mesh && q.d < T.drawR + 60) frameBudget.run('stalls', 1, () => build(q), { d: Math.max(0, q.d - 80) }); if (q.mesh) { const c = camera && camera.position; q.mesh.visible = q.id === 'cliffs' && c ? Math.hypot(c.x - q.S.x, c.z - q.S.z) < T.barrowR : q.d < T.drawR;   // (the barrow by how far it is from the eye: at the helm that is well astern)
+        q.mesh.castShadow = q.d < T.shadowR; } if (!q.rig && !q.job && q.d < T.keeperR + 40) frameBudget.run('stalls', 1, () => keeper(q), { d: q.d }); } }
     for (const q of stalls) {
       if (q.lamps) q.lamps.visible = k > 0 && q.d < T.drawR;
       if (!q.rig) { if (q.job) frameBudget.run('stalls', 1, (ms) => keeper(q, ms), { d: q.d }); continue; } const on = q.d < T.keeperR; if (q.rig.root.visible !== on) { q.rig.root.visible = on; if (!on) folkActs(scene).keeper(q.fa, null, 0, dt, t, 0, q.S.y, false); } if (!on) continue;

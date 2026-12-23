@@ -1,0 +1,44 @@
+// What people, gear and small things do to the water (watertouch.js, footmarks.js, wet.js stepWash): the pools they share, that they stay
+// where they are when the origin moves, that nothing is drawn or written when nothing happens, and what a frame of it costs.
+//   node --import ./tests/zone/on-index.mjs tests/water/touch-node.mjs
+import * as THREE from 'three';
+const R = new URL('../../', import.meta.url).href, imp = (f) => import(R + f);
+const { touch } = await imp('watertouch.js'), AW = await imp('animalwater.js'), { createRipples } = await imp('ripples.js'), { createFootmarks, MARKS } = await imp('footmarks.js'), { stepWash, WET } = await imp('wet.js');
+let bad = 0, n = 0; const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${name}${info !== '' ? '  ' + info : ''}`); };
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(); camera.position.set(0, 2, 6);
+const ocean = { heightAt: (x, z, t) => 0.3 * Math.sin(x * 0.3 + t), wind: { dir: 1, speed: 6 } };
+touch.ring(0, 0, 1); touch.splash(0, 0, 0, 30, 3); touch.entry(0, 0, 5); ok('before init every call does nothing', scene.children.length === 0 && !AW.SEA);
+const rip = createRipples({ scene, ocean, camera }), drawn = () => { let c = 0; scene.traverse((o) => { if (o.isMesh && o.visible && (o.geometry.instanceCount ?? 1) > 0) c++; }); return c; };
+touch.init({ scene, ocean, camera, ripples: () => rip });
+let t = 0; const run = (s) => { for (let i = 0; i < s * 60; i++) { t += 1 / 60; touch.update(1 / 60, t); rip.update(1 / 60, t); } };
+run(0.1); const none = drawn(); ok('nothing in the water: nothing drawn', none === 0, none);
+touch.splash(0, 0, 0, 20, 2.4); touch.ring(0, 0, 1); run(0.05); const W = AW.SEA; ok('a splash fills the shared pools: one draw each', W && W.stats().live > 8 && drawn() === 2, `${W && W.stats().live} drops, ${drawn()} draws`);
+run(6); ok('and they empty by themselves', W.stats().live === 0 && drawn() === 0, `${W.stats().live} left`);
+const live = (f) => { W.clear(); f(); run(0.05); return W.stats().live; };
+const head = live(() => touch.entry(0, 0, 6, 0.95)), flat = live(() => touch.entry(0, 0, 6, 0.1)); ok('a flat fall throws more than a clean header', flat > head * 1.2, `${head} against ${flat}`);
+ok('a harder fall throws more', live(() => touch.entry(0, 0, 10, 0.4)) > live(() => touch.entry(0, 0, 3, 0.4)) * 1.2);
+{ let hi = 0; for (let i = 0; i < 400; i++) { touch.entry(Math.sin(i), Math.cos(i), 9, 0.1); touch.splash(1, 0, 1, 60, 4); } run(0.05); hi = W.stats().live; ok('a flood of calls never outgrows the pool', hi <= W.stats().cap, `${hi} of ${W.stats().cap}`); W.clear(); }
+ok('far from the camera nothing is made', live(() => { touch.entry(900, 0, 6, 0.4); touch.splash(900, 0, 0, 30, 3); touch.drip(900, 3, 0); }) === 0);
+// drips: they fall and ring where they land
+{ W.clear(); run(3); const c0 = touch.stats.calls; for (let i = 0; i < 6; i++) touch.drip(0.1 * i, 1, 0); run(1); ok('six drops fall and leave six rings', touch.stats.calls - c0 === 6, touch.stats.calls - c0); }
+{ const o = { soak: 1 }; let s = 0; while (o.soak > 0 && s < 100) { touch.runoff(o, 0, 0.5, 0, 0.1); s += 0.1; } ok('someone out of the water has dripped dry in under half a minute', s > 15 && s < 30, s.toFixed(1) + ' s'); }
+// a friend jumps in, swims, wades out
+{ const o = {}, c0 = touch.stats.calls; let y = 2; for (let i = 0; i < 20; i++) { y -= 0.1; touch.body(o, 'walk', 0, y, 0, 0, 0, 1 / 60); } touch.body(o, 'swim', 0, -0.1, 0, 0, 0, 1 / 60); const c1 = touch.stats.calls; ok('a friend who jumps in makes a splash', c1 > c0, c1 - c0); for (let i = 0; i < 240; i++) touch.body(o, 'swim', 0, -0.1, i * 0.025, 0, 1.5, 1 / 60); ok('and each stroke leaves its mark', touch.stats.calls - c1 >= 5, touch.stats.calls - c1); }
+// streams and falls: made only near the eye, gone when their island is
+{ W.clear(); run(3); const off = touch.source({ x: 3, z: 0, dx: 0, dz: 1, w: 2 }), far = touch.source({ x: 600, z: 0, w: 5, kind: 'fall' }); run(4); const k = W.stats().live; ok('a stream works the sea where it comes in, with a few flecks', k > 3 && k < 40, k); off(); far(); run(6); ok('and stops when its island goes', W.stats().live === 0, W.stats().live); }
+// a wave takes the prints near the sea and leaves those higher up
+{ let sea = -1; const M = createFootmarks({ scene, boat: null, ground: (x, z) => 0.5 - 0.1 * z, sea: () => sea }); let t = 50; M.update(t); M.step(0, 0, 3, 0, 1, 'sand'); M.step(0, 0, -4, 0, 1, 'sand'); const A = M.land.a.array, left = (i) => 1 - (t - A[i * 4]) / A[i * 4 + 1]; for (let i = 0; i < 180; i++) M.update(t += 1 / 60); const l0 = left(0); sea = 0.3; let jump = 0, was = l0; for (let i = 0; i < 90; i++) { M.update(t += 1 / 60); jump = Math.max(jump, was - left(0)); was = left(0); } ok('the next wave smooths a print away, softly', l0 > 0.7 && left(0) <= 0 && jump < 0.05, `${l0.toFixed(2)} left before it, most a frame ${jump.toFixed(3)}`); ok('one higher up stays', left(1) > 0.9); }
+// two hulls: one burst a touch, not one a frame
+{ const id = {}, c0 = touch.stats.calls; for (let i = 0; i < 30; i++) { touch.squeeze(id, 0, 0, 1, 0, 1.5); run(1 / 60); } const c = touch.stats.calls - c0; ok('hulls that lie together for half a second throw water once', c > 0 && c < 30, c); }
+// prints
+{ const ground = (x, z) => 0.5 - 0.1 * z, boat = { group: new THREE.Group(), heading: 0 }; scene.add(boat.group); const M = createFootmarks({ scene, boat, ground }); M.update(t = 100);
+  ok('no print: no mesh drawn', !M.land.m.visible && !M.deck.m.visible); for (let i = 0; i < 200; i++) M.step(0, 0, i * 0.02, 0, i % 2 ? 1 : -1, 'sand');
+  ok('prints on sand, in a pool that goes round', M.land.m.count === MARKS.n && M.land.m.visible); ok('dry feet leave none on a deck', !M.step(0, 1, 0, 0, 1, 'deck', 0) && M.deck.m.count === 0); ok('wet feet do', M.step(0, 1, 0, 0, 1, 'deck', 0.9) && M.deck.m.count === 1);
+  ok('nor on a cliff or under water', !createFootmarks({ scene, boat, ground: (x) => 1 + x * 2 }).step(0, 1, 0, 0, 1, 'sand') && !createFootmarks({ scene, boat, ground: () => -0.4 }).step(0, 0, 0, 0, 1, 'sand'));
+  const x0 = M.land.m.instanceMatrix.array[12]; M.shift(4096, 0); ok('they stay where they are when the origin moves', Math.abs(M.land.m.instanceMatrix.array[12] - x0 + 4096) < 0.01); M.update(t += 200); ok('and they are gone in time', !M.land.m.visible && !M.deck.m.visible); }
+// the deck
+{ const v = new THREE.Vector4(); stepWash(v, 1 / 60, 0, 0.2); ok('a dry deck stays dry', v.x === 0 && v.y === 0); for (let i = 0; i < 30; i++) stepWash(v, 1 / 60, 0.7, 0.2); ok('a sea aboard wets it at once', v.x > 0.9 && v.y > 0.5, `${v.x.toFixed(2)} ${v.y.toFixed(2)}`); let s = 0; while (v.y > 0 && s < 60) { stepWash(v, 0.1, 0, 0.2); s += 0.1; } ok('it runs off in seconds', s < 8, s.toFixed(1)); ok('and is still damp then', v.x > 0.8); while (v.x > 0 && s < 200) { stepWash(v, 0.1, 0, 0.2); s += 0.1; } ok('and dry in a minute and a half', s > 60 && s < 120, s.toFixed(0)); }
+// cost
+{ W.clear(); run(4); const T = (f, k = 4000) => { for (let i = 0; i < 500; i++) f(); const a = performance.now(); for (let i = 0; i < k; i++) f(); return (performance.now() - a) / k * 1000; }; const boat = { group: new THREE.Group(), heading: 0, speed: 3, wetness: 0, debug: { st: { bump: 0 }, anc: { state: 'up', x: 0, y: 0, z: 0 }, roller: () => new THREE.Vector3() } };
+  const idle = T(() => { t += 1 / 60; touch.boat(boat, 1 / 60); touch.update(1 / 60, t); }); ok('an idle frame costs next to nothing', idle < 60, idle.toFixed(1) + ' us'); }
+console.log(bad ? `${bad} of ${n} FAILED` : `all ${n} ok`); process.exit(bad ? 1 : 0);

@@ -182,14 +182,16 @@ function sailGeometry(pts, camber, rows, colA, colB) {
 
 /** Build one ketch: { root, pivots: [{ g, z }], hull, lamps } in the colours of the ship (canvas and hull as hex strings).
  * hull is the one mesh of her hull and sails: after changing a pivot outside trimTrader, call swingSync(hull). */
-export function buildTrader(canvasHex, hullHex, seed = 1) {
+export function buildTrader(canvasHex, hullHex, seed = 1) { const it = traderSteps(canvasHex, hullHex, seed); let s; do { s = it.next(); } while (!s.done); return s.value; }
+/** buildTrader a part at a time (the first is about 20 ms in one go): the same boat. */
+export function* traderSteps(canvasHex, hullHex, seed = 1) {
   const hullC = C(hullHex), cv = C(canvasHex);
   const col = {
     top: hullC.clone(), stripe: C('#e9dcb8'), wet: hullC.clone().multiplyScalar(0.55).lerp(C('#f4f1e8'), 0.35), bottom: C('#3a2b25'),
     deck: C('#a98657'), deck2: C('#977547'), rail: C('#5a3d27'), house: C('#d9cfb8'), glass: C('#35505a'), mast: C('#8a6238'), spar: C('#b98a4f'), inner: C('#c8b48c'), roof: C('#7d9184'), cover: C('#6f7a5c'), rope: C('#3c342b'),
   };
   const root = new THREE.Group(); root.name = 'trader';
-  const HG = hullGeometry(col);
+  const HG = hullGeometry(col); yield;
   const masts = [{ z: 1.7, h: 8.4 }, { z: -2.9, h: 7.2 }];
   const rp = [], rc = [], rn = [], K = sheet(rp, rc, rn), y5 = sheer(0.5) - 0.05;
   for (const m of masts) {   // pole masts with white heads, two shrouds a side to the rail, spreaders' height bands
@@ -199,6 +201,7 @@ export function buildTrader(canvasHex, hullHex, seed = 1) {
   }
   K.rod(new V3(0.5, sheer(0) + BUL - 0.1, -5.55), new V3(0.5, sheer(0) + BUL + 0.54, -5.55), 0.03, col.rail, 4);   // the stern lantern's post; the side lights hang in the fore shrouds
   const tip = new V3(0, sheer(1) + 0.6, 7.6); K.rod(tip, new V3(0, y5 + masts[0].h * 0.95, masts[0].z), 0.013, col.rope); K.rod(tip, new V3(0, 0.25, 5.25), 0.016, col.rope); K.rod(new V3(0, y5 + masts[0].h * 0.97, masts[0].z), new V3(0, y5 + masts[1].h * 0.97, masts[1].z), 0.012, col.rope);
+  yield;
   const canvas = cv.clone().multiplyScalar(0.97), seam = cv.clone().multiplyScalar(0.9);
   const pivots = [], parts = [];
   const sails = [[masts[0], 0.5, -3.7], [masts[1], 0.42, -2.9]];
@@ -207,11 +210,12 @@ export function buildTrader(canvasHex, hullHex, seed = 1) {
     const p = [], c = [], n = [], G = sheet(p, c, n), th = m.h * 0.66, pk = [m.h * 0.86, aft * 0.72];
     G.rod(new V3(0, 1.2, -0.1), new V3(0, 1.32, aft - 0.15), 0.06, col.spar, 6, 0.045); G.rod(new V3(0, th, -0.08), new V3(0, pk[0] + 0.06, pk[1] - 0.12), 0.05, col.spar, 6, 0.035);
     parts.push({ g, geo: mergeGeos([sailGeometry([[1.28, -0.12], [th - 0.05, -0.12], [1.4, aft], [pk[0] - 0.03, pk[1]]], camb, 7, canvas, seam), asGeo(p, c, n)]) });
-    root.add(g); pivots.push({ g, z: m.z });
+    root.add(g); pivots.push({ g, z: m.z }); yield;
   }
   // jib: its own pivot at the stem end of the forestay
   { const g = new THREE.Group(); g.position.set(0, sheer(0.5), 5.3);
     parts.push({ g, geo: sailGeometry([[0.75, 1.95], [6.7, -2.9], [1.05, -2.3]], 0.4, 6, canvas, seam) }); root.add(g); pivots.push({ g, z: 5.3, jib: true }); }
+  yield;
   // the hull, her fittings and masts, and the three sails with their booms: one mesh (swingBatch). The pivots stay as empty
   // Groups that trimTrader swings (and a rescue hides, then calls swingSync); swingSync copies them in.
   const hull = swingBatch(mergeGeos([HG.hull, HG.fit, asGeo(rp, rc, rn)]), parts, S.mats().solid2, 'trader-boat'); root.add(hull); swingSync(hull);

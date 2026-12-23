@@ -2,7 +2,8 @@
 // (no three.js), so tests/oneworld/life-node.mjs measures the very same things the game shows.
 //
 //   PLACES       hand-made places in the new water between the home islands and the far shores, built and streamed by landmarks.js
-//                (opensea-places.js has the models). They are quiet: nothing is said when one is found; a mast, a tower, birds or
+//                (opensea-places.js has the models). They are quiet: neither map nor journal speaks of one until it
+//                is found (then its name stands there), and only four say a line; a mast, a tower, birds or
 //                pale water shows from the boat. seen: metres at which one can be made out from a deck by day; lit: its light at night.
 //   GROUNDS      fishing grounds where a few lamp boats lie to their nets, by night with lamps you can see across the water
 //   herringAt    boils of herring in the cold water with gannets and kittiwakes on them (the warm bait balls stop at the cold water)
@@ -22,16 +23,16 @@ export const isDay = (h) => h > 6 && h < 19;
 // top: the bank it stands on (m below the sea), rx: how wide the bank's foot is; life: landmarks.js lifeSpots (warm water only)
 export const PLACES = [
   // cold water, toward the Skerries and Longfjord
-  { id: 'os-steeple', kind: 'steeple', x: -3600, z: -4350, findR: 160, seen: 1500, lit: 1500, bank: { rx: 300, top: -7, inner: 0.16, rough: 0.8 }, life: {} },
-  { id: 'os-steamer', kind: 'steamer', x: -1480, z: -5300, findR: 160, seen: 1400, bank: { rx: 260, top: -17, inner: 0.16, rough: 2 }, life: {} },
-  { id: 'os-organ', kind: 'organ', x: -1550, z: -6650, findR: 160, seen: 1300, bank: { rx: 220, top: -15, inner: 0.12, rough: 2 }, life: {} },
+  { id: 'os-steeple', name: 'The drowned steeple', line: 'A church tower, and no town for miles.', kind: 'steeple', x: -3600, z: -4350, findR: 160, seen: 1500, lit: 1500, bank: { rx: 300, top: -7, inner: 0.16, rough: 0.8 }, life: {} },
+  { id: 'os-steamer', name: 'The steamer\'s bow', kind: 'steamer', x: -1480, z: -5300, findR: 160, seen: 1400, bank: { rx: 260, top: -17, inner: 0.16, rough: 2 }, life: {} },
+  { id: 'os-organ', name: 'The basalt pillars', kind: 'organ', x: -1550, z: -6650, findR: 160, seen: 1300, bank: { rx: 220, top: -15, inner: 0.12, rough: 2 }, life: {} },
   // the edge of the home sea
-  { id: 'os-masts', kind: 'masts', x: 2500, z: -4900, findR: 150, seen: 1200, bank: { rx: 280, top: -19, inner: 0.2, rough: 1 }, life: { bait: 1 } },
-  { id: 'os-lightship', kind: 'lightship', x: 3350, z: 4800, findR: 140, seen: 1300, lit: 3000, bank: null, life: { mahi: 4 } },
+  { id: 'os-masts', name: 'Three masts', kind: 'masts', x: 2500, z: -4900, findR: 150, seen: 1200, bank: { rx: 280, top: -19, inner: 0.2, rough: 1 }, life: { bait: 1 } },
+  { id: 'os-lightship', name: 'The old lightship', line: 'Nobody aboard. The lamp still turns.', kind: 'lightship', x: 3350, z: 4800, findR: 140, seen: 1300, lit: 3000, bank: null, life: { mahi: 4 } },
   // warm water, toward the coral chain
-  { id: 'os-temple', kind: 'temple', x: 5600, z: 760, findR: 170, seen: 1100, lit: 700, bank: { rx: 330, top: -4.6, inner: 0.3, rough: 0.5 }, life: { bait: 1, turtles: 2 } },
-  { id: 'os-wreck', kind: 'wreck', x: 4250, z: 3620, findR: 170, seen: 1500, bank: { rx: 300, top: -4.2, inner: 0.24, rough: 1.4 }, life: { bait: 2, turtles: 1, birds: 5 } },
-  { id: 'os-watchman', kind: 'watchman', x: 6330, z: 2400, findR: 170, seen: 1400, lit: 500, bank: { rx: 280, top: -5.5, inner: 0.26, rough: 0.7 }, life: { bait: 1, turtles: 1 } },
+  { id: 'os-temple', name: 'The drowned temple', line: 'The floor is just under the water.', kind: 'temple', x: 5600, z: 760, findR: 170, seen: 1100, lit: 700, bank: { rx: 330, top: -4.6, inner: 0.3, rough: 0.5 }, life: { bait: 1, turtles: 2 } },
+  { id: 'os-wreck', name: 'The stranded ship', kind: 'wreck', x: 4250, z: 3620, findR: 170, seen: 1500, bank: { rx: 300, top: -4.2, inner: 0.24, rough: 1.4 }, life: { bait: 2, turtles: 1, birds: 5 } },
+  { id: 'os-watchman', name: 'The stone watchman', line: 'It has held the light up for a long time.', kind: 'watchman', x: 6330, z: 2400, findR: 170, seen: 1400, lit: 500, bank: { rx: 280, top: -5.5, inner: 0.26, rough: 0.7 }, life: { bait: 1, turtles: 1 } },
 ];
 export const PLACE = Object.fromEntries(PLACES.map((p) => [p.id, p]));
 

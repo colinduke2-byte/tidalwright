@@ -149,14 +149,17 @@ function createSpray(scene, cap = 160) {
 // Foam patch over a boiling ball: a small grid that follows the waves, alpha from a procedural blotchy texture.
 function createFoam(scene, ocean) {
   const N = 10, geo = new THREE.PlaneGeometry(1, 1, N, N); geo.rotateX(-Math.PI / 2);
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d'), rnd = mulberry(5);
-  g.clearRect(0, 0, 128, 128);
-  for (let k = 0; k < 140; k++) {
-    const a = rnd() * TAU, r = Math.pow(rnd(), 0.7) * 50, x = 64 + Math.sin(a) * r, y = 64 + Math.cos(a) * r, s = 3 + rnd() * 9 * (1 - r / 64);
-    const gr = g.createRadialGradient(x, y, 0, x, y, s);
-    gr.addColorStop(0, 'rgba(255,255,255,0.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.beginPath(); g.arc(x, y, s, 0, TAU); g.fill();
+  // (white water in threads and torn patches, thinning to its edge: it was 140 soft round dabs)
+  const M = 256, c = document.createElement('canvas'); c.width = c.height = M; const g = c.getContext('2d'), rnd = mulberry(5), W = 64, H = Float32Array.from({ length: W * W }, rnd), sm = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+  const vn = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y), fx = sm(x - ix), fy = sm(y - iy), at = (a, b) => H[((b % W + W) % W) * W + (a % W + W) % W]; return (at(ix, iy) * (1 - fx) + at(ix + 1, iy) * fx) * (1 - fy) + (at(ix, iy + 1) * (1 - fx) + at(ix + 1, iy + 1) * fx) * fy; };
+  const D = g && g.createImageData ? g.createImageData(M, M) : null;
+  if (D) {
+    for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
+      const u = x / M * 2 - 1, v = y / M * 2 - 1, wx = x + 14 * vn(x / 19, y / 19 + 9), wy = y + 14 * vn(x / 19 + 31, y / 19), big = vn(x / 30 + 5, y / 30) * 0.6 + vn(x / 12, y / 12 + 17) * 0.4;
+      const net = 1 - sm((Math.min(Math.abs(vn(wx / 9, wy / 9) - 0.5), 1.3 * Math.abs(vn(wx / 4.5 + 40, wy / 4.5) - 0.5)) - 0.03) / 0.1), body = sm((big + 0.35 - 0.95 * Math.hypot(u, v)) / 0.3) * (1 - sm((Math.hypot(u, v) - 0.8) / 0.2)), k = (y * M + x) * 4;
+      D.data[k] = D.data[k + 1] = D.data[k + 2] = 255; D.data[k + 3] = 235 * body * (0.12 + 0.88 * net);
+    }
+    g.putImageData(D, 0, 0);
   }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, color: '#ffffff' }); mat.color = waterMaterial().uniforms.uCol.value;

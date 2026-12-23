@@ -72,7 +72,7 @@ export function* cliffFaces(lines, H, opts = {}) {
         const end = R.loop ? 1 : Math.min(1, (kk + 0.5) / taper, (R.len - 0.5 - kk) / taper);   // 0 at the ends of a run, 1 inside
         const col = [];
         for (let r = 0; r <= rows; r++) {
-          const f = r / rows, y = mix(-2.5, tp + 0.25, f);
+          const f = opts.cap && r < rows ? (r / (rows - 1)) * (1 - opts.cap) : r / rows, y = mix(-2.5, tp + 0.25, f);
           let s = 0; for (let q = 0; q <= dt; q += 0.5) { if (H(x + n[0] * q, z + n[1] * q) >= y) { s = q; break; } s = q; }
           const strata = (r % 3 === 1 ? ledge : 0) + jag * (0.5 + 0.5 * N(x * 0.05 + r * 0.9 + seed, z * 0.05 - r * 0.7));
           // the foot leans out (up to opts.apron metres at the waterline) so the coarser streamed ground, whose triangles bridge from the sea

@@ -23,8 +23,8 @@ const wrapPi = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), h = 1 / 3
 let fails = 0;
 const check = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) fails++; };
 
+const scene = new THREE.Scene(), ocean = createOcean(scene);   // one sea for every run, as in the game (a sea is some 15 MB of wave field, and there are over a hundred runs)
 function make(tier, wind, wave = 0.3, groundAt = () => -60) {
-  const scene = new THREE.Scene(), ocean = createOcean(scene);
   ocean.setWeather({ windSpeed: wind, wave });
   const boat = createBoat(scene, ocean, { groundAt, spawn: { x: 0, z: 0, heading: 0 } });
   applyTune(boat, tier, {});
@@ -48,7 +48,8 @@ function turn180(tier) {
   for (let n = 0; n < 90 / h; n++) { S.step(1); if (Math.abs(S.boat.heading - h0) >= Math.PI) return S.t - t0; }
   return Infinity;
 }
-// Driven at 2 m/s up a beach that shoals 1 m in 4 m (tests/ship/ground-node.mjs): the depth under her forefoot when she stops.
+// Driven at 2 m/s up a beach that shoals 1 m in 4 m (tests/ship/ground-node.mjs): the depth under her forefoot when she stops
+// (since grounding.js her keel runs on into soft ground before it holds her, so she stops a third of a metre further up than she used to).
 function groundDepth(tier, shore = (x, z) => Math.min(3, -6 + (z - 30) / 4)) {
   const S = make(tier, 4, 0.1, shore), b = S.boat; b.position.set(0, 0, 0);
   for (let n = 0; n < 30 * 60; n++) { const z0 = b.position.z; b.heading = 0; b.speed = 2; S.step(0);
@@ -97,7 +98,7 @@ check(best(LUG) > best(4) && best(LUG) < best(2), `pearl lugger: ${best(LUG).toF
 check(P[LUG][0] / best(LUG) < P[1][0] / best(1), `pearl lugger: at TWA 45 she makes ${(100 * P[LUG][0] / best(LUG)).toFixed(0)} % of her best speed (the ${TIERS[1].name.toLowerCase()} ${(100 * P[1][0] / best(1)).toFixed(0)} %): a lug rig points lower`);
 check(heel[LUG] < heel[1] && heel[LUG] > 6, `pearl lugger: heels ${heel[LUG].toFixed(1)} deg close-hauled (the ${TIERS[1].name.toLowerCase()} ${heel[1].toFixed(1)}): low and wide`);
 check(turn[LUG] < turn[2], `pearl lugger: 180 degrees in ${turn[LUG].toFixed(1)} s (the ${TIERS[2].name.toLowerCase()} ${turn[2].toFixed(1)} s)`);
-check(ground[LUG] && Math.abs(ground[LUG].depth - 0.5) < 0.03 && [1, 2, 3, 6].every((t) => ground[t].depth > ground[LUG].depth + 0.2), `pearl lugger: grounds in ${ground[LUG].depth.toFixed(2)} m, shallower than every keelboat (${[1, 2, 3, 6].map((t) => ground[t].depth.toFixed(2)).join(', ')} m)`);
+check(ground[LUG] && Math.abs(ground[LUG].depth - 0.15) < 0.05 && [1, 2, 3, 6].every((t) => ground[t].depth > ground[LUG].depth + 0.2), `pearl lugger: grounds in ${ground[LUG].depth.toFixed(2)} m, shallower than every keelboat (${[1, 2, 3, 6].map((t) => ground[t].depth.toFixed(2)).join(', ')} m)`);
 { const a0 = anchorTimes(0), a7 = anchorTimes(LUG);
   check(a7.down < 0.62 * a0.down && a7.up < 0.62 * a0.up, `pearl lugger: anchor down in ${a7.down.toFixed(1)} s and home in ${a7.up.toFixed(1)} s (the sloop ${a0.down.toFixed(1)} s and ${a0.up.toFixed(1)} s): a quick anchor`); }
 check(TIERS[LUG].boardReach > 3.5 && old.every((t) => !TIERS[t].boardReach), `pearl lugger: a swimmer climbs aboard from ${TIERS[LUG].boardReach} m without fitting a platform (3.5 m on the other boats)`);
@@ -109,18 +110,23 @@ check(TIERS[LUG].boardReach > 3.5 && old.every((t) => !TIERS[t].boardReach), `pe
   check(down && flaps.every((f) => Math.abs(f.pivot.rotation.z - 1.2) < 1e-6) && Math.abs(k) < 1e-6, `pearl lugger: her dive platforms go down flat at rest and fold up under way (${(1.2 / FLEET.flap.rate).toFixed(1)} s each way)`); }
 
 // ── catamaran ──
+// Her two rules on heel and pointing are against single hulls with fore-and-aft sails. The outrigger also stands on two hulls, and the
+// fjord boat has a square sail, which points worse than any of them and heels little.
+const single = old.concat(LUG).filter((t) => !['outrigger', 'fjordboat'].includes(TIERS[t].id));
+check(single.length === old.length - 1, 'the outrigger and the fjord boat are in the fleet');
 check(bestAt(CAT) >= 90 && bestAt(CAT) <= 120, `catamaran: fastest at TWA ${bestAt(CAT)} (${best(CAT).toFixed(1)} kn), on a reach`);
 check(old.concat(LUG).every((t) => best(CAT) > best(t) + 1), `catamaran: the fastest boat on a reach (${best(CAT).toFixed(1)} kn; the others at best ${Math.max(...old.concat(LUG).map(best)).toFixed(1)} kn)`);
-check(heel[CAT] < 5 && old.concat(LUG).every((t) => heel[CAT] < 0.5 * heel[t]), `catamaran: heels ${heel[CAT].toFixed(1)} deg close-hauled (the least of the others ${Math.min(...old.concat(LUG).map((t) => heel[t])).toFixed(1)} deg): almost none`);
-check(old.concat(LUG).every((t) => turn[CAT] > turn[t]), `catamaran: 180 degrees in ${turn[CAT].toFixed(1)} s, the slowest to turn (the others at most ${Math.max(...old.concat(LUG).map((t) => turn[t])).toFixed(1)} s)`);
-check(old.concat(LUG).every((t) => P[CAT][0] / best(CAT) < P[t][0] / best(t)), `catamaran: at TWA 45 she makes ${(100 * P[CAT][0] / best(CAT)).toFixed(0)} % of her best speed, the lowest (the others at least ${(100 * Math.min(...old.concat(LUG).map((t) => P[t][0] / best(t)))).toFixed(0)} %)`);
+check(heel[CAT] < 5 && single.every((t) => heel[CAT] < 0.5 * heel[t]), `catamaran: heels ${heel[CAT].toFixed(1)} deg close-hauled (the least of the others ${Math.min(...single.map((t) => heel[t])).toFixed(1)} deg): almost none`);
+const her = old.concat(LUG).filter((t) => TIERS[t].lengthM < 12.1);   // (up to her own length: since the boats turn at the pace of their size, heel.js HELM_TABLE, the long keels of 13 m and more are slower)
+check(her.length > 3 && her.every((t) => turn[CAT] > turn[t]), `catamaran: 180 degrees in ${turn[CAT].toFixed(1)} s, the slowest to turn of the boats up to her length (the others at most ${Math.max(...her.map((t) => turn[t])).toFixed(1)} s)`);
+check(single.every((t) => P[CAT][0] / best(CAT) < P[t][0] / best(t)), `catamaran: at TWA 45 she makes ${(100 * P[CAT][0] / best(CAT)).toFixed(0)} % of her best speed, the lowest (the others at least ${(100 * Math.min(...single.map((t) => P[t][0] / best(t)))).toFixed(0)} %)`);
 check(P[CAT][5] < 0.7 * best(CAT), `catamaran: ${P[CAT][5].toFixed(1)} kn dead before the wind, ${(100 * P[CAT][5] / best(CAT)).toFixed(0)} % of her reaching speed`);
 { // beating at TWA 55 in 11 m/s of wind: a calm sea against a big one
   const loss = (t) => { const a = speedAt(t, 55, 11, 0.15), b = speedAt(t, 55, 11, 1.6); return { a, b, k: 1 - b / a }; };
   const c = loss(CAT), s = loss(6), r = { a: speedAt(CAT, 100, 11, 0.15), b: speedAt(CAT, 100, 11, 1.6) };
   check(c.k > s.k + 0.05 && c.k > 0.08, `catamaran: beating into a big sea she loses ${(100 * c.k).toFixed(0)} % of her speed (${c.a.toFixed(1)} to ${c.b.toFixed(1)} kn); the fishing smack loses ${(100 * s.k).toFixed(0)} % (${s.a.toFixed(1)} to ${s.b.toFixed(1)} kn)`);
   check(1 - r.b / r.a < c.k, `catamaran: on a reach in the same sea she loses ${(100 * (1 - r.b / r.a)).toFixed(0)} % (${r.a.toFixed(1)} to ${r.b.toFixed(1)} kn), less than beating`); }
-check(ground[CAT] && Math.abs(ground[CAT].depth - 0.5) < 0.03, `catamaran: grounds in ${ground[CAT].depth.toFixed(2)} m of water`);
+check(ground[CAT] && Math.abs(ground[CAT].depth - 0.15) < 0.06, `catamaran: grounds in ${ground[CAT].depth.toFixed(2)} m of water`);
 { // a bar that only her starboard hull (or only her port hull) passes over: deep under her centreline
   const off = FLEET.cat.off;
   for (const sd of [1, -1]) { const bar = (x, z) => (z > 30 && Math.abs(x - sd * off) < 0.6 ? -0.2 : -6), r = groundDepth(CAT, bar), s = groundDepth(6, bar);

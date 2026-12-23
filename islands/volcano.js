@@ -10,7 +10,7 @@ import { streamShape, streamsBuild, rockPools } from '../streams.js';     // Pha
 import { landPaint } from '../farmland.js';
 import { addFarLand, farStands } from '../farmland-far.js';
 import { LAND as WORKED } from '../islands-extra/land-emberpeak.js';   // the terraced gardens, the cane ground and the paths
-import { KEEP, LANDFORMS, keepWeight, lobes, makeChannel, bench, strata, settleRocks, dropOverCuts } from './landform.js';
+import { KEEP, LANDFORMS, keepWeight, openLand, worn, lobes, makeChannel, bench, strata, settleRocks, dropOverCuts } from './landform.js';
 
 // Phase 8 land rework: every landform number in one table. The cone, the trail, the crater lake and the hot springs are
 // worked out from the island's ground before these are added (emberpeak.js), so they stand where they did.
@@ -231,15 +231,18 @@ export function shape(I) {
   // once per 4 m cell and read between the corners
   const keep3 = [...keep2, ...(E ? E.obsidian : []).map((o) => ({ x: o.x, z: o.z, r: 10 })), ...FLANKS.still.map(([x, z]) => ({ x, z, r: 16 }))].map((q) => ({ ...q, r: q.r + 6 })), RB = FLANKS.ribs;   // (6 m more: a cell of the relief may straddle the edge)
   for (const C of shp.streams || []) for (const p of C.P || []) keep3.push({ x: p[0], z: p[1], r: 18 });
+  const open = openLand(I, WORKED, { pad: 8, fade: 12 });   // the shore path goes round the foot of the small cone
   const G4 = 4, GN = 132, gx0 = I.x - GN * G4 / 2, gz0 = I.z - GN * G4 / 2, relief = new Float32Array((GN + 1) * (GN + 1)).fill(NaN);
   const reliefAt = (i, j) => {
-    const x = gx0 + i * G4, z = gz0 + j * G4, h = h1(x, z), d = Math.hypot(x - I.x, z - I.z); if (h == null || h < 28 || d < 67) return 0;
-    const k = sm(28, 50, h); let kw = k * keepWeight(keep3, x, z); if (kw <= 0) return 0;
+    const x = gx0 + i * G4, z = gz0 + j * G4, h = h1(x, z), d = Math.hypot(x - I.x, z - I.z), ve = Math.hypot(x - P.vent.x, z - P.vent.z), low = ve < 66; if (h == null || h < (low ? 5 : 28) || d < 67) return 0;
+    const k = low ? sm(5, 18, h) : sm(28, 50, h); let kw = k * keepWeight(keep3, x, z) * (ve < 130 ? open(x, z) : 1); if (kw <= 0) return 0;
     const g = geo(x, z), c = g.c, s = g.s, th = g.th, cr = g.cr;
     kw *= sm(P.collapse.w * 1.15, P.collapse.w * 1.5, Math.abs(angDiff(th, P.collapse.th))); if (kw <= 0) return 0;
     const rib = (ridged(c * 3.2 + d * 0.004, s * 3.2 - d * 0.004) * 18 - 7) * sm(CRATER, 110, d) + (ridged(c * 7.5 + 11 + d * 0.006, s * 7.5 - 4) * 9 - 4) * sm(80, 170, d);
+    const vg = ve > 18 && ve < 130 ? worn(x - P.vent.x, z - P.vent.z, ve, 26, 2.2) * sm(18, 40, ve) * sm(130, 95, ve) * Math.min(1, h / 26) : 0;   // the small cone is furrowed on its own account
     const f = flank(x, z), amp = mix(mix(RB.low, RB.high, sm(-0.45, 0.5, N(c * 1.9 + 21, s * 1.9 + d * 0.006))), 1 - RB.fill, f.fill), wet = Math.abs(angDiff(th, Math.PI / 2)) < 0.98 && h < 104;
-    return kw * (rib * ((wet ? Math.min(1, amp) : amp) - 1) * sm(cr, cr * 0.55, d) + (wet ? Math.max(0, f.up) : f.up));
+    return kw * (rib * ((wet ? Math.min(1, amp) : amp) - 1) * sm(cr, cr * 0.55, d) + (wet ? Math.max(0, f.up) : f.up)
+      - (wet ? 0 : (1 - 0.7 * f.flow) * worn(x - I.x, z - I.z, d, 24, 8.1) * 9 * sm(75, 140, d) * (1 - sm(110, 85, ve))) - 14 * vg - 8 * sm(20, 42, ve) * sm(74, 52, ve) * Math.min(1, h / 40));   // rain gullies in the ash, down to the trees; the lava tongues turn them aside
   };
   const corner = (i, j) => { const k = i + j * (GN + 1), v = relief[k]; if (v === v) return v; relief[k] = reliefAt(i, j); return relief[k]; };   // (read back: the stored number is the rounded one, and every caller must get the same)
   const relieved = (x, z) => {
@@ -253,8 +256,8 @@ export function shape(I) {
       const h = h1(x, z); if (h == null || !Number.isFinite(h)) return h;
       let v = shoreForms(x, z, h);
       for (let i = 0; i < gullies.length; i++) if (inBox(GB[i], x, z)) v = gullies[i].carve(x, z, v);
-      if (v !== h) { const k = keepWeight(keep2, x, z); v = k >= 1 ? v : mix(h, v, k); }   // (the kept places only cost a lookup where something changed)
-      if (h > 27) v += relieved(x, z);   // (already nothing in the kept places)
+      if (v !== h) { const k = keepWeight(keep2, x, z) * sm(80, 105, Math.hypot(x - P.vent.x, z - P.vent.z)); v = k >= 1 ? v : mix(h, v, k); }   // (the kept places only cost a lookup where something changed)
+      if (h > 27 || (h > 4 && (x - P.vent.x) ** 2 + (z - P.vent.z) ** 2 < 5100)) v += relieved(x, z);   // (already nothing in the kept places)
       if (v > -3.2 && v < 3.6) { const k = keepWeight(keep, x, z); if (k > 0) v = mix(v, BENCH(x, z, v, Math.atan2(x - I.x, z - I.z)), k); }
       return v;
     },

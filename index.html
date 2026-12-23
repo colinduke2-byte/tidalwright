@@ -83,6 +83,7 @@
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module">
+import './hypot.js';   // Math.hypot without its garbage, the same numbers to the last bit (tests/perf2/hypot-node.mjs)
 import { createControlsSettings, actionCodes, held, hintKey, onBindingsChange, getDevice, padLabel, setLatchGate } from './controls-settings.js';   // first: the rebind capture and the hold-or-toggle latch must see a key before every other listener
 import { createPhotoMode } from './photomode.js';   // second: photo mode's key layer holds the game's keys back while it is open
 import { createAssist } from './assist.js';   // difficulty helpers (Phase 9)
@@ -156,6 +157,7 @@ import { installRuinsGround, createRuins } from './ruins.js';            // M: s
 import { createOpenSea } from './opensea.js';   // what comes and goes on the open water between the islands
 import { withLandmarks, createLandmarks } from './landmarks.js';        // J: sea landmarks
 import { createAvoid } from './avoid.js';                              // animals steer round each other, boats and the sea floor
+import { touch } from './watertouch.js';
 import { createPelagic } from './pelagic.js';                           // J: open-water life
 import { createDanger } from './danger.js';                             // B: health and black-out
 import { createSharks } from './sharks.js';                             // B
@@ -196,12 +198,12 @@ import { createCarvings } from './carvings.js';                                 
 import { createWayfinder } from './wayfinder.js';                                                // modes: Wayfinder (no compass, read the signs)
 import { createLeadMarks } from './leadmarks.js';                                              // Wayfinder: Gullhaven's leading marks (the white stack and the notch)
 import { createRegionLoader, LEAVE_HYST } from './regions/loader.js';   // Phase 11 (2.1): crossings between the home sea, the open sea and other regions
-import { REGION } from './region.js';   // Phase 11 (4.1): the region this page is in goes on the wire (net.js rg)
+import { REGION, zoneAt } from './region.js';   // Phase 11 (4.1): the region this page is in goes on the wire (net.js rg)
 import { sfx } from './sfx.js';   // Phase 12 (1.3): the small sound effects, handed to region systems (regionCtx)
 import { createBoatKit } from './boatkit.js';   // Phase 12 (2.7 near): full boat models for a region's own boats (regionCtx.boatKit)
 
 import { AUTO_SHIFT, maybeShift, ORIGIN, SHIFT_STEP } from './origin.js';   // Phase 11 (2.3): the moving origin, off until the region loader turns it on
-import { ONE, worldOf } from './oneworld.js';
+import { NOW, ONE, worldOf } from './oneworld.js';
 import { farKinds } from './oneworld-land.js';
 import { here, homeBound, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home no home-bound module acts and nothing at home answers
 import { createCreative } from './creative.js';                                                  // modes: the Creative sandbox
@@ -294,7 +296,9 @@ const ocean = createOcean(scene);
 // The boat collides through groundAt; treat the dock (posts and deck) as solid ground for the boat only.
 const dock = world.dock;
 const regionQuay = createQuayGround(world, here);
+const MUD = { mangrove: 1, flats: 1 }, STONE = { reef: 1, atoll: 1 };   // (grounding.js: what lies under her keel, by the kind of place)
 const boatWorld = Object.assign(Object.create(world), {
+  bottomAt(x, z) { const k = zoneAt(x, z); return !k ? '' : MUD[k.kind] ? 'mud' : STONE[k.kind] && k.id !== 'reef-home' ? 'rock' : ''; },
   groundAt(x, z) {
     if (!atHome()) { return regionQuay(x, z) ?? world.groundAt(x, z); }   // Phase 11 (2.2): the home sea's docks and rocks below are all home content (but its own quays are solid: integrate.js)
     if (dock && Math.abs(x - 0.5) < 2.2 && z < -23 && z > -52) return 1;
@@ -363,6 +367,7 @@ map = createMap({ world, state, boat, player, market, camera, net: { peers: () =
   canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
   onOpen: () => { keys.clear(); pressed.clear(); } });
 const encounters = createEncounters({ scene, world, ocean, camera, player, boat, state, life });
+touch.init({ scene, ocean, camera, ripples: () => pelagic && pelagic.ripples, silt: (x, y, z, n, v, size) => critters.systems.puffs.sand(x, y, z, n, v, size) });   // watertouch.js: what people, gear and small things do to the water
 journal = createJournal({ state, player, camera, life, menu, inv, map,
   canOpen: () => !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0) && !window.__tw?.lobby?.isOpen });
 window.__twChart = createWorldChart({ state, map, boat, player, journal, cruiseSpeed: () => voyage.cruiseSpeed(), forecast: (v) => weather.forecast(v),
@@ -436,6 +441,7 @@ const avoid = createAvoid({ scene, camera, world, ocean, boat, player, yard });
 life.setDrawnOffset(avoid.offsetOf); sharks.setDrawnOffset(avoid.offsetOf); critters.setDrawnOffset(avoid.offsetOf);   // spear, hook and sonar hits are where the animal is drawn, not where its script put it
 isle = createIslandPlaces({ scene, world, state, player, log, ocean, hemi, danger,
   hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });   // T
+if (ocean.force) ocean.force.tide = () => isle.tides.phase();   // seaforce.js: the coastal stream and the tide are one
 const trails = createTrails({ world, state, player, ocean, weather, ui: isle.ui, tides: isle.tides });   // Phase 8 plants
 const rowing = createRowing({ scene, boat, player, ocean, net, state });   // U: O at the helm, oars out or in
 mangroves = createMangroves({ scene, world, boat, player, camera, state, rowing });   // U
@@ -511,7 +517,7 @@ const contests = createContests({ state, net, coop: coophome, boat, player, menu
 const hudCol = createHud({ state, player, starNav: getStarNav, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // one right-hand column, H hides the display
 const seafloor = createSeafloor({ scene, world, state, player, ocean, camera, danger });   // L
 const tavaren = createTavaren({ scene, world, state, player, camera, journal, story: ruins.story, discoveries, ruins, wrecks, lighthouse });   // story (Phase 7)
-const quests = createQuests({ state, player, journal, get: () => window.__tw }); journal.addPage(quests.journalPage);   // story (Phase 7)
+const quests = createQuests({ state, player, journal, scene, get: () => window.__tw }); journal.addPage(quests.journalPage);   // story (Phase 7)
 // Phase 10: Steam achievements, stats and the friends-list status in the desktop app (achievements-steam.js, steam-presence.js). On the web link there is no bridge and these do nothing.
 const desktopSteam = window.tidewrightDesktop?.steam ?? null;
 const steamAch = createSteamAchievements({ state, bridge: desktopSteam, eligible: () => modes.id === 'normal' && state.saveKey === SAVE_KEY });   // Steam counts the normal game only: not Creative, Survival or Wayfinder
@@ -554,7 +560,7 @@ foundMapPlaces(); seafloor.onFind(foundMapPlaces); isle.onFind(foundMapPlaces); 
   { const A = Object.getOwnPropertyDescriptor(player, 'airAt'), inner = A.get ? A.get : () => A.value, air = (p) => (atHome() ? inner()(p) : false);   // Phase 11 (2.2): every air pocket is in the home sea
     Object.defineProperty(player, 'airAt', { configurable: true, get: () => air, set: (f) => { if (A.set) A.set(f); else A.value = f; } }); }
   const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, tavaren, seafloor, caves, world.reefApi, home, homestead, town].filter((o) => o && o.solidAt);   // world.reefApi: the home reef's arch and cave
-  cam.solidAt = (x, y, z) => { if (!atHome()) return false; for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; return false; }; }
+  cam.solidAt = (x, y, z) => { if (!atHome()) return false; for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; const nt = NOW.w.north > 0 && regionLoader.regions.get('north')?.sys?.parts?.town; return !!nt && nt.solidAt(x, y, z); }; }   // (nt: the rooms of Ravenhithe)
 journal.addPage(ruins.story.journalPage);   // the Lost people section
 // D: the wreck stories, a page at a time as they are found in the wrecks. (The lighthouse and the job boards add their own pages; birds above.)
 { const escH = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -627,7 +633,9 @@ function placeWorld(w, at) {
     if (resumePlace(w.player, { player, boat, crew, cabins, world, dx, dz, hull }) !== 'helm' && Number.isFinite(w.player.facing)) cam.reset(player.facing);
   } finally { state.worldApplied(); }   // state.js: a save asked for while loading (a load handler's) is written now, with this place
 }
-menu.onNewGame = () => { worldWait++; coverWorld(false); regionLoader.enter('home'); resetWorld(); cam.diveView = false; };   // (a new game after a game away from home starts at home)
+// the waves round the saved place are worked out while the title shows (wavefield.js), so that Continue does not do it in one frame
+try { const at = savedPlace(JSON.parse(state.store.getItem(SAVE_KEY) || 'null')?.world); ocean.field.expect(at.gx, at.gz); } catch (e) { /* a save that cannot be read: menu.js says so */ }
+menu.onNewGame = () => { ocean.field.expect(null); worldWait++; coverWorld(false); regionLoader.enter('home'); resetWorld(); cam.diveView = false; };   // (a new game after a game away from home starts at home)
 // A co-op guest who quits to the title and continues stays where it is in the host's game: its save holds the place from before
 // it joined (audit C9), and putting the world there would set it at the helm of the host's boat, wherever she is (Phase 14).
 menu.onContinue = () => { if (net.mode === 'guest') { state.worldApplied(); return; } applyWorld(); };
@@ -702,7 +710,7 @@ homeBound('cliffdive.js', cliffdive); homeBound('nestclimb.js', nests);   // (ph
 // Input
 // keys and pressed hold action tokens (the action's default code, controls-settings.js actionCodes), so a moved key reads as its
 // action everywhere: held(keys, 'forward'), pressed.has(...) through held(pressed, id). Keys that are no action (Esc, arrows) go in as they are.
-const keys = new Set(), pressed = new Set();
+const keys = new Set(), pressed = new Set(); activities.keys = keys;
 const photoMode = createPhotoMode({ camera, cam, player, boat, ocean, world, state, post, net, menu, renderer, keys, pressed, photo, birding,   // F2 or the pause menu: the paused free camera (photomode.js)
   subjects: () => [{ x: boat.position.x, y: boat.position.y + 1.5, z: boat.position.z, r: ((BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).loa || 8) * 0.5 }, { x: player.position.x, y: player.position.y + 0.9, z: player.position.z, r: 0.9 }],
   canEnter: () => !menu.isOpen && !panelOpen() && !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) });
@@ -1017,6 +1025,7 @@ function step(dt) {
   if (net.mode === 'host') sharedW.enc = encounters.share();                 // co-op: the host's encounters, replayed by guests
   else if (net.mode === 'guest') { const hf = net.hostFrame(); encounters.follow(!hf || hf.rg === net.frame().rg ? net.hostPresence()?.w?.enc : NO_ENC); }   // (4.1: not the host's while in another region)
   encounters.update(dt, t);
+  touch.boat(boat, dt); touch.update(dt, t);
   openSea.update(dt, t, focus);
   pelagic.update(dt, t, focus, player.mode);
   islandLife.update(dt, t, focus, player.mode);

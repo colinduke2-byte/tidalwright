@@ -106,11 +106,12 @@ export function newTint() {
 }
 const TKEYS = ['shallow', 'mid', 'deep', 'uwShallow', 'uwDeep'];
 // The one connected sea: the open, deep and reef water of the coral chain and the north take their own surface colours there (oneworld.js
-// SEA_TINT, the packages' look.tint), by how much of each climate rules at the place. Kelp, wrecks and flats keep their kind's colour.
+// SEA_TINT, the packages' look.tint), by how much of each climate rules at the place. Kelp, wrecks and flats keep their kind's colour, unless the package gives its kelp one (the north).
 const PLACE_TINT = {};
 for (const [id, T] of Object.entries(SEA_TINT)) {
   const q = (c, b) => { const a = C(c); return new THREE.Color(a.r / Math.max(b.r, 1e-3), a.g / Math.max(b.g, 1e-3), a.b / Math.max(b.b, 1e-3)); };
   PLACE_TINT[id] = { open: { shallow: q(T.shallow, DAY.shallow), mid: q(T.open, DAY.mid), deep: q(T.deep, DAY.deep) } };
+  if (T.kelp) { PLACE_TINT[id].kelp = { shallow: q(T.kelp, DAY.shallow), mid: q(T.open, DAY.mid).lerp(q(T.kelp, DAY.mid), 0.25), deep: q(T.deep, DAY.deep) }; PLACE_TINT[id].wreck = { ...PLACE_TINT[id].open, uwShallow: TINT.wreck.uwShallow.clone().lerp(TINT.deep.uwShallow, 0.7), uwDeep: TINT.wreck.uwDeep.clone().lerp(TINT.deep.uwDeep, 0.7) }; }   // (the north's kelp ground: a slate green, not the warm sea's)
   PLACE_TINT[id].reef = PLACE_TINT[id].open; PLACE_TINT[id].deep = { shallow: PLACE_TINT[id].open.shallow, mid: q(T.open, DAY.mid).lerp(q(T.deep, DAY.mid), 0.35), deep: PLACE_TINT[id].open.deep };
 }
 const _cl = { home: 1, coral: 0, north: 0 };
@@ -124,7 +125,7 @@ export function tintAt(x, z, out = newTint(), edgeK = 1) {
     const T = TINT[k];
     for (const key of TKEYS) { const c = out[key], m = T[key]; c.r += m.r * a; c.g += m.g * a; c.b += m.b * a; }
     const F = far && PLACE_TINT[far][k];
-    if (F) for (const key of ['shallow', 'mid', 'deep']) { const c = out[key], m = T[key], f = F[key]; c.r += (f.r - m.r) * a * fw; c.g += (f.g - m.g) * a * fw; c.b += (f.b - m.b) * a * fw; }
+    if (F) for (const key of TKEYS) if (F[key]) { const c = out[key], m = T[key], f = F[key]; c.r += (f.r - m.r) * a * fw; c.g += (f.g - m.g) * a * fw; c.b += (f.b - m.b) * a * fw; }
     out.clarity += T.clarity * a; out.caustic += T.caustic * a;
   }
   return out;
@@ -238,12 +239,13 @@ function writeInst(a, o, x, y, z, yaw, sx, sy, sz, tx = 0, tz = 0) {
 }
 
 // Sway material: vertices move with height (object y) times `amp`, phase from the instance position.
-function swayToon(key, { amp = 0.05, speed = 1.2, pow = 2, side = THREE.DoubleSide, surge = 0 } = {}) {
+function swayToon(key, { amp = 0.05, speed = 1.2, pow = 2, side = THREE.DoubleSide, surge = 0, fill = 0 } = {}) {
   return makeToonMaterial({ vertexColors: true, side, key, onShader: (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
       float zsH = max(position.y, 0.0);
       #ifdef USE_INSTANCING
-        vec3 zsIp = instanceMatrix[3].xyz;
+        vec3 zsIp = instanceMatrix[3].xyz;${fill ? `
+        if (length(instanceMatrix[2].xyz) < 0.97 * length(instanceMatrix[0].xyz)) transformed.y *= 1.0 - smoothstep(${(fill * 0.6).toFixed(1)}, ${fill.toFixed(1)}, distance((modelMatrix * vec4(zsIp, 1.0)).xz, cameraPosition.xz));` : ''}
       #else
         vec3 zsIp = vec3(0.0);
       #endif
@@ -348,9 +350,8 @@ function bake(L) {
   B = { m, c, n }; BAKED.set(L, B);
   return B;
 }
-function fillFrom(im, cells, pick, fx = 0, fz = 0, r2 = -1, inside = true) {
+function fillFrom(im, cells, pick, fx = 0, fz = 0, r2 = -1, inside = true, n = 0) {   // n: keep what is already there and go on after it
   const a = im.instanceMatrix.array, cap = im.instanceMatrix.count, col = im.instanceColor ? im.instanceColor.array : null;
-  let n = 0;
   for (const c of cells.values()) {
     const L = pick(c.data); if (!L || !L.length) continue;
     const B = bake(L), M = B.m, Cc = B.c;
@@ -428,18 +429,19 @@ function kelpGeo(seed, stipes, blades, lod) {
   }
   return b.geometry();
 }
+// Turtle grass: straps as wide at the shoulder as at the foot, lying over together, pale where they leave the sand, brown and worn at the tip.
 function seagrassGeo(seed, blades, segs) {
-  const b = new Mesher(seed), r = b.rng, dark = C('#2f7a44').multiplyScalar(1.15), light = C('#9ad870').multiplyScalar(1.2), tc = new THREE.Color();
+  const b = new Mesher(seed), r = b.rng, foot = C('#6f9a58').multiplyScalar(1.05), mid = C('#4a8a48').multiplyScalar(1.15), top = C('#8aa84c').multiplyScalar(1.15), tip = C('#9a7a48').multiplyScalar(1.1), tc = new THREE.Color(), lean = r() * TAU;
   for (let i = 0; i < blades; i++) {
-    const a = r() * TAU, d = r() * 0.25, yaw = r() * TAU, h = 0.4 + r() * 0.5, lx = (r() - 0.5) * 0.5, lz = (r() - 0.5) * 0.5;
-    const sx = Math.cos(yaw) * 0.04, sz = -Math.sin(yaw) * 0.04, bx = Math.sin(a) * d, bz = Math.cos(a) * d;
-    let px = bx, py = 0, pz = bz, pw = 1;
+    const a = i / blades * TAU + r(), d = 0.05 + r() * 0.2, yaw = lean + (r() - 0.5) * 1.6, h = 0.42 + r() * 0.5, over = 0.18 + r() * 0.34, hw = blades > 4 ? 0.022 : 0.036;
+    const ux = Math.sin(yaw), uz = Math.cos(yaw), face = yaw + (r() - 0.5) * 1.4, sx = Math.cos(face) * hw, sz = -Math.sin(face) * hw, bx = Math.sin(a) * d, bz = Math.cos(a) * d;
+    let px = bx, py = -0.02, pz = bz;
     for (let j = 1; j <= segs; j++) {
-      const s = j / segs, nx = bx + lx * s * s, ny = s * h, nz = bz + lz * s * s, w = 1 - s * 0.8;
-      tc.copy(dark).lerp(light, s);
-      b.tri(px - sx * pw, py, pz - sz * pw, nx - sx * w, ny, nz - sz * w, nx + sx * w, ny, nz + sz * w, tc);
-      b.tri(px - sx * pw, py, pz - sz * pw, nx + sx * w, ny, nz + sz * w, px + sx * pw, py, pz + sz * pw, tc);
-      px = nx; py = ny; pz = nz; pw = w;
+      const s = j / segs, o = over * s * s, nx = bx + ux * o, ny = h * (s - 0.22 * s * s * (over / 0.5)), nz = bz + uz * o, m = (j - 0.5) / segs;
+      tc.copy(foot).lerp(mid, clamp(m * 3.2, 0, 1)).lerp(top, clamp(m * 1.6 - 0.6, 0, 1)); if (j === segs) tc.lerp(tip, 0.25 + 0.4 * r());
+      b.tri(px - sx, py, pz - sz, nx - sx * (j === segs ? 0.5 : 1), ny, nz - sz * (j === segs ? 0.5 : 1), j === segs ? nx + sx * 0.5 : nx + sx, ny, j === segs ? nz + sz * 0.5 : nz + sz, tc);
+      b.tri(px - sx, py, pz - sz, nx + sx * (j === segs ? 0.5 : 1), ny, nz + sz * (j === segs ? 0.5 : 1), px + sx, py, pz + sz, tc);
+      px = nx; py = ny; pz = nz;
     }
   }
   return b.geometry();
@@ -630,6 +632,43 @@ function sbox(b, H, x, y, z, sx, sy, sz, col) {
 // the gun deck and the hold, gun ports let thin light in, and the stern has broken away above the waterline aft of the
 // great cabin, so its window wall looks out to open water. GALLEON_PORTS: shell cells (i) of the gun ports, both sides.
 export const GALLEON = { D: 6.4, gunDeck: 2.9, holdFloor: 1.2, portJ: 4, ports: [9, 11, 13, 19, 21, 23, 25], sternCut: -0.885 };
+// What made her a galleon and not a hull with boxes on it: the frames, wales and mouldings of the stern castle, its window bars, the broken
+// taffrail with its arched crest, brackets under the overhang, the beams that carry the forecastle, timber heads along the rail. Only trim on what already
+// stands: nothing here is in H.solids (no more to bump into than before).
+function galleonTrim(b, H) {
+  const q = mulberry(4417), zs = -H.L * 0.5, bx = (x, y, z, sx, sy, sz, col, rx = 0, ry = 0, rz = 0) => b.add(unitBox, mat(x, y, z, rx, ry, rz, sx, sy, sz), col);
+  const bar = (p0, p1, w, col) => { const d = new V3().subVectors(p1, p0), l = d.length(), m = p0.clone().addScaledVector(d, 0.5); b.add(unitBox, mat(m.x, m.y, m.z, -Math.asin(clamp(d.y / l, -1, 1)), Math.atan2(d.x, d.z), 0, w, w, l), col); };
+  for (let lv = 0; lv < 2; lv++) {
+    const y0 = sheerY(H, -0.75) + lv * 1.6, z0 = zs + 2.4 + lv * 0.6, len = 4.6 - lv * 1.5, w = hullW(H, -0.8, 0.95) * (0.95 - lv * 0.1), yt = y0 + 1.6;
+    for (const s of [-1, 1]) {
+      for (let k = 0; k <= 3; k++) bx(s * (w + 0.1), y0 + 0.76, z0 + 0.1 + k * (len - 0.2) / 3, 0.14, 1.74, 0.2, WOOD_D, 0, 0, s * 0.03);                                          // frames
+      for (const [f, t] of [[0.06, 0.16], [0.42, 0.1], [0.97, 0.2]]) bx(s * (w + 0.13), y0 + 1.6 * f, z0 + len * 0.5, 0.12, t, len + 0.3, f > 0.9 ? WOOD_L : WOOD_D);              // wales
+      for (let k = 0; k < 2 - lv; k++) { const z = z0 + len * (0.32 + k * 0.36); bx(s * (w + 0.1), y0 + 1.05, z, 0.03, 0.5, 0.5, DARK); for (const o of [-0.3, 0.3]) bx(s * (w + 0.12), y0 + 1.05, z + o, 0.08, 0.66, 0.08, WOOD_L); bx(s * (w + 0.13), y0 + 0.74, z, 0.12, 0.08, 0.72, WOOD_L); bx(s * (w + 0.12), y0 + 1.05, z, 0.04, 0.5, 0.04, WOOD_L); }   // side lights
+      bar(new V3(s * w * 0.96, y0 + 0.1, z0 - 0.02), new V3(s * w * 0.86, y0 - 0.95, z0 + 0.75), 0.17, WOOD_D);                                                                    // brackets under the overhang
+      // the taffrail along the side: posts, some gone, and a rail that has dropped where they went
+      let last = null;
+      for (let k = 0; k <= 5; k++) { if (q() < 0.28) { last = null; continue; } const z = z0 + 0.1 + k * (len - 0.2) / 5, hh = 0.42 + q() * 0.25, top = new V3(s * w * 0.99, yt + hh, z); bx(s * w * 0.99, yt + hh * 0.5, z, 0.1, hh, 0.1, WOOD_D, (q() - 0.5) * 0.2, 0, (q() - 0.5) * 0.24); if (last) bar(last, top, 0.1, WOOD); last = top; }
+    }
+    // the stern lights: bars, sills and a carved band over and under them
+    for (let k = 0; k < 4; k++) { const x = -w * 0.75 + k * w * 0.5; bx(x, y0 + 0.9, z0 - 0.1, 0.04, 0.56, 0.04, WOOD_L); bx(x, y0 + 0.93, z0 - 0.1, 0.42, 0.04, 0.04, WOOD_L); bx(x, y0 + 0.58, z0 - 0.12, 0.56, 0.09, 0.16, WOOD_L); for (const o of [-0.25, 0.25]) bx(x + o, y0 + 0.9, z0 - 0.1, 0.08, 0.66, 0.1, WOOD_D); }
+    for (const [y, t] of [[0.2, 0.2], [1.38, 0.18]]) bx(0, y0 + y, z0 - 0.06, w * 2.1, t, 0.16, y > 1 ? WOOD_L : WOOD_D);
+    // the deck over it ends in broken planks
+    for (let k = 0; k < 9; k++) { const x = -w + (k + 0.5) * w * 2 / 9, l = 0.15 + q() * 0.75; bx(x, yt + 0.04 - l * 0.06, z0 + len + l * 0.45, w * 0.19, 0.07, l, q() < 0.5 ? WOOD : WOOD_L, 0.05 + q() * 0.22, (q() - 0.5) * 0.12, 0); }
+    if (lv) {   // the arched crest over the stern, a piece gone from it, and the lantern's iron
+      const pts = []; for (let k = 0; k <= 8; k++) { const u = k / 8 * 2 - 1; pts.push(new V3(u * w * 1.02, yt + 0.12 + 0.85 * Math.cos(u * 1.35), z0 + 0.02)); }
+      for (let k = 0; k < 8; k++) if (k !== 5) { bar(pts[k], pts[k + 1], 0.2, WOOD_L); const a = pts[k], c = pts[k + 1], m = (a.y + c.y) / 2; bx((a.x + c.x) / 2, (yt + m) / 2, z0 + 0.05, w * 0.235, m - yt, 0.08, k % 2 ? WOOD : WOOD_D); }
+      b.add(tubeGeo([new V3(-w * 0.3, yt + 0.8, z0), new V3(-w * 0.3, yt + 1.35, z0 - 0.3), new V3(-w * 0.3, yt + 1.5, z0 - 0.62)], [0.05, 0.045, 0.04], 5), null, IRON); b.add(CYL8, mat(-w * 0.3, yt + 1.02, z0 - 0.66, 0, 0, 0, 0.17, 0.42, 0.17), BRASS);
+    }
+  }
+  // the forecastle: the posts and beams that carry its deck, planks sprung from its edge, a broken rail
+  const yf = sheerY(H, 0.8) + 0.5, zf = H.L * 0.38, wf = hullW(H, 0.75, 0.95) * 0.95;
+  for (let k = 0; k < 4; k++) { const z = zf - 1.6 + k * 1.05; bx(0, yf - 0.16, z, wf * 1.96, 0.2, 0.18, WOOD_D); }
+  for (const s of [-1, 1]) {
+    for (let k = 0; k < 4; k++) { const z = zf - 1.6 + k * 1.05, xw = Math.min(wf * 0.95, hullW(H, z / (H.L * 0.5), 0.8) * 0.96), yb = 0.72 * sheerY(H, z / (H.L * 0.5)); bar(new V3(s * xw, yb, z), new V3(s * wf * 0.93, yf - 0.05, z), 0.17, WOOD_D); }
+    let last = null; for (let k = 0; k <= 4; k++) { if (q() < 0.3) { last = null; continue; } const z = zf - 1.65 + k * 0.82, hh = 0.4 + q() * 0.3, t = new V3(s * wf * 0.97, yf + hh, z); bx(s * wf * 0.97, yf + hh * 0.5, z, 0.11, hh, 0.11, WOOD_D, (q() - 0.5) * 0.24, 0, (q() - 0.5) * 0.2); if (last) bar(last, t, 0.1, WOOD); last = t; }
+  }
+  for (let k = 0; k < 8; k++) { const l = 0.2 + q() * 0.8; bx(-wf + (k + 0.5) * wf / 4, yf + 0.03 - l * 0.05, zf - 1.75 - l * 0.45, wf * 0.22, 0.07, l, q() < 0.5 ? WOOD : WOOD_L, -0.05 - q() * 0.2, (q() - 0.5) * 0.12, 0); }
+}
 function* buildGalleon(b, W, cols) {
   const H = { L: 30, B: 8.5, D: GALLEON.D, bowP: 2.2, sternP: 5, transom: 0.75, bilge: 0.42, tumble: 0.1, sheer: 0.6, sternRise: 2.0, bowRise: 1.4 };
   const r = b.rng, plankCol = (zn, yn, j) => (j % 2 ? WOOD : WOOD_L);
@@ -676,6 +715,7 @@ function* buildGalleon(b, W, cols) {
   { const x = 4.5, z = 1.5; b.add(unitBox, mat(x, 0.3, z, 0, 0.4, 0, 1.0, 0.6, 0.7), C('#8a5a3a').multiplyScalar(1.3));
     for (let k = 0; k < 9; k++) b.add(new THREE.IcosahedronGeometry(0.1, 0), mat(x + (r() - 0.5) * 0.7, 0.65 + r() * 0.1, z + (r() - 0.5) * 0.5), BRASS); }
   debris(b, r, 17, 85, [WOOD, WOOD_D, WOOD_L]);
+  yield; galleonTrim(b, H);
   return H;
 }
 function* buildSchooner(b, W, cols, depth) {
@@ -844,7 +884,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
 
   // ---------- materials (shared) ----------
   const mKelp = swayToon('zones-kelp', { amp: 1.25, speed: 0.55, pow: 1.6, surge: 0.5 });
-  const mGrass = swayToon('zones-grass', { amp: 0.16, speed: 1.6, pow: 2 });
+  const mGrass = swayToon('zones-grass', { amp: 0.16, speed: 1.6, pow: 2, fill: 19 });
   const mSolid = makeToonMaterial({ vertexColors: true, key: 'zones-solid' });
   const mWreck = wreckMaterial();
   const mWeed = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'zones-weed' });
@@ -918,7 +958,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: `uniform float uInt; uniform vec3 uCol; varying vec2 vUv; varying float vF;
-        void main() { float a = sin(3.14159 * vUv.x); a *= a; a *= pow(1.0 - vUv.y, 1.4) * smoothstep(0.0, 0.06, vUv.y);
+        void main() { float a = sin(3.14159 * vUv.x); a *= a; a *= pow(max(1.0 - vUv.y, 0.0), 1.4) * smoothstep(0.0, 0.06, vUv.y);
           gl_FragColor = vec4(uCol * a * vF * uInt, 1.0); }`,
     });
     const mesh = new THREE.Mesh(geo, m); mesh.name = 'zones-kelp-shafts'; mesh.frustumCulled = false; mesh.renderOrder = -1; mesh.visible = false;
@@ -927,7 +967,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   })();
 
   // ---------- seagrass flats ----------
-  const FLAT_NEAR = 55, FLAT_R = 125;
+  const FLAT_NEAR = 38, FLAT_FILL = 21, FLAT_R = 125;   // full tufts to FLAT_NEAR; the thick of the meadow, only round the diver, to FLAT_FILL (it sinks into the sand toward the edge, so no tuft pops)
   const grassNearGeo = seagrassGeo(201, 7, 3), grassFarGeo = seagrassGeo(202, 3, 2);
   const grassNear = makeInstanced(grassNearGeo, mGrass, 6000, 'zones-grass-near'), grassFar = makeInstanced(grassFarGeo, mGrass, 9000, 'zones-grass-far');
   root.add(grassNear, grassFar);
@@ -945,11 +985,24 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
     }
     return items.length ? { items } : null;
   }, 2);
+  // The meadow between the tufts, for a diver's own neighbourhood: thick where it is thick already. Its tufts are a hair narrower one way, which is how the shader knows them.
+  const fillStream = new CellStream(20, FLAT_FILL + 6, (i, j, cx, cz, r) => {
+    const fill = []; if (!nearZone('flats', cx, cz, 15)) return null;
+    for (let k = 0; k < 460; k++) {
+      const x = cx + (r() - 0.5) * 20, z = cz + (r() - 0.5) * 20, dens = 0.5 + 0.5 * N(x * 0.03 - 11, z * 0.03 + 5) + 0.3 * N(x * 0.11, z * 0.11);
+      if (r() > sm(0.28, 0.66, dens) || !nearZone('flats', x, z, 0)) continue;
+      const g = ground(x, z); if (g > -0.6 || g < -7) continue;
+      const s = 0.85 + r() * 0.6; pushRec(fill, x, g - 0.03, z, r() * TAU, s * 1.3, s * (0.55 + r() * 0.6) * Math.min(1, -g / 1.2), s * 1.3 * 0.94);
+    }
+    return fill.length ? { fill } : null;
+  }, 12);
   let flatsVer = -1, flatsFX = 1e9, flatsFZ = 1e9, flatsT = 0;
-  const FN2 = FLAT_NEAR * FLAT_NEAR, pickItems = (d) => d && d.items;
+  const FN2 = FLAT_NEAR * FLAT_NEAR, pickItems = (d) => d && d.items, pickFill = (d) => d && d.fill; let fillVer = -1;
   function flatsRefresh(fx, fz) {
     flatsFX = fx; flatsFZ = fz;
     fillFrom(grassNear, flatsStream.cells, pickItems, fx, fz, FN2, true);
+    if (fillStream.cells.size) fillFrom(grassNear, fillStream.cells, pickFill, fx, fz, (FLAT_FILL + 4) ** 2, true, grassNear.count);
+    fillVer = fillStream.version;
     fillFrom(grassFar, flatsStream.cells, pickItems, fx, fz, FN2, false);
     flatsVer = flatsStream.version; flatsT = 0;
   }
@@ -1193,7 +1246,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   // Another region: its zones (ZG, rebuilt by the module's own listener), its wrecks and outer reefs; every streamed cell goes,
   // the water tint is baked again from its zones (centred on local zero, where the region stands), and the next update snaps
   // the weights and tint as on the first frame. At home nothing here runs.
-  const streams = [kelpStream, flatsStream, trenchStream, weedStream];
+  const streams = [kelpStream, flatsStream, fillStream, trenchStream, weedStream];
   const offRegion = onWorldChange(() => {
     for (const w of wrecks) dropWreck(w);
     wrecks.length = 0; for (const L of regionWrecks()) wrecks.push(wreckRec(L));
@@ -1250,7 +1303,8 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
       kelpStream.update(fx, fz, budget, !kelpHidden() && (W.kelp > 0.001 || nearZone('kelp', fx, fz, KELP_R)));
       if ((kelpVer !== kelpStream.version && (kelpT > 0.25 || !kelpStream.more || jump)) || Math.hypot(fx - kelpFX, fz - kelpFZ) > 12) kelpRefresh(fx, fz);
       flatsStream.update(fx, fz, budget, nearZone('flats', fx, fz, FLAT_R));
-      if ((flatsVer !== flatsStream.version && (flatsT > 0.25 || !flatsStream.more || jump)) || Math.hypot(fx - flatsFX, fz - flatsFZ) > 10) flatsRefresh(fx, fz);
+      fillStream.update(fx, fz, budget, SHARED.uw.value.x > 0.5 && nearZone('flats', fx, fz, FLAT_FILL));   // (not from the boat, where it could not be told apart)
+      if ((flatsVer !== flatsStream.version && (flatsT > 0.25 || !flatsStream.more || jump)) || Math.hypot(fx - flatsFX, fz - flatsFZ) > (fillStream.cells.size ? 3 : 10) || fillVer !== fillStream.version) flatsRefresh(fx, fz);
       const tr = performance.now();
       reefStep(dt, t, fx, fz);
       const reefMs = performance.now() - tr;
