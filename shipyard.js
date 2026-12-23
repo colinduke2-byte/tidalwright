@@ -453,11 +453,15 @@ export function createSailPlan(boat, tier) {
     const A = Math.abs(awa), main = st.sheet, rA0 = Math.max(0.05, st.reefA), dt = plan.dt;
     let drive = plan.share0 * F.drive * rA0, side = plan.share0 * F.side * rA0, q = plan.share0, qn = plan.share0;
     const scan = (scanN++ & 3) === 0;
+    let lead = null, leadB = 0;
     for (let gi = 0; gi < groups.length; gi++) {
       const g = groups[gi], Q = g.square, Ag = Math.min(Math.PI, A + g.lift), lo = Q ? Q.min : SHEET_MIN, hi = Q ? Q.max : SHEET_MAX, reach = Math.min(hi, Ag);   // (Q: square sails brace only so far round)
       if (scan) {   // the best sheet for this group, every fourth step
         let best = -1e9, ideal = g.sheet;
         for (let k = 0; k <= 12; k++) { const b = lerp(lo, Math.max(lo, reach), k / 12); if (sailForces(aws, Ag, b, power, fo).drive > best + 1e-5) { best = fo.drive; ideal = b; } }
+        // Before the wind two very different braces pull almost alike, and one mast's yards would swing to the other while the rest stay: the
+        // watch braces all her masts as the first of them, each a little freer as its wind is.
+        if (Q && A > 1.75) { if (!lead) { lead = g; leadB = ideal; } else ideal = clamp(leadB + g.lift - lead.lift, lo, Math.max(lo, reach)); }
         g.ideal += (ideal - g.ideal) * 0.3; g.best = best;
       }
       if ((plan.auto || Q) && plan.select !== gi && !boat.puppet && !(plan.hands && plan.hands[gi])) g.off +=   // (Q: the watch braces the yards to the wind unless the player has them)
