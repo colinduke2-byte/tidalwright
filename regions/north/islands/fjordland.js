@@ -32,6 +32,7 @@ import { TAU, N, fbm, sm, mix, clamp, ridged, mulberry, profile } from '../../..
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
 import { strataMaterial, cliffFaces } from '../../../cliff-kit.js';
+import { roomMaterial } from '../../../town-rooms.js';   // Ravenhithe's rooms
 import { waterMaterial, FALLS } from '../../../runwater.js';   // FALLS: where they are heard (soundwire.js)
 import { touch } from '../../../watertouch.js';   // the falls beat the fjord white
 import { seabed } from '../seabed.js';
@@ -47,7 +48,7 @@ export const SHELF = { len: 560, depth: 230, top: 6.2 };
 export const gneissMat = () => strataMaterial(GNEISS.bands.map(S.C), S.C(GNEISS.foot));
 /** Programs this kind draws that the shore kit's own set does not hold (the region's warm list takes them), and a townsperson's rig
  *  (task 2.4, town.js townWarm: the character program, linked at sea rather than on arrival). */
-export function warm() { return [gneissMat(), waterMaterial(), spray(), ...townWarm()]; }
+export function warm() { return [gneissMat(), waterMaterial(), spray(), roomMaterial(), ...townWarm()]; }
 let SPRAY = null;
 /** The falls' spray: one material for all of them. */
 const spray = () => (SPRAY ??= new THREE.PointsMaterial({ size: 9, map: S.softTex(), transparent: true, depthWrite: false, color: '#f2f2ee', opacity: 0.5, sizeAttenuation: true }));

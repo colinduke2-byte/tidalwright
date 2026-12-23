@@ -44,7 +44,7 @@ import { PEOPLE, KEEPER } from './people.js';
 import { createLights, LIGHT } from './lights.js';
 import { COL, loc, P2, post, path, hungFish, cords, Quads, planStreet, dressStreet, segD } from './town-parts.js';
 import { ROOMED, FOLK as INDOORS, roomList, createDoors, paint } from './rooms.js';   // the hall and two houses, furnished, to walk into
-import { roomsSteps, roomMaterial } from '../../town-rooms.js';
+import { roomsSteps } from '../../town-rooms.js';
 import { createIndoors } from '../../town-indoors.js';
 import { SHARED } from '../../shared.js';
 import * as TB from './timber.js';   // the boards, stones, slates and turf over the plain blocks below
@@ -907,7 +907,7 @@ export function* dressTown(K, I) {
   K.anchors.ravenhithe = { centre: plan.centre, quay: { ...Q.end }, hall: { x: plan.hall.x, z: plan.hall.z }, shed: { ...plan.shed.door }, stall: { ...plan.stall } };
   if (K.group) {   // the rooms, their light baked in slices; the furniture stands in the way as the walls do
     const over = () => pace.due(), it = roomsSteps(roomList(plan, { floorOf, H, windowsOf: houseWindows, wallOf }), over); let r; while (!(r = it.next()).done) { yield 'town'; pace.resume(); }
-    const rooms = r.value; for (const q of rooms.rooms) { paint(q, q.panes); q.mixed = -1; K.boxes.push(...q.solid.slice(q.walls)); K.obstacles.push(...q.round); }
+    const rooms = r.value; for (const q of rooms.rooms) { paint(q, q.panes); q.mixed = -1; K.boxes.push(...q.solid.slice(q.walls)); K.obstacles.push(...q.round.map((o) => ({ ...o, room: q.key }))); }
     K.group.add(rooms.group); const doors = createDoors(rooms, plan); LAST_H.rooms = rooms; LAST_H.doors = doors; const own = LAST_H; K.disposers.push(() => { own.rooms = own.doors = null; rooms.dispose(); }); yield* tick();
   }
   b.skin = null;
@@ -993,7 +993,7 @@ export function townFar(I, H) {
 }
 
 /** Warm items for the package's warm list (fjordland.js warm): one townsperson's rig, built in the warmer's two items (boatkit.js kitWarm). */
-export function townWarm() { const P = PEOPLE[0]; return [roomMaterial(), ...kitWarm({ rigs: [{ ...P.look, age: P.age, kit: false }] })]; }
+export function townWarm() { const P = PEOPLE[0]; return kitWarm({ rigs: [{ ...P.look, age: P.age, kit: false }] }); }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // the people's days (pure)
