@@ -22,7 +22,7 @@ await h.ev(async () => {
     tw.weather.force('calm', { instant: true }); tw.state.g.time = 12 * 50; tw.player.setMode('helm');
     tw.boat.position.set(160, 0, -260); tw.boat.heading = 2.2; tw.boat.speed = 0; if (tw.boat.setAnchor) tw.boat.setAnchor(true); tw.advance(1);
     const { RIG } = await import('./ship.js'), G = RIG[tier], hs = G.houses[G.cabin || 0] || { z0: -0.45 };
-    tw.crew.standAt(0, hs.z0 - 0.3); tw.advance(0.3);   // at the companionway, aft of her cabin house
+    tw.crew.standAt(0, hs.z0 - 0.3); tw.advance(1);   // at the companionway, aft of her cabin house
   };
   window.__press = (code, sec = 0.12) => { tw.pressed.add(code); tw.keys.add && tw.keys.add(code); tw.advance(sec); tw.keys.delete && tw.keys.delete(code); };
   window.__st = () => { const c = tw.cabins, r = tw.player.model.userData.rig; return { below: c.below, busy: c.busy, mode: tw.player.mode, indoors: tw.player.indoors, prompt: tw.player.prompt, msg: tw.player.message, lx: c.local.x, lz: c.local.z, hat: r ? r.hat.visible : null, hour: tw.state.hour() }; };

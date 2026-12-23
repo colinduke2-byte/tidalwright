@@ -164,7 +164,7 @@ const SPECS = {
   // the pearl lugger (tier 7): under her deckhouse (z 0.8 to 3.3, its roof 1.15 above the water), shut off forward where the
   // roof's ceiling ends; you come out on deck to port of the mizzen, which stands 0.35 m aft of the house
   7: { sole: -0.68, deep: [0.1, 0.55], za: 0.84, zf: 3.14, xs: 0.3, seat: -0.26, shelf: 0.18, berth: -0.26, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.52,
-    seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin', pal: 'white', roam: 1.46, wayOut: 'door', chartAt: { x: 0.08, y: 0.98, w: 0.42, dials: 0.5 } },
+    seatZ: 1.65, deckX: 0.5, hatchX: 0.95, room: 'cabin', pal: 'white', roam: 1.46, wayOut: 'door', chartAt: { x: 0.08, y: 0.98, w: 0.42, dials: 0.5 } },
   // the catamaran (tier 8): her low pod on the platform (z -0.45 to 2.45, 2.4 m wide, its roof 0.9 m above the platform:
   // ship.js RIG[8]), the sole sunk 0.1 m into the platform; low settees so you sit up under the roof, windows above the shelf
   8: { sole: 0.56, za: -0.41, zf: 2.29, xs: 0.5, seat: 0.7, shelf: 1.02, berth: 0.7, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.5,
