@@ -455,12 +455,12 @@ function drawn(H, x, z) {
 /** Timber steps across the path where it climbs faster than TRAIL.step: one every TRAIL.stepRise of rise, sunk into the slope. */
 /** One step on Stillwater Rock: two or three flat stones side by side, level, their feet down to the lowest rock that is drawn under them, chocked on the low side. dn: which way along ry is down hill. */
 function rockStep(K, x, z, ry, dn, rng) {
-  const H = K.H, b = K.builder, c = Math.cos(ry), sn = Math.sin(ry), n = rng() < 0.4 ? 3 : 2, W = TRAIL.hw * 2.1; let u = -W / 2;
+  const H = K.H, b = K.builder, c = Math.cos(ry), sn = Math.sin(ry), n = rng() < 0.4 ? 3 : 2, W = TRAIL.hw * 2.3, mid = drawn(H, x, z) + 0.1; let u = -W / 2;   // (one level for the whole step: on a cross slope it goes into the bank on the one side and stands on its foot on the other)
   for (let k = 0; k < n; k++) {
-    const w = (W / n) * (0.86 + rng() * 0.22), q = u + w / 2, d = 0.5 + rng() * 0.16; u += W / n;
-    const px = x + c * q + sn * dn * (rng() - 0.5) * 0.1, pz = z - sn * q + c * dn * (rng() - 0.5) * 0.1; let lo = 1e9, hi = -1e9;
+    const w = (W / n) * (0.97 + rng() * 0.05), q = u + W / n / 2, d = 0.62 + rng() * 0.12; u += W / n;
+    const px = x + c * q + sn * dn * (rng() - 0.5) * 0.06, pz = z - sn * q + c * dn * (rng() - 0.5) * 0.06; let lo = 1e9, hi = -1e9;
     for (const i of [-0.5, 0, 0.5]) for (const j of [-0.5, 0.5]) { const g = drawn(H, px + c * i * w + sn * j * d, pz - sn * i * w + c * j * d); lo = Math.min(lo, g); hi = Math.max(hi, g); }
-    const top = Math.min(hi + 0.03, (drawn(H, px, pz) + hi) / 2 + 0.05), bot = lo - 0.12, m = S.mat(px, (top + bot) / 2, pz, dn * -0.02, ry + (rng() - 0.5) * 0.1, (rng() - 0.5) * 0.05, w, top - bot, d), col = ROCKS[(rng() * 3) | 0];
+    if (lo > mid - 0.02) continue; const top = mid + (rng() - 0.5) * 0.03, bot = Math.min(lo, mid - 0.2) - 0.1, m = S.mat(px, (top + bot) / 2, pz, dn * -0.02, ry + (rng() - 0.5) * 0.04, (rng() - 0.5) * 0.02, w, top - bot, d), col = ROCKS[(rng() * 3) | 0];
     b.add(HEWN(), m, (v) => S.lerpC(ROCK_LO, col, (v.y - bot) / (top - bot) * 1.3 + (v.y > top - 0.05 ? 0.2 : 0), new THREE.Color()), { jitter: 0.07 });
   }
 }

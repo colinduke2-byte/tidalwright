@@ -251,7 +251,7 @@ export function mats() {
 const gray = (v) => new THREE.Color().setRGB(v, v, v);
 const LIB = {}, LIBMAT = {};
 // Phase 6 performance pass: sets of at least LOD_MIN_N instances draw their far look-alike (makeLod) beyond LOD_NEAR_D m of the focus
-const LOD_NEAR_D = 170, LOD_BUSH_D = 128, LOD_MIN_N = 24;   // (bushes and tufts, a metre or so high, go over to their look-alike sooner than the trees)
+const LOD_NEAR_D = 170, LOD_BUSH_D = 115, LOD_MIN_N = 24;   // (bushes and tufts, a metre or so high, go over to their look-alike sooner than the trees)
 // makeLod (optional): a cheaper look-alike drawn for the instances far from the focus (lod.js lodSplit; Scatter.finishG)
 function libAdd(key, makeGeo, matKey, cast = true, makeLod = null, farD = Infinity) { LIB[key] = { make: makeGeo, geo: null, mat: matKey, cast, makeLod, lodGeo: null, farD }; }
 export function libGeo(key) { const e = LIB[key]; if (!e.geo) { e.geo = e.make(); e.tris = (e.geo.index ? e.geo.index.count : e.geo.attributes.position.count) / 3; } return e; }

@@ -185,7 +185,7 @@ function moorPaint(I, H, valleys) {
     const u = clamp((x - X0) / CELL, 0, W - 1.001), v = clamp((z - Z0) / CELL, 0, W - 1.001), i = u | 0, j = v | 0, fx = u - i, fz = v - j, a = node(i, j), b = node(i + 1, j), c = node(i, j + 1), d = node(i + 1, j + 1), wa = (1 - fx) * (1 - fz), wb = fx * (1 - fz), wc = (1 - fx) * fz, wd = fx * fz;
     Q.low = low[a] * wa + low[b] * wb + low[c] * wc + low[d] * wd; Q.lee = lee[a] * wa + lee[b] * wb + lee[c] * wc + lee[d] * wd; return Q;
   };
-  const sand = C('#ddcfa6'), sandy = C('#b9b07c'), straw = C('#b3a567'), grit = C('#8b8372'), heather = C('#8f6480'), heatherD = C('#745a62'), bracken = C('#94743f'), rush = C('#5f7540'), peat = C('#50482f'), turf = C('#7d9150'),
+  const sand = C('#ddcfa6'), sandy = C('#b9b07c'), straw = C('#b3a567'), grit = C('#8b8372'), heather = C('#94608a'), heatherD = C('#70506a'), deep = C('#5d7238'), bracken = C('#94743f'), rush = C('#5f7540'), peat = C('#50482f'), turf = C('#7d9150'),
     rock = C('#59544e'), rockD = C('#3f3b38'), tide = C('#2b2927'), weed = C('#454a2a'), splash = C('#6d675c'), nq = { d: 0, s: 0, i: 0 };
   return (x, z, h, ny, out, G) => {
     const t = G.shore - G.d, n2 = N(x * 0.17 + 3, z * 0.17 - 8), n3 = N(x * 0.55, z * 0.55 + 4);
@@ -210,10 +210,11 @@ function moorPaint(I, H, valleys) {
     const lo = q.low + 0.9 * n1 + 0.5 * n2, flat = sm(0.9, 0.97, ny), wet = Math.max(sm(0.9, 3.4, lo) * sm(0.86, 0.95, ny), bed * 0.85), dry = sm(0.6, 3.4, -lo - 7 * Math.max(0, q.lee));
     if (by > 0) out.lerp(turf, by * L * sm(0.55, 0.75, ny) * (1 - cove));   // the little banks of a dry valley's floor are turf, not rock (they drew two dark lines down it)
     if (k > 0) {
-      out.lerp(turf, 0.35 * k);
-      out.lerp(straw, dry * (0.45 + 0.25 * n3) * k);
-      const hs = -q.low + 1.2 * nb, He = sm(0.05, 0.4, nb + 0.4 * n2 + 0.2 * n3) * sm(-0.6, 0.6, hs) * sm(4.6, 2.6, hs) * (1 - wet);   // heather: on the shoulders, neither in the wet nor on the bare tops
-      if (He > 0) out.lerp(_pc.copy(heather).lerp(heatherD, 0.5 + 0.5 * n3), He * 0.6 * k);
+      const drift = 0.75 * nb + 0.55 * n2 - 0.35 * n1;   // the grass itself: bleached drifts and deep green ones, twenty to forty metres across
+      out.lerp(turf, 0.35 * k); out.lerp(deep, sm(-0.08, -0.4, drift) * 0.55 * k);
+      out.lerp(straw, Math.max(dry * (0.45 + 0.25 * n3), sm(0.12, 0.5, drift + 0.2 * n3) * 0.62) * k);
+      const hs = -q.low + 1.2 * nb, He = sm(-0.08, 0.26, nb + 0.4 * n2 + 0.2 * n3) * sm(-0.6, 0.6, hs) * sm(4.6, 2.6, hs) * (1 - wet);   // heather: on the shoulders, neither in the wet nor on the bare tops
+      if (He > 0) out.lerp(_pc.copy(heather).lerp(heatherD, 0.5 + 0.5 * n3), He * (0.8 + 0.12 * n3) * k);
       const Br = sm(0.05, 0.16, q.lee + 0.05 * n2) * sm(0.985, 0.95, ny) * sm(-0.35, 0.15, n1 + 0.4 * n2) * (1 - wet) * (1 - He * 0.7); if (Br > 0) out.lerp(bracken, Br * (0.5 + 0.15 * n3) * k);   // bracken: on the slopes out of the wind
       out.lerp(grit, sm(0.75, 1, dry) * sm(0.15, 0.55, n2 * 0.6 + n3 * 0.5) * 0.55 * k);
       out.lerp(rush, wet * (0.62 + 0.2 * n3) * Math.max(k, bed * L));
@@ -336,7 +337,7 @@ function* moorStones(K) {
     const L = wayPoints(T.pts, 10);
     for (let i = 1; i < L.length - 1; i++) {
       yield* breathe();
-      const [ax, az] = L[i - 1], [bx, bz] = L[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, sd = own() < 0.5 ? -1 : 1, off = 3.4 + own() * 3.2, x = L[i][0] + (az - bz) / l * sd * off, z = L[i][1] + (bx - ax) / l * sd * off, h = H(x, z), stone = own() < 0.34, big = 0.7 + own() * 0.6;
+      const [ax, az] = L[i - 1], [bx, bz] = L[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, sd = own() < 0.5 ? -1 : 1, off = 3.4 + own() * 3.2, x = L[i][0] + (az - bz) / l * sd * off, z = L[i][1] + (bx - ax) / l * sd * off, h = H(x, z), stone = own() < 0.27, big = 0.7 + own() * 0.6;
       if (h == null || h < 3.4 || K.shape.geo(x, z).beach > 0.4 && h < 5 || beds.some((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 90) || !open(x, z, 1.6)) continue;
       beds.push([x, z]);
       if (stone) {
@@ -353,7 +354,7 @@ function* moorStones(K) {
   // the small steps of the old flows, all over the moor: where the ground breaks, the lava's columns show through the turf in stretches of broad steps (they cast no shadow of their own: they are the hill's face, and it has one)
   const E = 330;
   for (let gx = -E; gx < E; gx += 1.75) for (let gz = -E; gz < E; gz += 1.75) {
-    const x = I.x + gx + (own() - 0.5) * 1.1, z = I.z + gz + (own() - 0.5) * 1.1, u = own(), v = own(), w = own(); if (N(x * 0.03 - 7, z * 0.03 + 2) < 0.1) continue;
+    const x = I.x + gx + (own() - 0.5) * 1.1, z = I.z + gz + (own() - 0.5) * 1.1, u = own(), v = own(), w = own(); if (N(x * 0.03 - 7, z * 0.03 + 2) < 0.24) continue;
     yield* breathe();
     const h = H(x, z); if (h == null || h < 5.5 || h > 40) continue;
     const g = grad(x, z, 1.6); if (g[2] < 0.66 || K.shape.geo(x, z).shore - Math.hypot(gx, gz) < 24 || keepWeight(keep, x, z) < 0.5) continue;
