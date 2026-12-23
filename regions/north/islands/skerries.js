@@ -126,6 +126,10 @@ export function shape(I) {
     }
     return h;
   }
+  // how far out on a seal ledge (its outline wanders, a joint here and a corner there), and its beds: 0.3 m each, dipping a little to the water
+  const ledgeE = (L, x, z) => Math.hypot(x - L.x, z - L.z) + 3.4 * N((x - OX) * 0.11 + 9, (z - OZ) * 0.11) + 1.3 * N((x - OX) * 0.33, (z - OZ) * 0.33 + 5);
+  const bedOf = (L, x, z) => { const a = (x - L.x) * Math.sin(L.heading) + (z - L.z) * Math.cos(L.heading), b = (x - L.x) * Math.cos(L.heading) - (z - L.z) * Math.sin(L.heading); return (1.2 - 0.062 * a + 0.34 * N(a * 0.07 + (L.x - OX) * 0.01, b * 0.09) + 0.1 * N(a * 0.25, b * 0.12 + 3)) / 0.3; };
+  const ledgeY = (L, x, z) => { const t = bedOf(L, x, z), k = Math.floor(t), f = t - k, y = 0.3 * (k + 0.22 * f + 0.78 * sm(0.66, 0.98, f)); return mix(0.68 + 0.12 * (y - 1.2), y, sm(9.5, 15, Math.hypot(x - L.x, z - L.z))) + 0.02 * N((x - OX) * 0.5, (z - OZ) * 0.5); };   // (the middle, where the seals lie, all but level)
   function height(x, z) {
     let h = null, sb = null, dnMin = 1e9;
     for (const q of P.islets) {
@@ -134,9 +138,9 @@ export function shape(I) {
       const dn = Math.sqrt(qx * qx + qz * qz) / q.rad; if (dn > REACH) continue;
       if (sb === null) sb = seabed(x, z);
       let v = smax(sb, islet(q, x, z), 2);
-      if (q.ledge) {   // the seal ledge: a flat shelf just above high water
-        const L = q.ledge, e = Math.hypot(x - L.x, z - L.z);
-        if (e < L.r + 9) v = mix(v, L.y + 0.08 * N((x - OX) * 0.3, (z - OZ) * 0.3), sm(L.r + 9, L.r, e));
+      if (q.ledge) {   // the seal ledge: worn beds of the rock, all but level where the seals lie, with low steps up behind (dry at any tide) and down to the water
+        const L = q.ledge, e = ledgeE(L, x, z);
+        if (e < L.r + 9) v = mix(v, ledgeY(L, x, z), sm(L.r + 9, L.r, e));
       }
       v = mix(v, sb, sm(2.0, REACH - 0.05, dn));
       h = h === null ? v : Math.max(h, v);
@@ -154,10 +158,10 @@ export function shape(I) {
     }
     return h;
   }
-  const base = makeGroundPainter({ at: { x: OX, z: OZ }, sand: '#8e877c', sandHi: '#a19a8e', wet: '#4f4c45', shallow: '#6c6a5c', reef: '#5d5c4f', deep: '#3f403d',
+  const base = makeGroundPainter({ at: { x: OX, z: OZ }, sand: '#88857d', sandHi: '#9b9890', wet: '#4a4a46', shallow: '#5f645b', reef: '#545a50', deep: '#3f403d',
     rock: '#857c75', rockDark: '#625b56', grass: '#5f7449', grassDark: '#4a5c3b', grassLight: '#7c8a5a', soil: '#6a665c', dry: '#857f6c', wrack: '#3c3a2c',
     beach: 3, beachMax: 1.2, rockSlope: 0.92 });
-  const K = { lichenBlack: S.C('#2b2a29'), lichenOrange: S.C('#c48a3c'), barnacle: S.C('#a9a59a'), granite: S.C('#7c7f80'), granite2: S.C('#929594'), guano: S.C('#ecebe4'), turf: S.C('#5f8446'), weed: S.C('#4b4a22'), weed2: S.C('#6d6428'), cobble: S.C('#6b6a68'), cobble2: S.C('#8d8b86') };
+  const K = { lichenBlack: S.C('#2b2a29'), lichenOrange: S.C('#c48a3c'), barnacle: S.C('#a9a59a'), granite: S.C('#7c7f80'), granite2: S.C('#929594'), guano: S.C('#ecebe4'), turf: S.C('#5f8446'), weed: S.C('#2d3020'), weed2: S.C('#474a2c'), worn: S.C('#a3a6a6'), damp: S.C('#565b5e'), cobble: S.C('#6b6a68'), cobble2: S.C('#8d8b86') };
   const tc = new THREE.Color(), st = P.stack;
   function color(x, z, h, ny, out) {
     base(x, z, h, ny, out);
@@ -174,6 +178,12 @@ export function shape(I) {
       const dx = x - q.x, dz = z - q.z, L = q.landing, a = dx * L.s + dz * L.c; if (a < L.R - 26 || a > L.R + 14) continue;
       const b = Math.abs(dx * L.c - dz * L.s + 1.6 * Math.sin(a * 0.12));
       if (b < 7) out.lerp(tc.copy(K.cobble).lerp(K.cobble2, 0.5 + 0.5 * nw), sm(6, 3.6, b + 0.5 * nw) * sm(L.R - 25, L.R - 18, a) * 0.85);
+    }
+    for (const L of P.ledges) {   // the seals' beds: rock worn pale and smooth where they lie, each bed its own grey, dark and damp in the joints and toward the water
+      const e = ledgeE(L, x, z); if (e > L.r + 5 || h < 0.1) continue; const t = bedOf(L, x, z), f = t - Math.floor(t), own = 0.5 + 0.5 * Math.sin(Math.floor(t) * 2.7 + L.x - OX);
+      out.lerp(tc.copy(K.granite).lerp(K.worn, 0.25 + 0.5 * own + 0.35 * n1), sm(L.r + 5, L.r - 1, e) * 0.94);
+      out.lerp(K.damp, sm(L.r + 5, L.r, e) * Math.min(1, sm(0.6, 0.75, f) * 0.6 + sm(0.58, 0.3, h) * 0.5 + 0.35 * sm(0.3, 0.6, n2)));
+      out.lerp(K.guano, 0.3 * sm(0.42, 0.7, N((x - OX) * 0.17 + 2, (z - OZ) * 0.17)) * sm(0.6, 0.75, h) * sm(L.r + 2, L.r - 3, e));
     }
     if (h > 2 && h < 9.5 && ds > st.rad * 1.2) out.lerp(K.guano, 0.55 * sm(0.45, 0.75, N((x - OX) * 0.13 + 4, (z - OZ) * 0.13)) * sm(2, 3.5, h));   // where the gulls stand
     if (ds < st.rad * 1.1) {   // Puffin Stack: white-streaked ledges, the turf cap
@@ -229,6 +239,18 @@ export function* build(I, ctx) {
     const [px, pz] = at(L.R - 9, 4.4), py = H(px, pz);
     S.cyl(K.builder, px, py - 0.4, pz, 0.13, 1.5, S.C('#5d5348'), 0.05, -0.07); S.cyl(K.builder, px, py + 0.72, pz, 0.17, 0.1, S.C('#3a3532'), 0.05, -0.07); obstacles.push({ x: px, z: pz, r: 0.2 });
     yield 'landing';
+  }
+  // the seal ledges' edges: slabs prised off along the beds, cobbles in the steps and blocks round the back; the middle and the way down to the water are left clear
+  for (const L of P.ledges) {
+    const q = P.islets.find((o) => o.id === L.islet);
+    for (let i = 0; i < 150; i++) {
+      const a = L.heading + Math.PI + (rng() - 0.5) * 4.4, d = L.r * (0.72 + rng() * 0.75), x = L.x + Math.sin(a) * d, z = L.z + Math.cos(a) * d, h = H(x, z); if (h == null || h < 0.2 || h > 3.2) continue;
+      const out = d > L.r * 1.02, s = 0.16 + rng() * rng() * 0.5, turn = L.heading + (rng() - 0.5) * 0.5;
+      if (!out || i % 3) { cobble(x, z, s * (out ? 1 : 0.6), grey()); continue; }
+      const w = 0.5 + rng() * 0.8; S.box(K.builder, x, h + w * 0.1, z, w * 1.5, w * (0.28 + rng() * 0.3), w, grey(), turn, (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.3, { jitter: 0.12 }); obstacles.push({ x, z, r: w * 0.75 });
+    }
+    for (let i = 0, n = 0; i < 40 && n < 6; i++) { const a = L.heading + Math.PI + (rng() - 0.5) * 3.6, d = L.r * (1.12 + rng() * 0.45), x = L.x + Math.sin(a) * d, z = L.z + Math.cos(a) * d, s = 0.9 + rng() * 1.3, h = H(x, z); if (h == null || h < 0.3 || Math.hypot(x - q.x, z - q.z) > q.rad * 1.15) continue; if (sc.addOn(H, rng() < 0.5 ? 'rockB' : 'graniteA', x, z, { ry: rng() * TAU, s, sy: 0.75, sink: 0.25, c: grey() }) == null) continue; obstacles.push({ x, z, r: s * 0.95 }); n++; }
+    yield 'ledge';
   }
   // tide pools: still water in the hollows of the low rock, where a level place lies between the tides (looks only: the kit's own pools
   // hold warm-water anemones)

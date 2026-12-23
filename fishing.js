@@ -20,6 +20,7 @@
 //   gaffed into the hold.
 // rodState (for the character's arms): { bend, tip, reel, phase, hand, butt, reelHandle, tension, lineOut }.
 // Upgrades are read live from state.stat: castRange, lineStrength, reelSpeed.
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { audio } from './audio.js';
 import { sfx } from './sfx.js';
@@ -211,7 +212,7 @@ const hash = (x) => { const s = Math.sin(x * 127.1) * 43758.5453; return s - Mat
 
 export function createFishing({ scene, ocean, world, life, log, camera, state: game = null, market = null, boat = null }) {
   const stat = (name, def) => { try { const v = game && game.stat ? game.stat(name) : def; return Number.isFinite(v) ? v : def; } catch (e) { return def; } };
-  const depthAt = (x, z) => -world.groundAt(x, z);
+  const depthAt = (x, z) => TIDE.y - world.groundAt(x, z);   // (the water that is there at this state of the tide)
   const deckSegs = world.dockDeck?.segments ?? [];
   const onDeck = (x, z) => { if (!atHome()) return false; for (const s of deckSegs) if (x >= s.x0 - 0.4 && x <= s.x1 + 0.4 && z >= s.z0 - 0.4 && z <= s.z1 + 0.4) return true; return false; };
   const isWater = (x, z) => depthAt(x, z) > WATER_DEPTH && !onDeck(x, z);
@@ -1253,7 +1254,9 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     vis = clamp(camera.position.distanceTo(handPos) / 8, 1, 2.4);   // thicker when far away, so it reads on screen
     grip.scale.set(vis, vis, 1); reel.scale.setScalar(Math.min(vis, 1.8)); reel.position.set(0, -0.012 * vis, 0);
     _q.setFromAxisAngle(AY, yaw); _q2.setFromAxisAngle(AX, -pitch); qW.copy(_q).multiply(_q2);
-    if (hand) { rod.position.set(0, 0, 0); rod.quaternion.copy(handQ).invert().multiply(qW); }
+    const B = ctx.back, bw = hand && B ? B.w : 0;   // on a ladder both hands are busy: the rod is on the back (player.js)
+    if (bw > 0) { const k = bw * bw * (3 - 2 * bw); qW.slerp(_q.setFromUnitVectors(AZ, B.dir), k); _v.copy(handPos).lerp(B.pos, k); rod.position.copy(hand.worldToLocal(_v)); rod.quaternion.copy(handQ).invert().multiply(qW); }
+    else if (hand) { rod.position.set(0, 0, 0); rod.quaternion.copy(handQ).invert().multiply(qW); }
     else { rod.position.copy(handPos); rod.quaternion.copy(qW); }
     rod.visible = true;
     rod.updateMatrixWorld(true);
@@ -1339,7 +1342,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     if (depthE > 0.08 && horiz > 0.2) {
       const f = 1 - clamp(depthE / (horiz * 0.9 + depthE + 0.01), 0.02, 0.65);
       qx = lerp(tx, ex, f); qz = lerp(tz, ez, f); qy = surfaceY(qx, qz, t);
-      if (world.groundAt(qx, qz) < 0) { touch.line(lineCut, qx, qz, tx, ty, tz, tension, Math.min(0.1, Math.max(0, t - (lineCut.t ?? t)))); lineCut.t = t; }   // where the line cuts the water: a ring when it hangs still, a small V when it is dragged through
+      if (world.groundAt(qx, qz) < TIDE.y) { touch.line(lineCut, qx, qz, tx, ty, tz, tension, Math.min(0.1, Math.max(0, t - (lineCut.t ?? t)))); lineCut.t = t; }   // where the line cuts the water: a ring when it hangs still, a small V when it is dragged through
     } else if (state === 'fight' && Math.abs(depthE) <= 0.08 && horiz > 0.2) { touch.line(lineCut, ex, ez, tx, ty, tz, tension, Math.min(0.1, Math.max(0, t - (lineCut.t ?? t)))); lineCut.t = t; }   // (a fish just under the top: the line goes in right in front of it)
     else lineCut.on = false;
     const dist = Math.hypot(qx - tx, qz - tz) + Math.abs(qy - ty) * 0.3;

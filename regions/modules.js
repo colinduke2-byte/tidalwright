@@ -48,6 +48,9 @@ export const MODULES = {
   'steam-presence.js': ['generic', 'region.js islandNear only: the status text'],
   'terrain.js': ['generic', 'the home field from the home package (region.js home()); a region\'s field is built by world.setRegion with its own islands, seabed and zones (zone floors cached per zones array)'],
   'tides.js': ['generic', 'region.js islandNear only: tide effect fades away from land'],
+  'sealevel.js': ['global', 'the level of the sea now, fed once a frame by index.html; no atlas read'],
+  'tide-flat.js': ['global', 'the look of drained flats: a shader part, no atlas read'],
+  'tidestream.js': ['global', 'the tide stream round the islands it is given; no atlas read'],
   'travel.js': ['generic', 'fast-travel places are the home sea\'s islands (home package); away from home you are at none; route legs by home island ids; sleep at the Key dock'],
   'waterspouts.js': ['generic', 'region.js climate() stormy places and islandNear, rebuilt on a region change; the drift is read live from weather.js'],
   'wayfinder.js': ['generic', 'readSigns reads region.js islands() and climate(); the star paths, milestones and landfalls are the home sea\'s (home package) and run only at home'],
@@ -227,6 +230,7 @@ export const MODULES = {
   'footplant.js': ['global'],
   'galley.js': ['global'],
   'gamepad.js': ['global'],
+  'touchkeys.js': ['global'],
   'ground-detail.js': ['global'],
   'ground-paint.js': ['global'],
   'ground-tex.js': ['global', 'one small painted texture for ground and rock, made at load'],
@@ -255,6 +259,7 @@ export const MODULES = {
   'ketch.js': ['global'],
   'lobby-ui.js': ['global'],
   'instup.js': ['global', 'instance buffer uploads (perf review 2 P2-05): no world reads'],
+  'uploads.js': ['global', 'large geometry sent to the card a piece a frame (perf3): no world reads'],
   'lod.js': ['global'],
   'looks-char.js': ['global'],
   'mangroves.js': ['global'],
@@ -463,6 +468,7 @@ export const MODULES = {
 
   // Phase 13 task 1.6
   'coldwater.js': ['generic', 'cold water and the drysuit: the meter fills only where the current region\'s look.water.temp is set (none at home, the open sea or the coral chain); region fires from the package\'s town.fires and ctx.cold.addWarmth'],
+  'coldwear.js': ['global', 'warm clothes in the cold north: what a sailor puts on over the chosen look while the north\'s climate rules, and the queue that dresses a rig in slices (pure)'],
   // Phase 13 task 1.5
   'fjordboat.js': ['global', 'the fjord boat: her numbers, lapstrake hull, cuddy, fish well, square sail on a yard and side rudder, drawn by ship.js; reads nothing of any region'],
   // Phase 13 task 2.2

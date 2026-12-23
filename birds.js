@@ -18,6 +18,7 @@
 // Performance: one InstancedMesh per body plan (four near kits, one cheap far kit shared by every species, one for nests),
 // instances compacted every frame (only visible birds in the view are drawn), far birds use about 20 triangles, behaviour
 // runs only near the player, nothing allocates per frame.
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { islands as regionIslands, climate as regionClimate, islandNear, isHome, worldId, onRegionChange, life as regionLife } from './region.js';
@@ -863,6 +864,13 @@ function wadeRings(a, dt, E) {
 }
 
 // ---- herons, egrets and spoonbills: stalk the shallows, freeze, stab (spoonbills sweep); egrets roost in the mangroves at dusk
+/** The place a wading spot p has moved to with the tide: up or down the shore to where the water stands as it does at p at the mean level (at most 14 m off: a wide flat is simply bare, and they walk out on it). */
+export function atTide(p, E) {
+  if (!TIDE.live || !p || Math.abs(TIDE.y) < 0.04) return p;
+  let x = p.x, z = p.z; const want = (p.h ?? E.g(x, z)) + TIDE.y;
+  for (let k = 0; k < 3; k++) { const e = 1.5, d = want - E.g(x, z), gx = (E.g(x + e, z) - E.g(x - e, z)) / (2 * e), gz = (E.g(x, z + e) - E.g(x, z - e)) / (2 * e), s = Math.max(gx * gx + gz * gz, 9e-4), l = Math.min(1, 7 * Math.sqrt(s) / Math.max(Math.abs(d), 1e-6)); x += gx * d / s * l; z += gz * d / s * l; }
+  const m = Math.hypot(x - p.x, z - p.z), q = m > 14 ? 14 / m : 1; return { x: p.x + (x - p.x) * q, z: p.z + (z - p.z) * q };
+}
 function pickNear(a, list, r) {
   if (!list || !list.length) return null;
   for (let i = 0; i < 10; i++) { const p = list[(R() * list.length) | 0]; if (hyp(p.x - a.x, p.z - a.z) < r) return p; }
@@ -877,13 +885,13 @@ function wader(a, dt, E) {
   switch (a.st) {
     case 'idle': case 'freeze':
       a.st = 'freeze'; a.tm -= dt; standPose(0.45, 0.82 * nk); a.lamp *= 0.85; ground();
-      if (P.sweep) { a.st = 'stalk'; a.tm = 4 + R() * 4; const p = pickNear(a, P.spots, 10); if (p) { a.tx = p.x; a.tz = p.z; } break; }
-      if (a.tm <= 0) { if (R() < 0.45) { a.st = 'strike'; a.tm = 0.55; } else { const p = pickNear(a, P.spots, 14); if (p && E.g((p.x + a.x) / 2, (p.z + a.z) / 2) > -0.35) { a.tx = p.x; a.tz = p.z; a.st = 'stalk'; } a.tm = 2 + R() * 5; } }
+      if (P.sweep) { a.st = 'stalk'; a.tm = 4 + R() * 4; const p = atTide(pickNear(a, P.spots, 10), E); if (p) { a.tx = p.x; a.tz = p.z; } break; }
+      if (a.tm <= 0) { if (R() < 0.45) { a.st = 'strike'; a.tm = 0.55; } else { const p = atTide(pickNear(a, P.spots, 14 + (TIDE.live ? 12 : 0)), E); if (p && E.g((p.x + a.x) / 2, (p.z + a.z) / 2) > TIDE.y - 0.35) { a.tx = p.x; a.tz = p.z; a.st = 'stalk'; } a.tm = 2 + R() * 5; } }
       break;
     case 'stalk':
       if (P.sweep) {   // head down, bill swinging side to side, walking slowly
         a.tm -= dt; standPose(1.0, 0.95 * nk); a.yaw += Math.sin(E.t * 2.6 + a.oa) * 1.6 * dt;
-        if (stepTo(a, a.tx, a.tz, P.speed, dt) || a.tm <= 0) { const p = pickNear(a, P.spots, 10); if (p && E.g((p.x + a.x) / 2, (p.z + a.z) / 2) > -0.35) { a.tx = p.x; a.tz = p.z; } a.tm = 4 + R() * 4; }
+        if (stepTo(a, a.tx, a.tz, P.speed, dt) || a.tm <= 0) { const p = atTide(pickNear(a, P.spots, 10), E); if (p && E.g((p.x + a.x) / 2, (p.z + a.z) / 2) > TIDE.y - 0.35) { a.tx = p.x; a.tz = p.z; } a.tm = 4 + R() * 4; }
       } else { standPose(0.25, 1.08 * nk); if (stepTo(a, a.tx, a.tz, P.speed, dt)) { a.st = 'freeze'; a.tm = 2 + R() * 5; } }
       ground(); break;
     case 'strike': {
@@ -904,7 +912,7 @@ function wader(a, dt, E) {
     }
     case 'roost':
       settle(a, dt, a.tx, a.ty, a.tz, a.yaw); a.hp += (0.15 - a.hp) * lerpK(4, dt); a.neck += (0.6 * nk - a.neck) * lerpK(4, dt);
-      if (!wantRoost && a.dp > fear) { const p = pickNear(a, P.spots, 120); if (p) { a.roosting = false; a.tx = p.x; a.tz = p.z; a.ty = E.g(p.x, p.z); a.yaw = Math.atan2(p.x - a.x, p.z - a.z); startTakeoff(a, E, false, 'fly', 0); } }
+      if (!wantRoost && a.dp > fear) { const p = atTide(pickNear(a, P.spots, 120), E); if (p) { a.roosting = false; a.tx = p.x; a.tz = p.z; a.ty = E.g(p.x, p.z); a.yaw = Math.atan2(p.x - a.x, p.z - a.z); startTakeoff(a, E, false, 'fly', 0); } }
       return;
   }
   if (a.st !== 'takeoff' && a.st !== 'fly' && a.st !== 'roost') {
@@ -913,7 +921,7 @@ function wader(a, dt, E) {
     } else if (a.d3 < fear) {
       const dx = a.x - E.px, dz = a.z - E.pz; let best = null, bs = -1e9;
       for (let i = 0; i < 8 && P.spots.length; i++) { const p = P.spots[(R() * P.spots.length) | 0], s = (p.x - a.x) * dx + (p.z - a.z) * dz - Math.abs(hyp(p.x - a.x, p.z - a.z) - 50) * 3; if (s > bs) { bs = s; best = p; } }
-      if (best) { a.tx = best.x; a.tz = best.z; a.ty = E.g(best.x, best.z); startTakeoff(a, E, true, 'fly', 0); if (P.call) E.call(P.call, a.x, a.y, a.z); }
+      if (best) { best = atTide(best, E); a.tx = best.x; a.tz = best.z; a.ty = E.g(best.x, best.z); startTakeoff(a, E, true, 'fly', 0); if (P.call) E.call(P.call, a.x, a.y, a.z); }
     }
   }
 }
@@ -945,12 +953,12 @@ function shorebird(a, dt, E) {
     a.hp += (0.1 - a.hp) * lerpK(10, dt);
   } else {
     a.tm -= dt; a.hp = 0.2 + 0.9 * Math.max(0, Math.sin(E.t * (P.peck ?? 13) + a.oa)) ** 2; a.lamp *= 0.7; turnSmooth(a, a.yaw, 5, dt);   // a turn in hand runs out
-    if (a.tm <= 0) { for (let k = 0; k < 5; k++) { a.tx = F.x + (R() - 0.5) * F.spread; a.tz = F.z + (R() - 0.5) * F.spread; const h = E.g(a.tx, a.tz); if (h > F.lo && h < F.hi) break; a.tx = F.x; a.tz = F.z; } a.st = 'run'; }
+    if (a.tm <= 0) { for (let k = 0; k < 5; k++) { a.tx = F.x + (R() - 0.5) * F.spread; a.tz = F.z + (R() - 0.5) * F.spread; const h = E.g(a.tx, a.tz) - TIDE.y; if (h > F.lo && h < F.hi) break; a.tx = F.x; a.tz = F.z; } a.st = 'run'; }
   }
   if (a.dp < P.shy * E.fearK && !F.alarm) {   // the whole flock moves off together
     F.alarm = 2; E.stats.flushes++; const dx = F.x - E.px, dz = F.z - E.pz; let best = null, bs = -1e9;
     for (let i = 0; i < 10; i++) { const p = F.spots[(R() * F.spots.length) | 0], dd = hyp(p.x - F.x, p.z - F.z); const s = (p.x - F.x) * dx + (p.z - F.z) * dz - Math.abs(dd - 35) * 4; if (s > bs) { bs = s; best = p; } }
-    if (best) { F.x = best.x; F.z = best.z; F.gen++; if (P.call) E.call(P.call, a.x, a.y, a.z); }
+    if (best) { best = atTide(best, E); F.x = best.x; F.z = best.z; F.gen++; if (P.call) E.call(P.call, a.x, a.y, a.z); }
   }
   if (a.flk !== F.gen) {
     a.flk = F.gen; a.tx = F.x + (R() - 0.5) * F.spread * 0.7; a.tz = F.z + (R() - 0.5) * F.spread * 0.7;
@@ -958,10 +966,10 @@ function shorebird(a, dt, E) {
   }
   a.y += (E.g(a.x, a.z) - a.y) * lerpK(10, dt);
 }
-function groundFlockTick(F, dt) {
+function groundFlockTick(F, dt, E) {
   if (F.alarm) F.alarm = Math.max(0, F.alarm - dt);
-  F.t -= dt;
-  if (F.t <= 0 && F.spots.length) { for (let i = 0; i < 6; i++) { const p = F.spots[(R() * F.spots.length) | 0]; if (hyp(p.x - F.x, p.z - F.z) < 14) { F.x = p.x; F.z = p.z; F.gen++; break; } } F.t = 15 + R() * 25; }
+  F.t -= dt; if (TIDE.jump) F.t = 0;
+  if (F.t <= 0 && F.spots.length) { for (let i = 0; i < 6; i++) { const p = atTide(F.spots[(R() * F.spots.length) | 0], E); if (hyp(p.x - F.x, p.z - F.z) < (TIDE.live ? 22 : 14)) { F.x = p.x; F.z = p.z; F.gen++; break; } } F.t = 15 + R() * 25; }
 }
 
 // ---- air flocks: parrots between groves, swifts round the peak, kittiwakes and sooty terns wheeling over the colony.
@@ -2192,7 +2200,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     E.fearK = mode === 'dive' ? (fy < -0.8 ? 0.15 : 0.7) : mode === 'swim' ? 0.75 : 1;
     if (!E.boat && mode === 'walk' && spd > 4.2 && spd < 30) E.fearK *= 1.4;
     E.night = SHARED.night ? SHARED.night.value : 0; E.hour = state && state.hour ? state.hour() : 12;
-    E.under = camera.position.y < -0.2;
+    E.under = camera.position.y < TIDE.y - 0.2;
     seaT -= dt;
     if (seaT <= 0) { seaT = 0.5; manageSea(fx, fz, E.boat); regionColonies(fx, fz); }
     runCrowdJobs();
@@ -2209,7 +2217,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
       if (Bc.away) continue;
       E.rep = Bc.rep;
       for (const F of Bc.air) airFlockTick(F, dt, E);
-      for (const F of Bc.ground) groundFlockTick(F, dt);
+      for (const F of Bc.ground) groundFlockTick(F, dt, E);
       const A = Bc.agents; agents += A.length;
       for (let i = 0; i < A.length; i++) { stepAgent(A[i], dt); drawAgent(A[i], cp, ISLE_DRAW); }
       for (const N of Bc.nests) {

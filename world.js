@@ -11,7 +11,7 @@ import { planReef, buildReef, REEFZONE } from './reef.js';
 import { createField, createTerrainTiles, seabed as homeSeabed } from './terrain.js';
 import { offShorePlots } from './veg-kit.js';   // Driftwood Key's buildings that stand on the beach: no palm inside them
 import { nearestAir, HAZE, seaGone } from './horizon.js';
-import { keyFar, stepFade, thinFar, thinNear } from './farmarks.js';   // Phase 14 (I-06, I-11): the Key's palms from afar; the change from a far island to the near one
+import { keyFar, stepFade, thinFar, thinNear, closeSurf } from './farmarks.js';   // Phase 14 (I-06, I-11): the Key's palms from afar; the change from a far island to the near one
 import { createChunkedInstances, sunShadowHalf, shadowNear, frameBudget } from './lod.js';
 import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
 import { CARVINGS } from './carvings.js';   // the star-path stones on the Key: the props keep clear of them
@@ -27,6 +27,7 @@ import { seabed as openSeabed } from './regions/open/region.js';
 import { createDisposeQueue, treeSteps } from './regions/dispose.js';
 import { createGroundLife } from './groundlife.js';   // grass, weeds, flowers and stones round a walker
 import { watchSceneAdds } from './regions/home-hide.js';
+import { sendSteps, NEXT_FRAME } from './uploads.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
 // Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
@@ -826,6 +827,8 @@ function extendView(scene, camera, look, k) {
 
 // ---------- island streaming ----------
 const LOAD_AT = 1200, UNLOAD_AT = 1500, CELL = 16;
+/** An island's build, then its big arrays sent to the card a piece a frame, before it is put in the scene (its far version stands till then). */
+function* sent(gen) { const res = yield* gen; if (res && res.group) yield* sendSteps(res.group); return res; }
 class Islands {
   constructor({ root, records, kinds, field, shore, queue = null }) {
     this.root = root; this.kinds = kinds; this.field = field; this.shore = shore; this.queue = queue;
@@ -858,7 +861,7 @@ class Islands {
       }
       const showNear = E.state === 'loaded' && de < LOAD_AT + 100, farObj = E.far ? (E.far.group || E.far) : null;
       const k = farObj ? stepFade(E.fade || 0, showNear, E.state === 'loaded' ? de : 0, dt) : 0;   // 0 far .. 1 near (farmarks.js: the far trees go one by one)
-      if (farObj) { farObj.visible = k < 1 && de < Infinity; if (k !== (E.fade || 0)) thinFar(farObj, k); E.fade = k; if (E.state === 'loaded' && E.res.group) thinNear(E.res.group, k); }
+      if (farObj) { farObj.visible = k < 1 && de < Infinity; if (k !== (E.fade || 0)) thinFar(farObj, k); E.fade = k; if (k === 0) closeSurf(farObj, de); if (E.state === 'loaded' && E.res.group) thinNear(E.res.group, k); }
       if (E.state === 'loaded') {
         if (E.res.group) E.res.group.visible = showNear || k > 0 || !(farObj || E.res.far);
         if (E.res.far) E.res.far.visible = !showNear && !farObj;
@@ -879,7 +882,7 @@ class Islands {
     E.state = 'loading'; E.t0 = performance.now(); this.stats.loading = E.I.id;
     try {
       const r = E.mod.build(E.I, this.ctx(E.I, E.field));
-      if (r && typeof r.next === 'function') E.gen = r; else this.finish(E, r);
+      if (r && typeof r.next === 'function') E.gen = sent(r); else this.finish(E, r);
     } catch (e) { console.warn(`Island ${E.I.id}: build failed (${e.message})`); E.state = 'failed'; this.stats.loading = null; }
   }
   step(E, budget) {
@@ -889,6 +892,7 @@ class Islands {
         const c0 = performance.now(), s = E.gen.next(), cm = performance.now() - c0;
         this.stats.chunks++; if (cm > this.stats.maxChunkMs) this.stats.maxChunkMs = cm;
         if (s.done) { E.gen = null; this.finish(E, s.value); }
+        else if (s.value === NEXT_FRAME) break;   // (a piece of it went to the card: one a frame, uploads.js)
       }
     } catch (e) { console.warn(`Island ${E.I.id}: build failed (${e.message})`); E.gen = null; E.state = 'failed'; this.stats.loading = null; }
   }

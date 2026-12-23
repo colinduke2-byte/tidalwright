@@ -38,6 +38,7 @@ import { ZONES, ISLANDS } from './atlas.js';
 import { N, mulberry } from './terrain.js';
 import { SITES } from './sealife.js';
 import { frameBudget } from './lod.js';
+import { SEA } from './sealevel.js';   // the tide (0 while it is off)
 import { touch } from './watertouch.js';   // where her hull opens the mat; the white along it
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
@@ -109,11 +110,18 @@ export function kelpPush(wx, wy, wz, kH, pushes, out) {
   }
   return out;
 }
+// How far over the tidal stream lays the kelp here: metres at the top for each metre of its height, eased (one value for all of it: the stream where the camera is).
+const RUN = new THREE.Vector2();
+function runKelp(ocean, x, z, dt) {
+  const F = ocean && ocean.force, v = F && F.streamNow ? F.streamNow(x, z) : null, e = 1 - Math.exp(-Math.min(dt, 1) * 0.4);
+  RUN.x += ((v ? v.x : 0) * 0.9 - RUN.x) * e; RUN.y += ((v ? v.z : 0) * 0.9 - RUN.y) * e;
+}
 // The surge sway (reference for the shader): offset in metres at normalised height kH of a plant at (ix, iz), kHt tall.
 export function kelpSway(ix, iz, kH, kHt, t, surge, out) {
   const bend = Math.pow(Math.max(kH, 0), 1.4), ph = t * surge.z + ix * 0.021 + iz * 0.017, s = Math.sin(ph) * bend * (0.4 + 0.035 * kHt);
-  out.x = surge.x * s + Math.sin(t * 0.7 + ix * 0.3 + kH * 4) * 0.22 * bend;
-  out.z = surge.y * s + Math.cos(t * 0.6 + iz * 0.3 + kH * 3) * 0.22 * bend;
+  const l = bend * kHt;   // the tidal stream lays the plants over, all one way (RUN)
+  out.x = RUN.x * l + surge.x * s + Math.sin(t * 0.7 + ix * 0.3 + kH * 4) * 0.22 * bend;
+  out.z = RUN.y * l + surge.y * s + Math.cos(t * 0.6 + iz * 0.3 + kH * 3) * 0.22 * bend;
   return out;
 }
 
@@ -123,7 +131,7 @@ const KELP_VERT = /* glsl */`
   float kH = clamp(position.y, 0.0, 1.0);
   float kBend = pow(kH, 1.4);
   float kPh = uTime * uKSurge.z + dot(kIp.xz, vec2(0.021, 0.017));
-  vec2 kOff = uKSurge.xy * (sin(kPh) * kBend * (0.4 + 0.035 * kHt))
+  vec2 kOff = uKRun * kBend * kHt + uKSurge.xy * (sin(kPh) * kBend * (0.4 + 0.035 * kHt))
             + vec2(sin(uTime * 0.7 + kIp.x * 0.3 + kH * 4.0), cos(uTime * 0.6 + kIp.z * 0.3 + kH * 3.0)) * 0.22 * kBend;
   kOff += vec2(sin(uTime * 2.1 + position.y * 37.0 + kIp.z + position.x * 3.0), cos(uTime * 1.9 + position.z * 5.0 + kIp.x)) * 0.08 * aFlex * uKSurge.w;
   vec3 kW = (instanceMatrix * vec4(position, 1.0)).xyz + vec3(kOff.x, 0.0, kOff.y);
@@ -152,9 +160,9 @@ const KELP_VERT = /* glsl */`
   if (kUp > 0.0 && uKOrg.z > 0.0) {
     vec2 g = (kW.xz + kOff - kOff0 - uKOrg.xy) / uKOrg.z; vec2 fr = fract(clamp(g, 0.0, 5.999)), e6 = min(g, 6.0 - g); int gi = int(clamp(g.x, 0.0, 5.999)) + 7 * int(clamp(g.y, 0.0, 5.999));
     float sea = mix(mix(uKSea[gi], uKSea[gi + 1], fr.x), mix(uKSea[gi + 7], uKSea[gi + 8], fr.x), fr.y);
-    kSink -= kUp * ((1.0 - kH) * kHt * 0.93 + 0.02 + 0.26 * fract(sin(dot(kIp.xz, vec2(0.129, 0.782))) * 437.58) + sea * smoothstep(-1.0, 0.0, min(e6.x, e6.y)));
+    kSink -= kUp * ((1.0 - kH) * kHt * 0.93 + 0.02 + 0.26 * fract(sin(dot(kIp.xz, vec2(0.129, 0.782))) * 437.58) + (sea - uTwSea) * smoothstep(-1.0, 0.0, min(e6.x, e6.y)));
   }
-  vec3 kWo = vec3(kOff.x, -kSink, kOff.y);
+  vec3 kWo = vec3(kOff.x, uTwSea * mix(kH, 1.0, kUp) - kSink, kOff.y);   // (the tide: the floats hold the top at the surface, the stipe stretches straight or lies over)
   vec3 kc0 = instanceMatrix[0].xyz, kc1 = instanceMatrix[1].xyz, kc2 = instanceMatrix[2].xyz;
   transformed += vec3(dot(kc0, kWo) / dot(kc0, kc0), dot(kc1, kWo) / dot(kc1, kc1), dot(kc2, kWo) / dot(kc2, kc2));`;
 
@@ -586,9 +594,9 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
   };
   const pushes = U.push.value;
   const mKelp = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'kelpforest-kelp', onShader: (sh) => {
-    sh.uniforms.uKPush = U.push; sh.uniforms.uKBoat = U.boat; sh.uniforms.uKSea = U.sea; sh.uniforms.uKOrg = U.org; sh.uniforms.uKSurge = U.surge; sh.uniforms.uKUw = SHARED.uw; sh.uniforms.uKSun = SHARED.sunDir;
+    sh.uniforms.uKPush = U.push; sh.uniforms.uKBoat = U.boat; sh.uniforms.uKSea = U.sea; sh.uniforms.uKOrg = U.org; sh.uniforms.uKSurge = U.surge; sh.uniforms.uKUw = SHARED.uw; sh.uniforms.uKSun = SHARED.sunDir; sh.uniforms.uTwSea = SEA.u; sh.uniforms.uKRun = { value: RUN };
     // (seen from above water the gold is held down to brown and olive, awash or dry alike, and a low sun's orange partly taken back out, or the blades burn neon: the reefs do the same in ocean.js)
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec4 uKPush[4];\nuniform vec4 uKBoat[3];\nuniform float uKSea[49]; uniform vec3 uKOrg;\nuniform vec4 uKSurge;\nuniform vec4 uKUw; uniform vec3 uKSun;\nattribute float aFlex;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uTwSea; uniform vec2 uKRun;\nuniform vec4 uKPush[4];\nuniform vec4 uKBoat[3];\nuniform float uKSea[49]; uniform vec3 uKOrg;\nuniform vec4 uKSurge;\nuniform vec4 uKUw; uniform vec3 uKSun;\nattribute float aFlex;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0);\nif (uKUw.x < 0.5) vColor.rgb *= mix(vec3(0.21, 0.72, 2.6), vec3(0.50, 0.64, 1.6), smoothstep(0.12, 0.5, uKSun.y));\n' + KELP_VERT);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;').replace('#include <color_fragment>', '#include <color_fragment>\n' + LEAF_FRAG);
   } });
@@ -1324,6 +1332,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
         on = true;
         const wind = ocean && ocean.wind ? ocean.wind.speed : 5, wd = ocean && ocean.wind ? ocean.wind.dir : 0, amp = 0.3 + 0.35 * sm(2, 12, wind);   // a gentler surge 12 m down
         U.surge.value.set(Math.sin(wd) * amp, Math.cos(wd) * amp, 0.5, 0.7 + 0.5 * sm(2, 12, wind));
+        runKelp(ocean, fx, fz, dt);
         // the diver pushes the kelp aside; nothing reaches the surface, so the boat parts nothing and is not slowed
         const pp = player ? player.position : null, pm = player ? player.mode : 'helm', inWater = pm === 'swim' || pm === 'dive';
         if (pp && inWater) {
@@ -1461,6 +1470,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       // surge: stronger with wind and swell
       const wind = ocean && ocean.wind ? ocean.wind.speed : 5, wd = ocean && ocean.wind ? ocean.wind.dir : 0, amp = 0.45 + 0.5 * sm(2, 12, wind);
       U.surge.value.set(Math.sin(wd) * amp, Math.cos(wd) * amp, 0.55, 0.8 + 0.6 * sm(2, 12, wind));
+      runKelp(ocean, fx, fz, dt);
 
       if (ocean && ocean.heightAt) {   // the water the canopy floats on
         const O = U.org.value, q = SEA_NET; O.set(Math.round(fx / q) * q - 3 * q, Math.round(fz / q) * q - 3 * q, q); const Y = U.sea.value;

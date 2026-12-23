@@ -22,7 +22,7 @@ ok(n(/\{/g) === n(/\}/g) && n(/\(/g) === n(/\)/g) && !/undefined|NaN|\[object/.t
 ok(!/[^\w.-]\d+(?![\w.])(?!\s*\/)/.test(code.replace(/vec\d|mat\d/g, '')), 'every number is a float');
 const used = new Set(code.match(/\bsb\w+/g)), made = new Set([...code.matchAll(/(?:float|vec[234]|bool) ([^;]*);/g)].flatMap((m) => m[1].match(/\bsb\w+(?= =)/g) || []));
 ok([...used].every((v) => made.has(v)), `every name is declared (${used.size})${[...used].filter((v) => !made.has(v)).join(' ')}`);
-ok(/uTwRefl < 0\.5/.test(code) && /sbH = -vTwWorld\.y/.test(code) && L.top[0] >= 0.05 && L.top[1] > L.top[0], 'under the sea only, and not in its mirror');
+ok(/uTwRefl < 0\.5/.test(code) && /sbH = uTwSea - vTwWorld\.y/.test(code) && L.top[0] >= 0.05 && L.top[1] > L.top[0], 'under the sea only, and not in its mirror');
 ok(L.near[0] >= 10 && L.near[1] <= 32 && L.above[1] <= 6, `to ${L.near[1]} m under water; from above, to ${L.above[1]} m of depth`);
 const src = readFileSync(new URL('../../terrain.js', import.meta.url), 'utf8');
 ok(src.includes('${GROUND_DETAIL.frag()}${SEABED_DETAIL.frag()}') && src.includes('SEABED_DETAIL.uniforms') && src.includes('SEABED_DETAIL.fragHead()'), 'in the ground\'s program, right after the land\'s marks');

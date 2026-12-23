@@ -58,6 +58,7 @@
 // Solo (no net, or net.mode 'solo'): update() does exactly what index.html did in Demo 1 and nothing else.
 import * as THREE from 'three';
 import { buildCharacter, PALETTES } from './character.js';
+import { WEAR, dress, undress } from './coldwear.js';
 import { createStationDriver, boatRail } from './crew-stations.js';   // people aboard run the animator at their station (Phase 9, A3)
 import { makeToonMaterial, PALETTE } from './shared.js';
 import { RIG, headSheetLead } from './ship.js';
@@ -421,7 +422,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     if (T && T.toMode === 'helm') {
       const at = player.debug.st.boardAt, y = deckY(b.z, b.x), end = T.path && T.path[T.path.length - 1];
       T.toMode = 'crew'; T.toSeat = false; at.x = b.x; at.y = y; at.z = b.z; if (end) { end.x = b.x; end.y = y; end.z = b.z; }
-      my.lx = b.x; my.lz = b.z; my.vx = my.vz = 0; my.hPrev = NaN;
+      my.lx = b.x; my.lz = b.z; my.vx = my.vz = 0; my.hPrev = NaN; my.ex = my.ez = 0;
     } else if (player.mode === 'helm') standUp(b.x, b.z);
     my.seat = 'deck'; ask('deck');
   }
@@ -563,16 +564,16 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const palOf = (p) => (typeof p === 'string' && (Object.prototype.hasOwnProperty.call(PALETTES, p) || isLookCode(p)) ? p : 'islander');   // a palette name or a look code
   function rigFor(peer, pal) {
     let e = rigs.get(peer);
-    if (e && e.pal === pal) return e;
+    if (e && e.pal === pal) { if (e.cold !== WEAR.cold) { e.cold = WEAR.cold; dress(e.rig, rigOptsFor(pal)); } return e; }   // (warm things on in the cold north, and off again)
     if (e) dropRig(peer);
     const rig = buildCharacter(rigOptsFor(pal));
     rig.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    e = { rig, pal, seat: null, x: 0, z: 0, f: 0, ph: 0, sp: 0, pull: 0, seen: 0, yr: 0, rud: 0, side: -1, drv: createStationDriver(rig), o: { kind: 'stand' } };
+    e = { rig, pal, cold: WEAR.cold, seat: null, x: 0, z: 0, f: 0, ph: 0, sp: 0, pull: 0, seen: 0, yr: 0, rud: 0, side: -1, drv: createStationDriver(rig), o: { kind: 'stand' } };
     rigs.set(peer, e);
     return e;
   }
   function dropRig(peer) {
-    const e = rigs.get(peer); if (!e) return;
+    const e = rigs.get(peer); if (!e) return; undress(e.rig);
     if (e.rig.root.parent) e.rig.root.parent.remove(e.rig.root);
     e.rig.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
     if (e.line) { if (e.line.parent) e.line.parent.remove(e.line); e.line.geometry.dispose(); }
@@ -990,7 +991,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       // Demo 1, unchanged at the helm. On deck (agent HC) she sails on with nobody steering: tiller amidships, the sheet
       // trimming itself as for a lone helm. With nobody aboard her sails come down and she drifts to a stop.
       const helm = player.mode === 'helm', tr = transitTo(), deck = !helm && (player.mode === 'crew' || tr === 'crew');
-      if (tr === 'crew') { const b = player.debug.st.boardAt; my.lx = b.x; my.lz = b.z; my.vx = my.vz = 0; my.hPrev = NaN; }   // climbing aboard onto the deck
+      if (tr === 'crew') { const b = player.debug.st.boardAt; my.lx = b.x; my.lz = b.z; my.vx = my.vz = 0; my.hPrev = NaN; my.ex = my.ez = 0; }   // climbing aboard onto the deck
       boatInput.rudder = helm ? kr : 0; boatInput.trim = helm ? kt : 0;
       boat.crewed = helm || deck;
       shipKeys(input && input.pressed, helm || (deck && my.lz > 2.0), helm ? 'helm' : null);   // X: the anchor from the helm or the bow

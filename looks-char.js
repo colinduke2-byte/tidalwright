@@ -16,6 +16,8 @@
 // Added (not in the draft): the starting shirt and shorts, a shirt washed up on a beach after a storm, and two bathing
 // costumes for the water. Sailing-era cloth only: linen, wool, canvas, oilskin and leather.
 
+import { WEAR, coldOpts } from './coldwear.js';   // warm clothes in the cold north
+
 // ═════════════════════════════ THE TABLE (every number and colour in one place) ═════════════════════════════
 export const LOOK_TABLE = {
   builds: [['slight', 'Slight'], ['average', 'Average'], ['sturdy', 'Sturdy'], ['broad', 'Broad'], ['stout', 'Stout']],
@@ -208,7 +210,7 @@ export function shopList() {
 }
 
 /** Build options for a co-op key: a look code (encodeLook) or, from players without one, a palette name. */
-export function rigOptsFor(key) { const L = decodeLook(key); return L ? lookOpts(L) : { palette: typeof key === 'string' && key ? key : 'islander' }; }
+export function rigOptsFor(key) { const L = decodeLook(key), o = L ? lookOpts(L) : { palette: typeof key === 'string' && key ? key : 'islander' }; return WEAR.cold ? coldOpts(o) : o; }   // (friends dress for the north too)
 /** The shirt colour of a look code (the name tag's dot), or null for a palette name. */
 export function shirtOf(key) { const L = decodeLook(key); return L ? lookOpts(L).palette.shirt ?? null : null; }
 /** True for a well-formed look code, without making anything (safe to call on every presence update). */

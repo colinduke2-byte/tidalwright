@@ -37,6 +37,7 @@
 //
 // For the town (agent V): rumours(max) gives plain sentences for the tavern; hear(id) marks what a rumour names as
 // heard (it shows on the map and the compass). For missions: active(), upcoming(days), inEvent(x, z, kind), on(fn).
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { ISLANDS, islandNear, zoneAt } from './atlas.js';
 import { moonPhase, MOON_DAYS, SPAWN_HOOKS } from './rarity.js';
@@ -1162,7 +1163,7 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
       const G = Gnow(); gNow = G;
       if ((listT -= dt) <= 0) { listT = 0.25; refreshLists(G); syncMap(actives); }
       if ((chainT -= dt) <= 0) { chainT = 1; chain(); }
-      const under = camera.position.y < -0.05 || SHARED.diveMix.value > 0.5;
+      const under = camera.position.y < TIDE.y - 0.05 || SHARED.diveMix.value > 0.5;
       // the squid come to light: the boat's lantern at night, with someone near the boat
       const lamp = sky ? sky.lamp : 0, nearB = boat && player ? Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) < 40 || player.mode === 'helm' || player.mode === 'crew' : true;
       squidLight = clamp((lamp - 0.3) / 0.5, 0, 1) * (nearB ? 1 : 0.2);
@@ -1272,7 +1273,7 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
       if (atHome()) return;
       if (!Number.isFinite(dt) || dt < 0) dt = 0;
       if (focus) { fx = focus.x; fz = focus.z; }
-      updateSky(dt, Gnow(), camera.position.y < -0.05 || SHARED.diveMix.value > 0.5, true);
+      updateSky(dt, Gnow(), camera.position.y < TIDE.y - 0.05 || SHARED.diveMix.value > 0.5, true);
       if (!guided()) stepToast(dt);
     },
     debug: { skyNow, get actives() { return actives; }, get leads() { return leads; } },

@@ -12,6 +12,7 @@
 //   drawn on the ground (paving, steps, garden beds, plinths): scan() reads that off the drawn meshes round the walker.
 //   In the shader each plant shrinks away toward its own range from the walker, so nothing pops; no shadows are cast.
 // growth(g, h, slope, r) is the rule of what grows, by the ground's colour; tests/land/groundlife-node.mjs checks it.
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { foliageMaterial, frond } from './foliage.js';
 import { frameBudget } from './lod.js';
@@ -236,7 +237,7 @@ export function createGroundLife({ world, parent, cold = () => false }) {
   }
   let since = 0;
   function update(dt, f) {
-    const up = LIFE.on && f && f.y > -0.8 && world.groundAt(f.x, f.z) > -2.2;
+    const up = LIFE.on && f && f.y > TIDE.y - 0.8 && world.groundAt(f.x, f.z) > -2.2;
     if (!up) { hide(); return; }
     off = false; CENTRE.value.set(f.x, f.y, f.z);
     look -= dt; if (look <= 0 && !job) {   // twice a second: is there anything new to read?

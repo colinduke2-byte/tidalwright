@@ -18,7 +18,10 @@
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
-import { buildCharacter, createAnimator } from './character.js';
+import { buildCharacter, createAnimator, PALETTES } from './character.js';
+import { WEAR, coldOpts, coldSwitch, dress, undress, dressTick } from './coldwear.js';   // warm clothes in the cold north
+import { NOW } from './oneworld.js';
+import { hasDrysuit } from './coldwater.js';
 import { LOOK_TABLE, WARDROBE, ITEM, SLOTS, SLOT_NAME, SELLERS, RESCUE_GIFTS, FOUND, defaultLook, emptyChar, cleanChar, cleanLook, lookOpts, encodeLook,
   grant, buy, owns, shopList } from './looks-char.js';
 import { UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
@@ -57,16 +60,29 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
   const playerRig = () => player.model?.userData?.rig ?? null;
   const helmRig = () => player.captain?.children?.[0]?.userData?.rig ?? null;
   let applied = '';      // the look on the player now ('' = as built: the lobby colours)
+  let warm = '';         // '' in light clothes; 'w' or 'd' (with the drysuit) dressed for the north
+  WEAR.palettes = PALETTES;
   function apply() {
     const L = C().look, code = L ? encodeLook(L) : '';
     if (code === applied) return;
+    if (WEAR.cold) { warm = ''; warmNew = true; applied = code; if (net && net.setPresence) net.setPresence({ lk: code || null }); return dressFor(); }   // chosen in the north: warm things over it
+    undress(playerRig()); undress(helmRig());
     const pr = playerRig(), hr = helmRig();
     if (L) { const o = lookOpts(L); if (pr && pr.restyle) pr.restyle(o); if (hr && hr !== pr && hr.restyle) hr.restyle({ ...o, suit: null }); }
     else { if (pr && pr.restyle) pr.restyle({ palette: palName() }); if (hr && hr !== pr && hr.restyle) hr.restyle({}); }
     applied = code;
     if (net && net.setPresence) net.setPresence({ lk: code || null });
   }
-  state.on('load', () => { state.g.char = cleanChar(state.g.char); finds0 = -1; apply(); });
+  // The cold north: the same look with warm things over it, put on in slices as you sail in (at once on a load there, before anything is seen).
+  let warmNew = true;
+  function dressFor() {
+    coldSwitch(NOW.w.north); const want = !WEAR.cold ? '' : hasDrysuit(state.g) ? 'd' : 'w'; if (want === warm) { warmNew = false; return; }
+    const was = warm; warm = want; const L = C().look, pr = playerRig(), hr = helmRig(), o = L ? lookOpts(L) : { palette: palName() }, h = L ? { ...o, suit: null } : { suit: null };
+    const put = (rig, q, fresh) => { if (rig) { if (fresh) { undress(rig); rig.restyle?.(q); } else dress(rig, q); } };
+    put(pr, want ? coldOpts(o, { drysuit: want === 'd' }) : o, warmNew); if (hr !== pr && !(was && want)) put(hr, want ? coldOpts(h) : h, warmNew);   // (buying the drysuit there changes only what you swim in)
+    warmNew = false;
+  }
+  state.on('load', () => { state.g.char = cleanChar(state.g.char); finds0 = -1; apply(); warmNew = true; });
 
   // ---------------------------------------------------------------- found and given
   function give(id, how) {
@@ -389,7 +405,7 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
   // a new game: choose your sailor once the menu has gone
   if (menu) { const prev = menu.onNewGame; menu.onNewGame = (...a) => { const r = prev ? prev(...a) : undefined; open('make'); return r; }; }
 
-  function update() { if (!stall) placeStall(); }
+  function update() { if (!stall) placeStall(); dressFor(); dressTick(); }
   apply();
   return { update, open, close: () => close(false), apply, get isOpen() { return isOpen; }, get code() { return applied; }, data: C, get stall() { return stall; }, get chest() { return chest; },
     debug: { get draft() { return draft; }, preview: () => pv, give, randomise: () => { randomise(); if (root) render(); }, get draws() { return draws; }, get idling() { return !!idleTimer; }, idleTick, GROUPS } };

@@ -41,7 +41,7 @@ import { ISLANDS } from './layout.js';
 import { shiftOf } from '../../places.js';
 const { x: OX, z: OZ } = shiftOf('north-longfjord');
 import { PEOPLE, KEEPER } from './people.js';
-import { createLights, LIGHT } from './lights.js';
+import { lightSteps, LIGHT } from './lights.js';
 import { COL, loc, P2, post, path, hungFish, cords, Quads, planStreet, dressStreet, segD } from './town-parts.js';
 import { ROOMED, FOLK as INDOORS, roomList, createDoors, paint } from './rooms.js';   // the hall and two houses, furnished, to walk into
 import { roomsSteps } from '../../town-rooms.js';
@@ -1219,11 +1219,13 @@ export function installTown(ctx = {}) {
   }
 
   // ---- the lights and smoke (S-03, lights.js): built once the camera comes within LIGHT.buildR, on the ground the town stands on
-  let lights = null;
-  function ensureLights() {
-    if (lights || !scene) return;
+  let lights = null, lightJob = null;
+  function ensureLights(d) {
+    if (lights || lights === false || !scene) return;
     const H = LAST_H ? LAST_H.H : world && world.groundAt ? (x, z) => world.groundAt(x, z) : null; if (!H) return;
-    try { lights = createLights(lightSpec(plan, H)); scene.add(lights.group); if (hidden) lights.hide(true); }
+    // (a millisecond or two a frame from 3 km out; beside the town, after a jump, all of it at once)
+    const steps = (ms) => { const t0 = performance.now(); if (!lightJob) { lightJob = lightSteps(lightSpec(plan, H)); if (ms < 1e6) return; } do { const r = lightJob.next(); if (r.done) { lightJob = null; lights = r.value; scene.add(lights.group); if (hidden) lights.hide(true); return; } } while (performance.now() - t0 < ms); };
+    try { if (d < LIGHT.farTo) steps(1e9); else frameBudget.run('ravenhithe-lights', 1.5, steps, { d }); }
     catch (e) { console.warn('[north] the town lights', e); lights = false; }
   }
 
@@ -1241,7 +1243,7 @@ export function installTown(ctx = {}) {
     tNow += dt; roomsUpdate(dt);
     const h = hour(), cam = camera ? camera.position : (player ? player.position : null);
     const dTown = cam ? Math.hypot(cam.x - plan.centre.x, cam.z - plan.centre.z) : 1e9;
-    if (!hidden && cam && dTown < LIGHT.buildR) ensureLights();
+    if (!hidden && cam && dTown < LIGHT.buildR) ensureLights(dTown);
     if (lights) lights.update(dt, clockT(), { cam, hour: h, wind: weather && weather.state ? weather.state.wind : null, fog: scene && scene.fog });
     // one build step a frame at most, once the camera is near, booked with the frame-build ledger at the person's own distance (the
     // ledger holds the step to a later frame while a nearer builder, a town boat say, has its own step to take)

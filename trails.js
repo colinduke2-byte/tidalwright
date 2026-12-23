@@ -315,7 +315,7 @@ export const FOOTPATHS = new Map();
 /** Footpaths of the other islands' worked land, by island id (farmland.js registerLand): [{ id, name, pts, surface }]. */
 export const LAND_PATHS = new Map();
 /** Loose triangles (flat arrays) as a flat-shaded geometry. */
-export function soup(pos, col) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; }
+export function* soupSteps(pos, col) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); yield; g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); yield; g.computeVertexNormals(); return g; }
 /** Draw only the triangles of m (loose ones) within far m of the focus: its index is packed again when the focus has moved 12 m, by squares of 40 m. */
 export function drawNear(K, m, far) {
   const g = m.geometry, p = g.attributes.position.array, S2 = 40, by = new Map(); g.computeBoundingSphere();
@@ -349,7 +349,7 @@ function* buildFootpaths(K) {
     const home = K.I.kind === 'home', pos = home ? [] : b.pos.splice(n0), col = home ? [] : b.col.splice(n0); b.sway.length = b.pos.length / 3;
     for (const T of out) if (T.mesh) { const g = T.mesh.geometry; for (const v of g.attributes.position.array) pos.push(v); for (const v of g.attributes.color.array) col.push(v); K.group.remove(T.mesh); g.dispose(); }
     if (pos.length) {
-      yield; K.pace.resume(); const m = new THREE.Mesh(soup(pos, col), trailMat()); yield; K.pace.resume(); m.name = GROUND_WAYS.on ? 'isle-path-steps' : 'isle-footpaths'; m.receiveShadow = true; K.group.add(m);
+      yield; K.pace.resume(); const m = new THREE.Mesh(yield* soupSteps(pos, col), trailMat()); yield; K.pace.resume(); m.name = GROUND_WAYS.on ? 'isle-path-steps' : 'isle-footpaths'; m.receiveShadow = true; K.group.add(m);
       if (!home) { drawNear(K, m, 320); yield; K.pace.resume(); } for (const T of out) T.mesh = m;
     }
   }

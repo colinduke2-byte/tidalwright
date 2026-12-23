@@ -46,6 +46,7 @@
 // a guest looks in, hands the animals in its carrying box to the host's carer, puts its live fish in the host's tank (they
 // become the host's), and releases a ready animal (the thanks are the releaser's). The takings stay the host's. Randomness uses its own seeded generator, never
 // Math.random, so nothing else in the game draws different numbers because of this file. Nothing allocates per frame.
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
@@ -868,14 +869,14 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (Math.abs(_v.x) - rx > 1 || Math.abs(_v.y) - ry > 1) return;   // wholly out of the frame
     const over = (c, r) => clamp((Math.abs(c) + r - 1) / (2 * r), 0, 1);
     const cut = Math.max(over(_v.x, rx), over(_v.y, ry));
-    const under = camera.position.y < -0.1;
+    const under = camera.position.y < TIDE.y - 0.1;
     const sc = scorePhoto({ cx: _v.x, cy: _v.y, size: ry, cut, dist, length: len, under, behaviour: beh, rarity });
     cands.push({ key, name, sp, dist, cx: _v.x, cy: _v.y, size: ry, cut, beh, rarity, prot, score: sc, extra });
   }
   function look() {
     cands.length = 0;
     camera.updateMatrixWorld(); camera.getWorldDirection(_f);
-    const cp = camera.position, under = cp.y < -0.1, reach = under ? WILD.camera.reachWater : WILD.camera.reachAir;
+    const cp = camera.position, under = cp.y < TIDE.y - 0.1, reach = under ? WILD.camera.reachWater : WILD.camera.reachAir;
     // sea life
     if (life && life.fishNear) {
       for (const k in sameKind) delete sameKind[k];
@@ -1085,7 +1086,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     const A = D().res.active; if (!rescueObj || !A) return;
     const K = RESCUE_BY_ID[A.k], gr = world.groundAt(A.x, A.z);
     let y;
-    if (K.where === 'shore') y = Math.max(gr, 0.02) + (landAttr ? rescueLen * 0.115 : 0);   // (a seal lies on the sand, not half in it)
+    if (K.where === 'shore') y = Math.max(gr, TIDE.y + 0.02) + (landAttr ? rescueLen * 0.115 : 0);   // (a seal lies on the sand, not half in it)
     else if (K.id === 'octopus') y = gr + 0.25;
     else if (K.where === 'pool') y = gr + (K.id === 'seastar' ? 0.02 : 0.08);
     else y = (ocean && ocean.heightAt ? ocean.heightAt(A.x, A.z, t) : 0) - (K.bird ? 0.05 : rescueLen * 0.12);

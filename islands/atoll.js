@@ -73,6 +73,7 @@ const soup = (b, col, jitter = 0) => { const g = new THREE.BufferGeometry().setF
 export function plate(b, H, r, x, z, ax, az, L, W, back, lip, lime = 0, level = false) {
   const n = 5 + (r() < 0.35 ? 1 : 0), roll = (r() - 0.5) * 0.12, tw = (r() - 0.5) * 0.5, c = Math.cos(tw), s = Math.sin(tw), ux = ax * c - az * s, uz = az * c + ax * s, P = [], tone = 0.88 + r() * 0.2, th = 0.13 + r() * 0.09, a0 = r() * TAU, k1 = level ? 0 : 1;
   let yS = Math.max(H(x + ux * W / 2, z + uz * W / 2), H(x, z) - W * 0.4) + lip, yL = H(x - ux * W / 2, z - uz * W / 2) + back, low = Math.min(yS - lip, yL - back) - 0.25; if (level) yS = yL = Math.max(yS, yL) - 0.05;
+  const foot = mix(0.92, 0.66, sm(0, 0.35, low + 0.25));   // how far in the rock is cut away: hardly at all on a plate the tide covers, or at low water it lies in the air
   for (let i = 0; i < n; i++) {
     const a = a0 + (i + (r() - 0.5) * 0.55) / n * TAU, k = 0.86 + r() * 0.24, sq = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), f = k * mix(1, sq, 0.6), u = Math.cos(a) * f * W / 2, v = Math.sin(a) * f * L / 2;
     P.push([u, v, mix(yL, yS, u / W + 0.5) + (roll * v + (r() - 0.5) * 0.05) * k1]);
@@ -89,7 +90,7 @@ export function plate(b, H, r, x, z, ax, az, L, W, back, lip, lime = 0, level = 
   }
   soup(b, (v) => rockAt(v.y, tone * 0.84, _c));
   for (let i = 0; i < n; i++) {
-    const p = P[i], q = P[(i + 1) % n], y0 = Math.min(low, p[2] - th - 0.05), p1 = at(p[0] * 0.98, p[1] * 0.98, p[2] - th), q1 = at(q[0] * 0.98, q[1] * 0.98, q[2] - th), p2 = at(p[0] * 0.66, p[1] * 0.66, y0), q2 = at(q[0] * 0.66, q[1] * 0.66, y0);
+    const p = P[i], q = P[(i + 1) % n], y0 = Math.min(low, p[2] - th - 0.05), p1 = at(p[0] * 0.98, p[1] * 0.98, p[2] - th), q1 = at(q[0] * 0.98, q[1] * 0.98, q[2] - th), p2 = at(p[0] * foot, p[1] * foot, y0), q2 = at(q[0] * foot, q[1] * foot, y0);
     TRI.push(p1, q1, p2, q1, q2, p2);
   }
   soup(b, (v) => _c.copy(ROCKS.under).multiplyScalar(mix(0.6, 1.05, sm(low, low + 0.7, v.y))));

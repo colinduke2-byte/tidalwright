@@ -18,9 +18,11 @@
 // Conventions: y up, sea level y = 0, metres. Model space: nose toward +z.
 // Performance: one InstancedMesh (one draw call) per creature kind, vertex animation in shaders, simulation only
 // near the view, frustum tests per instance, no allocation per frame.
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { SPECIES, buildSpeciesMesh, speciesById } from './sealife.js';
+import { SPECIES, buildSpeciesMesh, speciesById, weightOf } from './sealife.js';
+import { ruleOf, handNetOnly } from './fight.js';
 import { buildReefFor } from './reef.js';
 import { frameBudget } from './lod.js';
 import { zones as regionZones, life as regionLife, inShape } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home); Phase 12 (2.2): its life table
@@ -550,6 +552,21 @@ function sighted(id, t) {
   SIGHT.last.set(id, t);
   try { SIGHT.fn(id); } catch (e) { console.error(e); }
 }
+// What a spear can take here (index.html hands reefSpearNear to player.spearTargets): the grunts, yellowtail, squirrelfish and parrotfish round
+// the heads, by the same rules as sealife.js's fish. They looked like fish to spear and could not be aimed at. The small ones for the hand net
+// or the aquarium stay out of it, so a cloud of them never takes the aim from the fish behind. One taken is gone till its school has been out
+// of sight and AWAY s have passed.
+const AWAY = 420, SPEARED = new Set();   // SPEARED: every living reef's own spearNear
+const spearSp = (id) => { const sp = speciesById(id); return sp && sp.catch && sp.catch.spear && !handNetOnly(sp) && ruleOf(sp) === 'keep' ? sp : null; };
+/** The reef life within r of (x, y, z) that a spear can take, added to out (hits like critters.js spearNear's). */
+export function reefSpearNear(x, y, z, r, out = []) { for (const f of SPEARED) f(x, y, z, r, out); return out; }
+/** One hit record, kept with its fish. sp: its species; L: its length as drawn, which is its real one. */
+function reefHit(sp, L, take) {
+  const as = Object.create(sp, { show: { value: 1 } }), h = { species: sp, pop: { sp: as, n: 0, yaw: [0], scale: [L / sp.length], gone: [0], p: [0, 0, 0], v: [0, 0, 0], fl: [0, 0, 0] }, index: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, dist: 0,
+    length: +L.toFixed(3), weight: +Math.max(0.01, weightOf(sp, L)).toFixed(3), radius: Math.max(0.1, Math.max(...(sp.body && sp.body.depth || [0.3])) * 0.65 * L), critter: true, reef: true, drawn: true, take() { h.pop.gone[0] = 1; take(); } };
+  return h;
+}
+function reefPut(h, x, y, z, vx, vy, vz, yaw, d2, out) { const p = h.pop; p.gone[0] = 0; p.yaw[0] = yaw; p.p[0] = h.x = x; p.p[1] = h.y = y; p.p[2] = h.z = z; p.v[0] = h.vx = vx; p.v[1] = h.vy = vy; p.v[2] = h.vz = vz; h.dist = Math.sqrt(d2); out.push(h); }
 const RF_GLSL_DECL = /* glsl */`
 varying vec3 vRL; varying vec3 vRK;
 uniform vec3 uRFC[${RFK.length * 8}]; uniform vec4 uRFP[${RFK.length}];`;
@@ -675,7 +692,7 @@ function createSchools(scene, A, world, rng, indo = false) {
     const hd = heads[g.h], K = RFK[g.kind], r = hd.r;
     g.alarm = 0; g.phys = 0; g.shown = 0; g.dt = 0; g.spin = (rng() < 0.5 ? -1 : 1) * (0.05 + rng() * 0.06); g.def = -1; g.defT = 0; g.defWait = 0; g.cur = 0; g.inN = 0; g.fl = -1e3; g.flx = 1e9; g.flz = 1e9; g.flt = 0; g.rad = 0; g.hide = 0; g.cl = -1; g.clT = 0; g.clWait = 3 + (g.h % 5) * 1.7; g.stn = g.mode === 'top' && STN.has(hd);
     g.hx = hd.x; g.hy = hd.y; g.hz = hd.z; g.ext = r + 3;
-    if (g.mode === 'top') { g.hy = Math.min(hd.y + 0.6 + r * 0.35, -0.9); g.spin *= 0.6; }
+    if (g.mode === 'top') { g.hy = Math.min(hd.y + 0.6 + r * 0.35, TIDE.y - 0.9); g.spin *= 0.6; }
     else if (g.mode === 'hang') {
       // by day: under the nearest ledge, else on the lee side of the head, near the bottom
       let best = null, bd = r + 6;
@@ -688,7 +705,7 @@ function createSchools(scene, A, world, rng, indo = false) {
       const ax = g.hx - hd.x, az = g.hz - hd.z, al = Math.hypot(ax, az) || 1;
       g.nx = sn ? sn.x : hd.x + ax / al * (r + 10); g.nz = sn ? sn.z : hd.z + az / al * (r + 10); g.ny = gy(g.nx, g.nz) + 0.6;
       g.ext = r + 5;
-    } else if (g.mode === 'hover') { const a = rng() * TAU; g.hx = hd.x + Math.sin(a) * r * 0.5; g.hz = hd.z + Math.cos(a) * r * 0.5; g.hy = Math.min(hd.y + r + 2.2, -1.5); g.ext = r + 6; }
+    } else if (g.mode === 'hover') { const a = rng() * TAU; g.hx = hd.x + Math.sin(a) * r * 0.5; g.hz = hd.z + Math.cos(a) * r * 0.5; g.hy = Math.min(hd.y + r + 2.2, TIDE.y - 1.5); g.ext = r + 6; }
     else if (g.mode === 'rove') { g.to = g.h; g.wait = 2 + rng() * 6; g.ext = 5; }
     else if (g.mode === 'night') g.spin *= 0.3;
     g.cx = g.hx; g.cy = g.hy; g.cz = g.hz; g.cull = g.ext;
@@ -714,15 +731,23 @@ function createSchools(scene, A, world, rng, indo = false) {
   }
   kindAttr.needsUpdate = true;
   const arr = mesh.instanceMatrix.array;
-  let frame = 0;
+  let frame = 0, now = 0;
   const ACT = { shelter: 0, out: 0, emerge: 0 };
+  const TK = new Float32Array(n), HIT = [], KSP = RFK.map((k) => spearSp(k.id));   // TK: when a speared one may be back, 0: it is there
   return {
+    spearNear(x, y, z, r, out) {
+      for (const g of groups) {
+        if (!g.shown || !(KSP[g.kind] || (g.mode === 'hang' && KSP[K_HANG2]))) continue; const gr = r + g.cull + 1.5; if ((g.cx - x) ** 2 + (g.cz - z) ** 2 > gr * gr) continue;
+        for (let i = g.i0; i < g.i1; i++) { const sp = KSP[KD[i]]; if (!sp || TK[i] || IN[i]) continue; const k = i * 3, yy = Math.min(P[k + 1], -0.25), dx = P[k] - x, dy = yy - y, dz = P[k + 2] - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > r * r) continue;
+          reefPut(HIT[i] || (HIT[i] = reefHit(sp, S[i], () => { TK[i] = now + AWAY; writeHidden(arr, i * 16); mesh.instanceMatrix.needsUpdate = true; g.alarm = 1; if (g.cl === i) { g.cl = -1; heads[g.h].client = false; } })), P[k], yy, P[k + 2], V[k], V[k + 1], V[k + 2], Y[i], d2, out); }
+      }
+    },
     mesh, heads, groups, count: n, kinds: RFK.map((k) => k.id),
     /** fish of each species (for tests and stats) */
     tally() { const t = {}; for (let i = 0; i < n; i++) { const id = RFK[KD[i]].id; t[id] = (t[id] ?? 0) + 1; } return t; },
     update(F, rnd) {
       let any = false, dirty = false;
-      frame++; nn = 0;
+      frame++; nn = 0; now = F.t;
       ACT.shelter = sstep(0.35, 0.8, F.night); ACT.out = sstep(0.4, 0.85, F.night); ACT.emerge = sstep(0.45, 0.8, F.night);
       for (let gi = 0; gi < G; gi++) {
         const g = groups[gi], K = RFK[g.kind], hd = heads[g.h];
@@ -820,6 +845,7 @@ function createSchools(scene, A, world, rng, indo = false) {
         let inN = 0;
         for (let i = g.i0; i < g.i1; i++) {
           const k = i * 3, ph = PH[i], KK = RFK[KD[i]], L = S[i];
+          if (TK[i]) { if (!fresh || F.t < TK[i]) { inN++; writeHidden(arr, i * 16); continue; } TK[i] = 0; }   // speared: another takes its place while nobody looks
           const ox = O[k] * tight, oz = O[k + 2] * tight;
           let hX = g.cx + ox * cs - oz * sn + Math.sin(t * 0.7 + ph) * 0.18 * spread * 2;
           let hY = g.cy + O[k + 1] * (g.mode === 'cloud' ? 0.35 + 0.65 * tight : tight) - drop + Math.sin(t * 0.9 + ph * 1.3) * 0.1;
@@ -1451,7 +1477,7 @@ function createOctopus(scene, A, world, rng, fx) {
         const drag = Math.exp(-1.4 * dt); o.vx *= drag; o.vz *= drag; o.vy = o.vy * drag - 0.6 * dt;
         o.x += o.vx * dt; o.z += o.vz * dt; o.y += o.vy * dt;
         const gy = world.groundAt(o.x, o.z); if (o.y < gy + 0.1) { o.y = gy + 0.1; o.vy = 0; }
-        o.y = Math.min(o.y, -0.5);
+        o.y = Math.min(o.y, TIDE.y - 0.5);
         easeTurn(o, Math.atan2(-o.vx, -o.vz), 8, dt, 60); turned = true;   // mantle first
         pitchT = 0.5;
         if (o.jetT <= 0) { o.mode = 'settle'; o.timer = 8 + rnd() * 8; fx.puff(o.x, gy + 0.05, o.z, 0.6, 1.6); }
@@ -1554,7 +1580,7 @@ function createTurtles(scene, A, world, rng, fx, count = 2) {
           }
           case 'rise': {
             tx = t.x + Math.sin(t.yaw) * 4; tz = t.z + Math.cos(t.yaw) * 4; ty = -0.35; sp = 0.7; stroke = 1;
-            if (t.y > -0.75) { t.mode = 'breathe'; t.timer = 3 + rnd() * 2.5; }
+            if (t.y > TIDE.y - 0.75) { t.mode = 'breathe'; t.timer = 3 + rnd() * 2.5; }
             break;
           }
           case 'breathe': {
@@ -1680,10 +1706,15 @@ function createParrotfish(scene, A, world, rng, fx, count = 4) {
     sw[i * 2] = rng() * TAU; sw[i * 2 + 1] = 1;
   }
   function biteSpot(p, rnd) { const h = p.h, a = rnd() * TAU, r = h.r * (0.3 + rnd() * 0.6), x = h.x + Math.sin(a) * r, z = h.z + Math.cos(a) * r; p.tx = x; p.tz = z; p.ty = Math.min(world.groundAt(x, z), h.y) + 0.22; }
+  const SP = spearSp('stoplightparrot'), LEN = SP_PARROT.length; let now = 0;   // (what these are, in the field guide)
   return {
     mesh, count: n, state: st,
+    spearNear(x, y, z, r, out) {
+      if (SP) for (const p of st) { if (p.away || !p.seen) continue; const dx = p.x - x, dy = p.y - y, dz = p.z - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > r * r) continue;
+        reefPut(p.hit || (p.hit = reefHit(SP, Math.min(LEN * p.s, SP.size ? SP.size[1] : 9), () => { p.away = now + AWAY; })), p.x, p.y, p.z, Math.sin(p.yaw) * p.speed, 0, Math.cos(p.yaw) * p.speed, p.yaw, d2, out); }
+    },
     update(F, rnd) {
-      let any = false;
+      let any = false; now = F.t;
       const dt = F.dt, night = sstep(0.45, 0.75, F.night);
       for (let i = 0; i < n; i++) {
         const p = st[i], dd = diverDist(F, p.x, p.y, p.z);
@@ -1719,11 +1750,12 @@ function createParrotfish(scene, A, world, rng, fx, count = 4) {
         // climbs and dives are swum, nose first: the climb rate is held to the forward speed and the body pitches into it
         // (negative pitch is nose up)
         const hs = Math.max(Math.abs(v), 0.1), vm = Math.max(0.12, hs * 0.8), gy = world.groundAt(p.x, p.z), vy = clamp((p.ty - p.y) * 1.2, -vm, vm);
-        p.y = clamp(p.y + vy * dt, gy + 0.18, -0.4);
+        p.y = clamp(p.y + vy * dt, gy + 0.18, TIDE.y - 0.4);
         p.pt += ((pitchT || clamp(-Math.atan2(vy, hs), -0.6, 0.6)) - p.pt) * lerpK(4, dt); p.pitch += (p.pt - p.pitch) * lerpK(4, dt);
         sw[i * 2] += dt * TAU * SP_PARROT.swim.freq * (0.4 + flap * 0.8); sw[i * 2 + 1] = flap;
         const vis = nearFocus(F, p.x, p.z, F.close ? R_NEAR + 16 : 0) && inView(F, p.x, p.y, p.z, 1);
-        if (vis) { any = true; writeTRS(arr, i * 16, p.x, p.y, p.z, p.yaw, p.pitch, 0, p.s); } else writeHidden(arr, i * 16);
+        p.seen = vis; if (p.away && !vis && F.t > p.away) p.away = 0;
+        if (vis && !p.away) { any = true; writeTRS(arr, i * 16, p.x, p.y, p.z, p.yaw, p.pitch, 0, p.s); } else writeHidden(arr, i * 16);
       }
       mesh.visible = any;
       mesh.instanceMatrix.needsUpdate = true; swim.needsUpdate = true;
@@ -1781,7 +1813,7 @@ function createMantas(scene, S, world, rng, fx, count = 3) {
         m.speed += ((m.mode === 'hover' ? Math.min(spd, l * 0.5) : spd) - m.speed) * lerpK(0.8, dt);
         m.x += Math.sin(m.yaw) * m.speed * dt; m.z += Math.cos(m.yaw) * m.speed * dt;
         const gy = world.groundAt(m.x, m.z), vy = clamp((ty - m.y) * 0.6, -0.6, 0.6);
-        m.y = clamp(m.y + vy * dt, gy + 1.0, -1.0);
+        m.y = clamp(m.y + vy * dt, gy + 1.0, TIDE.y - 1.0);
         m.pitch += (Math.atan2(vy, Math.max(m.speed, 0.3)) * 0.7 - m.pitch) * lerpK(1.5, dt);
         m.roll += (clamp(-wrapA(m.yaw - oy) / Math.max(dt, 1e-4) * 0.9, -0.6, 0.6) - m.roll) * lerpK(1.5, dt);
         m.flap += (flap - m.flap) * lerpK(1, dt);
@@ -2177,6 +2209,8 @@ export function* createReefLifeGen({ scene, world, ocean, anchors, camera, profi
     bottom: bottom?.count ?? 0, shrimp: shrimp?.count ?? 0, puffers: puffers?.count ?? 0, boxfish: boxfish?.count ?? 0, octopus: octopus ? 1 : 0, turtles: PR.turtles ?? 0, rays: PR.rays ?? 0,
     parrotfish: parrot?.count ?? 0, mantas: mantas?.count ?? 0, cleaners: cleaners?.count ?? 0, nurseSharks: nurse?.count ?? 0 };
 
+  const near = (x, y, z, r, out) => { if (root.userData.asleep) return; const h = A.heads[0]; if (h && (h.x - x) ** 2 + (h.z - z) ** 2 > (R_FAR + 140) ** 2) return; if (swarms) swarms.spearNear(x, y, z, r, out); if (parrot) parrot.spearNear(x, y, z, r, out); };
+  SPEARED.add(near);
   const api = {
     anchors: A, stats, root, systems, profile,
     update(dt, t, playerPos, playerMode) {
@@ -2233,7 +2267,7 @@ export function* createReefLifeGen({ scene, world, ocean, anchors, camera, profi
       stats.cpuMs = ms; stats.cpuAvg = cpuAvg;
     },
     dispose() {
-      root.parent?.remove(root);
+      SPEARED.delete(near); root.parent?.remove(root);
       root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); if (o.isInstancedMesh) o.dispose(); });
     },
   };

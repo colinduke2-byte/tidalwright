@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const dir = mkdtempSync(join(tmpdir(), 'move-')), out = join(dir, 'probe.json');
-const scenes = 'beachIn,beachOut,beachOutRun,dockClimb,underDock,dockRunJump,piers,ladder_sloop,ladder_smack,ladder_barque,ladder_dinghy,helmStand,overboard,overboardSmack';
+const scenes = 'beachIn,beachOut,beachOutRun,dockClimb,underDock,dockRunJump,piers,ladder_sloop,ladder_smack,ladder_barque,ladder_dinghy,helmStand,overboard,overboardSmack,ladder_schooner,ladder_yacht,ladder_ketch,ladder_catamaran,ladder_junk,ladder_brig';
 const r = spawnSync(process.execPath, ['--import', './tests/zone/on-index.mjs', 'tests/move/probe.mjs', out, scenes], { cwd: ROOT, encoding: 'utf8', timeout: 900000 });
 let M = {};
 try { M = JSON.parse(readFileSync(out, 'utf8')); } catch (e) { console.log(r.stdout, r.stderr); }
@@ -58,6 +58,10 @@ for (const k of ['ladder_sloop', 'ladder_smack', 'ladder_dinghy'])
 for (const k of ['ladder_sloop', 'ladder_smack', 'ladder_dinghy'])
   ok(`${k}: camera jerk sitting down at the helm under 0.35`, g(k).cam?.jerk < 0.35, g(k).cam?.jerk);
 ok('ladder_barque: camera jerk on and off her ladder under 0.02', g('ladder_barque').cam?.jerk < 0.02 && g('ladder_barque').down?.cam?.jerk < 0.02, `${g('ladder_barque').cam?.jerk} ${g('ladder_barque').down?.cam?.jerk}`);
+
+// nothing thrown about on the way: turning round on deck, or letting go of a hold behind him, once jerked the head 0.13-0.18 m in a frame
+for (const k of ['ladder_sloop', 'ladder_smack', 'ladder_barque', 'ladder_schooner', 'ladder_yacht', 'ladder_ketch', 'ladder_catamaran', 'ladder_junk', 'ladder_brig'])
+  ok(`${k}: head jerk under 0.06, up and down`, g(k).head?.jerk < 0.06 && !(g(k).down?.head?.jerk > 0.06), `${g(k).head?.jerk} ${g(k).down?.head?.jerk ?? ''}`);
 
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exitCode = fails ? 1 : 0;

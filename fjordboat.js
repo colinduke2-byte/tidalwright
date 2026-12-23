@@ -166,6 +166,7 @@ export function* buildFjordBoatSteps(B, D, R, up, glass, G, K, fine = true) {
   B.tag('fjordnav'); { const z = bow - 0.42, y0 = sh(z) - 0.01, y1 = sh(z) + 0.035 + SMALL_NAV_UP - 0.025;
     for (const sx of [1, -1]) B.box(0.07, y1 - y0, 0.09, C.trim, sx * 0.055, (y0 + y1) / 2, z); }
   // Ribs inside, a forearm apart, with tarred feet; floor timbers under the boards.
+  if (fine) yield;
   D.tag('ribs');
   for (let z = -2.85; z < 4.5; z += 0.36) {
     if (z > O.cuddy.z0 + 0.1) continue;   // (dark under the cuddy: none drawn)
@@ -194,6 +195,7 @@ export function* buildFjordBoatSteps(B, D, R, up, glass, G, K, fine = true) {
     for (let k = 0; k < 4; k++) B.box(2 * W.w + 0.04, 0.03, L / 4 - 0.012, C.trim, 0, W.top - 0.015, W.z0 + (k + 0.5) * L / 4);   // the lid's boards
     D.tag('fjordwell'); for (const z of [W.z0 + L * 0.3, W.z0 + L * 0.7]) D.box(0.1, 0.006, 0.035, O.tar, 0, W.top + 0.002, z); }   // the finger holes
   // The cuddy forward: an arched roof of boards from gunwale to gunwale, its aft face boarded with a low dark doorway.
+  if (fine) yield;
   B.tag('fjordcuddy');
   { const Cd = O.cuddy, N = 8, M = 6, z1 = Cd.z1, roofY = (z, u) => sh(z) + 0.03 + Cd.rise * (1 - u * u) * (0.75 + 0.25 * (1 - (z - Cd.z0) / (z1 - Cd.z0)));
     const P = (i, j, sx, dy = 0) => { const z = lerp(Cd.z0, z1, i / N), u = j / M, b = Math.max(0.01, K.beamAt(z) - 0.035); return V(sx * b * u, roofY(z, u) + dy, z); };
@@ -216,6 +218,7 @@ export function* buildFjordBoatSteps(B, D, R, up, glass, G, K, fine = true) {
     for (let i = 0; i < N; i++) { const za = lerp(Cd.z0, z1, i / N), zb = lerp(Cd.z0, z1, (i + 1) / N); B.rod(V(0, roofY(za, 0) + 0.012, za), V(0, roofY(zb, 0) + 0.012, zb), 0.028, 0.028, C.trim, 6, i === 0 || i === N - 1); } }   // the ridge plank
   if (fine) yield;
   // The mast: stepped on the keelson through its thwart, a sheave at the head for the halyard, a pennant staff at the truck.
+  if (fine) yield;
   R.tag('mast0');
   { const y0 = f, n = 7, top = O.mastTop, r = (y) => lerp(0.085, 0.05, (y - y0) / (top - y0));
     for (let k = 0; k < n; k++) { const a = lerp(y0, top, k / n), b = lerp(y0, top, (k + 1) / n); R.rod(V(0, a, mz), V(0, b, mz), r(a), r(b), C.spar, 8, k === 0 || k === n - 1); }

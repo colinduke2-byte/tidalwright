@@ -7,6 +7,7 @@
 //   reach / rescue { boat }       a named boat (rescues.js quest sites)                   crab / whale  a black land crab in a picture, a whale from shore
 //   photo   { key, stars, n, apart }   n pictures at places apart metres from each other  skip  nothing to do on this branch
 // has / take: { cargo: [[good, n]], pantry: { id: n }, mat: { id: n }, fish: species, store? }; give: the same without fish, and { pots, kit, cured }.
+import { SEA, TIDE_SEA } from './sealevel.js';   // the tide that moves the sea
 import { ISLANDS } from './atlas.js';
 import { WHEN, SAY, QUEST_SITES } from './quests-more.js';
 import { preserveItem, nowOf } from './cooking.js';
@@ -144,7 +145,7 @@ export function createParts({ state, player = null, get, say, press, scene = nul
     if (kit) { const K = state.g.dmg && state.g.dmg.kits; if (K) K[kit] = (K[kit] | 0) + 1; }
     if (spec.cured && rec.it) { const it = { ...rec.it }; preserveItem(it, spec.cured, nowOf(state.g), 'home'); if (state.giveItem) state.giveItem(it); delete rec.it; }
   }
-  const depth = () => { const W = tw().world, b = tw().boat; if (!W || !W.groundAt || !b) return null; const T = tw().isle && tw().isle.tides, h = T && typeof T.height === 'function' ? T.height() : 0; return Math.max(0, h - W.groundAt(b.position.x, b.position.z)); };
+  const depth = () => { const W = tw().world, b = tw().boat; if (!W || !W.groundAt || !b) return null; const T = tw().isle && tw().isle.tides, h = TIDE_SEA.on ? SEA.y : T && typeof T.height === 'function' ? T.height() : 0; return Math.max(0, h - W.groundAt(b.position.x, b.position.z)); };
   /** What a finished step does. */
   function effects(Q, rec, S) {
     take(S.take, rec); give(S.give, rec);

@@ -75,6 +75,7 @@ export function outrigger(B, D, a, tip, foot, T, wood = false) {
   const e = V(q.x, q.y - 0.42, q.z - 0.1);   // the release clip, and a bright lure hanging from it
   D.box(0.02, 0.05, 0.024, GRIP, q.x, q.y - 0.035, q.z - 0.008); D.rod(V(q.x, q.y - 0.05, q.z - 0.01), e, 0.003, 0.003, LINE, 3);
   D.geo(new THREE.SphereGeometry(0.022, 7, 5), PAINT, D.at(e.x, e.y, e.z, 0, 0, 0, 0.8, 1.2, 0.8)); D.geo(new THREE.ConeGeometry(0.026, 0.11, 6, 1, true), WRAP, D.at(e.x, e.y - 0.07, e.z));
+  return V(q.x, q.y - 0.06, q.z - 0.01);   // where the release clip holds the line (trollstrike.js)
 }
 
 /** A davit: a post at (x, y, z) up to `top`, its arm swept over to (xe, ye); k: the boat's scale. */

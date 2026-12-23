@@ -36,6 +36,7 @@
 //                      ctx plus pkg; without a scene it only answers where the bergs are)
 //   createIceClock(ice, ground) -> { spec(k), sched(k), at(k, t, out), alive(t), calving(j), calvingsAt(t, span) }   (pure)
 //   bergMesh(spec, detail, aboveOnly) / bergGen(...)   the model (a generator that yields between its steps)
+import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import { mulberry, N, clamp, sm, mix, TAU } from './islands/common.js';
 import * as S from './shore.js';
@@ -189,7 +190,13 @@ export function createIceClock(ice, ground) {
   // (the face's nearest point over a slab's whole width, so the face's bays and buttresses never stand into a slab: 14 m each way is
   // the widest slab, SLAB.a * 1.35 at the largest fall, with 2 m to spare)
   const foot = (u, gap = 1.5, half = 14) => { let s = 1e9; for (let v = u - half; v <= u + half; v += 1) s = Math.min(s, face(v)); return F.at(s - gap, u); };
-  return { spec, sched, at, alive, calving, calvingsAt, laneU, placeAt, perBerg, every, face, foot };
+  /** The schedules alive(t) will ask for, one a call: true when all are there (each reads the sea floor along its whole path). */
+  function warm(t) {
+    const longest = B.life + P.ground.hours[1] * HOUR;
+    for (let k = Math.floor((t - longest - FALL) / (every * perBerg)) - 1; k <= Math.floor(t / (every * perBerg)) + 1; k++) if (!scheds.has(k)) { sched(k); return false; }
+    return true;
+  }
+  return { warm, spec, sched, at, alive, calving, calvingsAt, laneU, placeAt, perBerg, every, face, foot };
 }
 
 // ---- the model --------------------------------------------------------------------------------------------------------------------
@@ -234,7 +241,7 @@ const n3 = (x, y, z) => (N(x + z * 0.71, y - z * 0.37) + N(y + 5.1, z - x * 0.53
  */
 export function* bergGen(q, detail = 3, aboveOnly = false, pace = null) {
   const step = function* () { if (pace && pace.due()) { yield; pace.resume(); } };
-  const sp = sphere(detail), nv = sp.v.length / 3, nf = sp.f.length / 3, r = mulberry(q.seed + 17), pos = new Float32Array(nv * 3), cav = new Float32Array(nv), cutA = new Float32Array(nv);
+  const sp = sphere(detail), nv = sp.v.length / 3, nf = sp.f.length / 3, r = mulberry(q.seed + 17), pos = new Float32Array(nv * 3), cav = new Float32Array(nv), cutA = new Float32Array(nv); yield* step();
   const { a, b, H, D, type } = q, size = Math.max(a, b), nDn = 2.3, o = r() * 50;
   const pn = (th, f, s = 0) => 1.6 * n3(Math.cos(th) * f + o + s, Math.sin(th) * f - o * 0.7, s * 0.37 + o * 0.13);   // noise round the berg
   const wrap = (x) => x - TAU * Math.floor((x + Math.PI) / TAU);
@@ -339,14 +346,18 @@ export function* bergGen(q, detail = 3, aboveOnly = false, pace = null) {
   // 4. how hollow each corner is (the mean of its neighbours, outward of it, in metres), and its smoothed normal
   const sn = new Float32Array(nv * 3);
   { const sum = new Float32Array(nv * 3), cnt = new Float32Array(nv);
-    for (let f = 0; f < nf; f++) for (let e = 0; e < 3; e++) { const i = sp.f[f * 3 + e], j = sp.f[f * 3 + (e + 1) % 3]; for (const [u, w] of [[i, j], [j, i]]) { sum[u * 3] += pos[w * 3]; sum[u * 3 + 1] += pos[w * 3 + 1]; sum[u * 3 + 2] += pos[w * 3 + 2]; cnt[u]++; } }
+    for (let f = 0; f < nf; f++) { for (let e = 0; e < 3; e++) { const i = sp.f[f * 3 + e], j = sp.f[f * 3 + (e + 1) % 3]; for (const [u, w] of [[i, j], [j, i]]) { sum[u * 3] += pos[w * 3]; sum[u * 3 + 1] += pos[w * 3 + 1]; sum[u * 3 + 2] += pos[w * 3 + 2]; cnt[u]++; } } if ((f & 1023) === 1023) yield* step(); }
+    yield* step();
     for (let i = 0; i < nv; i++) { const ox = sp.v[i * 3], oy = sp.v[i * 3 + 1], oz = sp.v[i * 3 + 2]; cav[i] = (sum[i * 3] / cnt[i] - pos[i * 3]) * ox + (sum[i * 3 + 1] / cnt[i] - pos[i * 3 + 1]) * oy + (sum[i * 3 + 2] / cnt[i] - pos[i * 3 + 2]) * oz; }
+    yield* step();
     for (let f = 0; f < nf; f++) {
       const i0 = sp.f[f * 3] * 3, i1 = sp.f[f * 3 + 1] * 3, i2 = sp.f[f * 3 + 2] * 3;
       const ax = pos[i1] - pos[i0], ay = pos[i1 + 1] - pos[i0 + 1], az = pos[i1 + 2] - pos[i0 + 2], bx = pos[i2] - pos[i0], by = pos[i2 + 1] - pos[i0 + 1], bz = pos[i2 + 2] - pos[i0 + 2];
       const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
       for (const i of [i0, i1, i2]) { sn[i] += nx; sn[i + 1] += ny; sn[i + 2] += nz; }
+      if ((f & 2047) === 2047) yield* step();
     }
+    yield* step();
     for (let i = 0; i < nv; i++) { const l = Math.hypot(sn[i * 3], sn[i * 3 + 1], sn[i * 3 + 2]) || 1; sn[i * 3] /= l; sn[i * 3 + 1] /= l; sn[i * 3 + 2] /= l; } }
   yield* step();
   // 5. the colour at each corner: white to pale blue by facing and height, blue in the shade and the cracks, a wet sheen and a
@@ -368,6 +379,7 @@ export function* bergGen(q, detail = 3, aboveOnly = false, pace = null) {
     const w = sm(-0.6, -2.6, y), k = mix(aboveOnly ? FAR_LIFT : 1, GLOW * (1.25 + 1.9 * sm(0.1, -0.7, ny)), w);   // (the far model a shade brighter: it stays a pale shape in the haze)
     ta.lerp(tb, w);
     vc[i * 3] = ta.r * k; vc[i * 3 + 1] = ta.g * k; vc[i * 3 + 2] = ta.b * k;
+    if ((i & 255) === 255) yield* step();
   }
   yield* step();
   // the faces: not indexed, so each keeps its own flat normal (the facets); a faint tone of its own by which way it faces
@@ -385,7 +397,9 @@ export function* bergGen(q, detail = 3, aboveOnly = false, pace = null) {
   yield* step();
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3));
+  yield* step();
   g.setAttribute('color', new THREE.Float32BufferAttribute(C2, 3));
+  yield* step();
   g.computeVertexNormals();   // (not indexed: each triangle keeps its own flat normal, the facets)
   g.computeBoundingSphere();
   return { geometry: g, tris: P2.length / 9 };
@@ -955,7 +969,7 @@ export function installIce(ctx = {}) {
         T.nearOn = !!T.near && nn < KP.nearMax && T.d < (T.nearOn ? KP.nearOut : KP.nearIn); if (T.nearOn) nn++;
         const obj = T.nearOn ? T.near : T.d < KP.drawR ? T.far : null;
         for (const m of [T.near, T.far]) if (m) m.visible = m === obj;
-        if (obj) obj.position.y = ocean && ocean.heightAt ? ocean.heightAt(T.ox + dx, T.oz + dz, wt) * 0.6 : 0;
+        if (obj) obj.position.y = ocean && ocean.heightAt ? SEA.y + (ocean.heightAt(T.ox + dx, T.oz + dz, wt) - SEA.y) * 0.6 : 0;
       }
       if (t - pack.pushT > 0.3 || t < pack.pushT) { pack.pushT = t; pushFloes(t); }
       giveWay(dt);
@@ -993,7 +1007,7 @@ export function installIce(ctx = {}) {
       const obj = V.nearOn ? V.near : V.far;
       for (const m of [V.near, V.far]) if (m) m.visible = vis && m === obj;
       if (!vis || !obj) continue;
-      const sea = ocean && ocean.heightAt ? ocean.heightAt(V.w.x, V.w.z, wt) * 0.6 : 0;
+      const sea = ocean && ocean.heightAt ? SEA.y + (ocean.heightAt(V.w.x, V.w.z, wt) - SEA.y) * 0.6 : 0;
       obj.position.set(V.w.x, sea + V.w.y, V.w.z); obj.rotation.set(0.012 * Math.sin(t * 0.31 + V.k), V.w.yaw, 0.012 * Math.sin(t * 0.27 + V.k * 1.7), 'YXZ');
       obj.scale.setScalar(V.w.m);
     }
@@ -1105,6 +1119,7 @@ export function installIce(ctx = {}) {
     if (group) { for (const m of [show.slab, show.splash, show.ring]) if (m) m.geometry.dispose(); scene.remove(group); }   // (the materials are shore.js's, shared)
   }
   return {
+    warm: () => clk.warm(clockT()),   // the bergs' schedules, one a call (regions/north/systems.js, as she sails in)
     update, hide, dispose, clock: clk, obstacles,
     at: (k, t, out) => clk.at(k, t, out), calvings: (t) => clk.calvingsAt(t), alive: (t) => clk.alive(t),
     get bergs() { return [...live.values()].map((V) => ({ k: V.k, x: V.w.x, z: V.w.z, m: V.w.m, s: V.w.s, grounded: V.w.grounded, near: V.nearOn, built: !!V.near, far: !!V.far, visible: !!((V.near && V.near.visible) || (V.far && V.far.visible)) })); },

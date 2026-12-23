@@ -69,7 +69,7 @@ export const HUD_ZOOM_SELECTORS = ['.hud', '.keys', '.hint', '.tool', '.breath',
 const HUD_PROMPTS = ['.poi-prompt', '.lm-prompt', '.wk-prompt', '.kelp-prompt', '.lh-prompt', '.ru-prompt', '.geo-prompt'];
 // What has no work to do while a panel is open. LIVE: the readouts and controls of sailing and walking; NEWS: passing notices, which a shop
 // may still answer with but the title and pause menus have no use for. The save notice (.twm-toast) belongs to the menu and always stays.
-const LIVE = ['.hint', '.keys', '.tool', '.touch', '.sailhint', '.tw-tide', '.twc', '.twc-hint', '.twc-cross', '.inv-bar', '.twmap-open', '.twe', '.twbk-root', '.twbd-heard', '.twfh-offer', '.twfh-hint', '.tw-tip-card', '.tw-touch2', '.fx-panel', '.fx-lure', '.bw-gauge', '.twsn-read', ...HUD_PROMPTS];
+const LIVE = ['.hint', '.keys', '.tool', '.touch', '.sailhint', '.tw-tide', '.twc', '.twc-hint', '.twc-cross', '.inv-bar', '.twmap-open', '.twe', '.twbk-root', '.twbd-heard', '.twfh-offer', '.twfh-hint', '.tw-tip-card', '.tw-touch2', '.tw-tkey', '.fx-panel', '.fx-lure', '.bw-gauge', '.twsn-read', ...HUD_PROMPTS];
 const NEWS = ['.tw-col', '.twach-toast', '.msg', '.breath', '.rp-tags', ...HUD_ZOOM_SELECTORS.filter((q) => q !== '.tw-hudnote')];
 const COL_SKIP = /^(:root|body|\.twm-toast|\.tw-hudnote|\.tw-touch2|\.tw-mid)/;   // :root keeps the plain HUD_STYLE numbers; the rest is touch, narrow-window and zoomed-piece rules
 const CSS_RAW = `

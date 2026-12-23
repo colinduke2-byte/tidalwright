@@ -18,6 +18,7 @@
 // with the same spout, and a co-op guest, who follows the host's clock, sees the host's spouts in the host's places with
 // nothing extra sent. Each player's game moves its own boat. Nothing here touches the sea, the wind or the boat while no
 // spout is near (the sailing trace stays identical).
+import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import { seamless } from './noise.js';
 import * as THREE from 'three';
 import { climate as regionClimate, islandNear, onWorldChange } from './region.js';   // Phase 11 (2.5): the current region's climate and islands (the atlas itself at home)
@@ -359,7 +360,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
       const L = draw[i], sp = i < list.length && list[i].dist < SPOUT.far ? list[i] : null;
       L.group.visible = !!sp;
       if (!sp) continue;
-      const U = L.U, sea = ocean.heightAt(sp.x, sp.z, t) * 0.6;
+      const U = L.U, sea = SEA.y + (ocean.heightAt(sp.x, sp.z, t) - SEA.y) * 0.6;
       U.uBase.value.set(sp.x, sea, sp.z); U.uGrow.value = sp.grow; U.uSpin.value = sp.spin; U.uPh.value = sp.phase;
       U.uLean.value.set(-sp.vx * 4.5, -sp.vz * 4.5); U.uFar.value = clamp(sp.dist / SPOUT.stout, 0, 3);   // the cloud end trails behind its track
       U.uK.value = Math.min(1, sp.k * 1.3); U.uRing.value = sp.ring; U.uCloud.value = sp.cloud; U.uTouch.value = sstep(0.9, 1, sp.grow);
@@ -437,7 +438,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
   }
   function call(t) {
     const sp = nearest;
-    if (!sp || !player || player.indoors || (camera && camera.position.y < 0.1)) return;
+    if (!sp || !player || player.indoors || (camera && camera.position.y < SEA.y + 0.1)) return;
     const b = aboard() && boat ? boat : null, where = b ? bearingOf(b.heading, sp.x - b.position.x, sp.z - b.position.z) : 'on the water';
     if (sp.grow >= 0.5 && sp.dist < SPOUT.sight.funnel) { if (said.sighted !== sp.id) { said.sighted = sp.id; said.ring = sp.id; say(SPOUT_TEXT.sighted, t, SPOUT.keep); } }
     else if (sp.ring >= 0.3 && sp.dist < SPOUT.sight.ring && said.ring !== sp.id) { said.ring = sp.id; say(SPOUT_TEXT.ring(where), t, SPOUT.keep); }

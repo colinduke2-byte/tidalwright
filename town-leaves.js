@@ -29,11 +29,13 @@ export function herb(P, x, y, z, r, h, col, o = {}) {
   const c = at(P, x, y + h * 0.5, z), b = into(P, c, true), g = new THREE.Color(col[0], col[1], col[2]), hi = new THREE.Color(col[0] * 1.45, col[1] * 1.4, col[2] * 1.1), s = Math.max(r, h * 0.55), y0 = c.y - h * 0.5;
   cluster(b, { c, rx: r * 0.7, ry: h * 0.42, rz: r * 0.7, n: o.n ?? 3, size: [s * 1.25, s * 1.7], cells: o.cells ?? ['rosette'], belly: 1, hole: 0, sway: (p) => 0.012 * Math.max(0, (p.y - y0) / h), col: (p, t) => _k.copy(g).lerp(hi, Math.min(1, Math.max(0, (p.y - y0) / h * 0.7 + t * 0.3))) });
 }
+/** The steps of `it`, giving way only when over() says so. */
+function* gently(it, over) { for (;;) { const r = it.next(); if (r.done) return r.value; if (over()) yield 'mesh:leaves'; } }
 export function* leafMeshes(B, over = () => false) {
   const { mat } = foliageMaterial('tw-town-leaves'), meshes = []; let tris = 0;
   for (const [i, b] of [B.big, ...B.small].entries()) {
     if (!b.pos.length) continue; if (over()) yield 'mesh:leaves';
-    const g = b.geometry(true); g.computeBoundingSphere(); tris += b.tris;
+    const g = yield* gently(b.geometrySteps(true), over); g.computeBoundingSphere(); tris += b.tris;
     const m = new THREE.Mesh(g, mat); m.name = i ? 'town-leaves-low' : 'town-leaves'; m.castShadow = false; m.receiveShadow = false; m.userData.small = i > 0; meshes.push(m);
     b.pos = []; b.col = []; b.sway = []; b.lf = []; b.nrm = [];
   }

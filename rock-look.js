@@ -110,7 +110,7 @@ export const ROCK_FRAG2 = () => `
           // where the colour is stone and turf half and half, a grey green: the turf's own colour again (stone is drawn over it below)
           float twEdge = clamp((twRg - 0.02) * 12.0, 0.0, 1.0), twRmix = twEdge * twRgrey * smoothstep(0.8, 2.0, vTwWorld.y), twRp = clamp(twRg * 0.78 + max(0.0, twRgr * 1.72 - 0.78), 0.4, 1.0);
           diffuseColor.rgb = mix(twRc, mix(twRl * vec3(0.6, 1.3, 0.42), max(vec3(0.0), twRl + (twRc - twRl) / twRp), smoothstep(0.5, 1.0, twRg)), twRmix);
-          float twHiH = smoothstep(${gf(ROCK_LOOK.high[0])}, ${gf(ROCK_LOOK.high[1])}, vTwWorld.y) * (1.0 - twRb) * (1.0 - smoothstep(0.5, 0.62, twRl));   // high ground, not snow
+          float twHiH = smoothstep(${gf(ROCK_LOOK.high[0])}, ${gf(ROCK_LOOK.high[1])}, vTwWorld.y) * (1.0 - twRb) * (1.0 - smoothstep(0.5, 0.62, twRl)) * (uTwCold > 0.5 ? 1.0 - twSnow : 1.0);   // high ground, not snow
           if (twRb > 0.02 || twHiH > 0.02) {
             float twRm = twMo = twRockMottle(vTwWorld, twRdx, twRdy);                                       // (twMo: terrain.js; ground-detail.js draws with the same read)
             float twFw = sqrt(length(twRdx) * length(twRdy)), twOut = 0.0;                                // metres one pixel covers
@@ -149,7 +149,7 @@ const faceTide = () => {
   return `
         if (vTwWorld.y < ${gf(L.to)} && vTwWorld.y > ${gf(L.from)}) {
           float sWn = 1.0 - smoothstep(${gf(L.near[0])}, ${gf(L.near[1])}, distance(cameraPosition, vTwWorld)), sWl = dot(sR, vec3(0.3, 0.55, 0.15)), sWq = vTwWorld.y + (sM - 0.5) * 0.5 + sS.w * 0.3;
-          float sWd = (1.0 - smoothstep(${gf(K.weed[0])}, ${gf(K.weed[1])}, sWq - sS.z * 0.35)) * smoothstep(-0.75, -0.2, vTwWorld.y);
+          float sWd = (1.0 - smoothstep(${gf(K.weed[0])}, ${gf(K.weed[1])}, sWq - sS.z * 0.35)) * smoothstep(${gf(L.from)}, ${gf(L.from + 0.55)}, vTwWorld.y);
           sR = mix(sR, ${v3(K.weedCol)} * (min(sWl, 0.3) * 0.6 + 0.03) * (1.0 + sS.z * 1.6), 0.75 * sWd * sWn);
           float sWb = smoothstep(${gf(K.barn[0])}, ${gf(+(K.barn[0] + 0.15).toFixed(4))}, sWq) * (1.0 - smoothstep(${gf(+(K.barn[1] - 0.3).toFixed(4))}, ${gf(K.barn[1])}, sWq)) * smoothstep(0.38, 0.6, sM);
           sR = mix(sR, vec3(0.62, 0.59, 0.52) * (0.4 + 0.9 * min(sWl, 0.6)), 0.36 * sWb * sWn * smoothstep(0.13, 0.2, twStGrain) * smoothstep(0.03, 0.09, abs(sS.z)) * (1.0 - smoothstep(0.03, 0.09, sFw)));

@@ -26,4 +26,25 @@ ok('drawn in, over the stern and counted once on all 16 boats', !bad.length, bad
   keep.catchOne(got(), sp, 0, 3); state.save({ now: true }); state.newGame(); keep.update(); const other = held(); state.load(); keep.update(false); const early = held(); keep.update(); keep.update(); ok('closed on the way in: a new game has none of it, the saved one gets it once', other === 0 && early === 1 && held() === 2 && !('trolled' in state.g), `${other}, ${early} then ${held()}`);
   state.g.trolled = { speciesId: 'mahi', name: 'x', length: null, weight: 2 }; keep.update(); ok('an unreadable one is dropped', held() === 2 && !('trolled' in state.g));
 }
+// the rod in its holder, on the real boats: it bends with the fish, only it moves, and it stands as it was built when all is over
+{
+  const { createOcean, createBoat } = await import('../../ocean.js'), { refitBoatModel } = await import('../../ship.js'), Y = await import('../../shipyard.js');
+  const scene = new THREE.Scene(), ocean = createOcean(scene), boat = createBoat(scene, ocean, { groundAt: () => -30, spawn: { x: 0, z: 0, heading: 0.4 } }), model = boat.debug.model, bent = [], bad = []; let clips = 0;
+  for (let tier = 0; tier < Y.TIERS.length; tier++) for (const lv of [2, 3]) {
+    if (!Y.partFits(tier, 'rods')) continue; const rec = Y.cleanYard({ tier, owned: [0, tier], up: { rods: lv }, look: {} }); refitBoatModel(model, ocean.look, Y.specOf(rec, 3)); boat.group.updateMatrixWorld(true);
+    const all = []; boat.group.traverse((o) => { if (o.isMesh && o.userData.parts && o.geometry.attributes.position) all.push([o, o.geometry.attributes.position.array.slice()]); });
+    const s = T.createTrollStrike({ boat, ocean });
+    for (let k = 0; k < 4; k++) {
+      const a = RIG[tier].rodButts?.[k], b = RIG[tier].rodTips?.[k], id = `${tier}/${lv}/${k}`; if (!a || !b) { bad.push(id + ' no rod known'); continue; }
+      if (lv === 3) { if (RIG[tier].outTips?.[k % 2 ? -1 : 1]) clips++; else bad.push(id + ' no outrigger clip'); }
+      s.idle(0.1, 0, 4, tier, true, lv === 3); s.show(sp, 0.9, k, tier, () => {}); let most = 0, other = '';
+      for (let t = 0; s.busy && t < 12; t += 1 / 30) { s.update(1 / 30, t); s.idle(1 / 30, t, 4, tier, true, lv === 3); if (Math.abs(t - 1) > 0.02) continue;
+        for (const [o, was] of all) { const P = o.geometry.attributes.position.array, ps = o.userData.parts; for (let i = 0; i < P.length; i += 3) { const d = Math.hypot(P[i] - was[i], P[i + 1] - was[i + 1], P[i + 2] - was[i + 2]); if (d < 1e-6) continue; most = Math.max(most, d);
+          let n = 0; while (n + 1 < ps.length && ps[n + 1][1] <= i / 3) n++; if (ps[n][0] !== 'rods') other = ps[n][0]; } } }
+      const L = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); bent.push(most / L); if (most < 0.15 * L || most > 0.45 * L) bad.push(`${id} gave ${most.toFixed(2)} of ${L.toFixed(2)} m`); if (other) bad.push(id + ' moved ' + other);
+      for (const [o, was] of all) { const P = o.geometry.attributes.position.array; for (let i = 0; i < P.length; i++) if (P[i] !== was[i]) { bad.push(id + ' not put back'); break; } }
+    }
+  }
+  ok('the rod bends under the fish, nothing else moves, and it is put back exactly', bent.length > 60 && !bad.length, bad.slice(0, 6).join(' | ') || `${bent.length} rods, ${Math.min(...bent).toFixed(2)} to ${Math.max(...bent).toFixed(2)} of their length`); ok('the best holders have a clip for the line on both outriggers', clips > 20, clips);
+}
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

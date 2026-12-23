@@ -1,27 +1,29 @@
 // Pure tide-wetness maths (no three.js, so tests can import it): the JS mirror of the shader code in terrain.js, the pool
 // fill used by tide-pools.js, and the text of the shore's look up close (WET_LOOK.v 2), which terrain.js puts in the ground's shader.
+import { TIDE_SEA } from './sealevel.js';
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Pool fill 0..1 for a tide level (-1 low .. 1 high, as a fraction of the range): full at low water, drained at high. */
 export function poolFill(level) { return 1 - sm(0.2, 0.95, level); }
+/** The same by the tide's phase (0 low water, 0.5 high), for a sea that really rises: the flood tops the pools up, and they sink a little until it is back. */
+export function poolTide(phase) { const s = (phase + 0.5) % 1; return s > 0.8 ? 0.62 + 0.38 * sm(0.8, 0.97, s) : 1 - 0.38 * sm(0, 0.8, s); }
 
 /**
  * The wet sand's numbers, one table for this file and the shader (terrain.js builds its GLSL from it).
- * The sea itself does not rise with the tide (tides.js), so the band the tide wets is the only sign of it; drawn at the tide's
- * full height it covered half of a low cay at high water and read as wet concrete (p14 review I-07). So the wet line climbs only
- * `reach` of the tide's amplitude (about 0.9 m at springs, 0.55 m at neaps), with a soft top `edge` m deep, and dries in `dryH` hours.
+ * The wet line stands `runup` over the sea itself, which rises and falls by TIDE_SEA.share of the tide table (sealevel.js), with a soft top
+ * `edge` m deep, and the sand dries in `dryH` hours. (With the tide switched off the sea stays put and the band alone climbs, 0.6 of the table.)
  */
 export const WET_LOOK = {
   v: 2,                // 2: the look below (wetFrag2, wetSheen2); 1: the text before (one soft band, a grey sheen), exactly. Set it before the world is built
   runup: 0.2,          // m the waves run up beyond the wet line's tide
-  reach: 0.6,          // share of the tide amplitude the wet line climbs
+  reach: TIDE_SEA.on ? TIDE_SEA.share : 0.6,          // share of the tide amplitude the wet line climbs
   edge: 0.25,          // m: the top of the band fades out over this height (no hard scalloped edge)
   dryH: 1.6,           // hours: drying time constant once the water has left
   seaDamp: [0.08, 0.4],   // m: the sand right at the sea stays damp from the groundwater, fading out between these heights
   damp: [0.7, 0.66, 0.6],  // colour factor of fully wet sand: darker and a little warmer, not grey (shader only)
   // v 2, shader only. The marks of the shore, near the camera only and between `from` and `to`; distances along the ground are in m
   near: [34, 60],      // they dissolve between these (m from the camera) into the plain soft band
-  from: -0.75, to: 1.55,  // m above the sea: no marks, and no texture read, outside this
+  from: TIDE_SEA.on ? -1.25 : -0.75, to: 1.55,  // m above the sea: no marks, and no texture read, outside this
   tex: [2080, 610],    // the one read, as (cos, sin) of 1 / 4096 a metre: a repeat of 1.9 m, turned. Whole numbers: the marks stay put when the origin moves by 4096 m
   wander: 0.95,        // m along the sand by which the edges leave their level line (grain, lobes),
   wanderH: 0.07,       // and never more than this in height (m), so the band keeps the height wetAt gives it
@@ -43,7 +45,7 @@ export const WET_LOOK = {
  */
 export function wetAt(h, R, p) {
   const L = WET_LOOK, Rv = Math.max(R, 0.3) * L.reach, hm = h - L.runup;
-  const sea = sm(0.12, 0.8, 0.92 * (1 - sm(L.seaDamp[0], L.seaDamp[1], h)));
+  const y = TIDE_SEA.on ? -R * TIDE_SEA.share * Math.cos(p * Math.PI * 2) : 0, sea = sm(0.12, 0.8, 0.92 * (1 - sm(L.seaDamp[0], L.seaDamp[1], h - y)));   // y: the sea now (the shader's uTwSea)
   if (hm >= Rv) return sea;                                          // the wet line never gets up here
   const c = Math.min(1, Math.max(-1, -hm / Rv)), pa = Math.acos(c) * 0.15915494;   // covered for phase in [pa, 1 - pa]
   const since = (p >= pa && p <= 1 - pa) ? 0 : (p < pa ? p + pa : p - (1 - pa));
@@ -79,11 +81,11 @@ export function wetFrag2({ tex, rock, reach = '1.0' }) {
           }
           float twWm = ${gf(L.wander)} * (twWt.a * 1.1 + (abs(twWo.x) - 0.6366 * twWn) * 0.6 + twWo.y * 0.3);                 // m along the sand the edges are off their level line
           float twWq = twWh + clamp(twWm * twWs, ${gf(-L.wanderH)}, ${gf(L.wanderH)}) * twWn;
-          float twWy = max(${gf(L.runup)} - twWv * cos(6.2831853 * uWet.y), 0.13);   // where the waves stop now
+          float twWy = max(${gf(L.runup)} - twWv * cos(6.2831853 * uWet.y), uTwSea + 0.13);   // where the waves stop now
           float twWk = twWetAt(twWq);
           float twWe = 4.0 * twWk * (1.0 - twWk);                                                                              // half dry: in patches, the coarse grain first
           twWk = mix(twWk, smoothstep(0.34, 0.66, twWk + (twWt.a * 1.2 + twWt.g * 0.5) * twWe), 0.7 * twWn);
-          twWetK = twWk * twLand * uWet.z * smoothstep(-0.12, 0.04, twWh) * (1.0 - twWr);
+          twWetK = twWk * twLand * uWet.z * smoothstep(-0.12, 0.04, twWh - uTwSea) * (1.0 - twWr);
           diffuseColor.rgb = mix(twWc, max(mix(vec3(twWl), twWc, ${gf(L.rich)}), 0.0) * ${v3(L.damp)}, twWetK);
           twFilm = smoothstep(0.8, 1.0, twWk) * (1.0 - smoothstep(-0.02, 0.17, twWh + (twWq - twWh) * 0.7 - twWy)) * smoothstep(0.93, 0.985, twNu.y) * twWetK;
           twFilm *= (0.62 + 0.9 * twWt.a + 0.5 * twWt.g + 0.12 * twWo.x) * (0.4 + 0.6 * smoothstep(0.02, 0.35, twWl));                             // the film stands in the hollows
@@ -94,13 +96,13 @@ export function wetFrag2({ tex, rock, reach = '1.0' }) {
             twWg -= ${gf(L.pebble)} * twWb1 * twWetK;
             // the line where the last wave stopped, and a fainter one above it
             float twWd = (twWq - twWy) / twWs, twWw = ${gf(L.lineW)} + 0.7 * twWf;
-            twWg -= ${gf(L.line)} * twSand * smoothstep(-0.1, 0.25, twWo.y + twWt.a + 0.35) * ${gf(L.lineW)} / twWw * (1.0 - smoothstep(0.0, twWw, abs(twWd + (twWd > 0.0 ? 0.0 : twWd * -0.6)))) * smoothstep(0.02, 0.1, twWh);
+            twWg -= ${gf(L.line)} * twSand * smoothstep(-0.1, 0.25, twWo.y + twWt.a + 0.35) * ${gf(L.lineW)} / twWw * (1.0 - smoothstep(0.0, twWw, abs(twWd + (twWd > 0.0 ? 0.0 : twWd * -0.6)))) * smoothstep(0.02, 0.1, twWh - uTwSea);
             // the sea floor's first half metre: a little lighter, rippled along the shore
-            float twWi = twSand * (1.0 - smoothstep(0.06, 0.24, twWh)) * (1.0 - smoothstep(0.33, 0.75, -twWh));
+            float twWi = twSand * (1.0 - smoothstep(0.06, 0.24, twWh - uTwSea)) * (1.0 - smoothstep(0.33, 0.75, uTwSea - twWh));
             if (twWi > 0.0) {
               float twWu = dot(vTwWorld.xz, ${w(9240, 6580)}) + (vTwWorld.y * 4.0 + twWt.a * 1.1 + 0.5 * twWo.y) * 6.2831853;
               float twWz = 1.0 - smoothstep(0.1, 0.4, twWf * 2.8);
-              twWg += twWi * (${gf(L.ripple)} * twWz * (sin(twWu) + 0.35 * sin(2.0 * twWu + 1.0)) * (0.55 + 0.45 * twWo.y) * smoothstep(0.93, 0.985, twNu.y) + twWt.g * 0.22 + ${gf(L.shallow)} * (1.0 - smoothstep(-0.14, 0.02, twWh)));
+              twWg += twWi * (${gf(L.ripple)} * twWz * (sin(twWu) + 0.35 * sin(2.0 * twWu + 1.0)) * (0.55 + 0.45 * twWo.y) * smoothstep(0.93, 0.985, twNu.y) + twWt.g * 0.22 + ${gf(L.shallow)} * (1.0 - smoothstep(-0.14, 0.02, twWh - uTwSea)));
             }
             diffuseColor.rgb *= max(twWg, 0.0);
             // the high-water mark: weed, bits of shell, dried foam. On real beaches: sand, gentle but not level, no mud, no path
@@ -120,7 +122,7 @@ export function wetFrag2({ tex, rock, reach = '1.0' }) {
               float twRq = twWh + twWt.a * 0.5 + twWt.b * 0.22 + 0.05 * twWo.x;
               float twRd = 1.0 - smoothstep(${gf(K.top[0])}, ${gf(K.top[1])}, twRq);
               vec3 twRo = diffuseColor.rgb * mix(vec3(1.0), ${v3([K.damp, K.damp * 0.98, K.damp * 0.94])}, twRd);
-              float twRw = (1.0 - smoothstep(${gf(K.weed[0])}, ${gf(K.weed[1])}, twRq - twWt.r * 0.35)) * smoothstep(-0.75, -0.2, twWh);
+              float twRw = (1.0 - smoothstep(${gf(K.weed[0])}, ${gf(K.weed[1])}, twRq - twWt.r * 0.35)) * smoothstep(${gf(L.from)}, ${gf(L.from + 0.55)}, twWh);
               twRo = mix(twRo, ${v3(K.weedCol)} * (min(twWl, 0.3) * 0.6 + 0.03) * (1.0 + twWt.r * 1.6), 0.75 * twRw);
               float twRb2 = smoothstep(${gf(K.barn[0])}, ${gf(K.barn[0] + 0.15)}, twRq) * (1.0 - smoothstep(${gf(K.barn[1] - 0.3)}, ${gf(K.barn[1])}, twRq)) * smoothstep(-0.12, 0.1, twWt.a);
               twRo = mix(twRo, vec3(0.62, 0.59, 0.52) * (0.4 + 0.9 * min(twWl, 0.6)), mix(0.32, 0.6, smoothstep(0.04, 0.14, twWl)) * twRb2 * smoothstep(0.02, 0.16, twWt.g) * smoothstep(0.3, 0.6, abs(fract(twWt.b * 4.0 + twWt.r * 6.0) - 0.5) * 2.0));

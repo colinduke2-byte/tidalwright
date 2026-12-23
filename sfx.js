@@ -2,7 +2,7 @@
 // the cast and the bite. All made in code (filtered noise and short sine thumps), no files. Each call is cheap, rate-limited, and
 // does nothing before the first click or key, while muted, or without Web Audio.
 //
-//   sfx.step(kind, k, far)   kind 'wood' (boat deck, dock), 'sand' (beach), 'ground' (grass, rock) or 'water' (wading); k 0..1 loudness.
+//   sfx.step(kind, k, far)   kind 'wood' (boat deck, dock), 'sand' (beach), 'snow', 'ground' (grass, rock) or 'water' (wading); k 0..1 loudness.
 //                            far: a friend's footstep, { who, near } (near 1 beside you to 0 out of earshot), limited apart from your own
 //   sfx.click()              a small quiet tick for a button in a shop or a menu (every button clicked in the page, below)
 //   sfx.stroke(kind)         a swimming stroke at the surface: 'crawl', 'breast' or 'tread'
@@ -60,6 +60,10 @@ export const sfx = {
       } else if (kind === 'sand') {
         burst(c, t, { type: 'lowpass', f0: vary(1200), f1: 450, dur: 0.14, att: 0.02, gain: 0.10 * v });
         burst(c, t + 0.035, { type: 'bandpass', f0: 2200, q: 0.8, dur: 0.05, att: 0.01, gain: 0.04 * v });
+      } else if (kind === 'snow') {   // the crust gives, then the dry snow packs under the sole: two soft crunches close together
+        burst(c, t, { type: 'lowpass', f0: vary(900), f1: 380, dur: 0.12, att: 0.015, gain: 0.07 * v });
+        burst(c, t + 0.02, { type: 'bandpass', f0: vary(2700, 0.12), f1: 1500, q: 1.4, dur: 0.09, att: 0.012, gain: 0.045 * v });
+        burst(c, t + 0.075, { type: 'bandpass', f0: vary(1900, 0.15), f1: 1100, q: 1.8, dur: 0.07, att: 0.01, gain: 0.032 * v });
       } else if (kind === 'water') {
         burst(c, t, { type: 'bandpass', f0: vary(600), f1: 1500, q: 0.8, dur: 0.22, att: 0.03, gain: 0.12 * v });
         burst(c, t + 0.04, { type: 'lowpass', f0: 2000, f1: 800, dur: 0.13, att: 0.01, gain: 0.06 * v });

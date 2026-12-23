@@ -16,6 +16,7 @@
 // at most about nine draw calls. Fish motion is analytic (ring orbits in a ball or a funnel, pushed out of holes around
 // the diver and each predator): no neighbour search, a few hundred multiply-adds per fish. Only schools within about
 // 130 m of the camera and inside the view are simulated; farther balls only make spray. No allocation per frame.
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { FOAM_GLSL, FOAM_U } from './foamtex.js'; import { SEA, waterMaterial } from './animalwater.js';   // the splash and the spray's colour at this hour
 import { SPECIES, SITES, buildSpeciesMesh, buildSpeciesGeometry, livesHere } from './sealife.js';   // (livesHere: the region's species, Phase 13 leak fix)
@@ -409,7 +410,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
         const m = pushOut(x, y, z, nh);
         if (m > 0.01) { x += _push.x; y += _push.y; z += _push.z; round(fx, fy, fz, m); fx = _way.x; fy = _way.y; fz = _way.z; }
       }
-      if (y > -0.4) y = -0.4;
+      if (y > TIDE.y - 0.4) y = TIDE.y - 0.4;
       const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
       const wv = ripple(TAU * (h - t * 0.16) + 0.6 * th) * 0.7 * (1 - night);   // ripple (render only): a band of kicks climbing the column
       pool.add(x, y, z, Math.atan2(fx, fz) + 0.4 * wv * T.spin, clamp(fy, -0.5, 0.5), P[o + 4], t * (T.pool === 'jack' ? 7 : 11) * P[o + 3] + P[o] * 5 + 0.8 * wv,
@@ -552,7 +553,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
       nightK = nightK < 0 ? nightTo : nightK + (nightTo - nightK) * Math.min(1, dt * 0.5);   // (eased: a column widens at dusk, never in steps)
       camera.getWorldPosition(cam);
       _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(_pm);
-      const under = cam.y < -0.2;
+      const under = cam.y < TIDE.y - 0.2;
       const P = player ? player.position : cam;
       const dv = player && (player.mode === 'dive' || player.mode === 'swim') ? diver : null;
       if (dv) { dv.x = P.x; dv.y = P.y; dv.z = P.z; }

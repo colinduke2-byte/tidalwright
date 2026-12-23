@@ -19,6 +19,7 @@
 //   3. The oil lamp blows out in a strong wind or rain; the storm lantern and the reflector lamp stay lit. A bigger lamp lights a wider
 //      pool and draws faster, for the rod and for the dip net alike.
 // Nothing allocates per frame: one instanced mesh for the bait, one for the swirls, reused vectors.
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { moonAt } from './tides.js';
@@ -184,7 +185,7 @@ export function createNightFish({ scene, state, player, boat = null, ocean = nul
     if (m === 'helm' || m === 'crew') return !!boat && night() && (boat.anchorState === 'set' || (player.tool === 'rod' && Math.abs(boat.speed || 0) < 0.3));
     if (m !== 'walk' || !night() || !world) return false;
     const p = player.position, a = player.facing;
-    if (!(p.y > 0.2)) return false;   // on a dock or a rock, not wading
+    if (!(p.y > TIDE.y + 0.2)) return false;   // on a dock or a rock, not wading
     const x = p.x + Math.sin(a) * 2, z = p.z + Math.cos(a) * 2;
     return world.groundAt(x, z) < -1.4;   // deep water just ahead: the edge of a dock or a rock
   }

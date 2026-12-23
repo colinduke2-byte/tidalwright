@@ -28,7 +28,7 @@ import * as S from './shore.js';
 import { leafBlob } from './foliage.js';
 import { TAU, mulberry, clamp, sm, fbm, N, segDist } from './islands/common.js';
 import { shadowOnly } from './lod.js';
-import { LAND_PATHS, distToTrail, TRAIL, smoothPath, soup, drawNear } from './trails.js';
+import { LAND_PATHS, distToTrail, TRAIL, smoothPath, soupSteps, drawNear } from './trails.js';
 
 const V3 = THREE.Vector3, C = S.C;
 /** island id -> its plan (the islands-extra/land-*.js files call registerLand). */
@@ -697,7 +697,7 @@ export function* landDress(K, trails) {
   // the walls' piers, the posts and the buildings are a mesh of their own: in the island's merged mesh, which casts as a whole, every one was
   // drawn again in the sun's shadow box wherever it stood. A stand-in casts for those near the focus (the box reaches 90 m; a low sun lays it longer).
   if (b.pos.length > n0) {
-    yield 'land'; K.pace.resume(); const g = soup(b.pos.splice(n0), b.col.splice(n0)); yield 'land'; K.pace.resume(); const m = new THREE.Mesh(g, S.mats().solid), h = shadowOnly(new THREE.BufferGeometry().setAttribute('position', g.attributes.position), S.mats().solid); b.sway.length = n0 / 3; b.lf.length = Math.min(b.lf.length, n0); b.nrm.length = Math.min(b.nrm.length, n0);
+    yield 'land'; K.pace.resume(); const g = yield* soupSteps(b.pos.splice(n0), b.col.splice(n0)); yield 'land'; K.pace.resume(); const m = new THREE.Mesh(g, S.mats().solid), h = shadowOnly(new THREE.BufferGeometry().setAttribute('position', g.attributes.position), S.mats().solid); b.sway.length = n0 / 3; b.lf.length = Math.min(b.lf.length, n0); b.nrm.length = Math.min(b.nrm.length, n0);
     m.name = 'isle-land'; h.name = 'shadow-isle-land'; m.receiveShadow = true; m.matrixAutoUpdate = false; h.count = 0; K.group.add(m, h); yield 'land'; K.pace.resume(); drawNear(K, h, 150); yield 'land'; K.pace.resume();   // (count: set with its first packing)
   }
   for (const p of plan.props || []) {

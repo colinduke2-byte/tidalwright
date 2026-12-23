@@ -1438,7 +1438,7 @@ function makeCharacter(opts, steps) {
   }
   let suitCrowd = null;
   // every model, one after the other: the full one, far, crowd, then the suit's
-  function* geosSteps(due) { return { near: yield* makeGeoSteps(false, due), far: yield* makeGeoSteps(true, due), crowd: yield* makeGeoSteps(2, due), suit: yield* suitSteps(opts, due) }; }
+  function* geosSteps(due, opts2 = opts) { return { near: yield* makeGeoSteps(false, due), far: yield* makeGeoSteps(true, due), crowd: yield* makeGeoSteps(2, due), suit: yield* suitSteps(opts2, due) }; }
   if (steps) return { geos: geosSteps(steps), finish: finishRig };
   { const it = geosSteps(NEVER); let r; do r = it.next(); while (!r.done); return finishRig(r.value); }
   function finishRig(geos) {
@@ -1712,10 +1712,27 @@ function makeCharacter(opts, steps) {
     hat.visible = hasHat && (!rig.inDive || hatKind === 'bandana') && !rig.hatOff;   // the animator's rule (below), so a restyle while diving does not show a hat for one frame
     return rig;
   }
+  // restyleSteps(opts): the same change made in slices for a caller that must not stop the game (clothes put on under way, wardrobe.js):
+  // step(ms) until it is true, then finish(). The new look's own colours and choices stand in only while a slice is being made.
+  function restyleSteps(o = {}) {
+    const read = () => [C, F, hairStyle, hasHat, hatKind, build, suitCrowd, suitBare], put = (a) => { [C, F, hairStyle, hasHat, hatKind, build, suitCrowd, suitBare] = a; };
+    const N2 = lookOf(o); let there = [N2.C, N2.F, N2.hairStyle, N2.hasHat, N2.hatKind, N2.build, null, false], end = 0, got = null, spent = false;
+    const it = geosSteps(() => performance.now() > end, o);
+    const step = (ms = RIG_SLICE_MS) => { if (got) return true; const here = read(); put(there); end = performance.now() + ms; let r; try { r = it.next(); } finally { there = read(); put(here); } if (r.done) got = r.value; return !!got; };
+    return { step,
+      finish() {
+        if (spent) return rig; spent = true; while (!got) step(Infinity);
+        const h0 = height, old = allGeos(); put(there); height = N2.height; if (height !== h0) root.scale.multiplyScalar(height / h0);
+        geometry = got.near; geometryFar = got.far; geometryCrowd = got.crowd; suitGeo = got.suit; together(); mesh.geometry = pickGeo(); old[0].dispose();
+        const w = wetState.w; wetState.sets = null; wetState.w = -1; setWet(w); Object.assign(rig, lookFields());
+        hat.visible = hasHat && (!rig.inDive || hatKind === 'bandana') && !rig.hatOff; return rig;
+      },
+      drop() { if (spent) return; spent = true; if (got) for (const g of [got.near, got.far, got.crowd, ...(got.suit ?? [])]) if (g) g.dispose(); } };
+  }
   const lookFields = () => ({ outfit: { top: C.top, sleeve: C.sleeve, tuck: C.tuck, legs: C.legs, feet: C.feet, scarf: C.scarf, face: F }, hairStyle, hasHat, hatKind, palette: C, build, height,
     stats: { triangles: geometry.attributes.position.count / 3, trianglesFar: geometryFar.attributes.position.count / 3, trianglesCrowd: geometryCrowd.attributes.position.count / 3, meshes: 1, bones: bones.length }, geometries: [geometry, geometryFar, ...(suitGeo ?? [])] });
   const rig = { root, mesh, pelvis, chest, neck, head, hat, mask, L, R, LL, RL, hand: handTool, handL, mats: { body: material() }, bones,
-    updateSecondary, setGrip, setHandPose, setLOD, setWet, setSuit, restyle, autoLOD: true, autoWet: true, get lod() { return far; }, get wet() { return wetState.w; }, get suit() { return suitOn && !!suitGeo; }, face, dims: DIM,
+    updateSecondary, setGrip, setHandPose, setLOD, setWet, setSuit, restyle, restyleSteps, autoLOD: true, autoWet: true, get lod() { return far; }, get wet() { return wetState.w; }, get suit() { return suitOn && !!suitGeo; }, face, dims: DIM,
     parts: { eyes, iris, lids, mouth, brows, browL, browR, mouthL, mouthR, brimF, brimB, hatPivot, ribbon, pony1, pony2, scarf, creel, hair: hairB }, ...lookFields() };
   root.userData.rig = rig;
   return rig;
@@ -2445,9 +2462,9 @@ export function createAnimator(rig) {
         }
       } else if (S.transit.kind === 'ladder' && S.transit.edge && S.transit.edgeR) {   // hands on the ladder's rungs (player.js: hand over hand, a reach above the feet)
         const u = S.transit.u, w = sstep((u - 0.1) / 0.1) * (1 - sstep((u - 0.84) / 0.08));
-        if (w > 0) { gL.copy(S.transit.edge); gR.copy(S.transit.edgeR); const l = holdK(gL), r = holdK(gR); wantL = w * l; wantR = w * r; world = 7; if (u < 0.8) { P.aLx += (-0.75 - P.aLx) * (1 - l); P.aRx += (-0.75 - P.aRx) * (1 - r);
+        if (w > 0) { gL.copy(S.transit.edge); gR.copy(S.transit.edgeR); const l = holdK(gL), r = holdK(gR); wantL = w * l; wantR = w * r; world = 7; const q = 1 - sstep((u - 0.8) / 0.07); if (q > 0) { P.aLx += (-0.75 - P.aLx) * (1 - l) * q; P.aRx += (-0.75 - P.aRx) * (1 - r) * q;
             // the last holds are down at her rail: he bends to them, over it
-            const h = Math.min(S.transit.edge.y, S.transit.edgeR.y) - rig.root.position.y, b = 0.75 * (1 - sstep((h - 0.25) / 0.65)); P.pitch += b; P.pelvisZ -= 0.1 * b; P.lLx -= b; P.lRx -= b; P.nkX -= 0.5 * b; } }   // (a hold left behind below the waist lets go)  (7: each hand on its own hold; 3 is both on one edge)
+            const h = Math.min(S.transit.edge.y, S.transit.edgeR.y) - rig.root.position.y, b = 0.75 * q * (1 - sstep((h - 0.25) / 0.65)); P.pitch += b; P.pelvisZ -= 0.1 * b; P.lLx -= b; P.lRx -= b; P.nkX -= 0.5 * b; } }   // (a hold left behind below the waist lets go)  (7: each hand on its own hold; 3 is both on one edge)
       }
     } else if (S.mode === 'wheel') {           // both hands on the wheel's rim (world points)
       if (S.wheelL && S.wheelR) { gL.copy(S.wheelL); gR.copy(S.wheelR); wantL = wantR = 1; world = 7; }
@@ -2736,7 +2753,7 @@ export function createAnimator(rig) {
     // feet on what is under them (S.ground or S.groundN): hips down to the lower foot, legs by IK, soles to the surface
     fp.update(dt, S, group === 'ground' && base !== 'air' && st.air < 0.3 && !water && !S.transit);
     rig.setGrip('L', C.gL); rig.setGrip('R', C.gR);
-    const gearOn = water || (S.transit && ((S.transit.kind === 'climb' || S.transit.kind === 'ladder') && S.transit.u < 0.75));
+    const onIt = S.transit && (S.transit.kind === 'climb' || S.transit.kind === 'ladder'), gearOn = onIt ? S.transit.u < 0.2 : water;   // (fins and mask come off with the hands on the ladder, not on deck)
     if (rig.LL.fin.visible !== !!gearOn) { rig.LL.fin.visible = rig.RL.fin.visible = !!gearOn; rig.mask.visible = !!gearOn; if (rig.setSuit) rig.setSuit(!!gearOn); }   // the bathing costume, if the look has one
     rig.inDive = mode === 'dive';
     const hatOn = rig.hasHat && (mode !== 'dive' || rig.hatKind === 'bandana') && !rig.hatOff;   // hatOff: below decks (cabins.js)
@@ -2748,6 +2765,7 @@ export function createAnimator(rig) {
       rig.chest.updateWorldMatrix(true, false);
       if (st.world === 3) { rig.chest.worldToLocal(v3.copy(gL)); tL.set(v3.x + 0.19, v3.y, v3.z); tR.set(v3.x - 0.19, v3.y, v3.z); }   // both hands on an edge
       else { if (st.world & 2) rig.chest.worldToLocal(tR.copy(gR)); if (st.world & 1) rig.chest.worldToLocal(tL.copy(gL)); }
+      if (S.transit) { tL.z = Math.max(tL.z, 0.1); tR.z = Math.max(tR.z, 0.1); }   // (over her rail the hold passes behind him: the arm hangs, it does not whirl round after it)
       reach(rig.L, tL, st.wL); reach(rig.R, tR, st.wR);
     }
     let dir = S.toolDir ?? null;

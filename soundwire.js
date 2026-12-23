@@ -45,7 +45,8 @@ export function createSoundWire(get = () => globalThis.__tw) {
     s.hour = typeof tw.state?.hour === 'function' ? tw.state.hour() : 12;
     s.under = !!tw.dive?.under; s.depth = tw.dive?.depth ?? 0; s.air = Number.isFinite(tw.player?.breath) ? tw.player.breath : 1;
     const rw = tw.zones?.weights?.reef ?? 0; s.onReef = s.under && rw > (s.onReef ? WIRE.reefOut : WIRE.reefIn);
-    const W = tw.weather?.state; s.storm = W?.storm ?? 0; s.rain = W?.rain ?? 0; s.wind = W?.wind?.speed ?? 4;
+    const W = tw.weather?.state; s.storm = W?.storm ?? 0; s.rain = (W?.rain ?? 0) * (1 - (W?.snow ?? 0));   // (snow falls without a sound: no drumming on the deck, the leaves or the roofs)
+    s.wind = W?.wind?.speed ?? 4;
     const sn = typeof tw.seasons?.now === 'function' ? tw.seasons.now() : null, st = sn?.storm;
     // the harbour master's warning (seasons.js toasts "Storm warning" once warnDue holds), not the first sign hours before it.
     // (Without the barometer's sign: with one aboard the warning can come a little earlier than the cue.)

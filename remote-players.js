@@ -53,6 +53,7 @@ import { touch } from './watertouch.js';
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { buildCharacter, createAnimator, PALETTES } from './character.js';
+import { WEAR, dress, undress } from './coldwear.js';
 import { createBedSettle } from './seabed.js';
 import { isLookCode, rigOptsFor, shirtOf } from './looks-char.js';   // char: a player's own look (lk in their presence)
 import { buildCameraModel } from './camera-model.js';   // photocam.js: a friend's camera
@@ -378,7 +379,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
 
   function buildRig(e) {
     disposeRig(e);
-    const rig = buildCharacter(rigOptsFor(e.pal || 'islander'));
+    const rig = buildCharacter(rigOptsFor(e.pal || 'islander')); e.cold = WEAR.cold;
     const mat = makeToonMaterial({ vertexColors: true, key: 'character' });
     mat.transparent = false; mat.opacity = 1;
     rig.root.traverse((o) => { if (o.isMesh) o.material = mat; });
@@ -404,7 +405,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     }
   }
   function disposeRig(e) {
-    if (e.rig) {
+    if (e.rig) { undress(e.rig);
       scene.remove(e.rig.root);
       e.rig.root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
       e.rig = null;
@@ -493,6 +494,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     if (name !== e.name) { e.name = name; e.tagText.textContent = name; }
     const pal = isLookCode(p.lk) ? p.lk : typeof (pe.pal ?? p.pal) === 'string' ? (pe.pal ?? p.pal).slice(0, 16) : 'islander';   // a look code, else the lobby palette
     if (pal !== e.pal) { e.pal = pal; if (e.rig) buildRig(e); }
+    else if (e.rig && e.cold !== WEAR.cold) { e.cold = WEAR.cold; dress(e.rig, rigOptsFor(e.pal || 'islander')); }   // (warm things on in the cold north, and off again)
     handleEvents(e, p.ev);
     e.away = !!pe.away;   // in another region (net.js): only the world chart shows them (PHASE11.md section 6)
     const pl = p.pl;

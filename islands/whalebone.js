@@ -8,7 +8,7 @@ import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { KEEP, LANDFORMS, keepWeight, openLand, worn, lobes, makeChannel, bench, strata, settleRocks, dropOverCuts } from './landform.js';   // Phase 8 land rework (landforms)
 import { landPaint, inLand } from '../farmland.js';
-import { LIVE, FOOTPATHS, distToTrail, soup, drawNear, resample as wayPoints } from '../trails.js';
+import { LIVE, FOOTPATHS, distToTrail, soupSteps, drawNear, resample as wayPoints } from '../trails.js';
 import { twinMaterial } from '../shared.js';
 import { shadowOnly } from '../lod.js';
 import { cliffFaces } from '../cliff-kit.js';
@@ -365,7 +365,7 @@ function* moorStones(K) {
   }
   yield 'flow steps';
   if (pos.length) {
-    const g = soup(pos, col); yield 'basalt'; const m = new THREE.Mesh(g, twinMaterial(S.mats().rock, 'plain')), sg = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) if (g.attributes[k]) sg.setAttribute(k, new THREE.BufferAttribute(g.attributes[k].array.slice(0, cast), 3)); const h = shadowOnly(sg, S.mats().solid);   // (the shore rocks' stone: facets, cracks and chips close to)
+    const g = yield* soupSteps(pos, col); yield 'basalt'; const m = new THREE.Mesh(g, twinMaterial(S.mats().rock, 'plain')), sg = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) if (g.attributes[k]) sg.setAttribute(k, new THREE.BufferAttribute(g.attributes[k].array.slice(0, cast), 3)); const h = shadowOnly(sg, S.mats().solid);   // (the shore rocks' stone: facets, cracks and chips close to)
     m.name = 'isle-basalt'; h.name = 'shadow-isle-basalt'; m.receiveShadow = true; m.matrixAutoUpdate = false; h.count = 0; K.group.add(m, h); yield 'basalt'; drawNear(K, h, 150);
   }
   yield 'basalt';

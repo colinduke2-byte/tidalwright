@@ -43,6 +43,14 @@ export function thinFar(far, k) {
   }
 }
 
+/** The far surf is a plain white ring for an island seen from the sea. While you are at the island and its near version is still being built (a journey,
+ *  a night away, a save loaded) it lay on the beach like a slab of plaster: within `close` m of the shore it is not drawn. de: m from the shore. */
+export function closeSurf(far, de, close = 120) {
+  const s = far.userData.surf ?? (far.userData.surf = far.children.find((o) => o.name === 'far-surf') || false);
+  if (s && far.visible && de < close) s.visible = false; else if (s && far.userData.surfOff) s.visible = true;
+  if (s) far.userData.surfOff = far.visible && de < close;
+}
+
 /** near: the group an island's build gave. While the change lasts its trees, bushes and stones come in one after another too (instance counts only). */
 export function thinNear(near, k) {
   let P = near.userData.fadeSets; if (k >= 1 && !P) return;

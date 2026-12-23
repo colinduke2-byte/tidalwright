@@ -47,6 +47,7 @@ import { TACKLE as TACKLE_LIST, GROUPS as TACKLE_GROUPS, isConsumable } from './
 import { createConfirm, ensureShopCss } from './shop-ui.js';   // the shared shop pieces: Buy buttons that say what is missing, the second press on a big buy
 import { chandRow, CH_CSS } from './chandlery-ui.js';
 import { KNOWN } from './regions/loader.js';   // Phase 12 (3.1): where the far seas lie, for Tam's talk of them
+import { sendSteps, NEXT_FRAME } from './uploads.js';
 // The shore kit's solid2 as drawn by the moored boats, the buoys and the trading sails' hulls: an instance of its own, so three does
 // not switch programs between plain and instanced users of one material in the draw list (shared.js twinMaterial; shore.js makes
 // the twin right after solid2, so the draw order against other materials stays). Same program, same look. The houses, their doors
@@ -190,6 +191,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       streets[S0.id] = { ...S0, pts };
     }
     const sq = W(TP.SQUARE.u, TP.SQUARE.v), square = { ...TP.SQUARE, x: sq.x, z: sq.z, y: H(sq.x, sq.z), ax, az, px, pz };
+    if (due()) { yield; resume(); }
     // the walkers' network: every street point a node, joined along each street, where streets meet, and across the square
     const net = { nodes: [], adj: [] };
     const node = (q, sid) => { net.nodes.push({ x: q.x, z: q.z, y: q.y, s: sid }); net.adj.push([]); return net.nodes.length - 1; };
@@ -209,6 +211,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     slip.stand = W(su, sv + 9.5); slip.stand.y = H(slip.stand.x, slip.stand.z);
     const hull = { ...W(su - 3, sv + 14.6), ry: Math.atan2(ax, az) }; hull.y = H(hull.x, hull.z);   // the boat the shipwright is building: beside his shed, off the street
 
+    if (due()) { yield; resume(); }
     // 4. the buildings, each on its street (town-plan.js): a few metres of search round the planned place for the best ground, the front
     // turned to the street, the floor never below the ground under the footprint (nothing buried) and the plinth kept low
     const trailPts = SH.gull?.trail?.pts ?? [];
@@ -860,7 +863,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // gulls over the harbour and the lookout
     const gu = S.birds(grp, 12, { x: L.centre.x, z: L.centre.z, y: 22, r: 50, spread: 12 }, mulberry(7));
     const gu2 = L.look ? S.birds(grp, 6, { x: L.look.x + L.ax * 40, z: L.look.z + L.az * 40, y: L.look.y + 12, r: 30, spread: 8 }, mulberry(8)) : null;
-    KT = null;
+    KT = null; yield* sendSteps(grp);   // its big arrays go to the card a piece a frame
     // a house with a room stops the walker at its walls and its furniture, not at its front (the lamplight above was baked against the whole house)
     const streetBoxes = boxes.slice(), streetObs = obstacles.slice();   // (what the townsfolk walk round: none of them goes into a room, and to them the house is one block)
     for (const [i, q] of [...roomed.entries()].reverse()) { boxes.splice(q.from, 2, ...rooms.rooms[i].solid); obstacles.push(...rooms.rooms[i].round); }
@@ -970,6 +973,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const a = performance.now(), s = building.next(), k = s.done ? 'done' : s.value || 'step', d = performance.now() - a;
       if (!(stats.steps[k] >= d)) stats.steps[k] = d;   // the longest build step by name (tests/region/town-steps.mjs)
       if (s.done) { building = null; built = s.value; prewarm(built.grp); group.add(built.grp); onBuilt(); }
+      else if (k === NEXT_FRAME) break;
     }
     stepUntil = Infinity;
   }

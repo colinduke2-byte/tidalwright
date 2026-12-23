@@ -1,6 +1,6 @@
 // Tidewright on-foot character: walking, swimming, diving and spear fishing.
 // createPlayer(scene, ocean, world, boat, life, log, camera, domElement, state) -> player (see the object in createPlayer).
-// Conventions: y up, sea level y = 0, 1 unit = 1 m, forward = (sin a, 0, cos a).
+// Conventions: y up, mean sea level y = 0 (now: SEA.y), 1 unit = 1 m, forward = (sin a, 0, cos a).
 // update(dt, t, input) with input = { keys: Set, pressed: Set (codes pressed this frame), camYaw, locked, faceAim }.
 // The player reads the left mouse button and pointer position itself (from domElement) and exposes them as
 // player.mouse = { held, pressed, released } for the frame, so the rod code can share them.
@@ -18,13 +18,16 @@ import { makeToonMaterial } from './shared.js';
 import { buildSpeciesMesh } from './sealife.js';
 
 import { buildCharacter, createAnimator, finRest, AIR } from './character.js';
+import { snowUnder } from './cold-rock.js';   // snow underfoot: its own step and print
 import { createBedSettle } from './seabed.js';
+import { SEA } from './sealevel.js';   // the tide: SEA.y, what the sea stands at now over its mean (0 without it)
 import { onMarkedWay } from './trails.js';   // p14 I-05: a marked path's cut steps climb like a stair (SLOPE_MAX_BUILT)
 import { held, toggleOn } from './controls-settings.js';   // the player's chosen keys, and hold or toggle for aiming
 import { helmLean, tillerLean, wheelGrips } from './helmseats.js';   // the helmsman's seat: the lean of his back
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
 import { createSpearKit, SHAFT_TAIL } from './spear.js';
 import { ensureBoarding, boardRoute, descendRoute, jumpRoute, onSwimDeck, nearestPoint, nearestHead, BOARD } from './ladders.js';   // boarding ladders: the way aboard each boat without passing through her
+import { constrain, deckY as deckTop } from './crew.js';
 import { touch } from './watertouch.js';   // splashes, rings, foam, drips: what everything small does to the water
 import { createFootmarks } from './footmarks.js';
 import { onShift, shiftXZ, shiftObjects, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
@@ -329,8 +332,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     mode: 'helm', position, velocity, facing: 0, hand: ch.hand, handL: ch.handL, model: ch.root, tool: 'spear', breath: 1, aim: null,
     get charge() { return st.charging ? st.charge : 0; },
     get spearOut() { return spearSt.state !== 'hand'; },
-    get underwater() { return player.mode === 'dive' && position.y < -0.45; },
-    get depth() { return Math.max(0, -position.y); },
+    get underwater() { return player.mode === 'dive' && position.y < SEA.y - 0.45; },
+    get depth() { return Math.max(0, SEA.y - position.y); },
     get hitStop() { return st.hitT; },                 // seconds since the last spear hit started (0.. HIT_STOP while frozen), else 0
     get reloading() { return st.reloadT > 0; },
     mouse, message: '', messageAt: -99, near: { boat: false, shore: false, shoreFast: false, deep: false, dock: false, dockAt: null, use: null },
@@ -351,6 +354,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     aimTarget: A.target, aimLocked: false, aimInReach: false,   // where a throw would go; valid while charge > 0
     aimRay: null,                                       // camera.js: { origin, direction } to aim along instead of the cursor (mouse captured), else null
     breathWarn: false, captain,
+    reefTargets: null,                                  // reef-life.js reefSpearNear (index.html)
     spearTargets: null,                                 // critters.js (set by index.html): more animals the spear can hit, see targetsNear
     say(text, t) { player.message = text; player.messageAt = t ?? player._t ?? 0; },
     _t: 0,
@@ -395,7 +399,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       // overhead, which surfaceAt would give from above)
       if (mode === 'walk') { const s = surfaceAt(position.x, position.z, opts.y ?? (opts.x == null && (prev === 'swim' || prev === 'dive') ? oldY : 9)); if (opts.y == null) position.y = s; }
       if (mode === 'swim' && opts.y == null) position.y = ocean.heightAt(position.x, position.z, player._t) - 0.1;
-      if (mode === 'dive' && opts.y == null) position.y = Math.max(-2, world.groundAt(position.x, position.z) + 1);
+      if (mode === 'dive' && opts.y == null) position.y = Math.max(SEA.y - 2, world.groundAt(position.x, position.z) + 1);
       if (opts.facing != null) { player.facing = st.yaw = opts.facing; ch.root.rotation.y = st.yaw; }
       // keep the body where it was on screen: the pose blends over ~0.4 s instead of popping
       if (prev !== 'helm' && prev !== mode && opts.x == null) cur.pelvisY += clamp(oldY - position.y, -1.6, 1.6);
@@ -426,7 +430,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       // any other pier, jetty or quay (world.walkHeight: island docks, outposts, Gullhaven's and the regions' quays), with room to stand;
       // of several, the top nearest the deck's height wins (Ravenhithe's landing stairs before the high quay)
       const w = deck ? null : landWalkTop(x, z, g);
-      if (!deck && w == null && g < -0.45) continue;
+      if (!deck && w == null && g - SEA.y < -0.45) continue;
       const d = r + (deck || w != null ? 0 : 0.5) + (w != null ? Math.max(0, w - boat.position.y - 1.0) * 1.5 : 0);
       if (d < best) { best = d; out.x = x; out.z = z; out.y = deck ? Math.max(deckY, g) : w ?? g; }
     }
@@ -436,7 +440,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   function landWalkTop(x, z, g) {
     if (!world.walkHeight) return null;
     const sea = ocean.heightAt(x, z, player._t), w = world.walkHeight(x, z);
-    if (!(w > g + 0.3 && w > sea + WALK_EDGE.lo && w < sea + WALK_EDGE.hi)) return null;
+    if (!(w > g + 0.3 && w > sea + WALK_EDGE.lo && w < sea + WALK_EDGE.hi - Math.min(0, SEA.y))) return null;
     for (const [ox, oz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) if (Math.abs(world.walkHeight(x + ox, z + oz) - w) > 0.25) return null;
     return w;
   }
@@ -445,7 +449,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // the water within WALK_EDGE.reach of one whose top stands WALK_EDGE.lo..hi above the sea, E climbs onto it. out = { x, z, y } a
   // spot WALK_EDGE.inset in from its edge, and { ex, ez } the edge itself, nearest the swimmer.
   const WALK_EDGE = { reach: 1.9, inset: 0.5, lo: 0.25, hi: 2.2, dirs: 16 }, _wEdge = { x: 0, z: 0, y: 0, ex: 0, ez: 0 };
-  const isWalkTop = (x, z, sea) => { const w = world.walkHeight(x, z); return w > world.groundAt(x, z) + 0.3 && w > sea + WALK_EDGE.lo && w < sea + WALK_EDGE.hi ? w : null; };
+  // (hi goes by the mean sea when the tide is out: what could be climbed can be climbed at any state of it)
+  const isWalkTop = (x, z, sea) => { const w = world.walkHeight(x, z); return w > world.groundAt(x, z) + 0.3 && w > sea + WALK_EDGE.lo && w < sea + WALK_EDGE.hi - Math.min(0, SEA.y) ? w : null; };
   function findWalkEdge(out) {
     if (!world.walkHeight) return false;
     const x0 = position.x, z0 = position.z, sea = ocean.heightAt(x0, z0, player._t);
@@ -488,7 +493,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       const dA = Math.hypot(x + T.ax - position.x, z + T.az - position.z), tA = 0.2 + dA / 4;   // hand over hand along the hull at about 4 m/s
       T.dur = tA + 0.95; T.u1 = tA / T.dur;
     }
-    if (m === 'helm' || m === 'crew') { setMode('walk', { keepMove: true }); position.set(T.fx, T.fy, T.fz); }
+    if (m === 'helm' || m === 'crew') { setMode('walk', { keepMove: true, y: T.fy }); position.set(T.fx, T.fy, T.fz); }   // (y: from this deck, or the hips are carried up by her height over the sea)
     st.charging = false; st.wantCharge = false;
   }
 
@@ -502,13 +507,15 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     return out;
   };
   const boardKind = (P) => (P.kind === 'roll' ? 'climb' : 'ladder');
+  const HAND_V = 2.6, TURN_V = 6;   // m/s a hand moves to its next hold, rad/s the body turns on the way
   const ALONG = 3;   // m/s: hand over hand along her side to the ladder (the plain climb's swim in is 4)
   function startPath(toMode, R, kind, opts = {}) {
     const pts = R.pts, U = BOARD.U, ts = [0], ladderSpeed = 0.55;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], d = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), lo = Math.min(a.u, b.u), hi = Math.max(a.u, b.u);
       let dt;
-      if (a.w && b.w) dt = Math.max(0.12, d / ALONG);                            // swimming to the ladder (hand over hand along her)
+      if (kind === 'dive' && b.k !== undefined) dt = b.walk ? d / 2.1 : b.w ? Math.max(0.7, 0.35 + Math.sqrt(Math.max(0, a.y - b.y) / 4.9)) : Math.max(0.16, d / 2.2);   // over the side: along the deck, up on the rail, out
+      else if (a.w && b.w) dt = Math.max(0.12, d / ALONG);                            // swimming to the ladder (hand over hand along her)
       else if (a.w !== b.w) dt = kind === 'dive' ? 0.75 : 0.6;                    // onto the ladder (or off it, or into the water)
       else if (hi <= U.top + 1e-6) dt = Math.max(0.2, d / ladderSpeed);           // up (or down) the ladder
       else if (lo < U.over - 1e-6) dt = Math.max(0.3, d / 0.8) + (b.arc || a.arc ? 0.2 : 0);   // over her rail
@@ -518,17 +525,22 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const m = player.mode;
     const T = st.transit = { toMode, fx: position.x, fy: position.y, fz: position.z, x: position.x, y: position.y, z: position.z, t: 0, dur: Math.max(0.3, ts[ts.length - 1]), arc: 0, kind,
       fromSeat: m === 'helm', toSeat: toMode === 'helm', ax: 0, az: 0, ex: 0, ey: 0, ez: 0, u1: 0.16, ua: pts[0].u,
-      path: pts, ts, P: R.P, down: !!opts.down, wOff: opts.wOff ?? -0.1, seg: 1, tilt: 0 };
-    if (m === 'helm' || m === 'crew') { setMode('walk', { keepMove: true }); position.set(T.fx, T.fy, T.fz); }
+      path: pts, ts, P: R.P, down: !!opts.down, wOff: opts.wOff ?? -0.1, seg: 1, tilt: 0, walk: pts[1].walk ? 2.1 : 0, pu: kind === 'dive' && pts[1].k !== undefined ? 0 : undefined, tw: pts.reduce((w, q, i) => (q.walk ? ts[i] : w), 0) };
+    if (m === 'helm' || m === 'crew') { setMode('walk', { keepMove: true, y: T.fy }); position.set(T.fx, T.fy, T.fz); }   // (y: from this deck, or the hips are carried up by her height over the sea)
     st.charging = false; st.wantCharge = false;
     return T;
   }
   // where along the path the body is at T.t: position (feet), the clip's u, the way it faces, the hands on the ladder
   function followPath(T, dt, t) {
-    const pts = T.path, ts = T.ts, tt = Math.min(T.t, T.dur);
+    const pts = T.path, ts = T.ts; let tt = Math.min(T.t, T.dur), pace = 1;
+    if (T.tw > 0 && tt < T.tw) {   // walking to her rail: into his stride and out of it again, not at full pace from the first frame to the last
+      const a = Math.min(0.4, 0.16 / T.tw), f = tt / T.tw, e = f < a ? f : f > 1 - a ? 1 - f : a;
+      pace = e / a / (1 - a); tt = T.tw * (f < a ? f * f / (2 * a) : f > 1 - a ? 1 - a - (1 - f) ** 2 / (2 * a) : f - a / 2) / (1 - a);
+    }
     let i = T.seg; while (i < pts.length - 1 && tt > ts[i]) i++; T.seg = i;
     const a = pts[i - 1], b = pts[i], span = ts[i] - ts[i - 1], f = span > 0 ? clamp((tt - ts[i - 1]) / span, 0, 1) : 1;
-    const ef = a.w && b.w ? f : smooth(f), arc = b.arc || 0;
+    const over = b.k !== undefined && T.kind === 'dive', g = clamp((a.y - b.y - 1) * 0.3, 0.12, 0.45), ef = (a.w && b.w) || (over && b.walk) ? f : over && b.w ? f * f * g + f * (1 - g) : smooth(f), arc = b.arc || 0;
+    if (over) { T.pu = lerp(a.k || 0, b.k, f); T.walk = b.walk && T.t < T.dur ? Math.hypot(b.x - a.x, b.z - a.z) / Math.max(span, 1e-3) * Math.max(0.05, pace) : 0; }   // (how far through the jump's poses; how fast he walks to the rail)
     if (i === 1) _pa.set(T.fx, T.fy, T.fz); else toWorld(a, _pa, t);   // (the first leg from exactly where we were)
     toWorld(b, _pb, t, i === pts.length - 1 ? T.wOff : -0.1);
     position.lerpVectors(_pa, _pb, ef); position.y += 4 * ef * (1 - ef) * arc;
@@ -538,9 +550,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const P = T.P, onLadder = T.kind !== 'dive' && T.kind !== 'hop' && T.ua > BOARD.U.swim * 0.75 && T.ua < BOARD.U.over - 0.02;
     let want = null;
     if (onLadder && P) want = boat.heading + Math.atan2(-P.out[0], -P.out[1]);
-    else { const dx = _pb.x - _pa.x, dz = _pb.z - _pa.z; if (dx * dx + dz * dz > 0.0025) want = Math.atan2(dx, dz) + (T.down && !b.w && !a.w && T.ua < BOARD.U.over ? Math.PI : 0); }
+    else { const dx = _pb.x - _pa.x, dz = _pb.z - _pa.z; if (dx * dx + dz * dz > (a.w || b.w ? 0.0025 : 0.09)) want = Math.atan2(dx, dz) + (T.down && !b.w && !a.w && T.ua < BOARD.U.over ? Math.PI : 0); }
     if (T.down && onLadder && P) want = boat.heading + Math.atan2(-P.out[0], -P.out[1]);   // (down a ladder: still facing it)
-    if (want != null) st.yaw += wrap(want - st.yaw) * damp(onLadder ? 14 : 10, dt);
+    if (want != null) st.yaw += clamp(wrap(want - st.yaw) * damp(onLadder ? 14 : 10, dt), -TURN_V * dt, TURN_V * dt);
     // lean with her while on the ladder
     T.tilt += ((onLadder ? 1 : 0) - T.tilt) * damp(8, dt);
     // the hands: on the ladder's rungs (a ladder), on the gunwale (a roll-in)
@@ -560,7 +572,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       };
       hand(2 * Math.floor((n + 1) / 2), 1, gL, _hl); hand(2 * Math.floor(n / 2) + 1, -1, gR, _hr);
       const kf = T.hands ? damp(9, dt) : 1; T.hands = T.hands || { l: _hl.clone(), r: _hr.clone() };
-      T.hands.l.lerp(_hl, kf); T.hands.r.lerp(_hr, kf);
+      for (const [h, to] of [[T.hands.l, _hl], [T.hands.r, _hr]]) { const d = h.distanceTo(to); if (d > 1e-5) h.lerp(to, Math.min(kf, dt * HAND_V / d)); }   // (never flung to the next hold)
       toWorld(T.hands.l, _edge, t); toWorld(T.hands.r, _edgeR, t);
     } else if (P && T.kind === 'climb') {
       const L = P.line, top = L[L.length - 1];
@@ -603,7 +615,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       const off = (position.x - boat.position.x) * rx + (position.z - boat.position.z) * rz;
       const out = 1.45 + 1.6 - side * off;                            // clear of the hull on that side
       tx = position.x + rx * side * out + dx * 0.5; tz = position.z + rz * side * out + dz * 0.5;
-      ok = world.groundAt(tx, tz) < WADE_TO_SWIM - 0.2 && boatDist(tx, tz) > 1.5;
+      ok = world.groundAt(tx, tz) - SEA.y < WADE_TO_SWIM - 0.2 && boatDist(tx, tz) > 1.5;
     }
     if (!ok) return false;
     st.yaw = player.facing = Math.atan2(tx - position.x, tz - position.z) + Math.PI; ch.root.rotation.y = st.yaw;   // over backwards
@@ -662,6 +674,28 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     player.say('Down the ladder.', t);
     return true;
   }
+  // From (from) in boat space along her deck to a place at her rail, round what stands on it: [{ x, y, z }] (the first is from) and
+  // the way over the side there (jumpRoute; null: the plain jump), or null when no rail can be walked to.
+  function wayToRail(plan, from) {
+    let best = null;
+    for (const side of [1, -1]) for (let k = 0; k <= 16; k++) {
+      const z1 = from.z + (k & 1 ? 1 : -1) * ((k + 1) >> 1) * 0.5, to = constrain({ x: side * 20, z: z1 }), p = { x: from.x, z: from.z }, pts = [];
+      if (Math.abs(to.z - z1) > 0.05 || to.x * side < 0.04) continue;
+      let len = 0, run = 0, ok = false;
+      for (let i = 0; i < 90; i++) {
+        const dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz); if (d < 0.06) { ok = true; break; }
+        const st1 = Math.min(0.12, d), q = constrain({ x: p.x + dx / d * st1, z: p.z + dz / d * st1 }), m = Math.hypot(q.x - p.x, q.z - p.z);
+        if (m < 0.01 || m > 0.3) break;   // (stuck against a cabin, or put out on its far side)
+        len += m; run += m; p.x = q.x; p.z = q.z;
+        if (run > 0.2) { run = 0; pts.push({ x: p.x, y: deckTop(p.z, p.x), z: p.z }); }
+      }
+      if (!ok || (best && len >= best.cost)) continue;
+      pts.push({ x: to.x, y: deckTop(to.z, to.x), z: to.z });
+      const at = pts[pts.length - 1], J = jumpRoute(plan, at, side), up = J ? Math.max(0, J[1].y - at.y - 0.6) : 0, cost = len + up * 4;   // (not up over a boat or a deckhouse when the rail is clear a step along)
+      if (!best || cost < best.cost) best = { cost, len, pts, J, side };
+    }
+    return best;
+  }
   // Jump over the side into the water: from the helm over the port side; from the deck over the nearer side (E, or Space on deck).
   // Where her rail or her gear stands in the way of the plain jump, up onto the rail first and out from there (ladders.js).
   function overTheSide(t, m) {
@@ -672,7 +706,14 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (plan) {
       const fy = m === 'helm' ? boat.position.y + (boat.helmY ?? 0.8) : position.y;
       toBoat(_b.x, fy, _b.z, _pa);
-      const J = jumpRoute(plan, { x: _pa.x, y: _pa.y, z: _pa.z }, side);
+      const at = { x: _pa.x, y: _pa.y, z: _pa.z }, W = onSwimDeck(plan, at.z) || (m === 'crew' && !jumpRoute(plan, at, side)) ? null : wayToRail(plan, at);
+      let J = null;
+      if (W) {   // to her rail on foot, up on it, and out
+        const end = W.pts[W.pts.length - 1], walk = W.len > 0.2 ? W.pts.map((q) => ({ ...q, w: false, u: 0, k: 0, walk: true })) : [], s0 = walk.length ? end : at, R = W.J ? (walk.length ? W.J : jumpRoute(plan, at, W.side)) : null;
+        J = [{ ...at, w: false, u: 0, k: 0 }, ...walk];
+        if (R) J.push({ ...R[1], k: 0.16 }, { ...R[2], k: 0.26 }, { ...R[3], k: 1 });
+        else J.push({ ...s0, w: false, u: 0.25, k: 0.16 }, { x: s0.x + W.side * 2.2, y: -0.95, z: s0.z, w: true, u: 1, k: 1, arc: 1 });
+      } else { J = jumpRoute(plan, at, side); if (J) for (let i = 0; i < J.length; i++) J[i].k = J.length === 4 ? [0, 0.16, 0.26, 1][i] : i / (J.length - 1); }   // (an open boat's thwarts: from where he stands)
       if (J) {
         if (m === 'helm') position.set(_b.x, fy, _b.z);
         startPath('swim', { pts: J, P: null }, 'dive', { wOff: -0.95 });
@@ -696,6 +737,18 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (wet) ring(position.x, position.z, player._t, 0.3, 1.3, 0.8);
   }
 
+  // shipsboat.js: the boat under you has just become another one. From where the body stood (from) into her boat alongside (no
+  // `to`: a jump over the ship's rail, down to its thwart), or out of the boat, up over her rail to a spot on her deck
+  // (to: { x, y, z } and the rail there { ex, ey }, in boat space). It was a cut from one to the other.
+  player.changeBoat = (from, yaw, to = null) => {
+    const f = { x: from.x, y: from.y, z: from.z }; setMode('walk', { keepMove: true, y: f.y }); position.set(f.x, f.y, f.z); st.yaw = player.facing = yaw;
+    if (!to) { seatWorld(_b); return startTransit('helm', _b.x, boat.position.y + (boat.helmY ?? 0.8), _b.z, 1.2, 1.6, 'hop'); }
+    st.boardAt.x = to.x; st.boardAt.y = to.y; st.boardAt.z = to.z; boatLocal(to.x, to.z, _b);
+    startTransit('crew', _b.x, boat.position.y + to.y, _b.z, 1.9, 0, 'climb');
+    const T = st.transit, side = Math.sign(to.ex) || 1; boatLocal(to.ex, to.z, _d); T.ex = _d.x - _b.x; T.ez = _d.z - _b.z; T.ey = to.ey - to.y;
+    boatLocal(to.ex + side * 0.42, to.z, _d); T.ax = _d.x - _b.x; T.az = _d.z - _b.z; T.dur = 1.9; T.u1 = 0.3; T.lift = clamp(boat.position.y + to.ey - 0.6 - f.y, 0, 1.6);   // (stood up in the boat, a hold on her rail: never hung in the sea where it lay)
+  };
+
   function refreshNear() {
     const N = player.near, m = player.mode, plan = ensureBoarding(boat);
     N.dock = false; N.use = null; N.ladderDown = null; N.ladderUp = null;
@@ -717,12 +770,12 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       return;
     }
     N.shore = N.shoreFast = false;
-    N.boat = boatDist(position.x, position.z) < (boat.boardReach ?? 3.5) && position.y > -1.6 && m !== 'dive' && !(m === 'walk' && position.y > 2.6);
+    N.boat = boatDist(position.x, position.z) < (boat.boardReach ?? 3.5) && position.y > SEA.y - 1.6 && m !== 'dive' && !(m === 'walk' && position.y > SEA.y + 2.6);
     if (plan && m === 'swim') {   // her ladder (or her low gunwale) within a short swim: the prompt, and the hint over the ladder
       toBoat(position.x, position.y, position.z, _pa);
       const n = nearestPoint(plan, _pa.x, _pa.z);
       // (a short swim to it: along a big ship's side only near her ladders, so you swim to them; no way aboard planned: as before)
-      if (n) { N.boat = n.len <= BOARD.REACH && position.y > -1.6; N.ladderUp = N.boat ? n.P : null; }
+      if (n) { N.boat = n.len <= BOARD.REACH && position.y > SEA.y - 1.6; N.ladderUp = N.boat ? n.P : null; }
     }
     if (m === 'swim' && decks().length) N.dock = nearestDeck(position.x, position.z, 0.5, _d) < 2.4;   // within about 1.9 m of any deck edge
     N.dockAt = null;
@@ -790,6 +843,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   function targetsNear(x, y, z, r) {
     const hits = life.fishNear(x, y, z, r).filter((h) => !handNetOnly(h.species)), C = player.spearTargets;   // hand-net-only aquarium fish are not spear targets
     if (C && C.spearNear) { C.spearNear(x, y, z, r, _crit); for (let i = 0; i < _crit.length; i++) hits.push(_crit[i]); }
+    if (player.reefTargets) player.reefTargets(x, y, z, r, hits);   // the grunts, yellowtail and parrotfish of the reef (reef-life.js)
     return hits;
   }
   const inWaterMode = () => player.mode === 'swim' || player.mode === 'dive';
@@ -824,15 +878,15 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       haveRay = true;
       if (dive) aimAlongRay(A.raw, A.full);   // dive camera (agent I): the point the view ray reaches at spear range, at any tilt
       else {
-        plane.constant = 0;
+        plane.constant = -SEA.y;
         if (ray.ray.intersectPlane(plane, A.raw)) {
           const g = world.groundAt(A.raw.x, A.raw.z);
-          plane.constant = -clamp(g + 0.3, -3.5, -0.4);
+          plane.constant = -clamp(g + 0.3, -3.5, SEA.y - 0.4);
           ray.ray.intersectPlane(plane, A.raw);
         } else haveRay = false;
       }
     }
-    if (!haveRay) A.raw.set(position.x + Math.sin(st.yaw) * 6, dive ? position.y : -1, position.z + Math.cos(st.yaw) * 6);
+    if (!haveRay) A.raw.set(position.x + Math.sin(st.yaw) * 6, dive ? position.y : SEA.y - 1, position.z + Math.cos(st.yaw) * 6);
     _u.copy(A.raw).sub(_hand); const rawLen = _u.length(); if (rawLen > 1e-3) _u.divideScalar(rawLen); else _u.set(Math.sin(st.yaw), 0, Math.cos(st.yaw));
 
     // aim assist: look for a fish a few times a second, and keep following the one we have
@@ -842,10 +896,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       A.searchT = 0.08;
       const hits = targetsNear(_hand.x, _hand.y, _hand.z, A.full + 0.5);
       let best = null, bs = 1e9;
-      const n = Math.min(hits.length, 80);
+      const n = hits.length;   // (all of them: they are not in order, and a lobster or a snapper came after 80 small fry)
       for (let i = 0; i < n; i++) {
         const h = hits[i];
-        if (h.y > -0.1 || isProtected(h.species)) continue;
+        if (h.y > SEA.y - 0.1 || isProtected(h.species)) continue;
         _v.set(h.x - _hand.x, h.y - _hand.y, h.z - _hand.z);
         const dist = _v.length(); if (dist < 0.6) continue;
         const ang = Math.acos(clamp(_v.dot(_u) / dist, -1, 1));
@@ -925,7 +979,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     _w.copy(_aimO).addScaledVector(A.dir, reach);
     aimEnd.position.copy(_w); aimEnd.quaternion.copy(camera.quaternion); aimEnd.scale.setScalar(lerp(1.5, 1, c) * pulse);
     const g = world.groundAt(_w.x, _w.z), drop = _w.y - g;
-    aimDrop.visible = aimFoot.visible = drop > 0.4 && _w.y < 0.2;
+    aimDrop.visible = aimFoot.visible = drop > 0.4 && _w.y < SEA.y + 0.2;
     if (aimDrop.visible) { aimDrop.position.copy(_w); aimDrop.scale.set(1, drop, 1); aimFoot.position.set(_w.x, g + 0.06, _w.z); }
     lockRing.visible = A.locked;
     if (A.locked) {
@@ -947,7 +1001,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (isGun()) kit.seatFor(_hand, A.dir, S.pos);   // a gun: the shaft leaves the track along the barrel
     S.range = Math.max(0.5, A.reach - TIP); S.v0 = speedAt(st.charge);
     S.lock = A.locked ? A.lock.pop : null; S.lockIndex = A.locked ? A.lock.index : -1;
-    S.inWater = S.pos.y < 0; S.charge = st.charge; S.shot = null; S.trail = 0;
+    S.inWater = S.pos.y < SEA.y; S.charge = st.charge; S.shot = null; S.trail = 0;
     kit.onThrow(S, A.locked ? A.lock : null, A.lockDist, t);
     st.throwT = 0.3; st.charging = false; st.charge = 0; A.lock = null; A.searchT = 0;
     if (isGun()) { st.throwT = 0; st.recoilT = 1; st.postT = 0.45; fireDir.copy(S.dir); GD.copy(S.dir); }   // a trigger pull: no throw, a kick
@@ -990,7 +1044,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (where === null) {   // no room: the fish is let go and swims off
       rel.mesh = fm; rel.t = 0; rel.scale = S.fishScale; rel.pos.copy(_hand);
       rel.dir.set(Math.sin(st.yaw + 0.9), -0.25, Math.cos(st.yaw + 0.9)).normalize();
-      if (_hand.y < -0.2) bubbles(5, _hand.x, _hand.y, _hand.z, 0.3);
+      if (_hand.y < SEA.y - 0.2) bubbles(5, _hand.x, _hand.y, _hand.z, 0.3);
       player.say(`No room for it, so the ${String(h.species.name).toLowerCase()} swims free.`, t);
     } else fm.visible = false;
     kit.onLand(h, where, t, wasBest);
@@ -1003,7 +1057,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     _w.copy(S.pos).addScaledVector(S.dir, TIP - 0.3);
     rel.mesh = fm; rel.t = 0; rel.scale = S.fishScale; rel.pos.copy(_w);
     rel.dir.set(-S.dir.z + S.dir.x * 0.5, -0.2, S.dir.x + S.dir.z * 0.5).normalize();
-    if (_w.y < -0.2) bubbles(8, _w.x, _w.y, _w.z, 0.3);
+    if (_w.y < SEA.y - 0.2) bubbles(8, _w.x, _w.y, _w.z, 0.3);
     kit.onTear(S, h, t, inFight);
     S.hit = null; S.fishMesh = null;
   }
@@ -1020,8 +1074,18 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     else dy = water ? (player.mode === 'dive' ? -Math.sin(cur.pitch - Math.PI / 2) : 0) : 0.9 + 7 * (player.mode === 'crew' ? player.tight || 0 : 0) ** 2;   // (tight: close to a cabin side, a mast or a fitting the shaft is held upright, clear of it: crew.js)
     return out.set(Math.sin(st.yaw), dy, Math.cos(st.yaw)).normalize();
   }
+  // Up or down a ladder, or in over a gunwale, both hands are busy: what was in the hand goes on the back, aslant, and comes
+  // back to it at the end (it used to vanish and reappear). back.w: 0 in the hand, 1 on the back; the rod too (fishing.js).
+  const back = player.back = { w: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 1, 0) };
+  function sling(dt) {
+    const T = st.transit, on = T && (T.kind === 'ladder' || T.kind === 'climb') && player.mode !== 'helm';
+    back.w = clamp(back.w + (on ? dt : -dt) / 0.45, 0, 1); if (!back.w) return;
+    const c = anim.rig.chest; c.updateWorldMatrix(true, false);
+    back.pos.set(-0.06, 0.02, -0.2).applyMatrix4(c.matrixWorld); back.dir.set(0.34, 0.94, -0.06).transformDirection(c.matrixWorld);
+  }
   function updateSpear(dt, t) {
     const S = spearSt;
+    sling(dt);
     ch.hand.getWorldPosition(_hand);
     if (st.hitT > 0) { st.hitT += dt; if (st.hitT > 0.5) st.hitT = 0; }
     if (hitFlash.visible) {   // a quick white ring where the spear struck
@@ -1036,8 +1100,13 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       return;
     }
     if (S.state === 'hand') {
-      player.aiming = st.charging; spear.visible = !satDown() && player.tool === 'spear' && player.mode !== 'helm' && !player.indoors && !(st.transit && st.transit.kind !== 'hop');   // both hands are busy in a climb, a dive or a tumble
+      player.aiming = st.charging; spear.visible = !satDown() && player.tool === 'spear' && player.mode !== 'helm' && !player.indoors && !(st.transit && st.transit.kind !== 'hop' && !back.w);   // not in a dive or a tumble
       tether.visible = false;
+      if (back.w > 0 && spear.visible) {
+        const k = smooth(back.w); _hand.lerp(back.pos, k); _v.copy(spearDir(_v)).lerp(back.dir, k).normalize();
+        kit.placeGun(_hand, _v, true, 0, 0, true); if (!isGun()) { spear.position.copy(_hand); spear.quaternion.setFromUnitVectors(Z, _v); }
+        return;
+      }
       if (isGun()) {   // the shaft lies home in the gun (sliding the last bit in after the reel-in)
         kit.placeGun(_hand, GD, spear.visible, st.recoilT, 0.45 * Math.min(1, st.reloadT / Math.max(0.05, kit.gear.reload)), true);
         return;
@@ -1102,7 +1171,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         if (stuck || S.d >= S.range - 1e-4 || S.t > 3) {
           S.state = 'stop'; S.t = 0; S.stuck = stuck;
           // a miss: a puff at the point, and every fish nearby darts away
-          if (_w.y < -0.1) bubbles(stuck ? 6 : 3, _w.x, _w.y, _w.z, 0.2);
+          if (_w.y < SEA.y - 0.1) bubbles(stuck ? 6 : 3, _w.x, _w.y, _w.z, 0.2);
           life.scare(_w.x, _w.y, _w.z, 6.5, 4.5); kit.onMiss(S, stuck, _w.x, _w.y, _w.z, t);
           _v.copy(S.start).lerp(_w, 0.5); life.scare(_v.x, _v.y, _v.z, 4, 2.5);
         }
@@ -1210,7 +1279,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     }
   }
   function collideBoat(p) {   // keep swimmers outside the hull (ellipse in boat space)
-    if (p.y < -1.4) return;
+    if (p.y < SEA.y - 1.4) return;
     const h = boat.heading, fx = Math.sin(h), fz = Math.cos(h), dx = p.x - boat.position.x, dz = p.z - boat.position.z;
     const H = boat.hullShape, hc = H ? H.c : 0.2;   // hullShape: a bigger hull's ellipse (shipyard.js)
     const a = dx * fx + dz * fz - hc, b = dx * fz - dz * fx, e = (a / (H ? H.a : 3.9)) ** 2 + (b / (H ? H.b : 1.45)) ** 2;
@@ -1239,7 +1308,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const dx = x - position.x, dz = z - position.z, d = Math.hypot(dx, dz);
     if (s <= here + Math.min(0.02, 0.1 * d) + 0.05 * d && s <= y + 0.02 + 0.05 * d) return true;   // level, down, or already above it (the slack scales with the
     // step, so many small steps slantwise up a rock face are each judged as a climb: a fixed 2 cm a frame let you creep up one)
-    if (s - y >= (y < 0.15 ? STEP_UP_WADE : STEP_UP)) return false;
+    if (s - y >= (y < SEA.y + 0.15 ? STEP_UP_WADE : STEP_UP)) return false;
     if (d < 1e-6) return true;
     const px = position.x + dx / d * SLOPE_PROBE, pz = position.z + dz / d * SLOPE_PROBE, B = SLOPE_PROBE;
     const gx = (surfaceAt(px + B, pz, y) - surfaceAt(px - B, pz, y)) / (2 * B), gz = (surfaceAt(px, pz + B, y) - surfaceAt(px, pz - B, y)) / (2 * B);
@@ -1286,8 +1355,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const g0 = world.groundAt(position.x, position.z);
     const deck = onDeck(position.x, position.z) && position.y > deckY - 0.3;
     // the water that is there, not the chart's: a slow swell in the shallows deepens it and drains it (a hand's breadth, eased, so no flicker)
-    const lap = g0 < 0.1 && ocean.force ? clamp(sea0(t), -0.15, 0.15) : 0; st.lap = (st.lap || 0) + (lap - (st.lap || 0)) * damp(1.5, dt);
-    st.wade = deck ? 0 : clamp((st.lap - g0) / 1.1, 0, 1);
+    const lap = g0 < SEA.y + 0.1 && ocean.force ? clamp(sea0(t) - SEA.y, -0.15, 0.15) : 0; st.lapW = (st.lapW || 0) + (lap - (st.lapW || 0)) * damp(1.5, dt); st.lap = SEA.y + st.lapW;
+    st.wade = deck ? 0 : clamp((st.lap - (SEA.live && position.y > g0 + 0.3 && st.grounded ? position.y : g0)) / 1.1, 0, 1);   // (on a jetty or a floor: what stands over the planks)
     const has = want.lengthSq() > 0.01 && !input.locked;
     // slope: slower uphill, a touch quicker downhill (never on the deck)
     let slopeK = 1;
@@ -1354,8 +1423,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const WC = { pend: false, y: 0, off: 0 }, _wc = new THREE.Vector3();   // the wade carry (setMode, animate)
   // dry land (above the sea) within BEACH_R: the swimmer is coming in to a beach, not crossing a reef top or sandbar
   function nearDryLand(x, z) {
-    if (world.groundAt(x, z) > 0) return true;
-    for (let i = 0; i < 12; i++) { const a = i * TAU / 12; for (const r of [BEACH_R * 0.5, BEACH_R]) if (world.groundAt(x + Math.cos(a) * r, z + Math.sin(a) * r) > 0) return true; }
+    if (world.groundAt(x, z) > SEA.y) return true;
+    for (let i = 0; i < 12; i++) { const a = i * TAU / 12; for (const r of [BEACH_R * 0.5, BEACH_R]) if (world.groundAt(x + Math.cos(a) * r, z + Math.sin(a) * r) > SEA.y) return true; }
     return false;
   }
   const thrustFor = (v, d1, d2) => (d1 + d2 * v) * v;           // the mean push that holds speed v against the drag
@@ -1383,7 +1452,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // V: how fast (m/s) they go in; clean: 1 a header in one line .. 0 flat on the water
   function splash(x, z, t, s, V = 3 + 4 * s, clean = 0.5) {
     touch.entry(x, z, V, clean, velocity.x, velocity.z);
-    bubbles(Math.round(5 + 9 * s), x, -0.5, z, 0.6);
+    bubbles(Math.round(5 + 9 * s), x, SEA.y - 0.5, z, 0.6);
     sfx.splash(s * (1 - 0.35 * clean));
   }
   // Duck-dive (C at the surface): the head goes down, the legs come up out of the water and their weight drives you under.
@@ -1490,7 +1559,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       }
     }
     const g = world.groundAt(position.x + velocity.x * dt, position.z + velocity.z * dt);
-    SW.g = g;
+    SW.g = g - SEA.y;
     if (dive) {
       SW.slF = SW.slS = 0;
       if (player.breath <= 0 || (player.chill && player.chill.full)) st.forceUp = true;   // (chill.full: too cold to stay in, coldwater.js turns you for the surface)
@@ -1544,7 +1613,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       } else if (position.y > top && SW.duckT <= 0) { position.y = top; st.vy = Math.min(st.vy, 0); }
     }
     // shallow enough to stand: wade out
-    if (g - (st.lap || 0) > SWIM_TO_WADE && player.mode === 'swim') { setMode('walk'); st.standT = 0.6; }   // (finding your feet: the first steps build up gently, see updateWalk)
+    if (g - SEA.y - (st.lapW || 0) > SWIM_TO_WADE && player.mode === 'swim') { setMode('walk'); st.standT = 0.6; }   // (finding your feet: the first steps build up gently, see updateWalk)
     // gliding: moving with no stroke (the animation streamlines)
     SW.glide += ((!stroke && !st.charging && Math.hypot(velocity.x, velocity.z, dive ? st.vy : 0) > 0.6 ? 1 : 0) - SW.glide) * damp(6, dt);
     // stalking: fast swimmers spook nearby fish
@@ -1561,12 +1630,12 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // All poses live in character.js (createAnimator). Here: say what the body is doing, then the splashes that follow the limbs.
   const _uv = new THREE.Vector3();
   function animate(dt, t) {
-    const m = player.mode, hs = Math.hypot(velocity.x, velocity.z);
-    const water = m === 'swim' || m === 'dive', tool = satDown() ? 'none' : player.tool, T = st.transit;
+    const T0 = st.transit, afoot = T0 && T0.walk > 0, T = afoot ? null : T0, m = afoot ? 'crew' : player.mode, hs = afoot ? T0.walk : Math.hypot(velocity.x, velocity.z);   // (afoot: walking to her rail before a jump)
+    const water = m === 'swim' || m === 'dive', tool = satDown() ? 'none' : player.tool;
     if (st.knockT > 0) st.knockT = Math.max(0, st.knockT - dt / 1.8);
     AS.mode = m; AS.speed = hs; AS.vy = st.vy; AS.yawRate = st.yawRate; AS.wade = st.wade; AS.slope = st.slope; AS.grounded = st.grounded;
     // feet on what is under them (character.js / footplant.js): the ground, docks and steps on foot; the heeled deck aboard
-    AS.ground = m === 'walk' ? groundUnder : null; AS.groundN = m === 'crew' ? _deckN.setFromMatrixColumn(boat.group.matrixWorld, 1) : null; AS.frame = m === 'crew' ? boat.group.matrixWorld : null;
+    AS.ground = m === 'walk' && !(T0 && T0.path) ? groundUnder : null; AS.groundN = m === 'crew' || (T0 && T0.path) ? _deckN.setFromMatrixColumn(boat.group.matrixWorld, 1) : null; AS.frame = m === 'crew' || (T0 && T0.path) ? boat.group.matrixWorld : null;
     // which way over the ground against the way the body faces: aiming, he steps sideways and back (character.js legPath)
     { const go = hs > 0.3 && !water && st.charging, sy = Math.sin(st.yaw), cy = Math.cos(st.yaw), f = go ? (velocity.x * sy + velocity.z * cy) / hs : 1, s = go ? (velocity.x * cy - velocity.z * sy) / hs : 0; AS.moveF += (f - AS.moveF) * damp(14, dt); AS.moveS += (s - AS.moveS) * damp(14, dt); }
     AS.indoors = !!player.indoors; AS.tight = m === 'crew' ? player.tight || 0 : 0;   // (tight: the spear is held upright)
@@ -1580,7 +1649,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     AS.slopeF = m === 'swim' ? SW.slF : 0; AS.slopeS = m === 'swim' ? SW.slS : 0;
     AS.gasp = m === 'swim' ? SW.gaspT : 0; AS.plunge = m === 'swim' ? SW.plunge : 0; AS.header = SW.header;
     // running or jumping off an edge over deep water: a header, not a pencil drop
-    AS.airDive = m === 'walk' && !st.grounded && !T && (AS.airDive || (hs > 2.4 && position.y > 0.25 && world.groundAt(position.x + velocity.x * 0.25, position.z + velocity.z * 0.25) < -1.5));   // (once it is a header it stays one down to the water)
+    AS.airDive = m === 'walk' && !st.grounded && !T && (AS.airDive || (hs > 2.4 && position.y > SEA.y + 0.25 && world.groundAt(position.x + velocity.x * 0.25, position.z + velocity.z * 0.25) < SEA.y - 1.5));   // (once it is a header it stays one down to the water)
     AS.rod = 0; AS.toolDir = null; AS.gun = null;
     AS.chill = player.chill ? player.chill.meter : 0;   // the cold (coldwater.js): he hunches, hugs himself and shivers
     // lying down (a net, a bunk): whoever puts him there sets player.lie = { h: height of it above his feet (m), prop: 0..1, yaw? }; he gets up when he moves off, aims or is put somewhere else
@@ -1594,7 +1663,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         else player.using = null;
       } }
     if (T) {
-      AT.kind = T.kind; AT.u = T.kind === 'climb' || (T.path && T.kind !== 'hop' && T.kind !== 'dive') ? T.ua : clamp(T.t / T.dur, 0, 1); AT.fromSeat = T.fromSeat; AT.toSeat = T.toSeat;
+      AT.kind = T.kind; AT.u = T.kind === 'climb' || (T.path && T.kind !== 'hop' && T.kind !== 'dive') ? T.ua : T.pu ?? clamp(T.t / T.dur, 0, 1); AT.fromSeat = T.fromSeat; AT.toSeat = T.toSeat;
       AT.edge = T.path ? (T.kind === 'climb' || T.kind === 'ladder' ? _edge : null) : T.kind === 'climb' ? _edge.set(T.x + T.ex, T.y + T.ey, T.z + T.ez) : null;
       AT.edgeR = T.path && T.kind === 'ladder' ? _edgeR : null; AT.down = !!T.down; AT.rungPh = T.path && T.kind === 'ladder' ? T.rungPh ?? null : null;
       AS.transit = AT;
@@ -1636,7 +1705,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (!water) {
       if (half !== Math.floor(ph0 / Math.PI - off) && hs > 0.5 && st.grounded) {   // a footstep: wood on a deck or the dock, wet in the shallows, sand on the beach, otherwise ground
         const gy = world.groundAt(position.x, position.z);
-        sfx.step(st.wade > 0.12 ? 'water' : (m === 'crew' || onDeck(position.x, position.z) || position.y - gy > 0.25) ? 'wood' : gy < 1.6 ? 'sand' : 'ground', clamp(0.35 + hs / 8, 0.3, 1) * (st.wade > 0.12 ? 0.5 + 0.5 * st.wade : 1));
+        sfx.step(st.wade > 0.12 ? 'water' : (m === 'crew' || onDeck(position.x, position.z) || position.y - gy > 0.25) ? 'wood' : snowUnder(gy) ? 'snow' : gy < 1.6 ? 'sand' : 'ground', clamp(0.35 + hs / 8, 0.3, 1) * (st.wade > 0.12 ? 0.5 + 0.5 * st.wade : 1));
       }
       if (half !== Math.floor(ph0 / Math.PI - off) && hs > 0.4 && st.grounded) {
         const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), side = half % 2 ? 1 : -1, x = position.x + fx * 0.22, z = position.z + fz * 0.22, gy = world.groundAt(x, z), run = clamp((hs - 1.6) / 2.5, 0, 1);
@@ -1645,6 +1714,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
           touch.drops((2 + 12 * run) * (1 - 0.6 * st.wade), x + fz * 0.1 * side, sea0(t), z - fx * 0.1 * side, 0.08, 0.9 + 1.7 * run, 0.35 + 0.5 * run, 0.012, fx * hs * 0.5 + fz * side * 0.4, fz * hs * 0.5 - fx * side * 0.4);
           if (run > 0.2) touch.foam(1, x, z, 0.12, 0.2 + 0.12 * run, 1.5, 0.6);
         } else if (m === 'crew') marks.step(x, position.y, z, st.yaw, side, 'deck', wetO.soak);
+        else if (position.y - gy < 0.12 && snowUnder(gy) && !onDeck(x, z)) marks.step(x, gy, z, st.yaw, side, 'snow');
         else if (position.y - gy < 0.12 && gy < 1.6 && !onDeck(x, z)) marks.step(x, gy, z, st.yaw, side, 'sand');
         else marks.step(x, position.y, z, st.yaw, side, 'floor', wetO.soak);
       }
@@ -1721,18 +1791,18 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     }
     if (st.transit && moveEnds(st.transit, dt, input)) endMove();
     if (st.transit) {
-      const T = st.transit; T.t += dt; T.y0 = position.y;   // (T.y0: where this frame started, for the speed into the water)
+      const T = st.transit; T.t += dt; T.y0 = position.y; T.x0 = position.x; T.z0 = position.z;   // (T.y0: where this frame started, for the speed into the water)
       const u = clamp(T.t / T.dur, 0, 1);
       if (T.path) followPath(T, dt, t);
       else if (T.toMode === 'helm') { seatWorld(_b); T.x = _b.x; T.z = _b.z; T.y = boat.position.y + (boat.helmY ?? 0.8); }
-      else if (T.toMode === 'crew') { boatLocal(st.boardAt.x, st.boardAt.z, _b); T.x = _b.x; T.z = _b.z; T.y = boat.position.y + st.boardAt.y; }
+      else if (T.toMode === 'crew') { toWorld(st.boardAt, _pa, t); T.x = _pa.x; T.z = _pa.z; T.y = _pa.y; }   // (with her pitch and heel: at the ketch's boat that is 0.4 m)
       if (T.path) { /* followPath placed the body */ }
       else if (T.kind === 'climb') {
         // swim in under the edge, come up past the hands, then over the edge to the spot
         const ua = T.ua = u < T.u1 ? 0.16 * u / T.u1 : 0.16 + 0.84 * (u - T.u1) / (1 - T.u1);   // the clip's own time: 0.16 = hanging on the edge
         const ax = T.x + T.ax, az = T.z + T.az, e1 = smooth(clamp(u / T.u1, 0, 1)), e2 = smooth(clamp((ua - 0.5) / 0.42, 0, 1)), eu = smooth(clamp((ua - 0.18) / 0.42, 0, 1));
         const hx = lerp(T.fx, ax, e1), hz = lerp(T.fz, az, e1);
-        position.set(lerp(hx, T.x, e2), lerp(T.fy, T.y, eu), lerp(hz, T.z, e2));
+        position.set(lerp(hx, T.x, e2), lerp(T.fy + (T.lift || 0) * e1, T.y, eu), lerp(hz, T.z, e2));
         st.yaw += wrap(Math.atan2(T.ex - T.ax, T.ez - T.az) - st.yaw) * damp(12, dt);   // face the edge
       } else {
         // hop and dive: the arc starts after the crouch and is over before the landing; a tumble flies at once
@@ -1741,10 +1811,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         if (T.kind !== 'tumble') st.yaw += wrap(Math.atan2(T.x - T.fx, T.z - T.fz) - st.yaw) * damp(10, dt);
       }
       player.prompt = '';
-      T.px = position.x; T.pz = position.z;
+      T.px = position.x; T.pz = position.z; if (u < 1 && dt > 0) { T.fall = (position.y - T.y0) / dt; T.vx = (position.x - T.x0) / dt; T.vz = (position.z - T.z0) / dt; }
       if (u >= 1) {
         st.transit = null;
-        if (T.path) { T.x = position.x; T.y = position.y; T.z = position.z; ch.root.rotation.set(0, st.yaw, 0); }
+        if (T.path) { const c = T.kind === 'dive' ? clamp(T.t - T.dur, 0, dt) : 0; T.x = position.x + (T.vx || 0) * c; T.y = position.y + (T.fall || 0) * c; T.z = position.z + (T.vz || 0) * c; ch.root.rotation.set(0, st.yaw, 0); }
         // into the water: through the move the root is the feet, a swimmer's is the body. Hand over at the hips, where
         // the body is, so nothing is left standing above the surface to drop in the next frames.
         if (T.toMode === 'swim') { const py = clamp(cur.pelvisY, 0, 1); setMode('swim', { x: T.x, y: T.y + py, z: T.z }); cur.pelvisY -= py; }
@@ -1754,7 +1824,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         else if (T.toMode === 'swim') {
           // under, and back up (updateSwim). Over the side from a high deck the arc ends falling fast: the body carries that
           // speed in and the water takes it out over ENTRY_T s (it went from 11 to 3.2 m/s in one frame off the sloop's rail)
-          const fallV = dt > 0 && Number.isFinite(T.y0) ? (T.y - T.y0) / dt : 0;
+          const fallV = dt > 0 && Number.isFinite(T.y0) ? Math.min((T.y - T.y0) / dt, T.fall ?? 0) : 0;   // (T.fall: over the last whole frame; the one it lands in is cut short)
           splash(T.x, T.z, t, 0.7, clamp(-fallV, 3, 11), T.kind === 'dive' ? 0.95 : T.kind === 'tumble' ? 0.1 : 0.4); st.vy = clamp(Math.min(-3.2, fallV), -7, -3.2); if (st.vy < -3.2) SW.entryT = ENTRY_T; SW.plungeT = 0.9; SW.header = T.kind === 'dive';
           if (T.kind === 'tumble') { st.knockT = 1; ring(T.x, T.z, t, 0.2, 1.5, 0.7); bubbles(10, T.x, -0.4, T.z, 0.6); }
         }
@@ -1765,7 +1835,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       if (u >= 1 && T.toMode === 'swim' && T.down && T.P) {   // off a ladder: a push away from her
         _pa.set(T.P.out[0], 0, T.P.out[1]).applyQuaternion(boat.group.quaternion); _pa.y = 0; _pa.normalize(); velocity.set(_pa.x * 0.8, 0, _pa.z * 0.8);
       } else if (u >= 1 && T.toMode === 'swim' && T.kind === 'dive') {   // a jump from the boat carries you clear of the hull
-        const dx = T.x - T.fx, dz = T.z - T.fz, d = Math.hypot(dx, dz) || 1; velocity.set(dx / d * 2.2, 0, dz / d * 2.2);
+        const P0 = T.path && T.path[T.path.length - 2]; if (P0) toWorld(P0, _pa, t); const dx = T.x - (P0 ? _pa.x : T.fx), dz = T.z - (P0 ? _pa.z : T.fz), d = Math.hypot(dx, dz) || 1; velocity.set(dx / d * 2.2, 0, dz / d * 2.2);
       }
       updateGunDir(dt); animate(dt, t); ch.root.updateMatrixWorld(true); updateSpear(dt, t); updateAimVisual(t); updateEffects(dt, t);
       player.facing = st.yaw;
@@ -1786,7 +1856,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       player.facing = st.yaw = boat.heading;
       animState.transit = null; animState.toMode = null; animState.grounded = true; animState.knocked = 0; st.knockT = 0;
       animateHelm(dt, t, input);
-      st.charging = false; st.wantCharge = false; spear.visible = false; tether.visible = false; aimG.visible = false;
+      st.charging = false; st.wantCharge = false; spear.visible = false; tether.visible = false; aimG.visible = false;  back.w = 0;
       if (spearSt.state !== 'hand') { if (spearSt.state === 'lost') kit.onRecover(t, true); spearSt.state = 'hand'; if (spearSt.fishMesh) spearSt.fishMesh.visible = false; spearSt.hit = null; kit.onReturned(); }
       kit.placeGun(_hand, Z, false);
       player.breath = Math.min(1, player.breath + dt / BREATH_REFILL);
@@ -1847,7 +1917,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     player.facing = st.yaw;
 
     // breath: lasts state.stat('breathSeconds'); sprinting underwater burns it half again as fast
-    if (mode === 'dive' && position.y < -0.45 && !(player.airAt && player.airAt(position))) {   // airAt: an air pocket (the diving bell)
+    if (mode === 'dive' && position.y < SEA.y - 0.45 && !(player.airAt && player.airAt(position))) {   // airAt: an air pocket (the diving bell)
       const burn = (isFast(input) && want.lengthSq() > 0.01 ? 1.5 : 1) * (player.burnK ? player.burnK() : 1);   // (burnK: deep gear, dive.js)
       player.breath = Math.max(0, player.breath - dt * burn / ((player.breathSeconds ? player.breathSeconds() : stat('breathSeconds', 45)) * (player.chill ? player.chill.breath : 1)));   // (chill: cold water shortens it)
       if (player.breath <= 0 && !st.forceUp) { st.forceUp = true; player.say('Out of breath. Kicking for the surface.', t); }

@@ -23,4 +23,7 @@ for (let tier = 0; tier < RIG.length; tier++) for (let lv = 1; lv <= 3; lv++) {
 const sig = (...a) => JSON.stringify(W.stowSignals(...a));
 ok(sig(5, 1, false, false, 40) === '[false,false]', 'under sail: all in'); ok(sig(0, 0, true, false, 40) === '[true,true]', 'moored: all out');
 ok(sig(0.1, 0, false, false, 5) === '[true,true]', 'lying in a harbour: all out'); ok(sig(0.1, 0, false, false, 60) === '[true,false]', 'drifting at sea: the ladder down, the fenders in');
+// nobody climbs a ladder that is being taken in: it stays out for a swimmer by it and for whoever is on it
+ok(W.atLadder({ mode: 'swim', near: { boat: true } }), 'a swimmer with the prompt to board: out'); ok(W.atLadder({ mode: 'walk', animState: { transit: 'ladder' } }), 'on the ladder: out');
+ok(!W.atLadder({ mode: 'swim', near: { boat: false } }) && !W.atLadder({ mode: 'helm', near: {} }) && !W.atLadder(null), 'nobody at it: as she goes');
 process.exit(fails ? 1 : 0);

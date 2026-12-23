@@ -99,6 +99,7 @@ import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat, HULL } from './ocean.js';
 import { createWorld } from './world.js';
+import { hookUploads } from './uploads.js';
 import { frameBudget, hookShadowPass, updateShownMatrices, shownMatrices, createFrameGrant } from './lod.js';   // the frame's one build ledger: every time-sliced builder takes from it
 import { withDiscoveries, createDiscoveries } from './discoveries.js';
 import { createSeaLife, SITES as LIFE_SITES, ALL_SPECIES as LIFE_SPECIES } from './sealife.js';
@@ -119,6 +120,7 @@ import { createPost } from './post.js';                                  // the 
 import { createStars, SYNODIC_MONTH, MOON_AGE_AT_START } from './stars.js';
 import { createStarNav, getStarNav } from './starnav.js';
 import { createHud, setHudTextScale } from './hud.js';
+import { createTouchKeys } from './touchkeys.js';
 import { UI_PX } from './ui-style.js';
 import { prewarmGame, portraitWarm, prewarmWanted, createWarmer, homeWarm } from './prewarm.js';   // the loading card: shaders, geometry and textures ready before the first frame
 import { speciesShaderStandIns } from './fishrig.js';   // one hidden fish per swim mode, so the sea life's shaders are linked behind the card (the Set sail hitch)
@@ -129,11 +131,11 @@ import { createBoatMarker } from './boat-marker.js';
 import { boatsound } from './boatsound.js';   // sound that follows the boat: water, hull, rig, sails (docs/AUDIO.md, Boat)
 import { createMap } from './map.js';
 import { createCamera } from './camera.js';
-import { createNet } from './net.js';
+import { createNet, sharedDay } from './net.js';
 import { createLobbyUI } from './lobby-ui.js';
 import { createCrew } from './crew.js';
 import { createRemotePlayers, localAvatarState } from './remote-players.js';
-import { createReefLife, createReefSites, onReefSighting } from './reef-life.js';
+import { createReefLife, createReefSites, onReefSighting, reefSpearNear } from './reef-life.js';
 import { createZones } from './zones.js';
 import { createDive } from './dive.js';
 import { createWeather } from './weather.js';
@@ -173,6 +175,9 @@ import { createSurf } from './surf.js';                               // Phase 9
 import { createBaitGathering } from './tackle-look.js';                 // R: digging bait
 import { createBirds } from './birds.js';                               // S
 import { createIslandPlaces } from './islands-extra/places.js';         // T: Emberpeak, Gullhaven, tides
+import { streamBite } from './tidestream.js';
+import { seaDay } from './tides.js';
+import { SEA } from './sealevel.js';                               // the tide: the level of the sea, one number for everything
 import { updateTidePools } from './tide-pools.js';                  // wet sand and rock pools follow the tide
 import { createRowing } from './rowing.js';                             // U
 import { createDocking } from './docking.js';                           // dock: moor alongside docks, jetties and the quay
@@ -267,6 +272,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+hookUploads(renderer);   // uploads.js: an island's or the town's big arrays go to the card a piece a frame
 hookShadowPass(renderer);   // lod.js: shadow-only stand-ins are drawn in the sun's shadow pass alone, not listed in the other passes
 document.body.prepend(renderer.domElement);
 const post = createPost(renderer);   // post.js: draws the scene off screen, then bloom and the grade (falls back to a plain draw)
@@ -380,6 +386,7 @@ const compass = createCompass({ camera, boat, player, ocean, state, map,
 
 // ---- co-op (Phase 2): net finds a transport (artifact room, or ?net=local in tests); solo when there is none
 const net = await createNet({ state, region: () => worldOf(REGION.id) });   // (4.1: every presence carries our region and origin; net.js converts places)
+seaDay.of = (day, time) => sharedDay(net, day, time, DAY_SECONDS);   // the tide goes by the host's day: a guest has the host's sea
 const lobby = createLobbyUI({ net, state, menu });
 // Demo testing: a pause-menu button that adds coins so the player can try boats and upgrades. Remove before release.
 menu.extras.push({
@@ -430,7 +437,7 @@ ruins = createRuins({ scene, world, state, player, camera, menu });   // M
 const guides = createGuides({ scene, world, state, player, boat, camera, discoveries });   // N: animal memory and guided trails
 const critters = createCritters({ scene, world, camera, state, player, memory: guides.memory, catchLog: log });   // N
 guides.attach(critters);
-player.spearTargets = critters;   // Y: the spear also hits the bottom animals the data flags catch.spear
+player.reefTargets = reefSpearNear; player.spearTargets = critters;   // Y: the spear also hits the bottom animals the data flags catch.spear
 const kelp = createKelpForest({ scene, world, ocean, camera, player, boat, state, zones, dive, discoveries, net });   // O
 const bluewater = createBlueWater({ scene, camera, player, world, ocean, state, dive, cam });   // O
 landmarks = createLandmarks({ scene, world, state, player, ocean, camera, boat });   // J
@@ -441,7 +448,7 @@ const avoid = createAvoid({ scene, camera, world, ocean, boat, player, yard });
 life.setDrawnOffset(avoid.offsetOf); sharks.setDrawnOffset(avoid.offsetOf); critters.setDrawnOffset(avoid.offsetOf);   // spear, hook and sonar hits are where the animal is drawn, not where its script put it
 isle = createIslandPlaces({ scene, world, state, player, log, ocean, hemi, danger,
   hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });   // T
-if (ocean.force) ocean.force.tide = () => isle.tides.phase();   // seaforce.js: the coastal stream and the tide are one
+if (ocean.force) { ocean.force.tide = () => isle.tides.phase(); ocean.force.range = () => isle.tides.range() / 1.15; }   // seaforce.js: the coastal stream and the tide are one
 const trails = createTrails({ world, state, player, ocean, weather, ui: isle.ui, tides: isle.tides });   // Phase 8 plants
 const rowing = createRowing({ scene, boat, player, ocean, net, state });   // U: O at the helm, oars out or in
 mangroves = createMangroves({ scene, world, boat, player, camera, state, rowing });   // U
@@ -527,6 +534,7 @@ const steamPresence = createPresence({ bridge: desktopSteam, read: () => ({ onTi
   x: (player.mode === 'helm' ? boat.position : player.position).x, z: (player.mode === 'helm' ? boat.position : player.position).z, photo: !!photoMode.on, coop: net.mode }) });
 steamAch.start(); steamPresence.start(); showNoSteamNotice({ bridge: desktopSteam });
 const controlsSettings = createControlsSettings({ cam, map, setHudTextScale, uiPx: UI_PX });   // keys and accessibility rows in Settings
+const touchKeys = createTouchKeys({ player, rodState: () => (fly && fly.on ? fly.state : fishing ? fishing.state : ''), busy: () => state.paused || panelOpen() });   // touch screens: the prompt is a button, and one for the moment
 const gamepad = createGamepad({ cam, player, state, uiOpen: () => panelOpen(), canvas: renderer.domElement, photo, photoZoom: () => wildlife.camera?.zoom || 1, lensZoom: () => birding.active ? birding.zoom : wildlife.camera?.active ? wildlife.camera.zoom : 1, controls: controlsSettings });   // controllers (gamepad.js): updated first thing in step()
 setLatchGate(() => !panelOpen() && !photoMode.on);   // hold-or-toggle: a toggle key pressed inside a panel or photo mode does not latch
 const assist = createAssist({ player, boat, menu, state });   // difficulty helpers: own section in Settings, a title button for a new game (after discoveries: wraps player.breathSeconds)
@@ -676,7 +684,7 @@ import('./regatta.js').then((m) => { regatta = homeBound('regatta.js', m.createR
 let fishing = null;
 import('./fishing.js').then((m) => {
   // C: rarity weights the bite, a bait ball nearby speeds it; T: so does the turn of the tide near land. (W's events chain themselves on top.)
-  if (m.BITE_HOOKS) { m.BITE_HOOKS.weight = (sp, x, z, water) => biteWeight(sp, rarity.ctx(x, z, water)); m.BITE_HOOKS.speed = chainBiteSpeed((x, z) => schools.biteBoost(x, z) * isle.tides.biteSpeed(x, z), () => activities); }   // world: logs and frenzies bite faster (activities.biteBoost)
+  if (m.BITE_HOOKS) { m.BITE_HOOKS.weight = (sp, x, z, water) => biteWeight(sp, rarity.ctx(x, z, water)); m.BITE_HOOKS.speed = chainBiteSpeed((x, z) => schools.biteBoost(x, z) * isle.tides.biteSpeed(x, z) * (ocean.force ? streamBite(ocean.force.streamAt(x, z)) : 1), () => activities); }   // world: logs and frenzies bite faster (activities.biteBoost)
   fishing = m.createFishing({ scene, ocean, world, life, log, camera, state, market, boat }); window.__tw.fishing = fishing; player.fishing = fishing;
   fishing.setWeather?.(weather);   // R
   if (fishing.debug?.chum) fishing.debug.chum.onScent = (x, z, k) => sharks.scent(x, z, k);   // R: chum draws sharks
@@ -730,7 +738,7 @@ function fleetTurnBack(R) {
 // Phase 12 (1.3): what a region package's systems get (regions/loader.js installSystems passes { world, pkg, ...ctx }; the keys are
 // listed in the loader's header). clock is made further down, so it is a getter: a system installs on arrival, long after.
 const boatKit = createBoatKit({ ocean });   // (builds nothing until a region system asks)
-const regionCtx = { scene, renderer, camera, cam, state, player, boat, ocean, life, weather, sky, net, crew, menu, journal, map, inv, photo, dive, sfx, boatKit, cold,
+const regionCtx = { scene, renderer, camera, cam, state, player, boat, ocean, life, weather, sky, net, crew, menu, journal, map, inv, photo, dive, sfx, boatKit, cold, zones,
   get clock() { return clock; } };
 const regionLoader = createRegionLoader({ world, warmer: createWarmer({ renderer, scene, camera }), canCross: (kind, R) => {
   if (!shipsBoat.cross(kind, R, LEAVE_HYST, clock.t)) return false;   // the ship's boat stays in the ship's region (shipsboat.js)
@@ -877,6 +885,7 @@ function sailTrouble() {
 
 // Weather: the host (or a solo player) runs it and shares it as w.wx; guests follow the host's. It must run before the boat.
 function stepWeather(dt, t) {
+  { const j = SEA.update(isle.tides.height(), dt); if (j && player.mode === 'swim') player.position.y += j; }   // the tide first: everything after it this frame asks the same sea
   if (net.mode === 'host') { sharedW.wx = weather.snapshot(); sharedW.ev = events.snapshot(); sharedW.sea = seasons.snapshot(); coopDay = null; }
   else if (net.mode === 'guest') { const hw = net.hostPresence()?.w; weather.apply(hw?.wx); events.apply(hw?.ev); seasons.apply(hw?.sea); const d = hw?.clock?.day; coopDay = Number.isInteger(d) && d > 0 ? d : null; }
   else { events.leaveCoop(); seasons.leaveCoop(); coopDay = null; }
@@ -966,7 +975,7 @@ function step(dt) {
     fishing.update(dt, t, {
       enabled: player.tool === 'rod' && (m === 'walk' || atHelm || m === 'crew') && !player.indoors && !(fly && fly.on),
       aboard: atHelm || m === 'crew', boat, pressed,   // trolling from a moving boat; T (bait or lure) and F (gaff) keys
-      hand, handL: atHelm ? null : player.handL, origin: _origin, facing: atHelm ? boat.heading + Math.PI : player.facing, aim: player.aim,   // handL: the catch is held up in it
+      hand, handL: atHelm ? null : player.handL, back: atHelm ? null : player.back, origin: _origin, facing: atHelm ? boat.heading + Math.PI : player.facing, aim: player.aim,   // handL: the catch is held up in it
       press: player.mouse.pressed, held: player.mouse.held, release: player.mouse.released, cancel,
       rodIn: cam.rodIn, camYaw: cam.yaw, keys: atHelm ? null : keys,   // leaning the rod in a fight (rodhand.js): the mouse or right stick, and off the helm the move keys
       aimRay: atHelm ? null : cam.aimRay,   // on foot the cast lands at the crosshair; at the helm it stays hold-for-distance
@@ -1025,7 +1034,7 @@ function step(dt) {
   if (net.mode === 'host') sharedW.enc = encounters.share();                 // co-op: the host's encounters, replayed by guests
   else if (net.mode === 'guest') { const hf = net.hostFrame(); encounters.follow(!hf || hf.rg === net.frame().rg ? net.hostPresence()?.w?.enc : NO_ENC); }   // (4.1: not the host's while in another region)
   encounters.update(dt, t);
-  touch.boat(boat, dt); touch.update(dt, t);
+  touch.boat(boat, dt); touch.update(dt, t); touchKeys.update();
   openSea.update(dt, t, focus);
   pelagic.update(dt, t, focus, player.mode);
   islandLife.update(dt, t, focus, player.mode);
@@ -1095,7 +1104,7 @@ function updateUI(dt) {
   const inWater = player.mode === 'swim' || player.mode === 'dive';
   const label = inWater ? 'your depth, m' : 'depth, m';
   if (label !== cache.depthLabel) { cache.depthLabel = label; ui.depthLabel.textContent = label; }
-  ui.depth.textContent = inWater ? player.depth.toFixed(1) : Math.max(0, -world.groundAt(focus.x, focus.z)).toFixed(0);
+  ui.depth.textContent = inWater ? player.depth.toFixed(1) : Math.max(0, SEA.y - world.groundAt(focus.x, focus.z)).toFixed(0);
   // ashore and well away from the boat, her speed and the depth say nothing: both readouts go (below deck counts as aboard)
   const inland = player.mode === 'walk' && !player.indoors && Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) > ASHORE_FAR;
   ui.boat.parentElement.style.display = ui.depth.parentElement.style.display = inland ? 'none' : '';

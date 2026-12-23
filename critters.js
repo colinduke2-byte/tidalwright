@@ -33,6 +33,7 @@
 // when everything is in view), instances compacted every frame (only visible, in-frustum animals are drawn), vertex
 // animation in the shaders, nothing allocated per frame once a site is active.
 // Conventions: y up, sea level 0, metres. Model space faces +z. Headings: forward = (sin a, 0, cos a).
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { rockLook } from './coral-look.js';
@@ -893,7 +894,7 @@ function createOctopus(root, world, fx, stats, rocks, memory, cap = 3) {
           const drag = Math.exp(-1.4 * dt); o.vx *= drag; o.vz *= drag; o.vy = o.vy * drag - 0.6 * dt;
           o.x += o.vx * dt; o.z += o.vz * dt; o.y += o.vy * dt;
           const gy = ground(o.x, o.z); if (o.y < gy + 0.1) { o.y = gy + 0.1; o.vy = 0; }
-          o.y = Math.min(o.y, -0.5);
+          o.y = Math.min(o.y, TIDE.y - 0.5);
           if (o.inkT > 0) { o.inkT -= dt; o.inkN += dt; if (o.inkN >= 0.11) { o.inkN = 0; fx.ink(o.x, o.y + 0.2, o.z, o.vx * 0.4, o.vz * 0.4, 2, 0.8); } }   // a trail of ink behind the jet
           o.yaw = turnTo(o.yaw, Math.atan2(-o.vx, -o.vz), dt * 8);   // mantle first
           if (o.timer <= 0) { o.mode = 'settle'; o.timer = 7 + rnd() * 6; fx.sand(o.x, gy, o.z, 4, 0.5, 0.4); }
@@ -1176,7 +1177,7 @@ function createMorays(root, world, stats, cap = MORAY.cap) {
         if (o.mode === 'hunt' || o.mode === 'flee' || o.mode === 'home') {
           o.x += Math.sin(o.yaw) * o.v * dt; o.z += Math.cos(o.yaw) * o.v * dt;
           const g = ground(o.x, o.z), gb = ground(o.x - Math.sin(o.yaw) * o.L * 0.6, o.z - Math.cos(o.yaw) * o.L * 0.6);
-          o.y += (Math.max(g, gb) + 0.07 * o.L - o.y) * lerpK(3, dt); o.y = Math.min(o.y, -0.4);
+          o.y += (Math.max(g, gb) + 0.07 * o.L - o.y) * lerpK(3, dt); o.y = Math.min(o.y, TIDE.y - 0.4);
           o.pitch += (Math.atan2(g - gb, o.L * 0.6) - o.pitch) * lerpK(2, dt);
           o.sw += ((o.v > 0.05 ? 1 : 0.25) - o.sw) * lerpK(2, dt);
         }
@@ -1236,7 +1237,7 @@ function createRays(root, world, fx, stats, cap = 5) {
           o.v += (1.1 - o.v) * lerpK(0.5, dt);
           const g = ground(o.x, o.z), ty = g + 0.6;
           o.vy += ((ty - o.y) * 1.2 - o.vy) * lerpK(2, dt);
-          o.x += Math.sin(o.yaw) * o.v * dt; o.z += Math.cos(o.yaw) * o.v * dt; o.y = Math.min(o.y + o.vy * dt, -0.3);
+          o.x += Math.sin(o.yaw) * o.v * dt; o.z += Math.cos(o.yaw) * o.v * dt; o.y = Math.min(o.y + o.vy * dt, TIDE.y - 0.3);
           o.flap += (1 - o.flap) * lerpK(4, dt);
           if (o.mode === 'glide' && o.timer <= 0) { o.mode = 'settle'; }
         } else if (o.mode === 'settle') {   // drops to the sand
@@ -1439,7 +1440,7 @@ function createFollowers(root, world, stats, memory, onEvent, cap = { grouper: 2
     else o.yaw = turnTo(o.yaw, faceYaw, dt * 0.9);
     o.x += Math.sin(o.yaw) * o.v * dt; o.z += Math.cos(o.yaw) * o.v * dt;
     const g = ground(o.x, o.z);
-    o.y += (clamp(ty, g + 0.6, -0.6) - o.y) * lerpK(1.4, dt);
+    o.y += (clamp(ty, g + 0.6, TIDE.y - 0.6) - o.y) * lerpK(1.4, dt);
     o.pitch += (clamp(-dy * 0.3, -0.4, 0.4) - o.pitch) * lerpK(2, dt);
     return l;
   }

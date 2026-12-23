@@ -26,6 +26,7 @@ import { CHARTS } from './charts.js';
 import { meshSDF, pushOut, noise3, fbm3, sdSphere, sdCapsule, sdBox, sdEllipsoid, smin, ssub, rockMaterial } from './poi-sdf.js';
 import * as P from './poi-props.js';
 import { seaPlaces, seaShapes } from './opensea-places.js';   // what stands in the open water between the islands: streamed here, but quiet
+import { SEA } from './sealevel.js';   // the tide
 import { traceLines, swashMesh, runToEnd } from './shore.js';
 import { resample } from './islands/common.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
@@ -715,7 +716,7 @@ function foamRibbon(lines, w, y, opacity) {
   const m = new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 3; mesh.name = 'lm-foam';
   const day = m.color.clone();   // (unlit: at night foam is grey by the moon, not white: it shone round the arches and the cave mouths)
-  mesh.userData.tick = (t) => { const n = SHARED.night.value; m.color.copy(day).multiplyScalar(1 - 0.72 * n); m.opacity = opacity * (0.75 + 0.25 * Math.sin(t * 0.9)) * (1 - 0.2 * n); };
+  mesh.userData.tick = (t) => { if (mesh.userData.sea) mesh.position.y = SEA.y; const n = SHARED.night.value; m.color.copy(day).multiplyScalar(1 - 0.72 * n); m.opacity = opacity * (0.75 + 0.25 * Math.sin(t * 0.9)) * (1 - 0.2 * n); };
   return mesh;
 }
 let LINES_CACHE = {};
@@ -728,7 +729,7 @@ function breaker(L, env) {
     let lines = LINES_CACHE[L.id]; if (!lines) { lines = (yield* traceLines((x, z) => env.G(x, z), { x: L.x, z: L.z }, 95, 2, pace, 0)).lines; LINES_CACHE[L.id] = lines; }
     const group = new THREE.Group();
     const sw = yield* swashMesh(lines, (x, z) => env.G(x, z), { pace, maxReach: 3.6 }); if (sw) group.add(sw);
-    const foam = foamRibbon(lines, 2.2, 0.12, 0.55); if (foam) group.add(foam);
+    const foam = foamRibbon(lines, 2.2, 0.12, 0.55); if (foam) { foam.userData.sea = true; group.add(foam); }
     const b = new P.Batch(), rng = mulberry(505), caps = [];
     // the crest: heads of old reef rock, undercut at the tide and dark where they stay wet, broken plates between them; live coral down the flanks
     const head = (x, g, z, r) => { const top = Math.max(0.35, g) + r * 0.42, ry = rng() * 6, k = 0.7 + rng() * 0.4, c = rng() < 0.5 ? '#a0967f' : '#8a826f', a = rng() * TAU;
@@ -773,7 +774,7 @@ function breaker(L, env) {
   def.farGen = function* (ctx) {
     const lines = LINES_CACHE[L.id] || (yield* traceLines((x, z) => env.G(x, z), { x: L.x, z: L.z }, 95, 4, { due: () => ctx.clock.over(), resume() {} }, 0)).lines;
     LINES_CACHE[L.id] = LINES_CACHE[L.id] || lines;
-    const m = foamRibbon(lines, 3.2, 0.25, 0.85); if (m) m.userData.farR = 2600; return m;
+    const m = foamRibbon(lines, 3.2, 0.25, 0.85); if (m) { m.userData.farR = 2600; m.userData.sea = true; } return m;
   };
   def.far = () => runToEnd(def.farGen({ clock: { over: () => false } }));
   return def;

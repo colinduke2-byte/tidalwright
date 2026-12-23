@@ -15,6 +15,7 @@
 //     update(dt, t), shift(dx, dz), stats()
 //
 // Everything stands on ocean.heightAt (the sea as it is drawn). An animal deep down, far off or high up costs one comparison.
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
 import { bodyFrame } from './fishrig.js';
@@ -436,7 +437,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
       for (let q = 0; q < 9; q++) { const sd = q & 1 ? -1 : 1, e = rr(-0.6, 0.6) * len, o = v * rr(0.1, 0.34); fx.spawn(WK.mist, x + lx * sd * wide * rr(0.7, 1.3) - lz * e, sea + 0.15, z + lz * sd * wide * rr(0.7, 1.3) + lx * e, lx * sd * o, v * rr(0.42, 0.82), lz * sd * o, (0.45 + wide * 0.75) * rr(0.7, 1.3), rr(1.1, 1.8), 0.8, 6.5, 0.5, sea - 0.8); }
       mist(2, x, sea + 0.4, z, wide * 1.4, v * 0.35, 0.8 + wide * 0.9, 2.2, 0.32);
     }
-    if (camera.position.y < 0) bubbles(Math.min(10, 2 + Math.round(wide * v * 2)), x, sea - 0.3 - wide * 0.4, z, wide + 0.1, 0.03 + 0.05 * big);
+    if (camera.position.y < TIDE.y) bubbles(Math.min(10, 2 + Math.round(wide * v * 2)), x, sea - 0.3 - wide * 0.4, z, wide + 0.1, 0.03 + 0.05 * big);
     return wide * v * v;
   }
 
@@ -449,7 +450,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
     slam(x, z, w, v) { const k = quiet ? 0 : near(x, z); if (k > 0) impact(x, z, w * 0.35, w * 2.2, v, 0.01, 0.01, 0.1, k, 1); },
     /** A small body (a diving bird, a flying fish) going in at (x, z), half breadth w, at V m/s going (vx, vz). */
     plunge(x, z, w, V, vx = 0, vz = 0, clean = 1) { const k = quiet ? 0 : near(x, z); if (k > 0) impact(x, z, w, w * 5, V, vx, vz, clean, k * 0.6); },
-    lift: (x, z, y, L) => { let k = liftShare(y, L); if (k > 0 && ground) k *= clamp(-ground(x, z) / 1.5, 0, 1); return k > 0 ? surf(x, z) * k : 0; },   // (none on the rocks and the beach)
+    lift: (x, z, y, L) => { const k = liftShare(y, L), T = TIDE.y; return k > 0 ? k * (T + (surf(x, z) - T) * (ground ? clamp((T - ground(x, z)) / 1.5, 0, 1) : 1)) : 0; },   // (no wave on the rocks and the beach; the tide's level everywhere)
     surf, get quiet() { return quiet; }, set quiet(v) { quiet = !!v; },
     update(dt, t) {
       T = t; const W = ocean && ocean.wind; if (W && Number.isFinite(W.dir) && Number.isFinite(W.speed)) { fx.wx = Math.sin(W.dir) * W.speed * 0.3; fx.wz = Math.cos(W.dir) * W.speed * 0.3; }
