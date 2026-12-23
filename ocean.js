@@ -1045,6 +1045,7 @@ const WATER_FRAG = /* glsl */`
       vec4 rc = uReflMat * vec4(vWorld.x, 0.0, vWorld.z, 1.0);
       if (rc.w > 1e-3) {
         vec2 ruv = rc.xy / rc.w;
+        vec2 rsm = fwidth(ruv);   // (the picture as a flat sea would show it)
         vec3 Nr = normalize(mix(N, Nd, 0.5));
         vec3 Rw = reflect(-V, Nr);
         vec4 rd = uReflMat * vec4(Rw, 0.0);
@@ -1069,7 +1070,10 @@ const WATER_FRAG = /* glsl */`
         float ramt = clamp(0.18 + 0.78 * rfres * rfres * rfres + 0.2 * glassy, 0.0, 0.94) * (1.0 - 0.72 * rough) * (1.0 - 0.8 * uDive);
         // and the far end of a long reflection gives out in patches (a facet turned away from the object shows sky, not it)
         float rbreak = smoothstep(0.30, 0.62, d1.g * 0.5 + rn.r * 0.3 + rn.b * 0.2);
-        occl = rf.a * smoothstep(0.0, 0.035, min(ed.x, ed.y)) * uReflK * mix(1.0, 0.2 + 0.8 * rbreak, 0.9 * (1.0 - uDive));
+        // In a chop, where the ripples squeeze the picture many times over, only a hair of it shows: threads, not patches. Those are left out
+        // near the camera (a ratio, so the same at every screen size). Calm water and far water keep the picture whole.
+        float rthin = 1.0 - smoothstep(2.0, 7.0, length(fwidth(ruv)) / max(length(rsm), 1e-4)) * chopK * (1.0 - smoothstep(50.0, 120.0, camDist));
+        occl = rf.a * rthin * smoothstep(0.0, 0.035, min(ed.x, ed.y)) * uReflK * mix(1.0, 0.2 + 0.8 * rbreak, 0.9 * (1.0 - uDive));
         // In a chop a boat's reflection is short: it gives out within about a hull length of her.
         float dBoat = length(vWorld.xz - uBioPts[0].xy);
         occl *= mix(1.0, mix(1.0, 1.0 - smoothstep(3.0, 16.0, dBoat), chopK), (1.0 - smoothstep(30.0, 60.0, dBoat)) * step(0.0, uBioPts[0].w));
