@@ -251,7 +251,7 @@ export function mats() {
 const gray = (v) => new THREE.Color().setRGB(v, v, v);
 const LIB = {}, LIBMAT = {};
 // Phase 6 performance pass: sets of at least LOD_MIN_N instances draw their far look-alike (makeLod) beyond LOD_NEAR_D m of the focus
-const LOD_NEAR_D = 170, LOD_MIN_N = 24;
+const LOD_NEAR_D = 170, LOD_BUSH_D = 128, LOD_MIN_N = 24;   // (bushes and tufts, a metre or so high, go over to their look-alike sooner than the trees)
 // makeLod (optional): a cheaper look-alike drawn for the instances far from the focus (lod.js lodSplit; Scatter.finishG)
 function libAdd(key, makeGeo, matKey, cast = true, makeLod = null, farD = Infinity) { LIB[key] = { make: makeGeo, geo: null, mat: matKey, cast, makeLod, lodGeo: null, farD }; }
 export function libGeo(key) { const e = LIB[key]; if (!e.geo) { e.geo = e.make(); e.tris = (e.geo.index ? e.geo.index.count : e.geo.attributes.position.count) / 3; } return e; }
@@ -564,7 +564,7 @@ export class Scatter {
       // performance: a big casting set casts only from the instances inside the sun's shadow box (lod.js shadowNear)
       if (e.cast && n >= 12) { const sn = shadowNear(im); group.add(sn.mesh); this.shadowSets.push(sn); }
       // performance (Phase 6): far from the focus a cheaper look-alike is drawn (lod.js lodSplit; finishIsland re-packs it)
-      if (e.makeLod && n >= LOD_MIN_N && !matOverride?.[key]) { const sp = lodSplit(im, libLod(key), { nearD: e.gone ? e.farD : LOD_NEAR_D, farD: e.farD }); group.add(sp.mesh); this.lodSets.push(sp); im.userData.lodSplit = sp; }
+      if (e.makeLod && n >= LOD_MIN_N && !matOverride?.[key]) { const sp = lodSplit(im, libLod(key), { nearD: e.gone ? e.farD : KIND_OF[key] === 'bush' || KIND_OF[key] === 'cover' ? LOD_BUSH_D : LOD_NEAR_D, farD: e.farD }); group.add(sp.mesh); this.lodSets.push(sp); im.userData.lodSplit = sp; }
     }
     this.items.clear();
   }

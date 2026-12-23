@@ -330,26 +330,14 @@ function* moorStones(K) {
     }
   }
   yield 'bluff columns';
-  // the small steps of the old flows, all over the moor: where the ground breaks, the lava's columns show through the turf, a rank or two of them
-  const E = 330, own = mulberry(77041);
-  for (let gx = -E; gx < E; gx += 2) for (let gz = -E; gz < E; gz += 2) {
-    const x = I.x + gx + (own() - 0.5) * 1.1, z = I.z + gz + (own() - 0.5) * 1.1, u = own(), v = own(), w = own(); if (N(x * 0.045 - 7, z * 0.045 + 2) < -0.12) continue;
-    yield* breathe();
-    const h = H(x, z); if (h == null || h < 5.5 || h > 40) continue;
-    const g = grad(x, z, 1.6); if (g[2] < 0.66 || K.shape.geo(x, z).shore - Math.hypot(gx, gz) < 24 || keepWeight(keep, x, z) < 0.5) continue;
-    const R = 0.46 + u * 0.26; if (!open(x, z, R + 0.2)) continue;
-    const up = H(x + g[0] * R, z + g[1] * R), front = H(x - g[0] * R, z - g[1] * R), top = up + 0.06 + (v - 0.4) * 0.5; if (top - front < 0.62) continue;
-    column(pos, col, x, front - 0.4, z, top, R, w * TAU, own, { sides: 5, skip: top - up < 0.12 ? [g[0], g[1]] : null, moss: 0.5 }); if (top - front > 1.7) solid(x, z, R * 0.9);
-  }
-  yield 'flow steps';
   // by the ways: every so often a few columns stand out of the bank, the tallest in the middle, with scrub in their lee and a drum or two rolled off
-  const beds = [];
+  const beds = [], own = mulberry(77041);
   for (const T of ways) {
-    const L = wayPoints(T.pts, 15);
+    const L = wayPoints(T.pts, 10);
     for (let i = 1; i < L.length - 1; i++) {
       yield* breathe();
-      const [ax, az] = L[i - 1], [bx, bz] = L[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, sd = own() < 0.5 ? -1 : 1, off = 3.4 + own() * 3.2, x = L[i][0] + (az - bz) / l * sd * off, z = L[i][1] + (bx - ax) / l * sd * off, h = H(x, z), stone = own() < 0.42, big = 0.7 + own() * 0.6;
-      if (h == null || h < 3.4 || K.shape.geo(x, z).beach > 0.4 && h < 5 || beds.some((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 144) || !open(x, z, 1.6)) continue;
+      const [ax, az] = L[i - 1], [bx, bz] = L[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, sd = own() < 0.5 ? -1 : 1, off = 3.4 + own() * 3.2, x = L[i][0] + (az - bz) / l * sd * off, z = L[i][1] + (bx - ax) / l * sd * off, h = H(x, z), stone = own() < 0.34, big = 0.7 + own() * 0.6;
+      if (h == null || h < 3.4 || K.shape.geo(x, z).beach > 0.4 && h < 5 || beds.some((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 90) || !open(x, z, 1.6)) continue;
       beds.push([x, z]);
       if (stone) {
         const n = 4 + (own() * 5 | 0), ry = own() * TAU;
@@ -361,8 +349,21 @@ function* moorStones(K) {
     }
   }
   yield 'way stones';
+  const cast = pos.length;
+  // the small steps of the old flows, all over the moor: where the ground breaks, the lava's columns show through the turf in stretches of broad steps (they cast no shadow of their own: they are the hill's face, and it has one)
+  const E = 330;
+  for (let gx = -E; gx < E; gx += 1.75) for (let gz = -E; gz < E; gz += 1.75) {
+    const x = I.x + gx + (own() - 0.5) * 1.1, z = I.z + gz + (own() - 0.5) * 1.1, u = own(), v = own(), w = own(); if (N(x * 0.03 - 7, z * 0.03 + 2) < 0.1) continue;
+    yield* breathe();
+    const h = H(x, z); if (h == null || h < 5.5 || h > 40) continue;
+    const g = grad(x, z, 1.6); if (g[2] < 0.66 || K.shape.geo(x, z).shore - Math.hypot(gx, gz) < 24 || keepWeight(keep, x, z) < 0.5) continue;
+    const R = 0.78 + u * 0.34; if (!open(x, z, R + 0.2)) continue;
+    const up = H(x + g[0] * R, z + g[1] * R), front = H(x - g[0] * R, z - g[1] * R), top = up + 0.06 + (v - 0.4) * 0.6; if (top - front < 0.8) continue;
+    column(pos, col, x, front - 0.4, z, top, R, w * TAU, own, { sides: 5, skip: top - up < 0.12 ? [g[0], g[1]] : null, moss: 0.5 }); if (top - front > 2) solid(x, z, R * 0.9);
+  }
+  yield 'flow steps';
   if (pos.length) {
-    const g = soup(pos, col); yield 'basalt'; const m = new THREE.Mesh(g, twinMaterial(S.mats().rock, 'plain')), h = shadowOnly(new THREE.BufferGeometry().copy(g), S.mats().solid);   // (the shore rocks' stone: facets, cracks and chips close to)
+    const g = soup(pos, col); yield 'basalt'; const m = new THREE.Mesh(g, twinMaterial(S.mats().rock, 'plain')), sg = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) if (g.attributes[k]) sg.setAttribute(k, new THREE.BufferAttribute(g.attributes[k].array.slice(0, cast), 3)); const h = shadowOnly(sg, S.mats().solid);   // (the shore rocks' stone: facets, cracks and chips close to)
     m.name = 'isle-basalt'; h.name = 'shadow-isle-basalt'; m.receiveShadow = true; m.matrixAutoUpdate = false; h.count = 0; K.group.add(m, h); yield 'basalt'; drawNear(K, h, 150);
   }
   yield 'basalt';
@@ -389,7 +390,7 @@ function* moorStones(K) {
     const grow = (key, x, z, s) => { const h = H(x, z); if (h < 2.4 || !open(x, z, 0.3)) return; sc.addOn(H, key, x, z, { ry: r2() * TAU, s }); };
     for (const [bx, bz, r0] of bankPlants) { yield* breathe();
       const a0 = back + (r2() - 0.5) * 0.8, at = (a, d) => [bx + Math.sin(a) * d, bz + Math.cos(a) * d], low = r2() < 0.6;
-      for (let k = 0; k < 2; k++) grow(low ? fern : bush, ...at(a0 + (k - 0.5) * 1.1, r0 + 0.5 + r2() * 0.7), low ? 1 + r2() * 0.5 : 0.7 + r2() * 0.5);
+      for (let k = 0; k < 2; k++) grow(low ? fern : k ? 'undergrowthB' : bush, ...at(a0 + (k - 0.5) * 1.1, r0 + 0.5 + r2() * 0.7), low ? 1 + r2() * 0.5 : 0.75 + r2() * 0.5);
       for (let k = 0; k < 3; k++) grow('tussock', ...at(r2() * TAU, r0 + 0.5 + r2() * 1.5), 0.9 + r2() * 0.6);
       for (let k = 0; k < 2; k++) grow('flowers', ...at(r2() * TAU, r0 + 0.8 + r2() * 1.6), 0.8 + r2() * 0.4);
     } }
