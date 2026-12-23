@@ -110,7 +110,7 @@ export class RoomPoly extends Kit.Poly {
 }
 
 // ── the light ────────────────────────────────────────────────────────────────────────────────────────────────────────
-const DAY = [1.0, 0.985, 0.95], WARM = [1.32, 0.86, 0.46], NIGHT = [0.62, 0.72, 1.1];   // through the windows; the lamps' and the fire's; what is left at night
+const DAY = [1.0, 0.985, 0.95], WARM = [1.56, 0.92, 0.4], NIGHT = [0.72, 0.68, 0.84];   // through the windows; the lamps' and the fire's; what is left at night
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Is anything in B (boxes that stand in the light) between p and q? */
 function hidden(B, px, py, pz, qx, qy, qz) {
@@ -153,7 +153,7 @@ export function* bakeSteps(P, o, over = () => false) {
       const ox = x + nx * 0.025, oy = y + ny * 0.025, oz = z + nz * 0.025;
       for (let q = 0; q < Ls.length; q++) { const L = Ls[q], dx = L.x - x, dy = L.y - y, dz = L.z - z, l2 = dx * dx + dy * dy + dz * dz, len = Math.sqrt(l2) + 1e-4, dot = (nx * dx + ny * dy + nz * dz) / len;
         if (L.w) { const out2 = -(dx * L.nx + dz * L.nz) / len; let k = L.k * (0.1 + 0.9 * sm(-0.2, 0.75, dot)) * (0.2 + 0.8 * Math.max(0, out2)) * 1.85 / (0.5 + l2 * 0.42); if (k > 0.012) k *= vis ? 0.3 + 0.7 * vis[q] : hidden(big, ox, oy, oz, L.x, L.y, L.z) ? 0.3 : 1; D += k; N += k * 0.05; }
-        else { let k = L.k * (0.08 + 0.92 * sm(-0.25, 0.7, dot)) * (L.small ? 1.5 / (0.07 + l2 * 1.7) * (1 - sm(0.3, 2.4, len)) : 1.12 / (0.42 + l2 * 0.62)); if (k > 0.012) k *= vis ? 0.22 + 0.78 * vis[q] : hidden(big, ox, oy, oz, L.x, L.y, L.z) ? 0.22 : 1; Wm += k; if (L.fire) D += k * 0.12; } }
+        else { let k = L.k * (0.08 + 0.92 * sm(-0.25, 0.7, dot)) * (L.small ? 2.3 / (0.09 + l2 * 1.7) * (1 - sm(0.3, 2.4, len)) : 1.12 / (0.42 + l2 * 0.62)); if (k > 0.012) k *= vis ? 0.22 + 0.78 * vis[q] : hidden(big, ox, oy, oz, L.x, L.y, L.z) ? 0.22 : 1; Wm += k; if (L.fire) D += k * 0.12; } }
       D = ao * Math.min(1.18, D); N *= ao; Wm = Math.min(2, Wm); Wm = ao * (Wm < 0.7 ? Wm : 0.7 + (Wm - 0.7) * 0.55); same.set(id, [D, N, Wm]);
     }
     out.day[i] = r * D * DAY[0]; out.day[i + 1] = g * D * DAY[1]; out.day[i + 2] = b * D * DAY[2]; out.night[i] = r * (N * NIGHT[0] + Wm * WARM[0]); out.night[i + 1] = g * (N * NIGHT[1] + Wm * WARM[1]); out.night[i + 2] = b * (N * NIGHT[2] + Wm * WARM[2]);
