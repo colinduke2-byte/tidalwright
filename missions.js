@@ -29,6 +29,8 @@ import { LOOT_PRICES } from './catch.js';
 import { ISLANDS as NEAR } from './atlas.js';
 import { ONE, FAR_ISLANDS, HARBOURS } from './oneworld.js';
 const ISLANDS = ONE ? [...NEAR, ...FAR_ISLANDS.map((I) => (I.id === 'north-longfjord' ? { ...I, x: HARBOURS.ravenhithe.x, z: HARBOURS.ravenhithe.z, r: 500 } : I))] : NEAR;   // (Longfjord is 9 km across: its goods go to Ravenhithe)
+/** An island's name by its id (the id itself when there is none). */
+const islandName = (id) => ISLANDS.find((I) => I.id === id)?.name ?? id;
 //   // couriers run to every island of the one connected sea
 import { ENCOUNTERS } from './encounters.js';
 import { TACKLE_BY } from './tackle.js';
@@ -639,7 +641,6 @@ export function createMissions({ state, world = null, boat = null, player = null
     }
     hudTick(0);
   }
-  const islandName = (id) => ISLANDS.find((I) => I.id === id)?.name ?? id;
 
   // ───────────────────────────── UI: board panel, HUD tracker, toasts ─────────────────────────────
   injectCss();

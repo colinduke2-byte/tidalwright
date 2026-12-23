@@ -23,13 +23,13 @@ if (part === 'cliffs') {
   await h.ev(async () => { const tw = __tw; HR(12); setQ({ a: { q34: { s: 2, n: 0, c: 'b', day: 1 } } }); tw.advance(2); const E = tw.encounters.get('whale'); ok('the whales come', !!E); let near = 1e9, up = 0, t = 0; const p = tw.player.position; window.WT = 0;
     while (t < 90 && !tw.state.g.quests.a.q34.n) { tw.advance(0.5); t += 0.5; const e = tw.encounters.get('whale'), w = e && e.position; if (w) { near = Math.min(near, Math.hypot(w.x - p.x, w.z - p.z)); up++; } }
     ok('they blow, and that is the first visit', tw.state.g.quests.a.q34?.n === 1, `after ${t} s, ${near.toFixed(0)} m off`);
-    const w = tw.encounters.get('whale').position; if (w) { tw.cam.yaw = Math.atan2(w.x - p.x, w.z - p.z); ok('she can be looked for', true, [w.x - p.x, w.y, w.z - p.z].map((v) => v.toFixed(0)).join()); } });
+    const w = tw.encounters.get('whale').position; ok('she has a place to look for', !!w); if (w) { tw.cam.yaw = Math.atan2(w.x - p.x, w.z - p.z); L.push('note  she lies at ' + [w.x - p.x, w.y, w.z - p.z].map((v) => v.toFixed(0)).join()); } });
 } else if (part === 'light') {
   await h.ev(() => { const tw = __tw; HR(22); setQ({ a: { q20: { s: 1, n: 0, c: '', day: 1 }, q19: { s: 4, n: 0, c: 'b', day: 1 } } }); put(4275, -262); tw.advance(3); ok('q20 waits for a picture', tw.state.g.quests.a.q20.s === 1);
     const e = tw.wildlife; ok('wildlife takes pictures', !!e, Object.keys(e || {}).filter((k) => /photo|look|snap|take/i.test(k)).join()); });
 }
 if (part === 'props') {   // every kind in a row on a flat beach, and the places themselves
-  await h.ev(async () => { const tw = __tw; HR(11); const P = await import('./quest-props.js'); const p = tw.player.position; let i = 0; for (const k of P.PROP_KINDS) { const m = P.makeProp(k), x = 4275 - 14 + (i % 8) * 4, z = -240 + Math.floor(i / 8) * 5; m.position.set(x, 12, z); tw.scene.add(m); i++; } ok('kinds', true, P.PROP_KINDS.join()); });
+  await h.ev(async () => { const tw = __tw; HR(11); const P = await import('./quest-props.js'); const p = tw.player.position; let i = 0, bare = []; for (const k of P.PROP_KINDS) { const m = P.makeProp(k), x = 4275 - 14 + (i % 8) * 4, z = -240 + Math.floor(i / 8) * 5; m.position.set(x, 12, z); tw.scene.add(m); i++; let n = 0; m.traverse((o) => { if (o.isMesh) n++; }); if (!n) bare.push(k); } ok('every kind of prop has something to draw', P.PROP_KINDS.length > 10 && !bare.length, bare.join() || P.PROP_KINDS.join()); });
 }
 await settle();
 if (part === 'light') await h.ev(() => { const q = __tw.scene.getObjectByName('quest-props'), n = q ? q.children.map((m) => m.name) : []; ok('the lamp and the notch stand', n.includes('quest-notch') && n.some((k) => /lamp/.test(k)), n.join()); });
