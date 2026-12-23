@@ -16,7 +16,7 @@ import { reefSwarm, reefSpear } from '../../reef-life.js';
 import { GARDEN, bommies } from './garden.js';
 
 export const SHOALS = { cell: 24, reach: 62, fade: 12, big: 96,   // m: how far the small ones are drawn, over how many they fade, and how far the large
-  swarm: 560, near: 26, nearR: 6, poolNear: 13, pools: { unicornfish: 26, bluetang: 26, bigeyetrevally: 60, sweetlips: 10, coraltrout: 6, cleanerwrasse: 18, bumpheadparrot: 14, napoleonwrasse: 3, greyreefshark: 6, blacktipreef: 5, moorishidol: 14, rainbowrunner: 30 } };
+  swarm: 560, near: 26, nearR: 6, poolNear: 13, pools: { unicornfish: 26, bluetang: 26, bigeyetrevally: 44, sweetlips: 10, coraltrout: 6, cleanerwrasse: 18, bumpheadparrot: 14, napoleonwrasse: 3, greyreefshark: 6, blacktipreef: 5, moorishidol: 14, rainbowrunner: 30 } };
 // The swarm's kinds (reef-life.js INDO_KINDS, in its order) and how large each is drawn beside its real length, as sealife.js draws its small fish larger (`show`).
 const CHROMIS = 0, ANTHIAS = 1, SNAPPER = 2, BANNER = 3, TRIGGER = 4, TANG = 5, SOLDIER = 6;
 const SWARM = [{ id: 'greenchromis', L: [0.13, 0.19] }, { id: 'lyretailanthias', L: [0.15, 0.22] }, { id: 'bluestripesnapper', L: [0.26, 0.38] }, { id: 'pennantbanner', L: [0.22, 0.3] }, { id: 'redtoothtrigger', L: [0.28, 0.42] }, { id: 'yellowtang', L: [0.22, 0.28] }, { id: 'soldierfish', L: [0.22, 0.3] }];
@@ -107,12 +107,12 @@ export function installShoals(ctx = {}) {
     if (D.on) { const dx = x - D.x, dy = y - D.y, dz = z - D.z, R = 1.5 + 0.5 * Math.min(2, D.sp), d2 = dx * dx + dy * dy + dz * dz, m = g.wide === 2.5 ? 0 : 1; if (m && d2 < R * R) { const d = Math.sqrt(d2) || 0.01, q = (R - d) * (1 - 0.35 * d / R) / d; x += dx * q; y += dy * q * 0.7; z += dz * q; amp *= 1.5; } }
     const lid = SEA.y - 0.45; if (y > lid) y = lid;
     const ex = x - F.x, ey = y - F.y, ez = z - F.z, d = Math.sqrt(ex * ex + ey * ey + ez * ez); if (d < 0.5) return;
-    if (typeof g.k === 'number') swarm.add(g.k, v, x, y, z, yaw, pitch, lenOf(g, v) * k, d < SHOALS.nearR); else { const P = poolOf(g.k); if (P) P.add(x, y, z, yaw, pitch, lenOf(g, v) / P.sp.length * k, v * TAU + clock * 5 * (0.7 + 0.5 * amp), 0.1 + 0.12 * amp, d < SHOALS.poolNear, bend); }
+    if (typeof g.k === 'number') swarm.add(g.k, v, x, y, z, yaw, pitch, lenOf(g, v) * k, d < SHOALS.nearR); else { const P = poolOf(g.k); if (P) P.add(x, y, z, yaw, pitch, lenOf(g, v) / P.sp.length * k, v * TAU + clock * 5 * (0.7 + 0.5 * amp), 0.1 + 0.12 * amp, d < SHOALS.poolNear && P.a < 9, bend); }
     if (rn < RN && d < 40) { const o = rn * 4; RP[o] = x; RP[o + 1] = y; RP[o + 2] = z; RP[o + 3] = yaw; RG[rn] = g; RI[rn] = i; rn++; }
   }
   function drawGroup(g, t, night, dist, edge) {
     const day = 1 - night, big = typeof g.k === 'string', k = 1 - sm(edge - SHOALS.fade, edge, dist); if (k <= 0.02) return;
-    let n = g.n; if (!big) n = Math.ceil(n * (1 - 0.72 * sm(12, 46, dist)));   // (a cloud far off needs fewer to be one)
+    let n = g.n; if (!big || n > 8) n = Math.ceil(n * (1 - 0.72 * sm(12, 46, dist)));   // (a cloud far off needs fewer to be one)
     if (g.m === 'cloud') {
       const out = g.night ? night : g.k === SOLDIER ? night : day; if (out < 0.03) return; const near = D.on ? sm(4.5, 1.5, Math.hypot(g.x - D.x, g.y - D.y, g.z - D.z) - g.r) * Math.min(1, D.sp / 1.6) : 0, tight = (0.35 + 0.65 * out) * (1 - 0.4 * near), cur = 0.6 + 0.9 * Math.sin(t * 0.021 + g.a) + g.a;
       for (let i = 0; i < n; i++) { const o = ((g.s + i) % TN) * 4, ph = T[o + 3], v = ph / TAU, own = Math.min(1, out * 1.6 - v * 0.6); if (own < 0.05) continue;   // (each to its bed at its own time)

@@ -53,7 +53,7 @@ ok('the ratio is capped at 8 per channel', !!hot && hot.r <= 8 && hot.r === 8);
 const dive = readFileSync(join(ROOT, 'dive.js'), 'utf8');
 ok('dive.js takes the absorption from the region each frame', /const a0 = waterAbsorb\(wl, _abs0\);/.test(dive) && /wl = S\.water \? regionLook\(\) : null/.test(dive));
 ok('dive.js scales the three water colours by the tint', /const tint = waterTint\(wl, _tint\);\n(?:.*\n)?\s*if \(tint\) \{ fogUp\.multiply\(tint\); fogMid\.multiply\(tint\); fogDn\.multiply\(tint\); \}/.test(dive));
-ok('the coral chain: clearer than home, light goes deeper in every colour, and it is never cold', (() => { const w = CORAL.look.water; return Object.keys(w).sort().join() === 'absorb,colour,glow,vis' && w.absorb.every((v, i) => v > 0 && v < UW_ABS_HOME[i]) && w.absorb[0] > w.absorb[1] && w.absorb[1] > w.absorb[2]; })());
+ok('the coral chain: clearer than home, light goes deeper in every colour, and it is never cold', (() => { const w = CORAL.look.water; return Object.keys(w).sort().join() === 'absorb,colour,eye,glow,vis' && w.absorb.every((v, i) => v > 0 && v < UW_ABS_HOME[i]) && w.absorb[0] > w.absorb[1] && w.absorb[1] > w.absorb[2]; })());
 ok('home, the open sea and the proving ground set no look.water', !HOME.look?.water && !OPEN.look?.water && !TEST.look?.water);
 
 // ---- 4. the north (task 1.1's look.water: the first package with colour and absorb) ---------------------------------------------

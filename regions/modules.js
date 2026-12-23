@@ -410,6 +410,7 @@ export const MODULES = {
   'regions/coral/rooms.js': ['global', 'three houses of Brightwater to walk into, furnished; built by village.js with town-rooms.js'],
   'regions/coral/garden.js': ['global', 'corals, fans, whips and sea grass close round a diver in the coral chain, drawn under water and, fewer, from a deck over the shallows'],
   'regions/coral/shoals.js': ['global', 'the fish close round a diver on the coral chain\'s reefs: clouds, schools, grazers, cleaning stations; drawn under water only'],
+  'regions/coral/landfall.js': ['global', 'Ringwater as it is raised from the open sea: the cloud over the lagoon, breakers on the outer reef, terns over the pass, two canoes outside it'],
   'regions/coral/grove.js': ['global', 'the undergrowth close round whoever walks on the coral islands: pandanus, ti, ferns, taro, naupaka, fallen fronds'],
   'regions/coral/folk-life.js': ['global', 'how the people of Brightwater and Ravenhithe live their day: spots, meals, the way in out of a storm (from the shared weather clock), noticing you; village.js and regions/north/town.js run on it'],
   'regions/coral/people.js': ['global', 'Brightwater\'s people: their days, barks and talk (data; village.js runs them)'],

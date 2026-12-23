@@ -8,6 +8,7 @@
 //   lights   Brightwater's lanterns, lit doors and windows, the fire pit and their far glow at night (P14 S-02, village-lights.js)
 //   garden   the corals, fans and sea grass close round a diver (garden.js); drawn under water, and thinly from a deck over the shallows
 //   shoals   the fish close round a diver: clouds over the bommies, schools, grazers, cleaning stations (shoals.js)
+//   landfall Ringwater as it is raised from the sea: its cloud, the breakers on the outer reef, terns, canoes outside the pass (landfall.js)
 //   grove    the undergrowth close round whoever walks on the motu (grove.js)
 import { installVillage, STALL, CANOE_SHED } from './village.js';
 import { installTrade } from './trade.js';
@@ -16,6 +17,7 @@ import { stonesSteps } from './stones.js';
 import { installLights } from './village-lights.js';
 import { installGarden } from './garden.js';
 import { installShoals } from './shoals.js';
+import { landfallSteps } from './landfall.js';
 import { installGrove } from './grove.js';
 import { WRECKS } from './layout.js';
 import './islands/ringatoll.js';   // Ringwater's shape: village.js works out Brightwater's plan from it
@@ -40,7 +42,7 @@ export function install(ctx = {}) { const g = installSteps(ctx); for (;;) { cons
 export function* installSteps(ctx = {}) {
   const stats = { updates: 0, hidden: false, disposed: false };
   const parts = {};
-  for (const [name, fn] of [['village', village], ['trade', trade], ['boats', boats], ['stones', stones], ['lights', lights], ['garden', garden], ['shoals', shoals], ['grove', installGrove]]) {
+  for (const [name, fn] of [['village', village], ['trade', trade], ['boats', boats], ['stones', stones], ['lights', lights], ['garden', garden], ['shoals', shoals], ['landfall', landfallSteps], ['grove', installGrove]]) {
     try { const p = fn(ctx); parts[name] = p && typeof p.next === 'function' ? yield* p : p; } catch (e) { console.warn(`The far coral chain's ${name} failed to start (${e.message})`); }
     yield name;
   }
