@@ -1251,8 +1251,10 @@ const WATER_FRAG = /* glsl */`
       ruv = mix(suv, ruv, smoothstep(vec2(0.0), vec2(0.07), min(suv, 1.0 - suv)));         // (nothing to look up beyond the edge of the picture)
       float thick1 = (twViewZ(texture2D(uGrabDepth, ruv).r) - zW) * toPath;
       // What is close under the surface is hardly shifted (a pile runs on unbroken at the waterline), and neither is a look-up that would land on it from beside it (or it is seen twice).
-      float shF = clamp(min(thick0, max(thick1, 0.0)) * cosT * 1.25, 0.0, 1.0);
+      float shF = clamp(min(thick0, max(thick1, 0.0)) * cosT * 2.8, 0.0, 1.0);
       if (shF < 1.0) { ruv = suv + (ruv - suv) * shF; thick1 = (twViewZ(texture2D(uGrabDepth, ruv).r) - zW) * toPath; }
+      // (the smoothed rim of a pile or a hull above the water is a pixel wide and has the depth of what is behind it: it drew a dotted ghost of that edge. Close by, a pixel either side is looked at too)
+      if (camDist < 40.0) { vec2 e = vec2(1.5 * uGrabPx.x, 0.0); if (min(twViewZ(texture2D(uGrabDepth, ruv - e).r), twViewZ(texture2D(uGrabDepth, ruv + e).r)) < zW) thick1 = min(thick1, 0.0); }
       float ok = smoothstep(0.0, 0.05, thick1);                                            // behind the water there: usable
       vec3 seen = texture2D(uGrabTex, ruv).rgb; if (ok < 1.0) seen = mix(texture2D(uGrabTex, suv).rgb, seen, ok);   // (the straight one is only read where it is used)
       seen = twToLin(seen);
