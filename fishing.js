@@ -20,6 +20,7 @@
 //   gaffed into the hold.
 // rodState (for the character's arms): { bend, tip, reel, phase, hand, butt, reelHandle, tension, lineOut }.
 // Upgrades are read live from state.stat: castRange, lineStrength, reelSpeed.
+import { catchShow } from './catchshow.js';   // the catch in the angler's hand, for as long as its size is on the screen
 import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { audio } from './audio.js';
@@ -327,16 +328,16 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   ]), reelBody.material);
   rotor.position.set(0, -0.085, 0.04);
   const handle = new THREE.Mesh(mergeColored([
-    { g: new THREE.CylinderGeometry(0.004, 0.004, 0.035, 6).rotateZ(Math.PI / 2).translate(-0.0175, 0, 0), color: '#9aa4ab' },
-    { g: new THREE.BoxGeometry(0.006, 0.065, 0.01).translate(-0.036, -0.03, 0), color: '#c3ccd2' },
-    { g: new THREE.CylinderGeometry(0.009, 0.009, 0.03, 8).rotateZ(Math.PI / 2).translate(-0.05, -0.06, 0), color: '#1f2226' },
+    { g: new THREE.CylinderGeometry(0.004, 0.004, 0.035, 6).rotateZ(Math.PI / 2).translate(0.0175, 0, 0), color: '#9aa4ab' },
+    { g: new THREE.BoxGeometry(0.006, 0.065, 0.01).translate(0.036, -0.03, 0), color: '#c3ccd2' },
+    { g: new THREE.CylinderGeometry(0.009, 0.009, 0.03, 8).rotateZ(Math.PI / 2).translate(0.052, -0.06, 0), color: '#1f2226' },
   ]), reelBody.material);
-  handle.position.set(-0.03, -0.088, -0.012);
+  handle.position.set(0.03, -0.088, -0.012);   // on his left (rod space x): the right hand has the rod, the left one winds
   reel.add(reelBody, rotor, handle);
   reel.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   rod.add(grip, blank, guides, reel);
   scene.add(rod);
-  const knob = new THREE.Vector3(-0.065, -0.06, 0);   // handle knob, in handle space
+  const knob = new THREE.Vector3(0.056, -0.06, 0);   // handle knob, in handle space
 
   // ------------------------------------------------------------------ float (bait) and lures
   const bobber = new THREE.Group(); bobber.visible = false;
@@ -633,10 +634,9 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   let power = 0, castYaw = 0, yaw = 0, pitch = 0.95, pitchV = 0, heldTime = 0, reeling = false, reelRate = 0, reelSpin = 0, handleSpin = 0;
   let bendX = 0, bendY = 0, bendVX = 0, bendVY = 0, loadMag = 0, lineOut = 0, vis = 1;
   let msg = '', msgT = 0, msgTone = '', msgSub = '';
-  const _hold = new THREE.Vector3();   // where the landed fish is held (the left hand on foot, else under the rod tip)
   const bob = new THREE.Vector3(), tip = new THREE.Vector3(), handPos = new THREE.Vector3(), handQ = new THREE.Quaternion(), qW = new THREE.Quaternion();
   const butt = new THREE.Vector3(), reelHandle = new THREE.Vector3(), lureDir = new THREE.Vector3(0, 0, 1);
-  const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand: handPos, butt, reelHandle, tension: 0, lineOut: 0 };
+  const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand: handPos, butt, reelHandle, tension: 0, lineOut: 0, reelAxis: new THREE.Vector3(1, 0, 0), fore: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), gaffAt: null, get shown() { return rod.visible; }, face: null, pitch: 0.95, side: 0, lift: 0 };
   api.rodState = rodState; api.tackle = tackle;
   /** weather.js, for the rattler (it calls fish in a storm or fog); without it the page's __tw.weather is read. */
   api.setWeather = (w) => { weatherRef = w; };
@@ -694,7 +694,8 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
 
   function say(s, secs = 2.4, tone = '', sub = '') { msg = s; msgT = secs; msgTone = tone; msgSub = sub; }
   function setState(s) {
-    const was = state; state = s; st = 0; api.active = s !== 'idle';
+    const was = state; state = s; st = 0; if (s === 'charge') catchShow.done(0);   // (the next cast: his hands are wanted)
+    api.active = s !== 'idle';
     if (s !== was) { if (s === 'bite') rumble(bite.bp.sweet[0] > 0.12 ? 'nibble' : 'take'); else if (s === 'fight' && was !== 'gaff') rumble('hook', 0.4 + 0.6 * hook.q); try { if (s === 'flight') sfx.cast(power); else if (s === 'bite') { if (bite.bp.sweet[0] > 0.12) sfx.nibble(); else sfx.bite(); } else if (s === 'fight' && was !== 'gaff') sfx.hook(hook.q); } catch (e) { /* sound is a nicety */ } }
   }
   function surfaceY(x, z, t) { return ocean.feelAt ? ocean.feelAt(x, z, t) : ocean.heightAt(x, z, t); }   // (with the wakes of passing boats: a float bobs in them)
@@ -731,19 +732,21 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     present: (catches, how) => presentNet(catches, how),
   } });
   /** What a net brought up: bait fish go to the bait well, keepers to the bag (catch.js), everything else is measured and let go. */
+  const n0 = (list, one) => list[list.length - 1] !== one;
   function presentNet(catches, how) {
     { const nd = nets.debug; game?.emit?.('net-haul', { how, x: nd.target ? nd.target.x : NaN, z: nd.target ? nd.target.z : NaN, r: nd.radius || 0, n: catches.length }); }   // achievements.js
     if (!catches.length) { say('The net came up empty', 2.6, '', how === 'castnet' ? 'Throw it over fish you can see, in water a few metres deep at most.' : ''); note('net-empty'); dbg.lastEnd = 'net:' + how + ':empty'; return; }
-    let kept = 0, well = 0, freed = 0, full = 0, big = catches[0], tank = false;
+    let kept = 0, well = 0, freed = 0, full = 0, big = catches[0], tank = false, bigEntry = null;
     for (const c of catches) {
       if (c.wt > big.wt) big = c;
       if (ruleOf(c.sp) !== 'keep' || game?.letGo?.(c.sp.id)) { if (handRelease(how, c.sp, c.len, c.wt, 'net') === 'aquarium') tank = true; freed++; continue; }
       const w = how === 'castnet' ? baitWellFor(c.sp) : null;
       if (w && tackle.count(w) < 24) { tackle.add(w, 1); well++; note('well:' + w); game?.emit?.('welled', { speciesId: c.sp.id, method: 'net' }); continue; }
-      let where; try { where = log.add({ speciesId: c.sp.id, name: c.sp.name, length: c.len, weight: c.wt, method: 'net' }); } catch (e) { console.error(e); where = null; }
+      const entry = { speciesId: c.sp.id, name: c.sp.name, length: c.len, weight: c.wt, method: 'net' }; if (c === big) bigEntry = entry; let where; try { where = log.add(entry); } catch (e) { console.error(e); where = null; }
       if (where === null) full++; else kept++;
     }
     fish.sp = big.sp; fish.len = big.len; fish.wt = big.wt; fish.best = 0; fishMesh = meshFor(big.sp);
+    catchShow.from(handPos.x, handPos.y - 0.6, handPos.z); if (bigEntry && n0(catches, big)) log.recall?.(bigEntry);   // (the notice, the panel and the fish are all the biggest of them)
     landed.fx = handPos.x; landed.fy = handPos.y - 0.6; landed.fz = handPos.z; landed.tool = 'net'; landed.byNet = true;
     landed.photo = freed > 0 && kept + well === 0; landed.kept = tank; landed.released = kept + well === 0; landed.where = kept ? 'bag' : well ? 'well' : null;
     landed.hazard = how === 'handnet' && Math.random() < NET_TUNE.handSpine ? handleFish(big.sp, false) : '';
@@ -752,7 +755,8 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     landed.sub = (well ? `${well} into the bait well, alive. ` : '') + (kept ? `${kept} into your bag. ` : '') + (tank ? 'Into the aquarium tank, alive. ' : freed ? (n === 1 ? 'Not one to keep. Measured, photographed and let go. ' : `${freed} measured and let go. `) : '') + (full ? `${full} let go: your bag is full.` : '');
     if (landed.photo && landed.hazard !== 'shock') showPhoto(big.sp, big.len, big.wt, tank ? 'Kept alive for the aquarium.' : 'Measured, photographed and let go.');
     dbg.lastEnd = `net:${how}:${kept}:${well}:${freed}`; note(dbg.lastEnd);
-    setState('landed'); hideLures();
+    setState('landed'); hideLures(); hideFish();
+    catchShow.fish(bigEntry ?? { speciesId: big.sp.id, length: big.len, weight: big.wt }, landed.released ? 3.4 : 2.8, landed.released && !tank ? 'free' : 'bag');
   }
 
   // ------------------------------------------------------------------ zones and bites
@@ -842,7 +846,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     else { env.cover = ''; coverWord = ''; }
   }
   function beginFight(ctx, strike = false) {
-    lastCtx = ctx;
+    lastCtx = ctx; pitchV += 4.5;   // the strike: the rod comes up hard (the look of it only)
     const B0 = behaviourOf(fish.sp), q = strike ? Math.max(0.7, B0.bite === 'hit' ? 0.9 : 0.8) : hook.q;
     if (strike) hook.q = q;
     newFight(F, fish.wt, bob.x, bob.z, ctx.origin.x, ctx.origin.z, Math.random, profileOf(fish.sp), { hook: q, dep: clamp(lure.depth || 0.6, 0.4, 40) });
@@ -1037,8 +1041,11 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     photo.style.display = 'block'; flash.style.transition = 'none'; flash.style.opacity = '0.85';
     requestAnimationFrame(() => { flash.style.transition = 'opacity .35s'; flash.style.opacity = '0'; });
     clearTimeout(showPhoto.timer); showPhoto.timer = setTimeout(() => { photo.style.display = 'none'; }, 4200);
+    catchShow.fish({ speciesId: sp.id, length: len, weight: wt }, 4.2, landed.kept ? 'bag' : 'free'); catchShow.photo(4.2);
     try { sfx.shutter(); } catch (e) { /* sound is a nicety */ }
   }
+  catchShow.onEnd(() => { clearTimeout(showPhoto.timer); photo.style.display = 'none'; });
+  Object.assign(catchShow.fx, { surface: (x, z, t) => surfaceY(x, z, t), wet: (x, z) => isWater(x, z), ring: (x, z, k) => spawnRing(x, z, k, 0.9), splash: (x, z, len) => { splash(x, surfaceY(x, z, clockT), z, 10 + Math.round(8 * len), 1.5); try { sfx.plop(0.5); } catch (e) { /* sound is a nicety */ } } });
   /** Spines, venom or a shock from a fish brought to hand while it is still lively. calm: it lay quiet. Returns the hazard that got you, or ''. */
   function handleFish(sp, calm) {
     const kind = hazardOf(sp), hz = HAZARD[kind];
@@ -1049,7 +1056,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     return kind;
   }
   function landFish(ctx, t) {
-    landed.fx = F.x; landed.fy = fish.y; landed.fz = F.z;
+    landed.fx = F.x; landed.fy = fish.y; landed.fz = F.z; catchShow.from(F.x, fish.y, F.z);
     const rule = game?.letGo?.(fish.sp.id) ? 'release' : ruleOf(fish.sp);   // (a quest you said you would let it go for: quests.js)
     landed.tool = Ld.tool; landed.photo = false; landed.kept = false; landed.byNet = false;
     landed.hazard = handleFish(fish.sp, F.stam <= TUNE.calmNet);
@@ -1071,7 +1078,8 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     }
     landed.where = where === undefined ? 'bag' : where;   // older catch logs return nothing
     landed.released = landed.where === null;
-    setState('landed'); hideLures(); arrow.visible = false;
+    setState('landed'); hideLures(); arrow.visible = false; hideFish();
+    catchShow.fish(entry, landed.released ? 3.4 : 2.8, landed.released && !landed.kept ? 'free' : 'bag');
     try { if (Ld.tool === 'net') sfx.netScoop(); } catch (e) { /* sound is a nicety */ }
     splash(F.x, surfaceY(F.x, F.z, t), F.z, 16, 2.4); spawnRing(F.x, F.z, 2.2, 1);
     if (rule === 'keep') { dbg.lastEnd = 'landed:' + fish.sp.id; note(dbg.lastEnd); }
@@ -1123,6 +1131,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       if (gf.t >= 1 && !gf.done) {
         gf.done = true; landed.photo = true; landed.released = true; landed.where = null; landed.tool = 'leader';
         landed.hazard = handleFish(fish.sp, true);
+        landed.kept = false; { const i = _v4.set(gf.x, 0, gf.z).sub(B.group.position).applyQuaternion(_q.copy(B.group.quaternion).invert()); catchShow.from(gf.x, fish.y, gf.z, { side: true, yaw: 0, roll: 1.25, rail: [gf.L.rx || Math.abs(i.x) - 0.5, gf.L.ry || 1] }); }   // (it lies there while its measure is read, and only then goes down)
         handRelease('leader'); showPhoto(fish.sp, fish.len, fish.wt, ruleOf(fish.sp) === 'keep' ? 'You let it go.' : 'Release only. Measured alongside, photographed and let go.');
         dbg.lastEnd = 'released:' + fish.sp.id + ':photo'; note(dbg.lastEnd); spawnRing(gf.x, gf.z, 2.2, 1);
       }
@@ -1148,10 +1157,12 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       if (u >= 1 && !gf.done) {
         gf.done = true;
         const entry = { speciesId: fish.sp.id, name: fish.sp.name, length: fish.len, weight: fish.wt, method: 'rod', prefer: 'hold' };
+        catchShow.from(gf.x, fish.y, gf.z, { lie: true, yaw: 0, roll: 1.5, back: [gf.sx, gf.sz] }); hideFish();   // (it lies on the planks as long as its size is told)
         let where; try { where = log.add(entry); } catch (e) { console.error(e); where = null; }
         landed.where = where === undefined ? 'bag' : where; landed.released = landed.where === null;
         dbg.lastEnd = 'gaffed:' + fish.sp.id + ':' + landed.where; note(dbg.lastEnd);
-        if (landed.released) { splash(gf.x, sy, gf.z, 20, 2.6); say('No room in the hold', 3, 'warn', 'It slides back into the sea. Sell fish or buy a bigger hold.'); }
+        catchShow.fish(entry, 2.8, landed.released ? 'free' : 'bag');
+        if (landed.released) { say('No room in the hold', 3, 'warn', 'It slides back into the sea. Sell fish or buy a bigger hold.'); }
       }
       if (gf.t > gf.dur + 1.5) { reset(); return; }
     }
@@ -1234,7 +1245,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   function yawTarget(ctx) {
     if (state === 'fight') return Math.atan2(F.x - ctx.origin.x, F.z - ctx.origin.z) - F.side * 1.05;   // laid over to the side the angler leans it
     if (state === 'idle') return ctx.facing;
-    if (state === 'charge') return castYaw;
+    if (state === 'charge' || state === 'whip' || state === 'flight') return castYaw;   // (till it lands: the float is still at the rod's tip, behind him, as the rod comes over)
     if (state === 'landed') return yaw;
     const ex = state === 'fight' || state === 'gaff' ? F.x : bob.x, ez = state === 'fight' || state === 'gaff' ? F.z : bob.z;
     const dx = ex - ctx.origin.x, dz = ez - ctx.origin.z;
@@ -1326,6 +1337,10 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     rotor.rotation.z = reelSpin; handle.rotation.x = handleSpin;
     handle.updateWorldMatrix(true, false); reelHandle.copy(knob).applyMatrix4(handle.matrixWorld);
     rodState.reel = reelRate / (Math.PI * 2);
+    // for the arms (rodhold.js, character.js)
+    rodState.reelAxis.set(1, 0, 0).transformDirection(rod.matrixWorld); rodState.dir.set(0, 0, 1).transformDirection(rod.matrixWorld); rodState.fore.set(0, -0.004, 0.19).applyMatrix4(rod.matrixWorld);
+    rodState.face = state === 'idle' || state === 'landed' ? null : wrap(yawTarget(lastCtx) + (state === 'fight' ? F.side * 1.05 : 0));   // the way to stand
+    rodState.pitch = pitch; rodState.side = state === 'fight' ? F.side || 0 : 0; rodState.lift = state === 'fight' ? F.lift || 0 : 0; rodState.gaffAt = state === 'gaff' && gaff.visible ? gaff.position : null;
   }
 
   // ------------------------------------------------------------------ line: through the guides, sagging and blown by the wind
@@ -1471,7 +1486,6 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     return out;
   }
 
-  const LET_GO = 1.25, LET_AIR = 0.5;   // seconds a fish that goes back is held up, and in the air on its way
   const tHold = { t: 0, pending: false };
   box.onPick = (it) => { box.close(); tHold.pending = false; if (it) changeTo(it.id); };
   api.update = function update(dt, t, ctx) {
@@ -1619,9 +1633,6 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       }
       case 'landed': {
         lineEnd = null; loadMag = 0.25 + 0.4 * Math.min(1, fish.wt / 10);
-        if (landed.released && st >= LET_GO + LET_AIR && st - dt < LET_GO + LET_AIR) {   // let go: it goes in where it came out, and swims off
-          spawnRing(landed.fx, landed.fz, 1.2 + fish.len, 0.9); splash(landed.fx, surfaceY(landed.fx, landed.fz, t), landed.fz, 10 + Math.round(8 * fish.len), 1.5); try { sfx.plop(0.5); } catch (e) { /* sound is a nicety */ }
-        }
         if (st > (landed.released ? 3.4 : landed.photo ? 3 : 2.4) && !dbg.pinCharge) { reset(); hideFish(); }
         break;
       }
@@ -1981,7 +1992,8 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
         const shake = shakeT > 0 ? Math.sin(t * 38) * 0.5 * shakeT : 0;
         placeFish(fishMesh, fish.sp, fish.len, F.x, fish.y, F.z, heading + Math.sin(t * 9) * 0.45 * th + shake, F.phase === 'run' ? 0.1 : 0, fish.roll + Math.sin(t * 7) * 0.3 * th, 0.3 + 1.2 * th, dt, 0.4 + 2.4 * th);
       }
-    } else if (state === 'gaff' && fishMesh) {
+    } else if (state === 'gaff' && fishMesh && gf.done) hideFish();
+    else if (state === 'gaff' && fishMesh) {
       const B = boatRef();
       const along = B ? B.heading : yaw;
       const flat = gf.phase === 'lift' ? clamp((0.95 - gf.t / gf.dur) * 4, 0, 1) : 1;   // it comes level as it goes down, and lies along the planks
@@ -2002,38 +2014,13 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
         gaff.scale.set(1, 1, lerp(0.4, L / 1.95, u));
       }
     }
-    if (state === 'landed') {
-      const f = fishMesh ?? (fishMesh = meshFor(fish.sp));
-      const s = Math.min(1, st / 0.35), sw = Math.sin(t * 12) * 0.18 * Math.max(0, 1 - st / 2);
-      // held up to the camera: small fish are drawn larger so the catch reads from the top-down view
-      const big = fish.len > 0.9 ? clamp(camera.position.distanceTo(tip) / 45, 1, 1.8) : clamp(camera.position.distanceTo(tip) / 16, 1, 2.6) * clamp(0.5 / fish.len, 1, 1.8);
-      const hang = fish.len * (fish.sp.show ?? 1) * big * 0.5;
-      // on foot the catch comes up into the left hand (ctx.handL, the character's grip point), else it hangs under the rod tip
-      const inHand = !!(ctx && ctx.handL) && !landed.byNet;
-      if (inHand) ctx.handL.getWorldPosition(_hold).y -= hang * 0.6; else _hold.set(tip.x, tip.y - 0.5 - hang, tip.z);
-      let x = lerp(landed.fx, _hold.x, s), y = lerp(landed.fy, _hold.y, s) + 1.4 * s * (1 - s), z = lerp(landed.fz, _hold.z, s);
-      const off = landed.released ? st - LET_GO : -1, away = Math.atan2(landed.fx - handPos.x, landed.fz - handPos.z);
-      if (off > LET_AIR) {   // under again: a still moment, a kick of the tail, and away into the deep
-        const u = off - LET_AIR, go = Math.max(0, u - 0.15), run = 0.4 * u + 3.2 * go * go, sx = landed.fx + Math.sin(away) * run, sz = landed.fz + Math.cos(away) * run, sy = surfaceY(sx, sz, clockT);
-        const dy = Math.max(sy - 0.3 - 0.12 * fish.len - 0.9 * go * go, world.groundAt(sx, sz) + 0.12);
-        if (go > 1.6 || !isWater(sx, sz)) f.mesh.visible = false; else placeFish(f, fish.sp, fish.len, sx, dy, sz, away + 0.35 * Math.sin(u * 9) * Math.exp(-u * 2), -0.25 * Math.min(1, go * 2), lerp(0.5, 0, Math.min(1, u * 3)), 1.2, dt, 2.4);
-      }
-      else if (off > 0) {   // swung out over the side, head down
-        const u = off / LET_AIR, xx = lerp(_hold.x, landed.fx, u), zz = lerp(_hold.z, landed.fz, u), yy = lerp(_hold.y + hang * 0.6, surfaceY(landed.fx, landed.fz, clockT) - 0.1, u) + 1.1 * u * (1 - u);
-        placeFish(f, fish.sp, fish.len, xx, yy, zz, away, lerp(0.7, -0.9, u), lerp(1.1, 0.1, u), 1.1, dt, 2.2, lerp(big, 1, u));
-      }
-      else {
-        // shown broadside to the camera: lying across the view with its flank turned up, tail flapping
-        const camYaw = Math.atan2(camera.position.x - x, camera.position.z - z), up = s;
-        placeFish(f, fish.sp, fish.len, x, y + hang * 0.6 * up, z, camYaw + Math.PI / 2 + sw * 1.5, lerp(Math.PI / 2 - 0.15, 0.35, up), lerp(sw, 1.25, up), 0.8, dt, 1.4, big);
-      }
-      if (Math.floor(st * 6) !== Math.floor((st - dt) * 6) && st < 1.6 && off < 0) splash(x, y - hang, z, 1, 0.4);   // drips
-      // the landing net comes up under it, sized to the fish
-      landNet.visible = landed.tool === 'net' && st < 1.1 && f.mesh.visible;
-      if (landNet.visible) {
-        const k = clamp(fish.len * big / 0.5, 0.8, 3.4) * (st < 0.15 ? st / 0.15 : 1);
-        landNet.position.set(x, y - hang * 0.15, z); landNet.scale.setScalar(k);
-        landNet.rotation.set(0, Math.atan2(handPos.x - x, handPos.z - z) + Math.PI, 0);
+    // (the catch itself is held up by catchshow.js, which goes on after this for as long as its size is told)
+    landNet.visible = state === 'landed' && landed.tool === 'net' && st < 0.6 && catchShow.on && !!catchShow.seen.id;
+    if (state === 'landed' && catchShow.seen.id) {
+      const C = catchShow.seen, L = C.cm / 100;
+      if (Math.floor(st * 6) !== Math.floor((st - dt) * 6) && st < 1.6) splash(C.x, C.y - L * 0.4, C.z, 1, 0.4);   // drips
+      if (landNet.visible) {   // the landing net comes up under it, sized to the fish
+        landNet.position.set(C.x, C.y - L * 0.25, C.z); landNet.scale.setScalar(clamp(L / 0.5, 0.8, 3.4) * (st < 0.15 ? st / 0.15 : 1)); landNet.rotation.set(0, Math.atan2(handPos.x - C.x, handPos.z - C.z) + Math.PI, 0);
       }
     }
   }
@@ -2189,7 +2176,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     get state() { return api.state; },
     get rawState() { return state; },
     get tension() { return F.T ?? 0; },
-    get fishSeen() { return (state === 'fight' || state === 'gaff' || state === 'landed') && fishMesh && fishMesh.mesh.visible ? seen : null; },   // the fish as it is drawn now, at its true size
+    get fishSeen() { return (state === 'fight' || state === 'gaff') && fishMesh && fishMesh.mesh.visible ? seen : null; },   // the fish as it is drawn now, at its true size
     get rodYaw() { return yaw; }, get rodPitch() { return pitch; },
     get fishRun() { return (state === 'fight' && (F.phase === 'run' || F.phase === 'tell')) || F.jump >= 0; },
     get phase() { return F.phase; },
@@ -2261,13 +2248,13 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
         if (name === 'jump') { F.phase = 'run'; F.pt = 3; F.runPow = 1; F.rdx = Math.sin(a + 0.6); F.rdz = Math.cos(a + 0.6); startJump(F, Math.random); F.jumpDur = opts.dur ?? F.jumpDur; }
         if (name === 'gaff' && boatRef()) { F.stam = 0.1; beginGaff(ctx, clockT); fish.y = -0.1; }
       }
-      if (name === 'landed') { beginBite(); landed.fx = bob.x; landed.fy = -0.5; landed.fz = bob.z; landed.where = 'bag'; landed.released = false; setState('landed'); hideLures(); st = 0.6; }
+      if (name === 'landed') { beginBite(); landed.fx = bob.x; landed.fy = -0.5; landed.fz = bob.z; landed.where = 'bag'; landed.released = false; setState('landed'); hideLures(); st = 0.6; catchShow.from(bob.x, -0.5, bob.z); catchShow.fish({ speciesId: fish.sp.id, length: fish.len, weight: fish.wt }, opts.pin !== false ? 1e6 : 2.8, 'bag'); }
     },
   };
   // The origin moved (origin.js): every place the rod, the float, the line, the fish and the nets keep moves by (-dx, -dz).
   // Fields that are directions (shore, cast.dx/dz, cast.wx/wz, F.rdx/rdz) and the rod's own parts (blank, guides: in the rod's frame) do not move.
   api.shift = (dx, dz) => {
-    for (const v of [_hold, bob, tip, handPos, butt, reelHandle, aimRes, gf]) { v.x -= dx; v.z -= dz; }
+    for (const v of [bob, tip, handPos, butt, reelHandle, aimRes, gf]) { v.x -= dx; v.z -= dz; }
     fl.sx -= dx; fl.sz -= dz; fl.tx -= dx; fl.tz -= dz; cast.ax -= dx; cast.az -= dz;
     landed.fx -= dx; landed.fz -= dz; gf.sx -= dx; gf.sz -= dz; retract.sx -= dx; retract.sz -= dz;
     if (F.P) { F.x -= dx; F.z -= dz; }

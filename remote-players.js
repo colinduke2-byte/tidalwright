@@ -60,6 +60,9 @@ import { buildCameraModel } from './camera-model.js';   // photocam.js: a friend
 import { buildSpeciesMesh, speciesById } from './sealife.js';
 import { sfx } from './sfx.js';   // a friend's footsteps
 
+import { SEA } from './sealevel.js';
+import { catchShow } from './catchshow.js';   // a catch held up
+import { armTo } from './spearhold.js';
 import { onShift } from './origin.js';   // the moving origin (PHASE11.md)   // a friend's stringer: the fish as spear.js hangs them
 
 const TAU = Math.PI * 2;
@@ -140,7 +143,7 @@ export function localAvatarState(player, fishing, seat = null, out = null) {
     }
   }
   {   // the fish in play: the rod's (fishing.debug.fishSeen) or the one on the spear
-    const f = pl.tool === 'rod' && fishing && fishing.debug ? fishing.debug.fishSeen : null, S = pl.tool === 'spear' ? player.debug?.spear : null;
+    const f = catchShow.on && catchShow.seen.id ? catchShow.seen : pl.tool === 'rod' && fishing && fishing.debug ? fishing.debug.fishSeen : null, S = pl.tool === 'spear' ? player.debug?.spear : null;
     if (f && f.id) a.fh = [f.id, Math.round(f.cm), r2(f.x), r2(f.y), r2(f.z), r2(f.yaw), r2(f.pitch), r2(f.roll)];
     else if (S && S.state !== 'hand' && S.hit && S.fishMesh && S.fishMesh.visible && S.hit.species && S.pos) a.fh = [S.hit.species.id, Math.round(S.hit.species.length * S.fishScale * 100), r2(S.pos.x + S.dir.x * (TIP - 0.3)), r2(S.pos.y + S.dir.y * (TIP - 0.3)), r2(S.pos.z + S.dir.z * (TIP - 0.3)), r2(Math.atan2(S.dir.x, S.dir.z) + Math.PI / 2), 0, 0];
   }
@@ -346,7 +349,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
 
   // temps
   const YAX = new THREE.Vector3(0, 1, 0);
-  const _hand = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3();
+  const _hand = new THREE.Vector3(), _grip = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3();
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _proj = new THREE.Vector3(), _tip = new THREE.Vector3(), _bob = new THREE.Vector3();
   const _e = new THREE.Euler(), _m4 = new THREE.Matrix4(), _sc = new THREE.Vector3();
   const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), ZAX = new THREE.Vector3(0, 0, 1);
@@ -622,7 +625,23 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     // lying on the bottom, worked out here from the synced position and the local seabed (nothing is sent for it)
     e.bed.update(dt, e.fAng, e.dx, e.dy, e.dz, m === 2, !kind && hs < 0.8 && Math.abs(e.vy) < 0.6);
     S.bed = e.bed.w; S.bedSlope = e.bed.slope;
+    setHold(e, m, tool, kind, c, cur);
     e.anim.update(dt, t, S);
+    {   // a catch held up: the left hand is at its jaw
+      let k = 0; if (e.fhSp && !kind && sp0(e)) { const L = e.rig.L, n = e.fhSp.length * e.fhScale * 0.46; _e.set(-e.fh[4], e.fh[3], e.fh[5], 'YXZ'); _u.set(0, 0, n).applyEuler(_e); _u.x += e.fh[0]; _u.y += e.fh[1]; _u.z += e.fh[2]; L.sh.updateWorldMatrix(true, false); L.sh.getWorldPosition(_v); if (_v.distanceTo(_u) < 0.85) { k = 1; e.armAt ??= new THREE.Vector3(); e.armAt.copy(e.rig.chest.worldToLocal(_u)); } }
+      e.armK = clamp((e.armK || 0) + (k ? dt / 0.22 : -dt / 0.3), 0, 1);
+      if (e.armK > 0 && e.armAt) { const L = e.rig.L, a = _q.copy(L.sh.quaternion), e0 = L.el.rotation.x, w = e.armK * e.armK * (3 - 2 * e.armK); armTo(e.rig, L, e.armAt); _q4.copy(L.sh.quaternion); L.sh.quaternion.copy(a).slerp(_q4, w); L.el.rotation.x = lerp(e0, L.el.rotation.x, w); e.rig.setGrip('L', Math.max(0.15, w)); }
+    }
+  }
+  const sp0 = (e) => e.sp.state === 0, _q4 = new THREE.Quaternion();
+  /** What spearhold.js needs to know of a friend, worked out from what is synced already. */
+  function setHold(e, m, tool, kind, c, cur) {
+    const S = e.S, sp = e.sp, H = S.hold ??= { on: false, gear: 0, aim: false, dir: new THREE.Vector3(0, 0, 1), snap: false, recoil: 0, load: -1, work: null, out: null, haul: false, tight: 0, deck: false, away: false, slide: 0, back: 0, floor: null, sea: null, o: new THREE.Vector3() };
+    H.on = tool === 1 && m <= 2; if (!H.on) return;
+    H.gear = cur[GEAR] | 0; H.aim = c > 0.02 || e.throwT > 0; if (H.aim) H.dir.copy(e.throwT > 0 && sp.state !== 0 ? sp.dir : e.tdir); H.snap = e.throwT > 0; H.away = !!kind && kind !== 'hop';
+    H.out = sp.state !== 0 && !H.aim ? H.o.copy(sp.pos).addScaledVector(sp.dir, -0.6) : null; H.haul = !!H.out && sp.state === 3; H.slide = H.gear >= 2 && sp.state !== 0 ? 0.45 : 0;
+    H.deck = m === 0 && e.dy - world.groundAt(e.dx, e.dz) > 0.35; H.sea = m === 1 ? SEA.y : null;
+    H.floor = e.holdFloor ??= (x, z) => (e.S.hold.deck ? Math.max(e.dy, world.groundAt(x, z)) : world.groundAt(x, z));
   }
 
   function lineRibbon(e, ax, ay, az, bx, by, bz, tension, wMul) {
@@ -653,6 +672,12 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     e.lineMat.color.copy(_col);
   }
 
+  function friendGun(e, gi, dir, k) {
+    if (!e.gunMesh || e.gunMesh.userData.gear !== gi) { if (e.gunMesh) scene.remove(e.gunMesh); e.gunMesh = gunCopy(gi); }
+    if (!e.gunMesh) return false;
+    e.gunMesh.position.copy(_hand); e.gunMesh.quaternion.setFromUnitVectors(ZAX, dir); if (k > 0) e.gunMesh.quaternion.slerp(e.anim.hold.quat, k); e.gunMesh.visible = true; return true;
+  }
+
   function updateTools(e, dt, t, m, tool, rs, rf, rt, c, cur) {
     const rig = e.rig, sp = e.sp, vis = e.alpha > 0.002;
     if (e.spearMesh) { e.spearMesh.visible = false; e.spearMesh.scale.z = 1; }
@@ -668,7 +693,8 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       else e.camMesh.position.set(_hand.x + fx * 0.06, _hand.y + 0.02, _hand.z + fz * 0.06);
       e.camMesh.quaternion.setFromAxisAngle(YAX, f); e.camMesh.visible = true;
     }
-    const water = m === 1 || m === 2;
+    const water = m === 1 || m === 2, HO = e.anim.hold, hk = tool === 1 && m <= 2 ? HO.w * HO.w * (3 - 2 * HO.w) : 0;   // (hk: how far the spear is where spearhold.js carries it)
+    if (hk > 0) { e.rig.chest.updateWorldMatrix(true, false); _hand.lerp(e.rig.chest.localToWorld(_grip.copy(HO.gripC)), hk); }
 
     // ---- spear: carried, thrown, stuck, hauled back
     if (tool === 1 && m <= 2 || sp.state !== 0) {
@@ -679,20 +705,19 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
         if (e.throwT > 0) dy = water ? 0 : -0.05; else if (c > 0.02) dy = water ? (m === 2 ? -Math.sin(e.anim.cur.pitch - Math.PI / 2) : 0) : -0.12; else dy = water ? (m === 2 ? -Math.sin(e.anim.cur.pitch - Math.PI / 2) : 0) : 0.9;
         _v.set(dx, dy, dz).normalize(); e.tdir.copy(_v); e.hasDir = true;
         e.spearMesh.position.copy(_hand);
-        if (c > 0.02) { e.spearMesh.position.addScaledVector(_v, -0.4 * c + (c >= 1 ? Math.sin(t * 40) * 0.012 : 0)); e.spearMesh.position.x -= Math.cos(cur[F]) * HOLD_SIDE * c; e.spearMesh.position.z += Math.sin(cur[F]) * HOLD_SIDE * c; e.spearMesh.position.y -= HOLD_DOWN * c; }   // (held out to the right of the head, not through it)
+        if (hk > 0) _v.lerp(HO.dir, hk).normalize();
+        if (c > 0.02 && !(cur[GEAR] >= 2)) e.spearMesh.position.addScaledVector(_v, -0.4 * c + (c >= 1 ? Math.sin(t * 40) * 0.012 : 0));
+        if (c > 0.02 && hk === 0) { e.spearMesh.position.x -= Math.cos(cur[F]) * HOLD_SIDE * c; e.spearMesh.position.z += Math.sin(cur[F]) * HOLD_SIDE * c; e.spearMesh.position.y -= HOLD_DOWN * c; }   // (held out to the right of the head, not through it)
         e.spearMesh.quaternion.setFromUnitVectors(ZAX, _v);
         e.spearMesh.visible = true;
         const gi = cur[GEAR] | 0;
-        if (gi >= 2) {   // a gun: the gun in the hand, the shaft lying in it (the pole spear's shaft is the same length as a gun's flight)
-          if (!e.gunMesh || e.gunMesh.userData.gear !== gi) { if (e.gunMesh) scene.remove(e.gunMesh); e.gunMesh = gunCopy(gi); }
-          if (e.gunMesh) {
-            e.gunMesh.position.copy(_hand); e.gunMesh.quaternion.setFromUnitVectors(ZAX, _v); e.gunMesh.visible = true;
-            e.spearMesh.scale.z = 0.72; _w.set(0, gi === 3 ? 0.076 : 0.115, 0.35).applyQuaternion(e.gunMesh.quaternion); e.spearMesh.position.copy(_hand).add(_w);   // a gun's shaft is shorter: tail 0.12 behind the grip, in the track
-          }
+        if (gi >= 2 && friendGun(e, gi, _v, hk)) {   // a gun: the gun in the hand, the shaft lying in it (the pole spear's shaft is the same length as a gun's flight)
+          e.spearMesh.scale.z = 0.72; _w.set(0, gi === 3 ? 0.076 : 0.115, 0.35).applyQuaternion(e.gunMesh.quaternion); e.spearMesh.position.copy(_hand).add(_w); e.spearMesh.quaternion.copy(e.gunMesh.quaternion);   // a gun's shaft is shorter: tail 0.12 behind the grip, in the track
         }
         if (gi === 1 && !e.sling) { const loop = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.014, 5, 10), lampDark); loop.position.z = -0.65; loop.material = loopMat; e.spearMesh.add(loop); e.sling = loop; }
         else if (gi !== 1 && e.sling) { if (e.sling.isMesh) { e.spearMesh.remove(e.sling); e.sling.geometry.dispose(); } e.sling = null; }   // back to the pole spear or a gun: the rubber loop comes off (its material is shared)
       } else {
+        if (hk > 0 && cur[GEAR] >= 2) friendGun(e, cur[GEAR] | 0, HO.dir, hk);   // (the gun stays in the hand while its shaft is out)
         if (sp.state === 1) {
           const u = clamp(sp.d / sp.range, 0, 1), v = Math.max(2.5, sp.v0 * (1 - 0.8 * u * u));
           const stepLen = Math.min(v * dt, sp.range - sp.d);
