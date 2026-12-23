@@ -88,7 +88,7 @@ export function floorPlan(ground, ix, iz, kelp = () => 0) {
     for (let j = 0; j < many; j++) { at = (at + 1 + ((r() * 5) | 0)) % T.length; const t = T[at]; _v.set(t.x, t.y, t.z).applyMatrix4(M); const nn = new V(t.nx / sx, t.ny / sy, t.nz / R).applyQuaternion(_q.setFromRotationMatrix(new THREE.Matrix4().extractRotation(M))).normalize(); animal(_v.x, _v.y - 0.01, _v.z, nn, 1); }
     if (y > -15 && r() < 0.6 * (1 - kf)) { const t = T[(r() * T.length) | 0]; _v.set(t.x, t.y, t.z).applyMatrix4(M); put('weed', _v.x, _v.y - 0.02, _v.z, UP, r() * TAU, 0.9 + 0.9 * r()); }
   }
-  const nG = Math.round(2 + 11 * hard * (0.4 + 0.6 * r()) + 2 * r());   // and on the ground itself: weed and red tufts on hard ground, starfish and urchins on any
+  const nG = Math.round(2 + 11 * hard * (0.4 + 0.6 * r()) + 2 * r() + 16 * sm(0.45, 0.9, slope) * (0.6 + 0.8 * r()));   // and on the ground itself: weed and red tufts on hard ground, starfish and urchins on any
   for (let i = 0; i < nG; i++) { const x = (ix + r()) * L, z = (iz + r()) * L, y = ground(x, z); if (!(y < -1.8)) continue; const n = nrm(x, z);
     if (r() < 0.25 + 0.6 * hard) { if (y > -15 && r() < 0.5 * (1 - kf)) put('weed', x, y - 0.03, z, UP, r() * TAU, 0.8 + 0.8 * r()); else animal(x, y - 0.01, z, n); } else put(r() < 0.6 ? 'star' : 'urchin', x, y, z, n, r() * TAU, r() < 0.5 ? 0.2 : 0.14); }
   return out;
