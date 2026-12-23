@@ -9,7 +9,7 @@ import { mulberry, N, sm, TAU } from '../../islands/common.js';
 import * as S from '../../shore.js';
 import { Shape, nearField } from './garden.js';
 
-export const GROVE = { cell: 10, reach: 42, fade: 9, cap: { pandan: 26, ti: 40, fern: 70, taro: 30, naupaka: 34, frond: 34, husk: 40 }, low: 1.25, top: 9 };
+export const GROVE = { cell: 10, reach: 42, fade: 9, cap: { pandan: 26, ti: 34, fern: 66, taro: 30, naupaka: 46, frond: 26, husk: 24 }, low: 1.25, top: 9 };
 export const UNDER = { clear: null };   // (x, z, r) -> true where the village, the footpath and the sights keep the ground clear
 const C = S.C, V = THREE.Vector3, UP = new V(0, 1, 0), PALE = [1.3, 1.32, 1.0], BARK = [0.62, 0.5, 0.36];
 /** A folded leaf from (0, y0, 0) outward along a, arching over: len long, wide w, rising to h and hanging to end. */
@@ -36,7 +36,7 @@ export function grovePlan(ground, ix, iz, clear = null) {
   const out = [], L = GROVE.cell, r = mulberry((Math.imul(ix, 83492791) ^ Math.imul(iz, 29475683) ^ 0x71b3) >>> 0), cx = (ix + 0.5) * L, cz = (iz + 0.5) * L, h0 = ground(cx, cz); if (!(h0 > -0.5)) return out;
   const put = (k, x, z, s, tone, rad = 0.4) => { const y = ground(x, z); if (!(y > GROVE.low && y < GROVE.top) || clear && clear(x, z, rad)) return; const n = new V(ground(x - 0.6, z) - y, 0.6, ground(x, z - 0.6) - y); if (n.y / n.length() < 0.8) return; n.normalize(); if (k !== 'frond' && k !== 'husk') n.lerp(UP, 0.7).normalize();
     _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, r() * TAU)); const T = TINTS[k]; out.push({ k, x, y, z, m: new THREE.Matrix4().compose(_p.set(x, y - 0.02, z), _q, _s.set(s, s * (0.88 + 0.24 * r()), s)), c: T[tone % T.length].clone().multiplyScalar(0.85 + 0.3 * r()) }); };
-  const wood = N(cx * 0.034 + 21.7, cz * 0.034 - 9.4), inner = sm(1.5, 2.5, h0), n = Math.round((0.5 + 2.4 * sm(-0.2, 0.35, wood)) * (0.4 + r()));
+  const wood = N(cx * 0.034 + 21.7, cz * 0.034 - 9.4), inner = sm(1.5, 2.5, h0), n = Math.round((1.2 + 3.4 * sm(-0.25, 0.3, wood)) * (0.4 + r()));
   for (let i = 0; i < n; i++) {
     const X = (ix + r()) * L, Z = (iz + r()) * L, h = ground(X, Z), q = r(), sand = h < 2.05 && r() < 0.8, k = sand ? 'naupaka' : q < 0.3 ? 'fern' : q < 0.52 ? 'ti' : q < 0.72 ? 'pandan' : q < 0.86 ? 'taro' : 'naupaka', tone = (r() * 4) | 0, m = k === 'pandan' ? 1 + ((r() * 2) | 0) : 2 + ((r() * 4) | 0);
     for (let j = 0; j < m; j++) { const a = j * 2.39996 + tone, o = j ? 0.75 + 0.35 * j : 0; put(k, X + Math.sin(a) * o, Z + Math.cos(a) * o, (k === 'pandan' ? 1.15 : k === 'naupaka' ? 0.8 : 0.85) + 0.6 * r(), tone, 0.5); }

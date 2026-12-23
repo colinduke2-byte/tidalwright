@@ -149,6 +149,16 @@ export function underCurve(Q, at, half, seed, drop = 0.3) {
     const e = 0.07 / half; for (let i = 0; i <= 8; i++) { const t = -0.93 + 1.86 * i / 8; for (let j = 0; j < nk; j += 3) { const k0 = ks(j), k1 = ks(j + 3), l0 = lf(k0) - 0.1, l1 = lf(k1) - 0.1, p = (u, k, l) => at(u, k, l)(s); Q.quad(p(t - e, k0, l0), p(t + e, k0, l0), p(t + e, k1, l1), p(t - e, k1, l1), N, TONE.postL); for (const m of [-1, 1]) Q.quad(p(t + m * e, k0, l0), p(t + m * e, k0, l0 + 0.1), p(t + m * e, k1, l1 + 0.1), p(t + m * e, k1, l1), [at(m, 0.5)(s)[0] - at(0, 0.5)(s)[0], 0, at(m, 0.5)(s)[2] - at(0, 0.5)(s)[2]], TONE.post); } }
   }
 }
+/** The underside of a gable roof (thatchRoof's own numbers): leaf in courses, rafters and battens, the ridge pole. */
+export function underRoof(Q, cx, cz, ry, y, w, d, rh, seed) {
+  const P = loc(cx, cz, ry), p = (u, v, h) => { const [x, z] = P(u, v); return [x, y + h, z]; }, W = w / 2 - 0.12, D = d / 2, N = [0.02, -1, 0.01], nu = Math.round(w / 0.5), nv = 6, at = (s, u, t, l) => p(u, s * D * (1 - t), rh * t - l);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = -W + 2 * W * i / nu, b = -W + 2 * W * (i + 1) / nu, t0 = 0.03 + 0.94 * j / nv, t1 = 0.03 + 0.94 * (j + 1) / nv, c = sh(j % 2 ? TONE.thatch : TONE.thatchD, 0.8 + 0.4 * rnd(seed + s, i, j)); Q.quad(at(s, a, t0, 0.2), at(s, b, t0, 0.2), at(s, b, t1, 0.2), at(s, a, t1, 0.2), N, c, c, sh(c, 0.85), sh(c, 0.85)); }
+    for (let i = 0, m = Math.max(2, Math.round(w / 1.3)); i <= m; i++) { const u = -W + 0.1 + (2 * W - 0.2) * i / m, e = 0.05; Q.quad(at(s, u - e, 0.02, 0.32), at(s, u + e, 0.02, 0.32), at(s, u + e, 0.98, 0.32), at(s, u - e, 0.98, 0.32), N, TONE.postL); }
+    for (const t of [0.3, 0.65]) Q.quad(at(s, -W, t, 0.27), at(s, W, t, 0.27), at(s, W, t + 0.05, 0.27), at(s, -W, t + 0.05, 0.27), N, TONE.post);
+  }
+  Q.quad(p(-W, -0.08, rh - 0.42), p(W, -0.08, rh - 0.42), p(W, 0.08, rh - 0.42), p(-W, 0.08, rh - 0.42), N, TONE.post);
+}
 /** A plaited mat on a floor at (x, y, z) turned ry: a check of two tones inside a coloured border. */
 export function mat(Q, x, y, z, ry, w, d, k) {
   const P = loc(x, z, ry), n = Math.round(w / 0.26), m = Math.round(d / 0.26), B = [TONE.red, TONE.blue, TONE.dark][k % 3], q = (i, j) => { const [a, b] = P(-w / 2 + w * i / n, -d / 2 + d * j / m); return [a, y, b]; };

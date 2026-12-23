@@ -10,8 +10,8 @@ import { makeToonMaterial, twinMaterial, SHARED } from '../../shared.js';
 import { mulberry, N, sm, TAU } from '../../islands/common.js';
 import * as S from '../../shore.js';
 
-export const GARDEN = { cell: 12, reach: 50, fade: 10, cap: { head: 70, table: 60, stag: 80, leaf: 60, fan: 55, whip: 50, grass: 210, star: 24 }, top: -1.2, deep: 95,
-  air: { y: 14, deep: 13, reach: 34, k: 0.4 } };   // air: from above the water, the camera's height, how deep the floor may lie, how far it goes and what share of the caps
+export const GARDEN = { cell: 12, reach: 50, fade: 10, cap: { head: 60, table: 48, stag: 60, leaf: 44, fan: 46, whip: 40, grass: 170, star: 16 }, top: -0.85, deep: 95,
+  air: { y: 14, deep: 13, reach: 34, k: 0.6 } };   // air: from above the water, the camera's height, how deep the floor may lie, how far it goes and what share of the caps
 const C = S.C, V = THREE.Vector3, W1 = C('#ffffff');
 
 // ---- the shapes (one unit each, foot at the origin, y up): vertex colour is light and shade and pale tips, the instance colour the coral's own ----
@@ -27,7 +27,7 @@ export class Shape {
   }
   done(up = 0) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.computeVertexNormals(); if (up) { const q = g.attributes.normal, v = new V(); for (let i = 0; i < q.count; i++) { v.fromBufferAttribute(q, i); if (v.y < 0) v.negate(); v.lerp(new V(0, 1, 0), up).normalize(); q.setXYZ(i, v.x, v.y, v.z); } } return g; }
 }
-const PALE = [1.35, 1.35, 1.3];
+const PALE = [1.2, 1.2, 1.12];
 function headShape() {   // a massive coral: a lobed dome, darker between its lobes and under its skirt
   const g0 = new THREE.IcosahedronGeometry(1, 2), q = g0.attributes.position, s = new Shape(), v = new V(), at = (i) => { v.fromBufferAttribute(q, i).normalize(); const lob = Math.abs(Math.sin(v.x * 4.1 + 0.7) * Math.sin(v.z * 3.9 + 2) + 0.55 * Math.sin(v.y * 5 + v.x * 2)), k = 0.86 + 0.17 * lob, y = v.y * k; return { p: [v.x * k, y < -0.1 ? -0.1 : y * 0.86, v.z * k], c: (0.5 + 0.34 * lob + 0.16 * Math.max(0, v.y)) * (y < 0.12 ? 0.72 : 1) }; };
   for (let i = 0; i < q.count; i += 3) { const a = at(i), b = at(i + 1), c = at(i + 2); if (a.p[1] <= -0.1 && b.p[1] <= -0.1 && c.p[1] <= -0.1) continue; s.tri(a.p, b.p, c.p, a.c, b.c, c.c); }
@@ -46,7 +46,7 @@ function stagShape() {   // a thicket of branching coral, every branch forked, t
   return s.done();
 }
 function leafShape() {   // lettuce coral: upright folded plates in a whorl
-  const s = new Shape(); for (let i = 0; i < 9; i++) { const a = i * 0.7 + (i > 4 ? 0.35 : 0), r = i > 4 ? 0.24 : 0.52, h = i > 4 ? 0.8 : 0.52, w = 0.34, n = 4, p = (k, y) => { const t = k / n - 0.5, x = t * 2 * w, o = r + 0.1 * Math.sin(k * 2.2 + i) * (y ? 1 : 0.3) + (y ? 0.14 : -0.06); return [Math.sin(a) * o + Math.cos(a) * x, y ? h * (1 - 1.3 * t * t) : 0, Math.cos(a) * o - Math.sin(a) * x]; };
+  const s = new Shape(); for (let i = 0; i < 9; i++) { const a = i * 0.7 + (i > 4 ? 0.35 : 0), r = i > 4 ? 0.24 : 0.52, h = i > 4 ? 0.8 : 0.52, w = 0.4, n = 5, p = (k, y) => { const t = k / n - 0.5, x = t * 2 * w, o = r + 0.1 * Math.sin(k * 2.2 + i) * (y ? 1 : 0.3) + (y ? 0.14 : -0.06); return [Math.sin(a) * o + Math.cos(a) * x, y ? h * (1 - 2.2 * t * t) : 0, Math.cos(a) * o - Math.sin(a) * x]; };
     for (let k = 0; k < n; k++) { s.quad(p(k, 0), p(k + 1, 0), p(k + 1, 1), p(k, 1), 0.46, 0.46, PALE, PALE); } }
   return s.done(0.35);
 }
@@ -78,9 +78,9 @@ export function gardenWarm() { if (!WARM) WARM = ['grass', 'leaf'].map((k) => { 
 
 // ---- where things are ------------------------------------------------------------------------------------------------------------
 const TINTS = Object.fromEntries(Object.entries({
-  head: ['#c9a86a', '#a98fb8', '#9fae6c', '#d0a07c', '#8fa3b8', '#b7788c'], table: ['#7f9fb8', '#a88cb4', '#b59a6a', '#86a88a', '#c98f7c'], stag: ['#7fa8cc', '#c9b27a', '#a99ad0', '#94c0a4', '#d99a86'], leaf: ['#b9a05c', '#8fae7c', '#c08a9c', '#7f9cb0'],
+  head: ['#c9a86a', '#a98fb8', '#9fae6c', '#d0a07c', '#8fa3b8', '#b7788c'], table: ['#7f9fb8', '#a88cb4', '#b59a6a', '#86a88a', '#c98f7c'], stag: ['#7fa8cc', '#c9b27a', '#a99ad0', '#94c0a4', '#d99a86'], leaf: ['#a08848', '#78985e', '#a8708a', '#8c7a56'],
   fan: ['#d9503c', '#e0862f', '#c04a78', '#e6b03e', '#9a58a8'], whip: ['#e6c23c', '#d9702f', '#c84a4a'], grass: ['#5f9c58', '#79ae5c', '#4f8a5e'], star: ['#2f62c8', '#3b7bd6'] }).map(([k, l]) => [k, l.map(C)]));
-const UP = new V(0, 1, 0), _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _s = new V(), _p = new V(), _m = new THREE.Matrix4();
+const UP = new V(0, 1, 0), _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _s = new V(), _p = new V(), _m = new THREE.Matrix4(), _f = new V();
 const seedOf = (ix, iz) => (Math.imul(ix, 73856093) ^ Math.imul(iz, 19349663) ^ 0x5c0a1) >>> 0;
 /** One cell's things: [{ k, x, y, z, m (Matrix4), c (Color) }]. ground(x, z): the floor's height. clear(x, z): true where nothing may stand (the wreck). */
 export function gardenPlan(ground, ix, iz, clear = null) {
@@ -99,7 +99,7 @@ export function gardenPlan(ground, ix, iz, clear = null) {
   const flat = 1 - wall, hard = sm(-0.12, 0.3, grow + 0.35 * sm(0.06, 0.25, slope));
   if (flat > 0.25 && d < 60) {
     // gardens: a head or a table with the smaller corals crowding round it; thin on the open sand, thick where the reef takes hold
-    for (let i = 0, n = Math.round((0.35 + 2.6 * hard) * (0.4 + 1.1 * r()) * flat * (0.35 + 0.65 * light)); i < n; i++) {
+    for (let i = 0, n = Math.round((0.9 + 2.9 * hard) * (0.4 + 1.1 * r()) * flat * (0.35 + 0.65 * light)); i < n; i++) {
       const X = (ix + r()) * L, Z = (iz + r()) * L, q = r(), big = q < 0.42 ? 'head' : q < 0.72 ? 'table' : 'stag', tone = (r() * 6) | 0, R = big === 'head' ? 0.55 + 1.0 * r() * r() : big === 'table' ? 0.75 + 0.85 * r() : 0.7 + 0.5 * r(); put(big, X, Z, nrm(X, Z, 0.6), R, tone, big === 'head' ? 0.8 + 0.4 * r() : 1);
       if (d > 40) { if (r() < 0.8) put(r() < 0.5 ? 'fan' : 'whip', X + 1, Z, UP, 0.8 + 0.7 * r(), tone); continue; }
       const kinds = d > 22 ? ['leaf', 'whip', 'fan', 'head'] : ['stag', 'stag', 'leaf', 'head', 'table'], k1 = kinds[(r() * kinds.length) | 0], m = 3 + ((r() * 5) | 0), t1 = (r() * 5) | 0;
@@ -118,12 +118,15 @@ export function gardenPlan(ground, ix, iz, clear = null) {
  *  def: { name, cell, reach, fade, cap: { kind: most drawn }, geos(), matOf(kind), plan(ix, iz) -> things, state(p) -> 0 (not drawn) or { reach, k } } */
 export function nearField({ scene, camera }, def) {
   const cells = new Map(), near = {}, stats = { cells: 0, shown: 0, tris: 0, on: false, cellMs: 0, fillMs: 0 }, L = def.cell;
-  let ims = null, group = null, hidden = false, lx = NaN, lz = NaN, dirty = false, was = null;
+  let ims = null, group = null, hidden = false, lx = NaN, lz = NaN, dirty = false, was = null, fx = 0, fz = 0;
+  /** Has the view turned past what was filled for it? (the view is about 95 degrees wide, what is filled about 155) */
+  function turned() { if (!camera.getWorldDirection) return false; camera.getWorldDirection(_f); const l = Math.hypot(_f.x, _f.z); if (l < 0.6) return !!(fx || fz); return !(fx || fz) || (_f.x * fx + _f.z * fz) / l < 0.92; }
   function make() { group = new THREE.Group(); group.name = def.name; ims = {}; const G = def.geos(); for (const k of Object.keys(G)) { near[k] = []; const im = new THREE.InstancedMesh(G[k], def.matOf(k), def.cap[k]); im.name = def.name + '-' + k; im.setColorAt(0, W1); im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = !!def.shade; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); ims[k] = im; group.add(im); } scene.add(group); }
   const byD = (a, b) => a.d - b.d;
   function fill(x, z, st) {   // the nearest things of each kind, small at the edge of sight so none pops in
     const t0 = performance.now(); for (const k in ims) near[k].length = 0;
-    for (const c of cells.values()) for (const o of c) { o.d = Math.hypot(o.x - x, o.z - z); if (o.d < st.reach) near[o.k].push(o); }
+    camera.getWorldDirection?.(_f); const fl = Math.hypot(_f.x, _f.z), all = !camera.getWorldDirection || fl < 0.6; fx = all ? 0 : _f.x / fl; fz = all ? 0 : _f.z / fl;   // (what lies well behind the camera is left out; looking steeply up or down, nothing is)
+    for (const c of cells.values()) for (const o of c) { const dx = o.x - x, dz = o.z - z; o.d = Math.hypot(dx, dz); if (o.d < st.reach && (all || o.d < 6 || dx * fx + dz * fz > 0.2 * o.d)) near[o.k].push(o); }
     stats.shown = stats.tris = 0;
     for (const k in ims) { const im = ims[k], l = near[k], max = Math.round(def.cap[k] * st.k); let edge = st.reach; if (l.length > max) { l.sort(byD); edge = l[max].d; l.length = max; }
       const w = Math.min(def.fade, edge * 0.3); for (let i = 0; i < l.length; i++) { const o = l[i], s = 1 - sm(edge - w, edge, o.d); _m.copy(o.m); if (s < 1) _m.scale(_s.set(s, s, s)); im.setMatrixAt(i, _m); im.setColorAt(i, o.c); }
@@ -139,7 +142,7 @@ export function nearField({ scene, camera }, def) {
       const n = Math.ceil(st.reach / L), ix = Math.floor(p.x / L), iz = Math.floor(p.z / L); let left = 2; const tf = performance.now();   // (one cell when it was dear)
       for (let r = 0; r <= n && left > 0; r++) for (let a = -r; a <= r && left > 0; a++) for (let b = -r; b <= r && left > 0; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const k = (ix + a) * 100003 + iz + b; if (cells.has(k)) continue; const t0 = performance.now(), c = def.plan(ix + a, iz + b); c.ix = ix + a; c.iz = iz + b; cells.set(k, c); left--; dirty = true; if (performance.now() - tf > 1.2) left = 0; stats.cellMs = Math.max(stats.cellMs, performance.now() - t0); }
       if (cells.size > 220) for (const [k, c] of cells) if (Math.abs(c.ix - ix) > n + 2 || Math.abs(c.iz - iz) > n + 2) cells.delete(k);
-      if (dirty && left > 0 || !(Math.hypot(p.x - lx, p.z - lz) < 2.5)) { fill(p.x, p.z, st); lx = p.x; lz = p.z; dirty = left <= 0; }
+      if (dirty && left > 0 || !(Math.hypot(p.x - lx, p.z - lz) < 2.5) || turned()) { fill(p.x, p.z, st); lx = p.x; lz = p.z; dirty = left <= 0; }
       stats.cells = cells.size;
     },
     hide(v = true) { hidden = !!v; if (hidden && group) group.visible = false; },

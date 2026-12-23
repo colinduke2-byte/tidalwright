@@ -53,16 +53,16 @@ for (const [i, m] of (rooms ? rooms.children : []).entries()) {
   ok(`${h.id}: nothing sticks out through its walls or its thatch`, !out && !high, `${out} out, ${high} high: ${eg.slice(0, 12)}`); ok(`${h.id}: its light is a colour everywhere`, !bad, String(bad));
 }
 ok('the three rooms are under 60 000 triangles', roomTris < 60000 && roomTris > 6000, String(roomTris)); console.log('INFO  room triangles', roomTris);
-const skin = find('brightwater-skin');
-ok('the skin is a mesh of its own, hidden until the updaters see somebody near', !!skin && skin.visible === false);
+const skins = []; res.group.traverse((o) => { if (o.name === 'brightwater-skin') skins.push(o); }); const skin = skins[0];
+ok('the skin is a mesh of its own, hidden until the updaters see somebody near', skins.length === 3 && skins.every((s) => s.visible === false));
 if (skin) {
-  const p = skin.geometry.attributes.position.array, n = p.length / 9; console.log('INFO  skin triangles', n); ok('the skin is under 36 000 triangles', n < 36000, String(n));
+  const p = skins.flatMap((s) => [...s.geometry.attributes.position.array]), n = p.length / 9; console.log('INFO  skin triangles', n); ok('the skin is under 36 000 triangles', n < 36000, String(n));
   let far = 0, nan = 0; const near = [...plan.houses.map((h) => [h.x, h.z, 8]), [plan.meeting.x, plan.meeting.z, 14], [plan.shed.x, plan.shed.z, 10], [plan.stall.x, plan.stall.z, 4]];
   for (let k = 0; k < p.length; k += 9) { if (!Number.isFinite(p[k] + p[k + 1] + p[k + 2])) nan++; else if (!near.some(([x, z, r]) => Math.hypot(p[k] - x, p[k + 2] - z) < r)) far++; }
   ok('the skin stands on the buildings', !far && !nan, `${far} far, ${nan} nan`);
-  res.update?.(0.016, 1, { x: plan.centre.x + 60, y: 2, z: plan.centre.z }); ok('it shows from the green', skin.visible, String(skin.visible)); res.update?.(0.016, 1, { x: plan.centre.x + 600, y: 2, z: plan.centre.z }); ok('it is not drawn from 600 m', !skin.visible);
+  res.update?.(0.016, 1, { x: plan.centre.x + 60, y: 2, z: plan.centre.z }); ok('it shows from the green', skins.every((s) => s.visible), String(skin.visible)); res.update?.(0.016, 1, { x: plan.centre.x + 600, y: 2, z: plan.centre.z }); ok('it is not drawn from 600 m', skins.every((s) => !s.visible));
 }
 for (const [k, l] of Object.entries(FOLK)) for (const w of l) ok(`${w.id}: has no words`, !w.barks && !w.talk && !w.name && Object.values(ROOMED).some((q) => q.kind === k));
 console.log('INFO  slowest steps (ms)', Object.entries(slow).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', '));
-{ const two = build().res; let s2 = null; two.group.traverse((o) => { if (o.name === 'brightwater-skin') s2 = o; }); const a = skin && skin.geometry.attributes.position.array, b = s2 && s2.geometry.attributes.position.array; let same = !!a && !!b && a.length === b.length; if (same) for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { same = false; break; } ok('two builds are alike', same); }
+{ const two = build().res; let s2 = null; two.group.traverse((o) => { if (o.name === 'brightwater-skin') s2 = s2 || o; }); const a = skin && skin.geometry.attributes.position.array, b = s2 && s2.geometry.attributes.position.array; let same = !!a && !!b && a.length === b.length; if (same) for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { same = false; break; } ok('two builds are alike', same); }
 console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

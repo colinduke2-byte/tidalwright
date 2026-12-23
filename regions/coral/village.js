@@ -657,7 +657,7 @@ function* hallSkin(b, plan, tick) {
 }
 function shedSkin(b, plan) {
   const Q = new SK.Skin(b), D = plan.shed, y = D.floor, [x, z] = loc(D.x, D.z, D.ry)(0, -D.dp / 2);
-  SK.thatchRoof(Q, D.x, D.z, D.ry, y + 2.9, D.w + 1.4, D.dp + 1.6, 1.9, 0.5, 9);
+  SK.thatchRoof(Q, D.x, D.z, D.ry, y + 2.9, D.w + 1.4, D.dp + 1.6, 1.9, 0.5, 9); SK.underRoof(Q, D.x, D.z, D.ry, y + 2.9, D.w + 1.4, D.dp + 1.6, 1.9, 11);
   for (const f of SK.sides(x, z, D.ry, D.w, 0.18).slice(0, 2)) SK.weave(Q, f, y, y + 2.4, 350);
   // the stall's lean-to in thatch, its counter front in boards
   { const T = plan.stall, g = plan.H(T.x, T.z), hw = STALL_K.hw, [pb, pf] = STALL_K.posts, P = loc(T.x, T.z, T.ry), W = hw + 0.42, m = (pb + pf) / 2, R = (pf - pb) / 2 + 0.45, pitch = Math.atan2(0.4, pf - pb), p = (u, t) => { const [a, b] = P(u, m + t * R * Math.cos(pitch)); return [a, g + 2.57 - t * R * Math.sin(pitch), b]; }, n = P(0, 1);
@@ -783,15 +783,15 @@ function causeSteps(b, plan, H) {
   }
 }
 
-const SKIN_AT = 280, BUILT = { rooms: null };   // m from the green within which the skin is drawn; the rooms of the village as it stands now
+const SKIN_AT = 280, BUILT = { rooms: null };   // m from a piece of the skin within which it is drawn; the rooms of the village as it stands now
 /** The island build's hook (ringatoll.js build): Brightwater into K (a shore.js beginIsland record). */
 export function* dressVillage(K, I) {
   const H = K.H, plan = villagePlan(I, H); if (!plan) return null;
   const b = K.builder, pace = K.pace;
   const tick = function* () { if (pace.due()) { yield 'village'; pace.resume(); } };
-  const skin = new S.Builder(29);
-  for (const h of plan.houses) { (h.kind === 'shore' ? shoreHouse : stiltHouse)(b, h, H); yield* tick(); yield* houseSkin(skin, h, H, tick); yield* tick(); }
-  yield* hallSkin(skin, plan, tick); yield* tick(); shedSkin(skin, plan); yield* tick();
+  const skins = [new S.Builder(29), new S.Builder(30), new S.Builder(31)], skinOf = (h) => skins[plan.frame.loc(h.x, h.z).s < 0 ? 1 : 2];   // in three pieces, so that what is behind you is not drawn: the hall, shed and stall; the houses to either side
+  for (const h of plan.houses) { (h.kind === 'shore' ? shoreHouse : stiltHouse)(b, h, H); yield* tick(); yield* houseSkin(skinOf(h), h, H, tick); yield* tick(); }
+  yield* hallSkin(skins[0], plan, tick); yield* tick(); shedSkin(skins[0], plan); yield* tick();
   for (const h of plan.houses) if (h.kind === 'stilt') walkway(b, h.walkway, h.A, H);
   causeway(b, plan, H);
   yield* tick();
@@ -827,8 +827,8 @@ export function* dressVillage(K, I) {
     const it = roomsSteps(roomList(plan.houses, lookOf), () => pace.due()); let r; while (!(r = it.next()).done) { yield 'village rooms'; pace.resume(); }
     const rooms = r.value; for (const q of rooms.rooms) { paint(q); q.mixed = -1; K.boxes.push(...q.solid.slice(q.walls)); K.obstacles.push(...q.round.map((o) => ({ ...o, room: q.key }))); }
     K.group.add(rooms.group); BUILT.rooms = rooms; K.disposers.push(() => { if (BUILT.rooms === rooms) BUILT.rooms = null; rooms.dispose(); }); yield* tick();
-    const m = new THREE.Mesh(yield* SK.skinGeo(skin, tick), S.mats().solid); m.name = 'brightwater-skin'; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; m.visible = false; K.group.add(m); yield 'village';
-    K.updaters.push((dt, t, f) => { m.visible = Math.hypot(f.x - plan.centre.x, f.z - plan.centre.z) < SKIN_AT; });
+    const M = []; for (const b of skins) { if (!b.pos.length) continue; const m = new THREE.Mesh(yield* SK.skinGeo(b, tick), S.mats().solid); m.name = 'brightwater-skin'; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; m.visible = false; K.group.add(m); M.push(m); yield 'village'; }
+    K.updaters.push((dt, t, f) => { for (const m of M) { const c = m.geometry.boundingSphere; m.visible = Math.hypot(f.x - c.center.x, f.z - c.center.z) < SKIN_AT; } });
   }
   K.anchors.brightwater = { green: plan.centre, stall: plan.stall, shed: plan.shed, meeting: { x: plan.meeting.x, z: plan.meeting.z }, jetty: plan.jetty.end };
   K.landmarks.push({ name: 'Brightwater', x: plan.centre.x, y: H(plan.centre.x, plan.centre.z), z: plan.centre.z });

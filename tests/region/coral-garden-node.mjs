@@ -1,13 +1,13 @@
 // The corals, fans and sea grass close round a diver in the coral chain (regions/coral/garden.js), node only:
 //   node --import ./tests/zone/on-index.mjs tests/region/coral-garden-node.mjs
-// Pure and seeded; every top more than 1.2 m under the water; a wall carries fans, the lagoon's sand has grass; the wreck's ring stays clear; every kind is drawn within
+// Pure and seeded; every top more than 0.75 m under the water; a wall carries fans, the lagoon's sand has grass; the wreck's ring stays clear; every kind is drawn within
 // its cap and the triangles of a dive stay small on the chain's own ground; few or none from above the water, and gone when the region goes.
 import { register } from 'node:module'; register('../ship/hooks.mjs', import.meta.url);
 let fails = 0; const ok = (n, c, i = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${i ? '  ' + i : ''}`); if (!c) fails++; };
 const THREE = await import('three'), { gardenPlan, installGarden, GARDEN, gardenWarm } = await import('../../regions/coral/garden.js');
 const steep = (x) => -14 - 0.8 * x, flat = () => -9, gather = (g, n = 14, cl) => { const L = []; for (let i = -n; i < n; i++) for (let j = -n; j < n; j++) L.push(...gardenPlan(g, i, j, cl)); return L; };
 const A = gardenPlan(steep, 1, 2), B = gardenPlan(steep, 1, 2); ok('the same cell is the same every time', A.length === B.length && A.every((o, i) => o.k === B[i].k && o.m.equals(B[i].m)));
-const shore = (x) => -0.4 * x, S = gather(shore), hi = Math.max(...S.map((o) => o.y + 0.9 * o.m.getMaxScaleOnAxis())); ok('every top is more than 1.1 m under the water', S.length > 50 && hi < -1.1, `highest ${hi.toFixed(2)} m, ${S.length} things`);
+const shore = (x) => -0.4 * x, S = gather(shore), hi = Math.max(...S.map((o) => o.y + 0.9 * o.m.getMaxScaleOnAxis())); ok('every top is more than 0.75 m under the water', S.length > 50 && hi < -0.75, `highest ${hi.toFixed(2)} m, ${S.length} things`);
 const F9 = gather(flat), count = (L, k) => L.filter((o) => o.k === k).length; ok('the flat has grass, tables, heads and thickets', ['grass', 'table', 'head', 'stag'].every((k) => count(F9, k) > 20), ['grass', 'table', 'head', 'stag'].map((k) => k + ' ' + count(F9, k)).join(', '));
 const wall = (x) => -14 - 0.8 * (((x % 40) + 40) % 40), W = gather(wall); ok('a wall carries fans and whips', count(W, 'fan') > 100 && count(W, 'whip') > 40, `${count(W, 'fan')} fans, ${count(W, 'whip')} whips`);
 ok('no bad numbers', [...S, ...W, ...F9].every((o) => o.m.elements.every(Number.isFinite)));
