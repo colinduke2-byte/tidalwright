@@ -274,6 +274,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     const c = canHoist(); if (!c.ok) { say(c.text, t); return c; }
     const r = rec(), o = offSide(), from = player.position ? { x: player.position.x, y: player.position.y, z: player.position.z, yaw: player.facing } : null; oarsDue = false;
     if (rowing && rowing.out) rowing.toggle(t);
+    if (rowing && rowing.reset) rowing.reset();   // (at once: the boat's oars are lifted in with it, or the ship's own sweeps swing out and in)
     yard.useTender(null);
     boat.position.x = r.x; boat.position.z = r.z; boat.heading = r.h; boat.speed = 0;
     if (boat.debug && boat.debug.st) { boat.debug.st.yawRate = 0; boat.debug.st.hoist = 0; }

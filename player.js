@@ -743,7 +743,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     st.boardAt.x = to.x; st.boardAt.y = to.y; st.boardAt.z = to.z; boatLocal(to.x, to.z, _b);
     startTransit('crew', _b.x, boat.position.y + to.y, _b.z, 1.9, 0, 'climb');
     const T = st.transit, side = Math.sign(to.ex) || 1; boatLocal(to.ex, to.z, _d); T.ex = _d.x - _b.x; T.ez = _d.z - _b.z; T.ey = to.ey - to.y;
-    boatLocal(to.ex + side * 0.42, to.z, _d); T.ax = _d.x - _b.x; T.az = _d.z - _b.z; T.dur = 1.9; T.u1 = 0.3;
+    boatLocal(to.ex + side * 0.42, to.z, _d); T.ax = _d.x - _b.x; T.az = _d.z - _b.z; T.dur = 1.9; T.u1 = 0.3; T.lift = clamp(boat.position.y + to.ey - 1.15 - f.y, 0, 1.4);   // (stood up in the boat, a hold on her rail: never hung in the sea where it lay)
   };
 
   function refreshNear() {
@@ -1798,7 +1798,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         const ua = T.ua = u < T.u1 ? 0.16 * u / T.u1 : 0.16 + 0.84 * (u - T.u1) / (1 - T.u1);   // the clip's own time: 0.16 = hanging on the edge
         const ax = T.x + T.ax, az = T.z + T.az, e1 = smooth(clamp(u / T.u1, 0, 1)), e2 = smooth(clamp((ua - 0.5) / 0.42, 0, 1)), eu = smooth(clamp((ua - 0.18) / 0.42, 0, 1));
         const hx = lerp(T.fx, ax, e1), hz = lerp(T.fz, az, e1);
-        position.set(lerp(hx, T.x, e2), lerp(T.fy, T.y, eu), lerp(hz, T.z, e2));
+        position.set(lerp(hx, T.x, e2), lerp(T.fy + (T.lift || 0) * e1, T.y, eu), lerp(hz, T.z, e2));
         st.yaw += wrap(Math.atan2(T.ex - T.ax, T.ez - T.az) - st.yaw) * damp(12, dt);   // face the edge
       } else {
         // hop and dive: the arc starts after the crouch and is over before the landing; a tumble flies at once
