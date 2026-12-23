@@ -28,6 +28,7 @@
 //    set are on the journal's Rewards page.
 // 5. Co-op: your sightings and pictures are your own. A rare bird a friend identifies shows on your map for a few hours.
 // Nothing allocates per frame: the scan over the birds reuses one callback and a few vectors.
+import { thumbOf } from './photo-thumb.js';
 import * as THREE from 'three';
 import { BIRDS, BIRD_BY_ID, BIRD_LIST, silhouette } from './birds.js';
 import { BIRD_NOTES, NOTE_RUMOURS } from './bird-notes.js';
@@ -231,15 +232,11 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
   // ---------------------------------------------------------------------------------------------
   const thumbs = new Map();
   try { const o = JSON.parse(saveStore.getItem(THUMB_KEY) || '{}'); if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (typeof v === 'string' && v.startsWith('data:image/')) thumbs.set(k, v); } catch (e) { /* storage blocked */ }
-  function saveThumbs() { try { saveStore.setItem(THUMB_KEY, JSON.stringify(Object.fromEntries([...thumbs.entries()].slice(-BIRDING.thumb.keep)))); } catch (e) { /* full or blocked */ } }
+  function saveThumbs() { while (thumbs.size > BIRDING.thumb.keep) thumbs.delete(thumbs.keys().next().value); try { saveStore.setItem(THUMB_KEY, JSON.stringify(Object.fromEntries(thumbs))); } catch (e) { /* full or blocked */ } }
   function grabThumb() {
     if (!renderer || !renderer.domElement) return null;
     try {
-      const src = renderer.domElement, W0 = BIRDING.thumb.w, H0 = BIRDING.thumb.h, c = document.createElement('canvas'); c.width = W0; c.height = H0;
-      const a = src.width / src.height, b = W0 / H0; let sw = src.width, sh = src.height, sx = 0, sy = 0;
-      if (a > b) { sw = src.height * b; sx = (src.width - sw) / 2; } else { sh = src.width / b; sy = (src.height - sh) / 2; }
-      c.getContext('2d').drawImage(src, sx, sy, sw, sh, 0, 0, W0, H0);
-      return c.toDataURL('image/jpeg', 0.7);
+      return thumbOf(renderer.domElement, BIRDING.thumb.w, BIRDING.thumb.h, 0.7);
     } catch (e) { return null; }
   }
 

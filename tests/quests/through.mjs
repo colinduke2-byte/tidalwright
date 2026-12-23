@@ -16,6 +16,8 @@ const h = await open('index.html', 'play=1&mode=walk&px=0&pz=-30&quests=all&hour
 const MID = process.env.SMALL ? [240, 135] : [480, 270];   // SMALL=1: a quarter of the pixels, for a busy machine
 const { page } = h;
 page.setDefaultTimeout(240000);
+// a page of headless Chrome whose mouse is captured grows by about 20 MB a second by itself, with no game in it (tests/photo/memory.mjs, CONTROL=1); this is what killed long runs
+await page.evaluate(() => { Element.prototype.requestPointerLock = function () { return Promise.reject(new Error('no mouse capture in this test')); }; });
 const t0 = Date.now(), log = (s) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${s}`);
 await page.waitForFunction(() => window.__tw.people && window.__tw.wildlife && window.__tw.fishing && window.__tw.economy, null, { timeout: 120000 }).catch(() => log('some late modules are missing'));
 
@@ -259,8 +261,15 @@ async function doStep(id, choice, S, i, name, fault, notes) {
     if (!c) { await ev(() => __tw.advance(20)); }
     const c2 = c || await ev(() => { let best = null; const p = __tw.player.position; for (let dx = -60; dx <= 60; dx += 4) for (let dz = -60; dz <= 60; dz += 4) { const d = __tw.seasons.crabsNear(p.x + dx, p.z + dz); if (Number.isFinite(d) && (!best || d < best.d)) best = { d, x: p.x + dx, z: p.z + dz }; } return best; });
     if (!c2) { fault(`step ${i}: no crabs within 60 m of where the last step ended`); return; }
-    await ev((c) => { T.put(c.x + 4, c.z + 3); __tw.advance(1); T.aim(c.x, 0, c.z); }, c2);
-    await takePhoto(name, fault, notes, i, moved);
+    // walk up to where they cross and turn the eye until one is in the picture, as a player does
+    const c3 = await ev((at) => { const R = 5; for (let t = 0; t < 40; t++) { const a = t * 0.9, x = at.x + Math.sin(a) * R, z = at.z + Math.cos(a) * R; if (T.ground(x, z) < 0.3) continue; T.put(x, z); __tw.advance(0.5); const d = __tw.seasons.crabsNear(x, z); if (d < 5) return { x, z, d }; } return null; }, at || c2);
+    notes.push(`step ${i}: beside the crabs ${JSON.stringify(c3)}`);
+    await key('Digit3', 0.3); await page.mouse.click(...MID); await ev(() => __tw.advance(0.6));
+    const seen = await ev(() => { let best = null; for (let k = 0; k < 48; k++) for (const p of [-0.35, -0.2]) { __tw.photo.look(k * Math.PI / 24, p); __tw.advance(0.05); const n = __tw.seasons.crabsSeen(__tw.camera); if (!best || n > best.n) best = { n, k, p }; } __tw.photo.look(best.k * Math.PI / 24 + Math.PI, 0.3); __tw.advance(0.05); return { ...best, away: __tw.seasons.crabsSeen(__tw.camera) }; });
+    notes.push(`step ${i}: most crabs in one picture ${JSON.stringify(seen)}`);
+    await page.mouse.click(...MID); await ev(() => __tw.advance(0.6)); if (await ev((m) => eval(m), moved)) fault(`step ${i}: a picture of the sky counted`);
+    await ev((b) => { __tw.photo.look(b.k * Math.PI / 24, b.p); __tw.advance(0.05); }, seen); await pic(name + '-frame');
+    await page.mouse.click(...MID); await ev(() => __tw.advance(0.6)); if (!await ev((m) => eval(m), moved)) fault(`step ${i}: the picture of the crabs did not count`);
     await look(name + '-crabs', c2.x, c2.z, 4, 2);
     return;
   }
