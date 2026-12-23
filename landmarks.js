@@ -1371,7 +1371,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   }
   function disposeObj(o) {
     o.traverse((c) => {
-      if (c.geometry) c.geometry.dispose();
+      if (c.geometry) c.geometry.dispose(); if (c.isInstancedMesh) c.dispose();   // (its places and colours on the card too)
       const m = c.material; if (m && m !== rockMaterial() && m !== FAN_MAT && !m.userData.shared && !(Array.isArray(m))) m.dispose();
     });
   }

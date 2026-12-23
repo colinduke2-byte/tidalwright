@@ -773,7 +773,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
         }`,
       fragmentShader: /* glsl */`uniform float uInt; uniform vec3 uCol; varying vec2 vUv; varying float vF;
         void main() { float a = sin(3.14159 * vUv.x); a = a * a * (0.65 + 0.35 * smoothstep(0.2, 0.8, sin(vUv.x * 7.0) * 0.5 + 0.5));
-          a *= pow(1.0 - vUv.y, 1.3) * smoothstep(0.0, 0.05, vUv.y);
+          a *= pow(max(1.0 - vUv.y, 0.0), 1.3) * smoothstep(0.0, 0.05, vUv.y);
           gl_FragColor = vec4(uCol * a * vF * uInt, 1.0); }`,
     });
     const mesh = new THREE.Mesh(geo, m); mesh.name = 'kelp-sunbeams'; mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.visible = false;
@@ -1368,7 +1368,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       },
       dispose() {   // its own geometries and the sunbeams' material; the materials are the home forest's and stay
         rest();
-        grp.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+        grp.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
         if (shafts) shafts.mesh.material.dispose();
         regionRoot.remove(grp); gen = null; cells = null;
       },

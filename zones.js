@@ -958,7 +958,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: `uniform float uInt; uniform vec3 uCol; varying vec2 vUv; varying float vF;
-        void main() { float a = sin(3.14159 * vUv.x); a *= a; a *= pow(1.0 - vUv.y, 1.4) * smoothstep(0.0, 0.06, vUv.y);
+        void main() { float a = sin(3.14159 * vUv.x); a *= a; a *= pow(max(1.0 - vUv.y, 0.0), 1.4) * smoothstep(0.0, 0.06, vUv.y);
           gl_FragColor = vec4(uCol * a * vF * uInt, 1.0); }`,
     });
     const mesh = new THREE.Mesh(geo, m); mesh.name = 'zones-kelp-shafts'; mesh.frustumCulled = false; mesh.renderOrder = -1; mesh.visible = false;

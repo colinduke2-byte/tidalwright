@@ -32,6 +32,7 @@ export const QUEST_TUNE = {
   near: 220,             // m beyond an island's radius that still counts as "at" it (its waters)
   photoStars: 2,         // stars a quest photo needs
   spotGap: 6,            // s between two sightings that count apart (a count)
+  spotAway: 20, spotMove: 25,   // one bird counts again only after s out of the glasses, and m from where it was counted (it comes in again, or calls from another perch)
   apart: 30,             // m between two pot hauls that count as two patches
   awayMin: 30,           // real minutes since the save that make it a break: then the quest you were last on is said once...
   backS: 5,              // ...this many seconds into play
@@ -190,7 +191,7 @@ export function atIsland(id, on, ctx) {
 }
 /**
  * Does `ev` (or the world as ctx sees it now, when ev is null) finish step S? rec carries the step's counters.
- * ev: { type: 'catch' | 'release' | 'photo' | 'spot', sp?, method?, key?, stars?, bird?, x?, z?, t? }
+ * ev: { type: 'catch' | 'release' | 'photo' | 'spot', sp?, method?, key?, stars?, bird?, who? (the very bird), x?, z?, t? }
  * ctx: { pos, mode, rowing, night, bag: [speciesId...], t }
  */
 export function stepDone(S, ctx, ev, rec, Q = null) {
@@ -206,8 +207,11 @@ export function stepDone(S, ctx, ev, rec, Q = null) {
     case 'photo': return !!ev && ev.type === 'photo' && ev.key === S.key && (ev.stars || 0) >= (S.stars || QUEST_TUNE.photoStars);
     case 'spot': {
       if (!ev || ev.type !== 'spot' || ev.bird !== S.bird) return false;
-      if (rec.lt != null && ev.t - rec.lt < QUEST_TUNE.spotGap) return false;
-      rec.lt = ev.t; rec.n = (rec.n || 0) + 1; return rec.n >= (S.n || 1);
+      const L = SEEN.get(rec) || { t: null, birds: new Map() }; SEEN.set(rec, L);
+      const b = ev.who ? L.birds.get(ev.who) : null, away = b ? ev.t - b.t : 0; if (b) b.t = ev.t;
+      if (b && (away < QUEST_TUNE.spotAway || Math.hypot(ev.x - b.x, ev.z - b.z) < QUEST_TUNE.spotMove)) return false;
+      if (L.t != null && ev.t - L.t < QUEST_TUNE.spotGap) return false;
+      L.t = ev.t; if (ev.who) L.birds.set(ev.who, { t: ev.t, x: ev.x, z: ev.z }); rec.n = (rec.n || 0) + 1; return rec.n >= (S.n || 1);
     }
     case 'haul': {
       if (!ev || ev.type !== 'catch' || ev.method !== 'trap' || (S.sp && ev.sp !== S.sp)) return false;
@@ -219,6 +223,8 @@ export function stepDone(S, ctx, ev, rec, Q = null) {
     default: return false;
   }
 }
+/** The birds counted for a step, by its record: of this session only (the clock and the birds are; a saved clock once refused every sighting after a load). */
+const SEEN = new WeakMap();
 /** Move a quest on as far as ctx and ev allow. Returns 'step' (a step was done), 'ready' (back to the giver), or null. */
 export function advance(Q, rec, ctx, ev = null) {
   let moved = null;
@@ -228,7 +234,7 @@ export function advance(Q, rec, ctx, ev = null) {
     if (!stepDone(S, ctx, guard === 0 ? ev : null, rec, Q)) return moved;
     if (ctx.done) ctx.done(Q, rec, S);   // what the step takes, gives and says (quest-parts.js effects)
     if (S.k === 'haul' && ev) rec.at = { x: ev.x, z: ev.z };   // where the first haul came up
-    rec.s++; rec.n = 0; rec.lt = null; delete rec.w; delete rec.vd; delete rec.pl; if (ctx.day) rec.sd = ctx.day; moved = 'step'; ev = null;
+    rec.s++; rec.n = 0; delete rec.lt; SEEN.delete(rec); delete rec.w; delete rec.vd; delete rec.pl; if (ctx.day) rec.sd = ctx.day; moved = 'step'; ev = null;
   }
   return moved;
 }
@@ -300,9 +306,11 @@ export function createQuests({ state, player = null, journal = null, get = () =>
     d.a[id] = { s: 0, c: null, n: 0, day: state.g.day || 1 };
     say(Q.title, `${Q.giver}: “${Q.start}”`); save(); tick(null); return { ok: true };
   }
+  /** One of the first ten, at the very step its choice changes: the way not chosen, which may still be taken instead (null: none). */
+  const other = (Q, rec) => { const S = Q.steps[rec.s], P = Q.steps[rec.s - 1]; return !more.has(Q.id) && rec.c && S && S.k === 'branch' && P && P.k === 'choose' ? (rec.c === 'a' ? 'b' : 'a') : null; };
   function choose(id, c) {
     const Q = BY_ID[id], rec = D().a[id]; if (!Q || !rec || (c !== 'a' && c !== 'b')) return false;
-    const S = Q.steps[rec.s]; if (!S || S.k !== 'choose' || rec.c) return false;
+    const S = Q.steps[rec.s]; if (other(Q, rec) === c) { rec.n = 0; SEEN.delete(rec); } else if (!S || S.k !== 'choose' || rec.c) return false;
     rec.c = c; save(); tick(null); return true;
   }
   /** The keepsakes that are marks and listening stops, on the chart where the work was done, by the keepsake's own name. (A quest finished
@@ -350,7 +358,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
   function save() { if (state.emit) state.emit('change'); if (state.save) state.save(); if (journal && journal.recheck) journal.recheck(); }
   // events from the rest of the game
   if (state.on) {
-    state.on('catch', (item) => { if (item) tick({ type: 'catch', sp: item.speciesId, method: item.method, x: ctx.pos.x, z: ctx.pos.z, t: clock }); });
+    state.on('catch', (item, where, at) => { if (item) tick({ type: 'catch', sp: item.speciesId, method: item.method, x: at ? at.x : ctx.pos.x, z: at ? at.z : ctx.pos.z, t: clock }); });   // (at: where a pot stood, not the boat over it)
     const rel = (item) => { if (item) tick({ type: 'release', sp: item.speciesId, t: clock }); };
     state.on('released', rel);
     state.on('bag-release', rel);   // let go again from the bag (inventory-ui.js)
@@ -389,6 +397,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
         h += `<li class="${rec.s >= Q.steps.length ? 'now' : ''}">Go back to ${esc(Q.giver)} at ${esc(ISL[Q.end || Q.island].name)}.</li></ol>`;
         const S = Q.steps[rec.s];
         if (S && S.k === 'choose' && !rec.c) h += `<button type="button" data-q="${Q.id}" data-act="a">${esc(Q.choice.a)}</button><button type="button" data-q="${Q.id}" data-act="b">${esc(Q.choice.b)}</button>`;
+        const o = other(Q, rec); if (o) h += `<button type="button" data-q="${Q.id}" data-act="${o}">${esc(Q.choice[o])}</button>`;
         if (Q.night) h += '<p class="q">After dark only.</p>';
         h += '</article>';
       }
@@ -432,7 +441,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
       pollT = 0.25; if (back >= 0 && player && !state.paused && (back -= 0.25) < 0) { back = -1; remind(); }
       if (!marked && (get() || {}).world) { marked = true; marks(); }
       const tw = get() || {}, B = tw.birding;
-      if (B && B.active && B.target && B.target.identified) tick({ type: 'spot', bird: B.target.id, t: clock });
+      if (B && B.active && B.target && B.target.identified) tick({ type: 'spot', bird: B.target.id, who: B.target.who, x: B.target.x, z: B.target.z, t: clock });
       ctx.dt = 0.25; tick(null); ctx.dt = 0; world();
       // a quiet word when you arrive somewhere with work on offer (once per quest per session)
       if ((offerT -= 0.25) <= 0) {
