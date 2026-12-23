@@ -1139,6 +1139,7 @@ const WATER_FRAG = /* glsl */`
       if (Lp.w <= 0.0) continue;
       vec3 d = Lp.xyz - vWorld; float dist = length(d);
       // a soft pool that fades out gently and breaks up on the ripples (the faces turned to the lamp catch more of it)
+      if (dist > Lp.w * 3.0 && length(d.xz) > Lp.w * 0.6) continue;   // (beyond both the pool and the glitter: they are 0 there)
       float pr = clamp(length(d.xz) / (Lp.w * 0.6), 0.0, 1.0), pool = (1.0 - pr * pr) * (1.0 - pr * pr);
       float face = max(dot(Nd, d / dist), 0.0);
       pool *= 0.45 + 0.75 * smoothstep(0.80, 0.99, face) + 0.25 * (n2 - 0.5);
@@ -1196,7 +1197,8 @@ const WATER_FRAG = /* glsl */`
       vec2 ruv = suv + vN.xy * vec2(uGrabPx.x / uGrabPx.y, 1.0) * (bend * uGrabInfo.w / (2.0 * zW));
       float thick1 = (twViewZ(texture2D(uGrabDepth, ruv).r) - zW) * toPath;
       float ok = smoothstep(0.0, 0.05, thick1);                                            // behind the water there: usable
-      vec3 seen = twToLin(mix(texture2D(uGrabTex, suv).rgb, texture2D(uGrabTex, ruv).rgb, ok));
+      vec3 seen = texture2D(uGrabTex, ruv).rgb; if (ok < 1.0) seen = mix(texture2D(uGrabTex, suv).rgb, seen, ok);   // (the straight one is only read where it is used)
+      seen = twToLin(seen);
       float th = mix(thick0, max(thick1, 0.0), ok);
       // (red goes first and fast, blue last: clear tropical water, so white sand a few metres down reads saturated turquoise)
       vec3 sigma = vec3(0.26, 0.052, 0.03) * (1.0 + 4.0 * uMurk * (1.0 - 0.7 * uDive) + 2.0 * uWarm) / uTwClarity * (1.0 - 0.74 * uDive);

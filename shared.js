@@ -407,7 +407,7 @@ export function applyWaterTint(mat, onShader, key = '') {
           if (uTwSpotFl > 0.0) {   // the blue-glass lamp (divelights.js): saturated colours glow their own hue in its cone, sand and rock stay dark
             float twMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), twSat = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - twMn;
             vec3 twHue = (diffuseColor.rgb - twMn) / max(twSat, 0.001);
-            lit += twHue * vec3(1.0, 1.0, 0.35) * smoothstep(0.06, 0.3, twSat) * dot(twSpot(vTwWorld, twNn), vec3(0.6)) * uTwSpotFl;
+            lit += twHue * vec3(1.0, 1.0, 0.35) * smoothstep(0.06, 0.3, twSat) * dot(twSp, vec3(0.6)) * uTwSpotFl;
           }
           float twUp = twTo.y / max(twDist, 0.001);
           vec3 twFogC = twUp > 0.0 ? mix(uTwUwFog[1], uTwUwFog[0], smoothstep(0.0, 1.0, twUp)) : mix(uTwUwFog[1], uTwUwFog[2], smoothstep(0.0, 1.0, -twUp));
