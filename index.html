@@ -327,6 +327,7 @@ const corals = createCoralReefs({ scene, world, camera });   // coral kit and re
 const surf = createSurf({ scene, ocean, world, corals });   // surf.js: breakers on the reef crests (look only)
 const reefSites = createReefSites({ scene, world, ocean, camera, corals });   // the atoll and cays reefs (streamed by zones.js)
 const zones = createZones({ scene, world, ocean, camera, buildReefFor: reefSites.buildReefFor });
+world.coralPush = (p, r) => atHome() && world.reefApi.coralPush(p, r);
 { const reefCollide = world.reefCollide; world.reefCollide = (p, r) => { const h = atHome(), a = h && reefCollide ? reefCollide(p, r) : false; const b = zones.collide(p, r); const c = reefSites.collide(p, r); const d = h && corals.collide(p, r); const e = mangroves ? mangroves.collide(p, r) : false; return a || b || c || d || e; }; }
 const state = createGameState();
 onReefSighting((id) => state.emit('sighting', id));   // a diver who looks at a named reef school logs the species (journal.js)

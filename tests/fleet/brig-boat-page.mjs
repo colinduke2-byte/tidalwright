@@ -62,7 +62,7 @@ const low = await q(() => {
   tw.player.setMode('crew'); tw.crew.standAt(0.9, 3.0); tw.advance(0.4);
   const prompt = tw.player.prompt;
   const ship = { x: B.position.x, z: B.position.z, h: B.heading };
-  tw.pressed.add('KeyE'); tw.advance(0.1); tw.pressed.delete('KeyE'); tw.advance(1);
+  tw.pressed.add('KeyE'); tw.advance(0.1); tw.pressed.delete('KeyE'); tw.advance(1.8);   // (over the rail and down on to the thwart: 1.2 s)
   return { prompt, ship, out: tw.shipsBoat.out, shown: tw.yard.shown.tier, rec: tw.yard.record.tier, oars: tw.rowing.out, mode: tw.player.mode, block: tw.yard.buyUp ? (tw.yard.buyUp('winch') || {}).reason : '',
     travel: (tw.travel.fastQuoteTo('home') || {}).reason || '', shipDrawn: !!tw.shipsBoat.ship && tw.shipsBoat.ship.parent === tw.scene, off: tw.shipsBoat.offSide().d, said: (document.body.innerText.match(/ship's boat is in the water[^\n]*/) || [''])[0] };
 });

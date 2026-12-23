@@ -1604,6 +1604,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (player.collideIce) player.collideIce(position, 0.4);   // bergs and floes (ice.js; only in the cold north)
     // reef rock the height field cannot hold (arch, cave, ledges, overhangs): push the diver out and let them slide
     if (dive && world.reefCollide && world.reefCollide(position, 0.45)) st.vy *= half;
+    if (dive && world.coralPush && world.coralPush(position, 0.35)) st.vy *= half;   // the massive corals (reef.js), slid along like the rock
     // caves, tunnels and sea stacks (discoveries.js sets player.collide); also at the surface inside a sea cave
     if (player.collide && player.collide(position, 0.45) && dive) st.vy *= half;
     if (dive) {
