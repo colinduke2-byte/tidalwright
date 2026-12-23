@@ -366,7 +366,7 @@ map = createMap({ world, state, boat, player, market, camera, net: { peers: () =
   canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
   onOpen: () => { keys.clear(); pressed.clear(); } });
 const encounters = createEncounters({ scene, world, ocean, camera, player, boat, state, life });
-touch.init({ scene, ocean, camera, ripples: () => pelagic && pelagic.ripples, silt: (x, y, z, n, v, size) => critters.systems.puffs.sand(x, y, z, n, v, size) });   // watertouch.js: what people, gear and small things do to the water
+touch.init({ scene, ocean, camera, ripples: () => pelagic && pelagic.ripples, silt: (x, y, z, n, v, size) => critters.systems.puffs.sand(x, y, z, n, v, size), solid: (x, z) => boatWorld.groundAt(x, z) });   // watertouch.js: what people, gear and small things do to the water
 journal = createJournal({ state, player, camera, life, menu, inv, map,
   canOpen: () => !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0) && !window.__tw?.lobby?.isOpen });
 window.__twChart = createWorldChart({ state, map, boat, player, journal, cruiseSpeed: () => voyage.cruiseSpeed(), forecast: (v) => weather.forecast(v),

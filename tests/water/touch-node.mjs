@@ -41,6 +41,8 @@ ok('far from the camera nothing is made', live(() => { touch.entry(900, 0, 6, 0.
 // a line under load: it cuts the sea; coming taut it throws beads; a slack one still in the water does nothing
 { const fly = (T0, T1, v) => { W.clear(); run(3); const o = {}; let x = 0; const c0 = touch.stats.calls; let k = 0; for (let i = 0; i < 120; i++) { x += v / 60; touch.line(o, x, 0, x + 3, 2.5, 0, i < 30 ? T0 : T1, 1 / 60); run(1 / 60); k = Math.max(k, W.stats().live); } return k + touch.stats.calls - c0; };
   const slack = fly(0.1, 0.1, 0), taut = fly(0.1, 0.8, 0), fight = fly(0.8, 0.8, 3); ok('a slack line at rest leaves the water alone', slack <= 1, slack); ok('one that comes taut throws drops', taut > slack + 4, taut); ok('one that races through a fight works the water more', fight > taut, fight); ok('and never floods it', fight < 160, fight); }
+// something big turns under the surface
+{ const c0 = touch.stats.calls, k = live(() => touch.boil(0, 0, 1.3, 1)); ok('a boil: a smooth patch, torn foam round it, rings', k > 6 && k < 30 && touch.stats.calls - c0 >= 3, k); }
 // weed and drift are pushed out of her way, by no more than it takes, and close behind her
 { const A = touch.lane, k = { ...A }, q = { x: 0, z: 0 }; Object.assign(A, { on: true, b: 1.2, bx: 0, bz: 4, sx: 0, sz: -4, tx: 0, tz: -14 }); let inside = 0, jump = 0, last = null, far = 0;
   for (let x = -6; x <= 6; x += 0.05) { touch.aside(x, 0, 0.5, q); const at = x + q.x; if (Math.abs(at) < 1.1) inside++; if (last !== null && Math.sign(x) === Math.sign(x - 0.05)) jump = Math.max(jump, Math.abs(at - last)); last = at; if (Math.abs(x) > 5) far = Math.max(far, Math.abs(q.x)); }

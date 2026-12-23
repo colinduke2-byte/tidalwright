@@ -76,7 +76,8 @@ export function createRipples({ scene, ocean = null, camera = null } = {}) {
   const lit = ocean && ocean.sprayFx && ocean.sprayFx.drops && ocean.sprayFx.drops.material.uniforms.uCol; if (lit) mat.uniforms.uCol.value = lit.value;   // white water takes the light of the hour (sky.js tints it)
   const mesh = new THREE.InstancedMesh(geo, mat, cap);
   mesh.name = 'surface-ripples'; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false;
-  mesh.renderOrder = 2; mesh.count = 0; mesh.visible = false;
+  mesh.renderOrder = 2.1;   // (after the pools and lakes, which draw at 2 and hid the rings on them)
+  mesh.count = 0; mesh.visible = false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   if (scene) scene.add(mesh);
   const M = mesh.instanceMatrix.array, A = ring.array;

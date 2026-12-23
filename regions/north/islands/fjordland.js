@@ -39,6 +39,7 @@ import { dressTown, townFar, townWarm } from '../town.js';
 import { STORY } from '../story.js';
 import { DISCS } from '../discs.js';   // Ravenhithe (task 2.4): its dressing hooks
 import { shiftOf } from '../../../places.js';
+import { SHARED } from '../../../shared.js';
 const { x: OX, z: OZ } = shiftOf('north-longfjord');   // the ground's noise is read in the metres the island was made in
 
 /** Ravenhithe's shelf: along-shore length, width from the waterline (m) and its height at the back (m). */
@@ -831,19 +832,41 @@ export function fallsPlan(G, n = 4) {
   }
   return out;
 }
+/** Falling water: braided threads that thin and part toward its edges, running down; lit as the land behind it is. aFall: m across from its middle, m down from its lip, half its width, which fall. */
+function fallMaterial() {
+  const mat = new THREE.MeshLambertMaterial({ color: '#eaf3f6', transparent: true, depthWrite: false, side: THREE.DoubleSide, emissive: '#4a5a62' }); mat.name = 'north-falls';
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = SHARED.time;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aFall; varying vec4 vFall;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFall = aFall;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec4 vFall; uniform float uTime;
+      float fh(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(12.99, 78.23))) * 43758.5); }
+      float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + 1.0), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { float d = vFall.y, s = vFall.w * 17.0, x = vFall.x + (fn(vec2(d * 0.05, s)) - 0.5) * 2.6, e = abs(x) / vFall.z, t = uTime * 7.0;
+        float thr = fn(vec2(x * 1.5 + s, (d - t) * 0.11)) * 0.6 + fn(vec2(x * 4.2 - s, (d - t * 1.25) * 0.2)) * 0.4;   // (threads: fine across, long down)
+        float pulse = fn(vec2(s + x * 0.35, (d - t * 1.1) * 0.045)), far = smoothstep(120.0, 420.0, length(vViewPosition));
+        float a = smoothstep(0.2, 0.5, (mix(thr, 0.56, far * 0.7) * 0.85 + pulse * 0.35) * (1.2 - e * 0.55) * (1.0 - smoothstep(0.5 + 0.35 * thr, 0.75 + 0.35 * thr, e)));
+        a *= smoothstep(0.0, 8.0, d) * 0.94; if (a < 0.012) discard;
+        diffuseColor.rgb *= mix(vec3(0.6, 0.76, 0.84), vec3(1.25), smoothstep(0.34, 0.6, thr + 0.1 * (1.0 - e)));
+        diffuseColor.a = a; }`);
+  };
+  return mat;
+}
 function fallMesh(b, G, H, f) {
-  const V3 = THREE.Vector3, k = G.kWall(f.s, f.side), cTop = (f.top / k) * 1.25, white = S.C('#f3f7f9'), blue = S.C('#c4d9e6'), tc = new THREE.Color();
-  let prev = null, topY = 0;
-  for (let c = cTop; c >= -1; c -= 3) {
+  const k = G.kWall(f.s, f.side), cTop = (f.top / k) * 1.25, n0 = b.p.length / 3, id = b.n++;
+  let prev = null, topY = 0, run = 0, n = 0;
+  for (let c = cTop, end = false; !end; c -= 3) {
+    if (c < 0.6) { c = -0.5; end = true; }   // (its last row lies in the sea, so it never stops short of it)
     let s = f.s; for (let i = 0; i < 4; i++) s = f.s - G.crook(s, f.side, c);   // (down the gully's own bed, which wanders)
-    const p = G.shore(s, f.side, c), y = (H(p.x, p.z) ?? 0) + (c < 2 ? 0.15 : 1.4), w = 1.6 + 2.6 * sm(cTop, 0, c);
-    const a = G.shore(s - w, f.side, c), bb = G.shore(s + w, f.side, c), row = [new V3(a.x, y, a.z), new V3(bb.x, y, bb.z)];
-    if (!prev) topY = y;
-    else { const g = new THREE.BufferGeometry().setFromPoints([prev[0], row[0], prev[1], prev[1], row[0], row[1]]); b.add(g, null, (v) => tc.copy(white).lerp(blue, 0.5 + 0.5 * Math.sin(v.y * 0.7 + v.x * 0.3)), { double: true }); g.dispose(); }
+    const p = G.shore(s, f.side, c), y = end ? -0.5 : (H(p.x, p.z) ?? 0) + 0.3 + 1.1 * sm(0.6, 5, c), w = 1.6 + 2.6 * sm(cTop, 0, c);
+    const a = G.shore(s - w, f.side, c), bb = G.shore(s + w, f.side, c), row = [p.x, y, p.z];
+    if (!prev) topY = y; else run += Math.hypot(p.x - prev[0], y - prev[1], p.z - prev[2]);
+    b.p.push(a.x, y, a.z, bb.x, y, bb.z); b.f.push(-w, run, w, id, w, run, w, id); if (prev) { const o = n0 + 2 * n; b.i.push(o - 2, o, o - 1, o - 1, o, o + 1); } n++;
     prev = row;
   }
-  const foot = G.shore(f.s, f.side, -4);
-  return { x: foot.x, z: foot.z, y: topY };
+  const foot = G.shore(f.s, f.side, -2), wall = G.shore(f.s, f.side, 4), L = Math.hypot(foot.x - wall.x, foot.z - wall.z) || 1;
+  return { x: foot.x, z: foot.z, y: topY, dx: (foot.x - wall.x) / L, dz: (foot.z - wall.z) / L };
 }
 
 // ---- the near build ---------------------------------------------------------------------------------------------------------------
@@ -988,8 +1011,11 @@ export function* build(I, ctx) {
   for (const q of ice.userData.face) obstacles.push(q);   // the face, where it stands out over the water in front of the ice's ramp
   yield 'ice';
   // waterfalls down the deepest gullies
-  const fb = new S.Builder((I.seed || 1) * 3 + 1), falls = fallsPlan(G).map((f) => ({ ...f, ...fallMesh(fb, G, H, f) })); for (const f of falls) K.disposers.push(touch.source({ x: f.x, z: f.z, w: 5, kind: 'fall' }));   // where each meets the fjord: beaten white, and no hard edge to it
-  if (fb.tris) { const m = new THREE.Mesh(fb.geometry(), S.mats().solid); m.name = 'north-falls'; m.updateMatrix(); m.matrixAutoUpdate = false; K.group.add(m); }
+  const fb = { p: [], f: [], i: [], n: 0 }, falls = fallsPlan(G).map((f) => ({ ...f, ...fallMesh(fb, G, H, f) })); for (const f of falls) K.disposers.push(touch.source({ x: f.x, z: f.z, dx: f.dx, dz: f.dz, w: 5, kind: 'fall' }));   // where each meets the fjord: beaten white, and no hard edge to it
+  if (fb.i.length) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(fb.p, 3)); g.setAttribute('aFall', new THREE.Float32BufferAttribute(fb.f, 4)); g.setIndex(fb.i); g.computeVertexNormals();
+    const mat = fallMaterial(), m = new THREE.Mesh(g, mat); m.name = 'north-falls'; m.renderOrder = 1; m.updateMatrix(); m.matrixAutoUpdate = false; K.group.add(m); K.disposers.push(() => mat.dispose());
+  }
   yield 'falls';
   yield* dressTown(K, I);   // Ravenhithe on the shelf (task 2.4; only for a record with a `town`)
   // anchors: for Ravenhithe (2.4), the ice (2.2, 3.3), the big animals in the fjord (2.3), its boats (2.7)

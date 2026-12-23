@@ -55,11 +55,12 @@ export const touch = {
     for (const f of falls) if (f.t > 0 && (f.t -= dt) <= 0) touch.ring(f.x, f.z, f.r, 0.8, 0.8);
     for (const q of sources) {
       if (far(q.x, q.z, q.kind === 'fall' ? 200 : 110)) continue; const W = water(); if (!W) break; const fall = q.kind === 'fall';
-      for (q.acc += dt * (fall ? 7 : 2.6); q.acc > 1; q.acc--) {
+      for (q.acc += dt * (fall ? 11 : 2.6); q.acc > 1; q.acc--) {
         q.n++; const side = rr(-1, 1);
         if (fall) {
-          const a = r() * TAU, d = q.w * Math.sqrt(r()), x = q.x + Math.sin(a) * d, z = q.z + Math.cos(a) * d; W.fx.spawn(WK.foam, x, surf(x, z) + 0.07, z, Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5, rr(0.5, 1.1), rr(2.5, 5), 0.7, 0, 0.25, -1e9, r());
-          if (q.n % 3 === 0) touch.drops(5, x, surf(x, z), z, 0.4, rr(1.5, 3.2), 0.9, 0.022); if (q.n % 5 === 0) W.mist(1, x, surf(x, z) + 0.3, z, q.w * 0.4, 1.1, 1.1, 2.4, 0.2); if (q.n % 9 === 0) touch.ring(q.x, q.z, q.w * 1.8, 2.6, 0.7);
+          const out = q.w * (1.4 * r() * r() * r() - 0.1), sp = side * q.w * (0.8 + 0.35 * Math.max(0, out) / q.w), v = rr(0.5, 1.1), x = q.x + q.dx * out + q.dz * sp, z = q.z + q.dz * out - q.dx * sp;   // white along its foot, sliding out over the sea
+          W.fx.spawn(WK.foam, x, surf(x, z) + 0.07, z, q.dx * v + q.dz * side * 0.3, 0, q.dz * v - q.dx * side * 0.3, rr(0.6, 1.3) * (out < 1 ? 1.5 : 0.8), rr(2.5, 5), 0.95, 0, 0.2, -1e9, r());
+          if (q.n % 3 === 0) touch.drops(9, q.x + q.dz * sp - q.dx * 0.2 * q.w, surf(x, z), q.z - q.dx * sp - q.dz * 0.2 * q.w, 0.4, rr(1.5, 3.2), 0.9, 0.022); if (q.n % 5 === 0) W.mist(1, x, surf(x, z) + 0.3, z, q.w * 0.4, 1.1, 1.1, 2.4, 0.2); if (q.n % 9 === 0) touch.ring(q.x, q.z, q.w * 1.8, 2.6, 0.7);
         } else {
           const front = q.n % 3 === 0, out = front ? rr(0.7, 1) * q.w * 3 : rr(0, 1) * q.w, spread = side * (q.w * 0.8 + out * 0.35), x = q.x + q.dx * out + q.dz * spread, z = q.z + q.dz * out - q.dx * spread, v = (front ? 0.22 : 0.7) * rr(0.7, 1.2);
           W.fx.spawn(WK.foam, x, surf(x, z) + 0.07, z, q.dx * v + q.dz * side * v * 0.35, 0, q.dz * v - q.dx * side * v * 0.35, rr(0.12, front ? 0.42 : 0.24), rr(2, front ? 5 : 3), front ? 0.6 : 0.5, 0, 0.12, -1e9, r());
@@ -80,6 +81,14 @@ export const touch = {
     if (!D || far(x, z, 200)) return; const W = water(); if (!W) return; touch.stats.calls++;
     V = clamp(V, 1, 12); W.plunge(x, z, 0.2 + 0.12 * (1 - clean), V, vx, vz, clean);
     touch.ring(x, z, 1.1 + 0.3 * V, 2.2, 0.9); touch.foam(2 + Math.round((1 - clean) * 4), x + vx * 0.15, z + vz * 0.15, 0.35 + 0.35 * (1 - clean), 0.3, 3.4, 0.75);
+  },
+  /** Something big turns just under the surface: the water wells up smooth, r metres across, and its rim breaks into torn foam that slides outward. */
+  boil(x, z, R, k = 1) {
+    if (!D || far(x, z, 120)) return; const W = water(); if (!W) return; touch.stats.calls++; const n = 3 + Math.round(3 * k), a0 = r() * TAU;
+    W.fx.spawn(WK.slick, x, surf(x, z) + 0.04, z, 0, 0, 0, R * 1.15, 4.5, 0.9 * k, 0, 0, -1e9, r());
+    touch.ring(x, z, R * 2.2, 2.6, k); touch.ring(x, z, R * 1.2, 1.5, 0.8 * k);
+    for (let i = 0; i < n; i++) { const a = a0 + (i + 0.7 * r()) * TAU / n, d = R * rr(0.45, 0.8), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, v = R * 0.22; W.fx.spawn(WK.foam, px, surf(px, pz) + 0.07, pz, Math.sin(a) * v, 0, Math.cos(a) * v, R * rr(0.2, 0.42), rr(1.8, 3.2), 0.75 * k, 0, 0.5, -1e9, r()); }
+    if (k > 0.6) touch.drops(5, x, surf(x, z), z, R * 0.25, 0.9 + 0.5 * R, 0.4, 0.013);
   },
   splash(x, y, z, n, v, spread = 0.5, r0 = 0.1) {
     if (!D || far(x, z, 160)) return; const s = surf(x, z), up = 0.8 + 0.85 * v, big = clamp((n - 12) / 40, 0, 1);
@@ -178,10 +187,10 @@ export const touch = {
       for (; B.own > 1; B.own--) { const sd = r() < 0.5 ? -1 : 1, u = 1 - 0.4 * r() * r(), S = U[Math.round(u * (U.length - 1))], p = at(sd * (S.x + 0.12), 0, Z.x + (Z.y - Z.x) * u), x = p.x, z = p.z, c = Math.cos(boat.heading) * sd, q = -Math.sin(boat.heading) * sd; touch.foam(1, x + c * 0.2, z + q * 0.2, 0.25, rr(0.16, 0.34), 2.2, 0.6, 0.5); if (r() < 0.6) touch.drops(4, x, surf(x, z), z, 0.12, 0.8 + 9 * st.ownA, 0.4, 0.013, c * 0.9, q * 0.9); }
     }
     // alongside a quay, a jetty or a rock: the water shut in between them has nowhere to go. As the swell lifts it, or she is borne in, it slaps up in the gap and falls back as lace
-    if (D.marks && (B.lap -= dt) <= 0 && Z.y > Z.x) {
+    if (D.solid && (B.lap -= dt) <= 0 && Z.y > Z.x) {
       B.lap = 0.09; const u = 0.08 + 0.84 * r(), S = U[Math.round(u * (U.length - 1))], sd = B.wall && r() < 0.8 ? B.wall : r() < 0.5 ? -1 : 1, p = at(sd * S.x, 0, Z.x + (Z.y - Z.x) * u), x = p.x, z = p.z, ox = Math.cos(boat.heading) * sd, oz = -Math.sin(boat.heading) * sd;
       const mv = Math.hypot(G.position.x - B.px, G.position.z - B.pz) < 3 ? ((G.position.x - B.px) * ox + (G.position.z - B.pz) * oz) / 0.09 : 0; B.px = G.position.x; B.pz = G.position.z; B.into += (mv - B.into) * 0.4;
-      let gap = 0; for (const q of [0.35, 0.8, 1.4]) if (D.marks.ground(x + ox * q, z + oz * q) > 0.3) { gap = q; break; }
+      let gap = 0; for (const q of [0.35, 0.8, 1.4]) if (D.solid(x + ox * q, z + oz * q) > 0.3) { gap = q; break; }
       if (gap) {
         B.wall = sd; B.wallT = 1.5; const s = surf(x, z), rise = (s - D.ocean.heightAt(x, z, T - 0.2)) / 0.2, k = clamp(Math.max(rise * 1.6, B.into * 2.2, Math.abs(boat.speed) * 0.25), 0, 1.4), gx = x + ox * gap * 0.5, gz = z + oz * gap * 0.5;
         if (r() < 0.25 + 0.6 * k) { touch.foam(1, gx, gz, 0.2, rr(0.12, 0.2) + 0.16 * k, 1.8 + k, 0.45 + 0.25 * k, 0.12); if (k > 0.22) touch.drops(2 + 7 * k, gx, s, gz, 0.1, 0.7 + 1.9 * k, 0.12, 0.012, oz * rr(-0.5, 0.5), ox * rr(-0.5, 0.5)); if (k > 0.3 && r() < 0.2) touch.ring(gx, gz, 0.9, 1.2, 0.5); }
