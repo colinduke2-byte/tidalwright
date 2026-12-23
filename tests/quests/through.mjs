@@ -352,10 +352,11 @@ async function doStep(id, choice, S, i, name, fault, notes) {
 }
 
 /** The camera as a player takes it: 3, a click to the eye, a click to take. */
-async function takePhoto(name, fault, notes, i, moved, quiet = false) {
+async function takePhoto(name, fault, notes, i, moved, quiet = false, zoom = 0) {
   const tr = (s) => { if (process.env.TRACE) log('    photo: ' + s); };
   tr('3'); await key('Digit3', 0.3);
   tr('raise'); await page.mouse.click(480, 270); await ev(() => __tw.advance(0.6));
+  if (zoom) { await page.mouse.wheel(0, -zoom); await ev(() => __tw.advance(0.3)); }   // a small fish: zoom in, as a player would
   tr('picture of the viewfinder'); await pic(name);
   tr('shutter'); await ev(() => { window.__last = null; __tw.state.on('photo', (p) => { window.__last = p; }); });
   await page.mouse.click(480, 270); tr('clicked'); await ev(() => __tw.advance(0.6));
@@ -389,16 +390,16 @@ async function animalPhotos(id, S, i, name, fault, notes) {
     return;
   }
   // a reef fish: dive beside one on the home reef
-  for (let tries = 0; tries < 5; tries++) {
+  for (let tries = 0; tries < 8; tries++) {
     const f = await ev(([k, tries]) => { const R = __tw.world.reef; if (tries === 0) { T.load(R.x, R.z); T.put(R.x, R.z, 'dive', -3); __tw.advance(4); }
       const L = __tw.life.fishNear(R.x, -4, R.z, 90).filter((h) => h.species.id === k); const p = __tw.player.position; L.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); const a = L[tries % Math.max(1, L.length)]; return a ? { x: a.x, y: a.y, z: a.z, n: L.length } : null; }, [S.key, tries]);
     if (!f) { fault(`step ${i}: no ${S.key} on the home reef`); return; }
-    await ev(([f, k]) => { T.put(f.x, f.z - 1.6, 'dive', f.y - 0.6); __tw.advance(0.2); const h = __tw.life.fishNear(f.x, f.y, f.z, 4).find((h) => h.species.id === k) || f; T.aim(h.x, h.y, h.z); }, [f, S.key]);
+    await ev(([f, k]) => { T.put(f.x, f.z - 1.1, 'dive', f.y - 0.6); __tw.advance(0.2); const h = __tw.life.fishNear(f.x, f.y, f.z, 4).find((h) => h.species.id === k) || f; T.aim(h.x, h.y, h.z); }, [f, S.key]);
     const key0 = await ev((id) => T.key(id), id);
-    await takePhoto(`${name}${tries ? '-' + tries : ''}`, fault, notes, i, `T.key('${id}') !== '${key0}'`, true);
+    await takePhoto(`${name}${tries ? '-' + tries : ''}`, fault, notes, i, `T.key('${id}') !== '${key0}'`, true, tries < 2 ? 0 : 300 * (tries % 3 + 1));
     if (await ev(([id, k]) => T.key(id) !== k, [id, key0])) return;
   }
-  fault(`step ${i}: five tries and no ${S.key} picture counted`);
+  fault(`step ${i}: eight tries and no ${S.key} picture counted`);
 }
 
 for (const [id, c] of runs) {
