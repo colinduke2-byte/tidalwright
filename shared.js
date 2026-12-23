@@ -311,7 +311,7 @@ export function applyWaterTint(mat, onShader, key = '') {
           float u = clamp((1.0 - c) / max(1.0 - uTwSpotDir.w, 0.0001), 0.0, 1.0), u2 = u * u, win = 1.0 - u2 * u2;
           float cone = 1.2 * exp(-1.6 * u2) * win * win;
           float fall = 1.0 - clamp(dist / uTwSpotPos.w, 0.0, 1.0);
-          float s = 2.6 * cone * fall * (0.4 + 0.6 * max(dot(n, -d), 0.0)); // (evened out below, from an arm's length to ten metres: a pillar beside him is not burnt white)
+          float s = 2.6 * cone * fall * (0.4 + 0.6 * max(dot(n, -d), 0.0)) * smoothstep(-1.2, 3.0, dist); // (evened out below, from an arm's length to ten metres: a pillar beside him is not burnt white)
           float sp = max(1.0 - dist / 13.0, 0.0);                                                        // what the water round the lamp throws back: the reef at his side shows too
           s += 0.8 * sp * sp * (0.55 + 0.45 * dot(n, -d)); return uTwSpotCol * (s / (1.0 + 1.3 * s));
         }

@@ -1215,7 +1215,7 @@ const WATER_FRAG = /* glsl */`
       vec3 T = exp(-sigma * (th + 1.1 * th * cosT));
       // Reefs to steer by: under a metre or more of water the dark of coral, rock and grass goes darker and pale sand paler, so
       // a reef is a dark patch on the turquoise from far off and not a thing of thin outlines.
-      seen *= mix(vec3(1.0), mix(mix(vec3(${glf(SEA_LOOK.reefDark)}), vec3(${SEA_LOOK.reefNear.map(glf).join(', ')}) * mix(vec3(0.5, 0.95, 1.4), vec3(1.0), smoothstep(0.12, 0.5, uSun.y)), reefK), vec3(${glf(SEA_LOOK.sandLight)}), pale), smoothstep(0.7, 2.6, th) * (1.0 - uDive));
+      seen *= mix(vec3(1.0), mix(mix(vec3(${glf(SEA_LOOK.reefDark)}), vec3(${SEA_LOOK.reefNear.map(glf).join(', ')}) * mix(vec3(0.36, 1.02, 1.55), vec3(1.0), smoothstep(0.12, 0.5, uSun.y)), reefK), vec3(${glf(SEA_LOOK.sandLight)}), pale), smoothstep(0.7, 2.6, th) * (1.0 - uDive));
       if (uDive > 0.0) {
         // The dive view: the bottom drawn as a chart of itself. Its slopes are lit from the upper left by their own shape (from the
         // depth picture), high ground warm and pale, low ground cool and blue, its colours full, and as bright at dusk as by day.
