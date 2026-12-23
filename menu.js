@@ -194,7 +194,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   pauseBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
   document.body.append(root, toastEl, pauseBtn);
 
-  const api = { onNewGame: null, onContinue: null, onQuit: null, update, open: openPause, close: closeMenu, showTitle: toTitle,
+  const api = { saveTrouble: (why) => saveTrouble(why), onNewGame: null, onContinue: null, onQuit: null, update, open: openPause, close: closeMenu, showTitle: toTitle,
     get isOpen() { return open; }, skipTitle() { startPlaying(); }, get onTitle() { return onTitle; }, get view() { return view; },
     // Hook for other screens (co-op lobby): extra buttons on the title and pause menus, `act(name)` runs a menu action,
     // `suspend` = true hands the keyboard to that screen, `refresh()` redraws.
@@ -232,7 +232,8 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   const failToast = (text) => { const t = performance.now(); if (t - lastFailToast > 30000) { lastFailToast = t; toast(text(), 'bad', 6); } };
   store().onError((why) => failToast(() => saveFailText(why)));
   // An autosave that fails says so too (state.js 'savefail'); Save and Save and quit show their own message.
-  state.on('savefail', (why) => { if (!suppressSaved) failToast(() => (why === 'tab' ? 'This game was saved in another tab. Close one of the tabs so your progress is not overwritten.' : saveFailText(storageProblem()))); });
+  const saveTrouble = (why) => (why === 'tab' ? 'This game was saved in another tab. Close one of the tabs so your progress is not overwritten.' : saveFailText(storageProblem()));
+  state.on('savefail', (why) => { if (!suppressSaved) failToast(() => saveTrouble(why)); });
   const coins = (n) => `${Math.round(n).toLocaleString('en-US')} coin${Math.round(n) === 1 ? '' : 's'}`;
 
   // ---------- toasts ----------

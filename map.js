@@ -265,7 +265,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     return false;
   }
   function startRec(r) {
-    if (r.mode === 'ready' || r.mode === 'sampling' || r.mode === 'paint') return;
+    if (r.mode === 'ready' || r.mode === 'sampling' || r.mode === 'paint' || r.mode === 'lines') return;
     if (probeLand(r)) { r.mode = 'sampling'; r.row = 0; r.h = new Float32Array(r.N * r.N); if (!queue.includes(r)) queue.push(r); }
     else { r.mode = 'fallback'; r.probeT = 5; }
   }
@@ -311,10 +311,11 @@ export function createMap({ world, state, boat, player, market, net, camera, can
           r.row++; if (performance.now() - t0 > budget) break;
         }
         if (r.row >= P) {
-          r.canvas.getContext('2d').putImageData(r.img, 0, 0); r.img = null;
-          r.paths = LEVELS.map((lv) => { const sg = contour(h, N, r.x0, r.z0, r.step, lv); r.nseg += sg.length / 4; return { lv, path: toPath(sg) }; });
-          r.h = null; r.mode = 'ready'; queue.shift();
+          r.canvas.getContext('2d').putImageData(r.img, 0, 0); r.img = null; r.paths = []; r.mode = 'lines';
         }
+      } else if (r.mode === 'lines') {   // a depth line or contour a step
+        const lv = LEVELS[r.paths.length], sg = contour(h, N, r.x0, r.z0, r.step, lv); r.nseg += sg.length / 4; r.paths.push({ lv, path: toPath(sg) });
+        if (r.paths.length === LEVELS.length) { r.h = null; r.mode = 'ready'; queue.shift(); }
       }
     }
   }

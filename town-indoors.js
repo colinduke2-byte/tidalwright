@@ -38,9 +38,10 @@ export function createIndoors({ parent, rooms, player, camera, FA, buildCharacte
     people.push({ w, r, x, z, y: r.f.y + r.room.y0 + (w.seat ? SIT : 0), yaw0: r.f.ry + a, yaw: r.f.ry + a, on: false, shown: false, job: null, rig: null, anim: null, fa: null, S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 }, t: 5 + i * 21, greet: -1, away: true, ob: w.solid ? { x, z, r: 0, room: r.key } : null });
   }
   const obstacles = people.map((p) => p.ob).filter(Boolean);
-  function make(p) {   // one step a call
+  function make(p, ms) {   // a slice of about ms a call (the first of them took about 60 ms in one go)
     const had = RIGS.get(p.w.id);
     if (!had && !p.job) { p.job = buildCharacterSteps({ ...p.w.look, kit: false }); return; }
+    if (!had && !p.job.step(ms)) return;
     const rig = had || p.job.finish(); p.job = null; RIGS.set(p.w.id, rig);
     if (!had) rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
     rig.root.name = 'indoors-' + p.w.id; rig.root.visible = false; p.rig = rig; p.anim = createAnimator(rig); parent.add(rig.root);
@@ -58,7 +59,7 @@ export function createIndoors({ parent, rooms, player, camera, FA, buildCharacte
     update(dt, t) {
       const P = player && player.position; if (!P) return;
       for (const p of people) {
-        if (!p.rig) { if (p.r.near < NEAR && player.mode === 'walk') frameBudget.run('town-indoors', 1, () => make(p), { d: p.r.near }); if (!p.rig) continue; }
+        if (!p.rig) { if (p.r.near < NEAR && player.mode === 'walk') frameBudget.run('town-indoors', 1, (ms) => make(p, ms), { d: p.r.near }); if (!p.rig) continue; }
         const drawn = p.r.mesh.visible; if (!drawn || !p.shown) p.on = hereAt(p.w, hour());   // nobody comes or goes while you look on
         const vis = drawn && p.on; if (p.ob) p.ob.r = p.on ? p.w.solid : 0;
         if (p.shown !== vis) { p.shown = vis; p.rig.root.visible = vis; if (!vis) { FA.keeper(p.fa, null, 0, dt, t, 0, p.y, false); continue; } } if (!vis) continue;

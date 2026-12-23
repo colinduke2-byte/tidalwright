@@ -30,6 +30,7 @@ export const MODULES = {
   'grounding.js': ['global', 'soft and hard ground under a keel'],
   'footmarks.js': ['global', 'prints on sand, wet prints on a deck'],
   'stow.js': ['global', 'ladders and fenders put away while a boat sails'],
+  'hypot.js': ['global'],
   'noise.js': ['global'],
   'squalls.js': ['global', 'takes the wet weather about from weather.js, in local metres'],
   'coral-look.js': ['global'],

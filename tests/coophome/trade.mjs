@@ -20,6 +20,7 @@ const open = async (tag) => {
   return p;
 };
 const A = await open('host'), B = await open('guest');
+await A.evaluate(() => { __tw.state.saveKey = 'tidewright.test.host'; });   // two players have two saves; these two pages share one browser's storage, where the second to save the same game is refused (state.js 'tab')
 const adv = async (s, step = 0.1) => { for (let k = 0; k < s / step; k++) { await A.evaluate((x) => __tw.advance(x), step); await B.evaluate((x) => __tw.advance(x), step); await A.waitForTimeout(15); } };
 const fish = (sp, name, kg, len) => ({ speciesId: sp, name, length: len, weight: kg, method: 'rod' });
 const view = (p) => p.evaluate(() => { const T = __tw, C = T.coopTrade; return { money: T.state.g.money, bag: T.state.g.bag.map((f) => f.speciesId), inbox: C.inbox().map((e) => e.lot[1] + (e.lot[0] === 'p' ? ':' + e.lot[2] : '')), esc: C.escrow().length,

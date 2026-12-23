@@ -96,7 +96,8 @@ const SHAPES = {
 // the knot as the game cuts it everywhere (seacaves.js CARVES.knot): a turn, and the loose end passing under it and running on, long
 const KNOT = [[-0.15, 0.1, 0.0, 0.25], [0.0, 0.25, 0.15, 0.1], [0.15, 0.1, 0.03, -0.02], [-0.03, -0.02, -0.15, 0.1], [0.0, 0.0, 0.0, -0.52]];
 
-function stoneGeometry(sites, groundAt) {
+/** The stones' geometry, a stone at a time (a generator: near.js takes a step a frame as she sails in). */
+function* stoneGeometry(sites, groundAt) {
   const pos = [], nor = [], col = [], c = new THREE.Color(), t1 = new THREE.Color();
   const tri = (a, b, d, ca, cb = ca, cd = ca) => {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
@@ -110,7 +111,8 @@ function stoneGeometry(sites, groundAt) {
   };
   const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
   const gy = (x, z, d) => { const g = groundAt(x, z); return Number.isFinite(g) ? g : d; };
-  sites.forEach((S, si) => {
+  for (let si = 0; si < sites.length; si++) {
+    const S = sites[si]; if (si) yield;
     let q = si * 57 + 3; const rnd = () => h1(q++, si + 0.5), pick = (L) => L[(rnd() * L.length) | 0];
     const fx = Math.sin(S.face), fz = Math.cos(S.face), px = fz, pz = -fx, base = S.ground;
     const at = (u, y, v) => [S.x + px * u + fx * v, y, S.z + pz * u + fz * v];   // u across the sight line, v along it
@@ -199,7 +201,8 @@ function stoneGeometry(sites, groundAt) {
       const n = 5, tw0 = rnd() * 3, lx = (rnd() - 0.5) * 0.12, lz = (rnd() - 0.5) * 0.12, RR = [[g - 0.15, 1.25], [0.05, 1.05], [P.h - 0.14, 0.85], [P.h, 0.42]].map(([y, s], i) => { const a = []; for (let j = 0; j < n; j++) { const t = -(j / n) * Math.PI * 2 + tw0, r = P.r * s * (0.9 + h1(j, tw0 + i) * 0.2); a.push([P.x + Math.cos(t) * r + (P.sight ? 0 : lx * i), y, P.z + Math.sin(t) * r + (P.sight ? 0 : lz * i)]); } return a; });
       loft(RR, [shade(hex, 0.75), shade(hex, 0.85), shade(hex, 1), t1.clone().set(hex).lerp(new THREE.Color(COLR.bird), 0.5)]);
     }
-  });
+  }
+  yield;
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -242,7 +245,9 @@ function makeCard(doc) {
   return card;
 }
 
-export function createStones(ctx = {}) {
+/** All of it at once (a load, a teleport, a test). */
+export function createStones(ctx = {}) { const g = stonesSteps(ctx); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+export function* stonesSteps(ctx = {}) {
   const story = ctx.pkg && ctx.pkg.story, stats = { updates: 0, hidden: false, disposed: false, drawn: false, interactables: 0 };
   if (!story || !Array.isArray(story.stones)) return { stats, thread: null, sites: [], mesh: null, update() {}, hide() {}, dispose() {} };
   const groundAt = ctx.world && typeof ctx.world.groundAt === 'function' ? (x, z) => ctx.world.groundAt(x, z) : () => -0.9;
@@ -254,7 +259,7 @@ export function createStones(ctx = {}) {
   const undo = [];
   let mesh = null;
   if (ctx.scene && ctx.scene.add) {
-    mesh = new THREE.Mesh(stoneGeometry(sites, groundAt), mats().rock); mesh.name = 'coral-stones'; mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh = new THREE.Mesh(yield* stoneGeometry(sites, groundAt), mats().rock); mesh.name = 'coral-stones'; mesh.castShadow = true; mesh.receiveShadow = true;
     ctx.scene.add(mesh); stats.drawn = true;
   }
   if (stats.drawn && ctx.world) undo.push(addSolids(ctx.world, stoneSolids(sites)));   // nobody wades through them
