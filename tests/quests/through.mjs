@@ -301,15 +301,21 @@ async function doStep(id, choice, S, i, name, fault, notes) {
     await ev(() => { __tw.cooking.close(); __tw.advance(0.3); });
     return;
   }
-  if (S.k === 'pot') {
-    const s = await ev(([x, z]) => { T.load(x, z); T.boatAt(x, z, 0); __tw.advance(2); return { prompt: __tw.player.prompt, depth: -T.ground(x, z) }; }, [at.x, at.z]);
+  if (S.k === 'pot') {   // pots go over the side from the afterdeck, not from the helm: E leaves the helm, then stand by the rail
+    const s = await ev(([x, z]) => { T.load(x, z); T.boatAt(x, z, 0); __tw.boat.restoreRig({ anchor: 1 }); __tw.advance(2); return { prompt: __tw.player.prompt, depth: -T.ground(x, z) }; }, [at.x, at.z]);
+    await key('KeyE', 0.3); await ev(() => __tw.advance(2));
+    await ev(() => { __tw.crew.standAt(0, 1.6); __tw.advance(1); });
+    const deck = await ev(() => ({ mode: __tw.player.mode, prompt: __tw.player.prompt }));
+    await pic(name);
     await key('KeyE', 0.3); await ev(() => __tw.advance(1));
     const set = await ev(() => ({ n: __tw.state.g.activities.pots.length, msg: __tw.player.message }));
-    if (!set.n) { fault(`step ${i}: no pot set (${s.depth.toFixed(1)} m): ${s.prompt}; ${set.msg}`); return; }
-    await ev(([x, z]) => { __tw.state.g.day += 2; const p = __tw.state.g.activities.pots.at(-1); T.boatAt(p.x + 2.5, p.z, 0); __tw.advance(2); }, [at.x, at.z]);
-    notes.push(`step ${i}: set prompt "${s.prompt}", haul prompt "${await ev(() => __tw.player.prompt)}"`);
-    await pic(name);
-    await page.keyboard.down('KeyE'); await ev(() => { for (let t = 0; t < 30 && __tw.state.g.activities.pots.length; t += 0.5) __tw.advance(0.5); }); await page.keyboard.up('KeyE');
+    notes.push(`step ${i}: helm "${s.prompt}" (${s.depth.toFixed(1)} m), deck ${deck.mode} "${deck.prompt}", then "${set.msg}"`);
+    if (!set.n) { fault(`step ${i}: no pot set`); return; }
+    await ev(() => { __tw.state.g.day += 2; const p = __tw.state.g.activities.pots.at(-1); T.boatAt(p.x + 3, p.z, 0); __tw.advance(1); __tw.boat.restoreRig({ anchor: 1 }); if (__tw.player.mode !== 'crew') __tw.player.setMode('crew'); __tw.crew.standAt(0, 1.6); __tw.advance(1); });
+    notes.push(`step ${i}: haul prompt "${await ev(() => __tw.player.prompt)}"`);
+    await pic(name + '-haul');
+    await page.keyboard.down('KeyE'); await ev(() => { for (let t = 0; t < 40 && __tw.state.g.activities.pots.length; t += 0.5) __tw.advance(0.5); }); await page.keyboard.up('KeyE');
+    notes.push(`step ${i}: after hauling: ${await ev(() => __tw.state.g.activities.pots.length + ' pots down, ' + (__tw.player.message || ''))}`);
     return;
   }
   if (S.k === 'reach' || S.k === 'rescue') {
