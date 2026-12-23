@@ -58,12 +58,13 @@ export function bakeStorm(layer, W, H, out, at = 0) {
   const shelf = (x0, x1, h, z) => { for (let x = x0; x < x1; x += 15 + 12 * rnd()) { const e = 1 - Math.pow(Math.abs((x - (x0 + x1) / 2) / ((x1 - x0) / 2)), 3); heap(x, B0 + 6 + h * rnd() * e, (17 + 16 * rnd()) * (0.5 + 0.5 * e), z + 12 * rnd(), 1); } };
   // the anvil: the tower's head spread out flat under the roof of the sky, far wider than the tower; combed into streaks at its ends
   const anvil = (cx, y, half, up, down, z) => {
-    for (let j = Math.floor((y - down * 1.6) * S); j < H; j++) for (let i = 0; i < W; i++) {
-      const u = (i / S - cx) / half, a = Math.abs(u); if (a >= 1) continue; const Y = j / S, e = Math.pow(1 - a, 0.55), n1 = noise(i / S * 0.011 + 3, Y * 0.02 + layer * 5), n2 = noise(i / S * 0.035, Y * 0.13 + 9), n3 = noise(i / S * 0.05 + 7, 31);
-      const top = y + up * e * (0.66 + 0.6 * n1) + 12 * (n3 - 0.5), low = y - down * Math.exp(-a * 3.6) - 20 * (n1 - 0.45) * (1 - a) - 9 * n3 + 24 * a * a, m = Math.min(top - Y, (Y - low) * 0.5); if (m <= 0) continue;
+    const j0 = Math.floor((y - down * 1.6) * S);
+    for (let i = 0; i < W; i++) { const u = (i / S - cx) / half, a = Math.abs(u); if (a >= 1) continue; const e = Math.pow(1 - a, 0.55), n3 = noise(i / S * 0.05 + 7, 31), l0 = y - down * Math.exp(-a * 3.6) - 9 * n3 + 24 * a * a; for (let j = j0; j < H; j++) {
+      const Y = j / S; if (Y > y + up * e * 1.26 + 6 || Y < l0 - 11) continue; const n1 = noise(i / S * 0.011 + 3, Y * 0.02 + layer * 5), n2 = noise(i / S * 0.035, Y * 0.13 + 9);
+      const top = y + up * e * (0.66 + 0.6 * n1) + 12 * (n3 - 0.5), low = l0 - 20 * (n1 - 0.45) * (1 - a), m = Math.min(top - Y, (Y - low) * 0.5); if (m <= 0) continue;
       const o = j * W + i, f = Math.min(1, m / (9 + 22 * a)) * (1 - sm(Math.max(0, (a - 0.35) / 0.65)) * (0.25 + 1.1 * (1 - n2))); if (f > F[o]) F[o] = f;
       const h = (z + 40 * Math.sqrt(Math.min(1, m / 46)) + 26 * n1 + 5 * n2 - 20 * a + 1.5 * Math.min(0, Y - y + 6)) * S; if (h > Z[o]) Z[o] = h;
-    }
+    } }
   };
   if (layer === 0) {
     anvil(545, 412, 478, 70, 130, 66); tower(400, 330, 104, -40, 26); tower(610, 300, 96, -30, -20); tower(505, 470, 140, 0, 10);
