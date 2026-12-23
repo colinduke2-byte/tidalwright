@@ -203,12 +203,15 @@ export const touch = {
       if (a.state === 'raising' && B.ancY < surf(a.x, a.z) && a.y >= surf(a.x, a.z)) { touch.ring(a.x, a.z, 1.4, 1.6, 0.9); touch.drops(12, a.x, surf(a.x, a.z), a.z, 0.25, 1.2, 0.4, 0.014); touch.foam(2, a.x, a.z, 0.2, 0.25, 2.4, 0.6); }
       B.ancY = a.state === 'up' ? 1e3 : a.y;
       if (a.state !== 'up' && ry > s) {
-        const k = clamp((ry - s) / Math.max(0.3, ry - a.y), 0, 1), cx = rx + (a.x - rx) * k, cz = rz + (a.z - rz) * k;   // where it goes under
+        // the links as they are drawn (she lies back on a chain that sags, so it goes under nearer her than a straight line would)
+        const ch = dbg.gear?.chain, M = ch?.visible && ch.count > 1 ? ch.instanceMatrix.array : null, k = clamp((ry - s) / Math.max(0.3, ry - a.y), 0, 1);
+        let cx = rx + (a.x - rx) * k, cz = rz + (a.z - rz) * k, nl = 0; if (M) { while (nl < ch.count - 1 && M[nl * 16 + 13] > s) nl++; cx = M[nl * 16 + 12]; cz = M[nl * 16 + 14]; }
+        const letGo = (q, ring, big) => { if (M) { const i = Math.round(q * nl) * 16; touch.drip(M[i + 12], M[i + 13] - 0.05, M[i + 14], null, 0, 0, ring, big); } else touch.drip(rx + (a.x - rx) * q * k, ry + (a.y - ry) * q * k, rz + (a.z - rz) * q * k, null, 0, 0, ring, big); };
         if (a.y < s) touch.cut(B.chain, cx, cz, dt, 0.05);
         // she surges back on a wave: the chain lifts out of the sea and lets its water go
         const run = Math.hypot(rx - a.x, rz - a.z), pull = dt > 0 ? (run - B.run) / dt : 0; B.run = run; B.tight += (clamp(pull * 1.6, 0, 1) - B.tight) * Math.min(1, dt * (pull > 0.1 ? 5 : 0.8));
-        if (a.state === 'set' && B.tight > 0.12 && far(rx, rz, 45) === false) { B.drip += dt * 16 * B.tight; for (; B.drip > 1; B.drip--) { const q = k * (0.35 + 0.65 * r()); touch.drip(rx + (a.x - rx) * q, ry + (a.y - ry) * q, rz + (a.z - rz) * q, null, 0, 0, 0.13); } }
-        if (a.state === 'raising') { B.drip += dt * 34; for (; B.drip > 1; B.drip--) { const q = (1 - r() * r()) * k; touch.drip(rx + (a.x - rx) * q, ry + (a.y - ry) * q, rz + (a.z - rz) * q, null, 0, 0, 0.2, rr(1.2, 2.1)); }   // (most from the links just out of the sea)
+        if (a.state === 'set' && B.tight > 0.12 && far(rx, rz, 45) === false) { B.drip += dt * 16 * B.tight; for (; B.drip > 1; B.drip--) { letGo(0.35 + 0.65 * r(), 0.13, 1.4); } }
+        if (a.state === 'raising') { B.drip += dt * 34; for (; B.drip > 1; B.drip--) { letGo(1 - r() * r(), 0.2, rr(1.2, 2.1)); }   // (most from the links just out of the sea)
           if (a.y < s && r() < dt * 3.5) { touch.foam(1, cx, cz, 0.12, rr(0.12, 0.24), 1.6, 0.6); touch.ring(cx, cz, rr(0.5, 0.8), 1.2, 0.7); }   // each link breaks the surface as it comes
         }
       } else B.chain.on = false;
