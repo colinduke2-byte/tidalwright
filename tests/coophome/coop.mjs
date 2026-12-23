@@ -144,6 +144,7 @@ const JUNK_TIER = await A.evaluate(async () => (await import('./shipyard.js')).t
 const YACHT = await A.evaluate(async () => (await import('./shipyard.js')).tierOf('yacht'));   // (and the racing yacht)
 for (const tier of [7, 8, JUNK_TIER, YACHT]) {
   await A.evaluate(() => { if (__tw.docking.moored) __tw.docking.castOff(); }); await adv(3);
+  for (let i = 0; i < 15 && (await A.evaluate(() => !!__tw.docking.info().phase)); i++) await adv(1);   // (the old lines must be home: no new ones are thrown before that)
   await A.evaluate(async (tier) => {
     const T = __tw, DK = await import('./docking.js');
     T.yard.preview({ tier, owned: [0, tier], up: { bunk: 1 } }); T.boat.restoreRig({ reef: 0, anchor: 0 }); T.state.g.time = 14 / 24 * 1200;
