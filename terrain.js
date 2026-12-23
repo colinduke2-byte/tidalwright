@@ -301,10 +301,16 @@ export function createField({ home = null, kinds = {}, islands = ISLANDS, seabed
     const h = meshHeight(x, z);
     return home && x * x + z * z < r0 * r0 ? home.solid(x, z, h) : h;
   }
-  /** The island (shape record) a point belongs to, or null. */
+  /** The island (shape record) a point belongs to, or null. Where two reaches cross (Longfjord's covers half the Skerries) it is the one whose own ground is there. */
   function islandAt(x, z) {
-    for (let i = 0; i < shapes.length; i++) { const S = shapes[i], dx = x - S.x, dz = z - S.z; if (dx * dx + dz * dz < S.R1sq) return S; }
-    return null;
+    let A = null, asked = false;
+    for (let i = 0; i < shapes.length; i++) {
+      const S = shapes[i], dx = x - S.x, dz = z - S.z; if (dx * dx + dz * dz >= S.R1sq) continue;
+      if (!A) { A = S; continue; }
+      if (!asked) { asked = true; const v = A.shape.height(x, z); if (v != null && Number.isFinite(v)) return A; }
+      const v = S.shape.height(x, z); if (v != null && Number.isFinite(v)) return S;
+    }
+    return A;
   }
   const _h = new THREE.Color();
   function paint(x, z, h, ny, out) {

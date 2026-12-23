@@ -28,6 +28,17 @@ export const COLD_FRAG = () => `
           float cCool = 1.0 - smoothstep(0.1, 0.3, (cHi - cC.b) / max(cHi, 0.001));                                  // snow and gneiss are cool; turf, rust and shingle are not
           float cS = smoothstep(0.1, 0.72, cL) * mix(0.55, 1.0, cCool);                                                 // how much snow the painter laid here
           cS = max(cS, smoothstep(230.0, 330.0, vTwWorld.y) * smoothstep(0.52, 0.86, twNu.y) * 0.54);                   // on the tops nothing level is quite bare: the hollows of the stone hold snow
+          // low bare rock lying level (the skerries' backs, the seals' ledges): the ice's pavement, joints a few metres apart, damp hollows, a crust of pale lichen
+          float cPv = smoothstep(0.86, 0.95, twNu.y) * (1.0 - smoothstep(3.5, 6.0, vTwWorld.y)) * smoothstep(0.06, 0.1, cL) * (1.0 - smoothstep(0.42, 0.5, cL)) * smoothstep(-0.02, 0.02, (cC.b - cC.r) / max(cHi, 0.001)) * (1.0 - smoothstep(35.0, 90.0, distance(cameraPosition, vTwWorld)));
+          if (cPv > 0.01) {
+            vec2 pU = twTurn(vTwWorld).xz, pX = twTurn(twDx).xz, pY = twTurn(twDy).xz;
+            vec4 pA = textureGrad(uTwRockTex, pU * vec2(0.05859375, 0.08984375), pX * vec2(0.05859375, 0.08984375), pY * vec2(0.05859375, 0.08984375)), pB = textureGrad(uTwRockTex, pU * 0.2890625 + pA.ab * 0.1, pX * 0.2890625, pY * 0.2890625);
+            float pj = max(pA.b - 0.5, -0.4), pk = max(pB.b - 0.5, -0.4), pm = pA.a - 0.5, pn = pB.a - 0.5;
+            vec3 pC = cC * clamp(1.0 + 0.95 * pj + 0.5 * pk + 0.35 * pm + 0.3 * pn, 0.35, 1.5);
+            pC = mix(pC, vec3(0.34, 0.345, 0.33), 0.35 * smoothstep(0.10, 0.17, pn + 0.4 * pm));                          // lichen
+            pC *= mix(vec3(1.0), vec3(0.60, 0.64, 0.68), smoothstep(0.10, 0.26, -pm - 0.35 * pn));                           // damp
+            cC = diffuseColor.rgb = mix(cC, pC, cPv);
+          }
           float cR = 1.0 - smoothstep(0.7, 0.88, twNu.y);                                                             // how much of a face it is
           if (cS > 0.004 || cR > 0.0) {
             vec3 cP = twTurn(vTwWorld), cX = twTurn(twDx), cY = twTurn(twDy), cN = abs(twTurn(twNu));
@@ -64,7 +75,7 @@ export const COLD_DEEP = (much = '1.0 - smoothstep(0.80, 0.955, twNu.y)') => `
             dc = mix(dc, mix(vec3(0.22, 0.085, 0.115), vec3(0.40, 0.19, 0.225), clamp(0.5 + 1.6 * dk + dm, 0.0, 1.0)), 0.66 * dCr);
             dc = mix(dc, mix(vec3(0.115, 0.095, 0.035), vec3(0.22, 0.085, 0.045), smoothstep(-0.1, 0.15, dm + dk)) * (0.8 + 1.2 * dC.b), 0.62 * dTu);
             dc = mix(dc, mix(vec3(0.52, 0.17, 0.035), vec3(0.40, 0.27, 0.12), smoothstep(-0.05, 0.05, dm + 0.4 * dn)) * (0.7 + dC.b * 0.6), 0.8 * dSp);
-            float dSpk = smoothstep(0.20, 0.27, dC.b - 0.5 + 0.3 * dn) * (1.0 - smoothstep(7.0, 16.0, dL)); dc = mix(dc, vec3(0.62, 0.60, 0.54), 0.7 * dSpk);
+            float dSpk = smoothstep(0.20, 0.27, dC.b - 0.5 + 0.3 * dn) * (1.0 - smoothstep(7.0, 16.0, dL)); dc = mix(dc, dc * 1.5 + vec3(0.07, 0.065, 0.05), 0.55 * dSpk);
             diffuseColor.rgb = mix(diffuseColor.rgb, dc, dR * (1.0 - smoothstep(38.0, 60.0, dL) * 0.4));
           }
         }`;
