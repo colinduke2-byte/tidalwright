@@ -6,7 +6,7 @@ import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.
 import { DUCK } from './character.js';   // the helmsman's duck under the boom (his seated pose)
 import { buildBoatModel, flagGlow, flogBoom, BOOM_HELD, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
-import { createSprayFx } from './spray.js';   // Phase 7: spray off the bow and the wake of every boat, and rain rings near the camera
+import { createSprayFx, sprayLight } from './spray.js';   // Phase 7: spray off the bow and the wake of every boat, and rain rings near the camera
 import { heelTune, drawnHeel, bowLift, waveRollOf } from './heel.js';
 import { surfWaterGlsl } from './surf.js';   // Phase 9 surf: the numbers of the beach surf drawn in WATER_FRAG's shoreline block   // the heel pass: how much of the wind's pressure and the waves' motion each boat is drawn with
 import { createGusts, GUST_GLSL, GUST_STREAK } from './gusts.js';   // seaway: the gust field (cat's-paws), shared by the sailing model and the water
@@ -2175,17 +2175,18 @@ function createSpray(scene) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   geo.setIndex([0, 1, 2, 0, 2, 3]);
   const aA = new THREE.InstancedBufferAttribute(new Float32Array(SPRAY_MAX * 4), 4);   // x, y, z, radius (m)
+const { uniforms: SPRAY_LIGHT, vert: SPRAY_LIGHT_VERT, frag: SPRAY_LIGHT_FRAG } = sprayLight(LOOK);   // (spray.js: the sun and the lamps on the drops)
   const aB = new THREE.InstancedBufferAttribute(new Float32Array(SPRAY_MAX * 4), 4);   // velocity, age 0..1
   const aC = new THREE.InstancedBufferAttribute(new Float32Array(SPRAY_MAX * 2), 2);   // seed 0..1, kind (0 drops .. 1 mist)
   aA.setUsage(THREE.DynamicDrawUsage); aB.setUsage(THREE.DynamicDrawUsage); aC.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aA', aA); geo.setAttribute('aB', aB); geo.setAttribute('aC', aC);
   geo.instanceCount = 0; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uCol: { value: LOOK.spray }, uWet: LOOK.wetK, uBio: LOOK.bio },   // sky.js tints it (bioluminescent at night)
+    uniforms: { uCol: { value: LOOK.spray }, uWet: LOOK.wetK, uBio: LOOK.bio, ...SPRAY_LIGHT },   // sky.js tints it (bioluminescent at night)
     transparent: true, depthWrite: false,
     vertexShader: /* glsl */`
-      attribute vec4 aA, aB; attribute vec2 aC;
-      varying vec2 vUv; varying vec4 vK; varying float vSw, vFar;   // age, seed, kind, thinness; how far the puff has swollen; far-off 0..1
+      attribute vec4 aA, aB; attribute vec2 aC; ${SPRAY_LIGHT_VERT}
+      varying vec2 vUv; varying vec4 vK; varying float vSw, vFar, vEl;   // age, seed, kind, thinness; how far the puff has swollen; far-off 0..1
       void main() {
         float age = aB.w, kind = aC.y;
         vec4 c = viewMatrix * vec4(aA.xyz, 1.0);
@@ -2204,7 +2205,9 @@ function createSpray(scene) {
         gl_Position = projectionMatrix * c;
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uCol; uniform float uWet, uBio; varying vec2 vUv; varying vec4 vK; varying float vSw, vFar;
+      uniform vec3 uCol; uniform float uWet, uBio; varying vec2 vUv; varying vec4 vK; varying float vSw, vFar, vEl; ${SPRAY_LIGHT_FRAG}
+        vEl = 1.0 / (1.0 + min(sp * 0.42 * (1.0 - 0.7 * age), 2.6) * (1.0 - kind) * (1.0 - 0.6 * vFar));   // a flying drop is a short streak along its path, a slow one a bead
+        sprayLight(aA.xyz, c.xyz, dir);
       vec2 sprHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
       void main() {
         float r2 = dot(vUv, vUv);
@@ -2212,23 +2215,28 @@ function createSpray(scene) {
         float age = vK.x, kind = vK.z, edge = 1.0 - smoothstep(0.55, 1.0, r2);
         // the haze: a soft body, thin while the drops are young
         float haze = (exp(-r2 * 3.2) - 0.04) * edge;
-        // the fine drops: one to a cell of a small jittered grid, each a crisp point, some cells empty
-        vec2 g = vUv * 2.6 + vK.y * 37.0, id = floor(g), h = sprHash(id);
-        float rad = (0.10 + 0.16 * h.x) / vSw;                                       // (the drops keep their size as they spread)
-        float re = max(rad, fwidth(vUv.x) * 1.8);                                    // never finer than a pixel: fainter instead
-        float drop = (1.0 - smoothstep(re * 0.55, re, length(fract(g) - 0.5 - (h - 0.5) * 0.5))) * (rad * rad) / (re * re) * step(0.3, fract(h.x * 7.3 + h.y)) * edge;
+        // the drops: one to a cell of a jittered grid whose cells lie along the path, coarser in one puff than in the next, a few
+        // big drops among many fine ones, some cells empty; they tear into finer ones as they fly, and the last of them is mist
+        float fine = mix(1.5, 2.9, fract(vK.y * 7.13));
+        vec2 g = vUv * vec2(fine * 1.35, fine * 0.75) + vK.y * 37.0, id = floor(g), h = sprHash(id);
+        float big = fract(h.x * 7.3 + h.y); big *= big * big;                        // (one drop in ten is large)
+        float rad = (0.055 + 0.20 * big) * (1.35 - 0.75 * age) / (fine * vSw);       // in the puff's own radius (they keep their size as it spreads)
+        float re = max(rad, fwidth(vUv.x) * 1.1);                                    // never finer than a pixel: fainter instead
+        vec2 q = (fract(g) - 0.5 - (h - 0.5) * vec2(0.55, 0.3)) / vec2(fine * 1.35, fine * 0.75); q.y *= vEl;
+        float ql = length(q), drop = (1.0 - smoothstep(re * 0.35, re, ql)) * (rad * rad) / (re * re) * step(0.25, fract(h.x * 3.7 + h.y * 5.1)) * edge;
+        vec3 li = sprayLit(ql > 1e-4 ? q / max(re, 1e-4) : vec2(0.0), drop);
         float young = 1.0 - smoothstep(0.25, 0.85, age);
-        float near = mix(drop * (0.35 + 0.6 * young) + haze * (0.05 + 0.05 * age), haze * 0.13, kind);
+        float near = mix(drop * (0.35 + 0.6 * young) + haze * (0.035 + 0.05 * age), haze * 0.10, kind);
         // far off the puff is its brighter drops in a thin haze
         float puff = drop * (0.4 + 0.6 * young) + haze * mix(0.16, 0.04, sqrt(age));   // (never a solid round body: from a high camera those read as white balls)
-        puff = mix(puff, haze * 0.13, kind);
+        puff = mix(puff, haze * 0.10, kind);
         float a = mix(near, puff, vFar);
         a *= (1.0 - smoothstep(0.6, 1.0, age)) * smoothstep(0.0, 0.06 + 0.2 * kind, age + 0.03) * vK.w;   // mist fades in; everything fades out
         a = min(1.0, a);
         if (a <= 0.004) discard;
         // in rain and storms at night the spray is grey-white spume, not a teal glow
         float wk = uWet * uBio;
-        vec3 sc = uCol * (1.04 - 0.14 * max(age, kind));
+        vec3 sc = uCol * (1.04 - 0.14 * max(age, kind)) * li.x + li.y * uGlint + vLamp * li.z;
         sc = mix(sc, vec3(dot(sc, vec3(0.3, 0.59, 0.11))) * (1.0 - 0.3 * wk), 0.65 * wk);
         gl_FragColor = vec4(sc, a * (1.0 - 0.25 * wk));
         #include <tonemapping_fragment>
