@@ -32,6 +32,7 @@ import { TAU, N, fbm, sm, mix, clamp, ridged, mulberry, profile } from '../../..
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
 import { strataMaterial, cliffFaces } from '../../../cliff-kit.js';
+import { touch } from '../../../watertouch.js';   // the falls beat the fjord white
 import { seabed } from '../seabed.js';
 import { fjordPlan, GNEISS } from './plan.js';
 import { dressTown, townFar, townWarm } from '../town.js';
@@ -838,7 +839,6 @@ function fallMesh(b, G, H, f) {
     prev = row;
   }
   const foot = G.shore(f.s, f.side, -4);
-  b.add(S.unitIco, S.mat(foot.x, 0.05, foot.z, 0, 0, 0, 7, 0.25, 7), S.C('#eef4f6'));   // the foam where it meets the fjord
   return { x: foot.x, z: foot.z, y: topY };
 }
 
@@ -984,7 +984,7 @@ export function* build(I, ctx) {
   for (const q of ice.userData.face) obstacles.push(q);   // the face, where it stands out over the water in front of the ice's ramp
   yield 'ice';
   // waterfalls down the deepest gullies
-  const fb = new S.Builder((I.seed || 1) * 3 + 1), falls = fallsPlan(G).map((f) => ({ ...f, ...fallMesh(fb, G, H, f) }));
+  const fb = new S.Builder((I.seed || 1) * 3 + 1), falls = fallsPlan(G).map((f) => ({ ...f, ...fallMesh(fb, G, H, f) })); for (const f of falls) K.disposers.push(touch.source({ x: f.x, z: f.z, w: 5, kind: 'fall' }));   // where each meets the fjord: beaten white, and no hard edge to it
   if (fb.tris) { const m = new THREE.Mesh(fb.geometry(), S.mats().solid); m.name = 'north-falls'; m.updateMatrix(); m.matrixAutoUpdate = false; K.group.add(m); }
   yield 'falls';
   yield* dressTown(K, I);   // Ravenhithe on the shelf (task 2.4; only for a record with a `town`)

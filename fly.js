@@ -23,6 +23,7 @@ import { held as heldKey, kbd } from './controls-settings.js';   // the player's
 import { FLY, FLIES, FLY_BY, FLY_SPECIES, normalizeFly, kitReady, nextFly, flyMatch, strokePhase, rodElevation, loopProgress,
   carriedAfter, castReach, presentCast, judgeCast, falseCastSpook, wadeSpook, interestOnStrip, interestSitting, strikeHold, flyRule,
   pickShow, standCheck } from './fly-rules.js';
+import { touch } from './watertouch.js';   // rings on the water
 import { onShift } from './origin.js';   // the moving origin (PHASE11.md)
 import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
 
@@ -35,7 +36,7 @@ const fmtKg = (kg) => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(kg 
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const ROD_N = 12, LINE_N = 72, RING_N = 28, SLOTS = FLY.spawn.max + 1;
+const ROD_N = 12, LINE_N = 72, SLOTS = FLY.spawn.max + 1;
 const ARM_STATE = { off: 'idle', idle: 'idle', false: 'charge', shoot: 'whip', lay: 'flight', fishing: 'wait', take: 'bite', fight: 'fight', landed: 'landed', retract: 'retract' };
 
 const CSS = `
@@ -116,14 +117,20 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   const flyMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035, 0), flyMat); flyMesh.visible = false; flyMesh.name = 'fly-fly'; scene.add(flyMesh);
   const COL = { cane: new THREE.Color(0x8a5a2b), wrap: new THREE.Color(0x3a2216), line: new THREE.Color(0xd8c870), backing: new THREE.Color(0xf2f0e6), leader: new THREE.Color(0xb4c2c2), wet: new THREE.Color(0x9a9258) };
 
-  // ------------------------------------------------------------------ rings on the water: one instanced mesh, additive, faded by colour
-  const ringMesh = new THREE.InstancedMesh(new THREE.RingGeometry(0.84, 1, 32).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), RING_N);
-  ringMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); ringMesh.frustumCulled = false; ringMesh.renderOrder = 3; ringMesh.name = 'fly-rings';
-  const rings = []; for (let i = 0; i < RING_N; i++) { rings.push({ x: 0, z: 0, age: 1, life: 1, size: 1, k: 0 }); ringMesh.setColorAt(i, new THREE.Color(0, 0, 0)); }
-  ringMesh.visible = false; scene.add(ringMesh);
-  let ringNext = 0, ringsLive = 0;
-  function ring(x, z, size, k = 0.5, life = 1.2) { const r = rings[ringNext++ % RING_N]; r.x = x; r.z = z; r.size = size; r.k = k; r.life = life; r.age = 0; }
+  // ------------------------------------------------------------------ rings on the water (watertouch.js)
+  const ring = (x, z, size, k = 0.5, life = 1.2) => touch.ring(x, z, size, life * 1.2, k * 1.3);
+
+  // the line and the water: it picks water up where it lies, throws it off in the first false casts, cuts the sea where a fish takes it down
+  const cutE = {}, cutF = {}, cutL = {}; let wetLine = 0, flyAir = false;
+  function lineWater(dt, t) {
+    if (raw === 'fishing' || raw === 'take' || raw === 'fight' || raw === 'lay') wetLine = 1;
+    else if (wetLine > 0) {
+      wetLine = Math.max(0, wetLine - dt / 3.2);
+      if (raw === 'false' || raw === 'shoot') { let n = dt * 46 * wetLine * wetLine; n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); for (; n > 0; n--) { const k = (ROD_N + 2 + Math.floor(Math.random() * (LINE_N - 3))) * 3; touch.drip(P[k], P[k + 1], P[k + 2], null, Math.sin(castYaw) * 1.2 * (Math.random() - 0.5), Math.cos(castYaw) * 1.2 * (Math.random() - 0.5), 0.12); } }
+    }
+    if (raw === 'fight') { for (let j = 2; j < LINE_N; j++) { const k = (ROD_N + j) * 3; if (P[k + 1] <= surf(P[k], P[k + 2], t) + 0.01) { touch.cut(cutE, P[k], P[k + 2], dt, 0.02); break; } } } else cutE.on = false;
+    if (raw === 'fishing') touch.cut(cutL, fl.x, fl.z, dt, 0.015); else if (raw === 'retract' && lineLen > 0.5) { const k = clamp(stT() / 0.6, 0, 1); touch.cut(cutL, lerp(fl.x, tip.x, k), lerp(fl.z, tip.z, k), dt, 0.02); } else cutL.on = false;
+  }
 
   // ------------------------------------------------------------------ fish meshes: one instanced mesh per species, a slot per fish
   const meshes = new Map();
@@ -630,7 +637,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     wadeSpeed = player ? Math.hypot(player.velocity.x, player.velocity.z) : 0;
     if (msgT > 0) { msgT -= dt; if (msgT <= 0) { msg = ''; msgSub = ''; msgTone = ''; } }
     if (panelHold > 0) panelHold -= dt;
-    updateRings(dt, t);
+   
     api.castBack = api.on && FLY.cam.raw.includes(raw);
     if (!api.on) { if (panelHold > 0) updateUI(dt, ctx); else { setShow(panel, 'panel', false); } return; }
     // put away: another tool chosen, out of the water, off your feet
@@ -642,6 +649,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     // fish
     spawnT -= dt; if (spawnT <= 0) { spawnT = rand(FLY.spawn.every[0], FLY.spawn.every[1]); trySpawn(t); }
     updateFish(dt, t);
+    lineWater(dt, t);
     if (ctx.cancel && raw !== 'idle' && raw !== 'landed' && raw !== 'retract') {
       if (raw === 'fight') { const f = hook.fish; if (f) { f.mode = 'spooked'; f.speed = 3; f.gone = 0.3; } hook.fish = null; hook.sp = null; say('You let the fish go', 2); dbg.lastEnd = 'cancel'; }
       setRaw('retract');
@@ -690,7 +698,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
         waterLine(cast.tx, surf(cast.tx, cast.tz, t), cast.tz, 0.6 * (cast.kind === 'clean' ? 0.3 : 1), t);
         for (let j = 0; j < LINE_N; j++) { const q = (ROD_N + j) * 3; P[q] = lerp(layFrom[j * 3], P[q], k); P[q + 1] = lerp(layFrom[j * 3 + 1], P[q + 1], k); P[q + 2] = lerp(layFrom[j * 3 + 2], P[q + 2], k); }
         lineColours(vis, 2);
-        if (k >= 1) present(t);
+        if (k >= 1) { for (let j = 12; j < LINE_N; j += 3) { const q = (ROD_N + j) * 3; touch.ring(P[q], P[q + 2], 0.14 + 0.1 * cast.splash, 0.9, 0.6); } if (cast.splash > 0.5) touch.splash(cast.tx, surf(cast.tx, cast.tz, t), cast.tz, 5, 0.8, 0.5, 0.05); present(t); }
         api.active = true; break;
       }
       case 'fishing': {
@@ -730,7 +738,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
       }
       case 'fight': {
         env.ox = hand.x; env.oz = hand.z; env.drag = dragSet;
-        rodHand.update(dt, true, ctx, Math.atan2(F.x - hand.x, F.z - hand.z)); env.side = rodHand.side; env.lift = rodHand.lift;
+        rodHand.update(dt, true, ctx, Math.atan2(F.x - hand.x, F.z - hand.z)); env.side = rodHand.side; env.lift = rodHand.lift; if (stT() < dt) flyAir = false;
         const ev = stepFight(F, held, dt, env);
         if (ev) { lastEv = ev; note('ev:' + ev); }
         if (ev === 'jump') { ring(F.x, F.z, 1.6, 0.9, 1.3); try { sfx.splash(0.7); } catch (e) { /* sound is a nicety */ } say('It jumps! Let go', 1.4, 'warn'); }
@@ -740,8 +748,10 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
         // draw the fish
         const f = hook.fish, sy = surf(F.x, F.z, t), wd = depthAt(F.x, F.z);
         let y = sy - Math.min(F.dep, Math.max(0.15, wd - 0.12)), pitch = 0, roll = 0;
-        if (F.jump >= 0) { const u = F.jump / F.jumpDur; y = sy + Math.sin(u * Math.PI) * F.jumpH; pitch = 0.9 * (1 - 2 * u); roll = 0.6 * Math.sin(u * 7); }
+        if (F.jump >= 0) { const u = F.jump / F.jumpDur; y = sy + 4 * u * (1 - u) * F.jumpH; pitch = 0.9 * (1 - 2 * u); roll = 0.6 * Math.sin(u * 7); }
         hook.y = y;
+        { const air = F.jump >= 0; if (air !== flyAir) { flyAir = air; touch.splash(F.x, sy, F.z, 14 + Math.round(24 * F.k), 1.6 + 1.4 * F.k, 0.8, 0.12 + 0.2 * F.k); if (!air) ring(F.x, F.z, 1.2 + F.k, 0.8, 1.2); }
+          if (!air && F.dep < 0.8) { touch.cut(cutF, F.x, F.z, dt, 0.06 + 0.12 * F.k); if (F.phase === 'run' && Math.random() < dt * (4 + 5 * F.k)) touch.splash(F.x, sy, F.z, 3 + Math.round(4 * F.k), 1.2 + F.k, 0.5, 0.06); } else cutF.on = false; }
         if (f) { const a = F.phase === 'run' ? Math.atan2(F.rdx, F.rdz) : Math.atan2(hand.x - F.x, hand.z - F.z) + (F.face || 0) * (1.15 - 0.5 * Math.max(0, F.opp)) * clamp(F.stam * 1.6, 0, 1); f.yaw += wrap(a - f.yaw) * Math.min(1, dt * 5); f.x = F.x; f.z = F.z; drawFish(f.m, f.slot, F.x, y, F.z, f.yaw, pitch, roll, f.len, F.phase === 'run' ? 1.5 : 0.8, f.ph += dt * 9); }
         if (Math.random() < dt * (F.phase === 'run' ? 6 : 1.5)) ring(F.x, F.z, 0.5 + F.k, 0.35, 0.9);
         elevT = F.phase === 'run' || F.jump >= 0 ? 0.75 : 1.15 - 0.3 * F.T;
@@ -789,19 +799,6 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   function stripFly(len) {
     const dx = hand.x - fl.x, dz = hand.z - fl.z, d = Math.hypot(dx, dz) || 1;
     fl.x += dx / d * Math.min(len, d); fl.z += dz / d * Math.min(len, d); fl.depth = Math.max(0, fl.depth - 0.08);
-  }
-  function updateRings(dt, t) {
-    let live = 0;
-    for (let i = 0; i < RING_N; i++) {
-      const r = rings[i];
-      if (r.age >= r.life) { if (r.k > 0) { r.k = 0; ringMesh.setMatrixAt(i, ZERO); ringMesh.setColorAt(i, _col.setRGB(0, 0, 0)); } continue; }
-      r.age += dt; live++;
-      const u = clamp(r.age / r.life, 0, 1), s = r.size * (0.3 + 0.9 * u), a = r.k * (1 - u) * (1 - u) * 0.55;
-      _m.compose(_p.set(r.x, surf(r.x, r.z, t) + 0.02, r.z), _q.identity(), _s.set(s, 1, s));
-      ringMesh.setMatrixAt(i, _m); ringMesh.setColorAt(i, _col.setRGB(a, a, a));
-    }
-    if (live || ringsLive) { ringMesh.instanceMatrix.needsUpdate = true; if (ringMesh.instanceColor) ringMesh.instanceColor.needsUpdate = true; }
-    ringsLive = live; ringMesh.visible = live > 0;
   }
   const _col = new THREE.Color();
 
@@ -913,7 +910,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   api.debug = dbg;
   // The origin moved (origin.js): the rod, the line, the fly, the rings, the fight and the sight fish move by (-dx, -dz).
   api.offShift = onShift((dx, dz) => {
-    for (const v of [hand, tip, butt, look, fl, kitMesh.position, flyMesh.position, ...rings, ...fishes]) { v.x -= dx; v.z -= dz; }
+    for (const v of [hand, tip, butt, look, fl, kitMesh.position, flyMesh.position, ...fishes]) { v.x -= dx; v.z -= dz; }
     cast.tx -= dx; cast.tz -= dz; cast.sx -= dx; cast.sz -= dz;
     if (F.P) { F.x -= dx; F.z -= dz; }
     for (const A of [P, layFrom]) for (let i = 0; i + 2 < A.length; i += 3) { A[i] -= dx; A[i + 2] -= dz; }

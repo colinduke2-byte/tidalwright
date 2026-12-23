@@ -537,8 +537,8 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
       if (!M) { if (!pending) hook.on = false; return; }
       const p = b.position, H = M.hull, f0x = Math.sin(b.heading), f0z = Math.cos(b.heading);
       if (Number.isFinite(lastX) && Math.hypot(p.x - lastX, p.z - lastZ) > DOCK.jump) { release(true); hook.x = p.x; hook.z = p.z; return; }   // something else moved her: let go
-      const e = Math.max(1.5, 0.22 * H.L), k = -G * DOCK.swell / (2 * e);
-      let sx = k * (ocean.heightAt(M.x + e, M.z, t) - ocean.heightAt(M.x - e, M.z, t)), sz = k * (ocean.heightAt(M.x, M.z + e, t) - ocean.heightAt(M.x, M.z - e, t));
+      const e = Math.max(1.5, 0.22 * H.L), k = -G * DOCK.swell / (2 * e), f = ocean.feelAt ?? ocean.heightAt;   // (with the wake of whoever goes by: she surges, her lines take it)
+      let sx = k * (f(M.x + e, M.z, t, b.group) - f(M.x - e, M.z, t, b.group)), sz = k * (f(M.x, M.z + e, t, b.group) - f(M.x, M.z - e, t, b.group));
       const sl = Math.hypot(sx, sz); if (sl > DOCK.swellMax) { sx *= DOCK.swellMax / sl; sz *= DOCK.swellMax / sl; }
       const wk = DOCK.wind * Math.min(wsp, DOCK.windMax);
       const E = M.env; E.ax = sx + wk * wx; E.az = sz + wk * wz; E.y = p.y; E.roll = S.roll + S.rollV * dt; E.pitch = S.pitch;

@@ -20,6 +20,7 @@ import { DAY_SECONDS } from '../state.js';
 import { landPaint } from '../farmland.js';
 import { addFarLand, farStands } from '../farmland-far.js';
 import { LAND } from './land-gullhaven.js';
+import { touch } from '../watertouch.js';   // splashes, rings, drips, sand: one look for all of them
 
 export const GULL = ISLANDS.find((I) => I.id === 'cliffs');
 // Arches: a = angle from the harbour axis. W = half the clear width between the pillar faces, spring = height where the
@@ -609,7 +610,7 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
   const alongMouth = (p) => (p.x - mi.x) * C.rx + (p.z - mi.z) * C.rz;   // 0 at the inner end, ~15.5 at the outer
 
   // --- streaming
-  const st = { state: 'far', gen: null, res: null, group: null, water: null, spray: null, chestMesh: null, glints: null };
+  const st = { state: 'far', gen: null, res: null, group: null, water: null, chestMesh: null, glints: null };
   const clock = { t0: 0, ms: 5, over() { return performance.now() - this.t0 > this.ms; } };
   const waterMat = new THREE.MeshBasicMaterial({ color: '#5fb8c0', transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide });
   /** One mesh of the hollowed rock and its skin: the faces of the hollowed rock that the skin covers are left out. */
@@ -648,13 +649,10 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
     // seen from outside, the flooded mouth: a sheet of sea filling the hole in the rock face (fades in as the tide rises)
     const curtain = new THREE.Mesh(new THREE.CircleGeometry(C.mouthR + 0.7, 20), new THREE.MeshBasicMaterial({ color: '#4fa6b4', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
     curtain.position.set(face.x + C.rx * 0.6, mo.y, face.z + C.rz * 0.6); curtain.rotation.y = Math.atan2(C.rx, C.rz); curtain.renderOrder = 3; curtain.name = 'isx-gate-curtain'; group.add(curtain);
-    const sprayG = new THREE.BufferGeometry(), sp = new Float32Array(40 * 3); sprayG.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-    const spray = new THREE.Points(sprayG, new THREE.PointsMaterial({ color: '#f4fbff', size: 0.35, transparent: true, opacity: 0.85, depthWrite: false }));
-    spray.frustumCulled = false; group.add(spray);
     // the chest on the beach (until taken)
     const cy = world.groundAt(C.chest.x, C.chest.z), cb = new PP.Batch(); PP.chest(cb, C.chest.x, cy, C.chest.z, C.th + Math.PI, 0.85, false);
     const chestMesh = cb.mesh(res.lightAt); group.add(chestMesh);
-    return { group, water, spray, chestMesh, curtain, tris: geometry.index.count / 3 + cb.tris };
+    return { group, water, chestMesh, curtain, tris: geometry.index.count / 3 + cb.tris };
   }
   function dispose() {
     if (st.state === 'live') {
@@ -729,15 +727,11 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
       st.water.position.y = wy; st.water.visible = k > 0.03;
       const lit = 1 - 0.8 * SHARED.night.value; waterMat.color.set('#5fb8c0').multiplyScalar(lit); st.curtain.material.color.set('#4fa6b4').multiplyScalar(lit);   // (unlit water: dark after dark)
       st.curtain.material.opacity = 0.88 * sm(0.35, 0.9, k); st.curtain.visible = k > 0.35;
-      const sp = st.spray.geometry.attributes.position.array, shut = !isOpen();
-      sprayT += dt;
-      for (let i = 0; i < 40; i++) {
-        const ph = (t * 0.7 + i * 0.137) % 1, a = i * 2.39;
-        sp[i * 3] = face.x + C.tx * Math.sin(a) * 1.4 + C.rx * ph * 1.8;
-        sp[i * 3 + 1] = shut ? wy + Math.sin(ph * Math.PI) * (0.6 + 0.5 * Math.sin(a * 3)) : -10;
-        sp[i * 3 + 2] = face.z + C.tz * Math.sin(a) * 1.4 + C.rz * ph * 1.8;
+      const shut = !isOpen();
+      if (shut && (sprayT -= dt) <= 0) {   // the sea works at the shut mouth: a slap of water now here, now there
+        sprayT = 0.25 + 0.5 * Math.random(); const a = (Math.random() * 2 - 1) * 1.4, x = face.x + C.tx * a + C.rx * 0.5, z = face.z + C.tz * a + C.rz * 0.5;
+        touch.drops(5, x, wy, z, 0.15, 1.2 + 1.2 * Math.random(), 0.5, 0.014, C.rx * 0.7, C.rz * 0.7); touch.foam(1, x + C.rx, z + C.rz, 0.3, 0.3, 2.4, 0.6);
       }
-      st.spray.geometry.attributes.position.needsUpdate = true;
       // places and messages
       if (player) {
         const p = player.position;
@@ -750,7 +744,7 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
     },
   };
   function finish(res) {
-    st.res = res; st.group = res.group; st.water = res.water; st.spray = res.spray; st.chestMesh = res.chestMesh; st.curtain = res.curtain; st.state = 'live'; st.gen = null;
+    st.res = res; st.group = res.group; st.water = res.water; st.chestMesh = res.chestMesh; st.curtain = res.curtain; st.state = 'live'; st.gen = null;
     st.chestMesh.visible = !found(chestId);
     root.add(res.group);
   }

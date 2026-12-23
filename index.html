@@ -156,6 +156,7 @@ import { installRuinsGround, createRuins } from './ruins.js';            // M: s
 import { createOpenSea } from './opensea.js';   // what comes and goes on the open water between the islands
 import { withLandmarks, createLandmarks } from './landmarks.js';        // J: sea landmarks
 import { createAvoid } from './avoid.js';                              // animals steer round each other, boats and the sea floor
+import { touch } from './watertouch.js';
 import { createPelagic } from './pelagic.js';                           // J: open-water life
 import { createDanger } from './danger.js';                             // B: health and black-out
 import { createSharks } from './sharks.js';                             // B
@@ -196,7 +197,7 @@ import { createCarvings } from './carvings.js';                                 
 import { createWayfinder } from './wayfinder.js';                                                // modes: Wayfinder (no compass, read the signs)
 import { createLeadMarks } from './leadmarks.js';                                              // Wayfinder: Gullhaven's leading marks (the white stack and the notch)
 import { createRegionLoader, LEAVE_HYST } from './regions/loader.js';   // Phase 11 (2.1): crossings between the home sea, the open sea and other regions
-import { REGION } from './region.js';   // Phase 11 (4.1): the region this page is in goes on the wire (net.js rg)
+import { REGION, zoneAt } from './region.js';   // Phase 11 (4.1): the region this page is in goes on the wire (net.js rg)
 import { sfx } from './sfx.js';   // Phase 12 (1.3): the small sound effects, handed to region systems (regionCtx)
 import { createBoatKit } from './boatkit.js';   // Phase 12 (2.7 near): full boat models for a region's own boats (regionCtx.boatKit)
 
@@ -294,7 +295,9 @@ const ocean = createOcean(scene);
 // The boat collides through groundAt; treat the dock (posts and deck) as solid ground for the boat only.
 const dock = world.dock;
 const regionQuay = createQuayGround(world, here);
+const MUD = { mangrove: 1, flats: 1 }, STONE = { reef: 1, atoll: 1 };   // (grounding.js: what lies under her keel, by the kind of place)
 const boatWorld = Object.assign(Object.create(world), {
+  bottomAt(x, z) { const k = zoneAt(x, z); return !k ? '' : MUD[k.kind] ? 'mud' : STONE[k.kind] && k.id !== 'reef-home' ? 'rock' : ''; },
   groundAt(x, z) {
     if (!atHome()) { return regionQuay(x, z) ?? world.groundAt(x, z); }   // Phase 11 (2.2): the home sea's docks and rocks below are all home content (but its own quays are solid: integrate.js)
     if (dock && Math.abs(x - 0.5) < 2.2 && z < -23 && z > -52) return 1;
@@ -363,6 +366,7 @@ map = createMap({ world, state, boat, player, market, camera, net: { peers: () =
   canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
   onOpen: () => { keys.clear(); pressed.clear(); } });
 const encounters = createEncounters({ scene, world, ocean, camera, player, boat, state, life });
+touch.init({ scene, ocean, camera, ripples: () => pelagic && pelagic.ripples, silt: (x, y, z, n, v, size) => critters.systems.puffs.sand(x, y, z, n, v, size) });   // watertouch.js: what people, gear and small things do to the water
 journal = createJournal({ state, player, camera, life, menu, inv, map,
   canOpen: () => !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0) && !window.__tw?.lobby?.isOpen });
 window.__twChart = createWorldChart({ state, map, boat, player, journal, cruiseSpeed: () => voyage.cruiseSpeed(), forecast: (v) => weather.forecast(v),
@@ -436,6 +440,7 @@ const avoid = createAvoid({ scene, camera, world, ocean, boat, player, yard });
 life.setDrawnOffset(avoid.offsetOf); sharks.setDrawnOffset(avoid.offsetOf); critters.setDrawnOffset(avoid.offsetOf);   // spear, hook and sonar hits are where the animal is drawn, not where its script put it
 isle = createIslandPlaces({ scene, world, state, player, log, ocean, hemi, danger,
   hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });   // T
+if (ocean.force) ocean.force.tide = () => isle.tides.phase();   // seaforce.js: the coastal stream and the tide are one
 const trails = createTrails({ world, state, player, ocean, weather, ui: isle.ui, tides: isle.tides });   // Phase 8 plants
 const rowing = createRowing({ scene, boat, player, ocean, net, state });   // U: O at the helm, oars out or in
 mangroves = createMangroves({ scene, world, boat, player, camera, state, rowing });   // U
@@ -1017,6 +1022,7 @@ function step(dt) {
   if (net.mode === 'host') sharedW.enc = encounters.share();                 // co-op: the host's encounters, replayed by guests
   else if (net.mode === 'guest') { const hf = net.hostFrame(); encounters.follow(!hf || hf.rg === net.frame().rg ? net.hostPresence()?.w?.enc : NO_ENC); }   // (4.1: not the host's while in another region)
   encounters.update(dt, t);
+  touch.boat(boat, dt); touch.update(dt, t);
   openSea.update(dt, t, focus);
   pelagic.update(dt, t, focus, player.mode);
   islandLife.update(dt, t, focus, player.mode);

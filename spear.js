@@ -30,6 +30,7 @@ import { buildSpeciesMesh, speciesById } from './sealife.js';
 import { spearEase } from './fight.js';   // easier fights helper (assist.js)
 import { held } from './controls-settings.js';   // the player's chosen keys
 import { shiftXZ, shiftArray, shiftObjects, shiftInstances } from './origin.js';   // Phase 11: the moving origin (player.shift calls kit.shift)
+import { touch } from './watertouch.js';   // splashes, rings, drips, sand: one look for all of them
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -217,34 +218,8 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
   // a glint over a spear lying on the seabed
   const beacon = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 5, 20), new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0.8, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
   beacon.visible = false; beacon.renderOrder = 30; beacon.frustumCulled = false; scene.add(beacon);
-  // sand kicked up by a miss or a scratch: one small pool of points
-  const SAND = 40, sand = { p: new Float32Array(SAND * 3), v: new Float32Array(SAND * 3), life: new Float32Array(SAND), i: 0, n: 0 };
-  const sandGeo = new THREE.BufferGeometry(); sandGeo.setAttribute('position', new THREE.BufferAttribute(sand.p, 3).setUsage(THREE.DynamicDrawUsage));
-  const sandPts = new THREE.Points(sandGeo, new THREE.PointsMaterial({ color: '#e9d9b0', size: 0.16, transparent: true, opacity: 0.55, depthWrite: false, sizeAttenuation: true }));
-  sandPts.frustumCulled = false; sandPts.visible = false; sandPts.renderOrder = 5; scene.add(sandPts);
-  for (let i = 0; i < SAND; i++) sand.p[i * 3 + 1] = -9999;
-  function sandPuff(x, y, z, n = 10, spread = 0.3) {
-    for (let j = 0; j < n; j++) {
-      const i = sand.i, k = i * 3; sand.i = (i + 1) % SAND;
-      sand.p[k] = x + (rng() - 0.5) * spread; sand.p[k + 1] = y + rng() * 0.1; sand.p[k + 2] = z + (rng() - 0.5) * spread;
-      sand.v[k] = (rng() - 0.5) * 1.2; sand.v[k + 1] = 0.3 + rng() * 0.7; sand.v[k + 2] = (rng() - 0.5) * 1.2; sand.life[i] = 1.1 + rng() * 0.9;
-    }
-    sand.n = SAND; sandPts.visible = true;
-  }
-  function updateSand(dt) {
-    if (!sand.n) return;
-    let alive = 0;
-    for (let i = 0; i < SAND; i++) {
-      if (sand.life[i] <= 0) continue;
-      const k = i * 3; sand.life[i] -= dt;
-      if (sand.life[i] <= 0) { sand.p[k + 1] = -9999; continue; }
-      alive++; const dr = Math.exp(-dt * 2.2);
-      sand.v[k] *= dr; sand.v[k + 2] *= dr; sand.v[k + 1] = sand.v[k + 1] * dr - 0.12 * dt;
-      sand.p[k] += sand.v[k] * dt; sand.p[k + 1] += sand.v[k + 1] * dt; sand.p[k + 2] += sand.v[k + 2] * dt;
-    }
-    sandGeo.attributes.position.needsUpdate = true;
-    if (!alive) { sand.n = 0; sandPts.visible = false; }
-  }
+  // sand kicked up by a miss or a scratch: the same soft clouds the fins and the animals raise
+  function sandPuff(x, y, z, n = 10, spread = 0.3) { touch.silt(Math.max(3, Math.round(n * 0.5)), x, y, z, 0.4 + spread, 0.35 + spread * 0.6); }
 
   function refreshGear() {
     const d = data(), lv = level();
@@ -545,7 +520,6 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
      *  hand place (the speed), the hiding fish's targets and the stringer, by (-dx, -dz). */
     shift(dx, dz) {
       shiftObjects(dx, dz, gun, floatBuoy, floatLine, beacon);
-      shiftArray(sand.p, dx, dz); sandGeo.attributes.position.needsUpdate = true;
       K.lx -= dx; K.lz -= dz;
       for (const R of K.hiders) { R.tx -= dx; R.tz -= dz; }
       shiftXZ(dx, dz, kit.muzzle, kit.loadHand);
@@ -599,8 +573,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       if (!wet && K.hiders.length) K.hiders.length = 0;
       if (wet && kit.craft && (K.scanT -= dt) <= 0) { K.scanT = 0.2; herd(t); }
       if (K.hide > 0.6 && !K.saidStill && wet && spearOn) { K.saidStill = true; player.say('Lying still. The fish forget you and come closer.', t); }
-      if (K.press > 3.5 && wet && spearOn && t - K.saidWary > 240) { K.saidWary = t; player.say('The fish here have been hunted hard and keep their distance. Give this place a few days.', t); }
-      updateSand(dt); updateStringer(dt, t); updateFloat(t, S); updateHud(dt, t, wet, spearOn, S);
+      if (K.press > 3.5 && wet && spearOn && t - K.saidWary > 240) { K.saidWary = t; player.say('The fish here have been hunted hard and keep their distance. Give this place a few days.', t); } updateStringer(dt, t); updateFloat(t, S); updateHud(dt, t, wet, spearOn, S);
       if (!K.lost && beacon.visible) beacon.visible = false;
     },
 
@@ -608,7 +581,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       if (market && market.addTab) market.addTab({ id: 'spear', label: 'Spear gear', render: renderShop, act: actShop });
       return kit;
     },
-    debug: { K, covered: (h) => covered(h), coverFor, gun, bandGun, pneuGun, bands, floatBuoy, sandPts, get stringer() { return stringer; }, get hud() { return hud; }, get best() { return best; } },
+    debug: { K, covered: (h) => covered(h), coverFor, gun, bandGun, pneuGun, bands, floatBuoy, get stringer() { return stringer; }, get hud() { return hud; }, get best() { return best; } },
   };
   // the gun's orientation: barrel along dir, kept upright (no roll), whichever way it points
   const _gx = new THREE.Vector3(), _gy = new THREE.Vector3(), _x = new THREE.Vector3(1, 0, 0), _up = new THREE.Vector3(0, 1, 0), _q2 = new THREE.Quaternion();

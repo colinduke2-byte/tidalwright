@@ -30,6 +30,8 @@ import { oncePerStep } from './hour-flag.js';   // the guided first hour holds r
 import { TIERS, repairHooks } from './shipyard.js';
 import { setHullWear } from './patina.js';
 import { hullMaskProfile, HULL_MASK_N } from './ship.js';
+import { SMALL } from './grounding.js';   // the boats that may be run up a beach
+import { touch as WATER } from './watertouch.js';   // the water squeezed out between them
 import { touch, answer, halfOf, TOUCH } from './hullcontact.js';   // hulls against hulls
 import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
 import { isAction } from './controls-settings.js';   // the player's chosen keys
@@ -116,7 +118,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     const w = shallowWarning(c.clear, boat.speed);
     if (w && warnCool <= 0 && oncePerStep('shallow' + w.level)) { say(w.text, clock); warnCool = w.level === 2 ? 8 : 20; }
     const pl = c.clear < 0 ? placeOf() : '', give = pl === 'aground' ? SAND_GIVE : 0;   // soft sand forgives a light touch; reef and dock do not
-    if (c.clear < -give && touchCool <= 0 && Math.abs(boat.speed) >= BUMP_MIN) {
+    if (c.clear < -give && touchCool <= 0 && !(boat.debug && boat.debug.st.aground && boat.debug.st.bed.beach && boat.tune.ground <= SMALL) && Math.abs(boat.speed) >= BUMP_MIN) {
       const kind = pl === 'reef' ? 'reef' : 'bottom', h = groundHit(boat.speed, kind);   // on a reef zone's shallows it is the reef
       if (h) { hit(h, kind === 'reef' ? 'reef' : pl === 'dock' ? 'dock' : 'bottom'); if (kind === 'bottom' && pl !== 'dock') say(`${hitText(h, 'bottom')} She was drawing ${c.draft.toFixed(1)} m at that speed and there was ${c.depth.toFixed(1)} m.`, clock); }
     }
@@ -134,6 +136,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     // ocean.js bounces her off rock with speed *= -0.35 in one step: a sign flip at that ratio is a hard touch, whatever the cause
     const s1 = boat.speed;
     if (Math.abs(s0) >= BUMP_MIN && s1 * s0 < 0 && Math.abs(s1 / s0 + 0.35) < 0.1) { const h = groundHit(s0, placeOf()); if (h) hit(h, placeOf()); }
+    const gh = boat.debug ? boat.debug.st.groundHit : 0; if (gh > 0) { boat.debug.st.groundHit = 0; if (gh >= BUMP_MIN && touchCool <= 0) { const h = groundHit(gh, placeOf()); if (h) hit(h, placeOf()); } }   // (grounding.js: the ground stops her without a bounce)
     const wall = boat.debug ? boat.debug.st.wallHit : 0;   // (a quay or a standing rock: ocean.js meetWall, the speed she met it with)
     if (wall > 0) { boat.debug.st.wallHit = 0; if (wall >= BUMP_MIN) { const pl = quayAt && quayAt(boat.debug.st.wallX, boat.debug.st.wallZ) ? 'dock' : placeOf() === 'aground' ? 'rocks' : placeOf(), h = groundHit(wall, pl); if (h) hit(h, pl); } }
     bottomTick(dt, s1 * s0 < 0 ? s0 : s1);
@@ -178,6 +181,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     const st = boat.debug ? boat.debug.st : noSt; mv.v = boat.speed; mv.lee = st.lee; mv.yaw = st.yawRate;
     if (boat.debug) st.fend = TOUCH.fend;
     const A = answer(me, mv, T, ov, give, dt, st.helm || 0);
+    if (A.closing > 0.3) WATER.squeeze(o, T.px, T.pz, T.nx, T.nz, A.closing);
     boat.speed = mv.v; st.lee = mv.lee; st.yawRate = mv.yaw;
     const p = boat.position, fx = Math.sin(me.h), fz = Math.cos(me.h);   // never pushed onto the ground
     let clear = true;

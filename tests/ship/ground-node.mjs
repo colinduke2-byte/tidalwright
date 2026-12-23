@@ -12,7 +12,8 @@
 //   - at the root wall the smack's bowsprit still stops her before her stem reaches it (she stays out where she can turn,
 //     tests/row/canals-node.mjs Grandmother spur).
 //   - before and after: tiers 0 to 5 on every bottom, and the smack at the roots, ground at exactly the frame and position
-//     recorded from the code before the smack fix (tests/ship/ground-old.json, written with --record), bit for bit.
+//     recorded from the code before the smack fix (tests/ship/ground-old.json, written with --record), bit for bit. (Only where
+//     and when since grounding.js: the throw back at 35 % of her speed that followed is gone on purpose.)
 import { FORCE } from '../../seaforce.js';
 import { WINDF } from '../../windfield.js';
 import { register } from 'node:module';
@@ -55,7 +56,7 @@ function run(tier, shore) {
     const z0 = boat.position.z;
     if (hitN < 0) { boat.heading = 0; boat.speed = SPEED; }
     boat.update(DT, t, { rudder: 0, trim: 0, crewed: true });
-    if (hitN < 0 && boat.position.z < z0 + 0.5 * SPEED * DT) { hitN = n; at = [z0, boat.position.x, boat.position.z]; }
+    if (hitN < 0 && (boat.debug.st.aground > 0 || boat.position.z < z0 + 0.5 * SPEED * DT)) { hitN = n; at = [z0, boat.position.x, boat.position.z]; }
     if (hitN >= 0 && n === hitN + 45) { after = [boat.position.x, boat.position.z, boat.speed, boat.heading]; break; }
   }
   return { hitN, at, after, probe: boat.tune.probes[0], limit: boat.tune.ground };
@@ -80,7 +81,7 @@ for (let tier = 0; tier < TIERS.length; tier++) {
         `tier ${tier} (${name}) ${shore}: grounds with ${(-g0).toFixed(2)} m of water under her forefoot (her limit ${r.limit} m), at z ${z.toFixed(2)}`);
     } else check(stem < 40 + 1e-9, `tier ${tier} (${name}) roots: stops with her stem ${(40 - stem).toFixed(2)} m short of the root wall`);
     if (!o) continue;   // (a boat newer than the record, the pearl lugger and the catamaran: only where she grounds is checked)
-    const same = JSON.stringify(r.at) === JSON.stringify(o.at) && r.hitN === o.hitN && JSON.stringify(r.after) === JSON.stringify(o.after);
+    const same = r.at[0] === o.at[0] && r.hitN === o.hitN;   // (where and when; what follows is no longer the old bounce: grounding-node.mjs)
     if (tier !== 6 || shore === 'roots') check(same, `tier ${tier} (${name}) ${shore}: grounds exactly as before (frame ${r.hitN}, z ${r.at[0]}; before: frame ${o.hitN}, z ${o.at[0]})`);
     else check(r.at[0] - o.at[0] > 1.1, `tier ${tier} (${name}) ${shore}: now grounds at z ${r.at[0].toFixed(2)}, ${(r.at[0] - o.at[0]).toFixed(2)} m further in than before (z ${o.at[0].toFixed(2)}; her old bow probe reached 1.2 m past her forefoot)`);
   }

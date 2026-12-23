@@ -11,6 +11,7 @@ import { RIG } from './ship.js';
 import { potPlace } from './pothaul.js';
 import { SHARED } from './shared.js';
 import { floatOn } from './boatride.js';
+const LOG_FLOAT = { half: 1.5, beam: 0.35, sink: 0.12, share: 0.85, lag: 0.25 }, LOG_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);   // (its geometry lies along x)
 const POT_FLOAT = { half: 0.25, beam: 0.25, sink: -0.05, share: 0.9, lag: 0.05, wind: 0.16 };
 // Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
 const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
@@ -124,8 +125,8 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
     let n = 0;
     for (const d of deb) {
       if (n >= DEB_MAX) break; const m = debris[n], dist = Math.hypot(d.x - focus.x, d.z - focus.z); if (dist > 320) continue;
-      const hy = ocean ? ocean.heightAt : null, y0 = hy ? hy(d.x, d.z, t) : 0, ca = Math.cos(d.ry), sa = Math.sin(d.ry), y1 = hy ? hy(d.x + ca * 1.6, d.z - sa * 1.6, t) : 0, y2 = hy ? hy(d.x - ca * 1.6, d.z + sa * 1.6, t) : 0;
-      m.visible = m.children[0].visible = true; m.position.set(d.x, y0 - 0.12 + Math.sin(t * 0.8 + d.ry) * 0.03, d.z); m.rotation.set(0, d.ry, Math.atan2(y1 - y2, 3.2) * 0.9, 'YXZ'); m.scale.setScalar(0.4 + 0.6 * d.fade);
+      const hy = ocean ? ocean.feelAt || ocean.heightAt : null, y0 = hy ? hy(d.x, d.z, t) : 0, ca = Math.cos(d.ry), sa = Math.sin(d.ry);
+      m.visible = m.children[0].visible = true; m.position.set(d.x, 0, d.z); floatOn(m, ocean, t, d.x, d.z, d.ry + Math.PI / 2, LOG_FLOAT); m.quaternion.multiply(LOG_TURN); m.scale.setScalar(0.4 + 0.6 * d.fade);
       const H = herdOf(d.kind);
       if (H) {
         const a = H.mesh.instanceMatrix.array, sw = H.swim.array, rate = H.sp.swim ? H.sp.swim.freq : 1, slot = (H.used = (H.used | 0));

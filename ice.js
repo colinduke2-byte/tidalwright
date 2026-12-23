@@ -802,7 +802,7 @@ export function installIce(ctx = {}) {
     for (const t of pack.tiles) { t.ox = (t.x0 + t.x1) / 2; t.oz = (t.z0 + t.z1) / 2; }
     pack.all = gridOf(res.floes, (f) => f.rb);
     pack.solid = gridOf(res.floes.filter((f) => f.r >= KP.floes.solid), (f) => f.rb);
-    pack.push = new Float32Array(res.floes.length * 2);
+    pack.push = new Float32Array(res.floes.length * 2); pack.look = new Float32Array(res.floes.length * 3); pack.near = new Map(); pack.given = new Set();
   }
   function stepPlan() {
     if (!pack.job) pack.job = PK.gen(ppace);
@@ -836,17 +836,41 @@ export function installIce(ctx = {}) {
       m.userData.triangles = r.value.tris; m.userData.ranges = r.value.ranges; m.userData.base = r.value.g.attributes.position.array.slice(); m.visible = false;
       m.position.set(t.ox, 0, t.oz); pack.group.add(m);
       if (isNear) t.near = m; else t.far = m;
-      for (const f of t.floes) if (pack.pushed.has(f.i)) writeFloe(f);   // a berg is pushing some of its floes now
+      for (const f of t.floes) if (pack.pushed.has(f.i) || pack.given.has(f.i)) writeFloe(f);   // a berg is pushing some of its floes now
     } catch (e) { t.job = null; t.broken = true; console.warn(`Part of the pack ice could not be built (${e.message})`); }
   }
-  /** Write floe f's place (its berg push) into its tile's models. */
+  // Ice gives way to her (looks only, on this player's screen: where the floes are, what stops her and what a berg pushes stay a function of the
+  // clock, the same for everybody). Small floes and cakes are shouldered aside and close in again behind her; a big one she leans on moves off a
+  // hand's breadth or two and dips at the edge she touches.
+  const GIVE = { reach: 6, most: 2.6, big: 0.5, out: 3.2, back: 0.12, dip: 0.09 };
+  function giveWay(dt) {
+    if (!pack.plan || !(dt > 0) || !boat || !boat.position || !boat.group) return;
+    const L = pack.look, now = pack.near; now.clear();
+    if (pack.drag > 0.005 && !boat.puppet || pack.given.size) {
+      const T = boat.tune || {}, bow = Math.max(3, (T.bow || 4.5)), hw = Math.max(0.8, bow * 0.27), fx = Math.sin(boat.heading), fz = Math.cos(boat.heading), bx = boat.position.x - F.d.x * pack.sway, bz = boat.position.z - F.d.z * pack.sway;
+      if (pack.drag > 0.005) near(pack.all, bx, bz, bow + GIVE.reach, (f) => {
+        const x = f.x + pack.push[f.i * 2] - bx, z = f.z + pack.push[f.i * 2 + 1] - bz, a = x * fx + z * fz, b = x * fz - z * fx, c = Math.max(-bow, Math.min(bow, a)), w = hw * Math.sqrt(Math.max(0.1, 1 - 0.8 * (c / bow) * (c / bow))), solid = f.r >= KP.floes.solid;
+        const da = a - c, d = Math.hypot(da, b), need = w + f.r * 0.95 + (solid ? 0.5 : 0.15); if (d >= need) return;
+        const k = Math.min(solid ? GIVE.big / (1 + f.r * 0.05) : GIVE.most, need - d), sd = Math.abs(b) > 0.05 ? Math.sign(b) : f.i & 1 ? 1 : -1, ex = (da * fx + (b || sd * 0.1) * fz), ez = (da * fz - (b || sd * 0.1) * fx), el = Math.hypot(ex, ez) || 1;
+        now.set(f.i, [ex / el * k, ez / el * k, -GIVE.dip * Math.min(1, k)]);
+      });
+    }
+    for (const i of now.keys()) pack.given.add(i);
+    for (const i of pack.given) {
+      const q = now.get(i), e = 1 - Math.exp(-dt * (q ? GIVE.out : GIVE.back)); let m = 0;
+      for (let k = 0; k < 3; k++) { const v = L[i * 3 + k], n = v + ((q ? q[k] : 0) - v) * (k === 2 && !q ? 1 - Math.exp(-dt * 1.5) : e); m = Math.max(m, Math.abs(n - v)); L[i * 3 + k] = n; }
+      if (!q && Math.abs(L[i * 3]) + Math.abs(L[i * 3 + 1]) < 0.02) { L[i * 3] = L[i * 3 + 1] = L[i * 3 + 2] = 0; pack.given.delete(i); m = 1; }
+      if (m > 0.0015) writeFloe(pack.plan.floes[i]);
+    }
+  }
+  /** Write floe f's place (its berg push, and how it gives way to her) into its tile's models. */
   function writeFloe(f) {
-    const t = f.tile, j = t.floes.indexOf(f), px = pack.push[f.i * 2], pz = pack.push[f.i * 2 + 1];
+    const t = f.tile, j = t.floes.indexOf(f), px = pack.push[f.i * 2] + pack.look[f.i * 3], pz = pack.push[f.i * 2 + 1] + pack.look[f.i * 3 + 1], py = pack.look[f.i * 3 + 2];
     for (const m of [t.near, t.far]) {
       if (!m) continue;
       const v0 = m.userData.ranges[j * 2], n = m.userData.ranges[j * 2 + 1]; if (v0 < 0) continue;
       const a = m.geometry.attributes.position, A = a.array, B = m.userData.base;
-      for (let v = v0; v < v0 + n; v++) { A[v * 3] = B[v * 3] + px; A[v * 3 + 1] = B[v * 3 + 1]; A[v * 3 + 2] = B[v * 3 + 2] + pz; }
+      for (let v = v0; v < v0 + n; v++) { A[v * 3] = B[v * 3] + px; A[v * 3 + 1] = B[v * 3 + 1] + py; A[v * 3 + 2] = B[v * 3 + 2] + pz; }
       a.addUpdateRange(v0 * 3, n * 3); a.needsUpdate = true;
     }
   }
@@ -925,6 +949,7 @@ export function installIce(ctx = {}) {
         if (obj) obj.position.y = ocean && ocean.heightAt ? ocean.heightAt(T.ox + dx, T.oz + dz, wt) * 0.6 : 0;
       }
       if (t - pack.pushT > 0.3 || t < pack.pushT) { pack.pushT = t; pushFloes(t); }
+      giveWay(dt);
     }
     if (job) frameBudget.run('north-pack', 4, (ms) => { ppace.ms = Math.min(8, Math.max(2, ms)); job.fn(); }, { d: Math.max(0, job.d - 100) });
   }
@@ -1079,7 +1104,7 @@ export function installIce(ctx = {}) {
     /** The pack ice (task 3.3): its plan (createPack), the floes once thrown, the drag on her now, the tiles drawn. */
     get pack() {
       if (!pack) return null;
-      return { plan: PK, floes: pack.plan ? pack.plan.floes : null, brash: pack.plan ? pack.plan.brash : null, drag: pack.drag, sway: pack.sway, pushed: pack.pushed.size,
+      return { plan: PK, floes: pack.plan ? pack.plan.floes : null, brash: pack.plan ? pack.plan.brash : null, drag: pack.drag, sway: pack.sway, pushed: pack.pushed.size, given: pack.given ? pack.given.size : 0, off: (i) => (pack.look ? Math.hypot(pack.look[i * 3], pack.look[i * 3 + 1]) : 0),
         push: pack.push, obstacles: (p, reach) => floeObstacles(p, reach, []), group: pack.group || null,
         tiles: pack.tiles.map((T) => ({ k: T.k, d: T.d, floes: T.floes.length, brash: T.brash.length, near: !!T.near, far: !!T.far, nearOn: T.nearOn, visible: !!((T.near && T.near.visible) || (T.far && T.far.visible)), tris: [T.near ? T.near.userData.triangles : 0, T.far ? T.far.userData.triangles : 0] })) };
     },
