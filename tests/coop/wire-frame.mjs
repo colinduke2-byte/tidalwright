@@ -173,7 +173,7 @@ if (!isMainThread) {
   const ROOT = new URL('../../', import.meta.url).pathname;
   const src = {}; for (const f of readdirSync(ROOT)) if (/\.(js|html)$/.test(f)) src[f] = readFileSync(ROOT + f, 'utf8');
   const NO_PLACES = {   // top-level and host world-block keys with no world metres in them, and why
-    lk: 'a look code', cs: 'contest scores', ctc: 'a creative flag', cta: 'trade acks', ev: 'catch events (names, kg)', ga: 'gift acks',
+    lk: 'a look code', cs: 'contest scores', ctc: 'a creative flag', cta: 'trade acks', cx: 'trade handovers (ids, lots, prices)', ev: 'catch events (names, kg)', ga: 'gift acks',
     in: 'helm and sheet inputs', zz: 'asleep flag', tw: 'tavern flags and counts', rgb: 'regatta best times', cr: 'a place on deck in BOAT space',
     'w.clock': 'the time of day', 'w.sea': 'the season offset', 'w.dmg': 'damage numbers', 'w.dock': 'a berth id, side and angle',
     'w.home': 'claim and levels', 'w.pet': 'the pet in BOAT space (pet.js clamps it to the deck)', 'w.rg': 'regatta state (touched is a count)',
