@@ -398,7 +398,7 @@ export function shape(I) {
       hV = base + wallRise(c2, Tl, kW);
       // benches: soft steps up the wall in places (steeper risers, gentler treads)
       const b1 = sm(15, 40, hV), b2 = 1 - sm(Tw * 0.75, Tw * 0.95, hV), tk = b1 > 0 && b2 > 0 ? 0.22 * sm(-0.15, 0.35, N(s * 0.0013 + side * 2.7, G.sd + 4)) * b1 * b2 : 0;
-      if (tk > 0) { const q = hV / 70, f = q - Math.floor(q); hV = mix(hV, 70 * (Math.floor(q) + sm(0.3, 0.7, f)), tk); }
+      if (tk > 0) { const q = (hV + 0.06 * s + 60 * N(s * 0.0026 + side * 4.7, G.sd + 1.3) + 16 * N(s * 0.013, side * 2.9)) / 70, f = q - Math.floor(q); hV += tk * 70 * (sm(0.3, 0.7, f) - f); }   // (they dip and fold with the beds: level ones held the snow in ruled stripes)
       if (k > 0) {   // Ravenhithe's shelf: the wall stands back behind a flat shore
         const sh = cV < SHELF.depth ? G.shelfRise(cV) : SHELF.top + wallRise(cV - SHELF.depth, T - SHELF.top, kW);
         hV = mix(hV, sh, k); flat = k * (1 - sm(SHELF.depth - 20, SHELF.depth + 20, cV));
@@ -489,9 +489,13 @@ function painter(G) {
     // the gneiss: beds about 11 m thick, each its own shade, a dark seam at each bed's foot
     const rk = sm(0.62, 1.0, t + 0.12 * nA);
     if (rk > 0) {
-      const q = (h + 7 * N((x - OX) * 0.0035 + 1, (z - OZ) * 0.0035 - 2) + 2 * nB) / 11, k = Math.floor(q), fq = q - k, hb = (Math.sin(k * 12.9898 + 4.1) * 43758.5453) % 1;
-      tc.copy(K.r1).lerp(hb > 0 ? K.r2 : K.r3, Math.abs(hb)).multiplyScalar(0.9 + 0.14 * nA);
-      tc.lerp(K.seam, (1 - sm(0.0, 0.14, fq)) * 0.5);
+      // The beds dip and fold along the shore, joints break the wall into tall blocks some 60 to 120 m wide whose beds do not meet, and a bed
+      // comes and goes along its length: from far off the wall reads as buttresses of folded rock, never as level stripes from end to end.
+      const jq = (al + 14 * N(h * 0.012 + side * 2.3, al * 0.004)) / 88 + 0.42 * N(al * 0.006 + side * 5.1, 1.7), jb = Math.floor(jq), jf = jq - jb, jh = (Math.sin(jb * 78.233 + side * 3.7) * 43758.5453) % 1;
+      const q = (h + 0.075 * al + 34 * N(al * 0.0023 + side * 6.1, h * 0.0012 + 1) + 8 * N(al * 0.011 + 1, h * 0.004 - 2) + 7 * jh + 2 * nB) / 11, k = Math.floor(q), fq = q - k, bed = sm(-0.32, 0.3, N(al * 0.0075 + k * 1.37, side * 4.4 + k * 0.53) + 0.25 * nB), hb = ((Math.sin(k * 12.9898 + 4.1) * 43758.5453) % 1) * (0.25 + 0.75 * bed);
+      tc.copy(K.r1).lerp(hb > 0 ? K.r2 : K.r3, Math.abs(hb)).multiplyScalar((0.9 + 0.14 * nA) * (1 + 0.09 * jh));
+      tc.lerp(K.seam, (1 - sm(0.0, 0.14, fq)) * 0.5 * (0.3 + 0.7 * bed));
+      tc.lerp(K.seam, (1 - sm(0.015, 0.075, Math.min(jf, 1 - jf))) * 0.5 * sm(0.9, 1.5, t));                   // the joints themselves: dark clefts where the wall is sheer
       tc.lerp(K.stain, sm(0.25, 0.75, N(al * 0.07 + side * 9.1, h * 0.0035 + (x - OX) * 0.0004)) * 0.55);   // water stains down the fall line
       if (side > 0) tc.lerp(K.warm, 0.25);                                                           // the sunny shore a little warmer
       // so the wall is no single grey sheet: beds of pale quartz, iron weeping rust down from some of the seams, and turf on the ledges where a bed has broken back

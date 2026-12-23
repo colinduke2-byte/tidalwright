@@ -38,9 +38,9 @@ const inner = profile([[0, -0.9], [10, -3.5], [35, -9], [90, -15.5], [180, -19]]
 /** How each motu looks (by its place in the plan: 0 the village motu, 1 the little motu, 2 the windward motu): outline taper toward
  *  one end (dir), raggedness, height, the pond, and the mix of what grows on it (palms, scrub, grass, relative to the old even mix). */
 const MOTU_LOOK = [
-  { taper: 0, dir: 1, rag: 0.12, ragF: 0.035, hk: 1, pond: null, palms: 1.5, scrub: 0.7, grass: 1, birds: 0, wob: 0.34, hook: [46, 30], spit: [11, 15], ridge: 1.15, low: 1.0, ledge: 0.1, sump: { u: -0.66, r: 17, h: 0.5 } },
-  { taper: 0.25, dir: -1, rag: 0.24, ragF: 0.05, hk: 0.85, pond: null, palms: 0.55, scrub: 2.2, grass: 0.6, birds: 16, wob: 0.3, hook: [16, 34], spit: [8, 13], ridge: 0.8, low: 0.7, ledge: -0.1, sump: null },
-  { taper: 0.55, dir: 1, rag: 0.08, ragF: 0.03, hk: 0.8, pond: { u: -0.3, r: 0.3 }, palms: 0.5, scrub: 0.6, grass: 1.6, birds: 0, wob: 0.22, hook: [30, 52], spit: [9, 12], ridge: 1.5, low: 0.45, ledge: 0.35, sump: null },
+  { taper: 0, dir: 1, rag: 0.12, ragF: 0.035, hk: 1, pond: null, palms: 1.45, scrub: 0.6, grass: 1, birds: 0, wob: 0.34, hook: [46, 30], spit: [11, 15], ridge: 1.15, low: 1.0, ledge: 0.1, sump: { u: -0.66, r: 17, h: 0.5 } },
+  { taper: 0.25, dir: -1, rag: 0.24, ragF: 0.05, hk: 0.85, pond: null, palms: 0.55, scrub: 0.6, grass: 0.6, birds: 16, wob: 0.3, hook: [16, 34], spit: [8, 13], ridge: 0.8, low: 0.7, ledge: -0.1, sump: null },
+  { taper: 0.55, dir: 1, rag: 0.08, ragF: 0.03, hk: 0.8, pond: { u: -0.3, r: 0.3 }, palms: 0.55, scrub: 0, grass: 1.2, birds: 0, wob: 0.22, hook: [30, 52], spit: [9, 12], ridge: 1.5, low: 0.45, ledge: 0.35, sump: null },
 ];
 // 22 Dec 2026, what the sea has done to them (motuLand): wob, how unevenly wide a motu is along its length; hook, how far each end bends in
 // toward the lagoon (m, the ends at -da and +da); spit, the half width of the bare sand running on from each end; ridge, the storm
@@ -342,7 +342,7 @@ export function* build(I, ctx) {
   for (const m of P.motu) { const r = yield* S.traceLines(H, m, motuExt(m), 2.5, K.pace); lines.push(...r.lines); yield 'trace'; }
   { const r = yield* S.traceLines(H, P.gateIslet, P.gateIslet.r * 1.7, 2, K.pace); lines.push(...r.lines); yield 'trace'; }
   K.lines = lines;
-  const sw = yield* S.swashMesh(lines, H, { pace: K.pace, ds: 3 }); if (sw) K.group.add(sw);   // ds: the waterline is traced in 2.5 m cells, so a finer ribbon only cut the same straight runs smaller
+  const sw = yield* S.swashMesh(lines, H, { pace: K.pace, ds: 3.5 }); if (sw) K.group.add(sw);   // ds: the waterline is traced in 2.5 m cells, so a finer ribbon only cut the same straight runs smaller
   yield 'swash';
   yield* S.dressShore(sc, lines, { at: [OX, OZ], pace: K.pace, rng, H, obstacles, anchors: K.anchors, rocks: 0.3, rockBias: -0.3, coconuts: true, wrack: 0.28, grass: 'dunegrass', grassH: 1.2, grassK: 0.11,
     rockCols: ['#dccfb4', '#cdbfa3', '#c2b8a2', '#e2d8c2'], seed: 23 });
@@ -377,8 +377,8 @@ export function* build(I, ctx) {
       const p = { key: 'palm' + ((rng() * 4) | 0), ry: Math.atan2(-gz, gx) + (rng() - 0.5) * 1.4, s: 0.8 + rng() * 0.45, dy: -0.1 };
       palms.push({ x, z, y: h, s: p.s }); obstacles.push({ x, z, r: 0.45 }); return p;
     }, undefined, { bias: palmBias, under: false, ...(m.i === 0 ? { clump: 0.36, clumpR: 20 } : null) });   // bare sand under the palms (and the triangles for the village to come)
-    yield* S.scatterLand(sc, rng, box, Math.round(area / 280 * MS.scrub), 4000, H, (x, z, h) => (h < (MS.scrub > 1 ? 1.0 : 1.4) || vClear(x, z) ? null : { key: rng() < 0.6 ? 'shrubA' : 'shrubB', ry: rng() * TAU, s: (0.7 + rng() * 0.7) * (MS.scrub > 1 ? 1.3 : 1) }), undefined, { bias: MS.scrub > 1 ? undefined : scrubBias });
-    yield* S.scatterLand(sc, rng, box, Math.round(area / 240), 3000, H, (x, z, h) => (h < 1.6 || vClear(x, z) ? null : { key: 'fern', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: palmBias });
+    yield* S.scatterLand(sc, rng, box, Math.round(area / 280 * MS.scrub), 4000, H, (x, z, h) => (h < (MS.scrub > 1 ? 1.0 : 1.4) || vClear(x, z) ? null : { key: rng() < (m.i ? 1 : 0.6) ? 'shrubA' : 'shrubB', ry: rng() * TAU, s: (0.7 + rng() * 0.7) * (MS.scrub > 1 ? 1.3 : 1) }), undefined, { bias: MS.scrub > 1 ? undefined : scrubBias });
+    yield* S.scatterLand(sc, rng, box, Math.round(area / (m.i ? 900 : 240)), 3000, H, (x, z, h) => (h < 1.6 || vClear(x, z) ? null : { key: 'fern', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: palmBias });
     yield* S.scatterLand(sc, rng, box, Math.round(area / 110 * MS.grass), 5000, H, (x, z, h) => (h < 1.1 || vClear(x, z) ? null : { key: MS.pond ? (rng() < 0.6 ? 'dunegrass' : 'grass') : rng() < 0.75 ? 'grass' : 'flowers', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: MS.pond ? undefined : clearBias });
     if (MS.birds) K.updaters.push(S.birds(K.group, MS.birds, { x: m.x, z: m.z, y: m.hmax + 14, r: m.len * 0.5, spread: 10 }, mulberry((I.seed || 1) * 37 + m.i)));   // terns over the scrub
     yield 'motu';
@@ -391,6 +391,20 @@ export function* build(I, ctx) {
       palms.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 });
     }
     for (let i = 0; i < 9; i++) { const a = gr() * TAU, d = gr() * GI.r * 0.7, x = GI.x + Math.sin(a) * d, z = GI.z + Math.cos(a) * d, h = H(x, z); if (h > 1.1) sc.add(gr() < 0.5 ? 'shrubA' : 'dunegrass', x, h, z, { ry: gr() * TAU, s: 0.7 + gr() * 0.5 }); }
+  }
+  { // the two wild motu's hedge: beach naupaka and tree heliotrope crowd the crest of the ocean beach in broken runs, waist high at the salt side and
+    // over a man's head behind, with grey driftwood thrown in against their feet (their own random sequence)
+    const hr = mulberry((I.seed || 1) * 419 + 7);
+    for (const m of P.motu) if (m.i > 0) for (const sd of [1, -1]) for (let da = -m.len * 0.94; da < m.len * 0.94; da += 5.6 + hr() * 2.8) {
+      const run = N(da * 0.021 + m.i * 5.3, sd * 3.1); if (run < (sd > 0 ? -0.18 : 0.16)) continue;   // gaps where the sand runs through
+      let ac = 0; while (Math.abs(ac) < m.w * 1.8) { const o = shp.toXZ(m, da, ac + sd * 1.5); if (H(o.x, o.z) < 1.35) break; ac += sd * 1.5; }
+      const back = hr() < 0.4 ? 3.2 + hr() * 3 : 0, p = shp.toXZ(m, da, ac - sd * (1.6 + hr() * 1.4 + back)), h = H(p.x, p.z); if (h < 1.1 || vClear(p.x, p.z) || S.slopeAt(H, p.x, p.z) > 0.4) continue;
+      const tall = back && run > 0.05; sc.add('shrubA', p.x, h - 0.08, p.z, { ry: hr() * TAU, s: (tall ? 1.7 : 1.3) + hr() * 0.6, sy: tall ? 1.15 : 0.8, c: S.C(['#d6e6b4', '#e6eec8', '#c4dca4'][(hr() * 3) | 0]) });
+      if (tall) obstacles.push({ x: p.x, z: p.z, r: 0.5 });
+      if (sd > 0 && hr() < 0.13) { const o = shp.toXZ(m, da, ac + 1.2), y = H(o.x, o.z); if (y > 0.7) sc.addOn(H, 'driftwood', o.x, o.z, { ry: Math.atan2(m.nx, m.nz) + Math.PI / 2 + (hr() - 0.5) * 0.7, s: 0.9 + hr() * 0.6, sink: 0.15 }); }
+      if (K.pace.due()) { yield; K.pace.resume(); }
+    }
+    yield 'hedge';
   }
   yield* dressMotu(K, shp, palms);   // rubble on the storm ridges, blocks on the reef, palms over the water, and what stands along the footpath
   // fallen coconuts under the palms (their own random sequence, so nothing else moves)

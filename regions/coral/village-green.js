@@ -236,10 +236,11 @@ function ribbon(b, p, g, H, rng, lift) {
     last = row;
   }
 }
-function turfPatch(b, t, g) {   // a low cushion of clover or turf: a ragged, leafy rim lying out over the sand, a crown a hand high, blades and clover heads on it
+const SANDY = C('#cdb888');
+function turfPatch(b, t, g) {   // a low cushion of clover or turf: a thin uneven rim that goes over into the sand, a crown a hand high, blades and clover heads on it
   const n = t.r > 0.4 ? 8 : 5, k = t.k, c0 = k ? COL.turfD : COL.clover, c1 = k ? COL.turf : COL.cloverL, rng = mulberry((t.a * 1e5) | 0), y1 = 0.035 + t.r * 0.035, top = [t.x, g(t.x, t.z) + y1, t.z], P = [];
-  for (let i = 0; i < 2 * n; i++) { const a = t.a + (i + (rng() - 0.5) * 0.5) / (2 * n) * TAU, q = t.r * (i % 2 ? 0.62 + rng() * 0.14 : 0.9 + rng() * 0.28), x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q; P.push([x, g(x, z) + (i % 2 ? 0.012 : -0.015 + rng() * 0.03), z]); }
-  for (let i = 0; i < 2 * n; i++) { const c = c0.clone().lerp(c1, 0.25 + rng() * 0.3); tri(b, P[i], P[(i + 1) % (2 * n)], top, c, [0, 1, 0], c, c1); }
+  for (let i = 0; i < 2 * n; i++) { const a = t.a + (i + (rng() - 0.5) * 0.5) / (2 * n) * TAU, q = t.r * (0.84 + 0.17 * Math.sin(a * 2 + t.a * 9) + 0.09 * Math.sin(a * 5 + t.a * 4) + (rng() - 0.5) * 0.12), x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q; P.push([x, g(x, z) + (i % 2 ? 0.012 : -0.015 + rng() * 0.03), z]); }
+  for (let i = 0; i < 2 * n; i++) { const c = c0.clone().lerp(c1, 0.25 + rng() * 0.3).lerp(SANDY, 0.5); tri(b, P[i], P[(i + 1) % (2 * n)], top, c, [0, 1, 0], c, c1); }
   for (let i = 0; i < Math.round(t.r * 5.6); i++) {
     const a = rng() * TAU, q = Math.sqrt(rng()) * t.r * 0.85, x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q, y = g(x, z) + y1 * (1 - q / t.r);
     tuft(b, x, y, z, k ? 0.13 + rng() * 0.08 : 0.09 + rng() * 0.03, 4, rng, k ? COL.blade : COL.clover, k ? COL.tip : COL.cloverL);

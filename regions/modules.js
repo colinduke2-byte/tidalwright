@@ -120,6 +120,7 @@ export const MODULES = {
   'town-light.js': ['home-bound', 'Gullhaven lamplight and lit windows'],
   'town-rooms.js': ['global', 'furnished rooms to walk into, for a town built with town-kit.js'],
   'town-leaves.js': ['global', 'leaf cards for a town built with town-kit.js'],
+  'town-indoors.js': ['global', 'the keepers and guests in those rooms'],
   'town-lod.js': ['home-bound', 'Gullhaven drawn by areas (the harbour frame)'],
   'town-day.js': ['home-bound', 'the day of Gullhaven\'s townsfolk'],
   'town.js': ['home-bound', 'Gullhaven (cliffs) town; plan 0 lists it'],

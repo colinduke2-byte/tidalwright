@@ -1,7 +1,7 @@
 // See an island without a browser: the island's real build (props, plants, trails, farmland) on the game's own ground and ground colours,
 // drawn by a small software renderer to a PNG. Shapes, places, fit and colour only: flat light, no shadows, no toon ramp, no post pass, leaf
 // cards cut out by their own atlas. It never replaces a look at the real game.
-//   node --import ./tests/reef/register.mjs tests/land/look-node.mjs <island id> <out.png> <view> [<view> ...]
+//   node --import ./tests/reef/register.mjs tests/land/look-node.mjs <island id> <out.png> <view> [<view> ...]   (the far islands too: coral-shearwater, north-longfjord ...)
 //   view: top:x,z,half                     straight down, half metres to each side (north up)
 //         eye:x,y,z,tx,ty,tz[,fov]         from a point at a point; y may be +h for h metres over the ground (or the sea), so eye:10,+1.7,20,...
 //         on:name,...                      the kit's own show ground: island id 'kit' (kit-sheet-node.mjs says how)
@@ -29,7 +29,7 @@ const isle = async () => {
     const root = world.life.group.parent; root.traverse((o) => { if (/^(terrain|tile|life-)/.test(o.name)) o.visible = false; }); world.life.group.visible = false;
     return { I: ISLANDS.find((i) => i.id === id), base: { height: (x, z) => world.groundAt(x, z), color: (x, z, h, ny, out) => f.paint(x, z, h, ny, out) }, res: { group: root, walk: [], obstacles: world.obstacles, boxes: world.boxes, stats: { near: null } }, at: {} };
   }
-  const I = ISLANDS.find((i) => i.id === id), mod = await import(`../../islands/${I.kind}.js`), base = mod.shape(I);
+  const rg = /^(coral|north)-/.exec(id)?.[1], I = (rg ? (await import(`../../regions/${rg}/layout.js`)).ISLANDS : ISLANDS).find((i) => i.id === id), mod = await import(`../../${rg ? `regions/${rg}/` : ''}islands/${I.kind}.js`), base = mod.shape(I);
   return { I, base, res: S.runToEnd(mod.build(I, { makeToonMaterial, THREE, groundAt: null, rng: mulberry(I.seed * 7919 + 13), shore: S, budget: { ms: 6 } })), at: {} };
 };
 const { I, base, res, at: places } = id === 'kit' ? (await import('./kit-sheet-node.mjs')).kitScene() : await isle();
@@ -84,7 +84,7 @@ function render(v) {
     const nx = Math.ceil((x1 - x0) / s), nz = Math.ceil((z1 - z0) / s), h = new Float32Array((nx + 1) * (nz + 1)); for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) h[j * (nx + 1) + i] = H(x0 + i * s, z0 + j * s);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * s, z = z0 + j * s; if (hole && x >= hole[0] && x + s <= hole[2] && z >= hole[1] && z + s <= hole[3]) continue; const a = h[j * (nx + 1) + i], b = h[j * (nx + 1) + i + 1], c = h[(j + 1) * (nx + 1) + i], d = h[(j + 1) * (nx + 1) + i + 1]; if (Math.max(a, b, c, d) < -6) continue; const gx = (b - a) / s, gz = (c - a) / s; base.color(x + s / 2, z + s / 2, (a + b + c + d) / 4, 1 / Math.hypot(gx, 1, gz), tc); const cl = [tc.r, tc.g, tc.b]; tri([x, a, z], [x, c, z + s], [x + s, b, z], cl, 0); tri([x + s, b, z], [x, c, z + s], [x + s, d, z + s], cl, 0); }
   };
-  if (top) ground(cx - half * 1.05, cz - half * 0.7, cx + half * 1.05, cz + half * 0.7, Math.max(0.5, half / 400)); else { const e = I.r * 1.2, n0 = [cx - 90, cz - 90, cx + 90, cz + 90].map((c) => Math.round(c / 5) * 5); ground(...n0, 0.75); const a = [I.x - e, I.z - e, I.x + e, I.z + e].map((c) => Math.round(c / 5) * 5); ground(a[0], a[1], a[2], a[3], 5, n0); }
+  if (top) ground(cx - half * 1.05, cz - half * 0.7, cx + half * 1.05, cz + half * 0.7, Math.max(0.5, half / 400)); else { const e = I.r * 1.2, n0 = [cx - 90, cz - 90, cx + 90, cz + 90].map((c) => Math.round(c / 5) * 5); ground(...n0, 0.75); const a = [I.x - e, I.z - e, I.x + e, I.z + e].map((c) => Math.round(c / 5) * 5); ground(a[0], a[1], a[2], a[3], I.r > 1000 ? 10 : 5, n0); }
   if (life && !top) { for (let i = 0; i < 60; i++) { frameBudget.begin(1000); life.update(0.5, { x: eye[0], y: Math.max(0, H(eye[0], eye[2])), z: eye[2] }); } }
   // everything the island built
   const m = new THREE.Matrix4(), v3 = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], ic = new THREE.Color();

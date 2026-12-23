@@ -13,7 +13,7 @@ const THREE = await import('three');
 const { SHARED } = await import('../../shared.js');
 const { createOcean, createBoat, NZ_O, nzSites } = await import('../../ocean.js');
 const O = await import('../../origin.js');
-const { createGusts } = await import('../../gusts.js');
+const { createGusts, GUST, GUST_N } = await import('../../gusts.js');
 const { weatherSample, createWeather } = await import('../../weather.js');
 
 let fails = 0;
@@ -150,7 +150,7 @@ function run({ local, gust, autoTrim, driveMult }) {
   O.shiftTo(0, 0);   // the gust subscriber moves the window back with the origin, before the next update
   const back = G.uniforms.uGustWin.value.x;
   ok('gusts: the same paws at a global place after a shift', worst < 1e-12 && any > 20, `worst ${worst.toExponential(2)}, ${any} of 400 points in a paw`);
-  ok('gusts: the water\'s window is local', win.x === (Math.floor(10000 / 200) - 8) * 200 - 8192 && back === win.x + 8192, `window x ${win.x}, ${back} after the shift home`);
+  ok('gusts: the water\'s window is local', win.x === (Math.floor(10000 / GUST.cell) - GUST_N / 2) * GUST.cell - 8192 && back === win.x + 8192, `window x ${win.x}, ${back} after the shift home`);
   G.offShift();
 }
 // 4. The sailing, shifted and unshifted.

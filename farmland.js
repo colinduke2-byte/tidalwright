@@ -564,11 +564,15 @@ export function landPaint(plan) {
 // ───────────────────────── building the land ─────────────────────────
 /** Take the island's own scatter (and the colliders of its trees and rocks) off the plots. */
 function* clearPlots(K, plan, paths) {
-  const gone = [], R = TRAIL.hw + 0.7, onPath = (T, x, z) => x > T.x0 - 2 && x < T.x1 + 2 && z > T.z0 - 2 && z < T.z1 + 2 && distToTrail(T, x, z) < R, hit = (x, z, r) => inLand(plan, x, z, r) || paths.some((T) => onPath(T, x, z));
+  // a boulder beside a path or a gate whose collider reaches over the tread goes too
+  const gates = (plan.fields || []).flatMap((f) => (f.gates || []).map((g) => { const a = f.pts[g.e], b = f.pts[(g.e + 1) % f.pts.length]; return [a[0] + (b[0] - a[0]) * g.t, a[1] + (b[1] - a[1]) * g.t]; }));
+  const over = K.obstacles.filter((o) => o.r > 0.6 && (paths.some((T) => o.x > T.x0 - o.r - 1 && o.x < T.x1 + o.r + 1 && o.z > T.z0 - o.r - 1 && o.z < T.z1 + o.r + 1 && T.pts.some((p) => Math.hypot(p[0] - o.x, p[1] - o.z) < o.r + 0.6)) || gates.some((g) => Math.hypot(g[0] - o.x, g[1] - o.z) < o.r + 2.8)));
+  const gone = [], R = TRAIL.hw + 0.7, onPath = (T, x, z) => x > T.x0 - 2 && x < T.x1 + 2 && z > T.z0 - 2 && z < T.z1 + 2 && distToTrail(T, x, z) < R, hit = (x, z, r) => inLand(plan, x, z, r) || paths.some((T) => onPath(T, x, z)) || over.some((o) => Math.abs(o.x - x) < 0.006 && Math.abs(o.z - z) < 0.006);
   for (const [, l] of K.sc.items) {
     let n = 0; for (let i = 0; i < l.length; i += 13) { if (i % 416 === 0 && K.pace.due()) { yield 'land'; K.pace.resume(); } if (hit(l[i], l[i + 2], 0.25)) { gone.push(l[i], l[i + 2]); continue; } if (n !== i) for (let k = 0; k < 13; k++) l[n + k] = l[i + k]; n += 13; }
     l.length = n;
   }
+  if (over.length) { const S1 = new Set(over); K.obstacles = K.obstacles.filter((o) => !S1.has(o)); }
   if (!gone.length) return;
   const keys = new Set(); for (let i = 0; i < gone.length; i += 2) keys.add(gone[i].toFixed(2) + ',' + gone[i + 1].toFixed(2));
   K.obstacles = K.obstacles.filter((o) => !keys.has(o.x.toFixed(2) + ',' + o.z.toFixed(2)));
