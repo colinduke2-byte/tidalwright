@@ -3385,6 +3385,7 @@ function* buildShipsBoatSteps(G, base, mat) {
   if (DUE()) yield;
   B.tag('ship-boat');
   if (DUE()) yield;
+  const chock0 = B.triangles * 3;
   for (const k of kz) { const h = k.top - k.deck + 0.02; B.box(2 * k.w + 0.1, h, 0.14, C.trim, 0, k.deck + h / 2 - 0.02, k.z); }
   let falls = null, gripes = null, extra = 0;
   if (DUE()) yield;
@@ -3410,7 +3411,7 @@ function* buildShipsBoatSteps(G, base, mat) {
     gripes = Gr.mesh(mat); gripes.name = 'ship-boat-gripes';
     extra = F.triangles + Gr.triangles;
   }
-  const mesh = B.mesh(mat); mesh.name = 'ship-boat'; mesh.userData.at = at;   // (where the small boat's own origin sits in the ship: shipsboat.js)
+  const mesh = B.mesh(mat); mesh.name = 'ship-boat'; mesh.userData.at = at; if (kz.length) mesh.userData.chocks = [chock0, B.triangles * 3 - chock0];   // (where the small boat's own origin sits in the ship, and which vertices are the chocks: shipsboat.js)
   const det = Db.mesh(mat); det.name = 'ship-boat-detail'; mesh.add(det);
   if (DUE()) yield;
   if (gripes) mesh.add(gripes);

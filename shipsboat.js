@@ -233,7 +233,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   }
   const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _d = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   const rope = (m, a, b) => { m.position.copy(a).add(b).multiplyScalar(0.5); _d.copy(b).sub(a); m.scale.y = _d.length(); m.quaternion.setFromUnitVectors(UP, _d.normalize()); };
-  function endSwing() { const A = anim; anim = null; if (!A) return; A.sb.position.set(0, 0, 0); A.sb.rotation.y = 0; if (A.rope) { A.rope.removeFromParent(); A.rope.children[0].geometry.dispose(); A.rope.children[0].material.dispose(); } }
+  function endSwing() { const A = anim; anim = null; if (!A) return; A.sb.position.set(0, 0, 0); A.sb.rotation.y = 0; A.sb.geometry.setDrawRange(0, Infinity); if (A.rope) { A.rope.removeFromParent(); A.rope.children[0].geometry.dispose(); A.rope.children[0].material.dispose(); A.rope.children[3]?.geometry.dispose(); } }
 
   /** Can the boat go over the side now? { ok, text } (text: what stops it). */
   function canLower() {
@@ -258,7 +258,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   function lower(t = 0) {
     const c = canLower(); if (!c.ok) { say(c.text, t); return c; }
     const from = player.mode === 'crew' && player.position ? { x: player.position.x, y: player.position.y, z: player.position.z, yaw: player.facing } : null;
-    const q = shipsBoatOf(yard.record.tier), r = { out: 1, x: boat.position.x, z: boat.position.z, h: boat.heading, tier: yard.record.tier };
+    const q = shipsBoatOf(yard.record.tier), r = { out: 1, x: boat.position.x, z: boat.position.z, h: boat.heading, tier: yard.record.tier }, anc = boat.anchorPoint; if (anc && Number.isFinite(anc.x)) r.a = [+(anc.x - r.x).toFixed(2), +(anc.z - r.z).toFixed(2)];   // where her anchor lies, from her
     stamp(r, worldId(), ORIGIN.x, ORIGIN.z);   // (the real region and origin, as writeWorld saves them)
     state.g.shipsBoat = r;
     buildShip(r);
@@ -291,7 +291,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     yard.useTender(null);
     boat.position.x = r.x; boat.position.z = r.z; boat.heading = r.h; boat.speed = 0;
     if (boat.debug && boat.debug.st) { boat.debug.st.yawRate = 0; boat.debug.st.hoist = 0; }
-    boat.restoreRig({ anchor: 1 });
+    boat.restoreRig({ anchor: 1 }); if (Array.isArray(r.a) && boat.anchorPoint && Math.hypot(r.a[0], r.a[1]) < 90) { boat.anchorPoint.x = r.x + r.a[0]; boat.anchorPoint.z = r.z + r.a[1]; }   // (the anchor where it was, or she fell back on a fresh one with the boat in the air)
     dropShip();
     state.g.shipsBoat = { out: 0 };
     { const M = boat.debug && boat.debug.model, h = hangOf(M);   // in davits: she comes up on her falls
@@ -304,6 +304,9 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
         const L = shipLocal(org.x, org.z, r, { x: 0, z: 0 }), D = SHIP.RIG[q.tier].lines, zc = (D.stern + D.bow) / 2, rail = boat.deck && boat.deck.rail ? railAt(boat.deck.rail, q.z) : { x: 2, y: at[1] };
         const m = (SHIP.RIG[yard.record.tier].masts || []).reduce((p, k) => (!p || Math.abs(k.z - q.z) < Math.abs(p.z - q.z) ? k : p), null), a0 = Math.atan2(Math.sin(org.h - r.h), Math.cos(org.h - r.h));
         const g = new THREE.CylinderGeometry(0.014, 0.014, 1, 4), w = new THREE.MeshLambertMaterial({ color: '#b9a984' }), ropes = new THREE.Group(); ropes.name = 'ship-boat-tackle'; for (let i = 0; i < 3; i++) ropes.add(new THREE.Mesh(g, w)); sb.parent.add(ropes);
+        const K = sb.userData.chocks; if (K) {   // the chocks stay on deck while she is in the air: their few vertices, drawn apart
+          const cg = new THREE.BufferGeometry(); for (const n in sb.geometry.attributes) { const A = sb.geometry.attributes[n], k = A.itemSize; cg.setAttribute(n, new THREE.BufferAttribute(A.array.slice(K[0] * k, (K[0] + K[1]) * k), k, A.normalized)); }
+          sb.geometry.setDrawRange(0, K[0]); const c = new THREE.Mesh(cg, sb.material); c.receiveShadow = true; ropes.add(c); }
         anim = { k: 'swing', u: 0, sb, at, zc, a0, x0: L.x, y0: org.y - boat.position.y, z0: L.z, x1: sx * (rail.x + SHIPS_BOAT.side), top: Math.max(rail.y + SHIPS_BOAT.over, at[1] + 0.25), rope: ropes,
           head: new THREE.Vector3(0, m ? m.y + (m.hounds || m.h || 7) * 0.9 : at[1] + 8, m ? m.z : q.z), dur: SHIPS_BOAT.swing + Math.max(0, Math.abs(L.z - at[2]) - 3) / 4 };
         swing();
