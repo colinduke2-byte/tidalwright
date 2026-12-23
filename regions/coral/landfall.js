@@ -53,7 +53,7 @@ function terns(n) {
   const wing = (s) => [[0, 0, 0.32], [s * 0.42, 0.02, 0.1], [0, 0, -0.16], [s * 0.42, 0.02, 0.1], [s * 1, 0, -0.22], [s * 0.36, 0.01, -0.14]];
   T.push(...wing(1), ...wing(-1), [0, 0, 0.42], [0.07, 0, 0], [-0.07, 0, 0], [0.07, 0, 0], [0, 0, -0.42], [-0.07, 0, 0]);
   for (let i = 0; i < n; i++) {
-    const over = r() < 0.62 ? P.gateIslet : pass(60 + 120 * r(), (r() - 0.5) * 160), cx = over.x + (r() - 0.5) * 60, cz = over.z + (r() - 0.5) * 60, R = 14 + 40 * r() * r(), y = 9 + 26 * r(), a = r() * TAU, w = (r() < 0.5 ? -1 : 1) * (5 + 3 * r()) / R, s = 0.75 + 0.35 * r(), g = 0.86 + 0.14 * r();
+    const over = r() < 0.62 ? P.gateIslet : pass(60 + 120 * r(), (r() - 0.5) * 160), cx = over.x + (r() - 0.5) * 60, cz = over.z + (r() - 0.5) * 60, R = 14 + 40 * r() * r(), y = 9 + 26 * r(), a = r() * TAU, w = (r() < 0.5 ? -1 : 1) * (5 + 3 * r()) / R, s = 1.1 + 0.5 * r(), g = 0.86 + 0.14 * r();
     for (const v of T) { pos.push(v[0] * s, v[1] * s, v[2] * s); bird.push(cx - G.x, y, cz - G.z, R); fly.push(a, w, i * 1.7); const tip = Math.abs(v[0]) > 0.9 ? 0.55 : 1; col.push(g * tip, g * tip, g * tip); }
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('aBird', new THREE.Float32BufferAttribute(bird, 4)); geo.setAttribute('aFly', new THREE.Float32BufferAttribute(fly, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -112,7 +112,7 @@ export function* landfallSteps(ctx = {}) {
     const C = yield* crestOf((x, z) => world.groundAt(x, z)), n = Math.ceil(C.length / LANDFALL.sectors);
     for (let i = 0; i < LANDFALL.sectors; i++) { const l = C.slice(i * n, (i + 1) * n + 1), part = l.map((p) => p || { x: NaN }); if (!l.some(Boolean)) continue;
       const s = createSurf({ scene: root, ocean, world: { reefApi: { crestLine: () => part.map((p) => (Number.isFinite(p.x) ? p : { ...FAR })) }, groundAt: () => -1.05 }, corals: null }); if (!s.meshes.length) { s.dispose(); continue; }
-      const m = s.meshes[0], U = s.material.userData.uniforms; m.name = 'coral-landfall-surf-' + i; U.uSurfA.value.w = 0.75; U.uSurfC.value.x *= 1.9; U.uSurfC.value.y *= 2.2;   // (the open sea's swell stands higher on this reef than on a bay's, and wraps round to its lee)
+      const m = s.meshes[0], U = s.material.userData.uniforms; m.name = 'coral-landfall-surf-' + i; U.uSurfA.value.set(0.05, 0.32, U.uSurfA.value.z, 0.8); U.uSurfB.value.y = 0.8; U.uSurfC.value.x *= 3; U.uSurfC.value.y *= 5;   // (the open sea's swell stands higher on this reef than on a bay's, and wraps round to its lee)
       s.at = m.geometry.boundingSphere.center; s.r = m.geometry.boundingSphere.radius; surfs.push(s); stats.surf += s.stats.triangles; yield; }
   }
   const look = ocean && ocean.look, cl = look && look.cloud, one = (h) => ({ value: new THREE.Color(h) }), uLit = cl ? cl.uCloudLit : one('#ffffff'), uShade = cl ? cl.uCloudShade : one('#a9c4dc'), uHaze = look && look.fogCol ? look.fogCol : one('#8cc8dc'), uT = SHARED.time;

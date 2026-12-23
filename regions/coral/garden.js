@@ -10,7 +10,7 @@ import { makeToonMaterial, twinMaterial, SHARED } from '../../shared.js';
 import { mulberry, N, sm, TAU } from '../../islands/common.js';
 import * as S from '../../shore.js';
 
-export const GARDEN = { cell: 12, reach: 50, fade: 10, cap: { head: 230, table: 110, stag: 170, leaf: 130, fan: 90, whip: 50, grass: 150, star: 14 }, top: -0.85, deep: 95,
+export const GARDEN = { cell: 12, reach: 50, fade: 10, cap: { head: 260, table: 120, stag: 210, leaf: 170, fan: 100, whip: 50, grass: 150, star: 14 }, top: -0.85, deep: 95,
   lod: { head: [18, 15], table: [14, 15], stag: [14, 13], leaf: [12, 12], fan: [22, 17] },   // the full shape for the nearest [how many, within m]; plainer ones (…Far) beyond
   indoors: () => false,   // (village.js: in a room of the village none of it is drawn)
   air: { y: 14, deep: 13, reach: 34, k: 0.45 } };   // air: from above the water, the camera's height, how deep the floor may lie, how far it goes and what share of the caps
@@ -98,14 +98,14 @@ const TINTS = Object.fromEntries(Object.entries({
 const UP = new V(0, 1, 0), _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _s = new V(), _p = new V(), _m = new THREE.Matrix4(), _f = new V();
 const seedOf = (ix, iz) => (Math.imul(ix, 73856093) ^ Math.imul(iz, 19349663) ^ 0x5c0a1) >>> 0;
 /** 0 in a channel of bare sand, 1 on the ground between channels (they wind between the bommies, some 3 to 5 m wide). */
-const channel = (x, z) => sm(0.05, 0.17, Math.abs(N(x * 0.047 + 3.1, z * 0.047 - 8.8)));
+const channel = (x, z) => sm(0.035, 0.12, Math.abs(N(x * 0.047 + 3.1, z * 0.047 - 8.8)));
 /** The bommies of one cell, the fish over them know them too (shoals.js): [{ x, z, y, R, h, tone, seed }], pure. R: how wide, h: how high the rock of it stands. */
 export function bommies(ground, ix, iz, clear = null) {
   const out = [], L = GARDEN.cell, r = mulberry(seedOf(ix, iz) ^ 0x77b1), cx = (ix + 0.5) * L, cz = (iz + 0.5) * L, g0 = ground(cx, cz); if (!Number.isFinite(g0) || g0 > -3 || g0 < -48 || clear && clear(cx, cz)) return out;
   const slope = Math.hypot(ground(cx + 3, cz) - ground(cx - 3, cz), ground(cx, cz + 3) - ground(cx, cz - 3)) / 6; if (slope > 0.75) return out;
-  const hold = sm(-0.35, 0.25, N(cx * 0.031 + 11.3, cz * 0.031 - 4.1) + 0.35 * sm(0.06, 0.25, slope)), n = Math.floor(0.45 + 1.7 * hold + 0.7 * r());
+  const hold = sm(-0.35, 0.25, N(cx * 0.031 + 11.3, cz * 0.031 - 4.1) + 0.35 * sm(0.06, 0.25, slope)), n = Math.floor(0.8 + 2.4 * hold + 0.8 * r());
   for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {   // (three tries for a place off the sand)
-    const x = (ix + 0.12 + 0.76 * r()) * L, z = (iz + 0.12 + 0.76 * r()) * L, y = ground(x, z), R = 1.0 + 1.15 * r() * (0.55 + 0.45 * hold), h = R * (0.7 + 0.35 * r()), tone = (r() * 6) | 0, seed = (r() * 1e9) | 0;
+    const x = (ix + 0.12 + 0.76 * r()) * L, z = (iz + 0.12 + 0.76 * r()) * L, y = ground(x, z), R = 0.95 + 1.5 * r() * r() * (0.55 + 0.45 * hold) + (i ? 0 : 0.35 * r()), h = R * (0.7 + 0.35 * r()), tone = (r() * 6) | 0, seed = (r() * 1e9) | 0;
     if (channel(x, z) < 0.6 || !(y + h + 0.9 < GARDEN.top) || out.some((b) => Math.hypot(b.x - x, b.z - z) < (b.R + R) * 1.15)) continue; out.push({ x, z, y, R, h, tone, seed }); break;
   }
   return out;
@@ -134,7 +134,7 @@ export function gardenPlan(ground, ix, iz, clear = null) {
   const gx = (ground(cx + 3, cz) - ground(cx - 3, cz)) / 6, gz = (ground(cx, cz + 3) - ground(cx, cz - 3)) / 6, slope = Math.hypot(gx, gz), span = slope * L * 0.6;
   if (g0 - span > GARDEN.top - 0.2 || g0 + span < -GARDEN.deep) return out;
   const put = (k, x, z, n, s, tone, sy = 1, ry = r() * TAU, sink = 0.03, yy = null) => { const y = yy ?? ground(x, z); if (!(y + s * 0.9 < GARDEN.top)) return; _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, ry)); const T = TINTS[k], c = T[tone % T.length].clone().multiplyScalar(0.86 + 0.28 * r()), w = sm(16, 44, -y); c.r *= 1 + 3 * w; c.g *= 1 + 0.6 * w;   // (the deep takes the red out: the fans and heads keep some of it)
-    out.push({ k, x, y, z, m: new THREE.Matrix4().compose(_p.set(x, y - s * sink, z), _q, _s.set(s, s * sy, s)), c }); };
+    out.push({ k, x, y, z, s, m: new THREE.Matrix4().compose(_p.set(x, y - s * sink, z), _q, _s.set(s, s * sy, s)), c }); };
   const Q = L / 4, H = new Float32Array(49); for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) H[i * 7 + j] = ground((ix - 0.25) * L + i * Q, (iz - 0.25) * L + j * Q);   // (how the ground leans, from one grid a cell: asking it four times a coral was most of the cost)
   const nrm = (x, z, k) => { const u = Math.max(0, Math.min(5.99, (x / L - ix + 0.25) * 4)), v = Math.max(0, Math.min(5.99, (z / L - iz + 0.25) * 4)), i = u | 0, j = v | 0, fu = u - i, fv = v - j, A = H[i * 7 + j], Bq = H[i * 7 + 7 + j], Cq = H[i * 7 + j + 1], D = H[i * 7 + 8 + j]; return new V(((A - Bq) * (1 - fv) + (Cq - D) * fv) / Q, 1, ((A - Cq) * (1 - fu) + (Bq - D) * fu) / Q).normalize().lerp(UP, k).normalize(); };
   const d = -g0, wall = sm(0.45, 0.95, slope), light = sm(62, 16, d), grow = N(cx * 0.031 + 11.3, cz * 0.031 - 4.1), mead = N(cx * 0.022 - 7.7, cz * 0.022 + 15.2), face = Math.min(2.6, Math.hypot(1, slope));
@@ -168,6 +168,7 @@ export function gardenPlan(ground, ix, iz, clear = null) {
   return out;
 }
 
+const SOFTK = { fan: 42, whip: 40, grass: 60 };   // how far a thing of size s shows: 9 m and so many more for each metre of it (62 for the rest). A finger of coral is lost in the water long before a mound is
 /** What stands close round the camera, kind by kind: whole shapes in instances, planned a cell at a time, two cells a frame, the nearest first.
  *  def: { name, cell, reach, fade, cap: { kind: most drawn }, geos(), matOf(kind), plan(ix, iz) -> things, state(p) -> 0 (not drawn) or { reach, k } } */
 export function nearField({ scene, camera }, def) {
@@ -179,13 +180,13 @@ export function nearField({ scene, camera }, def) {
   const byD = (a, b) => a.d - b.d;
   /** l[a..b) into one mesh, shrinking to nothing at the edge of sight. */
   function pour(im, l, a, b, edge, w) {
-    for (let i = a; i < b; i++) { const o = l[i], s = 1 - sm(edge - w, edge, o.d); if (s < 1) { _m.copy(o.m); _m.scale(_s.set(s, s, s)); im.setMatrixAt(i - a, _m); } else im.setMatrixAt(i - a, o.m); im.setColorAt(i - a, o.c); }
+    for (let i = a; i < b; i++) { const o = l[i], e = o.s ? Math.min(edge, 9 + o.s * (SOFTK[o.k] ?? 62)) : edge, v = Math.min(w, e * 0.3), s = 1 - sm(e - v, e, o.d); if (s < 1) { _m.copy(o.m); _m.scale(_s.set(s, s, s)); im.setMatrixAt(i - a, _m); } else im.setMatrixAt(i - a, o.m); im.setColorAt(i - a, o.c); }
     const n = b - a; im.count = n; im.visible = n > 0; if (n) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } stats.shown += n; stats.tris += n * im.geometry.attributes.position.count / 3;
   }
   function fill(x, z, st) {   // the nearest things of each kind, small at the edge of sight so none pops in
     const t0 = performance.now(); for (const k in near) near[k].length = 0;
     camera.getWorldDirection?.(_f); const fl = Math.hypot(_f.x, _f.z), all = !camera.getWorldDirection || fl < 0.6; fx = all ? 0 : _f.x / fl; fz = all ? 0 : _f.z / fl;   // (what lies well behind the camera is left out; looking steeply up or down, nothing is)
-    for (const c of cells.values()) for (const o of c) { const dx = o.x - x, dz = o.z - z; o.d = Math.hypot(dx, dz); if (o.d < st.reach && (all || o.d < 6 || dx * fx + dz * fz > 0.2 * o.d)) near[o.k].push(o); }
+    for (const c of cells.values()) for (const o of c) { const dx = o.x - x, dz = o.z - z; o.d = Math.hypot(dx, dz); if (o.d < (o.s ? Math.min(st.reach, 9 + o.s * (SOFTK[o.k] ?? 62)) : st.reach) && (all || o.d < 6 || dx * fx + dz * fz > 0.2 * o.d)) near[o.k].push(o); }
     stats.shown = stats.tris = 0;
     for (const k in near) {
       const l = near[k], max = Math.round(def.cap[k] * st.k), lod = def.lod?.[k]; let edge = st.reach; if (lod || l.length > max) l.sort(byD); if (l.length > max) { edge = l[max].d; l.length = max; }

@@ -402,7 +402,7 @@ export function applyWaterTint(mat, onShader, key = '') {
           float up = clamp(vTwNormal.y * 0.7 + 0.3, 0.0, 1.0);
           vec3 twTo = vTwWorld - cameraPosition; float twDist = length(twTo);
           // near the lens the eye makes up for part of what the water takes (SEA_LOOK.eyeNear)
-          float twEye = uTwUwEye * (1.0 - smoothstep(${glf(SEA_LOOK.eyeNear)}, ${glf(/wreck/.test(key) ? SEA_LOOK.eyeWreck : SEA_LOOK.eyeFar)}, twDist)) * mix(1.0, ${glf(SEA_LOOK.eyeLow)}, smoothstep(${glf(SEA_LOOK.eyeTop)}, ${glf(SEA_LOOK.eyeDeep)}, depth)) * (0.72 + 0.28 * up)${SANDY.test(key) ? ' * ' + glf(SEA_LOOK.eyeSand) : /-kelp$/.test(key) ? ' * ' + glf(SEA_LOOK.eyeKelp) : ''}; twEye = min(twEye, 1.0);
+          float twEye = uTwUwEye * (1.0 - smoothstep(${glf(SEA_LOOK.eyeNear)}, ${glf(/wreck/.test(key) ? SEA_LOOK.eyeWreck : SEA_LOOK.eyeFar)}, twDist / (1.0 + 0.7 * clamp(uTwUwEye - 1.0, 0.0, 1.0)))) * mix(1.0, ${glf(SEA_LOOK.eyeLow)}, smoothstep(${glf(SEA_LOOK.eyeTop)}, ${glf(SEA_LOOK.eyeDeep)}, depth)) * (0.72 + 0.28 * up)${SANDY.test(key) ? ' * ' + glf(SEA_LOOK.eyeSand) : /-kelp$/.test(key) ? ' * ' + glf(SEA_LOOK.eyeKelp) : ''}; twEye = min(twEye, 1.0);
           vec3 att = max(exp(-depth * uTwUwAbs * mix(vec3(1.0), vec3(${SEA_LOOK.eyeKeep.map(glf).join(', ')}), twEye)), vec3(0.012, 0.03, 0.05));
           float caus = twCausticUw(vTwWorld.xz, uTime, depth) * up * exp(-depth / 11.0) * step(0.001, depth) * uTwUw.w;
           // (the water between washes the surface's own colour toward its brightness before the water tints it: SEA_LOOK)

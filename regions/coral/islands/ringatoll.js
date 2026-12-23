@@ -388,8 +388,8 @@ export function* build(I, ctx) {
   }
   { // the Gate's islet: a few palms leaning out over the pass, the mark a pilot looks for (their own random sequence)
     const gr = mulberry((I.seed || 1) * 977 + 5), GI = P.gateIslet, lean = Math.atan2(P.gate.x - GI.x, P.gate.z - GI.z);
-    for (let i = 0; i < 7; i++) {
-      const a = gr() * TAU, d = gr() * GI.r * 0.55, x = GI.x + Math.sin(a) * d, z = GI.z + Math.cos(a) * d, h = H(x, z); if (h < 0.9) continue;
+    for (let i = 0; i < 15; i++) {
+      const a = gr() * TAU, d = gr() * GI.r * 0.68, x = GI.x + Math.sin(a) * d, z = GI.z + Math.cos(a) * d, h = H(x, z); if (h < 0.9) continue;
       sc.add('palm' + ((gr() * 4) | 0), x, h - 0.1, z, { ry: lean + (gr() - 0.5) * 0.8, s: 1.35 + gr() * 0.5, tilt: 0.16 + gr() * 0.14 });
       palms.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 });
     }
@@ -641,10 +641,10 @@ function* farOnly(I) {
   }
   const lines = [...motuLines, { pts: new Float32Array(crest), closed: false }];
   for (const m of P.motu) {   // a grove per motu (farFur reads I.r for its spacing, so it gets the motu's own size)
-    const f = S.farFur({ id: `${I.id}-motu${m.i}`, x: m.x, z: m.z, r: m.len, seed: (I.seed || 1) * 7 + m.i }, shp, { kind: 'palm', count: Math.round(m.len * 0.6), lines: motuLines, rim: 0.5, scale: 1.4 });
+    const f = S.farFur({ id: `${I.id}-motu${m.i}`, x: m.x, z: m.z, r: m.len, seed: (I.seed || 1) * 7 + m.i }, shp, { kind: 'palm', count: Math.round(m.len * 0.6), lines: motuLines, rim: 0.5, scale: 1.6 });
     if (f) fur.push(f);
   }
-  { const GI = P.gateIslet, f = S.farFur({ id: `${I.id}-gate`, x: GI.x, z: GI.z, r: GI.r, seed: (I.seed || 1) * 7 + 9 }, shp, { kind: 'palm', count: 9, scale: 1.5, lines: motuLines, rim: 0.3 }); if (f) fur.push(f); }   // the Gate's palm islet
+  { const GI = P.gateIslet, f = S.farFur({ id: `${I.id}-gate`, x: GI.x, z: GI.z, r: GI.r, seed: (I.seed || 1) * 7 + 9 }, shp, { kind: 'palm', count: 16, scale: 1.5, lines: motuLines, rim: 0.3 }); if (f) fur.push(f); }   // the Gate's palm islet
   const vf = villageFar(I, H); if (vf) fur.push(vf);   // Brightwater's far model (task 2.3)
   return yield* S.farIsland(I, shp, { lines, surfDs: 14, fur: false, extra: fur });
 }

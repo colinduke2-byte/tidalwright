@@ -16,10 +16,10 @@ import { reefSwarm, reefSpear } from '../../reef-life.js';
 import { GARDEN, bommies } from './garden.js';
 
 export const SHOALS = { cell: 24, reach: 62, fade: 12, big: 96,   // m: how far the small ones are drawn, over how many they fade, and how far the large
-  swarm: 560, near: 26, nearR: 6, poolNear: 13, pools: { unicornfish: 26, bluetang: 26, bigeyetrevally: 44, sweetlips: 10, coraltrout: 6, cleanerwrasse: 18, bumpheadparrot: 14, napoleonwrasse: 3, greyreefshark: 6, blacktipreef: 5, moorishidol: 14, rainbowrunner: 30 } };
+  swarm: 430, near: 20, nearR: 6, poolNear: 13, pools: { unicornfish: 26, bluetang: 26, bigeyetrevally: 44, sweetlips: 10, coraltrout: 6, cleanerwrasse: 18, bumpheadparrot: 14, napoleonwrasse: 3, greyreefshark: 6, blacktipreef: 5, moorishidol: 14, rainbowrunner: 30 } };
 // The swarm's kinds (reef-life.js INDO_KINDS, in its order) and how large each is drawn beside its real length, as sealife.js draws its small fish larger (`show`).
 const CHROMIS = 0, ANTHIAS = 1, SNAPPER = 2, BANNER = 3, TRIGGER = 4, TANG = 5, SOLDIER = 6;
-const SWARM = [{ id: 'greenchromis', L: [0.13, 0.19] }, { id: 'lyretailanthias', L: [0.15, 0.22] }, { id: 'bluestripesnapper', L: [0.26, 0.38] }, { id: 'pennantbanner', L: [0.22, 0.3] }, { id: 'redtoothtrigger', L: [0.28, 0.42] }, { id: 'yellowtang', L: [0.22, 0.28] }, { id: 'soldierfish', L: [0.22, 0.3] }];
+const SWARM = [{ id: 'greenchromis', L: [0.17, 0.24] }, { id: 'lyretailanthias', L: [0.2, 0.3] }, { id: 'bluestripesnapper', L: [0.34, 0.48] }, { id: 'pennantbanner', L: [0.3, 0.4] }, { id: 'redtoothtrigger', L: [0.36, 0.52] }, { id: 'yellowtang', L: [0.28, 0.36] }, { id: 'soldierfish', L: [0.28, 0.38] }];
 // One table of places and moods for all fish: x, y, z in the unit ball, a phase.
 const TN = 512, T = new Float32Array(TN * 4); { const r = mulberry(90210); for (let i = 0; i < TN; i++) { let x, y, z; do { x = r() * 2 - 1; y = r() * 2 - 1; z = r() * 2 - 1; } while (x * x + y * y + z * z > 1); T.set([x, y, z, r() * TAU], i * 4); } }
 
@@ -112,7 +112,7 @@ export function installShoals(ctx = {}) {
   }
   function drawGroup(g, t, night, dist, edge) {
     const day = 1 - night, big = typeof g.k === 'string', k = 1 - sm(edge - SHOALS.fade, edge, dist); if (k <= 0.02) return;
-    let n = g.n; if (!big || n > 8) n = Math.ceil(n * (1 - 0.72 * sm(12, 46, dist)));   // (a cloud far off needs fewer to be one)
+    let n = g.n; if (!big || n > 8) n = Math.ceil(n * (1 - 0.78 * sm(10, 40, dist)));   // (a cloud far off needs fewer to be one)
     if (g.m === 'cloud') {
       const out = g.night ? night : g.k === SOLDIER ? night : day; if (out < 0.03) return; const near = D.on ? sm(4.5, 1.5, Math.hypot(g.x - D.x, g.y - D.y, g.z - D.z) - g.r) * Math.min(1, D.sp / 1.6) : 0, tight = (0.35 + 0.65 * out) * (1 - 0.4 * near), cur = 0.6 + 0.9 * Math.sin(t * 0.021 + g.a) + g.a;
       for (let i = 0; i < n; i++) { const o = ((g.s + i) % TN) * 4, ph = T[o + 3], v = ph / TAU, own = Math.min(1, out * 1.6 - v * 0.6); if (own < 0.05) continue;   // (each to its bed at its own time)
@@ -130,6 +130,7 @@ export function installShoals(ctx = {}) {
       const P = dist < 40 ? poolOf('cleanerwrasse') : null; if (P) for (let i = 0; i < 4; i++) { const b = t * (0.9 + 0.2 * i) + i * 1.9, q = Math.sin(t * 0.7 + i * 2.1), x = g.x + Math.sin(b) * L0 * 0.3 + Math.sin(a) * q * L0 * 0.4, z = g.z + Math.cos(b) * L0 * 0.3 + Math.cos(a) * q * L0 * 0.4, y = g.y + q * L0 * 0.22 + 0.1 * Math.sin(b * 1.7), dx = x - F.x, dy = y - F.y, dz = z - F.z; P.add(x, y, z, b + Math.PI / 2, 0.3 * Math.cos(b), k, i + clock * 9, 0.22, dx * dx + dy * dy + dz * dz < 40, 0); }
     }
   }
+  const byD = (a, b) => a.d - b.d;
   let px = NaN, py = 0, pz = 0, seenT = 0;
   return {
     stats, pools,
@@ -139,6 +140,7 @@ export function installShoals(ctx = {}) {
       stats.on = true; frame++; clock = Number.isFinite(t) ? t : Number.isFinite(ctx.clock?.t) ? ctx.clock.t : SHARED.time.value; if (!swarm) swarm = reefSwarm(scene, SHOALS.swarm, SHOALS.near);
       F.x = p.x; F.y = p.y; F.z = p.z; plan(p.x, p.z);
       const q = player && player.position, dv = q && (player.mode === 'dive' || player.mode === 'swim'); D.on = !!dv; if (dv) { const h = dt > 0 ? Math.hypot(q.x - px, q.y - py, q.z - pz) / dt : 0; if (px === px && h < 20) D.sp += (h - D.sp) * Math.min(1, (dt || 0) * 4); px = q.x; py = q.y; pz = q.z; D.x = q.x; D.y = q.y; D.z = q.z; }
+      if (pend || frame % 24 === 1) { for (let i = 0; i < list.length; i++) { const g = list[i]; g.d = Math.hypot(g.x - p.x, g.y - p.y, g.z - p.z); } list.sort(byD); }   // (the nearest first: when the meshes are full it is the far ones that go without)
       camera.getWorldDirection(f); swarm.begin(); for (const k in pools) if (pools[k]) pools[k].begin(); rn = 0;
       const night = sm(0.35, 0.85, SHARED.night.value); let best = null, bd = 6;
       for (let i = 0; i < list.length; i++) { const g = list[i], dx = g.x - p.x, dy = g.y - p.y, dz = g.z - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), edge = typeof g.k === 'string' ? SHOALS.big : SHOALS.reach; if (d - g.ext > edge) continue;

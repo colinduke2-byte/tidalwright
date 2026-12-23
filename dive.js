@@ -678,7 +678,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       const a0 = waterAbsorb(wl, _abs0);   // the region's look.water.absorb, else home's (shared.js UW_ABS_HOME)
       ab.set(a0.x * (1 + 2.4 * lowSun), a0.y * (1 + 0.5 * lowSun), a0.z);
       SHARED.uwEye.value = (1 - 0.72 * lowSun) * (1 - 0.65 * clamp(SHARED.night.value, 0, 1));   // (by night there is little colour to see without a lamp)
-      if (wl?.water?.eye > 1) SHARED.uwEye.value *= 1 + (wl.water.eye - 1) * sstep(10, 30, d);   // (look.water.eye: how much more colour stays close to the diver in the deep of clear water; none at home)
+      if (wl?.water?.eye > 1) SHARED.uwEye.value *= 1 + (wl.water.eye - 1) * sstep(10, 30, d) * day * (1 - lowSun);   // (look.water.eye: how much more colour stays close to the diver in the deep of clear water; none at home)
       SHARED.uwBal.value.set(1 - 0.18 * lowSun, 1 + 0.05 * lowSun, 1 + 0.8 * lowSun);
       const sh = SHARED.waterShallow.value, dp = SHARED.waterDeep.value;
       // (the sky's deep-water colour is tuned for looking down from a boat: seen from inside it is a fuller blue. Clear
