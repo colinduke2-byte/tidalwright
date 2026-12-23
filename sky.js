@@ -181,7 +181,7 @@ function cool(c, k, r, g, b) { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; c.
 export function coldLight(P, k) {
   cool(P.bg, 0.5 * k, 0.98, 1.0, 1.06); cool(P.zenith, 0.4 * k, 0.88, 1.0, 1.2); cool(P.sky, 0.45 * k, 0.94, 1.0, 1.1);
   cool(P.hemiSky, 0.5 * k, 0.95, 1.0, 1.1); cool(P.hemiGround, 0.6 * k, 0.88, 1.0, 1.16); cool(P.key, 0.62 * k, 0.99, 1.0, 1.03);
-  cool(P.glow, 0.4 * k, 1.05, 0.98, 1.0); cool(P.cLit, 0.4 * k, 0.99, 1.0, 1.03); cool(P.cShade, 0.4 * k, 0.94, 1.0, 1.08); cool(P.uwShallow, 0.3 * k, 0.8, 1.0, 1.1);
+  cool(P.glow, 0.4 * k, 1.05, 0.98, 1.0); cool(P.cLit, 0.4 * k, 0.99, 1.0, 1.03); cool(P.cShade, 0.4 * k, 0.94, 1.0, 1.08); for (const c of [P.uwShallow, P.uwDeep]) { c.r *= 1 - 0.2 * k; c.g *= 1 - 0.14 * k; c.b *= 1 + 0.26 * k; }   // (a slate teal under water, not a bottle green)
   // under the high walls a low sun leaves most of what you see to the sky alone: more of it then, and cool, so the rock stays slate and not brown
   const low = Math.min(1, Math.max(0, (P.key.r - P.key.b) / Math.max(P.key.r, 1e-3) - 0.25) * 2) * k;
   cool(P.hemiSky, 0.55 * low, 0.8, 0.98, 1.22); cool(P.hemiGround, 0.6 * low, 0.84, 1.0, 1.16);

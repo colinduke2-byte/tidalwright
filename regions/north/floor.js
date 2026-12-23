@@ -27,8 +27,8 @@ class Shape {
 function rockShape() {   // a split boulder, flat on its joints, its upper faces crusted pink
   const g0 = new THREE.IcosahedronGeometry(1, 1), q = g0.attributes.position, s = new Shape(), cuts = [[0.2, 1, 0.1, 0.62], [1, 0.25, 0.3, 0.74], [-0.8, 0.3, 0.7, 0.78], [-0.3, 0.2, -1, 0.72], [0.7, -0.1, -0.8, 0.82]].map(([x, y, z, d]) => ({ n: new V(x, y, z).normalize(), d }));
   const v = new V(), pt = (i) => { v.fromBufferAttribute(q, i); const k = 1 + 0.12 * N(v.x * 2.1 + 3, v.z * 2.3 + v.y * 1.7); v.multiplyScalar(k); for (const c of cuts) { const o = v.dot(c.n) - c.d; if (o > 0) v.addScaledVector(c.n, -o); } return [v.x, v.y * 0.8 + 0.12, v.z]; };
-  const dark = C('#4a4d4c'), mid = C('#6a6c68'), crust = C('#a56a78'), pale = C('#8f8f84');
-  for (let i = 0; i < q.count; i += 3) { const a = pt(i), b = pt(i + 1), c = pt(i + 2), y = (a[1] + b[1] + c[1]) / 3, r = Math.abs(Math.sin(i * 12.9)) , k = y < 0 ? dark : r < 0.42 && y > 0.15 ? crust : r < 0.6 ? pale : mid; s.tri(a, b, c, k); }
+  const dark = C('#33383a'), mid = C('#565c5c'), crust = C('#7c525f'), pale = C('#646a68');
+  for (let i = 0; i < q.count; i += 3) { const a = pt(i), b = pt(i + 1), c = pt(i + 2), y = (a[1] + b[1] + c[1]) / 3, r = N((a[0] + b[0] + c[0]) * 0.55 + 7, (a[2] + b[2] + c[2]) * 0.55 + y), k = y < 0.05 ? dark : y > 0.2 && r > 0.12 ? crust : r < -0.2 ? pale : mid; s.tri(a, b, c, k); }   // (the crust in patches over neighbouring faces)
   g0.dispose(); return s.done();
 }
 const blade = (s, a, len, w, bend, lo, hi, seg = 4, y0 = 0) => {   // one ribbon leaning out from the foot, both faces by the material
@@ -78,19 +78,19 @@ export function floorPlan(ground, ix, iz, kelp = () => 0) {
   const out = [], L = FLOOR.cell, r = mulberry(seedOf(ix, iz)), put = (k, x, y, z, n, ry, sx, sy = sx, sz = sx) => { _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, ry)); const c = C(TINTS[k][Math.floor(r() * TINTS[k].length)]).multiplyScalar(0.82 + 0.36 * r()); out.push({ k, x, y, z, m: new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)), c }); };
   const cx = (ix + 0.5) * L, cz = (iz + 0.5) * L, g0 = ground(cx, cz); if (!(g0 < -1.6) || g0 < -FLOOR.deep) return out;
   const slope = Math.hypot(ground(cx + 3, cz) - ground(cx - 3, cz), ground(cx, cz + 3) - ground(cx, cz - 3)) / 6, kf = kelp(cx, cz);
-  const hard = Math.min(1, sm(0.12, 0.45, slope) + sm(-0.05, 0.4, N(cx * 0.021 + 5.1, cz * 0.021 - 2.7)) * 0.85), nR = Math.round((0.4 + 3.4 * hard) * (0.5 + r()) * (1 - 0.7 * kf));
+  const hard = Math.min(1, sm(0.12, 0.45, slope) + sm(-0.05, 0.4, N(cx * 0.021 + 5.1, cz * 0.021 - 2.7)) * 0.85), nR = Math.round((0.7 + 4.4 * hard) * (0.5 + r()) * (1 - 0.7 * kf));
   const nrm = (x, z) => _n.set(ground(x - 0.6, z) - ground(x + 0.6, z), 1.2, ground(x, z - 0.6) - ground(x, z + 0.6)).normalize().clone();
-  const animal = (x, y, z, n, big = 1) => { const lit = sm(-22, -9, y), q = r(); if (q < 0.34 * lit) put('red', x, y, z, n, r() * TAU, 0.22 + 0.2 * r()); else if (q < 0.62) put('hand', x, y, z, n, r() * TAU, (0.14 + 0.16 * r()) * big); else if (q < 0.84) put('dahlia', x, y, z, n, r() * TAU, (0.12 + 0.12 * r()) * big); else if (q < 0.95) put('urchin', x, y, z, n, r() * TAU, 0.07 + 0.05 * r()); else put('star', x, y, z, n, r() * TAU, 0.14 + 0.12 * r()); };
+  const animal = (x, y, z, n, big = 1) => { const lit = sm(-22, -9, y), q = r(); if (q < 0.34 * lit) put('red', x, y, z, n, r() * TAU, 0.3 + 0.28 * r()); else if (q < 0.62) put('hand', x, y, z, n, r() * TAU, (0.22 + 0.24 * r()) * big); else if (q < 0.84) put('dahlia', x, y, z, n, r() * TAU, (0.17 + 0.17 * r()) * big); else if (q < 0.95) put('urchin', x, y, z, n, r() * TAU, 0.1 + 0.07 * r()); else put('star', x, y, z, n, r() * TAU, 0.19 + 0.14 * r()); };
   for (let i = 0; i < nR; i++) {
     const x = (ix + r()) * L, z = (iz + r()) * L, y = ground(x, z); if (!(y < -1.8)) continue;
     const n = nrm(x, z), big = Math.pow(r(), 2.2), R = 0.32 + 1.35 * big, ry = r() * TAU, sy = R * (0.65 + 0.4 * r()), sx = R * (0.9 + 0.5 * r()); n.lerp(UP, 0.5).normalize(); put('rock', x, y - R * 0.16, z, n, ry, sx, sy, R);
-    const M = out[out.length - 1].m.clone(), T = tops(), many = Math.round((1.2 + 4.2 * r()) * (0.5 + R)); let at = (r() * T.length) | 0;
+    const M = out[out.length - 1].m.clone(), T = tops(), many = Math.round((2.5 + 5 * r()) * (0.6 + R)); let at = (r() * T.length) | 0;
     for (let j = 0; j < many; j++) { at = (at + 1 + ((r() * 5) | 0)) % T.length; const t = T[at]; _v.set(t.x, t.y, t.z).applyMatrix4(M); const nn = new V(t.nx / sx, t.ny / sy, t.nz / R).applyQuaternion(_q.setFromRotationMatrix(new THREE.Matrix4().extractRotation(M))).normalize(); animal(_v.x, _v.y - 0.01, _v.z, nn, 1); }
     if (y > -15 && r() < 0.6 * (1 - kf)) { const t = T[(r() * T.length) | 0]; _v.set(t.x, t.y, t.z).applyMatrix4(M); put('weed', _v.x, _v.y - 0.02, _v.z, UP, r() * TAU, 0.9 + 0.9 * r()); }
   }
-  const nG = Math.round(1.5 + 5.5 * hard * r() + 2 * r());   // and on the ground itself: weed and red tufts on hard ground, starfish and urchins on any
+  const nG = Math.round(2 + 11 * hard * (0.4 + 0.6 * r()) + 2 * r());   // and on the ground itself: weed and red tufts on hard ground, starfish and urchins on any
   for (let i = 0; i < nG; i++) { const x = (ix + r()) * L, z = (iz + r()) * L, y = ground(x, z); if (!(y < -1.8)) continue; const n = nrm(x, z);
-    if (r() < 0.25 + 0.6 * hard) { if (y > -15 && r() < 0.5 * (1 - kf)) put('weed', x, y - 0.03, z, UP, r() * TAU, 0.8 + 0.8 * r()); else animal(x, y - 0.01, z, n); } else put(r() < 0.6 ? 'star' : 'urchin', x, y, z, n, r() * TAU, r() < 0.5 ? 0.13 : 0.09); }
+    if (r() < 0.25 + 0.6 * hard) { if (y > -15 && r() < 0.5 * (1 - kf)) put('weed', x, y - 0.03, z, UP, r() * TAU, 0.8 + 0.8 * r()); else animal(x, y - 0.01, z, n); } else put(r() < 0.6 ? 'star' : 'urchin', x, y, z, n, r() * TAU, r() < 0.5 ? 0.2 : 0.14); }
   return out;
 }
 
