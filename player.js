@@ -361,7 +361,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     spearTargets: null,                                 // critters.js (set by index.html): more animals the spear can hit, see targetsNear
     say(text, t) { player.message = text; player.messageAt = t ?? player._t ?? 0; },
     _t: 0,
-    debug: { st, spear: spearSt, aim: A, cur, anim, helmAnim, get bed() { return BED; } },   // for scripted tests
+    wetBody: {}, debug: { st, spear: spearSt, aim: A, cur, anim, helmAnim, get bed() { return BED; } },   // for scripted tests
     animState,                                          // { transit: kind or null, u, fromSeat, toSeat, grounded, knocked, vy, clip }
     fishing: null,                                      // index.html may set this to the fishing module so the arms follow the rod (else window.__tw.fishing)
     knockOverboard,                                     // (dx, dz) => true if a wave threw us off the boat (only from 'helm' or 'crew')

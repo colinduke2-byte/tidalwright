@@ -50,6 +50,7 @@
 //   Typical size: 120 bytes standing, about 260 bytes with a rod out and a fish on; fl adds about 45 bytes, sf up to about 110.
 // ---------------------------------------------------------------------------------------------------------------
 import { touch } from './watertouch.js';
+import { bodyWater, newBodyWet } from './bodywater.js';   // the waterline on him
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { buildCharacter, createAnimator, PALETTES } from './character.js';
@@ -368,7 +369,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       // animation state
       anim: null, S: { transit: null, toolDir: null }, T: { kind: 'hop', u: 0, fromSeat: false, toSeat: false, edge: null, rungPh: null }, tdir: new THREE.Vector3(0, 0, 1), hasDir: false,
       wade: 0, yawRate: 0, vy: 0, lastY: 0, lastF: 0,
-      blendT: 0, lastM: 0, throwT: 0, lastSn: -1, reel: 0,
+      rodDir: new THREE.Vector3(0, 0, 1), rodOn: -1, fr: null, body: {}, blendT: 0, lastM: 0, throwT: 0, lastSn: -1, reel: 0,
       sp: { state: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), d: 0, range: 8, v0: 15, t: 0, stuck: false },
       rYaw: 0, rPitch: 0.95, rBend: 0, rLean: 0, rFilled: 0, bobDip: 0, lastA: -1, lastTransparent: false,
       seen: [], seenN: 0, firstView: true,
@@ -384,7 +385,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     disposeRig(e);
     const rig = buildCharacter(rigOptsFor(e.pal || 'islander')); e.cold = WEAR.cold;
     const mat = makeToonMaterial({ vertexColors: true, key: 'character' });
-    mat.transparent = false; mat.opacity = 1;
+    mat.transparent = false; mat.opacity = 1; mat.userData.body = newBodyWet();
     rig.root.traverse((o) => { if (o.isMesh) o.material = mat; });
     rig.root.visible = false;
     scene.add(rig.root);
@@ -920,6 +921,8 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     updateTools(e, dt, t, m === 2 ? 2 : m === 1 ? 1 : 0, tool, rs, rf, rt, c, cur);
     updateGear(e, dt, t, m);
     updateTag(e);
+    if (e.fr) { const on = e.rodOn >= 0; e.fr.hand(dt, rig, { mesh: on ? e.rodMesh : null, state: ROD_STATES[on ? rs : 0], reel: on && (rs === 6 || rs === 8) ? 1 : 0, run: rf === 2, away: e.armK > 0 || !!(cur[TK] & 7), walk: m !== 1 && m !== 2 }); }
+    bodyWater.step(e.body, rig, m === 2 ? 'dive' : m === 1 ? 'swim' : cur[M] >= 3 ? 'crew' : 'walk', dt, SHARED.time.value, e.mat);
   }
 
   // A friend's float on the surface with its line down to the fish, and the fish at their hip (placed as spear.js places its own).
