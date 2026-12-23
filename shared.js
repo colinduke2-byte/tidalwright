@@ -205,8 +205,10 @@ export function makeToonMaterial(opts = {}) {
 const REEF_AFAR = /^(reef-(rock|static|sway|solid|coral)|coral-)/, FISHY = /^(sealife-|reef-swarm)/, SANDY = /^tw-terrain$/;
 export function applyWaterTint(mat, onShader, key = '') {
   const afar = !REEF_AFAR.test(key) ? '' : `
+          if (uDive > 0.0 && cameraPosition.y > 0.0) {   // reef view: looked down on from the boat, the living rock keeps the light and the colour it has for a diver
+            float twRv = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor.rgb = mix(gl_FragColor.rgb, max(mix(vec3(twRv), gl_FragColor.rgb, 1.2), 0.0) * vec3(1.20, 1.24, 1.20), uDive * smoothstep(0.0, 1.5, cameraPosition.y) * smoothstep(0.2, 1.2, depth)); }
           if (uTwRefr > 0.5) { float twRl = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-            gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(gl_FragColor.rgb, vec3(twRl), 0.5) * vec3(0.78, 0.76, 0.66) * min(1.0, 0.30 / max(twRl, 0.02)), smoothstep(16.0, 55.0, length(cameraPosition - vTwWorld)) * (1.0 - uDive) * smoothstep(0.2, 1.2, depth)); }`;
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(gl_FragColor.rgb, vec3(twRl), 0.28) * vec3(0.82, 0.78, 0.68) * min(1.0, 0.30 / max(twRl, 0.02)), smoothstep(16.0, 55.0, length(cameraPosition - vTwWorld)) * (1.0 - uDive) * smoothstep(0.2, 1.2, depth)); }`;
   // Fish in the dive view, looked down on: their backs are made to match the bottom, so there they get a pale edge and more light.
   const fishy = !FISHY.test(key) ? '' : `
           if (uDive > 0.0) { float twRim = 1.0 - abs(dot(normalize(vTwNormal), normalize(cameraPosition - vTwWorld)));
