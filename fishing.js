@@ -328,16 +328,16 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   ]), reelBody.material);
   rotor.position.set(0, -0.085, 0.04);
   const handle = new THREE.Mesh(mergeColored([
-    { g: new THREE.CylinderGeometry(0.004, 0.004, 0.035, 6).rotateZ(Math.PI / 2).translate(-0.0175, 0, 0), color: '#9aa4ab' },
-    { g: new THREE.BoxGeometry(0.006, 0.065, 0.01).translate(-0.036, -0.03, 0), color: '#c3ccd2' },
-    { g: new THREE.CylinderGeometry(0.009, 0.009, 0.03, 8).rotateZ(Math.PI / 2).translate(-0.05, -0.06, 0), color: '#1f2226' },
+    { g: new THREE.CylinderGeometry(0.004, 0.004, 0.035, 6).rotateZ(Math.PI / 2).translate(0.0175, 0, 0), color: '#9aa4ab' },
+    { g: new THREE.BoxGeometry(0.006, 0.065, 0.01).translate(0.036, -0.03, 0), color: '#c3ccd2' },
+    { g: new THREE.CylinderGeometry(0.009, 0.009, 0.03, 8).rotateZ(Math.PI / 2).translate(0.052, -0.06, 0), color: '#1f2226' },
   ]), reelBody.material);
-  handle.position.set(-0.03, -0.088, -0.012);
+  handle.position.set(0.03, -0.088, -0.012);   // on his left (rod space x): the right hand has the rod, the left one winds
   reel.add(reelBody, rotor, handle);
   reel.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   rod.add(grip, blank, guides, reel);
   scene.add(rod);
-  const knob = new THREE.Vector3(-0.065, -0.06, 0);   // handle knob, in handle space
+  const knob = new THREE.Vector3(0.056, -0.06, 0);   // handle knob, in handle space
 
   // ------------------------------------------------------------------ float (bait) and lures
   const bobber = new THREE.Group(); bobber.visible = false;
@@ -636,7 +636,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   let msg = '', msgT = 0, msgTone = '', msgSub = '';
   const bob = new THREE.Vector3(), tip = new THREE.Vector3(), handPos = new THREE.Vector3(), handQ = new THREE.Quaternion(), qW = new THREE.Quaternion();
   const butt = new THREE.Vector3(), reelHandle = new THREE.Vector3(), lureDir = new THREE.Vector3(0, 0, 1);
-  const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand: handPos, butt, reelHandle, tension: 0, lineOut: 0 };
+  const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand: handPos, butt, reelHandle, tension: 0, lineOut: 0, reelAxis: new THREE.Vector3(1, 0, 0), fore: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), gaffAt: null, get shown() { return rod.visible; }, pitch: 0.95, side: 0, lift: 0 };
   api.rodState = rodState; api.tackle = tackle;
   /** weather.js, for the rattler (it calls fish in a storm or fog); without it the page's __tw.weather is read. */
   api.setWeather = (w) => { weatherRef = w; };
@@ -846,7 +846,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     else { env.cover = ''; coverWord = ''; }
   }
   function beginFight(ctx, strike = false) {
-    lastCtx = ctx;
+    lastCtx = ctx; pitchV += 4.5;   // the strike: the rod comes up hard (the look of it only)
     const B0 = behaviourOf(fish.sp), q = strike ? Math.max(0.7, B0.bite === 'hit' ? 0.9 : 0.8) : hook.q;
     if (strike) hook.q = q;
     newFight(F, fish.wt, bob.x, bob.z, ctx.origin.x, ctx.origin.z, Math.random, profileOf(fish.sp), { hook: q, dep: clamp(lure.depth || 0.6, 0.4, 40) });
@@ -1337,6 +1337,9 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     rotor.rotation.z = reelSpin; handle.rotation.x = handleSpin;
     handle.updateWorldMatrix(true, false); reelHandle.copy(knob).applyMatrix4(handle.matrixWorld);
     rodState.reel = reelRate / (Math.PI * 2);
+    // for the arms (rodhold.js, character.js)
+    rodState.reelAxis.set(1, 0, 0).transformDirection(rod.matrixWorld); rodState.dir.set(0, 0, 1).transformDirection(rod.matrixWorld); rodState.fore.set(0, -0.004, 0.19).applyMatrix4(rod.matrixWorld);
+    rodState.pitch = pitch; rodState.side = state === 'fight' ? F.side || 0 : 0; rodState.lift = state === 'fight' ? F.lift || 0 : 0; rodState.gaffAt = state === 'gaff' && gaff.visible ? gaff.position : null;
   }
 
   // ------------------------------------------------------------------ line: through the guides, sagging and blown by the wind

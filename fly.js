@@ -115,6 +115,8 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   const gripGeo = new THREE.CylinderGeometry(0.016, 0.014, 0.26, 8).rotateX(Math.PI / 2).translate(0, 0, 0.08);
   const kitMesh = new THREE.Group(); kitMesh.name = 'fly-reel';
   kitMesh.add(new THREE.Mesh(gripGeo, makeToonMaterial({ color: 0xc9a46a, key: 'fly-grip' })), new THREE.Mesh(reelGeo, makeToonMaterial({ color: 0xb08a3a, key: 'fly-reel' })));
+  // the handle: on his left, for the hand that is not casting; it goes round with the spool
+  const crank = new THREE.Group(); crank.position.set(0.016, -0.05, 0.05); { const met = makeToonMaterial({ color: 0xd9c58a, key: 'fly-crank' }); crank.add(new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.05, 0.01).translate(0.003, -0.014, 0), met), new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.009, 0.026, 8).rotateZ(Math.PI / 2).translate(0.018, -0.033, 0), makeToonMaterial({ color: 0x2a2018, key: 'fly-knob' }))); } kitMesh.add(crank);
   kitMesh.visible = false; scene.add(kitMesh);
   const flyMat = makeToonMaterial({ color: 0xe8d8b0, key: 'fly-fly' });
   const flyMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035, 0), flyMat); flyMesh.visible = false; flyMesh.name = 'fly-fly'; scene.add(flyMesh);
@@ -161,7 +163,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   const dbg = { events: [], lastEnd: '', aimAt: null, trueCast: false, noSpawn: false, fixedFish: false, safeHands: false };
   function note(e) { dbg.events.push(e); if (dbg.events.length > 60) dbg.events.shift(); }
   const hand = new THREE.Vector3(), tip = new THREE.Vector3(), butt = new THREE.Vector3(), look = new THREE.Vector3();
-  const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand, butt, reelHandle: null, tension: 0, lineOut: 0 };
+  const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand, butt, reelHandle: new THREE.Vector3(), reelAxis: new THREE.Vector3(1, 0, 0), fore: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), gaffAt: null, get shown() { return kitMesh.visible; }, pitch: 0.6, side: 0, lift: 0, tension: 0, lineOut: 0 };
   api.rodState = rodState;
   let yaw = 0, castYaw = 0, elev = FLY.rod.rest, elevV = 0, bendAmt = 0;
   // casting
@@ -388,7 +390,8 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
       C[i * 3] = c.r; C[i * 3 + 1] = c.g; C[i * 3 + 2] = c.b;
     }
     butt.set(P[0], P[1], P[2]); tip.set(P[(ROD_N - 1) * 3], P[(ROD_N - 1) * 3 + 1], P[(ROD_N - 1) * 3 + 2]);
-    kitMesh.position.copy(hand); kitMesh.quaternion.setFromUnitVectors(_c.set(0, 0, 1), D); kitMesh.visible = true;
+    kitMesh.position.copy(hand); kitMesh.quaternion.setFromEuler(_e.set(-elev, yaw, 0, 'YXZ')); kitMesh.scale.set(Math.min(vis, 1.6), Math.min(vis, 1.6), 1); kitMesh.visible = true;   // (the reel always hangs under the rod, whichever way he looks)
+    crank.rotation.x += rodState.reel * Math.PI * 2 * dt; crank.updateWorldMatrix(true, false); rodState.reelHandle.set(0.022, -0.033, 0).applyMatrix4(crank.matrixWorld); rodState.reelAxis.set(1, 0, 0).applyQuaternion(kitMesh.quaternion); rodState.fore.copy(hand).addScaledVector(D, 0.19); rodState.dir.copy(D); rodState.pitch = elev; rodState.side = raw === 'fight' ? F.side || 0 : 0; rodState.lift = raw === 'fight' ? F.lift || 0 : 0;
     rodState.bend = bendAmt;
     return vis;
   }
@@ -907,6 +910,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     get landed() { return landed; }, get kit() { return G(); }, get hook() { return hook; }, get standing() { return standing(player.position.x, player.position.z); },
     spawn: (id, o) => spawnFish(id, o), clearFish: () => { for (const f of fishes) dropFish(f); fishes.length = 0; tracked = null; },
     keep: () => decide(true), release: () => decide(false), meshes,
+    forceFight(id, o = {}) { const f = spawnFish(id, { x: hand.x + Math.sin(yaw) * 9, z: hand.z + Math.cos(yaw) * 9, heading: yaw + 1.6, show: 'tail', life: 999, ...o }); if (!f) return false; tracked = f; castYaw = yaw; fl.x = f.x; fl.z = f.z; beginFight(1); return true; },   // for pictures
   }));
   api.debug = dbg;
   // The origin moved (origin.js): the rod, the line, the fly, the rings, the fight and the sight fish move by (-dx, -dz).

@@ -1716,6 +1716,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         // the rod: fishing.js owns it; the arms follow its state and where it really points
         const fz = player.fishing ?? globalThis.__tw?.fishing ?? null, d = fz?.debug, rs = fz?.rodState;
         if (d) { AS.rod = ROD_IX[d.state] ?? 0; AS.rodPower = d.power ?? 0; AS.rodT = d.tension ?? 0; AS.rodRun = AS.rod === 6 ? (d.phase === 'run' ? 2 : d.phase === 'tell' ? 1 : 0) : 0; }
+        AS.rodPitch = rs?.pitch ?? null; AS.rodSide = rs?.side ?? 0;
         AS.reel = rs ? rs.reel * TAU : (AS.rod === 6 || AS.rod === 8 ? 9 : 0);
         if (rs?.tip && rs.butt && _tool.subVectors(rs.tip, rs.butt).lengthSq() > 0.01) AS.toolDir = _tool.normalize();
       }

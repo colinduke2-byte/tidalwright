@@ -103,7 +103,7 @@ import { hookUploads } from './uploads.js';
 import { frameBudget, hookShadowPass, updateShownMatrices, shownMatrices, createFrameGrant } from './lod.js';   // the frame's one build ledger: every time-sliced builder takes from it
 import { withDiscoveries, createDiscoveries } from './discoveries.js';
 import { createSeaLife, SITES as LIFE_SITES, ALL_SPECIES as LIFE_SPECIES } from './sealife.js';
-import { createCatchLog } from './catch.js'; import { catchShow } from './catchshow.js';
+import { createCatchLog } from './catch.js'; import { catchShow } from './catchshow.js'; import { rodHold } from './rodhold.js';
 import { createPlayer } from './player.js';
 import { createSettings, savedAntialias } from './settings.js';
 import { music } from './music.js';                                   // calm generated sea music (music.js)
@@ -988,6 +988,7 @@ function step(dt) {
       cancel: pressed.has('Escape') || player.tool !== lastTool || player.mode !== lastMode, pressed, rodIn: cam.rodIn, camYaw: cam.yaw, keys });
     player.fishing = fly.on ? fly : fishing;
   }
+  rodHold.update(dt, player, player.fishing ?? fishing);   // after the rod: the hand that winds is on the knob of the reel
   if (net.mode !== 'solo') net.setPresence({ pl: localAvatarState(player, fly && fly.on ? fly : fishing, crew.mySeat) });
   lastMode = player.mode; lastTool = player.tool;
   pressed.clear();
