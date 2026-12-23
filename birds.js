@@ -860,7 +860,7 @@ function wadeRings(a, dt, E) {
 
 // ---- herons, egrets and spoonbills: stalk the shallows, freeze, stab (spoonbills sweep); egrets roost in the mangroves at dusk
 /** The place a wading spot p has moved to with the tide: up or down the shore to where the water stands as it does at p at the mean level (at most 14 m off: a wide flat is simply bare, and they walk out on it). */
-function atTide(p, E) {
+export function atTide(p, E) {
   if (!TIDE.live || !p || Math.abs(TIDE.y) < 0.04) return p;
   let x = p.x, z = p.z; const want = (p.h ?? E.g(x, z)) + TIDE.y;
   for (let k = 0; k < 3; k++) { const e = 1.5, d = want - E.g(x, z), gx = (E.g(x + e, z) - E.g(x - e, z)) / (2 * e), gz = (E.g(x, z + e) - E.g(x, z - e)) / (2 * e), s = Math.max(gx * gx + gz * gz, 9e-4), l = Math.min(1, 7 * Math.sqrt(s) / Math.max(Math.abs(d), 1e-6)); x += gx * d / s * l; z += gz * d / s * l; }

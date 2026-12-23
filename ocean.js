@@ -3047,7 +3047,7 @@ export function createBoat(scene, ocean, world) {
       // Move, unless that would put the hull on land: then bounce off and nudge toward deeper water.
       let nx = pos.x + (fx * boat.speed + lx * st.lee) * dt, nz = pos.z + (fz * boat.speed + lz * st.lee) * dt;
       if (sh.on) { sh.on = false; if (!pup && !moored) { nx += sh.x * dt; nz += sh.z * dt; boat.heading += sh.yaw * dt; } }   // boat.shove
-      if (ocean.force && !pup && !moored && !riding && st.bump <= 0 && (!TIDE.live || boat.crewed)) { ocean.force.currentAt(pos.x, pos.z, t, seaCur); nx += seaCur.x * SEA_CARRY * dt; nz += seaCur.z * SEA_CARRY * dt; }   // seaforce.js: a coastal stream, a breaking wave (0 in open water; none while she is hard on the ground)
+      if (ocean.force && !pup && !moored && !riding && st.bump <= 0 && (!TIDE.live || crewed)) { ocean.force.currentAt(pos.x, pos.z, t, seaCur); nx += seaCur.x * SEA_CARRY * dt; nz += seaCur.z * SEA_CARRY * dt; }   // seaforce.js: a coastal stream, a breaking wave (0 in open water; none while she is hard on the ground)
       st.bump = Math.max(0, st.bump - dt);
       let hit = 0;
       // a bowsprit (TU.spar, shipyard.js) overhangs the water: it stops her only at what stands at the surface or above (roots read -0.2)
@@ -3067,7 +3067,7 @@ export function createBoat(scene, ocean, world) {
           if ((GC.hard || first) && Math.abs(v0) > 0.3 && !(small && st.bed.beach)) st.groundHit = Math.max(st.groundHit || 0, Math.abs(v0));   // (damage.js: what it does to her planks)
           boat.speed = GC.v; st.lee = GC.lee; st.aground = GC.hard ? 2 : 1; st.lies = GC.lies; st.bump = Math.max(st.bump, 0.3);   // (she is held: no stream carries her)
           if (GC.hard) { nx = pos.x; nz = pos.z; } else if (GC.lies && GC.v === 0) { nx = pos.x; nz = pos.z; }
-          if (TIDE.live && (riding || !boat.crewed) && Math.abs(rudder) < 0.2 && Math.abs(trim) < 0.2 && !rowOut) GC.slide = 0;   // nobody at her helm: the tide leaves her where she lies and lifts her again
+          if (TIDE.live && (riding || !crewed || st.sit > 0.12) && Math.abs(rudder) < 0.2 && Math.abs(trim) < 0.2 && !rowOut) GC.slide = 0;   // nobody works her, or the ebb has set her down: she lies where she is, and the flood lifts her
           if (GC.slide > 0) {
             const e = 4, gx = groundAt(pos.x + e, pos.z) - groundAt(pos.x - e, pos.z), gz = groundAt(pos.x, pos.z + e) - groundAt(pos.x, pos.z - e), gl = Math.hypot(gx, gz), en = hit || GB.end;
             // (downhill: away from the shore. Where that has not freed her in a few seconds, as when a long hull lies over the lip of a creek, the lead

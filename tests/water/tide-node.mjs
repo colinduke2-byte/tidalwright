@@ -47,11 +47,18 @@ let phase = 0; ocean.force.tide = () => phase; ocean.force.range = () => 1;
     const draw = boat.tune.ground, name = TIERS[tier].name; ocean.setWeather({ windSpeed: 3, wave: 0.3 }); phase = 0;
     boat.position.set(5000, 0, 5000); SEA.set(0.5); bed = 0.5 - draw - 0.25; step(boat.position, boat, 120, { crewed: false }); const afloat = boat.position.y - SEA.y; let jerk = 0, y = boat.position.y;
     for (let k = 0; k < 150 * 30; k++) { SEA.set(0.5 - Math.min(1, k / 3000)); step(boat.position, boat, 1, { crewed: false }); jerk = Math.max(jerk, Math.abs(boat.position.y - y) / DT); y = boat.position.y; }
-    const sat = boat.position.y - SEA.y, moved = Math.hypot(boat.position.x - 5000, boat.position.z - 5000); ok(`${name}: the ebb sets her down softly`, sat > afloat + 0.45 && jerk < 0.6, `stands ${(sat - afloat).toFixed(2)} m out of her lines, ${jerk.toFixed(2)} m/s at most, moved ${moved.toFixed(1)} m`);
+    const sat = boat.position.y - SEA.y, moved = Math.hypot(boat.position.x - 5000, boat.position.z - 5000); ok(`${name}: the ebb sets her down softly`, sat > afloat + 0.45 && jerk < 0.6 && moved < 1.5, `stands ${(sat - afloat).toFixed(2)} m out of her lines, ${jerk.toFixed(2)} m/s at most, moved ${moved.toFixed(1)} m`);
     for (let k = 0; k < 150 * 30; k++) { SEA.set(-0.5 + Math.min(1, k / 3000)); step(boat.position, boat, 1, { crewed: false }); jerk = Math.max(jerk, Math.abs(boat.position.y - y) / DT); y = boat.position.y; }
     ok(`${name}: and the flood lifts her off again`, Math.abs(boat.position.y - SEA.y - afloat) < 0.25 && jerk < 0.6 && Math.abs(boat.debug.st.list) < 0.02, `${(boat.position.y - SEA.y - afloat).toFixed(2)} m, ${jerk.toFixed(2)} m/s`);
     SEA.update(low, 0); SEA.jump = SEA.y; step(boat.position, boat, 1, { crewed: false }); SEA.jump = 0; ok(`${name}: after a night she lies there already`, Math.abs(boat.position.y - (bed + draw - TIDE_SEA.sink)) < 0.7, (boat.position.y - bed).toFixed(2) + ' m above the bottom'); SEA.set(0);
   }
 }
 ok('rock pools: full after high water, never dry', Math.abs(poolTide(0.5) - 1) < 1e-9 && poolTide(0) < poolTide(0.6) && [...Array(100).keys()].every((i) => poolTide(i / 100) > 0.6 && poolTide(i / 100) <= 1 && Math.abs(poolTide(i / 100) - poolTide(((i + 1) % 100) / 100)) < 0.06));
+{ // no stream holds anybody: the slowest swimmer there is (out of breath, chilled through) and a boat under oars make way against the hardest
+  const { readFileSync } = await import('node:fs'), { COLD } = await import('../../coldwater.js'), slow = +/SWIM_SLOW = ([\d.]+)/.exec(readFileSync(new URL('../../player.js', import.meta.url), 'utf8'))[1] * COLD.swimAtFull;
+  ok('no stream holds a swimmer', STREAM.most < 0.7 * slow, `${STREAM.most} against ${slow.toFixed(2)} m/s`); ok('nor a boat under oars', STREAM.most * 0.6 < 0.4 * 1.3);
+  // shore birds keep to the water's edge: a beach of 1 in 12
+  const { atTide } = await import('../../birds.js'), E = { g: (x) => x / 12 }, p = { x: -2.4, z: 0, h: -0.2 }; let off = 0;
+  for (const y of [-0.5, -0.27, 0, 0.27, 0.5]) { SEA.set(y); const q = atTide(p, E); off = Math.max(off, Math.abs(E.g(q.x) - y + 0.2)); } ok('waders stand in the same depth at every tide', off < 0.05, off.toFixed(3));
+}
 console.log(bad ? `${bad} FAILED` : 'ALL PASS'); process.exit(bad ? 1 : 0);
