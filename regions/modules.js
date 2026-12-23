@@ -172,6 +172,7 @@ export const MODULES = {
   'boatsound.js': ['global'],
   'brig.js': ['global'],
   'cabinfit.js': ['global'],
+  'cabinkit.js': ['global'],
   'cabins.js': ['global'],
   'camera-model.js': ['global'],
   'camera.js': ['global'],
