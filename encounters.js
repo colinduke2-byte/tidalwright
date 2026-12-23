@@ -2370,7 +2370,7 @@ function makeOrcas(K, c, forced) {
           if (a.y > -1.3) up++;
         } else { a.y = lerp(a.y, -6, damp(1, dt)); a.pitch = lerp(a.pitch, 0, damp(2, dt)); }
         // a boat lying quiet draws them: they pass closer, and now and then one stands up in the water for a look at her; one bearing down makes them bear away and stay lower
-        boatsAbout(K, a.x + a.ox, a.z + a.oz, 140, M); { const g = 14 * M.fear - 26 * M.lure; a.ox = lerp(a.ox, M.ax * g, damp(0.2, dt)); a.oz = lerp(a.oz, M.az * g, damp(0.2, dt)); a.duck = lerp(a.duck, M.fear, damp(0.6, dt)); }
+        boatsAbout(K, a.x + a.ox, a.z + a.oz, 140, M); { const g = 14 * M.fear - 26 * M.lure * sstep(9, 26, Math.hypot(a.x + a.ox - K.boat.position.x, a.z + a.oz - K.boat.position.z)); a.ox = lerp(a.ox, M.ax * g, damp(0.2, dt)); a.oz = lerp(a.oz, M.az * g, damp(0.2, dt)); a.duck = lerp(a.duck, M.fear, damp(0.6, dt)); }
         const turn = Math.floor(clk / a.period + a.off), hw = i < N - 1 && a.s < 1.2 && hash01(turn, i, 77) < 0.5 && M.lure > 0.15 ? sstep(0.52, 0.62, ph) * (1 - sstep(0.74, 0.84, ph)) : 0; a.hop = lerp(a.hop, hw, damp(4, dt));
         const fl = K.ground(a.x, a.z) + 2; if (a.y < fl) a.y = fl;
         const px = a.x + a.ox, pz = a.z + a.oz, hopY = -0.42 * G.z[0] * a.s; let hy = a.yaw; if (a.hop > 0.01) hy += wrapA(Math.atan2(K.boat.position.x - px, K.boat.position.z - pz) - a.yaw) * a.hop;
