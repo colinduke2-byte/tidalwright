@@ -101,7 +101,8 @@ export function createTrollStrike({ boat, ocean = null, wet = null } = {}) {
       const scene = start(rod, tier); if (!scene) return false;
       let m = meshes.get(sp.id); if (!m) { m = buildSpeciesMesh(sp, 1); m.castShadow = false; m.frustumCulled = false; m.name = 'troll-fish'; meshes.set(sp.id, m); }
       if (m.parent !== scene) scene.add(m);
-      S.m = m; S.k = (len / sp.length) * (sp.show ?? 1); S.o.r = Math.min(0.3, 0.08 + 0.12 * len); S.o.deck = deckY(S.o.ze, S.o.xe) + S.o.r * 0.5; S.done = done; S.big = Math.min(1, 0.5 + 0.55 * len); sound('creak', 0.7); return true;
+      S.m = m; S.k = (len / sp.length) * (sp.show ?? 1); { const o = S.o, in_ = Math.max(0, len / 2 + 0.25 - 0.35); o.xe = Math.sign(o.xe) * Math.max(0, Math.abs(o.xe) - in_); }   // (laid down across her, all of it inboard)
+      S.o.r = Math.min(0.3, 0.08 + 0.12 * len); S.o.deck = deckY(S.o.ze, S.o.xe) + S.o.r * 0.5; S.done = done; S.big = Math.min(1, 0.5 + 0.55 * len); sound('creak', 0.7); return true;
     },
     part(rod, tier) { if (!start(rod, tier)) return false; S.part = true; S.big = 1.05; sound('creak', 1); return true; },
     update(dt, t) {

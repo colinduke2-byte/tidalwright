@@ -503,6 +503,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     return out;
   };
   const boardKind = (P) => (P.kind === 'roll' ? 'climb' : 'ladder');
+  const HAND_V = 2.6, TURN_V = 6;   // m/s a hand moves to its next hold, rad/s the body turns on the way
   const ALONG = 3;   // m/s: hand over hand along her side to the ladder (the plain climb's swim in is 4)
   function startPath(toMode, R, kind, opts = {}) {
     const pts = R.pts, U = BOARD.U, ts = [0], ladderSpeed = 0.55;
@@ -539,9 +540,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const P = T.P, onLadder = T.kind !== 'dive' && T.kind !== 'hop' && T.ua > BOARD.U.swim * 0.75 && T.ua < BOARD.U.over - 0.02;
     let want = null;
     if (onLadder && P) want = boat.heading + Math.atan2(-P.out[0], -P.out[1]);
-    else { const dx = _pb.x - _pa.x, dz = _pb.z - _pa.z; if (dx * dx + dz * dz > 0.0025) want = Math.atan2(dx, dz) + (T.down && !b.w && !a.w && T.ua < BOARD.U.over ? Math.PI : 0); }
+    else { const dx = _pb.x - _pa.x, dz = _pb.z - _pa.z; if (dx * dx + dz * dz > (a.w || b.w ? 0.0025 : 0.09)) want = Math.atan2(dx, dz) + (T.down && !b.w && !a.w && T.ua < BOARD.U.over ? Math.PI : 0); }
     if (T.down && onLadder && P) want = boat.heading + Math.atan2(-P.out[0], -P.out[1]);   // (down a ladder: still facing it)
-    if (want != null) st.yaw += wrap(want - st.yaw) * damp(onLadder ? 14 : 10, dt);
+    if (want != null) st.yaw += clamp(wrap(want - st.yaw) * damp(onLadder ? 14 : 10, dt), -TURN_V * dt, TURN_V * dt);
     // lean with her while on the ladder
     T.tilt += ((onLadder ? 1 : 0) - T.tilt) * damp(8, dt);
     // the hands: on the ladder's rungs (a ladder), on the gunwale (a roll-in)
@@ -561,7 +562,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       };
       hand(2 * Math.floor((n + 1) / 2), 1, gL, _hl); hand(2 * Math.floor(n / 2) + 1, -1, gR, _hr);
       const kf = T.hands ? damp(9, dt) : 1; T.hands = T.hands || { l: _hl.clone(), r: _hr.clone() };
-      T.hands.l.lerp(_hl, kf); T.hands.r.lerp(_hr, kf);
+      for (const [h, to] of [[T.hands.l, _hl], [T.hands.r, _hr]]) { const d = h.distanceTo(to); if (d > 1e-5) h.lerp(to, Math.min(kf, dt * HAND_V / d)); }   // (never flung to the next hold)
       toWorld(T.hands.l, _edge, t); toWorld(T.hands.r, _edgeR, t);
     } else if (P && T.kind === 'climb') {
       const L = P.line, top = L[L.length - 1];

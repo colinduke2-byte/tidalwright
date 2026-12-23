@@ -2445,9 +2445,9 @@ export function createAnimator(rig) {
         }
       } else if (S.transit.kind === 'ladder' && S.transit.edge && S.transit.edgeR) {   // hands on the ladder's rungs (player.js: hand over hand, a reach above the feet)
         const u = S.transit.u, w = sstep((u - 0.1) / 0.1) * (1 - sstep((u - 0.84) / 0.08));
-        if (w > 0) { gL.copy(S.transit.edge); gR.copy(S.transit.edgeR); const l = holdK(gL), r = holdK(gR); wantL = w * l; wantR = w * r; world = 7; if (u < 0.8) { P.aLx += (-0.75 - P.aLx) * (1 - l); P.aRx += (-0.75 - P.aRx) * (1 - r);
+        if (w > 0) { gL.copy(S.transit.edge); gR.copy(S.transit.edgeR); const l = holdK(gL), r = holdK(gR); wantL = w * l; wantR = w * r; world = 7; const q = 1 - sstep((u - 0.8) / 0.07); if (q > 0) { P.aLx += (-0.75 - P.aLx) * (1 - l) * q; P.aRx += (-0.75 - P.aRx) * (1 - r) * q;
             // the last holds are down at her rail: he bends to them, over it
-            const h = Math.min(S.transit.edge.y, S.transit.edgeR.y) - rig.root.position.y, b = 0.75 * (1 - sstep((h - 0.25) / 0.65)); P.pitch += b; P.pelvisZ -= 0.1 * b; P.lLx -= b; P.lRx -= b; P.nkX -= 0.5 * b; } }   // (a hold left behind below the waist lets go)  (7: each hand on its own hold; 3 is both on one edge)
+            const h = Math.min(S.transit.edge.y, S.transit.edgeR.y) - rig.root.position.y, b = 0.75 * q * (1 - sstep((h - 0.25) / 0.65)); P.pitch += b; P.pelvisZ -= 0.1 * b; P.lLx -= b; P.lRx -= b; P.nkX -= 0.5 * b; } }   // (a hold left behind below the waist lets go)  (7: each hand on its own hold; 3 is both on one edge)
       }
     } else if (S.mode === 'wheel') {           // both hands on the wheel's rim (world points)
       if (S.wheelL && S.wheelR) { gL.copy(S.wheelL); gR.copy(S.wheelR); wantL = wantR = 1; world = 7; }
@@ -2748,6 +2748,7 @@ export function createAnimator(rig) {
       rig.chest.updateWorldMatrix(true, false);
       if (st.world === 3) { rig.chest.worldToLocal(v3.copy(gL)); tL.set(v3.x + 0.19, v3.y, v3.z); tR.set(v3.x - 0.19, v3.y, v3.z); }   // both hands on an edge
       else { if (st.world & 2) rig.chest.worldToLocal(tR.copy(gR)); if (st.world & 1) rig.chest.worldToLocal(tL.copy(gL)); }
+      if (S.transit) { tL.z = Math.max(tL.z, 0.1); tR.z = Math.max(tR.z, 0.1); }   // (over her rail the hold passes behind him: the arm hangs, it does not whirl round after it)
       reach(rig.L, tL, st.wL); reach(rig.R, tR, st.wR);
     }
     let dir = S.toolDir ?? null;
