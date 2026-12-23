@@ -15,9 +15,9 @@ export { FlatVector4, FlatVector3, FlatColor, flatUniform };
 //           clarity still change it as they do at home
 //   absorb  [r, g, b]: sunlight lost per metre of depth (SHARED.uwAbs; home UW_ABS_HOME). dive.js writes it every frame under
 //           water (waterAbsorb), before its own low-sun boost, so a region change takes effect at once
+//   glow    how much brighter than home its water is by day from about 40 m down (0.9: nearly twice); none means no more than home
 //   temp    the water's temperature in degrees C, read by coldwater.js (task 1.6) and by nothing here; none means no chill
-// A missing or bad colour or absorb gives home's numbers exactly, so home, the open sea, the proving ground and the coral chain
-// (which sets vis only) look as before.
+// A missing or bad colour or absorb gives home's numbers exactly, so home, the open sea and the proving ground look as before.
 export const UW_ABS_HOME = Object.freeze([0.14, 0.05, 0.016]);   // = SHARED.uwAbs's starting numbers (tests/region/water-look.mjs checks)
 /** out (a Vector3) = the look's look.water.absorb, else UW_ABS_HOME. Pure; nothing allocated. */
 export function waterAbsorb(look, out) {

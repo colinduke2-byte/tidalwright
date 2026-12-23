@@ -28,6 +28,8 @@
 // empty for the stall (ry faces the lagoon, r its clear radius); CANOE_SHED { x, z, ry, w, d, door: { x, z }, slip: { x, z, ry } }
 // is the shed (open front toward the lagoon) and the beach in front of it where a canoe is launched. Both are Brightwater's, in
 // region-local metres, worked out on first read.
+import { UNDER } from './grove.js';
+import { GARDEN } from './garden.js';   // (told when the player is in a room)
 import * as THREE from 'three';
 import * as S from '../../shore.js';
 import { mulberry } from '../../islands/common.js';
@@ -35,11 +37,16 @@ import { shiftOf } from '../../places.js';
 import { ringPlan } from './islands/plan.js';
 import { ISLANDS } from './layout.js';
 import { PEOPLE } from './people.js';
-import { planSteps, dressGrounds, ribbonClear, canoe as hullOf, meetingRoof, almond, groundTop, lampHead, lump, stone, PLAMP } from './village-green.js';
+import { planSteps, dressGrounds, ribbonClear, canoe as hullOf, meetingRoof, meetingShape, almond, groundTop, lampHead, lump, stone, PLAMP } from './village-green.js';
 import { buildCharacterSteps, createAnimator } from '../../character.js';
 import { folkActs, ACTS } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
 import { frameBudget } from '../../lod.js';
+import { SHARED } from '../../shared.js';
+import * as SK from './surfaces.js';   // the walls' mats, boards and coral stone, the thatch, windows: what the houses look like close up
+import { ROOMED, FOLK as INDOORS, roomList, openings, paint } from './rooms.js';   // three houses you can walk into
+import { roomsSteps } from '../../town-rooms.js';
+import { createIndoors } from '../../town-indoors.js';
 import { createDays, createNotice, withMeal, ringSpot, severity, newLife, live, actOf, pose, watchFor, LIFE } from './folk-life.js';
 
 export const TUNE = {
@@ -87,6 +94,15 @@ function cellsOf(cx, cz, ry, regions) {
   }
   return out;
 }
+
+/** A house's walls to bump into: one block, or for a house with a room (rooms.js) its four walls, open at the door. m: how far out they stand. */
+function wallBoxes(h, m) {
+  const W = h.w / 2 + m, D = h.dp / 2 + m; if (!ROOMED[h.id]) return [{ x: h.x, z: h.z, hw: W, hd: D, rot: h.kind === 'stilt' ? 0 : h.ry }];
+  const P = loc(h.x, h.z, h.ry), t = 0.24 + m, at = (u0, u1, v0, v1) => { const [x, z] = P((u0 + u1) / 2, (v0 + v1) / 2); return { x, z, hw: (u1 - u0) / 2, hd: (v1 - v0) / 2, rot: h.ry }; };
+  return [at(-W, W, -D, -D + t), at(-W, -W + t, -D, D), at(W - t, W, -D, D), at(-W, h.du - 0.62, D - t, D), at(h.du + 0.62, W, D - t, D)];
+}
+/** The floor of a house's room and its doorway, for cellsOf. */
+const roomFloor = (h) => (ROOMED[h.id] ? [{ u0: -h.w / 2 + 0.1, u1: h.w / 2 - 0.1, v0: -h.dp / 2 + 0.1, v1: h.dp / 2 - 0.02, y: h.floor + 0.06 }] : []);
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // the plan
@@ -189,9 +205,9 @@ function makePlan(I, H) {
     const foot = { x: sx, z: sz }, door = { x: dx, z: dz };
     const house = { id: h.id, kind: 'shore', look: h.look, x: c.x, z: c.z, ry, w: h.w, dp: h.dp, floor, door, foot, du, ver, treads, rise, s: h.s, seed: h.seed };
     plan.houses.push(house);
-    plan.boxes.push({ x: c.x, z: c.z, hw: h.w / 2 + 0.1, hd: h.dp / 2 + 0.1, rot: ry });
+    plan.boxes.push(...wallBoxes(house, 0.1));
     // the veranda and the treads as walk cells; the veranda's posts (not where the stair comes up)
-    house.walk = cellsOf(c.x, c.z, ry, [{ u0: -h.w / 2 - 0.05, u1: h.w / 2 + 0.05, v0: h.dp / 2, v1: v0, y: floor }, ...treads.map((t) => ({ u0: du - STAIR.walkW / 2, u1: du + STAIR.walkW / 2, v0: t.v0, v1: t.v1, y: t.y }))]);
+    house.walk = cellsOf(c.x, c.z, ry, [{ u0: -h.w / 2 - 0.05, u1: h.w / 2 + 0.05, v0: h.dp / 2, v1: v0, y: floor }, ...treads.map((t) => ({ u0: du - STAIR.walkW / 2, u1: du + STAIR.walkW / 2, v0: t.v0, v1: t.v1, y: t.y })), ...roomFloor(house)]);
     plan.walk.push(...house.walk);
     house.posts = [];
     for (const u of [-1, -0.33, 0.33, 1]) { const uu = u * (h.w / 2 - 0.15); if (Math.abs(uu - du) < STAIR.w / 2 + 0.15) continue; const [x, z] = P(uu, v0 - 0.12); house.posts.push({ x, z, u: uu }); plan.obstacles.push({ x, z, r: 0.13 }); }
@@ -204,13 +220,12 @@ function makePlan(I, H) {
     let rx = cx, rz = cz, k = 0; while (k < 120 && H(rx, rz) < TUNE.deckY - 0.4) { rx -= A[0]; rz -= A[1]; k++; }
     const near = { x: cx - A[0] * (dp / 2), z: cz - A[1] * (dp / 2) }, verMid = { x: near.x - A[0] * ver / 2, z: near.z - A[1] * ver / 2 };
     const ry = Math.atan2(-A[0], -A[1]);   // the door faces back along the walkway
-    plan.houses.push({ id: h.id, kind: 'stilt', x: cx, z: cz, ry, w, dp, floor: TUNE.stiltFloor, door: verMid, root: { x: rx, z: rz }, ver, s: h.s, A });
+    plan.houses.push({ id: h.id, kind: 'stilt', x: cx, z: cz, ry, w, dp, floor: TUNE.stiltFloor, door: verMid, root: { x: rx, z: rz }, ver, du: -0.6, s: h.s, A });
     // walk: the walkway (1.6 m wide) from 1.5 m inland of the root to the veranda, and the veranda (the house's width)
     const wx0 = rx - A[0] * 1.5, wz0 = rz - A[1] * 1.5, wx1 = near.x - A[0] * ver, wz1 = near.z - A[1] * ver;
     const way = rect(wx0 - across.x * 0.8, wz0 - across.z * 0.8, wx1 + across.x * 0.8, wz1 + across.z * 0.8, TUNE.deckY);
     plan.walk.push(way, rect(wx1 - across.x * w / 2, wz1 - across.z * w / 2, near.x + across.x * w / 2, near.z + across.z * w / 2, TUNE.deckY));
-    plan.houses[plan.houses.length - 1].walkway = way;
-    plan.boxes.push({ x: cx, z: cz, hw: w / 2, hd: dp / 2, rot: 0 });
+    { const house = plan.houses[plan.houses.length - 1]; house.walkway = way; plan.boxes.push(...wallBoxes(house, 0)); if (ROOMED[h.id]) plan.walk.push(...cellsOf(cx, cz, ry, roomFloor(house))); }
     const rootOn = { x: rx - A[0] * 1.0, z: rz - A[1] * 1.0 };
     place(`home:${h.id}`, verMid, ry, { ps: h.s, spur: [{ x: rootOn.x, z: rootOn.z }, verMid], deck: true });
   }
@@ -361,17 +376,18 @@ function lightsOf(plan) {
     if (h.kind === 'shore') {
       const lk = HOUSE_LOOK[h.look], v0 = h.dp / 2 + h.ver, wu = h.du > 0 ? -h.w / 2 + 1.25 : h.w / 2 - 1.25;
       { const [x, z] = P(h.du + (h.du > 0 ? -0.9 : 0.9), v0 - 0.25); out.push({ x, y: y + lk.wallH - 0.4, z, kind: 'lantern', r: 7, owner: h.id, fy: y }); }
-      const [dx, dz] = P(h.du, h.dp / 2 - 0.1), [wx, wz] = P(wu, h.dp / 2 + 0.02);
+      const [dx, dz] = P(h.du, doorGlow(h)), [wx, wz] = P(wu, h.dp / 2 + 0.03);
       h.glow = [{ x: dx, y: y + 0.05, z: dz, ry: h.ry, w: 0.86, h: 1.72 }, { x: wx, y: y + 0.85, z: wz, ry: h.ry, w: 0.8, h: 0.55 }];
     } else {
       { const [x, z] = P(h.w / 2 - 0.35, h.dp / 2 + h.ver - 0.2); out.push({ x, y: TUNE.deckY + 1.85, z, kind: 'lantern', r: 7, owner: h.id, fy: TUNE.deckY }); }
-      const [dx, dz] = P(-0.6, h.dp / 2 - 0.1), [wx, wz] = P(1.2, h.dp / 2 + 0.02);
+      const [dx, dz] = P(-0.6, doorGlow(h)), [wx, wz] = P(1.2, h.dp / 2 + 0.03);
       h.glow = [{ x: dx, y: y + 0.05, z: dz, ry: h.ry, w: 0.86, h: 1.7 }, { x: wx, y: y + 0.85, z: wz, ry: h.ry, w: 0.75, h: 0.5 }];
-      { const [sx, sz] = P(0, -h.dp / 2 - 0.03); h.glowSea = [{ x: sx, y: y + 0.8, z: sz, ry: h.ry + Math.PI, w: 1.3, h: 0.62 }]; }   // the window on the lagoon (22 Dec: from the water the stilt houses showed no light)
+      { const open = ROOMED[h.id], [sx, sz] = open ? P(1.05, h.dp / 2 - 0.17) : P(0, -h.dp / 2 - 0.03); h.glowSea = [{ x: sx, y: y + (open ? 0.5 : 0.8), z: sz, ry: h.ry + Math.PI, w: open ? 2.2 : 1.3, h: open ? 1.2 : 0.62 }]; }   // the window on the lagoon (22 Dec: from the water the stilt houses showed no light)
     }
   }
   return out;
 }
+const doorGlow = (h) => (ROOMED[h.id] ? -h.dp / 2 + 0.17 : h.dp / 2 - 0.1);   // the pane of light in a doorway: just inside it, or on a room's back wall behind the room's own lining
 const LAMP = { post: 2.35, arm: 0.35 };   // m: a lantern post's height to its bracket, and how far out the lantern hangs
 
 /** Points along a route list, every `step` metres (for the tests). */
@@ -515,13 +531,13 @@ function shoreHouse(b, h, H) {
   F.wall((w / 2 + d1) / 2, wy, dp / 2 - 0.06, w / 2 - d1, wH, 0.12, wall, { jitter: 0.05 });
   F.box(h.du, y + (dTop + wH) / 2, dp / 2 - 0.06, 0.96, wH - dTop, 0.12, hi);
   for (const s of [-1, 1]) for (const t of [-1, 1]) F.wall(s * (w / 2 - 0.04), wy, t * (dp / 2 - 0.04), 0.16, wH + 0.02, 0.16, COL.post);
-  if (woven) for (const by of [0.55, 1.45]) F.box(0, y + by, dp / 2 + 0.01, w + 0.04, 0.07, 0.05, COL.postL);
+  if (woven) for (const by of h.look === 'tall' ? [] : [0.55, 1.45]) F.box(0, y + by, dp / 2 + 0.01, w + 0.04, 0.07, 0.05, COL.postL);
   else for (let i = 0; i < 4; i++) { const u = -w / 2 + 0.45 + i * (w - 0.9) / 3; if (u > d0 - 0.15 && u < d1 + 0.15) continue; F.wall(u, wy, dp / 2 + 0.01, 0.06, wH, 0.04, COL.boardD); }
   // the doorway: jambs and a lintel, the door leaf swung in, a bark-cloth curtain inside
   for (const s of [d0 - 0.05, d1 + 0.05]) F.wall(s, y + dTop / 2, dp / 2 - 0.02, 0.1, dTop, 0.18, COL.post);
   F.box(h.du, y + dTop + 0.05, dp / 2 - 0.02, 1.16, 0.1, 0.2, COL.post);
-  { const a = 1.15, hx = d1, hz = dp / 2 - 0.1, cu = hx - Math.cos(a) * 0.44, cv = hz - Math.sin(a) * 0.44; F.turned(cu, y + 0.9, cv, 0.88, 1.76, 0.05, COL.door, -a); }
-  F.box(h.du, y + 0.95, dp / 2 - 1.0, 1.1, 1.6, 0.03, h.seed % 2 ? COL.tapa : COL.tapaD);
+  if (!ROOMED[h.id]) { const a = 1.15, hx = d1, hz = dp / 2 - 0.1, cu = hx - Math.cos(a) * 0.44, cv = hz - Math.sin(a) * 0.44; F.turned(cu, y + 0.9, cv, 0.88, 1.76, 0.05, COL.door, -a); }
+  if (!ROOMED[h.id]) F.box(h.du, y + 0.95, dp / 2 - 1.0, 1.1, 1.6, 0.03, h.seed % 2 ? COL.tapa : COL.tapaD);
   // the window: a dark pane in a frame, its shutter hinged at the top and propped open on a stick
   { const wu = h.du > 0 ? -w / 2 + 1.25 : w / 2 - 1.25, wy0 = y + 1.12;
     F.box(wu, wy0, dp / 2 + 0.005, 0.8, 0.55, 0.03, COL.dark);
@@ -573,7 +589,8 @@ function stiltHouse(b, h, H) {
   F.box(0, TUNE.deckY - 0.08, dp / 2 + h.ver / 2, w, 0.14, h.ver, COL.plank, 0, 0, { jitter: 0.08 });
   F.box(0, (TUNE.deckY + y) / 2 - 0.04, dp / 2 + 0.12, 1.2, y - TUNE.deckY, 0.24, COL.plank);   // a step up from the veranda to the door
   const wall = wallPaint(y, COL.weaveD, COL.weave), wy = y + wH / 2, du = -0.6, d0 = du - 0.48, d1 = du + 0.48;
-  F.wall(0, wy, -dp / 2 + 0.06, w, wH, 0.12, wall, { jitter: 0.05 });
+  if (ROOMED[h.id]) { const v = -dp / 2 + 0.06, a = 0.65, b0 = 0.8, b1 = 1.42; for (const s of [-1, 1]) F.wall(s * (w / 2 + a) / 2, wy, v, w / 2 - a, wH, 0.12, wall); F.box(0, y + b0 / 2, v, 2 * a, b0, 0.12, COL.weave); F.box(0, y + (b1 + wH) / 2, v, 2 * a, wH - b1, 0.12, COL.weave); }   // (its long window stands open)
+  else F.wall(0, wy, -dp / 2 + 0.06, w, wH, 0.12, wall, { jitter: 0.05 });
   for (const s of [-1, 1]) F.wall(s * (w / 2 - 0.06), wy, 0, 0.12, wH, dp - 0.1, wall, { jitter: 0.05 });
   F.wall((-w / 2 + d0) / 2, wy, dp / 2 - 0.06, d0 + w / 2, wH, 0.12, wall);
   F.wall((w / 2 + d1) / 2, wy, dp / 2 - 0.06, w / 2 - d1, wH, 0.12, wall);
@@ -581,12 +598,12 @@ function stiltHouse(b, h, H) {
   for (const s of [-1, 1]) for (const t of [-1, 1]) F.wall(s * (w / 2 - 0.04), wy, t * (dp / 2 - 0.04), 0.15, wH + 0.02, 0.15, COL.post);
   for (const s of [d0 - 0.05, d1 + 0.05]) F.wall(s, y + 0.91, dp / 2 - 0.02, 0.1, 1.82, 0.18, COL.post);
   F.box(du, y + 1.87, dp / 2 - 0.02, 1.16, 0.1, 0.2, COL.post);
-  F.box(du, y + 0.92, dp / 2 - 0.55, 0.95, 1.56, 0.03, h.s % 2 ? COL.tapa : COL.tapaD);
+  if (!ROOMED[h.id]) F.box(du, y + 0.92, dp / 2 - 0.55, 0.95, 1.56, 0.03, h.s % 2 ? COL.tapa : COL.tapaD);
   { const wu = 1.2, wy0 = y + 1.1; F.box(wu, wy0, dp / 2 + 0.005, 0.75, 0.5, 0.03, COL.dark);
     for (const s of [-1, 1]) { F.wall(wu + s * 0.42, wy0, dp / 2 + 0.02, 0.08, 0.6, 0.06, COL.post); F.box(wu, wy0 + s * 0.29, dp / 2 + 0.02, 0.9, 0.07, 0.07, COL.post); }
     F.box(wu, wy0 + 0.3 - Math.cos(0.95) * 0.29, dp / 2 + 0.05 + Math.sin(0.95) * 0.29, 0.8, 0.58, 0.04, COL.weaveD, -0.95); }
   { const wy0 = y + 1.11, v = -dp / 2;   // the long window over the lagoon, its shutter propped out
-    F.box(0, wy0, v - 0.005, 1.3, 0.62, 0.03, COL.dark); for (const s of [-1, 1]) { F.wall(s * 0.7, wy0, v - 0.02, 0.09, 0.78, 0.07, COL.post); F.box(0, wy0 + s * 0.36, v - 0.02, 1.5, 0.08, 0.08, COL.post); }
+    if (!ROOMED[h.id]) F.box(0, wy0, v - 0.005, 1.3, 0.62, 0.03, COL.dark); for (const s of [-1, 1]) { F.wall(s * 0.7, wy0, v - 0.02, 0.09, 0.78, 0.07, COL.post); F.box(0, wy0 + s * 0.36, v - 0.02, 1.5, 0.08, 0.08, COL.post); }
     F.box(0, wy0 + 0.38 - Math.cos(1.15) * 0.32, v - 0.05 - Math.sin(1.15) * 0.32, 1.36, 0.64, 0.04, COL.weaveD, 1.15); }
   // the veranda's rail on its two ends (the walkway comes in at the middle of its long side), a ladder down to the water
   for (const ry2 of [0.9, 0.5]) F.rail(w / 2 - 0.05, TUNE.deckY + ry2, dp / 2 + h.ver / 2, 0.06, 0.06, h.ver, COL.postL);
@@ -599,6 +616,55 @@ function stiltHouse(b, h, H) {
   { const [x, z] = F.P(w / 2 - 0.35, dp / 2 + h.ver - 0.2); lantern(b, x, TUNE.deckY + 1.85, z, h.ry); }
   F.cylY(-w / 2 + 0.6, TUNE.deckY, dp / 2 + 0.5, 0.28, 0.7, COL.basket);
   F.box(w / 2 - 0.4, TUNE.deckY + 0.9, dp / 2 + 0.15, 0.12, 1.8, 0.05, COL.postL, 0.12 + rng() * 0.1);
+}
+// ---- close up (surfaces.js): the same buildings' mats, boards, stone and thatch, into the skin's own mesh ----
+const WASH = [C('#e39c80'), C('#79b6bb')];
+const STILT_LOOK = { wallH: 1.95, over: 0.7, roof: 'hip', rh: 2.0 }, lookOf = (h) => (h.kind === 'stilt' ? STILT_LOOK : HOUSE_LOOK[h.look]);
+/** One house's skin. */
+function* houseSkin(b, h, H, tick) {
+  const Q = new SK.Skin(b), { w, dp, ver, du } = h, y = h.floor, lk = lookOf(h), wH = lk.wallH, F = SK.sides(h.x, h.z, h.ry, w, dp), stilt = h.kind === 'stilt', seed = h.seed ?? h.s + 70, d0 = du - 0.53, d1 = du + 0.53, dTop = stilt ? 1.82 : 1.86, plank = lk.walls === 'plank', stone = h.look === 'tall';
+  const paint = WASH[(seed >> 1) % 2], P = loc(h.x, h.z, h.ry);
+  for (let i = 0; i < 4; i++) { const f = F[i], pieces = i ? [[f, y]] : SK.round(f, y, d0, d1, y + dTop + 0.1); for (const [q, y0] of pieces) if (y0 < y + wH - 0.05) {
+    if (plank) SK.boards(Q, q, y0, y + wH, paint, seed * 5 + i); else if (stone) SK.coralStone(Q, q, y0, y + wH, seed * 5 + i, { h: 0.27 });
+    else if (stilt && i === 1 && ROOMED[h.id]) { for (const [a0, a1, v0, v1] of [[-w / 2, -0.72, 0, wH], [0.72, w / 2, 0, wH], [-0.72, 0.72, 0, 0.74], [-0.72, 0.72, 1.46, wH]]) SK.weave(Q, SK.part(q, a0, a1), y0 + v0, y0 + v1, seed + i); }
+    else SK.weave(Q, q, y0, y + wH, seed * 5 + i); } yield* tick(); }
+  // the windows: a lattice over the front one, and one more in the back and an end wall of each shore house
+  { const wu = stilt ? 1.2 : du > 0 ? -w / 2 + 1.25 : w / 2 - 1.25; SK.window(Q, F[0], wu, y + (stilt ? 1.1 : 1.12), stilt ? 0.75 : 0.8, stilt ? 0.5 : 0.55, seed, { trim: true, paint: plank ? TRIM[seed % 2] : undefined }); }
+  for (const o of openings(h)) if (!o.was) SK.window(Q, F['fbrl'.indexOf(o.side)], o.a, y + o.y, o.w, o.h, seed + 5, { shutter: plank ? TRIM[seed % 2] : COL.weaveD, paint: plank ? COL.awnA : undefined });
+  SK.painted(Q, F[0], du - 0.62, du + 0.62, y + dTop - 0.02, y + dTop + 0.2, 0.09, seed);
+  if (ROOMED[h.id]) SK.cloth(Q, F[0], d0 + 0.03, d0 + 0.2, y + 0.16, y + dTop - 0.02, -0.07, seed + 1, 4);   // the door cloth, drawn aside
+  yield* tick();
+  { const rw = w + 2 * lk.over, rd = dp + ver + 2 * lk.over * (stilt ? 1 : 0.7), [cx, cz] = P(0, ver / 2); SK.thatchRoof(Q, cx, cz, h.ry, y + wH, rw, rd, lk.rh, lk.roof === 'gable' ? 0.5 : 0.32, seed); }
+  yield* tick();
+  for (const p of h.posts || []) SK.lashing(Q, p.x, y + wH - 0.3, p.z, 0.125);
+  if (!stilt) { for (const u of [-1, 0, 1]) { const [x, z] = P(u * (w / 2 - 0.2), dp / 2 - 0.2), g = H(x, z); if (y - 0.16 - g > 0.25) for (const f of SK.sides(x, z, h.ry, 0.42, 0.42)) SK.coralStone(Q, f, g - 0.1, Math.min(y - 0.16, g + 0.36), seed + u * 3, { h: 0.23 }); }   // the piles stand in coral stone
+    const s = du > 0 ? -1 : 1, a = s * (w / 2 - 0.75), q = { ...F[0], at: (u, yy, o) => F[0].at(u, yy, ver - 0.03 + o) }; SK.cloth(Q, q, a - 0.3, a + 0.34, y + 0.46, y + 0.945, 0, seed, 5); }   // a cloth over the rail
+}
+const TRIM = [C('#2f7f94'), C('#b5432f')];
+/** The meeting house's and the canoe shed's. */
+function* hallSkin(b, plan, tick) {
+  const Q = new SK.Skin(b), M = plan.meeting, R = meetingShape(M), y = M.floor;
+  SK.thatchCurve(Q, R.at, [[R.mid - 0.02, 1, 0, 0], [0.02, R.mid + 0.05, 0, 0.3]], R.half, 40);
+  yield* tick();
+  SK.sides(M.x, M.z, M.ry, M.w + 1.2, M.dp + 1.2).forEach((f, i) => SK.coralStone(Q, f, y - KERB.d, y, 300 + i, { h: 0.24 }));
+  SK.sides(M.x, M.z, M.ry, M.w + 1.2 + 2 * KERB.w, M.dp + 1.2 + 2 * KERB.w).forEach((f, i) => SK.coralStone(Q, f, y - KERB.d - 0.5, y - KERB.d, 310 + i, { h: 0.25 }));
+  for (const p of M.posts) SK.lashing(Q, p.x, y + 1.95, p.z, 0.165);
+  yield* tick();
+  SK.underCurve(Q, R.at, R.half, 60);
+  yield* tick();
+  const P = loc(M.x, M.z, M.ry), v = -(M.dp / 2 - 0.3); [[0, 0.4, 3.4, 2.4, 0], [-3.9, -0.7, 2.6, 2.0, 0.08], [4.0, -0.5, 2.6, 2.0, -0.06], [-1.9, 2.6, 2.4, 1.3, 0.03], [2.4, 2.7, 2.4, 1.3, -0.04]].forEach(([a, c, w, d, t], i) => { const [x, z] = P(a, c); SK.mat(Q, x, y + 0.035, z, M.ry + t, w, d, i); });
+  yield* tick();
+  { // the floor under them: coral flags, no two alike
+    const U = M.w / 2 + 0.55, V = M.dp / 2 + 0.55, nu = 17, nv = 11, g = 0.03; for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const s = (j % 2) * 0.4, a0 = Math.max(-U, -U + (2 * U * (i - s)) / nu), a1 = -U + (2 * U * (i + 1 - s)) / nu, b0 = -V + 2 * V * j / nv, b1 = -V + 2 * V * (j + 1) / nv, c = [SK.TONE.coral, SK.TONE.coralB, SK.TONE.coral, SK.TONE.coralC][Math.floor(SK.rnd(i, j, 3) * 4)].clone().multiplyScalar(0.84 + 0.22 * SK.rnd(i, j)), q = (u, w) => { const [x, z] = P(u, w); return [x, y + 0.012, z]; }; Q.quad(q(a0 + g, b0 + g), q(a1 - g, b0 + g), q(a1 - g, b1 - g), q(a0 + g, b1 - g), [0, 1, 0], c); } } [-0.81, -0.41, 0.41, 0.81].forEach((u, i) => { const [x, z] = P(u * (M.w / 2 - 0.3), v); for (const f of SK.sides(x, z, M.ry, M.w * 0.18, 0.04).slice(0, 2)) { SK.weave(Q, f, y + 0.55, y + 1.85, 330 + i, u > 0 ? {} : { a: COL.tapaD, b: C('#6e3d28') }); SK.painted(Q, f, -f.half, f.half, y + 1.85, y + 2.33, 0.014, i); } });
+}
+function shedSkin(b, plan) {
+  const Q = new SK.Skin(b), D = plan.shed, y = D.floor, [x, z] = loc(D.x, D.z, D.ry)(0, -D.dp / 2);
+  SK.thatchRoof(Q, D.x, D.z, D.ry, y + 2.9, D.w + 1.4, D.dp + 1.6, 1.9, 0.5, 9); SK.underRoof(Q, D.x, D.z, D.ry, y + 2.9, D.w + 1.4, D.dp + 1.6, 1.9, 11);
+  for (const f of SK.sides(x, z, D.ry, D.w, 0.18).slice(0, 2)) SK.weave(Q, f, y, y + 2.4, 350);
+  // the stall's lean-to in thatch, its counter front in boards
+  { const T = plan.stall, g = plan.H(T.x, T.z), hw = STALL_K.hw, [pb, pf] = STALL_K.posts, P = loc(T.x, T.z, T.ry), W = hw + 0.42, m = (pb + pf) / 2, R = (pf - pb) / 2 + 0.45, pitch = Math.atan2(0.4, pf - pb), p = (u, t) => { const [a, b] = P(u, m + t * R * Math.cos(pitch)); return [a, g + 2.57 - t * R * Math.sin(pitch), b]; }, n = P(0, 1);
+    SK.thatchSlope(Q, p(-W, 1), p(W, 1), p(-W, -1), p(W, -1), [(n[0] - T.x) * 0.2, 1, (n[1] - T.z) * 0.2], 77);
+    const F = SK.sides(...P(0, (STALL_K.counter[0] + STALL_K.counter[1]) / 2), T.ry, 2 * hw - 0.2, STALL_K.counter[1] - STALL_K.counter[0])[0]; SK.boards(Q, F, g + 0.02, g + 0.74, WASH[1], 78, { out: 0.03, bare: true }); SK.painted(Q, F, -F.half, F.half, g + 0.72, g + 0.9, 0.05, 4); }
 }
 /** The stall (STALL_K): four posts, a thatch over the keeper and a striped cloth awning out over the customer, a counter of fish on
  *  leaves, coconuts and taro, tackle hung from the front beam (lines, lures, floats), baskets and a fish trap behind, a lantern. */
@@ -719,12 +785,15 @@ function causeSteps(b, plan, H) {
   }
 }
 
+const SKIN_AT = 150, BUILT = { rooms: null };   // m from a piece of the skin within which it is drawn; the rooms of the village as it stands now
 /** The island build's hook (ringatoll.js build): Brightwater into K (a shore.js beginIsland record). */
 export function* dressVillage(K, I) {
   const H = K.H, plan = villagePlan(I, H); if (!plan) return null;
   const b = K.builder, pace = K.pace;
   const tick = function* () { if (pace.due()) { yield 'village'; pace.resume(); } };
-  for (const h of plan.houses) { (h.kind === 'shore' ? shoreHouse : stiltHouse)(b, h, H); yield* tick(); }
+  const skins = [new S.Builder(29), new S.Builder(30), new S.Builder(31)], skinOf = (h) => skins[plan.frame.loc(h.x, h.z).s < 0 ? 1 : 2];   // in three pieces, so that what is behind you is not drawn: the hall, shed and stall; the houses to either side
+  for (const h of plan.houses) { (h.kind === 'shore' ? shoreHouse : stiltHouse)(b, h, H); yield* tick(); yield* houseSkin(skinOf(h), h, H, tick); yield* tick(); }
+  yield* hallSkin(skins[0], plan, tick); yield* tick(); shedSkin(skins[0], plan); yield* tick();
   for (const h of plan.houses) if (h.kind === 'stilt') walkway(b, h.walkway, h.A, H);
   causeway(b, plan, H);
   yield* tick();
@@ -755,6 +824,14 @@ export function* dressVillage(K, I) {
     for (const key of ['grass', 'dunegrass', 'flowers', 'fern', 'shrubA', 'shrubB']) { const l = sc.items.get(key); if (!l) continue; const keep = [];
       for (let i = 0; i < l.length; i += 13) if (Math.hypot(l[i] - plan.centre.x, l[i + 2] - plan.centre.z) > R + 60 || !on(l[i], l[i + 2])) for (let k = 0; k < 13; k++) keep.push(l[i + k]);
       sc.items.set(key, keep); yield* tick(); } }
+  if (K.group) {
+    // the rooms (rooms.js), their light baked in slices; the furniture stands in the way as the walls do
+    const it = roomsSteps(roomList(plan.houses, lookOf), () => pace.due()); let r; while (!(r = it.next()).done) { yield 'village rooms'; pace.resume(); }
+    const rooms = r.value; for (const q of rooms.rooms) { paint(q); q.mixed = -1; K.boxes.push(...q.solid.slice(q.walls)); K.obstacles.push(...q.round.map((o) => ({ ...o, room: q.key }))); }
+    K.group.add(rooms.group); BUILT.rooms = rooms; UNDER.indoors = GARDEN.indoors = () => !!BUILT.rooms?.inside; K.disposers.push(() => { if (BUILT.rooms === rooms) BUILT.rooms = null; rooms.dispose(); }); yield* tick();
+    const M = []; for (const b of skins) { if (!b.pos.length) continue; const m = new THREE.Mesh(yield* SK.skinGeo(b, tick), S.mats().solid); m.name = 'brightwater-skin'; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; m.visible = false; K.group.add(m); M.push(m); yield 'village'; }
+    K.updaters.push((dt, t, f) => { for (const m of M) { const c = m.geometry.boundingSphere; m.visible = Math.hypot(f.x - c.center.x, f.z - c.center.z) < SKIN_AT; } });
+  }
   K.anchors.brightwater = { green: plan.centre, stall: plan.stall, shed: plan.shed, meeting: { x: plan.meeting.x, z: plan.meeting.z }, jetty: plan.jetty.end };
   K.landmarks.push({ name: 'Brightwater', x: plan.centre.x, y: H(plan.centre.x, plan.centre.z), z: plan.centre.z });
   yield 'village';
@@ -1000,9 +1077,17 @@ export function installVillage(ctx = {}) {
     if (V.bubble) { V.bubble.el.remove(); V.bubble = null; }
   }
 
+  // ---- the rooms (rooms.js; built with the village): which are drawn and in what light, and who is in
+  let indoors = null, inRooms = null;
+  function roomsUpdate(dt) {
+    const R = BUILT.rooms;
+    if (R !== inRooms) { if (indoors) indoors.dispose(); indoors = null; inRooms = R; if (R && scene && FA) indoors = createIndoors({ parent: scene, rooms: R, player, camera, FA, buildCharacterSteps, createAnimator, hour, who: INDOORS }); }
+    if (!R) return;
+    R.update(!hidden && player && player.position ? player.position : null, SHARED.lamp ? SHARED.lamp.value : 0); if (indoors) indoors.update(dt, clockT());
+  }
   function update(dt = 0) {
     if (disposed || !plan) return;
-    tNow += dt;
+    tNow += dt; roomsUpdate(dt);
     const h = hour(), cam = camera ? camera.position : (player ? player.position : null);
     const dVill = cam ? Math.hypot(cam.x - plan.centre.x, cam.z - plan.centre.z) : 1e9;
     // build one person at a time once the camera is near (each rig is a heavy build)
@@ -1020,7 +1105,7 @@ export function installVillage(ctx = {}) {
       if (!V.moving) V.quay = BY_WATER.has(w.place);
       if (!V.built) continue;
       const cd = cam ? Math.hypot(cam.x - V.x, cam.z - V.z) : 0;
-      V.visible = !hidden && !V.inside && cd < TUNE.drawR;
+      V.visible = !hidden && !V.inside && cd < (BUILT.rooms?.inside ? 22 : TUNE.drawR);   // (from inside a room only those near its door)
       V.rig.root.visible = V.visible;
       if (V.it) { V.it.x = V.x; V.it.z = V.z; }
       if (!V.visible) continue;
@@ -1054,11 +1139,13 @@ export function installVillage(ctx = {}) {
   }
   function dispose() {
     if (disposed) return; disposed = true; seen.dispose();
-    for (const V of people) unbuild(V);
+    for (const V of people) unbuild(V); if (indoors) indoors.dispose(); indoors = inRooms = null;
     if (root) { root.remove(); root = null; }
   }
   return {
     update, hide, dispose, talk, plan,
+    /** For the camera boom: the walls and the ceiling of the room the player stands in. */
+    solidAt: (x, y, z) => !!inRooms && !!player && inRooms.solidAt(player.position, x, y, z), get room() { return inRooms && inRooms.inside ? inRooms.inside.kind : null; },
     bark(id) { const V = people.find((q) => q.P.id === id); if (!V) return null; refreshBarkCtx(); const r = barker.tryBark(id, id, tNow, barkCtx); if (r) speak(V, r); return r; },
     get said() { return said.slice(); },
     get people() { return people.map((V) => ({ id: V.P.id, name: V.P.name, x: V.x, z: V.z, built: V.built, visible: V.visible, inside: V.inside, doing: V.doing, moving: V.moving, sheltering: !!V.w.sheltering, noticing: V.nt.on ? V.nt.mode : null })); },

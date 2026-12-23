@@ -58,7 +58,8 @@ const res = make(), again = make(), props = (r) => { let g = null; r.group.trave
 {
   const a = props(res), b = props(again); let same = a.length === b.length; for (let i = 0; same && i < a.length; i++) if (a[i] !== b[i]) same = false;
   ok('built twice, every prop is in the same place (co-op)', same && res.obstacles.length === again.obstacles.length);
-  const t = shore.stats(res.group); console.log(`the near group: ${t.tris} triangles, ${t.calls} calls`);
+  const t = shore.stats(res.group); res.group.traverse((o) => { if (o.isMesh && /^(brightwater-skin|town-room)/.test(o.name)) t.tris -= o.geometry.attributes.position.count / 3; });   // (Brightwater's close-up surfaces and rooms are drawn only near them and have caps of their own: coral-rooms-node.mjs)
+  console.log(`the near group: ${t.tris} triangles, ${t.calls} calls`);
   ok('the near group is under its 250 000 triangles', t.tris < 250000, String(t.tris));
   ok('the well, the log seat, the old outrigger and the hearth stand on dry ground, clear of the village', res.anchors.sights.length === 4 && res.anchors.sights.every((s) => H(s.x, s.z) > 0.7 && Math.hypot(s.x - m.x, s.z - m.z) > 200), res.anchors.sights.map((s) => H(s.x, s.z).toFixed(2)).join(' '));
 }

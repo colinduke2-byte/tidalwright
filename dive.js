@@ -694,6 +694,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       fogUp.r *= Math.exp(-d * ab.x * f0); fogUp.g *= Math.exp(-d * ab.y * f0); fogUp.b *= Math.exp(-d * ab.z * f0);
       fogDn.r *= Math.exp(-d * ab.x * f2); fogDn.g *= Math.exp(-d * ab.y * f2); fogDn.b *= Math.exp(-d * ab.z * f2);
       // the region's own water colour (look.water.colour, relative to home's level water): none at home, so nothing changes there
+      const glow = wl?.water?.glow > 0 ? 1 + wl.water.glow * day * sstep(12, 42, d) : 1; if (glow > 1) { fogUp.multiplyScalar(glow); fogMid.multiplyScalar(glow); fogDn.multiplyScalar(glow); }   // (look.water.glow: how much lighter this sea is in the deep than home's)
       const tint = waterTint(wl, _tint);
       for (const c of [fogUp, fogMid, fogDn]) { const m = Math.max(c.r, c.g, c.b), k = SEA_LOOK.hazeK * day * (1 + SEA_LOOK.hazeDeep * sstep(8, 30, d)), H = SEA_LOOK.haze; c.r += (m * H[0] - c.r) * k; c.g += (m * H[1] - c.g) * k; c.b += (m * H[2] - c.b) * k; }   // sea water is never one pure blue
       if (tint) { fogUp.multiply(tint); fogMid.multiply(tint); fogDn.multiply(tint); }

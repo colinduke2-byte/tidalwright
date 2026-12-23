@@ -1502,6 +1502,20 @@ export function createRegionReef(zone, ctx, plan) {
       F.tops.push({ x: p.x, z: p.z, y, h: sy, r: R });
       F.heads.push({ x: p.x, y: y + sy, z: p.z, r: Math.min(6, R) });
     }
+    // towers (B.towers: { n, h: [low, high], r: [narrow, wide], top }): stacks of reef rock standing high off the bottom, coral on their tops and flanks
+    for (let k = 0, T = B.towers, m = T ? Math.floor(T.n + r()) : 0; k < m; k++) {
+      const p = at((r() - 0.5) * c.w * 0.8, (r() - 0.5) * c.l * 0.7), g = groundAt(p.x, p.z), R = T.r[0] + r() * (T.r[1] - T.r[0]), H = Math.min(T.h[0] + r() * (T.h[1] - T.h[0]), -T.top - g), la = r() * TAU;
+      if (-g > dmax + 6 || H < R * 0.8) continue;
+      const col = rockC[(r() * rockC.length) | 0], piece = (x, y, z, sx, sy, sz, a) => {
+        F.rock[0].push({ x, y, z, ux: 0, uy: 1, uz: 0, ry: r() * TAU, s: 1, sx, sy, sz, sink: 0, c: col });
+        F.sph.push({ x, y, z, r: Math.min(sx, sz, sy * 1.25) * 0.95 }); F.tops.push({ x, z, y, h: sy * 0.95, r: (sx + sz) * 0.5 });
+        F.heads.push({ x, y: y + sy * 0.95, z, r: Math.min(6, (sx + sz) * 0.42), out: { nx: Math.sin(a), ny: 0.2, nz: Math.cos(a) }, R: { x, y, z, sx, sy, sz } });
+      };
+      const lv = Math.max(2, Math.round(H / (R * 0.95))), sh = H / lv;
+      for (let q = 0; q < lv; q++) { const t = q / (lv - 1), w = R * (1 - 0.42 * t) * (0.88 + 0.3 * r()), lean = R * 0.3 * q / lv; piece(p.x + Math.sin(la) * lean + (r() - 0.5) * R * 0.35, g + sh * (q + 0.15), p.z + Math.cos(la) * lean + (r() - 0.5) * R * 0.35, w, sh * 0.85, w * (0.8 + 0.35 * r()), r() * TAU); }
+      for (let q = 0; q < 3; q++) { const a = la + 2.1 * q + r(), w = R * (0.38 + 0.3 * r()), x = p.x + Math.sin(a) * R * 1.15, z = p.z + Math.cos(a) * R * 1.15; piece(x, groundAt(x, z) + w * 0.2, z, w, w * (0.7 + 0.5 * r()), w, a); }
+      yield;
+    }
     yield;
     // colour lumps: where coral grows (the lagoon: only on the heads), coloured as what grows at that depth
     const n = Math.round((B.lumps ?? 0) * c.w * c.l / 100), lumpC = new THREE.Color();
