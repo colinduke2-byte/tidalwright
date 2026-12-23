@@ -59,6 +59,7 @@ import { zoneAt, ISLANDS } from './atlas.js';
 import { findSite, SITES as OUTPOST_SITES } from './outposts.js';   // Phase 9: the seal pen stands beside the Kelp steps landing
 import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { labNow, labStars, labFee } from './ketch.js';   // the expedition ketch's lab bench: easier requests, better fees near her
+import { thumbOf } from './photo-thumb.js';
 import { saveStore } from './save-store.js';   // Phase 9: files with Steam Cloud in the desktop app, localStorage on the web link
 import { warmWater } from './region.js';   // Phase 14: warm-water animals (the turtle) are not found in trouble in the cold north
 import { careDays } from './home-perks.js';   // a better care pen on the Key: shorter stays
@@ -811,7 +812,8 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   const THUMB_KEY = 'tidewright.photos.v1';
   function loadThumbs() { try { const o = JSON.parse(saveStore.getItem(THUMB_KEY) || '{}'); if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (typeof v === 'string' && v.startsWith('data:image/')) thumbs.set(k, v); } catch (e) { /* storage blocked */ } }
   function saveThumbs() {
-    try { const keep = [...thumbs.entries()].slice(-WILD.camera.keepThumbs); saveStore.setItem(THUMB_KEY, JSON.stringify(Object.fromEntries(keep))); } catch (e) { /* storage full or blocked: the album still has them until you leave */ }
+    while (thumbs.size > WILD.camera.keepThumbs) thumbs.delete(thumbs.keys().next().value);   // the oldest go here too, not only from the saved album
+    try { const keep = [...thumbs.entries()]; saveStore.setItem(THUMB_KEY, JSON.stringify(Object.fromEntries(keep))); } catch (e) { /* storage full or blocked: the album still has them until you leave */ }
   }
   loadThumbs();
 
@@ -924,13 +926,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (!renderer) return null;
     try {
       if (post && post.render) post.render(scene, camera); else renderer.render(scene, camera);
-      const src = renderer.domElement, W0 = WILD.camera.thumbW, H0 = WILD.camera.thumbH;
-      const c = document.createElement('canvas'); c.width = W0; c.height = H0;
-      const ctx = c.getContext('2d'), a = src.width / src.height, b = W0 / H0;
-      let sw = src.width, sh = src.height, sx = 0, sy = 0;
-      if (a > b) { sw = src.height * b; sx = (src.width - sw) / 2; } else { sh = src.width / b; sy = (src.height - sh) / 2; }
-      ctx.drawImage(src, sx, sy, sw, sh, 0, 0, W0, H0);
-      return c.toDataURL('image/jpeg', 0.72);
+      return thumbOf(renderer.domElement, WILD.camera.thumbW, WILD.camera.thumbH, 0.72);
     } catch (e) { return null; }
   }
 

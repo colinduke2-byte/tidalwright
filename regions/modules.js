@@ -280,6 +280,7 @@ export const MODULES = {
   'pet-model.js': ['global'],
   'pet.js': ['global'],
   'photo-rules.js': ['global'],
+  'photo-thumb.js': ['global'],
   'photomode-rules.js': ['global'],
   'photomode.js': ['global'],
   'player.js': ['global', 'dock deck rects (:131-134); no atlas read'],
