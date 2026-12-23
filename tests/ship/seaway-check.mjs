@@ -213,7 +213,7 @@ if (only.includes('field')) {
     SHARED.time.value = t; O.update(t, new THREE.Vector3(130 * t % 900, 0, -70 * t % 700));
     const tex = U.uGustTex.value.image.data, win = U.uGustWin.value, dir = U.uGustDir.value;
     for (let k = 0; k < 400; k++) {
-      const x = win.x + 300 + ((k * 37) % 20) * 130, z = win.y + 300 + Math.floor(k / 20) * 130;
+      const gap = (win.w * win.z - 600) / 19, x = win.x + 300 + ((k * 37) % 20) * gap, z = win.y + 300 + Math.floor(k / 20) * gap;   // (the whole window, 300 m in from its edges)
       // the shader's twGust, in JS, from the texture
       const cx = Math.floor((x - win.x) / win.z), cz = Math.floor((z - win.y) / win.z); let g = 0;
       for (let j = cz - 1; j <= cz + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) {
