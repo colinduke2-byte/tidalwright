@@ -4,6 +4,7 @@
 // add() hands the fish to state.addCatch, shows a toast saying where it went, and returns where.
 // `entries` keeps every catch landed this session (including ones later sold).
 // The inventory panel lives in inventory-ui.js.
+import { catchShow } from './catchshow.js';   // the fish itself, held up while the notice is there
 import SPECIES_DATA, { FAR_CORAL, NORTH } from './species/index.js';
 import CRITTER_DATA from './critters-species.js';   // Phase 14: the red king crab (the north's pot animal) is priced like the rest
 import { FIND_PRICES } from './activities.js';   // world: beach finds, coconuts (prices live in the table at the top of activities.js)
@@ -35,6 +36,8 @@ export function createCatchLog(state, { nearBoat = () => false, uiOpen = () => f
     toast.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
   }
+  const said = new WeakMap(), tell = (entry, html, warn, after) => { said.set(entry, [html, warn, after]); show(html, warn); if (!entry.loot && entry.method !== 'found') catchShow.fish(entry, 2.8, after); };
+  catchShow.onEnd(() => { clearTimeout(toastTimer); toast.classList.remove('show'); });
 
   const photoListeners = [];
   const log = {
@@ -54,12 +57,14 @@ export function createCatchLog(state, { nearBoat = () => false, uiOpen = () => f
       state.emit('released', entry, where);
       return where;
     },
+    /** Tell of an entry again (the biggest of a net, after the others), and show it. */
+    recall(entry) { const m = said.get(entry); if (m) tell(entry, ...m); return !!m; },
     add(entry) {
       // Release-only and aquarium species never go into the bag, however they were caught (the spear too): measured,
       // photographed and let go, as the rod does it (fishing.js handRelease). A tank may still take one alive.
       if (entry && !entry.loot && entry.method !== 'found' && ruleOf(entry.speciesId) !== 'keep') {
         const rule = ruleOf(entry.speciesId), r = log.addReleased({ speciesId: entry.speciesId, name: entry.name, length: entry.length, weight: entry.weight, method: entry.method || 'rod', rule, how: entry.method === 'spear' ? 'spear' : 'hand', photo: true });
-        show(`${entry.method === 'spear' ? 'Speared' : 'Caught'} a <b>${entry.name}</b><span>${(entry.length * 100).toFixed(0)} cm · ${fmtKg(entry.weight)}</span><span>${r === 'aquarium' ? 'Kept alive for the aquarium.' : 'Not one to keep. Measured, photographed and let go.'}</span>`);
+        tell(entry, `${entry.method === 'spear' ? 'Speared' : 'Caught'} a <b>${entry.name}</b><span>${(entry.length * 100).toFixed(0)} cm · ${fmtKg(entry.weight)}</span><span>${r === 'aquarium' ? 'Kept alive for the aquarium.' : 'Not one to keep. Measured, photographed and let go.'}</span>`, false, r === 'aquarium' ? 'bag' : 'free');
         return null;
       }
       log.busy = true;
@@ -71,11 +76,11 @@ export function createCatchLog(state, { nearBoat = () => false, uiOpen = () => f
         const how = entry.method === 'spear' ? 'Speared' : 'Caught';
         const bag = state.g[where], item = bag[bag.length - 1];
         const spot = where === 'hold' && item && state.isLive && state.isLive(item) ? 'alive in the livewell' : WHERE[where];
-        show(`${how} a <b>${entry.name}</b><span>${cm} cm · ${fmtKg(entry.weight)} · ${spot}</span>`);
+        tell(entry, `${how} a <b>${entry.name}</b><span>${cm} cm · ${fmtKg(entry.weight)} · ${spot}</span>`, false, 'bag');
         for (const fn of listeners) fn(entry, entries);
       } else {
-        if (entry.prefer === 'hold' && nearBoat()) show(`Released: no room in the hold<span>${entry.name}, ${cm} cm · ${fmtKg(entry.weight)}. Sell fish or buy a bigger hold.</span>`, true);
-        else show(`Released: your bag is full<span>${entry.name}, ${cm} cm · ${fmtKg(entry.weight)}. Sell fish or move them to the boat's hold.</span>`, true);
+        if (entry.prefer === 'hold' && nearBoat()) tell(entry, `Released: no room in the hold<span>${entry.name}, ${cm} cm · ${fmtKg(entry.weight)}. Sell fish or buy a bigger hold.</span>`, true, 'free');
+        else tell(entry, `Released: your bag is full<span>${entry.name}, ${cm} cm · ${fmtKg(entry.weight)}. Sell fish or move them to the boat's hold.</span>`, true, 'free');
       }
       return where;
     },

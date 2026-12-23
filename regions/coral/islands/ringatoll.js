@@ -353,6 +353,7 @@ export function* build(I, ctx) {
   yield 'shore';
   // palms on the crown and the lagoon side, salt scrub facing the surf, grass and flowers in the clearings (as Palm Ring's motu)
   // (the counts go by area, thinned when the motu are larger than the default three, so the near group keeps to its budget)
+  const tall = (x, z) => 1 + 0.75 * sm(0.45, 0.75, Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1);   // (two palms in five are old ones that stand half as high again: the skyline a pilot steers for)
   const palms = [], grove = (x, z) => N((x - OX) * 0.028 + 7, (z - OZ) * 0.028 - 2) + 0.35 * N((x - OX) * 0.09, (z - OZ) * 0.09);
   const thin = Math.min(1, 28000 / P.motu.reduce((a, m) => a + m.len * m.w, 0));
   yield* prepareVillage(I, H, K.pace);   // Brightwater's plan, measured in slices
@@ -377,7 +378,7 @@ export function* build(I, ctx) {
     yield* S.scatterLand(sc, rng, box, Math.round(area / 200 * MS.palms), 6000, H, (x, z, h) => {
       if (h < 0.8 || vClear(x, z) || !offTrail(x, z, 2.4) || palms.some((p) => Math.abs(p.x - x) < 4.2 && Math.abs(p.z - z) < 4.2)) return null;
       const gx = H(x + 1.5, z) - H(x - 1.5, z), gz = H(x, z + 1.5) - H(x, z - 1.5);
-      const p = { key: 'palm' + ((rng() * 4) | 0), ry: Math.atan2(-gz, gx) + (rng() - 0.5) * 1.4, s: 0.8 + rng() * 0.45, dy: -0.1 };
+      const p = { key: 'palm' + ((rng() * 4) | 0), ry: Math.atan2(-gz, gx) + (rng() - 0.5) * 1.4, s: (0.8 + rng() * 0.45) * tall(x, z), dy: -0.1 };
       palms.push({ x, z, y: h, s: p.s }); obstacles.push({ x, z, r: 0.45 }); return p;
     }, undefined, { bias: palmBias, under: false, ...(m.i === 0 ? { clump: 0.36, clumpR: 20 } : null) });   // bare sand under the palms (and the triangles for the village to come)
     yield* S.scatterLand(sc, rng, box, Math.round(area / 280 * MS.scrub), 4000, H, (x, z, h) => (h < (MS.scrub > 1 ? 1.0 : 1.4) || vClear(x, z) ? null : { key: rng() < (m.i ? 1 : 0.6) ? 'shrubA' : 'shrubB', ry: rng() * TAU, s: (0.7 + rng() * 0.7) * (MS.scrub > 1 ? 1.3 : 1) }), undefined, { bias: MS.scrub > 1 ? undefined : scrubBias });
@@ -388,9 +389,9 @@ export function* build(I, ctx) {
   }
   { // the Gate's islet: a few palms leaning out over the pass, the mark a pilot looks for (their own random sequence)
     const gr = mulberry((I.seed || 1) * 977 + 5), GI = P.gateIslet, lean = Math.atan2(P.gate.x - GI.x, P.gate.z - GI.z);
-    for (let i = 0; i < 7; i++) {
-      const a = gr() * TAU, d = gr() * GI.r * 0.55, x = GI.x + Math.sin(a) * d, z = GI.z + Math.cos(a) * d, h = H(x, z); if (h < 0.9) continue;
-      sc.add('palm' + ((gr() * 4) | 0), x, h - 0.1, z, { ry: lean + (gr() - 0.5) * 0.8, s: 0.9 + gr() * 0.35, tilt: 0.16 + gr() * 0.14 });
+    for (let i = 0; i < 11; i++) {
+      const a = gr() * TAU, d = gr() * GI.r * 0.68, x = GI.x + Math.sin(a) * d, z = GI.z + Math.cos(a) * d, h = H(x, z); if (h < 0.9) continue;
+      sc.add('palm' + ((gr() * 4) | 0), x, h - 0.1, z, { ry: lean + (gr() - 0.5) * 0.8, s: 1.35 + gr() * 0.5, tilt: 0.16 + gr() * 0.14 });
       palms.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 });
     }
     for (let i = 0; i < 9; i++) { const a = gr() * TAU, d = gr() * GI.r * 0.7, x = GI.x + Math.sin(a) * d, z = GI.z + Math.cos(a) * d, h = H(x, z); if (h > 1.1) sc.add(gr() < 0.5 ? 'shrubA' : 'dunegrass', x, h, z, { ry: gr() * TAU, s: 0.7 + gr() * 0.5 }); }
@@ -413,7 +414,7 @@ export function* build(I, ctx) {
   // fallen coconuts under the palms (their own random sequence, so nothing else moves)
   const lit = mulberry((I.seed || 1) * 613 + 11);
   for (let i = 0; i < palms.length; i++) {
-    const p = palms[i], n = 1 + ((lit() * 3) | 0);
+    const p = palms[i], n = (lit() * 3) | 0;
     for (let k = 0; k < n; k++) {
       const a = lit() * TAU, d = 0.7 + lit() * 2.6, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d, h = H(x, z);
       if (h > 0.7) sc.add('coconut', x, h - 0.03, z, { ry: lit() * 6, s: 0.9 + lit() * 0.35, c: S.C(lit() < 0.3 ? '#e6d6a8' : '#ffffff') });
@@ -630,10 +631,10 @@ function* farOnly(I) {
   }
   const lines = [...motuLines, { pts: new Float32Array(crest), closed: false }];
   for (const m of P.motu) {   // a grove per motu (farFur reads I.r for its spacing, so it gets the motu's own size)
-    const f = S.farFur({ id: `${I.id}-motu${m.i}`, x: m.x, z: m.z, r: m.len, seed: (I.seed || 1) * 7 + m.i }, shp, { kind: 'palm', count: Math.round(m.len * 0.5), lines: motuLines, rim: 0.5 });
+    const f = S.farFur({ id: `${I.id}-motu${m.i}`, x: m.x, z: m.z, r: m.len, seed: (I.seed || 1) * 7 + m.i }, shp, { kind: 'palm', count: Math.round(m.len * 0.6), lines: motuLines, rim: 0.5, scale: 1.6 });
     if (f) fur.push(f);
   }
-  { const GI = P.gateIslet, f = S.farFur({ id: `${I.id}-gate`, x: GI.x, z: GI.z, r: GI.r, seed: (I.seed || 1) * 7 + 9 }, shp, { kind: 'palm', count: 7, lines: motuLines, rim: 0.3 }); if (f) fur.push(f); }   // the Gate's palm islet
+  { const GI = P.gateIslet, f = S.farFur({ id: `${I.id}-gate`, x: GI.x, z: GI.z, r: GI.r, seed: (I.seed || 1) * 7 + 9 }, shp, { kind: 'palm', count: 12, scale: 1.5, lines: motuLines, rim: 0.3 }); if (f) fur.push(f); }   // the Gate's palm islet
   const vf = villageFar(I, H); if (vf) fur.push(vf);   // Brightwater's far model (task 2.3)
   return yield* S.farIsland(I, shp, { lines, surfDs: 14, fur: false, extra: fur });
 }

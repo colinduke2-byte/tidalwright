@@ -2,20 +2,20 @@
 // by every later task (docs/PHASE13.md sections 2 and 6): each task appends its places to PLACES in its own block, headed
 // `// Phase 13 task N.M`, and its own checks after the ones here. One headless browser, a few minutes on software GL, run alone:
 //   flock $S/browser.lock node --import ./tests/zone/on-index.mjs tests/region/north-gate.mjs
-// The page starts at ?region=north (the loader arrives, the region's systems install). The player first finds Longfjord, so the
-// map check below has an island to list, then is put at each place of PLACES in turn, then at the home sea's own coordinates (where
-// the home interactables, wrecks and discs are; the origin has moved, so those are the north's water or land now). Nothing of the
+// The sea is one (oneworld.js): the north lies in the home sea's metres, the home-bound modules run everywhere, and what is the
+// home sea's stays home's by place. The page starts at ?region=north (the loader brings the north's people in and its tables rule).
+// The player first finds Longfjord, then is put at each place of PLACES in turn and swept over Ravenhithe's shelf. Nothing of the
 // home sea may answer there:
-//   1. no home-bound module (regions/modules.js) runs a gated method in the north (regiongate gateStats);
-//   2. home interactables: every interactable that answers here is tagged with the north's region (or '*'); the home ones answer
-//      nowhere, not at their own coordinates, not anywhere on the walk, and no prompt seen is a home interactable's label;
-//   3. home animals: every animal awake in sealife.js, every bite and every reef-life site is the north's (sealife.js
-//      regionSpecies(), which is the package's life.species once task 1.4 sets it; the package zones), and fishing.js reads the
-//      north's zones;
+//   1. the north's tables rule at every place, and everything the home sea keeps at a place (E points, discs, map places, reef-life
+//      and kelp sites) lies outside the north's climate, so none of it can be met there;
+//   2. home interactables: every E point used on the walk is the north's (or '*'), the nearest one at each place too, and no prompt
+//      seen is a home interactable's label; the north's own all lie in the north;
+//   3. home animals: every animal awake on the walk, every bite and every reef-life site near it is the north's (sealife.js
+//      regionSpecies(); the package zones), and fishing.js reads the north's zones;
 //   4. home prices: no home market is "here" (cooking.hereMarket) anywhere on the walk;
 //   5. home photos: the camera's places are the north's only, and what it sees at each place is the north's or open sea;
-//   6. home wrecks and discs: no home wreck streams in, the trawler does when you dive to her, no home disc is put down; the map
-//      has found Longfjord and lists only the north's islands and places.
+//   6. home wrecks and discs: no home wreck streams in on the walk, the trawler does when you dive to her, no home disc is put down
+//      there; the walk finds no home island and the map draws no home place in the north's waters.
 // No console errors.
 import { open } from '../dive/harness.mjs';
 
@@ -101,33 +101,45 @@ const R = await h.ev(async ([PLACES, HW, FIND]) => {
   const pkg = tw.regionLoader.regions.get('north').pkg;
   const mine = (i) => i && (i.region === 'north' || i.region === G.EVERYWHERE);
   const step = (n, dt = 0.1) => { for (let k = 0; k < n; k++) tw.advance(dt); };
+  const O = await import('/oneworld.js');
+  const NORTH = O.BELT.north[1], away = (q) => O.partDistance(q.x, q.z).north > NORTH;   // wholly outside the north's climate
   // ---- 6 (first): find Longfjord, so the map has an island to list
+  out.foundBefore = tw.map.foundIslands.map((I) => I.id);
   window.__twTeleport(FIND.x, FIND.z, 'swim', null, 0, 0.12); step(10, 0.2); tw.map.scanNow(); step(2);
+  tw.life.reset({ x: FIND.x, z: FIND.z }); step(20);   // the page starts at home: the sea life starts afresh here, as after a respawn (danger.js)
   out.found = tw.map.foundIslands.map((I) => I.id);
   // ---- 2. the interactables, and the home ones' labels
-  const homeIts = S.interactables.filter((i) => !mine(i));
-  out.homeIts = homeIts.length; out.northIts = S.interactables.filter(mine).map((i) => i.id);
-  out.answering = S.interactables.filter((i) => G.here(i) && !mine(i)).map((i) => `${i.id} (${i.region || 'home'})`);
-  out.atHomeSpots = homeIts.map((i) => { const n = S.nearestInteractable(i.x, i.z); return n && !mine(n) ? `${i.id} -> ${n.id}` : null; }).filter(Boolean);
+  const homeIts = S.interactables.filter((i) => !mine(i) && i.region !== 'coral');
+  out.homeIts = homeIts.length; out.northIts = S.interactables.filter((i) => i.region === 'north').map((i) => i.id);
+  const placed = (i) => Number.isFinite(i.x) && Number.isFinite(i.z) && Math.hypot(i.x, i.z) < 1e8;   // (1e9 or none: not put down anywhere)
+  out.homeInNorth = homeIts.filter((i) => placed(i) && O.climateAt(i.x, i.z).north > 0.5).map((i) => `${i.id} at ${i.x | 0},${i.z | 0}`);
+  out.northStray = S.interactables.filter((i) => i.region === 'north' && !(O.climateAt(i.x, i.z).north > 0.5)).map((i) => i.id);
   const homeLabels = new Set(homeIts.map((i) => i.label).filter(Boolean));
   const listed = new Set(SL.regionSpecies().map((sp) => sp.id));
   const prompts = new Set(), uses = new Set(), awake = new Set(), notListed = new Set(), markets = new Set(), looks = [], modes = [];
-  const siteMap = new Map();
+  const siteMap = new Map(), first = new Map(), strays = new Set(), ruled = [], homeLive = new Set(), discsNear = new Set(), nearest = new Set();
   const wantPlaces = new Set(tw.photo.places.map((q) => q.id));
-  const at = (mode, x, z, depth) => {
-    window.__twTeleport(x, z, mode, depth, 0, 0.12); step(6);
+  const northDiscs = new Set((D.REGION_DISCS.north || []).map((d) => d.id));
+  let lastOdd = 'none';
+  const heard = () => {
     if (tw.player.prompt) prompts.add(tw.player.prompt);
     const u = tw.player.near && tw.player.near.use; if (u) uses.add(`${u.id}:${u.region || 'home'}`);
-    for (const id of tw.life.awakeSpecies) { awake.add(id); if (!listed.has(id)) notListed.add(id); }
+    const n = S.nearestInteractable(tw.player.position.x, tw.player.position.z); if (n && !mine(n)) nearest.add(`${n.id} (${n.region || 'home'})`);
+    for (const w of tw.wrecks.sections) if (w.state === 'live' && !/^north-/.test(w.id)) homeLive.add(w.id);
+    for (const d of tw.discs ? tw.discs.sites() : []) if (d.shown && !northDiscs.has(d.id) && !away(d)) discsNear.add(d.id);
+  };
+  const at = (mode, x, z, depth) => {
+    window.__twTeleport(x, z, mode, depth, 0, 0.12); step(6);
+    heard();
+    if (Rg.REGION.id !== 'north' || !(O.climateAt(x, z).north > 0.5)) ruled.push(`${x | 0},${z | 0}: ${Rg.REGION.id}`);
+    for (const id of tw.life.awakeSpecies) { awake.add(id); if (!listed.has(id)) { notListed.add(id); if (!first.has(id)) first.set(id, `${x | 0},${z | 0}`); lastOdd = `${x | 0},${z | 0}`; } }
     markets.add(tw.cooking.hereMarket());
   };
-  // a place by the ground under it: ashore on land, a diver a little above the floor in shallow water, else swimming
-  const anywhere = (x, z) => { const g = W.groundAt(x, z); if (g > 0.3) at('walk', x, z, null); else at('dive', x, z, Math.max(g + 3, -10)); };
   // ---- the walk round the north's places, with a look through the camera at each
   tw.wildlife.data().cam = 1;
   for (const [name, mode, x, z, depth] of PLACES) {
     at(mode, x, z, depth); modes.push(`${name}: ${tw.player.mode}`);
-    for (const q of tw.reefSites.sites()) siteMap.set(q.id, q);
+    for (const q of tw.reefSites.sites()) { siteMap.set(q.id, q); if (Math.hypot(q.x - x, q.z - z) < 400) strays.add(q); }
     const l = tw.photo.sceneLook(); looks.push(`${name}: ${l.place || '-'} (${l.name})`);
     if (l.place && !wantPlaces.has(l.place)) looks.push(`  NOT THE NORTH'S: ${l.place}`);
   }
@@ -136,21 +148,15 @@ const R = await h.ev(async ([PLACES, HW, FIND]) => {
     for (let x = T[2] - 72; x <= T[2] + 72; x += 12) for (let z = T[3] - 72; z <= T[3] + 72; z += 12) {
       if (W.walkHeight(x, z) < 0.3) continue;
       window.__twTeleport(x, z, 'walk', null, 0, 0.12); tw.advance(0.05); out.sweep++;
-      if (tw.player.prompt) prompts.add(tw.player.prompt);
-      const u = tw.player.near && tw.player.near.use; if (u) uses.add(`${u.id}:${u.region || 'home'}`);
+      heard();
     } }
-  // the home sea's own coordinates (the north's water or land now): each home interactable's spot and each home wreck (only those
-  // inside the north's ring: past it the loader leaves the north for the open sea)
-  const { ringOf } = await import('/regions/loader.js'), inRing = (p) => Math.hypot(p.x, p.z) < ringOf(pkg) - 1500;
-  const near = homeIts.filter(inRing), sample = near.filter((_, k) => k % Math.max(1, Math.floor(near.length / 16)) === 0);
-  out.homeSpots = sample.length;
-  for (const i of sample) anywhere(i.x, i.z);
-  for (const w of HW.filter(inRing)) { anywhere(w.x, w.z); step(10, 0.2); }
   out.prompts = [...prompts]; out.uses = [...uses];
   out.homePrompts = out.prompts.filter((p) => homeLabels.has(p));
-  out.homeUses = out.uses.filter((u) => /:home$/.test(u));
+  out.homeUses = out.uses.filter((u) => !/:(north|\*)$/.test(u));
+  out.nearest = [...nearest]; out.ruled = ruled;
+  window.__twTeleport(FIND.x, FIND.z, 'swim', null, 0, 0.12); step(10, 0.2);
   // ---- 3. animals
-  out.awake = [...awake]; out.notListed = [...notListed];
+  out.awake = [...awake]; out.notListed = [...notListed]; out.odd = `first seen ${[...first].map(([k, v]) => `${k} ${v}`).join('; ')}; last place with one ${lastOdd}`;
   const F = tw.fishing && tw.fishing.debug, bites = new Set();
   if (F && F.biteTable) for (const k of ['reef', 'kelp', 'wreck', 'open', 'sand', 'deep']) for (const l of ['worm', 'jig', 'plug', 'shrimp', 'fly']) for (const w of [4, 30, 200]) {
     try { for (const id of F.biteTable(k, l, w, { alsoOpen: k === 'reef', trolling: k === 'open', speed: k === 'open' ? 3 : 0, hour: 10 }).ids) bites.add(id); } catch (e) { /* a kind or lure this table does not know */ }
@@ -160,43 +166,44 @@ const R = await h.ev(async ([PLACES, HW, FIND]) => {
   const zones = pkg.atlas.zones;
   const inNorth = (s) => zones.some((Z) => Math.hypot(s.x - Z.x, s.z - Z.z) < Math.max(Z.r || 0, Z.rx || 0) + 300) || pkg.atlas.islands.some((I) => Math.hypot(s.x - I.x, s.z - I.z) < I.r * 1.6 + 200);
   const sites = [...siteMap.values()];
-  out.reefSites = sites.length; out.foreignSites = sites.filter((s) => !inNorth(s)).map((s) => s.id);
+  out.reefSites = strays.size; out.foreignSites = [...new Set([...strays].filter((s) => !inNorth(s)).map((s) => s.id))];
+  out.homeSitesInNorth = sites.filter((s) => !inNorth(s) && !away(s)).map((s) => s.id);
   // ---- 4. prices
   out.markets = [...markets];
   // ---- 5. photos
   out.places = [...wantPlaces]; out.looks = looks; out.modes = modes;
   // ---- 6. wrecks, discs, the map
   out.sections = tw.wrecks.sections.map((s) => `${s.id}:${s.region ? 'region' : 'home'}:${s.state}`);
-  out.homeLive = tw.wrecks.sections.filter((s) => !s.region && s.state === 'live').map((s) => s.id);
-  { const sw = pkg.atlas.wrecks[0]; window.__twTeleport(sw.x + 6, sw.z + 6, 'dive', -20, 0, 0.12);
+  out.homeLive = [...homeLive];
+  { const sw = (pkg.own || pkg.atlas).wrecks[0];   // (the one sea's atlas lists home's wrecks first)
+    window.__twTeleport(sw.x + 6, sw.z + 6, 'dive', -20, 0, 0.12);
     for (let k = 0; k < 120 && !tw.wrecks.sections.some((s) => s.region && s.state === 'live'); k++) tw.advance(0.25);
     out.northLive = tw.wrecks.sections.filter((s) => s.region && s.state === 'live').map((s) => s.id);
-    out.homeLive2 = tw.wrecks.sections.filter((s) => !s.region && s.state === 'live').map((s) => s.id); }
-  const homeShown = new Set(), northDiscs = new Set((D.REGION_DISCS.north || []).map((d) => d.id));
-  { const { ISLANDS } = await import('/atlas.js'); out.homeSeabed = [];
-    for (const d of D.DISCS.filter((q) => q.site && q.site.kind === 'seabed')) {
-      const I = ISLANDS.find((q) => q.id === d.site.island); if (!I) continue;
-      const x = I.x + Math.sin(d.site.bearing) * d.site.dist, z = I.z + Math.cos(d.site.bearing) * d.site.dist; if (!inRing({ x, z })) continue;
-      anywhere(x, z); step(3);
-      await new Promise((r) => setTimeout(r, 1500));   // discs.js places in frame() (the page's own frames), not in advance()
-      const rec = tw.discs.sites().find((q) => q.id === d.id);
-      out.homeSeabed.push(`${d.id}:${rec && rec.shown ? 'put down' : 'none'}`);
-      if (rec && rec.shown) homeShown.add(d.id);
-    } }
+    out.zoneWreck = (tw.zones.wrecks || []).filter((w) => /^north-/.test(w.id)).map((w) => `${w.id}:${w.state}`);
+    out.sectionsThere = tw.wrecks.sections.map((s) => `${s.id}:${s.region ? 'region' : 'home'}:${s.state}`);
+    { const p = tw.player.position; out.sectionsThere.push(`(player ${tw.player.mode} ${p.x | 0},${p.y | 0},${p.z | 0}, wreck ${sw.x | 0},${sw.z | 0}, paused ${!!tw.state.paused}, building ${tw.wrecks.stats.building})`); } }
+  // home discs are placed as you come near them (discs.js frame()): every one that has a place must have it outside the north
   await new Promise((r) => setTimeout(r, 2500));
   const ds = tw.discs ? tw.discs.sites() : [];
   out.discsShown = ds.filter((d) => d.shown).map((d) => d.id);
-  out.homeDiscsShown = [...new Set([...homeShown, ...out.discsShown.filter((id) => !northDiscs.has(id))])];
+  { const { ISLANDS } = await import('/atlas.js'); out.homeSeabed = [];
+    for (const d of D.DISCS.filter((q) => q.site && q.site.kind === 'seabed')) {
+      const I = ISLANDS.find((q) => q.id === d.site.island); if (!I) continue;
+      out.homeSeabed.push({ id: d.id, away: away({ x: I.x + Math.sin(d.site.bearing) * d.site.dist, z: I.z + Math.cos(d.site.bearing) * d.site.dist }) });
+    } }
+  out.homeDiscsShown = [...new Set([...discsNear, ...out.homeSeabed.filter((d) => !d.away).map((d) => d.id)])];
   for (let i = 0; i < 4; i++) { tw.advance(0.2); tw.map.update(1.6); }
-  const names = new Set([...pkg.atlas.islands.map((I) => I.name), ...pkg.atlas.zones.map((Z) => Z.name), ...pkg.atlas.wrecks.map((w) => w.name), ...Object.values(pkg.sites || {}).map((s) => s.name)]);
   out.mapPlaces = tw.map.features.places.map((p) => p.name || p.id || '?');
-  out.homeMap = tw.map.features.places.filter((p) => p.region !== 'north' && !names.has(p.name)).map((p) => p.name || p.id);
-  out.mapIslands = tw.map.foundIslands.map((I) => I.id);
-  out.ownIslands = pkg.atlas.islands.map((I) => I.id);
+  const names = new Set([...(pkg.own || pkg.atlas).islands.map((I) => I.name), ...(pkg.own || pkg.atlas).zones.map((Z) => Z.name), ...(pkg.own || pkg.atlas).wrecks.map((w) => w.name), ...Object.values(pkg.sites || {}).map((s) => s.name)]);
+  out.homeMap = tw.map.features.places.filter((p) => p.region !== 'north' && !names.has(p.name) && !away(p)).map((p) => p.name || p.id);
+  out.mapIslandsEnd = tw.map.foundIslands.map((I) => I.id);
+  out.ownIslands = (pkg.own || pkg.atlas).islands.map((I) => I.id);
   // ---- Phase 13 task 2.7: the town boats are the north's, drawn off the quay and nowhere else
-  { const B = pkg.boats, sysB = tw.regionLoader.regions.get('north').sys, bs = sysB && sysB.parts && sysB.parts.boats;
+  { const B = pkg.boats; window.__twTeleport(FIND.x, FIND.z, 'swim', null, 0, 0.12); for (let k = 0; k < 40; k++) tw.advance(0.1);
+    for (let k = 0; k < 400 && !tw.regionLoader.regions.get('north').sys; k++) tw.advance(0.1);
+    for (let k = 0; k < 40; k++) tw.advance(0.1);
+    const sysB = tw.regionLoader.regions.get('north').sys, bs = sysB && sysB.parts && sysB.parts.boats;
     out.boats = { n: B ? B.length : 0, installed: !!bs };
-    window.__twTeleport(FIND.x, FIND.z, 'swim', null, 0, 0.12); for (let k = 0; k < 40; k++) tw.advance(0.1);
     const grp = tw.scene.getObjectByName('north-town-boats'), list = bs ? bs.boats : [];
     out.boats.group = !!grp; out.boats.built = list.filter((b) => b.built).length; out.boats.visible = list.filter((b) => b.visible).length;
     out.boats.homeGroups = ['coral-village-boats'].filter((n) => tw.scene.getObjectByName(n));
@@ -273,24 +280,27 @@ console.log(`modes: ${R.modes.join(' | ')}`);
 console.log(`prompts seen: ${R.prompts.join(' | ') || 'none'}`);
 console.log(`interactables used: ${R.uses.join(' ') || 'none'}`);
 console.log(`awake species: ${R.awake.join(' ') || 'none'}`);
-console.log(`wreck sections: ${R.sections.join(' ')}; home seabed discs at their places: ${R.homeSeabed.join(' ') || 'none in the ring'}; discs put down: ${R.discsShown.join(' ') || 'none'}; map islands: ${R.mapIslands.join(', ')}; map places: ${R.mapPlaces.join(', ') || 'none'}`);
-ok('the page is in the cold north throughout, and the gate says away from home', R.region === 'north' && R.regionEnd === 'north' && R.atHome === false, `${R.region} ${R.regionEnd} ${R.atHome}`);
-ok(`1. no home-bound module ran a gated method in the north (${R.gated} gated modules; home E layers stepped aside ${R.layers} times)`, R.ranAway.length === 0, R.ranAway.join(', '));
-ok(`2. every interactable that answers here is the north's (${R.northIts.length} of the north's, ${R.homeIts} of the home sea's)`, R.answering.length === 0 && R.homeIts > 0, R.answering.slice(0, 8).join(', '));
-ok('2. no home interactable answers at its own coordinates', R.atHomeSpots.length === 0, R.atHomeSpots.slice(0, 8).join(', '));
-ok(`2. no home interactable and no home label answered on the walk (${R.sweep} spots on Ravenhithe's shelf, ${R.homeSpots} home spots, ${R.uses.length} interactables met)`, R.homeUses.length === 0 && R.homePrompts.length === 0 && R.sweep > 20 && R.homeSpots > 0, `${R.homeUses.join(' ')} ${R.homePrompts.join(' | ')}`);
+console.log(`unlisted species awake: ${R.odd}`);
+console.log(`wreck sections: ${R.sections.join(' ')}; home seabed discs at their places: ${R.homeSeabed.join(' ') || 'none in the ring'}; discs put down: ${R.discsShown.join(' ') || 'none'}; map islands: ${R.mapIslandsEnd.join(', ')}; map places: ${R.mapPlaces.join(', ') || 'none'}`);
+console.log(`sections at the trawler: ${R.sectionsThere.join(' ') || 'none'}; her hull in zones.js: ${R.zoneWreck.join(' ') || 'none'}`);
+ok('the page is in the cold north throughout, and the gate counts the north as part of the home sea', R.region === 'north' && R.regionEnd === 'north' && R.atHome === true, `${R.region} ${R.regionEnd} ${R.atHome}`);
+ok(`1. the north's tables rule at every place of the walk`, R.ruled.length === 0, R.ruled.slice(0, 8).join(', '));
+ok(`1. no home E point lies where the north's tables rule (${R.homeIts} of them), every one of the north's ${R.northIts.length} lies there`, R.homeIts > 0 && R.northIts.length > 0 && R.homeInNorth.length === 0 && R.northStray.length === 0, `${R.homeInNorth.slice(0, 8).join(', ')} ${R.northStray.join(', ')}`);
+ok('1. no reef-life site of the home sea or the coral chain lies in the north', R.homeSitesInNorth.length === 0, R.homeSitesInNorth.join(', '));
+ok('2. the nearest E point at every place is the north\'s or none', R.nearest.length === 0, R.nearest.slice(0, 8).join(', '));
+ok(`2. no home interactable and no home label answered on the walk (${R.sweep} spots on Ravenhithe's shelf, ${R.uses.length} interactables met)`, R.homeUses.length === 0 && R.homePrompts.length === 0 && R.sweep > 20 && R.uses.length > 0, `${R.homeUses.join(' ')} ${R.homePrompts.join(' | ')}`);
 ok(`3. every animal awake is on the north's list (${R.awake.length} species)`, R.notListed.length === 0, R.notListed.join(', '));
 ok('3. fishing reads the north\'s zones at the basin, Kelp Sound, the trawler and the Sill', R.zoneOdd.length === 0, R.zoneOdd.join(', '));
 ok(`3. every bite is on the north's list (${R.bites} species)`, R.badBites.length === 0 && R.bites > 0, R.badBites.join(', '));
-ok(`3. every reef-life site is in the north (${R.reefSites})`, R.foreignSites.length === 0, R.foreignSites.join(', '));
+ok(`3. every reef-life site near the walk is in the north (${R.reefSites})`, R.foreignSites.length === 0, R.foreignSites.join(', '));
 ok(`4. no home market is here anywhere on the walk (${R.markets.join(', ')})`, R.markets.every((m) => m === 'sea'), R.markets.join(', '));
 ok(`5. the camera's places are the north's only (${R.places.length})`, R.places.length > 0 && R.places.every((id) => id.startsWith('north.')), R.places.join(' '));
 ok('5. what the camera sees at each place is the north\'s or the open sea', !R.looks.some((l) => /NOT THE NORTH'S/.test(l)), R.looks.filter((l) => /NOT/.test(l)).join(' '));
-ok('6. no home wreck streamed in, at the north\'s places or at the home wrecks\' coordinates', R.homeLive.length === 0 && R.homeLive2.length === 0, `${R.homeLive.join(' ')} ${R.homeLive2.join(' ')}`);
+ok('6. no home wreck streamed in at the north\'s places', R.homeLive.length === 0, R.homeLive.join(' '));
 ok(`6. the north's trawler streamed in when you dived to her (${R.northLive.join(' ') || 'none'})`, R.northLive.length > 0);
-ok(`6. no home disc is put down in the north, not even at its own place (${R.homeSeabed.length} seabed ones tried)`, R.homeDiscsShown.length === 0, `home: ${R.homeDiscsShown.join(' ')}; shown: ${R.discsShown.join(' ')}`);
-ok(`6. the map found Longfjord first (${R.found.join(', ') || 'nothing'}), and lists only the north's islands`, R.found.includes('north-longfjord') && R.mapIslands.length > 0 && R.mapIslands.every((id) => R.ownIslands.includes(id)), R.mapIslands.join(', '));
-ok(`6. the map lists only the north's places (${R.mapPlaces.length} listed)`, R.homeMap.length === 0, R.homeMap.join(', '));
+ok(`6. no home disc is put down in the north (${R.homeSeabed.length} home seabed places checked)`, R.homeSeabed.length > 0 && R.homeDiscsShown.length === 0, `home: ${R.homeDiscsShown.join(' ')}; shown: ${R.discsShown.join(' ')}`);
+ok(`6. the map found Longfjord first (${R.found.join(', ') || 'nothing'}), and nothing but the north's islands by coming there`, R.found.includes('north-longfjord') && R.mapIslandsEnd.every((id) => R.foundBefore.includes(id) || R.ownIslands.includes(id)), `${R.mapIslandsEnd.join(', ')} (before coming north: ${R.foundBefore.join(', ')})`);
+ok(`6. the map draws no home place in the north's waters (${R.mapPlaces.length} places on the one chart)`, R.homeMap.length === 0, R.homeMap.join(', '));
 ok(`7. the north's town boats are installed and drawn off the quay (${R.boats.n} boats, ${R.boats.built} built, ${R.boats.visible} in view), no coral boat group beside them`, R.boats.installed && R.boats.group && R.boats.n >= 2 && R.boats.built >= 2 && R.boats.visible >= 2 && R.boats.homeGroups.length === 0 && R.boats.far.length === 0, JSON.stringify(R.boats));
 // Phase 13 task 2.1: Kelp Sound's forest is kelpforest.js's region forest (section 6), drawn and swum through in the north; the home
 // forest stays hidden and its update gated; zones.js draws no kelp of its own here; the kelp sites are Kelp Sound's clearings.
@@ -300,15 +310,23 @@ ok(`7. the north's town boats are installed and drawn off the quay (${R.boats.n}
     for (let i = 0; i < 40 && !(R && R.stats.ready && R.stats.plants.near > 0); i++) tw.advance(0.25);
     tw.player.velocity.set(-2, 0, 0); const x0 = tw.player.position.x; tw.advance(1);
     const zk = tw.zones.root.children.filter((o) => /^zones-kelp-(near|far)$/.test(o.name)).reduce((a, o) => a + (o.visible ? o.count : 0), 0);
-    return { has: !!R, id: R && R.spec.zones[0].id, ready: R && R.stats.ready, plants: R && R.stats.plants, root: k.regionRoot.visible, home: k.root.visible,
+    let homeNear = Infinity; const P0 = tw.player.position;   // m from the diver to the nearest of the home forest's meshes that is shown
+    const walk = (o) => { if (!o.visible) return; if (o.geometry && !(o.isInstancedMesh && o.count === 0) && !(o.geometry.drawRange && o.geometry.drawRange.count === 0)) {
+      if (o.isInstancedMesh) o.computeBoundingSphere(); else o.geometry.computeBoundingSphere();
+      const b = (o.isInstancedMesh ? o.boundingSphere : o.geometry.boundingSphere).clone().applyMatrix4(o.matrixWorld);
+      if (b.radius > 0) homeNear = Math.min(homeNear, Math.hypot(b.center.x - P0.x, b.center.z - P0.z) - b.radius); }
+      o.children.forEach(walk); };
+    k.root.updateWorldMatrix(true, true); walk(k.root);
+    return { has: !!R, id: R && R.spec.zones[0].id, ready: R && R.stats.ready, plants: R && R.stats.plants, root: k.regionRoot.visible, homeNear: Math.round(Math.min(homeNear, 1e9)),
       slow: R ? R.stats.slow : 0, moved: tw.player.position.x - x0, zonesKelp: zk };
   }, [PLACES.at(-1)[2], PLACES.at(-1)[3]]);
-  const sites = await h.ev(async () => (await import('/sealife.js')).SITES.kelp.map((s) => s.id));
-  console.log(`Kelp Sound: ${JSON.stringify(K)}; kelp sites ${sites.join(' ')}`);
-  ok('2.1 Kelp Sound\'s forest is built and drawn in the north (oarweed and sugar kelp round the diver), the home forest hidden', K.has && K.id === 'north-kelp' && K.ready && K.plants.near > 50 && K.plants.mid > 200 && K.root && !K.home, JSON.stringify(K.plants));
+  const kelp = await h.ev(async () => { const O = await import('/oneworld.js'); return (await import('/sealife.js')).SITES.kelp.map((s) => ({ id: s.id, far: O.partDistance(s.x, s.z).north > O.BELT.north[1] })); });
+  const sites = kelp.filter((s) => !s.far).map((s) => s.id);
+  console.log(`Kelp Sound: ${JSON.stringify(K)}; kelp sites in the north ${sites.join(' ')} (of ${kelp.length})`);
+  ok('2.1 Kelp Sound\'s forest is built and drawn in the north (oarweed and sugar kelp round the diver), nothing of the home forest within 2 km', K.has && K.id === 'north-kelp' && K.ready && K.plants.near > 50 && K.plants.mid > 200 && K.root && K.homeNear > 2000, `${JSON.stringify(K.plants)} home forest ${K.homeNear} m`);
   ok('2.1 a diver swims through it (slowed a little in the thick of it, never stopped)', K.slow > 0 && K.moved < -0.3, `slow ${K.slow} moved ${K.moved}`);
   ok('2.1 zones.js draws no kelp of its own in Kelp Sound', K.zonesKelp === 0, `${K.zonesKelp}`);
-  ok('2.1 the kelp sites are Kelp Sound\'s clearings', sites.length === P.life.kelp.clearings.length && sites.every((id) => id.startsWith('kelp-north-')), sites.join(' ')); }
+  ok('2.1 the kelp sites in the north are Kelp Sound\'s clearings', sites.length === P.life.kelp.clearings.length && sites.every((id) => id.startsWith('kelp-north-')), sites.join(' ')); }
 // Phase 13 leak fix: no home species in the north from the other spawn paths (critters.js, schools.js, the shark census): a diver at
 // each place, then 2 m from every follower that is out, sees only species (life.species and life.critters) on the north's list (species/index.js speciesSet of the
 // package's life.species); no line about an animal it does not list; a bait ball forced here forms only if the bait fish is listed.
@@ -379,10 +397,9 @@ ok('2.6 each north disc is put down at its place', R.northDiscs.length === 3 && 
 // (a) every place of the north can be visited in the mode its row asks (the walk rows on land or the town's decks, the swim rows
 //     afloat, the dive rows under): each row is visited again here, and a walk row that is not walkable at once (the quay's deck is
 //     the town's, built in the frame ledger's slices as you come near) is given up to 30 s for the town to build;
-// (b) the coral chain's and home's coordinates: every one (the chain's sites, islands, wreck, discs and approaches; home's islands,
-//     wrecks, interactables and seabed discs) lies inside the north's ring, so the walk above and the visit below stay in the north;
-//     a player put at each of the chain's coordinates is still in the north (the loader and region.js), and nothing of the chain's
-//     answers there: no coral interactable or prompt, no coral wreck streams in, no coral disc is put down, no market is here.
+// (b) the coral chain's and home's coordinates: the sea is one, so they are places of their own, and every one of them (the chain's
+//     sites, islands, wreck, discs and approaches; home's islands, wrecks and seabed discs) lies outside the north's climate. With
+//     checks 1, 2, 3, 4 and 6 above (nothing but the north's answers at the north's places), neither can be met there.
 { const M = await h.ev((places) => {
     const tw = window.__tw, out = { odd: [], waited: [] };
     for (const [name, mode, x, z, depth] of places) {
@@ -399,49 +416,15 @@ ok('2.6 each north disc is put down at its place', R.northDiscs.length === 3 && 
   if (M.waited.length) console.log(`3.7 walk rows that waited for the town to build: ${M.waited.join(', ')}`);
   ok(`3.7 every one of the north's ${PLACES.length} places can be visited in its own mode (${P37.length} added by this task)`, M.odd.length === 0, M.odd.join(' | '));
   const { default: CP } = await import('../../regions/coral/region.js'), { ISLANDS: HOME_ISLANDS } = await import('../../atlas.js');
+  const { DISCS } = await import('../../discs.js'), O = await import('../../oneworld.js');
   const coral = [...Object.entries(CP.sites).map(([k, s]) => [`site ${k}`, s.x, s.z]), ...CP.atlas.islands.map((I) => [`island ${I.id}`, I.x, I.z]),
     ...CP.atlas.wrecks.map((w) => [`wreck ${w.id}`, w.x, w.z]), ...(CP.discs || []).filter((d) => d.site).map((d) => [`disc ${d.id}`, d.site.x, d.site.z]),
     ...CP.approaches.map((a) => [`approach ${a.id}`, a.x, a.z])];
-  const home = [...HOME_ISLANDS.map((I) => [`island ${I.id}`, I.x, I.z]), ...HW.map((w) => [`wreck ${w.id}`, w.x, w.z])];
-  const C = await h.ev(async ([coral, home]) => {
-    const tw = window.__tw, S = tw.state, W = tw.world, G = await import('/regiongate.js'), Rg = await import('/region.js'), D = await import('/discs.js');
-    const pkg = tw.regionLoader.regions.get('north').pkg, { ringOf } = await import('/regions/loader.js'), ring = ringOf(pkg) - 1500;
-    const out = { ring: Math.round(ring), outCoral: [], outHome: [], left: [], coralIts: 0, answers: [], prompts: [], markets: new Set(), live: [], discs: [], visited: 0 };
-    const inRing = (x, z) => Math.hypot(x, z) < ring;
-    for (const [n, x, z] of coral) if (!inRing(x, z)) out.outCoral.push(n);
-    for (const [n, x, z] of home) if (!inRing(x, z)) out.outHome.push(n);
-    const homeIts = S.interactables.filter((i) => !i.region), coralIts = S.interactables.filter((i) => i.region === 'coral');
-    const placed = (i) => Number.isFinite(i.x) && Number.isFinite(i.z) && Math.hypot(i.x, i.z) < 1e8;   // (1e9 or none: not put down anywhere)
-    out.unplaced = homeIts.filter((i) => !placed(i)).length;
-    for (const i of homeIts.filter(placed)) if (!inRing(i.x, i.z)) out.outHome.push(`interactable ${i.id}`);
-    { const { ISLANDS } = await import('/atlas.js');
-      for (const d of D.DISCS.filter((q) => q.site && q.site.kind === 'seabed')) { const I = ISLANDS.find((q) => q.id === d.site.island); if (!I) continue;
-        if (!inRing(I.x + Math.sin(d.site.bearing) * d.site.dist, I.z + Math.cos(d.site.bearing) * d.site.dist)) out.outHome.push(`disc ${d.id}`); } }
-    out.homeIts = homeIts.length; out.coralIts = coralIts.length;
-    const coralLabels = new Set(coralIts.map((i) => i.label).filter(Boolean)), coralDiscs = new Set((D.REGION_DISCS.coral || []).map((d) => d.id));
-    const step = (n, dt = 0.1) => { for (let k = 0; k < n; k++) tw.advance(dt); };
-    for (const [n, x, z] of [...coral, ...coralIts.map((i) => [`interactable ${i.id}`, i.x, i.z])]) {
-      const g = W.groundAt(x, z);
-      if (g > 0.3) window.__twTeleport(x, z, 'walk', null, 0, 0.12); else window.__twTeleport(x, z, 'dive', Math.max(g + 3, -10), 0, 0.12);
-      step(8); out.visited++;
-      if (tw.regionLoader.state !== 'north' || Rg.REGION.id !== 'north') out.left.push(`${n}: ${tw.regionLoader.state}/${Rg.REGION.id}`);
-      for (const i of coralIts) if (G.here(i)) out.answers.push(`${n}: ${i.id}`);
-      const nr = S.nearestInteractable(x, z); if (nr && nr.region === 'coral') out.answers.push(`${n}: nearest ${nr.id}`);
-      if (tw.player.prompt && coralLabels.has(tw.player.prompt)) out.prompts.push(`${n}: ${tw.player.prompt}`);
-      out.markets.add(tw.cooking.hereMarket());
-      for (const s of tw.wrecks.sections) if (s.region === 'coral' && s.state === 'live') out.live.push(`${n}: ${s.id}`);
-    }
-    await new Promise((r) => setTimeout(r, 1500));   // discs.js places in frame() (the page's own frames)
-    out.discs = tw.discs.sites().filter((d) => d.shown && coralDiscs.has(d.id)).map((d) => d.id);
-    out.markets = [...out.markets]; out.end = `${tw.regionLoader.state}/${Rg.REGION.id}`;
-    return out;
-  }, [coral, home]);
-  console.log(`3.7 coordinates: ring ${C.ring} m; ${coral.length} of the chain's, ${home.length} of home's and ${C.homeIts} home interactables (${C.unplaced} of them put nowhere); ${C.visited} of the chain's places visited (${C.coralIts} coral interactables)`);
-  ok(`3.7 the coral chain's coordinates all lie inside the north's ring (${coral.length})`, C.outCoral.length === 0, C.outCoral.join(', '));
-  ok(`3.7 home's coordinates all lie inside the north's ring (${home.length} islands and wrecks, ${C.homeIts} interactables, the seabed discs)`, C.outHome.length === 0 && C.homeIts > 0, C.outHome.join(', '));
-  ok(`3.7 at each of the chain's ${C.visited} coordinates the player is still in the north`, C.left.length === 0 && C.end === 'north/north' && C.visited >= coral.length, C.left.join(', '));
-  ok('3.7 nothing of the chain\'s answers there: no coral interactable or prompt, no market', C.answers.length === 0 && C.prompts.length === 0 && C.markets.every((m) => m === 'sea'), [...C.answers, ...C.prompts, ...C.markets].slice(0, 8).join(', '));
-  ok('3.7 no coral wreck streams in and no coral disc is put down there', C.live.length === 0 && C.discs.length === 0, [...C.live, ...C.discs].join(', ')); }
+  const seabed = DISCS.filter((q) => q.site && q.site.kind === 'seabed').map((d) => { const I = HOME_ISLANDS.find((q) => q.id === d.site.island); return I && [`disc ${d.id}`, I.x + Math.sin(d.site.bearing) * d.site.dist, I.z + Math.cos(d.site.bearing) * d.site.dist]; }).filter(Boolean);
+  const home = [...HOME_ISLANDS.map((I) => [`island ${I.id}`, I.x, I.z]), ...HW.map((w) => [`wreck ${w.id}`, w.x, w.z]), ...seabed];
+  const inside = (L) => L.filter(([, x, z]) => !(O.partDistance(x, z).north > O.BELT.north[1])).map(([n]) => n);
+  ok(`3.7 the coral chain's coordinates all lie outside the north's climate (${coral.length})`, coral.length > 0 && inside(coral).length === 0, inside(coral).join(', '));
+  ok(`3.7 home's coordinates all lie outside the north's climate (${home.length} islands, wrecks and seabed discs)`, seabed.length > 0 && inside(home).length === 0, inside(home).join(', ')); }
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
 await h.close();
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);

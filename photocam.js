@@ -44,14 +44,17 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const CSS = `body.tw-photo .twc-cross{display:none!important}
 body.tw-photo .twl-vf .c,body.tw-photo .twl-vf .g,body.tw-photo .twl-vf .zoom,body.tw-photo .twl-vf .hint{display:none!important}
 body.tw-photo .twl-vf .sub{top:calc(9vh + 10px)!important;bottom:auto!important;color:#eafbe9!important}
+body.tw-photo > #msg{top:calc((15vh + 36px) / var(--hud-z,1))!important}
+body.tw-photo .twl-card{bottom:max(118px, calc(max(11vh, calc(var(--twp-lift,0px) + 44px)) + 6px))!important}
+@media (max-height:430px){body.tw-photo .twl-card{bottom:max(118px, calc(var(--twp-lift,0px) + 34px))!important}}
 body.tw-photo > :not(canvas):not(script):not(style):not(#err):not(.twl-vf):not(.twl-card):not(.twp-ovf):not(#hint):not(#breath):not(#msg):not(.twm):not(.twm-toast){visibility:hidden!important}
 .twp-ovf{position:fixed;inset:0;pointer-events:none;display:none;z-index:6;font:600 13px/1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:#eafbe9;letter-spacing:.04em}
 .twp-ovf.on{display:block}
 .twp-ovf .vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.38) 100%)}
-.twp-ovf .fl{position:absolute;left:9vw;right:9vw;top:9vh;bottom:11vh;border:1.5px solid rgba(240,255,240,.82);box-shadow:0 0 3px rgba(240,255,240,.55),inset 0 0 3px rgba(240,255,240,.35);border-radius:2px}
+.twp-ovf .fl{position:absolute;left:9vw;right:9vw;top:9vh;bottom:max(11vh, calc(var(--twp-lift,0px) + 44px));border:1.5px solid rgba(240,255,240,.82);box-shadow:0 0 3px rgba(240,255,240,.55),inset 0 0 3px rgba(240,255,240,.35);border-radius:2px}
 .twp-ovf .af{position:absolute;left:50%;top:50%;width:7vh;height:5vh;margin:-2.5vh 0 0 -3.5vh;border:1.5px solid rgba(240,255,240,.9);box-shadow:0 0 3px rgba(240,255,240,.6)}
 .twp-ovf .af.ok{border-color:#9dffa8;box-shadow:0 0 4px #9dffa8}
-.twp-ovf .rd{position:absolute;left:9vw;right:9vw;bottom:calc(11vh - 30px);display:flex;justify-content:space-between;align-items:center;text-shadow:0 0 3px rgba(0,0,0,.8)}
+.twp-ovf .rd{position:absolute;left:9vw;right:9vw;bottom:calc(max(11vh, calc(var(--twp-lift,0px) + 44px)) - 30px);display:flex;justify-content:space-between;align-items:center;text-shadow:0 0 3px rgba(0,0,0,.8)}
 .twp-ovf .rd span{min-width:9em}.twp-ovf .rd .r{text-align:right}
 .twp-ovf .ev{display:flex;gap:.55em;align-items:flex-end;position:relative}
 .twp-ovf .ev i{display:block;width:1.5px;height:7px;background:rgba(240,255,240,.8)}.twp-ovf .ev i.m{height:11px}
@@ -126,6 +129,16 @@ export function createPhotoCam({ camera, cam, player, boat, ocean, world, state,
   document.body.appendChild(ovf);
   const rdL = ovf.querySelector('.l'), rdR = ovf.querySelector('.r'), evMark = ovf.querySelector('.ev b'), af = ovf.querySelector('.af'), bo = ovf.querySelector('.bo');
   let rdKey = '';
+  // the key hints and the breath bar stay up under the viewfinder: the readout sits above whichever reaches higher (the hints
+  // run to two lines in a small window), and the frame and the picture card move up with it
+  const under = [document.getElementById('hint'), document.getElementById('breath')];
+  let lift = -1;
+  function clearBelow() {
+    let top = innerHeight;
+    for (const e of under) { const r = e && e.getBoundingClientRect(); if (r && r.height > 1) top = Math.min(top, r.top); }
+    const v = Math.ceil(innerHeight - top);
+    if (v !== lift) { lift = v; document.body.style.setProperty('--twp-lift', v + 'px'); }
+  }
   function readout() {
     const cp = camera.position, under = cp.y < seaAt(cp.x, cp.z) - 0.05, x = exposureFor(moodAt(state.hour ? state.hour() : 12), under, W.zoom || 1);
     const l = `${x.shutter}   ${x.aperture}`, r = `${x.focal}mm   ${Dp().n}`, k = l + r + x.ev;
@@ -180,7 +193,7 @@ export function createPhotoCam({ camera, cam, player, boat, ocean, world, state,
     if (capt && capt.visible) { P.cap = true; capt.visible = false; }
   }
   function enter() {
-    P.on = true; P.mode = player.mode; P.root = !!(root && root.visible); P.cap = !!(capt && capt.visible); P.dragging = false;
+    P.on = true; P.rdT = 0; P.mode = player.mode; P.root = !!(root && root.visible); P.cap = !!(capt && capt.visible); P.dragging = false;
     camera.getWorldDirection(_f);
     P.yaw = Math.atan2(_f.x, _f.z);
     P.pitch = player.mode === 'dive' ? clampPitch(Math.asin(Math.max(-1, Math.min(1, _f.y)))) : clampPitch(Math.asin(Math.max(-1, Math.min(1, _f.y))) * 0.4);   // the follow camera looks down at you: level it
@@ -232,7 +245,7 @@ export function createPhotoCam({ camera, cam, player, boat, ocean, world, state,
     camera.position.set(eye.x, eye.y, eye.z);
     _e.set(P.pitch, P.yaw + Math.PI, 0, 'YXZ'); camera.quaternion.setFromEuler(_e);
     camera.updateMatrixWorld();
-    if ((P.rdT -= dt) <= 0) { P.rdT = 0.25; readout(); const L = W.look ? W.look() : null; af.classList.toggle('ok', !!(L && L.score.total >= PHOTO.scene.min && Math.abs(L.cx) < 0.25 && Math.abs(L.cy) < 0.25)); }
+    if ((P.rdT -= dt) <= 0) { P.rdT = 0.25; readout(); clearBelow(); const L = W.look ? W.look() : null; af.classList.toggle('ok', !!(L && L.score.total >= PHOTO.scene.min && Math.abs(L.cx) < 0.25 && Math.abs(L.cy) < 0.25)); }
   }
 
   // ---- landscapes: what is in the middle of the frame when no animal is

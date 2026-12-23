@@ -9,10 +9,11 @@
 import * as THREE from 'three';
 import { buildSpeciesMesh } from './sealife.js';
 import { sfx } from './sfx.js';
+import { catchShow } from './catchshow.js';   // (this fish is shown here, on the deck, for as long as its notice)
 import { RIG } from './ship.js';
 import { railAt } from './pothaul.js';
 import { deckY, SLOOP_DECK } from './crew.js';
-export const TS = { run: 0.9, tow: 3, over: 0.75, lie: 1.1, out: 15 };   // s the reel runs, drawn in, over the rail, on deck; m astern where it takes
+export const TS = { run: 0.9, tow: 3, over: 0.75, lie: 2.9, out: 15 };   // s the reel runs, drawn in, over the rail, on deck; m astern where it takes
 const ss = (u) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
 /** Where the fish is t s after the strike, in the boat's frame. o: { zs stern, x0, xe, rail, deck, r }, sea: the water there. */
 export function trollPath(o, t, sea, out) {
@@ -87,7 +88,7 @@ export function createTrollStrike({ boat, ocean = null, wet = null } = {}) {
     web.geometry.setDrawRange(0, k); A.needsUpdate = true;
   }
   function start(rod_, tier) {
-    const scene = boat && boat.group && boat.group.parent, tips = RIG[tier | 0]?.rodTips; if (!scene || S.on) return null;
+    const scene = boat && boat.group && boat.group.parent, tips = RIG[tier | 0]?.rodTips; if (!scene || (S.on && !resting())) return null; if (S.on) { S.on = false; if (S.m) S.m.visible = false; dropRod(); }   // (the one before lies on deck while its size is read: it makes room for the next)
     if (!line) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)); line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#e9eef2', transparent: true, opacity: 0.6 })); line.frustumCulled = false; line.name = 'troll-line'; }
     if (line.parent !== scene) scene.add(line);
     const D = boat.deck || SLOOP_DECK, rows = (boat.deck && boat.deck.rail) || RIG[0].deck.rail, side = rod_ % 2 ? -1 : 1, R = railAt(rows, D.zmin), o = S.o;
@@ -95,8 +96,9 @@ export function createTrollStrike({ boat, ocean = null, wet = null } = {}) {
     o.zs = Math.min(D.zmin, S.tip[2]) - 0.1; o.x0 = side * (R.x + 1.6); o.xe = side * Math.max(0, R.x - 0.35); o.rail = R.y; o.ze = D.zmin + 0.25; o.r = 0.1;
     S.on = true; S.t = 0; S.clicks = 0; S.wetT = 0; S.part = S.gone = false; S.m = null; S.load = 0; S.lv = 0; S.rod = rod_; S.tier = tier | 0; holdRod(tier, rod_); return scene;
   }
+  const resting = () => !!S.m && !S.done && S.t >= TS.run + TS.tow + TS.over + 1.1;   // (the rod is still again)
   const api = {
-    get busy() { return S.on; }, get load() { return S.on ? S.load : 0; }, get linesOut() { return trail.some((L) => L.out > 0.02); }, idle,
+    get busy() { return S.on && !resting(); }, get load() { return S.on ? S.load : 0; }, get linesOut() { return trail.some((L) => L.out > 0.02); }, idle,
     show(sp, len, rod, tier, done) {
       const scene = start(rod, tier); if (!scene) return false;
       let m = meshes.get(sp.id); if (!m) { m = buildSpeciesMesh(sp, 1); m.castShadow = false; m.frustumCulled = false; m.name = 'troll-fish'; meshes.set(sp.id, m); }
@@ -127,7 +129,8 @@ export function createTrollStrike({ boat, ocean = null, wet = null } = {}) {
         S.m.setMatrixAt(0, M.compose(wx, q, sc.setScalar(S.k))); S.m.instanceMatrix.needsUpdate = true; S.m.visible = true;
         const sw = S.m.geometry.getAttribute('aSwim'); if (sw) { sw.array[0] += dt * 22 * flap; sw.array[1] = 1.4 * flap; sw.needsUpdate = true; }
       }
-      if (S.t >= end && S.done) { sound('step', 'wood'); const d = S.done; S.done = null; d(); }
+      if (S.t >= end && S.done) { sound('step', 'wood'); const d = S.done; S.done = null; catchShow.from(wx.x, wx.y, wx.z, { own: true }); d(); }
+      if (resting()) dropRod();
       if (S.t >= end + TS.lie) { S.on = false; if (S.m) S.m.visible = false; line.visible = false; dropRod(); }
     },
     /** Another save was loaded: whatever was coming in belonged to the old one. */

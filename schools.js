@@ -61,7 +61,7 @@ function writeFish(A, o, x, y, z, yaw, pitch, s) {
 }
 
 // One species' fish for every school: a near mesh and (optionally) a far mesh with the cheap geometry.
-class FishPool {
+export class FishPool {   // (also regions/coral/shoals.js)
   constructor(scene, sp, cap, withFar) {
     this.sp = sp; this.cap = cap; this.show = sp.show ?? 1;
     const near = buildSpeciesMesh(sp, cap);

@@ -221,7 +221,7 @@ console.log(`  (${lap()})`);
 
 // ---- 9. the wreck on the wall ----
 const WR = await h.ev(async () => {
-  const tw = window.__tw, pkg = tw.regionLoader.regions.get('coral').pkg, w = pkg.atlas.wrecks[0];
+  const tw = window.__tw, pkg = tw.regionLoader.regions.get('coral').pkg, w = pkg.atlas.wrecks.find((q) => /^coral-/.test(q.id));
   window.__twTeleport(w.x + 8, w.z + 8, 'dive', Math.max(tw.world.groundAt(w.x + 8, w.z + 8) + 6, -26), 0, 0.05);
   for (let k = 0; k < 160 && !tw.wrecks.sections.some((s) => s.region && s.state === 'live'); k++) tw.advance(0.25);
   const live = tw.wrecks.sections.filter((s) => s.region && s.state === 'live').map((s) => s.id);

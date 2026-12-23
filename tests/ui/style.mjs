@@ -56,7 +56,9 @@ for (const [w, hgt] of [[1280, 720], [390, 800]].filter(([w]) => !ONLY || String
     ok(`[${w}] the journal has its pages`, pages.length >= 8, pages.join(','));
     const jl = await h.ev(() => { const g = (s) => { const e = document.querySelector(s); if (!e) return null; const c = getComputedStyle(e); return { bg: c.backgroundColor, radius: c.borderTopLeftRadius, font: c.fontSize }; }; return { bar: g('.twj-bar'), page: g('.twj-page'), root: g('.twj') }; });
     ok(`[${w}] journal bar and page use the panel colour and radius`, [jl.bar, jl.page].every((x) => rgb(x.bg) === hudRGB && x.radius === HUD_STYLE.radius + 'px'), jl);
-    ok(`[${w}] journal body type is the display's size or a scaled step above it`, parseFloat(jl.root.font) >= 12.5 && (w > 1400 || parseFloat(jl.root.font) <= 14), jl.root);
+    // journal.js sets one size by the window (shop and menu panels' rule): 0.98vw or 1.74vh, never under 14.5 px so the species cards stay readable, never over 30
+    const jsize = await h.ev(() => Math.min(30, Math.max(14.5, Math.min(0.0098 * innerWidth, 0.0174 * innerHeight))));
+    ok(`[${w}] journal body type is the panels' size for this window`, Math.abs(parseFloat(jl.root.font) - jsize) < 0.05, { ...jl.root, want: jsize });
     for (const p of pages) {
       await h.ev((p) => { __tw.journal.close(); __tw.journal.open(p); }, p); await h.page.waitForTimeout(120);
       const o = await h.ev(() => { const sc = document.querySelector('.twj-scroll'), tabs = document.querySelector('.twj-tabs'), tr = tabs.getBoundingClientRect(), sr = sc.getBoundingClientRect();
