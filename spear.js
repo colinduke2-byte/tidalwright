@@ -655,8 +655,8 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
   // Rock stops the shaft: the same heads that hide a fish (and the home reef's 3D colliders) also stop the spear on screen.
   const _rp = { x: 0, y: 0, z: 0 };
   /**
-   * The first point where the tip's path a -> b enters rock: a coral head (the sphere covered() uses) or a reef collider
-   * (world.reefCollide). Returns the fraction 0..1 along the path, or -1 for clear water. No allocation.
+   * The first point where the tip's path a -> b enters rock: a coral head (the sphere covered() uses, up to the
+   * head's own top: over it is open water) or a reef collider (world.reefCollide). The home reef's heads are in world.groundAt, which player.js asks. Returns the fraction 0..1 along the path, or -1 for clear water. No allocation.
    */
   function rockEntry(ax, ay, az, bx, by, bz) {
     let best = 2;
@@ -668,13 +668,14 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
         const cx = c.x, cy = c.y - c.r * 0.5, cz = c.z, R = c.r * 0.95;
         if (Math.abs(cx - ax) > R + Math.abs(dx) + 0.1 || Math.abs(cz - az) > R + Math.abs(dz) + 0.1) continue;
         const fx = ax - cx, fy = ay - cy, fz = az - cz, B = fx * dx + fy * dy + fz * dz, Cc = fx * fx + fy * fy + fz * fz - R * R;
-        if (Cc <= 0) { best = 0; continue; }                 // already inside
-        if (l2 < 1e-12) continue;
+        const top = c.y + 0.05; if (Cc <= 0 && ay <= top) { best = 0; continue; }                 // already inside
+        if (l2 < 1e-12 || (ay > top && by > top)) continue;
         const disc = B * B - l2 * Cc; if (disc < 0) continue;
-        const u = (-B - Math.sqrt(disc)) / l2; if (u >= 0 && u <= 1 && u < best) best = u;
+        const q = Math.sqrt(disc), out = (q - B) / l2; let u = (-B - q) / l2;
+        if (ay > top) u = Math.max(u, (top - ay) / dy);      // from over the head: where the path comes down through its top
+        if (u >= 0 && u <= 1 && u <= out && ay + dy * u <= top + 1e-6 && u < best) best = u;
       }
     };
-    look(world.reefAnchors && world.reefAnchors.heads);
     const sites = coverHook ? coverHook() : globalThis.__tw && globalThis.__tw.corals && globalThis.__tw.corals.sites;
     if (sites) for (let i = 0; i < sites.length; i++) { const q = sites[i]; if (q.state === 'in' && q.anchors) look(q.anchors.heads); }
     if (world.reefCollide) for (let k = 1; k <= 4; k++) {   // the reef's arch, ledges and overhangs: probe along the path

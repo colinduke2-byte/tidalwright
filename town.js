@@ -51,9 +51,11 @@ import { sendSteps, NEXT_FRAME } from './uploads.js';
 // The shore kit's solid2 as drawn by the moored boats, the buoys and the trading sails' hulls: an instance of its own, so three does
 // not switch programs between plain and instanced users of one material in the draw list (shared.js twinMaterial; shore.js makes
 // the twin right after solid2, so the draw order against other materials stays). Same program, same look. The houses, their doors
-// and the far shell keep solid2 itself: they touch, and moving one of them to another material changes which is drawn first where
+// and the far shell share one other twin (below): they touch, and moving one of them to another material changes which is drawn first where
 // their surfaces meet exactly (a few pixels).
 const solid2Plain = () => twinMaterial(S.mats().solid2, 'plain');
+// The houses, their doors and the quay: the twin that shows the tide's band (shared.js tideOn), all three the same one.
+const solid2Tide = () => twinMaterial(S.mats().solid2, 'tide');
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -536,7 +538,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (!L) { const l0 = yield* layoutGen(); if (!L) L = l0; }   // the far and near builds may both start from nothing: the first layout stays
     yield 'layout';
     const H = groundMemo(), rng = mulberry(4242), Q = L.quay;
-    const Kt = Kit.makeKit(H); KT = Kt; Kt.wins = []; Kt.posts = []; Kt.hung = []; Kt.doorLamps = []; Kt.solid.det = []; const b = Kt.solid, g = Kt.glass, P = Kt.P; P.leaves = Object.assign(leafTarget(), { toUV: L.toUV });
+    const Kt = Kit.makeKit(H); KT = Kt; Kt.wins = []; Kt.posts = []; Kt.hung = []; Kt.doorLamps = []; Kt.solid.det = []; Kt.solid.pos = new Kit.NumList(2.6e6); Kt.solid.col = new Kit.NumList(2.6e6); Kt.solid.sway = new Kit.NumList(9e5); const b = Kt.solid, g = Kt.glass, P = Kt.P; P.leaves = Object.assign(leafTarget(), { toUV: L.toUV });
     const obstacles = Kt.obstacles, boxes = [], walk = [];
     doorsAcc = [];
     for (const k in L.doors) { const D = L.doors[k]; D.open = 0; D.idle = 0; D.idx = -1; D.inside = 0; delete D.gv; }
@@ -787,8 +789,9 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // ── the meshes
     // the detailed mesh does not cast shadows (they would cost every triangle twice): a coarse proxy of the houses and the quay does, and draws nothing
     // It is drawn by areas (town-lod.js): `mesh` is the whole of it and stands in no scene; the chunks are stretches of the same buffer, and they do.
+    b.pos = b.pos.done(); b.col = b.col.done(); b.sway = b.sway.done();
     const cut = yield* splitSolid(b, L, over), part = (name, mat, c, order = 0) => { const m = new THREE.Mesh(c.geo, mat); m.name = name; m.userData.area = c.name; m.castShadow = false; m.receiveShadow = false; m.renderOrder = order; c.mesh = m; return m; };
-    const mesh = new THREE.Mesh(cut.whole, S.mats().solid2), solids = cut.chunks.map((c) => part('town-buildings', S.mats().solid2, c)); for (const m of solids) m.receiveShadow = true;   // (not the twin: the doors lie flush on its walls, and their draw order decides the few pixels where the two meet exactly)
+    const mesh = new THREE.Mesh(cut.whole, solid2Tide()), solids = cut.chunks.map((c) => part('town-buildings', solid2Tide(), c)); for (const m of solids) m.receiveShadow = true;   // (not the twin: the doors lie flush on its walls, and their draw order decides the few pixels where the two meet exactly)
     yield 'mesh:town';
     // which lamps stand by the water, and how far from it (m): they may take the slot that lights it (town-light.js)
     for (const p of Kt.posts) { for (const d of p.y < 1.75 ? [1.5, 4.5, 7.5, 10.5, 13.5] : []) { for (let k = 0; k < 12 && !p.wet; k++) if (H(p.x + Math.cos(k * 0.5236) * d, p.z + Math.sin(k * 0.5236) * d) < -0.15) p.wet = d; } if (over()) yield 'lamplight:shore'; }
@@ -827,7 +830,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // the doors: one instanced mesh, each door a slab hinged on its left edge (setDoorMatrix)
     const doorGeo = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0);
     doorGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(doorGeo.attributes.position.count * 3).fill(1), 3));
-    const doorIM = new THREE.InstancedMesh(doorGeo, S.mats().solid2, Math.max(1, doorsAcc.length + roomed.length)); doorIM.name = 'town-doors'; doorIM.frustumCulled = false; doorIM.castShadow = false;
+    const doorIM = new THREE.InstancedMesh(doorGeo, solid2Tide(), Math.max(1, doorsAcc.length + roomed.length)); doorIM.name = 'town-doors'; doorIM.frustumCulled = false; doorIM.castShadow = false;
     doorsAcc.forEach(({ f, col }, i) => { f.door.idx = i; doorIM.setColorAt(i, col); setDoorMatrix(doorIM, f.door); });
     // the rooms: their own small meshes, drawn only near their doors; until then a dark board stands in the doorway (the last doors of the mesh)
     const rooms = yield* roomsSteps(roomed, over); rooms.first = doorsAcc.length; rooms.rooms.forEach((r, i) => { doorIM.setColorAt(rooms.first + i, C('#241c16')); setRoomBoard(doorIM, rooms, i, true); });
@@ -909,7 +912,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const green = yield* greenOf(L, H, yards, over); yield 'green:far';
     buildYardsFar(Kt, yards); buildGreenFar(Kt, green);
     yield 'built';
-    const solid = new THREE.Mesh(Kt.solid.geometry(), S.mats().solid2); solid.name = 'town-far-shell'; solid.castShadow = false; solid.receiveShadow = false;
+    const solid = new THREE.Mesh(Kt.solid.geometry(), solid2Tide()); solid.name = 'town-far-shell'; solid.castShadow = false; solid.receiveShadow = false;
     // the lights: soft points (windows, doorways, lamps and the dim lift over each lit house), and under the lights low enough to
     // be seen in the harbour water a dim streak on the sea toward the eye (S-01)
     const glowL = Kit.lightsLayer(Kt.spr, 'town-far-glow'); glowL.owner = Kit.lightsOwner(glowL, Kt.owner.spr);

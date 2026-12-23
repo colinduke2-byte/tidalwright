@@ -46,6 +46,7 @@ import { stamp, isHere, adopt } from './shipsboat-rules.js';   // Phase 11: the 
 /** What the player hears when the ship's boat reaches the ring of the ship's region (Phase 14). */
 export const TURN_BACK = 'The ship\'s boat stays near her ship. Hoist it aboard her before you sail out of these waters.';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, f) => a + (b - a) * f;
 const sstep = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const GLASS_OFF = new THREE.Color(SHIP.C.glassOff), GLASS_ON = new THREE.Color(SHIP.C.glassOn);
 
@@ -56,6 +57,8 @@ export const SHIPS_BOAT = {
   near: 2.6,       // m: how close to the boat on deck you stand to lower it (E)
   fend: 0.5,       // m: the boat is kept this far off her side (it cannot sail into her)
   falls: 4.0,      // s: a boat in davits (the barque's) goes down or up on her falls this long
+  swing: 4.2,      // s: a boat on chocks (the ketch's, the brigantine's) comes up over the rail on a tackle this long, and more from far along her side
+  side: 1.0, over: 0.42, step: 1.55,   // m: her middle off the ship's rail while she goes up, her keel's way over it, and where you step out (from the ship's middle)
   haul: 1.5,       // s: and the falls are hauled up again after she is in the water
 };
 
@@ -185,8 +188,8 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   let anim = null;   // { k: 'down' | 'haul' | 'up', u, ... }
   // Phase 14: a boat lowered from davits keeps its oars stowed inside it while it hangs; they ship once it is in the water
   // (otherwise they dangle below the hull). `oarsDue` is true from E until then; hoisting, a load or a new game clears it.
-  let oarsDue = false;
-  const shipOars = (t = 0) => { if (!oarsDue) return; oarsDue = false; if (rowing && !rowing.out && rec()) rowing.toggle(t); };
+  let oarsDue = false, afterOars = '';   // (afterOars: what lower() said, said again when the oars are out, or the oars' own line takes its place)
+  const shipOars = (t = 0) => { if (!oarsDue) return; oarsDue = false; if (rowing && !rowing.out && rec()) { rowing.toggle(t); if (afterOars) say(afterOars, t); } };
   const ease = (u) => sstep(0, 1, u);
   const hangOf = (model) => (model && model.shipsBoat && model.shipsBoat.userData.hang) || null;
   function setFalls(model, extra) {   // the falls from the davit heads to the slings, extra m longer than stowed
@@ -195,10 +198,10 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   }
   function stepAnim(dt) {
     if (!anim) return;
-    anim.u = Math.min(1, anim.u + dt / (anim.k === 'haul' ? SHIPS_BOAT.haul : SHIPS_BOAT.falls));
+    anim.u = Math.min(1, anim.u + dt / (anim.dur || (anim.k === 'haul' ? SHIPS_BOAT.haul : SHIPS_BOAT.falls)));
     const e = ease(anim.u);
     if (anim.k === 'down' || anim.k === 'haul') {
-      if (!ship || ship.rec !== anim.rec) { anim = null; if (player.mode === 'helm') shipOars(); return; }
+      if (!ship || ship.rec !== anim.rec) { anim = null; if (player.mode === 'helm') shipOars(player._t); return; }
       const D = anim.drop;
       if (anim.k === 'down') {   // the dinghy (your boat) held under the davits, coming down to the water
         boat.position.x = anim.x; boat.position.z = anim.z; boat.heading = anim.h; boat.speed = 0;
@@ -206,9 +209,10 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
         if (D * (1 - e) > 0.25) HULL.uHullZ.value.z = 0;   // clear of the water: no hole in the sea under her
         setFalls(ship.model, D * e);
       } else setFalls(ship.model, D * (1 - e));
-      if (anim.k === 'down' && anim.u >= 1 && player.mode === 'helm') shipOars();   // it is in the water: the oars go out
+      if (anim.k === 'down' && anim.u >= 1 && player.mode === 'helm') shipOars(player._t);   // it is in the water: the oars go out
       if (anim.u >= 1) anim = anim.k === 'down' ? { ...anim, k: 'haul', u: 0 } : null;
-    } else {   // up: her boat on your own ship's model, from the water to the davit heads
+    } else if (anim.k === 'swing') swing();
+    else {   // up: her boat on your own ship's model, from the water to the davit heads
       const M = boat.debug && boat.debug.model, sb = M && M.shipsBoat;
       const done = (b) => { b.position.y = 0; const g = b.getObjectByName('ship-boat-gripes'); if (g) g.visible = true; };
       if (!sb || sb !== anim.sb || rec()) { done(anim.sb); anim = null; return; }
@@ -216,6 +220,20 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
       if (anim.u >= 1) { done(sb); anim = null; }
     }
   }
+  // A ship without davits: her boat comes up on a tackle from the mast, along her side to abreast of its chocks, up clear of the rail, in over
+  // it and down on the chocks. The whole way is in the ship's frame. (It used to be on its chocks in one frame, with you left in the sea.)
+  function swing() {
+    const A = anim, M = boat.debug && boat.debug.model, sb = A.sb;
+    if (!M || M.shipsBoat !== sb || rec()) { endSwing(); return; }
+    const u = A.u, e1 = sstep(0, 0.34, u), eu = sstep(0.06, 0.52, u), e2 = sstep(0.46, 0.84, u), e3 = sstep(0.8, 1, u), at = A.at;
+    const x = lerp(lerp(A.x0, A.x1, e1), at[0], e2), z = lerp(A.z0, at[2], e1), y = lerp(lerp(A.y0, A.top, eu), at[1], e3), a = A.a0 * (1 - e1), c = Math.cos(a), s = Math.sin(a);
+    sb.rotation.y = a; sb.position.set(x - (c * at[0] + s * at[2]), y - at[1], z - (c * at[2] - s * at[0]));   // (her mesh is made where she sits: turned about her own origin)
+    const R = A.rope; if (R) { const hook = _p.set(x, y + 2.1, z + A.zc); rope(R.children[0], A.head, hook); for (let i = 1; i < 3; i++) { const d = (i === 1 ? 1.25 : -1.25); rope(R.children[i], hook, _q.set(x + s * d, y + 0.62, z + A.zc + c * d)); } }
+    if (u >= 1) endSwing();
+  }
+  const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _d = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  const rope = (m, a, b) => { m.position.copy(a).add(b).multiplyScalar(0.5); _d.copy(b).sub(a); m.scale.y = _d.length(); m.quaternion.setFromUnitVectors(UP, _d.normalize()); };
+  function endSwing() { const A = anim; anim = null; if (!A) return; A.sb.position.set(0, 0, 0); A.sb.rotation.y = 0; A.sb.geometry.setDrawRange(0, Infinity); if (A.rope) { A.rope.removeFromParent(); A.rope.children[0].geometry.dispose(); A.rope.children[0].material.dispose(); A.rope.children[3]?.geometry.dispose(); } }
 
   /** Can the boat go over the side now? { ok, text } (text: what stops it). */
   function canLower() {
@@ -240,7 +258,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   function lower(t = 0) {
     const c = canLower(); if (!c.ok) { say(c.text, t); return c; }
     const from = player.mode === 'crew' && player.position ? { x: player.position.x, y: player.position.y, z: player.position.z, yaw: player.facing } : null;
-    const q = shipsBoatOf(yard.record.tier), r = { out: 1, x: boat.position.x, z: boat.position.z, h: boat.heading, tier: yard.record.tier };
+    const q = shipsBoatOf(yard.record.tier), r = { out: 1, x: boat.position.x, z: boat.position.z, h: boat.heading, tier: yard.record.tier }, anc = boat.anchorPoint; if (anc && Number.isFinite(anc.x)) r.a = [+(anc.x - r.x).toFixed(2), +(anc.z - r.z).toFixed(2)];   // where her anchor lies, from her
     stamp(r, worldId(), ORIGIN.x, ORIGIN.z);   // (the real region and origin, as writeWorld saves them)
     state.g.shipsBoat = r;
     buildShip(r);
@@ -260,33 +278,44 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     if (rowing && !rowing.out) { if (hang || player.mode !== 'helm') oarsDue = true; else rowing.toggle(t); }   // (in davits: the oars wait until it is in the water)
     const fw = hintKey('W'), bk = hintKey('S'), oars = fw === bk ? fw : `${fw} and ${bk}`;   // (one stick on a controller)
     const text = `The ship's boat is in the water alongside, oars out. Row ashore with ${oars}; bring it back alongside her and press ${hintKey('E')} to hoist it.`;
-    say(text, t);
+    say(text, t); afterOars = text;
     state.emit && state.emit('shipsboat', true);
     return { ok: true, text };
   }
-  /** Where you come over her rail from the boat lying at o (offSide), in her own frame: { x, y, z, ex, ey }, or null. */
-  function railSpot(o) {
-    const D = boat.deck; if (!o || !D || !D.rail) return null;
-    const sx = Math.sign(o.x) || 1, z = clamp(o.z, D.zmin + 1, D.zmax - 1.5), R = railAt(D.rail, z), p = constrain({ x: sx * (R.x - 0.7), z });
-    return Math.abs(p.z - z) < 0.6 && Math.abs(p.x) > R.x - 1.6 ? { x: p.x, y: deckY(p.z, p.x), z: p.z, ex: sx * R.x, ey: R.y } : null;
-  }
+  const _l3 = new THREE.Vector3();
   function hoist(t = 0) {
     const c = canHoist(); if (!c.ok) { say(c.text, t); return c; }
-    const r = rec(), o = offSide(), from = player.position ? { x: player.position.x, y: player.position.y, z: player.position.z, yaw: player.facing } : null; oarsDue = false;
+    const r = rec(), o = offSide(), G0 = boat.group, seat = player.position ? G0.worldToLocal(_l3.set(player.position.x, player.position.y, player.position.z)).clone() : null, org = { x: boat.position.x, y: boat.position.y, z: boat.position.z, h: boat.heading }, from = player.position ? { x: player.position.x, y: player.position.y, z: player.position.z, yaw: player.facing } : null; oarsDue = false;
     if (rowing && rowing.out) rowing.toggle(t);
     if (rowing && rowing.reset) rowing.reset();   // (at once: the boat's oars are lifted in with it, or the ship's own sweeps swing out and in)
     yard.useTender(null);
     boat.position.x = r.x; boat.position.z = r.z; boat.heading = r.h; boat.speed = 0;
     if (boat.debug && boat.debug.st) { boat.debug.st.yawRate = 0; boat.debug.st.hoist = 0; }
-    boat.restoreRig({ anchor: 1 });
+    boat.restoreRig({ anchor: 1 }); if (Array.isArray(r.a) && boat.anchorPoint && Math.hypot(r.a[0], r.a[1]) < 90) { boat.anchorPoint.x = r.x + r.a[0]; boat.anchorPoint.z = r.z + r.a[1]; }   // (the anchor where it was, or she fell back on a fresh one with the boat in the air)
     dropShip();
     state.g.shipsBoat = { out: 0 };
     { const M = boat.debug && boat.debug.model, h = hangOf(M);   // in davits: she comes up on her falls
-      if (anim && anim.sb) { anim.sb.position.y = 0; }
+      if (anim && anim.k === 'swing') endSwing(); else if (anim && anim.sb) { anim.sb.position.y = 0; }
       anim = h ? { k: 'up', u: 0, sb: M.shipsBoat, drop: h.drop } : null;
       if (h) { M.shipsBoat.position.y = -h.drop; setFalls(M, h.drop); const g = M.shipsBoat.getObjectByName('ship-boat-gripes'); if (g) g.visible = false; } }
-    const over = from && !hangOf(boat.debug && boat.debug.model) && railSpot(o);   // up over her rail from the boat, where it lies; a ship with davits brings you up in it
-    if (over && player.changeBoat) player.changeBoat(from, from.yaw, over); else player.setMode('helm');
+    // you sit in it all the way up, and step out on to her deck beside it
+    { const M = boat.debug && boat.debug.model, sb = M && M.shipsBoat, at = sb && sb.userData.at, q = shipsBoatOf(yard.record.tier), sx = Math.sign(o.x) || 1;
+      if (sb && at && !hangOf(M)) {
+        const L = shipLocal(org.x, org.z, r, { x: 0, z: 0 }), D = SHIP.RIG[q.tier].lines, zc = (D.stern + D.bow) / 2, rail = boat.deck && boat.deck.rail ? railAt(boat.deck.rail, q.z) : { x: 2, y: at[1] };
+        const m = (SHIP.RIG[yard.record.tier].masts || []).reduce((p, k) => (!p || Math.abs(k.z - q.z) < Math.abs(p.z - q.z) ? k : p), null), a0 = Math.atan2(Math.sin(org.h - r.h), Math.cos(org.h - r.h));
+        const g = new THREE.CylinderGeometry(0.014, 0.014, 1, 4), w = new THREE.MeshLambertMaterial({ color: '#b9a984' }), ropes = new THREE.Group(); ropes.name = 'ship-boat-tackle'; for (let i = 0; i < 3; i++) ropes.add(new THREE.Mesh(g, w)); sb.parent.add(ropes);
+        const K = sb.userData.chocks; if (K) {   // the chocks stay on deck while she is in the air: their few vertices, drawn apart
+          const cg = new THREE.BufferGeometry(); for (const n in sb.geometry.attributes) { const A = sb.geometry.attributes[n], k = A.itemSize; cg.setAttribute(n, new THREE.BufferAttribute(A.array.slice(K[0] * k, (K[0] + K[1]) * k), k, A.normalized)); }
+          sb.geometry.setDrawRange(0, K[0]); const c = new THREE.Mesh(cg, sb.material); c.receiveShadow = true; ropes.add(c); }
+        anim = { k: 'swing', u: 0, sb, at, zc, a0, x0: L.x, y0: org.y - boat.position.y, z0: L.z, x1: sx * (rail.x + SHIPS_BOAT.side), top: Math.max(rail.y + SHIPS_BOAT.over, at[1] + 0.25), rope: ropes,
+          head: new THREE.Vector3(0, m ? m.y + (m.hounds || m.h || 7) * 0.9 : at[1] + 8, m ? m.z : q.z), dur: SHIPS_BOAT.swing + Math.max(0, Math.abs(L.z - at[2]) - 3) / 4 };
+        swing();
+      }
+      const C = boat.deck && constrain({ x: sx * (hangOf(M) ? Math.abs(q.stand || 1.4) : SHIPS_BOAT.step), z: q.z }), to = C && { x: C.x, y: deckY(C.z, C.x), z: C.z };
+      if (from && seat && at && to && player.rideUp && anim) {
+        const A = anim, f = new THREE.Vector3();
+        player.rideUp((out) => { sb.updateWorldMatrix(true, false); sb.localToWorld(f.set(seat.x + at[0], seat.y + at[1], seat.z + at[2])); out.x = f.x; out.y = f.y; out.z = f.z; out.yaw = boat.heading + sb.rotation.y; return anim === A; }, to);
+      } else player.setMode('helm'); }
     const text = 'The ship\'s boat is hoisted aboard and lashed on its chocks. She is still at anchor.';
     say(text, t);
     state.emit && state.emit('shipsboat', false);
@@ -295,7 +324,6 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
 
   // ── E and the prompt (chained like traders.js and nightfish.js; cabins.js wraps this) ──
   const P_LOWER = 'E lower the ship\'s boat', P_HOIST = 'E hoist the ship\'s boat aboard';
-  const plain = (p) => isPlainPrompt(p);
   if (player) {
     let otherI = player.onInteract || null, otherN = player.onNear || null;
     const mineI = (t) => {
@@ -305,7 +333,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     };
     const mineN = () => {
       if (otherN) otherN();
-      if (!plain(player.prompt)) return;
+      if (!isPlainPrompt(player.prompt, 'E set a pot over the side')) return;   // (a pot can be set from anywhere on deck, the boat only from beside it: there the boat comes first)
       if (rec()) { if (player.mode === 'helm' && canHoist().ok) player.prompt = P_HOIST; }
       else if (player.prompt !== 'E step ashore' && byTheBoat() && canLower().ok) player.prompt = P_LOWER;   // (with a landing in reach E steps ashore)
     };

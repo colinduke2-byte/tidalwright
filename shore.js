@@ -9,7 +9,7 @@
 // Shared geometries and materials live for the whole session (they are small); per-island meshes are disposed by the
 // island's dispose().
 import * as THREE from 'three';
-import { SHARED, makeToonMaterial, twinMaterial } from './shared.js';
+import { SHARED, makeToonMaterial, twinMaterial, tideOn } from './shared.js';
 import { LOOK } from './ocean.js';
 import { SEA, TIDE_SEA, TW_SEA_GLSL } from './sealevel.js';   // the tide: the swash goes with it
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
@@ -147,26 +147,24 @@ export function mats() {
   // (shared.js twinMaterial: the very same program and uniforms): its plain meshes (far-land, far-fur, far-props, isle-props)
   // and its coloured instanced sets (finishG, and lodSplit's far sets made from them). Each twin is made right after its
   // material, so the draw order against every other material is kept; other modules' users keep the material itself.
-  twinMaterial(solid, 'plain'); twinMaterial(solid, 'icol');
+  tideOn(twinMaterial(solid, 'plain')); twinMaterial(solid, 'icol');   // (an island's own docks, piles, ladders and rocks stand in the tide: shared.js tideOn)
   const solid2 = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'isle-solid2' });
   // its twin for the traders' hulls and the town's boats and buoys (plain meshes; shared.js twinMaterial: no program switch in the
   // draw list). Made here, right after it, so its id follows solid2's and the draw order against every other material is kept.
-  twinMaterial(solid2, 'plain'); twinMaterial(solid2, 'icol');
-  // Rock: darker and wet below about 0.8 m, a green weed band right at the waterline, lighter dry tops.
+  twinMaterial(solid2, 'plain'); twinMaterial(solid2, 'icol'); tideOn(twinMaterial(solid2, 'tide'));   // 'tide': what stands in the sea and stays put (Gullhaven's quay)
+  // Rock: wet, weed and barnacles where the tide goes (shared.js tideOn), lighter dry tops.
   const rock = makeToonMaterial({ vertexColors: true, key: 'isle-rock', onShader: (sh) => {
     Object.assign(sh.uniforms, rockUniforms(), COLD_UNI);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PROP_HEAD() + (rockV2() ? COLD_HEAD() : '')).replace('#include <color_fragment>', `#include <color_fragment>${PROP_FRAG()}
       {
         float wy = vTwWorld.y;
-        float wet = 1.0 - smoothstep(0.05, 0.85, wy);
-        diffuseColor.rgb *= mix(1.0, 0.6, wet);
-        float weed = (1.0 - smoothstep(0.15, 0.45, abs(wy - 0.05))) * smoothstep(-0.2, 0.6, sin(vTwWorld.x * 2.1 + vTwWorld.z * 1.7) + sin(vTwWorld.z * 3.3 - vTwWorld.x * 0.9));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.33, 0.14), weed * 0.7);
+        diffuseColor.rgb *= mix(1.0, 0.6, 1.0 - smoothstep(-0.65, -0.35, wy));   // under the band: the dark of rock that never dries
         float lichen = smoothstep(0.55, 0.9, sin(vTwWorld.x * 1.3 + vTwWorld.y * 2.1) * sin(vTwWorld.z * 1.1 - vTwWorld.y * 1.7)) * smoothstep(1.5, 3.0, wy);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.72, 0.38), lichen * 0.35);
       }${rockV2() ? `
       { vec3 twDx = dFdx(vTwWorld), twDy = dFdy(vTwWorld), twNu = normalize(vTwNormal);${COLD_DEEP('1.0')} }` : ''}`);
   } });
+  tideOn(rock);
   const sway = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'isle-sway', onShader: (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS);
   } });
@@ -1204,32 +1202,48 @@ export function stats(root) {
 }
 
 // ───────────────────────── small animated things ─────────────────────────
-let SOFT = null;
-export function softTex() {
-  if (SOFT) return SOFT;
-  const n = 32, d = new Uint8Array(n * n * 4);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const r = Math.hypot(i + 0.5 - n / 2, j + 0.5 - n / 2) / (n / 2), a = Math.max(0, 1 - r) ** 1.6, k = (j * n + i) * 4; d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = Math.round(a * 230); }
-  SOFT = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); SOFT.magFilter = SOFT.minFilter = THREE.LinearFilter; SOFT.needsUpdate = true; return SOFT;
-}
-/** Steam or smoke plume: soft points rising and spreading. Returns { obj, update(dt, t) , dispose() }. */
+// The smoke and steam of the world outside the towns: soft puffs that rise, spread, lean with the wind and thin out, worked out in the
+// vertex shader from the clock. Drawn after the sea and the wakes (renderOrder 3): smoke writes no depth, so drawn before it the sea painted
+// over all of a plume below the horizon and cut it off along a straight line. It takes the haze as the land beside it does and is lit by the sky.
+const PLUME_VERT = /* glsl */`
+  uniform float uT, uLife, uRise, uSpread, uPx, uA, uNight, uTwSea, uTwHzNear, uTwHzFar;
+  uniform vec2 uWind, uSize; uniform vec3 uCol;
+  varying vec4 vC;
+  ${SKY_GLSL}
+  ${HAZE_GLSL}
+  void main() {   // position: x where in its life the puff starts, y and z numbers of its own
+    float f = fract(uT / uLife + position.x), wob = sin(uT * 0.5 + position.y * 40.0 + f * 6.0) * 0.12 * f;
+    vec3 p = vec3((position.y - 0.5 + wob) * uSpread * (0.3 + f) + uWind.x * uRise * f * f, uRise * f, (position.z - 0.5 - wob) * uSpread * (0.3 + f) + uWind.y * uRise * f * f);
+    vec4 wp = modelMatrix * vec4(p, 1.0), mv = viewMatrix * wp; vec3 cr = wp.xyz - cameraPosition;
+    float hd = length(cr), d = max(-mv.z, 0.5), rw = mix(uSize.x, uSize.y, f) * (0.85 + 0.3 * position.y) * uPx * projectionMatrix[1][1] / d, r = clamp(rw, 1.5, 900.0);
+    float hk = smoothstep(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z;
+    float foot = twFarHaze(hd, -cr.y / max(hd, 0.001), smoothstep(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, 0.0)));
+    float a = uA * smoothstep(0.0, 0.12, f) * (1.0 - smoothstep(0.35, 1.0, f)) * min(rw / r, 1.0) * smoothstep(1.0, 5.0, d) * (1.0 - foot) * smoothstep(uTwSea - 0.8, uTwSea + 0.1, cameraPosition.y);
+    vec3 c = mix(uCol, uHzCol, 0.25) * mix(1.0, 0.1, uNight) * (0.92 + 0.14 * position.z);
+    vC = vec4(mix(c, twHazeCol(cr / max(hd, 0.001)), clamp(hk, 0.0, 1.0)), a);
+    gl_Position = a < 0.003 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv; gl_PointSize = r;
+  }`;
+const PLUME_FRAG = /* glsl */`
+  varying vec4 vC;
+  void main() {
+    vec2 q = gl_PointCoord * 2.0 - 1.0; float k = 1.0 - dot(q, q); if (k <= 0.0) discard;
+    gl_FragColor = vec4(vC.rgb * (1.0 - 0.07 * q.y), vC.a * k * k * k);
+    #include <colorspace_fragment>
+  }`;
+const _pv = new THREE.Vector2();
+function plumePx(r) { r.getDrawingBufferSize(_pv); this.material.uniforms.uPx.value = _pv.y * 0.5 / 2.9042; }   // (a size is what a point of three's own had through the game's 38 degree lens)
+/** Steam or smoke plume: soft points rising and spreading. size: a number, or [at the foot, at the top]. Returns { obj, update(dt, t), wind(x, z), dispose() }. */
 export function plume(x, y, z, o = {}) {
-  const n = o.count ?? 40, rise = o.rise ?? 14, spread = o.spread ?? 5, life = o.life ?? 7, pos = new Float32Array(n * 3), seeds = new Float32Array(n);
-  for (let i = 0; i < n; i++) seeds[i] = i / n;
+  const n = o.count ?? 40, rise = o.rise ?? 14, spread = o.spread ?? 5, pos = new Float32Array(n * 3), wx = o.windX ?? 0.6, wz = o.windZ ?? 0.3, sz = o.size ?? 7, s0 = sz[0] ?? sz * 0.7, s1 = sz[1] ?? sz * 1.15;
+  for (let i = 0; i < n; i++) { const u = i / n, k = Math.sin(u * 91.7) * 43758.5, r1 = k - Math.floor(k); pos[i * 3] = u; pos[i * 3 + 1] = r1; pos[i * 3 + 2] = k * 7.13 - Math.floor(k * 7.13); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const m = new THREE.PointsMaterial({ size: o.size ?? 7, map: softTex(), transparent: true, depthWrite: false, color: o.color ?? '#f2f2ee', opacity: o.opacity ?? 0.55, sizeAttenuation: true });
-  const pts = new THREE.Points(g, m); pts.position.set(x, y, z); pts.frustumCulled = false; pts.name = 'plume';
-  const wx = o.windX ?? 0.6, wz = o.windZ ?? 0.3;
-  const update = (dt, t) => {
-    for (let i = 0; i < n; i++) {
-      const f = (t / life + seeds[i]) % 1, k = Math.sin(seeds[i] * 91.7) * 43758.5, r1 = k - Math.floor(k), r2 = (k * 7.13) - Math.floor(k * 7.13);
-      pos[i * 3] = (r1 - 0.5) * spread * (0.3 + f) + wx * rise * f * f;
-      pos[i * 3 + 1] = rise * f;
-      pos[i * 3 + 2] = (r2 - 0.5) * spread * (0.3 + f) + wz * rise * f * f;
-    }
-    g.attributes.position.needsUpdate = true;
-  };
-  update(0, 0);
-  return { obj: pts, update, dispose() { g.dispose(); m.dispose(); } };
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, rise / 2, 0), rise * (0.5 + (o.lean ?? Math.hypot(wx, wz))) + spread + s1);
+  const m = new THREE.ShaderMaterial({ vertexShader: PLUME_VERT, fragmentShader: PLUME_FRAG, transparent: true, depthWrite: false, fog: false, toneMapped: false, uniforms: {
+    uT: { value: 0 }, uLife: { value: o.life ?? 7 }, uRise: { value: rise }, uSpread: { value: spread }, uPx: { value: 300 }, uA: { value: o.opacity ?? 0.55 }, uNight: SHARED.night, uTwSea: SEA.u,
+    uWind: { value: new THREE.Vector2(wx, wz) }, uSize: { value: new THREE.Vector2(s0, s1) }, uCol: { value: new THREE.Color(o.color ?? '#f2f2ee') },
+    uHzCol: HAZE.hz, uZenCol: HAZE.zen, uGlowCol: HAZE.glow, uGlowK: HAZE.glowK, uBandK: HAZE.bandK, uSkySun: SHARED.sunDir, uIsleAir: HAZE.isle, uIsleTint: HAZE.isleTint, uHazeP: HAZE.p, uTwHzNear: HAZE.near, uTwHzFar: HAZE.far } });
+  const pts = new THREE.Points(g, m); pts.position.set(x, y, z); pts.renderOrder = 3; pts.name = o.name ?? 'plume'; pts.onBeforeRender = plumePx;
+  return { obj: pts, update(dt, t) { m.uniforms.uT.value = t % 36000; }, wind(a, b) { m.uniforms.uWind.value.set(a, b); }, dispose() { g.dispose(); m.dispose(); } };
 }
 
 // ───────────────────────── island scaffolding ─────────────────────────

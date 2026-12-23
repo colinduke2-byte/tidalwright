@@ -97,6 +97,33 @@ function newState(hour = 12) {
   ok('a rumour is heard once', s4.p7.hear('r15') && s4.p7.hear('r15') === null && s4.p7.heard('r15'));
 }
 
+// ───────── co-op: a guest stands at the host's sea, and its save keeps its own calendar
+{
+  const { seaDay, gameHours, seaHours } = await import('../../tides.js'), { sharedDay } = await import('../../net.js'), DAY = 1200;
+  const bareH = S.nextFireWindow(0, 40), hostDay = Math.floor(bareH / 24) + 1, h = bareH % 24;
+  let own = hostDay + 2; while (S.sillBare((own - 1) * 24 + h)) own++;                       // a day of the guest's own on which the table has the sill under water at that hour
+  const mk = (day) => { const st = newState(h); st.g.day = day; st.g.time = h / 24 * DAY; const p = S.createStory({ state: st }).p7; p.takeFlask(); return { st, p }; };
+  const hostOn = (day) => { const net = { mode: 'guest', hostPresence: () => ({ w: { clock: { day, time: h / 24 * DAY } } }) }; seaDay.of = (d, t) => sharedDay(net, d, t, DAY); };
+  const before = seaDay.of;
+  try {
+    seaDay.of = null; const alone = mk(own);
+    ok('alone on that day: the sill is under water', /under water/.test(alone.p.strike(true)) && !alone.p.fireAt);
+    hostOn(hostDay); const g = mk(own);
+    ok('a guest of a host whose sill is bare lights the fire', seaHours(g.st) !== gameHours(g.st) && g.p.strike(true) === '' && g.p.fireAt > 0);
+    ok('and its save has the hour of its own calendar', g.p.fireAt === gameHours(g.st) && g.p.data().fire === g.p.fireAt, [g.p.fireAt, gameHours(g.st)]);
+    ok('the gate rises at the first dawn of its own calendar', g.p.tick(g.p.fireAt + 0.05) === null && g.p.tick(S.dawnAfter(g.p.fireAt) + 0.01) === 'gate');
+    const kept = JSON.parse(JSON.stringify(g.st.g)); seaDay.of = null; const back = newState(h); back.g = kept;
+    ok('the save loads the same alone', (() => { const p = S.createStory({ state: back }).p7; return p.fireAt === g.p.fireAt && p.gateOpen; })());
+    hostOn(own); const w = mk(hostDay);
+    ok('and where the host\'s sill is under water it does not light, whatever the guest\'s own day says', /under water/.test(w.p.strike(true)) && !w.p.fireAt);
+    // the journal: the host's next low water, told in the guest's own days
+    const j = mk(own), story = S.createStory({ state: j.st }); for (const id of ['c08', 'c09', 'c10', 'c11']) story.p7.read(id);
+    const line = () => (/after dark as ([^<]*?)\./.exec(story.journalHTML()) || [])[1];
+    hostOn(hostDay); ok('the journal tells the host\'s next low water in the guest\'s own days', line() === S.windowText(S.nextFireWindow(seaHours(j.st)) + (own - hostDay) * 24), line());
+    seaDay.of = null; ok('and alone it says what it always said', line() === S.windowText(S.nextFireWindow(gameHours(j.st))), line());
+  } finally { seaDay.of = before; }
+}
+
 // ───────── the ending is reachable in any order inside each act (Act 3 and 4 pieces shuffled)
 {
   let all = true;

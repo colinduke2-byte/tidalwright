@@ -998,6 +998,20 @@ export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, ne
     perKind: Object.fromEntries(KEYS.map((k) => [k, KINDS[k].items.reduce((a, l) => a + l.length, 0)])),
     trisPerVariant: Object.fromEntries(KEYS.map((k) => [k, LIBK[k].tris])), loTrisPerVariant: Object.fromEntries(KEYS.map((k) => [k, LIBK[k].loTris])),
   };
+  // The reef's massive corals (brain and star boulders half a metre across the radius and more) hold a diver off: only the diver (player.js), so
+  // the fish, the shaft and the camera are as they were. coralPush(p, r) moves p out of them; true on contact. No allocations.
+  const bigC = [], bigAt = new Map();
+  for (const key of ['brain', 'boulder']) KINDS[key].items.forEach((l, v) => { const g = KINDS[key].variants[v]; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, w = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
+    for (const it of l) { const r = w * it.s * 0.92; if (r < 0.5) continue; const k = bigC.push(it.x, it.y, it.z, r, Math.max(0.3, (b.max.y - it.sink) * it.sy * 0.95)) / 5 - 1, R1 = r + 0.6;
+      for (let gx = Math.floor((it.x - R1) / 4); gx <= Math.floor((it.x + R1) / 4); gx++) for (let gz = Math.floor((it.z - R1) / 4); gz <= Math.floor((it.z + R1) / 4); gz++) { const c = gx * 73856 + gz; let q = bigAt.get(c); if (!q) bigAt.set(c, q = []); q.push(k); } } });
+  function coralPush(p, rad = 0.35) {
+    const l = bigAt.get(Math.floor(p.x / 4) * 73856 + Math.floor(p.z / 4)); if (!l) return false;
+    let hit = false;
+    for (let i = 0; i < l.length; i++) { const o = l[i] * 5, a = bigC[o + 3] + rad, h = bigC[o + 4] + rad, dx = (p.x - bigC[o]) / a, dy = Math.max(0, p.y - bigC[o + 1]) / h, dz = (p.z - bigC[o + 2]) / a, d = dx * dx + dy * dy + dz * dz;
+      if (d < 1 && d > 1e-6) { const s = 1 / Math.sqrt(d); p.x = bigC[o] + dx * s * a; p.z = bigC[o + 2] + dz * s * a; if (dy > 0) p.y = bigC[o + 1] + dy * s * h; hit = true; } }
+    return hit;
+  }
+  stats.bigCorals = bigC.length / 5;
   // anchors (world coordinates):
   //   heads    [{x,y,z,r}]          top centre of each rock head (bommie / patch reef), r = footprint radius
   //   holes    [{x,y,z,nx,ny,nz}]   crevice mouths (n = unit outward direction) for eels and lobsters
@@ -1007,7 +1021,7 @@ export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, ne
   //   caves    [{x,y,z,r,nx?,nz?,overhang?}]  open water inside the cave (nx,nz = mouth direction) and under overhangs
   //   arches   [{x,y,z,r,ax,az,clearance}]    the swim-through: centre of the passage, axis (ax,az) along the span
   //   wall     [{x,y,z,nx,nz}]      points on the drop-off face at 9.5 m, with the outward direction
-  return { group, update, setView, lod, collide, solidAt, anchors, colliders, stats, solidTop, arch, cave,
+  return { group, update, setView, lod, collide, coralPush, solidAt, anchors, colliders, stats, solidTop, arch, cave,
     crestLine: (step) => plan.crestLine(step).map((p) => { p.y = terrainNow(p.x, p.z); return p; }),   // for the surf (workstream C)
     halo: plan.halo };
 }

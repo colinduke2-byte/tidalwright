@@ -331,7 +331,7 @@ const WATER_VERT = /* glsl */`
   uniform sampler2D uZoneS, uZoneM, uZoneD;   // colour multipliers by sea zone over the whole world (setZoneTint)
   uniform vec3 uZoneRect;                     // centre x, centre z, 1 / size
   uniform vec2 uOrgZone;                      // the wobble's phases at local zero (origin.js; 0 at home)
-  varying vec3 vTintS, vTintM, vTintD;
+  varying vec3 vTintS, vTintM, vTintD; uniform float uMurk;
   #endif
   void main() {
     vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
@@ -339,6 +339,8 @@ const WATER_VERT = /* glsl */`
     #ifdef TW_ZONE_TINT
     vec2 zuv = (p0 + vec2(sin(p0.y * 0.0043 + uOrgZone.x), sin(p0.x * 0.0037 + uOrgZone.y)) * 70.0 - uZoneRect.xy) * uZoneRect.z + 0.5;   // a slow wobble so zone edges are not ruler-drawn circles
     vTintS = texture2D(uZoneS, zuv).rgb; vTintM = texture2D(uZoneM, zuv).rgb; vTintD = texture2D(uZoneD, zuv).rgb;
+    // (the tint multiplies the day's blue. Under cloud the sea is slate already, and the same numbers turned slate purple: there it only darkens)
+    { const vec3 tw_g = vec3(0.02, 0.75, 0.23); float g = 0.95 * smoothstep(0.12, 0.5, sqrt(uMurk * 1.25)); vTintS = mix(vTintS, vec3(dot(vTintS, tw_g)), g); vTintM = mix(vTintM, vec3(dot(vTintM, tw_g)), g); vTintD = mix(vTintD, vec3(dot(vTintD, tw_g)), g); }
     #endif
     float dist = length(p0 - uFocus.xz);
     twField(p0); vFA = fldA; vFB = fldB; vFC = fldC; vFG = vec4(0.0); vFlow = vec3(fldW, uFldR.w > 0.5 && uTwFlow.x != 0.0 ? texture2D(uFldP, (p0 - uFldR.xy) * uFldR.z + 0.5).r : 0.0);
@@ -716,6 +718,11 @@ const WATER_FRAG = /* glsl */`
     // (+ uOrgRip: the phase each has gained at local zero, worked out from the origin by the CPU in float64; 0 at home)
     vec2 rip = w1 * cos(dot(w1, p) * 2.1 - uT * 2.6 + n1 * 5.0 + uOrgRip.x) + w2 * cos(dot(w2, p) * 3.3 - uT * 3.4 + n1 * 7.0 + uOrgRip.y) * 0.7
              + w3 * cos(dot(w3, p) * 1.25 - uT * 1.9 + n1 * 4.0 + uOrgRip.z) * 1.2;
+    // Poor light (pk: 0 in fair weather, 1 under a closed sky): with no sun to draw the chop, the three plain ripples showed as one ruled
+    // weave out to the horizon. They, and the two short waves of the set, come and go with the gusts there, and give out with distance.
+    float pk = smoothstep(0.03, 0.26, uMurk), pkG = 0.0;
+    if (pk > 0.0) { pkG = smoothstep(0.2, 0.8, gustN * 0.7 + n1 * 0.3); rip *= mix(1.0, (0.10 + 0.4 * pkG * pkG) * (1.0 - smoothstep(25.0, 170.0, camDist)), pk);
+      vec2 off = sS * ((1.0 - (0.25 + 0.6 * pkG) * (1.0 - 0.7 * smoothstep(50.0, 260.0, camDist))) * pk); sS -= off; sx -= off.x; sz -= off.y; }
     rip *= 0.02 * ruffle;
     // Rain: rings and splashes on the water round the camera. Their slope joins the ripples, so the bands and the
     // reflections wobble with them; they fade out where a ring gets finer than a pixel.
@@ -756,8 +763,8 @@ const WATER_FRAG = /* glsl */`
     vec2 chop = vec2(0.0); float chopK = 0.0;
     if (uDetailK > 0.0) {
       chopK = uDetailK * (1.0 - smoothstep(${SEA_DETAIL.farFade[0].toFixed(1)}, ${SEA_DETAIL.farFade[1].toFixed(1)}, camDist));
-      vec4 sdt = twSeaDetail(p, uWindDir, uT);
-      chop = sdt.xy * twChopRms(uWind) * clamp(0.15 + 0.95 * ruffle, 0.15, 1.8) * chopK * (1.0 - 0.85 * lane);
+      vec4 sdt = twSeaDetail(p + vec2(n1 - 0.5, 0.5 - n1) * (2.6 * pk) + vec2(gustN - 0.5, 0.5 - gustN) * (17.0 * pk), uWindDir, uT);   // (pk: its lines bend and bunch, so the tile's repeat is not told in flat light)
+      chop = sdt.xy * twChopRms(uWind) * clamp(0.15 + 0.95 * ruffle, 0.15, 1.8) * chopK * (1.0 - 0.85 * lane) * mix(1.0, 0.40 + 0.95 * pkG, pk);
       Nd = normalize(Nd + vec3(-chop.x, 0.0, -chop.y));
     }
 
@@ -814,6 +821,7 @@ const WATER_FRAG = /* glsl */`
     // hollows. Edges widen with the pixel's footprint, so far water settles to its mean colour.
     vec2 sunH0 = normalize(uSun.xz);
     float tiltL = dot(-vec2(sx, sz) + sS, sunH0);                    // the long waves' slope toward the light
+    tiltL *= 1.0 + 0.8 * pk;   // (the long waves carry the picture there)
     vec2 fineS = det * 0.4 + rip * mix(1.0, 0.25, uDetailK) + chop * 0.9;
     float tilt = (dot(-(sS + fineS), sunH0) + 0.35 * tiltL) * 1.25 / (0.55 + 0.7 * clamp(uWind, 0.5, 2.6));   // (a steeper sea has a longer scale of tones, or every facet would be one flat colour or the other)
     float tw_ = fwidth(tilt) * 0.7;
@@ -834,6 +842,7 @@ const WATER_FRAG = /* glsl */`
     col = mix(col, mix(cMid, cDeep, 0.35), deepK * (0.42 - 0.25 * crestK));
     col = mix(col, cDeep, hollow * 0.22);
     col *= 1.0 + 0.16 * clamp(tiltL * 7.0, -1.0, 1.0) * uKeyK;        // soft light and shade of the long swell
+    col *= 1.0 + pk * (0.20 * (0.5 - pkG));                           // (a gust lies dark on the grey water)
     col = mix(col, hi1, b1 * 0.50 * lit);   // highlight bands take the time-of-day foam colour (white by day)
     col = mix(col, hi2, b2 * 0.55 * lit);
     col = mix(col, mix(cDeep, cMid, 0.40), bd * 0.50);
@@ -939,7 +948,8 @@ const WATER_FRAG = /* glsl */`
     if (cap2.x > cap.x) cap = cap2;
     float capFade = 1.0 - 0.5 * smoothstep(150.0, 900.0, camDist);   // far off the caps thin out, so their rows do not run on to the horizon
     cap.x *= capFade;
-    float foam = twFoam(ft.x, cap.x, 0.09 + 0.18 * cap.y, fp) * mix(1.0, 0.5, cap.y);
+    // (on dark water old foam stood out as loose white scraps: under cloud it is white where the crest breaks, torn into bubbles, and thins fast behind it)
+    float foam = twFoam(clamp(ft.x + (ft.y - 0.5) * 0.34 * pk, 0.0, 1.0), cap.x, 0.09 + 0.18 * cap.y, fp) * mix(1.0, 0.5, cap.y) * mix(1.0, 0.24 + 0.86 * exp(-cap.y * 6.0), pk);
     float milk = cap.x * (1.0 - 0.4 * cap.y);                       // the water under and round it is full of air: paler and greener
     float lace = 0.0;
     // In a strong wind old foam is drawn out in long soft streaks down the wind.
@@ -987,7 +997,8 @@ const WATER_FRAG = /* glsl */`
     //  12 m cells the near depth map sharpens)
     float sfPh = uT * sfW / 6.2831853 + sqrt(max(depth, 0.0)) * SF_SPACE;
     if (uFldR.w > 0.5) sfPh = (1.75 - (uWaveA[0].z * dot(uWaveA[0].xy, p) - sfW * uT + uWavePh[0] + fldA.x)) / 6.2831853 + (sqrt(max(depth, 0.0)) - sqrt(max(fldC.y, 0.0))) * SF_SPACE * 0.6 * step(fldC.y, 20.0);
-    sfPh += (ft.z - 0.5) * 0.2 + (ft.w - 0.5) * 0.12;                  // (the front bows and frays: it is not ruled along a depth contour)
+    float sfRg = 1.0 - smoothstep(0.35, 1.1, depth);                  // (under a metre the wave field's cells are wider than the shoal they tell of: a front ran straight along the edge of one. There it breaks up)
+    sfPh += ((ft.z - 0.5) * 0.2 + (ft.w - 0.5) * 0.12) * (1.0 + 1.5 * sfRg) + (ft.y - 0.5) * 0.35 * sfRg;   // (the front bows and frays: it is not ruled along a depth contour)
     float sfLw = min(fwidth(sfPh), 0.25);                             // (outside the branch: derivatives need every pixel)
     float zW = twViewZ(gl_FragCoord.z), cosT = sqrt(1.0 - (1.0 - V.y * V.y) / 1.78), toPath = max(V.y, 0.0) / cosT * camDist / zW, thick0 = 1e3;
     vec2 suv = gl_FragCoord.xy * uGrabPx;
@@ -1063,8 +1074,10 @@ const WATER_FRAG = /* glsl */`
     cloudRef.a *= 0.56 * mix(1.0, 0.45, smoothstep(0.18, 0.6, V.y));
     cloudRef.a *= 1.0 - 0.8 * smoothstep(0.55, 1.3, uWind);   // a whitecapped chop mirrors no cloud shapes (they read as pale smeared sheets)
     skyRef = mix(skyRef, cloudRef.rgb, cloudRef.a);
+    skyRef *= mix(vec3(1.0), vec3(0.87, 1.0, 0.925), pk);   // (a grey sky in green water is not lilac)
     float graze = pow(1.0 - ndv, 4.0);
     float skyAmt = clamp(uSkyK * (0.45 + 1.5 * fres) + fres * (1.0 - ndv) * (1.0 - ndv) * 0.6 + glassy * (0.08 + 0.38 * fres) + graze * 0.8, 0.0, 0.92);
+    skyAmt *= 1.0 + pk * 0.45 * (0.5 - pkG);   // (smooth water between the gusts takes more of the grey sky)
     skyAmt *= 1.0 - 0.75 * uDive;   // looking down into the water, not at the sky on it
     skyAmt *= 1.0 - 0.5 * paw;      // the ruffled water of a cat's-paw mirrors less of the bright low sky
     col = mix(col, skyRef * (1.0 + 0.12 * graze), skyAmt);
@@ -1153,6 +1166,7 @@ const WATER_FRAG = /* glsl */`
       vec3 lf = foamC * (0.70 + 0.30 * fl) + skyRef * 0.12;
       foamC = mix(foamC, lf, uDetailK);
     }
+    foamC *= mix(vec3(1.0), vec3(0.76, 0.81, 0.81) + 0.30 * ft.y, pk);
     // (thin foam lets the lit water through: it is pale sea green, not the lilac that white over deep blue makes)
     col = mix(col, mix(mix(cMid, cShallow, 0.65), foamC * mix(vec3(0.84, 1.0, 0.95), vec3(1.0), smoothstep(0.35, 0.9, white)), smoothstep(0.0, 0.55, white)), white);   // (at night foam is only as bright as the moon and the lanterns make it: the lamps' own light is added below)
     col = mix(col, uGlint, glint * 0.9);
@@ -1245,7 +1259,10 @@ const WATER_FRAG = /* glsl */`
       float kelp = uKelp > 0.0 ? smoothstep(0.45, 0.68, 1.0 - seen.b / max(max(seen.r, seen.g), 1e-3)) * smoothstep(1.2, 3.0, dC - th * cosT) * (1.0 - uDive) : 0.0;
       float kelpN = kelp * (1.0 - smoothstep(0.7, 2.6, th * cosT) * smoothstep(12.0, 45.0, camDist));   // (its stalks, deeper down, are lost in the water from a way off: only the blades near the top show there)
       float swim = (1.0 - reef) * smoothstep(18.0, 26.0, dC) * (1.0 - smoothstep(5.0, 9.0, th * cosT)); seen *= 1.0 - 0.42 * swim * smoothstep(0.1, 0.8, th) * (1.0 - uDive) * (1.0 - kelp);
-      th = mix(th, max(dC, 0.0) / cosT, 0.9 * smoothstep(4.0, 14.0, abs(th * cosT - dC)) * smoothstep(1.0, 3.0, dC) * (1.0 - uDive) * (1.0 - swim) * (1.0 - kelp));   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
+      // (in a bay the blurred depth is the land's, next to nothing: there the plain one is followed. And looking out over the edge of a shelf the eye
+      //  meets no seabed at all: that counts as 14 m more and not as a mile of water, or the sea is ink there beside turquoise: Gullhaven)
+      float dR = mix(max(depth, dC), dC, smoothstep(1.0, 3.0, dC)), dX = th * cosT - dR;
+      th = mix(th, (max(dR, 0.0) + 0.1 * min(dX, 14.0)) / cosT, smoothstep(4.0, 14.0, abs(dX)) * max(smoothstep(1.0, 3.0, dR), smoothstep(14.0, 40.0, dX)) * (1.0 - uDive) * (1.0 - swim) * (1.0 - kelp));   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
       // The light crosses the water twice: down from the surface to the seabed along the sunbeam (about the depth there),
       // then back up to the eye (th). The seabed's own colour is washed toward its plain brightness by the water between
       // (scattering), and that brightness the water then colours: pale sand turns turquoise, dark reef and grass stay dark.
