@@ -194,7 +194,11 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
   }
   // closest points of segments P (p0,p1) and Q (q0,q1); fills cp
   const C = { sx: 0, sy: 0, sz: 0, tx: 0, ty: 0, tz: 0, d: 0 };
-  function segs(p0x, p0y, p0z, p1x, p1y, p1z, q0x, q0y, q0z, q1x, q1y, q1z) {
+  // (its twelve numbers go through SG and its answer through C.d: a number handed to or back from a call this big is an object of its
+  // own, and at the reef that was over 1 MB of garbage a frame)
+  const SG = new Float64Array(12), setP = (q) => { SG[0] = q.ax; SG[1] = q.ay; SG[2] = q.az; SG[3] = q.bx; SG[4] = q.by; SG[5] = q.bz; };
+  function segs() {
+    const p0x = SG[0], p0y = SG[1], p0z = SG[2], p1x = SG[3], p1y = SG[4], p1z = SG[5], q0x = SG[6], q0y = SG[7], q0z = SG[8], q1x = SG[9], q1y = SG[10], q1z = SG[11];
     const d1x = p1x - p0x, d1y = p1y - p0y, d1z = p1z - p0z, d2x = q1x - q0x, d2y = q1y - q0y, d2z = q1z - q0z, rx = p0x - q0x, ry = p0y - q0y, rz = p0z - q0z;
     const a = d1x * d1x + d1y * d1y + d1z * d1z, e = d2x * d2x + d2y * d2y + d2z * d2z, f = d2x * rx + d2y * ry + d2z * rz, c = d1x * rx + d1y * ry + d1z * rz;
     let s, t;
@@ -207,32 +211,32 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
       if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); }
     }
     C.sx = p0x + d1x * s; C.sy = p0y + d1y * s; C.sz = p0z + d1z * s; C.tx = q0x + d2x * t; C.ty = q0y + d2y * t; C.tz = q0z + d2z * t;
-    C.d = hyp(C.sx - C.tx, C.sy - C.ty, C.sz - C.tz); return C.d;
+    { const x = C.sx - C.tx, y = C.sy - C.ty, z = C.sz - C.tz; C.d = Math.sqrt(x * x + y * y + z * z); }
   }
 
   // ---- steering for one animal: fills dv (desired offset velocity) and returns worst penetration ratio (0..1+)
   const dvX = { x: 0, y: 0, z: 0 }, dvS = { x: 0, y: 0, z: 0 }; let acc = dvX, urgent = 0;   // X: what the whole group must avoid; S: separation inside the group
   const TAUS = [0, 0.25, 0.5, 0.75, 1];
-  let cB = null, cCls = null, cSide = 0, cUx = 0, cUy = 0, cUz = 0, cMoving = false, cLx = 1, cLz = 0, cWorst = 0, cAlong = 0, cVote = 0;   // the body threats() is working on (add() reads these)
+  let cB = null, cCls = null, cSide = 0, cMoving = false;
+  const CU = new Float64Array(8);   // [0..2] its way (unit), [3, 4] to its right, [5] the worst so far, [7] the vote for a side;    // the body threats() is working on (add() reads these)
   const add = (nx, ny, nz, pen, need, tau, isGround, keep) => {   // threat pushing along (n) with penetration pen of `need`
-    const cls = cCls, b = cB, ux = cUx, uy = cUy, uz = cUz, moving = cMoving, lat0x = cLx, lat0z = cLz, side = cSide;
-    const k = clamp(pen / Math.max(tau * 0.5, cls.T * 0.12) / cls.vmax, 0, 1.2); if (tau === 0) cWorst = Math.max(cWorst, pen / Math.max(b.r * 2, 0.05));
+    const cls = cCls, b = cB, ux = CU[0], uy = CU[1], uz = CU[2], moving = cMoving, lat0x = CU[3], lat0z = CU[4], side = cSide;
+    const k = clamp(pen / Math.max(tau * 0.5, cls.T * 0.12) / cls.vmax, 0, 1.2); if (tau === 0) CU[5] = Math.max(CU[5], pen / Math.max(b.r * 2, 0.05));
     let px = nx * k, py = ny * k, pz = nz * k;
     if (moving && !isGround && !keep) {   // steer round, not back: take out the part along travel, turn it into a swerve
       const al = px * ux + py * uy + pz * uz; px -= al * ux; py -= al * uy; pz -= al * uz;
       const head = Math.abs(al);
-      if (head > 0.25) { const sg = side !== 0 ? side : (nx * lat0x + nz * lat0z) >= 0 ? -1 : 1; px += lat0x * sg * head * 0.9; pz += lat0z * sg * head * 0.9; cVote += sg * head; }
-      cAlong += al * (tau === 0 ? 0.35 : 0.1);
+      if (head > 0.25) { const sg = side !== 0 ? side : (nx * lat0x + nz * lat0z) >= 0 ? -1 : 1; px += lat0x * sg * head * 0.9; pz += lat0z * sg * head * 0.9; CU[7] += sg * head; }
       py *= 0.55;   // prefer going round to going over
     }
     acc.x += px; acc.y += py; acc.z += pz;
   };
   function threats(b, st, o) {
     const cls = b.cls, T = cls.T, vxz = hyp(b.vx, b.vz), speed = hyp(b.vx, b.vy, b.vz);
-    dvX.x = dvX.y = dvX.z = dvS.x = dvS.y = dvS.z = 0; acc = dvX; cWorst = 0; cAlong = 0; cSide = st[o + 7]; cVote = 0; cB = b; cCls = cls;
+    dvX.x = dvX.y = dvX.z = dvS.x = dvS.y = dvS.z = 0; acc = dvX; CU[5] = 0; cSide = st[o + 7]; CU[7] = 0; cB = b; cCls = cls;
     const ux = speed > 0.3 ? b.vx / speed : 0, uy = speed > 0.3 ? b.vy / speed : 0, uz = speed > 0.3 ? b.vz / speed : 0, moving = speed > 0.3;
     const lat0x = vxz > 0.2 ? b.vz / vxz : 1, lat0z = vxz > 0.2 ? -b.vx / vxz : 0;   // to the right of travel, horizontal
-    cUx = ux; cUy = uy; cUz = uz; cMoving = moving; cLx = lat0x; cLz = lat0z;
+    CU[0] = ux; CU[1] = uy; CU[2] = uz; cMoving = moving; CU[3] = lat0x; CU[4] = lat0z;
     const nt = cls.id === 'fish' ? 1 : cls.id === 'mid' ? 3 : TAUS.length;
     for (let ti = 0; ti < nt; ti++) {
       const tau = TAUS[ti] * T, w = 1;
@@ -248,7 +252,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
           const nx0 = n.ax + n.vx * tau, ny0 = n.ay + n.vy * tau, nz0 = n.az + n.vz * tau, nx1 = n.bx + n.vx * tau, ny1 = n.by + n.vy * tau, nz1 = n.bz + n.vz * tau;
           const need = b.r + n.r + zone * 0.5 + 0.12;
           if (Math.abs(nx0 - a0x) > need + b.half + n.half + 2 && Math.abs(nx1 - a0x) > need + b.half + n.half + 2) continue;
-          const d = segs(a0x, a0y, a0z, a1x, a1y, a1z, nx0, ny0, nz0, nx1, ny1, nz1);
+          SG[0] = a0x; SG[1] = a0y; SG[2] = a0z; SG[3] = a1x; SG[4] = a1y; SG[5] = a1z; SG[6] = nx0; SG[7] = ny0; SG[8] = nz0; SG[9] = nx1; SG[10] = ny1; SG[11] = nz1; segs(); const d = C.d;
           if (d < need) {
             let dx = C.sx - C.tx, dy = C.sy - C.ty, dz = C.sz - C.tz; const L = hyp(dx, dy, dz);
             if (L < 0.04 * (b.r + n.r) + 1e-3) { const ang = ((Math.min(b.uid, n.uid) * 2654435761) >>> 0) / 4294967296 * 6.2832, sg = b.uid < n.uid ? 1 : -1; dx = Math.cos(ang) * sg; dy = 0.15 * sg; dz = Math.sin(ang) * sg; const q = hyp(dx, dy, dz); dx /= q; dy /= q; dz /= q; } else { dx /= L; dy /= L; dz /= L; }
@@ -284,13 +288,14 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
       }
       // the anchor chain (a thin capsule)
       if (chain.on && cls.id !== 'fish') {
-        const need = b.r + 0.1 + zone * 0.4, d = segs(a0x, a0y, a0z, a1x, a1y, a1z, chain.ax, chain.ay, chain.az, chain.bx, chain.by, chain.bz);
+        SG[0] = a0x; SG[1] = a0y; SG[2] = a0z; SG[3] = a1x; SG[4] = a1y; SG[5] = a1z; SG[6] = chain.ax; SG[7] = chain.ay; SG[8] = chain.az; SG[9] = chain.bx; SG[10] = chain.by; SG[11] = chain.bz; segs();
+        const need = b.r + 0.1 + zone * 0.4, d = C.d;
         if (d < need) { let dx = C.sx - C.tx, dy = C.sy - C.ty, dz = C.sz - C.tz; const L = hyp(dx, dy, dz) || 1; add(dx / L, dy / L, dz / L, need - d, need, ti === 0 ? 0 : tau, false); if (ti === 0 && d < b.r) urgent++; }
       }
       // the diver (predators keep their own rules with the player)
       if (diver.on && !b.rec.shark) {
         const need = b.r + diver.r + zone * 0.5 + 0.1;
-        const d = segs(a0x, a0y, a0z, a1x, a1y, a1z, diver.x, diver.y, diver.z, diver.x, diver.y, diver.z);
+        SG[0] = a0x; SG[1] = a0y; SG[2] = a0z; SG[3] = a1x; SG[4] = a1y; SG[5] = a1z; SG[6] = SG[9] = diver.x; SG[7] = SG[10] = diver.y; SG[8] = SG[11] = diver.z; segs(); const d = C.d;
         if (d < need) { let dx = C.sx - C.tx, dy = C.sy - C.ty, dz = C.sz - C.tz; const L = hyp(dx, dy, dz) || 1; add(dx / L, dy / L, dz / L, need - d, need, ti === 0 ? 0 : tau, false); }
       }
       // the sea floor and rocks: up, and away from rising ground
@@ -309,7 +314,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
             const k = clamp((comfort - clr) / Math.max(tau * 0.5, cls.T * 0.12) / cls.vmax, 0, 1.2);
             let px = gl > 0.05 ? -gx / gl * 0.6 * k : 0, pz = gl > 0.05 ? -gz / gl * 0.6 * k : 0, py = k;
             if (moving) { const al = px * ux + py * uy + pz * uz; if (al < -0.5 * k) { /* climbing into a wall: keep the lift, drop the backwards push */ px -= al * ux * 0.5; pz -= al * uz * 0.5; } }
-            dvX.x += px; dvX.y += py; dvX.z += pz; if (tau === 0) cWorst = Math.max(cWorst, (comfort - clr) / Math.max(b.r * 2, 0.05) * 0.5);
+            dvX.x += px; dvX.y += py; dvX.z += pz; if (tau === 0) CU[5] = Math.max(CU[5], (comfort - clr) / Math.max(b.r * 2, 0.05) * 0.5);
           }
         }
       }
@@ -317,8 +322,8 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     // scale to a speed limit
     let m = hyp(dvX.x, dvX.y, dvX.z); if (m > 1) { dvX.x /= m; dvX.y /= m; dvX.z /= m; }
     m = hyp(dvS.x, dvS.y, dvS.z); if (m > 1) { dvS.x /= m; dvS.y /= m; dvS.z /= m; }
-    if (cVote !== 0) st[o + 7] = cVote > 0 ? 1 : -1;
-    return cWorst;
+    if (CU[7] !== 0) st[o + 7] = CU[7] > 0 ? 1 : -1;
+    return CU[5];
   }
 
   let pushed = 0, shown = 0, frameN = 0, members = new Int16Array(64);
@@ -376,7 +381,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     let hd = 1e9; for (let s = 0; s <= 8; s++) { const u = s / 8; hd = Math.min(hd, hullD(q.ax + (q.bx - q.ax) * u, q.ay + (q.by - q.ay) * u, q.az + (q.bz - q.az) * u)); }
     return r - hd;
   };
-  const chainPen = (q, r) => segs(q.ax, q.ay, q.az, q.bx, q.by, q.bz, hull.x + hull.fx * hull.bow, 0, hull.z + hull.fz * hull.bow, chain.bx, chain.by, chain.bz) * -1 + r + 0.06;
+  const chainPen = (q, r) => { setP(q); SG[6] = hull.x + hull.fx * hull.bow; SG[7] = 0; SG[8] = hull.z + hull.fz * hull.bow; SG[9] = chain.bx; SG[10] = chain.by; SG[11] = chain.bz; segs(); return C.d * -1 + r + 0.06; };
   // The floor and the sea surface along a capsule depend only on where it is across the ground (x, z), so the samples are kept
   // for the script's pose (RQ) and for the last other pose: a lift or a drop (only y changed) and the check after it reuse them.
   const SMP = () => ({ ax: NaN, az: NaN, bx: NaN, bz: NaN, ns: -1, t: NaN, v: new Float64Array(9) });
@@ -411,7 +416,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
   function nbPen(r, half, j, least) {
     const k = j * 8, dx = Q.cx - (nbC[k] + nbC[k + 3]) * 0.5, dy = Q.cy - (nbC[k + 1] + nbC[k + 4]) * 0.5, dz = Q.cz - (nbC[k + 2] + nbC[k + 5]) * 0.5, e = r + nbC[k + 6] - nbC[k + 7], lim = e - least + half + nbH[j] + 1e-3;
     if (lim <= 0 || dx * dx + dy * dy + dz * dz > lim * lim) return least;
-    return e - segs(Q.ax, Q.ay, Q.az, Q.bx, Q.by, Q.bz, nbC[k], nbC[k + 1], nbC[k + 2], nbC[k + 3], nbC[k + 4], nbC[k + 5]);
+    setP(Q); for (let i = 0; i < 6; i++) SG[6 + i] = nbC[k + i]; segs(); return e - C.d;
   }
   let gB = null, gReach = 0;
   function nbAdd(n) {
@@ -425,7 +430,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     caps(n, ox, oy, oz, fin ? ns[no + 6] : 0, NQ);
     const k = nbN * 8; nbC[k] = NQ.ax; nbC[k + 1] = NQ.ay; nbC[k + 2] = NQ.az; nbC[k + 3] = NQ.bx; nbC[k + 4] = NQ.by; nbC[k + 5] = NQ.bz; nbC[k + 6] = n.r;
     const cx = b.rawx - n.rawx, cy = b.rawy - n.rawy, cz = b.rawz - n.rawz, rr = b.r + n.r, far = b.half + n.half + rr;   // (too far apart to touch: no overlap, no search for the closest points)
-    nbC[k + 7] = cx * cx + cy * cy + cz * cz > far * far ? 0 : Math.max(b.r + n.r - segs(RQ.ax, RQ.ay, RQ.az, RQ.bx, RQ.by, RQ.bz, n.rawx - n.ux * n.half, n.rawy - n.uy * n.half, n.rawz - n.uz * n.half, n.rawx + n.ux * n.half, n.rawy + n.uy * n.half, n.rawz + n.uz * n.half), 0);
+    if (cx * cx + cy * cy + cz * cz > far * far) nbC[k + 7] = 0; else { setP(RQ); SG[6] = n.rawx - n.ux * n.half; SG[7] = n.rawy - n.uy * n.half; SG[8] = n.rawz - n.uz * n.half; SG[9] = n.rawx + n.ux * n.half; SG[10] = n.rawy + n.uy * n.half; SG[11] = n.rawz + n.uz * n.half; segs(); nbC[k + 7] = Math.max(b.r + n.r - C.d, 0); }
     nbH[nbN] = n.half;
     nbO[nbN * 3] = ox; nbO[nbN * 3 + 1] = oy; nbO[nbN * 3 + 2] = oz; nbBig[nbN] = fin && n.L > 2 * b.L && (ox !== 0 || oy !== 0 || oz !== 0) ? 1 : 0;
     nbB[nbN++] = n;
@@ -696,7 +701,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
         let same = r.live[i] === 1 && a[o + 12] === last[o + 12] && a[o + 13] === last[o + 13] && a[o + 14] === last[o + 14] && a[o + 8] === last[o + 8] && a[o + 10] === last[o + 10] && a[o] === last[o] && a[o + 5] === last[o + 5];   // (a system that rewrote the slot moved it; a few elements tell)
         if (!same) for (let k = 0; k < 16; k++) raw[o + k] = a[o + k];
         // geometry from the raw matrix
-        const sx = hyp(raw[o], raw[o + 1], raw[o + 2]), sy = hyp(raw[o + 4], raw[o + 5], raw[o + 6]), sz = hyp(raw[o + 8], raw[o + 9], raw[o + 10]);
+        const sx = Math.sqrt(raw[o] * raw[o] + raw[o + 1] * raw[o + 1] + raw[o + 2] * raw[o + 2]), sy = Math.sqrt(raw[o + 4] * raw[o + 4] + raw[o + 5] * raw[o + 5] + raw[o + 6] * raw[o + 6]), sz = Math.sqrt(raw[o + 8] * raw[o + 8] + raw[o + 9] * raw[o + 9] + raw[o + 10] * raw[o + 10]);
         if (!(sz > 1e-4)) { r.live[i] = 0; continue; }
         const L = 2 * r.hz * sz, rad = Math.max(r.hy * sy, 0.3 * r.hx * sx, 0.03), half = Math.max(r.hz * sz - rad, 0);
         const fishy = L < 0.7;
@@ -709,7 +714,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
         let vx = 0, vy = 0, vz = 0;
         if (had && (px !== 0 || pz !== 0)) {
           const jx = cx - px, jy = cy - py, jz = cz - pz;
-          if (hyp(jx, jy, jz) > 6 + 3 * dt * 20) { for (let k = 0; k < 8; k++) st[so + k] = 0; r.cache[i * 8 + 7] = 0; r.ws[i] = r.pv[i] = r.pe[i] = 0; r.pf[i] = -9; }
+          if (Math.sqrt(jx * jx + jy * jy + jz * jz) > 6 + 3 * dt * 20) { for (let k = 0; k < 8; k++) st[so + k] = 0; r.cache[i * 8 + 7] = 0; r.ws[i] = r.pv[i] = r.pe[i] = 0; r.pf[i] = -9; }
           else { vx = jx / dt; vy = jy / dt; vz = jz / dt; }
         } else { for (let k = 0; k < 8; k++) st[so + k] = 0; r.cache[i * 8 + 7] = 0; r.ws[i] = r.pv[i] = r.pe[i] = 0; r.pf[i] = -9; }
         // smoothed velocity (raw motion is stepwise in some systems)
@@ -733,11 +738,11 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     // groups: big animals of one mesh travelling together (a whale and her calf, a dolphin pod) avoid obstacles as one
     for (let k = 0; k < bigs.length; k++) { const b = bigs[k]; b.k = k; b.par = k; b.grp = -1; }
     for (const b of bigs) {
-      const sp = hyp(b.vx, b.vy, b.vz); if (sp < 0.3) continue;
+      const sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz); if (sp < 0.3) continue;
       const hx = Math.floor(b.cx / 24), hz = Math.floor(b.cz / 24);
       for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) { const c = bigHash.get(hx + ix, hz + iz); if (!c) continue;
-        for (const n of c) { if (n === b || n.rec !== b.rec) continue; const sn = hyp(n.vx, n.vy, n.vz); if (sn < 0.3) continue;
-          if ((b.vx * n.vx + b.vy * n.vy + b.vz * n.vz) < 0.6 * sp * sn) continue; if (hyp(b.cx - n.cx, b.cy - n.cy, b.cz - n.cz) > 24) continue;
+        for (const n of c) { if (n === b || n.rec !== b.rec) continue; const sn = Math.sqrt(n.vx * n.vx + n.vy * n.vy + n.vz * n.vz); if (sn < 0.3) continue;
+          if ((b.vx * n.vx + b.vy * n.vy + b.vz * n.vz) < 0.6 * sp * sn) continue; if (Math.sqrt((b.cx - n.cx) * (b.cx - n.cx) + (b.cy - n.cy) * (b.cy - n.cy) + (b.cz - n.cz) * (b.cz - n.cz)) > 24) continue;
           const ra = find(b.k), rb = find(n.k); if (ra !== rb) bigs[ra].par = rb; } }
     }
     let ng = 0; for (const b of bigs) { const root = find(b.k); if (bigs[root].grp < 0) bigs[root].grp = ng++; }
@@ -754,7 +759,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
         if (api.watch && b.L > 8 && b.L > (api.watchOut?.L ?? 0) - 1e-6) api.watchOut = { L: b.L, v: [b.vx, b.vy, b.vz], X: [dvX.x, dvX.y, dvX.z], S: [dvS.x, dvS.y, dvS.z], worst: b.worst, grp: b.grp, cls: b.cls.id, T: b.cls.T }; b.xx = dvX.x; b.xy = dvX.y; b.xz = dvX.z; b.sx = dvS.x; b.sy = dvS.y; b.sz = dvS.z;
         c[co] = b.xx; c[co + 1] = b.xy; c[co + 2] = b.xz; c[co + 3] = b.sx; c[co + 4] = b.sy; c[co + 5] = b.sz; c[co + 6] = b.worst; c[co + 7] = 1;
       }
-      if (b.grp >= 0) { const G = grpDv[b.grp], m = hyp(b.xx, b.xy, b.xz); if (m > G.m) { G.m = m; G.x = b.xx; G.y = b.xy; G.z = b.xz; } if (!grpLead[b.grp] || b.L > grpLead[b.grp].L) grpLead[b.grp] = b; }
+      if (b.grp >= 0) { const G = grpDv[b.grp], m = Math.sqrt(b.xx * b.xx + b.xy * b.xy + b.xz * b.xz); if (m > G.m) { G.m = m; G.x = b.xx; G.y = b.xy; G.z = b.xz; } if (!grpLead[b.grp] || b.L > grpLead[b.grp].L) grpLead[b.grp] = b; }
     }
     for (const b of bigs) b.lead = b.grp >= 0 ? grpLead[b.grp] : b;
     for (const b of bigs) if (!rigid(b)) run(b, false);

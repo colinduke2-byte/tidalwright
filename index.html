@@ -83,6 +83,7 @@
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module">
+import './hypot.js';   // Math.hypot without its garbage, the same numbers to the last bit (tests/perf2/hypot-node.mjs)
 import { createControlsSettings, actionCodes, held, hintKey, onBindingsChange, getDevice, padLabel, setLatchGate } from './controls-settings.js';   // first: the rebind capture and the hold-or-toggle latch must see a key before every other listener
 import { createPhotoMode } from './photomode.js';   // second: photo mode's key layer holds the game's keys back while it is open
 import { createAssist } from './assist.js';   // difficulty helpers (Phase 9)
