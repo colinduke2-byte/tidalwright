@@ -34,6 +34,7 @@ import { floatOn } from './boatride.js';
 const ADRIFT_FLOAT = { half: 2.8, beam: 1, share: 0.7, lag: 0.2 }, SUNK_FLOAT = { half: 2.8, beam: 1, share: 0.45, lag: 0.6 }, _xAxis = new THREE.Vector3(1, 0, 0);
 import { buildCharacter, buildCharacterSteps, createAnimator } from './character.js';
 import { traderSteps, swingSync } from './trader-boat.js';
+import { plume } from './shore.js';
 import { frameBudget } from './lod.js';   // the frame's one build ledger
 import { coopHub } from './coophome.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
@@ -321,11 +322,10 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
   const sceneGroup = new THREE.Group(); sceneGroup.name = 'rescue'; scene.add(sceneGroup);
   const flagMat = new THREE.MeshBasicMaterial({ color: 0xd8302a, side: THREE.DoubleSide });
   const flareMat = new THREE.MeshBasicMaterial({ color: 0xff4a30, toneMapped: false });
-  const smokeMat = new THREE.MeshBasicMaterial({ color: 0x8c8a86, transparent: true, opacity: 0.5, depthWrite: false });
   const lineMat = new THREE.LineBasicMaterial({ color: 0xe2d2a6 }), poleMat = new THREE.MeshBasicMaterial({ color: 0x6b4c32 });
-  const smokeGeo = new THREE.IcosahedronGeometry(1, 1), flareGeo = new THREE.SphereGeometry(1, 8, 6), flagGeo = new THREE.PlaneGeometry(0.9, 0.55).translate(0.45, 0, 0);
+  const flareGeo = new THREE.SphereGeometry(1, 8, 6), flagGeo = new THREE.PlaneGeometry(0.9, 0.55).translate(0.45, 0, 0);
   const poleGeo = new THREE.CylinderGeometry(0.03, 0.03, 2.4, 5).translate(0, 1.2, 0);
-  const SMOKE_N = 12, _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _v = new THREE.Vector3();
+  const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _v = new THREE.Vector3();
   // The boat and her people are made in slices as you come within buildDist (they were made in one frame: a hull and up to four whole people).
   // Near by (a jump, an incident that starts beside you) what is left is made at once.
   const NEAR_NOW = 250; let prep = null, sliceMs = 1e9;
@@ -366,7 +366,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       root.add(pr.rig.root); people.push(pr);
     }
     let smoke = null;
-    if (inc.type === 'wreck') { smoke = new THREE.InstancedMesh(smokeGeo, smokeMat, SMOKE_N); smoke.frustumCulled = false; smoke.name = 'rescue-smoke'; sceneGroup.add(smoke); }
+    if (inc.type === 'wreck') { smoke = plume(inc.x, 0, inc.z, { count: 30, rise: 27, spread: 2.2, size: [4, 19], life: 14, opacity: 0.6, color: '#77746f', lean: 1.2, name: 'rescue-smoke' }); sceneGroup.add(smoke.obj); }
     const flare = new THREE.Mesh(flareGeo, flareMat); flare.visible = false; flare.name = 'rescue-flare'; sceneGroup.add(flare);
     const tow = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)), lineMat);
     tow.frustumCulled = false; tow.visible = false; sceneGroup.add(tow);
@@ -384,9 +384,9 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
   function drop() {
     prep = null; if (!built) return;
     const B = built; built = null;
-    for (const o of [B.root, B.smoke, B.flare, B.tow, B.anchor]) if (o && o.parent) o.parent.remove(o);
-    B.root.traverse((o) => { if (o.isMesh && o.geometry && o.geometry !== smokeGeo && o.geometry !== flareGeo && o.geometry !== flagGeo && o.geometry !== poleGeo) o.geometry.dispose(); });
-    if (B.tow) B.tow.geometry.dispose();
+    for (const o of [B.root, B.smoke?.obj, B.flare, B.tow, B.anchor]) if (o && o.parent) o.parent.remove(o);
+    B.root.traverse((o) => { if (o.isMesh && o.geometry && o.geometry !== flareGeo && o.geometry !== flagGeo && o.geometry !== poleGeo) o.geometry.dispose(); });
+    if (B.tow) B.tow.geometry.dispose(); if (B.smoke) B.smoke.dispose();
     if (B.anchor) B.anchor.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
     if (B.sw && B.sw.rig.root.parent) B.sw.rig.root.parent.remove(B.sw.rig.root);
   }
@@ -413,13 +413,8 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     const B = built, inc = B.inc;
     // smoke: a slow column, leaning downwind
     if (B.smoke) {
-      const w = weather && weather.state ? weather.state.wind : { dir: 0, speed: 4 }, wx = Math.sin(w.dir), wz = Math.cos(w.dir);
-      for (let i = 0; i < SMOKE_N; i++) {
-        const u = ((t * 0.07 + i / SMOKE_N) % 1), hgt = u * 26, r = 0.7 + u * 3.2;
-        _p.set(B.x + wx * hgt * 0.5 * (w.speed / 6) + Math.sin(i * 2.1) * 0.6, B.root.position.y + 1.2 + hgt, B.z + wz * hgt * 0.5 * (w.speed / 6) + Math.cos(i * 1.7) * 0.6);
-        _s.setScalar(inc.near && inc.type !== 'wreck' ? 0.0001 : r * (1 - u * 0.3)); _q.identity(); _m.compose(_p, _q, _s); B.smoke.setMatrixAt(i, _m);
-      }
-      B.smoke.instanceMatrix.needsUpdate = true;
+      const w = weather?.state?.wind, dir = w ? w.dir : 0, k = 0.09 * Math.min(w ? w.speed : 4, 12);
+      B.smoke.obj.position.set(B.x, B.root.position.y + 1.2, B.z); B.smoke.wind(Math.sin(dir) * k, Math.cos(dir) * k); B.smoke.update(dt, t);
     }
     // flares: one every 25 s (every 12 s at night) until you are close; it climbs, hangs and falls
     B.flareT -= dt; B.flareAge += dt;

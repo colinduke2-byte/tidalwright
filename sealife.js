@@ -123,6 +123,7 @@ function segDist(p0x, p0y, p0z, p1x, p1y, p1z, q0x, q0y, q0z, q1x, q1y, q1z) {
 // knew she was there. Now a group's home keeps clear of her, bow riders ride beyond her stem, and every body steers off her
 // and is slid out past her side if it still touches (hullBody).
 const HULL = { on: false, x: 0, z: 0, fx: 0, fz: 1, mid: 0, hl: 5, hb: 1.5, dr: 1.7, top: 1, vx: 0, vz: 0, sp: 0, slides: 0, maxSlide: 0 };   // (slides, maxSlide: tests)
+const OR = new Float64Array(7);   // orient()'s numbers
 const HP = { x: 0, z: 0, d: 0 };   // hullPush() / hullBody(): the way out (world x, z, m) and how deep
 // How deep the sphere (x, y, z, r) is inside her planform grown by m; HP gets the shorter way out: past her side, or ahead of
 // her stem (behind her transom). 0 when clear.
@@ -707,7 +708,9 @@ class Population {
           mx = fx * fw + fz * sd; mz = fz * fw - fx * sd;
         }
         let nx = Math.fround(px + mx * dt + sdx), nz = Math.fround(pz + mz * dt + sdz), gN = this.floorNear(nx, nz, py);
-        if (!hiding && this.blocked(gN, gP, sc, py, climb)) {   // (a fish ducking behind a head skims up its flank: the floor limit below keeps it off the rock)
+        // (blocked(), bandAt() and floorAt() written out here: as calls their numbers were a dozen objects for every animal, every frame)
+        const hSc = this.halfH * sc, hiB = -0.6 - hSc;
+        if (!hiding && ((!(gN + 0.4 + hSc * 1.6 <= hiB - 0.1) && gN > gP - 0.005) || gN + hSc * 0.9 + 0.08 > py + climb)) {   // (a fish ducking behind a head skims up its flank: the floor limit below keeps it off the rock)
           const gx = this.floor(nx + 1, nz) - this.floor(nx - 1, nz), gz = this.floor(nx, nz + 1) - this.floor(nx, nz - 1);
           const gl = Math.hypot(gx, gz), b = lerpK(5, dt);
           if (gl > 1e-6) { vx += (-gx / gl * cruise - vx) * b; vz += (-gz / gl * cruise - vz) * b; }
@@ -716,14 +719,14 @@ class Population {
           nx = Math.fround(px + vx * dt); nz = Math.fround(pz + vz * dt); gN = this.floorNear(nx, nz, py);
           if (this.blocked(gN, gP, sc, py, climb)) { nx = px; nz = pz; gN = gP; }
         }
-        const valid = this.bandAt(gN, sc), floor = this.floorAt(gN, sc);
+        const loB = gN + 0.4 + hSc * 1.6, valid = loB <= hiB - 0.1, floor = gN + hSc * 0.9 + 0.08;
         let ny, vyO;
         if (pod) {
-          ny = Math.max(floor, this.porpoise(i, dt, py, this.bBot, spaced));
+          ny = Math.max(floor, this.porpoise(i, dt, py, loB, spaced));
           vyO = (ny - py) / dt;
         } else {
           // soft depth band: an animal outside it is eased back at a limited rate, never snapped
-          let lo = this.bBot, hi = this.bTop;
+          let lo = loB, hi = hiB;
           if (!valid) lo = hi = Math.max(floor, (lo + hi) * 0.5);
           ny = py + vy * dt;
           const lim = this.vr * dt, damp = 1 - lerpK(4, dt);
@@ -753,7 +756,7 @@ class Population {
         }
         this.gy[i] = gN;
         p[k] = nx; p[k + 1] = ny; p[k + 2] = nz; v[k] = vx; v[k + 1] = pod ? 0 : vy; v[k + 2] = vz;
-        this.orient(i, dt, vx, vyO, vz, s, cruise, fear);
+        OR[0] = dt; OR[1] = vx; OR[2] = vyO; OR[3] = vz; OR[4] = s; OR[5] = cruise; OR[6] = fear; this.orient(i);
         if (nearHull && this.slideOut(i)) { nx = p[k]; nz = p[k + 2]; this.gy[i] = this.floorNear(nx, nz, ny); }
         if (B.leap && this.arcT[i] >= 0) this.amp[i] = this.arcT[i] < 0.2 ? 1.5 : 0.12;   // a few hard beats, then a glide
         if (this.hunter && (i - g.i0) % 5 === 0 && this.scale[i] > 0 && (nx - F.x) ** 2 + (nz - F.z) ** 2 < 4900) addHunter(nx, ny, nz, mx, mz, 2.2 + sp.length * 2.4);   // (one in five of a hunting school, near enough to be seen: the table holds 24, and two tuna schools filled it)
@@ -788,7 +791,8 @@ class Population {
 
   // Heading follows the velocity through a rate-limited, smoothed yaw rate (no snaps, no flip-flopping
   // when the velocity reverses); pitch is rate limited too.
-  orient(i, dt, vx, vy, vz, s, cruise, fear) {
+  orient(i) {   // (dt, vx, vy, vz, speed, cruise, fear come in OR: seven numbers handed over were seven objects an animal a frame)
+    const dt = OR[0], vx = OR[1], vy = OR[2], vz = OR[3], s = OR[4], cruise = OR[5], fear = OR[6];
     const hs = Math.sqrt(vx * vx + vz * vz), pod = this.B.kind === 'pod';
     let dyaw = 0;
     if (hs > Math.max(0.03, cruise * 0.08)) {

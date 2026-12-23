@@ -222,7 +222,7 @@ export function* lightSteps(spec) {
   sGeo.setAttribute('position', sPosA); sGeo.setAttribute('aSize', sSizeA); sGeo.setAttribute('aA', sAA);
   const sU = { uHalfH: pU.uHalfH, uFog: pU.uFog, uCol: { value: new THREE.Color('#b9b8b2') }, uFogCol: { value: new THREE.Color('#888') } };
   const smoke = new THREE.Points(sGeo, new THREE.ShaderMaterial({ uniforms: sU, vertexShader: SMOKE_VS, fragmentShader: SMOKE_FS, transparent: true, depthWrite: false }));
-  smoke.name = 'ravenhithe-smoke'; smoke.renderOrder = 1; smoke.frustumCulled = false; smoke.visible = nS > 0; group.add(smoke);
+  smoke.name = 'ravenhithe-smoke'; smoke.renderOrder = 3; smoke.frustumCulled = false; smoke.visible = nS > 0; group.add(smoke);
   const DAY_SMOKE = new THREE.Color('#bdbbb4'), NIGHT_SMOKE = new THREE.Color('#2c2e33');
 
   const stats = { panes: spec.windows.length, lamps: spec.lamps.length, points: PT.length, smoke: SRC.length, slots: [false, false], lit: 0, glowK: 0 };

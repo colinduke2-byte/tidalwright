@@ -17,6 +17,12 @@ const rigInfo = () => q(() => { const r = window.__tw.player.model.userData.rig,
   return { build: r.build, hair: r.hairStyle, shirt: r.palette.shirt, skin: r.palette.skin, top: r.outfit.top, hat: r.hasHat, helmShirt: hr.palette.shirt, helmBuild: hr.build }; });
 const canvasInk = () => q(() => { const c = document.querySelector('.twk canvas'); if (!c) return -1; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n / (d.length / 4); });
 
+// How much of the figure looks different from the last time this was asked (a share of its pixels), and how many are the straw hat's yellow.
+// (The outline's area alone said nothing: the hat taken off is as large as the curls and the sturdy build put on. Standing idle moves about 6%.)
+const canvasLook = () => q(() => { const c = document.querySelector('.twk canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, p = window.__lookWas; let n = 0, ch = 0, straw = 0;
+  for (let i = 0; i < d.length; i += 4) { if (d[i + 3]) { n++; if (d[i] > 190 && d[i + 1] > 150 && d[i + 2] < 110) straw++; } if (p && Math.abs(d[i] - p[i]) + Math.abs(d[i + 1] - p[i + 1]) + Math.abs(d[i + 2] - p[i + 2]) + Math.abs(d[i + 3] - p[i + 3]) > 40) ch++; }
+  window.__lookWas = d; return { changed: ch / n, straw: straw / n }; });
+
 // ---- a new game opens the maker (net.setPresence is watched to see the look code go out)
 await q(() => { const n = window.__tw.net, f = n.setPresence; n.setPresence = (p) => { if (p && 'lk' in p) window.__lkSeen = p.lk; return f.call(n, p); }; });
 ok(await click('new'), 'title: New game');
@@ -24,15 +30,17 @@ await q(() => window.__tw.advance(0.2));
 ok(await q(() => window.__tw.charLooks.isOpen && !!document.querySelector('.twk')), 'the maker opens on a new game');
 const ink0 = await canvasInk();
 ok(ink0 > 0.03 && ink0 < 0.6, 'the picture shows a figure', ink0.toFixed(3));
+const look0 = await canvasLook();
 ok(await kclick('[data-act="set"][data-f="build"][data-v="sturdy"]'), 'Body: Sturdy');
 ok(await kclick('[data-act="skin"][data-i="6"]'), 'Body: a darker skin tone');
+{ const s = await canvasLook(); ok(s.changed > 0.2, 'the picture shows the build and the skin', s.changed.toFixed(3)); }
 ok(await kclick('[data-act="tab"][data-t="face"]'), 'tab: Face and hair');
 ok(await kclick('[data-act="set"][data-f="hair"][data-v="curls"]') && await kclick('[data-act="hairCol"][data-i="0"]'), 'Hair: curls, black');
 ok(await kclick('[data-act="set"][data-f="beard"][data-v="full"]'), 'Beard: short beard');
 ok(await kclick('[data-act="tab"][data-t="clothes"]'), 'tab: Clothes');
 ok(await kclick('[data-act="wear"][data-s="hat"][data-id="none"]'), 'Clothes: no hat');
-const ink1 = await canvasInk();
-ok(Math.abs(ink1 - ink0) > 0.002, 'the picture changed with the choices', [ink0.toFixed(3), ink1.toFixed(3)]);
+const look1 = await canvasLook();
+ok(look1.changed > 0.12 && look0.straw > 0.02 && look1.straw < look0.straw * 0.2, 'the picture changed with the choices: the straw hat is off', [look1.changed.toFixed(3), look0.straw.toFixed(3), look1.straw.toFixed(3)]);
 ok(await kclick('[data-act="done"]'), 'Set sail');
 let s = await q(() => ({ open: window.__tw.charLooks.isOpen, paused: window.__tw.state.paused, c: window.__tw.state.g.char, code: window.__tw.charLooks.code }));
 ok(!s.open && !s.paused, 'the maker closes and play goes on', s);

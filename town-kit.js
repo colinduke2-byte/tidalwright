@@ -715,6 +715,15 @@ class KitBuilder extends S.Builder {
     return this;
   }
 }
+/** A growing list of numbers with its room set aside at the start, read by index and .length and filled by push() like an array. An array that has filled its
+ *  room copies itself into a bigger one: 5 to 27 ms in one step, again and again, while Gullhaven's 1.3 million numbers were written. Room never written to costs nothing. */
+export class NumList extends Float64Array {
+  constructor(room) { super(room); this.n = 0; }
+  get length() { return this.n; }
+  push(...q) { const n = this.n; if (n + q.length > this.byteLength / 8) throw new RangeError(`NumList: more than ${this.byteLength / 8} numbers`); for (let i = 0; i < q.length; i++) this[n + i] = q[i]; return (this.n = n + q.length); }
+  /** What is in it, as a plain array of doubles (no more push). */
+  done() { return new Float64Array(this.buffer, 0, this.n); }
+}
 /** Three emitters over three targets: solid (S.Builder), glass and glow (S.Builder with an extra `lit` array). */
 export function makeKit(H) {
   const solid = new KitBuilder(91), glass = new KitBuilder(92), glow = new KitBuilder(93);
