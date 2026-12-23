@@ -227,11 +227,13 @@ function mk(c, blocks = []) {
   // an oilskin jacket and a sou'wester on a hook on a surface facing dir (+1 forward, -1 aft) at (x, y, z)
   const oilskin = (x, y, z, dir = 1, col = FIT.oilskin, o = {}) => {   // (it swings along the wall as she heels, and a little off it as she pitches)
     const s = o.s || 0.86, pitch = dir > 0 ? [-0.35, 0.02] : [-0.02, 0.35];
+    if (dir > 0 && z > c.zf - 0.05) blocks.push({ x0: x - 0.27 * s, x1: x + 0.27 * s, z0: z - 0.02, z1: z + 0.2 * s + 0.07, eyes: true });
     c.hang(x, y, z + dir * 0.04, { lz: [-0.45, 0.45], lx: pitch, len: 0.6, ...o.hang }, () => oilskinCoat(B, x, y, z, dir > 0 ? 0 : Math.PI, col, { s, hatSide: 0.9, ...o }));
   };
   // a lantern hung from the deckhead at (x, z), lit after dark like the cabin's other lamps
   const lantern = (x, z, power = FIT.lampPower) => {
     const y = c.yd(z) - (z < c.zx - 0.2 ? 0.06 : 0.03);
+    if (z > c.zf) blocks.push({ x0: x - 0.13, x1: x + 0.13, z0: z - 0.13, z1: z + 0.13, eyes: true });
     c.hang(x, y, z, { len: 0.22, lx: z > c.zx - 0.2 ? [-0.05, 0.5] : [-0.7, 0.7] }, () => hangLantern(B, x, y, z, { glow: COL.glowLamp }));   // (hung close by a bulkhead it swings off it only)
     if (c.lamps.length < c.LAMPS) c.lamps.push({ local: V(x, y - 0.165, z), col: new THREE.Color('#ffb868'), power, flicker: 0.9 });
   };
@@ -267,7 +269,7 @@ function mk(c, blocks = []) {
     for (const a of [-1, 1]) { for (const b of [-1, 1]) put(new THREE.BoxGeometry(0.05, h, 0.014), dk, a * (w / 2 - 0.03), 0, b * (d / 2 + 0.003), 13); put(new THREE.BoxGeometry(0.05, 0.016, d - 0.02), dk, a * w * 0.28, h / 2 + 0.014, 0, WOODZ); }
     put(new THREE.BoxGeometry(w + 0.01, 0.014, d + 0.01), col, 0, h / 2 + 0.002, 0, K.PANEL);
   };
-  return { crate, box, berth, oilskin, lantern, chest, sailbag, cask, block };
+  return { blocks, crate, box, berth, oilskin, lantern, chest, sailbag, cask, block };
 }
 
 // Where on the forward face of the saloon's bulkhead an oilskin hangs clear of the doorway (k: the next hook along).
@@ -471,6 +473,7 @@ function sloopCuddy(c, t) {
 // The pearl lugger: the divers' gear on the forward bulkhead and a shell box under the table end.
 function luggerGear(c, t) {
   const { zf, za, sole, codes: K } = c, y = sole + 0.62;
+  t.blocks.push({ x0: -0.52, x1: 0.52, z0: zf - 0.29, z1: zf + 0.05, eyes: true });
   {   // forward, over the chart: a shelf with a diver's helmet on it, tins of shell buttons either side, coils of line on their pins under its ends
     const B = c.B, ys = sole + 1.36, z = zf - 0.11, W = 0.44;
     B.geo(rbox(2 * W, 0.022, 0.2, 0.006), c.PAL.trim, B.at(0, ys, z), 12); B.geo(rbox(2 * W, 0.04, 0.012, 0.004), c.PAL.trim, B.at(0, ys + 0.03, z - 0.097), 12);
