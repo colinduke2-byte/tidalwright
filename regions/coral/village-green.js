@@ -290,6 +290,13 @@ export function canoe(b, K) {
   for (const v of [-0.85, 0.75]) { const p = P(-side * 0.42, v), q = P(side * 1.75, v); stick(b, [p[0], yAt(v) + 0.55, p[1]], [q[0], yAt(v) + 0.5, q[1]], 0.045, COL.postL); stick(b, [q[0], yAt(v) + 0.52, q[1]], [q[0], yAt(v) + 0.15, q[1]], 0.035, COL.rope); }
   if (K.rollers) for (const v of [-1.7, 1.6]) { const p = P(-0.6, v), q = P(0.6, v); stick(b, [p[0], yAt(v) - 0.09, p[1]], [q[0], yAt(v) - 0.09, q[1]], 0.13, COL.post); }
 }
+/** The meeting house's saddle roof as a surface: at(t, k, lift)(side): t -1..1 along the ridge, k 0 at the ridge to 1 at the eave; its upper tier ends at mid. */
+export function meetingShape(M) {
+  const P = fr(M.x, M.z, M.ry), y = M.floor + 2.7, E = (M.w + 2.6) / 2, V = (M.dp + 3) / 2, mid = 0.45;
+  const ridgeY = (t) => y + 5.7 + 2.2 * t ** 4, ridgeU = (t) => t * (E + 1.5), eaveY = (t) => y + 0.35 * t ** 4;
+  const at = (t, k, lift = 0) => { const q = Math.min(1, k), up = Math.pow(1 - q, 1.35), u = ridgeU(t) + (E * t - ridgeU(t)) * q; return (s) => { const [x, z] = P(u, s * V * q); return [x, eaveY(t) + (ridgeY(t) - eaveY(t)) * up + lift, z]; }; };
+  return { at, mid, half: E };
+}
 /**
  * The meeting house's roof: a tall saddle of thatch in two tiers, its ridge swept up at the ends and run out past the eaves, the
  * gables closed with painted boards, so it stands over the palms' feet and is known from across the lagoon. The eaves are where they
@@ -297,8 +304,7 @@ export function canoe(b, K) {
  */
 export function meetingRoof(b, M, far = false) {
   const P = fr(M.x, M.z, M.ry), y = M.floor + 2.7, E = (M.w + 2.6) / 2, V = (M.dp + 3) / 2, N = far ? 4 : 8;
-  const ridgeY = (t) => y + 5.7 + 2.2 * t ** 4, ridgeU = (t) => t * (E + 1.5), eaveY = (t) => y + 0.35 * t ** 4, mid = 0.45;
-  const at = (t, k, lift = 0) => { const q = Math.min(1, k), up = Math.pow(1 - q, 1.35), u = ridgeU(t) + (E * t - ridgeU(t)) * q; return (s) => { const [x, z] = P(u, s * V * q); return [x, eaveY(t) + (ridgeY(t) - eaveY(t)) * up + lift, z]; }; };
+  const { at, mid } = meetingShape(M);
   const fx = Math.sin(M.ry), fz = Math.cos(M.ry), rx = Math.cos(M.ry), rz = -Math.sin(M.ry);
   for (let i = 0; i < N; i++) { const a = -1 + 2 * i / N, c = a + 2 / N;
     for (const s of [-1, 1]) { const o = [fx * s, 0.8, fz * s], n = [-o[0], -0.8, -o[2]], j = i % 2 ? COL.thatch : COL.thatch.clone().multiplyScalar(0.95);

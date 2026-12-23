@@ -74,18 +74,19 @@ export const ROCK = {   // reef rock: grey limestone furred pink and lilac with 
 // domes, their tops kept under the surface); the rock colour set; exposure (0 sheltered .. 1 surf); sand (sand patches for
 // garden eels and rays); onHeads (the lagoon: coral only where the floor stands this far over the cell's lowest ground), with
 // sandCover clusters per 100 m2 of sandKinds on the sand between the heads; faceLumps, the share of a wall's face points that
-// get a colour patch as well (a wall's plan area is a fraction of its face's).
+// get a colour patch as well (a wall's plan area is a fraction of its face's); towers: stacks of reef rock standing high off the bottom, n a
+// cell, h metres tall (their tops kept `top` metres under the surface), r metres wide, coral on their tops and flanks.
 export const BANDS = {
   crest: { name: 'The reef crest', depth: [0.6, 4], cover: 8, lumps: 1.1, heads: 3, rock: 'shallow', exposure: 0.95, mul: { plate: 1.3, star: 1.4, fire: 1.4, coralline: 1.4 } },
   front: { name: 'The spur-and-groove front', depth: [1.5, 30], cover: 9, lumps: 1.0, heads: 4, rock: 'shallow', exposure: 0.7, sand: 2, mul: { plate: 1.4, staghorn: 1.3 } },
-  back: { name: 'The back reef', depth: [3, 24], cover: 1.6, lumps: 0.6, heads: 4, rock: 'lagoon', exposure: 0.15, sand: 3, mul: { staghorn: 2.2, finger: 1.6, lettuce: 1.4, fan: 0.3, whip: 0.4 }, add: { grass: 0.3, rubble: 0.4, pen: 0.1 } },
-  terrace: { name: 'The terrace', depth: [26, 42], cover: 6, lumps: 0.8, heads: 3, outcrops: 2, rock: 'wall', exposure: 0.4, sand: 2, mul: { barrel: 1.4, fan: 1.2 } },
-  edge: { name: 'The Blue Edge', depth: [36, 135], cover: 7, lumps: 2.2, faceLumps: 0.6, outcrops: 14, overhangs: 6, fans: 20, rock: 'wall', exposure: 0.5, wall: true, mul: { fan: 1.4, black: 1.3 } },
+  back: { name: 'The back reef', depth: [3, 24], cover: 2.6, lumps: 0.8, heads: 4, rock: 'lagoon', exposure: 0.15, sand: 3, towers: { n: 1.1, h: [2.5, 7], r: [1.8, 3.4], top: 2.2 }, mul: { staghorn: 2.2, finger: 1.6, lettuce: 1.4, fan: 0.3, whip: 0.4 }, add: { grass: 0.3, rubble: 0.4, pen: 0.1 } },
+  terrace: { name: 'The terrace', depth: [26, 42], cover: 6, lumps: 0.8, heads: 3, outcrops: 2, rock: 'wall', exposure: 0.4, sand: 2, towers: { n: 1.3, h: [6, 16], r: [2.6, 4.6], top: 12 }, mul: { barrel: 1.4, fan: 1.2 } },
+  edge: { name: 'The Blue Edge', depth: [36, 135], cover: 7, lumps: 2.2, faceLumps: 0.6, outcrops: 14, overhangs: 6, fans: 24, rock: 'wall', exposure: 0.5, wall: true, towers: { n: 1.2, h: [9, 22], r: [3, 5.2], top: 14 }, mul: { fan: 1.4, black: 1.3 } },
   deep: { name: 'The deep face', depth: [130, 320], cover: 0, lumps: 1.0, faceLumps: 0.25, outcrops: 8, rock: 'deep', exposure: 0.2, wall: true, mul: {} },
   rimFace: { name: 'Ringwater\'s outer face', depth: [0.8, 40], cover: 7, lumps: 1.0, heads: 2, outcrops: 2, rock: 'shallow', exposure: 0.8, mul: { plate: 1.3 } },
-  rimWall: { name: 'Ringwater\'s windward wall', depth: [25, 135], cover: 6, lumps: 1.6, faceLumps: 0.5, outcrops: 10, overhangs: 4, fans: 14, rock: 'wall', exposure: 0.5, wall: true, mul: { fan: 1.4 } },
-  rimInner: { name: 'The lagoon side of the ring', depth: [0.8, 22], cover: 6, lumps: 0.9, heads: 3, rock: 'lagoon', exposure: 0.2, sand: 2, mul: { staghorn: 2.0, finger: 1.4, lettuce: 1.3 } },
-  lagoon: { name: 'Ringwater lagoon', depth: [3, 30], cover: 6, lumps: 2.5, onHeads: 4, rock: 'lagoon', exposure: 0.1, sand: 4, mul: { staghorn: 2.4, finger: 1.8, star: 1.4, anemone: 3, fan: 0.4, whip: 0.6 },
+  rimWall: { name: 'Ringwater\'s windward wall', depth: [25, 135], cover: 6, lumps: 1.6, faceLumps: 0.5, outcrops: 12, overhangs: 6, fans: 20, rock: 'wall', exposure: 0.5, wall: true, towers: { n: 1, h: [8, 18], r: [2.8, 4.8], top: 12 }, mul: { fan: 1.4 } },
+  rimInner: { name: 'The lagoon side of the ring', depth: [0.8, 22], cover: 6, lumps: 0.9, heads: 3, rock: 'lagoon', exposure: 0.2, sand: 2, towers: { n: 0.7, h: [2.5, 7], r: [1.8, 3], top: 2.2 }, mul: { staghorn: 2.0, finger: 1.4, lettuce: 1.3 } },
+  lagoon: { name: 'Ringwater lagoon', depth: [3, 30], cover: 6, lumps: 2.5, onHeads: 4, rock: 'lagoon', exposure: 0.1, sand: 4, towers: { n: 1.8, h: [4, 15], r: [2.4, 4.6], top: 3.5 }, mul: { staghorn: 2.4, finger: 1.8, star: 1.4, anemone: 3, fan: 0.4, whip: 0.6 },
     sandCover: 0.3, sandKinds: { rubble: 2, grass: 0.8, pen: 0.7, star: 0.5, finger: 0.4, brain: 0.2 } },
   gate: { name: 'The Gate', depth: [2, 30], cover: 5, lumps: 0.8, heads: 3, outcrops: 2, rock: 'wall', exposure: 0.6, sand: 2, mul: { fan: 2.4, whip: 2.2, barrel: 1.4, plate: 1.2, staghorn: 0.4 } },
   manta: { name: 'Manta Rock', depth: [3, 26], cover: 6, lumps: 1.2, rock: 'shallow', exposure: 0.5, mul: { plate: 1.4, star: 1.4, fan: 1.2 } },

@@ -560,7 +560,7 @@ foundMapPlaces(); seafloor.onFind(foundMapPlaces); isle.onFind(foundMapPlaces); 
   { const A = Object.getOwnPropertyDescriptor(player, 'airAt'), inner = A.get ? A.get : () => A.value, air = (p) => (atHome() ? inner()(p) : false);   // Phase 11 (2.2): every air pocket is in the home sea
     Object.defineProperty(player, 'airAt', { configurable: true, get: () => air, set: (f) => { if (A.set) A.set(f); else A.value = f; } }); }
   const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, tavaren, seafloor, caves, world.reefApi, home, homestead, town].filter((o) => o && o.solidAt);   // world.reefApi: the home reef's arch and cave
-  cam.solidAt = (x, y, z) => { if (!atHome()) return false; for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; const nt = NOW.w.north > 0 && regionLoader.regions.get('north')?.sys?.parts?.town; return !!nt && nt.solidAt(x, y, z); }; }   // (nt: the rooms of Ravenhithe)
+  cam.solidAt = (x, y, z) => { if (!atHome()) return false; for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; const nt = NOW.w.north > 0 && regionLoader.regions.get('north')?.sys?.parts?.town; if (nt && nt.solidAt(x, y, z)) return true; const cv = NOW.w.coral > 0 && regionLoader.regions.get('coral')?.sys?.parts?.village; return !!cv && cv.solidAt(x, y, z); }; }   // (nt: the rooms of Ravenhithe)
 journal.addPage(ruins.story.journalPage);   // the Lost people section
 // D: the wreck stories, a page at a time as they are found in the wrecks. (The lighthouse and the job boards add their own pages; birds above.)
 { const escH = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
