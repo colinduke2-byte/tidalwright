@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import { STORM } from './stormtex.js';
 
 export const STORM_BASE = 330;
-const N = 3, vec4s = (x = 0, y = 0, z = 0, w = 0) => ({ value: Array.from({ length: N }, () => new THREE.Vector4(x, y, z, w)) });
+const N = 5,   // (CLOUDS.cells)
+  vec4s = (x = 0, y = 0, z = 0, w = 0) => ({ value: Array.from({ length: N }, () => new THREE.Vector4(x, y, z, w)) });
 export function stormUniforms() {
   return {
     uCloudCell: vec4s(0, 1, 1e4, 0),        // the way it lies (x, z), how far its middle is (m), how much of it shows 0..1; nearest first
@@ -46,7 +47,7 @@ export const STORM_GLSL = /* glsl */`
           vec4 q = textureLod(uStormTex, vec3(m1 / 1900.0 + E.z * 0.3, Y1 / 620.0 - m1 / 5200.0, 3.0), max(log2(px * D1 * 0.8), 0.0));
           float a = smoothstep(1.15, 0.55, abs(dy + 0.15) + (q.r - 0.55) * 0.9) * (1.0 - smoothstep(0.65, 1.1, abs(e) + (nz.r - 0.5) * 0.4)) * lead * k;
           float lam = 0.5 + 0.5 * sin(dy * 7.0 + nz.g * 9.0 + q.r * 2.0), t = smoothstep(-0.5, 0.9, dy + (q.a - 0.5) * 1.8) * (0.65 + 0.35 * lam);
-          vec3 cc = mix(ink * 0.86, mid * 0.92, t * 0.80); cc += vec3(0.30, 0.38, 0.66) * fl * 0.35; cc = mix(cc, uHzCol, E.w * 0.7);
+          vec3 cc = mix(ink * 0.86, mid * 0.92, t * 0.80); cc += vec3(0.17, 0.29, 0.66) * fl * 0.35; cc = mix(cc, uHzCol, E.w * 0.7);
           acc += T * a * cc; T *= 1.0 - a;
         }
       }
@@ -62,14 +63,14 @@ export const STORM_GLSL = /* glsl */`
         cc += uGlowCol * (pow(sd, 5.0) * uGlowK * 0.45 * exp(-tau));                                    // the sun behind it shows through where it is thin
         float foot = (1.0 - smoothstep(4.0, 34.0, el * max(t0, 60.0) - 16.0 * (rn.g - 0.5))) * smoothstep(0.10, 0.55, tau) * smoothstep(200.0, 1400.0, t0);
         cc = mix(cc, mix(uHzCol, uCloudLit, 0.55), foot * 0.42);                                         // the sea beaten white under it
-        cc += vec3(0.32, 0.41, 0.70) * (fl * 0.55 * exp(-pow((s - B.w * 0.03) * dist / R, 2.0)));
+        cc += vec3(0.18, 0.31, 0.70) * (fl * 0.55 * exp(-pow((s - B.w * 0.03) * dist / R, 2.0)));
         cc = mix(cc, uHzCol, E.w * (0.55 + 0.35 * exp(-el * 60.0)));
         acc += T * a * cc; T *= 1.0 - a;
       }
       // the bolt, between the base and the sea
       if (fl > 0.12 && el * dist < Hb * 1.1) {
         float y = el * dist / Hb, jag = textureLod(uCloudTex, vec3(E.z * 0.7 + fract(B.z * 7.0) * 0.0, y * 0.16 + E.z, 2.0), 1.0).r - 0.5, bx = perp - (jag * 520.0 + (fract(E.z * 5.7) - 0.5) * R);
-        float w = max(3.0, px * dist * 0.9), a = (1.0 - smoothstep(0.4 * w, w, abs(bx))) + 0.20 * exp(-abs(bx) / (w * 9.0)); a *= smoothstep(0.12, 0.4, fl) * step(0.0, y);
+        float w = max(3.5, px * dist * 1.7), a = (1.0 - smoothstep(0.4 * w, w, abs(bx))) + 0.30 * exp(-abs(bx) / (w * 9.0)); a *= smoothstep(0.12, 0.4, fl) * step(0.0, y);
         acc += T * vec3(0.92, 0.95, 1.0) * min(a, 1.0) * 1.2; T *= 1.0 - 0.8 * min(a, 1.0);
       }
       // the base, seen from under it: the ray goes up to it and meets it inside its edge
@@ -78,9 +79,9 @@ export const STORM_GLSL = /* glsl */`
         float rr = length(q) / R;
         if (rr < 1.35) {
           vec4 z = textureLod(uStormTex, vec3(q / vec2(2300.0, 1150.0) + E.z * 0.31, 3.0), clamp(log2(px * tb * tb / Hb * 0.45), 0.0, 6.0));
-          float a = (1.0 - smoothstep(0.80, 1.02, rr + (max(z.r, 0.36) - 0.55) * 0.40 + (nz.g - 0.5) * 0.3)) * k, g = smoothstep(0.30, 0.78, z.r * 0.6 + z.a * 0.4);
+          float a = (1.0 - smoothstep(0.72, 1.06, rr + (max(z.r, 0.36) - 0.55) * 0.40 + (nz.g - 0.5) * 0.3)) * k, g = smoothstep(0.34, 0.86, z.r * 0.86 + z.a * 0.14 + (nz.r - 0.5) * 0.3);
           vec3 cc = ink * mix(0.75, 2.1, g * (0.35 + 0.65 * smoothstep(0.35, 1.0, rr))) + body * vec3(0.0, 0.012, 0.012);
-          cc += vec3(0.30, 0.38, 0.66) * (fl * 0.6 * (0.4 + z.r) * exp(-1.6 * rr * rr)); cc = mix(cc, uHzCol, clamp(E.w * 0.8 + 0.16 * smoothstep(1500.0, 9000.0, tb), 0.0, 0.8));
+          cc += vec3(0.17, 0.29, 0.66) * (fl * 0.6 * (0.4 + z.r) * exp(-1.6 * rr * rr)); cc = mix(cc, uHzCol, clamp(E.w * 0.8 + 0.16 * smoothstep(1500.0, 9000.0, tb), 0.0, 0.8));
           acc += T * a * cc; T *= 1.0 - a;
         }
       }
@@ -101,7 +102,7 @@ export const STORM_GLSL = /* glsl */`
         float t = 0.30 * L + 0.36 * smoothstep(0.30, 0.46, L) + 0.34 * smoothstep(0.54, 0.70, L), up = smoothstep(-0.02, 0.62, vc + (nz.g - 0.5) * 0.22 + (L - 0.5) * 0.16);
         vec3 cc = mix(ink * (1.0 + 0.8 * bl.a), mid, clamp(up * 0.72 + 0.28 * t * (0.35 + 0.65 * up), 0.0, 1.0)); cc = mix(cc, uCloudLit, t * smoothstep(0.10, 0.75, up) * 0.96);
         cc += uGlowCol * ((pow(sd, 7.0) * 1.1 + pow(sd, 40.0)) * (1.0 - smoothstep(0.18, 0.80, F)) * uGlowK * up);   // the lining, where the sun is behind a thin edge
-        if (fl > 0.003) { vec2 g = vec2(m / R - (fract(E.z * 5.7) - 0.5), v - 0.30); cc += vec3(0.50, 0.58, 0.92) * fl * (0.25 + 1.3 * q.a) * exp(-2.6 * dot(g, g)); }
+        if (fl > 0.003) { vec2 g = vec2(m / R - (fract(E.z * 5.7) - 0.5), v - 0.30); cc += vec3(0.38, 0.52, 0.95) * fl * (0.25 + 1.3 * q.a) * exp(-2.6 * dot(g, g)); }
         cc = mix(cc, uHzCol, clamp(E.w * (0.72 + 0.5 * exp(-el * 14.0)), 0.0, 0.92));
         acc += T * a * cc; T *= 1.0 - a;
         // and the thinner cloud it draws about it, so it does not stand alone on a clean sky

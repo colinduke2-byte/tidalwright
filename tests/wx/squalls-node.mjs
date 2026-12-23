@@ -16,6 +16,16 @@ for (let day = 2; day < 40; day++) for (const time of [200, 800]) for (const p o
   W.weatherSample(p[0], p[1], T, o); if (o.sigma < 0.04 && o.fog < 0.1) { let wet = 0; for (let i = 0; i < W.WET_CELLS; i++) { const c = W.cellAt(i, T), d = Math.hypot(c.x - p[0], c.z - p[1]), x = c.x, z = c.z, r = c.r; W.weatherSample(x, z, T, o); if (d < 6000 && d > r && o.sigma > 0.45) wet = Math.max(wet, o.sigma), 0; } if (wet && !wx.squalls.slots.some((s) => s.k > 0.5)) falseA++; }
 }
 ok('every dark bank on the horizon has that weather under it', seen > 20 && right === seen, right + ' of ' + seen + ', ' + dry + ' of them seen from fair weather'); ok('and none that is near goes unseen', falseA === 0, falseA);
+// The weather repeats past the square it was made for (weather.js fromCell): out there too, what stands on the horizon is what blows there, the
+// cloud drawn reaches as far as the sky closes over (sigma 0.16) and the rain as far as rain falls (0.30). (Not all round: where
+// two overlap, the middle is harder than its own cell alone, so on the side away from the other it is drawn somewhat too wide.)
+let far = 0, farOk = 0, edge = 0, edgeOk = 0;
+for (let day = 2; day < 30; day++) for (const p of [[15000, -9000], [-17000, 12000]]) {
+  state.g.day = day; state.g.time = 500; focus.set(p[0], 0, p[1]); wx.force(null, { instant: true }); wx.update(0.016, t += 1, focus); const T = (day - 1) * 1200 + 500;
+  for (const s of wx.squalls.slots) if (s.k > 0.5) { far++; W.weatherSample(s.px, s.pz, T, o); if (o.sigma >= 0.3) farOk++;
+    for (let a = 0; a < 8; a++) { const x = Math.sin(a * 0.785), z = Math.cos(a * 0.785); edge++; W.weatherSample(s.px + x * s.Rr, s.pz + z * s.Rr, T, o); const wet = o.sigma >= 0.29; W.weatherSample(s.px + x * s.R, s.pz + z * s.R, T, o); if (wet && o.sigma >= 0.15) edgeOk++; } }
+}
+ok('so too beyond the home square', far > 10 && farOk === far, farOk + ' of ' + far); ok('its cloud and its rain reach as far as the weather does, for nine tenths of its edge', edgeOk > edge * 0.9, edgeOk + ' of ' + edge);
 const u = O.LOOK?.cloud ?? ocean.look.cloud; wx.force('calm', { instant: true }); wx.update(0.016, t += 1, focus); for (let i = 0; i < 400; i++) wx.update(0.05, t += 0.05, focus); ok('forced weather shows none', wx.squalls.slots.every((s) => s.k === 0) && u.uCloudCell.value.every((v) => v.w === 0));
 const L = [6000, 4000, 2500].map((d) => ({ ...Q.squallLook(d, 2000, 0.7, {}) })); ok('nearer: wider and higher', L[0].half < L[1].half && L[1].half < L[2].half && L[0].top < L[1].top && L[1].top < L[2].top); ok('inside it, it is the sky and no longer a bank', Q.squallLook(800, 2000, 0.7, {}).k === 0);
 let lit = 0; for (let i = 0; i < 6000; i++) lit += Q.squallFlash(3, i / 100, 0.8) > 0.2; ok('lightning in a storm now and then, none in a shower', lit > 20 && lit < 1200 && Q.squallFlash(3, 5, 0.4) === 0, (lit / 100).toFixed(1) + ' s of 60 lit');

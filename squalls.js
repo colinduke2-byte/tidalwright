@@ -1,6 +1,6 @@
 // Tidewright: weather you can see coming. The squalls and storms that weather.js moves over the map, seen from a distance: where each
 // lies, how wide and how high it stands, how hard it rains under it, and the lightning inside it. stormsky.js paints them on the sky and
-// ocean.js darkens the sea under the nearest, from three slots of uniforms; this file only fills the slots, so it costs no draw call.
+// ocean.js darkens the sea under the nearest, from a few slots of uniforms; this file only fills the slots, so it costs no draw call.
 //   const Q = createSqualls(cloudUniforms);   Q.update(dt, x, z, T, list, veil, drift, cloud)
 //     x, z   where you are     T   weather time     veil 0..1: how far the sky here is closed over (the squalls farther off fade into it)
 //     list(out) -> how many: fills out[i] = { id, x, z, r, sigma, long, snow } with the wet weather about: its middle, its radius (along

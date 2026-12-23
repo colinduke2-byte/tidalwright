@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { stormUniforms } from './stormsky.js';
 
 const W = 1024, H = 512;
-export const CLOUDS = { cells: 3, w: W, h: H };
+export const CLOUDS = { cells: 5, w: W, h: H };
 
 export function cloudTexture() {
   const data = new Uint8Array(W * H * 4 * 4);
