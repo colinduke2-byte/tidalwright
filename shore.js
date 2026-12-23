@@ -173,7 +173,7 @@ export function mats() {
         float k = clamp(abs(uTwSea) / ${SWASH_L[0].toFixed(2)}, 0.0, 2.0); vec2 a = uTwSea < 0.0 ? aSwX.xy : aSwX.zw, b = uTwSea < 0.0 ? aSwY.xy : aSwY.zw;
         vec2 far = step(500.0, a); a -= 1000.0 * far;
         float s = k < 1.0 ? a.x * k : mix(a.x, a.y, k - 1.0), y = k < 1.0 ? mix(position.y, b.x, k) : mix(b.x, b.y, k - 1.0);
-        vSwK = k < 1.0 ? 1.0 - k * far.x : mix(1.0 - far.x, 1.0 - max(far.x, far.y), k - 1.0);   // (too far off: it fades, as on a flat the ebb bares)
+        vSwK = k < 1.0 ? 1.0 - far.x * min(k * 5.0, 1.0) : mix(1.0 - far.x, 1.0 - max(far.x, far.y), min((k - 1.0) * 5.0, 1.0));   // (too far off: it is gone before the water has left it by more than 5 cm, as on a flat the ebb bares)
         transformed.xz += aSwN * s; transformed.y = y;
       }`);
     sh.uniforms.uTwSea = SEA.u;
@@ -659,7 +659,7 @@ const SWASH_L = [0.27, 0.54], SWASH_FAR = 9;   // m: the levels of the sea a rib
 export function* swashMesh(lines, H, opts = {}) {
   const pace = opts.pace ?? NOPACE;
   const ds = opts.ds ?? 1.6, maxReach = opts.maxReach ?? 4.2, A = [-1.3, -0.6, 0.0, 0.7, 1.5, 2.4, 3.4, 4.6];
-  const pos = [], sw = [], idx = [], n = [0, 0], nn = [], sx = [], sy = [], S4 = [0, 0, 0, 0], tide = TIDE_SEA.on; let px0 = 0, pz0 = 0;
+  const pos = [], sw = [], idx = [], n = [0, 0], nn = [], sx = [], sy = [], S4 = [0, 0, 0, 0], P4 = [0, 0, 0, 0], G4 = [1, 1, 1, 1], tide = TIDE_SEA.on; let px0 = 0, pz0 = 0;
   const at0 = (s) => (s > 500 ? s - 1000 : s);
   // where along the normal (m, + inland) the ground stands at `lev`; + 1000 where the ribbon cannot follow (too far, or it would fold on itself): there it stays and fades
   const lineAt = (x, z, lev, from) => {
@@ -681,14 +681,17 @@ export function* swashMesh(lines, H, opts = {}) {
       if (tide) { S4[0] = lineAt(x, z, -SWASH_L[0], 0); S4[1] = S4[0] > 500 ? S4[0] : lineAt(x, z, -SWASH_L[1], S4[0]); S4[2] = lineAt(x, z, SWASH_L[0], 0); S4[3] = S4[2] > 500 ? S4[2] : lineAt(x, z, SWASH_L[1], S4[2]);
         const b0 = prev * 4;   // the column before: does the ribbon between them keep its shape there?
         if (prev >= 0) for (let q = 0; q < 4; q++) {
-          const s = at0(S4[q]), u = at0(sx[b0 + q]), dx = x + n[0] * s - (px0 + nn[prev * 2] * u), dz = z + n[1] * s - (pz0 + nn[prev * 2 + 1] * u), along = (dx * (x - px0) + dz * (z - pz0)) / (ds * ds);
+          const s = at0(S4[q]), u = P4[q], dx = x + n[0] * s - (px0 + nn[prev * 2] * u), dz = z + n[1] * s - (pz0 + nn[prev * 2 + 1] * u), along = (dx * (x - px0) + dz * (z - pz0)) / (ds * ds);
           if (along < 0.35 || along > 2.2 || Math.abs(s - u) > ds * 1.3) { if (S4[q] < 500) S4[q] += 1000; for (let k = 0; k < A.length; k++) if (sx[b0 + k * 4 + q] < 500) sx[b0 + k * 4 + q] += 1000; }
         }
-        px0 = x; pz0 = z; }
+        px0 = x; pz0 = z;
+        for (let q = 0; q < 4; q++) {   // how far a wave runs up from there: on a steeper stretch the ribbon is that much narrower
+          const s = P4[q] = at0(S4[q]), top = (q < 2 ? -1 : 1) * SWASH_L[q & 1] + 0.42; let run = 0; for (let a = 0.4; a <= reach; a += 0.4) { if (H(x + n[0] * (s + a), z + n[1] * (s + a)) > top) break; run = a; }
+          G4[q] = Math.max(0.12, Math.min(1, run / reach)); if (run < 0.8 && S4[q] < 500) S4[q] += 1000; } }   // (no beach at that level: it fades there)
       for (const a of A) {
         if (tide) {
           nn.push(n[0], n[1]);
-          for (let q = 0; q < 4; q++) { const lev = (q < 2 ? -1 : 1) * SWASH_L[q & 1], s = at0(S4[q]); sx.push(S4[q]); sy.push(Math.max(H(x + n[0] * (s + a), z + n[1] * (s + a)) ?? lev, lev) + 0.05); }
+          for (let q = 0; q < 4; q++) { const lev = (q < 2 ? -1 : 1) * SWASH_L[q & 1], s = P4[q], w = a * G4[q]; sx.push(S4[q] + w - a); sy.push(Math.max(H(x + n[0] * (s + w), z + n[1] * (s + w)) ?? lev, lev) + 0.05); }
         }
         const px = x + n[0] * a, pz = z + n[1] * a, h = H(px, pz);
         pos.push(px, Math.max(h == null ? 0 : h, 0) + 0.05, pz); sw.push(a, along, reach);

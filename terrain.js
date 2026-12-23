@@ -19,6 +19,7 @@ import { WET_LOOK } from './tide-wet.js';
 import { SEA as TIDE, TW_SEA_GLSL } from './sealevel.js';
 import { wetFrag2, wetSheen2 } from './tide-wet.js';   // the shore up close: wet sand, the high-water mark, rock at the tide line
 import { GROUND_DETAIL } from './ground-detail.js';   // grass, sand and stone per pixel, close to the camera
+import { flatFrag, flatSheen } from './tide-flat.js';   // what the ebb leaves on the flats: ripples, pools, runnels, a line of weed
 import { SEABED_DETAIL } from './seabed-detail.js';   // and the sea floor's sand, rubble and rock
 import { ROCK_LOOK, rockV2, rockUniforms, STONE_HEAD, ROCK_FRAG2 } from './rock-look.js';   // rock on steep ground
 import { GROUND_WAYS } from './ground-ways.js';       // the footpaths, drawn by the ground itself
@@ -710,9 +711,10 @@ function patchWetSand(material) {
         float twMo = -1.0; vec4 twBr = vec4(-1.0);${GROUND_WAYS.frag()}${ROCK_FRAG()}${GROUND_DETAIL.frag()}${SEABED_DETAIL.frag()}
         float twWetK = 0.0;
 ${wetV2() ? WET_FRAG2() : WET_FRAG1()}
+${wetTex() ? flatFrag({ tex: wetTex() }) : ''}
         ${FAR_SHORE_FRAG}`)
       .replace('#include <opaque_fragment>', `
-${wetV2() ? wetSheen2() : WET_SHEEN1()}
+${wetV2() ? wetSheen2() : WET_SHEEN1()}${wetTex() ? flatSheen() : ''}
         #include <opaque_fragment>`);
   };
   material.needsUpdate = true;

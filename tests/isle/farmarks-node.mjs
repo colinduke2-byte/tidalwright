@@ -8,7 +8,7 @@
 // 3. MARK.on = false: no far Key, and the two versions change in one frame.
 import * as THREE from 'three';
 const { W, ISLANDS } = await import('../layout/world-node.mjs');
-const { MARK, stepFade, keyFar, thinNear } = await import('../../farmarks.js');
+const { MARK, stepFade, keyFar, thinNear, closeSurf } = await import('../../farmarks.js');
 let fails = 0; const ok = (n, c, i = '') => { console.log(`${c ? 'ok  ' : 'FAIL'} ${n}${i ? '  (' + i + ')' : ''}`); if (!c) fails++; };
 const IS = W._islands, root = IS.group.parent; let t = 0;
 const go = (x, z, dt = 0.05) => { t += dt; W.update(t, { x, y: 0, z }); };
@@ -44,6 +44,11 @@ const surf = () => { const s = E.far.children.find((o) => o.name === 'far-surf')
   ok('sailing away the far trees come back first, then the near island goes', mono && some && trees() === 1 && surf() && E.state === 'loaded', `${(frames * 0.05).toFixed(2)} s`);
   go(...at(1000)); go(...at(1000)); const part = E.fade; go(...at(400)); ok('close in the change is made at once', part > 0 && part < 1 && !E.far.visible && E.res.group.visible);
   go(...at(1600)); ok('unloaded (1.6 km): the far version, whole, at once', E.state === 'far' && E.far.visible && trees() === 1 && surf());
+}
+
+{ // at the island while the near one is still being built: the far surf does not lie on the beach
+  const s = E.far.children.find((o) => o.name === 'far-surf'), on = () => (closeSurf(E.far, 900), s.visible), off = () => (closeSurf(E.far, 20), s.visible);
+  ok('the far surf is not drawn while you stand at the island, and is back when you are away from it', on() && !off() && !off() && on());
 }
 
 // ---- 3. the switch
