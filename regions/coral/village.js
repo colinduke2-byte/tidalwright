@@ -1105,7 +1105,7 @@ export function installVillage(ctx = {}) {
       if (!V.moving) V.quay = BY_WATER.has(w.place);
       if (!V.built) continue;
       const cd = cam ? Math.hypot(cam.x - V.x, cam.z - V.z) : 0;
-      V.visible = !hidden && !V.inside && cd < TUNE.drawR;
+      V.visible = !hidden && !V.inside && cd < (BUILT.rooms?.inside ? 22 : TUNE.drawR);   // (from inside a room only those near its door)
       V.rig.root.visible = V.visible;
       if (V.it) { V.it.x = V.x; V.it.z = V.z; }
       if (!V.visible) continue;
