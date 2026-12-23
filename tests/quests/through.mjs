@@ -358,8 +358,10 @@ async function takePhoto(name, fault, notes, i, moved, quiet = false, zoom = 0, 
   tr('raise'); await page.mouse.click(480, 270); await ev(() => __tw.advance(0.6));
   if (zoom) { await page.mouse.wheel(0, -zoom); await ev(() => __tw.advance(0.3)); }   // a small fish: zoom in, as a player would
   tr('picture of the viewfinder'); await pic(name);
-  if (track) await ev((k) => { const p = __tw.player.position, h = __tw.life.fishNear(p.x, p.y, p.z, 6).filter((h) => h.species.id === k).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y, a.z - p.z) - Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z))[0];   // follow the fish with the camera, up and down too
-    if (h) { __tw.cam.reset(Math.atan2(h.x - p.x, h.z - p.z), Math.atan2(p.y - h.y, Math.hypot(h.x - p.x, h.z - p.z) || 0.1)); __tw.advance(0.1); } }, track);
+  // turn the viewfinder onto the animal, up and down too, as the mouse would (track: a fish's key, or a point)
+  if (track) await ev((t) => { const P = __tw.photo; if (!P?.active) return; const e = P.eye; let h = t;
+    if (typeof t === 'string') h = __tw.life.fishNear(e.x, e.y, e.z, 6).filter((h) => h.species.id === t).sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y, a.z - e.z) - Math.hypot(b.x - e.x, b.y - e.y, b.z - e.z))[0];
+    if (h) { P.look(Math.atan2(h.x - e.x, h.z - e.z), Math.atan2(h.y - e.y, Math.hypot(h.x - e.x, h.z - e.z) || 0.1)); __tw.advance(0.05); } }, track);
   tr('shutter'); await ev(() => { window.__last = null; __tw.state.on('photo', (p) => { window.__last = p; }); });
   await page.mouse.click(480, 270); tr('clicked'); await ev(() => __tw.advance(0.6));
   tr('done');
@@ -383,7 +385,7 @@ async function animalPhotos(id, S, i, name, fault, notes) {
           await ev(([u, k]) => { const [x, z] = u, q = k * Math.PI / 2; T.put(x + Math.sin(q) * 55, z + Math.cos(q) * 55); __tw.advance(1.5); }, [used.at(-1) || [(await ev(() => __tw.player.position.x)), (await ev(() => __tw.player.position.z))], tries]); continue; }
         await ev((a) => { let best = 0; for (let k = 0; k < 8; k++) { const q = k * Math.PI / 4; if (Math.abs(T.walkY(a.x + Math.sin(q) * 2.8, a.z + Math.cos(q) * 2.8) - a.y) < 1.2) { best = q; break; } } T.put(a.x + Math.sin(best) * 2.8, a.z + Math.cos(best) * 2.8); __tw.advance(2.2); T.aim(a.x, a.y, a.z); }, a);
         const key0 = await ev((id) => T.key(id), id);
-        await takePhoto(`${name}-${n}${tries ? '-' + tries : ''}`, fault, notes, i, `T.key('${id}') !== '${key0}'`, true);
+        await takePhoto(`${name}-${n}${tries ? '-' + tries : ''}`, fault, notes, i, `T.key('${id}') !== '${key0}'`, true, 0, { x: a.x, y: a.y + 0.06, z: a.z });
         done = await ev(([id, k]) => T.key(id) !== k, [id, key0]); if (done) used.push([a.x, a.z]);
         if (process.env.TRACE) log(`    ${done ? 'counted' : 'not counted'}: ${notes.at(-1)}; ${await ev((a) => { const p = __tw.player.position; return `player ${Math.hypot(a.x - p.x, a.z - p.z).toFixed(1)} m from it, ${p.y.toFixed(1)} against ${a.y.toFixed(1)}`; }, a)}`);
       }
