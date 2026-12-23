@@ -49,7 +49,9 @@ import * as S from './shore.js';
 import { SHARED } from './shared.js';
 import { drawBuilding, farShell, floorOf, toWorld, roomSolid, BUILDING_IDS, KEEPSAKES } from './home-look.js';
 import { groundPlots } from './home-ground.js';
+import { grainOf, grainMaterial } from './grain.js';
 import { coopHub } from './coophome.js';
+import { trophyPlace } from './open-rooms.js';
 import { oneRoom } from './town-rooms.js';   // the room in the house: its furniture and its light
 import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
 import { encodeCounts, decodeCounts, payBuild, guestPays, giftOf, missingMats, pickShare, coinsMayPass, COOP_RULES } from './coophome-rules.js';
@@ -439,30 +441,30 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   const glassMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide, forceSinglePass: true });   // both sides: the town kit's lamp spill is wound face down
   const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-  const solidMat = S.mats().solid2;
-  const near = { solid: null, detail: null, glass: null, glow: null, lights: null, glassBase: null, glassLit: null, glassTag: null, glowBase: null, glowLit: null, glowTag: null, room: null };
+  const solidMat = grainMaterial();   // the shore kit's solid, with the grain of its wood
+  const near = { solid: null, detail: null, glass: null, glow: null, lights: null, glassBase: null, glassLit: null, glassTag: null, glowBase: null, glowLit: null, glowTag: null, room: null, trophy: null };
   let farMesh = null, shadowMesh = null;
   const cache = new Map();   // `${id}:${level}:${sig}` -> { solid, glass, glow (arrays), info, floors }
   const mountsAt = (lv) => view.trophies.slice(0, CAPACITY.trophy.mounts[lv - 1] || 0);
-  const mountSig = () => mountsAt(lvOf('trophy')).map((t) => Math.round(t.len * 20)).join(',');
+  const mountSig = () => mountsAt(lvOf('trophy')).map((t) => t.speciesId + Math.round(t.len * 20)).join(',');
   const toArrays = (L) => ({ pos: Float32Array.from(L.pos), col: Float32Array.from(L.col), lit: L.lit ? Float32Array.from(L.lit) : null, tag: L.lit ? Float32Array.from(L.sway) : null });
   let paint = null;   // the house's colours when the owner chose some (homestead.js): { wall, roof, trim }
   function piece(id, lv) {
-    const tro = id === 'trophy' ? mountsAt(lv) : null, sig = tro ? tro.map((t) => Math.round(t.len * 20)).join(',') : id === 'house' && paint ? Object.values(paint).join('') : '', keep = (id === 'house' && lv > 1) || id === 'aquarium' ? view.keep || '' : '';
+    const tro = id === 'trophy' ? mountsAt(lv) : null, sig = tro ? tro.map((t) => t.speciesId + Math.round(t.len * 20)).join(',') : id === 'house' && paint ? Object.values(paint).join('') : '', keep = (id === 'house' && lv > 1) || id === 'aquarium' ? view.keep || '' : '';
     const key = `${id}:${lv}:${sig}${keep && ':' + keep}`; let c = cache.get(key); if (c) return c;
     const K = Kit.makeKit(H), info = drawBuilding(K, plots[id], lv, { trophies: tro || [], keep, paint: id === 'house' ? paint : null });
     c = { solid: toArrays(K.solid), glass: toArrays(K.glass), glow: toArrays(K.glow), info, floors: floorsOf(id, info.walk) };
     c.solid.nrm = flatNormals(c.solid.pos);   // kept with the piece: a rebuild only copies
     c.lights = Kit.glassLights(c.glass, { fade: 0.3 });
     boxTops(info.boxes, c.solid.pos);
-    bigFirst(c.solid, plots[id]); if (id === 'aquarium') bigFirst(c.glass, plots[id]);   // (the fish behind the panes)
+    c.solid.gr = grainOf(c.solid.pos, plots[id].x, plots[id].z); bigFirst(c.solid, plots[id]); if (id === 'aquarium') bigFirst(c.glass, plots[id]);   // (the fish behind the panes)
     if (tro !== null) for (const k of [...cache.keys()]) if (k.startsWith(`trophy:${lv}:`)) cache.delete(k);
     cache.set(key, c); return c;
   }
   /** The triangles of L again with its big parts first and its small ones after them, size by size (smallParts). */
   function bigFirst(L, p) {
     const { order, ends, box } = smallParts(L.pos, p); L.ends = ends; L.box = box;
-    for (const k of ['pos', 'col', 'nrm', 'lit', 'tag']) { const A = L[k]; if (!A) continue; const w = k === 'tag' ? 3 : 9, B = new Float32Array(A.length); for (let i = 0; i < order.length; i++) for (let j = 0, a = i * w, b = order[i] * w; j < w; j++) B[a + j] = A[b + j]; L[k] = B; }
+    for (const k of ['pos', 'col', 'nrm', 'lit', 'tag', 'gr']) { const A = L[k]; if (!A) continue; const w = k === 'tag' ? 3 : k === 'gr' ? 6 : 9, B = new A.constructor(A.length); for (let i = 0; i < order.length; i++) for (let j = 0, a = i * w, b = order[i] * w; j < w; j++) B[a + j] = A[b + j]; L[k] = B; }
   }
   function flatNormals(P) {
     const N = new Float32Array(P.length);
@@ -489,14 +491,14 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   }
   /** One layer of several pieces in one. part: 'big' or 'small' only those parts of each, else all of it. */
   function concat(parts, key, part = '') {
-    const Ls = parts.map((c) => { const L = c[key], n = L.pos.length / 9, a = part === 'small' ? L.ends[0] : 0, b = part === 'big' ? L.ends[0] : n, cut = (A, w) => A && A.subarray(a * w, b * w); return { pos: cut(L.pos, 9), col: cut(L.col, 9), nrm: cut(L.nrm, 9), lit: cut(L.lit, 9), tag: cut(L.tag, 3) }; });
+    const Ls = parts.map((c) => { const L = c[key], n = L.pos.length / 9, a = part === 'small' ? L.ends[0] : 0, b = part === 'big' ? L.ends[0] : n, cut = (A, w) => A && A.subarray(a * w, b * w); return { pos: cut(L.pos, 9), col: cut(L.col, 9), nrm: cut(L.nrm, 9), gr: cut(L.gr, 6), lit: cut(L.lit, 9), tag: cut(L.tag, 3) }; });
     let n = 0; for (const L of Ls) n += L.pos.length;
-    const pos = new Float32Array(n), col = new Float32Array(n), solid = key === 'solid', nrm = solid ? new Float32Array(n) : null, lit = solid ? null : new Float32Array(n), tag = solid ? null : new Float32Array(n / 3);
+    const pos = new Float32Array(n), col = new Float32Array(n), solid = key === 'solid', nrm = solid ? new Float32Array(n) : null, gr = solid ? new Int16Array(n / 3 * 2) : null, lit = solid ? null : new Float32Array(n), tag = solid ? null : new Float32Array(n / 3);
     let o = 0, ot = 0;
-    for (const L of Ls) { pos.set(L.pos, o); col.set(L.col, o); if (solid) nrm.set(L.nrm, o); else { lit.set(L.lit, o); tag.set(L.tag, ot); } o += L.pos.length; ot += L.pos.length / 3; }
-    return { pos, col, nrm, lit, tag, n: n / 3 };
+    for (const L of Ls) { pos.set(L.pos, o); col.set(L.col, o); if (solid) { nrm.set(L.nrm, o); gr.set(L.gr, o / 3 * 2); } else { lit.set(L.lit, o); tag.set(L.tag, ot); } o += L.pos.length; ot += L.pos.length / 3; }
+    return { pos, col, nrm, lit, tag, gr, n: n / 3 };
   }
-  function geoOf(A) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(A.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(A.col, 3)); if (A.nrm) g.setAttribute('normal', new THREE.BufferAttribute(A.nrm, 3)); return g; }
+  function geoOf(A) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(A.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(A.col, 3)); if (A.nrm) g.setAttribute('normal', new THREE.BufferAttribute(A.nrm, 3)); if (A.gr) g.setAttribute('aGr', new THREE.BufferAttribute(A.gr, 2)); return g; }
   function dropMesh(m) { if (!m) return; group.remove(m); m.geometry.dispose(); }
   let building = null;   // { id, level, t } while a building goes up
   let rising = null;   // a building whose next step was ordered and is going up over days (homestead.js)
@@ -518,7 +520,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     for (const m of ['solid', 'glass', 'glow']) { dropMesh(near[m]); near[m] = null; }
     if (near.lights) { dropMesh(near.lights.mesh); near.lights = null; }
     if (near.detail) { dropMesh(near.detail.mesh); near.detail = null; }
-    if (near.room) { group.remove(near.room.group); near.room.dispose(); near.room = null; }
+    if (near.room) { group.remove(near.room.group); near.room.dispose(); near.room = null; } if (near.trophy) { group.remove(near.trophy.group); near.trophy.dispose(); near.trophy = null; }
     dropMesh(farMesh); dropMesh(shadowMesh); farMesh = shadowMesh = null; const ids = [];
     for (const id of IDS) {
       const lv = lvOf(id); if (!lv) continue;
@@ -532,6 +534,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       const s = new THREE.Mesh(geoOf(sA), solidMat); s.name = 'home-buildings'; s.castShadow = false; s.receiveShadow = true; near.solid = s; group.add(s);
       const inn = (parts[ids.indexOf('house')] || { info: {} }).info.inside;   // the house's room (town-rooms.js): furnished when somebody comes near, drawn from the door on
       if (inn) { near.room = oneRoom(inn, ROOM_D); group.add(near.room.group); }
+      const tr = (parts[ids.indexOf('trophy')] || { info: {} }).info.trophy; if (tr) { near.trophy = trophyPlace(tr); group.add(near.trophy.group); }   // the mounts
       if (dA.n) {   // every small part in one mesh too; its index holds only those near enough to be seen (details below)
         const g = geoOf(dA), index = new THREE.BufferAttribute(new Uint32Array(dA.n), 1); index.setUsage(THREE.DynamicDrawUsage); g.setIndex(index); g.setDrawRange(0, 0);
         const m = new THREE.Mesh(g, solidMat); m.name = 'home-detail'; m.castShadow = false; m.receiveShadow = true; m.visible = false; group.add(m); let at = 0;
@@ -768,7 +771,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   // The build moment (BUILD_SECONDS): scaffolding and stacks of the step's materials go up, the new step grows part by part from the ground
   // while the old one goes the same way under it, and the scaffolding comes down. Three meshes drawn by range (workOrder), gone at the end.
   function workMesh(pos, col, name) {
-    const nrm = flatNormals(pos), m = new THREE.Mesh(geoOf({ pos, col, nrm }), solidMat); m.name = name; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; group.add(m); work.meshes.push(m); return m;
+    const nrm = flatNormals(pos), m = new THREE.Mesh(geoOf({ pos, col, nrm, gr: grainOf(pos, pos[0] || 0, pos[2] || 0) }), solidMat); m.name = name; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; group.add(m); work.meshes.push(m); return m;
   }
   function orderedMesh(c, p, top, along, name) {   // (the panes with it, dark: the lamps are lit when the work is done)
     const pos = new Float32Array(c.solid.pos.length + c.glass.pos.length), col = new Float32Array(pos.length); pos.set(c.solid.pos); pos.set(c.glass.pos, c.solid.pos.length); col.set(c.solid.col); col.set(c.glass.col, c.solid.col.length);
@@ -883,6 +886,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     const d = Math.hypot(focus.x, focus.z), st = d > FAR_D ? 'off' : d > (lodState === 'near' ? NEAR_D + 40 : NEAR_D) ? 'far' : 'near';
     if (st !== lodState) { lodState = st; layers(st); }
     details(focus, st === 'near');
+    if (near.trophy) near.trophy.update(st === 'near' ? (player && player.position) || focus : null, Math.min(1, Math.max(0, (SHARED.night.value - 0.15) / 0.5)));
     if (near.room) { const P = st === 'near' ? (player && player.position) || focus : null, inn = near.room.update(P, Math.min(1, Math.max(0, (SHARED.night.value - 0.15) / 0.5))); if (near.lights) near.lights.mesh.visible = st !== 'off' && !inn; }   // (the points of light are for afar: from in here none shows)
   }
   // the small parts: each building's own when the lens is near enough, by how big they look (a raised lens narrows camera.fov, as in

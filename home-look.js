@@ -1555,37 +1555,17 @@ function houseVane(P, x, y, z) {
   P.push(x, y + 0.86, z, 0.5, 0, Math.PI / 2); P.lathe(0, -0.42, 0, [[0, 0], [0.13, 0.14], [0.15, 0.34], [0.05, 0.66], [0, 0.68]], 6, PAL.brass, { sz: 0.3 }); P.tri([0, 0.2, 0], [0.17, 0.42, 0], [-0.17, 0.42, 0], PAL.brass); P.pop();
 }
 // ───────────── the trophy wall ─────────────
-const FISH_BACK = ['#3f6f86', '#4a7a5a', '#8a6a3a', '#5a5f8a', '#a8583a', '#4a5a66'].map(lin), FISH_BELLY = ['#e8e4d6', '#f0d9a8', '#dfe8ea', '#e8c9b0'].map(lin), FISH_FIN = ['#e0a33a', '#b8442f', '#38586a', '#7a8a4a'].map(lin);
-/** The near half of a fish's body, head to the left: the other half is against its board. */
-function trophySide(P, x, y, z, L, r, skin) {
-  const R = [[r * 0.22, 0], [r * 0.5, 0.12], [r * 0.9, 0.3], [r, 0.46], [r * 0.82, 0.63], [r * 0.42, 0.77], [0, 0.82]], at = (i, k) => { const a = k / 4 * Math.PI, [q, u] = R[i]; return [x + L * (u - 0.33) * -1, y + Math.cos(a) * q, z + Math.sin(a) * q * 0.42]; };
-  for (let i = 0; i < 6; i++) for (let k = 0; k < 4; k++) if (i < 5) P.quad(at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1), skin); else P.tri(at(i, k), at(6, 0), at(i, k + 1), skin);
-}
 /** A mounted fish on its board with a brass plaque, facing +z: t is a trophy ({ speciesId, len }) or null (an empty board with its hooks). Its look comes from the species. */
 function trophyFish(K, f, x, y, z, len, t, n = 0) {
-  const P = K.P, L = Math.max(0.42, len), bh = Math.max(0.34, L * 0.36), bw = L * 1.14, wood = mulc(WOOD, 0.9 + 0.2 * hash(n, 5)); let h = 7; for (const ch of String(t ? t.speciesId : '')) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+  // (the board and its fish as they are from near by are open-rooms.js trophyPlace's; this is the board there is from further off)
+  (K.mounts ||= []).push({ x, y, z, len: Math.max(0.42, len), id: t ? t.speciesId : null, n }); void f;
+  const P = K.P, L = Math.max(0.42, len) * 0.9, bh = Math.max(0.3, L * 0.34), bw = L * 1.1, wood = mulc(WOOD, 0.9 + 0.2 * hash(n, 5));
   const c = 0.07; for (const [s, k, d] of [[1, 1, 0], [0.93, 0.8, 0.018]]) { const hw = bw / 2 * s, hh = bh / 2 * k, q = [[-hw + c, -hh], [hw - c, -hh], [hw, -hh + c], [hw, hh - c], [hw - c, hh], [-hw + c, hh], [-hw, hh - c], [-hw, -hh + c]]; for (let i = 0; i < 8; i++) { const a = q[i], b = q[(i + 1) % 8]; P.tri([x, y, z + d + 0.04], [x + a[0], y + a[1], z + d + 0.04], [x + b[0], y + b[1], z + d + 0.04], mulc(wood, d ? 1.25 : 0.8)); if (!d) P.quad([x + a[0], y + a[1], z], [x + b[0], y + b[1], z], [x + b[0], y + b[1], z + 0.04], [x + a[0], y + a[1], z + 0.04], mulc(wood, 0.6)); } }
-  P.box(x, y - bh / 2 - 0.075, z + 0.02, Math.min(0.42, L * 0.5), 0.09, 0.03, PAL.brass, { skip: '-z' });
-  if (!t) { for (const s of [-1, 1]) P.box(x + s * L * 0.22, y - 0.03, z + 0.1, 0.03, 0.03, 0.1, PAL.iron); return; }
-  const back = FISH_BACK[h % 6], belly = FISH_BELLY[(h >> 2) % 4], fin = FISH_FIN[(h >> 3) % 4], deep = 0.115 + 0.055 * hash(h, 1), zz = z + 0.1, wy = f.y + y, r = L * deep, side = mixc(back, belly, 0.5), bars = h % 3 === 0;
-  const skin = (px, py, pz) => { const v = (py - wy) / r, k = bars && Math.sin((px + pz) * 26 / L) > 0.3 ? 0.72 : 1; return mulc(v > 0.35 ? back : v < -0.35 ? belly : side, k); };
-  trophySide(P, x, y, zz, L, r, skin);   // head to the left
-  const T = [x + L * 0.32, y], tail = (dy, k) => P.quad([T[0], T[1] - r * 0.2 * k, zz + 0.012], [T[0] + L * 0.09, T[1] + dy * 0.35, zz + 0.02], [T[0] + L * 0.18, T[1] + dy, zz + 0.035], [T[0], T[1] + r * 0.2 * k, zz + 0.012], mulc(fin, k > 0 ? 1 : 0.85)); tail(r * 1.35, 1); tail(-r * 1.25, -1);
-  const fz = zz + 0.008; P.quad([x - L * 0.14, y + r * 0.9, fz], [x + L * 0.14, y + r * 0.72, fz], [x + L * 0.17, y + r * 1.15, fz], [x - L * 0.06, y + r * 1.65, fz], fin); P.tri([x + L * 0.05, y - r * 0.8, fz], [x + L * 0.2, y - r * 0.55, fz], [x + L * 0.17, y - r * 1.3, fz], mulc(fin, 0.85));
-  P.tri([x - L * 0.16, y - r * 0.1, zz + r * 0.42], [x - L * 0.02, y - r * 0.5, zz + r * 0.5], [x - L * 0.03, y - r * 0.05, zz + r * 0.5], mulc(fin, 0.9)); P.box(x - L * 0.36, y + r * 0.18, zz + r * 0.24, L * 0.032, L * 0.032, 0.015, PAL.soot, { skip: '-z' }); P.box(x - L * 0.36, y + r * 0.18, zz + r * 0.24, L * 0.05, L * 0.05, 0.008, PAL.brass, { skip: '-z' });
 }
 /** Things people keep on a shelf, from x0 to x1 at height y: record books, a jar, floats, a shell, a cup. */
 function trophyShelf(P, x0, x1, y, z, seed, d = 0.24) {
   P.box((x0 + x1) / 2, y - 0.02, z, x1 - x0, 0.045, d, WOOD_L, { skip: '-z' }); for (let i = 0, n = Math.max(2, Math.round((x1 - x0) / 1.4)); i < n; i++) { const x = x0 + 0.15 + (x1 - x0 - 0.3) * i / (n - 1); spar(P, [x, y - 0.25, z - d / 2 + 0.02], [x, y - 0.04, z + d * 0.35], 0.04, WOOD_D); }
-  for (let x = x0 + 0.2, i = 0; x < x1 - 0.15; i++) {
-    const k = Math.floor(hash(i, seed) * 5);
-    if (k === 0) { for (let b = 0; b < 4; b++) P.box(x + b * 0.055, y + 0.1 + 0.02 * (b % 2), z, 0.045, 0.2 + 0.04 * (b % 2), 0.15, [HC.red, HC.blue, HC.oil, lin('#4a6a4a')][(b + seed) % 4], { skip: '-y' }); x += 0.24; }
-    else if (k === 1) P.lathe(x, y, z, [[0.07, 0], [0.085, 0.05], [0.085, 0.13], [0.05, 0.17], [0.055, 0.2], [0, 0.2]], 6, lin('#7fa8a0'));
-    else if (k === 2) P.lathe(x, y, z, [[0, 0], [0.09, 0.05], [0.1, 0.1], [0.06, 0.17], [0, 0.19]], 7, i % 2 ? HC.red : lin('#4f9a8a'));
-    else if (k === 3) { P.lathe(x, y, z, [[0.06, 0], [0.02, 0.04], [0.02, 0.09], [0.075, 0.16], [0.085, 0.24], [0, 0.2]], 7, PAL.brass); }
-    else P.lathe(x, y, z, [[0.09, 0], [0.07, 0.07], [0.03, 0.15], [0, 0.2]], 6, lin('#e8d2c0'));
-    x += 0.34 + 0.4 * hash(i, seed, 2);
-  }
+  void seed;   // (what stands on it: open-rooms.js trophyPlace)
 }
 /** Step 1, the catch board: broad driftwood planks between two bent posts, under a little shingled roof, for the one best fish. */
 function trophyBoard(K, f, mounts) {
@@ -2050,7 +2030,7 @@ const B = {
     }
     return { boxes, obstacles, walk, spots: { pen: [0, 0, 0], gate: [0, 0, 3.5], tidal: [-0.9, -f.y, 8.6], door: [0, 0, 3.5] }, top: f.y + (lv === 3 ? 4.2 : 2.6) };
   },
-  trophy(K, f, lv, extra) { return [trophyBoard, trophyWall, trophyGallery][lv - 1](K, f, (extra && extra.trophies) || []); },
+  trophy(K, f, lv, extra) { K.mounts = []; const r = [trophyBoard, trophyWall, trophyGallery][lv - 1](K, f, (extra && extra.trophies) || []); r.trophy = { lv, f: { x: f.x, y: f.y, z: f.z, ry: f.ry }, mounts: K.mounts }; return r; },
   lookout(K, f, lv) { return lookoutTower(K, f, lv); },
   icehouse(K, f, lv) { frames(K, f.x, f.y, f.z, f.ry); return [icehouseShed, icehouseBank, icehouseStone][lv - 1](K, f); },
   netloft(K, f, lv) { frames(K, f.x, f.y, f.z, f.ry); return [netloftRack, netloftMending, netloftFull][lv - 1](K, f); },
@@ -2543,7 +2523,7 @@ export function drawBuilding(K, plot, level, extra = {}) {
   const spots = {}; for (const k in r.spots || {}) { const [lx, ly, lz] = r.spots[k], [x, z] = W(lx, lz); spots[k] = { x, y: f.y + ly, z }; }
   const berths = (r.berths || []).map((b) => { const [x, z] = W(b.lx, b.lz); return { x, z, y: f.y, heading: f.ry, side: b.side }; });
   const beds = (r.beds || []).map((b) => { const [x, z] = W(b.x, b.z); return { x, z, y: f.y + b.y, w: b.w, d: b.d, ry: f.ry }; });
-  return { boxes, obstacles, walk, spots, berths, beds, room: r.room ? { ...r.room, p: f } : null, inside: r.inside || null, len: r.len, top: r.top ?? f.y + 4 };
+  return { boxes, obstacles, walk, spots, berths, beds, room: r.room ? { ...r.room, p: f } : null, inside: r.inside || null, trophy: r.trophy || null, len: r.len, top: r.top ?? f.y + 4 };
 }
 
 /** The far version: one box and a roof per building, in the plot's footprint (also the shadow caster near by). */
