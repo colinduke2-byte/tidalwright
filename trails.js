@@ -447,7 +447,31 @@ function trodden(K, T, surface, rng) {
   const m = new THREE.Mesh(g, trailMat()); m.name = 'isle-trail'; m.receiveShadow = true; m.castShadow = false; K.group.add(m);
   T.mesh = m;
 }
+/** The ground as the finest tiles draw it: straight between the heights of a 1 m grid (never above the true ground by more than the grid's own error). */
+function drawn(H, x, z) {
+  const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = H(i, j) ?? 0, b = H(i + 1, j) ?? 0, c = H(i, j + 1) ?? 0, d = H(i + 1, j + 1) ?? 0;
+  return Math.min((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v, H(x, z) ?? 0);
+}
 /** Timber steps across the path where it climbs faster than TRAIL.step: one every TRAIL.stepRise of rise, sunk into the slope. */
+/** One step on Stillwater Rock: two or three flat stones side by side, level, their feet down to the lowest rock that is drawn under them, chocked on the low side. dn: which way along ry is down hill. */
+function rockStep(K, x, z, ry, dn, rng) {
+  const H = K.H, b = K.builder, c = Math.cos(ry), sn = Math.sin(ry), n = rng() < 0.4 ? 3 : 2, W = TRAIL.hw * 2.3, mid = drawn(H, x, z) + 0.1; let u = -W / 2;   // (one level for the whole step: on a cross slope it goes into the bank on the one side and stands on its foot on the other)
+  for (let k = 0; k < n; k++) {
+    const w = (W / n) * (0.97 + rng() * 0.05), q = u + W / n / 2, d = 0.62 + rng() * 0.12; u += W / n;
+    const px = x + c * q + sn * dn * (rng() - 0.5) * 0.06, pz = z - sn * q + c * dn * (rng() - 0.5) * 0.06; let lo = 1e9, hi = -1e9;
+    for (const i of [-0.5, 0, 0.5]) for (const j of [-0.5, 0.5]) { const g = drawn(H, px + c * i * w + sn * j * d, pz - sn * i * w + c * j * d); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+    if (lo > mid - 0.02) continue; const top = mid + (rng() - 0.5) * 0.03, bot = Math.min(lo, mid - 0.2) - 0.1, m = S.mat(px, (top + bot) / 2, pz, dn * -0.02, ry + (rng() - 0.5) * 0.04, (rng() - 0.5) * 0.02, w, top - bot, d), col = ROCKS[(rng() * 3) | 0];
+    b.add(HEWN(), m, (v) => S.lerpC(ROCK_LO, col, (v.y - bot) / (top - bot) * 1.3 + (v.y > top - 0.05 ? 0.2 : 0), new THREE.Color()), { jitter: 0.07 });
+  }
+}
+const ROCKS = ['#b0a69e', '#a59b94', '#b9aea4'].map((c) => C(c)), ROCK_LO = C('#6f6862');
+let _hewn = null;
+/** A hewn block, 1 m each way, its upper edges worn off. */
+function HEWN() {
+  if (_hewn) return _hewn; const p = [], ix = [], ring = (y, r) => { for (const [a, b] of [[-0.5, -0.4], [-0.42, -0.5], [0.4, -0.5], [0.5, -0.42], [0.5, 0.4], [0.42, 0.5], [-0.4, 0.5], [-0.5, 0.42]]) p.push(a * r, y, b * r); };
+  ring(-0.5, 1.02); ring(0.36, 1); ring(0.5, 0.86); for (let r = 0; r < 2; r++) for (let k = 0; k < 8; k++) { const a = r * 8 + k, q = r * 8 + (k + 1) % 8; ix.push(a, a + 8, q, q, a + 8, q + 8); } for (let k = 1; k < 7; k++) ix.push(16, 16 + k + 1, 16 + k);
+  _hewn = new THREE.BufferGeometry(); _hewn.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); _hewn.setIndex(ix); return _hewn;
+}
 function* cutSteps(K, T, rng) {
   const H = K.H, b = K.builder, P = T.pts, laid = K.stepsLaid || (K.stepsLaid = []); let rise = 0;
   for (let i = 1; i < P.length; i++) {
@@ -457,10 +481,13 @@ function* cutSteps(K, T, rng) {
     const [x, z] = P[i], e = P[Math.min(P.length - 1, i + 1)], ry = Math.atan2(e[0] - P[i - 1][0], e[1] - P[i - 1][1]);   // square to the way as it goes on, not to the last metre of it
     if (laid.some((q) => q[2] !== T && Math.hypot(q[0] - x, q[1] - z) < TRAIL.hw * 2)) continue;   // where two ways meet the first one's steps serve both: timbers never cross
     laid.push([x, z, T]); if (K.pace.due()) { yield; K.pace.resume(); }
+    if (K.I.id === 'kelprock') { rockStep(K, x, z, ry, dy > 0 ? -1 : 1, rng); T.steps.push(i); continue; }   // (nobody carries timber to a bare rock: its steps are its own stone)
     // the timber lies along the ground's own cross fall, so neither end stands out of a hillside; two pegs hold it on the downhill side
-    const c = Math.cos(ry), sn = Math.sin(ry), w = TRAIL.hw * 1.05, hR = H(x + c * w, z - sn * w) ?? 0, hL = H(x - c * w, z + sn * w) ?? 0, rz = clamp(Math.atan2(hR - hL, 2 * w), -0.45, 0.45), y = Math.min(H(x, z) ?? 0, (hR + hL) / 2 + 0.04), col = rng() < 0.5 ? WOOD : WOOD_D, dn = dy > 0 ? -1 : 1;
-    S.box(b, x, y - 0.02, z, w * 2, 0.15, 0.16, col, ry, 0, rz);
-    if (T.footpath) for (const q of [-0.62, 0.62]) { const px = x + c * q + sn * dn * 0.11, pz = z - sn * q + c * dn * 0.11; S.box(b, px, (H(px, pz) ?? 0) - 0.03, pz, 0.06, 0.26, 0.06, WOOD_D, ry); }
+    const c = Math.cos(ry), sn = Math.sin(ry), w = TRAIL.hw * 1.05, hR = H(x + c * w, z - sn * w) ?? 0, hL = H(x - c * w, z + sn * w) ?? 0, rz = clamp(Math.atan2(hR - hL, 2 * w), -0.45, 0.45), y = Math.min(H(x, z) ?? 0, drawn(H, x, z) + 0.03, (hR + hL) / 2 + 0.04), col = rng() < 0.5 ? WOOD : WOOD_D, dn = dy > 0 ? -1 : 1;
+    // it is a riser, not a rail: its foot goes down to the lowest ground that is drawn under it, so on rough rock no daylight shows beneath it
+    let deep = 0.1; for (const q of [-0.9, -0.45, 0, 0.45, 0.9]) for (const f of [-0.08, 0.12]) { const gx = x + c * w * q + sn * dn * f, gz = z - sn * w * q + c * dn * f; deep = Math.max(deep, y + Math.tan(rz) * w * q - drawn(H, gx, gz) + 0.05); }
+    deep = Math.min(deep, 0.55); S.box(b, x, y + 0.055 - (deep + 0.055) / 2, z, w * 2, deep + 0.055, 0.16, col, ry, 0, rz);
+    if (T.footpath) for (const q of [-0.62, 0.62]) { const px = x + c * q + sn * dn * 0.11, pz = z - sn * q + c * dn * 0.11, g = drawn(H, px, pz), t = Math.max(g + 0.1, y + Math.tan(rz) * q + 0.02); S.box(b, px, (t + g - 0.16) / 2, pz, 0.06, t - g + 0.16, 0.06, WOOD_D, ry); }
     T.steps.push(i);
   }
 }

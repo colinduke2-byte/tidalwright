@@ -96,14 +96,14 @@ export function shape(I) {
     grass: '#8aa46a', grassDark: '#6b8a52', grassLight: '#b0c07a', rock: '#a99d95', rockDark: '#8b817a', soil: '#8a7e70', dry: '#a4a26e', wrack: '#4e4a40',
     beach: 6, beachMax: 3, highWater: 0.9, rockSlope: 0.95 });
   const JOINT = S.C('#3f3b38'), RISER = S.C('#6f6a66'), TAR = S.C('#383532'), BARN = S.C('#b3ad9d'), DRIP = S.C('#5a5550');
-  const lime = S.C('#ecebe2'), lichen = S.C('#d2a24a'), grey = S.C('#9c9a98'), pink = S.C('#b3a39c'), land = landPaint({ ...WORKED, paths: [] });   // its ways are only the trodden band (trails.js), not a painted strip twice as wide
+  const TURF = S.C('#7f9a56'), lime = S.C('#ecebe2'), lichen = S.C('#d2a24a'), grey = S.C('#9c9a98'), pink = S.C('#b3a39c'), land = landPaint({ ...WORKED, paths: [] });   // its ways are only the trodden band (trails.js), not a painted strip twice as wide
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     if (h > 0.9) {
       out.lerp(grey, 0.72).lerp(pink, sm(0, 0.6, N(x * 0.05, z * 0.05)) * 0.3);
       out.lerp(lichen, sm(0.5, 0.8, N(x * 0.3 + 2, z * 0.3)) * 0.35 * sm(1.5, 4, h));
       out.lerp(lime, sm(0.35, 0.75, N(x * 0.09 - 3, z * 0.09 + 1)) * sm(8, 16, h) * 0.6);
-      if (h > 10 && ny > 0.85) out.lerp(S.C('#8fa46a'), sm(0.3, 0.7, N(x * 0.07 + 8, z * 0.07)) * 0.5);   // thin turf on the top
+      if (h > 3.2 && ny > 0.78) out.lerp(TURF, sm(0.8, 0.9, ny) * sm(3.2, 5.5, h) * sm(-0.05, 0.3, N(x * 0.055 + 8, z * 0.055) + 0.35 * N(x * 0.21, z * 0.21 + 3)) * 0.8);   // turf wherever it can lie: on the treads, in the hollows and over the tops
       // I-16: joints. Two sets of straight cracks (the granite splits into blocks), wandering a little, dark and damp; and the
       // risers of the ledges in shadowed grey
       out.lerp(JOINT, jointAt(x, z) * sm(1.2, 2.5, h) * 0.75).lerp(RISER, sm(0.82, 0.55, ny) * 0.45 * sm(1.5, 3, h));
@@ -274,7 +274,7 @@ class Blocks {
   }
   mesh(name) {
     const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', this.pos], ['normal', this.nor], ['color', this.col]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); g.setIndex(this.ix);
-    const m = new THREE.Mesh(g, twinMaterial(S.mats().solid, 'plain')); m.name = name; m.castShadow = m.receiveShadow = true; still(m); return m;
+    const m = new THREE.Mesh(g, twinMaterial(S.mats().rock, 'plain')); m.name = name; m.castShadow = m.receiveShadow = true; still(m); return m;
   }
 }
 const still = (m) => { m.updateMatrix(); m.matrixAutoUpdate = false; m.userData.staticMatrix = true; };
