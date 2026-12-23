@@ -989,6 +989,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function disposeTown() {
     if (!built) return;
     group.remove(built.grp);
+    if (indoors) { indoors = false; SHARED.indoors.value = 0; get('audio')?.setIndoors?.(false); }   // (carried off from inside a room, as by a loaded game: the rain and the sound come back)
     for (const Ly of [built.glassL, built.glowL, built.sprL, built.sprL.refl]) TL.drop(Ly);
     built.leaves.dispose(); built.indoors.dispose(); built.rooms.dispose(); for (const c of built.lod.chunks) c.geo.dispose(); built.lampMesh.geometry.dispose(); built.mesh.geometry.dispose(); built.shadowProxy.geometry.dispose(); built.glassL.geo.dispose(); built.glowL.geo.dispose(); built.sprL.geo.dispose(); built.sprL.refl.geo.dispose(); built.doorGeo.dispose();
     built.grp.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.name === 'town-boat') o.geometry.dispose(); });

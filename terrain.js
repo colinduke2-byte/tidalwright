@@ -680,7 +680,7 @@ const WET_FRAG1 = () => `        if (uWet.z > 0.0 && vTwWorld.y > -0.12 && vTwWo
         }`;
 const WET_SHEEN1 = () => `        if (twWetK > 0.01) {
           vec3 twV = normalize(cameraPosition - vTwWorld), twN = twNu, twR = reflect(-normalize(uWetSun), twN);
-          float twSpec = pow(max(dot(twR, twV), 0.0), 22.0) * 0.7 + pow(1.0 - max(dot(twN, twV), 0.0), 4.0) * 0.26;
+          float twSpec = pow(max(dot(twR, twV), 0.0), 22.0) * 0.7 + pow(1.0 - clamp(dot(twN, twV), 0.0, 1.0), 4.0) * 0.26;
           outgoingLight += vec3(0.9, 0.96, 1.0) * twSpec * twWetK * (1.0 - 0.8 * uWetNight);
         }`;
 /** The sand's part of the ground's shader as it would be built now (tests/shore/wet-sand.mjs). */

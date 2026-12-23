@@ -59,7 +59,7 @@ function ringMaterial() {
         // never a closed hoop: the crest catches the light in pieces, and the pieces part as it widens
         float an = atan(vUv.y, vUv.x), br = 0.5 + 0.5 * sin(an * 3.0 + vSeed) * sin(an * 5.0 - vSeed * 2.3 + 1.0); br = smoothstep(0.12 + 0.35 * vU, 0.6 + 0.3 * vU, br);
         band *= br; inner *= br;
-        float a = (band + inner + foam) * pow(1.0 - vU, 1.6) * (vMode > 1.5 ? 0.55 : 0.7);
+        float a = (band + inner + foam) * pow(max(1.0 - vU, 0.0), 1.6) * (vMode > 1.5 ? 0.55 : 0.7);
         if (a < 0.01) discard;
         gl_FragColor = vec4(uCol, a);
         #include <fog_fragment>
