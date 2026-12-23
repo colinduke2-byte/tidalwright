@@ -18,6 +18,7 @@
 // Money, cash and the ledger are not touched here. Nothing here talks to the network.
 import * as THREE from 'three';
 import { roundBox } from './boatgear.js';
+import { rbox, loft, mug, WOODZ } from './cabinkit.js';
 import { JUNK_LIVE, onJunkTier } from './junk.js';
 import { BRIG, onBrigTier } from './brig.js';
 import { BARQUE, onBarqueTier } from './barque.js';
@@ -219,92 +220,134 @@ export const plaque = (text, sub) => (g, w, h) => {
 export function galleyUnit(c, z0, z1) {
   const { B, sole, xs, xh, COL, K: code } = c, up = V(0, 1, 0), yt = sole + (c.counter ?? 0.78), len = z1 - z0, mid = (z0 + z1) / 2;   // (c.counter: a sitting cabin's lower counter)
   B.tag('cabin-galley');
-  c.locker(-1, xs, sole + 0.002, yt, z0, z1, 3); B.tag('cabin-galley');
+  const zb0 = Math.max(z0 + 0.63, z1 - 0.58), bay = c.counter == null && Math.min(xh((zb0 + z1 - 0.07) / 2, yt - 0.3), xh(zb0, yt - 0.3)) - xs - 0.04 > 0.4;   // (room under the counter for a stove with an oven, hung in a bay of its own)
+  if (bay) { const zb = zb0 - 0.03, yb = yt - 0.5; c.locker(-1, xs, sole + 0.002, yt, z0, zb, 2); c.locker(-1, xs, sole + 0.002, yb, zb, z1 - 0.04, 1); c.locker(-1, xs, sole + 0.002, yt, z1 - 0.04, z1, 0); }
+  else c.locker(-1, xs, sole + 0.002, yt, z0, z1, 3);
+  B.tag('cabin-galley');
   B.box(0.022, 0.05, len, COL.woodDark, -(xs - 0.01), sole + 0.025, mid, 0, 0, 0, code.PANEL);                  // toe kick
   B.box(0.02, 0.04, len - 0.02, COL.wood, -xs + 0.01, yt + 0.02, mid, 0, 0, 0, code.PANEL);                       // the fiddle on the front edge
   const strip = (za, zb, xa, xb, y = yt, col = COL.teak, cd = code.PANEL) => {   // a piece of top between x = -xa and -xb ('hull' = to the hull)
     const xo = (v, z) => (v === 'hull' ? xh(z, y) : v);
     c.run(za, zb, (a, b) => B.quad(V(-xa, y, a), V(-xa, y, b), V(-xo(xb, b), y, b), V(-xo(xb, a), y, a), col, up, up, up, up, cd));
   };
-  // the counter top, with the sink's hole (aft) and the steel plate round it
-  const sc = z0 + 0.3, sa = sc - 0.19, sb = sc + 0.19, bx0 = xs + 0.06, bx1 = xs + 0.38;
-  strip(z0, sa, xs - 0.02, 'hull'); strip(sb, z1, xs - 0.02, 'hull');
+  const PAL = c.PAL || {}, enamel = PAL.stove || COL.iron, steel = !!PAL.stove && PAL.stove !== COL.iron, hang = c.hang || ((x, y, z, o, fn) => fn());
+  // the counter top, with the sink's hole (aft) and the steel plate round it; both keep clear of the hull where she is narrow
+  const hullX = (za, zb) => Math.min(xh(za, yt), xh((za + zb) / 2, yt), xh(zb, yt));
+  const sc = z0 + 0.3, sa = sc - 0.19, sb = sc + 0.19, bx0 = xs + 0.06, bx1 = Math.min(xs + 0.38, hullX(sa, sb) - 0.12);
+  const zs0 = Math.max(sb + 0.14, z1 - 0.58), zs1 = z1 - 0.07, zc = (zs0 + zs1) / 2, sx0 = xs + 0.04, sx1 = Math.min(xs + 0.46, hullX(zs0, zs1) - 0.03), scx = -(sx0 + sx1) / 2;
+  const deepStove = bay;
+  strip(z0, sa, xs - 0.02, 'hull'); strip(sb, deepStove ? zs0 - 0.03 : z1, xs - 0.02, 'hull');
+  if (deepStove) { strip(zs1 + 0.03, z1, xs - 0.02, 'hull'); strip(zs0 - 0.03, zs1 + 0.03, sx1 + 0.02, 'hull'); }
   strip(sa, sb, xs - 0.02, bx0 - 0.03); strip(sa, sb, bx1 + 0.03, 'hull');
   for (const [za, zb] of [[sa, sa + 0.03], [sb - 0.03, sb]]) strip(za, zb, bx0 - 0.03, bx1 + 0.03, yt + 0.004, K_STEEL, code.METAL);
   for (const [xa, xb] of [[bx0 - 0.03, bx0], [bx1, bx1 + 0.03]]) strip(sa + 0.03, sb - 0.03, xa, xb, yt + 0.004, K_STEEL, code.METAL);
-  // the basin: four steel walls and a floor, a drain
-  const yf = yt - 0.14, st = K_STEEL;
-  const wall = (a, b, n) => B.quad(a, V(b.x, a.y, b.z), V(b.x, yf, b.z), V(a.x, yf, a.z), st, n, n, n, n, code.METAL);
-  wall(V(-bx0, yt, sa + 0.03), V(-bx1, yt, sa + 0.03), V(0, 0, 1)); wall(V(-bx1, yt, sb - 0.03), V(-bx0, yt, sb - 0.03), V(0, 0, -1));
-  B.quad(V(-bx0, yt, sb - 0.03), V(-bx0, yt, sa + 0.03), V(-bx0, yf, sa + 0.03), V(-bx0, yf, sb - 0.03), st, V(-1, 0, 0), V(-1, 0, 0), V(-1, 0, 0), V(-1, 0, 0), code.METAL);
-  B.quad(V(-bx1, yt, sa + 0.03), V(-bx1, yt, sb - 0.03), V(-bx1, yf, sb - 0.03), V(-bx1, yf, sa + 0.03), st, V(1, 0, 0), V(1, 0, 0), V(1, 0, 0), V(1, 0, 0), code.METAL);
-  B.quad(V(-bx0, yf, sa + 0.03), V(-bx1, yf, sa + 0.03), V(-bx1, yf, sb - 0.03), V(-bx0, yf, sb - 0.03), '#7f898f', up, up, up, up, code.METAL);
-  B.geo(new THREE.CylinderGeometry(0.022, 0.022, 0.004, 10), '#2a2f33', B.at(-(bx0 + bx1) / 2, yf + 0.003, sc));
-  // the tap: a brass goose-neck on the outboard side of the basin, a pump handle beside it
-  const tx = -(bx1 + 0.08);
-  B.rod(V(tx, yt, sc), V(tx, yt + 0.2, sc), 0.016, 0.014, COL.brass, 6, true);
-  B.rod(V(tx, yt + 0.2, sc), V(tx + 0.1, yt + 0.22, sc), 0.012, 0.012, COL.brass, 6, true);
-  B.rod(V(tx + 0.1, yt + 0.22, sc), V(tx + 0.12, yt + 0.16, sc), 0.012, 0.012, COL.brass, 6, true);
-  B.rod(V(tx, yt + 0.19, sc - 0.03), V(tx, yt + 0.19, sc + 0.03), 0.007, 0.007, COL.brass, 4, true);
-  B.rod(V(tx - 0.07, yt, sc + 0.1), V(tx - 0.07, yt + 0.12, sc + 0.1), 0.012, 0.012, COL.brass, 5, true);
-  B.rod(V(tx - 0.07, yt + 0.12, sc + 0.1), V(tx - 0.03, yt + 0.18, sc + 0.1), 0.008, 0.008, COL.woodDark, 5, true);
-  // the stove: an iron box with two burners, a pot grid and a rail round it, brass knobs on its front
-  const zs0 = Math.max(sb + 0.14, z1 - 0.58), zs1 = z1 - 0.07, zc = (zs0 + zs1) / 2, sx0 = xs + 0.06, sx1 = xs + 0.46, scx = -(sx0 + sx1) / 2, sy = yt + 0.09;
-  B.box(sx1 - sx0, 0.09, zs1 - zs0, COL.iron, scx, yt + 0.045, zc, 0, 0, 0, code.METAL);
-  B.box(sx1 - sx0 + 0.02, 0.012, zs1 - zs0 + 0.02, COL.iron, scx, sy + 0.006, zc, 0, 0, 0, code.METAL);
-  const bz = [zc - (zs1 - zs0) * 0.25, zc + (zs1 - zs0) * 0.25];
-  for (const z of bz) {
-    B.geo(new THREE.TorusGeometry(0.052, 0.008, 5, 16), '#6a5f55', B.at(scx, sy + 0.015, z, Math.PI / 2, 0, 0), code.METAL);
-    B.geo(new THREE.TorusGeometry(0.03, 0.006, 5, 12), '#6a5f55', B.at(scx, sy + 0.013, z, Math.PI / 2, 0, 0), code.METAL);
-    for (const a of [0, Math.PI / 2]) B.box(0.19, 0.012, 0.012, COL.iron, scx, sy + 0.04, z, 0, a, 0, code.METAL);
+  // the basin: four steel walls that lean in to its floor, a drain, washing-up water and a plate and a brush in it
+  const yf = yt - 0.13, st = K_STEEL, q = 0.02, za3 = sa + 0.03, zb3 = sb - 0.03, P = (x, y, z) => V(-x, y, z);
+  const side = (a, b, cc, d, n) => { n.normalize(); B.quad(a, b, cc, d, st, n, n, n, n, code.METAL); };
+  side(P(bx0, yt, za3), P(bx1, yt, za3), P(bx1 - q, yf, za3 + q), P(bx0 + q, yf, za3 + q), V(0, 0.2, 1)); side(P(bx0, yt, zb3), P(bx1, yt, zb3), P(bx1 - q, yf, zb3 - q), P(bx0 + q, yf, zb3 - q), V(0, 0.2, -1));
+  side(P(bx0, yt, za3), P(bx0, yt, zb3), P(bx0 + q, yf, zb3 - q), P(bx0 + q, yf, za3 + q), V(-1, 0.2, 0)); side(P(bx1, yt, za3), P(bx1, yt, zb3), P(bx1 - q, yf, zb3 - q), P(bx1 - q, yf, za3 + q), V(1, 0.2, 0));
+  B.quad(P(bx0 + q, yf, za3 + q), P(bx1 - q, yf, za3 + q), P(bx1 - q, yf, zb3 - q), P(bx0 + q, yf, zb3 - q), '#8a9398', up, up, up, up, code.METAL);
+  B.geo(new THREE.CylinderGeometry(0.022, 0.022, 0.004, 10), '#2a2f33', B.at(-(bx0 + bx1) / 2, yf + 0.003, sc - 0.06)); B.geo(new THREE.TorusGeometry(0.022, 0.003, 4, 12), COL.brass, B.at(-(bx0 + bx1) / 2, yf + 0.005, sc - 0.06, Math.PI / 2, 0, 0), code.METAL);
+  B.quad(P(bx0 + 0.012, yf + 0.045, za3 + 0.012), P(bx1 - 0.012, yf + 0.045, za3 + 0.012), P(bx1 - 0.012, yf + 0.045, zb3 - 0.012), P(bx0 + 0.012, yf + 0.045, zb3 - 0.012), '#8fb0b4', up, up, up, up, code.METAL);
+  B.geo(new THREE.CylinderGeometry(0.07, 0.045, 0.014, 14), '#e9e3d4', B.at(-(bx1 - 0.075), yf + 0.075, sc + 0.075, 0.55, 0, 0.3)); B.geo(new THREE.CylinderGeometry(0.045, 0.045, 0.004, 14), '#7da0b5', B.at(-(bx1 - 0.075) + 0.002, yf + 0.082, sc + 0.071, 0.55, 0, 0.3));
+  // the tap: a brass swan neck on the outboard side of the basin, a pump handle beside it
+  const tx = -(bx1 + 0.05), neck = [[0, 0], [0, 0.14], [0.012, 0.185], [0.05, 0.21], [0.09, 0.195], [0.105, 0.15]];
+  B.geo(new THREE.CylinderGeometry(0.018, 0.024, 0.02, 10), COL.brass, B.at(tx, yt + 0.01, sc), code.METAL);
+  for (let i = 1; i < neck.length; i++) B.rod(V(tx + neck[i - 1][0], yt + neck[i - 1][1], sc), V(tx + neck[i][0], yt + neck[i][1], sc), 0.01, i === neck.length - 1 ? 0.011 : 0.01, COL.brass, 7, true);
+  B.rod(V(tx, yt + 0.09, sc - 0.03), V(tx, yt + 0.09, sc + 0.03), 0.006, 0.006, COL.brass, 5, true); for (const d of [-1, 1]) B.geo(new THREE.SphereGeometry(0.01, 6, 4), COL.brass, B.at(tx, yt + 0.09, sc + d * 0.034), code.METAL);
+  B.rod(V(tx - 0.015, yt, sc + 0.12), V(tx - 0.015, yt + 0.11, sc + 0.12), 0.013, 0.011, COL.brass, 7, true); B.rod(V(tx - 0.015, yt + 0.11, sc + 0.12), V(tx + 0.075, yt + 0.15, sc + 0.12), 0.007, 0.007, COL.brass, 5, true); B.geo(new THREE.SphereGeometry(0.014, 7, 5), COL.woodDark, B.at(tx + 0.08, yt + 0.152, sc + 0.12));
+  // a board grooved to drain abaft it (z0 to the basin), a loaf on it where there is no room elsewhere
+  { const n = Math.max(3, Math.round((bx1 - bx0) / 0.05)); for (let i = 0; i < n; i++) B.box(0.008, 0.003, Math.max(0.05, sa - z0 - 0.06), COL.woodDark, -(bx0 + (i + 0.5) * (bx1 - bx0) / n), yt + 0.002, (z0 + sa) / 2 + 0.01); }
+  // The stove, in its gimbals. With an oven (deepStove) it hangs in a bay cut in the counter; else a two-burner hob stands on it. It hangs
+  // plumb while she heels (cabins.js plan.hangs), its pan and kettle held by the rail and the clamps.
+  const w = sx1 - sx0, dz = zs1 - zs0, hs = deepStove ? 0.36 : 0.1, sy = deepStove ? yt + 0.035 : yt + 0.13, piv = sy - 0.03, blk = COL.iron;
+  for (const z of [zs0 - 0.022, zs1 + 0.022]) {   // the brackets it hangs from, a brass pin each end
+    B.geo(rbox(0.05, piv - yt + 0.035, 0.012, 0.004), deepStove ? COL.brass : blk, B.at(scx, (yt + piv + 0.02) / 2 - (deepStove ? 0.01 : 0.0), z), code.METAL);
+    B.geo(new THREE.CylinderGeometry(0.013, 0.013, 0.03, 10), COL.brass, B.at(scx, piv, z, Math.PI / 2, 0, 0), code.METAL);
   }
-  for (const z of bz) B.geo(new THREE.CylinderGeometry(0.014, 0.014, 0.02, 8), COL.brass, B.at(-(sx0 - 0.005), yt + 0.045, z, 0, 0, Math.PI / 2), code.METAL);
-  const rail = (a, b) => B.rod(a, b, 0.006, 0.006, COL.brass, 4, true);
-  for (const [px, pz] of [[sx0 + 0.015, zs0 + 0.015], [sx0 + 0.015, zs1 - 0.015], [sx1 - 0.015, zs0 + 0.015], [sx1 - 0.015, zs1 - 0.015]]) rail(V(-px, sy, pz), V(-px, sy + 0.1, pz));
-  for (const y of [sy + 0.1]) { rail(V(-(sx0 + 0.015), y, zs0 + 0.015), V(-(sx0 + 0.015), y, zs1 - 0.015)); rail(V(-(sx1 - 0.015), y, zs0 + 0.015), V(-(sx1 - 0.015), y, zs1 - 0.015)); rail(V(-(sx0 + 0.015), y, zs0 + 0.015), V(-(sx1 - 0.015), y, zs0 + 0.015)); rail(V(-(sx0 + 0.015), y, zs1 - 0.015), V(-(sx1 - 0.015), y, zs1 - 0.015)); }
-  // a pot with its lid on the aft burner, the copper kettle on the forward one
-  const py = sy + 0.052;
-  B.geo(new THREE.CylinderGeometry(0.07, 0.066, 0.11, 14), '#4d565c', B.at(scx, py + 0.055, bz[0]), code.METAL);
-  B.geo(new THREE.CylinderGeometry(0.074, 0.074, 0.012, 14), '#59636a', B.at(scx, py + 0.116, bz[0]), code.METAL);
-  B.geo(new THREE.SphereGeometry(0.014, 6, 4), COL.woodDark, B.at(scx, py + 0.13, bz[0]));
-  for (const s of [-1, 1]) B.geo(new THREE.TorusGeometry(0.02, 0.006, 4, 8), COL.iron, B.at(scx, py + 0.09, bz[0] + s * 0.078, 0, Math.PI / 2, 0), code.METAL);
-  B.geo(new THREE.SphereGeometry(0.075, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), '#c8693c', B.at(scx, py + 0.034, bz[1], 0, 0, 0, 1, 1, 1), code.METAL);
-  B.geo(new THREE.CylinderGeometry(0.058, 0.07, 0.04, 12), '#c8693c', B.at(scx, py + 0.01, bz[1]), code.METAL);
-  B.rod(V(scx + 0.05, py + 0.06, bz[1] - 0.02), V(scx + 0.12, py + 0.1, bz[1] - 0.04), 0.014, 0.008, '#c8693c', 5, true);
-  B.geo(new THREE.TorusGeometry(0.055, 0.006, 4, 12, Math.PI), COL.iron, B.at(scx, py + 0.075, bz[1], 0, Math.PI / 2, 0), code.METAL);
-  // a tin mug by the sink; two pans and a ladle hung on the house wall above the counter
-  B.geo(new THREE.CylinderGeometry(0.035, 0.032, 0.08, 10), '#e7e2d6', B.at(-(xs + 0.2), yt + 0.04, sb + 0.1));
-  B.geo(new THREE.TorusGeometry(0.022, 0.007, 5, 10), '#e7e2d6', B.at(-(xs + 0.2) - 0.04, yt + 0.045, sb + 0.1, 0, Math.PI / 2, 0));
+  if (deepStove) {   // the bay: its lining, tiled behind
+    const yb = yt - 0.5, xb = Math.min(sx1 + 0.02, xh(zc, yb) - 0.02), n0 = V(1, 0, 0);
+    B.quad(P(sx1 + 0.02, yt, zs0 - 0.03), P(sx1 + 0.02, yt, zs1 + 0.03), P(xb, yb, zs1 + 0.03), P(xb, yb, zs0 - 0.03), '#5d6a6e', n0, n0, n0, n0, code.METAL);
+    for (const [z, d] of [[zs0 - 0.03, 1], [zs1 + 0.03, -1]]) { const n = V(0, 0, d); B.quad(P(xs, yt + 0.001, z), P(sx1 + 0.02, yt + 0.001, z), P(xb, yb, z), P(xs, yb, z), COL.wood, n, n, n, n, code.PANEL); }
+    B.quad(P(xs, yb, zs0 - 0.03), P(xb, yb, zs0 - 0.03), P(xb, yb, zs1 + 0.03), P(xs, yb, zs1 + 0.03), COL.woodDark, up, up, up, up, code.PANEL);
+  }
+  const bz = [zc - dz * 0.25, zc + dz * 0.25], bk = Math.min(1, w / 0.3);
+  hang(scx, piv, zc, { ax: 0, lz: deepStove ? [-0.32, 0.32] : [-0.42, 0.42], len: 0.3 }, () => {
+    const top = sy, front = -sx0;
+    B.geo(rbox(w, hs, dz, 0.012), enamel, B.at(scx, top - hs / 2, zc), steel && enamel[1] !== 'e' ? code.METAL : code.PAINT);
+    B.geo(rbox(w - 0.02, 0.012, dz - 0.02, 0.004), blk, B.at(scx, top + 0.006, zc), code.METAL);   // the hob
+    for (const z of bz) {   // each burner: a brass ring in an iron cup, a pan stand of four bars
+      B.geo(new THREE.CylinderGeometry(0.05 * bk, 0.056 * bk, 0.012, 14), '#4d565c', B.at(scx, top + 0.016, z), code.METAL); B.geo(new THREE.CylinderGeometry(0.03 * bk, 0.034 * bk, 0.014, 12), COL.brass, B.at(scx, top + 0.026, z), code.METAL);
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.785; B.box(0.075 * bk, 0.01, 0.008, blk, scx + Math.cos(a) * 0.06 * bk, top + 0.04, z - Math.sin(a) * 0.06 * bk, 0, a, 0, code.METAL); B.box(0.008, 0.034, 0.008, blk, scx + Math.cos(a) * 0.096 * bk, top + 0.024, z - Math.sin(a) * 0.096 * bk, 0, a, 0, code.METAL); }
+    }
+    const rail = (a, b, r = 0.005) => B.rod(a, b, r, r, COL.brass, 6, true), xa = -(sx0 + 0.012), xb = -(sx1 - 0.012), yr = top + 0.075, z2 = [zs0 + 0.012, zs1 - 0.012];   // the fiddle rail, and a clamp to each pan
+    for (const x of [xa, xb]) { rail(V(x, yr, z2[0]), V(x, yr, z2[1])); for (const z of z2) rail(V(x, top, z), V(x, yr, z)); } for (const z of z2) rail(V(xa, yr, z), V(xb, yr, z));
+    for (const z of bz) for (const d of [-1, 1]) rail(V(xa, yr, z + d * 0.055), V(scx + 0.066 * bk, yr - 0.004, z + d * 0.035), 0.004);
+    // the front: brass taps, and an oven door with its window and its rail, a cloth over it
+    const kn = deepStove ? [zc - dz * 0.36, zc - dz * 0.22, zc + dz * 0.22] : bz;
+    for (const z of kn) { B.geo(new THREE.CylinderGeometry(0.014, 0.017, 0.018, 10), COL.brass, B.at(front + 0.009, top - 0.04, z, 0, 0, -Math.PI / 2), code.METAL); B.box(0.006, 0.026, 0.006, COL.woodDark, front + 0.021, top - 0.04, z, 0.3, 0, 0); }
+    if (deepStove) {
+      B.geo(rbox(0.014, hs - 0.11, dz - 0.07, 0.006), enamel, B.at(front + 0.006, top - 0.09 - (hs - 0.11) / 2, zc), enamel[1] === 'e' ? code.PAINT : code.METAL);
+      B.geo(rbox(0.006, hs - 0.21, dz - 0.19, 0.003), '#231b18', B.at(front + 0.0145, top - 0.105 - (hs - 0.11) / 2, zc), code.METAL);
+      rail(V(front + 0.034, top - 0.1, zc - dz / 2 + 0.06), V(front + 0.034, top - 0.1, zc + dz / 2 - 0.06), 0.006); for (const d of [-1, 1]) rail(V(front + 0.01, top - 0.1, zc + d * (dz / 2 - 0.08)), V(front + 0.034, top - 0.1, zc + d * (dz / 2 - 0.08)));
+      const cz = zc + dz * 0.12, cl = PAL.cloth || '#e9dfc2', st2 = '#b5483a';
+      for (const [dx, hh] of [[0.0415, 0.2], [0.027, 0.15]]) { B.box(0.003, hh, 0.13, cl, front + dx, top - 0.097 - hh / 2, cz, 0, 0, 0, code.CLOTH); for (const d of [0.03, 0.045]) B.box(0.0036, 0.008, 0.131, st2, front + dx, top - 0.097 - hh + d, cz, 0, 0, 0, code.CLOTH); }
+      B.box(0.018, 0.004, 0.13, cl, front + 0.034, top - 0.0955, cz, 0, 0, 0, code.CLOTH);
+    }
+    // a pan with its lid on the aft burner, the copper kettle on the forward one: stood on the bars
+    const py = top + 0.045, pk = bk;
+    B.geo(loft([[0, 0.058 * pk, 0.058 * pk], [0.004, 0.064 * pk, 0.064 * pk], [0.1, 0.068 * pk, 0.068 * pk], [0.104, 0.073 * pk, 0.073 * pk], [0.112, 0.071 * pk, 0.071 * pk], [0.128, 0.03, 0.03], [0.13, 0.001, 0.001]], 16, false), '#2f5f86', B.at(scx, py, bz[0]), code.PAINT);
+    B.geo(new THREE.TorusGeometry(0.0725 * pk, 0.003, 4, 18), '#f1ead9', B.at(scx, py + 0.105, bz[0], Math.PI / 2, 0, 0), code.PAINT);
+    B.geo(new THREE.CylinderGeometry(0.013, 0.008, 0.018, 8), COL.woodDark, B.at(scx, py + 0.138, bz[0]));
+    for (const s of [-1, 1]) B.geo(new THREE.TorusGeometry(0.018, 0.005, 4, 8, Math.PI), '#2f5f86', B.at(scx, py + 0.078, bz[0] + s * 0.066 * pk, 0, -s * Math.PI / 2, 0), code.PAINT);
+    const cu = '#c8693c', kz = bz[1];
+    B.geo(loft([[0, 0.062 * pk, 0.062 * pk], [0.01, 0.075 * pk, 0.075 * pk], [0.05, 0.074 * pk, 0.074 * pk], [0.088, 0.05 * pk, 0.05 * pk], [0.098, 0.034 * pk, 0.034 * pk], [0.108, 0.02, 0.02], [0.11, 0.001, 0.001]], 16), cu, B.at(scx, py, kz), code.METAL);
+    B.geo(new THREE.SphereGeometry(0.01, 7, 5), COL.woodDark, B.at(scx, py + 0.118, kz));
+    B.rod(V(scx + 0.045 * pk, py + 0.045, kz - 0.045 * pk), V(scx + 0.075 * pk, py + 0.088, kz - 0.075 * pk), 0.015, 0.008, cu, 7, true);
+    B.geo(new THREE.TorusGeometry(0.055 * pk, 0.0045, 5, 12, Math.PI), blk, B.at(scx, py + 0.078, kz, 0, Math.PI * 0.75, 0), code.METAL); B.rod(V(scx - 0.02, py + 0.134, kz - 0.02), V(scx + 0.02, py + 0.134, kz + 0.02), 0.008, 0.008, COL.woodDark, 6, true);
+  });
+  // stores on a shelf along the hull behind the counter, each behind its fiddle: jars, a bottle, a caddy; mugs on hooks under it
+  const ys = yt + (c.counter != null ? 0.3 : 0.2), g0 = z0 + 0.05, g1 = z1 - 0.05, room = Math.min(c.yd(g0), c.yd(g1)) - ys;
+  if (room > 0.2) {
+    B.tag('cabin-galley');
+    const sh = 0.105, xi = (z, y = ys) => xh(z, y) - sh;
+    c.run(g0, g1, (a, b) => { B.quad(P(xi(a), ys, a), P(xi(b), ys, b), P(xh(b, ys), ys, b), P(xh(a, ys), ys, a), COL.wood, up, up, up, up, code.PANEL); const nf = V(1, 0, 0), nd = V(0, -1, 0);
+      B.quad(P(xi(a), ys - 0.012, a), P(xi(b), ys - 0.012, b), P(xi(b), ys + 0.035, b), P(xi(a), ys + 0.035, a), COL.wood, nf, nf, nf, nf, WOODZ); B.quad(P(xi(a), ys - 0.012, a), P(xi(b), ys - 0.012, b), P(xh(b, ys - 0.012), ys - 0.012, b), P(xh(a, ys - 0.012), ys - 0.012, a), COL.wood, nd, nd, nd, nd, code.PANEL); });
+    const J = [['#c9b58a', 0.034, 0.1, 1], ['#8c5a34', 0.034, 0.1, 1], ['#d8d2bc', 0.034, 0.12, 1], ['#3f6b4a', 0.028, 0.15, 2], ['#a8402f', 0.036, 0.085, 3], ['#d9c07a', 0.034, 0.1, 1], ['#5b7f96', 0.04, 0.09, 3], ['#4a3a2a', 0.027, 0.15, 2], ['#e2d8c0', 0.034, 0.11, 1]];
+    for (let k = 0, z = g0 + 0.05; z < g1 - 0.04; k++) { const [col, r, h0, kind] = J[(k * 4 + 1) % J.length], hh = Math.min(h0, room - 0.05), x = -(xi(z) + 0.012 + r);
+      if (kind === 2) B.geo(loft([[0, r, r], [hh * 0.6, r, r], [hh * 0.78, r * 0.4, r * 0.4], [hh, r * 0.38, r * 0.38]], 9), col, B.at(x, ys + 0.001, z), code.METAL);
+      else { B.geo(new THREE.CylinderGeometry(r, r, hh, 10), col, B.at(x, ys + hh / 2, z), kind === 1 ? code.PAINT : code.PAINT); B.geo(new THREE.CylinderGeometry(r * 1.05, r * 1.05, 0.014, 10), kind === 1 ? COL.brass : col, B.at(x, ys + hh + 0.004, z), kind === 1 ? code.METAL : code.PAINT); if (kind === 1) B.geo(new THREE.CylinderGeometry(r * 1.015, r * 1.015, hh * 0.35, 10, 1, true), '#efe6cf', B.at(x, ys + hh * 0.45, z)); }
+      z += r * 2 + 0.018; }
+    const cups = ['#e7e2d6', '#3f6f93', '#e7e2d6', '#b5483a'];
+    for (let k = 0; k < 4; k++) { const z = sb + 0.04 + k * 0.095; if (z > zs0 - 0.02 && !deepStove && k > 1) break; if (z > g1) break; const x = -(xi(z) + 0.02), y = ys - 0.035; B.rod(V(x, ys - 0.012, z), V(x, y, z), 0.003, 0.003, COL.brass, 4); mug(B, x, y - 0.066, z, cups[k], 0, 0.82); }
+  }
+  // a mug by the sink; two pans hung on the wall above the counter (on the hull's side where that is what is there)
+  mug(B, -(xs + 0.1), yt + 0.001, sb + 0.055, '#e7e2d6', 1.2);
   const wy = yt + 0.46;
-  for (const [z, r, col] of [[zs0 + 0.08, 0.1, COL.iron], [zs0 + 0.34, 0.075, '#4d565c']]) {
-    const wall = (y) => -((c.counter != null && y < c.yd(z) ? xh(z, y) : c.xWall(y, z)) - 0.014), y = c.counter != null ? Math.max(wy - 0.12, c.yd(z) + r + 0.04) : wy - 0.12, yh = y + r + 0.15;   // (on the hull lining where it hangs below the side deck)
+  if (c.counter == null) for (const [z, r, col] of [[zs0 + 0.08, 0.1, COL.iron], [zs0 + 0.34, 0.075, '#c8693c']]) {
+    const wall = (y) => -(c.xWall(y, z) - 0.014), y = Math.max(wy - 0.12, c.yd(z) + r + 0.02), yh = y + r + 0.15;
+    if (yh > c.yc - 0.05) continue;
     B.geo(new THREE.CylinderGeometry(r, r * 0.86, 0.026, 16), col, B.at(wall(y) + 0.008, y, z, 0, 0, -Math.PI / 2), code.METAL);
     B.rod(V(wall(y + r) + 0.012, y + r - 0.01, z), V(wall(yh) + 0.012, yh, z), 0.009, 0.011, COL.woodDark, 6, true);   // hung by its handle on a brass hook
     B.rod(V(wall(yh) - 0.01, yh - 0.012, z), V(wall(yh) + 0.035, yh - 0.012, z), 0.005, 0.005, COL.brass, 5);
   }
-  // a brass oil lamp on gimbals on the hull over the sink
-  const lz = sc, ly = yt + 0.22, lx = -(xh(lz, yt + 0.25) - 0.09);
-  B.box(0.09, 0.02, 0.02, COL.brass, lx - 0.04, ly - 0.02, lz, 0, 0, 0, code.METAL);
-  B.geo(new THREE.CylinderGeometry(0.035, 0.04, 0.05, 10), COL.brass, B.at(lx, ly - 0.06, lz), code.METAL);
-  c.Bg.geo(new THREE.CylinderGeometry(0.028, 0.035, 0.1, 10, 1, true), '#ffffff', c.Bg.at(lx, ly + 0.01, lz));
-  B.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.07, 5), COL.glowLamp, B.at(lx, ly, lz), code.GLOW);
+  // a brass oil lamp on gimbals over the sink, from the stores' shelf or the hull
+  const lz = sc - 0.02, ly = yt + (room > 0.2 ? ys - yt - 0.12 : 0.22), lx = -(xh(lz, ly) - (room > 0.2 ? 0.135 : 0.09));
+  B.rod(V(lx - 0.08, ly - 0.03, lz), V(lx - 0.03, ly - 0.05, lz), 0.006, 0.006, COL.brass, 5, true); B.geo(new THREE.TorusGeometry(0.036, 0.004, 4, 14), COL.brass, B.at(lx, ly - 0.045, lz, Math.PI / 2, 0, 0), code.METAL);
+  B.geo(loft([[-0.085, 0.001, 0.001], [-0.084, 0.02, 0.02], [-0.07, 0.03, 0.03], [-0.045, 0.031, 0.031], [-0.03, 0.018, 0.018], [-0.022, 0.018, 0.018]], 12), COL.brass, B.at(lx, ly, lz), code.METAL);
+  c.Bg.geo(new THREE.CylinderGeometry(0.017, 0.024, 0.085, 10, 1, true), '#ffffff', c.Bg.at(lx, ly + 0.02, lz));
+  B.geo(new THREE.SphereGeometry(0.011, 6, 5), COL.glowLamp, B.at(lx, ly - 0.002, lz, 0, 0, 0, 1, 1.9, 1), code.GLOW);
   c.lamps.push({ local: V(lx, ly, lz), col: new THREE.Color('#ffb25e'), power: 0.11, flicker: 1.3 });
   // fiddles at the counter's two ends (the front one is above), so nothing slides off in a seaway
   B.tag('cabin-galley-fiddles');
-  for (const [z, d] of [[z0 + 0.012, 1], [z1 - 0.012, -1]]) { const xa = xs - 0.01, xb = xh(z, yt) - 0.02; if (xb > xa + 0.05) B.box(xb - xa, 0.045, 0.018, COL.wood, -(xa + xb) / 2, yt + 0.022, z + d * 0.0, 0, 0, 0, code.PANEL); }
-  // the stove hangs in gimbals: an iron cradle at each end with its pivot pin, so it stays level as she heels
-  for (const z of [zs0 - 0.018, zs1 + 0.018]) {
-    B.box(sx1 - sx0 - 0.06, 0.016, 0.012, COL.iron, scx, yt + 0.01, z, 0, 0, 0, code.METAL);
-    B.box(0.016, 0.12, 0.012, COL.iron, scx, yt + 0.06, z, 0, 0, 0, code.METAL);
-    B.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.03, 8), COL.brass, B.at(scx, yt + 0.11, z, Math.PI / 2, 0, 0), code.METAL);
-  }
+  for (const z of [z0 + 0.012, z1 - 0.012]) { const xa = xs - 0.01, xb = xh(z, yt) - 0.02; if (xb > xa + 0.05) B.box(xb - xa, 0.045, 0.018, COL.wood, -(xa + xb) / 2, yt + 0.022, z, 0, 0, 0, code.PANEL); }
   // a fiddled plate rack between the sink and the stove, where there is room: plates on edge behind a bar
-  const r0 = sb + 0.16, r1 = zs0 - 0.04, ry = yt + 0.04;   // (clear of the mug by the sink)
-  if (r1 - r0 > 0.16) {
-    const rx = -(xs + 0.33), rc = (r0 + r1) / 2, n = Math.min(6, Math.floor((r1 - r0 - 0.04) / 0.035));
+  const r0 = sb + 0.11, r1 = zs0 - 0.05, ry = yt + 0.04;   // (clear of the mug by the sink)
+  if (r1 - r0 > 0.1) {
+    const rx = -(xs + 0.27), rc = (r0 + r1) / 2, n = Math.min(6, Math.floor((r1 - r0 - 0.02) / 0.03));
     B.box(0.2, 0.012, r1 - r0, COL.wood, rx, ry - 0.034, rc, 0, 0, 0, code.PANEL);
     for (const dx of [-0.08, 0.08]) B.box(0.012, 0.09, r1 - r0, COL.wood, rx + dx, ry, rc, 0, 0, 0, code.PANEL);
-    for (let i = 0; i < n; i++) B.geo(new THREE.CylinderGeometry(0.085, 0.085, 0.012, 14), i % 2 ? '#e9e3d4' : '#d8e2e6', B.at(rx, ry + 0.06, r0 + 0.04 + i * 0.035, Math.PI / 2, 0, 0), code.PAINT);
+    for (let i = 0; i < n; i++) B.geo(new THREE.CylinderGeometry(0.085, 0.085, 0.009, 16), i % 2 ? '#e9e3d4' : '#c9d8de', B.at(rx, ry + 0.06, r0 + 0.02 + i * 0.03, Math.PI / 2, 0, 0), code.PAINT);
   }
   return { sink: { z: sc }, stove: { z: zc, z0: zs0, z1: zs1 } };
 }
