@@ -31,7 +31,9 @@ export function createTouchKeys({ player, rodState = () => '', busy = () => fals
   const st = document.createElement('style'); st.textContent = `
 .tw-tkey { position: fixed; right: calc(208px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 60; min-height: 56px; max-width: min(240px, calc(100vw - 224px)); padding: 8px 14px; border: 0; border-radius: 12px; background: var(--panel); color: var(--ink); font: inherit; font-size: 15px; text-align: center; touch-action: none; }
 .tw-tkey[hidden] { display: none; }
-@media (max-height: 520px) { .tw-tkey { max-width: min(240px, calc(100vw - 536px)); } }   /* (a phone on its side: the tool bar has the bottom left) */`;
+@media (max-height: 520px) { .tw-tkey { max-width: min(240px, calc(100vw - 536px)); } }   /* (a phone on its side: the tool bar has the bottom left) */
+body .twfh-offer, body .twfh-hint { bottom: calc(312px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 32px); box-sizing: border-box; flex-wrap: wrap; white-space: normal; }   /* (firsthour.js's card lay over the steering buttons and ran off both edges) */
+@media (max-height: 520px) { body .twfh-offer, body .twfh-hint { left: 16px; transform: none; bottom: calc(126px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 316px); } }`;
   document.head.appendChild(st);
   const held = new Map();   // button -> the key it holds down
   const send = (type, code) => document.body.dispatchEvent(new KeyboardEvent(type, { code, key: keyValue(code, false), bubbles: true, cancelable: true, composed: true }));

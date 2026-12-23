@@ -28,7 +28,7 @@ import { RIG, HULL_MASK_N, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_
 import { createMainClearance } from './ocean.js';
 import { isLiveItem, tankHasRoom } from './galley.js';
 import { FLEET, stepFlaps, catProfile } from './fleet.js';
-import { stepStow, stepLadders, stowSignals } from './stow.js';
+import { stepStow, stepLadders, stowSignals, atLadder } from './stow.js';
 import { isAction, kbd, hintKey, keyText } from './controls-settings.js';   // the player's chosen keys
 const trimKeys = () => { const w = hintKey('W'), s = hintKey('S'); return w === s ? w : `${w} and ${s}`; };   // one stick on a controller
 import { TIER as YACHT_TIER } from './yacht.js';   // the racing yacht's tier entry (fleet wave 2)
@@ -633,6 +633,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (refitted && model.extra && model.extra.flaps) stepFlaps(model.extra.flaps, clamp(dt || 0, 0, 0.05), st.hoist < 0.05 && Math.abs(boat.speed) < FLEET.flap.downSpeed && !(boat.moor && boat.moor.on) && !(boat.oars && boat.oars.out));
     if (refitted && (boat.ladderRig || model.extra && model.extra.stow)) {   // fenders, ladders, boarding platform: in under way, out when she lies still
       const sig = stowSignals(boat.speed, st.hoist, !!(boat.moor && boat.moor.on), !!(boat.oars && boat.oars.out), world && world.groundAt ? -world.groundAt(boat.position.x, boat.position.z) : 99), h = clamp(dt || 0, 0, 0.05);
+      if (atLadder(player)) sig[0] = true;   // (never taken in under a swimmer's hands)
       stepStow(model.extra && model.extra.stow, h, sig[0], sig[1]); stepLadders(boat.ladderRig, h, sig[0]);
     }
   };

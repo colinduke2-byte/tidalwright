@@ -743,7 +743,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     st.boardAt.x = to.x; st.boardAt.y = to.y; st.boardAt.z = to.z; boatLocal(to.x, to.z, _b);
     startTransit('crew', _b.x, boat.position.y + to.y, _b.z, 1.9, 0, 'climb');
     const T = st.transit, side = Math.sign(to.ex) || 1; boatLocal(to.ex, to.z, _d); T.ex = _d.x - _b.x; T.ez = _d.z - _b.z; T.ey = to.ey - to.y;
-    boatLocal(to.ex + side * 0.42, to.z, _d); T.ax = _d.x - _b.x; T.az = _d.z - _b.z; T.dur = 1.9; T.u1 = 0.3; T.lift = clamp(boat.position.y + to.ey - 1.15 - f.y, 0, 1.4);   // (stood up in the boat, a hold on her rail: never hung in the sea where it lay)
+    boatLocal(to.ex + side * 0.42, to.z, _d); T.ax = _d.x - _b.x; T.az = _d.z - _b.z; T.dur = 1.9; T.u1 = 0.3; T.lift = clamp(boat.position.y + to.ey - 0.6 - f.y, 0, 1.6);   // (stood up in the boat, a hold on her rail: never hung in the sea where it lay)
   };
 
   function refreshNear() {
