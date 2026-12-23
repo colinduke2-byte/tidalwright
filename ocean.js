@@ -1209,12 +1209,12 @@ const WATER_FRAG = /* glsl */`
       float seenL = dot(seen, vec3(0.2126, 0.7152, 0.0722)), pale = smoothstep(${glf(SEA_LOOK.reefLo)}, ${glf(SEA_LOOK.reefHi)}, seenL / max(uSeaKey, 0.03));
       // A reef under a few metres of clear water, looked down on from a boat near by, keeps its own colours (gold, violet, rust): the water
       // takes and washes less of what is dark there. It fades with depth, with distance and at a low angle; pale sand stays turquoise.
-      float reefK = (1.0 - smoothstep(0.26, 0.60, seenL / max(uSeaKey, 0.03))) * (1.0 - smoothstep(3.0, 14.0, th * cosT)) * (1.0 - smoothstep(45.0, 140.0, camDist)) * smoothstep(0.01, 0.20, V.y) * (1.0 - uDive) * (1.0 - uMurk);
+      float reefK = (1.0 - smoothstep(0.20, 0.40, seenL / max(uSeaKey, 0.03))) * (1.0 - smoothstep(3.0, 14.0, th * cosT)) * (1.0 - smoothstep(60.0, 190.0, camDist)) * smoothstep(0.01, 0.20, V.y) * (1.0 - uDive) * (1.0 - uMurk);
       sigma *= mix(vec3(1.0), vec3(${SEA_LOOK.reefKeep.map(glf).join(', ')}), reefK);
       vec3 T = exp(-sigma * (th + 1.1 * th * cosT));
       // Reefs to steer by: under a metre or more of water the dark of coral, rock and grass goes darker and pale sand paler, so
       // a reef is a dark patch on the turquoise from far off and not a thing of thin outlines.
-      seen *= mix(1.0, mix(mix(${glf(SEA_LOOK.reefDark)}, ${glf(SEA_LOOK.reefNear)}, reefK), ${glf(SEA_LOOK.sandLight)}, pale), smoothstep(0.7, 2.6, th) * (1.0 - uDive));
+      seen *= mix(vec3(1.0), mix(mix(vec3(${glf(SEA_LOOK.reefDark)}), vec3(${SEA_LOOK.reefNear.map(glf).join(', ')}), reefK), vec3(${glf(SEA_LOOK.sandLight)}), pale), smoothstep(0.7, 2.6, th) * (1.0 - uDive));
       if (uDive > 0.0) {
         // The dive view: the bottom drawn as a chart of itself. Its slopes are lit from the upper left by their own shape (from the
         // depth picture), high ground warm and pale, low ground cool and blue, its colours full, and as bright at dusk as by day.
