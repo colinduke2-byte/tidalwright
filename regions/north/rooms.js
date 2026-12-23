@@ -37,8 +37,9 @@ function hanging(G, at, u, v, w, h, k) {
 /** A pole of split cod hung in pairs under the beams: each opened flat and curled by the smoke, the tail over the pole. */
 function codPole(G, a, b, n) {
   const { P, R } = G; G.as(KD.wood, () => G.tube([a, b].map((q) => [q[0], q[1] - R.fl, q[2]]), 0.022, 8, C.post, { caps: true })); const W = [0.05, 0.015, 0.038, 0.07, 0.078, 0.06, 0.022];
+  const at2 = (v) => { const q = v * 6, i = Math.min(5, Math.floor(q)), t = q - i, p = (k) => W[Math.max(0, Math.min(6, k))]; return Math.max(0.012, 0.5 * (2 * p(i) + (p(i + 1) - p(i - 1)) * t + (2 * p(i - 1) - 5 * p(i) + 4 * p(i + 1) - p(i + 2)) * t * t + (3 * p(i) - p(i - 1) - 3 * p(i + 1) + p(i + 2)) * t * t * t)); }, M = 11;
   for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t, L = 0.42 + 0.16 * rnd(i, x, z), along = Math.abs(b[0] - a[0]) > Math.abs(b[2] - a[2]), c = mul(i % 3 ? C.cod : C.codD, 0.85 + 0.3 * rnd(i, 3));
-    G.item('cod', () => G.as(KD.cloth, () => { for (const s of [-1, 1]) { const r = W.map((w, k) => { const v = k / (W.length - 1), q = []; for (let j = -2; j <= 2; j++) { const u = j / 2 * w * (1 + 0.1 * rnd(i, k, j)), e = s * (0.024 + 0.03 * Math.min(1, v * 3) + 0.016 * Math.sin(v * 3 + i) + 0.02 * (j * j / 4) * (i % 2 ? 1 : -0.6)); q.push(along ? [x + u, y - L * v + 0.012, z + e] : [x + e, y - L * v + 0.012, z + u]); } return q; }); P.loft(r, (k, j) => (j === 1 || j === 2 ? mul(c, 1.08) : mul(c, 0.84)), { close: false, flip: s < 0 !== along }); } }), true); }
+    G.item('cod', () => G.as(KD.cloth, () => { for (const s of [-1, 1]) { const r = Array.from({ length: M + 1 }, (_, k) => { const v = k / M, w = at2(v), q = []; for (let j = -2; j <= 2; j++) { const u = j / 2 * w * (1 + 0.1 * rnd(i, k >> 1, j)), e = s * (0.024 + 0.03 * Math.min(1, v * 3) + 0.016 * Math.sin(v * 3 + i) + 0.03 * (j * j / 4) * (i % 2 ? 1 : -0.6)); q.push(along ? [x + u, y - L * v + 0.012, z + e] : [x + e, y - L * v + 0.012, z + u]); } return q; }); P.loft(r, (k, j) => (j === 1 || j === 2 ? mul(c, 1.08) : mul(c, 0.84)), { close: false, flip: s < 0 !== along }); } }), true); }
 }
 /** A fleece thrown over a seat: soft tufts, a ragged edge, hanging a little over it. */
 const fleece = (G, x, y, z, w, d) => G.item('fleece', () => { const n = 14, m = 7, r = []; for (let i = 0; i <= n; i++) { const q = []; for (let j = 0; j <= m; j++) { const u = i / n * 2 - 1, v = j / m * 2 - 1, k = Math.max(Math.abs(u), Math.abs(v)), l = Math.hypot(u, v) || 1, sq = 1 - 0.2 * (l - 1) * (l > 1 ? 1 : 0), rag = k > 0.99 ? 1 - 0.09 * rnd(i, j, x) : 1; q.push([x + u * sq * rag * w / 2, G.R.fl + y + (k > 0.99 ? 0.002 : 0.034 + 0.03 * rnd(i, j, z)), z + v * sq * rag * d / 2]); } r.push(q); } G.as(KD.cloth, () => G.P.loft(r, (i, j) => mul(C.fleece, 0.9 + 0.2 * rnd(i, j, 4)), { close: false })); });
@@ -64,7 +65,7 @@ function* hall(G, R) {
     beam([X0 + 0.52, top + K.aisle - 0.05, s * (K.in - 0.2)], [NX, top + K.aisle - 0.05, s * (K.in - 0.2)], 0.1, C.dark);   // the wall plate of the raised middle
     box(0, top - fl + 0.04, s * (Z1 - 0.1), X1 - X0, 0.28, 0.2, C.dark);
   }
-  beam([X0 + 0.52, top + K.ridge - 0.32, 0], [NX, top + K.ridge - 0.32, 0], 0.1, C.dark);
+  beam([X0 + 0.52, top + K.ridge - 0.24, 0], [NX, top + K.ridge - 0.24, 0], 0.2, C.dark);
   yield;
   // tie beams, king posts, rafters, and four carved posts from the floor
   for (const u of [-5.4, -1.8, 1.8, 5.4]) {

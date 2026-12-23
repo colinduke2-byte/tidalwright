@@ -439,6 +439,7 @@ class Builder {
 const frameOf = (Q, ry) => { const c = Math.cos(ry), s = Math.sin(ry); return (lx, lz) => [Q.x + lx * c + lz * s, Q.z - lx * s + lz * c]; };
 // the sizes every building is drawn and made solid with (outpostColliders reads the same)
 const DIM = { hut: { w: 3.6, d: 3.0, wall: 2.25, porch: 1.5, rise: 1.3 }, stall: { w: 2.4, d: 1.6 }, store: { w: 2.6, d: 2.2 }, smoke: { w: 2.4, d: 2.4 } };
+const FILL = { day: [1.5, 1.34, 1.1], night: [2.1, 1.3, 0.68] };   // the hut's own light, linear colour times strength
 const GOODS_AT = { d: 20 };   // (how near the build ledger takes the hut's goods to be, m)
 const B_WALL = 0.13;   // half a hut wall's thickness to a walker, m
 // the hut's openings, local (ax: the wall's run, at: where, out: which way is outside, y above the floor)
@@ -1213,8 +1214,8 @@ export function buildOutpostLights(P, built, g, panes = outpostPanes(P, built, g
   // a hut you can walk into: the lamp on its table lights the room, and the open door the porch
   if (Lv && Lv.door) {
     const at = (u, y, v) => opAt(Lv.F, u, Lv.fy + y, v), hd = D.d / 2, lu = 1.5, lv = -0.62, N = 5, lay = (u0, u1, v0, v1, f) => { for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) { const p = (a, b) => f(u0 + (u1 - u0) * a / N, v0 + (v1 - v0) * b / 3); quad(glow, none, p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), p(i, j)); } };
-    lay(-1.68, 1.68, -hd + 0.08, hd - 0.08, (u, v) => { const f = Math.max(0, 1 - Math.hypot(u - lu, v - lv) / 3.8); return [at(u, 0.045, v), mul(GLOW.spill, 0.4 * f * f + 0.05)]; });   // its floor
-    for (let i = 0; i < N; i++) { const p = (k, y) => { const u = -1.68 + 3.36 * k / N; return [at(u, y, hd - 0.12), mul(GLOW.spill, (0.1 + 0.12 * (k / N)) * (y > 1 ? 0.45 : 1))]; }; quad(glow, none, p(i + 1, 0.05), p(i, 0.05), p(i, 2.0), p(i + 1, 2.0)); }   // the wall you see from the door
+    lay(-1.68, 1.68, -hd + 0.08, hd - 0.08, (u, v) => { const f = Math.max(0, 1 - Math.hypot(u - lu, v - lv) / 3.8); return [at(u, 0.045, v), mul(GLOW.spill, 0.2 * f * f + 0.03)]; });   // its floor
+    for (let i = 0; i < N; i++) { const p = (k, y) => { const u = -1.68 + 3.36 * k / N; return [at(u, y, hd - 0.12), mul(GLOW.spill, (0.05 + 0.06 * (k / N)) * (y > 1 ? 0.45 : 1))]; }; quad(glow, none, p(i + 1, 0.05), p(i, 0.05), p(i, 2.0), p(i + 1, 2.0)); }   // the wall you see from the door
     for (let k = 0; k < 6; k++) { const a = (q) => q / 6 * TAU, e = (q, r, h, c) => [at(lu + Math.sin(a(q)) * r, h, lv + Math.cos(a(q)) * r), c]; quad(glow, none, e(k, 0.062, 0.83, GLOW.lamp), e(k + 1, 0.062, 0.83, GLOW.lamp), e(k + 1, 0.062, 0.95, GLOW.winHi), e(k, 0.062, 0.95, GLOW.winHi)); }
     const rows = [[0.0, 0.55, 0.42], [0.7, 0.62, 0.26], [D.porch, 0.8, 0.06]], G = (r, j) => { const [o, w, k] = rows[r]; return [at([-1, 0, 1][j] * w, 0.05, -hd - 0.06 - o * 0.96), mul(GLOW.spill, j === 1 ? k : k * 0.45)]; };
     for (let r = 0; r < 2; r++) for (let j = 0; j < 2; j++) quad(glow, none, G(r, j), G(r, j + 1), G(r + 1, j + 1), G(r + 1, j));
@@ -1425,7 +1426,7 @@ export function createOutposts({ scene, world, state, player, boat, market, came
     if (s.mesh) { scene.remove(s.mesh); s.mesh = null; for (const k of ['near', 'far']) if (s[k]) { s[k].dispose(); s[k] = null; } }
     dropLights(s);
     if (s.glow) { scene.remove(s.glow); for (const o of s.glow.children) o.material.dispose(); s.glow = null; }
-    s.key = ''; s.panes = null;
+    s.key = ''; s.panes = null; s.lv = s.lampAt = null;
   }
   // one mesh a site, its geometry the full one or the far one (setLod); the full one is built when you first come that near
   function makeMesh(s) {
@@ -1445,6 +1446,19 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   // What stands in the hut joins the full mesh when you come within GOODS_D of it, a little each frame (the build ledger): from further off
   // nobody sees it, so neither the view nor the shadows draw it.
   const GOODS_D = 45; let goodsJob = null, goodsNext = null;
+  // Inside, the hut is lit by one of the shared lamp slots (SHARED.lampPos; no light source, no draw): by day what comes in at the door and
+  // the windows, after dark the lamp on its table, and that one from the porch already. Held only while somebody is there.
+  const SLOT = 2, fill = { s: null, k: 0 };
+  function lightHut(dt, P) {
+    let s = null, want = 0; const n = SHARED.night.value; if (P && player.mode === 'walk') for (const q of sites) if (q.near && q.key.includes('hut')) { const d = Math.hypot(P.x - q.hut.x, P.z - q.hut.z); if (d < 9) { s = q; want = d < 2.1 ? 1 : n > 0.15 ? 1 - clamp((d - 4) / 5, 0, 1) : 0; } }
+    if (s && s !== fill.s) { if (fill.k > 0.01) want = 0; else fill.s = s; }
+    if (!s && fill.k <= 0) return;
+    const hold = SHARED.lampHold || (SHARED.lampHold = []); if (hold[SLOT] && !fill.on) return;
+    fill.k += clamp(want - fill.k, -dt * 3, dt * 3); const V = SHARED.lampPos.vec[SLOT], C = SHARED.lampCol.vec[SLOT];
+    if (fill.k <= 0.001 && want === 0) { fill.k = 0; if (fill.on) { fill.on = hold[SLOT] = false; V.w = 0; C.set(0, 0, 0); } return; }
+    const q = fill.s, L = q.lv || (q.lv = hutLevels(q, g)), m = clamp((n - 0.15) / 0.5, 0, 1), [x, z] = q.lampAt || (q.lampAt = L.F(1.42, -0.6)); fill.on = hold[SLOT] = true;
+    V.set(L.Q.x + (x - L.Q.x) * m, L.fy + 1.9 - 0.85 * m, L.Q.z + (z - L.Q.z) * m, 6); C.set(FILL.day[0] + (FILL.night[0] - FILL.day[0]) * m, FILL.day[1] + (FILL.night[1] - FILL.day[1]) * m, FILL.day[2] + (FILL.night[2] - FILL.day[2]) * m).multiplyScalar(fill.k);
+  }
   function furnish(ms) {
     const s = goodsNext, end = performance.now() + ms; if (!s || !s.near || s.goods) return;
     if (!goodsJob || goodsJob.s !== s || goodsJob.near !== s.near) { const B = new Builder(outpostStyle(s), g); goodsJob = { s, near: s.near, B, it: hutGoods(B, s, g) }; }
@@ -1696,6 +1710,7 @@ export function createOutposts({ scene, world, state, player, boat, market, came
         if (s.mesh && s.near && !s.goods && s.detail === 'near' && Math.hypot(fx - s.hut.x, fz - s.hut.z) < GOODS_D) goodsNext = s; else if (goodsNext === s) goodsNext = null;
       }
     }
+    lightHut(dt, player && player.position);
     if (goodsNext) { frameBudget.run('hut-goods', 1.5, furnish, GOODS_AT); if (goodsNext.goods) goodsNext = null; }
     const lit = SHARED.night.value > 0.35, k = Math.round(clamp((SHARED.night.value - 0.15) / 0.5, 0, 1) * 20) / 20;   // k: the lamps come up with the dusk, as the Key's do
     if (lightMat.opacity !== k) lightMat.opacity = k;
