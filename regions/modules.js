@@ -347,6 +347,8 @@ export const MODULES = {
   'reward-turns.js': ['global', 'reward notices, one after another'],
   'quests-more.js': ['global', 'the later side quests, each with its own switch'],
   'quest-parts.js': ['home-bound', 'ISL by id: the step kinds those quests share'],
+  'surface.js': ['global', 'grain, rope lay and boards in the boats\' own shading'],
+  'keepsakes.js': ['global', 'each boat\'s few small things of her own'],
   'quest-props.js': ['global', 'the small things those quests put in the world'],
   'tips.js': ['global'],
   'tow.js': ['global'],
