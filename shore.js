@@ -339,7 +339,7 @@ function shrubGeo(seed, gs, hi, big = 1, flowers, lod = false) {
   const b = new Builder(seed), rng = b.rng, n = 4 + ((rng() * 2) | 0), lb = lod ? new Builder(seed + 500) : null;
   for (let i = 0; i < n; i++) {
     const r = (0.6 + rng() * 0.5) * big, g = gs[(rng() * gs.length) | 0];
-    const c = new V3((rng() - 0.5) * 1.1 * big, r * 0.45 + r * 0.85 * 0.75, (rng() - 0.5) * 1.1 * big);
+    const c = new V3((rng() - 0.5) * 1.1 * big, r * 0.78, (rng() - 0.5) * 1.1 * big);   // (the mass reaches the ground: a hand's breadth higher and the bush hung in the air)
     leafBlob(b, c, r * 1.25, r * 0.85, r * 1.25, 24, g, hi, { size: [r * 0.85, r * 1.4], sway: (v) => Math.max(0, v.y) * 0.02 });
     if (lb) leafBlob(lb, c.clone(), r * 1.25, r * 0.85, r * 1.25, 10, g.clone().lerp(hi, 0.2), hi, { size: [r * 1.35, r * 1.95], sway: (v) => Math.max(0, v.y) * 0.02, coreK: 0.6 });
   }

@@ -447,6 +447,11 @@ function trodden(K, T, surface, rng) {
   const m = new THREE.Mesh(g, trailMat()); m.name = 'isle-trail'; m.receiveShadow = true; m.castShadow = false; K.group.add(m);
   T.mesh = m;
 }
+/** The ground as the finest tiles draw it: straight between the heights of a 1 m grid (never above the true ground by more than the grid's own error). */
+function drawn(H, x, z) {
+  const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = H(i, j) ?? 0, b = H(i + 1, j) ?? 0, c = H(i, j + 1) ?? 0, d = H(i + 1, j + 1) ?? 0;
+  return Math.min((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v, H(x, z) ?? 0);
+}
 /** Timber steps across the path where it climbs faster than TRAIL.step: one every TRAIL.stepRise of rise, sunk into the slope. */
 function* cutSteps(K, T, rng) {
   const H = K.H, b = K.builder, P = T.pts, laid = K.stepsLaid || (K.stepsLaid = []); let rise = 0;
@@ -458,9 +463,11 @@ function* cutSteps(K, T, rng) {
     if (laid.some((q) => q[2] !== T && Math.hypot(q[0] - x, q[1] - z) < TRAIL.hw * 2)) continue;   // where two ways meet the first one's steps serve both: timbers never cross
     laid.push([x, z, T]); if (K.pace.due()) { yield; K.pace.resume(); }
     // the timber lies along the ground's own cross fall, so neither end stands out of a hillside; two pegs hold it on the downhill side
-    const c = Math.cos(ry), sn = Math.sin(ry), w = TRAIL.hw * 1.05, hR = H(x + c * w, z - sn * w) ?? 0, hL = H(x - c * w, z + sn * w) ?? 0, rz = clamp(Math.atan2(hR - hL, 2 * w), -0.45, 0.45), y = Math.min(H(x, z) ?? 0, (hR + hL) / 2 + 0.04), col = rng() < 0.5 ? WOOD : WOOD_D, dn = dy > 0 ? -1 : 1;
-    S.box(b, x, y - 0.02, z, w * 2, 0.15, 0.16, col, ry, 0, rz);
-    if (T.footpath) for (const q of [-0.62, 0.62]) { const px = x + c * q + sn * dn * 0.11, pz = z - sn * q + c * dn * 0.11; S.box(b, px, (H(px, pz) ?? 0) - 0.03, pz, 0.06, 0.26, 0.06, WOOD_D, ry); }
+    const c = Math.cos(ry), sn = Math.sin(ry), w = TRAIL.hw * 1.05, hR = H(x + c * w, z - sn * w) ?? 0, hL = H(x - c * w, z + sn * w) ?? 0, rz = clamp(Math.atan2(hR - hL, 2 * w), -0.45, 0.45), y = Math.min(H(x, z) ?? 0, drawn(H, x, z) + 0.03, (hR + hL) / 2 + 0.04), col = rng() < 0.5 ? WOOD : WOOD_D, dn = dy > 0 ? -1 : 1;
+    // it is a riser, not a rail: its foot goes down to the lowest ground that is drawn under it, so on rough rock no daylight shows beneath it
+    let deep = 0.1; for (const q of [-0.9, -0.45, 0, 0.45, 0.9]) for (const f of [-0.08, 0.12]) { const gx = x + c * w * q + sn * dn * f, gz = z - sn * w * q + c * dn * f; deep = Math.max(deep, y + Math.tan(rz) * w * q - drawn(H, gx, gz) + 0.05); }
+    deep = Math.min(deep, 0.55); S.box(b, x, y + 0.055 - (deep + 0.055) / 2, z, w * 2, deep + 0.055, 0.16, col, ry, 0, rz);
+    if (T.footpath) for (const q of [-0.62, 0.62]) { const px = x + c * q + sn * dn * 0.11, pz = z - sn * q + c * dn * 0.11, g = drawn(H, px, pz), t = Math.max(g + 0.1, y + Math.tan(rz) * q + 0.02); S.box(b, px, (t + g - 0.16) / 2, pz, 0.06, t - g + 0.16, 0.06, WOOD_D, ry); }
     T.steps.push(i);
   }
 }
