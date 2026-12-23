@@ -87,11 +87,12 @@ export function gardenPlan(ground, ix, iz, clear = null) {
   const out = [], L = GARDEN.cell, r = mulberry(seedOf(ix, iz)), cx = (ix + 0.5) * L, cz = (iz + 0.5) * L, g0 = ground(cx, cz); if (!Number.isFinite(g0) || clear && clear(cx, cz)) return out;
   const gx = (ground(cx + 3, cz) - ground(cx - 3, cz)) / 6, gz = (ground(cx, cz + 3) - ground(cx, cz - 3)) / 6, slope = Math.hypot(gx, gz), span = slope * L * 0.6;
   if (g0 - span > GARDEN.top - 0.2 || g0 + span < -GARDEN.deep) return out;
-  const put = (k, x, z, n, s, tone, sy = 1, ry = r() * TAU, sink = 0.03) => { const y = ground(x, z); if (!(y + s * 0.9 < GARDEN.top)) return; _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, ry)); const T = TINTS[k]; out.push({ k, x, y, z, m: new THREE.Matrix4().compose(_p.set(x, y - s * sink, z), _q, _s.set(s, s * sy, s)), c: T[tone % T.length].clone().multiplyScalar(0.86 + 0.28 * r()) }); };
+  const put = (k, x, z, n, s, tone, sy = 1, ry = r() * TAU, sink = 0.03) => { const y = ground(x, z); if (!(y + s * 0.9 < GARDEN.top)) return; _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, ry)); const T = TINTS[k], c = T[tone % T.length].clone().multiplyScalar(0.86 + 0.28 * r()), w = sm(16, 44, -y); c.r *= 1 + 3 * w; c.g *= 1 + 0.6 * w;   // (the deep takes the red out: the fans and whips of a wall start redder, so that some of it is left close by)
+    out.push({ k, x, y, z, m: new THREE.Matrix4().compose(_p.set(x, y - s * sink, z), _q, _s.set(s, s * sy, s)), c }); };
   const nrm = (x, z, k) => new V(ground(x - 0.8, z) - ground(x + 0.8, z), 1.6, ground(x, z - 0.8) - ground(x, z + 0.8)).normalize().lerp(UP, k).normalize();
   const d = -g0, wall = sm(0.45, 0.95, slope), light = sm(62, 16, d), grow = N(cx * 0.031 + 11.3, cz * 0.031 - 4.1), mead = N(cx * 0.022 - 7.7, cz * 0.022 + 15.2), face = Math.min(2.6, Math.hypot(1, slope));
   if (wall > 0.3) {   // a face: fans across the current, whips, plates and lettuce standing out of it, in crowds of one kind and tone
-    for (let i = 0, n = Math.round((2.2 + 2.6 * r()) * wall * face); i < n; i++) {
+    for (let i = 0, n = Math.round((3.4 + 3.2 * r()) * wall * face); i < n; i++) {
       const X = (ix + r()) * L, Z = (iz + r()) * L, q = r(), k = q < 0.42 ? 'fan' : q < 0.6 ? 'whip' : q < 0.6 + 0.2 * light ? 'leaf' : q < 0.7 + 0.2 * light ? 'table' : 'fan', tone = (r() * 5) | 0, m = 2 + ((r() * 3) | 0), ry = Math.atan2(-gx, -gz) + (r() - 0.5) * 0.7;
       for (let j = 0; j < m; j++) { const a = r() * TAU, o = 1.7 * Math.sqrt(r()), x = X + Math.sin(a) * o, z = Z + Math.cos(a) * o; put(k, x, z, nrm(x, z, k === 'fan' || k === 'whip' ? 0.55 : 0.4), k === 'fan' ? 0.9 + 1.3 * r() * r() + (j ? 0 : 0.5) : k === 'whip' ? 0.8 + 0.8 * r() : 0.45 + 0.55 * r(), tone, 1, k === 'fan' ? ry : r() * TAU, 0.05); }
     }
