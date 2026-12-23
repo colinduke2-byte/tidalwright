@@ -59,7 +59,7 @@ function drawLikePlay({ renderer, scene, camera }) {
 {
   const W = world();
   const warm = speciesShaderStandIns(ALL_SPECIES);
-  ok('one stand-in per swim mode, plain and tinted', warm.children.length === 2 * new Set(ALL_SPECIES.map((s) => s.swim.mode)).size, `${warm.children.length} meshes: ${warm.children.map((m) => m.name).join(' ')}`);
+  ok('one stand-in per swim mode and one for the seals (their land pose, sealrig.js), plain and tinted', warm.children.length === 2 * (new Set(ALL_SPECIES.map((s) => s.swim.mode)).size + 1), `${warm.children.length} meshes: ${warm.children.map((m) => m.name).join(' ')}`);
   W.scene.add(warm);
   const p0 = W.renderer.info.programs.length;
   const stats = await prewarmGame({ ...W, card: false });
