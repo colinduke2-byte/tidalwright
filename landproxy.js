@@ -124,7 +124,7 @@ export function createLandProxies({ world, sun, hemi, look }) {
     m.userData.tris = idx.length / 3; m.userData.cell = cell;
     return m;
   }
-  /** The same grid as a group of blocks (BLOCK): one mesh each, its index by step over the shared points. `geometry` stands for the whole (finish, tests). */
+  /** The same grid as a group of blocks (BLOCK): one mesh each, its index by step over the shared points. `geometry` is the whole, never drawn (finish, tests). */
   function* inBlocks(g, hs, nx, nz) {
     const G = new THREE.Group(), P = g.attributes.position.array, blocks = [];
     const wet = (i, j, n) => { for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) if (hs[(j + b) * nx + i + a] >= CUT) return false; return true; };
@@ -147,7 +147,7 @@ export function createLandProxies({ world, sun, hemi, look }) {
       const b = new THREE.Mesh(lods[0], material); b.name = 'land-block'; b.matrixAutoUpdate = false; b.raycast = () => {}; b.layers.set(LAYER.reflect); b.layers.enable(LAYER.farShadow);
       blocks.push({ mesh: b, lods, box }); G.add(b);
     }
-    G.userData.blocks = blocks; G.geometry = { attributes: g.attributes, index: null, dispose() { for (const B of blocks) for (const q of B.lods) q.dispose(); } };
+    G.userData.blocks = blocks; G.geometry = g; g.addEventListener('dispose', () => { for (const B of blocks) for (const q of B.lods) q.dispose(); });
     let fx = Infinity, fz = Infinity;
     G.userData.near = (f) => {   // each block's step, by its distance from the focus (looked at again every 100 m)
       if ((f.x - fx) ** 2 + (f.z - fz) ** 2 < 1e4) return; fx = f.x; fz = f.z;
