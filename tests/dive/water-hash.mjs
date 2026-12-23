@@ -1,9 +1,9 @@
-// A region's underwater colour leaves home and the coral chain alone (Phase 13, task 1.3). Browser, a few minutes, one at a time:
+// A region's underwater colour leaves home alone (Phase 13, task 1.3), and the coral chain has a clear ocean blue of its own. Browser, a few minutes, one at a time:
 //   node --import ./tests/zone/on-index.mjs tests/dive/water-hash.mjs [home|region]
 // In one page per place (pixels are not compared across pages): three home dive frames (the reef at 3 m, looking up at 9 m, the
 // deep at 34 m) and the far coral chain's wall at 40 m (tests/coral/squares.mjs's view). Each frame is hashed with dive.js's region
 // water on (S.water, the region's look.water colour and absorb), off (home's numbers) and on again, the sim frozen and dive.update(0)
-// re-run between them; the three hashes must be equal. As a check that the switch is live, home's reef frame is then drawn with a
+// re-run between them; the three hashes must be equal at home; in the coral chain on and off must differ. As a check that the switch is live, home's reef frame is then drawn with a
 // green-grey test water (look.water { colour, absorb } set on the current package for one frame) and must differ; its picture goes
 // to p4shots/water/test-green-10m.png beside home's at the same place. Prints PASS or FAIL per frame and exits 1 on a failure.
 import { open } from './harness.mjs';
@@ -24,12 +24,12 @@ async function hash(h, on, path) {
   const png = await h.page.screenshot(path ? { path } : {});
   return createHash('sha1').update(png).digest('hex').slice(0, 12);
 }
-async function frame(h, name, at) {
+async function frame(h, name, at, own = false) {   // own: the place has a water of its own, so off must differ from on
   const r = await h.go(...at);
   await h.ev(() => { for (const e of document.querySelectorAll('body > *:not(canvas)')) if (e.tagName !== 'SCRIPT') e.style.visibility = 'hidden'; });
   await hash(h, true);   // one frame to settle (the first after a move can still differ from the next with nothing changed)
   const a = await hash(h, true, OUT + name + '.png'), b = await hash(h, false), c = await hash(h, true);
-  ok(`${name}: under water at ${r.cam.join(' ')}, on ${a}, off ${b}, on ${c}`, r.under && a === b && b === c);
+  ok(`${name}: under water at ${r.cam.join(' ')}, on ${a}, off ${b}, on ${c}`, r.under && a === c && (a === b) !== own);
   return r;
 }
 
@@ -65,7 +65,7 @@ if (!only || only === 'region') {
   const z = 800, x = crestX(z) + 247;
   await h.go(x, -40, z, -Math.PI / 2, 0.15, 1);
   for (let i = 0; i < 20; i++) await h.adv(0.5);   // let the reef stream in
-  await frame(h, 'coral-wall', [x, -40, z, -Math.PI / 2, 0.15, 1]);
+  await frame(h, 'coral-wall', [x, -40, z, -Math.PI / 2, 0.15, 1], true);
   await h.close();
   if (h.errors.length) { fails++; console.log('FAIL console errors on the coral page'); }
 }
