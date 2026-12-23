@@ -19,6 +19,9 @@ function game(sail = {}, watch = {}) {
 { const g = game({ big: true, moored: true, near: true, speed: 0 }); g.run(5); assert.ok(!g.T.seen('dock'), 'bought and lying at the quay is not docking her'); }
 { const g = game({ near: true }); g.run(5); assert.ok(!g.T.seen('dock'), 'the first boat has the guide'); }
 { const g = game({ big: true }); g.state.g.yard = { tier: 2 }; g.T.reset(); assert.ok(g.T.seen('dock') && g.state.g.tips.seen, 'an old save with a bigger boat is not taught it'); }
+{ const g = game(); g.state.on('load', () => g.T.reset()); g.state.newGame(); assert.ok(!g.T.seen('tack'), 'a new game (its load comes before the guide is made) can still be taught to tack');
+  g.state.g.firstHour = { choice: 'free', done: false, off: true, seen: {} }; g.s.twa = 0.2; g.s.speed = 0.1; g.run(25); assert.ok(g.T.seen('tack'), 'and is, head to wind'); }
+{ const g = game(); g.state.g.savedAt = 1; delete g.state.g.firstHour; g.T.reset(); assert.ok(g.T.seen('tack'), 'a save from before the guide is not'); }
 { const g = game(); g.state.g.firstHour = { choice: 'guided', done: false, off: false, seen: {} }; g.w.oars = true; g.run(5); g.w.oars = false; g.run(2); g.state.g.firstHour.done = true; const n = Object.keys(tipsOf(g.state).seen).join(); g.run(3); assert.equal(n, 'oars', 'a tip that waited through the guide and is no longer needed is dropped'); }
 // ---- rewards in turn
 { let t = 0; const q = [], T = createTurns({ now: () => t, later: (fn, ms) => { const h = { fn, at: t + ms }; q.push(h); return h; }, stop: (h) => { const i = q.indexOf(h); if (i >= 0) q.splice(i, 1); } });
