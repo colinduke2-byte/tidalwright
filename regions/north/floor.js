@@ -113,7 +113,7 @@ export function installFloor(ctx = {}) {
     for (const c of cells.values()) for (const o of c) { const d = Math.hypot(o.x - x, o.z - z); if (d < F.reach) near[o.k].push([d, o]); }
     stats.shown = stats.tris = 0;
     for (const k in ims) { const im = ims[k], L = near[k], max = F.cap[k]; let edge = F.reach; if (L.length > max) { L.sort((a, b) => a[0] - b[0]); edge = L[max][0]; L.length = max; }
-      for (let i = 0; i < L.length; i++) { const [d, o] = L[i], s = 1 - sm(edge - F.fade, edge, d); _m.copy(o.m); if (s < 1) _m.scale(_s.set(s, s, s)); im.setMatrixAt(i, _m); im.setColorAt(i, o.c); }
+      for (let i = 0; i < L.length; i++) { const [d, o] = L[i], s = 1 - sm(edge - Math.min(F.fade, edge * 0.22), edge, d); _m.copy(o.m); if (s < 1) _m.scale(_s.set(s, s, s)); im.setMatrixAt(i, _m); im.setColorAt(i, o.c); }
       im.count = L.length; im.visible = L.length > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; stats.shown += L.length; stats.tris += L.length * im.geometry.attributes.position.count / 3; }
   }
   return {
