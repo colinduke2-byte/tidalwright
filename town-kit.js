@@ -507,7 +507,7 @@ export function* buildHouseSteps(K, f, s, over = NEVER) {
     if (s.blind) continue;
     front.push(opening('f', u, v, 0.85, hh, { stor: ri, id: `f${ri}.${si}` }));
   }
-  if (s.big) front.push({ u0: s.big.u - 1.2, u1: s.big.u + 1.2, v0: 0, v1: 2.6, dp: 0.16, face: 'f', door: true, planks: true });
+  if (s.big) front.push({ u0: s.big.u - 1.2, u1: s.big.u + 1.2, v0: 0, v1: 2.6, dp: 0.16, face: 'f', door: true, planks: true, half: s.big.half });
   if (s.loft) front.push({ u0: -0.55, u1: 0.55, v0: 3.0, v1: 4.6, dp: 0.2, face: 'f', door: true, planks: true, upper: true });
   const side = (face) => { const L = []; const dd = d; if (s.blind) return L; const n = dd > 5.4 ? 2 : 1; for (let i = 0; i < n; i++) { const u = n === 1 ? 0 : (i ? 1 : -1) * dd * 0.22; for (const [ri, [v, hh]] of rowsV.entries()) { if (s.loft && ri === 1 && face === 'r') continue; L.push(opening(face, u, v, 0.8, hh, { stor: ri })); } } return L; };
   const back = []; if (!s.blind) { for (const [ri, [v, hh]] of rowsV.entries()) back.push(opening('b', ri ? w * 0.18 : -w * 0.22, v + 0.1, 0.7, hh - 0.2, { stor: ri })); }
@@ -525,11 +525,13 @@ export function* buildHouseSteps(K, f, s, over = NEVER) {
       if (q.door) {
         const dp = q.dp, cu = (q.u0 + q.u1) / 2, ww = q.u1 - q.u0, hh = q.v1 - q.v0;
         if (q.planks) {   // plank doors (loading door, boat-shed door), shut: boards in the reveal
+          const top = q.half ? 1.05 : q.v1; if (q.half) {   // a half door: the upper leaves stand folded back within, and what is behind them is town-fronts.js's; from further off it is dark, or lit by the hour
+            const m0 = markOf(K), dk = lin('#241c16'); G.tag = 1; G.gquad([q.u0, top, -dp + 0.02], [q.u1, top, -dp + 0.02], [q.u1, q.v1, -dp + 0.02], [q.u0, q.v1, -dp + 0.02], dk, dk, mulc(dk, 0.7), mulc(dk, 0.7), PAL.glassOnD, PAL.glassOnD, mulc(PAL.glassOnD, 0.6), mulc(PAL.glassOnD, 0.6)); winRange(K, m0, 'big', -1); P.box(cu, top + 0.02, -dp / 2, ww + 0.02, 0.07, dp + 0.08, PAL.woodL); }
           const pc = (x, y, z) => mulc(s.big ? PAL.woodD : PAL.woodL, 0.8 + 0.3 * hash(Math.floor((x + z) / 0.16), 0, seed));
-          P.quad([q.u0, q.v0, -dp + 0.04], [q.u1, q.v0, -dp + 0.04], [q.u1, q.v1, -dp + 0.04], [q.u0, q.v1, -dp + 0.04], pc);
-          for (let i = 1; i < 4; i++) P.box(q.u0 + ww * i / 4, (q.v0 + q.v1) / 2, -dp + 0.06, 0.035, hh, 0.03, PAL.woodD);
-          P.beam([q.u0, q.v0, -dp + 0.07], [q.u1, q.v1, -dp + 0.07], 0.09, PAL.woodD, 0.03);
-          P.beam([q.u0, q.v1, -dp + 0.07], [q.u1, q.v0, -dp + 0.07], 0.09, PAL.woodD, 0.03);
+          P.quad([q.u0, q.v0, -dp + 0.04], [q.u1, q.v0, -dp + 0.04], [q.u1, top, -dp + 0.04], [q.u0, top, -dp + 0.04], pc);
+          for (let i = 1; i < 4; i++) P.box(q.u0 + ww * i / 4, (q.v0 + top) / 2, -dp + 0.06, 0.035, top - q.v0, 0.03, PAL.woodD);
+          P.beam([q.u0, q.v0, -dp + 0.07], [q.u1, top, -dp + 0.07], 0.09, PAL.woodD, 0.03);
+          P.beam([q.u0, top, -dp + 0.07], [q.u1, q.v0, -dp + 0.07], 0.09, PAL.woodD, 0.03);
         } else {
           // doorway behind the swinging door: dark, warm when the house is lit
           const m0 = markOf(K); G.tag = 1; if (!s.room) G.gquad([q.u0, 0, -dp + 0.02], [q.u1, 0, -dp + 0.02], [q.u1, q.v1, -dp + 0.02], [q.u0, q.v1, -dp + 0.02], lin('#241c16'), lin('#241c16'), lin('#241c16'), lin('#241c16'), PAL.glassOnD, PAL.glassOnD, PAL.glassOnD, PAL.glassOnD); winRange(K, m0, 'door', -1);
@@ -544,7 +546,7 @@ export function* buildHouseSteps(K, f, s, over = NEVER) {
       const tag = (hash(++wi, seed, 7) < 0.3 && !s.alwaysLit && !K.wins) ? 0.15 : 1, m0 = markOf(K); if (K.wins) q.lit = litWin(s, wi, Wl, q.stor === 0);   // (with K.wins the hour decides, window by window)
       const sh = k !== 'f' && k !== s.shutSide ? null : shut && q.stor === 0 && hash(wi, seed, 5) < 0.85 ? shut : (shut && hash(wi, seed, 6) < 0.6 ? shut : null);   // shutters on the street front (and one named side)
       q.shut = !!sh;
-      dressOpening(P, G, q, { wall: s.wall, shutters: sh, tag, curtain: tag === 1 && !s.tanks && hash(wi, 4, seed) < 0.55 ? curtains[Math.floor(hash(wi, 8, seed) * 4)] : null, frame: s.frame });
+      dressOpening(P, G, q, { wall: s.wall, shutters: sh, tag, curtain: tag === 1 && !s.tanks && !(s.show && k === 'f' && q.stor === 0) && hash(wi, 4, seed) < 0.55 ? curtains[Math.floor(hash(wi, 8, seed) * 4)] : null, frame: s.frame });
       winRange(K, m0, q.id ?? `${k}${q.stor}.${wi}`, q.stor);
     }
     popAll(K); if (over()) yield 'house';
@@ -1025,7 +1027,7 @@ export function buildSquare(K, sq, opt = {}) {
   }
 }
 
-/** The fish market: an open hall on granite piers under a hipped slate roof, slate counters with fish boxes, a paved floor. Faces +z in f's frame. */
+/** The fish market: an open hall on granite piers under a hipped slate roof, slate counters, a paved floor. Faces +z in f's frame. */
 export function marketHall(K, f, seed = 0) {
   const { P } = K, w = f.w, d = f.d, H = K.H, postH = 3.0;
   P.at(f.x, f.y, f.z, f.ry);
@@ -1046,12 +1048,11 @@ export function marketHall(K, f, seed = 0) {
   }
   P.box(0, postH + 0.1, d / 2 - 0.3, w - 0.2, 0.22, 0.24, PAL.woodD); P.box(0, postH + 0.1, -d / 2 + 0.3, w - 0.2, 0.22, 0.24, PAL.woodD);
   for (const sx of [-1, 1]) P.box(sx * (w / 2 - 0.3), postH + 0.1, 0, 0.24, 0.22, d - 0.2, PAL.woodD);
-  // the back wall, half height, and the slate counters with fish boxes on them
+  // the back wall, half height, and the slate counters
   P.box(0, 0.6, -d / 2 + 0.3, w - 0.9, 1.2, 0.3, (x, y, z) => mulc(PAL.stone, 0.8 + 0.2 * vnoise(x * 2, y * 3, seed)));
   for (const lz of [-0.7, 1.0]) {
-    P.box(0, 0.86, lz, w - 2.2, 0.08, 0.95, PAL.slate);
+    P.box(0, 0.86, lz, w - 2.2, 0.08, 0.95, PAL.slate);   // (what lies on them: town-fronts.js)
     for (const sx of [-1, 1]) P.box(sx * (w / 2 - 1.4), 0.42, lz, 0.2, 0.84, 0.8, PAL.stoneD);
-    for (let i = 0; i < 5; i++) { P.push(-w / 2 + 1.6 + i * (w - 3.2) / 4, 0.9, lz + (hash(i, lz, seed) - 0.5) * 0.3, hash(i, seed, 33) * 0.6); prop.fishBox(P, i + seed); P.pop(); }
   }
   roof(P, w + 0.2, d + 0.2, postH + 0.2, { col: roofPaint(ROOFC.slateD, seed, { moss: 0.5 }), wallCol: PAL.woodD, hip: true, rh: 1.7, oe: 0.55, ov: 0.45 });
   // a louvre on the ridge, for the smell
