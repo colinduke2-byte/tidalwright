@@ -23,6 +23,17 @@ import { seabed } from '../seabed.js';
 import { skerryPlan, GNEISS } from './plan.js';
 import { splitShores } from './fjordland.js';
 import { shiftOf } from '../../../places.js';
+
+// The strewn rocks without their flat base: it is laid in the ground (Scatter.addOn) and never seen, and is a fifth of their triangles.
+const BEDDED = ['rockA', 'rockB', 'rockC', 'slab'];
+/** A copy of an unindexed geometry with only the triangles keep(y of the three corners) lets through. */
+function trim(g, keep) {
+  const p = g.attributes.position, on = []; for (let i = 0; i < p.count; i += 3) if (keep(p.getY(i), p.getY(i + 1), p.getY(i + 2))) on.push(i, i + 1, i + 2);
+  const o = new THREE.BufferGeometry();
+  for (const [n, a] of Object.entries(g.attributes)) { const d = new a.array.constructor(on.length * a.itemSize); on.forEach((k, i) => { for (let c = 0; c < a.itemSize; c++) d[i * a.itemSize + c] = a.array[k * a.itemSize + c]; }); o.setAttribute(n, new THREE.BufferAttribute(d, a.itemSize, a.normalized)); }
+  return o;
+}
+for (const k of BEDDED) S.addProp(k + 'Bed', () => { const g = S.libGeo(k).geo, p = g.attributes.position; let y0 = Infinity; for (let i = 0; i < p.count; i++) y0 = Math.min(y0, p.getY(i)); return trim(g, (a, b, c) => Math.max(a, b, c) > y0 + 0.03); }, 'rock', true, null, 'rock');
 const { x: OX, z: OZ } = shiftOf('north-skerries');   // the ground's noise is read in the metres the island was made in
 
 /** The stack's cliff faces share Longfjord's gneiss strata material (one program for the region). */
@@ -229,7 +240,9 @@ export function* build(I, ctx) {
   // Small loose stone goes into the merged props mesh, not the 80-triangle rock keys: cobbles (20 triangles, worn round) and plucked
   // blocks (12, square to the joints, tipped where they fell)
   const cob = [0, 1, 2].map((k) => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = 1 + 0.24 * Math.sin(x * 5.1 + k * 2 + z * 3.7) * Math.cos(y * 4.3 + k); p.setXYZ(i, x * d, y * d * 0.72, z * d); } return g; });
-  const cobble = (x, z, s, c) => { const y = H(x, z); if (y != null) K.builder.add(cob[(rng() * 3) | 0], S.mat(x, y + s * 0.12, z, (rng() - 0.5) * 0.4, rng() * TAU, (rng() - 0.5) * 0.4, s, s, s * (0.75 + rng() * 0.3)), c, { jitter: 0.12 }); };
+  // the same stones without the faces that lie in the ground
+  const cobTop = cob.map((g) => trim(g, (a, b, c) => a + b + c > -0.75));
+  const cobble = (x, z, s, c) => { const y = H(x, z); if (y != null) K.builder.add(cobTop[(rng() * 3) | 0], S.mat(x, y + s * 0.12, z, (rng() - 0.5) * 0.4, rng() * TAU, (rng() - 0.5) * 0.4, s, s, s * (0.75 + rng() * 0.3)), c, { jitter: 0.12 }); };
   const greys = ['#7c7f80', '#6f7273', '#8a8c8b', '#646768'].map(S.C), grey = () => greys[(rng() * 4) | 0].clone().multiplyScalar(0.9 + rng() * 0.2);
   for (const q of P.landings) {   // each landing: cobbles along its walls, an old mooring post and ring stone, flat stones up to the back
     const L = q.landing, at = (a, b) => { const k = b - 1.6 * Math.sin(a * 0.12); return [q.x + L.s * a + L.c * k, q.z + L.c * a - L.s * k]; };
@@ -321,6 +334,7 @@ export function* build(I, ctx) {
   K.anchors.islets = P.islets.map((q) => ({ id: q.id, x: q.x, z: q.z, r: q.rad, top: q.top, stack: !!q.stack }));
   K.landmarks.push({ name: 'Puffin Stack', x: st.x, y: st.top + 2, z: st.z }, { name: I.name || 'The Skerries', x: I.x, y: 0, z: I.z });
   yield 'anchors';
+  for (const k of BEDDED) if (sc.items.has(k)) { sc.items.set(k + 'Bed', sc.items.get(k)); sc.items.delete(k); }   // the same stones, without the flat base they lie on
   return yield* S.finishIsland(K, null);
 }
 
