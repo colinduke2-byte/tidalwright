@@ -362,6 +362,7 @@ const CSS = `
   transition: opacity .25s, transform .25s; font: 400 ${UI.fontSize}px/${UI.lineHeight} ${UI.fontFamily}; }
 .twj-toast.on { opacity: 1; transform: none; }
 .twj-toast b { color: ${UI.accent}; font-weight: 600; }
+.twj-toast b + span { display: block; }
 
 .twj [hidden] { display: none !important; }
 .twj-tools { display: grid; grid-template-columns: minmax(10em, 1.5fr) repeat(4, minmax(7em, 1fr)) auto; gap: .45em; margin-bottom: .6em; align-items: stretch; }
