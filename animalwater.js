@@ -206,6 +206,7 @@ export const liftShare = (y, L) => 1 - sstep(0.3 * L + 1.2, 0.5 * L + 5, -y);
 export let SEA = null;
 
 export const REACH = 240;   // metres from the eye within which animals move the water
+export const FAR_REACH = 1400;   // and within which a whale's great landing still throws its crown up: it is seen as far off as she is
 
 export function createAnimalWater({ scene, ocean, camera, ground = null, n = 2200 }) {
   const spray = ocean && ocean.sprayFx && ocean.sprayFx.drops ? ocean.sprayFx.drops.material.uniforms.uCol.value : LOOKS.col;   // sky.js tints it by the hour
@@ -298,11 +299,18 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
     }
   }
 
+  /** A great whale past REACH: only what is seen from there, the crown and the white patch of a landing from the air, with few drops. */
+  function farTouch(b, G, x, y, z, yaw, pitch, s, dt, L) {
+    b.on = false; const f = b.far ??= { y, x, z, up: 0, t: -9 }, c = camera.position, vy = (y - f.y) / dt, vx = (x - f.x) / dt, vz = (z - f.z) / dt, cp = Math.cos(pitch), n = G.z[1] * s; f.y = y; f.x = x; f.z = z;
+    if (Math.hypot(x - c.x, z - c.z) > FAR_REACH || T - f.t > 1 || Math.hypot(vx, vz) > 30) { f.t = T; f.up = 0; return; } f.t = T;
+    const px = x + Math.sin(yaw) * cp * n, pz = z + Math.cos(yaw) * cp * n, ny = y + Math.sin(pitch) * n - surf(px, pz) - G.down[2] * s; f.up = Math.max(f.up * Math.exp(-dt * 0.3), ny);
+    if (f.up > 1.5 && ny < 0.3 && vy < -0.8) { f.up = 0; const w = Math.max(...HALF(G)) * s; impact(px, pz, Math.min(w, 0.13 * L), L, Math.hypot(vx, vy, vz) * 1.15, clamp(vx, -6, 6), clamp(vz, -6, 6), 0.5, 0.12, 1); }
+  }
   /** One animal's body and the sea, this frame (see the header). The pose is the drawn one: nose +z, pitch > 0 lifts the nose. */
   function touch(b, G, x, y, z, yaw, pitch, roll, s, dt) {
     const L = G.L * s, c = camera.position;
-    if (quiet || !(dt > 0) || y < -0.62 * L - 1.5 || y > L + 12 || Math.abs(x - c.x) > REACH || Math.abs(z - c.z) > REACH) { b.on = false; return; }
-    const k = near(x, z); if (!(k > 0)) { b.on = false; return; }
+    if (quiet || !(dt > 0) || y < -0.62 * L - 1.5 || y > L + 12 || Math.abs(x - c.x) > REACH || Math.abs(z - c.z) > REACH) { if (L > 5 && dt > 0 && !quiet) farTouch(b, G, x, y, z, yaw, pitch, s, dt, L); else b.on = false; return; }
+    const k = near(x, z); if (!(k > 0)) { if (L > 5) farTouch(b, G, x, y, z, yaw, pitch, s, dt, L); else b.on = false; return; }
     if (!b.out) { b.out = new Uint8Array(NS); b.wet = new Float32Array(NS); b.top = new Float32Array(NS); b.acc = new Float32Array(8); b.vx = b.vz = b.vy = 0; b.slick = 0; }
     const cp = Math.cos(pitch), sp = Math.sin(pitch), sy = Math.sin(yaw), cy = Math.cos(yaw), fxx = sy * cp, fzz = cy * cp, lx = cy, lz = -sy;   // f: the nose, l: its left
     const cr = Math.abs(Math.cos(roll)), sr = Math.abs(Math.sin(roll)), belly = Math.cos(roll) < 0;

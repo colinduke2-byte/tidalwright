@@ -15,8 +15,13 @@ export default [
       'They bark loudly, dive after fish and love to swirl around divers out of curiosity.',
     ],
     body: {
-      plan: 'seal', deep: 1, tail: { kind: 'forked', len: 0.12, span: 0.22 },
-      colors: { dorsal: '#5e4634', flank: '#7d6048', belly: '#a88a68', fin: '#3e3126' },
+      plan: 'seal',
+      shape: { at: [0, 0.03, 0.075, 0.12, 0.17, 0.25, 0.36, 0.48, 0.64, 0.8, 0.93, 1], depth: [0.032, 0.05, 0.066, 0.086, 0.094, 0.128, 0.182, 0.172, 0.138, 0.095, 0.055, 0.036],
+        width: [0.036, 0.054, 0.068, 0.084, 0.09, 0.12, 0.165, 0.164, 0.14, 0.098, 0.052, 0.036], centre: [-0.01, -0.007, -0.003, 0.004, 0.003, 0, -0.004, -0.003, 0, 0.002, 0.003, 0.003], belly: 0.5 },
+      fins: [{ t: 'pectoral', at: 0.4, root: 0.08, h: 0.25, sweep: 0.45, elev: -40, ang: -35, shape: 'round', flap: 1 }],   // (drawn by sealrig.js)
+      tail: { kind: 'forked', len: 0.13, span: 0.12 }, eye: { at: 0.1, r: 0.0125, ang: 24, col: '#15110e' },
+      color: { dorsal: '#5a4230', flank: '#77583f', belly: '#8d6d4e', fin: '#3b2d22', muzzle: '#8a6c50', chin: '#7d6047', line: [-0.45, 0.15, 0.2] },
+      swim: { mode: 'lateral', freq: 1.3, amp: 0.035, waves: 0.6, head: 0.03, start: 0.4, pow: 2, flap: [0.7, 0, 0, 0.5] },
     },
   },
   {

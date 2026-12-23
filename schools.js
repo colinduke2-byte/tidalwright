@@ -17,7 +17,7 @@
 // the diver and each predator): no neighbour search, a few hundred multiply-adds per fish. Only schools within about
 // 130 m of the camera and inside the view are simulated; farther balls only make spray. No allocation per frame.
 import * as THREE from 'three';
-import { SEA, waterMaterial } from './animalwater.js';   // the splash and the spray's colour at this hour
+import { FOAM_GLSL, FOAM_U } from './foamtex.js'; import { SEA, waterMaterial } from './animalwater.js';   // the splash and the spray's colour at this hour
 import { SPECIES, SITES, buildSpeciesMesh, buildSpeciesGeometry, livesHere } from './sealife.js';   // (livesHere: the region's species, Phase 13 leak fix)
 import { bendAttr, turnRef } from './swimbend.js';   // the body curving into a turn: ball and funnel fish bend along their orbit
 import { partOf } from './oneworld.js';
@@ -149,20 +149,19 @@ function createSpray(scene, cap = 160) {
 // Foam patch over a boiling ball: a small grid that follows the waves, alpha from a procedural blotchy texture.
 function createFoam(scene, ocean) {
   const N = 10, geo = new THREE.PlaneGeometry(1, 1, N, N); geo.rotateX(-Math.PI / 2);
-  // (white water in threads and torn patches, thinning to its edge: it was 140 soft round dabs)
-  const M = 256, c = document.createElement('canvas'); c.width = c.height = M; const g = c.getContext('2d'), rnd = mulberry(5), W = 64, H = Float32Array.from({ length: W * W }, rnd), sm = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
-  const vn = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y), fx = sm(x - ix), fy = sm(y - iy), at = (a, b) => H[((b % W + W) % W) * W + (a % W + W) % W]; return (at(ix, iy) * (1 - fx) + at(ix + 1, iy) * fx) * (1 - fy) + (at(ix, iy + 1) * (1 - fx) + at(ix + 1, iy + 1) * fx) * fy; };
-  const D = g && g.createImageData ? g.createImageData(M, M) : null;
-  if (D) {
-    for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
-      const u = x / M * 2 - 1, v = y / M * 2 - 1, wx = x + 14 * vn(x / 19, y / 19 + 9), wy = y + 14 * vn(x / 19 + 31, y / 19), big = vn(x / 30 + 5, y / 30) * 0.6 + vn(x / 12, y / 12 + 17) * 0.4;
-      const net = 1 - sm((Math.min(Math.abs(vn(wx / 9, wy / 9) - 0.5), 1.3 * Math.abs(vn(wx / 4.5 + 40, wy / 4.5) - 0.5)) - 0.03) / 0.1), body = sm((big + 0.35 - 0.95 * Math.hypot(u, v)) / 0.3) * (1 - sm((Math.hypot(u, v) - 0.8) / 0.2)), k = (y * M + x) * 4;
-      D.data[k] = D.data[k + 1] = D.data[k + 2] = 255; D.data[k + 3] = 235 * body * (0.12 + 0.88 * net);
-    }
-    g.putImageData(D, 0, 0);
-  }
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, color: '#ffffff' }); mat.color = waterMaterial().uniforms.uCol.value;
+  // the sea's own foam (foamtex.js): a torn sheet where the ball breaks the surface, ragged patches round it, loose flecks at the edge
+  const uC = { value: new THREE.Vector4(0, 0, 1, 0) }, uT = { value: 0 };   // where, half its breadth (m), how much of it is white; seconds
+  const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: '#ffffff' }); mat.color = waterMaterial().uniforms.uCol.value;
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uC, uT, uFoamTex: FOAM_U.uFoamTex });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vFp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp = position.xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vFp; uniform vec4 uC; uniform float uT;\n${FOAM_GLSL}`)
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `vec2 fq = vFp - uC.xy; float fr = length(fq) / uC.z, fp = max(length(dFdx(vFp)), length(dFdy(vFp)));
+        vec4 fa = twFoamTex(vFp * 1.7 + vec2(uT * 0.05, -uT * 0.035)), fb = twFoamTex(vFp.yx * 4.3 + 11.0 - uT * 0.03); float fk = uC.w * (1.0 - smoothstep(0.1, 0.95, fr + (fa.z - 0.5) * 0.6)) * (1.0 - smoothstep(0.85, 1.0, fr));
+        float ff = twFoam(clamp(fa.x * 0.68 + fb.x * 0.32 + (fb.y - 0.5) * 0.12, 0.0, 1.0), fk * 0.72, 0.07, fp); if (ff < 0.01) discard;
+        vec4 diffuseColor = vec4(diffuse * (0.86 + 0.14 * fb.y), ff * 0.9);`);
+  };
+  mat.customProgramCacheKey = () => 'schools-foam';
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.visible = false; mesh.name = 'schools-foam'; mesh.renderOrder = 2;
   scene.add(mesh);
   const pos = geo.attributes.position, base = Float32Array.from(pos.array);
@@ -170,15 +169,15 @@ function createFoam(scene, ocean) {
     mesh,
     set(x, z, size, opacity, t) {
       mesh.visible = opacity > 0.02; if (!mesh.visible) return;
-      mat.opacity = opacity; mat.color = waterMaterial().uniforms.uCol.value; const A = pos.array;
+      uC.value.set(x, z, size / 2, Math.min(1, opacity)); uT.value = t % 4096; mat.color = waterMaterial().uniforms.uCol.value; const A = pos.array;
       for (let i = 0; i < pos.count; i++) {
         const lx = base[i * 3] * size, lz = base[i * 3 + 2] * size;
         A[i * 3] = x + lx; A[i * 3 + 2] = z + lz; A[i * 3 + 1] = ocean.heightAt(x + lx, z + lz, t) + 0.06;
       }
       pos.needsUpdate = true;
     },
-    shift(dx, dz) { shiftArray(pos.array, dx, dz); pos.needsUpdate = true; },
-    dispose() { mesh.removeFromParent(); geo.dispose(); mat.dispose(); tex.dispose(); },
+    shift(dx, dz) { shiftArray(pos.array, dx, dz); uC.value.x -= dx; uC.value.y -= dz; pos.needsUpdate = true; },
+    dispose() { mesh.removeFromParent(); geo.dispose(); mat.dispose(); },
   };
 }
 

@@ -649,7 +649,14 @@ export function* swashMesh(lines, H, opts = {}) {
   const pace = opts.pace ?? NOPACE;
   const ds = opts.ds ?? 1.6, maxReach = opts.maxReach ?? 4.2, A = [-1.3, -0.6, 0.0, 0.7, 1.5, 2.4, 3.4, 4.6];
   const pos = [], sw = [], idx = [], n = [0, 0];
-  let along = 0;
+  let along = 0, run = -1;
+  // A stretch ends where the beach grows steep: the wash dies out over its last few metres there and never climbs much further at one station than
+  // at the next (cut off square it lay on the sand as a white tile). Reach -1.3: nothing is drawn (see the shader).
+  const N = A.length, soften = (end) => {
+    if (run < 0) return; const n = (end - run) / N, R = []; for (let i = 0; i < n; i++) R.push(Math.min(sw[(run + i * N) * 3 + 2], -1.3 + 1.1 * ds * 0.62 * Math.min(i, n - 1 - i)));
+    for (let i = 1; i < n; i++) R[i] = Math.min(R[i], R[i - 1] + 0.7 * ds); for (let i = n - 2; i >= 0; i--) R[i] = Math.min(R[i], R[i + 1] + 0.7 * ds);
+    for (let i = 0; i < n; i++) for (let k = 0; k < N; k++) sw[(run + i * N + k) * 3 + 2] = R[i]; run = -1;
+  };
   for (const L of lines) {
     const pts = resample(L.pts, ds, L.closed);
     if (pts.length < 4) continue;
@@ -658,8 +665,8 @@ export function* swashMesh(lines, H, opts = {}) {
       const [x, z] = pts[i]; inland(H, x, z, n, 1.0);
       let reach = 0; for (let s = 0.4; s <= maxReach; s += 0.4) { if (H(x + n[0] * s, z + n[1] * s) > 0.42) break; reach = s; }
       const ok = reach >= 1.2 && !(opts.skip && opts.skip(x, z));
-      if (!ok) { prev = -1; along += ds; if (pace.due()) { yield; pace.resume(); } continue; }
-      const base = pos.length / 3;
+      if (!ok) { soften(pos.length / 3); prev = -1; along += ds; if (pace.due()) { yield; pace.resume(); } continue; }
+      const base = pos.length / 3; if (run < 0) run = base;
       for (const a of A) {
         const px = x + n[0] * a, pz = z + n[1] * a, h = H(px, pz);
         pos.push(px, Math.max(h == null ? 0 : h, 0) + 0.05, pz); sw.push(a, along, reach);
@@ -668,6 +675,7 @@ export function* swashMesh(lines, H, opts = {}) {
       prev = base; along += ds;
       if (pace.due()) { yield; pace.resume(); }
     }
+    soften(pos.length / 3);
   }
   if (!idx.length) return null;
   const g = new THREE.BufferGeometry();

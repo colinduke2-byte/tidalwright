@@ -60,6 +60,7 @@ import { frameBudget } from './lod.js';
 import { bearingOf, bowBearing, relWords } from './wayfinder.js';            // the birds' line said against the bow
 import { LIFT_BAG, SALVAGE } from './wrecks.js';                             // the derelict's salvage
 import { SHARED, makeToonMaterial } from './shared.js';
+import { bodyFrame } from './fishrig.js'; import { sealGround } from './sealrig.js';
 import { SPECIES, SITES, buildSpeciesMesh, speciesById } from './sealife.js';
 import { sharedDay } from './net.js';           // Phase 13 (2.3): the north's schedules run on the host's day in co-op
 import { BALL_SOURCES } from './birds.js';      // Phase 13 (2.3): a bubble net is a bait ball for the sea birds
@@ -118,13 +119,8 @@ export const ENCOUNTERS = [
 // Two animals that only appear in encounters. Built from sealife.js species data so the journal can draw them too.
 const baseOf = (id) => SPECIES.find((s) => s.id === id);
 function derive(id, over) { const b = baseOf(id); return b ? { ...b, ...over, color: { ...b.color, ...(over.color || {}) } } : null; }
-const SEAL = baseOf('seal');
 export const EXTRA_SPECIES = [
-  derive('seal', { id: 'sealion', name: 'Sea lion', length: 2.0, zones: ['kelp'], encounter: true,
-    fins: SEAL ? [{ t: 'pectoral', at: 0.3, root: 0.08, h: 0.17, sweep: 0.45, elev: -40, ang: -35, shape: 'round', flap: 1, col: '#4a3a2c' }] : [],
-    tail: { kind: 'forked', len: 0.12, span: 0.22, col: '#4a3a2c' },
-    color: { dorsal: '#5e4634', flank: '#7d6048', belly: '#a88a68', fin: '#4a3a2c', spots: undefined, line: [-0.45, 0.15, 0.14] },
-    swim: { mode: 'lateral', freq: 1.3, amp: 0.09, waves: 0.6, head: 0.03, start: 0.4, pow: 2.0, flap: [0.55, 0, 0, 0.5] } }),
+  derive('sealion', { length: 2.0, zones: ['kelp'], encounter: true }),
   derive('turtle', { id: 'oldbarnacle', name: 'Old Barnacle', length: 2.7, zones: [], encounter: true, family: 'turtle',
     fins: (baseOf('turtle')?.fins ?? []).map((f) => ({ ...f, col: '#55604a' })),
     color: { dorsal: '#4b4a3a', flank: '#5c5a46', belly: '#cfc49a', fin: '#55604a', tip: ['#7d876a', 0.7],
@@ -161,7 +157,7 @@ class Herd {
     this.m = this.mesh.instanceMatrix.array;
     this.ph = new Float32Array(n); this.amp = new Float32Array(n).fill(1);
     this.bendAttr = this.mesh.geometry.getAttribute('aBend'); this.bt = new BendTracker(n); this.dt = new Float32Array(n); this.ref = turnRef(sp.length);
-    this.archAttr = this.mesh.geometry.getAttribute('aArch');
+    this.archAttr = this.mesh.geometry.getAttribute('aArch'); this.land = this.mesh.geometry.getAttribute('aLand') || null; this.gait = this.mesh.geometry.getAttribute('aGait') || null;   // (seals: sealrig.js)
     for (let i = 0; i < n; i++) { this.ph[i] = rand() * TAU; writeHidden(this.m, i * 16); }
     // Render side only (swimpose.js): the drawn pose is the script's, filtered; this.ph stays the script's own stroke
     // (the nesting turtle's crawl reads it). opts.beat: the drawn beat follows the measured speed (else the script's rate).
@@ -202,7 +198,7 @@ class Herd {
   flush() {
     const a = this.swim.array, P = this.autoBeat ? this.pose : null;
     for (let i = 0; i < this.n; i++) { a[i * 2] = P ? P.ph[i] : this.ph[i]; a[i * 2 + 1] = this.amp[i] * (P ? P.amp[i] : 1); }
-    this.swim.needsUpdate = true; this.bendAttr.needsUpdate = true; this.archAttr.needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true;
+    this.swim.needsUpdate = true; this.bendAttr.needsUpdate = true; this.archAttr.needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true; if (this.land) this.land.needsUpdate = this.gait.needsUpdate = true;
   }
   dispose() {
     this.scene.remove(this.mesh);
@@ -1356,14 +1352,44 @@ function makeWhaleShark(K, c, forced) {
   };
 }
 
-/** A seal or sea lion on land: its belly on the rock and along the slope of it, head and hind flippers held up a little (up 0..1); hop: how far a
- *  heave takes it off, nod: its chest raised. Sets s.y and s.pitch; h: its Herd, i: its place in it. */
-function lieOn(K, h, i, s, dt, up, hop = 0, nod = 0) {
-  const e = 0.3 * h.sp.length, fx = Math.sin(s.yaw) * e, fz = Math.cos(s.yaw) * e, a = K.ground(s.x + fx, s.z + fz), b = K.ground(s.x - fx, s.z - fz);
-  const wet = Math.max(K.ground(s.x, s.z), (a + b) / 2), afloat = wet < -0.3; h.dry[i] = afloat ? 0 : 1;
-  s.pitch = afloat ? -0.1 : clamp(Math.atan2(a - b, 2 * e), -0.6, 0.6) + nod; s.y = Math.max(wet + 0.8 * h.shape.down[2] + hop + 0.35 * h.sp.length * Math.max(0, Math.sin(nod)), -0.35);
-  h.archAdd[i] += (0.4 + 1.4 * up - h.archAdd[i]) * damp(4, dt);
+// ---- seals and sea lions on land: what each does with its time there, and how it is set down on the rock (the pose itself: sealrig.js) ----
+const restHash = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
+const REST = [['look', 0.3], ['doze', 0.27], ['scratch', 0.15], ['yawn', 0.1], ['shuffle', 0.18]];
+/** One animal's rest: up (chest and head raised), yaw (head turned), nod, act (+ yawn, - scratch), gait and its phase; what it is at, and until when. */
+const newRest = (ph) => ({ ph, n: 0, what: 'doze', side: restHash(ph, 2) < 0.5 ? -1 : 1, tm: 2 + 6 * restHash(ph, 0), T: 8, up: 0.2, yaw: 0, nod: 0, act: 0, roll: 0, gp: ph, gait: 0, k: 0, look: 0, lookT: 0, wary: 0 });
+/** A step of it. ears: a sea lion. watch: the bearing of someone close, relative to its body, or null. go: m/s it is moving over the rock. */
+function restStep(r, ears, L, dt, watch, go) {
+  r.wary = watch != null ? Math.min(1, r.wary + dt * 2) : Math.max(0, r.wary - dt * 0.4);
+  if (go <= 0 && (r.tm -= dt) <= 0) {
+    r.n++; let q = restHash(r.ph, r.n), k = 0; while (k < REST.length - 1 && q > REST[k][1]) q -= REST[k++][1];
+    r.what = REST[k][0]; const h = restHash(r.ph + 3, r.n); r.T = r.tm = { look: 5 + 7 * h, doze: 9 + 16 * h, scratch: 3 + 3 * h, yawn: 2.6, shuffle: 1.6 + 1.8 * h }[r.what]; r.side = h < 0.5 ? -1 : 1;
+  }
+  const u = 1 - r.tm / r.T, env = sstep(0, 0.2, u) * (1 - sstep(0.8, 1, u));
+  let up = 0.12, yaw = 0.25 * r.side || 0, nod = -0.06, act = 0, roll = 0, gait = 0; r.step = 0; r.turn = 0;
+  if (go > 0) { up = ears ? 0.8 : 0.35; yaw = ears ? 0.18 * Math.sin(r.gp) : 0; nod = 0.05; gait = 1; }
+  else if (watch != null || r.wary > 0.5 && r.what !== 'shuffle') { up = 1; yaw = clamp(watch ?? r.yaw, -1.35, 1.35); nod = 0.04; }
+  else if (r.what === 'look') { up = ears ? 0.92 : 0.8; if ((r.lookT -= dt) <= 0) { r.k++; r.lookT = 0.9 + 1.8 * restHash(r.ph + 5, r.k); r.look = 2.3 * (restHash(r.ph + 7, r.k) - 0.5); } yaw = r.look; nod = 0.12 * Math.sin(r.k * 2.3); }
+  else if (r.what === 'scratch') { up = ears ? 0.5 : 0.3; act = -env; yaw = (ears ? 1.25 : 0.5) * env; nod = ears ? -0.25 * env : 0; roll = (ears ? 0.1 : 0.55) * env; }
+  else if (r.what === 'yawn') { up = 0.75; act = Math.sin(Math.PI * clamp((u - 0.15) / 0.7, 0, 1)); nod = 0.35 * act; yaw = 0.2; }
+  else if (r.what === 'shuffle') { up = ears ? 0.65 : 0.4; gait = env; r.step = 0.3 * env; r.turn = 0.35 * r.side * env; yaw = 0.5 * r.side * env; }
+  else roll = ears ? 0 : 0.22 * r.side;
+  const v = go > 0 ? go : r.step; r.gp = (r.gp + dt * (v > 0 ? Math.max(3, v * Math.PI / ((ears ? 0.15 : 0.1) * L)) * (ears ? 1 : 0.55) : act < 0 ? 5 : 0)) % 6283.185;
+  const k = damp(gait || act ? 7 : 3.2, dt), ky = damp(5, dt); r.up += (up - r.up) * k; r.yaw += (yaw - r.yaw) * ky; r.nod += (nod - r.nod) * k; r.act += (act - r.act) * damp(9, dt); r.gait += (gait - r.gait) * damp(6, dt); r.roll += (roll - r.roll) * damp(2.5, dt);
+  r.push = ears ? 1 : 0.35 + 1.5 * Math.max(0, Math.sin(r.gp));   // (a seal goes by heaves: forward only while its flippers pull)
 }
+/** Animal i of Herd h set down on the rock at s (or let go of it, afloat). Sets s.y, s.pitch and s.roll. */
+function restOn(K, h, i, s, dt, r, z = 1) {
+  const L = h.sp.length * z, e = 0.28 * L, fx = Math.sin(s.yaw) * e, fz = Math.cos(s.yaw) * e, a = K.ground(s.x + fx, s.z + fz), b = K.ground(s.x - fx, s.z - fz);
+  const wet = Math.max(K.ground(s.x, s.z), (a + b) / 2), afloat = wet < -0.3, G = (h.sealG ??= sealGround(h.sp, bodyFrame(h.sp))) * z; h.dry[i] = afloat ? 0 : 1; h.archAdd[i] = 0;
+  s.pitch = afloat ? -0.1 : clamp(Math.atan2(a - b, 2 * e), -0.6, 0.6); s.roll = afloat ? 0 : r.roll; s.y = Math.max(wet + G * (1 + 0.25 * Math.abs(r.roll)) - 0.012 * z, -0.35);
+  landPose(h, i, dt, afloat ? 0 : 1, r);
+}
+function landPose(h, i, dt, on, r) {
+  const A = h.land.array, B = h.gait.array, k = i * 4; A[k] += (on - A[k]) * (dt > 0 ? damp(3.5, dt) : 1); if (!on && A[k] < 0.004) A[k] = 0;
+  if (r) { A[k + 1] = r.yaw; A[k + 2] = r.up; A[k + 3] = r.act; B[k] = r.gp; B[k + 1] = r.gait; B[k + 2] = r.nod; }
+}
+/** Where someone stands, as a sea lion or seal at s sees it: the bearing relative to its body. */
+const bearing = (s, F) => wrapA(Math.atan2(F.x - s.x, F.z - s.z) - s.yaw);
 // ---- sea lions at Stillwater Rock: some hauled out on the granite, some in the water playing with a diver ----
 function makeSeaLions(K, c, forced) {
   const sp = specOf('sealion'); if (!sp) return null;
@@ -1383,10 +1409,15 @@ function makeSeaLions(K, c, forced) {
     }
   }
   const NW = 4, NH = spots.length, herd = new Herd(K.scene, sp, NW + NH);
-  const W = [];
+  // on the rock: a big dark bull, cows, and a pup close by its mother
+  spots.forEach((s, j) => { s.home = { x: s.x, z: s.z }; s.r = newRest(s.ph); s.k = j === 0 ? 1.28 : j === 2 ? 0.55 : 0.88 + 0.16 * restHash(s.ph, 9); s.st = 'out'; s.calm = 0; s.w = null; s.shy = (j === 0 ? 0.55 : 1) * (0.75 + 0.5 * restHash(s.ph, 4)); });
+  if (NH > 2) { const m = spots[1], p = spots[2], x = m.x + Math.cos(m.yaw) * 1.3, z = m.z - Math.sin(m.yaw) * 1.3, g = K.ground(x, z); if (g > 0.3 && Math.abs(g - m.y) < 0.6) { p.x = p.home.x = x; p.z = p.home.z = z; p.y = g; p.yaw = m.yaw + 0.5; } }
+  /** Down to the water: the way the rock falls. */
+  const toSea = (s) => { let best = null; for (let k = 0; k < 16; k++) { const a = k * TAU / 16; for (let d = 1; d < 26; d++) { if (best && d >= best.d) break; const x = s.x + Math.sin(a) * d, z = s.z + Math.cos(a) * d; if (K.ground(x, z) < -0.7) { best = { d, x, z }; break; } } } return best; };
+  const W = [], swimmer = (i, x, z, yaw) => ({ i, x, z, y: -0.5, yaw, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0, k: 1, ang: rnd(0, TAU), rad: rnd(2.8, 5), dir: rand() < 0.5 ? 1 : -1, act: 'orbit', at: rnd(3, 7), loop: 0, ph: rnd(0, TAU), bub: rnd(1, 4) });
   for (let i = 0; i < NW; i++) {
     const a = a0 + rnd(-0.8, 0.8), r = I.r + rnd(10, 30);
-    W.push({ x: I.x + Math.sin(a) * r, z: I.z + Math.cos(a) * r, y: -1.5, yaw: a + Math.PI / 2, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0,
+    W.push({ i, k: 0.94 + 0.04 * i, x: I.x + Math.sin(a) * r, z: I.z + Math.cos(a) * r, y: -1.5, yaw: a + Math.PI / 2, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0,
       ang: rnd(0, TAU), rad: rnd(2.8, 5), dir: rand() < 0.5 ? 1 : -1, act: 'orbit', at: rnd(3, 7), loop: 0, ph: rnd(0, TAU), bub: rnd(1, 4) });
   }
   let barkT = 3, playing = false;
@@ -1397,23 +1428,38 @@ function makeSeaLions(K, c, forced) {
       const dI = Math.hypot(K.focus.x - I.x, K.focus.z - I.z);
       if (dI > I.r + 420) return false;
       if (!E.witnessed && dI < I.r + 90) K.witness();
-      // hauled out: lying on the warm rock, heads up now and then, a bark
+      // hauled out: sitting up or asleep on the warm rock; when someone comes close they look, then waddle down one after another and slip in to play
+      const F = K.onBoat() ? K.boat.position : Pp, scare0 = K.onBoat() ? 26 : inW ? 16 : 12;
       for (let j = 0; j < NH; j++) {
-        const s = spots[j], up = sstep(0.3, 0.9, Math.sin(t * 0.21 + s.ph));
-        s.look = 0.5 * Math.sin(t * 0.33 + s.ph * 2) * up;
-        herd.amp[NW + j] = 0.15;
-        herd.stroke(NW + j, dt, 0.15);
-        lieOn(K, herd, NW + j, s, dt, up, 0, 0.2 * up);
-        herd.set(NW + j, s.x, s.y, s.z, s.yaw + s.look, s.pitch, 0, 1);
+        const s = spots[j], i = NW + j, dP = Math.hypot(F.x - s.x, F.z - s.z), L = sp.length * s.k;
+        if (s.st === 'sea') {
+          s.x = s.w.x; s.z = s.w.z; s.calm = Math.hypot(F.x - s.home.x, F.z - s.home.z) > 60 ? s.calm + dt : 0;
+          if (s.calm > 22 + 8 * j) { s.goal ??= toSea({ ...s.home }) || s.home; s.w.home = s.goal; if (Math.hypot(s.w.x - s.goal.x, s.w.z - s.goal.z) < 2.2) { s.st = 'climb'; s.yaw = s.w.yaw; W.splice(W.indexOf(s.w), 1); s.w = null; } } else s.w.home = null;
+          continue;
+        }
+        let go = 0, to = null;
+        if (s.st === 'down') { go = 1.5; to = s.goal; } else if (s.st === 'climb') { go = 0.9; to = s.home; }
+        restStep(s.r, true, L, dt, s.st === 'out' && dP < scare0 * 2.4 ? bearing(s, F) : null, go);
+        if (to) {
+          const a = Math.atan2(to.x - s.x, to.z - s.z), v = go * sstep(1.5, 0.4, Math.abs(wrapA(a - s.yaw))) * dt; s.yaw = turnTo(s.yaw, a, dt * 2.4); s.x += Math.sin(s.yaw) * v; s.z += Math.cos(s.yaw) * v;
+          if (s.st === 'down' && (K.ground(s.x, s.z) < -0.6 || Math.hypot(to.x - s.x, to.z - s.z) < 0.5)) { s.st = 'sea'; s.calm = 0; s.goal = null; s.w = swimmer(i, s.x, s.z, s.yaw); s.w.k = s.k; W.push(s.w); K.water.splash(s.x, s.z, 0.34 * s.k, 3.4); K.sound.splash(K.vol(s.x, s.z, 160) * 0.6); continue; }
+          if (s.st === 'climb' && Math.hypot(to.x - s.x, to.z - s.z) < 0.5) { s.st = 'out'; s.goal = null; }
+        } else {
+          const v = s.r.step * dt; s.yaw = v > 0 && Math.hypot(s.x - s.home.x, s.z - s.home.z) > 0.9 ? turnTo(s.yaw, Math.atan2(s.home.x - s.x, s.home.z - s.z), dt) : s.yaw + s.r.turn * dt; s.x += Math.sin(s.yaw) * v; s.z += Math.cos(s.yaw) * v;
+        }
+        if (s.st !== 'down' && dP < scare0 * s.shy) { s.goal = toSea(s); if (s.goal) s.st = 'down'; }
+        herd.amp[i] = 0.15; herd.stroke(i, dt, 0.15); restOn(K, herd, i, s, dt, s.r, s.k);
+        herd.set(i, s.x, s.y, s.z, s.yaw, s.pitch, s.roll, s.k);
       }
       if ((barkT -= dt) <= 0) { barkT = vrnd(3, 9); if (NH) { const s = spots[(Math.random() * NH) | 0]; K.sound.bark(K.vol(s.x, s.z, 140)); } }
       // in the water: play around a diver who is close, else porpoise along the rock
       const near = inW && Math.hypot(Pp.x - I.x, Pp.z - I.z) < I.r + 160;
       if (near && !playing) playing = true;
-      for (let i = 0; i < NW; i++) {
-        const w = W[i];
+      for (const w of W) {
+        const i = w.i; herd.dry[i] = 0; landPose(herd, i, dt, 0, null);
         let tx, ty, tz, speed;
-        if (near) {
+        if (w.home) { tx = w.home.x; tz = w.home.z; ty = -0.5; speed = 2.4; w.act = 'orbit'; }
+        else if (near) {
           w.at -= dt;
           if (w.at <= 0) { const r = rand(); w.act = r < 0.35 ? 'dash' : r < 0.6 ? 'loop' : 'orbit'; w.at = w.act === 'loop' ? 3.2 : rnd(3, 7); w.loop = 0; if (w.act === 'dash') w.dir = -w.dir; }
           w.ang += w.dir * dt * (w.act === 'dash' ? 1.3 : 0.55);
@@ -1438,10 +1484,10 @@ function makeSeaLions(K, c, forced) {
           w.pitch = lerp(wrapA(w.pitch), Math.atan2(w.vy, Math.max(0.6, hs)), damp(5, dt));
         }
         w.roll = lerp(w.roll, near ? 0.9 * Math.sin(t * 0.9 + w.ph) : 0.2 * Math.sin(t + w.ph), damp(2, dt));   // twists as they turn
-        const floor = K.ground(w.x, w.z) + 0.6; if (w.y < floor) w.y = floor; if (w.y > 0.1) w.y = 0.1;
+        const floor = K.ground(w.x, w.z) + (w.home ? 0.3 : 0.6); if (w.y < floor) w.y = floor; if (w.y > 0.1) w.y = 0.1;
         if (near && (w.bub -= dt) <= 0) { w.bub = rnd(2, 6); K.water.bubbles(6, w.x, w.y + 0.2, w.z, 0.14, 0.04, 0.8); }
         herd.amp[i] = 1; herd.stroke(i, dt, 0.6 + Math.hypot(w.vx, w.vz) / 3);
-        herd.set(i, w.x, w.y, w.z, w.yaw, w.pitch, w.roll, 1);
+        herd.set(i, w.x, w.y, w.z, w.yaw, w.pitch, w.roll, w.k);
       }
       herd.flush();
       return true;
@@ -2433,7 +2479,8 @@ function makeSeals(K, c, forced) {
   seals.forEach((s) => { s.herd = s.grey ? herdG : herdH; });
   { let ih = 0, ig = 0; for (const s of seals) s.i = s.grey ? ig++ : ih++; }
   let barkT = 4;
-  const lie = (s, dt, up, hop, nod = 0) => { lieOn(K, s.herd, s.i, s, dt, up, hop, nod); s.roll = 0; };
+  for (const s of seals) { s.r = newRest(s.ph); s.z0 = s.grey ? 0.92 + 0.2 * restHash(s.ph, 9) : 0.86 + 0.26 * restHash(s.ph, 9); }   // (no two the same size)
+  const lie = (s, dt, go, watch = null) => { restStep(s.r, false, s.herd.sp.length * s.z0, dt, watch, go); restOn(K, s.herd, s.i, s, dt, s.r, s.z0); };
   /** The way from a spot down to the water: along the ledge's lee bearing until the ground is under water (or 25 m). */
   const toWater = (s) => { for (let d = 2; d < 25; d += 1) { const x = s.x + Math.sin(s.q.heading) * d, z = s.z + Math.cos(s.q.heading) * d; if (K.ground(x, z) < -0.6) return { x, z }; } return { x: s.water.x, z: s.water.z }; };
   return {
@@ -2448,18 +2495,17 @@ function makeSeals(K, c, forced) {
         const dP = Math.hypot(F.x - s.x, F.z - s.z), scare = scare0 * (0.7 + 0.55 * (s.ph * 7.7 % 1));   // (some are bolder: they go one after another, not all at a word)
         s.tm -= dt;
         if (s.st === 'out') {
-          const up = sstep(0.3, 0.9, Math.sin(t * 0.19 + s.ph));
-          lie(s, dt, up, 0, 0.06 * up);
+          lie(s, dt, 0, dP < scare * 2.2 ? bearing(s, F) : null); { const v = s.r.step * s.r.push, back = Math.hypot(s.x - s.home.x, s.z - s.home.z) > 0.9; s.yaw = back && v > 0 ? turnTo(s.yaw, Math.atan2(s.home.x - s.x, s.home.z - s.z), dt * 0.8) : s.yaw + s.r.turn * dt; s.x += Math.sin(s.yaw) * v * dt; s.z += Math.cos(s.yaw) * v * dt; }
           s.herd.amp[s.i] = 0.12; s.herd.stroke(s.i, dt, 0.12);
           if (dP < scare) { s.st = 'slide'; s.path = toWater(s); s.calm = 0; }
         } else if (s.st === 'slide') {   // galumph down to the water and slip in
           const ex = s.path.x - s.x, ez = s.path.z - s.z, d = Math.hypot(ex, ez);
-          s.yaw = turnTo(s.yaw, Math.atan2(ex, ez), dt * 3); s.x += ex / (d || 1) * 1.7 * dt; s.z += ez / (d || 1) * 1.7 * dt;
-          { const q = t * 6 + s.ph; lie(s, dt, 0.5 + 0.5 * Math.sin(q), 0.05 * Math.max(0, Math.sin(q)), 0.1 * Math.cos(q)); }   // a heave: chest up and forward, then the hind end drawn after it
+          s.yaw = turnTo(s.yaw, Math.atan2(ex, ez), dt * 2.2); { const v = 1.7 * s.r.push * dt * sstep(1.6, 0.5, Math.abs(wrapA(Math.atan2(ex, ez) - s.yaw))); s.x += ex / (d || 1) * v; s.z += ez / (d || 1) * v; }
+          lie(s, dt, 1.7);   // a heave: chest up and flippers forward, then the hind end drawn after it
           s.herd.amp[s.i] = 0.5; s.herd.stroke(s.i, dt, 1.5);
           if (d < 1 || K.ground(s.x, s.z) < -0.8) { s.st = 'swim'; s.tm = rnd(3, 6); K.water.splash(s.x, s.z, 0.32, 3.6); K.sound.splash(K.vol(s.x, s.z, 160) * 0.6); }
         } else if (s.st === 'swim' || s.st === 'bottle' || s.st === 'home') {
-          const near = inW && dP < 30; s.herd.dry[s.i] = 0; s.herd.archAdd[s.i] *= Math.exp(-dt * 3);
+          const near = inW && dP < 30; s.herd.dry[s.i] = 0; landPose(s.herd, s.i, dt, 0, null); s.roll *= Math.exp(-dt * 3);
           let tx = s.water.x, tz = s.water.z, ty = -1.2, sp = 1.6;
           if (s.st === 'home') { const w = toWater({ ...s.home, q: s.q, water: s.water }); tx = w.x; tz = w.z; ty = -0.4; }
           if (near) { const a = t * 0.35 * (s.i % 2 ? 1 : -1) + s.ph; tx = P.x + Math.sin(a) * 5; tz = P.z + Math.cos(a) * 5; ty = clamp(P.y, -10, -0.8); sp = 2.2; }
@@ -2481,13 +2527,13 @@ function makeSeals(K, c, forced) {
           const fl = K.ground(s.x, s.z) + 0.4; if (s.y < fl && s.st !== 'climb') s.y = fl;
         } else if (s.st === 'climb') {   // hauling out: up the rock to its own spot
           const ex = s.home.x - s.x, ez = s.home.z - s.z, d = Math.hypot(ex, ez);
-          s.yaw = turnTo(s.yaw, Math.atan2(ex, ez), dt * 2.5); s.x += ex / (d || 1) * 0.9 * dt; s.z += ez / (d || 1) * 0.9 * dt;
-          { const q = t * 5 + s.ph; lie(s, dt, 0.5 + 0.5 * Math.sin(q), 0.05 * Math.max(0, Math.sin(q)), 0.1 * Math.cos(q)); }
+          s.yaw = turnTo(s.yaw, Math.atan2(ex, ez), dt * 2.5); s.x += ex / (d || 1) * 0.9 * s.r.push * dt; s.z += ez / (d || 1) * 0.9 * s.r.push * dt;
+          lie(s, dt, 0.9);
           s.herd.amp[s.i] = 0.5; s.herd.stroke(s.i, dt, 1.2);
           if (d < 0.6) { s.st = 'out'; s.yaw = s.q.heading + Math.PI + rnd(-0.6, 0.6); }
           if (dP < scare) { s.st = 'slide'; s.path = toWater(s); }
         }
-        s.herd.set(s.i, s.x, s.y, s.z, s.yaw, s.pitch, s.roll, 1);
+        s.herd.set(s.i, s.x, s.y, s.z, s.yaw, s.pitch, s.roll, s.z0);
       }
       if ((barkT -= dt) <= 0) { barkT = vrnd(5, 12); const s = seals[(Math.random() * seals.length) | 0]; K.sound.bark(K.vol(s.x, s.z, 160) * 0.45); }
       herdH?.flush(); herdG?.flush();
