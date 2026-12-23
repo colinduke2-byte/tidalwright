@@ -870,13 +870,13 @@ const WATER_FRAG = /* glsl */`
     col = mix(col, mix(mix(cShallow, cMid * vec3(1.0, 1.7, 1.45), deepK * 0.5), uGlint, 0.12) * 1.1, smoothstep(0.03, 0.55, sss) * 0.62);
 
     // Caustic sparkle over sand and reef in the shallows: drifting bright threads, broken where they cross (the mid-level lines of two noise fields).
-    float cz = smoothstep(0.25, 1.2, thick) * (1.0 - smoothstep(2.5, 9.0, depth)) * nearK * (1.0 - uMurk);
+    float net = 0.0, cz = smoothstep(0.25, 1.2, thick) * (1.0 - smoothstep(2.5, 9.0, depth)) * nearK * (1.0 - uMurk);
     if (cz > 0.003) {
       vec2 cO = ${nzAt(0.036, 0.036, 1, 1)};   // (the origin's offset in each texture, origin.js: 0 at home)
       vec2 cp = p * 0.036 + rip * 0.5 + cO;
       float ca = texture2D(uNoiseTex, cp + vec2(uT * 0.011, uT * 0.007)).r, cb = texture2D(uNoiseTex, (cp - cO) * 1.31 + ${nzAt(CAU2, CAU2, 1, 1)} + vec2(0.5 - uT * 0.009, 0.2 + uT * 0.012)).g;
       float r1 = 1.0 - abs(2.0 * ca - 1.0), r2 = 1.0 - abs(2.0 * cb - 1.0);
-      float thr = (smoothstep(0.80, 0.98, r1) * r2 + smoothstep(0.80, 0.98, r2) * r1) * cz;
+      float thr = (smoothstep(0.80, 0.98, r1) * r2 + smoothstep(0.80, 0.98, r2) * r1) * cz; net = thr;
       col += uCaustic * (thr * 0.14 * lit);   // (none over the dive view: they hid the fish and the bottom under them)
     }
 
@@ -1226,8 +1226,14 @@ const WATER_FRAG = /* glsl */`
       vec2 ruv = suv + vN.xy * vec2(uGrabPx.x / uGrabPx.y, 1.0) * (bend * uGrabInfo.w / (2.0 * zW));
       float thick1 = (twViewZ(texture2D(uGrabDepth, ruv).r) - zW) * toPath;
       float ok = smoothstep(0.0, 0.05, thick1);                                            // behind the water there: usable
-      vec3 seen = texture2D(uGrabTex, ruv).rgb; if (ok < 1.0) seen = mix(texture2D(uGrabTex, suv).rgb, seen, ok);   // (the straight one is only read where it is used)
-      seen = twToLin(seen);
+      vec4 seen4 = texture2D(uGrabTex, ruv); if (ok < 1.0) seen4 = mix(texture2D(uGrabTex, suv), seen4, ok);   // (the straight one is only read where it is used)
+      if (ok > 0.99 && thick1 < 24.0 && camDist < 160.0) {   // a reef is softened by the water over it, more the deeper it lies, and bent a little less than the sand, so it breaks up but keeps its shape (two more looks at the picture, used only where one of the three is reef: no halo at a hull)
+        vec2 so = vec2(uGrabPx.x / uGrabPx.y, 1.0) * min((0.02 + ${glf(SEA_LOOK.canopySoft)} * thick1) * uGrabInfo.w / (2.0 * zW), 0.0028);
+        vec4 s1 = texture2D(uGrabTex, mix(suv, ruv, 0.6) + so * vec2(0.9, 0.45)), s2 = texture2D(uGrabTex, mix(suv, ruv, 0.6) - so * vec2(0.9, 0.45));
+        seen4 = mix(seen4, 0.5 * (s1 + s2), step(min(min(s1.a, s2.a), seen4.a), 0.985));
+      }
+      vec3 seen = twToLin(seen4.rgb);
+      float reef = (1.0 - clamp(seen4.a, 0.0, 1.0)) * (1.0 - uDive);   // living reef marks itself in the alpha (coral-look.js CANOPY)
       float th = mix(thick0, max(thick1, 0.0), ok);
       // (red goes first and fast, blue last: clear tropical water, so white sand a few metres down reads saturated turquoise)
       vec3 sigma = vec3(0.26, 0.052, 0.03) * (1.0 + 4.0 * uMurk * (1.0 - 0.7 * uDive) + 2.0 * uWarm) / uTwClarity * (1.0 - 0.74 * uDive);
@@ -1238,7 +1244,7 @@ const WATER_FRAG = /* glsl */`
       // it, not through the depth below it, and is neither sand to be paled nor reef to be warmed: brown and olive blades.
       float kelp = uKelp > 0.0 ? smoothstep(0.45, 0.68, 1.0 - seen.b / max(max(seen.r, seen.g), 1e-3)) * smoothstep(1.2, 3.0, dC - th * cosT) * (1.0 - uDive) : 0.0;
       float kelpN = kelp * (1.0 - smoothstep(0.7, 2.6, th * cosT) * smoothstep(12.0, 45.0, camDist));   // (its stalks, deeper down, are lost in the water from a way off: only the blades near the top show there)
-      float swim = smoothstep(18.0, 26.0, dC) * (1.0 - smoothstep(5.0, 9.0, th * cosT)); seen *= 1.0 - 0.42 * swim * smoothstep(0.1, 0.8, th) * (1.0 - uDive) * (1.0 - kelp);
+      float swim = (1.0 - reef) * smoothstep(18.0, 26.0, dC) * (1.0 - smoothstep(5.0, 9.0, th * cosT)); seen *= 1.0 - 0.42 * swim * smoothstep(0.1, 0.8, th) * (1.0 - uDive) * (1.0 - kelp);
       th = mix(th, max(dC, 0.0) / cosT, 0.9 * smoothstep(4.0, 14.0, abs(th * cosT - dC)) * smoothstep(1.0, 3.0, dC) * (1.0 - uDive) * (1.0 - swim) * (1.0 - kelp));   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
       // The light crosses the water twice: down from the surface to the seabed along the sunbeam (about the depth there),
       // then back up to the eye (th). The seabed's own colour is washed toward its plain brightness by the water between
@@ -1247,12 +1253,24 @@ const WATER_FRAG = /* glsl */`
       // A reef under a few metres of clear water, looked down on from a boat near by, keeps its own colours (gold, violet, rust): the water
       // takes and washes less of what is dark there. It fades with depth, with distance and at a low angle, and by night; pale sand stays turquoise.
       // (a low sun is orange already: the warmth added is taken back)
-      float reefK = (1.0 - smoothstep(0.20, 0.40, seenL / max(uSeaKey, 0.03))) * (1.0 - smoothstep(3.0, 14.0, th * cosT)) * (1.0 - smoothstep(60.0, 190.0, camDist)) * smoothstep(0.01, 0.20, V.y) * (1.0 - smoothstep(14.0, 24.0, dC)) * (1.0 - uDive) * (1.0 - uMurk) * (1.0 - 0.9 * uNight) * (1.0 - kelp);
+      float reefK = (1.0 - smoothstep(0.20, 0.40, seenL / max(uSeaKey, 0.03))) * (1.0 - smoothstep(3.0, 14.0, th * cosT)) * (1.0 - smoothstep(60.0, 190.0, camDist)) * smoothstep(0.01, 0.20, V.y) * (1.0 - smoothstep(14.0, 24.0, dC)) * (1.0 - uDive) * (1.0 - uMurk) * (1.0 - 0.9 * uNight) * (1.0 - kelp) * (1.0 - reef);
+      // The living reef, drawn as a canopy of colonies: its own light, dark and colour are kept as they are (no darkening, hardly any wash), and the
+      // water takes them slowly close by and at its full rate far off and deep down, so a reef dissolves into the blue instead of ending at a line.
+      float reefN = reef * (1.0 - 0.5 * smoothstep(80.0, 500.0, camDist)) * (1.0 - 0.7 * smoothstep(4.0, 16.0, th * cosT)) * (1.0 - 0.8 * uMurk);
+      kelp *= 1.0 - reef; kelpN *= 1.0 - reef; sigma *= mix(vec3(1.0), vec3(${SEA_LOOK.canopyKeep.map(glf).join(', ')}), reefN);
       sigma *= mix(vec3(1.0), vec3(${SEA_LOOK.reefKeep.map(glf).join(', ')}), reefK) * mix(1.0, ${glf(SEA_LOOK.kelpKeep)}, kelpN);
       vec3 T = exp(-sigma * (th + 1.1 * th * cosT));
       // Reefs to steer by: under a metre or more of water the dark of coral, rock and grass goes darker and pale sand paler, so
       // a reef is a dark patch on the turquoise from far off and not a thing of thin outlines.
-      seen *= mix(vec3(1.0), mix(mix(vec3(${glf(SEA_LOOK.reefDark)}), vec3(${SEA_LOOK.reefNear.map(glf).join(', ')}) * mix(vec3(0.36, 1.02, 1.55), vec3(1.0), smoothstep(0.12, 0.5, uSun.y)), reefK), vec3(${glf(SEA_LOOK.sandLight)}), pale), smoothstep(0.7, 2.6, th) * (1.0 - uDive) * (1.0 - kelp));
+      seen *= mix(vec3(1.0), mix(mix(vec3(${glf(SEA_LOOK.reefDark)}), vec3(${SEA_LOOK.reefNear.map(glf).join(', ')}) * mix(vec3(0.36, 1.02, 1.55), vec3(1.0), smoothstep(0.12, 0.5, uSun.y)), reefK), vec3(${glf(SEA_LOOK.sandLight)}), pale), smoothstep(0.7, 2.6, th) * (1.0 - uDive) * (1.0 - kelp) * (1.0 - reef));
+      if (reef > 0.0) seen *= mix(vec3(1.0), vec3(${SEA_LOOK.canopyGain.map(glf).join(', ')}) * mix(vec3(0.52, 1.0, 1.65), vec3(1.0), max(smoothstep(0.12, 0.5, uSun.y), uNight)) * (1.0 + 1.1 * net), reef);
+      // A head's shadow on the sand beside it: is anything standing on the way to the sun, a man's height over the bottom? (one look at the depth picture)
+      float shK = (1.0 - reef) * smoothstep(0.8, 2.0, thick1) * (1.0 - smoothstep(9.0, 16.0, th * cosT)) * (1.0 - smoothstep(110.0, 220.0, camDist)) * smoothstep(0.2, 0.5, uSun.y) * (1.0 - uMurk) * (1.0 - uDive) * (1.0 - uNight);
+      if (shK > 0.01) {
+        float zs = thick1 / toPath + zW; vec3 sq = (viewMatrix * vec4(cameraPosition + (vWorld - cameraPosition) * (zs / zW) + uSun * (${glf(SEA_LOOK.shadeUp)} / max(uSun.y, 0.35)), 1.0)).xyz;
+        float dz = -sq.z - twViewZ(texture2D(uGrabDepth, 0.5 + 0.5 * sq.xy * uGrabInfo.w * vec2(uGrabPx.x / uGrabPx.y, 1.0) / max(-sq.z, 0.1)).r);
+        seen *= 1.0 - ${glf(SEA_LOOK.shade)} * shK * smoothstep(0.1, 0.9, dz) * (1.0 - smoothstep(4.0, 7.0, dz));
+      }
       if (uDive > 0.0) {
         // The dive view: the bottom drawn as a chart of itself. Its slopes are lit from the upper left by their own shape (from the
         // depth picture), high ground warm and pale, low ground cool and blue, its colours full, and as bright at dusk as by day.
@@ -1272,7 +1290,7 @@ const WATER_FRAG = /* glsl */`
         dv *= 1.12 * mix(1.0, 0.62, uNight);
         seen = mix(seen, max(dv, 0.0), uDive);
       }
-      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), (1.0 - 0.75 * uDive) * mix(${glf(SEA_LOOK.washTop)}, ${glf(SEA_LOOK.reefSat)}, reefK) * (1.0 - kelp) * (1.0 - exp(-th * ${glf(SEA_LOOK.washTopK)})));   // (below 0: a little more colour than it has, to be read through the glitter)
+      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), (1.0 - 0.75 * uDive) * mix(${glf(SEA_LOOK.washTop)}, ${glf(SEA_LOOK.reefSat)}, reefK) * (1.0 - kelp) * (1.0 - reef) * (1.0 - exp(-th * ${glf(SEA_LOOK.washTopK)})));   // (below 0: a little more colour than it has, to be read through the glitter)
       seen = max(seen, 0.0);
       // the light the water itself sends back: the colour of the water seen from inside it (sky.js uwShallow, uwDeep, as the
       //  toon tint used before), cyan over the shallows to cobalt, carrying the sea zone's tint; dimmer in murky or dark water.
@@ -1281,7 +1299,7 @@ const WATER_FRAG = /* glsl */`
       vec3 body = mix(uUwShallow * zs, uUwDeep * zd, max(smoothstep(0.0, 1.0, th / (28.0 * uTwClarity)), 0.85 * swim * (1.0 - uDive)));
       body *= (1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6)) * mix(0.55, 1.0, smoothstep(1.0, 8.0, th));
       under = seen * T + body * mix(1.0, 0.8 / max(uSeaKey, 0.3), 0.6 * uDive) * (1.0 - T) * (1.0 - 0.42 * shade);
-      underK = 1.0; clearK = ${glf(SEA_LOOK.reefClear)} * reefK + ${glf(SEA_LOOK.kelpClear)} * kelpN;
+      underK = 1.0; clearK = ${glf(SEA_LOOK.reefClear)} * reefK + ${glf(SEA_LOOK.kelpClear)} * kelpN + ${glf(SEA_LOOK.canopyClear)} * reefN;
     }
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>

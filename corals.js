@@ -1365,7 +1365,7 @@ function regionGeo() {
       for (let i = 0; i < n; i++) { const i1 = (i + 1) % n; if (n === m) ix.push(A + i, A + i1, B + i, A + i1, B + i1, B + i); else { ix.push(A + i, A + i1, B + (((i + 1) >> 1) % m)); if (i & 1) ix.push(A + i, B + (((i + 1) >> 1) % m), B + (i >> 1)); } } }
     const top = v.length / 3, L = rows.length - 1, m = rows[L][0]; v.push(0, 0.55, 0); for (let i = 0; i < m; i++) ix.push(first[L] + i, first[L] + (i + 1) % m, top);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3)); g.setIndex(ix);
-    return new GB(seed).add(g, null, (q) => gray(0.8 + 0.2 * sm(-0.1, 0.5, q.y) + 0.1 * N(q.x * 5, q.z * 5)), { pat: PAT.star }).geometry();
+    return new GB(seed).add(g, null, (q) => gray(0.8 + 0.2 * sm(-0.1, 0.5, q.y) + 0.1 * N(q.x * 5, q.z * 5)), { pat: PAT.patch, uv: (q) => [Math.min(1, Math.hypot(q.x, q.z)), 1] }).geometry();
   };
   const set = (hi, lo, def) => ({ def, geo: { hi: [hi], lo: [lo], tris: [hi.attributes.position.count / 3], loTris: [lo.attributes.position.count / 3] } });
   REGION_GEO = {

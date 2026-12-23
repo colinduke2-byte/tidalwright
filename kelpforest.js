@@ -597,7 +597,7 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
     sh.uniforms.uKPush = U.push; sh.uniforms.uKBoat = U.boat; sh.uniforms.uKSea = U.sea; sh.uniforms.uKOrg = U.org; sh.uniforms.uKSurge = U.surge; sh.uniforms.uKUw = SHARED.uw; sh.uniforms.uKSun = SHARED.sunDir; sh.uniforms.uTwSea = SEA.u; sh.uniforms.uKRun = { value: RUN };
     // (seen from above water the gold is held down to brown and olive, awash or dry alike, and a low sun's orange partly taken back out, or the blades burn neon: the reefs do the same in ocean.js)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uTwSea; uniform vec2 uKRun;\nuniform vec4 uKPush[4];\nuniform vec4 uKBoat[3];\nuniform float uKSea[49]; uniform vec3 uKOrg;\nuniform vec4 uKSurge;\nuniform vec4 uKUw; uniform vec3 uKSun;\nattribute float aFlex;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0);\nif (uKUw.x < 0.5) vColor.rgb *= mix(vec3(0.21, 0.72, 2.6), vec3(0.50, 0.64, 1.6), smoothstep(0.12, 0.5, uKSun.y));\n' + KELP_VERT);
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0);\nif (uKUw.x < 0.5) vColor.rgb *= mix(vec3(0.20, 0.66, 2.6), vec3(0.50, 0.64, 1.6), smoothstep(0.40, 0.72, uKSun.y));\n' + KELP_VERT);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;').replace('#include <color_fragment>', '#include <color_fragment>\n' + LEAF_FRAG);
   } });
   const mSolid = makeToonMaterial({ vertexColors: true, key: 'kelpforest-solid' });

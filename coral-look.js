@@ -29,6 +29,7 @@ export const PAT = {
   plume: 9,      // a feather of polyps (holes; sway materials only); u = -1 .. 1 across, v = metres along
   soft: 10,      // smooth flesh, u = 0 .. 1 to a pale tip
   rock: 12,      // reef rock under the reef's own crusts
+  patch: 13,     // a patch of coral seen from afar (colour lumps): star coral to a diver, a thicket of colonies from above the water; u = 0 in the middle .. 1 at the rim
   blade: 11,     // a leaf of grass or weed: u = -1 .. 1 across, v = 0 .. 1 to the tip
 };
 
@@ -107,10 +108,61 @@ const TRI_GLSL = `
     vec3 sx = dFdx(vp), sy = dFdy(vp), r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1);
     vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize((abs(det) + 1e-15) * n - clamp(length(g) > 0.0 ? 1.0 / length(g) * min(length(g), abs(det) * 1.3) : 0.0, 0.0, 1.0) * g);
   }`;
+
+// ---------- the reef seen from above the water ----------
+// From a boat or a hill a reef is not rock with crusts: it is colony beside colony, each a rounded thing with its own colour, pale where
+// it grows into the light and dark in the gaps. The close-up patterns are far too fine to be seen from there, and the rock under them
+// read as one brown stain. So while the camera is above the water, rock heads and colour patches are drawn as such a canopy: rounded
+// colonies half a metre to a metre across (the nearest of 3 x 3 jittered points), coloured in groves from the reef's own scheme, thinning out to
+// single colonies on the sand at the foot. Where a colony is smaller than a few pixels only the groves' mottle is left. A diver never
+// sees it. The surface also marks itself in the frame's alpha (free: nothing reads it there), so that the sea (ocean.js) knows living
+// reef from weed, shadow and fish when it looks down through itself.
+// Cost: only on reef pixels seen from above: nine hashes and two texture reads, in place of the close-up look's six to nine reads.
+export const CANOPY = { tilt: 0.8, top: 1.35, gap: 0.24, vivid: 1.42, light: 1.2, spread: 1.75 };
+const CANOPY_GLSL = `
+  float coMask = 0.0;
+  vec3 coHue(float t) {   // gold, cream, olive, violet, rose, orange, in the reef's own shades
+    vec3 c = t < 0.27 ? uReefC[1] : t < 0.42 ? vec3(0.52, 0.44, 0.27) : t < 0.60 ? uReefC[2] : t < 0.77 ? uReefC[4] : t < 0.90 ? uReefC[0] : uReefC[3];
+    return max(mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, ${CANOPY.vivid.toFixed(2)} - 0.7 * (1.0 - min(c.r, min(c.g, c.b)) / max(c.r, max(c.g, c.b)))), 0.0) * ${CANOPY.light.toFixed(2)};
+  }
+  // rim: 0 where the reef is whole, 1 where it gives way to sand. own: a colour of its own, ownK: how many colonies wear it. Returns colour and how much is grown over.
+  vec4 coCanopy(vec3 wp, vec2 dx, vec2 dy, vec3 n, float rim, vec3 own, float ownK, out vec2 tilt) {
+    float px = 1.5 * sqrt(max(dot(dx, dx), dot(dy, dy))), near = 1.0 - smoothstep(0.25, 0.85, px);
+    vec2 sq = wp.xz + wp.y * vec2(0.37, 0.29); vec4 e = textureGrad(uCoTex, sq * 0.71875, dx * 0.71875, dy * 0.71875);
+    vec2 q = sq * 1.5 + (e.ab - 0.5) * 0.42, c = floor(q), f = q - c, r1 = vec2(0.0), h1 = vec2(0.5); float b1 = 9.0, b2 = 9.0;
+    if (near > 0.0) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 o = vec2(float(i), float(j)), k = mod(c + o, 1024.0); vec3 h = fract(vec3(k.xyx) * vec3(0.1031, 0.1030, 0.0973)); h += dot(h, h.yzx + 33.33); vec2 r2 = fract((h.xx + h.yz) * h.zy);
+      vec2 r = o + 0.1 + 0.8 * r2 - f; float d = dot(r, r) / (0.22 + 0.95 * fract(r2.x * 7.31 + r2.y * 3.17));
+      if (d < b1) { b2 = b1; b1 = d; r1 = r; h1 = r2; } else if (d < b2) b2 = d;
+    }
+    // (the grove's colour is read in the middle of the colony, so that a colony is one colour)
+    vec4 g = textureGrad(uCoTex, (wp.xz + r1 * near * 0.667) * 0.0615234375, dx * 0.0615234375, dy * 0.0615234375);
+    float grove = g.a * 1.7 + g.b * 0.3, id = fract(h1.x * 5.7 + h1.y * 3.3), id2 = fract(h1.x * 3.1 + h1.y * 9.7), gap = near > 0.0 ? smoothstep(0.0, 0.30, sqrt(b2) - sqrt(b1)) : 1.0, dome = max(1.0 - b1, 0.0) * mix(gap, 1.0, 0.25);
+    vec3 col = mix(coHue(fract(grove + 0.13)), coHue(fract(grove + (id - 0.5) * 0.65 + 0.13)) * (0.72 + 0.5 * id2), near);
+    col = mix(col, own * mix(0.8, 0.55 + 0.5 * id2, near), id < ownK ? 0.85 : ownK * (1.0 - near));
+    float up = smoothstep(-0.15, 0.9, n.y), skin = id2 < 0.5 ? e.r : 1.3 * e.g - 0.1;   // some colonies in ridges, some in knobs
+    col *= mix(0.54 + 0.5 * (g.r - 0.5) + 0.9 * (g.a - 0.5), mix(${CANOPY.gap.toFixed(2)}, ${CANOPY.top.toFixed(2)}, smoothstep(0.05, 1.0, dome)) * (0.66 + 0.62 * skin), near) * mix(0.36, 1.06, up);
+    col = mix(col * vec3(0.70, 0.92, 1.18), col, up * mix(1.0, 0.55 + 0.45 * smoothstep(0.1, 0.5, dome), near));          // the sides and the gaps are in the blue shade of the water
+    col += 0.16 * id2 * vec3(1.0, 0.93, 0.74) * smoothstep(0.62, 1.0, dome) * skin * near * up;   // pale growing tips
+    tilt = -r1 * near * smoothstep(0.0, 0.3, dome) * ${CANOPY.tilt.toFixed(2)};
+    float grown = mix(1.0 - smoothstep(0.45, 0.85, rim + (g.a - 0.5) * 0.7), step(rim, 0.25 + 0.75 * h1.y) * (rim > 0.05 ? smoothstep(0.08, 0.2, dome) : 1.0), near);
+    return vec4(col * (1.0 - 0.3 * uDive), grown);   // (the reef view lifts all it shows)
+  }`;
+// (written once the colour is made: after it only rgb is touched)
+const CANOPY_MASK = '#include <opaque_fragment>\n  if (coMask > 0.0 && uTwRefr > 0.5 && vTwWorld.y < uTwSea) gl_FragColor.a = 1.0 - coMask;';
+
 const CORAL_FRAG = (holes) => `#include <normal_fragment_maps>
   {
     float coD = length(vTwWorld - cameraPosition); int coId = int(vCoK.x + 0.5); float coN1 = coId == 12 ? 1.0 - smoothstep(60.0, 140.0, coD) : 1.0 - smoothstep(15.0, 32.0, coD); vec2 coU = vCoK.yz;
-    vec3 coN = normalize(vCoN), coDx = dFdx(vCoO), coDy = dFdy(vCoO); vec3 coC = vec3(1.0); float coH = 0.0, coTip = 0.0;${holes ? `
+    vec3 coN = normalize(vCoN), coDx = dFdx(vCoO), coDy = dFdy(vCoO); vec3 coC = vec3(1.0); float coH = 0.0, coTip = 0.0; vec2 coWx = dFdx(vTwWorld.xz), coWy = dFdy(vTwWorld.xz);
+    if (uTwUw.x < 0.5 && uTwRefl < 0.5) coMask = coId == 11 ? 0.0 : 1.0;
+    if (coId == 12 || coId == 13) {
+      if (coMask > 0.0) {   // from above the water: a canopy of colonies
+        vec2 ti; vec3 nw = normalize(vTwNormal); vec4 k = coCanopy(vTwWorld, coWx, coWy, nw, coId == 13 ? mix(smoothstep(0.62, 1.02, coU.x), smoothstep(0.35, 1.0, coU.x), coU.y) : 0.0, coId == 13 ? diffuseColor.rgb * 1.2 : uReefC[1] * 1.2, coId == 13 ? 0.42 : 0.1, ti);
+        if (k.a < 0.5) discard;
+        diffuseColor.rgb = k.rgb; normal = normalize(normal + (viewMatrix * vec4(ti.x, 0.0, ti.y, 0.0)).xyz); coId = 0;
+      } else if (coId == 13) coId = 2;
+    }${holes ? `
     if (coId == 8) {   // the fan: veins that fork on their way out, tied by cross threads, and a ragged rim
       float r = length(coU), a = atan(coU.x, coU.y), fw = fwidth(r) * 30.0;
       vec2 q = coU * 1.6 + vCoS; vec4 t = texture2D(uCoTex, q * 0.5);
@@ -162,6 +214,7 @@ const CORAL_VERT = `#include <begin_vertex>
   vCoK = aK; vCoN = objectNormal; vCoO = position; vCoS = 0.0;
   #ifdef USE_INSTANCING
     vCoO *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+    if (aK.x > 12.5 && uTwUw.x < 0.5) transformed.xz *= mix(1.0, ${CANOPY.spread.toFixed(2)}, aK.z);   // (from above the water a patch is a loose thicket, its last colonies scattered on the sand)
     vCoS = fract(instanceMatrix[0].x * 3.1 + instanceMatrix[0].z * 1.7 + vCoO.x * 0.0);
   #endif`;
 const VARY = 'varying vec3 vCoK; varying vec3 vCoN; varying vec3 vCoO; varying float vCoS;';
@@ -169,7 +222,7 @@ const VARY = 'varying vec3 vCoK; varying vec3 vCoN; varying vec3 vCoO; varying f
 export function coralLook(sh, holes = false) {
   sh.uniforms.uCoTex = texUniform; sh.uniforms.uReefC = CRUST;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aK; ' + VARY).replace('#include <begin_vertex>', CORAL_VERT);
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uReefC[5];\n' + VARY + TRI_GLSL).replace('#include <normal_fragment_maps>', CORAL_FRAG(holes));
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uReefC[5];\n' + VARY + TRI_GLSL + CANOPY_GLSL).replace('#include <normal_fragment_maps>', CORAL_FRAG(holes)).replace('#include <opaque_fragment>', CANOPY_MASK);
 }
 
 // Reef rock. The scales are whole numbers of 1 / 4096 a metre, so the marks would stay put even in world space.
@@ -178,8 +231,12 @@ export function coralLook(sh, holes = false) {
 // patches show as far as the reef does (one look-up from each side); beds, cracks and grain end where they could not be seen.
 const ROCK_FRAG = (wet) => `#include <normal_fragment_maps>
   {
-    float coD = length(vTwWorld - cameraPosition), coW0 = 1.0 - smoothstep(110.0, 190.0, coD)${wet ? ', coWet = smoothstep(0.3, -0.7, vTwWorld.y)' : ', coWet = 1.0'}, coN1 = (1.0 - smoothstep(26.0, 60.0, coD)) * coWet; coW0 *= coWet;
-    if (coW0 > 0.0) {
+    float coD = length(vTwWorld - cameraPosition), coW0 = 1.0 - smoothstep(110.0, 190.0, coD)${wet ? ', coWet = smoothstep(0.3, -0.7, vTwWorld.y)' : ', coWet = 1.0'}, coN1 = (1.0 - smoothstep(26.0, 60.0, coD)) * coWet; coW0 *= coWet; vec2 coWx = dFdx(vTwWorld.xz), coWy = dFdy(vTwWorld.xz);
+    if (uTwUw.x < 0.5 && uTwRefl < 0.5 && coWet > 0.0) {   // from above the water: a canopy of colonies, thinning out where sand lies against its foot
+      vec2 ti; vec3 nw = normalize(vTwNormal); float rim = smoothstep(0.30, 0.46, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)));
+      vec4 k = coCanopy(vTwWorld, coWx, coWy, nw, rim, vec3(0.0), 0.0, ti); k.a *= coWet;
+      diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.78, 0.66, 0.42), rim * coWet), k.rgb, k.a); coMask = k.a; normal = normalize(normal + (viewMatrix * vec4(ti.x, 0.0, ti.y, 0.0)).xyz * k.a);
+    } else if (coW0 > 0.0) {
       vec3 n = normalize(vCoN), w = coW(n), dx = dFdx(vCoO), dy = dFdy(vCoO); vec4 b = coTri(vCoO, w, dx, dy, 0.17), s = vec4(0.5); if (coN1 > 0.0) s = mix(s, coTri(vCoO, w, dx, dy, 0.93), coN1);
       float side = 1.0 - smoothstep(0.55, 0.9, n.y), foot = smoothstep(0.54, 0.40, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)));   // (pale: sand lies against its foot, little grows)
       // ledges: beds that wander, each with a worn lip and a shadow under it
@@ -215,11 +272,11 @@ const PLACE_V = `#include <begin_vertex>
     vCoO = vCoO * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)) + instanceMatrix[3].zxy * 0.37;
   #endif`;
 /** wet: the rock also stands above the water, where it keeps the look it has. */
-export function rockLook(sh, wet = false) { sh.uniforms.uReefC = CRUST; surface(sh, ROCK_FRAG(wet === true), 'uniform vec3 uReefC[5];'); }
-function surface(sh, frag, head = '') {
+export function rockLook(sh, wet = false) { sh.uniforms.uReefC = CRUST; surface(sh, ROCK_FRAG(wet === true), 'uniform vec3 uReefC[5];', CANOPY_GLSL, CANOPY_MASK); }
+function surface(sh, frag, head = '', tail = '', out = '#include <opaque_fragment>') {
   sh.uniforms.uCoTex = texUniform;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoN; varying vec3 vCoO;').replace('#include <begin_vertex>', PLACE_V);
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoN; varying vec3 vCoO;' + head + TRI_GLSL).replace('#include <normal_fragment_maps>', frag);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoN; varying vec3 vCoO;' + head + TRI_GLSL + tail).replace('#include <normal_fragment_maps>', frag).replace('#include <opaque_fragment>', out);
 }
 // A wreck: planks run its length (z), one strake 0.34 m; silt and weed lie on what is flat; crusts and sponge spread from the edges.
 const WRECK_FRAG = `#include <normal_fragment_maps>
@@ -229,11 +286,11 @@ const WRECK_FRAG = `#include <normal_fragment_maps>
       vec3 n = normalize(vCoN); if (!gl_FrontFacing) n = -n; vec3 w = coW(n), dx = dFdx(vCoO), dy = dFdy(vCoO); vec4 b = coTri(vCoO + 2.3, w, dx, dy, 0.23), s = coTri(vCoO, w, dx, dy, 1.1);
       float up = smoothstep(0.45, 0.8, (vTwNormal * (gl_FrontFacing ? 1.0 : -1.0)).y), q = (abs(n.y) > 0.6 ? vCoO.x : vCoO.y) / 0.34, l = abs(fract(q) - 0.5) * 2.0, fw = fwidth(q);
       float seam = (0.4 + 0.6 * s.b) * smoothstep(0.86, 0.98, l) * (1.0 - smoothstep(0.25, 0.8, fw)), tone = fract(sin(floor(q) * 12.9898) * 43758.5453) - 0.5;
-      vec3 c = diffuseColor.rgb * vec3(1.50, 1.06, 0.76); c *= 0.88 * (1.0 + 0.22 * tone * (1.0 - smoothstep(0.25, 0.8, fw))) * (1.0 - 0.42 * seam) * (0.78 + 0.44 * s.a);
+      vec3 c = diffuseColor.rgb * vec3(1.95, 1.08, 0.62); c *= 0.88 * (1.0 + 0.22 * tone * (1.0 - smoothstep(0.25, 0.8, fw))) * (1.0 - 0.42 * seam) * (0.78 + 0.44 * s.a);
       float lum = dot(c, vec3(0.3, 0.55, 0.15)) + 0.02;
       float g1 = smoothstep(0.54, 0.62, b.a + (s.a - 0.5) * 0.45), g2 = smoothstep(0.56, 0.62, 1.0 - b.a + (s.b - 0.5) * 0.4), g3 = smoothstep(0.60, 0.65, b.r * 0.35 + b.g * 0.25 + s.a * 0.45);
       c = mix(c, lum * vec3(1.30, 0.78, 0.84), g1 * 0.6 * (1.0 - up)); c = mix(c, lum * vec3(0.72, 0.90, 0.50), g2 * 0.7); c = mix(c, lum * vec3(1.45, 0.98, 0.45), g3 * 0.5);
-      c = mix(c, vec3(0.24, 0.23, 0.18) * (0.75 + 0.5 * s.a), up * (0.35 + 0.45 * smoothstep(0.35, 0.65, b.a)));
+      c = mix(c, vec3(0.30, 0.24, 0.15) * (0.75 + 0.5 * s.a), up * (0.35 + 0.45 * smoothstep(0.35, 0.65, b.a)));
       diffuseColor.rgb = mix(diffuseColor.rgb, max(c, 0.0), coN1);
       normal = coBend(normal, -vViewPosition, coN1 * (-seam * 0.02 + g1 * 0.018 + g2 * 0.012 * (0.5 + s.b) + g3 * (0.02 + 0.02 * s.g) + s.a * 0.02 * (1.0 + up)));
     }

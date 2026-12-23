@@ -18,7 +18,7 @@
 // reef.anchors lists places for reef life (see the schema at the end of buildReef).
 import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
-import { GB, coralLook, rockLook, gridNormals, REEF_SCHEMES } from './coral-look.js';
+import { GB, PAT, coralLook, rockLook, gridNormals, REEF_SCHEMES } from './coral-look.js';
 import { coarse, tubeGeo, blobGeo, ico0, staghorn, elkhorn, pillar, brain, starBoulder, seaWhips, seaFan, barrelSponge, tubeSponge, encrusting, grassTuft, rubble, rockShape, featherDuster, anemone, carpetAnemone, finger, fireCoral } from './coral-shapes.js';
 import { ISLANDS as ISLANDS_REF } from './atlas.js';
 import { frameBudget } from './lod.js';
@@ -333,6 +333,17 @@ const KIND_DEFS = {
   finger: { h: 1.39, variants: [() => finger(211)], pal: 'stag', fire: true, n: [2, 6], spread: 1.2, foot: 1.02, s: [0.27, 0.5], align: 0.4 },
   fire: { h: 0.89, variants: [() => fireCoral(221), () => fireCoral(222)], pal: 'fire', n: [3, 8], spread: 1.4, foot: 0.66, s: [0.41, 0.89], align: 0.3 },
 };
+// A low patch of colour with an uneven rim, 20 triangles, 1 m in radius: the reef from afar.
+let PATCH_GEO = null;
+function patchGeo() {
+  if (PATCH_GEO) return PATCH_GEO;
+  const v = [0, 0.5, 0], ix = [], rim = (i) => 1 + 0.12 * Math.sin(i * 2.1 + 1);
+  for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; v.push(Math.sin(a) * 0.6, 0.38, Math.cos(a) * 0.6); }
+  for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; v.push(Math.sin(a) * rim(i), -0.2, Math.cos(a) * rim(i)); }
+  for (let i = 0; i < 5; i++) { const a = 1 + i, b = 1 + (i + 1) % 5, o = 6 + i * 2, o1 = 6 + (i * 2 + 1) % 10, o2 = 6 + (i * 2 + 2) % 10; ix.push(0, a, b, a, o, o1, a, o1, b, b, o1, o2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3)); g.setIndex(ix);
+  return PATCH_GEO = new GB(7).add(g, null, gray(0.9), { pat: PAT.patch, uv: (q) => [Math.min(1, Math.hypot(q.x, q.z)), 0] }).geometry('reef');
+}
 let LIB = null;
 /** Shared per-kind geometry ({ hi: [BufferGeometry], lo: [BufferGeometry], tris: [hi], loTris: [lo] }) and materials. */
 function reefLib() {
@@ -937,6 +948,17 @@ export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, ne
       instances += items.length; if (k.cast) castTris += L.tris[vi] * items.length;
     });
   }
+  // Seen from the boat or the hill the corals themselves are gone past 20 to 70 m, and the reef between its heads was bare sand. One more
+  // mesh holds a low patch of colour wherever they grow in number, each in the colour of the coral that stands there (coral-look.js PAT.patch).
+  // It shows only while the camera is above the water: a diver has the corals.
+  let thicket = null;
+  { const cells = new Map(), CW2 = 1.7;
+    for (const key of KEYS) { const k = KINDS[key]; if (['grass', 'rubble', 'duster', 'clam', 'rock', 'whip'].includes(key)) continue;
+      for (const l of k.items) for (const it of l) { if (it.y < -16) continue; const w = k.foot * it.s * (key === 'encrust' ? 1.6 : 1), id = Math.floor(it.x / CW2) * 73856 + Math.floor(it.z / CW2); let c = cells.get(id); if (!c) cells.set(id, c = { x: 0, y: -99, z: 0, w: 0, m: 0, it }); c.x += it.x * w; c.z += it.z * w; c.w += w; c.y = Math.max(c.y, it.y); if (w > c.m) { c.m = w; c.it = it; } } }
+    const L = [...cells.values()].filter((c) => c.w > 0.5);
+    const M = new THREE.InstancedMesh(patchGeo(), reefLib().MAT.static, L.length), up = new V3(0, 1, 0), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), s = new V3(), p = new V3(), m = new THREE.Matrix4(), n = new V3();
+    L.forEach((c, i) => { const r = 0.75 + 0.55 * Math.min(1.6, c.w), it = c.it; n.set(it.ux, it.uy + 0.4, it.uz).normalize(); q.setFromUnitVectors(up, n).multiply(q2.setFromAxisAngle(up, it.ry)); M.setMatrixAt(i, m.compose(p.set(c.x / c.w, c.y - 0.1, c.z / c.w), q, s.set(r, 0.55 + 0.5 * Math.min(1, c.m), r))); M.setColorAt(i, it.c); });
+    M.name = 'reef-thicket'; M.receiveShadow = true; M.computeBoundingSphere(); group.add(M); thicket = M; }
   const tris = lod.fullTris(), meshes = lod.sets;
   const structTris = structGeo.attributes.position.count / 3;
   mark('meshes');
@@ -944,6 +966,7 @@ export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, ne
   // ---------------- per-frame: LOD lists from the camera; dusters and clams react to the diver ----------------
   let view = null; const _cp = new V3(), _cd = new V3(); let lodT = 0;
   function update(dt, pp) {
+    if (thicket) thicket.visible = SHARED.uw.value.x < 0.5;
     if (view) {
       view.getWorldPosition(_cp); view.getWorldDirection(_cd);
       lodT -= dt;
