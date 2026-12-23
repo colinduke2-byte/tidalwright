@@ -16,7 +16,7 @@ export const COLD_UNI = { uTwCold: { value: 0 } };
 /** Once a frame (terrain.js update). */
 export function coldTick() { COLD_UNI.uTwCold.value = NOW.w.north > 0.02 ? 1 : 0; }
 /** Is there snow underfoot at height y (m)? A shower's, lying, or the plateau's own above the snow line. */
-export const snowUnder = (y) => (y > 0.9 && SNOW.value.x > 0.5) || (y > 240 && NOW.w.north > 0.5);
+export const snowUnder = (y) => (y > SNOW.value.y + 0.9 && SNOW.value.x > 0.5) || (y > 240 && NOW.w.north > 0.5);
 export const COLD_HEAD = () => `
 uniform float uTwCold;
 vec3 twTurn(vec3 p) { return vec3(p.x - p.z, p.y, p.x + p.z); }`;

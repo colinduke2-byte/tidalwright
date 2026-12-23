@@ -23,6 +23,7 @@
 //   touch.silt(n, x, y, z, v, size)                sand lifted off the bottom by a fin, a hand or a landing (critters.js puffs)
 //   touch.source({ x, z, dx, dz, w, kind }) -> off  where fresh water comes into the sea: a 'run' over a beach, or the foot of a 'fall'
 //   touch.body(o, m, x, y, z, yaw, speed, dt, opts)     a whole person from the outside (a co-op friend): goes in, swims, wades, comes out dripping
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import { SEA, WK, createAnimalWater } from './animalwater.js';
 import { HULL } from './ocean.js';
 import { WET, stepWash } from './wet.js';
@@ -190,7 +191,7 @@ export const touch = {
     if (D.solid && (B.lap -= dt) <= 0 && Z.y > Z.x) {
       B.lap = 0.09; const u = 0.08 + 0.84 * r(), S = U[Math.round(u * (U.length - 1))], sd = B.wall && r() < 0.8 ? B.wall : r() < 0.5 ? -1 : 1, p = at(sd * S.x, 0, Z.x + (Z.y - Z.x) * u), x = p.x, z = p.z, ox = Math.cos(boat.heading) * sd, oz = -Math.sin(boat.heading) * sd;
       const mv = Math.hypot(G.position.x - B.px, G.position.z - B.pz) < 3 ? ((G.position.x - B.px) * ox + (G.position.z - B.pz) * oz) / 0.09 : 0; B.px = G.position.x; B.pz = G.position.z; B.into += (mv - B.into) * 0.4;
-      let gap = 0; for (const q of [0.35, 0.8, 1.4]) if (D.solid(x + ox * q, z + oz * q) > 0.3) { gap = q; break; }
+      let gap = 0; for (const q of [0.35, 0.8, 1.4]) if (D.solid(x + ox * q, z + oz * q) > TIDE.y + 0.3) { gap = q; break; }
       if (gap) {
         B.wall = sd; B.wallT = 1.5; const s = surf(x, z), rise = (s - D.ocean.heightAt(x, z, T - 0.2)) / 0.2, k = clamp(Math.max(rise * 1.6, B.into * 2.2, Math.abs(boat.speed) * 0.25), 0, 1.4), gx = x + ox * gap * 0.5, gz = z + oz * gap * 0.5;
         if (r() < 0.25 + 0.6 * k) { touch.foam(1, gx, gz, 0.2, rr(0.2, 0.36) + 0.16 * k, 2.4 + k, 0.55 + 0.25 * k, 0.12); if (k > 0.22) touch.drops(2 + 7 * k, gx, s, gz, 0.1, 0.7 + 1.9 * k, 0.12, 0.012, oz * rr(-0.5, 0.5), ox * rr(-0.5, 0.5)); if (k > 0.3 && r() < 0.2) touch.ring(gx, gz, 0.9, 1.2, 0.5); }

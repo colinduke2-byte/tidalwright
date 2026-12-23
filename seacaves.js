@@ -31,7 +31,7 @@ import { meshSDF, pushOut, noise3, fbm3, sdEllipsoid, sdCapsule, smin, ssub, roc
 import * as PP from './poi-props.js';
 import { TIERS, tierOf } from './shipyard.js';
 import { BOATS as ROOMS } from './mangroves.js';
-import { tideHeight, gameHours, hoursUntilBelow } from './tides.js';
+import { tideHeight, seaHours, hoursUntilBelow } from './tides.js';
 import { speciesById, buildSpeciesMesh, ALL_SPECIES } from './sealife.js';
 import { sfx } from './sfx.js';
 import { audio } from './audio.js';
@@ -328,7 +328,7 @@ export function createSeaCaves({ scene, world, state, player = null, boat = null
   const foundMap = () => { if (!state.g.found || typeof state.g.found !== 'object') state.g.found = {}; return state.g.found; };
   const isFound = (C) => !!(state.g.found && state.g.found['place:cave-' + C.id]);
   const toast = (title, sub = '', warn = false) => { if (ui && ui.toast) ui.toast(title, sub, warn); else if (player && player.say) player.say(sub ? `${title}. ${sub}` : title, 0); };
-  const tideNow = () => (dbg.tide != null ? dbg.tide : tideHeight(gameHours(state)));
+  const tideNow = () => (dbg.tide != null ? dbg.tide : tideHeight(seaHours(state)));
   const swellNow = () => (dbg.swell != null ? dbg.swell : swellOf(weather));
   const tierNow = () => { const y = yard && yard.shown ? yard.shown.tier : state.g.yard ? state.g.yard.tier : 0; return Number.isFinite(y) ? y : 0; };
   const dbg = { tide: null, swell: null };

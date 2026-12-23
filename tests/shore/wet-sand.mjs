@@ -7,6 +7,8 @@
 //   4. the shader text carries the WET_LOOK numbers and the rock and high-ground detail (ROCK_LOOK);
 //   5. the shore up close (WET_LOOK.v 2): one gated texture read, no derivatives of its own, the band's height left alone; v 1 gives the old text.
 import { wetAt, WET_LOOK } from '../../tide-wet.js';
+import { TIDE_SEA } from '../../sealevel.js';
+const seaY = (a, p) => TIDE_SEA.on ? -a * TIDE_SEA.share * Math.cos(p * Math.PI * 2) : 0, DOWN = TIDE_SEA.on ? 1.15 * TIDE_SEA.share : 0;   // the sea now (m from its mean), and the lowest it falls
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const AMPS = [0.6, 0.8, 1.0, 1.15], PH = []; for (let p = 0; p < 1; p += 0.005) PH.push(p);
 // 1. never reached, never wet
@@ -21,7 +23,7 @@ ok(wetAt(10, 0.9, 0.501) === 0 && wetAt(2, 1.15, 0.51) === 0, 'just after high w
   ok(top <= 0.9 && top >= 0.5, `at spring high water the wet band reaches ${top.toFixed(2)} m (0.5 to 0.9)`);
   let low = 0; for (let h = 0; h < 2; h += 0.01) if (wetAt(h, 1.15, 0) > 0.05) low = h;
   ok(low <= 0.35, `at low water only the sand within ${low.toFixed(2)} m of the sea is damp`);
-  ok(wetAt(0.1, 1.15, 0) > 0.9 && wetAt(0.1, 0.6, 0.25) > 0.9, 'the sand right at the sea is always damp');
+  ok(AMPS.every((a) => PH.every((p) => wetAt(seaY(a, p) + 0.1, a, p) > 0.9)), 'the sand right at the sea is always damp');
   let tn = 0; for (let h = 0; h < 2; h += 0.01) if (wetAt(h, 0.6, 0.5) > 0.05) tn = h;
   ok(tn < top, `at neaps the band is lower (${tn.toFixed(2)} m)`);
 }
@@ -50,7 +52,7 @@ ok(WET_LOOK.damp.every((v) => v >= 0.6 && v <= 0.8) && WET_LOOK.damp[0] >= WET_L
   const { wetFrag2, wetSheen2 } = await import('../../tide-wet.js');
   const g = wetFrag2({ tex: 'uTwGdTex', rock: true }), b = wetFrag2({ tex: 'uTwRockTex', rock: false }), code = (t) => t.replace(/\/\/.*$/gm, ''), n = (t, re) => (code(t).match(re) || []).length;
   ok(n(g, /textureGrad\(/g) === 1 && n(g, /texture\(/g) === 0 && n(g, /dFd[xy]|fwidth/g) === 0, 'one texture read, a textureGrad, and no derivatives of its own');
-  ok(code(g).indexOf('if (twWn > 0.0)') > 0 && code(g).indexOf('if (twWn > 0.0)') < code(g).indexOf('textureGrad(') && WET_LOOK.from >= -1 && WET_LOOK.to <= 1.6 && WET_LOOK.near[1] <= 60, 'read only near the camera and within about 1.5 m of the sea\'s level');
+  ok(code(g).indexOf('if (twWn > 0.0)') > 0 && code(g).indexOf('if (twWn > 0.0)') < code(g).indexOf('textureGrad(') && WET_LOOK.from >= -0.75 - DOWN && WET_LOOK.to <= 1.6 && WET_LOOK.near[1] <= 60, 'read only near the camera and within about 1.5 m of the sea\'s level');
   ok(WET_LOOK.tex.every(Number.isInteger) && n(g, /undefined|NaN/g) === 0 && n(b, /twRockK/g) === 0 && n(b, /uTwGdTex/g) === 0 && n(g, /twRockK/g) === 1, 'the marks keep their place when the origin moves; bare rock only with rock-look v 2');
   for (const [t, m] of [[g, 'marks'], [b, 'marks without rock'], [wetSheen2(), 'sheen']]) ok(['()', '{}', '[]'].every(([a, z]) => code(t).split(a).length === code(t).split(z).length), `${m}: brackets match`);
   let up = 1; for (const m of code(g + wetSheen2()).matchAll(/smoothstep\((-?[\d.]+), (-?[\d.]+),/g)) if (!(+m[1] < +m[2])) up = 0;

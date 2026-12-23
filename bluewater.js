@@ -20,6 +20,7 @@
 //   depth          a gauge on the right: your depth, your deepest dive, how deep your lungs take you on one breath, and
 //                  spare air for the way up (turn back when it runs low). New deepest dives get a toast.
 // Each mesh is one draw call; nothing is allocated per frame.
+import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { jellyGeometry, jellyMaterial } from './pelagic.js';   // the jellyfish: the same mesh and look as the pelagic ones
@@ -256,7 +257,7 @@ export function createBlueWater({ scene, camera, player, world, ocean = null, st
       const cp = camera.position, pp = player.position;
       const under = !!(dive ? dive.under : SHARED.uw.value.x > 0.5), diving = player.mode === 'dive', paused = !!(state && state.paused);
       const surf = ocean && ocean.heightAt ? ocean.heightAt(cp.x, cp.z, t) : 0;
-      S.depth = Math.max(0, (ocean && ocean.heightAt ? ocean.heightAt(pp.x, pp.z, t) : 0) - pp.y);
+      S.depth = Math.max(0, (ocean && ocean.heightAt ? ocean.heightAt(pp.x, pp.z, t) : SEA.y) - pp.y);
       S.seaDepth = -G(pp.x, pp.z);
       const want = under ? blueK(S.seaDepth) : 0;
       S.k += (want - S.k) * (S.first ? 1 : Math.min(1, dt * 0.9)); S.first = false;

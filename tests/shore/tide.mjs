@@ -4,7 +4,8 @@
 // p4shots/tide/<tag>-<tide>-<noon|dusk>-<beach|pool>.png (high and low tide, noon and dusk).
 import { open } from '../dive/harness.mjs';
 import { mkdirSync } from 'fs';
-import { wetAt, poolFill } from '../../tide-wet.js';
+import { wetAt, poolFill, poolTide } from '../../tide-wet.js';
+import { TIDE_SEA } from '../../sealevel.js';
 const tag = process.argv[2] || 'now', ROOT = new URL('../../', import.meta.url).pathname, OUT = ROOT + 'p4shots/tide/';
 mkdirSync(OUT, { recursive: true });
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
@@ -18,11 +19,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(high[0] > 0.95 && high[1] > 0.95, 'at high water the beach up to about half a metre is wet');
   ok(high[2] < 0.05, 'at high water the sand above the wet line (0.9 m) stays dry');
   ok([0.51, 0.6, 0.75, 0.9].every((p) => [1.0, 0.6].every((a) => wetAt(10, a, p) === 0)), 'ground the tide never reaches (10 m) is never wet, just after high water or later');
-  ok(low[0] > 0.9, 'at low water the band at the sea is still wet and shiny');
+  ok((TIDE_SEA.on ? wetAt(0.15 - R * TIDE_SEA.share, R, 0) : low[0]) > 0.9, 'at low water the band at the sea is still wet and shiny');
   ok(low[3] < 0.15, 'at low water the top of the beach (1.3 m) is dry');
   for (let i = 1; i < hs.length; i++) ok(late[i] <= late[i - 1] + 1e-9 && low[i] <= low[i - 1] + 1e-9, `the sand dries upward at h=${hs[i]} (never wetter than the sand below it)`);
   for (let i = 0; i < hs.length; i++) ok(high[i] >= mid[i] - 1e-9 && mid[i] >= late[i] - 1e-9, `it only dries as the tide falls at h=${hs[i]}`);
   ok(poolFill(-1) > 0.99 && poolFill(1) < 0.01 && poolFill(0.5) < poolFill(0), 'pools fill at low water and drain at high water');
+  ok(poolTide(0.5) > 0.99 && poolTide(0) < 0.85 && [0, 0.1, 0.2, 0.6, 0.8].every((p) => poolTide(p) > 0.6), 'with the moving sea: topped up at high water, never dry');
 }
 const h = await open('index.html', 'play=1&mute=1');
 await h.page.waitForTimeout(2500);
@@ -70,7 +72,9 @@ for (const [tide, when, day, hr] of CASES) {
   const hud = await hudText();
   console.log(tide, when, JSON.stringify(s), 'HUD:', hud);
   fillSeen[tide + when] = s.fill;
-  ok(tide === 'low' ? s.fill > 0.95 : s.fill < 0.1, `${tide} ${when}: pools are ${tide === 'low' ? 'full' : 'drained'} (${s.fill.toFixed(2)})`);
+  // (with the sea itself moving, the flood tops a pool up and it sinks a little until the next)
+  if (TIDE_SEA.on) ok(tide === 'low' ? s.fill > 0.62 && s.fill < 0.9 : s.fill > 0.95, `${tide} ${when}: pools are ${tide === 'low' ? 'partly drained' : 'topped up'} (${s.fill.toFixed(2)})`);
+  else ok(tide === 'low' ? s.fill > 0.95 : s.fill < 0.1, `${tide} ${when}: pools are ${tide === 'low' ? 'full' : 'drained'} (${s.fill.toFixed(2)})`);
   ok(s.wet[2] === 1, 'wet sand strength is on');
   ok(hud.toLowerCase().includes(tide) || hud.includes('turning'), `${tide} ${when}: the HUD agrees ("${hud}")`);
   // pool: from 2.3 m away, about 35 degrees down at the water

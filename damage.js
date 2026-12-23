@@ -30,6 +30,7 @@ import { oncePerStep } from './hour-flag.js';   // the guided first hour holds r
 import { TIERS, repairHooks } from './shipyard.js';
 import { setHullWear } from './patina.js';
 import { hullMaskProfile, HULL_MASK_N } from './ship.js';
+import { SEA } from './sealevel.js';   // the tide
 import { SMALL } from './grounding.js';   // the boats that may be run up a beach
 import { touch as WATER } from './watertouch.js';   // the water squeezed out between them
 import { touch, answer, halfOf, TOUCH } from './hullcontact.js';   // hulls against hulls
@@ -154,7 +155,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   function clearance() {
     const t = myTier(), T = TIERS[t] || TIERS[0], draft = draftOf(T, (yard.record.up.keel | 0) > 0), h = boat.heading, fx = Math.sin(h), fz = Math.cos(h), p = boat.position;
     let depth = 99;
-    for (const o of [T.bow * 0.85, T.mid, -T.stern * 0.7]) depth = Math.min(depth, -world.groundAt(p.x + fx * o, p.z + fz * o));
+    for (const o of [T.bow * 0.85, T.mid, -T.stern * 0.7]) depth = Math.min(depth, SEA.y - world.groundAt(p.x + fx * o, p.z + fz * o));
     const sq = squat(boat.speed);
     return { depth, draft: draft + sq, clear: depth - draft - sq };
   }

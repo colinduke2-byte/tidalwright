@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial, twinMaterial } from './shared.js';
 import { LOOK } from './ocean.js';
+import { SEA, TIDE_SEA, TW_SEA_GLSL } from './sealevel.js';   // the tide: the swash goes with it
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 import { shadowNear, lodSplit, frameBudget } from './lod.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
@@ -168,9 +169,18 @@ export function mats() {
   const swash = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   swash.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = SHARED.time; sh.uniforms.uFoam = LOOK.foam;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSw;\nvarying vec3 vSw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSw = aSw;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 aSw;\nvarying vec3 vSw;\n${TW_SEA_GLSL}\nattribute vec2 aSwN; attribute vec4 aSwX, aSwY; varying float vSwK;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+      vSw = aSw; vSwK = 1.0;
+      if (uTwSea != 0.0) {   // the tide carries the ribbon along the beach: where its line stands, and how high the ground is, at four other levels
+        float k = clamp(abs(uTwSea) / ${SWASH_L[0].toFixed(2)}, 0.0, 2.0); vec2 a = uTwSea < 0.0 ? aSwX.xy : aSwX.zw, b = uTwSea < 0.0 ? aSwY.xy : aSwY.zw;
+        vec2 far = step(500.0, a); a -= 1000.0 * far;
+        float s = k < 1.0 ? a.x * k : mix(a.x, a.y, k - 1.0), y = k < 1.0 ? mix(position.y, b.x, k) : mix(b.x, b.y, k - 1.0);
+        vSwK = k < 1.0 ? 1.0 - far.x * min(k * 5.0, 1.0) : mix(1.0 - far.x, 1.0 - max(far.x, far.y), min((k - 1.0) * 5.0, 1.0));   // (too far off: it is gone before the water has left it by more than 5 cm, as on a flat the ebb bares)
+        transformed.xz += aSwN * s; transformed.y = y;
+      }`);
+    sh.uniforms.uTwSea = SEA.u;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float uTime; uniform vec3 uFoam; varying vec3 vSw;
+      uniform float uTime; uniform vec3 uFoam; varying vec3 vSw; varying float vSwK;
       float swH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float swN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(swH(i), swH(i + vec2(1, 0)), f.x), mix(swH(i + vec2(0, 1)), swH(i + vec2(1, 1)), f.x), f.y); }`)
@@ -188,7 +198,7 @@ export function mats() {
         // last high-water line: a faint dashed scum line at the top of the reach
         float mark = (1.0 - smoothstep(0.0, 0.1, abs(across - reach * 0.96 + (n1 - 0.5) * 0.4))) * step(0.6, n2) * 0.12;
         float a = max(max(lace * 0.92, web), max(sheet, mark));
-        a *= smoothstep(-1.25, -0.6, across) * (1.0 - smoothstep(reach + 0.2, reach + 0.6, across));
+        a *= vSwK * smoothstep(-1.25, -0.6, across) * (1.0 - smoothstep(reach + 0.2, reach + 0.6, across));
         vec4 diffuseColor = vec4(mix(uFoam * 0.82 + vec3(0.02, 0.06, 0.07), uFoam, max(lace, web)), a);`);
   };
   swash.customProgramCacheKey = () => 'isle-swash';
@@ -643,6 +653,7 @@ export function walkCoast(lines, H, ds, fn, minLen = 6) {
   }
 }
 
+const SWASH_L = [0.27, 0.54], SWASH_FAR = 9;   // m: the levels of the sea a ribbon knows its place at (each way), and the farthest it goes along the ground
 /**
  * Swash ribbons: foam lace running up and down gentle beaches. Only where the beach rises slowly; rocky and cliff
  * shores get none. opts.skip(x, z) -> true to leave a spot out (docks, mangrove roots). Returns a Mesh or null.
@@ -650,7 +661,14 @@ export function walkCoast(lines, H, ds, fn, minLen = 6) {
 export function* swashMesh(lines, H, opts = {}) {
   const pace = opts.pace ?? NOPACE;
   const ds = opts.ds ?? 1.6, maxReach = opts.maxReach ?? 4.2, A = [-1.3, -0.6, 0.0, 0.7, 1.5, 2.4, 3.4, 4.6];
-  const pos = [], sw = [], idx = [], n = [0, 0];
+  const pos = [], sw = [], idx = [], n = [0, 0], nn = [], sx = [], sy = [], S4 = [0, 0, 0, 0], P4 = [0, 0, 0, 0], G4 = [1, 1, 1, 1], tide = TIDE_SEA.on; let px0 = 0, pz0 = 0;
+  const at0 = (s) => (s > 500 ? s - 1000 : s);
+  // where along the normal (m, + inland) the ground stands at `lev`; + 1000 where the ribbon cannot follow (too far, or it would fold on itself): there it stays and fades
+  const lineAt = (x, z, lev, from) => {
+    const d = Math.sign(lev) * 0.9; let s = from, h0 = H(x + n[0] * s, z + n[1] * s) ?? 0;
+    for (let k = 0; k < SWASH_FAR / 0.9; k++) { const h1 = H(x + n[0] * (s + d), z + n[1] * (s + d)) ?? 0; if ((h1 - lev) * d >= 0) return s + d * Math.min(1, Math.max(0, (lev - h0) / ((h1 - h0) || 1))); s += d; h0 = h1; }
+    return 1000 + from;
+  };
   let along = 0, run = -1;
   // A stretch ends where the beach grows steep: the wash dies out over its last few metres there and never climbs much further at one station than
   // at the next (cut off square it lay on the sand as a white tile). Reach -1.3: nothing is drawn (see the shader). A few stations by themselves between steep places get none.
@@ -671,7 +689,21 @@ export function* swashMesh(lines, H, opts = {}) {
       const ok = reach >= 1.2 && !(opts.skip && opts.skip(x, z));
       if (!ok) { soften(pos.length / 3); prev = -1; along += ds; if (pace.due()) { yield; pace.resume(); } continue; }
       const base = pos.length / 3; if (run < 0) run = base;
+      if (tide) { S4[0] = lineAt(x, z, -SWASH_L[0], 0); S4[1] = S4[0] > 500 ? S4[0] : lineAt(x, z, -SWASH_L[1], S4[0]); S4[2] = lineAt(x, z, SWASH_L[0], 0); S4[3] = S4[2] > 500 ? S4[2] : lineAt(x, z, SWASH_L[1], S4[2]);
+        const b0 = prev * 4;   // the column before: does the ribbon between them keep its shape there?
+        if (prev >= 0) for (let q = 0; q < 4; q++) {
+          const s = at0(S4[q]), u = P4[q], dx = x + n[0] * s - (px0 + nn[prev * 2] * u), dz = z + n[1] * s - (pz0 + nn[prev * 2 + 1] * u), along = (dx * (x - px0) + dz * (z - pz0)) / (ds * ds);
+          if (along < 0.35 || along > 2.2 || Math.abs(s - u) > ds * 1.3) { if (S4[q] < 500) S4[q] += 1000; for (let k = 0; k < A.length; k++) if (sx[b0 + k * 4 + q] < 500) sx[b0 + k * 4 + q] += 1000; }
+        }
+        px0 = x; pz0 = z;
+        for (let q = 0; q < 4; q++) {   // how far a wave runs up from there: on a steeper stretch the ribbon is that much narrower
+          const s = P4[q] = at0(S4[q]), top = (q < 2 ? -1 : 1) * SWASH_L[q & 1] + 0.42; let run = 0; for (let a = 0.4; a <= reach; a += 0.4) { if (H(x + n[0] * (s + a), z + n[1] * (s + a)) > top) break; run = a; }
+          G4[q] = Math.max(0.12, Math.min(1, run / reach)); if (run < 0.8 && S4[q] < 500) S4[q] += 1000; } }   // (no beach at that level: it fades there)
       for (const a of A) {
+        if (tide) {
+          nn.push(n[0], n[1]);
+          for (let q = 0; q < 4; q++) { const lev = (q < 2 ? -1 : 1) * SWASH_L[q & 1], s = P4[q], w = a * G4[q]; sx.push(S4[q] + w - a); sy.push(Math.max(H(x + n[0] * (s + w), z + n[1] * (s + w)) ?? lev, lev) + 0.05); }
+        }
         const px = x + n[0] * a, pz = z + n[1] * a, h = H(px, pz);
         pos.push(px, Math.max(h == null ? 0 : h, 0) + 0.05, pz); sw.push(a, along, reach);
       }
@@ -685,7 +717,8 @@ export function* swashMesh(lines, H, opts = {}) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aSw', new THREE.Float32BufferAttribute(sw, 3));
-  g.setIndex(idx); g.computeBoundingSphere();
+  if (tide) { g.setAttribute('aSwN', new THREE.Float32BufferAttribute(nn, 2)); g.setAttribute('aSwX', new THREE.Float32BufferAttribute(sx, 4)); g.setAttribute('aSwY', new THREE.Float32BufferAttribute(sy, 4)); }
+  g.setIndex(idx); g.computeBoundingSphere(); g.boundingSphere.radius += SWASH_FAR;
   const m = new THREE.Mesh(g, mats().swash); m.renderOrder = 2; m.name = 'isle-swash';
   return freezeMatrix(m);
 }
@@ -1061,11 +1094,11 @@ function farSurfMat() {
   if (!SURF) {
     SURF = new THREE.MeshBasicMaterial({ color: '#f4fbff', side: THREE.DoubleSide });
     SURF.onBeforeCompile = (sh) => {
-      sh.uniforms.uFoam = LOOK.foam;
+      sh.uniforms.uFoam = LOOK.foam; sh.uniforms.uTwSea = SEA.u;
       sh.uniforms.uHzCol = HAZE.hz; sh.uniforms.uZenCol = HAZE.zen; sh.uniforms.uGlowCol = HAZE.glow; sh.uniforms.uGlowK = HAZE.glowK;
       sh.uniforms.uBandK = HAZE.bandK; sh.uniforms.uSkySun = SHARED.sunDir; sh.uniforms.uHazeP = HAZE.p;
       sh.uniforms.uTwHzNear = HAZE.near; sh.uniforms.uTwHzFar = HAZE.far;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSw;').replace('#include <project_vertex>', '#include <project_vertex>\nvSw = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vSw;${TW_SEA_GLSL}`).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += uTwSea;').replace('#include <project_vertex>', '#include <project_vertex>\nvSw = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       // the ring is far land's foot: it takes the same haze as the land and the sea beside it (a bright ring left standing in the sky would mark where the island floats)
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         uniform vec3 uFoam; uniform float uTwHzNear, uTwHzFar; varying vec3 vSw;
@@ -1076,7 +1109,7 @@ function farSurfMat() {
           float twHk = max(smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, vSw.y)) * uHazeP.z, twFarHaze(twHd, -twHr.y / max(twHd, 0.001), smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, 0.0))));
           if (twHk > 0.002) gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(twHazeCol(twHr / max(twHd, 0.001)), 1.0)).rgb, twHk); }`);
     };
-    SURF.customProgramCacheKey = () => 'isle-farsurf3';
+    SURF.customProgramCacheKey = () => 'isle-farsurf4';
   }
   return SURF;
 }

@@ -33,6 +33,7 @@
 // The moving origin (origin.js, Phase 11): the cells run in the region's own frame (region-local, as atlas CLIMATE is), so
 // this module reads a local place as local + ORIGIN - REGION_FRAME, and hands cells to waterspouts.js in local metres. At
 // home both are 0 and every + 0 is exact. Only the voyage's route fronts (task 3.2) will be global.
+import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import { ORIGIN, REGION_FRAME, onShift } from './origin.js';
 import { audio as sharedAudio } from './audio.js';
@@ -347,13 +348,13 @@ function createRain(look) {
     uCol: { value: new THREE.Color('#dfeaf2') }, uAlpha: { value: 0.4 },
     // Snow (Phase 13 task 3.2): the share of drops drawn as flakes, their own fall offset, a clock for their flutter, their colour.
     // uSnow 0 (any climate without air) draws every drop exactly as before.
-    uFwd: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uSnow: { value: 0 }, uOffS: { value: new THREE.Vector3() }, uTime: { value: 0 }, uColS: { value: new THREE.Color('#f4f8fb') }, uAlphaS: { value: 0.85 },
+    uFwd: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uSnow: { value: 0 }, uSea: SEA.u, uOffS: { value: new THREE.Vector3() }, uTime: { value: 0 }, uColS: { value: new THREE.Color('#f4f8fb') }, uAlphaS: { value: 0.85 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       uniform vec3 uBox, uCentre, uOff, uStreak, uOffS;
-      uniform float uAmount, uSnow, uTime; uniform vec3 uFwd, uCam;
+      uniform float uAmount, uSnow, uTime, uSea; uniform vec3 uFwd, uCam;
       uniform vec2 uRes;
       attribute vec3 aInfo;
       varying float vA;
@@ -373,7 +374,7 @@ function createRain(look) {
           float fl = aInfo.z * 61.0 + uTime * (0.9 + aInfo.z); q.x += 0.4 * sin(fl) + 0.12 * sin(fl * 2.7); q.z += 0.4 * cos(fl * 0.8 + 1.0);
           q = mod(q - fc + fbox * 0.5, fbox) + fc - fbox * 0.5;
           vec4 fa = projectionMatrix * viewMatrix * vec4(q, 1.0);
-          float fshow = step(fract(aInfo.z * 7.31), uAmount * (1.7 - 0.7 * uAmount)) * step(0.6, fa.w) * step(0.0, q.y), fh = uRes.y / 1080.0;
+          float fshow = step(fract(aInfo.z * 7.31), uAmount * (1.7 - 0.7 * uAmount)) * step(0.6, fa.w) * step(uSea, q.y), fh = uRes.y / 1080.0;
           float fm = uRes.y * projectionMatrix[1][1] * 0.5 / max(fa.w, 0.6), fpx = clamp(0.05 * (0.5 + 0.9 * fract(aInfo.z * 5.3)) * fm, max(0.9, 1.1 * fh), 10.0 * fh);
           vClump = 0.0; if (ffar > 0.5) { float fc6 = clamp(1.7 * fm, 9.0 * fh, 110.0 * fh); vClump = clamp(fpx * 1.25 / fc6, 0.02, 0.4); fpx = fc6; }   // (a flake's share of its card)
           fa.xy += vec2(aInfo.y, vEnd * (0.8 + 0.2 * sin(fl * 1.7))) * fpx / uRes * fa.w;
@@ -419,7 +420,7 @@ function createRain(look) {
   return {
     mesh,
     update(dt, camera, amount, windDir, windSpeed, snow = 0) {
-      const on = amount > 0.01 && camera.position.y > 0.1;
+      const on = amount > 0.01 && camera.position.y > SEA.y + 0.1;
       mesh.visible = on;
       if (!on) return;
       if (snow > 0 || uniforms.uSnow.value > 0) {
@@ -508,7 +509,7 @@ function createSmoke(look) {
   return {
     mesh,
     update(dt, camera, amount, windDir, windSpeed) {
-      const on = amount > 0.01 && camera.position.y > 0.1 && camera.position.y < 60;
+      const on = amount > 0.01 && camera.position.y > SEA.y + 0.1 && camera.position.y < 60;
       mesh.visible = on;
       if (!on) return;
       const o = uniforms.uOff.value, k = 0.12 * windSpeed;   // the smoke creeps with the light air
@@ -928,7 +929,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       W.cloud = cur.cloud; W.wave = cur.wave; W.chop = cur.chop; W.kind = kindOf(cur.sigma, cur.fog);
       W.snow = cur.snow; W.smoke = cur.smoke; W.gust = cur.fall; W.air = air;   // task 3.2 (0, 0, 0 and null where the climate has no air)
 
-      const under = camera.position.y < 0.1 || SHARED.diveMix.value > 0.5 || SHARED.indoors.value > 0.5;   // (below deck: no rain in the cabin)
+      const under = camera.position.y < SEA.y + 0.1 || SHARED.diveMix.value > 0.5 || SHARED.indoors.value > 0.5;   // (below deck: no rain in the cabin)
       rain.update(dt, camera, under ? 0 : cur.rain, wind.dir, wind.speed, cur.snow);
       smoke.update(dt, camera, under ? 0 : cur.smoke, wind.dir, wind.speed);
       // Rain on things (wet.js). By the weather clock, so a night slept through dries the deck; not in the cabin; snow does not soak.
@@ -943,7 +944,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
 { const sp = ocean.sprayFx && ocean.sprayFx.drops && ocean.sprayFx.drops.material.uniforms.uCol; if (sp) WET.foam.value = sp.value; }
 WET.inv.value = HULL.uHullInv.value; const z = HULL.uHullZ.value, L = z.y - z.x; WET.hull.value.set(z.z > 0.5 ? Math.max(1.2, L * 0.24) : 0, z.x - 1.5, z.y + 2, 0.6 + L * 0.06); }   // (w: how high the foam of a sea on deck stands: her deck, not her roofs)
       spindrift.update(dt, t, focus, wind.dir, wind.speed, cur.wave);
-      audio.update(cur.snow > 0 ? cur.rain * (1 - 0.85 * cur.snow) : cur.rain, wind.speed, t, camera.position.y < 0.1, cur.wave);   // snow falls quietly
+      audio.update(cur.snow > 0 ? cur.rain * (1 - 0.85 * cur.snow) : cur.rain, wind.speed, t, camera.position.y < SEA.y + 0.1, cur.wave);   // snow falls quietly
     },
 
     /** Co-op, host: a small object for the presence field w.wx (reused; about 60 bytes as JSON). */

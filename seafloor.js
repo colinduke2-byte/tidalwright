@@ -26,6 +26,7 @@
 //                spills on over the wall into the trench.
 //   Landmarks    The Span, Cinder Arch, the Sentinel, the Organ Pipes.
 // Everything saved goes into state.g.found under 'geo:...' keys (places, pickups, dug mounds, lava lobes).
+import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { rockLook } from './coral-look.js';
@@ -1452,10 +1453,10 @@ function bubbleMesh(bases, per, height, on) {
     pos[i * 3] = bases[b] + Math.cos(a) * r; pos[i * 3 + 1] = bases[b + 1]; pos[i * 3 + 2] = bases[b + 2] + Math.sin(a) * r; seed[i * 3] = hash1(i * 3.1); seed[i * 3 + 1] = hash1(i * 4.7); seed[i * 3 + 2] = hash1(i * 6.1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3));
   const m = new THREE.Points(g, new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uOn: { value: on }, uH: { value: height }, uTwUw: SHARED.uw },
-    vertexShader: `attribute vec3 aSeed; uniform float uTime; uniform float uOn; uniform float uH; varying float vA;
+    uniforms: { uTime: { value: 0 }, uOn: { value: on }, uH: { value: height }, uTwUw: SHARED.uw, uTwSea: SEA.u },
+    vertexShader: `attribute vec3 aSeed; uniform float uTime; uniform float uOn; uniform float uH; uniform float uTwSea; varying float vA;
       void main(){ float k = fract(aSeed.x + uTime * (0.09 + 0.07 * aSeed.y)); vec3 p = position; p.y += k * uH; p.x += 0.35 * k * sin(uTime * 2.1 + aSeed.z * 40.0); p.z += 0.35 * k * cos(uTime * 1.7 + aSeed.y * 40.0);
-        vec4 wp = modelMatrix * vec4(p, 1.0); if (wp.y > -0.2) k = 1.0; vec4 mv = viewMatrix * wp; gl_Position = projectionMatrix * mv;
+        vec4 wp = modelMatrix * vec4(p, 1.0); if (wp.y > uTwSea - 0.2) k = 1.0; vec4 mv = viewMatrix * wp; gl_Position = projectionMatrix * mv;
         vA = step(aSeed.z, uOn) * smoothstep(0.0, 0.06, k) * (1.0 - smoothstep(0.75, 1.0, k)) * exp(mv.z * 0.02);
         gl_PointSize = (0.07 + 0.1 * aSeed.y) * (0.6 + 0.8 * k) * 900.0 / max(-mv.z, 0.5); }`,
     fragmentShader: 'varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; float r = length(d); if (r > 0.5 || vA < 0.01) discard; float ring = smoothstep(0.5, 0.36, r) * (0.35 + 0.65 * smoothstep(0.2, 0.46, r)); gl_FragColor = vec4(vec3(0.86, 0.96, 1.0), ring * vA * 0.7); }',

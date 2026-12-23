@@ -54,6 +54,8 @@ export function stepStow(S, dt, still, fenders = still) {
   for (const k in T) T[k] = snap ? S.want[k] : T[k] < S.want[k] ? Math.min(S.want[k], T[k] + dt / TIME[k]) : Math.max(S.want[k], T[k] - dt / TIME[k]);
   for (const h of S.P) place(h, T[h.kind]);
 }
+/** Is somebody at her ladder (player.js's player)? On it, or in the water with the prompt to board: it stays out, or goes out, for him, under way or not. */
+export const atLadder = (P) => { const T = P && P.animState && P.animState.transit; return T === 'ladder' || T === 'climb' || !!(P && P.mode === 'swim' && P.near && P.near.boat); };
 /** Everything out, as built, for whoever measures her (the next stepStow puts it back). */
 export function stowRest(S) { if (S) for (const h of S.P) place(h, 0); }
 /** The two signals from her speed, her sails and her berth. depth: the water under her (m; 99 unknown). */

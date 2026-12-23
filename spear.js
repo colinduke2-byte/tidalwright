@@ -23,6 +23,7 @@
 //   a shot through the head cannot reach it (see 'cover' below). The near miss: a spear that passes close to an octopus
 //   makes it jet away in ink (critters.js spearNearMiss).
 //   Feedback. Sounds, a sand puff, a short line under the breath bar, a personal-best toast, the stringer at the hip.
+import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import { audio } from './audio.js';
 import { makeToonMaterial } from './shared.js';
@@ -544,7 +545,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     },
 
     update(dt, t, input) {
-      const pos = player.position, mode = player.mode, wet = mode === 'dive' && pos.y < -0.45, spearOn = player.tool === 'spear';
+      const pos = player.position, mode = player.mode, wet = mode === 'dive' && pos.y < SEA.y - 0.45, spearOn = player.tool === 'spear';
       if (state && level() !== K.lvl) refreshGear();
       // how fast the diver really moves (the swim code keeps its vertical speed to itself)
       if (K.has && dt > 0) { const v = Math.hypot(pos.x - K.lx, pos.y - K.ly, pos.z - K.lz) / dt; if (v < 20) K.speed += (v - K.speed) * Math.min(1, dt * 5); }

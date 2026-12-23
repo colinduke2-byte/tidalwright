@@ -20,6 +20,7 @@
 // SHARED.uw.x says whether the camera itself is under water this frame; dive.js builds the underwater look on that.
 // The old top-down dive view is gone on foot; the Space "dive view" at the helm looks steeply down into the water ahead of the bow, the boat low in the picture (HELM_DIVE_*).
 // update(dt) allocates nothing.
+import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import { steadyCamera } from './comfort.js';   // less movement, when the system or the player asks for it
 import * as THREE from 'three';
 import { onShift, shiftXZ } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
@@ -617,19 +618,19 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     // water: tr 0..1 along it, from the one look height to the other)
     const AT = player.animState, trK = onFoot && AT && AT.transit ? AT.toMode : null, wetNow = mode === 'swim' || mode === 'dive';
     const tr = trK && trK !== 'helm' && wetNow !== (trK === 'swim' || trK === 'dive') ? smooth01(AT.u) : -1;
-    const seaHere = mode === 'walk' || tr >= 0 ? ocean.heightAt(player.position.x, player.position.z, SHARED.time.value) : 0;
+    const seaHere = mode === 'walk' || tr >= 0 ? ocean.heightAt(player.position.x, player.position.z, SHARED.time.value) : SEA.y;
     const wadeK = mode === 'walk' && tr < 0 ? smooth01((seaHere - player.position.y - WADE_LOOK[0]) / (WADE_LOOK[1] - WADE_LOOK[0])) : 0;
-    const swimT = mode === 'swim' && tr < 0 ? (player.position.y + 0.1) * (steadyCamera() ? 0.25 : 0.7) : wadeK > 0 ? wadeK * seaHere * 0.7 : tr >= 0 ? seaHere * 0.7 : 0;
+    const swimT = mode === 'swim' && tr < 0 ? (player.position.y - SEA.y + 0.1) * (steadyCamera() ? 0.25 : 0.7) : wadeK > 0 ? wadeK * (seaHere - SEA.y) * 0.7 : tr >= 0 ? (seaHere - SEA.y) * 0.7 : 0;
     swimSea += (swimT - swimSea) * Math.min(1, dt * (first ? 1e9 : mode === 'swim' || wadeK > 0 || tr >= 0 ? 0.8 : 3));
-    const walkY = player.position.y + 1.5, swimY = 0.9 + swimSea;
+    const walkY = player.position.y + 1.5, swimY = SEA.y + 0.9 + swimSea;
     let footY = tr >= 0 ? (wetNow ? lerp(swimY, walkY, tr) : lerp(walkY, swimY, tr))
-      : mode === 'dive' ? Math.max(player.position.y + 0.2, 0.2) : mode === 'swim' ? swimY : wadeK > 0 ? lerp(walkY, Math.max(walkY, swimY), wadeK) : walkY;
+      : mode === 'dive' ? Math.max(player.position.y + 0.2, SEA.y + 0.2) : mode === 'swim' ? swimY : wadeK > 0 ? lerp(walkY, Math.max(walkY, swimY), wadeK) : walkY;
     if (first) { footOff = 0; footT = 9; }
     else if (onFoot && footPrevMode !== null && mode !== footPrevMode && mode !== 'helm' && footPrevMode !== 'helm') { footOff = footOff * carryK(footT, CARRY_Y) + footPrevY - footY; footT = 0; }
     else footT += dt;
     if (footT < CARRY_Y) footY += footOff * carryK(footT, CARRY_Y);
     footPrevY = footY; footPrevMode = first ? null : mode;
-    lookY += (lerp(lerp(0, -6, diveMix) + (sk > 0 ? sk * shipCam.look : 0), footY, footMix) - lookY) * Math.min(1, dt * (onFoot ? 5 : 3));
+    lookY += (lerp(SEA.y + lerp(0, -6, diveMix) + (sk > 0 ? sk * shipCam.look : 0), footY, footMix) - lookY) * Math.min(1, dt * (onFoot ? 5 : 3));
     pivot.set(focus.x + lead.x, u > 0 ? lookY + up * lerp(UP_RISE_HELM * boatScale, UP_RISE_FOOT, footMix) : lookY, focus.z + lead.z);
     if (onFoot && mode !== 'dive') pivot.y = Math.max(pivot.y, world.groundAt(pivot.x, pivot.z) + 0.4);
     // the helm's view and the on-foot one look at different points (her middle and ahead of her bow, or the player): at the

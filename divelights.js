@@ -15,6 +15,7 @@
 // uiOpen }) -> lights (window.__tw.lamps) wraps dive.update, adds a Dive lamps tab to the market and owns the L key above water
 // (the head lamp) and Shift and L (change the hand lamp).
 // Save: state.g.lamps = { v, own: { wide: 1, ... }, cur: the hand lamp in use ('std': the market's dive light; null: none yet) }.
+import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import { SHARED } from './shared.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 
@@ -111,7 +112,7 @@ export function createDiveLights({ state, dive, player, market = null, world = n
       u.uLen.value = B.beam; u.uCos2.value = Math.cos(B.max) ** 2; u.uInvX.value = 1 / (1 - Math.cos(B.core));
       const p = light.pos, d = light.dir; let hit = B.beam;
       if (dive.under) {
-        if (d.y > 0.02 && p.y < 0) hit = Math.min(hit, -p.y / d.y);
+        if (d.y > 0.02 && p.y < SEA.y) hit = Math.min(hit, (SEA.y - p.y) / d.y);
         if (world && world.groundAt) for (let s = 1.5; s <= B.beam; s += 1.5) { if (p.y + d.y * s < world.groundAt(p.x + d.x * s, p.z + d.z * s)) { hit = Math.min(hit, s - 0.75); break; } }
       }
       S.hit += (hit - S.hit) * 0.25; u.uHit.value = S.hit;

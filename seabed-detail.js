@@ -57,7 +57,7 @@ uniform float uTwSdK;${GROUND_DETAIL.on ? '' : ' uniform sampler2D uTwGdTex;'}`;
 const FRAG = () => { const L = SEABED_LOOK, W = L.rippleWave; return `
         {
           vec3 sbX = twDx, sbY = twDy;   // (terrain.js)
-          float sbH = -vTwWorld.y, sbK = uTwSdK * ${ss(L.top, 'sbH')} * ${sf(L.near, 'distance(cameraPosition, vTwWorld)')} * (uTwUw.x > 0.5 ? 1.0 : ${sf(L.above, 'sbH')}${rockV2() ? ' * (1.0 - twRockK)' : ''});
+          float sbH = uTwSea - vTwWorld.y, sbK = uTwSdK * ${ss(L.top, 'sbH')} * ${sf(L.near, 'distance(cameraPosition, vTwWorld)')} * (uTwUw.x > 0.5 ? 1.0 : ${sf(L.above, 'sbH')}${rockV2() ? ' * (1.0 - twRockK)' : ''});
           if (sbK > 0.004 && uTwRefl < 0.5) {
             vec3 sbC = diffuseColor.rgb, sbN = normalize(vTwNormal);
             float sbL = dot(sbC, vec3(0.3, 0.55, 0.15)) + 1e-3, sbM = max(sbC.r, max(sbC.g, sbC.b)) + 1e-3, sbS = 1.0 - min(sbC.r, min(sbC.g, sbC.b)) / sbM;
