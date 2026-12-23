@@ -125,13 +125,14 @@ const HULL = { on: false, x: 0, z: 0, fx: 0, fz: 1, mid: 0, hl: 5, hb: 1.5, dr: 
 const HP = { x: 0, z: 0, d: 0 };   // hullPush() / hullBody(): the way out (world x, z, m) and how deep
 // How deep the sphere (x, y, z, r) is inside her planform grown by m; HP gets the shorter way out: past her side, or ahead of
 // her stem (behind her transom). 0 when clear.
-function hullPush(x, y, z, r, m, sg = 1) {
+function hullPush(x, y, z, r, m, sg = 1, ahead = false) {   // (ahead: only the way out past her stem counts)
   if (y - r > HULL.top || y + r < -HULL.dr) return 0;
   const dx = x - HULL.x, dz = z - HULL.z, lz = dx * HULL.fx + dz * HULL.fz - HULL.mid, lx = dx * HULL.fz - dz * HULL.fx;
   const A = HULL.hl + r + m, Bm = HULL.hb + r + m, u = lz / A, w = lx / Bm;
   if (u * u + w * w >= 1) return 0;
   const dl = Bm * Math.sqrt(1 - u * u) - Math.abs(lx), da = A * Math.sqrt(1 - w * w) - Math.abs(lz);
   let px = 0, pz = 0;
+  if (ahead) { const q = A * Math.sqrt(1 - w * w) - lz; HP.x = HULL.fx * q; HP.z = HULL.fz * q; return (HP.d = q); }
   if (dl <= da) px = (lx > 0 ? 1 : lx < 0 ? -1 : sg) * dl; else pz = (lz >= 0 ? 1 : -1) * da;
   HP.x = px * HULL.fz + pz * HULL.fx; HP.z = -px * HULL.fx + pz * HULL.fz; HP.d = dl <= da ? dl : da;
   return HP.d;
@@ -752,14 +753,7 @@ class Population {
         this.gy[i] = gN;
         p[k] = nx; p[k + 1] = ny; p[k + 2] = nz; v[k] = vx; v[k + 1] = pod ? 0 : vy; v[k + 2] = vz;
         this.orient(i, dt, vx, vyO, vz, s, cruise, fear);
-        if (nearHull) for (let it = 0; it < 6; it++) {   // (at her stem one end may slide back in as the other comes clear: a few goes) still touching her (with this frame's heading and pitch): slide out past her side (or ahead of her stem), and no velocity left into her
-          const d = this.hullBody(i, nx, ny, nz, 0.2); if (d <= 0) break;
-          if (it > 2 && (nx - HULL.x) * HULL.fx + (nz - HULL.z) * HULL.fz - HULL.mid > 0.5 * HULL.hl) { HP.x = HULL.fx * d; HP.z = HULL.fz * d; }   // athwart her stem, head to one side and tail to the other: the two ways out undo each other, so on ahead of her
-          const ux = HP.x / d, uz = HP.z / d, e = d + 0.02; HULL.slides++; if (e > HULL.maxSlide) HULL.maxSlide = e;
-          nx = Math.fround(nx + ux * e); nz = Math.fround(nz + uz * e); p[k] = nx; p[k + 2] = nz;
-          const vn = (v[k] - HULL.vx) * ux + (v[k + 2] - HULL.vz) * uz; if (vn < 0) { v[k] -= ux * vn; v[k + 2] -= uz * vn; }
-          this.gy[i] = this.floorNear(nx, nz, ny);
-        }
+        if (nearHull && this.slideOut(i)) { nx = p[k]; nz = p[k + 2]; this.gy[i] = this.floorNear(nx, nz, ny); }
         if (B.leap && this.arcT[i] >= 0) this.amp[i] = this.arcT[i] < 0.2 ? 1.5 : 0.12;   // a few hard beats, then a glide
         if (this.hunter && (i - g.i0) % 5 === 0 && this.scale[i] > 0 && (nx - F.x) ** 2 + (nz - F.z) ** 2 < 4900) addHunter(nx, ny, nz, mx, mz, 2.2 + sp.length * 2.4);   // (one in five of a hunting school, near enough to be seen: the table holds 24, and two tuna schools filled it)
         const fx = nx - F.x, fz = nz - F.z, hx = nx - g.hx, hz = nz - g.hz;
@@ -846,16 +840,31 @@ class Population {
   }
   // hullBody: how deep animal i's body (its capsule along its heading and pitch, centred at x y z) is inside the player's hull
   // grown by m; HP gets the way out of the deepest point. 0 when clear.
-  hullBody(i, x, y, z, m) {
+  hullBody(i, x, y, z, m, ahead = false) {
     const C = this.capsule(), sc = this.scale[i], r = C ? C.r * sc : Math.max(this.halfW, this.halfH) * sc, h = C ? C.h * sc : Math.max(0.5 * this.sp.length * sc - r, 0);
     const oz = C ? C.cz * sc : 0, oy = C ? C.cy * sc : 0, cp = Math.cos(this.pitch[i]), fx = Math.sin(this.yaw[i]) * cp, fy = Math.sin(this.pitch[i]), fz = Math.cos(this.yaw[i]) * cp;
-    const n = h > 2 ? 7 : h > 0.8 ? 5 : h > 0.3 ? 3 : 1, sg = (i & 1) ? 1 : -1, mm = m + 0.15 * r;   // (mm: a sphere swept round an ellipse reaches a little past the grown ellipse)
+    const n = h > 0.8 ? 7 : h > 0.3 ? 5 : 1, sg = (i & 1) ? 1 : -1, mm = m + 0.15 * r;   // (mm: a sphere swept round an ellipse reaches a little past the grown ellipse)
     let best = 0, bx = 0, bz = 0;
     for (let s = 0; s < n; s++) {
-      const q = oz + (n === 1 ? 0 : (2 * s / (n - 1) - 1) * h), d = hullPush(x + fx * q, y + oy + fy * q, z + fz * q, r, mm, sg);
+      const q = oz + (n === 1 ? 0 : (2 * s / (n - 1) - 1) * h), d = hullPush(x + fx * q, y + oy + fy * q, z + fz * q, r, mm, sg, ahead);
       if (d > best) { best = d; bx = HP.x; bz = HP.z; }
     }
     HP.x = bx; HP.z = bz; HP.d = best; return best;
+  }
+  // slideOut: animal i still touches her with this frame's heading and pitch: it slides out past her side (or ahead of her stem) and
+  // keeps no velocity left into her. At her stem one end may slide back in as the other comes clear, so a few goes; lying athwart it, head
+  // to one side and tail to the other, the two ways out undo each other, so then on ahead of her, by as much as the deepest part needs to be
+  // past her stem (by the shorter way's length, the last go could leave it a few centimetres in). True when it was moved.
+  slideOut(i) {
+    const p = this.p, v = this.v, k = i * 3; let moved = false;
+    for (let it = 0; it < 6; it++) {
+      const x = p[k], z = p[k + 2], ahead = it > 2 && (x - HULL.x) * HULL.fx + (z - HULL.z) * HULL.fz - HULL.mid > 0.5 * HULL.hl;
+      const d = this.hullBody(i, x, p[k + 1], z, 0.2, ahead); if (d <= 0) break;
+      const ux = HP.x / d, uz = HP.z / d, e = d + 0.02; HULL.slides++; if (e > HULL.maxSlide) HULL.maxSlide = e; moved = true;
+      p[k] = x + ux * e; p[k + 2] = z + uz * e;
+      const vn = (v[k] - HULL.vx) * ux + (v[k + 2] - HULL.vz) * uz; if (vn < 0) { v[k] -= ux * vn; v[k + 2] -= uz * vn; }
+    }
+    return moved;
   }
   spaceBody(i, g, px, py, pz, out) {
     const C = this.capsule(); if (!C) return false;
