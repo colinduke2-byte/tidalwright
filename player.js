@@ -506,6 +506,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     return out;
   };
   const boardKind = (P) => (P.kind === 'roll' ? 'climb' : 'ladder');
+  // over a small boat's gunwale: the route's clock (BOARD.U) to the climb clip's, so the pull, the knee on the gunwale and the crouch fall where the body is
+  const ROLL_U = [[0, 0], [0.2, 0.17], [0.8, 0.44], [0.86, 0.6], [0.92, 0.79], [1, 1]];
+  const rollU = (u) => { let i = 1; while (i < ROLL_U.length - 1 && u > ROLL_U[i][0]) i++; const a = ROLL_U[i - 1], b = ROLL_U[i]; return lerp(a[1], b[1], clamp((u - a[0]) / (b[0] - a[0]), 0, 1)); };
   const HAND_V = 2.6, TURN_V = 6;   // m/s a hand moves to its next hold, rad/s the body turns on the way
   const ALONG = 3;   // m/s: hand over hand along her side to the ladder (the plain climb's swim in is 4)
   function startPath(toMode, R, kind, opts = {}) {
@@ -516,7 +519,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       if (kind === 'dive' && b.k !== undefined) dt = b.walk ? d / 2.1 : b.w ? Math.max(0.7, 0.35 + Math.sqrt(Math.max(0, a.y - b.y) / 4.9)) : Math.max(0.16, d / 2.2);   // over the side: along the deck, up on the rail, out
       else if (a.w && b.w) dt = Math.max(0.12, d / ALONG);                            // swimming to the ladder (hand over hand along her)
       else if (a.w !== b.w) dt = kind === 'dive' ? 0.75 : 0.6;                    // onto the ladder (or off it, or into the water)
-      else if (hi <= U.top + 1e-6) dt = Math.max(0.2, d / ladderSpeed);           // up (or down) the ladder
+      else if (hi <= U.top + 1e-6) dt = Math.max(kind === 'climb' ? 0.6 : 0.2, d / ladderSpeed);           // up (or down) the ladder
       else if (lo < U.over - 1e-6) dt = Math.max(0.3, d / 0.8) + (b.arc || a.arc ? 0.2 : 0);   // over her rail
       else dt = 0.1 + d / 1.4;                                                    // along the deck
       ts.push(ts[i - 1] + dt);
@@ -1664,7 +1667,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         else player.using = null;
       } }
     if (T) {
-      AT.kind = T.kind; AT.u = T.kind === 'climb' || (T.path && T.kind !== 'hop' && T.kind !== 'dive') ? T.ua : T.pu ?? clamp(T.t / T.dur, 0, 1); AT.fromSeat = T.fromSeat; AT.toSeat = T.toSeat;
+      AT.kind = T.kind; AT.u = T.kind === 'climb' ? (T.path ? rollU(T.ua) : T.ua) : (T.path && T.kind !== 'hop' && T.kind !== 'dive') ? T.ua : T.pu ?? clamp(T.t / T.dur, 0, 1); AT.fromSeat = T.fromSeat; AT.toSeat = T.toSeat;
       AT.edge = T.path ? (T.kind === 'climb' || T.kind === 'ladder' ? _edge : null) : T.kind === 'climb' ? _edge.set(T.x + T.ex, T.y + T.ey, T.z + T.ez) : null;
       AT.edgeR = T.path && T.kind === 'ladder' ? _edgeR : null; AT.down = !!T.down; AT.rungPh = T.path && T.kind === 'ladder' ? T.rungPh ?? null : null;
       AS.transit = AT;
