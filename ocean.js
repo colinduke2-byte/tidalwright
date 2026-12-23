@@ -738,9 +738,9 @@ const WATER_FRAG = /* glsl */`
     { float s = 0.02 * min(ruffle, 1.6); vec3 b = ripC * s / (${glf(1 / BEND.ripples)} + bendQ * s * vec3(2.5, 2.8, 1.8)); bendS += w1 * b.x + w2 * b.y + w3 * b.z; }
     // Poor light (pk: 0 in fair weather, 1 under a closed sky): with no sun to draw the chop, the three plain ripples showed as one ruled
     // weave out to the horizon. They, and the two short waves of the set, come and go with the gusts there, and give out with distance.
-    float pk = smoothstep(0.03, 0.26, uMurk), pkG = 0.0;
-    if (pk > 0.0) { pkG = smoothstep(0.2, 0.8, gustN * 0.7 + n1 * 0.3); rip *= mix(1.0, (0.10 + 0.4 * pkG * pkG) * (1.0 - smoothstep(25.0, 170.0, camDist)), pk);
-      vec2 off = sS * ((1.0 - (0.25 + 0.6 * pkG) * (1.0 - 0.7 * smoothstep(50.0, 260.0, camDist))) * pk); sS -= off; sx -= off.x; sz -= off.y; }
+    float pk = smoothstep(0.03, 0.26, uMurk), pkG = 0.0, pkB = 1.0;   // (pkB: and in patches some nine metres across, so no train of ripples runs on unbroken)
+    if (pk > 0.0) { pkG = smoothstep(0.2, 0.8, gustN * 0.7 + n1 * 0.3); pkB = 0.35 + 1.3 * smoothstep(0.32, 0.68, n1); rip *= mix(1.0, (0.10 + 0.25 * pkG * pkG) * pkB * (1.0 - smoothstep(25.0, 170.0, camDist)), pk);
+      vec2 off = sS * ((1.0 - (0.18 + 0.36 * pkG) * pkB * (1.0 - 0.7 * smoothstep(50.0, 260.0, camDist))) * pk); sS -= off; sx -= off.x; sz -= off.y; }
     rip *= 0.02 * ruffle;
     // Rain: rings and splashes on the water round the camera. Their slope joins the ripples, so the bands and the
     // reflections wobble with them; they fade out where a ring gets finer than a pixel.
@@ -782,7 +782,7 @@ const WATER_FRAG = /* glsl */`
     if (uDetailK > 0.0) {
       chopK = uDetailK * (1.0 - smoothstep(${SEA_DETAIL.farFade[0].toFixed(1)}, ${SEA_DETAIL.farFade[1].toFixed(1)}, camDist));
       vec4 sdt = twSeaDetail(p + vec2(n1 - 0.5, 0.5 - n1) * (2.6 * pk) + vec2(gustN - 0.5, 0.5 - gustN) * (17.0 * pk), uWindDir, uT);   // (pk: its lines bend and bunch, so the tile's repeat is not told in flat light)
-      chop = sdt.xy * twChopRms(uWind) * clamp(0.15 + 0.95 * ruffle, 0.15, 1.8) * chopK * (1.0 - 0.85 * lane) * mix(1.0, 0.40 + 0.95 * pkG, pk);
+      chop = sdt.xy * twChopRms(uWind) * clamp(0.15 + 0.95 * ruffle, 0.15, 1.8) * chopK * (1.0 - 0.85 * lane) * mix(1.0, (0.34 + 0.52 * pkG) * pkB * (1.0 - 0.45 * smoothstep(60.0, 220.0, camDist)), pk);
       Nd = normalize(Nd + vec3(-chop.x, 0.0, -chop.y));
     }
 
@@ -855,6 +855,7 @@ const WATER_FRAG = /* glsl */`
     vec3 cShB = mix(cShallow, cMid * 1.35, deepK * 0.55);   // in deep water the lit faces are a brighter blue-green, not the shallows' teal
     vec3 hi1 = mix(mix(cShB, uFoam, 0.05), mix(cMid, uGlint, 0.26), lowLight * 0.8);
     vec3 hi2 = mix(mix(cShB * 1.08, uFoam, 0.26), mix(cMid, uGlint, 0.50), lowLight * 0.8);
+    if (pk > 0.0) { const vec3 lm = vec3(0.3, 0.59, 0.11), gy = vec3(0.92, 1.03, 1.02); hi1 = mix(hi1, gy * dot(hi1, lm), 0.75 * pk); hi2 = mix(hi2, gy * dot(hi2, lm), 0.75 * pk); }   // (no rose of the dawn in the lit faces under a closed sky)
     float hN = clamp(h / max(uFldS, 0.25), -1.3, 1.3), crestK = smoothstep(0.1, 1.2, hN + pinch * 0.6), hollow = smoothstep(0.1, -1.1, hN);
     vec3 col = mix(cMid, cShallow, clamp(0.16 + 0.6 * shallow + 0.22 * crestK * uKeyK, 0.0, 1.0));
     col = mix(col, mix(cMid, cDeep, 0.35), deepK * (0.42 - 0.25 * crestK));
@@ -1092,7 +1093,7 @@ const WATER_FRAG = /* glsl */`
     cloudRef.a *= 0.56 * mix(1.0, 0.45, smoothstep(0.18, 0.6, V.y));
     cloudRef.a *= 1.0 - 0.8 * smoothstep(0.55, 1.3, uWind);   // a whitecapped chop mirrors no cloud shapes (they read as pale smeared sheets)
     skyRef = mix(skyRef, cloudRef.rgb, cloudRef.a);
-    skyRef *= mix(vec3(1.0), vec3(0.87, 1.0, 0.925), pk);   // (a grey sky in green water is not lilac)
+    skyRef = mix(skyRef, mix(skyRef, vec3(dot(skyRef, vec3(0.3, 0.59, 0.11))), 0.6) * vec3(0.85, 1.0, 0.94), pk);   // (a grey sky in green water is not lilac)
     float graze = pow(1.0 - ndv, 4.0);
     float skyAmt = clamp(uSkyK * (0.45 + 1.5 * fres) + fres * (1.0 - ndv) * (1.0 - ndv) * 0.6 + glassy * (0.08 + 0.38 * fres) + graze * 0.8, 0.0, 0.92);
     skyAmt *= 1.0 + pk * 0.45 * (0.5 - pkG);   // (smooth water between the gusts takes more of the grey sky)
@@ -1929,7 +1930,7 @@ const REEF_AREA = [1, 0.8, 0.6, 0.38];     // sail area left at each reef (0 = f
 const JIB_ROLL = [1, 1, 0.6, 0];           // how much of the jib is unrolled at each reef
 
 // ───────────────────────────── Wake + spray ─────────────────────────────
-const WAKE_LIFE = 13, WAKE_ARMS = 7, WAKE_STEP = 0.5;   // the V arms fade in 7 s, the foam trail lingers for 13
+const WAKE_LIFE = 13, WAKE_ARMS = 7, WAKE_STEP = 0.5, WAKE_PAD = 1.35;   // the V arms fade in 7 s, the foam trail lingers for 13; PAD: the strip is so much wider than the wake drawn on it, so the foam's ragged edge ends by itself and is never cut
 // A wake lies on the sea as a coarse strip, straight between its corners, and the sea there is finer and is lifted by her own waves:
 // wherever a wave stood higher than the strip it was hidden, cut off along a dead straight line. So its depth is drawn a little nearer
 // to the eye (its place on the screen stays the same): the water under it never hides it, a hull or a rock in front still does.
@@ -1950,18 +1951,19 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aData', new THREE.BufferAttribute(dat, 4));   // across (-1..1), age (0..1), strength, distance from bow
+  g.setAttribute('aRim', new THREE.BufferAttribute(Float32Array.from({ length: WAKE_MAX * 2 }, (_, i) => (i % 2 ? -1 : 1)), 1));   // the strip's own two borders (on the inside of a turn it ends before `across` gets to 1)
   g.setIndex(idx);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, uRim: { value: rim }, uNzO: NZ_O, uFoamTex: { value: foamTexture() }, uGrain: { value: 1 }, uShallow: ocean.uniforms?.uShallow ?? { value: new THREE.Color('#4fc3cf') }, ...HULL, ...HULLX },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
-      attribute vec4 aData; varying vec4 vData; varying vec2 vW; varying vec3 vP;${WAKE_LAY}
-      void main() { vData = aData; vW = position.xz; vP = position; gl_Position = twLay(position); }`,
+      attribute vec4 aData; attribute float aRim; varying vec4 vData; varying vec2 vW; varying vec3 vP; varying float vRim;${WAKE_LAY}
+      void main() { vData = aData; vRim = aRim; vW = position.xz; vP = position; gl_Position = twLay(position); }`,
     fragmentShader: /* glsl */`
       ${NOISE_GLSL}
       ${HULL_GLSL}
       ${FOAM_GLSL}
-      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK, uRim, uGrain; varying vec4 vData; varying vec2 vW; varying vec3 vP;
+      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK, uRim, uGrain; varying vec4 vData; varying vec2 vW; varying vec3 vP; varying float vRim;
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
         if (twInHullX(vP)) discard;                                                         // nor inside another boat
@@ -1980,6 +1982,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
         float churn = smoothstep(5.0, 7.4, d) * (1.0 - smoothstep(0.30, 0.80, ue)) * left * sqrt(left) * stern;
         float tr = (1.0 - smoothstep(0.10, 0.36 + 0.3 * vData.z, ue)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life);   // the track down the middle outlives them
         float m = clamp(max(max(arms * 0.92, churn * 0.86), tr * 0.5) * vData.z, 0.0, 0.80);
+        m *= smoothstep(0.0, 0.16, 1.0 - abs(vRim) - 0.34 * clamp(ft.x * 0.7 + ft.z * 0.5 - 0.35, 0.0, 1.0));   // always nothing at the strip's own border, by a ragged line (where the patches pushed an arm outward it was cut there, ruler-straight, from her quarter on)
         float soft = 0.13 + 0.20 * age, foamA = twFoam(ft.x, m, soft, fp) * mix(1.0, 0.5, age);
         float milk = m * (1.0 - 0.35 * age) * 0.58 * (1.0 - uBio) * (1.0 - smoothstep(0.42, 0.95, u + (ft.z - 0.5) * 0.7 + (ft.x - 0.5) * 0.25));                         // the air in the water between the patches: one soft wake, not scraps
         float a = max(foamA * 0.92, milk); a = mix(a, a * 0.4, uDive);
@@ -2011,9 +2014,9 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
     const w = (1 + 0.35 * hard) * (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.15 * s);   // a little wider at speed
     const tail = sstep(0, 12 * wl, D - d);   // it thins out to nothing at its end, wherever that is: a young wake (she has just appeared under way) was cut straight across the sea
     for (let side = 1; side >= -1; side -= 2) {
-      const o = n * 2 + (side > 0 ? 0 : 1), wi = innerWidth(w, k, side), vx = x + kx * wi * side, vz = z + kz * wi * side;
+      const o = n * 2 + (side > 0 ? 0 : 1), wi = innerWidth(w * WAKE_PAD, k, side), vx = x + kx * wi * side, vz = z + kz * wi * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
-      dat[o * 4] = w > 0 ? side * wi / w : side; dat[o * 4 + 1] = age * (1 - 0.3 * hard); dat[o * 4 + 2] = s * tail * (1 + (k * side < 0 ? 0.6 : 0.15) * hard) * (wi < w ? sstep(0.55, 1, wi / w) : 1); dat[o * 4 + 3] = wl === 1 ? d : d / wl;
+      dat[o * 4] = w > 0 ? side * wi / w : side * WAKE_PAD; dat[o * 4 + 1] = age * (1 - 0.3 * hard); dat[o * 4 + 2] = s * tail * (1 + (k * side < 0 ? 0.6 : 0.15) * hard) * (wi < w ? sstep(0.55, 1, wi / w) : 1); dat[o * 4 + 3] = wl === 1 ? d : d / wl;
     }
     n++;
   }
@@ -2074,6 +2077,7 @@ export function createLongWake(scene, ocean) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aData', new THREE.BufferAttribute(dat, 4));   // across (-1..1), age (0..1), strength, distance from bow (m)
+  g.setAttribute('aRim', new THREE.BufferAttribute(Float32Array.from({ length: M * 3 }, (_, i) => i % 3 - 1), 1));   // its own borders, as the white wake's
   g.setIndex(idx);
   const U = ocean.uniforms;
   const uniforms = {
@@ -2083,13 +2087,13 @@ export function createLongWake(scene, ocean) {
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
-      attribute vec4 aData; varying vec4 vData; varying vec3 vP;${WAKE_LAY}
-      void main() { vData = aData; vP = position; gl_Position = twLay(position); }`,
+      attribute vec4 aData; attribute float aRim; varying vec4 vData; varying vec3 vP; varying float vRim;${WAKE_LAY}
+      void main() { vData = aData; vRim = aRim; vP = position; gl_Position = twLay(position); }`,
     fragmentShader: /* glsl */`
       ${NOISE_GLSL}
       ${HULL_GLSL}
       ${SEA_DETAIL_GLSL}
-      uniform vec3 uFoam, uMid, uDeep; uniform float uDive, uT, uNight, uWindK, uWidthK; varying vec4 vData; varying vec3 vP;
+      uniform vec3 uFoam, uMid, uDeep; uniform float uDive, uT, uNight, uWindK, uWidthK; varying vec4 vData; varying vec3 vP; varying float vRim;
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
         if (twInHullX(vP)) discard;
@@ -2123,7 +2127,7 @@ export function createLongWake(scene, ocean) {
         float ac = crest * waveK * 0.26; col = mix(col, pale, ac / max(a + ac, 1e-4)); a = max(a, ac);
         float asl = slick * 0.18; col = mix(col, mix(uDeep, uMid, 0.5), asl / max(a + asl, 1e-4)); a = max(a, asl);
         float al = lace * 0.30; col = mix(col, mix(uMid, uFoam, 0.6) * (1.0 - 0.6 * uNight), al / max(a + al, 1e-4)); a = max(a, al);
-        a *= fadeFar * (1.0 - uDive);
+        a *= fadeFar * (1.0 - uDive) * (1.0 - smoothstep(0.75, 1.0, abs(vRim)));
         if (a < 0.006) discard;
         gl_FragColor = vec4(col, a);
         #include <tonemapping_fragment>

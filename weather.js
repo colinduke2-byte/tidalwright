@@ -5,7 +5,7 @@
 //                                  it carries the clock, a forced kind, a rogue wave and the latest lightning strike)
 //   weather.state                  { wind: { dir (rad, blowing TOWARD, as ocean.wind), speed (m/s) }, rain, fog, storm, lightning, cloud, wave, chop, kind }
 //   weather.onWave(fn)             fn({ phase: 'warn' | 'hit', x, z, dx, dz, strength, eta }) for rogue waves
-//   weather.force(kind, opts)      tests and debugging: 'calm' | 'breezy' | 'squall' | 'storm' | 'fog' | null (back to the
+//   weather.force(kind, opts)      tests and debugging: 'calm' | 'breezy' | 'overcast' | 'squall' | 'storm' | 'fog' | null (back to the
 //                                  drifting fronts). opts: { instant: true } skips the build-up; { veer: rad } turns the wind.
 //   weather.shelter                0 close in to an island (big seas lie down) .. 1 open sea
 //   weather.rogue(opts)            throw a rogue wave at the boat now (tests): { amp, lead, offset, kind: 'sea' | 'wall' }
@@ -48,6 +48,7 @@ import { createWaterspouts } from './waterspouts.js';
 import { createSqualls, SQUALL } from './squalls.js';
 import { WET, stepWet, SNOW, stepSnow, snowRime } from './wet.js';
 import { HULL } from './ocean.js';
+import { createWisps } from './foamtex.js';
 import { seamless } from './noise.js';
 
 const TAU = Math.PI * 2;
@@ -58,7 +59,7 @@ const DAY_SECONDS = 20 * 60;   // state.js DAY_SECONDS (not imported: weather mu
 
 // ───────────────────────── The drifting pattern ─────────────────────────
 const KINDS = ['calm', 'breezy', 'squall', 'storm', 'fog'];
-const FORCE = { calm: [0, 0], breezy: [0.18, 0], squall: [0.42, 0], storm: [0.85, 0], fog: [0, 1] };   // [sigma, fog]
+const FORCE = { calm: [0, 0], breezy: [0.18, 0], squall: [0.42, 0], storm: [0.85, 0], fog: [0, 1], overcast: [0.265, 0] };   // [sigma, fog] (overcast: as grey as it gets without rain)
 const WET_CELLS = 9, FOG_CELLS = 2, CELLS = WET_CELLS + FOG_CELLS;
 // The current region's climate (2.5): read at load (the home atlas's) and again on a region change. The open sea has no square
 // of its own (half 0): its cells keep the home sea's size of run.
@@ -525,34 +526,12 @@ function createSmoke(look) {
 // ───────────────────────── Spindrift: spray torn off the crests in a hard wind ─────────────────────────
 const SPRAY_N = 140;
 function createSpindrift(look, ocean) {
-  const pos = new Float32Array(SPRAY_N * 3).fill(-999), vel = new Float32Array(SPRAY_N * 3), life = new Float32Array(SPRAY_N);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('aLife', new THREE.BufferAttribute(life, 1));
-  const uniforms = { uCol: { value: new THREE.Color('#f4fbff') }, uScale: { value: 800 } };
-  const mat = new THREE.ShaderMaterial({
-    uniforms, transparent: true, depthWrite: false,
-    vertexShader: /* glsl */`attribute float aLife; uniform float uScale; varying float vL;
-      void main() { vL = aLife; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
-        gl_PointSize = aLife > 0.0 ? (0.5 + 1.3 * (1.0 - aLife)) * uScale / -mv.z : 0.0; }`,
-    fragmentShader: /* glsl */`uniform vec3 uCol; varying float vL;
-      void main() { float d = length(gl_PointCoord - 0.5) * 2.0; if (vL <= 0.0 || d > 1.0) discard;
-        gl_FragColor = vec4(uCol, (1.0 - d) * (1.0 - d) * min(1.0, vL * 2.5) * 0.5);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-  const points = new THREE.Points(geo, mat);
-  points.frustumCulled = false; points.renderOrder = 6; points.visible = false; points.name = 'tw-spindrift';
-  const size = new THREE.Vector2();
-  points.onBeforeRender = (renderer, scene, camera) => {
-    renderer.getDrawingBufferSize(size); uniforms.uScale.value = size.y * 0.5 * camera.projectionMatrix.elements[5];
-  };
+  const W = createWisps(SPRAY_N, { name: 'tw-spindrift', night: SHARED.night }), { pos, vel, life, uniforms } = W;   // (foamtex.js)
   let next = 0, debt = 0, alive = 0, seed = 4242;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   return {
-    points,
-    shift(dx, dz) { for (let i = 0; i < SPRAY_N; i++) if (life[i] > 0) { pos[i * 3] -= dx; pos[i * 3 + 2] -= dz; } geo.attributes.position.needsUpdate = true; },
+    mesh: W.mesh,
+    shift(dx, dz) { for (let i = 0; i < SPRAY_N; i++) if (life[i] > 0) { pos[i * 3] -= dx; pos[i * 3 + 2] -= dz; } W.touch(alive); },
     update(dt, t, focus, windDir, windSpeed, wave) {
       const k = sstep(10.5, 16, windSpeed);
       if (k > 0 && focus) {
@@ -561,12 +540,12 @@ function createSpindrift(look, ocean) {
         for (let tries = 0; tries < 6 && debt >= 1; tries++) {
           const a = rnd() * TAU, r = 6 + rnd() * 52, x = focus.x + Math.cos(a) * r, z = focus.z + Math.sin(a) * r;
           const h = ocean.heightAt(x, z, t);
-          if (h < crest) continue;
+          if (h < crest || h < ocean.heightAt(x + dx * 5, z + dz * 5, t) || h < ocean.heightAt(x - dx * 5, z - dz * 5, t)) continue;   // (off the top of a crest only)
           debt -= 1;
           const i = next; next = (next + 1) % SPRAY_N;
-          pos[i * 3] = x; pos[i * 3 + 1] = h + 0.15; pos[i * 3 + 2] = z;
-          const sp = windSpeed * (0.45 + 0.3 * rnd());
-          vel[i * 3] = dx * sp; vel[i * 3 + 1] = 0.6 + rnd() * 1.4; vel[i * 3 + 2] = dz * sp;
+          pos[i * 3] = x; pos[i * 3 + 1] = h + 0.04; pos[i * 3 + 2] = z;
+          const sp = windSpeed * (0.40 + 0.25 * rnd());
+          vel[i * 3] = dx * sp; vel[i * 3 + 1] = 0.15 + rnd() * 0.45; vel[i * 3 + 2] = dz * sp;
           life[i] = 1;
         }
       } else debt = 0;
@@ -576,11 +555,10 @@ function createSpindrift(look, ocean) {
         life[i] -= dt * 0.9;
         if (life[i] <= 0) { life[i] = 0; pos[i * 3 + 1] = -999; continue; }
         pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
-        vel[i * 3 + 1] -= 2.2 * dt;
+        vel[i * 3 + 1] -= 0.9 * dt;
         alive++;
       }
-      points.visible = alive > 0;
-      if (alive > 0 || k > 0) { geo.attributes.position.needsUpdate = true; geo.attributes.aLife.needsUpdate = true; }
+      W.touch(alive); uniforms.uDir.value.set(Math.sin(windDir), Math.cos(windDir));
       if (look) uniforms.uCol.value.copy(look.foam.value);
     },
   };
@@ -706,7 +684,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   const look = ocean.look || null;
   const rain = createRain(look), spindrift = createSpindrift(look, ocean), bolt = createBolt(), audio = createAudio(), smoke = createSmoke(look);
   const group = new THREE.Group(); group.name = 'tw-weather';
-  group.add(rain.mesh, spindrift.points, bolt.mesh, smoke.mesh); scene.add(group);
+  group.add(rain.mesh, spindrift.mesh, bolt.mesh, smoke.mesh); scene.add(group);
 
   // Eased local values. They start at fair weather and stay bit-exact there until a cell arrives.
   const cur = { sigma: 0, fog: 0, veer: 0, speedK: 1, wave: 1, chop: 1, cloud: 0, rain: 0, cap: 0, fall: 0, snow: 0, smoke: 0 };
@@ -893,7 +871,8 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       const speedK = WIND_K(s) * (1 - 0.5 * f), chop = 1 + 1.6 * s - 0.4 * f;
       let wave = (1 + (open - 1) * (0.18 + 0.82 * shelter)) * (1 - 0.3 * f);
       if (voy && !forced) wave = Math.max(wave, swellAt(voy.v, T));   // the ocean swell under way: at least 1.1..1.4 (no voyage: untouched)
-      const cloud = Math.max(sstep(0.04, 0.7, s), 0.55 * f), rainT = sstep(0.27, 0.6, s), cap = 0.03 * sstep(0.1, 0.4, s) - 0.05 * sstep(0.5, 0.9, s);   // early whitecaps in a breeze; storm seas foam plenty on their own
+      const line = squalls?.guest?.over || 0;   // a squall line met at sea goes over (encounters.js): its cloud and rain, not its wind or sea
+      const cloud = Math.max(sstep(0.04, 0.7, s), 0.55 * f, 0.7 * line), rainT = Math.max(sstep(0.27, 0.6, s), 0.65 * line), cap = 0.03 * sstep(0.1, 0.4, s) - 0.05 * sstep(0.5, 0.9, s);   // early whitecaps in a breeze; storm seas foam plenty on their own
       const snowT = snowShare(air);
       if (first) {
         first = false; sqJump = true; lainNew = true;
