@@ -1833,6 +1833,10 @@ const WAKE_LAY = /* glsl */`
 function backOver(trail, pool, x, z, lx, lz) { while (trail.length && (trail[0].x - x) * -lz + (trail[0].z - z) * lx > 0.05) pool.push(trail.shift()); }
 /** The way along a trail from (x, z), m. */
 function trailLength(trail, x, z) { let D = 0; for (let i = 0; i < trail.length; i++) { const s = trail[i]; D += Math.hypot(s.x - x, s.z - z); x = s.x; z = s.z; } return D; }
+/** How tightly she was turning (1/m, + toward port) when she laid the newest sample at (x, z), port (lx, lz): the change of her heading since the one some 3 m back. */
+function bendOf(trail, x, z, lx, lz) { let i = 0; while (i < trail.length - 1 && i < 7 && Math.hypot(trail[i].x - x, trail[i].z - z) < 2.8) i++; const b = trail[i]; if (!b) return 0; const d = Math.hypot(b.x - x, b.z - z); return d < 0.4 ? b.k || 0 : clamp(Math.asin(clamp(lx * b.lz - lz * b.lx, -1, 1)) / d, -0.3, 0.3); }
+/** The inner side of a tight turn: a wake is no wider there than the circle she makes. (The strip crossed over itself at the middle of the turn: a star of pale spokes.) */
+const innerWidth = (w, k, side) => (k * side > 0.004 ? Math.min(w, 0.88 / Math.abs(k)) : w);
 function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept; another boat's wake keeps fewer)
   const pos = new Float32Array(WAKE_MAX * 6), dat = new Float32Array(WAKE_MAX * 8), idx = [];
   for (let i = 0; i < WAKE_MAX - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
@@ -1892,14 +1896,15 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
   const pool = [];    // recycled samples, so a moving boat allocates nothing
   const width = (d) => 1.05 * (1 - Math.exp(-d / 1.4)) + 0.13 * Math.max(0, d - 4);
   let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
-  function put(t, x, z, kx, kz, age, s) {
+  function put(t, x, z, kx, kz, age, s, k = 0) {
     d += Math.hypot(x - px, z - pz); px = x; pz = z;
-    const w = (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.15 * s);   // a little wider at speed
+    const hard = sstep(0.018, 0.085, Math.abs(k) * Math.max(1, wl));   // hard over, her quarter skids: she churns a broader, whiter road, whitest outside, and it lasts
+    const w = (1 + 0.35 * hard) * (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.15 * s);   // a little wider at speed
     const tail = sstep(0, 12 * wl, D - d);   // it thins out to nothing at its end, wherever that is: a young wake (she has just appeared under way) was cut straight across the sea
     for (let side = 1; side >= -1; side -= 2) {
-      const o = n * 2 + (side > 0 ? 0 : 1), vx = x + kx * w * side, vz = z + kz * w * side;
+      const o = n * 2 + (side > 0 ? 0 : 1), wi = innerWidth(w, k, side), vx = x + kx * wi * side, vz = z + kz * wi * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
-      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s * tail; dat[o * 4 + 3] = wl === 1 ? d : d / wl;
+      dat[o * 4] = side * wi / w; dat[o * 4 + 1] = age * (1 - 0.3 * hard); dat[o * 4 + 2] = s * tail * (1 + (k * side < 0 ? 0.6 : 0.15) * hard); dat[o * 4 + 3] = wl === 1 ? d : d / wl;
     }
     n++;
   }
@@ -1920,15 +1925,15 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
       backOver(trail, pool, bx, bz, lx, lz);
       const big = Math.max(1, lengthK), step = WAKE_STEP * big, life = WAKE_LIFE * Math.sqrt(big);   // (a ship longer than the sloop: samples further apart, kept longer, so her wake reaches well astern of her)
       if (!trail[0] || Math.hypot(bx - trail[0].x, bz - trail[0].z) > step) {
-        const s = pool.pop() || { x: 0, z: 0, lx: 0, lz: 0, t: 0, s: 0 };
-        s.x = bx; s.z = bz; s.lx = lx; s.lz = lz; s.t = t; s.s = strength;
+        const s = pool.pop() || { x: 0, z: 0, lx: 0, lz: 0, t: 0, s: 0, k: 0 };
+        s.k = bendOf(trail, bx, bz, lx, lz); s.x = bx; s.z = bz; s.lx = lx; s.lz = lz; s.t = t; s.s = strength;
         trail.unshift(s);
       }
       while (trail.length && (t - trail[trail.length - 1].t > life || trail.length > WAKE_MAX - 1)) pool.push(trail.pop());
       D = trailLength(trail, bx, bz);
       n = 0; d = 0; px = bx; pz = bz;
-      put(t, bx, bz, lx, lz, 0, strength);   // live head pinned to the bow
-      for (let i = 0; i < trail.length; i++) { const s = trail[i]; put(t, s.x, s.z, s.lx, s.lz, clamp((t - s.t) / life, 0, 1), s.s); }
+      put(t, bx, bz, lx, lz, 0, strength, trail[0]?.k);   // live head pinned to the bow
+      for (let i = 0; i < trail.length; i++) { const s = trail[i]; put(t, s.x, s.z, s.lx, s.lz, clamp((t - s.t) / life, 0, 1), s.s, s.k); }
       g.attributes.position.needsUpdate = g.attributes.aData.needsUpdate = true;
       g.setDrawRange(0, Math.max(0, n - 1) * 6);
     },
@@ -2019,13 +2024,13 @@ export function createLongWake(scene, ocean) {
   mesh.frustumCulled = false; mesh.renderOrder = 1.5; mesh.name = 'tw-long-wake'; scene.add(mesh);   // after the water (1), under the white wake (2)
   const trail = [], pool = [];   // newest first: { x, z, lx, lz, t, s }
   let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0;
-  function put(t, x, z, kx, kz, age, s) {
+  function put(t, x, z, kx, kz, age, s, k = 0) {
     d += Math.hypot(x - px, z - pz); px = x; pz = z;
     const w = kelvinWidth(d / wl, wk), tail = sstep(0, 30 * wl, D - d);
     for (let j = 0; j < 3; j++) {
-      const side = j - 1, o = n * 3 + j, vx = x + kx * w * side, vz = z + kz * w * side;
+      const side = j - 1, o = n * 3 + j, wi = innerWidth(w, k, side), vx = x + kx * wi * side, vz = z + kz * wi * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.03; pos[o * 3 + 2] = vz;
-      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s * tail; dat[o * 4 + 3] = d / wl;
+      dat[o * 4] = w > 0 ? side * wi / w : side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s * tail; dat[o * 4 + 3] = d / wl;
     }
     n++;
   }
@@ -2049,15 +2054,15 @@ export function createLongWake(scene, ocean) {
       if (head && (t < head.t || Math.hypot(bx - head.x, bz - head.z) > 40)) { while (trail.length) pool.push(trail.pop()); }   // clock or boat jumped
       backOver(trail, pool, bx, bz, lx, lz);
       if (!trail[0] || Math.hypot(bx - trail[0].x, bz - trail[0].z) > W.step) {
-        const e = pool.pop() || { x: 0, z: 0, lx: 0, lz: 0, t: 0, s: 0 };
-        e.x = bx; e.z = bz; e.lx = lx; e.lz = lz; e.t = t; e.s = s;
+        const e = pool.pop() || { x: 0, z: 0, lx: 0, lz: 0, t: 0, s: 0, k: 0 };
+        e.k = bendOf(trail, bx, bz, lx, lz); e.x = bx; e.z = bz; e.lx = lx; e.lz = lz; e.t = t; e.s = s;
         trail.unshift(e);
       }
       while (trail.length && (t - trail[trail.length - 1].t > W.life || trail.length > M - 1)) pool.push(trail.pop());
       D = trailLength(trail, bx, bz);
       n = 0; d = 0; px = bx; pz = bz;
-      put(t, bx, bz, lx, lz, 0, s);
-      for (let i = 0; i < trail.length; i++) { const e = trail[i]; put(t, e.x, e.z, e.lx, e.lz, clamp((t - e.t) / W.life, 0, 1), e.s); }
+      put(t, bx, bz, lx, lz, 0, s, trail[0]?.k);
+      for (let i = 0; i < trail.length; i++) { const e = trail[i]; put(t, e.x, e.z, e.lx, e.lz, clamp((t - e.t) / W.life, 0, 1), e.s, e.k); }
       g.attributes.position.needsUpdate = g.attributes.aData.needsUpdate = true;
       g.setDrawRange(0, Math.max(0, n - 1) * 12);
     },
@@ -2523,7 +2528,7 @@ export function createBoat(scene, ocean, world) {
     for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, s = Math.sin(a), c = Math.cos(a); for (const r of [0.6, 1.5]) if (!(groundAt(x + s * r, z + c * r) > WALL)) { nx += s; nz += c; } }
     let n = Math.hypot(nx, nz); if (n < 0.5) { nx = group.position.x - x; nz = group.position.z - z; n = Math.hypot(nx, nz) || 1; }
     wallT.pen = 0.6; wallT.nx = nx / n; wallT.nz = nz / n; wallT.px = x; wallT.pz = z;
-    st.wallX = x; st.wallZ = z;   // (where: damage.js says what it was)
+    st.wallX = x; st.wallZ = z; st.wallNX = wallT.nx; st.wallNZ = wallT.nz;   // (where: damage.js says what it was)
     wallM.v = boat.speed; wallM.lee = st.lee; wallM.yaw = st.yawRate;
     const A = hullAnswer(wallMe, wallM, wallT, still, 0, dt, helm);
     boat.speed = wallM.v; st.lee = wallM.lee; st.yawRate = wallM.yaw;

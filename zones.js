@@ -27,6 +27,7 @@ import { atHome } from './regiongate.js';   // Phase 11 (2.5): the current regio
 import { onShift } from './origin.js';
 import { WRECKS as HOME_WRECKS } from './regions/home/wrecks.js';
 import { SITES } from './sealife.js';
+import { touch } from './watertouch.js';   // weed rafts part for her bow
 import { frameBudget } from './lod.js';
 // Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
 const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
@@ -1097,6 +1098,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
     }
     return { items };
   }, 5);
+  const _aside = { x: 0, z: 0 }, _none = { x: 0, z: 0 };
   let weedList = [];   // flat refs for bobbing: [x, z, yaw, s]
   function weedRefresh() {
     weedList = [];
@@ -1322,7 +1324,8 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
           const x = weedList[o], z = weedList[o + 1], dx = x - fx, dz = z - fz;
           if (dx * dx + dz * dz > 320 * 320) continue;
           const h = ocean && ocean.heightAt ? ocean.heightAt(x, z, t) : 0, s = weedList[o + 3];
-          writeInst(a, n * 16, x, h - 0.04, z, weedList[o + 2] + Math.sin(t * 0.1 + x) * 0.05, s, 1, s);
+          const A = dx * dx + dz * dz < 4900 ? touch.aside(x, z, s, _aside) : _none;   // her bow parts a raft and it closes again behind her
+          writeInst(a, n * 16, x + A.x, h - 0.04, z + A.z, weedList[o + 2] + Math.sin(t * 0.1 + x) * 0.05, s, 1, s);
           n++;
         }
         weed.count = n; weed.visible = n > 0; upTo(weed.instanceMatrix, n);

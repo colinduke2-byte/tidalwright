@@ -466,7 +466,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     const sp = potSpot(gnd, x, z); if (!sp.ok) return sp;
     for (const p of a.pots) if (hyp(p.x - x, p.z - z) < TUNE.potSpacing) return { ok: false, reason: `Another of your pots is only ${Math.round(hyp(p.x - x, p.z - z))} m away. Keep them ${TUNE.potSpacing} m apart.` };
     const pot = { id: a.potSeq++, x: +x.toFixed(2), z: +z.toFixed(2), depth: +sp.depth.toFixed(1), zone: sp.zone, setDay: state.g.day, setAbs: absTime(state.g), q: +potGround(gnd, x, z).toFixed(2), catch: null };
-    a.pots.push(pot); view && view.potAdded && view.potAdded(pot); state.emit('change');
+    a.pots.push(pot); view && view.potAdded && view.potAdded(pot); view && view.potCast && view.potCast(pot.id); state.emit('change');
     return { ok: true, pot, text: `You set the pot in ${Math.round(pot.depth)} m of water on ${potZoneName(pot.zone)}. Come back tomorrow.` };
   };
   const potZoneName = (z) => ({ flats: 'seagrass and sand', reef: 'reef rock', kelp: 'kelp and rock', wreck: 'a sandy wreck field' }[z] || 'the bottom');
