@@ -388,13 +388,13 @@ export function shape(I) {
     // (first the slope from the nearer water; known: the outer coast's distance is worked out already, else only the least it can be)
     const known = gg.cE === gg.cE, first = known && !(plain && gg.cE > cV); if (first) hE = outerRise(gg.cE, T, 0.78 + 0.1 * N(s * 0.0007, side + G.sd), gg);
     const Tw = gg.ice || k > 0 ? T : T - G.hang(s, side, cV);   // (the wall's own top: lower where a hanging valley comes in)
-    if (!first || gg.ice || k > 0 || hE >= wallRise(cV - 40, Tw, KW) - 12) {
+    if (!first || gg.ice || k > 0 || hE >= wallRise(cV - 50, Tw, KW) - 12) {
       const kW = G.kWall(s, side); let base = 0;
       if (gg.ice) { const a = gg.g; base = G.iceAt(a) * mix(sm(0, 6, a), sm(0, 90, a), sm(0, 60, cV)); }
       // gullies cut back into the wall; buttresses and ribs stand out from it between them, slanting a little as they climb
       const Tl = Math.max(Tw - base, 60), cut = sm(10, 120, cV), o1 = sm(6, 60, cV), o2 = 1 - sm(Tl * 0.55, Tl * 0.9, cV * kW);
       let c2 = cV; if (cut > 0) c2 -= 26 * G.gully(s + G.crook(s, side, cV), side) * cut;
-      if (o1 > 0 && o2 > 0) c2 += 16 * (ridged(s * 0.0105 + cV * 0.0016 + side * 7.1, G.sd + 2.3) - 0.45) * o1 * o2;
+      if (o1 > 0 && o2 > 0) c2 += (30 * (ridged(s * 0.0105 + cV * 0.0016 + side * 7.1, G.sd + 2.3) - 0.45) + 9 * (ridged(s * 0.031 - cV * 0.0031 + side * 3.9, G.sd + 5.1) - 0.45)) * o1 * o2;   // (great buttresses some 90 m apart, and ribs on them)
       hV = base + wallRise(c2, Tl, kW);
       // benches: soft steps up the wall in places (steeper risers, gentler treads)
       const b1 = sm(15, 40, hV), b2 = 1 - sm(Tw * 0.75, Tw * 0.95, hV), tk = b1 > 0 && b2 > 0 ? 0.22 * sm(-0.15, 0.35, N(s * 0.0013 + side * 2.7, G.sd + 4)) * b1 * b2 : 0;
@@ -434,9 +434,9 @@ function painter(G) {
     beach: 3, beachMax: 0.8, rockSlope: 0.8 });
   const K = {
     r1: S.C('#4a5057'), r2: S.C('#5a6169'), r3: S.C('#3b4148'), seam: S.C('#262b30'), wet: S.C('#22272b'), weed: S.C('#3d3a25'), stain: S.C('#2e3338'),
-    warm: S.C('#5a5852'), scrub: S.C('#3f5a31'), grass: S.C('#5f7c43'), birch: S.C('#6b7f45'),
+    warm: S.C('#5a5852'), scrub: S.C('#3d5033'), grass: S.C('#5a6d42'), birch: S.C('#6c7446'),
     snow: S.C('#f8fbfd'), snowShade: S.C('#d6e0ea'), ice: S.C('#d4e6ef'), iceBlue: S.C('#8fbfd8'), crev: S.C('#3f7aa3'), broken: S.C('#9fbccd'), moraine: S.C('#55524e'),
-    heath: S.C('#5a4c3e'), lichen: S.C('#a9ad96'), rust: S.C('#76583f'), pale: S.C('#868b88'), ledge: S.C('#54702f'), drift: S.C('#dfe8f1'), crust: S.C('#ffffff'), stone: S.C('#8b8b84'), stoneDark: S.C('#66675f'),
+    heath: S.C('#5a4c3e'), lichen: S.C('#a9ad96'), rust: S.C('#6c5a4c'), pale: S.C('#868b88'), ledge: S.C('#4f6138'), drift: S.C('#dfe8f1'), crust: S.C('#ffffff'), stone: S.C('#8b8b84'), stoneDark: S.C('#66675f'),
   };
   const tc = new THREE.Color(), P = G.P, WX = Math.sin(G.I.wind ?? 0), WZ = Math.cos(G.I.wind ?? 0), iceO = {};
   return (x, z, h, ny, out) => {
@@ -500,7 +500,7 @@ function painter(G) {
       if (side > 0) tc.lerp(K.warm, 0.25);                                                           // the sunny shore a little warmer
       // so the wall is no single grey sheet: beds of pale quartz, iron weeping rust down from some of the seams, and turf on the ledges where a bed has broken back
       tc.lerp(K.pale, sm(0.62, 0.8, hb > 0 ? hb : -1) * (0.35 + 0.4 * sm(0.1, 0.5, nB + 0.4 * nA)));
-      tc.lerp(K.rust, sm(0.3, 0.7, N(al * 0.021 - 6.3, h * 0.0021 + side * 3.7)) * sm(0.1, 0.55, fq) * 0.5);
+      tc.lerp(K.rust, sm(0.3, 0.7, N(al * 0.021 - 6.3, h * 0.0021 + side * 3.7)) * sm(0.1, 0.55, fq) * 0.24);
       { const lg = sm(0.8, 0.92, fq + 0.1 * nB) * sm(0.0, 0.35, N(al * 0.013 + 2.7, k * 0.61)) * sm(330, 150, h) * (sea ? sm(8, 24, h) : sm(2, 7, h)) * sm(3.4, 2.0, t); if (lg > 0) tc.lerp(K.ledge, lg * 0.85); }
       tc.multiplyScalar(0.92 + 0.16 * sm(0, 500, h));                                                // a little paler with height (lichen)
       out.lerp(tc, rk);

@@ -52,6 +52,6 @@ export const KELP = {
   life: ['crab', 'urchin', 'seal'],
   // The water in the sound: zones.js's kelp kind makes it pea green; this brings it back to the north's blue-green-grey
   // (region.js look.water). A light shade: the plants stand 2 to 4 m tall on the bank, so there is no real canopy overhead.
-  water: [0.46, 0.6, 2.75],
+  water: [1.42, 0.69, 1.33],
   shade: 0.18,
 };
