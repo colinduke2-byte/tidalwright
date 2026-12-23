@@ -114,7 +114,7 @@ ok('five shore houses, five yards, each its own kind', G.yards.length === 5 && n
   const run = (g) => { for (;;) { const s = g.next(); if (s.done) return s.value; } }, K = run(shore.beginIsland(RW, shp, { ...ctx, rng: mulberry(5) }, { extent: 8, cell: 4 })), before = K.builder.tris;
   for (let i = 0; i < 40; i++) { const p = plan.pt(-88 + i * 4.4, 2); K.sc.add('weedRing', p.x, H(p.x, p.z), p.z, {}); } for (let i = 0; i < 9; i++) { const p = plan.pt(110 + i, 2); K.sc.add('weedRing', p.x, 0.4, p.z, {}); }
   run(V.dressVillage(K, RW)); const share = K.builder.tris - before, left = K.sc.items.get('weedRing').length / 13;
-  ok(`the village's merged props: ${share} triangles (under 26,500) of the island's ${props}, one mesh`, share > 15000 && share < 26500);
+  ok(`the village's merged props: ${share} triangles (under 30,000: 26,500 before the beach canoes were drawn as boats, npcboats.js) of the island's ${props}, one mesh`, share > 15000 && share < 30000);
   ok(`the village rakes its beach: ${left - 9} of 40 heaps of weed left on it, the 9 beyond it untouched`, left === 19);
   const far = V.villageFar(RW, H), t = far.geometry.attributes.position.count / 3; ok(`the far model: ${t} triangles (192 before, at most 300 more)`, t <= 492); }
 { let o = null; res.group.traverse((q) => { if (q.name === 'isle-props') o = q.geometry; }); const n = o.attributes.normal.array, g = o.clone(); g.computeVertexNormals(); const m = g.attributes.normal.array; let worst = 0; for (let i = 0; i < n.length; i++) worst = Math.max(worst, Math.abs(n[i] - m[i]));

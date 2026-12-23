@@ -269,6 +269,7 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uTwFarInfo = SHARED.farInfo;
     shader.uniforms.uHzCol = HAZE.hz; shader.uniforms.uZenCol = HAZE.zen; shader.uniforms.uGlowCol = HAZE.glow; shader.uniforms.uGlowK = HAZE.glowK;
     shader.uniforms.uBandK = HAZE.bandK; shader.uniforms.uSkySun = SHARED.sunDir; shader.uniforms.uHazeP = HAZE.p;
+    shader.uniforms.uStormHz = HAZE.storm; shader.uniforms.uStormCol = HAZE.stormCol;
     shader.uniforms.uTwHzNear = HAZE.near; shader.uniforms.uTwHzFar = HAZE.far;
     shader.uniforms.uIsleAir = HAZE.isle; shader.uniforms.uIsleTint = HAZE.isleTint;   // each island's own air from afar (horizon.js ISLE_AIR)
     shader.vertexShader = shader.vertexShader

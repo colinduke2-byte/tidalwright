@@ -545,6 +545,7 @@ const WATER_FRAG = /* glsl */`
     return 0.25 * (twShLerp(q.xy + vec2(-t, -t), z) + twShLerp(q.xy + vec2(t, -t), z) + twShLerp(q.xy + vec2(-t, t), z) + twShLerp(q.xy + vec2(t, t), z));
   }
   uniform vec3 uSun, uShallow, uMid, uDeep, uFoam;
+  uniform vec4 uStormSea, uStormSea2;   // the nearest squall (stormsky.js, squalls.js)
   uniform float uDive, uChop, uRain, uCap, uMurk;   // weather: ripple strength (1), rain rings (0), extra whitecaps (0), opaque storm water (0)
   uniform float uKelp;               // 1 where kelp may be in sight (SHARED.kelpK)
   uniform float uWarm;               // 0..1: warm, cloudy water (after an eruption; ocean.setWarmCloudy)
@@ -679,6 +680,14 @@ const WATER_FRAG = /* glsl */`
     float n1 = ${nz('p', 0.11, '+ uWindDir * uT * 0.35')};
     float gustN = ${nz('p', 0.018, '- uWindDir * uT * 0.12')};
     float gust = smoothstep(0.25, 0.75, gustN);
+    // A squall on its way over: x the dark of the cloud on the sea, y the ruffled front that runs ahead of it, z the sea beaten by its rain.
+    vec3 sqs = vec3(0.0);
+    if (uStormSea.w > 0.0) {
+      vec2 sq = vWorld.xz - uStormSea.xy; sq = vec2(dot(sq, uStormSea2.xy), dot(sq, vec2(uStormSea2.y, -uStormSea2.x)) / uStormSea2.w);
+      float sr = length(sq), st = sr / uStormSea.z + (gustN - 0.5) * 0.10 + (n1 - 0.5) * 0.03;
+      sqs = vec3(1.0 - smoothstep(0.80, 1.80, st), smoothstep(1.30, 1.02, st) * smoothstep(0.55, 0.95, st) * smoothstep(-0.35, 0.35, sq.x / max(sr, 1.0)), 1.0 - smoothstep(0.86, 1.02, sr / uStormSea2.z + (gustN - 0.5) * 0.12)) * uStormSea.w;
+      sqs.y *= 0.45 + 0.55 * smoothstep(0.42, 0.60, gustN);   // (in paws, not a painted band)
+    }
     // Seaway: the cat's-paws the boat feels (gusts.js). Inside one the water is ruffled (no glassy sheen, stronger ripples)
     // and darker (further down); the edge is broken up into blotches carried downwind, so a paw never reads as a stain.
     float paw = 0.0;
@@ -946,7 +955,7 @@ const WATER_FRAG = /* glsl */`
     // water, and how high the sea stood there then, both follow from the waves themselves (twCap). None in light airs, a few
     // horses in fair weather, plainly more once it breezes up (so you can tell the two from the helm), many in a blow, and none in a lee, where the waves are small.
     float capK = smoothstep(0.35, 2.0, uWind);                                               // 0 at 5 kn, 1 at about 25 kn
-    float capT = mix(1.16, 0.60, capK) + 0.07 * (1.0 - smoothstep(0.95, 1.12, uWind)) - 0.13 * smoothstep(1.12, 1.3, uWind) * (1.0 - smoothstep(1.7, 2.1, uWind)) - 0.10 * smoothstep(1.4, 1.95, uWind) + smoothstep(0.75, 0.35, uWind) * 0.5 - uCap;
+    float capT = mix(1.16, 0.60, capK) + 0.07 * (1.0 - smoothstep(0.95, 1.12, uWind)) - 0.13 * smoothstep(1.12, 1.3, uWind) * (1.0 - smoothstep(1.7, 2.1, uWind)) - 0.10 * smoothstep(1.4, 1.95, uWind) + smoothstep(0.75, 0.35, uWind) * 0.5 - uCap - 0.34 * max(sqs.x, sqs.y);
     float bow = (ft.z - 0.5) * 1.5 + (ft.w - 0.5) * 0.9;   // (the breaking edge bows and frays: not ruled along the crest)
     vec2 cap = twCap(1, 0, 2, p, capT, mix(1.3, 2.0, capK), 0.0, fp, bow);
     #ifdef TW_ZONE_TINT
@@ -1165,6 +1174,10 @@ const WATER_FRAG = /* glsl */`
       float pd = 0.36 * paw * (0.75 + 0.5 * n2);
       col *= 1.0 - pd;
       alpha = mix(alpha, max(alpha, 0.85), pd);
+    }
+    if (uStormSea.w > 0.0) {   // under the squall: the front lies near black on the water, the sea in its shade a slate green, and where the rain comes down it is beaten pale
+      col *= 1.0 - min(0.62, 0.46 * sqs.x + 0.34 * sqs.y); col = mix(col, vec3(0.74, 1.04, 1.10) * dot(col, vec3(0.3, 0.5, 0.2)), 0.5 * sqs.x); col = mix(col, mix(uStormCol, uFoam, 0.30), sqs.z * (0.16 + 0.22 * n1) * smoothstep(120.0, 500.0, camDist));
+      alpha = max(alpha, 0.9 * max(sqs.x, sqs.y));
     }
     float white = max(foam, lace);
     vec3 foamC = uFoam * (1.0 - 0.6 * uNight);
@@ -1774,7 +1787,7 @@ export function createOcean(scene, world = null) {
     uDepthTex: { value: null }, uDepthRect: { value: new THREE.Vector3(0, 0, 0) },
     uDepthTex2: { value: null }, uDepthRect2: { value: new THREE.Vector3(0, 0, 0) }, uDepthSoft: { value: null },
     uWindDir: { value: new THREE.Vector2(Math.sin(WIND_DIR), Math.cos(WIND_DIR)) },
-    uGlint: LOOK.glint, uSkyCol: LOOK.skyCol, uSkyK: LOOK.skyK, uFogCol: LOOK.fogCol, uHzCol: LOOK.fogCol, uZenCol: LOOK.zenith, uGlowCol: LOOK.glowCol, uGlowK: LOOK.glowK, uBandK: LOOK.bandK, uSkySun: SHARED.sunDir, uFogNear: LOOK.fogNear, uFogFar: LOOK.fogFar, uHazeP: LOOK.hazeP,
+    uGlint: LOOK.glint, uSkyCol: LOOK.skyCol, uSkyK: LOOK.skyK, uFogCol: LOOK.fogCol, uHzCol: LOOK.fogCol, uZenCol: LOOK.zenith, uGlowCol: LOOK.glowCol, uGlowK: LOOK.glowK, uBandK: LOOK.bandK, uStormHz: HAZE.storm, uStormCol: HAZE.stormCol, uSkySun: SHARED.sunDir, uFogNear: LOOK.fogNear, uFogFar: LOOK.fogFar, uHazeP: LOOK.hazeP,
     uNight: SHARED.night, uStars: LOOK.stars, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uBioPts: LOOK.bioPts,
     uTwLampPos: SHARED.lampPos, uTwLampCol: SHARED.lampCol,
     ...HULL, ...HULLX, ...gusts.uniforms,

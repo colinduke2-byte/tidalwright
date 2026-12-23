@@ -11,6 +11,7 @@
 // boxes / obstacles / walk are in world space: the walker's colliders and standing surfaces.
 // farShell(K, plot, level) writes a cheap version (a box and a roof) for the far view and the shadow caster.
 import * as Kit from './town-kit.js';
+import { craftAt } from './npcboats.js';   // the boats in the docks
 
 const { PAL, lin, hash, ROOFC } = Kit;
 const mulc = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
@@ -841,7 +842,7 @@ function docksHead(K, f, len, seed, o) {
     walk.push({ x0: sx0, x1: sx1, z0: sz0, z1: e, y: sy });
     for (const x of [sx0 + 0.1, sx1 - 0.1]) for (const z of [sz0 + 0.1, e - 0.1]) docksPile(K, f, x, z, x > sx0 + 1 ? sy + 0.35 : sy, 0.11, seed + 30, 0.01);
     K.P.box((sx0 + sx1) / 2, sy - 0.16, (sz0 + e) / 2, sx1 - sx0, 0.14, 0.16, WOOD_D);
-    const px = sx1 + 1.15, pz = (sz0 + e) / 2 - 0.5; K.P.push(px, sea + 0.06, pz, 0.04); boatshedHull(K, 3.4, lin('#d2694a'), 8, { open: true }); K.P.pop();
+    const px = sx1 + 1.15, pz = (sz0 + e) / 2 - 0.5; K.P.push(px, sea + 0.02, pz, 0.04); craftAt(K.P, 'punt', '#d2694a', 8); K.P.pop();
     K.P.beam([sx1 - 0.1, sy + 0.3, e - 0.1], [px - 0.2, sea + 0.42, pz + 1.25], 0.035, PAL.rope); K.P.beam([sx1 - 0.1, sy + 0.3, sz0 + 0.1], [px - 0.3, sea + 0.4, pz - 1.4], 0.035, PAL.rope); }
   for (let i = 0; i < 9; i++) { const x = sx0 + 0.32 + i * 0.36, t = 0.55 + 0.16 * hash(i, seed, 6) - i * 0.03; K.P.box(x, (t + sea - 0.6) / 2, z1 - 0.12 + 0.05 * (i % 2), 0.33, t - sea + 0.6, 0.22, docksWet(mulc(WOOD, 0.75 + 0.4 * hash(i, seed, 8)), seed + i), { skip: '-y', ry: 0.2 * (hash(i, seed, 9) - 0.5) }); if (i % 4 === 0) docksPile(K, f, x, z1 - 0.32, 0.3, 0.13, seed + 40 + i); }
   for (const y of [0.2, -0.75]) K.P.box(sx0 + 1.8, y, z1 - 0.32, 3.3, 0.16, 0.1, docksWet(WOOD_D, seed));
@@ -941,7 +942,7 @@ function boatshedSlip(K, f, seed) {
     for (const sd of [-1, 1]) { pole( [sd * 0.8, y, z], [sd * 0.8, y + sd * 0.36, z + 0.1], 0.05, PAL.iron); pole( [sd * 0.78, y + sd * 0.36, z + 0.1], [sd * 1.05, y + sd * 0.36, z + 0.1], 0.05, WOOD_L); }
     boxes.push({ x: 0, z, hw: 0.85, hd: 0.36 }); spar(K.P, [0, y + 0.17, z], [0, slip(-3.7) + 0.72, -3.72], 0.035, PAL.rope); }
   // the punt, bow up, on a cradle with rollers
-  { const z = -1.95, y = slip(z) + 0.13; K.P.push(0, y, z, 0, 0.1, 0); for (const cz of [-1.05, 0.95]) { K.P.box(0, 0.07, cz, 1.75, 0.13, 0.17, WOOD); for (const sd of [-1, 1]) K.P.box(sd * 0.62, 0.24, cz, 0.12, 0.34, 0.15, WOOD_D, { rz: sd * -0.35 }); } K.P.push(0, 0.5, 0, Math.PI); boatshedHull(K, 3.5, lin('#4f8fa8'), 5, { open: true }); K.P.pop(); K.P.pop(); boxes.push({ x: 0, z, hw: 0.7, hd: 1.8 }); }
+  { const z = -1.95, y = slip(z) + 0.13; K.P.push(0, y, z, 0, 0.1, 0); for (const cz of [-1.05, 0.95]) { K.P.box(0, 0.07, cz, 1.75, 0.13, 0.17, WOOD); for (const sd of [-1, 1]) K.P.box(sd * 0.62, 0.24, cz, 0.12, 0.34, 0.15, WOOD_D, { rz: sd * -0.35 }); } K.P.push(0, 0.42, 0, Math.PI); craftAt(K.P, 'punt', '#4f8fa8', 5); K.P.pop(); K.P.pop(); boxes.push({ x: 0, z, hw: 0.7, hd: 1.8 }); }
   // what lies about: oars against the post, rope, a tar barrel, a hung lamp
   K.P.push(w - 0.25, 0, zs[1] + 0.3, -Math.PI / 2); Kit.prop.oars(K.P); K.P.pop(); prop(K, 'coil', 2.0, -6.4, 0, f, 3); docksCask(K, -2.15, 0, -6.45, 4); obstacles.push([-2.15, -6.45, 0.33]); prop(K, 'pot', 1.95, 3.9, 0.7, f, 6); obstacles.push([1.95, 3.9, 0.3]);
   docksRocks(K, f, [[2.95, 3.9, 0.45], [3.2, 5.1, 0.36], [-3.0, 4.6, 0.4], [-3.35, 3.5, 0.3]], seed);
@@ -977,7 +978,7 @@ function boatshedGate(K, sd, half, z, y0, y1, reach, seed) {
 /** A boat on keel blocks with raking shores, level on a floor at floor(z); y: her waterline. */
 function boatshedOnBlocks(K, z, y, floor, col, seed, dry) {
   for (const dz of [-2.5, -0.9, 0.8, 2.4]) { const a = floor(z + dz), top = y - 0.63 + (dz > 2 ? 0.1 : 0); let h = a - 0.05, i = 0; while (h < top - 0.03) { const t = Math.min(0.22, top - h); K.P.box(0, h + t / 2, z + dz, i % 2 ? 0.34 : 0.95, t - 0.01, i % 2 ? 0.7 : 0.3, docksWet(mulc(WOOD, 0.8 + 0.4 * hash(i, dz, seed)), seed), { skip: '-y' }); h += t; i++; } }
-  K.P.push(0, y, z); boatshedHull(K, 6.2, col, seed, dry ? { ribs: true, house: true } : { house: true, mast: true, well: true }); K.P.pop();
+  K.P.push(0, y, z); if (dry) boatshedHull(K, 6.2, col, seed, { ribs: true, house: true }); else craftAt(K.P, 'crabber', col, seed); K.P.pop();
   for (const dz of dry ? [-1.8, 1.5] : [-1.9, 0.2, 1.8]) for (const sd of [-1, 1]) { const b = dz > 1.6 ? 0.88 : dz > 1 ? 0.96 : 1.09; K.P.beam([sd * b, y + 0.28, z + dz], [sd * (b + 0.42), floor(z + dz) - 0.03, z + dz], 0.1, WOOD_L); K.P.box(sd * (b + 0.42), floor(z + dz) + 0.02, z + dz, 0.3, 0.07, 0.24, WOOD_D); }
 }
 /** Steps 2 and 3: the stone dock. Step 2 stands under the open sky, half full, with sheerlegs and a pantiled store; step 3 is dry under a great trussed roof. */
@@ -1064,7 +1065,7 @@ function boatshedHall(K, f, seed, o) {
   // the hoist: an iron rail under the ties, a trolley, chains and a punt in the slings over the shop floor
   P.box(0, H - 0.14, 1.3, 0.12, 0.2, 13.0, PAL.iron, { skip: '-z' }); const hz = -3.7, hy = 3.0; P.box(0, H - 0.34, hz, 0.34, 0.22, 0.5, lin('#c9a14a')); for (const x of [-0.07, 0.07]) P.beam([x, H - 0.4, hz], [x, 4.15, hz], 0.03, PAL.iron); P.box(0, 4.08, hz, 0.16, 0.2, 0.2, PAL.iron); P.box(0, 3.94, hz, 0.1, 0.1, 1.7, WOOD_D);
   for (const dz of [-0.8, 0.8]) for (const sd of [-1, 1]) { P.beam([0, 3.95, hz + dz], [sd * 0.64, hy + 0.5, hz + dz], 0.035, PAL.rope); P.beam([sd * 0.64, hy + 0.5, hz + dz], [0, hy - 0.24, hz + dz], 0.05, PAL.rope); }
-  K.P.push(0, hy, hz); boatshedHull(K, 3.4, lin('#c8603a'), 6, { deck: false }); K.P.pop(); for (const dz of [-0.1, 0.06]) P.beam([0.17, H - 0.3, hz + dz], [0.17, 1.3, hz + dz], 0.022, PAL.iron);
+  K.P.push(0, hy, hz); craftAt(K.P, 'punt', '#c8603a', 6, { bare: true }); K.P.pop(); for (const dz of [-0.1, 0.06]) P.beam([0.17, H - 0.3, hz + dz], [0.17, 1.3, hz + dz], 0.022, PAL.iron);
   // the geared winch
   { const x = -2.55, z = -2.35; for (const s2 of [-0.42, 0.42]) { P.beam([x + s2, 0, z - 0.34], [x + s2, 0.95, z], 0.09, PAL.iron); P.beam([x + s2, 0, z + 0.34], [x + s2, 0.95, z], 0.09, PAL.iron); } P.push(x, 0.86, z, 0, 0, Math.PI / 2); P.lathe(0, -0.36, 0, [[0.2, 0], [0.14, 0.03], [0.14, 0.62], [0.2, 0.65]], 8, PAL.rope); P.lathe(0, 0.4, 0, [[0, 0], [0.38, 0], [0.38, 0.07], [0, 0.07]], 12, lin('#5d6f63')); P.lathe(0, 0.55, 0, [[0, 0], [0.035, 0], [0.035, 0.2], [0, 0.2]], 5, PAL.iron); P.pop(); P.push(x, 0.5, z + 0.27, 0, 0, Math.PI / 2); P.lathe(0, 0.4, 0, [[0, 0], [0.13, 0], [0.13, 0.08], [0, 0.08]], 8, PAL.brass); P.pop(); P.beam([x - 0.7, 0.86, z], [x - 0.7, 0.56, z + 0.25], 0.05, PAL.iron); P.beam([x - 0.7, 0.56, z + 0.25], [x - 0.9, 0.56, z + 0.25], 0.05, WOOD_L); box(x, z, 0.62, 0.36); spots.winch = [x + 0.95, 0, z - 0.3]; }
   // the hand pump at the basin's head, clear of the way onto the quay: a long lever, its pipe over the floor, along the quay and out past the gate
@@ -1287,7 +1288,7 @@ function houseFoot(K, f, x0, x1, z0, z1, y, seed, o = {}) {
   const piles = STYLE && STYLE.base === 'piles', F = [[(x0 + x1) / 2, z1, 0, x1 - x0], [(x0 + x1) / 2, z0, Math.PI, x1 - x0], [x1, (z0 + z1) / 2, Math.PI / 2, z1 - z0], [x0, (z0 + z1) / 2, -Math.PI / 2, z1 - z0]];
   for (const [i, [x, z, ry, L]] of F.entries()) { if ((o.skip || '').includes('fbrl'[i])) continue; K.P.push(x, 0, z, ry);
     if (piles) {   // round piles under a sill beam, the dark between them, and a cross of laths where it is high
-      const P = K.P, dk = lin(STYLE.dark), n = Math.max(1, Math.round(L / 1.5)); P.quad([-L / 2, lo, -0.3], [L / 2, lo, -0.3], [L / 2, y, -0.3], [-L / 2, y, -0.3], mulc(dk, 0.32)); P.box(0, y - 0.09, -0.03, L + 0.06, 0.18, 0.16, mulc(dk, 1.2));
+      const P = K.P, dk = lin(STYLE.dark), n = Math.max(1, Math.round(L / 1.5)); P.quad([-L / 2, lo, -0.2], [L / 2, lo, -0.2], [L / 2, y, -0.2], [-L / 2, y, -0.2], mulc(dk, 0.32)); P.box(0, y - 0.09, -0.03, L + 0.06, 0.18, 0.16, mulc(dk, 1.2));
       for (let k = 0; k <= n; k++) { const u = -L / 2 + 0.1 + (L - 0.2) * k / n; P.lathe(u, lo, -0.1, [[0.14, 0], [0.11, y - 0.16 - lo]], 6, mulc(dk, 0.85 + 0.35 * hash(k, i, seed))); if (k < n && y - lo > 0.9) spar(P, [u, lo + 0.25, -0.06], [u + (L - 0.2) / n, y - 0.25, -0.06], 0.05, mulc(dk, 1.1)); }
       P.pop(); continue;
     }
@@ -1371,52 +1372,19 @@ function houseHammock(P, A, B) {
  * Windows are bright panes by day and dark ones at night. Returns { walk, boxes, obstacles, bed, room } for the walker and the camera (roomSolid).
  */
 const ROOM_T = 0.22;
-const ROOM_LIT = [15, 7.6, 1.8];   // how much the lamp adds to a surface right beside it at night (times its own colour)
+/** Whoever furnishes the rooms (town-rooms.js puts itself here when it loads: it needs this file, not the other way round). plan(kind, f, box) -> where the furniture stands */
+export const ROOMER = { plan: null };
 function houseInside(K0, R, col, seed) {
-  // (the room itself in its own arrays, `inside`: drawn only near the house, its panes and light with the house's own)
-  const K1 = Kit.makeKit(K0.H); frames(K1, R.f.x, R.f.y, R.f.z, R.f.ry); const K = { ...K0, P: K1.P, solid: K1.solid }, { P, G } = K, t = ROOM_T, X0 = R.x0 + t, X1 = R.x1 - t, Z0 = R.z0 + t, Z1 = R.z1 - t, fl = R.fl, h = R.h, lime = lin('#d9cfb8'), dado = lin('#7d8f8a'), wood = lin('#8a6a48'), dark = lin('#5e4632'), [d0, d1, dt] = R.door;
-  for (let i = 0, n = Math.round((Z1 - Z0) / 0.34); i < n; i++) { const a = Z0 + (Z1 - Z0) * i / n, b = Z0 + (Z1 - Z0) * (i + 1) / n - 0.012; P.quad([X0, fl, b], [X1, fl, b], [X1, fl, a], [X0, fl, a], mulc(lin('#a07a52'), 0.78 + 0.34 * hash(i, seed, 31))); }
+  const t = ROOM_T, X0 = R.x0 + t, X1 = R.x1 - t, Z0 = R.z0 + t, Z1 = R.z1 - t, fl = R.fl, h = R.h, lime = lin('#d9cfb8'), dark = lin('#5e4632'), [d0, d1, dt] = R.door, xc = (X0 + X1) / 2, zc = (Z0 + Z1) / 2;
   K0.P.quad([X0, fl - 0.015, Z1], [X1, fl - 0.015, Z1], [X1, fl - 0.015, Z0], [X0, fl - 0.015, Z0], dark); K0.P.quad([X0, fl, Z0 - 0.05], [X1, fl, Z0 - 0.05], [X1, h, Z0 - 0.05], [X0, h, Z0 - 0.05], mulc(lime, 0.4));   // (what the open door shows from far off)
-  P.quad([d0, fl, R.z1 + 0.02], [d1, fl, R.z1 + 0.02], [d1, fl, Z1], [d0, fl, Z1], dark); P.quad([X0, h, Z0], [X1, h, Z0], [X1, h, Z1], [X0, h, Z1], mulc(lime, 0.72));
-  for (let i = 0, n = 4; i < n; i++) P.box(X0 + (X1 - X0) * (i + 0.5) / n, h - 0.09, (Z0 + Z1) / 2, 0.16, 0.18, Z1 - Z0, dark, { skip: '+y-z+z' });
-  // a wall seen from the room, its openings left out: pieces between their edges; u runs so that the face looks inward
-  const wall = (at, a, b, ops) => {
-    const us = [a, b, ...ops.flatMap((o) => [o[0], o[1]])].sort((p, q) => p - q);
-    for (let i = 0; i + 1 < us.length; i++) { const u = us[i], w = us[i + 1]; if (w - u < 0.01) continue; const o = ops.find((q) => (u + w) / 2 > q[0] && (u + w) / 2 < q[1]), seg = o ? [[fl, o[2]], [o[3], h]] : [[fl, h]];
-      for (const [y0, y1] of seg) for (const [p, q, c] of [[y0, Math.min(y1, fl + 0.85), dado], [Math.max(y0, fl + 0.85), y1, lime]]) if (q - p > 0.01) P.quad(at(u, p), at(w, p), at(w, q), at(u, q), mulc(c, 0.86)); }
-    for (const o of ops) if (!o[4]) { const g = at(o[0], o[2]), k = at(o[1], o[2]), m = at(o[1], o[3]), n = at(o[0], o[3]), day = [0.42, 0.66, 0.8], dn = [0.02, 0.035, 0.07]; G.tag = 1; G.gquad(g, k, m, n, day, day, day, day, dn, dn, dn, dn);
-      const c = (e, f2, v) => at(o[0] + (o[1] - o[0]) * e, v), bar = (e0, e1, v0, v1) => { const q = [c(e0, 0, v0), c(e1, 0, v0), c(e1, 0, v1), c(e0, 0, v1)], In = at.n; P.quad(...q.map((p) => [p[0] + In[0] * 0.02, p[1], p[2] + In[1] * 0.02]), wood); }; bar(-0.06, 1.06, o[2] - 0.08, o[2]); bar(-0.06, 1.06, o[3], o[3] + 0.08); bar(-0.06, 0, o[2], o[3]); bar(1, 1.06, o[2], o[3]); bar(0.47, 0.53, o[2], o[3]); bar(0, 1, (o[2] + o[3]) / 2 - 0.02, (o[2] + o[3]) / 2 + 0.02); }
-    { const D = ops.find((o) => o[4]); for (const [p, q] of D ? [[a, D[0]], [D[1], b]] : [[a, b]]) P.quad(at(p, fl + 0.83, 1), at(q, fl + 0.83, 1), at(q, fl + 0.88, 1), at(p, fl + 0.88, 1), wood); }
-  };
-  const on = (side) => R.wins.filter((w) => w[0] === side), op = (w, s) => [s * w[1] - w[2] / 2, s * w[1] + w[2] / 2, w[3], w[4]];
-  const F = (u, y, o = 0) => [-u, y, Z1 - 0.012 * o], B = (u, y, o = 0) => [u, y, Z0 + 0.012 * o], Rr = (u, y, o = 0) => [X1 - 0.012 * o, y, u], Lf = (u, y, o = 0) => [X0 + 0.012 * o, y, -u]; F.n = [0, -1]; B.n = [0, 1]; Rr.n = [-1, 0]; Lf.n = [1, 0];
-  wall(F, -X1, -X0, [...on('f').map((w) => op(w, -1)), [-d1, -d0, fl, dt, 1]]); wall(B, X0, X1, on('b').map((w) => op(w, 1))); wall(Rr, Z0, Z1, on('r').map((w) => op(w, 1))); wall(Lf, -Z1, -Z0, []);
-  for (const x of [d0, d1]) { const c = mulc(lime, 0.6); if (x === d0) P.quad([x, fl, R.z1], [x, fl, Z1], [x, dt, Z1], [x, dt, R.z1], c); else P.quad([x, fl, Z1], [x, fl, R.z1], [x, dt, R.z1], [x, dt, Z1], c); } P.quad([d0, dt, Z1], [d1, dt, Z1], [d1, dt, R.z1], [d0, dt, R.z1], mulc(lime, 0.5));
-  // the door's leaf, open against the wall
-  { const w = d1 - d0; P.push(d0 - 0.03, 0, Z1 - 0.05, Math.PI - 0.12); for (let i = 0; i < 5; i++) P.box(w * (i + 0.5) / 5, (fl + dt) / 2 + 0.01, 0, w / 5 - 0.012, dt - fl - 0.06, 0.05, mulc(col, 0.85 + 0.28 * hash(i, 5, 7))); for (const v of [0.25, 0.75]) P.box(w / 2, fl + (dt - fl) * v, 0.04, w - 0.08, 0.13, 0.04, mulc(col, 0.8)); P.pop(); }
-  // the hearth at the gable end: a stone breast, a dark mouth with embers, a mantel
-  const hz = R.hearth, S = mulc(PAL.stone, 0.95); for (const s of [-1, 1]) P.box(X0 + 0.24, fl + 0.6, hz + s * 0.66, 0.48, 1.2, 0.36, mulc(S, 0.9 + 0.06 * s)); P.box(X0 + 0.24, fl + 1.36, hz, 0.48, 0.36, 1.68, PAL.stoneL); P.box(X0 + 0.2, (fl + 1.54 + h) / 2, hz, 0.4, h - fl - 1.54, 1.3, S); P.box(X0 + 0.3, fl + 1.58, hz, 0.66, 0.08, 1.9, dark);
-  P.quad([X0 + 0.04, fl, hz + 0.5], [X0 + 0.04, fl, hz - 0.5], [X0 + 0.04, fl + 1.2, hz - 0.5], [X0 + 0.04, fl + 1.2, hz + 0.5], PAL.soot); P.box(X0 + 0.42, fl + 0.03, hz, 0.96, 0.06, 1.5, PAL.stone);
-  for (let i = 0; i < 3; i++) P.beam([X0 + 0.14, fl + 0.12 + 0.07 * (i % 2), hz - 0.3 + 0.25 * i], [X0 + 0.42, fl + 0.12 + 0.05 * i, hz - 0.12 + 0.2 * i], 0.1, dark); G.tag = 1; G.gquad([X0 + 0.3, fl + 0.1, hz + 0.3], [X0 + 0.3, fl + 0.1, hz - 0.3], [X0 + 0.16, fl + 0.42, hz - 0.1], [X0 + 0.16, fl + 0.42, hz + 0.1], [0.2, 0.05, 0.02], [0.2, 0.05, 0.02], [0.05, 0.02, 0.01], [0.05, 0.02, 0.01], [1, 0.42, 0.1], [1, 0.42, 0.1], [0.9, 0.2, 0.04], [0.9, 0.2, 0.04]);
-  for (const [k, c] of [[-0.6, HC.blue], [-0.4, lin('#c46a5a')], [0.55, PAL.brass]]) P.lathe(X0 + 0.3, fl + 1.62, hz + k, [[0.08, 0], [0.05, 0.2], [0, 0.2]], 5, c);
-  // the bed in the back corner, a chest at its foot; a table with stools; a shelf; a rug; a lamp on the beam
-  const bx = X1 - 1.02, bz = Z0 + 0.5; for (const x of [bx - 0.98, bx + 0.96]) P.box(x, fl + (x > bx ? 0.5 : 0.34), bz, 0.07, x > bx ? 1.0 : 0.68, 0.96, wood); P.box(bx, fl + 0.3, bz, 1.9, 0.16, 0.92, wood); P.box(bx, fl + 0.44, bz, 1.86, 0.16, 0.88, HC.canvas); P.box(bx - 0.28, fl + 0.5, bz, 1.32, 0.12, 0.94, col); P.box(bx - 0.28, fl + 0.505, bz, 0.2, 0.125, 0.95, HC.canvas); P.box(bx + 0.68, fl + 0.58, bz, 0.36, 0.14, 0.64, HC.white);
-  P.box(bx - 1.42, fl + 0.22, bz, 0.5, 0.44, 0.8, dark); P.box(bx - 1.42, fl + 0.46, bz, 0.54, 0.06, 0.84, wood);
-  const tx = X1 - 0.8, tz = Z1 - 0.62; P.box(tx, fl + 0.72, tz, 1.1, 0.06, 0.7, wood); for (const a of [-1, 1]) for (const b of [-1, 1]) P.box(tx + a * 0.46, fl + 0.35, tz + b * 0.27, 0.07, 0.7, 0.07, dark); P.lathe(tx - 0.72, fl, tz, [[0.13, 0], [0.12, 0.42], [0.18, 0.43], [0.18, 0.48], [0, 0.48]], 7, wood);
-  P.lathe(tx + 0.1, fl + 0.75, tz, [[0.1, 0], [0.15, 0.05], [0.13, 0.05], [0, 0.02]], 8, HC.white); P.lathe(tx - 0.28, fl + 0.75, tz + 0.14, [[0.05, 0], [0.06, 0.1], [0, 0.1]], 7, HC.blue); P.lathe(tx + 0.36, fl + 0.75, tz - 0.12, [[0.07, 0], [0.1, 0.12], [0.04, 0.2], [0.05, 0.26], [0, 0.26]], 7, lin('#a86a4a'));
-  const sx = X0 + 1.45; for (const y of [1.45, 1.85]) { P.box(sx, fl + y, Z0 + 0.12, 1.1, 0.04, 0.24, wood); for (let i = 0; i < 4; i++) P.lathe(sx - 0.4 + i * 0.26, fl + y + 0.02, Z0 + 0.12, [[0.065, 0], [0.05, 0.14 + 0.06 * hash(i, y)], [0, 0.15 + 0.06 * hash(i, y)]], 5, [lin('#c9b27a'), HC.blue, lin('#c46a5a'), HC.white, lin('#5f8a5a')][(i + (y > 1.6 ? 2 : 0)) % 5]); }
-  const rx = (X0 + X1) / 2 - 0.2, rz = (Z0 + Z1) / 2 + 0.15; for (const [i, c] of [col, HC.canvas, lin('#a8543f')].entries()) { const n = 12, a = 0.95 - i * 0.27, b = 0.62 - i * 0.18; for (let k = 0; k < n; k++) { const p = k / n * 6.2832, q = (k + 1) / n * 6.2832; P.tri([rx, fl + 0.012 + i * 0.006, rz], [rx + Math.cos(q) * a, fl + 0.012 + i * 0.006, rz + Math.sin(q) * b], [rx + Math.cos(p) * a, fl + 0.012 + i * 0.006, rz + Math.sin(p) * b], mulc(c, 0.9)); } }
-  { const keep = KEEP || ''; P.push(X0 + 0.41, 0, hz, Math.PI / 2);   // keepsakes: the two bird plates over the mantel, the burgee and the net needle on the wall by it
-    if (keep.includes('p')) keepsakePlate(P, 0.3, fl + 2.1, 0, 0.46, 'p'); if (keep.includes('c')) keepsakePlate(P, -0.3, fl + 2.1, 0, 0.46, 'c'); P.pop(); P.push(X0 + 0.02, 0, hz + 1.25, Math.PI / 2);
-    if (keep.includes('b')) { P.beam([-0.36, fl + 2.2, 0.03], [-0.36, fl + 1.55, 0.03], 0.03, dark); for (const [a, b, c] of [[0, 1, HC.white], [0.34, 0.66, lin('#b5493c')]]) P.quad([-0.35, fl + 2.15 - 0.5 * b, 0.02 + a * 0.01], [0.35, fl + 1.97 - 0.14 * b, 0.02 + a * 0.01], [0.35, fl + 1.97 - 0.14 * a, 0.02 + a * 0.01], [-0.35, fl + 2.15 - 0.5 * a, 0.02 + a * 0.01], c); }
-    if (keep.includes('n')) { P.box(0, fl + 1.32, 0.03, 0.44, 0.07, 0.02, lin('#d9b27a')); P.tri([0.22, fl + 1.285, 0.04], [0.32, fl + 1.32, 0.04], [0.22, fl + 1.355, 0.04], lin('#d9b27a')); P.box(0.02, fl + 1.32, 0.045, 0.26, 0.075, 0.012, NETC); }
-    P.pop(); }
-  houseLamp(K, rx, h - 0.35, rz, 0.42);   // (small, and close under the beam: out of the camera's way. No halo in here: the room itself brightens, below)
-  houseSpill(K, rx - 0.5, rx + 0.5, rz - 1.1, 2.1, () => fl + 0.035, 0.8);
-  const lit = K.solid.col.slice(), [lx, lz] = toWorld(R.f, rx, rz), ly = R.f.y + h - 0.6, q = K.solid.pos; for (let i = 0; i < q.length; i += 3) { const u = Math.hypot(q[i] - lx, q[i + 1] - ly, q[i + 2] - lz) / 3.0, e = 1 / (1 + u * u); for (let c = 0; c < 3; c++) lit[i + c] *= 1 + ROOM_LIT[c] * e; }   // by lamplight
-  return { inside: { pos: K.solid.pos, col: K.solid.col, lit }, walk: [{ x0: X0, x1: X1, z0: Z0, z1: Z1, y: fl }, { x0: d0, x1: d1, z0: Z1, z1: R.z1 + 0.12, y: fl }], bed: [bx - 0.3, fl, bz + 0.95],
+  // the room for town-rooms.js: a frame of its own in the middle of the floor (its boards 0.06 over the frame), the openings of each wall as that wall counts them
+  const v = 0.06 - fl, [wx, wz] = toWorld(R.f, xc, zc), f = { x: wx, y: R.f.y - v, z: wz, ry: R.f.ry, w: X1 - X0 + 0.48, d: Z1 - Z0 + 0.48 }, faces = {}, ops = []; for (const k of 'fbrl') faces[k] = [0, 0, 0, 0, []];
+  for (const [side, c, w, v0, v1] of R.wins) { const u = side === 'f' ? c - xc : side === 'b' ? xc - c : zc - c, q = { side, u0: u - w / 2, u1: u + w / 2, v0: v0 + v, v1: v1 + v }; faces[side][4].push(q); ops.push(q); }
+  faces.f[4].push({ u0: d0 - xc, u1: d1 - xc, v0: 0.06, v1: dt + v, door: true });
+  const box = { faces, ops, h: h + v, top: h, plot: { cx: 0, cz: 0, hw: f.w / 2, hd: f.d / 2 }, hearth: R.hearth - zc, col, seed, keep: KEEP || '', plate: keepsakePlate }, plan = ROOMER.plan ? ROOMER.plan('homestead', f, box) : { boxes: [], obstacles: [], bed: [0, 0] };
+  return { inside: { kind: 'homestead', f, box }, walk: [{ x0: X0, x1: X1, z0: Z0, z1: Z1, y: fl }, { x0: d0, x1: d1, z0: Z1, z1: R.z1 + 0.12, y: fl }], bed: [xc + plan.bed[0], fl, zc + plan.bed[1]],
     boxes: [{ x: (R.x0 + R.x1) / 2, z: (R.z0 + Z0) / 2 - 0.03, hw: (R.x1 - R.x0) / 2 + 0.06, hd: t / 2 + 0.03 }, ...[[R.x0 - 0.06, X0], [X1, R.x1 + 0.06]].map(([a, b]) => ({ x: (a + b) / 2, z: (R.z0 + R.z1) / 2, hw: (b - a) / 2, hd: (R.z1 - R.z0) / 2 + 0.06 })), ...[[R.x0 - 0.06, d0], [d1, R.x1 + 0.06]].map(([a, b]) => ({ x: (a + b) / 2, z: (Z1 + R.z1) / 2 + 0.05, hw: (b - a) / 2, hd: t / 2 + 0.05 })),
-      { x: X0 + 0.24, z: hz, hw: 0.28, hd: 0.86 }, { x: bx, z: bz, hw: 1.0, hd: 0.5, top: fl + 0.7 }, { x: bx - 1.42, z: bz, hw: 0.28, hd: 0.42, top: fl + 0.5 }, { x: tx, z: tz, hw: 0.56, hd: 0.36, top: fl + 0.8 }].map((b) => ({ top: h + 0.6, ...b })), obstacles: [[tx - 0.72, tz, 0.18]],
+      ...plan.boxes.map((b) => ({ ...b, x: b.x + xc, z: b.z + zc, top: b.top - v }))].map((b) => ({ top: h + 0.6, ...b })), obstacles: plan.obstacles.map(([x, z, r]) => [x + xc, z + zc, r]),
     room: { x0: X0, x1: X1, z0: Z0, z1: Z1, y0: fl, y1: h - 0.18, ox0: R.x0, ox1: R.x1, oz0: R.z0, oz1: R.z1, d0, d1, dt } };
 }
 /** For the camera: is (x, y, z) in the walls, the ceiling or the roof of the room someone at (px, py, pz) stands in? r: a drawBuilding room. */

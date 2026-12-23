@@ -270,9 +270,13 @@ export function buildJunkGear(B, D, G, K) {
   // An eye on each bow, as trading junks carry: a white disc with a dark pupil, set on the topsides looking forward and down.
   tag('eyes');
   for (const sx of [1, -1]) {
-    const z = bow - 0.95, y = K.sheerAt(z) - 0.46 * dk * 0.8, x = K.halfBreadth(z, y), ry = sx * Math.atan2(K.halfBreadth(z - 0.3, y) - K.halfBreadth(z + 0.3, y), 0.6);
-    B.geo(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 14), EYE_W, B.at(sx * (x + 0.004), y, z, 0, ry, Math.PI / 2));
-    B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.024, 10), EYE_D, B.at(sx * (x + 0.006), y - 0.03, z + 0.05, 0, ry, Math.PI / 2));
+    // laid flat on the flare: turned to the hull's own slope both ways, and stood off by the most the hull bulges under the disc
+    const z = bow - 0.95, y = K.sheerAt(z) - 0.46 * dk * 0.8 - 0.23, x = K.halfBreadth(z, y), e = 0.2, hb = (dz, dy) => K.halfBreadth(z + dz, y + dy);
+    const sz = (hb(e, 0) - hb(-e, 0)) / (2 * e), sy = (hb(0, e) - hb(0, -e)) / (2 * e), n = V(sx, -sy, -sz).normalize();
+    let out = 0; for (let k = 0; k < 12; k++) { const dz = e * Math.cos(k * Math.PI / 6), dy = e * Math.sin(k * Math.PI / 6); out = Math.max(out, hb(dz, dy) - x - sz * dz - sy * dy); }
+    const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), n), one = V(1, 1, 1);
+    const disc = (r, thick, seg, col, dz, dy, up) => B.geo(new THREE.CylinderGeometry(r, r, thick, seg), col, new THREE.Matrix4().compose(V(sx * (x + sz * dz + sy * dy), y + dy, z + dz).addScaledVector(n, out + up), q, one));
+    disc(0.2, 0.04, 20, EYE_W, 0, 0, 0.004); disc(0.09, 0.05, 16, EYE_D, 0.05, -0.03, 0.006);
   }
 
   // ── The raised quarters: abaft the helm station her bulwarks sweep up to a high stern, planked and capped, each ending

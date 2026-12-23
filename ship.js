@@ -1581,6 +1581,8 @@ function footWear(mat, G) {
   f[0].set(-1.55, 0.75, 0.5, G.small ? 0.35 : 0.6);
   if (h && h.door !== undefined || G.tier === 0) f[1].set((h ? h.z0 : -0.45) - 0.35, 0.4, 0.42, 0.75); else f[1].w = 0;
 }
+/** The hull material for a small boat that is not one of the yard's (npcboats.js): the same program, no wet line, and no openings while you are below. */
+export function smallHullMaterial() { const m = hullMaterial(makeHullWet()), f = m.onBeforeCompile; m.onBeforeCompile = function (sh, r) { f.call(this, sh, r); sh.uniforms.uCutOn = { value: 0 }; }; return m; }
 function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the player's boat's own; another boat brings hers, ocean.hulls fills them)
   const foot = { value: [new THREE.Vector4(0, 1, 1, 0), new THREE.Vector4(0, 1, 1, 0)] };   // where her deck is worn (surface.js)
   const patina = patinaUniform();   // this hull's own wear and age (patina.js)

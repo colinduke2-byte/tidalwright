@@ -73,6 +73,7 @@ const FIN_REST = 0.5;                        // how much of the push goes in the
 // Walking ground contact (agent G, Phase 4): see canStep() in createPlayer.
 const STEP_UP = 0.45;                        // m: on dry land, a step you take without thinking
 const STEP_UP_WADE = 0.7;                    // m: in the water you are buoyed up and can haul yourself onto a knee-high ledge
+const STEP_UP_SWUM = 1.15;                    // m: waist deep and over, on to ground that is itself awash or under water: the sea carries you over the edge of a bank or a ledge
 const SLOPE_MAX = 1.1;                       // rise per metre (about 48 degrees): steeper natural ground is a rock face or a cliff (p14: was 2.0, 63 degrees,
                                              // and you could walk up a fjord wall; tests/land/walk-slope-node.mjs proves every path, quay and summit route still walks)
 const SLOPE_MAX_BUILT = 2.0;                 // on a built walk surface (a stair, a deck, the lighthouse spiral) or a marked path (trails.js) the old limit
@@ -1313,6 +1314,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const dx = x - position.x, dz = z - position.z, d = Math.hypot(dx, dz);
     if (s <= here + Math.min(0.02, 0.1 * d) + 0.05 * d && s <= y + 0.02 + 0.05 * d) return true;   // level, down, or already above it (the slack scales with the
     // step, so many small steps slantwise up a rock face are each judged as a climb: a fixed 2 cm a frame let you creep up one)
+    if (y < SEA.y - 0.5 && s < SEA.y + 0.3 && s - y < STEP_UP_SWUM) return true;   // (however steep: a bar's edge is no cliff to somebody afloat to the waist)
     if (s - y >= (y < SEA.y + 0.15 ? STEP_UP_WADE : STEP_UP)) return false;
     if (d < 1e-6) return true;
     const px = position.x + dx / d * SLOPE_PROBE, pz = position.z + dz / d * SLOPE_PROBE, B = SLOPE_PROBE;
@@ -1407,7 +1409,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       else { st.vy -= 9.8 * dt; position.y = Math.max(s, position.y + st.vy * dt); if (position.y <= s) { st.grounded = true; st.vy = Math.min(st.vy, 0); } }
     } else {
       st.grounded = true;
-      position.y = Math.abs(s - position.y) < 0.01 ? s : position.y + (s - position.y) * damp(22, dt);
+      position.y = Math.abs(s - position.y) < 0.01 ? s : position.y + (s - position.y) * damp(s - position.y > 0.3 && s < SEA.y + 0.02 ? 9 : 22, dt);   // (up on to a bank under water: half a second's push, not a pop)
       if (position.y >= s - 0.01) st.vy = 0;
     }
     // deep water: start swimming

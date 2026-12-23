@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import * as Kit from './town-kit.js';
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 import { SHARED } from './shared.js';
+import { craftAt } from './npcboats.js';
 
 const { PAL, ROOFC, lin, hash, vnoise, prop } = Kit;
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
@@ -116,7 +117,7 @@ function surround(P, q, seed, fine) {
 function quoins(P, w, d, top, seed, out = 0.035) {   // out: how proud of the wall
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < 12; i++) {
     const y = 0.7 + i * 0.44; if (y > top - 0.2) break;
-    const lg = i % 2 === 0, lx = lg ? 0.52 : 0.3, lz = lg ? 0.3 : 0.52, c = mul(PAL.stoneL, 0.82 + 0.24 * hash(i, sx * 2 + sz, seed));
+    const lg = i % 2 === 0, lx = lg ? 0.52 : 0.26, lz = lg ? 0.26 : 0.52, c = mul(PAL.stoneL, 0.82 + 0.24 * hash(i, sx * 2 + sz, seed));
     P.box(sx * (w / 2 + out - lx / 2), y, sz * (d / 2 + out - lz / 2), lx, 0.4, lz, c, { skip: sx > 0 ? '-x-y' : '+x-y' });
   }
 }
@@ -463,7 +464,7 @@ export function dressFront(K, L, obstacles) {
     } else if (what === 'trestles') {   // a punt keel up across two trestles, half her bottom fresh with tar, the pot and brush under her
       P.at(x, y, z, yaw);
       for (const l of [-0.85, 0.85]) { const b0 = g(l, 0); P.box(0, 0.66, l, 1.5, 0.09, 0.12, PAL.woodL); for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.beam([sx * 0.6, 0.64, l], [sx * 0.68, b0 - 0.05, l + sz * 0.24], 0.06, PAL.woodD); }
-      P.push(0, 1.29, 0, 0, 0.02, Math.PI); Kit.drawBoat(P, 'punt', lin('#39606e'), 41, { bare: true, whole: true }); P.pop();
+      P.push(0, 1.29, 0, 0, 0.02, Math.PI); craftAt(P, 'punt', '#39606e', 41, { bare: true }); P.pop();
       P.beam([0, 1.5, -1.6], [0, 1.47, 1.25], 0.07, PAL.woodD, 0.09); for (const q of [-1, 1]) { P.beam([q * 0.36, 1.45, -1.55], [q * 0.3, 1.43, 1.0], 0.04, PAL.woodD, 0.04); P.beam([q * 0.62, 1.13, -1.5], [q * 0.6, 1.1, 0.9], 0.03, lin('#c9d3cf'), 0.07); }
       P.lathe(0.95 * ox, g(0.2, 0.95) - 0.02, 0.2, [[0.13, 0], [0.16, 0.24], [0.14, 0.24], [0, 0.19]], 7, PAL.tar); P.beam([0.95 * ox, 0.12, 0.2], [0.86 * ox, 0.5, 0.26], 0.03, PAL.woodL);
       for (const l of [-1.2, -0.4, 0.4, 1.2]) block(l, 0.75);
