@@ -9,14 +9,14 @@ const ctx2d = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'measureText
 const mk = document.createElement;
 document.createElement = (tag) => { const e = mk(tag); e.getContext = () => ctx2d; e.width = e.width ?? 64; e.height = e.height ?? 64; return e; };
 const { createPlayer } = await import('../../player.js');
-export async function playerRig() {
+export async function playerRig({ state = null } = {}) {
   const scene = new THREE.Scene(), ocean = createOcean(scene);
   ocean.setWeather({ windSpeed: 4, wave: 0.5, gust: 0 });
   const boat = createBoat(scene, ocean, { groundAt: (x, z) => W.groundAt(x, z), spawn: { x: 200, z: -300, heading: 0 } });
   const life = { scare() {}, fishNear: () => [], reset() {} };
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 5000);
-  const dom = { addEventListener() {}, removeEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), style: { setProperty() {}, removeProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, appendChild() {} };
-  const player = createPlayer(scene, ocean, W, boat, life, { add() {} }, camera, dom, null, {});
+  const dom = { L: {}, addEventListener(t, f) { (this.L[t] ??= []).push(f); }, removeEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), style: { setProperty() {}, removeProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, appendChild() {} };
+  const player = createPlayer(scene, ocean, W, boat, life, { add() {} }, camera, dom, state, {});
   document.addEventListener ??= () => {}; document.removeEventListener ??= () => {}; document.documentElement ??= dom; document.getElementById ??= () => null; document.querySelector ??= () => null; globalThis.innerWidth ??= 1280; globalThis.innerHeight ??= 720;
   const { createCamera } = await import('../../camera.js');
   const cam = createCamera({ camera, renderer: { domElement: dom }, player, boat, ocean, world: W, state: { paused: false, stat: (n) => ({ swimSpeed: 1 })[n] ?? 1 } });
@@ -25,7 +25,7 @@ export async function playerRig() {
   const keys = new Set(), pressed = new Set();
   let t = 0;
   const R = {
-    THREE, scene, ocean, boat, player, world: W, camera, cam, keys, pressed, H: 1 / 60, get t() { return t; },
+    THREE, scene, ocean, boat, player, dom, world: W, camera, cam, keys, pressed, H: 1 / 60, get t() { return t; },
     /** one frame of h seconds: the sea, the boat (held still unless moving), the player, the camera, as index.html runs them */
     step(h = R.H) {
       t += h; SHARED.time.value = t; ocean.update(t, boat.position);
