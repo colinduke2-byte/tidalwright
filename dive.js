@@ -244,7 +244,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
           float x = vUv.x - 0.5;
           float a = exp(-x * x * 14.0) - 0.0302;                          // a soft bell across, exactly 0 at the ribbon's edge
           a *= 0.62 + 0.38 * sin(vUv.x * 19.0 + vSeed * 3.0 + uT * 0.35) * sin(vUv.x * 7.0 - vSeed + uT * 0.21);   // fine streaks
-          a *= smoothstep(0.0, 0.08, vUv.y) * pow(1.0 - vUv.y, 1.6);     // in from the surface, out into the water below
+          a *= smoothstep(0.0, 0.08, vUv.y) * pow(max(1.0 - vUv.y, 0.0), 1.6);     // in from the surface, out into the water below
           a *= smoothstep(0.4, 3.5, vZ);                                   // a shaft that sweeps past the lens fades before the near plane cuts it
           gl_FragColor = vec4(uCol * max(a, 0.0) * vF * uInt, 1.0);
         }`,

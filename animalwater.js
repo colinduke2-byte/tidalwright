@@ -99,7 +99,7 @@ export function waterMaterial(look = null) {
         } else if (kind < 4.5) { a = (0.25 + 0.6 * smoothstep(0.45, 0.95, r2)) * (1.0 - smoothstep(0.9, 1.0, r2)) * fade * vFar.x; col = uCol * vec3(0.76, 0.92, 0.97); }
         else if (kind < 5.5) {
           // glass smooth inside a soft uneven edge; the edge carries a thread of foam while it is young
-          float r = sqrt(r2) + (vn(vUv * 2.6 + vK.w * 31.0) - 0.5) * 0.24, in1 = 1.0 - smoothstep(0.62, 0.86, r), rim = exp(-pow((r - 0.74) * 6.0, 2.0));
+          float r = sqrt(r2) + (vn(vUv * 2.6 + vK.w * 31.0) - 0.5) * 0.24, in1 = 1.0 - smoothstep(0.62, 0.86, r), rim = exp(-pow(abs((r - 0.74) * 6.0), 2.0));
           float br = rim * smoothstep(0.45, 0.85, vn(vUv * 6.0 + vK.w * 11.0)) * (1.0 - smoothstep(0.1, 0.4, u)) * 0.26;
           a = max(in1 * 0.2, br) * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.45, 1.0, u)) * (1.0 - smoothstep(0.88, 1.0, sqrt(r2)));
           col = mix(uSea, uCol, br / max(in1 * 0.2 + br, 1e-3));
@@ -111,7 +111,7 @@ export function waterMaterial(look = null) {
           a = in1 * rip * (0.16 + 0.3 * smoothstep(top - 0.45, top - 0.15, y) + 0.4 * smoothstep(0.45, 0.8, thr)) * smoothstep(-0.05, 0.12, y + 0.05) * smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.7, 1.0, u));
           col = mix(uSea, uCol, 0.55 + 0.45 * smoothstep(0.3, 0.7, thr));
         } else {
-          float e = (1.0 - smoothstep(0.2, 1.0, abs(vUv.y))) * (0.35 + 0.95 * smoothstep(0.3, 0.7, vn(vUv * vec2(2.5, 5.0) + vK.w * 29.0))), l = exp(-pow((vUv.x - 0.1) * 4.0, 2.0)), d = exp(-pow((vUv.x + 0.45) * 3.4, 2.0));
+          float e = (1.0 - smoothstep(0.2, 1.0, abs(vUv.y))) * (0.35 + 0.95 * smoothstep(0.3, 0.7, vn(vUv * vec2(2.5, 5.0) + vK.w * 29.0))), l = exp(-pow(abs((vUv.x - 0.1) * 4.0), 2.0)), d = exp(-pow(abs((vUv.x + 0.45) * 3.4), 2.0));
           a = (l * 0.5 + d * 0.22) * e * smoothstep(0.0, 0.12, u) * (1.0 - u); col = mix(uSea * 0.55, uCol, l / max(l + d * 0.45, 1e-3));
         }
         a *= vK.z; if (a <= 0.006) discard;
