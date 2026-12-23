@@ -126,10 +126,10 @@ function addStrip(m, K, root, edge, place, col, part, piv, sOf, tipOf) {
 
 // Big animals' fins are bodies, not sheets: a lens in section, thick at the root and thin at the edges and the tip. (Under them a camera sees
 // a plate edge-on as a bare line that hangs beside the animal.)
-const solidFins = (sp) => !sp._lo && sp.length >= 1.75 && (sp.family === 'shark' || sp.family === 'cetacean' || sp.family === 'bony');
+const solidFins = (sp) => !sp._lo && sp.length >= 2.5 && (sp.family === 'shark' || sp.family === 'cetacean' || sp.family === 'bony');
 function addSolidFin(m, r, h, edge, place, nrm, fat, col, part, piv, sOf) {
   const at = (v, rear) => { let lo = rear ? 0.5 : 0, hi = rear ? 1 : 0.5; for (let i = 0; i < 14; i++) { const q = (lo + hi) / 2; if ((edge(q)[1] < v * h) !== rear) lo = q; else hi = q; } return edge((lo + hi) / 2)[0]; };
-  const R = h > 0.6 ? 7 : 5, C = h > 0.6 ? 6 : 5, V = [];
+  const big = h > 0.6, R = big ? 6 : 4, C = big ? 5 : 4, V = [];
   for (let i = 0; i < R; i++) { const v = 0.985 * (i / (R - 1)) ** 0.85, a0 = i ? at(v, false) : 0, a1 = i ? at(v, true) : r, c = Math.max(a1 - a0, 1e-3);
     V.push([1, -1].map((s) => Array.from({ length: C + 1 }, (_, j) => { const q = j / C, a = a0 + c * q, p = place(a, v * h), t = s * fat * c * Math.sqrt(q) * (1 - q) * 2.6 * (1 + 0.8 * (1 - v) ** 4); return m.v(p[0] + nrm[0] * t, p[1] + nrm[1] * t, p[2] + nrm[2] * t, col, sOf(a), part, piv[0], piv[1], v, piv[2], 0); }))); }
   const e = edge(0.5), pt = place(e[0], e[1]), tip = m.v(pt[0], pt[1], pt[2], col, sOf(e[0]), part, piv[0], piv[1], 1, piv[2], 0);

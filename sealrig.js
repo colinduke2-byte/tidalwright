@@ -144,7 +144,7 @@ vec3 slSealSkin(float h) {
 vec3 slSealEye(vec3 f, vec3 skin) {   // f: across and up the eye in its own radii, z: which side
   float r = length(f.xy), px = fwidth(f.x) + fwidth(f.y), lid = mix(0.86 - 0.3 * f.x * f.x, -0.5, vFace.y);
   vec3 c = mix(vec3(0.004, 0.003, 0.003), vec3(0.02, 0.011, 0.007), smoothstep(0.35, 0.95, r) * (1.0 - smoothstep(0.95, 1.05, r)) * (0.6 - 0.4 * f.y));
-  c = mix(c, vec3(1.0), 1.0 - smoothstep(0.12, 0.13 + px, length(f.xy - vec2(0.26, 0.4))) * 0.9); c = mix(c, vec3(0.12, 0.15, 0.17), 0.35 * (1.0 - smoothstep(0.08, 0.1 + px, length(f.xy - vec2(-0.32, -0.34)))));   // the catch light, and a little of the bottom's
+  float q = px * 0.45; c = mix(c, vec3(1.0), (1.0 - smoothstep(0.15 - q, 0.15 + q, length(f.xy - vec2(0.26, 0.4)))) * 0.9); c = mix(c, vec3(0.1, 0.13, 0.15), 0.35 * (1.0 - smoothstep(0.08, 0.12, length(f.xy - vec2(-0.32, -0.34)))) * step(px, 0.12));   // the catch light, and a little of the bottom's
   c = mix(c, vec3(0.04, 0.03, 0.026), smoothstep(lid - 0.12 - px, lid - 0.1, f.y)); return mix(c, skin, smoothstep(lid, lid + px, f.y) * vFace.y);
 }
 vec3 slSealFin(vec3 c, float part, vec3 f) {   // toes and web, and claws at the end of a true seal's
