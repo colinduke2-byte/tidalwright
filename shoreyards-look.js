@@ -22,6 +22,7 @@ export const YARD_SITES = {
   atoll: { x: 2001, z: -1563.3, ry: 2.92 },
   volcano: { x: -2914.5, z: 1688, ry: -0.907 },
   mangrove: { x: 2281, z: 2396, ry: -1.27 },
+  cays: { x: 4295.6, z: -280.5, ry: -0.15 },
 };
 /** The yard's frame on the ground H(x, z): S.y the ground at its middle, gl(lx, lz) the ground in the frame. */
 export function yardFrame(site, H) {
