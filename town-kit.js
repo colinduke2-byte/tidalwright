@@ -1205,7 +1205,7 @@ const LIGHTS_VERT = /* glsl */`
   uniform float uScale, uMinPx, uFall, uFloor, uAir, uRefl;
   uniform vec2 uFadeR;
   uniform float uTwHzNear, uTwHzFar;
-  varying vec3 vC; varying float vW;
+  varying vec3 vC; varying vec2 vW;
   ${SKY_GLSL}
   ${HAZE_GLSL}
   void main() {
@@ -1229,22 +1229,25 @@ const LIGHTS_VERT = /* glsl */`
     float hk = clamp(smoothstep(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z, 0.0, 1.0);
     k *= pow(1.0 - hk, uAir);
     vC = color * k;
-    vW = clamp(uMinPx * 0.7 / r, 0.05, 0.6);
+    vW = vec2(r, max(0.3 * uScale / d, uMinPx * 0.75));   // the sprite's half height and the lamp's half width there, both in pixels
     gl_PointSize = 2.0 * r;
     if (max(vC.r, max(vC.g, vC.b)) < 0.002) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // dark: off screen, nothing drawn
   }`;
 const LIGHTS_FRAG = /* glsl */`
   uniform float uRefl, uT;
-  varying vec3 vC; varying float vW;
+  varying vec3 vC; varying vec2 vW;
   void main() {
     vec2 q = gl_PointCoord * 2.0 - 1.0;
     float a;
-    if (uRefl > 0.5) {   // a streak down the water from the light's foot, broken up by the swell
+    if (uRefl > 0.5) {
+      // A streak down the water from the light's foot. Measured in pixels, so it is as wide as the lamp at any distance and on any
+      // screen: whole and narrow at the top, then broken by the ripples into thin dashes that widen, wander and come and go.
       float y = q.y; if (y < 0.0) discard;
-      // (dashes, as ripples break it: each row its own width and a little to one side, changing as the water moves; softer below)
-      float ry = y * 13.0 - uT * 0.35, row = floor(ry), rf = fract(ry) - 0.5, h = fract(sin(row * 12.99 + floor(uT * 1.7 + row * 0.37) * 4.1) * 43758.5);
-      float x = abs(q.x + (h - 0.5) * vW * 1.1), w = vW * (0.45 + 0.75 * h) * sqrt(max(1.0 - rf * rf * 3.6, 0.0));
-      a = (1.0 - smoothstep(w * 0.35, max(w, 0.001), x)) * pow(1.0 - y, 1.7) * (0.7 + 0.5 * h);
+      float n = clamp(vW.x / (vW.y * 1.1), 3.0, 44.0), ry = pow(y, 0.75) * n - uT * 0.5, row = floor(ry), rf = fract(ry) - 0.5;
+      float h = fract(sin(mod(row, 289.0) * 12.99) * 43758.5), h2 = fract(h * 57.31), on = 0.5 + 0.5 * sin(uT * (0.9 + 1.4 * h) + h2 * 6.283);
+      float open = smoothstep(0.02, 0.3, y), w = vW.y * (0.75 + 2.4 * y) * mix(1.0, 0.45 + 1.1 * on, open);
+      float x = (q.x * vW.x - (h2 - 0.5) * vW.y * 2.6 * open) / w;
+      a = exp(-x * x * 1.6) * mix(1.0, (1.0 - smoothstep(0.12, 0.5, abs(rf))) * (0.25 + 1.15 * on), open * smoothstep(5.0, 12.0, n)) * pow(1.0 - y, 1.5);
     } else {
       float r2 = dot(q, q); if (r2 >= 1.0) discard;
       a = exp(-r2 * 4.5) * (1.0 - r2);
