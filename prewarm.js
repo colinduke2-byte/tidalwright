@@ -132,7 +132,7 @@ export async function prewarmGame({ renderer, scene, camera, post = null, fx = n
 let HOME = null;
 export async function homeWarm() {
   if (HOME) return HOME;
-  const [{ makeToonMaterial }, { rockMaterial }, { wreckMaterial }, { coralWarm }, { mats: shoreMats }, { encounterWarm }, { reefLifeWarm }] = await Promise.all([
+  const [{ makeToonMaterial }, { rockMaterial }, { wreckMaterial }, { coralWarm }, { mats: shoreMats, plume }, { encounterWarm }, { reefLifeWarm }] = await Promise.all([
     import('./shared.js'), import('./poi-sdf.js'), import('./zones.js'), import('./corals.js'), import('./shore.js'), import('./encounters.js'), import('./reef-life.js')]);
   const { chalkMaterial } = await import('./cliff-kit.js');
   const g = new THREE.BufferGeometry();
@@ -159,6 +159,7 @@ export async function homeWarm() {
     stand(makeToonMaterial({}), { inst: true, icol: true }, 'ruins-fish'),
     ...reefLifeWarm(),
     stand(makeToonMaterial({ vertexColors: true, key: 'folk-props' }), { inst: true }, 'folk-props'),
+    plume(0, 0, 0, { count: 1 }).obj,   // smoke and steam: the wrecks', Emberpeak's, the falls'
   ];
   return HOME;
 }
