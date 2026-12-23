@@ -99,6 +99,10 @@ export function shape(I) {
     if (cb > 0) { const n = 0.7 * N(x * 0.011 + 6, z * 0.011 - 1), v = Math.max(0, 1 - 2.6 * Math.abs(N(behind * 0.021 + n, l > 0 ? 5.3 : -4.1))); w += cb * v * Math.sqrt(v) * sm(35, 90, al); }
     return q * w;
   }
+  const combeCut = (h, x, z, behind, l, al, up) => {
+    const c = combe(x, z, behind, l, up), k = 6, e = Math.max(k - Math.abs(h - c), 0) / k;
+    return mix(h, Math.min(h, c) - e * e * k * 0.25, sm(-110, -20, behind) * sm(330, 260, al));
+  };
   function height(x, z) {
     const dx = x - I.x, dz = z - I.z; if (dx * dx + dz * dz > R * R) return null;
     const g = geo(x, z), s = g.d - g.cr, bay = sm(0.2, 0.75, g.bay);
@@ -112,13 +116,16 @@ export function shape(I) {
       if (behind > -110 && al < 330) {
         const up = downs(x, z, 430 - g.d);
         if (behind > 0) h = mix(h, up, sm(0, 50, behind) * sm(300, 200, al));   // inland of the head the combe alone shapes the ground
-        const c = combe(x, z, behind, l, up), k = 6, e = Math.max(k - Math.abs(h - c), 0) / k;
-        h = mix(h, Math.min(h, c) - e * e * k * 0.25, sm(-110, -20, behind) * sm(330, 260, al));
+        h = combeCut(h, x, z, behind, l, al, up);
       }
       if (h > 5) h -= wear(x, z, g) * Math.min(11, 0.4 * (h - 4)) * sm(5, 16, h);
     } else {
       h = mix(cliffSea(s) + 0.8 * N(x * 0.04, z * 0.04) * sm(3, 20, s), baySea(s), bay);
       h = waterline(h, s, mix(4, 12, bay), mix(0.12, 0.06, bay));   // no lip at the waterline: the beach runs on under the water
+      // the combe's cut runs on under the water and dies out down the slope: where it ended at the coast line it left a wall of sand
+      // under water, up to a metre high, round the harbour, that nobody could wade over
+      if (s < 18) { const behind = P.Rh - dx * P.bs - dz * P.bc, l = dx * P.bc - dz * P.bs, al = Math.abs(l);
+        if (behind > -110 && al < 330) h = mix(combeCut(h, x, z, behind, l, al, downs(x, z, 430 - g.d)), h, sm(2, 18, s)); }
       if (g.lift > 0.05 && s < 34) {   // p14 (I-15): a wave-cut platform at the foot of the windward cliffs, awash at low water
         const lv = -0.35 + 0.25 * N(x * 0.11 + 1, z * 0.11 - 4) + 0.12 * N(x * 0.5, z * 0.5) - 1.6 * sm(16, 34, s + 6 * N(x * 0.04, z * 0.04));
         h = Math.max(h, mix(h, lv, sm(0.05, 0.4, g.lift) * sm(34, 22, s)));

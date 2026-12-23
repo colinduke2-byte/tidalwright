@@ -4,11 +4,12 @@
 // Nothing is built until it is first wanted; what is out of sight is hidden, and the lists are looked over once a second, one kind a frame.
 import * as THREE from 'three';
 import * as P from './poi-props.js';
+import { craftGeo, stampBatch } from './npcboats.js';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { BALL_SOURCES } from './birds.js';
 import { sharedDay } from './net.js';           // in co-op everyone goes by the host's day
 import { isPlainPrompt } from './prompts.js';
-import { traderSteps, dismastTrader, buildFarTrader } from './trader-boat.js';
+import { traderSteps, dismastTrader, buildFarTrader, traderProfile } from './trader-boat.js';
 import { lampPoints } from './opensea-places.js';
 import { waterMaterial } from './animalwater.js';   // the spray's colour at this hour
 import * as R from './opensea-rules.js';
@@ -78,9 +79,8 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
     else if (kind === 'casks') { cask(0, 0, 0.4); cask(1.5, 0.8, 1.9, -0.06); cask(-1.2, 1.4, 2.8, -0.14); cask(0.5, -1.7, 1, -0.05); plank(5, 2.2); }
     else if (kind === 'crates') { crate(0, 0, 1, 0.3); crate(1.6, 0.7, 0.8, 1.2, 0.02); crate(-1.1, 1.3, 0.9, 2, -0.05); plank(6, 2.4); }
     else if (kind === 'boat') {   // a ship's boat, swamped to her gunwales
-      const N = 12, w = (t) => 0.86 * Math.pow(Math.sin(Math.PI * (0.16 + 0.84 * t)), 0.6), at = (s, i, k) => { const t = i / N; return [s * w(t) * (0.8 + 0.07 * k), -0.2 + k * 0.17 + 0.62 * (t - 0.45) ** 2 * (0.6 + 0.2 * k), (t - 0.5) * 4.6]; };
-      for (const s of [1, -1]) for (let i = 0; i < N; i++) for (let k = 0; k < 4; k++) { const [x0, y0, z0] = at(s, i, k), [x1, y1, z1] = at(s, i + 1, k), dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, l = hyp(dx, dy, dz), top = k === 3; box((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, top ? 0.13 : 0.06, top ? 0.08 : 0.2, l + 0.05, top ? '#3f6a72' : k % 2 ? '#d8d0ba' : '#c8bea6', { ry: Math.atan2(dx, dz), rx: -Math.asin(dy / l), rz: top ? 0 : s * -0.22, order: 'YXZ', jitter: 0.05 }); }
-      box(0, 0.14, -1.95, 1, 0.5, 0.08, '#3f6a72'); for (const z of [-1, 0.3]) box(0, 0.16, z, 1.6, 0.06, 0.26, '#a08a68'); log(1.6, 0.05, 0.4, 2.8, 0.045, 0.3, '#b39c76'); box(1.98, 0.05, 1.66, 0.2, 0.05, 0.6, '#b39c76', { ry: 0.3 }); }
+      stampBatch(b, craftGeo('punt', { hull: '#3f6a72', trim: '#b9b39c', seed: 9, bare: true, ashore: true }, 0).geo, -0.46, 1.3);
+      log(1.6, 0.05, 0.4, 2.8, 0.045, 0.3, '#b39c76'); box(1.98, 0.05, 1.66, 0.2, 0.05, 0.6, '#b39c76', { ry: 0.3 }); }
     else { const lie = (x, l, d, c) => b.add(P.cylG(), x * Math.cos(0.4), 0.3, -x * Math.sin(0.4), { ry: 0.4, rz: Math.PI / 2, order: 'YXZ', sx: d, sy: l, sz: d, color: c, jitter: 0.08 });   // a sea chest with a round lid, iron bound, roped to a raft of planks
       box(0, 0.06, 0, 1.2, 0.5, 0.72, '#6a4529', { ry: 0.4 }); lie(0, 1.2, 0.74, '#563620'); for (const x of [-0.42, 0.42]) { lie(x, 0.09, 0.8, '#5b5d61'); box(x * Math.cos(0.4), 0.06, -x * Math.sin(0.4), 0.09, 0.5, 0.78, '#5b5d61', { ry: 0.4 }); } box(Math.sin(0.4) * 0.38, 0.3, Math.cos(0.4) * 0.38, 0.17, 0.22, 0.07, '#c9a64a', { ry: 0.4 });
       for (const k of [-1, 0, 1]) box(k * 0.42, -0.12, 0.05 * k, 0.38, 0.09, 2.1 + 0.2 * k, k ? '#8a7354' : '#a08a68', { ry: 0.03 * k }); log(1.4, 0.02, 0.9, 3, 0.1, 0.9, '#8a7354'); plank(4, 2.2); }
@@ -107,28 +107,30 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
   // ---- the lamp boats: two hulls made once and shared; each lies to her net with a line of floats streaming from her bow
   const HULLS = [['#3f5a6e', 3], ['#7a4a32', 5]]; let kits = null, making = null; const fleet = []; let lamps = null;
   function* makeKit(i) {   // a part a frame
-    const T = yield* traderSteps('#e9dfc6', HULLS[i][0], HULLS[i][1]); yield; dismastTrader(T); yield;
+    const T = yield* traderSteps('#e9dfc6', HULLS[i][0], HULLS[i][1]); yield; dismastTrader(T); yield; const Tf = yield* traderSteps('#e9dfc6', HULLS[i][0], HULLS[i][1], 1); dismastTrader(Tf); yield;   // (and as she is drawn beyond 110 m)
     const b = new P.Batch(), rng = (() => { let n = i * 50; return () => R.hash(++n, 13); })();
     // on her deck: fish baskets, a heap of net, a lamp on a boom over the side; ahead of her the corks of the net in a long curve
-    for (const [x, z] of [[0.7, 0.3], [-0.6, 0.9], [0.4, 4], [-0.7, -4.2]]) { b.add(P.cylG(), x, 1.2, z, { sx: 0.6, sy: 0.42, sz: 0.6, color: '#b08a52', jitter: 0.12 }); b.add(P.sphG(), x, 1.4, z, { sx: 0.5, sy: 0.22, sz: 0.5, color: '#b9c6cc', jitter: 0.12 }); }
-    for (let k = 0; k < 5; k++) b.add(P.sphG(), (rng() - 0.5) * 1, 1.22, 3 + (rng() - 0.5) * 1.2, { sx: 0.9, sy: 0.36, sz: 0.8, color: k % 2 ? '#4f7f7a' : '#5f8a6e', jitter: 0.15 });
-    for (const [z, x1] of [[2.9, 2.9], [-1.4, -2.9]]) { const dx = x1; b.add(P.boxG(), dx / 2, 2.45, z, { rz: Math.atan2(0.7, dx) * 1, sx: Math.abs(dx) * 1.05, sy: 0.08, sz: 0.08, color: '#8a6238' }); b.add(P.cylG(), dx, 2.55, z, { sx: 0.24, sy: 0.32, sz: 0.24, color: '#3a3f42' }); b.add(P.coneG(), dx, 2.8, z, { sx: 0.34, sy: 0.18, sz: 0.34, color: '#3a3f42' }); }
+    for (const [x, z] of [[-1.35, -0.2], [1.3, -0.7], [1.0, 2.3], [-0.95, -4.1]]) { b.add(P.cylG(), x, 1.2, z, { sx: 0.6, sy: 0.42, sz: 0.6, color: '#b08a52', jitter: 0.12 }); b.add(P.sphG(), x, 1.4, z, { sx: 0.5, sy: 0.22, sz: 0.5, color: '#b9c6cc', jitter: 0.12 }); }
+    for (let k = 0; k < 5; k++) b.add(P.sphG(), (rng() - 0.5) * 1, 1.5, 3 + (rng() - 0.5) * 1.2, { sx: 0.9, sy: 0.36, sz: 0.8, color: k % 2 ? '#4f7f7a' : '#5f8a6e', jitter: 0.15 });
+    for (const [z, x1] of [[1.7, 2.9], [-2.9, -2.9]]) { const dx = x1;   // (from the masts)
+      b.add(P.boxG(), dx / 2, 2.45, z, { rz: Math.atan2(0.7, dx) * 1, sx: Math.abs(dx) * 1.05, sy: 0.08, sz: 0.08, color: '#8a6238' }); b.add(P.cylG(), dx, 2.55, z, { sx: 0.24, sy: 0.32, sz: 0.24, color: '#3a3f42' }); b.add(P.coneG(), dx, 2.8, z, { sx: 0.34, sy: 0.18, sz: 0.34, color: '#3a3f42' }); }
     const deck = b.mesh(); yield;
     const c = new P.Batch(); for (let k = 0; k < 30; k++) { const s = 7.5 + k * 1.7, x = 5.5 * Math.sin(k * 0.1 + i) - 5.5 * Math.sin(i); c.add(P.sphG(), x, 0.05, s, { sx: 0.32, sy: 0.24, sz: 0.32, color: k % 6 ? '#d8a45a' : '#c8492f', jitter: 0.05 }); if (k === 29) { c.add(P.cylG(), x, 0.7, s + 1.4, { rz: 0.1, sx: 0.07, sy: 2.2, sz: 0.07, color: '#8a6238' }); c.add(P.boxG(), x - 0.05, 1.6, s + 1.75, { sx: 0.03, sy: 0.4, sz: 0.62, color: '#c8492f' }); c.add(P.sphG(), x, 0.06, s + 1.4, { sx: 0.6, sy: 0.4, sz: 0.6, color: '#d8a45a' }); } }
-    return { hull: T.hull, deck, corks: c.mesh() };
+    return { hull: T.hull, far: Tf.hull.geometry, near: T.hull.geometry, deck, corks: c.mesh() };
   }
-  const LAMPS_A = [[2.9, 2.4, 2.9], [-2.9, 2.4, -1.4], [0, 9.9, 1.7]], NL = LAMPS_A.length;   // two over the side, one at the masthead (her frame)
+  const LAMPS_A = [[2.9, 2.4, 1.7], [-2.9, 2.4, -2.9], [0, 9.9, 1.7]], NL = LAMPS_A.length;   // two over the side, one at the masthead (her frame)
   const GLOW = [[7.5, '#ffb454'], [7.5, '#ffb454'], [4.2, '#fff0c8']];
   function lampBoats(G, t, dt) {
     let n = 0;
     for (let i = 0; i < R.GROUNDS.length; i++) { const g = R.GROUNDS[i], d = hyp(g.x - F.x, g.z - F.z); if (d > 2300 || !R.groundOn(i, G)) continue; for (let k = 0; k < g.n && n < 5; k++) { let B = fleet[n];
       if (!B) { if (!kits) kits = []; const j = n % 2; if (!kits[j]) { const a = performance.now(), it = making || (making = makeKit(j)), q = it.next(); if (q.done) { kits[j] = q.value; making = null; } stats.builtMs = Math.max(stats.builtMs, performance.now() - a); break; }   // a part a frame, and only the first time
-        const K = kits[j], r = new THREE.Group(), cp = (m) => { const q = new THREE.Mesh(m.geometry, m.material); q.receiveShadow = true; if (m.customDepthMaterial) q.customDepthMaterial = m.customDepthMaterial; return q; }; r.rotation.order = 'YXZ'; const hull = cp(K.hull), deck = cp(K.deck), corks = cp(K.corks), net2 = new THREE.Group(); net2.add(corks); r.add(hull, deck); root.add(r, net2); r.name = 'opensea-lampboat'; B = fleet[n] = { r, net: net2, deck, corks, y: 0, p: 0, l: 0 }; }
-      const at = R.lampBoat(i, k, G), x = at.x, z = at.z, h = at.h, bd = hyp(x - F.x, z - F.z), s = Math.sin(h), c = Math.cos(h); B.x = x; B.z = z; B.h = h; B.on = true; B.d = bd; B.r.visible = bd < 1900; B.deck.visible = bd < 420; B.net.visible = bd < 420;
+        const K = kits[j], r = new THREE.Group(), cp = (m) => { const q = new THREE.Mesh(m.geometry, m.material); q.receiveShadow = true; if (m.customDepthMaterial) q.customDepthMaterial = m.customDepthMaterial; return q; }; r.rotation.order = 'YXZ'; const hull = cp(K.hull), deck = cp(K.deck), corks = cp(K.corks), net2 = new THREE.Group(); net2.add(corks); r.add(hull, deck); root.add(r, net2); r.name = 'opensea-lampboat'; B = fleet[n] = { r, hull, K, net: net2, deck, corks, y: 0, p: 0, l: 0 }; }
+      const at = R.lampBoat(i, k, G), x = at.x, z = at.z, h = at.h, bd = hyp(x - F.x, z - F.z), s = Math.sin(h), c = Math.cos(h); B.x = x; B.z = z; B.h = h; B.on = true; B.d = bd; B.r.visible = bd < 1900; B.deck.visible = bd < 420; { const q = bd < 110 ? B.K.near : B.K.far; if (B.hull.geometry !== q) B.hull.geometry = q; if (ocean && ocean.hulls && ocean.hulls.add) { if (!B.sea) { B.sea = ocean.hulls.add({ object: B.r, profile: traderProfile() }); B.sea.solid = false; } B.sea.on = bd < 110; } }   // (near by the sea parts round her; she is solid through boatGround)
+      B.net.visible = bd < 420;
       if (bd < 700) { const a = surf(x + s * 4, z + c * 4, t), b = surf(x - s * 4, z - c * 4, t), e = surf(x + c * 1.6, z - s * 1.6, t), f = surf(x - c * 1.6, z + s * 1.6, t); B.y = (a + b) / 2; B.p = -Math.atan((a - b) / 8) * 0.8; B.l = Math.atan((e - f) / 3.2) * 0.7; } else { B.y = 0; B.p = 0; B.l = 0.02 * Math.sin(t * 0.8 + k); }
       B.r.position.set(x, B.y, z); B.r.rotation.set(B.p, h, B.l); if (B.net.visible) { const a = surf(x + s * 10, z + c * 10, t), b = surf(x + s * 50, z + c * 50, t); B.net.position.set(x, a + 0.02, z); B.net.rotation.set(-Math.atan((b - a) / 40) * 0.8, h, 0, 'YXZ'); }
       n++; } if (n >= 5 || making) break; }
-    for (let k = n; k < fleet.length; k++) { fleet[k].on = false; fleet[k].r.visible = fleet[k].net.visible = false; }
+    for (let k = n; k < fleet.length; k++) { fleet[k].on = false; if (fleet[k].sea) fleet[k].sea.on = false; fleet[k].r.visible = fleet[k].net.visible = false; }
     stats.boats = n;
     if (n && SHARED.night.value > 0.03 && !lamps) { const L = []; for (let i = 0; i < 5 * NL; i++) L.push({ x: 0, y: -99, z: 0, size: GLOW[i % NL][0], color: GLOW[i % NL][1] }); lamps = lampPoints(L); root.add(lamps); }
     if (lamps) { lamps.userData.tick(t); if (!n) lamps.visible = false; if (lamps.visible) { const p = lamps.geometry.attributes.position; for (let i = 0; i < 5; i++) for (let j = 0; j < NL; j++) { const B = fleet[i]; if (!B || !B.on) { p.setXYZ(i * NL + j, 0, -99, 0); continue; } const [u, y, v] = LAMPS_A[j], s = Math.sin(B.h), c = Math.cos(B.h); p.setXYZ(i * NL + j, B.x + u * c + v * s - B.l * y * c, B.y + y + B.l * u, B.z - u * s + v * c + B.l * y * s); } p.needsUpdate = true; } }
