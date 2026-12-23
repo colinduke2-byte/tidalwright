@@ -12,7 +12,8 @@ const PICS = process.env.TW_PICS || join(ROOT, 'p4shots/quests'); mkdirSync(PICS
 const runs = []; for (let i = 2; i < process.argv.length; i += 2) runs.push([process.argv[i], process.argv[i + 1] || 'a']);
 if (!runs.length) { console.log('usage: through.mjs <quest id> <a|b> ...'); process.exit(2); }
 
-const h = await open('index.html', 'play=1&mode=walk&px=0&pz=-30&quests=all&hour=12', { width: 960, height: 540 });
+const h = await open('index.html', 'play=1&mode=walk&px=0&pz=-30&quests=all&hour=12', process.env.SMALL ? { width: 480, height: 270 } : { width: 960, height: 540 });
+const MID = process.env.SMALL ? [240, 135] : [480, 270];   // SMALL=1: a quarter of the pixels, for a busy machine
 const { page } = h;
 page.setDefaultTimeout(240000);
 const t0 = Date.now(), log = (s) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${s}`);
@@ -355,7 +356,7 @@ async function doStep(id, choice, S, i, name, fault, notes) {
 async function takePhoto(name, fault, notes, i, moved, quiet = false, zoom = 0, track = null) {
   const tr = (s) => { if (process.env.TRACE) log('    photo: ' + s); };
   tr('3'); await key('Digit3', 0.3);
-  tr('raise'); await page.mouse.click(480, 270); await ev(() => __tw.advance(0.6));
+  tr('raise'); await page.mouse.click(...MID); await ev(() => __tw.advance(0.6));
   if (zoom) { await page.mouse.wheel(0, -zoom); await ev(() => __tw.advance(0.3)); }   // a small fish: zoom in, as a player would
   tr('picture of the viewfinder'); await pic(name);
   // turn the viewfinder onto the animal, up and down too, as the mouse would (track: a fish's key, or a point)
@@ -363,7 +364,7 @@ async function takePhoto(name, fault, notes, i, moved, quiet = false, zoom = 0, 
     if (typeof t === 'string') h = __tw.life.fishNear(e.x, e.y, e.z, 6).filter((h) => h.species.id === t).sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y, a.z - e.z) - Math.hypot(b.x - e.x, b.y - e.y, b.z - e.z))[0];
     if (h) { P.look(Math.atan2(h.x - e.x, h.z - e.z), Math.atan2(h.y - e.y, Math.hypot(h.x - e.x, h.z - e.z) || 0.1)); __tw.advance(0.05); } }, track);
   tr('shutter'); await ev(() => { window.__last = null; __tw.state.on('photo', (p) => { window.__last = p; }); });
-  await page.mouse.click(480, 270); tr('clicked'); await ev(() => __tw.advance(0.6));
+  await page.mouse.click(...MID); tr('clicked'); await ev(() => __tw.advance(0.6));
   tr('done');
   const p = await ev(() => window.__last && { key: __last.key, stars: __last.stars });
   const ok = await ev((m) => eval(m), moved);
