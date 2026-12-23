@@ -17,6 +17,7 @@
 // the diver and each predator): no neighbour search, a few hundred multiply-adds per fish. Only schools within about
 // 130 m of the camera and inside the view are simulated; farther balls only make spray. No allocation per frame.
 import * as THREE from 'three';
+import { SEA, waterMaterial } from './animalwater.js';   // the splash and the spray's colour at this hour
 import { SPECIES, SITES, buildSpeciesMesh, buildSpeciesGeometry, livesHere } from './sealife.js';   // (livesHere: the region's species, Phase 13 leak fix)
 import { bendAttr, turnRef } from './swimbend.js';   // the body curving into a turn: ball and funnel fish bend along their orbit
 import { partOf } from './oneworld.js';
@@ -103,10 +104,11 @@ class FishPool {
   dispose() { for (const m of [this.near, this.far]) if (m) { m.removeFromParent(); m.geometry.dispose(); } this.near.material.dispose(); }
 }
 
-// Spray: white droplets thrown up by boils, strikes and breaching dolphins (one instanced mesh).
+// Spray thrown up by boils, seen from a way off (one instanced mesh): thin upright spurts in the light of the hour. (They were white balls up to
+// 1.5 m through, unlit: a white lump on the skyline that shone at dusk.) Close by, the splash is animalwater.js's own.
 function createSpray(scene, cap = 160) {
-  const geo = new THREE.IcosahedronGeometry(1, 0);
-  const mat = new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0.85, depthWrite: false });
+  const geo = new THREE.IcosahedronGeometry(1, 0); geo.scale(0.22, 0.95, 0.22);
+  const mat = new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0.5, depthWrite: false }); mat.color = waterMaterial().uniforms.uCol.value;
   const mesh = new THREE.InstancedMesh(geo, mat, cap);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false;
   mesh.name = 'schools-spray'; mesh.renderOrder = 3; scene.add(mesh);
@@ -124,7 +126,7 @@ function createSpray(scene, cap = 160) {
       }
     },
     update(dt) {
-      const A = mesh.instanceMatrix.array;
+      const A = mesh.instanceMatrix.array; mat.color = waterMaterial().uniforms.uCol.value;
       for (let i = 0; i < n;) {
         const o = i * 8;
         P[o + 6] -= dt;
@@ -157,7 +159,7 @@ function createFoam(scene, ocean) {
     g.fillStyle = gr; g.beginPath(); g.arc(x, y, s, 0, TAU); g.fill();
   }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, color: '#ffffff' });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, color: '#ffffff' }); mat.color = waterMaterial().uniforms.uCol.value;
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.visible = false; mesh.name = 'schools-foam'; mesh.renderOrder = 2;
   scene.add(mesh);
   const pos = geo.attributes.position, base = Float32Array.from(pos.array);
@@ -165,7 +167,7 @@ function createFoam(scene, ocean) {
     mesh,
     set(x, z, size, opacity, t) {
       mesh.visible = opacity > 0.02; if (!mesh.visible) return;
-      mat.opacity = opacity; const A = pos.array;
+      mat.opacity = opacity; mat.color = waterMaterial().uniforms.uCol.value; const A = pos.array;
       for (let i = 0; i < pos.count; i++) {
         const lx = base[i * 3] * size, lz = base[i * 3 + 2] * size;
         A[i * 3] = x + lx; A[i * 3 + 2] = z + lz; A[i * 3 + 1] = ocean.heightAt(x + lx, z + lz, t) + 0.06;
@@ -455,8 +457,8 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
       const gy = ground(A.x, A.z) + 1.5; if (A.y < gy) { A.y = gy; A.vy = Math.max(0, A.vy); }
       const top = A.k === 'dolphin' ? surf + 0.9 : surf - 0.6;
       if (A.y > top) { A.y = top; A.vy = Math.min(0, A.vy); }
-      if (A.k === 'dolphin' && py < surf - 0.2 && A.y >= surf - 0.2) spray.burst(A.x, surf, A.z, 10, 3.2, 0.3);
-      if (A.k === 'dolphin' && py > surf && A.y <= surf) spray.burst(A.x, surf, A.z, 14, 2.6, 0.35);
+      if (A.k === 'dolphin' && py < surf - 0.2 && A.y >= surf - 0.2) { if (SEA) SEA.plunge(A.x, A.z, 0.16, 5, 0, 0); else spray.burst(A.x, surf, A.z, 10, 3.2, 0.3); }
+      if (A.k === 'dolphin' && py > surf && A.y <= surf) { if (SEA) SEA.plunge(A.x, A.z, 0.24, 6, 0, 0); else spray.burst(A.x, surf, A.z, 14, 2.6, 0.35); }
       const hs = Math.hypot(A.vx, A.vz), spd = Math.hypot(hs, A.vy);
       A.phase += dt * (1.2 + spd * 0.5) * TAU;
       const yawA = Math.atan2(A.vx, A.vz);   // the hunter curves into its turns (swimbend.js)
@@ -571,7 +573,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
         if (b.formed) SITES.baitball.push(b);
         if (b.dist < SPRAY_R && b.boil > 0.05) {   // surface boil: spray where fish and predators break the surface
           b.sprayT -= dt * (0.5 + 5 * b.boil);
-          if (b.sprayT <= 0) { b.sprayT = 1; const a = (t * 7.31 + b.seed) % TAU, rr = b.r * 1.1 * ((t * 3.7) % 1); spray.burst(b.x + Math.sin(a) * rr, surf, b.z + Math.cos(a) * rr, 8 + Math.round(14 * b.boil), 2.2 + 3 * b.boil, 0.3 + 0.3 * b.boil); }
+          if (b.sprayT <= 0) { b.sprayT = 1; const a = (t * 7.31 + b.seed) % TAU, rr = b.r * 1.1 * ((t * 3.7) % 1); if (SEA && b.dist < 110) SEA.plunge(b.x + Math.sin(a) * rr, b.z + Math.cos(a) * rr, 0.08 + 0.1 * b.boil, 3.5 + 2.5 * b.boil, 0, 0, 0.5); else spray.burst(b.x + Math.sin(a) * rr, surf, b.z + Math.cos(a) * rr, 8 + Math.round(14 * b.boil), 2.2 + 3 * b.boil, 0.3 + 0.3 * b.boil); }
           if (!foamB || b.dist < foamB.dist) foamB = b;
         }
         const camD = Math.hypot(b.x - cam.x, b.z - cam.z);
