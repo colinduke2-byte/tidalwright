@@ -167,10 +167,10 @@ for (const [name, f] of [['the outer half of the quay', 0.75], ['the quay\'s hea
   for (const [name, text, low] of [['on her deck', aboard.deckText, false], ['below in her cabin', aboard.belowText, true]]) {
     const L = await h.ev(async ([key, text]) => {   // (put ashore at home first, so nothing is still standing where it was)
       const tw = window.__tw; if (tw.cabins.below) { tw.player.setMode('helm'); tw.advance(0.2); } window.__twTeleport(0, 0, 'walk', null, 0, 0.1); tw.advance(0.2); localStorage.setItem(key, text);
-      const loaded = tw.state.load(); if (loaded) tw.menu.onContinue(); tw.advance(0.4); const c = tw.crew.local, k = tw.cabins.local;
-      return { loaded, mode: tw.player.mode, below: tw.cabins.below, deck: [c.x, c.z], cab: [k.x, k.z], b: [tw.boat.position.x, tw.boat.position.z], tier: tw.yard.spec().tier };
+      const loaded = tw.state.load(); if (loaded) tw.menu.onContinue(); const b0 = [tw.boat.position.x, tw.boat.position.z], an = tw.ocean.anchorPoint || tw.boat.anchorPoint; tw.advance(0.4); const c = tw.crew.local, k = tw.cabins.local;
+      return { loaded, mode: tw.player.mode, below: tw.cabins.below, deck: [c.x, c.z], cab: [k.x, k.z], b: b0, b1: [tw.boat.position.x, tw.boat.position.z], v: tw.boat.speed, rode: an ? { x: an.x, z: an.z, depth: an.depth, scope: an.scope } : null, tier: tw.yard.spec().tier };
     }, [KEY, text]);
-    const was = low ? aboard.cab : aboard.deck, now = low ? L.cab : L.deck, off = Math.hypot(now[0] - was[0], now[1] - was[1]), bo = Math.hypot(L.b[0] - aboard.b[0], L.b[1] - aboard.b[1]);
+    const was = low ? aboard.cab : aboard.deck, now = low ? L.cab : L.deck, off = Math.hypot(now[0] - was[0], now[1] - was[1]), sb = JSON.parse(text).world.boat, bo = Math.hypot(L.b[0] - sb.x, L.b[1] - sb.z);
     ok(`${name}: loads at the same spot aboard (${L.below ? 'below' : L.mode}, ${off.toFixed(3)} m off; the ship ${bo.toFixed(2)} m)`, L.loaded && L.mode === 'crew' && L.below === low && off < 0.05 && bo < 1.5 && L.tier === aboard.tier, JSON.stringify(L));
   }
   await h.ev(() => { const tw = window.__tw; if (tw.cabins.below) tw.player.setMode('helm'); tw.advance(0.2); });
