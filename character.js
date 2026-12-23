@@ -1902,7 +1902,7 @@ export function setCharacterWeather(w) { ENV.weather = w ?? null; }
 export function createAnimator(rig) {
   const P = mk({}), cur = mk({}), CR = mk({}), BR = mk({}), XF = mk({}), D = rig.dims;
   const st = { ph: 0, mb: 0, air: 0, wade: 0, accF: 0, lastHs: 0, landT: 9, landAmp: 0, wasGround: true, lastVy: 0, shift: 0, shiftT: 0,
-    lookY: 0, lookX: 0, lookTY: 0, lookTX: 0, lookAt: 1.5, world: 0, shiftGoal: 0.7, seed: 0x9e3779b9, clip: '', blendT: 0, snap: true, whipT: 9, lastRod: 0, haul: 0, breath: 0,
+    lookY: 0, lookX: 0, lookTY: 0, lookTX: 0, lookAt: 1.5, world: 0, shiftGoal: 0.7, seed: 0x9e3779b9, clip: '', blendT: 0, snap: true, whipT: 9, strikeT: 9, rodWas: 0, drag: 0, lastRod: 0, haul: 0, breath: 0,
     wL: 0, wR: 0, eLik: 0, eRik: 0, aimR: 0, aimL: 0, rodPitch: 0.95, knock: 0, wet: 0,
     stroke: 0, cw: 0, spr: 0, kick: 0, airD: 0, xf: 0, xfDur: 0,     // swimming (agent F)
     wvP: 0, wvR: 0, duckK: 0, duckU: 0, duckAuto: 0, wasSwim: false, asc: 0, shal: 0,   // the swimming overhaul (Phase 5)
@@ -2531,33 +2531,42 @@ export function createAnimator(rig) {
       st.whipT += dt;
       P.gR = 1; wantR = 1;
       let two = 0, reel = 0;
-      gR.set(-0.17, 0.01, 0.31);     // at rest: the reel hand out in front of the shirt, not in it
+      if (rs === 6 && st.rodWas === 5) st.strikeT = 0; st.rodWas = rs; st.strikeT += dt;
+      const slow = Math.sin(t * 0.55), rp = S.rodPitch ?? null, rside = S.rodSide ?? 0;
+      gR.set(-0.27, 0.03 + 0.006 * Math.sin(st.breath ?? 0), 0.29);     // the elbow in, the butt back under the forearm and past the hip, not into it
       if (rs === 1) {            // wind-up: the rod goes back over the shoulder, the weight onto the back foot
-        const o = sstep(pw / 0.22); gR.set(lerp(-0.17, -0.47, o), lerp(0.03, 0.45, pw), lerp(0.3, 0.04, pw)); two = 0;      // (out beside the hat before the rod comes up: it went through the brim)
+        const o = sstep(pw / 0.22); gR.set(lerp(-0.27, -0.47, o), lerp(0.03, 0.45, pw), lerp(0.29, 0.04, pw)); two = 0;      // (out beside the hat before the rod comes up: it went through the brim)
         P.aLx += -0.5 * pw; P.aLz += 0.3 * pw; P.eL += -0.5 * pw;      // the other arm out for balance
-        P.chX += -0.2 * pw; P.chY += -0.3 * pw; P.pitch += -0.06 * pw; P.lLx -= 0.14 * pw; P.lRx += 0.12 * pw; P.kR += 0.22 * pw; P.nkX += 0.1 * pw;
+        P.chX += -0.2 * pw; P.chY += -0.3 * pw; P.pitch += -0.06 * pw; P.lLx -= 0.14 * pw; P.lRx += 0.12 * pw; P.kR += 0.22 * pw; P.nkX += 0.1 * pw; P.pelvisZ -= 0.05 * pw; P.nkY += 0.3 * pw;      // (the weight goes back, the eyes stay on the water)
         act = 'cast'; brow = -0.4 * pw;
       } else if (rs === 2) {     // the release: both arms snap the rod forward, then follow through
-        const u = clamp(st.whipT / 0.3, 0, 1), e = sstep(u / 0.4), back = sstep((u - 0.5) / 0.5);
+        const u = clamp(st.whipT / 0.38, 0, 1), e = sstep(u / 0.42), back = sstep((u - 0.5) / 0.5);
         gR.set(lerp(-0.47, -0.17, sstep((u - 0.3) / 0.35)), lerp(0.45, 0.2, e) - 0.06 * back, lerp(0.04, 0.5, e) - 0.14 * back); two = sstep((u - 0.45) / 0.2) * (1 - back);
+        P.pelvisZ += lerp(-0.05, 0.07, e) * (1 - 0.5 * back); P.fR += 0.35 * e * (1 - back);   // onto the front foot, the back heel up
         P.chX += lerp(-0.2, 0.32, e) * (1 - 0.6 * back); P.chY += lerp(-0.3, 0.2, e) * (1 - back); P.pitch += 0.1 * e * (1 - back);
         P.lLx -= 0.2 * e * (1 - back); P.kL += 0.25 * e * (1 - back); P.lRx += 0.18 * e * (1 - back);
         act = 'cast'; brow = -0.5;
-      } else if (rs === 3 || rs === 4) { gR.set(-0.17, 0.05, 0.32); two = 0.0; act = rs === 3 ? 'cast' : 'wait'; }
-      else if (rs === 5) { gR.set(-0.15, 0.1 + Math.sin(t * 38) * 0.008, 0.3); two = 1; P.chX += -0.06; act = 'bite'; brow = 1; }
+      } else if (rs === 3 || rs === 4) {   // watching it: the weight goes from one leg to the other, a breath, the hand never quite still
+        gR.set(-0.21 + 0.006 * slow, 0.05 + 0.008 * Math.sin(t * 1.3), 0.27); two = 0.0; act = rs === 3 ? 'cast' : 'wait';
+        P.roll += 0.03 * slow; P.pelvisX += 0.03 * slow; P.chX += 0.05 + 0.012 * Math.sin(t * 1.3); P.chY += -0.3 + 0.04 * Math.sin(t * 0.31); P.nkY += 0.27; P.kL += 0.09 * Math.max(0, -slow); P.kR += 0.09 * Math.max(0, slow); P.nkX += 0.06;
+      }
+      else if (rs === 5) { gR.set(-0.23, 0.09 + Math.sin(t * 38) * 0.006, 0.31); two = 1; P.chX += 0.1; P.kL += 0.22; P.kR += 0.26; P.lLx -= 0.16; P.lRx -= 0.06; P.chY -= 0.18; P.nkY += 0.16; P.fL -= 0.06; P.fR -= 0.2; P.pelvisY -= 0.012; P.nkX += 0.08; act = 'bite'; brow = 1; }
       else if (rs === 6) {       // the fight: braced, leaning back against the line; a run drags the arms out; the other hand reels
-        const drag = run === 2 ? 1 : run === 1 ? 0.4 : 0;
-        gR.set(-0.14, 0.12 - 0.04 * drag, 0.3 + 0.1 * drag + Math.sin(t * 17) * 0.006 * T); reel = 1; two = 1;
+        const drag = st.drag += ((run === 2 ? 1 : run === 1 ? 0.4 : 0) - st.drag) * damp(7, dt);
+        // the pump: as the rod comes up he bends back and draws it to him, as it goes down he follows it, winding
+        const up = rp === null ? 0 : clamp((rp - 0.75) / 0.5, -1, 1), hit = st.strikeT < 0.7 ? sstep(st.strikeT / 0.2) * (1 - sstep((st.strikeT - 0.24) / 0.46)) : 0;
+        gR.set(-0.215 - 0.05 * rside, 0.12 - 0.04 * drag + 0.06 * up + 0.12 * hit, 0.285 + 0.07 * drag - 0.03 * up - 0.03 * hit + Math.sin(t * 17) * 0.006 * T); reel = 1; two = 1;
+        P.chX += -0.13 * up - 0.26 * hit; P.pitch += -0.05 * up - 0.1 * hit; P.pelvisZ -= 0.03 * up + 0.05 * hit; P.lRx += 0.16 * hit; P.chY -= 0.28 * rside; P.roll += 0.09 * rside; P.nkY += 0.2 * rside;
         const k = 0.45 + 0.25 * T;
         P.kL += k; P.kR += k * 0.8; P.lLx -= k / 2 + 0.12; P.lRx -= k * 0.4 - 0.14; P.fL -= k / 2 - 0.1; P.fR -= k * 0.4; P.pelvisY -= 0.8 * (1 - Math.cos(k / 2));
         P.lLz += 0.08; P.lRz -= 0.1;
-        P.chX += -0.12 - 0.14 * T + 0.22 * drag; P.pitch += -0.08 * T + 0.08 * drag; P.chY += -0.15; P.nkX += 0.08;
+        P.chX += -0.12 - 0.14 * T + 0.22 * drag; P.pitch += -0.08 * T + 0.08 * drag; P.chY += -0.3; P.nkY += 0.25; P.nkX += 0.08;
         act = 'reel'; brow = -0.5 - 0.4 * T; lid = 0.85;
       } else if (rs === 7) {     // the catch held up at arm's length beside the head in the left hand, the rod low in the right; a look at it, a grin
-        gR.set(-0.24, -0.035, 0.24); two = 0; gL.set(0.4, 0.5 + 0.012 * Math.sin(t * 9), 0.3); wantL = 1; P.gL = 1;
+        gR.set(-0.28, -0.06, 0.34); two = 0; gL.set(0.4, 0.5 + 0.012 * Math.sin(t * 9), 0.3); wantL = 1; P.gL = 1;
         P.chX -= 0.08; P.chY += 0.12; P.nkY += 0.55; P.nkX -= 0.12; P.nkZ += 0.08; act = 'landed'; brow = 1; rig.face.tip = 1; st.mood = 'grin';
       }
-      else if (rs === 8) { gR.set(-0.15, 0.08, 0.29); reel = 1; two = 1; act = 'reel'; }
+      else if (rs === 8) { gR.set(-0.215, 0.07, 0.29); P.chY -= 0.2; P.nkY += 0.18; reel = 1; two = 1; act = 'reel'; }
       // the direction of the rod in chest space (from the real rod if we are told, else from the state)
       st.rodPitch += ((rs === 1 ? lerp(0.95, 1.95, pw) : ROD_PITCH[rs] ?? 0.95) - st.rodPitch) * damp(10, dt);
       if (S.toolDir) v1.copy(S.toolDir); else { rig.root.getWorldDirection(v1); v1.multiplyScalar(Math.cos(st.rodPitch)); v1.y = Math.sin(st.rodPitch); }
@@ -2613,11 +2622,11 @@ export function createAnimator(rig) {
     ar.el.rotation.x += (-bend - ar.el.rotation.x) * w;
   }
   // turn the wrist so a shaft along `dir` (world) lies along the hand's z axis
-  function aimWrist(ar, dir, w) {
+  function aimWrist(ar, dir, w, one = false) {   // one: the thumb is toward the tip and stays there (a rod; a shaft may be held either way round)
     if (w < 0.004) { ar.hand.quaternion.identity(); return; }
     ar.el.updateWorldMatrix(true, false);
     ar.el.getWorldQuaternion(qP).invert(); v0.copy(dir).applyQuaternion(qP).normalize();
-    if (v0.z < 0) v0.negate();
+    if (v0.z < 0 && !one) v0.negate();
     qIK.setFromUnitVectors(ZAX, v0);
     const ang = 2 * Math.acos(clamp(Math.abs(qIK.w), 0, 1));
     ar.hand.quaternion.identity().slerp(qIK, w * (ang > 1.3 ? 1.3 / ang : 1));
@@ -2775,7 +2784,7 @@ export function createAnimator(rig) {
     if (!dir && S.tool === 'rod' && !water && !S.transit && mode !== 'helm' && mode !== 'sails' && mode !== 'wheel') { rig.chest.getWorldQuaternion(qP); dir = v3.copy(dirL).applyQuaternion(qP); }
     const aimR = dir && C.gR > 0.5 && !S.transit ? 1 : 0, aimL = dir && st.wL > 0.5 && S.tool === 'rod' && !S.transit ? 1 : 0;
     st.aimR += (aimR - st.aimR) * damp(12, dt); st.aimL += (aimL - st.aimL) * damp(12, dt);
-    if (dir) { v2.copy(dir); aimWrist(rig.R, v2, st.aimR); aimWrist(rig.L, v2, st.aimL); }
+    if (dir) { v2.copy(dir); const rodIn = S.tool === 'rod'; aimWrist(rig.R, v2, st.aimR, rodIn); aimWrist(rig.L, v2, st.aimL, rodIn); }
     else { if (st.aimR > 0.004 || rig.R.hand.quaternion.w < 0.9999) rig.R.hand.quaternion.slerp(qFK.identity(), 1 - st.aimR * 0.9); rig.L.hand.quaternion.slerp(qFK.identity(), 1 - st.aimL * 0.9); }
     if (S.hold) {   // the spear or the gun as he carries it (the look only: the shot is worked out from the hand as posed above)
       HA.mb = st.mb; HA.cw = st.cw; HA.asc = mode === 'dive' ? st.asc : 0; HA.duck = mode === 'dive' ? st.duckK : 0; HA.bed = S.mode === 'dive' ? S.bed ?? 0 : 0; HA.ph = st.ph;
