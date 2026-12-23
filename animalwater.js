@@ -196,6 +196,7 @@ export function shapeOf(sp) {
     print: cet && L > 5 && L * 0.16, blow: cet && !/manatee|dugong/.test(sp.id) ? BLOW[sp.id] ?? { h: clamp(L * 0.35, 0.5, 3), w: 0.6, lean: 0, n: 6, T: 0.22 } : null, hole: L * (0.42 - (sp.id === 'spermwhale' ? 0.02 : 0.13)) };
   for (const s of STATIONS) { const q = F.sec(Math.min(1, s / F.bodyEnd)); G.z.push(F.zOf(s)); G.up.push(q.cy + q.dt); G.down.push(q.db - q.cy); G.w.push(q.w); }
   for (const f of sp.fins || []) if (f.t === 'dorsal' && f.h * L > 0.03 * L && !(G.fin && G.fin.h > f.h * L)) { const q = F.sec(Math.min(1, f.at / F.bodyEnd)); G.fin = { z: F.zOf(f.at + (f.root ?? 0.05) * 0.7), h: f.h * L, top: q.cy + q.dt + f.h * L * 0.92, root: (f.root ?? 0.06) * L }; }
+  if (Math.max(...G.w) > 0.6 * L) G.w = G.w.map((v) => Math.min(v, 0.2 * L));   // (a ray's wing is a thin blade: it parts no more water than a body a fifth as broad)
   shapes.set(sp, G); return G;
 }
 /** How much of the sea's height an animal takes on: all of it at the surface and in the air, none well below (y: its height in its script, L its length). */
@@ -343,7 +344,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
           }
         }
         // white water where the skin meets the sea, more the faster it goes
-        if (now === 1) { let m = k * dt * (0.25 + Math.min(U, 5) * 0.42) * (0.7 + big) * (L > 3 ? 1.9 : 1); m = r() < m ? 1 : 0; if (m) { const sd = r() < 0.5 ? -1 : 1, ex = lx * sd, ez = lz * sd; const qx = px + ex * wide, qz = pz + ez * wide; fx.spawn(WK.foam, qx, sea + 0.07, qz, ex * 0.25 + b.vx * 0.08, 0, ez * 0.25 + b.vz * 0.08, (0.14 + 0.42 * wide) * rr(0.7, 1.3), rr(1.6, 2.8) * (0.6 + 0.6 * big), 0.62, 0, 0.5); } }
+        if (now === 1) { let m = k * dt * (0.25 + Math.min(U, 5) * 0.42) * (0.7 + big) * (L > 3 ? 2.6 : 1); m = r() < m ? 1 : 0; if (m) { const sd = r() < 0.5 ? -1 : 1, ex = lx * sd, ez = lz * sd; const qx = px + ex * wide, qz = pz + ez * wide; fx.spawn(WK.foam, qx, sea + 0.07, qz, ex * 0.25 + b.vx * 0.08, 0, ez * 0.25 + b.vz * 0.08, (0.14 + 0.42 * wide + (L > 3 ? 0.25 : 0)) * rr(0.7, 1.3), rr(1.6, 2.8) * (0.6 + 0.6 * big), 0.62, 0, 0.5); } }
       }
     }
     b.high = Math.max(b.high, clear); if (!clear && back < 0) b.high = 0;
