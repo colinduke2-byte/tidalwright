@@ -327,7 +327,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
         } else if (now < was && was === 2 && vs < -1) spill += splashAt(px, sea, pz, lx, lz, wide, L / NS, -vs, k * (L < 6 ? 0.6 - 0.52 * clean : 0.75), ds, big);
         if (now < was && vs < -1 && b.high >= (L < 6 ? 4 : 3) && b.vy < -1 && !(b.trail > 0) && (L < 6 || i <= 2)) {   // (a whale topples: the great blow is when the chest comes down, not the tail that never quite left)
             // back from the air: the one blow of the whole body, and the bubbles it drags down
-          b.high = 0; b.trail = 1.5; b.hit = V3 * (1 + (1 - clean)); impact(px, pz, Math.max(...HALF(G)) * s * (0.8 + 0.4 * (1 - clean)), L, V3, b.vx, b.vz, clean, k, 1);
+          b.high = 0; b.trail = 1.5; b.hit = V3 * (1 + (1 - clean)); impact(px, pz, Math.min(Math.max(...HALF(G)) * s, 0.13 * L) * (0.8 + 0.4 * (1 - clean)), L, V3, b.vx, b.vz, clean, k, 1);
         }   // coming down on it
         b.out[i] = now;
       } else if (first) b.out[i] = now;
@@ -356,7 +356,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
     }
     // the first of it to part the water, and a back fin on its own, push a small V
     const h = Math.atan2(b.vx, b.vz);
-    if (U > 0.6 && front >= 0 && b.out[front] === 1 && Math.abs(pitch) < 0.7) { A[0] += dt * (1.5 + U) * 0.9; if (A[0] > 1) { A[0] = 0; const zi = G.z[front] * s; vee(x + fxx * zi, z + fzz * zi, h, U, G.w[front] * s + 0.05, 0.32 + 0.85 * big, (L > 3 ? 0.95 : 0.6) * k, L > 3 ? 1.35 : 1); } }
+    if (U > 0.6 && front >= 0 && b.out[front] === 1 && Math.abs(pitch) < 0.7) { A[0] += dt * (1.5 + U) * 0.9; if (A[0] > 1) { A[0] = 0; const zi = G.z[front] * s; vee(x + fxx * zi, z + fzz * zi, h, U, G.w[front] * s + 0.05, 0.32 + 0.85 * big, (L > 3 ? 0.95 : 0.8) * k, L > 3 ? 1.35 : 1); } }
     if (G.fin && U > 0.35 && (front < 0 || !G.cet)) {
       const F = G.fin, fy = y + sp * F.z * s + cp * Math.cos(roll) * F.top * s, qx = x + fxx * F.z * s, qz = z + fzz * F.z * s, sea = seaN + (seaT - seaN) * 0.4;
       const o = fy - sea; if (o > 0.02 && o < 3) {
@@ -364,7 +364,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
         A[2] += dt * (1 + 1.5 * U) * k; if (A[2] > 1) { A[2] = 0; fx.spawn(WK.foam, qx - fxx * F.root * s, sea + 0.07, qz - fzz * F.root * s, 0, 0, 0, (0.2 + 0.34 * big) * rr(0.7, 1.3), rr(2.6, 4.6), 0.9, 0, 0.5); if (U > 1.4) drop(qx, sea + 0.05, qz, b.vx * 0.5 + rr(-0.3, 0.3), rr(0.5, 1.1), b.vz * 0.5 + rr(-0.3, 0.3), 0.022, sea); }
       }
     }
-    if (back >= 0 && U < 0.9) {   // lying there, awash: the swell laps at it and small broken wavelets go out from its sides
+    if (back >= 0 && U < (L < 3 ? 1.7 : 0.9)) {   // lying there, awash: the swell laps at it and small broken wavelets go out from its sides
       A[5] += dt * k * 1.6; if (A[5] > 1) { A[5] = rr(-0.5, 0.2); const i = front + Math.floor(r() * (back - front + 1)), sd = r() < 0.5 ? -1 : 1, w = G.w[i] * s + 0.05, a = yaw + sd * (Math.PI / 2 + rr(-0.5, 0.5)); for (let q = 0; q < 2; q++) { const e = w + q * (0.16 + 0.12 * big); crest(x + fxx * G.z[i] * s + Math.sin(a) * e, z + fzz * G.z[i] * s + Math.cos(a) * e, a + Math.PI / 2, Math.sin(a) * 0.3, Math.cos(a) * 0.3, (0.32 + 0.25 * big) * rr(0.8, 1.3), rr(1.3, 2.1), 1.15 - 0.35 * q); } foamAt(x + fxx * G.z[i] * s + Math.sin(a) * w, z + fzz * G.z[i] * s + Math.cos(a) * w, 0.05, 0.12 + 0.2 * big, rr(1.8, 3), 0.8, 0.1); }
     }
     // a whale's footprint: each beat of the fluke close under the sea turns up a round smooth patch, and one more as it goes under
