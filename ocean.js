@@ -85,6 +85,9 @@ const WAVES = [[58, 0.34, 0.05], [37, 0.22, -0.26], [21, 0.14, 0.32], [12, 0.085
   });
 // Weather sea state. The fair-weather set above grows with WX.wave (long waves most), and three long storm swells
 // (amplitude 0 in fair weather) join in above wave 1.3. SEA is the set the CPU samples: just WAVES until a storm builds.
+// How the sea bends what lies under it (WATER_FRAG bendS): the most metres of shift, the share of folding one wave may make, and how much of the
+// waves' and the ripples' slope counts.
+const BEND = { max: 1.7, fold: 0.3, waves: 1.8, ripples: 3.6 };
 const WAVE_GAIN = [0.55, 0.5, 0.4, 0.3, 0.2];
 WAVES.forEach((w, i) => { w.A0 = w.A; w.gain = WAVE_GAIN[i]; w.small = i >= 3; });
 const STORM_WAVES = [[150, 1.5, 0.18], [96, 1.0, -0.4], [70, 0.6, 0.62]].map(([L, A, off]) => {
@@ -654,6 +657,10 @@ const WATER_FRAG = /* glsl */`
     float jxx = 1.0, jzz = 1.0, jxz = 0.0, sx = 0.0, sz = 0.0, h = 0.0;
     fldA = vFA; fldB = vFB; fldC = vFC;
     vec2 sS = vec2(0.0);   // the slope of the short waves only (21 m and shorter): what the toon bands read
+    // bendS: the slope the picture under the water is bent by. Each wave gives its share, held down where it would turn that picture back on
+    // itself: how far one wave shifts it from one pixel to the next is its steepness x its wave number x the metres of shift, stretched by the
+    // flat angle the sea is looked at (bendQ). Under BEND.fold for every wave, the look-up stays one to one: no loops, no contour lines.
+    vec2 bendS = vec2(0.0); float bendQ = ${glf(BEND.max / BEND.fold)} * length(vWorld - cameraPosition) / max(cameraPosition.y - uTwSea, 0.5);
     for (int i = 0; i < NW; i++) {
       TW_WAVE_END
       vec4 a = uWaveA[i]; vec2 b = uWaveB[i];
@@ -663,6 +670,7 @@ const WATER_FRAG = /* glsl */`
       vec2 kv = a.z * a.xy + (i == 1 ? vFG.zw : i == 0 ? vFG.xy : i > 4 ? vFG.xy * (a.z / uWaveA[0].z) : vec2(0.0));
       float sl = a.w * g * c;
       sx += kv.x * sl; sz += kv.y * sl; h += a.w * g * s;
+      bendS += kv * (sl / (${glf(1 / BEND.waves)} + bendQ * a.z * a.z * a.w * g));
       sS += a.xy * (a.z * sl * smoothstep(0.15, 0.45, a.z));
     }
     float pinch = 1.0 - (jxx * jzz - jxz * jxz);          // > 0 where the surface bunches up into crests
@@ -716,8 +724,9 @@ const WATER_FRAG = /* glsl */`
     vec2 w1 = uWindDir, w2 = vec2(uWindDir.x * 0.6 - uWindDir.y * 0.8, uWindDir.y * 0.6 + uWindDir.x * 0.8);
     vec2 w3 = vec2(uWindDir.x * 0.75 + uWindDir.y * 0.66, uWindDir.y * 0.75 - uWindDir.x * 0.66);
     // (+ uOrgRip: the phase each has gained at local zero, worked out from the origin by the CPU in float64; 0 at home)
-    vec2 rip = w1 * cos(dot(w1, p) * 2.1 - uT * 2.6 + n1 * 5.0 + uOrgRip.x) + w2 * cos(dot(w2, p) * 3.3 - uT * 3.4 + n1 * 7.0 + uOrgRip.y) * 0.7
-             + w3 * cos(dot(w3, p) * 1.25 - uT * 1.9 + n1 * 4.0 + uOrgRip.z) * 1.2;
+    vec3 ripC = cos(vec3(dot(w1, p) * 2.1 - uT * 2.6 + n1 * 5.0 + uOrgRip.x, dot(w2, p) * 3.3 - uT * 3.4 + n1 * 7.0 + uOrgRip.y, dot(w3, p) * 1.25 - uT * 1.9 + n1 * 4.0 + uOrgRip.z)) * vec3(1.0, 0.7, 1.2);
+    vec2 rip = w1 * ripC.x + w2 * ripC.y + w3 * ripC.z;
+    { float s = 0.02 * min(ruffle, 1.6); vec3 b = ripC * s / (${glf(1 / BEND.ripples)} + bendQ * s * vec3(2.5, 2.8, 1.8)); bendS += w1 * b.x + w2 * b.y + w3 * b.z; }
     // Poor light (pk: 0 in fair weather, 1 under a closed sky): with no sun to draw the chop, the three plain ripples showed as one ruled
     // weave out to the horizon. They, and the two short waves of the set, come and go with the gusts there, and give out with distance.
     float pk = smoothstep(0.03, 0.26, uMurk), pkG = 0.0;
@@ -738,7 +747,7 @@ const WATER_FRAG = /* glsl */`
       vec3 bx = hullB + vec3(e, 0.0, 0.0), bz = hullB + vec3(0.0, 0.0, e);
       vec3 gb = vec3(twHullWave(bx, twHullGap(bx).x) - h0, 0.0, twHullWave(bz, twHullGap(bz).x) - h0) / e;
       vec3 gw = transpose(mat3(uHullInv)) * gb;
-      sx += gw.x; sz += gw.z;
+      sx += gw.x; sz += gw.z; bendS += gw.xz / (1.0 + bendQ * 0.3);
     }
     if (hullXK >= 0) {   // the same for the other boat in reach
       vec4 XZ = uHullXZ[hullXK], XM = uHullXM[hullXK];
@@ -1235,10 +1244,15 @@ const WATER_FRAG = /* glsl */`
       // (suv, zW, thick0: the shoreline block above. The depth buffer gives the straight line of sight; light bends down into the
       //  water, so the path it really takes is the depth of the point seen over the cosine of the bent ray: never more than about
       //  1.5 times the depth)
-      vec3 vN = (viewMatrix * vec4(Nd.x, 0.0, Nd.z, 0.0)).xyz;                            // the slope, turned to the screen
-      float bend = 0.55 * min(thick0, 4.0) * (1.0 - smoothstep(0.0, 0.4, uDive) * 0.5);     // metres the picture shifts
-      vec2 ruv = suv + vN.xy * vec2(uGrabPx.x / uGrabPx.y, 1.0) * (bend * uGrabInfo.w / (2.0 * zW));
+      // The picture is shifted over the water by the smooth waves' slope alone (bendS), as many metres as the seabed there is deep, up to
+      // BEND.max: the depth map's own smooth depth, not the distance to whatever stands in this pixel, which jumps at every edge and cut copies out of it.
+      vec3 sh = (viewMatrix * vec4(-bendS.x, 0.0, -bendS.y, 0.0)).xyz * (${glf(BEND.max / 4)} * clamp(dC, 0.0, 4.0) * (1.0 - smoothstep(0.0, 0.4, uDive) * 0.5) / zW);
+      vec2 ruv = suv + sh.xy * vec2(uGrabPx.x / uGrabPx.y, 1.0) * (0.5 * uGrabInfo.w) + (suv - 0.5) * sh.z;
+      ruv = mix(suv, ruv, smoothstep(vec2(0.0), vec2(0.07), min(suv, 1.0 - suv)));         // (nothing to look up beyond the edge of the picture)
       float thick1 = (twViewZ(texture2D(uGrabDepth, ruv).r) - zW) * toPath;
+      // What is close under the surface is hardly shifted (a pile runs on unbroken at the waterline), and neither is a look-up that would land on it from beside it (or it is seen twice).
+      float shF = clamp(min(thick0, max(thick1, 0.0)) * cosT * 1.25, 0.0, 1.0);
+      if (shF < 1.0) { ruv = suv + (ruv - suv) * shF; thick1 = (twViewZ(texture2D(uGrabDepth, ruv).r) - zW) * toPath; }
       float ok = smoothstep(0.0, 0.05, thick1);                                            // behind the water there: usable
       vec3 seen = texture2D(uGrabTex, ruv).rgb; if (ok < 1.0) seen = mix(texture2D(uGrabTex, suv).rgb, seen, ok);   // (the straight one is only read where it is used)
       seen = twToLin(seen);
