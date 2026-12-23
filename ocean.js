@@ -1845,7 +1845,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: sampl
   g.setAttribute('aData', new THREE.BufferAttribute(dat, 4));   // across (-1..1), age (0..1), strength, distance from bow
   g.setIndex(idx);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, uNzO: NZ_O, uFoamTex: { value: foamTexture() }, uShallow: ocean.uniforms?.uShallow ?? { value: new THREE.Color('#4fc3cf') }, ...HULL, ...HULLX },
+    uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, uNzO: NZ_O, uFoamTex: { value: foamTexture() }, uGrain: { value: 1 }, uShallow: ocean.uniforms?.uShallow ?? { value: new THREE.Color('#4fc3cf') }, ...HULL, ...HULLX },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       attribute vec4 aData; varying vec4 vData; varying vec2 vW; varying vec3 vP;${WAKE_LAY}
@@ -1854,7 +1854,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: sampl
       ${NOISE_GLSL}
       ${HULL_GLSL}
       ${FOAM_GLSL}
-      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK; varying vec4 vData; varying vec2 vW; varying vec3 vP;
+      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK, uGrain; varying vec4 vData; varying vec2 vW; varying vec3 vP;
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
         if (twInHullX(vP)) discard;                                                         // nor inside another boat
@@ -1863,7 +1863,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: sampl
         // How much of the water is white (0..1), the same foam the whitecaps are cut from (foamtex.js): the two arms of the V
         // and the churn astern start as one sheet, open into holes and patches as they age, and end as loose flecks.
         vec4 ft = twFoamTex(vW); vec2 fdx = dFdx(vW), fdy = dFdy(vW); float fp = sqrt(length(fdx) * length(fdy));
-        ft.x = clamp(0.5 + (texture2D(uFoamTex, vW * 0.25).r - 0.5) * 0.50 + (texture2D(uFoamTex, vec2(vW.y, -vW.x) * 0.61).r - 0.5) * 0.46 + (ft.x - 0.5) * 0.16, 0.0, 1.0);   // much smaller holes than the open sea's: fine broken foam, never scraps as wide as the wake
+        ft.x = clamp(0.5 + (texture2D(uFoamTex, vW * 0.25 * uGrain).r - 0.5) * 0.50 + (texture2D(uFoamTex, vec2(vW.y, -vW.x) * 0.61 * uGrain).r - 0.5) * 0.46 + (ft.x - 0.5) * 0.16, 0.0, 1.0);   // much smaller holes than the open sea's: fine broken foam, never scraps as wide as the wake
         float ue = u + (ft.z - 0.5) * (0.24 + 0.42 * smoothstep(1.0, 4.0, d) * exp(-0.1 * d)) + 0.16 * exp(-0.14 * d);   // ragged, not ruled, edges (most of all beside her, where the strip is narrow and its rim runs dead straight from the bow)
         float edge = smoothstep(0.28, 0.72, ue) * (1.0 - smoothstep(0.76, 1.0, ue));      // the two arms of the V
         float rw = smoothstep(1.0, 1.6, uWindK);                                          // a rough sea tears the wake up sooner
@@ -1895,9 +1895,10 @@ export function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: sampl
   const trail = [];   // newest first: { x, z, lx, lz, t, s }
   const pool = [];    // recycled samples, so a moving boat allocates nothing
   const width = (d) => 1.05 * (1 - Math.exp(-d / 1.4)) + 0.13 * Math.max(0, d - 4);
-  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
+  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0, aft = 0;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
   function put(t, x, z, kx, kz, age, s, k = 0) {   // (cut short on the inside of a turn, it fades out there: no straight edge)
     d += Math.hypot(x - px, z - pz); px = x; pz = z;
+    if (d <= 6 * wl) aft = age; age = Math.max(0, age - aft * (1 - 1 / Math.max(1, wl)));   // a long ship's foam is young at her stern, not where her bow cut that water (at 2 m/s a brig's had faded before it was clear of her)
     const hard = sstep(0.018, 0.085, Math.abs(k) * Math.max(1, wl));   // hard over, her quarter skids: she churns a broader, whiter road, whitest outside, and it lasts
     const w = (1 + 0.35 * hard) * (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.15 * s);   // a little wider at speed
     const tail = sstep(0, 12 * wl, D - d);   // it thins out to nothing at its end, wherever that is: a young wake (she has just appeared under way) was cut straight across the sea
@@ -1919,7 +1920,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: sampl
     },
     // (bx, bz): bow; (lx, lz): unit vector to port; strength 0..1 from boat speed.
     update(t, bx, bz, lx, lz, strength, widthK = 1, lengthK = 1) {
-      wk = widthK; wl = lengthK;
+      wk = widthK; wl = lengthK; mesh.material.uniforms.uGrain.value = 1 / Math.max(1, wl) ** 0.75;   // (a wider wake is torn into larger pieces: at the sloop's grain a ship's showed the pattern's repeat)
       const last = trail[0];
       if (last && (t < last.t || Math.hypot(bx - last.x, bz - last.z) > 30)) { while (trail.length) pool.push(trail.pop()); }   // clock or boat jumped
       backOver(trail, pool, bx, bz, lx, lz);
@@ -1931,7 +1932,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: sampl
       }
       while (trail.length && (t - trail[trail.length - 1].t > life || trail.length > WAKE_MAX - 1)) pool.push(trail.pop());
       D = trailLength(trail, bx, bz);
-      n = 0; d = 0; px = bx; pz = bz;
+      n = 0; d = 0; aft = 0; px = bx; pz = bz;
       put(t, bx, bz, lx, lz, 0, strength, trail[0]?.k);   // live head pinned to the bow
       for (let i = 0; i < trail.length; i++) { const s = trail[i]; put(t, s.x, s.z, s.lx, s.lz, clamp((t - s.t) / life, 0, 1), s.s, s.k); }
       g.attributes.position.needsUpdate = g.attributes.aData.needsUpdate = true;
