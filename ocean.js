@@ -1904,7 +1904,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
     for (let side = 1; side >= -1; side -= 2) {
       const o = n * 2 + (side > 0 ? 0 : 1), wi = innerWidth(w, k, side), vx = x + kx * wi * side, vz = z + kz * wi * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
-      dat[o * 4] = side * wi / w; dat[o * 4 + 1] = age * (1 - 0.3 * hard); dat[o * 4 + 2] = s * tail * (1 + (k * side < 0 ? 0.6 : 0.15) * hard); dat[o * 4 + 3] = wl === 1 ? d : d / wl;
+      dat[o * 4] = side * wi / w; dat[o * 4 + 1] = age * (1 - 0.3 * hard); dat[o * 4 + 2] = s * tail * (1 + (k * side < 0 ? 0.6 : 0.15) * hard) * (wi < w ? sstep(0.55, 1, wi / w) : 1);   // (cut short on the inside, it fades out there: no straight edge) dat[o * 4 + 3] = wl === 1 ? d : d / wl;
     }
     n++;
   }
@@ -2030,7 +2030,7 @@ export function createLongWake(scene, ocean) {
     for (let j = 0; j < 3; j++) {
       const side = j - 1, o = n * 3 + j, wi = innerWidth(w, k, side), vx = x + kx * wi * side, vz = z + kz * wi * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.03; pos[o * 3 + 2] = vz;
-      dat[o * 4] = w > 0 ? side * wi / w : side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s * tail; dat[o * 4 + 3] = d / wl;
+      dat[o * 4] = w > 0 ? side * wi / w : side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s * tail * (wi < w ? sstep(0.55, 1, wi / w) : 1); dat[o * 4 + 3] = d / wl;
     }
     n++;
   }

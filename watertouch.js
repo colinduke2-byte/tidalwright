@@ -193,7 +193,7 @@ export const touch = {
       let gap = 0; for (const q of [0.35, 0.8, 1.4]) if (D.solid(x + ox * q, z + oz * q) > 0.3) { gap = q; break; }
       if (gap) {
         B.wall = sd; B.wallT = 1.5; const s = surf(x, z), rise = (s - D.ocean.heightAt(x, z, T - 0.2)) / 0.2, k = clamp(Math.max(rise * 1.6, B.into * 2.2, Math.abs(boat.speed) * 0.25), 0, 1.4), gx = x + ox * gap * 0.5, gz = z + oz * gap * 0.5;
-        if (r() < 0.25 + 0.6 * k) { touch.foam(1, gx, gz, 0.2, rr(0.12, 0.2) + 0.16 * k, 1.8 + k, 0.45 + 0.25 * k, 0.12); if (k > 0.22) touch.drops(2 + 7 * k, gx, s, gz, 0.1, 0.7 + 1.9 * k, 0.12, 0.012, oz * rr(-0.5, 0.5), ox * rr(-0.5, 0.5)); if (k > 0.3 && r() < 0.2) touch.ring(gx, gz, 0.9, 1.2, 0.5); }
+        if (r() < 0.25 + 0.6 * k) { touch.foam(1, gx, gz, 0.2, rr(0.2, 0.36) + 0.16 * k, 2.4 + k, 0.55 + 0.25 * k, 0.12); if (k > 0.22) touch.drops(2 + 7 * k, gx, s, gz, 0.1, 0.7 + 1.9 * k, 0.12, 0.012, oz * rr(-0.5, 0.5), ox * rr(-0.5, 0.5)); if (k > 0.3 && r() < 0.2) touch.ring(gx, gz, 0.9, 1.2, 0.5); }
       } else if (B.wall && (B.wallT -= 0.09) <= 0) B.wall = 0;
     }
     // the anchor: it goes in with a plunge, the chain cuts the sea, and it all comes home dripping
@@ -208,7 +208,7 @@ export const touch = {
         // she surges back on a wave: the chain lifts out of the sea and lets its water go
         const run = Math.hypot(rx - a.x, rz - a.z), pull = dt > 0 ? (run - B.run) / dt : 0; B.run = run; B.tight += (clamp(pull * 1.6, 0, 1) - B.tight) * Math.min(1, dt * (pull > 0.1 ? 5 : 0.8));
         if (a.state === 'set' && B.tight > 0.12 && far(rx, rz, 45) === false) { B.drip += dt * 16 * B.tight; for (; B.drip > 1; B.drip--) { const q = k * (0.35 + 0.65 * r()); touch.drip(rx + (a.x - rx) * q, ry + (a.y - ry) * q, rz + (a.z - rz) * q, null, 0, 0, 0.13); } }
-        if (a.state === 'raising') { B.drip += dt * 14; for (; B.drip > 1; B.drip--) { const q = r() * k; touch.drip(rx + (a.x - rx) * q, ry + (a.y - ry) * q, rz + (a.z - rz) * q); } }
+        if (a.state === 'raising') { B.drip += dt * 26; for (; B.drip > 1; B.drip--) { const q = r() * k; touch.drip(rx + (a.x - rx) * q, ry + (a.y - ry) * q, rz + (a.z - rz) * q); } }
       } else B.chain.on = false;
     }
     // she touches the ground: the water under her is pushed out to both sides, and each lift of the swell works it while she sits there

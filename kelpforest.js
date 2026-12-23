@@ -148,11 +148,11 @@ const KELP_VERT = /* glsl */`
     }
   }
   // the canopy floats: it lies on the sea that is there, wave by wave (uKSea: its height on a net of 7 by 7 points round you), some of it awash
-  float kUp = smoothstep(0.80, 0.985, kH);
+  float kUp = smoothstep(0.86, 0.935, kH);   // (its tops lie flat: what is only their last twelfth of a tall plant hung a metre and more under the surface)
   if (kUp > 0.0 && uKOrg.z > 0.0) {
     vec2 g = (kW.xz + kOff - kOff0 - uKOrg.xy) / uKOrg.z; vec2 fr = fract(clamp(g, 0.0, 5.999)), e6 = min(g, 6.0 - g); int gi = int(clamp(g.x, 0.0, 5.999)) + 7 * int(clamp(g.y, 0.0, 5.999));
     float sea = mix(mix(uKSea[gi], uKSea[gi + 1], fr.x), mix(uKSea[gi + 7], uKSea[gi + 8], fr.x), fr.y);
-    kSink -= kUp * (0.17 + sea * smoothstep(-1.0, 0.0, min(e6.x, e6.y)));
+    kSink -= kUp * ((1.0 - kH) * kHt * 0.93 + 0.02 + 0.26 * fract(sin(dot(kIp.xz, vec2(0.129, 0.782))) * 437.58) + sea * smoothstep(-1.0, 0.0, min(e6.x, e6.y)));
   }
   vec3 kWo = vec3(kOff.x, -kSink, kOff.y);
   vec3 kc0 = instanceMatrix[0].xyz, kc1 = instanceMatrix[1].xyz, kc2 = instanceMatrix[2].xyz;
@@ -1329,7 +1329,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
           pushes[0].set(pp.x, pp.y, pp.z, 1.5);
           trailT -= dt; if (trailT <= 0) { trailT = 0.35; pushes[1].set(trail.x, trail.y, trail.z, 1.1); trail.copy(pp); }
         } else { pushes[0].w = 0; pushes[1].w = 0; trail.set(0, -1e4, 0); }
-        pushes[2].w = 0;
+        pushes[2].w = 0; U.org.value.z = 0;
         // swimming through it (below the tops) is slower, and rustles
         let dk = 0;
         if (pp && inWater) {
