@@ -106,10 +106,10 @@ export const touch = {
     for (let i = 0; i < n; i++) { const a = i / n * TAU + rr(-0.1, 0.1), px = x + Math.sin(a) * R, pz = z + Math.cos(a) * R; touch.drops(2, px, surf(px, pz), pz, 0.05, rr(0.7, 1.5), 0.4, 0.012); if (i % 2) touch.foam(1, px, pz, 0.08, rr(0.1, 0.2), 1.8, 0.6); if (i % 4 === 0) touch.ring(px, pz, 0.45, 1, 0.7); }
     touch.ring(x, z, R * 1.4, 1.6, 0.8);
   },
-  drip(x, y, z, floor = null, vx = 0, vz = 0, ring = 0.16) {
+  drip(x, y, z, floor = null, vx = 0, vz = 0, ring = 0.16, big = 1) {
     if (!D || far(x, z, 45)) return; const W = water(); if (!W) return; const s = floor ?? surf(x, z), h = y - s; if (h < 0.03) return;
     const vy = rr(-0.25, 0), ft = (vy + Math.sqrt(vy * vy + 19.6 * h)) / 9.8;
-    W.fx.spawn(WK.drop, x, y, z, vx, vy, vz, rr(0.008, 0.013), ft + 0.4, rr(0.55, 0.85), 9.8, 0.05, s);
+    W.fx.spawn(WK.drop, x, y, z, vx, vy, vz, rr(0.008, 0.013) * big, ft + 0.4, rr(0.55, 0.85), 9.8, 0.05, s);
     if (floor === null && ring > 0) { const f = falls[fallI]; fallI = (fallI + 1) % NF; f.t = ft; f.x = x + vx * ft; f.z = z + vz * ft; f.r = ring * rr(0.8, 1.3); }
   },
   cut(o, x, z, dt, w = 0.03) {
@@ -208,7 +208,9 @@ export const touch = {
         // she surges back on a wave: the chain lifts out of the sea and lets its water go
         const run = Math.hypot(rx - a.x, rz - a.z), pull = dt > 0 ? (run - B.run) / dt : 0; B.run = run; B.tight += (clamp(pull * 1.6, 0, 1) - B.tight) * Math.min(1, dt * (pull > 0.1 ? 5 : 0.8));
         if (a.state === 'set' && B.tight > 0.12 && far(rx, rz, 45) === false) { B.drip += dt * 16 * B.tight; for (; B.drip > 1; B.drip--) { const q = k * (0.35 + 0.65 * r()); touch.drip(rx + (a.x - rx) * q, ry + (a.y - ry) * q, rz + (a.z - rz) * q, null, 0, 0, 0.13); } }
-        if (a.state === 'raising') { B.drip += dt * 26; for (; B.drip > 1; B.drip--) { const q = r() * k; touch.drip(rx + (a.x - rx) * q, ry + (a.y - ry) * q, rz + (a.z - rz) * q); } }
+        if (a.state === 'raising') { B.drip += dt * 34; for (; B.drip > 1; B.drip--) { const q = (1 - r() * r()) * k; touch.drip(rx + (a.x - rx) * q, ry + (a.y - ry) * q, rz + (a.z - rz) * q, null, 0, 0, 0.2, rr(1.2, 2.1)); }   // (most from the links just out of the sea)
+          if (a.y < s && r() < dt * 3.5) { touch.foam(1, cx, cz, 0.12, rr(0.12, 0.24), 1.6, 0.6); touch.ring(cx, cz, rr(0.5, 0.8), 1.2, 0.7); }   // each link breaks the surface as it comes
+        }
       } else B.chain.on = false;
     }
     // she touches the ground: the water under her is pushed out to both sides, and each lift of the swell works it while she sits there

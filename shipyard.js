@@ -394,6 +394,7 @@ export function applyTune(boat, tier, up = {}) {
     // over a shoaling bottom it overhangs the water (tests/ship/ground-node.mjs)
     T.probes = [G.bow - 0.2, G.bow * 0.5, 0, -3.1];
     if (G.smack) T.spar = G.bow + 1.0;
+    if (!D.wakeL && !T.twin) { T.wakeW = G.beamK + 0.03; T.wakeL = (G.bow + 3.3) / 7; }   // her foam starts at her own stern (look only: on a brig the sloop's wake was narrower than her hull and had faded before it left her)
     if (G.cat) T.twinProfile = G.twinProfile || (G.twinProfile = catProfile(G, HULL_MASK_N));
   } else T.probes = PROBES0;
   const keel = up.keel | 0, rud = up.rudder | 0, winch = up.winch | 0;
