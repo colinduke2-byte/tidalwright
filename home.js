@@ -48,6 +48,7 @@ import * as Kit from './town-kit.js';
 import * as S from './shore.js';
 import { SHARED } from './shared.js';
 import { drawBuilding, farShell, floorOf, toWorld, roomSolid, BUILDING_IDS, KEEPSAKES } from './home-look.js';
+import { groundPlots } from './home-ground.js';
 import { coopHub } from './coophome.js';
 import { oneRoom } from './town-rooms.js';   // the room in the house: its furniture and its light
 import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
@@ -567,6 +568,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     }
     // a shore boulder or a palm of the island's own whose middle is on a built plot, under a deck or under a wall of ours: the building stands over it, so it stops nobody up there
     if (placed.boxes.length || placed.floors.length) { placed.under = world.obstacles.filter((o) => !o.home && !o.bush && (walkAt(o.x, o.z) != null || inPlot(o) || !clearOf(o.x, o.z, placed.boxes, [], 0.1))); drop(world.obstacles, placed.under); }
+    if (world.keyClear) world.keyClear(IDS.filter((id) => lvOf(id)).flatMap((id) => groundPlots(plots[id], placed.info[id])));   // and no grass through its floor
     for (const id of IDS) if (was[id] !== placed.of[id]) unsettled.add(id);
     doors.clear();
   }

@@ -79,6 +79,7 @@ export const MODULES = {
   'glowbays.js': ['home-bound', 'two bays on atoll and mangrove (:98)'],
   'guides.js': ['home-bound', 'ISL by id (:40); animal guides lead to home secrets'],
   'home-look.js': ['home-bound', 'the Key buildings'],
+  'home-ground.js': ['home-bound', 'the plants and stones of the Key that stand under its buildings'],
   'home.js': ['home-bound', 'Driftwood Key claim and building plots'],
   'integrate.js': ['home-bound', 'Key jetty hooks and outpost jetties'],
   'island-life.js': ['home-bound', 'native animals per island id (:1692); Key dock perches (:1339)'],
