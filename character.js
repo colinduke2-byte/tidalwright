@@ -2736,7 +2736,7 @@ export function createAnimator(rig) {
     // feet on what is under them (S.ground or S.groundN): hips down to the lower foot, legs by IK, soles to the surface
     fp.update(dt, S, group === 'ground' && base !== 'air' && st.air < 0.3 && !water && !S.transit);
     rig.setGrip('L', C.gL); rig.setGrip('R', C.gR);
-    const gearOn = water || (S.transit && ((S.transit.kind === 'climb' || S.transit.kind === 'ladder') && S.transit.u < 0.75));
+    const onIt = S.transit && (S.transit.kind === 'climb' || S.transit.kind === 'ladder'), gearOn = onIt ? S.transit.u < 0.2 : water;   // (fins and mask come off with the hands on the ladder, not on deck)
     if (rig.LL.fin.visible !== !!gearOn) { rig.LL.fin.visible = rig.RL.fin.visible = !!gearOn; rig.mask.visible = !!gearOn; if (rig.setSuit) rig.setSuit(!!gearOn); }   // the bathing costume, if the look has one
     rig.inDive = mode === 'dive';
     const hatOn = rig.hasHat && (mode !== 'dive' || rig.hatKind === 'bandana') && !rig.hatOff;   // hatOff: below decks (cabins.js)

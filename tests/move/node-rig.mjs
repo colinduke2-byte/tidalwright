@@ -39,14 +39,14 @@ export async function playerRig() {
     /** moor her still at (x, z) heading h */
     moor(x, z, heading = 0) { R.hold = { x, z, heading }; boat.position.set(x, 0, z); boat.heading = heading; boat.speed = 0; for (let i = 0; i < 30; i++) R.step(); },
     /** fit her as shipyard.js does for a tier id (her model, helm height, reach, deck and boarding plan) */
-    setTier(id) {
+    setTier(id, up = {}) {
       const tier = Y.TIERS.findIndex((T) => T.id === id), G = RIG[tier], model = boat.debug.model, small = !!G.small;
-      if (tier) refitBoatModel(model, ocean.look, { tier, up: {}, look: { name: 'Sea Otter' } });
+      if (tier) refitBoatModel(model, ocean.look, { tier, up, look: { name: 'Sea Otter' } });
       boat.group.traverse((o) => { if (o.name === 'tw-ladder') { o.visible = tier === 0; o.position.y = 0.78; } });
       boat.helmY = small || G.lift ? model.captain.position.y + 0.02 : undefined;
       boat.boardReach = Y.boardReachFor(tier, 0); boat.deck = tier ? G.deck : null; boat.deckSolid = G.deck; crewM.setDeck(boat.deck);
       boat.boarding = null;
-      if (tier) L.fitBoarding(boat, model, { G, tierId: id, deck: boat.deck, up: {}, helmY: boat.helmY ?? 0.8 }); else L.ensureBoarding(boat);
+      if (tier) L.fitBoarding(boat, model, { G, tierId: id, deck: boat.deck, up, helmY: boat.helmY ?? 0.8 }); else L.ensureBoarding(boat);
       return boat.boarding;
     },
     keysTo(arr = []) { keys.clear(); for (const k of arr) keys.add(k); },
