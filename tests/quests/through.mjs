@@ -330,6 +330,9 @@ async function doStep(id, choice, S, i, name, fault, notes) {
     if (!r.ok) fault(`step ${i}: cannot come alongside: ${JSON.stringify(r)}`);
     await ev(() => __tw.advance(1));
     notes.push(`step ${i}: ${inc.depth.toFixed(1)} m of water; prompt "${await ev(() => __tw.player.prompt)}"`);
+    // aground at low water: a player waits for the tide, lying by her
+    const w = await ev(() => { const b = __tw.boat, x = b.position.x, z = b.position.z; let t = 0; while (/Wait for the flood/.test(__tw.player.prompt || '') && t < 1500) { __tw.advance(10); t += 10; b.position.x = x; b.position.z = z; b.speed = 0; } return { t, prompt: __tw.player.prompt }; });
+    if (w.t) notes.push(`step ${i}: waited ${w.t} s for the flood; then prompt "${w.prompt}"`);
     await look(name + '-boat', inc.x, inc.z, 16, 5);
     if (S.k === 'reach') { await pic(name); return; }
     await pic(name);
