@@ -233,17 +233,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const mouse = { held: false, pressed: false, released: false, aim: false, ndc: new THREE.Vector2(), has: false };
   let pPressed = false, pReleased = false, rDown = false, padL = false, padR = false;
   function aimEdge(down) { if (down === rDown) return; rDown = down; if (toggleOn('aim')) { if (down) mouse.aim = !mouse.aim; } else mouse.aim = down; }
-  // A finger with the spear in hand: a short swipe only looks round (camera.js); held still for FINGER.hold s it draws (a speargun: raises it to
-  // the eye), and letting go throws or shoots. A quick tap throws or shoots at once. Until this every look round ended in a throw.
-  const FINGER = { hold: 0.16, px: 12 }; let fin = null, finShot = false, finTap = 0;
-  const finOn = (f) => { f.on = true; if (isGun()) mouse.aim = true; else { mouse.held = true; pPressed = true; } };
-  const finUp = (f, shoot) => { const tap = shoot && !f.on; fin = null; if (tap) finOn(f); if (!f.on) return; if (!isGun()) { if (tap) finTap = 1; else { mouse.held = false; pReleased = true; } } else if (shoot) { mouse.aim = true; pPressed = true; finShot = true; } else mouse.aim = false; };
-  domElement.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch' && e.button === 0 && player.tool === 'spear' && !e.twPad) { if (!fin) fin = { id: e.pointerId, x: e.clientX, y: e.clientY, t: 0, on: false }; return; }
-    if (e.button === 0) { mouse.held = true; pPressed = true; padL = !!e.twPad; } if (e.button === 2) { padR = !!e.twPad; aimEdge(true); } });
-  window.addEventListener('pointercancel', (e) => { if (fin && e.pointerId === fin.id) finUp(fin, false); });
-  window.addEventListener('pointerup', (e) => { if (fin && e.pointerId === fin.id) { finUp(fin, true); return; } if (e.button === 0) { padL = false; if (mouse.held) { mouse.held = false; pReleased = true; } } if (e.button === 2) { padR = false; aimEdge(false); } });
-  window.addEventListener('blur', () => { fin = null; if (mouse.held) { mouse.held = false; pReleased = true; } mouse.aim = false; rDown = false; padL = padR = false; });
+  domElement.addEventListener('pointerdown', (e) => { if (e.button === 0) { mouse.held = true; pPressed = true; padL = !!e.twPad; } if (e.button === 2) { padR = !!e.twPad; aimEdge(true); } });
+  window.addEventListener('pointerup', (e) => { if (e.button === 0) { padL = false; if (mouse.held) { mouse.held = false; pReleased = true; } } if (e.button === 2) { padR = false; aimEdge(false); } });
+  window.addEventListener('blur', () => { if (mouse.held) { mouse.held = false; pReleased = true; } mouse.aim = false; rDown = false; padL = padR = false; });
   window.addEventListener('pointermove', (e) => {
     // a second button pressed or let go while another is down comes as a move (pointer events are chorded)
     if (e.pointerType === 'mouse') {
@@ -252,7 +244,6 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       if (l && !mouse.held && r && e.target === domElement) { mouse.held = true; pPressed = true; }
       else if (!l && mouse.held && !padL) { mouse.held = false; pReleased = true; }
     }
-    if (fin && e.pointerId === fin.id && !fin.on && Math.hypot(e.clientX - fin.x, e.clientY - fin.y) > FINGER.px) fin = null;   // a swipe: it looks
     const r = domElement.getBoundingClientRect();
     mouse.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); mouse.has = true;
   });
@@ -1776,10 +1767,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const _mv = new THREE.Vector3();
   function update(dt, t, input) {
     player._t = t;
-    if (fin && !fin.on && (fin.t += dt) >= FINGER.hold) finOn(fin);
-    if (finTap && ++finTap > 2) { finTap = 0; mouse.held = false; pReleased = true; }   // (a tap: a frame of drawing, then the throw)
     mouse.pressed = pPressed; mouse.released = pReleased; pPressed = pReleased = false;
-    if (finShot && !mouse.pressed) { finShot = false; if (!fin) mouse.aim = false; }   // (the gun comes down after the shot, not with it)
     const pressed = input.pressed ?? NO_KEYS;
     player.spearApi.jabbed = false;
     kit.update(dt, t, input);   // spear.js: fish wariness and the stillness bonus, gun bands, the stringer, sounds

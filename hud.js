@@ -69,7 +69,7 @@ export const HUD_ZOOM_SELECTORS = ['.hud', '.keys', '.hint', '.tool', '.breath',
 const HUD_PROMPTS = ['.poi-prompt', '.lm-prompt', '.wk-prompt', '.kelp-prompt', '.lh-prompt', '.ru-prompt', '.geo-prompt'];
 // What has no work to do while a panel is open. LIVE: the readouts and controls of sailing and walking; NEWS: passing notices, which a shop
 // may still answer with but the title and pause menus have no use for. The save notice (.twm-toast) belongs to the menu and always stays.
-const LIVE = ['.hint', '.keys', '.tool', '.touch', '.sailhint', '.tw-tide', '.twc', '.twc-hint', '.twc-cross', '.inv-bar', '.twmap-open', '.twe', '.twbk-root', '.twbd-heard', '.twfh-offer', '.twfh-hint', '.tw-tip-card', '.tw-touch2', '.tw-tkey', '.tw-tmore', '.fx-panel', '.fx-lure', '.bw-gauge', '.twsn-read', ...HUD_PROMPTS];
+const LIVE = ['.hint', '.keys', '.tool', '.touch', '.sailhint', '.tw-tide', '.twc', '.twc-hint', '.twc-cross', '.inv-bar', '.twmap-open', '.twe', '.twbk-root', '.twbd-heard', '.twfh-offer', '.twfh-hint', '.tw-tip-card', '.tw-touch2', '.tw-tkey', '.fx-panel', '.fx-lure', '.bw-gauge', '.twsn-read', ...HUD_PROMPTS];
 const NEWS = ['.tw-col', '.twach-toast', '.msg', '.breath', '.rp-tags', ...HUD_ZOOM_SELECTORS.filter((q) => q !== '.tw-hudnote')];
 const COL_SKIP = /^(:root|body|\.twm-toast|\.tw-hudnote|\.tw-touch2|\.tw-mid)/;   // :root keeps the plain HUD_STYLE numbers; the rest is touch, narrow-window and zoomed-piece rules
 const CSS_RAW = `
@@ -190,11 +190,6 @@ body .twg-fps { box-sizing: border-box; height: 40px; padding: 0 12px; font-size
   body.tw-fight > .twj-toast { visibility: hidden; }
 }
 @media (pointer: coarse) and (max-height: 520px) and (min-width: 761px) {
-  /* the small buttons go beside the map button, so the readouts end above the steering buttons */
-  body .twg-gear { left: calc(68px + env(safe-area-inset-left, 0px)); right: auto; top: calc(${S.edge}px + env(safe-area-inset-top, 0px)); bottom: auto; }
-  body > .tw-touch2 { left: calc(120px + env(safe-area-inset-left, 0px)); right: auto; top: calc(${S.edge}px + env(safe-area-inset-top, 0px)); bottom: auto; flex-direction: row-reverse; }
-  body .twg-fps { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; top: calc(68px + env(safe-area-inset-top, 0px)); bottom: auto; }
-  body.tw-fight .twg-fps { left: auto; right: calc(68px + env(safe-area-inset-right, 0px)); top: calc(136px + env(safe-area-inset-top, 0px)); }   /* (the fishing panel has the left) */
   body > .tw-col { top: calc(${S.edge}px + env(safe-area-inset-top, 0px)); right: calc(68px + env(safe-area-inset-right, 0px)); width: 158px; }
 }
 /* narrow windows have no room for the key hints beside the tool bar (touch devices never show them): the Controls list in the menu has them */
@@ -235,7 +230,6 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   const narrowQ = typeof matchMedia === 'function' ? matchMedia('(max-width: 760px)') : null;
   let narrow = null;
   function stack() {
-    if (coarse) { narrow = false; return; }   // touch: touchcards.js has the one place for notices
     const n = !!(narrowQ && narrowQ.matches);
     if (n) { for (const sel of MID) { const e = document.querySelector('body > ' + sel); if (e) mid.appendChild(e); } }   // also picks up a notice made after start
     else if (narrow) { for (const e of [...mid.children]) document.body.appendChild(e); }
@@ -274,7 +268,7 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   // over each other: stack the ones that are showing, under the compass and tide line, in this order (wide windows only)
   const CENTRE = ['.msg', '.inv-note', '.poi-toast', '.geo-toast', '.wk-toast', '.lm-toast', '.ru-toast', '.lh-toast', '.bw-toast', '.twev', '.tw-tip-toast', '.twc-hint', '.twb-toast', '.rp-toasts'];
   function stackCentre() {
-    if (narrow || coarse || typeof getComputedStyle !== 'function') return;
+    if (narrow || typeof getComputedStyle !== 'function') return;
     let y = innerHeight < 620 ? 96 : 132;   // under the compass and the tide line; a low window has no height to spare
     for (const sel of CENTRE) {
       const e = document.querySelector('body > ' + sel); if (!e) continue;

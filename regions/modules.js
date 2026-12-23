@@ -230,7 +230,6 @@ export const MODULES = {
   'footplant.js': ['global'],
   'galley.js': ['global'],
   'gamepad.js': ['global'],
-  'touchcards.js': ['global'],
   'touchkeys.js': ['global'],
   'ground-detail.js': ['global'],
   'ground-paint.js': ['global'],
