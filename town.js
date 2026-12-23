@@ -538,7 +538,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (!L) { const l0 = yield* layoutGen(); if (!L) L = l0; }   // the far and near builds may both start from nothing: the first layout stays
     yield 'layout';
     const H = groundMemo(), rng = mulberry(4242), Q = L.quay;
-    const Kt = Kit.makeKit(H); KT = Kt; Kt.wins = []; Kt.posts = []; Kt.hung = []; Kt.doorLamps = []; Kt.solid.det = []; const b = Kt.solid, g = Kt.glass, P = Kt.P; P.leaves = Object.assign(leafTarget(), { toUV: L.toUV });
+    const Kt = Kit.makeKit(H); KT = Kt; Kt.wins = []; Kt.posts = []; Kt.hung = []; Kt.doorLamps = []; Kt.solid.det = []; Kt.solid.pos = new Kit.NumList(2.6e6); Kt.solid.col = new Kit.NumList(2.6e6); Kt.solid.sway = new Kit.NumList(9e5); const b = Kt.solid, g = Kt.glass, P = Kt.P; P.leaves = Object.assign(leafTarget(), { toUV: L.toUV });
     const obstacles = Kt.obstacles, boxes = [], walk = [];
     doorsAcc = [];
     for (const k in L.doors) { const D = L.doors[k]; D.open = 0; D.idle = 0; D.idx = -1; D.inside = 0; delete D.gv; }
@@ -789,6 +789,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // ── the meshes
     // the detailed mesh does not cast shadows (they would cost every triangle twice): a coarse proxy of the houses and the quay does, and draws nothing
     // It is drawn by areas (town-lod.js): `mesh` is the whole of it and stands in no scene; the chunks are stretches of the same buffer, and they do.
+    b.pos = b.pos.done(); b.col = b.col.done(); b.sway = b.sway.done();
     const cut = yield* splitSolid(b, L, over), part = (name, mat, c, order = 0) => { const m = new THREE.Mesh(c.geo, mat); m.name = name; m.userData.area = c.name; m.castShadow = false; m.receiveShadow = false; m.renderOrder = order; c.mesh = m; return m; };
     const mesh = new THREE.Mesh(cut.whole, solid2Tide()), solids = cut.chunks.map((c) => part('town-buildings', solid2Tide(), c)); for (const m of solids) m.receiveShadow = true;   // (not the twin: the doors lie flush on its walls, and their draw order decides the few pixels where the two meet exactly)
     yield 'mesh:town';

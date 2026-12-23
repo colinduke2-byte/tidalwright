@@ -10,7 +10,7 @@ import { groundDirtySince } from './terrain.js';
 import { REGION } from './region.js';
 import { onShift } from './origin.js';
 
-const CELL = 4, N = 1 << 16, MASK = N - 1;   // lattice points a metre; points kept (direct mapped, 0.75 MB)
+const CELL = 4, N = 1 << 18, MASK = N - 1;   // lattice points a metre; points kept (direct mapped, 3 MB: the home reef alone has 170,000, and in a quarter of the room its fish pushed each other's out)
 const grids = new WeakMap();
 export function floorGrid(world) {
   let G = grids.get(world); if (G) return G;
@@ -30,6 +30,17 @@ export function floorGrid(world) {
       const a = h[slot(ix, iz)], b = h[slot(ix + 1, iz)], c = h[slot(ix, iz + 1)], d = h[slot(ix + 1, iz + 1)];
       G.steep = Math.max(a, b, c, d) - Math.min(a, b, c, d) > 0.22;
       return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+    },
+    /** How deep the capsule q (its two ends a and b) of radius r is in the kept floor, at ns + 1 places along it (m, below 0: clear of it by that much); beside
+     *  a rock's edge the rock's top counts (the exact floor was never more than 0.08 m over it in 80,000 such places on the home reef). (The looks at the floor are written out here: each call from outside made three number objects, 2,800 times a frame.) */
+    pen(q, b, ns) {
+      const r = b.r; let p = -1e9;
+      for (let s = 0; s <= ns; s++) {
+        const w = s / ns, X = (q.ax + (q.bx - q.ax) * w) * CELL, Z = (q.az + (q.bz - q.az) * w) * CELL, ix = Math.floor(X), iz = Math.floor(Z), u = X - ix, v = Z - iz;
+        const a = h[slot(ix, iz)], b1 = h[slot(ix + 1, iz)], c = h[slot(ix, iz + 1)], d = h[slot(ix + 1, iz + 1)], top = Math.max(a, b1, c, d);
+        p = Math.max(p, (top - Math.min(a, b1, c, d) > 0.22 ? top : (a + (b1 - a) * u) * (1 - v) + (c + (d - c) * u) * v) - (q.ay + (q.by - q.ay) * w - r));
+      }
+      return p;
     },
     clear() { kx.fill(0x7fffffff); },
     tick() {

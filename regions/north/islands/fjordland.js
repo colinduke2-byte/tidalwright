@@ -48,10 +48,7 @@ export const SHELF = { len: 560, depth: 230, top: 6.2 };
 export const gneissMat = () => strataMaterial(GNEISS.bands.map(S.C), S.C(GNEISS.foot));
 /** Programs this kind draws that the shore kit's own set does not hold (the region's warm list takes them), and a townsperson's rig
  *  (task 2.4, town.js townWarm: the character program, linked at sea rather than on arrival). */
-export function warm() { return [gneissMat(), waterMaterial(), spray(), roomMaterial(), ...townWarm()]; }
-let SPRAY = null;
-/** The falls' spray: one material for all of them. */
-const spray = () => (SPRAY ??= new THREE.PointsMaterial({ size: 9, map: S.softTex(), transparent: true, depthWrite: false, color: '#f2f2ee', opacity: 0.5, sizeAttenuation: true }));
+export function warm() { return [gneissMat(), waterMaterial(), roomMaterial(), ...townWarm()]; }
 
 const smin = (a, b, e) => 0.5 * (a + b - Math.sqrt((a - b) * (a - b) + e * e));
 /** A smooth minimum that is exactly min(a, b) once they are k apart (so a feature leaves the ground away from it untouched). */
@@ -1009,7 +1006,7 @@ export function* build(I, ctx) {
   for (const f of fallsPlan(G)) { falls.push({ ...f, ...fallMesh(W, G, H, f) }); if (pace.due()) { yield; pace.resume(); } }
   for (const f of falls) {   // where each meets the fjord: beaten white, no hard edge to it, and its spray hanging over the foot
     K.disposers.push(touch.source({ x: f.x, z: f.z, dx: f.dx, dz: f.dz, w: 5, kind: 'fall' }));
-    const p = S.plume(f.x, 0.4, f.z, { count: 24, rise: 10, spread: 8, life: 3.8 }); p.obj.material.dispose(); p.obj.material = spray(); K.group.add(p.obj); K.updaters.push((dt, t, at) => { const on = Math.hypot(at.x - f.x, at.z - f.z) < 900; p.obj.visible = on; if (on) p.update(dt, t); }); K.disposers.push(() => p.obj.geometry.dispose());
+    const p = S.plume(f.x, 0.4, f.z, { count: 24, rise: 10, spread: 8, life: 3.8, size: 9, opacity: 0.5 }); K.group.add(p.obj); K.updaters.push((dt, t, at) => { const on = Math.hypot(at.x - f.x, at.z - f.z) < 900; p.obj.visible = on; if (on) p.update(dt, t); }); K.disposers.push(() => p.dispose());
   }
   if (W.idx.length) {
     const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(W.pos, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(W.col, 3)); fg.setAttribute('aFlow', new THREE.Float32BufferAttribute(W.flow, 3));
@@ -1080,6 +1077,11 @@ function* farOnly(I) {
     b.add(new THREE.CylinderGeometry(R * 0.7, R, st.top + 2, 9, 3), S.mat(st.x, st.top / 2 - 1, st.z), (v) => (v.y > st.top - 4 ? S.C(GNEISS.lip) : v.y > 3 ? S.C(GNEISS.bands[1]) : S.C(GNEISS.foot)));
     b.add(new THREE.CylinderGeometry(nd.r * 0.55, nd.r, nd.top, 6, 1), S.mat(nd.x, nd.top / 2 - 0.5, nd.z), (v) => (v.y > 3 ? S.C(GNEISS.bands[0]) : S.C(GNEISS.foot)));
     stack = new THREE.Mesh(b.geometry(), S.mats().solid); stack.name = 'far-headland-stack'; stack.updateMatrix(); stack.matrixAutoUpdate = false;
+    // (it goes down behind the horizon from 4.8 to 6.8 km off: seen from home, its land long gone in the haze, it stood over the sea as a faint grey block)
+    stack.onBeforeRender = function (r, sc, cam) {
+      const e = this.matrixWorld.elements, c = cam.matrixWorld.elements, d = Math.hypot(c[12] - e[12] - G.stack.x, c[14] - e[14] - G.stack.z);
+      e[5] = Math.max(1 - THREE.MathUtils.smoothstep(d, 4800, 6800), 1e-3);
+    };
   }
   return yield* S.farIsland(I, shp, { lines: outer, surfDs: 40, fur: false, extra: [ice, fur, town, stack].filter(Boolean) });
 }
