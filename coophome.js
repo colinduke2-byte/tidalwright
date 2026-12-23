@@ -279,7 +279,7 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
     if (!activities || activities.peerPot) return;
     activities.peerPot = (x, z, r) => {   // activities.js asks on deck when none of your own pots is in reach
       const p = mode() === 'solo' ? null : nearestPeerPot(peerPots, x, z, r); if (!p) return null;
-      return { prompt: p.ready ? `E haul ${p.name}'s pot for them` : `E look at ${p.name}'s pot`, use: () => haulFor(p) };
+      return { ready: !!p.ready, prompt: p.ready ? `E haul ${p.name}'s pot for them` : `E look at ${p.name}'s pot`, use: () => haulFor(p) };
     };
   }
   function haulFor(p) {

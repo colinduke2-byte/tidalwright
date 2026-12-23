@@ -38,6 +38,7 @@ import { ZONES, ISLANDS } from './atlas.js';
 import { N, mulberry } from './terrain.js';
 import { SITES } from './sealife.js';
 import { frameBudget } from './lod.js';
+import { touch } from './watertouch.js';   // where her hull opens the mat; the white along it
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 import { isHome, onRegionChange, current as currentRegion } from './region.js';   // Phase 13 (2.1): a region's own forest (section 6)
@@ -126,7 +127,7 @@ const KELP_VERT = /* glsl */`
             + vec2(sin(uTime * 0.7 + kIp.x * 0.3 + kH * 4.0), cos(uTime * 0.6 + kIp.z * 0.3 + kH * 3.0)) * 0.22 * kBend;
   kOff += vec2(sin(uTime * 2.1 + position.y * 37.0 + kIp.z + position.x * 3.0), cos(uTime * 1.9 + position.z * 5.0 + kIp.x)) * 0.08 * aFlex * uKSurge.w;
   vec3 kW = (instanceMatrix * vec4(position, 1.0)).xyz + vec3(kOff.x, 0.0, kOff.y);
-  float kStiff = smoothstep(0.02, 0.2, kH);
+  float kStiff = smoothstep(0.02, 0.2, kH), kSink = 0.0; vec2 kOff0 = kOff;
   for (int i = 0; i < 4; i++) {
     vec4 P = uKPush[i];
     if (P.w <= 0.0) continue;
@@ -135,7 +136,25 @@ const KELP_VERT = /* glsl */`
     vec2 dir = d.xz / max(length(d.xz), 0.05);
     kOff += dir * f * P.w * 0.9 * kStiff;
   }
-  vec3 kWo = vec3(kOff.x, 0.0, kOff.y);
+  // a boat: the mat opens along the whole of her hull, is pressed under her side, and closes again some way astern (watertouch.js lane)
+  if (uKBoat[2].z > 0.0 && kW.y > uKBoat[2].w) {
+    float kDeep = smoothstep(uKBoat[2].w, uKBoat[2].w * 0.35, kW.y);
+    for (int i = 0; i < 2; i++) {
+      vec2 a = uKBoat[i].xy, e = uKBoat[i + 1].xy - a, q = kW.xz + kOff - vec2(kOff0.x, kOff0.y) - a; float l2 = dot(e, e); if (l2 < 0.01) continue;
+      float u = clamp(dot(q, e) / l2, 0.0, 1.0), v = min(1.0, u / 0.35), R = uKBoat[2].z * (i == 0 ? 0.3 + 0.7 * v * (2.0 - v) : pow(1.0 - u, 0.7)) + 0.12; if (R < 0.14) continue;
+      vec2 o = q - e * u; float dl = length(o); o = dl < 0.05 ? vec2(e.y, -e.x) / sqrt(l2) : o / dl;
+      float m = (sqrt(dl * dl + R * R) - dl) * (1.0 - clamp((dl - R) / (2.0 * R), 0.0, 1.0)) * kDeep;
+      kOff += o * m; kSink = max(kSink, 0.35 * smoothstep(R * 1.6, 0.0, dl) * kDeep);
+    }
+  }
+  // the canopy floats: it lies on the sea that is there, wave by wave (uKSea: its height on a net of 7 by 7 points round you), some of it awash
+  float kUp = smoothstep(0.86, 0.935, kH);   // (its tops lie flat: what is only their last twelfth of a tall plant hung a metre and more under the surface)
+  if (kUp > 0.0 && uKOrg.z > 0.0) {
+    vec2 g = (kW.xz + kOff - kOff0 - uKOrg.xy) / uKOrg.z; vec2 fr = fract(clamp(g, 0.0, 5.999)), e6 = min(g, 6.0 - g); int gi = int(clamp(g.x, 0.0, 5.999)) + 7 * int(clamp(g.y, 0.0, 5.999));
+    float sea = mix(mix(uKSea[gi], uKSea[gi + 1], fr.x), mix(uKSea[gi + 7], uKSea[gi + 8], fr.x), fr.y);
+    kSink -= kUp * ((1.0 - kH) * kHt * 0.93 + 0.02 + 0.26 * fract(sin(dot(kIp.xz, vec2(0.129, 0.782))) * 437.58) + sea * smoothstep(-1.0, 0.0, min(e6.x, e6.y)));
+  }
+  vec3 kWo = vec3(kOff.x, -kSink, kOff.y);
   vec3 kc0 = instanceMatrix[0].xyz, kc1 = instanceMatrix[1].xyz, kc2 = instanceMatrix[2].xyz;
   transformed += vec3(dot(kc0, kWo) / dot(kc0, kc0), dot(kc1, kWo) / dot(kc1, kc1), dot(kc2, kWo) / dot(kc2, kc2));`;
 
@@ -507,6 +526,7 @@ function makeInstanced(geo, material, cap, name, colors = false) {
   im.userData.tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
   return im;
 }
+const SEA_NET = 11;   // m between the points where the canopy asks how high the sea is
 const HALF_DIAG = KELP.cell * 0.7072;
 /** Fill an InstancedMesh from the cells' baked lists `key`, taking items at a distance in (r0, r1] from (fx, fz). */
 function fillRing(im, cells, key, fx, fz, r0, r1) {
@@ -560,13 +580,16 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
   // ---------- shared uniforms and materials ----------
   const U = {
     push: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+    boat: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },   // bow, stern, the end of the lane (x, z); the last one: half her breadth (0: no boat in the kelp), how deep she reaches
+    sea: { value: new Float32Array(49) }, org: { value: new THREE.Vector3() },   // the sea's height round you, and where that net lies (x, z of its corner, m between its points; 0: not used)
     surge: { value: new THREE.Vector4(0.6, 0.25, 0.55, 1) },
   };
   const pushes = U.push.value;
   const mKelp = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'kelpforest-kelp', onShader: (sh) => {
-    sh.uniforms.uKPush = U.push; sh.uniforms.uKSurge = U.surge;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec4 uKPush[4];\nuniform vec4 uKSurge;\nattribute float aFlex;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0);\n' + KELP_VERT);
+    sh.uniforms.uKPush = U.push; sh.uniforms.uKBoat = U.boat; sh.uniforms.uKSea = U.sea; sh.uniforms.uKOrg = U.org; sh.uniforms.uKSurge = U.surge; sh.uniforms.uKUw = SHARED.uw; sh.uniforms.uKSun = SHARED.sunDir;
+    // (seen from above water the gold is held down to brown and olive, awash or dry alike, and a low sun's orange partly taken back out, or the blades burn neon: the reefs do the same in ocean.js)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec4 uKPush[4];\nuniform vec4 uKBoat[3];\nuniform float uKSea[49]; uniform vec3 uKOrg;\nuniform vec4 uKSurge;\nuniform vec4 uKUw; uniform vec3 uKSun;\nattribute float aFlex;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0);\nif (uKUw.x < 0.5) vColor.rgb *= mix(vec3(0.21, 0.72, 2.6), vec3(0.50, 0.64, 1.6), smoothstep(0.12, 0.5, uKSun.y));\n' + KELP_VERT);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;').replace('#include <color_fragment>', '#include <color_fragment>\n' + LEAF_FRAG);
   } });
   const mSolid = makeToonMaterial({ vertexColors: true, key: 'kelpforest-solid' });
@@ -1167,7 +1190,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
 
   // ---------- per frame ----------
   const camDir = new THREE.Vector3(), trail = new THREE.Vector3(), lastP = new THREE.Vector3(1e9, 0, 0);
-  let trailT = 0, saidBoat = 0, saidSwim = false, kelpOn = true;
+  let trailT = 0, boatK = 0, boatN = 0, saidBoat = 0, saidSwim = false, kelpOn = true;
 
   // ---------- a region's own forest (section 6) ----------
   // Built from the current region's life.kelp on a region change (nothing at home, the open sea or a region without one) and
@@ -1251,7 +1274,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
     function rest() {   // out of the forest's reach: nothing of its life drawn, the push slots free
       if (!on) return; on = false;
       if (shafts) shafts.mesh.visible = false; if (crabs) crabs.im.visible = false; if (seals) { seals.im.visible = false; seals.active = false; }
-      for (const P of pushes) P.w = 0;
+      for (const P of pushes) P.w = 0; U.boat.value[2].z = 0; U.org.value.z = 0;
       if (rustle.g) rustle.g.gain.setTargetAtTime(0, rustle.ctx.currentTime, 0.2);
       stats.slow = 0; stats.density = 0; stats.cover = 0;
     }
@@ -1307,7 +1330,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
           pushes[0].set(pp.x, pp.y, pp.z, 1.5);
           trailT -= dt; if (trailT <= 0) { trailT = 0.35; pushes[1].set(trail.x, trail.y, trail.z, 1.1); trail.copy(pp); }
         } else { pushes[0].w = 0; pushes[1].w = 0; trail.set(0, -1e4, 0); }
-        pushes[2].w = 0;
+        pushes[2].w = 0; U.org.value.z = 0;
         // swimming through it (below the tops) is slower, and rustles
         let dk = 0;
         if (pp && inWater) {
@@ -1430,7 +1453,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       kelpOn = inZone;
       if (!inZone) {
         shafts.mesh.visible = false; otter.im.visible = false; lions.im.visible = false; bass.im.visible = false; crabIM.visible = false; glint.pts.visible = false;
-        for (const P of pushes) P.w = 0;
+        for (const P of pushes) P.w = 0; U.boat.value[2].z = 0; U.org.value.z = 0;
         if (rustle.g) rustle.g.gain.setTargetAtTime(0, rustle.ctx.currentTime, 0.2);
         ui.prompt(null); near = null;
         stats.cpuMs = performance.now() - t0; return;
@@ -1439,6 +1462,10 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       const wind = ocean && ocean.wind ? ocean.wind.speed : 5, wd = ocean && ocean.wind ? ocean.wind.dir : 0, amp = 0.45 + 0.5 * sm(2, 12, wind);
       U.surge.value.set(Math.sin(wd) * amp, Math.cos(wd) * amp, 0.55, 0.8 + 0.6 * sm(2, 12, wind));
 
+      if (ocean && ocean.heightAt) {   // the water the canopy floats on
+        const O = U.org.value, q = SEA_NET; O.set(Math.round(fx / q) * q - 3 * q, Math.round(fz / q) * q - 3 * q, q); const Y = U.sea.value;
+        for (let j = 0, i = 0; j < 7; j++) for (let k = 0; k < 7; k++, i++) Y[i] = ocean.heightAt(O.x + k * q, O.y + j * q, t);
+      }
       // the diver (and the boat's bow) push the kelp aside
       const pp = player ? player.position : null, pm = player ? player.mode : mode, inWater = pm === 'swim' || pm === 'dive';
       if (pp && inWater) {
@@ -1446,13 +1473,28 @@ void crabAnim(inout vec3 p, inout vec3 n) {
         trailT -= dt; if (trailT <= 0) { trailT = 0.35; pushes[1].set(trail.x, trail.y, trail.z, 1.1); trail.copy(pp); }
       } else { pushes[0].w = 0; pushes[1].w = 0; trail.set(0, -1e4, 0); }
       if (boat) {
-        const h = boat.heading || 0, bx = boat.position.x + Math.sin(h) * 2.5, bz = boat.position.z + Math.cos(h) * 2.5, bd = density(bx, bz);
-        if (bd > 0.05) pushes[2].set(bx, -0.3, bz, 3.2); else pushes[2].w = 0;
+        // how much of her lies in the mats: at her bow, her middle and her stern (touch.lane: where they are)
+        const A = touch.lane, on = A.on && Math.abs(boat.position.x - A.sx) < 60 && Math.abs(boat.position.z - A.sz) < 60, bp = boat.position;
+        const bb = on ? density(A.bx, A.bz) : 0, bm = density(bp.x, bp.z), bs = on ? density(A.sx, A.sz) : 0, bd = (bb + bm + bs) / 3, sp = Math.abs(boat.speed || 0), K = U.boat.value;
+        pushes[2].w = 0;
+        if (on && (bd > 0.02 || density(A.tx, A.tz) > 0.05)) { K[0].set(A.bx, A.bz, 0, 0); K[1].set(A.sx, A.sz, 0, 0); K[2].set(A.tx, A.tz, A.b, -1.2 - 0.9 * A.b); } else K[2].z = 0;
         // the canopy drags at the hull (the boat slows in the mats); never for a guest (the host sails the boat)
-        stats.boatSlow = 0;
-        if (bd > 0.05 && !(net && net.mode === 'guest') && Math.abs(boat.speed || 0) > 0.05) {
-          const k = 0.22 * bd; boat.speed *= Math.exp(-k * dt); stats.boatSlow = k;
-          if (pm === 'helm' && bd > 0.3 && t - saidBoat > 90 && player && player.say) { saidBoat = t; player.say('Kelp canopy. It drags at the hull.', t); }
+        stats.boatSlow = 0; boatK = 0;
+        if (bd > 0.03) {
+          boatK = bd;
+          if (!(net && net.mode === 'guest') && sp > 0.05) {
+            const k = 0.24 * bd + 0.02 * bd * sp; boat.speed *= Math.exp(-k * dt); stats.boatSlow = k;
+            const S = boat.debug && boat.debug.st; if (S) { const q = Math.exp(-0.9 * bd * dt); S.rollV *= q; S.pitchV *= q; S.heaveV *= q; }   // and the mat holds her: she rolls and nods less in it
+            if (pm === 'helm' && bd > 0.3 && t - saidBoat > 90 && player && player.say) { saidBoat = t; player.say('Kelp canopy. It drags at the hull.', t); }
+          }
+          // fronds dragged along her side: they come up wet at the shoulder of her bow, run aft with a little white, and let their water go
+          boatN = Math.min(boatN + dt * bb * Math.min(sp, 5) * 2.2, 6);
+          for (; boatN > 1; boatN--) {
+            const sd = Math.random() < 0.5 ? -1 : 1, u = Math.random() ** 1.6 * 0.75, hx = Math.sin(boat.heading), hz = Math.cos(boat.heading), w = A.b * (0.35 + 0.65 * Math.min(1, u / 0.35)) + 0.1, x = A.bx + (A.sx - A.bx) * u + hz * sd * w, z = A.bz + (A.sz - A.bz) * u - hx * sd * w;
+            if (density(x, z) < 0.1) continue;
+            touch.foam(1, x + hz * sd * 0.15, z - hx * sd * 0.15, 0.12, 0.12 + 0.05 * sp, 1.5, 0.55, 0.15);
+            if (sp > 1.4) touch.drops(2, x, ocean.heightAt(x, z, t), z, 0.06, 0.5 + 0.3 * sp, 0.3, 0.01, hz * sd * 0.5 + hx * sp * 0.4, -hx * sd * 0.5 + hz * sp * 0.4);
+          }
         }
       }
       // swimming through thick kelp: slower (and it rustles)
@@ -1468,7 +1510,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       ensureRustle();
       if (rustle.g) {
         const sp = pp ? Math.hypot(player.velocity.x, player.velocity.y, player.velocity.z) : 0;
-        const want = inWater && dive && dive.under ? clamp(sp / 2.5, 0, 1) * dens * 0.16 : 0;
+        const want = inWater && dive && dive.under ? clamp(sp / 2.5, 0, 1) * dens * 0.16 : boat && boatK > 0 && !(dive && dive.under) ? clamp(Math.abs(boat.speed || 0) / 4, 0, 1) * boatK * 0.09 : 0;   // (or fronds along her planks)
         rustle.level += (want - rustle.level) * Math.min(1, dt * 6);
         rustle.g.gain.setTargetAtTime(rustle.level * (state && state.paused ? 0 : 1), rustle.ctx.currentTime, 0.08);
         rustle.f.frequency.setTargetAtTime(900 + 900 * clamp(sp / 3, 0, 1), rustle.ctx.currentTime, 0.1);

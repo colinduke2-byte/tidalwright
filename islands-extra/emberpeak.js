@@ -802,7 +802,7 @@ export function createEmberpeak({ scene, world, state, player = null, log = null
       lake.t += dt;
       const bobY = LAKE.y + 0.02, dip = lake.state === 'bite' ? 0.08 * Math.sin(t * 30) - 0.06 : 0.02 * Math.sin(t * 2.3);
       bob.position.set(lake.x, bobY + dip, lake.z);
-      if ((lap -= dt) <= 0) { const bite = lake.state === 'bite'; lap = bite ? 0.35 : 1.5; touch.ring(lake.x, lake.z, bite ? 1.1 : 0.55, bite ? 1 : 1.5, bite ? 1 : 0.6, bobY); }   // (the lake is no sea: its own level)
+      if ((lap -= dt) <= 0) { const bite = lake.state === 'bite'; lap = bite ? 0.3 : 1.1; const first = lake.t < 0.1; if (first) touch.ring(lake.x, lake.z, 2.6, 2.4, 1, bobY); touch.ring(lake.x, lake.z, bite ? 1.7 : 1.25, bite ? 1.2 : 2.2, 1, bobY); }   // (the lake is no sea: its own level)
       if (!atLakeShore() || Math.hypot(player.position.x - lake.x, player.position.z - lake.z) > 11) { lake.state = 'idle'; bob.visible = false; }
       else if (lake.state === 'wait' && lake.t > lake.wait) { lake.state = 'bite'; lake.t = 0; lake.sp = pickFish(); player.say('Something takes the line! Press E to strike.', t); }
       else if (lake.state === 'bite' && lake.t > 1.6) { lake.state = 'wait'; lake.t = 0; lake.wait = 3 + Math.random() * 7; player.say('Too slow. It let go of the bait.', t); }

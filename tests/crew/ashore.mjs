@@ -13,7 +13,7 @@ await run([A, B], 0.3); await park(); await run([A, B], 0.2);
 await st(A, 'host at the helm by the dock (co-op)');
 await press(A, 'KeyE'); await run([A, B], 0.5); await park(); await st(A, 'host E: left the helm');
 await A.evaluate(() => { const m = window.__tw.crew.debug.my; m.lx = -0.8; m.lz = 0.9; }); await run([A, B], 0.4); await park(); await run([A, B], 0.2);
-await st(A, 'host on the side deck');
+{ const q = await st(A, 'host on the side deck'); ok('with pots aboard and the dock in reach E is to step ashore', q.prompt === 'E step ashore' && await A.evaluate(() => window.__tw.activities.potsAvailable()) > 0); }
 await press(A, 'KeyE'); await run([A, B], 1.5); const s = await st(A, 'host E: ashore'); ok('the host steps ashore from the deck', s.mode === 'walk');
 console.log('  host height', f(s.py, 2), '| guest still aboard:', (await sample(B)).mode, (await sample(B)).seat);
 // guest takes the helm; host hops back aboard from the dock -> deck

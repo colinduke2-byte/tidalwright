@@ -27,6 +27,7 @@ import { sfx } from './sfx.js';
 import { rumble } from './rumble.js';
 import { held } from './controls-settings.js';
 import { ORIGIN, onShift } from './origin.js';     // the moving origin (PHASE11.md): debris is hashed by global place
+import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -466,7 +467,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     const sp = potSpot(gnd, x, z); if (!sp.ok) return sp;
     for (const p of a.pots) if (hyp(p.x - x, p.z - z) < TUNE.potSpacing) return { ok: false, reason: `Another of your pots is only ${Math.round(hyp(p.x - x, p.z - z))} m away. Keep them ${TUNE.potSpacing} m apart.` };
     const pot = { id: a.potSeq++, x: +x.toFixed(2), z: +z.toFixed(2), depth: +sp.depth.toFixed(1), zone: sp.zone, setDay: state.g.day, setAbs: absTime(state.g), q: +potGround(gnd, x, z).toFixed(2), catch: null };
-    a.pots.push(pot); view && view.potAdded && view.potAdded(pot); state.emit('change');
+    a.pots.push(pot); view && view.potAdded && view.potAdded(pot); view && view.potCast && view.potCast(pot.id); state.emit('change');
     return { ok: true, pot, text: `You set the pot in ${Math.round(pot.depth)} m of water on ${potZoneName(pot.zone)}. Come back tomorrow.` };
   };
   const potZoneName = (z) => ({ flats: 'seagrass and sand', reef: 'reef rock', kelp: 'kelp and rock', wreck: 'a sandy wreck field' }[z] || 'the bottom');
@@ -542,8 +543,11 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     }
   });
   const potReach = () => (boat && boat.potReach ? boat.potReach() : TUNE.potReach);   // parts2.js: a pot hauler reaches further
+  // With a landing in reach E steps ashore from anywhere on deck: only a pot (yours or a friend's) that is ready to haul comes before
+  // it, never one to set or to look at (tests/fishing/potshore-node.mjs). E does what the prompt says.
+  const SET_POT = 'E set a pot over the side', ashore = () => player.prompt === 'E step ashore';
   api.onInteract(() => {
-    const l = onDeckStation(); if (!l) return false;
+    const l = onDeckStation(); if (!l || (ashore() && !hauling)) return false;
     const near = nearestPot(boat.position.x, boat.position.z, potReach() + 3);
     if (near && hyp(near.x - boat.position.x, near.z - boat.position.z) <= potReach() + 1.5) {
       if (!near.catch && !potReady(near, state.g)) { const r = api.haulPot(near.id); say(r.reason); return true; }   // (it says how long it needs)
@@ -552,16 +556,16 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     }
     const pp = api.peerPot && api.peerPot(boat.position.x, boat.position.z, potReach() + 1.5); if (pp) { pp.use(); return true; }   // co-op: a friend's pot (coophome.js)
     if (api.potsAvailable() <= 0) return false;                 // nothing to set: E does what it did (over the side)
-    if (player.prompt && player.prompt !== 'E set a pot over the side') return false;   // another prompt is showing (the pet beside you): E is for that
+    if (player.prompt && player.prompt !== SET_POT && !isPlainPrompt(player.prompt)) return false;   // another prompt is showing (the pet beside you): E is for that
     const side = l.x >= 0 ? 1 : -1, p = world2(side * 3.2, l.z), r = api.setPot(p.x, p.z);
     say(r.ok ? r.text : r.reason); return true;
   });
   api.onNear(() => {
     const l = onDeckStation(); if (!l) return;
     const near = nearestPot(boat.position.x, boat.position.z, potReach() + 3);
-    if (near && hyp(near.x - boat.position.x, near.z - boat.position.z) <= potReach() + 1.5) { player.prompt = potReady(near, state.g) || near.catch ? 'E haul the pot' : 'E look at the pot'; return; }
-    const pp = api.peerPot && api.peerPot(boat.position.x, boat.position.z, potReach() + 1.5); if (pp) { player.prompt = pp.prompt; return; }
-    if (api.potsAvailable() > 0 && !/^E (name|feed|pet) /.test(player.prompt || '') && player.prompt !== 'E use the smoker' && player.prompt !== 'E cook at the grill') player.prompt = 'E set a pot over the side';   // the pet's prompt (pet.js runs first, beside the pet) wins
+    if (near && hyp(near.x - boat.position.x, near.z - boat.position.z) <= potReach() + 1.5) { const ready = potReady(near, state.g) || near.catch; if (ready || !ashore()) player.prompt = ready ? 'E haul the pot' : 'E look at the pot'; return; }
+    const pp = api.peerPot && api.peerPot(boat.position.x, boat.position.z, potReach() + 1.5); if (pp) { if (pp.ready || !ashore()) player.prompt = pp.prompt; return; }
+    if (api.potsAvailable() > 0 && isPlainPrompt(player.prompt, SET_POT) && !ashore()) player.prompt = SET_POT;   // a seat, a fitting or the pet (pet.js runs first, beside the pet) wins
   });
 
   // ---- the market's Shore tab: buy pots (and, later, sell the pocket)
