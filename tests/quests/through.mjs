@@ -93,7 +93,7 @@ await h.ev(async () => {
   };
   /** Point the game camera at a world point. */
   T.aim = (x, y, z) => { const p = tw.player.position; tw.cam.reset(Math.atan2(x - p.x, z - p.z)); tw.advance(0.4); };
-  T.animals = async () => { const L = []; if (W.PHOTO_HOOKS.extra) W.PHOTO_HOOKS.extra((key, name, sp, x, y, z) => L.push({ key, x, y, z })); return L; };
+  T.animals = async () => (__tw.landlife ? __tw.landlife.animals.filter((a) => a.A || a.id).map((a) => ({ key: 'land:' + ((a.A && a.A.id) || a.id), x: a.x, y: a.y ?? a.h ?? T.ground(a.x, a.z), z: a.z })) : []);   // all there are on the island, not only those in view
   T.label = () => { const p = tw.player.position, it = tw.state.nearestInteractable(p.x, p.z); return it ? it.id + ' "' + it.label + '"' : ''; };
   T.others = (x, z, r) => { const out = []; let keep = (it) => !String(it.id).startsWith('quest-') && !out.includes(it.id); for (let i = 0; i < 4; i++) { const it = tw.state.nearestInteractable(x, z, keep); if (!it) break; out.push(it.id); } return out.filter((n) => !String(n).startsWith('quest-')); };
 });
@@ -104,9 +104,8 @@ let picN = 0;
 async function pic(name) {
   if (process.env.NOPICS) return;
   await ev(() => { __tw.noRender = false; });
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { __tw.noRender = true; requestAnimationFrame(r); }))));   // two frames drawn, then none: a software frame takes seconds
   writeFileSync(join(PICS, name + '.jpg'), await page.screenshot({ type: 'jpeg', quality: 55, timeout: 180000 })); picN++;
-  await ev(() => { __tw.noRender = true; });
 }
 /** A picture of a place from d metres off, the camera up metres above its ground. */
 async function look(name, x, z, d = 6, up = 2.6, a = null) {
@@ -118,6 +117,7 @@ async function look(name, x, z, d = 6, up = 2.6, a = null) {
   writeFileSync(join(PICS, name + '.jpg'), Buffer.from(u.split(',')[1], 'base64')); picN++;
 }
 
+if (process.env.ANOLES) { await ev(() => { const I = T.ISL.volcano; T.put(I.x + 153, I.z + 55); __tw.advance(3); }); console.log(await ev(async () => JSON.stringify((await T.animals()).filter((a) => a.key === 'land:anole').map((a) => [Math.round(a.x), Math.round(a.z)])))); }
 const results = [];
 async function play(id, choice) {
   const tag = id + choice, faults = [], notes = [], Qm = MORE.find((q) => q.id === id);
@@ -350,11 +350,13 @@ async function doStep(id, choice, S, i, name, fault, notes) {
 
 /** The camera as a player takes it: 3, a click to the eye, a click to take. */
 async function takePhoto(name, fault, notes, i, moved, quiet = false) {
-  await key('Digit3', 0.3);
-  await page.mouse.click(480, 270); await ev(() => __tw.advance(0.6));
-  await pic(name);
-  await ev(() => { window.__last = null; __tw.state.on('photo', (p) => { window.__last = p; }); });
-  await page.mouse.click(480, 270); await ev(() => __tw.advance(0.6));
+  const tr = (s) => { if (process.env.TRACE) log('    photo: ' + s); };
+  tr('3'); await key('Digit3', 0.3);
+  tr('raise'); await page.mouse.click(480, 270); await ev(() => __tw.advance(0.6));
+  tr('picture of the viewfinder'); await pic(name);
+  tr('shutter'); await ev(() => { window.__last = null; __tw.state.on('photo', (p) => { window.__last = p; }); });
+  await page.mouse.click(480, 270); tr('clicked'); await ev(() => __tw.advance(0.6));
+  tr('done');
   const p = await ev(() => window.__last && { key: __last.key, stars: __last.stars });
   const ok = await ev((m) => eval(m), moved);
   notes.push(`step ${i}: photo ${JSON.stringify(p)}`);
@@ -370,11 +372,14 @@ async function animalPhotos(id, S, i, name, fault, notes) {
       let done = false;
       for (let tries = 0; tries < 4 && !done; tries++) {
         const a = await ev(async ([k, used, apart, tries]) => { const L = (await T.animals()).filter((a) => a.key === k && used.every(([x, z]) => Math.hypot(a.x - x, a.z - z) > apart)); const p = __tw.player.position; L.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); return L[tries] || null; }, [S.key, used, (S.apart || 0) + 5, tries]);
-        if (!a) { await ev(() => __tw.advance(10)); continue; }
-        await ev((a) => { let best = 0; for (let k = 0; k < 8; k++) { const q = k * Math.PI / 4; if (Math.abs(T.walkY(a.x + Math.sin(q) * 2.8, a.z + Math.cos(q) * 2.8) - a.y) < 1.2) { best = q; break; } } T.put(a.x + Math.sin(best) * 2.8, a.z + Math.cos(best) * 2.8); __tw.advance(0.3); T.aim(a.x, a.y, a.z); }, a);
+        if (process.env.TRACE) log(`    animal ${n}.${tries}: ${a ? `at ${a.x.toFixed(0)},${a.z.toFixed(0)}` : 'none in view'}`);
+        if (!a) {   // the animals are only made near you: go and look in another part of the wood
+          await ev(([u, k]) => { const [x, z] = u, q = k * Math.PI / 2; T.put(x + Math.sin(q) * 55, z + Math.cos(q) * 55); __tw.advance(1.5); }, [used.at(-1) || [(await ev(() => __tw.player.position.x)), (await ev(() => __tw.player.position.z))], tries]); continue; }
+        await ev((a) => { let best = 0; for (let k = 0; k < 8; k++) { const q = k * Math.PI / 4; if (Math.abs(T.walkY(a.x + Math.sin(q) * 2.8, a.z + Math.cos(q) * 2.8) - a.y) < 1.2) { best = q; break; } } T.put(a.x + Math.sin(best) * 2.8, a.z + Math.cos(best) * 2.8); __tw.advance(2.2); T.aim(a.x, a.y, a.z); }, a);
         const key0 = await ev((id) => T.key(id), id);
         await takePhoto(`${name}-${n}${tries ? '-' + tries : ''}`, fault, notes, i, `T.key('${id}') !== '${key0}'`, true);
         done = await ev(([id, k]) => T.key(id) !== k, [id, key0]); if (done) used.push([a.x, a.z]);
+        if (process.env.TRACE) log(`    ${done ? 'counted' : 'not counted'}: ${notes.at(-1)}; ${await ev((a) => { const p = __tw.player.position; return `player ${Math.hypot(a.x - p.x, a.z - p.z).toFixed(1)} m from it, ${p.y.toFixed(1)} against ${a.y.toFixed(1)}`; }, a)}`);
       }
       if (!done) { fault(`step ${i}: no ${S.key} picture counted`); return; }
     }
