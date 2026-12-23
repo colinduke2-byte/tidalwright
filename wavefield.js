@@ -211,8 +211,8 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
     }
     queue.sort((a, b) => a.d - b.d);
   }
-  function work(until) {
-    while (queue.length && now() < until) {
+  function work(until, within = Infinity) {
+    while (queue.length && queue[0].d < within && now() < until) {
       const P = queue[0]; if (!P.gen) P.gen = solve(P);
       const t0 = now(); let r; do r = P.gen.next(); while (!r.done && now() < until); P.ms += now() - t0;
       if (r.done) queue.shift();
@@ -289,8 +289,8 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
       if (first && lastF) hope = null;
       lastF = { x: focus.x, z: focus.z, gx, gz };
       if (!F._n) F._n = 0; if (all || first || F._n++ % 30 === 0 || islands() !== lastIsles) plan();
-      if (all || first) {   // what lies round her now is worked out at once: there is no sea to see change yet
-        while (queue.length && (all || queue[0].d < 400)) work(now() + 50);
+      if (all || first) {   // what lies round her now is worked out at once: there is no sea to see change yet (a load has had the rest worked out: expect)
+        while (queue.length && (all || queue[0].d < 400)) work(now() + 50, all ? Infinity : 400);
         startLay(); layRows(N); place(); return;
       }
       if (row >= 0) { layRows(12); return; }
