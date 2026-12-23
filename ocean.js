@@ -1251,14 +1251,16 @@ const WATER_FRAG = /* glsl */`
       ruv = mix(suv, ruv, smoothstep(vec2(0.0), vec2(0.07), min(suv, 1.0 - suv)));         // (nothing to look up beyond the edge of the picture)
       float thick1 = (twViewZ(texture2D(uGrabDepth, ruv).r) - zW) * toPath;
       // What is close under the surface is hardly shifted (a pile runs on unbroken at the waterline), and neither is a look-up that would land on it from beside it (or it is seen twice).
-      float shF = clamp(min(thick0, max(thick1, 0.0)) * cosT * 1.25, 0.0, 1.0);
+      float shF = clamp(min(thick0, max(thick1, 0.0)) * cosT * 2.8, 0.0, 1.0);
       if (shF < 1.0) { ruv = suv + (ruv - suv) * shF; thick1 = (twViewZ(texture2D(uGrabDepth, ruv).r) - zW) * toPath; }
+      // (the smoothed rim of a pile or a hull above the water is a pixel wide and has the depth of what is behind it: it drew a dotted ghost of that edge. Close by, a pixel either side is looked at too)
+      if (camDist < 40.0) { vec2 e = vec2(1.5 * uGrabPx.x, 0.0); if (min(twViewZ(texture2D(uGrabDepth, ruv - e).r), twViewZ(texture2D(uGrabDepth, ruv + e).r)) < zW) thick1 = min(thick1, 0.0); }
       float ok = smoothstep(0.0, 0.05, thick1);                                            // behind the water there: usable
       vec4 seen4 = texture2D(uGrabTex, ruv); if (ok < 1.0) seen4 = mix(texture2D(uGrabTex, suv), seen4, ok);   // (the straight one is only read where it is used)
-      if (ok > 0.99 && thick1 < 24.0 && camDist < 160.0) {   // a reef is softened by the water over it, more the deeper it lies  (two more looks at the picture, used only where one of the three is reef: no halo at a hull)
+      if (seen4.a < 0.985 && ok > 0.99 && thick1 < 24.0 && camDist < 160.0) {   // a reef is softened by the water over it, more the deeper it lies  (two more looks at the picture, taken only on the reef itself)
         vec2 so = vec2(uGrabPx.x / uGrabPx.y, 1.0) * min((0.02 + ${glf(SEA_LOOK.canopySoft)} * thick1) * uGrabInfo.w / (2.0 * zW), 0.0012);
         vec4 s1 = texture2D(uGrabTex, ruv + so * vec2(0.9, 0.45)), s2 = texture2D(uGrabTex, ruv - so * vec2(0.9, 0.45));
-        seen4 = mix(seen4, 0.5 * (s1 + s2), step(min(min(s1.a, s2.a), seen4.a), 0.985));
+        seen4 = 0.5 * (s1 + s2);
       }
       vec3 seen = twToLin(seen4.rgb);
       float reef = (1.0 - clamp(seen4.a, 0.0, 1.0)) * (1.0 - uDive);   // living reef marks itself in the alpha (coral-look.js CANOPY)
