@@ -568,7 +568,7 @@ function makeEruptionFX(scene) {
   const NA = 110, ap = new Float32Array(NA * 3);
   const ag = new THREE.BufferGeometry(); ag.setAttribute('position', new THREE.BufferAttribute(ap, 3));
   const am = new THREE.PointsMaterial({ map: softTex(), color: '#4a3530', size: 240, transparent: true, depthWrite: false, fog: false, opacity: 0 });
-  const ash = new THREE.Points(ag, am); ash.frustumCulled = false; ash.renderOrder = 1; g.add(ash);
+  const ash = new THREE.Points(ag, am); ash.frustumCulled = false; ash.renderOrder = 3; g.add(ash);
   // lightning in the plume
   const NB = 14, bp = new Float32Array(NB * 2 * 3), bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(bp, 3));
   const bm = new THREE.LineBasicMaterial({ color: '#e8e0ff', transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending });
