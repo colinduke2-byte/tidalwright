@@ -103,8 +103,10 @@ export function growth(g, h, slope, o = {}) {
   const top = Math.max(g.r, g.g, g.b) || 1e-3, green = clamp((g.g - g.r * 0.92) / top * 3.2, 0, 1), sat = 1 - Math.min(g.r, g.g, g.b) / top;
   const sand = clamp((g.r - g.g * 1.02) / top * 5, 0, 1) * sm(0.32, 0.5, top) * (1 - green), dry = (1 - green) * (1 - sand) * sm(0.12, 0.35, sat), rock = (1 - green) * (1 - sm(0.12, 0.3, sat));
   const snow = sm(0.4, 0.54, top) * (1 - sm(0.12, 0.22, sat)) * sm(-0.01, 0.01, g.b - g.r), lie = (1 - sm(0.45, LIFE.maxSlope, slope)) * (1 - snow);   // (nothing grows through snow)
-  o.grass = lie * clamp(green * 1.05 + dry * 0.62 + sand * 0.07 * sm(1.0, 1.8, h), 0, 1); o.tall = 0.55 + 0.75 * green; o.weed = lie * (green * 0.2 + dry * 0.05); o.flower = lie * (green * 0.12 + dry * 0.05 + sand * 0.008);
-  o.stone = (1 - sm(0.8, 1.2, slope)) * (0.02 + dry * 0.1 + rock * 0.2 + sand * 0.07) * (1 - snow); o.green = green; o.sand = sand; o.rock = rock; o.dry = dry; return o;
+  const heath = clamp((Math.min(g.r, g.b) - g.g) / top * 4, 0, 1);   // (mauve ground is a heath in flower: thick low growth of its own colour)
+  const straw = dry * sm(0.3, 0.42, top) * sm(0.6, 0.69, sat);   // bleached grass stands taller, and in seed
+  o.grass = lie * clamp(straw * 0.25 + green * 1.05 + dry * 0.62 + dry * dry * sm(0.42, 0.6, sat) * 0.25 + sand * 0.07 * sm(1.0, 1.8, h) + heath * 1.2, 0, 1); o.tall = 0.55 + 0.75 * green + 0.4 * straw + 0.4 * dry; o.weed = lie * (green * 0.2 + dry * 0.05); o.flower = lie * (green * 0.12 + dry * 0.05 + sand * 0.008);
+  o.stone = (1 - sm(0.8, 1.2, slope)) * (0.02 + dry * 0.1 + rock * 0.2 + sand * 0.07) * (1 - snow); o.green = green; o.sand = sand; o.rock = rock; o.dry = dry; o.heath = heath; return o;
 }
 const hash = (a, b, c) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const PETALS = { warm: ['#fff3e0', '#ffd34a', '#f48fb0', '#ff9d5c', '#c9a0f0'], cold: ['#ffffff', '#f3b6cf', '#ffe27a', '#b9a4e6'] }, petal = (s) => PETALS[s].map(C), PC = { warm: petal('warm'), cold: petal('cold') };
@@ -181,7 +183,7 @@ export function createGroundLife({ world, parent, cold = () => false }) {
       const slope = Math.hypot(H(x + 0.6, z) - H(x - 0.6, z), H(x, z + 0.6) - H(x, z - 0.6)) / 1.2; if (slope > 1.2) continue;
       growth(gc, y, slope, o);
       const patch = 0.5 + 0.5 * N(x * 0.13 + 3, z * 0.13 - 5), pf = 0.5 + 0.5 * N(x * 0.07 - 11, z * 0.07 + 4);   // grass stands in thicker and thinner patches, flowers in drifts
-      let kind = null; const t = r3, gk = o.grass * (0.35 + 0.95 * sm(0.2, 0.7, patch));
+      let kind = null; const t = r3, gk = Math.min(1, o.grass * (0.35 + 0.95 * sm(0.2, 0.7, patch) + 0.6 * o.heath));
       const pw = o.weed * sm(0.35, 0.75, 1 - patch) * 2, pq = o.flower * sm(0.5, 0.8, pf) * 2.6, ps = o.stone * (0.5 + sm(0.55, 0.8, 1 - pf) * 1.6);
       if (t < pq) kind = 'flower'; else if (t < pq + pw) kind = 'weed'; else if (t < pq + pw + ps) kind = 'stone'; else if (t < pq + pw + ps + gk * (1 - pq - pw - ps)) kind = 'tuft'; else continue;
       // what is in the way
@@ -191,13 +193,13 @@ export function createGroundLife({ world, parent, cold = () => false }) {
       if (laid(x, z, y) || laid(x + 0.2, z, y) || laid(x, z + 0.2, y) || laid(x - 0.2, z, y) || laid(x, z - 0.2, y)) continue;
       const top = world.walkHeight(x, z); if (top != null && top > (world.groundAt(x, z) ?? y) + 0.05) continue;
       const far = r5 < 0.36, range = far ? LIFE.R * (0.8 + 0.2 * r4) : LIFE.near * (0.72 + 0.28 * r4), ry = r4 * 6.283;
-      let s = 0.8 + r5 * 0.5; tc.copy(gc);
-      if (kind === 'tuft') { s = (0.72 + 0.6 * r1) * o.tall * (0.75 + 0.6 * patch); tc.multiplyScalar(0.98 + 0.16 * r2); if (o.sand > 0.5) { tc.setRGB(0.36, 0.42, 0.16); s *= 1.1; } }
+      let s = 0.8 + r5 * 0.5, low = 1; tc.copy(gc);
+      if (kind === 'tuft') { s = (0.72 + 0.6 * r1) * o.tall * (0.75 + 0.6 * patch); tc.multiplyScalar(0.98 + 0.16 * r2); if (o.heath > 0.15) { if (r2 < 0.4) tc.setRGB(0.13 + 0.05 * r1, 0.19 + 0.05 * r1, 0.06); else tc.setRGB(tc.r * (1.1 + 0.5 * r1), tc.g * (0.95 + 0.4 * r1), tc.b * (1.15 + 0.5 * r1)); s *= 1.75 + 0.6 * r5; low = 0.55; } /* low, wide sprigs, green ones among them */ if (o.sand > 0.5) { tc.setRGB(0.36, 0.42, 0.16); s *= 1.1; } }
       else if (kind === 'weed') { s = 0.75 + 0.8 * r1 * r1; tc.setRGB(gc.r * 0.8, gc.g * 1.0, gc.b * 0.85); }
       else if (kind === 'flower') { const L = wind ? PC.cold : PC.warm; tc.copy(L[(clamp(0.5 + 0.9 * N(x * 0.05 + 2, z * 0.05), 0, 0.999) * L.length) | 0]).multiplyScalar(0.9 + r1 * 0.15); s = 0.85 + 0.5 * r1; }
       else if (o.sand > 0.5) { if (r2 < 0.55) tc.copy(SHELL[(r1 * 3) | 0]); else tc.multiplyScalar(0.72 + 0.3 * r1); s = 0.3 + 0.5 * r1 * r1; }
       else { const m = (gc.r + gc.g + gc.b) / 3; tc.setRGB(gc.r * 0.35 + m * 0.75, gc.g * 0.35 + m * 0.75, gc.b * 0.3 + m * 0.75).multiplyScalar(0.9 + 0.35 * r2); s = 0.45 + 1.1 * r1 * r1; }
-      out[kind].push(x, y, z, ry, s, s * (0.85 + 0.35 * r2), tc.r, tc.g, tc.b, range, far ? 1 : 0);
+      out[kind].push(x, y, z, ry, s, s * low * (0.85 + 0.35 * r2), tc.r, tc.g, tc.b, range, far ? 1 : 0);
     }
     return out;
   }

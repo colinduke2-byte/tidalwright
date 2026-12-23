@@ -410,8 +410,8 @@ function brackenGeo() {
 function dryscrubGeo(lod) {
   const b = new S.Builder(813), rng = b.rng, M = [[0, 0.72, 0, 0.85, 0.72]];
   for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + rng() * 0.9, r = 0.52 + rng() * 0.24; M.push([Math.sin(a) * 0.62, r * 0.72, Math.cos(a) * 0.62, r * 1.2, r * 0.9]); }   // a mound, branched from the ground
-  crownOf(b, lod, M, { g: col('#516d3d'), hi: col('#aec580'), cells: ['bushy'], n: [17, 5], size: [[0.5, 0.85], [0.9, 1.3]], belly: 0.85, sway: (v) => Math.max(0, v.y) * 0.02, lo: true });
-  if (!lod) for (let k = 0; k < 6; k++) { const a = rng() * TAU, d = 0.2 + rng() * 0.6; b.add(OCT, S.mat(Math.sin(a) * d, 1.42 - d * d * 0.7, Math.cos(a) * d, 0, 0, 0, 0.055), col('#f2d23a'), { sway: () => 0.02 }); }
+  crownOf(b, lod, M, { g: col('#516d3d'), hi: col('#aec580'), cells: ['bushy'], n: [13, 5], size: [[0.6, 0.96], [0.9, 1.3]], belly: 0.85, sway: (v) => Math.max(0, v.y) * 0.02, lo: true });
+  if (!lod) for (let k = 0; k < 4; k++) { const a = rng() * TAU, d = 0.2 + rng() * 0.6; b.add(OCT, S.mat(Math.sin(a) * d, 1.42 - d * d * 0.7, Math.cos(a) * d, 0, 0, 0, 0.055), col('#f2d23a'), { sway: () => 0.02 }); }
   return b.geometry(true);
 }
 /** Buttonwood (Conocarpus erectus): the salt-wind tree of the cays and the downs, a twisted grey trunk leaning down wind, flat-topped

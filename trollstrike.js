@@ -2,6 +2,7 @@
 // comes over the stern on to the deck, and only then is it counted. A fish too big for an unwatched line runs, and the line parts.
 //   const T = createTrollStrike({ boat, ocean, wet(x, y, z, n) })
 //   T.show(species, length, rod 0..3, tier, done) -> true if shown (false: one is already coming in, or nothing to draw with; the caller counts it itself)
+//   createTrollKeep({ state, log, strike }): counts it, and keeps it in the save until it is counted
 //   T.part(rod, tier) a line that breaks        T.update(dt, t)
 import * as THREE from 'three';
 import { buildSpeciesMesh } from './sealife.js';
@@ -19,6 +20,16 @@ export function trollPath(o, t, sea, out) {
   out.x = o.x0 + (o.xe - o.x0) * ss(u); out.z = o.zs - (TS.out + 4) + (TS.out + 4 - 0.9 - o.r) * e; out.y = sea - 0.12 + 0.1 * Math.abs(Math.sin(t * 7)); out.air = v > 0;
   if (v > 0) { const up = ss(v / 0.5), inb = ss((v - 0.4) / 0.4), dn = ss((v - 0.65) / 0.35), top = Math.max(o.rail + o.r + 0.12, sea + 0.4); out.y += (top - out.y) * up; out.z += (o.ze - out.z) * inb; out.y += (o.deck - out.y) * dn; }
   return out;
+}
+/** The fish on its way in belongs to the game from the strike, not from the deck: it is written in the save (g.trolled) until it is counted. A game closed, or left for
+ *  another save, in those seconds counts it when it is played again. catchOne: a fish has taken; update(ready): once a frame, ready when the boat is where the save says. */
+export function createTrollKeep({ state, log, strike }) {
+  const sound = (f) => f && typeof f === 'object' && typeof f.speciesId === 'string' && typeof f.name === 'string' && f.length > 0 && f.weight > 0 && Number.isFinite(f.length + f.weight);
+  const count = (f) => { if (state.g.trolled === f) delete state.g.trolled; log.add(f); };
+  return {
+    catchOne(f, sp, rod, tier) { if (sp && strike.show(sp, f.length, rod, tier, () => count(f))) state.g.trolled = f; else log.add(f); },
+    update(ready = true) { const f = state.g.trolled; if (f === undefined || strike.busy || !ready) return; if (sound(f)) count(f); else delete state.g.trolled; },
+  };
 }
 export function createTrollStrike({ boat, ocean = null, wet = null } = {}) {
   const meshes = new Map(), S = { on: false, t: 0, m: null, k: 1, tip: null, done: null, clicks: 0, wetT: 0, part: false, gone: false, o: {} }, P = {}, w = new THREE.Vector3(), T = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), M = new THREE.Matrix4(), sc = new THREE.Vector3(); let line = null;

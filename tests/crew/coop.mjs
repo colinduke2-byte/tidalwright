@@ -1,12 +1,13 @@
 // Co-op boat test: host A, guest B (150 ms +- 40 ms each way), later guest C. Prints the numbers for the report.
 // node --import ./tests/zone/on-index.mjs tests/crew/coop.mjs [lag] [jit]   (no web server: pages are served from the repo by the routing hook)
-import { launch, run, press, hold, lift, sample, wrapPi, rms, max, f, H } from './lib.mjs';
+import { launch, run, press, hold, lift, sample, wrapPi, rms, max, f, H, aboard } from './lib.mjs';
 const lag = Number(process.argv[2] ?? 150), jit = Number(process.argv[3] ?? 40), loss = Number(process.argv[4] ?? 0), only2 = process.argv[5] === 'view';
 const L = await launch();
 const net = `lag=${lag}&jit=${jit}&loss=${loss}`;
 const A = await L.open(`fnet=host&peer=A&name=Ana&${net}&seed=11`, 'A');
 const B = await L.open(`fnet=guest&peer=B&name=Ben&pal=coral&${net}&seed=22`, 'B');
 const log = (...a) => console.log(...a);
+let fails = 0; const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) fails++; };
 const seatsStr = (s) => Object.entries(s.seats).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join(' ');
 
 // 1. join: guest aboard on deck, host at the helm
@@ -107,13 +108,14 @@ log('   C beside the held helm, prompt:', JSON.stringify(c.prompt));
 await press(C, 'KeyE'); await run([A, B, C], 1); c = await sample(C);
 log('   C pressed E -> mode/seat:', c.mode, c.seat, '| message:', JSON.stringify(c.msg), '| host seats:', seatsStr(await sample(A)));
 // race for the sails: host stands beside too? no: A (host, on deck) and C both go for the free sails seat in the same step
-await A.evaluate(() => { const m = window.__tw.crew.debug.my; m.lx = -0.3; m.lz = -1.1; });
-await C.evaluate(() => { const m = window.__tw.crew.debug.my; m.lx = 0.3; m.lz = -1.1; });
+await A.evaluate(() => { const m = window.__tw.crew.debug.my; m.lx = -0.1; m.lz = -1.5; });
+await C.evaluate(() => { const m = window.__tw.crew.debug.my; m.lx = 0.1; m.lz = -1.5; });   // (a step further forward E is the cabin door's)
 await run([A, B, C], 0.3);
 await press(C, 'KeyE'); await run([A, B, C], 3 * H);   // C's request is on the wire...
 await press(A, 'KeyE');                                // ...when the host sits down first
 await run([A, B, C], 1.5); a = await sample(A); c = await sample(C);
 log('   race for the sails (C asked 100 ms before the host sat down, but the host got there first): seats:', seatsStr(a), '| C mode/seat:', c.mode, c.seat, '| C message:', JSON.stringify(c.msg));
+ok('one of the two has the sails, the other stands on deck', (a.seats.sails === 'A' && /^deck/.test(c.seat)) || (a.seats.sails === 'C' && c.seat === 'sails'));
 // two guests race: free the sails, B leaves the helm, then B and C both ask for the helm in the same step
 await press(A, 'KeyE'); await press(B, 'KeyE'); await run([A, B, C], 1.5);
 await B.evaluate(() => { const m = window.__tw.crew.debug.my; m.lx = -0.3; m.lz = -2.0; });
@@ -123,6 +125,7 @@ log('   helm free again: seats:', seatsStr(await sample(A)), '| B prompt', JSON.
 await press(B, 'KeyE'); await press(C, 'KeyE'); await run([A, B, C], 1.5);
 a = await sample(A); b = await sample(B); c = await sample(C);
 log('   B and C pressed E in the same step: seats:', seatsStr(a), '| B:', b.mode, b.seat, JSON.stringify(b.msg), '| C:', c.mode, c.seat, JSON.stringify(c.msg));
+ok('one of the two has the helm, the other stands on deck', (b.seat === 'helm') !== (c.seat === 'helm') && /^deck/.test(b.seat === 'helm' ? c.seat : b.seat));
 const helmNow = a.seats.helm, HP = helmNow === 'B' ? B : C, OP = helmNow === 'B' ? C : B;
 
 // 6. the helm goes quiet: its page stops (tab closed or asleep) while holding the tiller over
@@ -137,23 +140,30 @@ const hpS = await sample(HP);
 log(`   ${helmNow} comes back: mode/seat ${hpS.mode} ${hpS.seat} | seats: ${seatsStr(await sample(A))}`);
 
 // 7. overboard and back: the other guest jumps over the side (away from the seats), swims, boards
+for (const p of [OP, HP]) await p.evaluate(() => { window.__tw.state.g.activities.potsOwned = 0; });   // (no pot aboard: out here E on the side deck would set it)
+/** the seat a guest's body is at is the one the host's book gives (tests/coop/helm-node.mjs has every case) */
+const booked = async (n, p, peer) => { const s = await sample(p), h = (await sample(A)).seats, at = s.mode === 'helm' ? !/^deck/.test(s.seat || '') : /^deck/.test(s.seat || ''); ok(`${n}: host and guest agree on the place`, at && h[s.seat] === peer); };
 await OP.evaluate(() => { const m = window.__tw.crew.debug.my; m.lx = 0.8; m.lz = 0.9; });
 await run([A, B, C], 0.3); let o = await sample(OP);
 log('7 overboard prompt on the side deck:', JSON.stringify(o.prompt));
 await press(OP, 'KeyE'); await run([A, B, C], 2); o = await sample(OP);
 log('   after E: mode/seat', o.mode, o.seat, '| host seats:', seatsStr(await sample(A)));
 await run([A, B, C], 1); o = await sample(OP);
+ok('over the side: in the water, her place given back', o.mode === 'swim' && !Object.values((await sample(A)).seats).includes(helmNow === 'B' ? 'C' : 'B'));
 log('   in the water near the boat, prompt:', JSON.stringify(o.prompt), '| near.boat', await OP.evaluate(() => window.__tw.player.near.boat));
-await press(OP, 'KeyE'); await run([A, B, C], 2.5); o = await sample(OP);
+await press(OP, 'KeyE'); await aboard(OP, [A, B, C]); o = await sample(OP);
 log('   after E: mode/seat', o.mode, o.seat, '| host seats:', seatsStr(await sample(A)), '| message:', JSON.stringify(o.msg));
+await booked('back aboard', OP, helmNow === 'B' ? 'C' : 'B');
 // and the third player the same way, now that the helm is taken: comes aboard on deck
 await HP.evaluate(() => { const m = window.__tw.crew.debug.my; m.lx = -0.8; m.lz = 0.9; });
 await run([A, B, C], 0.3); await press(HP, 'KeyE'); await run([A, B, C], 3); o = await sample(HP);
 log(`   ${helmNow} over the side too: mode/seat ${o.mode} ${o.seat} | prompt ${JSON.stringify(o.prompt)}`);
 await HP.evaluate(() => { const tw = window.__tw, b = tw.boat, h = b.heading; tw.player.position.x = b.position.x - Math.cos(h) * 2.4; tw.player.position.z = b.position.z + Math.sin(h) * 2.4; });   // swim back alongside (she is sailing)
 await run([A, B, C], 0.3); log(`   alongside again, prompt ${JSON.stringify((await sample(HP)).prompt)}`);
-await press(HP, 'KeyE'); await run([A, B, C], 2.5); o = await sample(HP);
+await press(HP, 'KeyE'); await aboard(HP, [A, B, C]); o = await sample(HP);
 log(`   ${helmNow} pressed E in the water: mode/seat ${o.mode} ${o.seat} | place in boat space ${(await HP.evaluate(() => window.__tw.local())).map((v) => f(v, 2))} | host seats: ${seatsStr(await sample(A))}`);
+ok('back aboard from the water', o.mode !== 'swim' && !!o.seat);
+await booked('the third player', HP, helmNow);
 
 // 8. host leaves: guests keep the boat where it was and sail on alone
 await press(A, 'KeyE'); await run([A, B, C], 1);   // host leaves whatever seat
@@ -176,4 +186,5 @@ log('   the host itself after leaving:', a.net, a.mode, a.seat, '| prompt', JSON
 
 log('presence size: host', await A.evaluate(() => window.__tw.net.stats.maxBytes), 'bytes, guest', await B.evaluate(() => window.__tw.net.stats.maxBytes), 'bytes');
 log('console errors:', L.errors.length, L.errors.slice(0, 5));
-await L.browser.close();
+ok('no console errors', !L.errors.length); log(fails ? `${fails} FAILED` : 'ALL PASS');
+await L.browser.close(); process.exit(fails ? 1 : 0);

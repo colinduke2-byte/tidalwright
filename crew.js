@@ -394,6 +394,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     else if (want && !holder && !isStation(want)) say(`This boat has no place for that now.`);
     else if (want) say(takenText(want, holder) + '.');
     if (my.boarding && want === 'helm' && !timedOut) { ask('deck'); return; }   // the helm went to someone else meanwhile: come aboard on deck
+    if (want === 'helm' && !timedOut && transitTo() === 'helm') { toDeck(); return; }   // (the same, half way up)
     my.boarding = false;
     my.want = hv ? (hv.startsWith('deck') ? 'deck' : hv) : (player.mode === 'crew' || player.mode === 'helm' ? 'deck' : null);
     my.seat = hv ?? (my.want ? 'deck' : null);
@@ -404,6 +405,25 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   function overSide() {
     my.boarding = false; my.want = null; my.seat = null; my.retryAt = clock + 1;
     if (player.mode === 'crew' || player.mode === 'helm') { place(-1.4, 0, _v); player.setMode('swim', { x: _v.x, z: _v.z, facing: boat.heading }); }   // (to starboard: the outrigger's float is to port)
+  }
+  // My body and the host's book must say the same (tests/coop/helm-node.mjs). goes: where my body is, or is climbing to ('helm' |
+  // 'crew'). Bound for the helm without holding it: take it if it is free, else come to stand beside it. On deck without a deck
+  // place (or still booked at a seat I got up from): ask for one.
+  function fitSeat(goes) {
+    if (goes === 'helm' && !SEATED.has(my.seat)) {
+      if (!seats.helm || seats.helm === me()) ask('helm');
+      else { say(takenText('helm', seats.helm) + '.'); toDeck(); }
+    } else if (goes === 'crew' && (!my.want || SEATED.has(my.seat))) { my.seat = 'deck'; ask('deck'); }
+  }
+  // At the helm, or still climbing to it, when it is someone else's: stand on deck beside it instead.
+  function toDeck() {
+    const b = constrain(besideHelm()), T = player.debug?.st?.transit;
+    if (T && T.toMode === 'helm') {
+      const at = player.debug.st.boardAt, y = deckY(b.z, b.x), end = T.path && T.path[T.path.length - 1];
+      T.toMode = 'crew'; T.toSeat = false; at.x = b.x; at.y = y; at.z = b.z; if (end) { end.x = b.x; end.y = y; end.z = b.z; }
+      my.lx = b.x; my.lz = b.z; my.vx = my.vz = 0; my.hPrev = NaN;
+    } else if (player.mode === 'helm') standUp(b.x, b.z);
+    my.seat = 'deck'; ask('deck');
   }
   // Ask for a seat ('helm' | 'sails' | 'deck') or to leave the boat (null).
   function ask(want) {
@@ -991,8 +1011,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     // left the boat (over the side or ashore): give the place back
     const m = player.mode, tr = transitTo();
     if (my.want && !my.boarding && m !== 'helm' && m !== 'crew' && tr !== 'helm' && tr !== 'crew') { my.seat = null; ask(null); }
-    // (task 3.3) on a boat with a limit, nobody stands on her deck without a place: ask for one (she may have no room)
-    else if (boat.carries && m === 'crew' && !my.want && !my.pend && !my.boarding && clock > my.retryAt) { my.seat = 'deck'; ask('deck'); }
+    // nobody is at her helm or on her deck without the place (task 3.3: on a boat with a limit she may have no room)
+    else if (!my.pend && !my.boarding && clock > my.retryAt) fitSeat(m === 'helm' || m === 'crew' ? m : tr);
 
     if (mode === 'host') {
       // seats of players who are gone, and stations this boat no longer has (another boat was brought out)
@@ -1036,6 +1056,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
         // the host's book and ours disagree (it freed a quiet seat, or a request was lost): follow it, and ask again for a place
         my.retryAt = clock + 1;
         if (my.want == null) ask(null);
+        else if (tr === 'helm') { my.seat = hv; my.want = hv ? 'deck' : null; fitSeat('helm'); }   // still climbing to it: ask for the helm again
         else {
           if (player.mode === 'helm') standUp();
           if (hv) { my.want = hv.startsWith('deck') ? 'deck' : hv; my.seat = hv; if (SEATED.has(hv)) sit(hv); else if (PINNED.has(hv)) pin(hv); }
@@ -1053,8 +1074,9 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       applied.rudder = atHelm ? kr : cur.rud; applied.trim = 0;   // the tiller answers our own hand at once
       boat.update(dt, t, applied);
       if (mine) reefNews(mine);
-      // inputs to the host while we hold a station
-      if (atHelm || atSheet) {
+      // inputs to the host while we hold a station. Climbing aboard to the helm takes longer than the silence after which the host
+      // frees it (SEAT_STALE), so a hand that is on its way reports too, with the tiller amidships
+      if (atHelm || atSheet || (tr === 'helm' && SEATED.has(my.seat) && !my.pend)) {
         inMsg.seat = my.seat; inMsg.rudder = boatInput.rudder; inMsg.trim = boatInput.trim; inMsg.seq = (inSeq = (inSeq + 1) % 100000);
         inMsg.sel = atHelm && hostCv >= CREW_V ? sel : undefined;
         net.setPresence(pIn); sentIn = true;
