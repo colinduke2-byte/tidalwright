@@ -351,7 +351,7 @@ export function galleyUnit(c, z0, z1) {
   }
   return { sink: { z: sc }, stove: { z: zc, z0: zs0, z1: zs1 } };
 }
-const K_STEEL = '#aeb7bc';
+const K_STEEL = '#aeb7bc', clamp2 = (x, a, b) => Math.max(a, Math.min(b, x));
 
 /**
  * The livewell tank on the starboard side from z0 to z1: a cabinet with the tank on top, glass to the walkway, the live fish
@@ -367,7 +367,7 @@ export function tankUnit(c, z0, z1, tier) {
   const tx0 = xs + 0.05, tx1 = xs + 0.4, tz0 = z0 + 0.04, tz1 = z1 - 0.04, th = 0.34, ty0 = yt + 0.02, ty1 = yt + th;
   const water = '#2a86a3', deep = '#1f6f8c', sand = '#d9c9a0';
   const f = (a, b, cc, d, col, n) => B.quad(a, b, cc, d, col, n, n, n, n, code.PAINT);
-  f(V(-tx0, ty0, tz0), V(-tx1, ty0, tz0), V(-tx1, ty0, tz1), V(-tx0, ty0, tz1), sand, up);                                  // sand floor
+  f(V(-tx0, ty0 + 0.012, tz0), V(-tx1, ty0 + 0.03, tz0), V(-tx1, ty0 + 0.03, tz1), V(-tx0, ty0 + 0.012, tz1), sand, up);                                  // sand floor
   f(V(-tx1, ty0, tz0), V(-tx1, ty1, tz0), V(-tx1, ty1, tz1), V(-tx1, ty0, tz1), deep, V(1, 0, 0));                           // back
   f(V(-tx0, ty0, tz0), V(-tx1, ty0, tz0), V(-tx1, ty1, tz0), V(-tx0, ty1, tz0), water, V(0, 0, 1));                          // aft end
   f(V(-tx1, ty0, tz1), V(-tx0, ty0, tz1), V(-tx0, ty1, tz1), V(-tx1, ty1, tz1), water, V(0, 0, -1));                         // forward end
@@ -381,9 +381,12 @@ export function tankUnit(c, z0, z1, tier) {
   B.box((tx1 - tx0) * 0.5, 0.025, tz1 - tz0, wood, -(tx0 + tx1) / 2 - (tx1 - tx0) * 0.25, ty1 + 0.04, mid, 0, 0, 0, code.PANEL);   // the lid, over the back half
   Bg.box(0.006, th - 0.02, tz1 - tz0 - 0.03, '#ffffff', -tx0, wy, mid);                                                        // the glass front
   Bg.box(tx1 - tx0, 0.004, tz1 - tz0, '#ffffff', -(tx0 + tx1) / 2, ty1 - 0.045, mid);                                          // the water's surface
-  // weed and a shell on the sand
-  for (const [dz, hh] of [[-0.12, 0.17], [0.08, 0.12], [0.14, 0.2]]) B.geo(new THREE.ConeGeometry(0.018, hh, 5), '#4f8f4b', B.at(-(tx1 - 0.06), ty0 + hh / 2, mid + dz));
-  B.geo(new THREE.ConeGeometry(0.03, 0.06, 7), '#f2c9a8', B.at(-(tx0 + 0.07), ty0 + 0.03, mid - 0.06, 0, 0, Math.PI / 2));
+  // eel grass, a stone or two and a shell on the sand, a string of air rising from the hose
+  for (const [dx, dz, hh, col] of [[0.06, -0.13, 0.2, '#4f8f4b'], [0.08, -0.1, 0.14, '#6aa85a'], [0.05, 0.07, 0.15, '#5b9a55'], [0.09, 0.1, 0.22, '#4f8f4b'], [0.06, 0.13, 0.17, '#7ab068']]) for (let k = 0; k < 3; k++) { const a = k * 2.1 + dz * 9, x = -(tx1 - dx), z = clamp2(mid + dz, tz0 + 0.03, tz1 - 0.03), h2 = hh * (1 - 0.18 * k), n = V(Math.cos(a), 0.2, Math.sin(a)).normalize(), w = V(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.006), m = V(x + Math.cos(a) * 0.012, ty0 + 0.02 + h2 * 0.55, z + Math.sin(a) * 0.012), t = V(x + Math.cos(a) * 0.035, ty0 + 0.02 + h2, z + Math.sin(a) * 0.02), b = V(x, ty0 + 0.015, z);
+    B.quad(b.clone().sub(w), b.clone().add(w), m.clone().add(w), m.clone().sub(w), col, n, n, n, n, code.PAINT); B.tri(m.clone().sub(w), m.clone().add(w), t, col, n, n, n, code.PAINT); }
+  for (const [dx, dz, r, col] of [[0.1, 0.02, 0.035, '#8a8f8c'], [0.14, -0.03, 0.024, '#a39a86'], [0.2, 0.12, 0.028, '#7f8784']]) B.geo(new THREE.SphereGeometry(r, 8, 5), col, B.at(-(tx1 - dx), ty0 + 0.025, mid + dz, 0, dz * 30, 0, 1.2, 0.7, 1), code.PAINT);
+  B.geo(new THREE.ConeGeometry(0.02, 0.055, 9), '#f2c9a8', B.at(-(tx0 + 0.07), ty0 + 0.034, mid - 0.06, 0, 0.6, 1.4));
+  for (let k = 0; k < 7; k++) B.geo(new THREE.SphereGeometry(0.004 + 0.001 * (k % 3), 5, 4), '#dff3f6', B.at(-(tx1 - 0.035) + 0.006 * Math.sin(k * 2.3), ty0 + 0.05 + k * 0.034, tz1 - 0.05 + 0.006 * Math.cos(k * 1.7)), code.PAINT);
   // an air pump on the counter with a hose into the tank
   const px = -(xh(z1 - 0.08, yt) - 0.18);
   B.box(0.09, 0.07, 0.07, COL.iron, px, yt + 0.035, z1 - 0.08, 0, 0, 0, code.METAL);

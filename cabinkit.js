@@ -79,7 +79,7 @@ export const CABIN_SHADE = `
       return vec3((0.88 + 0.2 * cH(vec2(id, 7.0))) * grainOf(a, abs(n.y) > 0.6 ? p.z : p.y, id) * groove);
     }
     if (c < 3.5) {   // woven cloth
-      return vec3(0.95 + 0.05 * sin(p.z * 150.0) * sin((p.y + p.x) * 150.0) - 0.05 * cN(p.zx * 18.0));
+      float u = p.z * 520.0, w = (p.y + p.x) * 520.0; return vec3(0.96 + 0.05 * sin(u) * sin(w) * clamp(1.0 - (fwidth(u) + fwidth(w)) * 0.25, 0.0, 1.0) - 0.06 * cN(p.zx * 14.0 + p.y * 9.0));
     }
     if (c < 4.5) {   // the hull's ceiling: painted battens along the boat with dark gaps
       float u = p.y / 0.078, f = fract(u), aa = clamp(1.0 - fwidth(u) * 3.0, 0.0, 1.0);
@@ -123,7 +123,7 @@ export const CABIN_SHADE = `
     float bz = min(abs(p.z - uRoom.x), min(abs(p.z - uRoom.y), abs(p.z - uRoom.z)));
     float ao = mix(mix(0.66, 1.0, smoothstep(0.0, 0.26, bz)), 1.0, abs(n.z));
     float dk = uDeck.x + uDeck.y * (p.z - uRoom.x) - p.y;
-    if (dk > -0.03) ao *= mix(mix(0.7, 1.0, smoothstep(0.0, 0.26, dk)), 1.0, abs(n.y));
+    if (dk > -0.03 && (abs(p.x) > uDeck.z || p.z > uDeck.w)) ao *= mix(mix(0.7, 1.0, smoothstep(0.0, 0.26, dk)), 1.0, abs(n.y));
     if (n.y > 0.7 && p.y < uSole.x + 0.03 && p.z < uRoom.y) ao *= 0.62 + 0.38 * smoothstep(-0.02, 0.15, uRoom.w - abs(p.x));
     float low = mix(0.6, 1.0, smoothstep(uSole.x, uSole.x + 0.75, p.y));
     vec3 L = (uDayCol * (0.26 + 0.1 * n.y + 0.16 * smoothstep(uSole.x, uSole.y, p.y)) + uFill * (0.8 + 0.24 * n.y)) * ao;
@@ -225,4 +225,13 @@ export function mug(B, x, y, z, col, a = 0, k = 1) {
   B.geo(loft([[0, 0.028 * k, 0.028 * k], [0.006 * k, 0.034 * k, 0.034 * k], [0.078 * k, 0.036 * k, 0.036 * k], [0.078 * k, 0.031 * k, 0.031 * k], [0.02 * k, 0.029 * k, 0.029 * k]], 10), col, B.at(x, y, z), 0);
   B.geo(new THREE.TorusGeometry(0.02 * k, 0.0055 * k, 4, 8), col, B.at(x + Math.sin(a) * 0.043 * k, y + 0.042 * k, z + Math.cos(a) * 0.043 * k, 0, a - Math.PI / 2, 0), 0);
 }
-void clamp;
+/** A hurricane lantern hung by its bail from (x, y, z); its flame is 0.17 m below. dim: a colour for its iron. */
+export function lantern(B, x, y, z, { iron = '#59636a', glow = '#ffd486', code = { METAL: 8, GLOW: 9 } } = {}) {
+  const at = (dy) => B.at(x, y + dy, z);
+  B.rod(V(x, y, z), V(x, y - 0.03, z), 0.004, 0.004, '#d6a94c', 5);
+  for (const k of [-1, 1]) { B.rod(V(x, y - 0.03, z), V(x + k * 0.045, y - 0.075, z), 0.0028, 0.0028, iron, 4); B.rod(V(x + k * 0.045, y - 0.075, z), V(x + k * 0.05, y - 0.215, z), 0.0045, 0.0045, iron, 5); }
+  B.geo(loft([[-0.075, 0.012, 0.012], [-0.085, 0.024, 0.024], [-0.1, 0.03, 0.03], [-0.106, 0.044, 0.044], [-0.112, 0.03, 0.03]], 12), iron, at(0), code.METAL);
+  B.geo(loft([[-0.205, 0.026, 0.026], [-0.212, 0.044, 0.044], [-0.225, 0.05, 0.05], [-0.25, 0.05, 0.05], [-0.256, 0.046, 0.046], [-0.257, 0.001, 0.001]], 14), iron, at(0), code.METAL);
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.785, c = Math.cos(a), s = Math.sin(a); B.rod(V(x + c * 0.034, y - 0.112, z + s * 0.034), V(x + c * 0.04, y - 0.16, z + s * 0.04), 0.002, 0.002, iron, 3); B.rod(V(x + c * 0.04, y - 0.16, z + s * 0.04), V(x + c * 0.034, y - 0.206, z + s * 0.034), 0.002, 0.002, iron, 3); }   // the wires of its guard
+  B.geo(new THREE.SphereGeometry(0.014, 7, 5), glow, B.at(x, y - 0.165, z, 0, 0, 0, 1, 1.8, 1), code.GLOW);
+}
