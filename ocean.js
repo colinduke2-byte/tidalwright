@@ -1205,7 +1205,7 @@ const WATER_FRAG = /* glsl */`
       // thickness follows the blurred depth instead, over the same wide band the surface colour uses.
       // Kelp: a full yellow-brown (hardly any blue in it, which sand has) that hangs clear of the seabed. It is seen through the water over
       // it, not through the depth below it, and is neither sand to be paled nor reef to be warmed: brown and olive blades.
-      float kelp = uKelp > 0.0 ? smoothstep(0.55, 0.78, 1.0 - seen.b / max(max(seen.r, seen.g), 1e-3)) * smoothstep(1.2, 3.0, dC - th * cosT) * (1.0 - uDive) : 0.0;
+      float kelp = uKelp > 0.0 ? smoothstep(0.45, 0.68, 1.0 - seen.b / max(max(seen.r, seen.g), 1e-3)) * smoothstep(1.2, 3.0, dC - th * cosT) * (1.0 - uDive) : 0.0;
       float swim = smoothstep(18.0, 26.0, dC) * (1.0 - smoothstep(5.0, 9.0, th * cosT)); seen *= 1.0 - 0.42 * swim * smoothstep(0.1, 0.8, th) * (1.0 - uDive) * (1.0 - kelp);
       th = mix(th, max(dC, 0.0) / cosT, 0.9 * smoothstep(4.0, 14.0, abs(th * cosT - dC)) * smoothstep(1.0, 3.0, dC) * (1.0 - uDive) * (1.0 - swim) * (1.0 - kelp));   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
       // The light crosses the water twice: down from the surface to the seabed along the sunbeam (about the depth there),
