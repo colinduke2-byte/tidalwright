@@ -314,7 +314,7 @@ function kelpGeo(seed, lod) {
     const a = a0 + (k + (r() - 0.5) * 0.5) / stipes * TAU, rad = lod === 2 ? 0 : 0.45 + r() * 0.55, foot = lod === 2 ? 0 : 0.07;
     const la = a + (r() - 0.5) * 1.6, lean = 0.4 + r() * 1.1, lx = Math.sin(la) * lean, lz = Math.cos(la) * lean, dir = la + (r() - 0.5) * 1.2;
     const cdx = Math.sin(dir), cdz = Math.cos(dir), canopyL = 3 + r() * 3, wig = r() * 6;
-    const NS = lod === 0 ? 7 : lod === 1 ? 5 : 3, NB = lod === 0 ? 6 : lod === 1 ? 3 : 1, NC = lod === 0 ? 3 : 2, pts = [];
+    const NS = lod === 0 ? 14 : lod === 1 ? 5 : 3, NB = lod === 0 ? 6 : lod === 1 ? 3 : 1, NC = lod === 0 ? 3 : 2, pts = [];
     for (let j = 0; j <= NS; j++) {
       const s = j / NS, h = s * BEND0, sp = foot + (rad - foot) * (1 - (1 - s) * (1 - s));
       pts.push([Math.sin(a) * sp + lx * s * s + Math.sin(s * 5 + wig) * 0.24 * s, h, Math.cos(a) * sp + lz * s * s + Math.cos(s * 4 + wig) * 0.24 * s]);
@@ -341,7 +341,7 @@ function kelpGeo(seed, lod) {
     } else {   // near: one round stem with a slight twist, thin (a ribbon at mid distance), flattening where it lies on the water and running out to a point
       const ringAt = (j) => {
         const p = pts[j], n = pts.length - 1, A = pts[Math.max(0, j - 1)], D = pts[Math.min(n, j + 1)], f = sm(NS + NB * 0.4, TOP, j), end = j === n ? 0.3 : 1, w = lod === 0 ? mix(0.026, 0.017, j / n) : 0.034;
-        return { p, a: j * 0.5 + wig, w: mix(w, lod === 0 ? 0.05 : 0.075, f) * end, h: mix(w, 0.012, f) * end, t: j >= TOP ? [cdx, 0, cdz] : j > NS ? (() => { const th = (j - NS) / NB * Math.PI / 2; return [cdx * Math.sin(th), Math.cos(th), cdz * Math.sin(th)]; })() : [D[0] - A[0], (D[1] - A[1]) * H0, D[2] - A[2]] };
+        return { p, a: j * 0.25 + wig, w: mix(w, lod === 0 ? 0.05 : 0.075, f) * end, h: mix(w, 0.012, f) * end, t: j >= TOP ? [cdx, 0, cdz] : j > NS ? (() => { const th = (j - NS) / NB * Math.PI / 2; return [cdx * Math.sin(th), Math.cos(th), cdz * Math.sin(th)]; })() : [D[0] - A[0], (D[1] - A[1]) * H0, D[2] - A[2]] };
       };
       const colAt = (o, j) => { const h = pts[j][1]; return o.copy(KCOL.stipeLo).lerp(KCOL.stipeHi, h).multiplyScalar(under(h)).lerp(KCOL.canopy, sm(NS + NB * 0.3, TOP, j)); };
       for (let j = 0; j < pts.length - 1; j++) b.stem(ringAt(j), ringAt(j + 1), Q3, H0, lod === 0 ? 3 : 2, colAt(tc, j), colAt(tc2, j + 1), j < TOP ? 0 : 0.3 * (j - TOP) / NC, j < TOP ? 0 : 0.3 * (j + 1 - TOP) / NC);
