@@ -93,14 +93,14 @@ const CUSH = [COL.cushion, COL.cushionB];   // (as built; a palette may bring it
 const PALS = {   // cush: the seat and back cushions' cloth; quilt: a tint over the patchwork; books: how much of a shelf is books (else 0.78; the racer stows rolled charts and flags)
   base: { wall: ['#a5633a', 2], bulk: ['#a5633a', 2], lining: '#dcc49a', head: '#f4ecdc', beam: '#9a5a32', trim: '#6e3d22', fwd: '#ece4d2', sole: '#a8703f' },
   trader: { wall: ['#a5633a', 2], bulk: ['#a5633a', 2], lining: '#dcc49a', head: '#f4ecdc', beam: '#9a5a32', trim: '#6e3d22', fwd: '#ece4d2', sole: '#a8703f' , cush: ['#8a2f28', '#9a3b31'], quilt: '#f3e2c4', stove: '#e6dfca', pipe: '#d8a93e' },
-  cuddy: { wall: ['#efe7d6', 5], bulk: ['#a9c3b8', 5], lining: '#e7ddc6', head: '#f6f1e6', beam: '#a86a3c', trim: '#8e5530', fwd: '#ece4d2', sole: '#a8703f', pipe: '#e6dcc2' },
+  cuddy: { wall: ['#efe7d6', 5], bulk: ['#b9c8a8', 5], lining: '#e7ddc6', head: '#f6f1e6', beam: '#a86a3c', trim: '#8e5530', fwd: '#ece4d2', sole: '#a8703f', pipe: '#e6dcc2' },
   yacht: { wall: ['#f1eadb', 5], bulk: ['#8a4f2c', 2], lining: '#ebe2cd', head: '#f7f2e8', beam: '#94562f', trim: '#6e3d22', fwd: '#ebe4d3', sole: '#a8703f', stove: '#c4ccd0' },
   varnish: { wall: ['#8e532f', 2], bulk: ['#f0e9da', 5], lining: '#e2d2b0', head: '#f5efe2', beam: '#7a4426', trim: '#5e3220', fwd: '#e9e1cd', sole: '#a8703f', cush: ['#33597a', '#3d678a'], quilt: '#e3ebef', stove: '#e6dfca', pipe: '#dfe6e4' },
   mahogany: { wall: ['#7f4228', 2], bulk: ['#7f4228', 2], lining: '#d8c5a0', head: '#f4eee0', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f', cush: ['#742a2a', '#833535'], quilt: '#f3dcd2', stove: '#e9e2cf', pipe: '#d8b06a' },
   greatcabin: { wall: ['#e6d5a8', 5], bulk: ['#e6d5a8', 5], lining: '#efe6cf', head: '#f6f1e4', beam: '#6a3420', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f', cush: ['#8f5a2a', '#9f6833'], quilt: '#f4e6cc', dado: '#7a4022', pipe: '#e2c98f', stove: '#e9e2cf' },   // (the brigantine: panels in buttermilk under mahogany beams; no port lets light in, so her paint must)
   saloon: { wall: ['#eee7d8', 5], bulk: ['#eee7d8', 5], lining: '#ebe3d0', head: '#f8f4ea', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f', cush: ['#33513f', '#3e604b'], quilt: '#e4ecdf', dado: '#6e3520', pipe: '#c9a45a', stove: '#e9e2cf' },   // (the barque: white and gold, mahogany overhead)
   work: { wall: ['#cdbf95', 5], bulk: ['#64735a', 5], lining: '#d9cfb2', head: '#efe8d6', beam: '#6f5a3e', trim: '#4e5a3c', fwd: '#c4b896', sole: '#8f7a5c', cush: ['#6d5f45', '#7b6c50'], quilt: '#e2d2b0', stove: '#e4dcc4' },
-  white: { wall: ['#f3efe6', 5], bulk: ['#8fb9b8', 5], lining: '#eee8da', head: '#f8f5ee', beam: '#e6dfcf', trim: '#b07a4a', fwd: '#eee8da', sole: '#a8703f', cush: ['#2b7178', '#35828a'], quilt: '#d6ebe8', stove: '#c4ccd0', pipe: '#e9e2cc' },
+  white: { wall: ['#f3efe6', 5], bulk: ['#97c3b4', 5], lining: '#eee8da', head: '#f8f5ee', beam: '#e6dfcf', trim: '#b07a4a', fwd: '#eee8da', sole: '#a8703f', cush: ['#2b7178', '#35828a'], quilt: '#d6ebe8', stove: '#c4ccd0', pipe: '#e9e2cc' },
   expedition: { wall: ['#c5cfc2', 5], bulk: ['#8a5a34', 2], lining: '#e3e1d4', head: '#f3f2ea', beam: '#86552f', trim: '#6e4326', fwd: '#e0ddcf', sole: '#a8703f', cush: ['#a8562c', '#b86637'], quilt: '#f0e2cc', stove: '#c4ccd0', pipe: '#f0dcb8' },
   racer: { wall: ['#c79e68', 2], bulk: ['#c79e68', 2], lining: '#ece3cd', head: '#f4f1ea', beam: '#c9a26c', trim: '#8a643a', fwd: '#e6e0d0', sole: '#b38a5c', cush: ['#7a2430', '#862c38'], quilt: '#f3ddd2', books: 0.3, pipe: '#e6d2a8', lam: '#7a5230', rib: '#c9a26c', bag: '#2f5f86', stove: '#c4ccd0' },
 };
@@ -260,7 +260,7 @@ const U = {
   uWin: { value: new THREE.Vector4(0, 0, 0, 0) },
   uWinZ: { value: Array.from({ length: 3 }, () => new THREE.Vector2(0, 0)) },
 };
-const FILL = { lamps: 0.42, windows: 0.36, prisms: 0.13, wood: [1, 0.9, 0.76] };   // the share of the lamps' power, and of the daylight at the windows, that comes back off the wood
+const FILL = { lamps: 0.5, windows: 0.36, prisms: 0.13, wood: [1, 0.9, 0.76] };   // the share of the lamps' power, and of the daylight at the windows, that comes back off the wood
 const OPENS = 4;
 function cabinMaterial({ map = null, side = THREE.DoubleSide } = {}) {
   const m = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: !map, map, side, fog: false });
@@ -1049,7 +1049,7 @@ export function buildInterior(tier, up = {}) {
         B.tag('cabin-stove');
         const zc = (galley.stove.z0 + galley.stove.z1) / 2, yt = sole + S.counter, fx = -h.w * 0.4, fz = h.flueZ ?? h.z1 - 0.4;
         B.box(0.1, 0.1, 0.1, COL.iron, -(xs + 0.42), yt + 0.06, zc, 0, 0, 0, METAL);   // the flue's collar on the stove's back
-        stovePipe(V(-(xs + 0.42), yt + 0.1, zc), fx, fz, 0.028);
+        stovePipe(V(-(xs + 0.42), yt + 0.1, zc), fx, fz, 0.025);
       }
     }
   } else {
@@ -1165,7 +1165,7 @@ export function buildInterior(tier, up = {}) {
     const lm = L.mesh(M.body); lm.castShadow = lm.receiveShadow = false; lampG.add(lm);
     const LG = makeBatch(); LG.geo(loft([[-0.012, 0.02, 0.02], [0.01, 0.03, 0.03], [0.035, 0.022, 0.022], [0.09, 0.018, 0.018]], 12), '#ffffff', LG.at(0, -drop, 0));
     const lgm = LG.mesh(M.glass); lgm.castShadow = lgm.receiveShadow = false; lgm.renderOrder = 2; lampG.add(lgm);
-    lamps.push({ obj: lampG, local: V(0, -drop + 0.02, 0), col: new THREE.Color('#ffc47a'), power: S.lamp ?? (S.house ? 0.4 : S.sit ? 0.32 : 0.36), flicker: 0.6, hanging: true });
+    lamps.push({ obj: lampG, local: V(0, -drop + 0.02, 0), col: new THREE.Color('#ffc47a'), power: S.lamp ?? (S.house ? 0.4 : S.sit ? 0.42 : 0.36), flicker: 0.6, hanging: true });
   }
   // ── the second compartment's daylight: its deck hatch (a frosted light in the deckhead with its coaming) or deck prisms ──
   const opens = [];   // { cx, hx (negative: no sun patch), z0, z1, y, rz0, rz1, w, drop }
@@ -1218,7 +1218,7 @@ export function buildInterior(tier, up = {}) {
   const bunk0 = !S.sit && zf - za - 0.5 > 3.2 ? zf - 2.3 : za + 0.5, midBunk = (bunk0 + zf) / 2;   // (bunk0: where the bunk starts, abaft it a settee: above)
   // the deck under the house (the boat is drawn as a shell with her deck across it): open inside the house walls
   let dLo = 9, dHi = -9; for (let z = za; z <= zr; z += 0.1) { dLo = Math.min(dLo, deckAt(z)); dHi = Math.max(dHi, deckAt(z)); }
-  const deckCut = [wb - 0.035, dLo - 0.15, dHi + 0.012, za - 0.02, zr + 0.01];
+  const deckCut = [wb - 0.035, dLo - 0.15, dHi + 0.035, za - 0.02, zr + 0.01];
   const plan = {
     bunk0, tier, sit: !!S.sit, roam: S.roam || (S.sit ? 0 : EYE), sole, body: S.sit && !S.house ? BODY_LOW : BODY,   // (roam: eye height, m: a cabin you move about in, using what you look at; 0: you sit still)
     za, zf, zr, yc, top, well, bunk, sky, yStep: yd(zr),   // (well: a deckhead under the roof; yStep: the deck's underside at the step forward of it)
@@ -1240,7 +1240,7 @@ export function buildInterior(tier, up = {}) {
     deep: !!S.deep,   // (setCuts: her own planking is not drawn through it)
     cuts: {
       ports: wins ? wins.map(([a, b]) => [xWall(WY + WH, a) - 0.02, WY, (a + b) / 2, -(b - a) / 2 - 0.004]).concat(fore ? [[-fore.x, fore.y, fore.z, -fore.w - 0.004]] : []) : portsIn.map((z) => [xWall(py, z) - 0.02, py, z, PR + 0.006]),
-      boxes: [[xo + 0.02, deckAt(h.z0) + 0.015, top + 0.4, h.z0 - 0.08, hz1 - 0.01], deckCut, [wb - 0.012, sole - 0.05, yc + 0.02, za + 0.01, zr - 0.01, 'inside']].concat(sky ? [[skr - 0.005, top - 0.06, top + 0.4, skz - skr + 0.005, skz + skr - 0.005]] : []),
+      boxes: [[xo + 0.02, deckAt(h.z0) + 0.015, top + 0.4, h.z0 - 0.08, hz1 - 0.01], deckCut, [wb - 0.012, sole - 0.05, yc + 0.02, za - 0.005, zr + 0.004, 'inside']].concat(sky ? [[skr - 0.005, top - 0.06, top + 0.4, skz - skr + 0.005, skz + skr - 0.005]] : []),
     },
   };
   plan.spots.push({ id: 'up', x: 0, z: zFoot, r: S.sit ? 9 : 0.55, label: 'E go up on deck' });

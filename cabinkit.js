@@ -218,7 +218,7 @@ export function oilskinCoat(B, x, y, z, f, col, { hat = true, cloth = 3, dark = 
   for (const q of [-0.2, -0.33, -0.46, -0.59]) B.geo(new THREE.BoxGeometry(0.045, 0.012, 0.012), dark, at(0.012, q, 0.146 + (q < -0.5 ? 0.014 : 0)), 0);
   B.geo(new THREE.BoxGeometry(0.1, 0.014, 0.01), dk, at(0.1, -0.46, 0.13, 0, 0.25, 0), cloth); B.geo(new THREE.BoxGeometry(0.1, 0.014, 0.01), dk, at(-0.1, -0.46, 0.13, 0, -0.25, 0), cloth);
   B.geo(new THREE.CylinderGeometry(0.007, 0.007, 0.08, 5), hook, at(0, 0.0, 0.04, Math.PI / 2, 0, 0), 8);
-  if (hat) B.geo(loft([[-0.075, 0.105, 0.13, 0, -0.05], [-0.03, 0.075, 0.08, 0, 0.0], [0.03, 0.066, 0.068, 0, 0.005], [0.065, 0.035, 0.036, 0, 0.004], [0.072, 0.002, 0.002, 0, 0.004]], 12), col, at(hatSide * 0.3, -0.04, 0.09, 0.5, 0, 0), cloth);
+  if (hat) B.geo(loft([[-0.075, 0.105, 0.13, 0, -0.05], [-0.03, 0.075, 0.08, 0, 0.0], [0.03, 0.066, 0.068, 0, 0.005], [0.065, 0.035, 0.036, 0, 0.004], [0.072, 0.002, 0.002, 0, 0.004]], 12), col, at(hatSide * 0.3, hatSide ? -0.1 : 0.02, hatSide ? 0.09 : 0.13, 1.35, Math.PI, 0), cloth);
 }
 /** A mug: standing at (x, y, z), its ear toward yaw a. */
 export function mug(B, x, y, z, col, a = 0, k = 1) {

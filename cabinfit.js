@@ -158,6 +158,7 @@ function homely(c, t, id, out) {
   if (id === 'barque') {
     for (const [z, k] of [[za + 1.2, 0], [za + 2.7, 1], [za + 4.2, 2]]) picture({ sx: 1, y: ysh + 0.68, z }, 0.66, 0.44, k, '#b48a3e'); picture({ sx: -1, y: ysh + 1.02, z: zf - 0.9 }, 0.6, 0.42, 3, '#b48a3e');
     for (const [x, k] of [[-1.25, 1], [1.45, 3]]) picture({ face: 1, x, y: sole + 1.66, z: za }, 0.7, 0.5, k, '#b48a3e'); picture({ face: -1, x: 1.7, y: sole + 1.66, z: zf }, 0.7, 0.5, 2, '#b48a3e');
+    t.chest(0.98, za + 0.24, sole, '#4f6b57'); t.chest(-1.05, za + 0.24, sole, '#8a4a32');   // two sea chests against the after bulkhead, either side of the ladder
     // the saloon table on turned legs before the starboard settee, a bench inboard of it, laid with a chart, mugs and a brass lamp; nets of stores over the galley
     B.tag('cabin-homely');
     const x = -1.12, z0 = 3.0, z1 = 4.3, zc = (z0 + z1) / 2, y = sole + 0.76, hw = 0.33;
@@ -245,7 +246,7 @@ function mk(c, blocks = []) {
     if (binned) { const g = new THREE.SphereGeometry(0.2 * s, 9, 4, 0, Math.PI * 2, 0, Math.PI * 0.62), p = g.attributes.position;
       for (let i = 0; i < p.count; i++) { const yy = p.getY(i); p.setY(i, yy * (yy > 0 ? 0.75 : 0.55)); p.setX(i, p.getX(i) * (1 + 0.08 * Math.sin(i * 1.7))); } g.computeVertexNormals(); B.geo(g, col, B.at(x, y + 0.1 * s, z, 0, 0.4, rz, 1, 1, 1.6), K.CLOTH); return; }
     // a stuffed bag lying on its side, lumpy, settled where it lies, its neck drawn up with a line, a band round it
-    const g = loft([[-0.31, 0.02, 0.02], [-0.3, 0.1, 0.09], [-0.25, 0.145, 0.125], [-0.12, 0.158, 0.135], [0.02, 0.15, 0.13], [0.14, 0.152, 0.128], [0.22, 0.11, 0.095], [0.255, 0.035, 0.033], [0.27, 0.03, 0.028], [0.3, 0.055, 0.045], [0.304, 0.05, 0.04], [0.296, 0.001, 0.001]], 13), p = g.attributes.position;
+    const g = loft([[-0.312, 0.001, 0.001], [-0.31, 0.03, 0.028], [-0.3, 0.1, 0.09], [-0.25, 0.145, 0.125], [-0.12, 0.158, 0.135], [0.02, 0.15, 0.13], [0.14, 0.152, 0.128], [0.22, 0.11, 0.095], [0.255, 0.035, 0.033], [0.27, 0.03, 0.028], [0.3, 0.055, 0.045], [0.304, 0.05, 0.04], [0.296, 0.001, 0.001]], 13), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getX(i), p.getZ(i)), k = 1 + 0.045 * Math.sin(a * 3 + p.getY(i) * 11) + 0.03 * Math.sin(a * 5 - p.getY(i) * 23); let q = p.getZ(i) * k; if (q > 0.08) q = 0.08 + (q - 0.08) * 0.35; p.setX(i, p.getX(i) * k); p.setZ(i, q); }   // (z: down when it lies)
     g.computeVertexNormals(); g.rotateX(Math.PI / 2); g.scale(s, s, s);
     const m = B.at(x, y + 0.092 * s, z, 0, 0.35, 0); B.geo(g, col, m, K.CLOTH);
@@ -445,6 +446,12 @@ function yachtPeak(c, t, out) {
   }
   for (const [x, z, s, col] of [[0.14, mz + 0.38, 0.9, FIT.bag], [-0.12, mz + 0.66, 0.8, '#c8443a'], [0.02, zx - 0.3, 0.7, FIT.bagB], [0.3, zf + 0.55, 0.62, '#3f6f93']]) if (z < zx - 0.1 && Math.abs(x) + 0.12 < xh(z, sole2 + 0.1)) t.sailbag(x, sole2, z, s, col, 0.2);
 }
+/** A coil of line hung on a wooden pin in a bulkhead whose face is at z, facing aft; r: how big. */
+function coilOn(c, x, y, z, r, col = FIT.rope) {
+  const B = c.B;
+  c.hang(x, y, z, { lx: [-0.02, 0.3], lz: [-0.5, 0.5], len: 0.3 }, () => { for (let k = 0; k < 4; k++) B.geo(new THREE.TorusGeometry(r - 0.006 * (k % 2), 0.0085, 6, 18), col, B.at(x + 0.004 * (k - 1.5), y - r * 1.25 - 0.003 * k, z - 0.012 - k * 0.012, 0, 0, 0, 0.8, 1.3, 1), c.codes.CLOTH); B.geo(new THREE.TorusGeometry(0.03, 0.0085, 6, 12), col, B.at(x, y - r * 0.55, z - 0.034, 0, Math.PI / 2, 0, 1, 0.7, 1), c.codes.CLOTH); });
+  B.rod(V(x, y - 0.004, z + 0.01), V(x, y + 0.008, z - 0.075), 0.009, 0.007, c.PAL.trim, 8, true);
+}
 // The sloop's cuddy: a locker forward on the bulkhead, a bucket and a primus on the sole, an oilskin aft.
 function sloopCuddy(c, t) {
   const { zf, za, sole, xh, codes: K } = c, yl = sole + 0.42, xl = Math.min(0.24, xh(zf, yl) - 0.08);
@@ -459,10 +466,21 @@ function sloopCuddy(c, t) {
   for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; c.B.rod(V(-0.12, sole + 0.07, zf - 0.13), V(-0.12 + Math.cos(a) * 0.07, sole + 0.14, zf - 0.13 + Math.sin(a) * 0.07), 0.005, 0.005, c.COL.iron, 4); }   // its pot legs
   c.B.geo(new THREE.TorusGeometry(0.03, 0.006, 4, 10), c.COL.iron, c.B.at(-0.12, sole + 0.1, zf - 0.13, Math.PI / 2, 0, 0), K.METAL);
   t.oilskin(-0.42, sole + 0.85, za + 0.012, 1);
+  coilOn(c, -0.36, sole + 1.2, zf - 0.012, 0.085, '#c8443a');
 }
 // The pearl lugger: the divers' gear on the forward bulkhead and a shell box under the table end.
 function luggerGear(c, t) {
   const { zf, za, sole, codes: K } = c, y = sole + 0.62;
+  {   // forward, over the chart: a shelf with a diver's helmet on it, tins of shell buttons either side, coils of line on their pins under its ends
+    const B = c.B, ys = sole + 1.36, z = zf - 0.11, W = 0.44;
+    B.geo(rbox(2 * W, 0.022, 0.2, 0.006), c.PAL.trim, B.at(0, ys, z), 12); B.geo(rbox(2 * W, 0.04, 0.012, 0.004), c.PAL.trim, B.at(0, ys + 0.03, z - 0.097), 12);
+    for (const k of [-1, 1]) { B.box(0.018, 0.1, 0.14, c.PAL.trim, k * (W - 0.08), ys - 0.06, zf - 0.075, 0, 0, 0, K.PANEL); }
+    coilOn(c, -(W - 0.17), ys - 0.13, zf - 0.012, 0.075, '#c8443a');
+    const cu = '#c07a42', at = (x, y, z2, ...r) => B.at(0.14 + x, ys + 0.012 + y, z + z2, ...r);
+    B.geo(loft([[0, 0.105, 0.085], [0.012, 0.108, 0.088], [0.03, 0.085, 0.076], [0.05, 0.058, 0.058], [0.062, 0.06, 0.06], [0.075, 0.074, 0.074], [0.11, 0.086, 0.086], [0.15, 0.08, 0.08], [0.18, 0.055, 0.055], [0.195, 0.022, 0.022], [0.198, 0.001, 0.001]], 18), cu, at(0, 0, 0), K.METAL);
+    for (const [a, r] of [[Math.PI, 0.036], [Math.PI - 1.35, 0.026], [Math.PI + 1.35, 0.026]]) { const n = V(Math.sin(a), 0, Math.cos(a)), p = n.clone().multiplyScalar(0.088); B.geo(new THREE.TorusGeometry(r, 0.007, 6, 14), c.COL.brass, at(p.x, 0.12, p.z, 0, a, 0), K.METAL); B.geo(new THREE.CircleGeometry(r, 14), '#274049', at(p.x, 0.12, p.z, 0, a, 0), K.PAINT); if (r > 0.03) for (const q of [-1, 0, 1]) B.box(0.003, 2 * r, 0.004, c.COL.brass, 0.14 + p.x + q * 0.016, ys + 0.132, z + p.z - 0.004, 0, 0, 0, K.METAL); }
+    for (const [x, col] of [[-0.34, '#b5483a'], [-0.24, '#e9dfc6'], [-0.13, '#3f6f93'], [0.33, '#d9a441']]) { B.geo(new THREE.CylinderGeometry(0.042, 0.042, 0.11, 14), col, B.at(x, ys + 0.066, z), K.PAINT); B.geo(new THREE.CylinderGeometry(0.044, 0.044, 0.018, 14), c.COL.brass, B.at(x, ys + 0.127, z), K.METAL); }
+  }
   const gx = -0.5;   // aft to starboard (the fleet's pictures are aft to port)
   c.B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 14), c.COL.brass, c.B.at(gx, y + 0.05, za + 0.03, Math.PI / 2, 0, 0), K.METAL);   // a diver's face glass on the after bulkhead
   c.B.geo(new THREE.CircleGeometry(0.06, 14), '#bfe0e6', c.B.at(gx, y + 0.05, za + 0.047), K.PAINT);
