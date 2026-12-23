@@ -11,6 +11,7 @@
 // strip; when a fish eats, hold to strip-strike. In the fight: hold to reel, let go when it runs, the mouse wheel sets the drag. A landed
 // fish that may be kept: click to keep it, E to let it go. 1 or 2 puts the fly rod away.
 // Save: state.g.fly (fly-rules.js normalizeFly).
+import { catchShow } from './catchshow.js';   // the catch in the angler's hand
 import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { sfx } from './sfx.js';
@@ -76,6 +77,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     return state.g.fly;
   };
   const depthAt = (x, z) => TIDE.y - world.groundAt(x, z);
+  let lastT = 0;
   const surf = (x, z, t) => (ocean && ocean.heightAt ? ocean.heightAt(x, z, t) : 0);
   const hourNow = () => { try { return state.hour(); } catch (e) { return 12; } };
 
@@ -586,6 +588,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     const sp = hook.sp, rule = flyRule(sp), g = G();
     landed.sp = sp; landed.len = hook.len; landed.wt = hook.wt; landed.rule = rule; landed.decided = false; landed.kept = false; landed.t = 0;
     g.landed++; setRaw('landed');
+    { const f = hook.fish; catchShow.from(F.x, surf(F.x, F.z, lastT) - 0.1, F.z); catchShow.fish({ speciesId: sp.id, length: hook.len, weight: hook.wt }, 60, 'bag'); catchShow.photo(60); if (f) dropFish(f); }
     try { sfx.splash(0.3); } catch (e) { /* sound is a nicety */ }
     const cm = Math.round(hook.len * 100), hz = HAZARD[hazardOf(sp)];
     const ruleBar = `<div class="rule"><i style="width:${clamp(hook.len / Math.max(0.3, sp.length * 1.7), 0.06, 1) * 100}%"></i></div>`;
@@ -600,7 +603,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   /** Keep (release = false) or let go. auto: the rules decided. */
   function decide(keep, auto = false) {
     if (landed.decided || !landed.sp) return false;
-    landed.decided = true; landed.t = 0;
+    landed.decided = true; landed.t = 0; catchShow.done(landed.rule === 'release' ? 3.2 : 1.6, keep && landed.rule === 'choice' ? 'bag' : 'free'); catchShow.photo(keep ? 0 : 3.2);
     const sp = landed.sp, g = G();
     const entry = { speciesId: sp.id, name: sp.name, length: landed.len, weight: landed.wt, method: 'rod', gear: 'fly' };
     if (keep && landed.rule === 'choice') {
@@ -622,8 +625,8 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   }
 
   function swimOff() {   // a fish let go swims off from your feet
-    const f = hook.fish; if (!f) return;
-    f.mode = 'spooked'; f.speed = 2.4; f.gone = 0; f.x = hand.x + Math.sin(yaw) * 0.8; f.z = hand.z + Math.cos(yaw) * 0.8; f.hx = Math.sin(yaw); f.hz = Math.cos(yaw); hook.fish = null;
+    const f = hook.fish; if (!f) return; const i = fishes.indexOf(f);   // (catchshow.js lets it go from his hand when its size has been read)
+    dropFish(f); if (i >= 0) fishes.splice(i, 1); hook.fish = null;
   }
   function flushMeshes() {
     for (const m of meshes.values()) if (m.dirty) {
@@ -634,7 +637,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   // ------------------------------------------------------------------ per frame
   const _aim = new THREE.Vector3();
   api.update = function update(dt, t, ctx) {
-    dt = clamp(dt, 0, 0.05); lastCtx = ctx; st += dt; if (raw !== 'fight' && api.on) rodHand.update(dt, false, ctx, 0); heldT = ctx.held ? heldT + dt : 0;
+    dt = clamp(dt, 0, 0.05); lastCtx = ctx; lastT = t; st += dt; if (raw !== 'fight' && api.on) rodHand.update(dt, false, ctx, 0); heldT = ctx.held ? heldT + dt : 0;
     wadeSpeed = player ? Math.hypot(player.velocity.x, player.velocity.z) : 0;
     if (msgT > 0) { msgT -= dt; if (msgT <= 0) { msg = ''; msgSub = ''; msgTone = ''; } }
     if (panelHold > 0) panelHold -= dt;
@@ -770,9 +773,6 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
         if (!landed.decided && press) decide(true);
         else if (!landed.decided && landed.t > 12) decide(true);   // nothing chosen: it goes in the bag
         vis = placeRod(dt, 1.25, 6); hangLine(t); lineColours(vis, 2);
-        const f = hook.fish;
-        if (f && !landed.decided) { const fx = hand.x + Math.sin(yaw) * 0.45, fz = hand.z + Math.cos(yaw) * 0.45; drawFish(f.m, f.slot, fx, hand.y - 0.1, fz, yaw + Math.PI / 2, 0, 0.1 * Math.sin(t * 8), f.len, 0.3, f.ph += dt * 8); }
-        else if (f && landed.kept) { dropFish(f); const i = fishes.indexOf(f); if (i >= 0) fishes.splice(i, 1); hook.fish = null; }
         if (landed.decided && landed.t > (landed.rule === 'release' ? 3.2 : 1.6)) { card.style.display = 'none'; hook.sp = null; clearFightFish(); hook.fish = null; setRaw('idle'); }
         flyMesh.visible = false; api.active = true; break;
       }

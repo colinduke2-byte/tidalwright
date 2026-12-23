@@ -23,6 +23,7 @@
 //   a shot through the head cannot reach it (see 'cover' below). The near miss: a spear that passes close to an octopus
 //   makes it jet away in ink (critters.js spearNearMiss).
 //   Feedback. Sounds, a sand puff, a short line under the breath bar, a personal-best toast, the stringer at the hip.
+import { catchShow } from './catchshow.js';   // the catch in the free hand
 import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import { audio } from './audio.js';
@@ -773,6 +774,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     for (let i = 0; i < stringer.n; i++) {
       const it = stringer.items[i]; let m = stringer.meshes.get(it.sp.id);
       if (!m) { m = buildSpeciesMesh(it.sp, 4); m.castShadow = false; m.frustumCulled = false; m.name = 'stringer-' + it.sp.id; scene.add(m); stringer.meshes.set(it.sp.id, m); m.count = 0; }
+      if (i === 0 && catchShow.by === 'spear') continue;   // (still in the hand)
       const k = m.count++, drop = 0.12 + i * 0.1 + it.sp.length * it.scale * 0.5, sway = Math.sin(t * 2.1 + i * 1.7) * 0.12;
       // hangs head up from the hip; trails behind when you swim
       _a.set(player.position.x + rx * 0.24 + bx * (0.15 + trail * drop), player.position.y + (water ? -0.05 : 0.95) - drop * (1 - trail * 0.8), player.position.z + rz * 0.24 + bz * (0.15 + trail * drop));
@@ -812,7 +814,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
   function showBest(h, was) {
     if (!best) return;
     best.innerHTML = `Personal best: <b>${String(h.species.name)}</b><span>${fmtKg(h.weight)}${was > 0 ? `, up from ${fmtKg(was)}` : ', your first'}</span>`;
-    best.classList.add('show'); clearTimeout(bestTimer); bestTimer = setTimeout(() => best.classList.remove('show'), 3600);
+    best.classList.add('show'); clearTimeout(bestTimer); bestTimer = setTimeout(() => best.classList.remove('show'), 3600); catchShow.fish({ speciesId: h.species.id, length: h.length }, 3.6);
   }
   const PIPS = ['', '●', '●●', '●●●'], HOLLOW = ['', '○', '○○', '○○○'];
   function updateHud(dt, t, wet, spearOn, S) {

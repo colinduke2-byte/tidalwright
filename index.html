@@ -103,7 +103,7 @@ import { hookUploads } from './uploads.js';
 import { frameBudget, hookShadowPass, updateShownMatrices, shownMatrices, createFrameGrant } from './lod.js';   // the frame's one build ledger: every time-sliced builder takes from it
 import { withDiscoveries, createDiscoveries } from './discoveries.js';
 import { createSeaLife, SITES as LIFE_SITES, ALL_SPECIES as LIFE_SPECIES } from './sealife.js';
-import { createCatchLog } from './catch.js';
+import { createCatchLog } from './catch.js'; import { catchShow } from './catchshow.js';
 import { createPlayer } from './player.js';
 import { createSettings, savedAntialias } from './settings.js';
 import { music } from './music.js';                                   // calm generated sea music (music.js)
@@ -343,7 +343,7 @@ const log = createCatchLog(state, { nearBoat, uiOpen: panelOpen });
 // The look chosen in the co-op lobby (lobby-ui.js saves it) is the local player's look too, also in solo play.
 let myPalette = 'islander';
 try { const p = JSON.parse(localStorage.getItem('tidewright.coop') || '{}')?.pal; if (typeof p === 'string' && /^[a-z]{1,16}$/.test(p)) myPalette = p; } catch (e) { /* storage blocked: the default look */ }
-player = createPlayer(scene, ocean, world, boat, life, log, camera, renderer.domElement, state, { palette: myPalette });
+player = createPlayer(scene, ocean, world, boat, life, log, camera, renderer.domElement, state, { palette: myPalette }); catchShow.attach({ scene, camera, player, boat, world });
 // The camera must be created BEFORE the menu: its Esc handler (the Esc that frees the mouse does nothing else) has to run first.
 const cam = createCamera({ camera, renderer, player, boat, ocean, world, state, getFishing: () => (fly && fly.on ? fly : fishing),   // fly.js: the fly rod has the same public face as the rod
   uiOpen: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });
@@ -1006,7 +1006,7 @@ function step(dt) {
   seafloor.update(dt, t, focus);
   refreshBommies(dt);
   life.setBow(boat.hullBow ?? 3.5); life.setHull(boat, (BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).draught); life.update(dt, t, player.position);
-  view(dt);
+  view(dt); catchShow.update(dt, t);   // after the camera: the catch is held where it is seen
   lighthouse.update(dt, t, focus);   // after the camera, so the beam does not lag a frame
   tavaren.update(dt, t, focus); quests.update(dt);   // story (Phase 7)
   town.update(dt, t); barks.update(dt);

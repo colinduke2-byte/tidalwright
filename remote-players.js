@@ -61,6 +61,8 @@ import { buildSpeciesMesh, speciesById } from './sealife.js';
 import { sfx } from './sfx.js';   // a friend's footsteps
 
 import { SEA } from './sealevel.js';
+import { catchShow } from './catchshow.js';   // a catch held up
+import { armTo } from './spearhold.js';
 import { onShift } from './origin.js';   // the moving origin (PHASE11.md)   // a friend's stringer: the fish as spear.js hangs them
 
 const TAU = Math.PI * 2;
@@ -141,7 +143,7 @@ export function localAvatarState(player, fishing, seat = null, out = null) {
     }
   }
   {   // the fish in play: the rod's (fishing.debug.fishSeen) or the one on the spear
-    const f = pl.tool === 'rod' && fishing && fishing.debug ? fishing.debug.fishSeen : null, S = pl.tool === 'spear' ? player.debug?.spear : null;
+    const f = catchShow.on && catchShow.seen.id ? catchShow.seen : pl.tool === 'rod' && fishing && fishing.debug ? fishing.debug.fishSeen : null, S = pl.tool === 'spear' ? player.debug?.spear : null;
     if (f && f.id) a.fh = [f.id, Math.round(f.cm), r2(f.x), r2(f.y), r2(f.z), r2(f.yaw), r2(f.pitch), r2(f.roll)];
     else if (S && S.state !== 'hand' && S.hit && S.fishMesh && S.fishMesh.visible && S.hit.species && S.pos) a.fh = [S.hit.species.id, Math.round(S.hit.species.length * S.fishScale * 100), r2(S.pos.x + S.dir.x * (TIP - 0.3)), r2(S.pos.y + S.dir.y * (TIP - 0.3)), r2(S.pos.z + S.dir.z * (TIP - 0.3)), r2(Math.atan2(S.dir.x, S.dir.z) + Math.PI / 2), 0, 0];
   }
@@ -625,7 +627,13 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     S.bed = e.bed.w; S.bedSlope = e.bed.slope;
     setHold(e, m, tool, kind, c, cur);
     e.anim.update(dt, t, S);
+    {   // a catch held up: the left hand is at its jaw
+      let k = 0; if (e.fhSp && !kind && sp0(e)) { const L = e.rig.L, n = e.fhSp.length * e.fhScale * 0.46; _e.set(-e.fh[4], e.fh[3], e.fh[5], 'YXZ'); _u.set(0, 0, n).applyEuler(_e); _u.x += e.fh[0]; _u.y += e.fh[1]; _u.z += e.fh[2]; L.sh.updateWorldMatrix(true, false); L.sh.getWorldPosition(_v); if (_v.distanceTo(_u) < 0.85) { k = 1; e.armAt ??= new THREE.Vector3(); e.armAt.copy(e.rig.chest.worldToLocal(_u)); } }
+      e.armK = clamp((e.armK || 0) + (k ? dt / 0.22 : -dt / 0.3), 0, 1);
+      if (e.armK > 0 && e.armAt) { const L = e.rig.L, a = _q.copy(L.sh.quaternion), e0 = L.el.rotation.x, w = e.armK * e.armK * (3 - 2 * e.armK); armTo(e.rig, L, e.armAt); _q4.copy(L.sh.quaternion); L.sh.quaternion.copy(a).slerp(_q4, w); L.el.rotation.x = lerp(e0, L.el.rotation.x, w); e.rig.setGrip('L', Math.max(0.15, w)); }
+    }
   }
+  const sp0 = (e) => e.sp.state === 0, _q4 = new THREE.Quaternion();
   /** What spearhold.js needs to know of a friend, worked out from what is synced already. */
   function setHold(e, m, tool, kind, c, cur) {
     const S = e.S, sp = e.sp, H = S.hold ??= { on: false, gear: 0, aim: false, dir: new THREE.Vector3(0, 0, 1), snap: false, recoil: 0, load: -1, work: null, out: null, haul: false, tight: 0, deck: false, away: false, slide: 0, back: 0, floor: null, sea: null, o: new THREE.Vector3() };

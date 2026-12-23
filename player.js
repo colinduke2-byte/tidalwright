@@ -9,6 +9,7 @@
 // blended state machine. animate() below only describes what the player is doing (mode, speed, tool, transit, ...).
 // Scripted moves (st.transit): 'hop' (step ashore, hop aboard), 'dive' (jump overboard), 'climb' (out of the water onto
 // the boat or the dock: reach, pull up, knee over the edge), 'tumble' (knocked overboard by a wave).
+import { catchShow } from './catchshow.js';   // the fish off the spear, held up in the free hand
 import * as THREE from 'three';
 import { sfx } from './sfx.js';
 import { rumble } from './rumble.js';
@@ -1025,7 +1026,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     HL.gear = kit.gear.id === 'pneu' ? 3 : gun ? 2 : kit.gear.id === 'sling' ? 1 : 0;
     HL.aim = up; if (up) HL.dir.copy(gun ? GD : st.charging ? A.dir : S.dir); HL.snap = st.postT > 0; HL.recoil = st.recoilT;
     HL.load = up || S.state !== 'hand' ? -1 : kit.loadPhase; HL.work = HL.load >= 0 && kit.loadHandOn ? kit.work : null;
-    const out = S.state !== 'hand' && S.state !== 'lost'; HL.out = out && !up ? _so.copy(S.pos).addScaledVector(S.dir, -0.6) : null; HL.haul = out && !up && (S.state === 'return' || S.state === 'fight');
+    const out = S.state !== 'hand' && S.state !== 'lost'; HL.out = out && !up ? _so.copy(S.pos).addScaledVector(S.dir, -0.6) : null; HL.show = catchShow.on; HL.haul = out && !up && (S.state === 'return' || S.state === 'fight');
     HL.slide = gun ? (S.state === 'hand' ? 0.45 * Math.min(1, st.reloadT / Math.max(0.05, kit.gear.reload)) : 0.45) + (HL.gear === 3 && kit.bands < 1 ? 0.5 : 0) : 0;
     HL.back = !gun && S.state === 'hand' ? 0.25 * Math.min(1, st.reloadT / RELOAD) : 0;
     HL.tight = player.mode === 'crew' ? player.tight || 0 : 0; HL.deck = player.mode === 'crew'; HL.away = back.w > 0 && !!st.transit;
@@ -1076,13 +1077,13 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   function landCatch(t) {
     const S = spearSt, h = S.hit, fm = S.fishMesh;
     const wasBest = state ? (state.g.stats.best[h.species.id] ?? 0) : null;
+    _w.copy(S.pos).addScaledVector(S.dir, TIP - 0.3); catchShow.from(_w.x, _w.y, _w.z, { by: 'spear' });   // (off the point and into the free hand: catchshow.js holds it up, and lets it go or bags it, when its size has been read)
     const where = log.add({ speciesId: h.species.id, name: h.species.name, length: h.length, weight: h.weight, method: 'spear' });
     if (where === null) {   // no room: the fish is let go and swims off
-      rel.mesh = fm; rel.t = 0; rel.scale = S.fishScale; rel.pos.copy(_hand);
-      rel.dir.set(Math.sin(st.yaw + 0.9), -0.25, Math.cos(st.yaw + 0.9)).normalize();
       if (_hand.y < SEA.y - 0.2) bubbles(5, _hand.x, _hand.y, _hand.z, 0.3);
       player.say(`No room for it, so the ${String(h.species.name).toLowerCase()} swims free.`, t);
-    } else fm.visible = false;
+    }
+    fm.visible = false;
     kit.onLand(h, where, t, wasBest);
     S.hit = null; S.fishMesh = null;
   }
