@@ -499,7 +499,7 @@ const REFL_FRAG = /* glsl */`
     vec3 v = vW - uCam; float dist = length(v); v /= dist;
     vec2 n = vec2(twN(vW.xz * 0.11 + uT * 0.35) - 0.5, twN(vW.zx * 0.13 - uT * 0.3 + 5.0) - 0.5) * uRough;
     vec3 r = normalize(vec3(v.x + n.x, -v.y, v.z + n.y));
-    float fres = 0.18 + 0.82 * pow(1.0 - abs(v.y), 5.0);
+    float fres = 0.18 + 0.82 * pow(max(1.0 - abs(v.y), 0.0), 5.0);
     float fade = smoothstep(12.0, 70.0, dist) * (1.0 - smoothstep(600.0, 900.0, dist));
     vec3 c = (uNorth > 0.5 ? twAuroraN(r) * 0.8 : twAurora(r)) * uAur * fres * fade * 1.2;
     gl_FragColor = vec4(c, 1.0);

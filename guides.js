@@ -142,6 +142,7 @@ function* siteLagoon(world) {
 function* siteBeach(world) {
   const I = ISL.cliffs; let best = null;
   for (let k = 0; k < 64; k++) {
+    if (k) yield;   // (a bearing a step: up to 150 heights each)
     const b = k * TAU / 64, sx = Math.sin(b), sz = Math.cos(b);
     let shore = -1;
     for (let r = I.r * 0.3; r < I.r * 1.4; r += 8) { if (world.groundAt(I.x + sx * r, I.z + sz * r) < 0) { shore = r; break; } }
@@ -154,7 +155,6 @@ function* siteBeach(world) {
     for (const d of [30, 45, 60]) { hl = Math.max(hl, world.groundAt(ix + tx * d, iz + tz * d)); hr = Math.max(hr, world.groundAt(ix - tx * d, iz - tz * d)); }
     const score = Math.min(hl, hr);   // cliffs on both sides: a hidden cove
     if (!best || score > best.score) best = { x: I.x + sx * (shore - 7), z: I.z + sz * (shore - 7), score, a: b };
-    if ((k & 7) === 7) yield;
   }
   if (!best) best = { x: I.x + I.r * 0.9, z: I.z, score: 0, a: Math.PI / 2 };
   best.y = world.groundAt(best.x, best.z);

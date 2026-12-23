@@ -2068,7 +2068,7 @@ function createLightShafts(scene, rng) {
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: `uniform float uInt; varying vec2 vUv; varying float vF;
-      void main() { float a = sin(3.14159 * vUv.x); a *= a; a *= pow(1.0 - vUv.y, 1.6) * smoothstep(0.0, 0.08, vUv.y);
+      void main() { float a = sin(3.14159 * vUv.x); a *= a; a *= pow(max(1.0 - vUv.y, 0.0), 1.6) * smoothstep(0.0, 0.08, vUv.y);
         gl_FragColor = vec4(vec3(0.75, 0.95, 1.0) * a * vF * uInt, 1.0); }`,
   });
   const mesh = new THREE.Mesh(geo, mat);

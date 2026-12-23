@@ -299,6 +299,7 @@ function wallSolid(W, x, y, z, pad) {
 }
 
 const SEG = 48, CORAL = ['#d9707e', '#e8a05a', '#9b72c4', '#6fb59c', '#e5d27a', '#d65f8d', '#f0b46a'];
+const EMBER_LIFE = ['#8a3440', '#a8503a', '#5c3a5e', '#7a4a52', '#6a5a66', '#8a3a58', '#93603a'];   // what grows on black basalt: crimson, rust and plum crusts, dark as the rock they lie on (mint and yellow there read as a camouflage pattern)
 const _col = new THREE.Color(), _col2 = new THREE.Color(), _w0 = { x: 0, z: 0, th: 0 };
 let FAN_G = null, WHIP_G = null;
 function fanG() {   // a sea fan: a ragged half disc standing in the XY plane, drawn from both sides
@@ -320,7 +321,7 @@ function wallRockColor(W, u, y, f, ny, out) {
   else { _col.set('#cbc2aa').lerp(_col2.set('#8f9ca6'), sm(18, 105, d)); _col.multiplyScalar(1 + 0.14 * n); }
   // encrusting life: bright patches near the top, thinning with depth
   const life = sm(0.18 + d * 0.006, 0.42 + d * 0.006, fbm(u * 0.11 + 5, y * 0.13 - 2, 2) + 0.25 * n2) * (1 - sm(28, 95, d));
-  if (life > 0) { const ci = Math.floor(fr(N(u * 0.04 + 1, y * 0.05) * 3.1 + 0.5) * CORAL.length); _col.lerp(_col2.set(CORAL[ci]), 0.8 * life); }
+  if (life > 0) { const ci = Math.floor(fr(N(u * 0.04 + 1, y * 0.05) * 3.1 + 0.5) * CORAL.length); _col.lerp(_col2.set((W.style === 'basalt' ? EMBER_LIFE : CORAL)[ci]), (W.style === 'basalt' ? 0.55 : 0.8) * life); }
   if (ny > 0.55) _col.lerp(_col2.set(W.style === 'basalt' ? '#6a645e' : '#c2b99f'), sm(0.55, 0.85, ny) * 0.8);   // silt on ledge tops
   else if (ny < -0.35) _col.multiplyScalar(0.62);                                                                 // the underside of an overhang
   out.r = _col.r; out.g = _col.g; out.b = _col.b;
@@ -441,7 +442,7 @@ function setRock(out, style, x, y, z, ny, L) {
   if (style === 'basalt') { _col.set('#4a4443').lerp(_col2.set('#2a2c32'), sm(8, 70, d) * 0.8 + 0.15 * n); if (n > 0.5) _col.lerp(_col2.set('#3b2f46'), 0.6); }
   else { _col.set('#a79d86').lerp(_col2.set('#55616a'), sm(10, 90, d) * 0.85 + 0.12 * n); }
   const life = sm(0.25, 0.55, noise3(x * 0.16 + 3, y * 0.16, z * 0.16) + 0.2 * n) * (1 - sm(22, 70, d)) * (L > 0.6 ? 1 : 0);
-  if (life > 0) _col.lerp(_col2.set(CORAL[Math.floor(fr(noise3(x * 0.07, y * 0.07, z * 0.07) * 2.7 + 0.5) * CORAL.length)]), 0.75 * life);
+  if (life > 0) _col.lerp(_col2.set((style === 'basalt' ? EMBER_LIFE : CORAL)[Math.floor(fr(noise3(x * 0.07, y * 0.07, z * 0.07) * 2.7 + 0.5) * CORAL.length)]), (style === 'basalt' ? 0.55 : 0.75) * life);
   if (ny > 0.7) _col.lerp(_col2.set(style === 'basalt' ? '#625d58' : '#bdb49b'), 0.6);
   else if (ny < -0.5) _col.multiplyScalar(0.7);
   out[0] = _col.r; out[1] = _col.g; out[2] = _col.b;
@@ -620,7 +621,7 @@ function boreDef({ id, name }, env) {
     const color = (px, py, pz, nx, ny, nz, L, out) => {
       const nn = noise3(px * 0.6, py * 2.2, pz * 0.6), rope = 0.5 + 0.5 * Math.sin(py * 7 + nn * 3);
       _col.set('#2a282c').lerp(_col2.set('#46403e'), rope * 0.6 + 0.2);
-      if (nn > 0.45) _col.lerp(_col2.set('#4a3552'), 0.7); else if (nn < -0.55) _col.lerp(_col2.set('#8a6a2a'), 0.7);   // glassy sheen, sulphur streaks
+      if (nn > 0.45) _col.lerp(_col2.set('#4a3552'), 0.7); else if (nn < -0.55) _col.lerp(_col2.set('#74463a'), 0.55);   // glassy sheen, rusty streaks (sulphur yellow turns lime under blue water)
       if (ny > 0.75) _col.lerp(_col2.set('#57514b'), 0.7);
       out[0] = _col.r; out[1] = _col.g; out[2] = _col.b;
     };
@@ -733,7 +734,7 @@ export function createSeafloor({ scene, world, state, player = null, ocean = nul
     const ms1 = performance.now() - clock.t0; if (ms1 > stats.maxStepMs) stats.maxStepMs = ms1;
     clock.ms = saved; stats.jobs = jobs.length + (cur ? 1 : 0);
   }
-  function freeMesh(m) { if (!m) return; if (m.parent) m.parent.remove(m); m.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== rockMaterial() && !o.userData.sharedMaterial) { if (Array.isArray(o.material)) o.material.forEach((q) => q.dispose()); else o.material.dispose(); } }); }
+  function freeMesh(m) { if (!m) return; if (m.parent) m.parent.remove(m); m.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.material !== rockMaterial() && !o.userData.sharedMaterial) { if (Array.isArray(o.material)) o.material.forEach((q) => q.dispose()); else o.material.dispose(); } }); }
 
   // ---- pickups: a set per place; E takes the nearest (wrapped into player.onInteract below)
   const pickSets = [];

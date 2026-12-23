@@ -755,7 +755,9 @@ export function onGround(K, x, z, yaw, r = 0.4, tilt = 1) {
  * The stone quay (an axis-aligned rectangle: Q.x0..x1, Q.z0..z1, top Q.y): coursed blocks darker and weedy below the tide line, a granite
  * coping with joints, paving, lathe bollards, iron rings, timber fenders, two ladders, and the lamp posts' bases are the caller's.
  */
-export function buildQuay(K, Q, rng) {
+export function buildQuay(K, Q, rng) { const s = buildQuaySteps(K, Q, rng); let r; do r = s.next(); while (!r.done); return r.value; }
+/** The same in parts: it gives way wherever over() says the step's time is up. */
+export function* buildQuaySteps(K, Q, rng, over = () => false) {
   const { P } = K, H = K.H, cx = (Q.x0 + Q.x1) / 2, cz = (Q.z0 + Q.z1) / 2, lx = Q.x1 - Q.x0, lz = Q.z1 - Q.z0, y = Q.y;
   const bot = Math.min(H(Q.end.x, Q.end.z), -1) - 0.5, topB = y - 0.26;
   const faces = [['+x', Q.x1, cz, Math.PI / 2, lz], ['-x', Q.x0, cz, -Math.PI / 2, lz], ['+z', cx, Q.z1, 0, lx], ['-z', cx, Q.z0, Math.PI, lx]];
@@ -764,6 +766,7 @@ export function buildQuay(K, Q, rng) {
     P.at(fx, 0, fz, ry);
     // under the water the faces are drawn plain and dark; above, in courses
     blocksFace(P, W, bot, topB, (u, yy) => { const w = P.W([u, yy, 0]); return bp(w[0], yy, w[2]); }, 0.4, 0.95, 3);
+    if (over()) yield 'quay:stone';
   }
   // paving: slabs of slightly different tone inside the coping
   P.at(0, 0, 0, 0);
@@ -780,13 +783,14 @@ export function buildQuay(K, Q, rng) {
       else sett(a, a + w, b, b + l, 0.004 + 0.012 * hash(j, i, 31), col);
       b += l; j++;
     }
-    a += w;
+    a += w; if (over()) yield 'quay:paving';
   }
   P.quad([ix0, y + 0.002, iz1], [ix1, y + 0.002, iz1], [ix1, y + 0.002, iz0], [ix0, y + 0.002, iz0], mulc(PAL.stoneD, 0.5));
   // coping: granite slabs round the edge, each its own tone, a dark joint between
   const slab = (x, z, sx, sz) => P.box(x, y - 0.1, z, sx, 0.25, sz, mulc(PAL.granite, 0.85 + 0.25 * hash(x * 3, z * 3, 6)), { skip: '-y' });
   for (let a = Q.x0; a < Q.x1 - 0.01; a += 1.4) { const l = Math.min(1.4, Q.x1 - a) - 0.04; slab(a + l / 2 + 0.02, Q.z0 + 0.25, l, 0.5 + 0.2); slab(a + l / 2 + 0.02, Q.z1 - 0.25, l, 0.5 + 0.2); }
   for (let a = Q.z0 + 0.5; a < Q.z1 - 0.5; a += 1.4) { const l = Math.min(1.4, Q.z1 - 0.5 - a) - 0.04; slab(Q.x0 + 0.25, a + l / 2 + 0.02, 0.5 + 0.2, l); slab(Q.x1 - 0.25, a + l / 2 + 0.02, 0.5 + 0.2, l); }
+  if (over()) yield 'quay:coping';
   // fixtures along the sea faces: bollards, rings, fenders. a runs from the root along the quay, s is -1 / +1 across it
   const sa = [-Q.dv[1], Q.dv[0]], at = (a, s, off = 0) => [Q.root.x + Q.dv[0] * a + sa[0] * s * (4.2 / 2 - off), Q.root.z + Q.dv[1] * a + sa[1] * s * (4.2 / 2 - off)];
   const yawA = Math.atan2(Q.dv[0], Q.dv[1]);
@@ -796,6 +800,7 @@ export function buildQuay(K, Q, rng) {
     K.obstacles.push({ x: bx, z: bz, r: 0.3 });
   }
   for (const s of [-1, 1]) {
+    if (over()) yield 'quay:fixtures';
     const faceYaw = Math.atan2(sa[0] * s, sa[1] * s);   // facing outward from the quay
     for (let a = 1.8; a < Q.len - 0.6; a += 3.1) {   // fender timbers hang on the face
       const [fx, fz] = at(a, s, -0.07);
@@ -1176,7 +1181,7 @@ export const LIGHTS = {
   dimFloor: 0.07,                    // ... but never less than this share
   air: 0.55,                         // the share of the haze that a light keeps: transmitted = (1 - haze) ^ air
   fade: [140, 520],                  // the window points of the near town come in over this range (m): close by, the glass is lit
-  window: lin('#ffb862').map((c) => c * 1.7), lamp: lin('#ffcf86').map((c) => c * 2.2), lift: lin('#ff9a48').map((c) => c * 0.05),
+  window: lin('#ffb862').map((c) => c * 1.7), lamp: lin('#ffc06a').map((c) => c * 1.9), lift: lin('#ff9a48').map((c) => c * 0.05),
 };
 /** The light of a street lamp standing at (x, y, z): a soft point in the lantern (near and far alike). */
 export function lampLight(K, x, y, z) { lightPoint(K, x, y + 3.25, z, 0.75, LIGHTS.lamp, { kind: 1 }); }

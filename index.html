@@ -83,6 +83,7 @@
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module">
+import './hypot.js';   // Math.hypot without its garbage, the same numbers to the last bit (tests/perf2/hypot-node.mjs)
 import { createControlsSettings, actionCodes, held, hintKey, onBindingsChange, getDevice, padLabel, setLatchGate } from './controls-settings.js';   // first: the rebind capture and the hold-or-toggle latch must see a key before every other listener
 import { createPhotoMode } from './photomode.js';   // second: photo mode's key layer holds the game's keys back while it is open
 import { createAssist } from './assist.js';   // difficulty helpers (Phase 9)
@@ -204,7 +205,7 @@ import { sfx } from './sfx.js';   // Phase 12 (1.3): the small sound effects, ha
 import { createBoatKit } from './boatkit.js';   // Phase 12 (2.7 near): full boat models for a region's own boats (regionCtx.boatKit)
 
 import { AUTO_SHIFT, maybeShift, ORIGIN, SHIFT_STEP } from './origin.js';   // Phase 11 (2.3): the moving origin, off until the region loader turns it on
-import { ONE, worldOf } from './oneworld.js';
+import { NOW, ONE, worldOf } from './oneworld.js';
 import { farKinds } from './oneworld-land.js';
 import { here, homeBound, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home no home-bound module acts and nothing at home answers
 import { createCreative } from './creative.js';                                                  // modes: the Creative sandbox
@@ -368,7 +369,7 @@ map = createMap({ world, state, boat, player, market, camera, net: { peers: () =
   canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
   onOpen: () => { keys.clear(); pressed.clear(); } });
 const encounters = createEncounters({ scene, world, ocean, camera, player, boat, state, life });
-touch.init({ scene, ocean, camera, ripples: () => pelagic && pelagic.ripples, silt: (x, y, z, n, v, size) => critters.systems.puffs.sand(x, y, z, n, v, size) });   // watertouch.js: what people, gear and small things do to the water
+touch.init({ scene, ocean, camera, ripples: () => pelagic && pelagic.ripples, silt: (x, y, z, n, v, size) => critters.systems.puffs.sand(x, y, z, n, v, size), solid: (x, z) => boatWorld.groundAt(x, z) });   // watertouch.js: what people, gear and small things do to the water
 journal = createJournal({ state, player, camera, life, menu, inv, map,
   canOpen: () => !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0) && !window.__tw?.lobby?.isOpen });
 window.__twChart = createWorldChart({ state, map, boat, player, journal, cruiseSpeed: () => voyage.cruiseSpeed(), forecast: (v) => weather.forecast(v),
@@ -561,7 +562,7 @@ foundMapPlaces(); seafloor.onFind(foundMapPlaces); isle.onFind(foundMapPlaces); 
   { const A = Object.getOwnPropertyDescriptor(player, 'airAt'), inner = A.get ? A.get : () => A.value, air = (p) => (atHome() ? inner()(p) : false);   // Phase 11 (2.2): every air pocket is in the home sea
     Object.defineProperty(player, 'airAt', { configurable: true, get: () => air, set: (f) => { if (A.set) A.set(f); else A.value = f; } }); }
   const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, tavaren, seafloor, caves, world.reefApi, home, homestead, town].filter((o) => o && o.solidAt);   // world.reefApi: the home reef's arch and cave
-  cam.solidAt = (x, y, z) => { if (!atHome()) return false; for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; return false; }; }
+  cam.solidAt = (x, y, z) => { if (!atHome()) return false; for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; const nt = NOW.w.north > 0 && regionLoader.regions.get('north')?.sys?.parts?.town; return !!nt && nt.solidAt(x, y, z); }; }   // (nt: the rooms of Ravenhithe)
 journal.addPage(ruins.story.journalPage);   // the Lost people section
 // D: the wreck stories, a page at a time as they are found in the wrecks. (The lighthouse and the job boards add their own pages; birds above.)
 { const escH = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -634,7 +635,9 @@ function placeWorld(w, at) {
     if (resumePlace(w.player, { player, boat, crew, cabins, world, dx, dz, hull }) !== 'helm' && Number.isFinite(w.player.facing)) cam.reset(player.facing);
   } finally { state.worldApplied(); }   // state.js: a save asked for while loading (a load handler's) is written now, with this place
 }
-menu.onNewGame = () => { worldWait++; coverWorld(false); regionLoader.enter('home'); resetWorld(); cam.diveView = false; };   // (a new game after a game away from home starts at home)
+// the waves round the saved place are worked out while the title shows (wavefield.js), so that Continue does not do it in one frame
+try { const at = savedPlace(JSON.parse(state.store.getItem(SAVE_KEY) || 'null')?.world); ocean.field.expect(at.gx, at.gz); } catch (e) { /* a save that cannot be read: menu.js says so */ }
+menu.onNewGame = () => { ocean.field.expect(null); worldWait++; coverWorld(false); regionLoader.enter('home'); resetWorld(); cam.diveView = false; };   // (a new game after a game away from home starts at home)
 // A co-op guest who quits to the title and continues stays where it is in the host's game: its save holds the place from before
 // it joined (audit C9), and putting the world there would set it at the helm of the host's boat, wherever she is (Phase 14).
 menu.onContinue = () => { if (net.mode === 'guest') { state.worldApplied(); return; } applyWorld(); };
@@ -912,7 +915,7 @@ function step(dt) {
     wildlife.update(dt, clock.t);   // paused: it puts the camera away and keeps its pause-menu entry right
     if (!atHome()) wildlife.camera.tick(dt);   // (away from home update() is gated; the camera alone still runs: Phase 12 1.3)
     birding.update(dt, clock.t);
-    remote.update(dt);
+    remote.update(dt); mangroves.view();   // (the crowns' hand-over follows the photo camera)
     return;
   }
   if (state.worldHeld) state.worldApplied();   // (a load with no Continue after it, as some tests do: the world is the one in play)

@@ -18,6 +18,7 @@
 // 130 m of the camera and inside the view are simulated; farther balls only make spray. No allocation per frame.
 import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
+import { SEA, waterMaterial } from './animalwater.js';   // the splash and the spray's colour at this hour
 import { SPECIES, SITES, buildSpeciesMesh, buildSpeciesGeometry, livesHere } from './sealife.js';   // (livesHere: the region's species, Phase 13 leak fix)
 import { bendAttr, turnRef } from './swimbend.js';   // the body curving into a turn: ball and funnel fish bend along their orbit
 import { partOf } from './oneworld.js';
@@ -104,10 +105,11 @@ class FishPool {
   dispose() { for (const m of [this.near, this.far]) if (m) { m.removeFromParent(); m.geometry.dispose(); } this.near.material.dispose(); }
 }
 
-// Spray: white droplets thrown up by boils, strikes and breaching dolphins (one instanced mesh).
+// Spray thrown up by boils, seen from a way off (one instanced mesh): thin upright spurts in the light of the hour. (They were white balls up to
+// 1.5 m through, unlit: a white lump on the skyline that shone at dusk.) Close by, the splash is animalwater.js's own.
 function createSpray(scene, cap = 160) {
-  const geo = new THREE.IcosahedronGeometry(1, 0);
-  const mat = new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0.85, depthWrite: false });
+  const geo = new THREE.IcosahedronGeometry(1, 0); geo.scale(0.22, 0.95, 0.22);
+  const mat = new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0.5, depthWrite: false }); mat.color = waterMaterial().uniforms.uCol.value;
   const mesh = new THREE.InstancedMesh(geo, mat, cap);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false;
   mesh.name = 'schools-spray'; mesh.renderOrder = 3; scene.add(mesh);
@@ -125,7 +127,7 @@ function createSpray(scene, cap = 160) {
       }
     },
     update(dt) {
-      const A = mesh.instanceMatrix.array;
+      const A = mesh.instanceMatrix.array; mat.color = waterMaterial().uniforms.uCol.value;
       for (let i = 0; i < n;) {
         const o = i * 8;
         P[o + 6] -= dt;
@@ -148,17 +150,20 @@ function createSpray(scene, cap = 160) {
 // Foam patch over a boiling ball: a small grid that follows the waves, alpha from a procedural blotchy texture.
 function createFoam(scene, ocean) {
   const N = 10, geo = new THREE.PlaneGeometry(1, 1, N, N); geo.rotateX(-Math.PI / 2);
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d'), rnd = mulberry(5);
-  g.clearRect(0, 0, 128, 128);
-  for (let k = 0; k < 140; k++) {
-    const a = rnd() * TAU, r = Math.pow(rnd(), 0.7) * 50, x = 64 + Math.sin(a) * r, y = 64 + Math.cos(a) * r, s = 3 + rnd() * 9 * (1 - r / 64);
-    const gr = g.createRadialGradient(x, y, 0, x, y, s);
-    gr.addColorStop(0, 'rgba(255,255,255,0.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.beginPath(); g.arc(x, y, s, 0, TAU); g.fill();
+  // (white water in threads and torn patches, thinning to its edge: it was 140 soft round dabs)
+  const M = 256, c = document.createElement('canvas'); c.width = c.height = M; const g = c.getContext('2d'), rnd = mulberry(5), W = 64, H = Float32Array.from({ length: W * W }, rnd), sm = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+  const vn = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y), fx = sm(x - ix), fy = sm(y - iy), at = (a, b) => H[((b % W + W) % W) * W + (a % W + W) % W]; return (at(ix, iy) * (1 - fx) + at(ix + 1, iy) * fx) * (1 - fy) + (at(ix, iy + 1) * (1 - fx) + at(ix + 1, iy + 1) * fx) * fy; };
+  const D = g && g.createImageData ? g.createImageData(M, M) : null;
+  if (D) {
+    for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
+      const u = x / M * 2 - 1, v = y / M * 2 - 1, wx = x + 14 * vn(x / 19, y / 19 + 9), wy = y + 14 * vn(x / 19 + 31, y / 19), big = vn(x / 30 + 5, y / 30) * 0.6 + vn(x / 12, y / 12 + 17) * 0.4;
+      const net = 1 - sm((Math.min(Math.abs(vn(wx / 9, wy / 9) - 0.5), 1.3 * Math.abs(vn(wx / 4.5 + 40, wy / 4.5) - 0.5)) - 0.03) / 0.1), body = sm((big + 0.35 - 0.95 * Math.hypot(u, v)) / 0.3) * (1 - sm((Math.hypot(u, v) - 0.8) / 0.2)), k = (y * M + x) * 4;
+      D.data[k] = D.data[k + 1] = D.data[k + 2] = 255; D.data[k + 3] = 235 * body * (0.12 + 0.88 * net);
+    }
+    g.putImageData(D, 0, 0);
   }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, color: '#ffffff' });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, color: '#ffffff' }); mat.color = waterMaterial().uniforms.uCol.value;
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.visible = false; mesh.name = 'schools-foam'; mesh.renderOrder = 2;
   scene.add(mesh);
   const pos = geo.attributes.position, base = Float32Array.from(pos.array);
@@ -166,7 +171,7 @@ function createFoam(scene, ocean) {
     mesh,
     set(x, z, size, opacity, t) {
       mesh.visible = opacity > 0.02; if (!mesh.visible) return;
-      mat.opacity = opacity; const A = pos.array;
+      mat.opacity = opacity; mat.color = waterMaterial().uniforms.uCol.value; const A = pos.array;
       for (let i = 0; i < pos.count; i++) {
         const lx = base[i * 3] * size, lz = base[i * 3 + 2] * size;
         A[i * 3] = x + lx; A[i * 3 + 2] = z + lz; A[i * 3 + 1] = ocean.heightAt(x + lx, z + lz, t) + 0.06;
@@ -456,8 +461,8 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
       const gy = ground(A.x, A.z) + 1.5; if (A.y < gy) { A.y = gy; A.vy = Math.max(0, A.vy); }
       const top = A.k === 'dolphin' ? surf + 0.9 : surf - 0.6;
       if (A.y > top) { A.y = top; A.vy = Math.min(0, A.vy); }
-      if (A.k === 'dolphin' && py < surf - 0.2 && A.y >= surf - 0.2) spray.burst(A.x, surf, A.z, 10, 3.2, 0.3);
-      if (A.k === 'dolphin' && py > surf && A.y <= surf) spray.burst(A.x, surf, A.z, 14, 2.6, 0.35);
+      if (A.k === 'dolphin' && py < surf - 0.2 && A.y >= surf - 0.2) { if (SEA) SEA.plunge(A.x, A.z, 0.16, 5, 0, 0); else spray.burst(A.x, surf, A.z, 10, 3.2, 0.3); }
+      if (A.k === 'dolphin' && py > surf && A.y <= surf) { if (SEA) SEA.plunge(A.x, A.z, 0.24, 6, 0, 0); else spray.burst(A.x, surf, A.z, 14, 2.6, 0.35); }
       const hs = Math.hypot(A.vx, A.vz), spd = Math.hypot(hs, A.vy);
       A.phase += dt * (1.2 + spd * 0.5) * TAU;
       const yawA = Math.atan2(A.vx, A.vz);   // the hunter curves into its turns (swimbend.js)
@@ -572,7 +577,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
         if (b.formed) SITES.baitball.push(b);
         if (b.dist < SPRAY_R && b.boil > 0.05) {   // surface boil: spray where fish and predators break the surface
           b.sprayT -= dt * (0.5 + 5 * b.boil);
-          if (b.sprayT <= 0) { b.sprayT = 1; const a = (t * 7.31 + b.seed) % TAU, rr = b.r * 1.1 * ((t * 3.7) % 1); spray.burst(b.x + Math.sin(a) * rr, surf, b.z + Math.cos(a) * rr, 8 + Math.round(14 * b.boil), 2.2 + 3 * b.boil, 0.3 + 0.3 * b.boil); }
+          if (b.sprayT <= 0) { b.sprayT = 1; const a = (t * 7.31 + b.seed) % TAU, rr = b.r * 1.1 * ((t * 3.7) % 1); if (SEA && b.dist < 110) SEA.plunge(b.x + Math.sin(a) * rr, b.z + Math.cos(a) * rr, 0.08 + 0.1 * b.boil, 3.5 + 2.5 * b.boil, 0, 0, 0.5); else spray.burst(b.x + Math.sin(a) * rr, surf, b.z + Math.cos(a) * rr, 8 + Math.round(14 * b.boil), 2.2 + 3 * b.boil, 0.3 + 0.3 * b.boil); }
           if (!foamB || b.dist < foamB.dist) foamB = b;
         }
         const camD = Math.hypot(b.x - cam.x, b.z - cam.z);

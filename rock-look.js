@@ -105,7 +105,7 @@ export const ROCK_FRAG2 = () => `
           float twRsl = max(1.0 - smoothstep(${gf(ROCK_LOOK.steep[1])}, ${gf(ROCK_LOOK.steep[0])}, twRn.y),
             twRgrey * (1.0 - smoothstep(0.96 - 0.07 * twDark, 0.997 - 0.03 * twDark, twRn.y)) * smoothstep(0.8 + 1.6 * twDark, 2.0 + 2.4 * twDark, vTwWorld.y));
           // snow lies on stone the way turf does: white and not warm (chalk is), it stays on all but the steepest ground and breaks off with an edge
-          float twSnow = smoothstep(0.3, 0.6, twRl) * (1.0 - smoothstep(0.05, 0.11, (twRc.r - twRc.b) / max(twRc.r, 0.001)));
+          float twSnow = smoothstep(0.26, 0.42, twRl) * (1.0 - smoothstep(0.05, 0.11, (twRc.r - twRc.b) / max(twRc.r, 0.001)));
           float twRb = max((1.0 - max(smoothstep(0.25, 0.95, twRg), twSnow)) * twRsl, 0.95 * (1.0 - twSnow) * (1.0 - smoothstep(${gf(ROCK_LOOK.bare[1])}, ${gf(ROCK_LOOK.bare[0])}, twRn.y)));
           // where the colour is stone and turf half and half, a grey green: the turf's own colour again (stone is drawn over it below)
           float twEdge = clamp((twRg - 0.02) * 12.0, 0.0, 1.0), twRmix = twEdge * twRgrey * smoothstep(0.8, 2.0, vTwWorld.y), twRp = clamp(twRg * 0.78 + max(0.0, twRgr * 1.72 - 0.78), 0.4, 1.0);
@@ -127,7 +127,7 @@ export const ROCK_FRAG2 = () => `
             float twEw = 0.05 + min(0.4, twFw * (twOut > 0.001 ? 2.2 : 0.7)) + 0.16 * (1.0 - twEdge) * (1.0 - step(0.001, twOut));      // sand and earth give way more softly
             // the stone is worked out only where it can show: 0.86, 0.35 and 0.275 are the most twS.w and twS.z can add to twT below; an outcrop's thin turf starts at 0.12
             if (twRb > 0.02 && twRb + ${gf(ROCK_LOOK.ragged)} * ((twOut > 0.001 ? 0.86 : 0.35) + (twRm - 0.5) * 0.9 + 0.275 * twEdge) > (twOut > 0.001 ? 0.12 : 0.5 - twEw)) {
-              vec4 twS = twStone(vTwWorld, twRn, twRdx, twRdy, twFw, twRm, twDark > 0.5 ? 1.0 : twRl > 0.5 && twSnow < 0.5 ? -1.0 : 0.0);
+              vec4 twS = twStone(uTwCold > 0.5 ? twTurn(vTwWorld) : vTwWorld, uTwCold > 0.5 ? twTurn(twRn) * vec3(0.7071, 1.0, 0.7071) : twRn, uTwCold > 0.5 ? twTurn(twRdx) : twRdx, uTwCold > 0.5 ? twTurn(twRdy) : twRdy, twFw, twRm, twDark > 0.5 ? 1.0 : twRl > 0.5 && twSnow < 0.5 ? -1.0 : 0.0);
               float twT = twRb + ${gf(ROCK_LOOK.ragged)} * (twS.w * (twOut > 0.001 ? 1.1 : 0.45) + (twRm - 0.5) * 0.9 - (twS.z * 0.55 + twS.y * 0.25) * twEdge);   // turf keeps to the ledges
               twRockK = smoothstep(0.5 - twEw, 0.5 + twEw, twT);
               // take the blend of the two apart: the rock without its green, the turf without its grey

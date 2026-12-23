@@ -260,7 +260,7 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
   // 1. The glasses
   // ---------------------------------------------------------------------------------------------
   const G = { active: false, kind: 'bino', zoom: 8, lensBase: null, lastFov: null, target: null, hold: 0, still: 0, lastId: '', fwd: new THREE.Vector3(), fwdOk: false, turn: 0 };
-  const tgt = { id: '', name: '', dist: 0, known: false, hold: 0, family: '', identified: false };   // reused
+  const tgt = { id: '', name: '', dist: 0, known: false, hold: 0, family: '', identified: false, who: null, x: 0, z: 0 };   // reused (who: the very bird)
   const onDeck = () => !!player && (player.mode === 'helm' || player.mode === 'crew') && !player.indoors;
   function canUse(kind) {
     const d = D();
@@ -385,7 +385,7 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     let idText = '', subText = '';
     if (a) {
       const B = a.B, size = (0.5 * a.s) / (S.bestD * S.tanH), big = size > BIRDING.look.minSize;
-      tgt.id = B.id; tgt.dist = S.bestD; tgt.hold = G.hold; tgt.family = familyOf(B.id); tgt.known = known(B.id);
+      tgt.who = a; tgt.x = a.x; tgt.z = a.z; tgt.id = B.id; tgt.dist = S.bestD; tgt.hold = G.hold; tgt.family = familyOf(B.id); tgt.known = known(B.id);
       tgt.identified = tgt.known && G.hold >= BIRDING.look.glimpse;
       if (!big) { idText = 'Too far to tell'; subText = `${Math.round(S.bestD)} m. Zoom in or get closer.`; }
       else if (G.hold < BIRDING.look.glimpse) { idText = 'Hold steady…'; subText = `${Math.round(S.bestD)} m`; }

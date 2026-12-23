@@ -492,7 +492,7 @@ function beamMaterial() {
       void main() { vA = clamp(position.z / uLen, 0.0, 1.0); vec4 wp = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz);
         gl_Position = projectionMatrix * viewMatrix * wp; }`,
     fragmentShader: `uniform float uI; uniform vec3 uCol; varying float vA; varying vec3 vN; varying vec3 vV;
-      void main() { float edge = abs(dot(normalize(vN), normalize(vV))); float a = uI * pow(1.0 - vA, 2.2) * pow(edge, 1.4) * smoothstep(0.0, 0.01, vA + 0.002);
+      void main() { float edge = abs(dot(normalize(vN), normalize(vV))); float a = uI * pow(max(1.0 - vA, 0.0), 2.2) * pow(edge, 1.4) * smoothstep(0.0, 0.01, vA + 0.002);
         gl_FragColor = vec4(uCol * a, 1.0); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, toneMapped: false,
   });

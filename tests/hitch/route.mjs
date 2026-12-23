@@ -38,7 +38,7 @@ const ROUTES = {
 };
 await wait(30);
 await ROUTES[name]();
-console.log(await R.report({ top: +arg('top', 30) }));
+console.log(await R.report({ top: +arg('top', 30), tree: +arg('tree', 0) }));
 const F = arg('json', ''); if (F) writeFileSync(F, JSON.stringify(R.rows.map((r) => ({ leg: r.leg, d: +r.d.toFixed(2), over: +r.over.toFixed(2), led: r.led, path: r.path }))));
 console.log('heap', (globalThis.gc?.(), process.memoryUsage().heapUsed / 1048576).toFixed(0), 'MB; ', JSON.stringify(tw.renderer.info.memory), 'programs', tw.renderer.info.programs.length);
 process.exit(0);

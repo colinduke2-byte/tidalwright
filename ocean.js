@@ -541,6 +541,7 @@ const WATER_FRAG = /* glsl */`
   }
   uniform vec3 uSun, uShallow, uMid, uDeep, uFoam;
   uniform float uDive, uChop, uRain, uCap, uMurk;   // weather: ripple strength (1), rain rings (0), extra whitecaps (0), opaque storm water (0)
+  uniform float uKelp;               // 1 where kelp may be in sight (SHARED.kelpK)
   uniform float uWarm;               // 0..1: warm, cloudy water (after an eruption; ocean.setWarmCloudy)
   uniform float uNight;              // 0 day .. 1 night (the key light is the moon)
   uniform float uSeaKey;             // how brightly sun, moon and sky light the bottom, 1 at noon (sky brightness; the dive view and the reefs' dark read by it)
@@ -1007,7 +1008,7 @@ const WATER_FRAG = /* glsl */`
       milk = max(milk, sfC * sfOn);
       shore = mix(shore, sfOn * 0.4, smoothstep(0.08, 0.3, sfLw));    // far off: a plain band, not shimmering lines
       // the face standing up just before it breaks: a darker band seaward of the break line
-      float sfPre = exp(-pow((depth - sfDb * 1.05) / (0.22 * sfDb), 2.0)) * smoothstep(0.72, 0.98, sfX) * sfSet;
+      float sfPre = exp(-pow(abs((depth - sfDb * 1.05) / (0.22 * sfDb)), 2.0)) * smoothstep(0.72, 0.98, sfX) * sfSet;
       col = mix(col, cDeep, sfPre * SF_FACE * sfBase * sfSlopeK);   // (fades on its own: the band ends well inside the branch)
     }
     // the lip that washes up and back, and lace on the thin water behind it. Only where the water moves over a slope: a bank
@@ -1044,7 +1045,7 @@ const WATER_FRAG = /* glsl */`
     // dawn, dusk and night sky colouring the whole sea.
     vec3 R = reflect(-V, Nd);
     // (near by, a face of the chop that leans away from the eye still shows some water: taken as a mirror it was a flat pale scrap of sky)
-    float ndv = dot(Nd, V); ndv = mix(max(ndv, 0.0), 0.5 + 0.5 * ndv, 0.36 * nearK * smoothstep(0.4, 1.4, uWind));
+    float ndv = min(dot(Nd, V), 1.0); ndv = mix(max(ndv, 0.0), 0.5 + 0.5 * ndv, 0.36 * nearK * smoothstep(0.4, 1.4, uWind));
     float fres = pow(1.0 - ndv, 3.0);
     // The sky itself, as the sea mirrors it (the same gradient and glow as the sky dome): at grazing angles the far sea
     // takes the horizon and sunset colours, and a low sun lays a broad glow road across it.
@@ -1116,9 +1117,10 @@ const WATER_FRAG = /* glsl */`
     col += uGlint * (sheen * 0.16 * (1.0 - 0.85 * occl));
     glint *= 1.0 - 0.85 * occl;   // no sparkle where an island or a sail stands between the water and the light
     // Stars reflected in the swell: sparse twinkling points looked up along the reflected ray.
-    if (uStars > 0.0 && R.y > 0.05) {
-      vec2 sq = R.xz / R.y * 34.0, cell = floor(sq);
-      float hs = twHash(cell), star = step(0.988, hs) * (1.0 - smoothstep(0.08, 0.26, length(fract(sq) - 0.5)));
+    // (only where a pixel takes in less than a star: in a chop the ray turns so much from one pixel to the next that each star was a lone white speck)
+    if (uStars > 0.0) {
+      vec2 sq = R.xz / max(R.y, 0.05) * 34.0, cell = floor(sq); float sqp = length(fwidth(sq));
+      float hs = twHash(cell), star = step(0.05, R.y) * (1.0 - smoothstep(0.10, 0.32, sqp)) * step(0.988, hs) * (1.0 - smoothstep(0.08, 0.26, length(fract(sq) - 0.5)));
       col += vec3(0.85, 0.9, 1.0) * star * uStars * 0.6 * (0.55 + 0.45 * sin(uT * 3.0 + hs * 60.0)) * (1.0 - uDive * 0.7) * (1.0 - occl) * (1.0 - cloudRef.a);
     }
 
@@ -1213,7 +1215,7 @@ const WATER_FRAG = /* glsl */`
     // the water it is seen through: clear over sand at the edge, turquoise over the shallows, deep blue as it deepens.
     // A sample that lands on something in front of the water (a hull above it, the shore) is not used: the straight-through
     // one is, so nothing standing in the water gets a halo. The surface's own colour then goes over it as before.
-    vec3 under = vec3(0.0); float underK = 0.0;
+    vec3 under = vec3(0.0); float underK = 0.0, clearK = 0.0;
     if (uGrabInfo.x > 0.5 && alpha < 0.999) {
       // (suv, zW, thick0: the shoreline block above. The depth buffer gives the straight line of sight; light bends down into the
       //  water, so the path it really takes is the depth of the point seen over the cosine of the bent ray: never more than about
@@ -1230,16 +1232,25 @@ const WATER_FRAG = /* glsl */`
       // Where the real seabed falls away in a step the baked depth map does not show (a shelf edge, a reef wall), the true
       // thickness jumps and the water colour with it, drawing a hard teal-to-blue line. Where the two disagree a lot the
       // thickness follows the blurred depth instead, over the same wide band the surface colour uses.
-      float swim = smoothstep(18.0, 26.0, dC) * (1.0 - smoothstep(5.0, 9.0, th * cosT)); seen *= 1.0 - 0.42 * swim * smoothstep(0.1, 0.8, th) * (1.0 - uDive);
-      th = mix(th, max(dC, 0.0) / cosT, 0.9 * smoothstep(4.0, 14.0, abs(th * cosT - dC)) * smoothstep(1.0, 3.0, dC) * (1.0 - uDive) * (1.0 - swim));   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
+      // Kelp: a full yellow-brown (hardly any blue in it, which sand has) that hangs clear of the seabed. It is seen through the water over
+      // it, not through the depth below it, and is neither sand to be paled nor reef to be warmed: brown and olive blades.
+      float kelp = uKelp > 0.0 ? smoothstep(0.45, 0.68, 1.0 - seen.b / max(max(seen.r, seen.g), 1e-3)) * smoothstep(1.2, 3.0, dC - th * cosT) * (1.0 - uDive) : 0.0;
+      float kelpN = kelp * (1.0 - smoothstep(0.7, 2.6, th * cosT) * smoothstep(12.0, 45.0, camDist));   // (its stalks, deeper down, are lost in the water from a way off: only the blades near the top show there)
+      float swim = smoothstep(18.0, 26.0, dC) * (1.0 - smoothstep(5.0, 9.0, th * cosT)); seen *= 1.0 - 0.42 * swim * smoothstep(0.1, 0.8, th) * (1.0 - uDive) * (1.0 - kelp);
+      th = mix(th, max(dC, 0.0) / cosT, 0.9 * smoothstep(4.0, 14.0, abs(th * cosT - dC)) * smoothstep(1.0, 3.0, dC) * (1.0 - uDive) * (1.0 - swim) * (1.0 - kelp));   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
       // The light crosses the water twice: down from the surface to the seabed along the sunbeam (about the depth there),
       // then back up to the eye (th). The seabed's own colour is washed toward its plain brightness by the water between
       // (scattering), and that brightness the water then colours: pale sand turns turquoise, dark reef and grass stay dark.
+      float seenL = dot(seen, vec3(0.2126, 0.7152, 0.0722)), pale = smoothstep(${glf(SEA_LOOK.reefLo)}, ${glf(SEA_LOOK.reefHi)}, seenL / max(uSeaKey, 0.03));
+      // A reef under a few metres of clear water, looked down on from a boat near by, keeps its own colours (gold, violet, rust): the water
+      // takes and washes less of what is dark there. It fades with depth, with distance and at a low angle, and by night; pale sand stays turquoise.
+      // (a low sun is orange already: the warmth added is taken back)
+      float reefK = (1.0 - smoothstep(0.20, 0.40, seenL / max(uSeaKey, 0.03))) * (1.0 - smoothstep(3.0, 14.0, th * cosT)) * (1.0 - smoothstep(60.0, 190.0, camDist)) * smoothstep(0.01, 0.20, V.y) * (1.0 - smoothstep(14.0, 24.0, dC)) * (1.0 - uDive) * (1.0 - uMurk) * (1.0 - 0.9 * uNight) * (1.0 - kelp);
+      sigma *= mix(vec3(1.0), vec3(${SEA_LOOK.reefKeep.map(glf).join(', ')}), reefK) * mix(1.0, ${glf(SEA_LOOK.kelpKeep)}, kelpN);
       vec3 T = exp(-sigma * (th + 1.1 * th * cosT));
       // Reefs to steer by: under a metre or more of water the dark of coral, rock and grass goes darker and pale sand paler, so
       // a reef is a dark patch on the turquoise from far off and not a thing of thin outlines.
-      float seenL = dot(seen, vec3(0.2126, 0.7152, 0.0722));
-      seen *= mix(1.0, mix(${glf(SEA_LOOK.reefDark)}, ${glf(SEA_LOOK.sandLight)}, smoothstep(${glf(SEA_LOOK.reefLo)}, ${glf(SEA_LOOK.reefHi)}, seenL / max(uSeaKey, 0.03))), smoothstep(0.7, 2.6, th) * (1.0 - uDive));
+      seen *= mix(vec3(1.0), mix(mix(vec3(${glf(SEA_LOOK.reefDark)}), vec3(${SEA_LOOK.reefNear.map(glf).join(', ')}) * mix(vec3(0.36, 1.02, 1.55), vec3(1.0), smoothstep(0.12, 0.5, uSun.y)), reefK), vec3(${glf(SEA_LOOK.sandLight)}), pale), smoothstep(0.7, 2.6, th) * (1.0 - uDive) * (1.0 - kelp));
       if (uDive > 0.0) {
         // The dive view: the bottom drawn as a chart of itself. Its slopes are lit from the upper left by their own shape (from the
         // depth picture), high ground warm and pale, low ground cool and blue, its colours full, and as bright at dusk as by day.
@@ -1259,7 +1270,8 @@ const WATER_FRAG = /* glsl */`
         dv *= 1.12 * mix(1.0, 0.62, uNight);
         seen = mix(seen, max(dv, 0.0), uDive);
       }
-      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), (1.0 - 0.75 * uDive) * ${glf(SEA_LOOK.washTop)} * (1.0 - exp(-th * ${glf(SEA_LOOK.washTopK)})));
+      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), (1.0 - 0.75 * uDive) * mix(${glf(SEA_LOOK.washTop)}, ${glf(SEA_LOOK.reefSat)}, reefK) * (1.0 - kelp) * (1.0 - exp(-th * ${glf(SEA_LOOK.washTopK)})));   // (below 0: a little more colour than it has, to be read through the glitter)
+      seen = max(seen, 0.0);
       // the light the water itself sends back: the colour of the water seen from inside it (sky.js uwShallow, uwDeep, as the
       //  toon tint used before), cyan over the shallows to cobalt, carrying the sea zone's tint; dimmer in murky or dark water.
       //  (most of it only where the water is deep enough to send much back: over a shallow reef the reef's dark shows)
@@ -1267,12 +1279,12 @@ const WATER_FRAG = /* glsl */`
       vec3 body = mix(uUwShallow * zs, uUwDeep * zd, max(smoothstep(0.0, 1.0, th / (28.0 * uTwClarity)), 0.85 * swim * (1.0 - uDive)));
       body *= (1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6)) * mix(0.55, 1.0, smoothstep(1.0, 8.0, th));
       under = seen * T + body * mix(1.0, 0.8 / max(uSeaKey, 0.3), 0.6 * uDive) * (1.0 - T) * (1.0 - 0.42 * shade);
-      underK = 1.0;
+      underK = 1.0; clearK = ${glf(SEA_LOOK.reefClear)} * reefK + ${glf(SEA_LOOK.kelpClear)} * kelpN;
     }
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-    if (underK > 0.0) gl_FragColor = vec4(mix(twToSrgb(under), gl_FragColor.rgb, alpha), 1.0);   // (mixed as the blend did: in display values)
+    if (underK > 0.0) gl_FragColor = vec4(mix(twToSrgb(under), gl_FragColor.rgb, alpha * (1.0 - clearK)), 1.0);   // (mixed as the blend did: in display values)
 #ifdef TW_DEBUG_FLAT
     gl_FragColor = vec4(0.0, 1.0, 0.0, 1.0);   // tests/water/hullmask.mjs: every water pixel flat green, to count where the sea is drawn
 #endif
@@ -1394,9 +1406,10 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
     softTex.minFilter = softTex.magFilter = THREE.LinearFilter; softTex.needsUpdate = true;
     uniforms[softKey].value = softTex;
   }
-  const bakeSoft = (src) => {
+  let softRow = 0;   // rows of the soft copy worked out for the map being baked
+  const softRows = (src, done) => {   // the rows of it that the first `done` rows of the map settle (each needs one more row of cells below)
     const N = DEPTH_N;
-    for (let j = 0; j < SN; j++) for (let i = 0; i < SN; i++) {   // 4 x 4 box: mean depth (as encoded), share of cliff cells
+    for (; softRow < SN && (softRow * 4 + 4 < done || done >= N); softRow++) for (let i = 0, j = softRow; i < SN; i++) {   // 4 x 4 box: mean depth (as encoded), share of cliff cells
       let a = 0, c = 0;
       for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) {
         const x = i * 4 + u, y = j * 4 + v, x0 = Math.max(0, x - 1), x1 = Math.min(N - 1, x + 1), y0 = Math.max(0, y - 1), y1 = Math.min(N - 1, y + 1);
@@ -1406,6 +1419,8 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
       }
       softA[j * SN + i] = a / 16; softD[j * SN + i] = c / 16;
     }
+  };
+  const bakeSoft = () => {
     for (let j = 0, o = 0; j < SN; j++) for (let i = 0; i < SN; i++, o += 4) { softB[o] = blur3(softA, i, j); softB[o + 1] = clamp(blur3(softD, i, j), 0, 1) * 255; }
     softTex.needsUpdate = true;
   };
@@ -1434,16 +1449,16 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
     }
   };
   const checkChanges = () => {
-    if (REGION.pkg.atlas !== regionSeen) { regionSeen = REGION.pkg.atlas; forget(); }
+    if (REGION.pkg.atlas !== regionSeen) { regionSeen = REGION.pkg.atlas; forget(); if (row >= 0) countFresh(); }
     const g = groundDirtySince(groundSeen);
     if (g.seq === groundSeen) return;
     if (g.boxes.length < g.seq - groundSeen) forget();   // some boxes already fell off terrain.js's list: trust nothing
     else for (const D of g.boxes) {
       if (!(Number.isFinite(D.x0) && Number.isFinite(D.z0) && Number.isFinite(D.x1) && Number.isFinite(D.z1))) { forget(); break; }
       if (baked) dirtyCells(prevOk, cx, cz, DEPTH_N, D);
-      if (row > 0) dirtyCells(backOk, nx, nz, row, D);
+      if (row >= 0) dirtyCells(backOk, nx, nz, Math.min(DEPTH_N, row + 1), D);
     }
-    groundSeen = g.seq;
+    groundSeen = g.seq; if (row >= 0) countFresh();
   };
   const startBake = () => {   // map the new map's columns and rows onto the published map's (exact float equality of the sample points)
     for (let i = 0; i < DEPTH_N; i++) { colSrc[i] = -1; rowSrc[i] = -1; }
@@ -1454,41 +1469,52 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
       const t = i + dj; if (t >= 0 && t < DEPTH_N && xAt(cz, t) === xAt(nz, i)) rowSrc[i] = t;
     }
   };
-  const bakeRows = (count) => {
-    for (let end = Math.min(DEPTH_N, row + count); row < end; row++) {
+  // A bake takes as many frames as it has always taken (a row count each), but the ground calls, which are what it costs, are shared out
+  // evenly: sailing north or south the new cells lie together in a few rows, and a frame used to take twelve rows of them at once.
+  let col = 0, framesLeft = 0, fresh = 0;   // where the bake stands in its row; frames it has left; ground calls it still needs (counted)
+  const isKept = (i) => rowSrc[row] >= 0 && colSrc[i] >= 0 && prevOk[rowSrc[row] * DEPTH_N + colSrc[i]] === 1;
+  const countFresh = () => {
+    const r = row, c = col; fresh = 0;
+    for (; row < DEPTH_N; row++, col = 0) for (let i = col; i < DEPTH_N; i++) if (!isKept(i)) fresh++;
+    row = r; col = c;
+  };
+  const bakeSome = () => {   // one frame of it
+    let calls = framesLeft > 1 ? Math.ceil(fresh / framesLeft) : Infinity; framesLeft--;
+    for (; row < DEPTH_N; row++, col = 0) {
       const z = nz + (row + 0.5 - DEPTH_N / 2) * DEPTH_CELL, t = rowSrc[row], o = row * DEPTH_N;
-      for (let i = 0; i < DEPTH_N; i++) {
-        const s = colSrc[i];
+      for (; col < DEPTH_N; col++) {
+        const i = col, s = colSrc[i];
         if (t >= 0 && s >= 0 && prevOk[t * DEPTH_N + s]) { back[o + i] = pub[t * DEPTH_N + s]; backOk[o + i] = 1; stats.reused++; continue; }
-        const d = -world.groundAt(nx + (i + 0.5 - DEPTH_N / 2) * DEPTH_CELL, z); stats.groundAt++;
+        if (calls-- <= 0) { if (softTex) softRows(back, row); return; }
+        const d = -world.groundAt(nx + (i + 0.5 - DEPTH_N / 2) * DEPTH_CELL, z); stats.groundAt++; fresh--;
         back[o + i] = Math.sqrt(clamp((d + 2) / DEPTH_RANGE, 0, 1)) * 255;   // sqrt: fine near the shore, reaches 80 m
         backOk[o + i] = 1;
       }
     }
-    if (row >= DEPTH_N) {   // finished: publish
-      tex.image.data.set(back); tex.needsUpdate = true;
-      prevOk.set(backOk);
-      if (softTex) bakeSoft(back);
-      cx = nx; cz = nz; row = -1; baked = true;
-      uniforms['uDepthRect' + key].value.set(cx, cz, DEPTH_SIZE);
-    }
+    if (softTex) softRows(back, row);
+    if (framesLeft > 0) return;   // (all sampled before its last frame: it is still shown in the frame it always was)
+    tex.image.data.set(back); tex.needsUpdate = true;   // finished: publish
+    prevOk.set(backOk);
+    if (softTex) bakeSoft();
+    cx = nx; cz = nz; row = -1; baked = true;
+    uniforms['uDepthRect' + key].value.set(cx, cz, DEPTH_SIZE);
   };
   return {
     attach(w) { if (w !== world) forget(); world = w; },
     // The origin moved (origin.js): the baked map stays where it was in the world, so only its rectangle moves.
     shift(dx, dz) {
       cx -= dx; cz -= dz; nx -= dx; nz -= dz;
-      forget();   // (the lattice moves off the cells: 4096 m is not a whole number of them)
+      forget(); if (row >= 0) countFresh();   // (the lattice moves off the cells: 4096 m is not a whole number of them)
       if (baked) uniforms['uDepthRect' + key].value.set(cx, cz, DEPTH_SIZE);
     },
     update(focus) {
       if (!world || typeof world.groundAt !== 'function') return;
       checkChanges();
-      if (row >= 0) { bakeRows(DEPTH_ROWS); return; }
+      if (row >= 0) { bakeSome(); return; }
       if (!baked || Math.abs(focus.x - cx) > DEPTH_REBAKE || Math.abs(focus.z - cz) > DEPTH_REBAKE) {
-        nx = Math.round(focus.x / DEPTH_CELL) * DEPTH_CELL; nz = Math.round(focus.z / DEPTH_CELL) * DEPTH_CELL; row = 0;
-        startBake();
-        bakeRows(baked ? DEPTH_ROWS : DEPTH_N);   // first bake is done in one go
+        nx = Math.round(focus.x / DEPTH_CELL) * DEPTH_CELL; nz = Math.round(focus.z / DEPTH_CELL) * DEPTH_CELL; row = col = softRow = 0;
+        startBake(); framesLeft = baked ? Math.ceil(DEPTH_N / DEPTH_ROWS) : 1;   // the first bake is done in one go
+        if (baked) countFresh(); bakeSome();
       }
     },
     stats, tex, busy: () => row >= 0,
@@ -1662,7 +1688,7 @@ function createHulls(scene, sprayFx = null) {
         }
         U.uHullXC.value[k].set(e[12] + e[8] * zm, e[14] + e[10] * zm, reach * reach, sstep(0.4, 2.6, Math.abs(V)));
         if (h.wake) {
-          if (!h._wake) h._wake = createWake(scene, sea, h.noBow ? 150 : 84);
+          if (!h._wake) h._wake = createWake(scene, sea, h.noBow ? 150 : 84, h.noBow ? 1 : 0);
           const fl = Math.hypot(e[8], e[10]) || 1, pl = Math.hypot(e[0], e[2]) || 1;
           h._wake.update(t, e[12] + e[8] * P.z1, e[14] + e[10] * P.z1, e[0] / pl, e[2] / pl, sstep(0.3, 3.2, Math.abs(V)) * (fl > 0 ? 1 : 0));
         } else if (h._wake) h._wake.clear();
@@ -1704,7 +1730,7 @@ export function createOcean(scene, world = null) {
     uShTex: { value: null }, uShMat: { value: new THREE.Matrix4() }, uShInfo: { value: new THREE.Vector3(1 / 2048, 0, 0) },
     uTwFarTex: SHARED.farTex, uTwFarMat: SHARED.farMat, uTwFarInfo: SHARED.farInfo,
     uGrabTex: SHARED.grab.tex, uGrabDepth: SHARED.grab.depth, uGrabPx: SHARED.grab.px, uGrabInfo: SHARED.grab.info, uTwClarity: SHARED.clarity, uUwShallow: SHARED.waterShallow, uUwDeep: SHARED.waterDeep,
-    uWarm: { value: 0 }, uWaveN: { value: WAVES.length }, uWind: { value: 1 }, uKeyK: LOOK.keyK, uSeaKey: SHARED.seaKey, uCaustic: SHARED.caustic, uNoiseTex: { value: makeNoiseTexture() }, uFoamTex: { value: foamTexture() },
+    uWarm: { value: 0 }, uWaveN: { value: WAVES.length }, uWind: { value: 1 }, uKelp: SHARED.kelpK, uKeyK: LOOK.keyK, uSeaKey: SHARED.seaKey, uCaustic: SHARED.caustic, uNoiseTex: { value: makeNoiseTexture() }, uFoamTex: { value: foamTexture() },
     ...seaDetailUniforms(makeSeaDetailTexture()),
   };
   const bakeZoneTint = createZoneTint(uniforms);
@@ -1866,7 +1892,11 @@ const WAKE_LAY = /* glsl */`
 function backOver(trail, pool, x, z, lx, lz) { while (trail.length && (trail[0].x - x) * -lz + (trail[0].z - z) * lx > 0.05) pool.push(trail.shift()); }
 /** The way along a trail from (x, z), m. */
 function trailLength(trail, x, z) { let D = 0; for (let i = 0; i < trail.length; i++) { const s = trail[i]; D += Math.hypot(s.x - x, s.z - z); x = s.x; z = s.z; } return D; }
-function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept; another boat's wake keeps fewer)
+/** How tightly she was turning (1/m, + toward port) when she laid the newest sample at (x, z), port (lx, lz): the change of her heading since the one some 3 m back. */
+function bendOf(trail, x, z, lx, lz) { let i = 0; while (i < trail.length - 1 && i < 7 && Math.hypot(trail[i].x - x, trail[i].z - z) < 2.8) i++; const b = trail[i]; if (!b) return 0; const d = Math.hypot(b.x - x, b.z - z); return d < 0.4 ? b.k || 0 : clamp(Math.asin(clamp(lx * b.lz - lz * b.lx, -1, 1)) / d, -0.3, 0.3); }
+/** The inner side of a tight turn: a wake is no wider there than the circle she makes. (The strip crossed over itself at the middle of the turn: a star of pale spokes.) */
+const innerWidth = (w, k, side) => (k * side > 0.004 ? Math.min(w, 0.88 / Math.abs(k)) : w);
+export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_MAX: samples kept; another boat's wake keeps fewer. rim 1: one of a catamaran's two, whose arms fade outward: each stood alone as a thin line beside her)
   const pos = new Float32Array(WAKE_MAX * 6), dat = new Float32Array(WAKE_MAX * 8), idx = [];
   for (let i = 0; i < WAKE_MAX - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   const g = new THREE.BufferGeometry();
@@ -1874,7 +1904,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
   g.setAttribute('aData', new THREE.BufferAttribute(dat, 4));   // across (-1..1), age (0..1), strength, distance from bow
   g.setIndex(idx);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, uNzO: NZ_O, uFoamTex: { value: foamTexture() }, uShallow: ocean.uniforms?.uShallow ?? { value: new THREE.Color('#4fc3cf') }, ...HULL, ...HULLX },
+    uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, uRim: { value: rim }, uNzO: NZ_O, uFoamTex: { value: foamTexture() }, uGrain: { value: 1 }, uShallow: ocean.uniforms?.uShallow ?? { value: new THREE.Color('#4fc3cf') }, ...HULL, ...HULLX },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       attribute vec4 aData; varying vec4 vData; varying vec2 vW; varying vec3 vP;${WAKE_LAY}
@@ -1883,7 +1913,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
       ${NOISE_GLSL}
       ${HULL_GLSL}
       ${FOAM_GLSL}
-      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK; varying vec4 vData; varying vec2 vW; varying vec3 vP;
+      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK, uRim, uGrain; varying vec4 vData; varying vec2 vW; varying vec3 vP;
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
         if (twInHullX(vP)) discard;                                                         // nor inside another boat
@@ -1892,11 +1922,12 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         // How much of the water is white (0..1), the same foam the whitecaps are cut from (foamtex.js): the two arms of the V
         // and the churn astern start as one sheet, open into holes and patches as they age, and end as loose flecks.
         vec4 ft = twFoamTex(vW); vec2 fdx = dFdx(vW), fdy = dFdy(vW); float fp = sqrt(length(fdx) * length(fdy));
-        ft.x = clamp(0.5 + (texture2D(uFoamTex, vW * 0.25).r - 0.5) * 0.50 + (texture2D(uFoamTex, vec2(vW.y, -vW.x) * 0.61).r - 0.5) * 0.46 + (ft.x - 0.5) * 0.16, 0.0, 1.0);   // much smaller holes than the open sea's: fine broken foam, never scraps as wide as the wake
+        ft.x = clamp(0.5 + (texture2D(uFoamTex, vW * 0.25 * uGrain).r - 0.5) * 0.50 + (texture2D(uFoamTex, vec2(vW.y, -vW.x) * 0.61 * uGrain).r - 0.5) * 0.46 + (ft.x - 0.5) * 0.16, 0.0, 1.0);   // much smaller holes than the open sea's: fine broken foam, never scraps as wide as the wake
         float ue = u + (ft.z - 0.5) * (0.24 + 0.42 * smoothstep(1.0, 4.0, d) * exp(-0.1 * d)) + 0.16 * exp(-0.14 * d);   // ragged, not ruled, edges (most of all beside her, where the strip is narrow and its rim runs dead straight from the bow)
         float edge = smoothstep(0.28, 0.72, ue) * (1.0 - smoothstep(0.76, 1.0, ue));      // the two arms of the V
+        if (uRim > 0.5) edge = smoothstep(0.02, 0.45, ue) * (1.0 - smoothstep(0.30, 0.95, ue)) * (0.45 + 0.75 * smoothstep(0.30, 0.70, texture2D(uFoamTex, vW * 0.07).r));   // (wider inward, thinning outward, and in tufts along her: no ruled rim)
         float rw = smoothstep(1.0, 1.6, uWindK);                                          // a rough sea tears the wake up sooner
-        float left = 1.0 - age, stern = 1.0 + 0.5 * exp(-max(d - 6.4, 0.0) / 5.0);        // churned hardest right behind the stern
+        float left = max(1.0 - age, 0.0), stern = 1.0 + 0.5 * exp(-max(d - 6.4, 0.0) / 5.0);        // churned hardest right behind the stern
         float arms = edge * pow(left, 1.3 + 0.5 * rw);
         float churn = smoothstep(5.0, 7.4, d) * (1.0 - smoothstep(0.30, 0.80, ue)) * left * sqrt(left) * stern;
         float tr = (1.0 - smoothstep(0.10, 0.36 + 0.3 * vData.z, ue)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life);   // the track down the middle outlives them
@@ -1924,15 +1955,17 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
   const trail = [];   // newest first: { x, z, lx, lz, t, s }
   const pool = [];    // recycled samples, so a moving boat allocates nothing
   const width = (d) => 1.05 * (1 - Math.exp(-d / 1.4)) + 0.13 * Math.max(0, d - 4);
-  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
-  function put(t, x, z, kx, kz, age, s) {
+  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0, aft = 0;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
+  function put(t, x, z, kx, kz, age, s, k = 0) {   // (cut short on the inside of a turn, it fades out there: no straight edge)
     d += Math.hypot(x - px, z - pz); px = x; pz = z;
-    const w = (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.15 * s);   // a little wider at speed
+    if (d <= 6 * wl) aft = age; age = Math.max(0, age - aft * (1 - 1 / Math.max(1, wl)));   // a long ship's foam is young at her stern, not where her bow cut that water (at 2 m/s a brig's had faded before it was clear of her)
+    const hard = sstep(0.018, 0.085, Math.abs(k) * Math.max(1, wl));   // hard over, her quarter skids: she churns a broader, whiter road, whitest outside, and it lasts
+    const w = (1 + 0.35 * hard) * (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.15 * s);   // a little wider at speed
     const tail = sstep(0, 12 * wl, D - d);   // it thins out to nothing at its end, wherever that is: a young wake (she has just appeared under way) was cut straight across the sea
     for (let side = 1; side >= -1; side -= 2) {
-      const o = n * 2 + (side > 0 ? 0 : 1), vx = x + kx * w * side, vz = z + kz * w * side;
+      const o = n * 2 + (side > 0 ? 0 : 1), wi = innerWidth(w, k, side), vx = x + kx * wi * side, vz = z + kz * wi * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
-      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s * tail; dat[o * 4 + 3] = wl === 1 ? d : d / wl;
+      dat[o * 4] = w > 0 ? side * wi / w : side; dat[o * 4 + 1] = age * (1 - 0.3 * hard); dat[o * 4 + 2] = s * tail * (1 + (k * side < 0 ? 0.6 : 0.15) * hard) * (wi < w ? sstep(0.55, 1, wi / w) : 1); dat[o * 4 + 3] = wl === 1 ? d : d / wl;
     }
     n++;
   }
@@ -1947,21 +1980,21 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
     },
     // (bx, bz): bow; (lx, lz): unit vector to port; strength 0..1 from boat speed.
     update(t, bx, bz, lx, lz, strength, widthK = 1, lengthK = 1) {
-      wk = widthK; wl = lengthK;
+      wk = widthK; wl = lengthK; mesh.material.uniforms.uGrain.value = 1 / Math.max(1, wl) ** 0.75;   // (a wider wake is torn into larger pieces: at the sloop's grain a ship's showed the pattern's repeat)
       const last = trail[0];
       if (last && (t < last.t || Math.hypot(bx - last.x, bz - last.z) > 30)) { while (trail.length) pool.push(trail.pop()); }   // clock or boat jumped
       backOver(trail, pool, bx, bz, lx, lz);
       const big = Math.max(1, lengthK), step = WAKE_STEP * big, life = WAKE_LIFE * Math.sqrt(big);   // (a ship longer than the sloop: samples further apart, kept longer, so her wake reaches well astern of her)
       if (!trail[0] || Math.hypot(bx - trail[0].x, bz - trail[0].z) > step) {
-        const s = pool.pop() || { x: 0, z: 0, lx: 0, lz: 0, t: 0, s: 0 };
-        s.x = bx; s.z = bz; s.lx = lx; s.lz = lz; s.t = t; s.s = strength;
+        const s = pool.pop() || { x: 0, z: 0, lx: 0, lz: 0, t: 0, s: 0, k: 0 };
+        s.k = bendOf(trail, bx, bz, lx, lz); s.x = bx; s.z = bz; s.lx = lx; s.lz = lz; s.t = t; s.s = strength;
         trail.unshift(s);
       }
       while (trail.length && (t - trail[trail.length - 1].t > life || trail.length > WAKE_MAX - 1)) pool.push(trail.pop());
       D = trailLength(trail, bx, bz);
-      n = 0; d = 0; px = bx; pz = bz;
-      put(t, bx, bz, lx, lz, 0, strength);   // live head pinned to the bow
-      for (let i = 0; i < trail.length; i++) { const s = trail[i]; put(t, s.x, s.z, s.lx, s.lz, clamp((t - s.t) / life, 0, 1), s.s); }
+      n = 0; d = 0; aft = 0; px = bx; pz = bz;
+      put(t, bx, bz, lx, lz, 0, strength, trail[0]?.k);   // live head pinned to the bow
+      for (let i = 0; i < trail.length; i++) { const s = trail[i]; put(t, s.x, s.z, s.lx, s.lz, clamp((t - s.t) / life, 0, 1), s.s, s.k); }
       g.attributes.position.needsUpdate = g.attributes.aData.needsUpdate = true;
       g.setDrawRange(0, Math.max(0, n - 1) * 6);
     },
@@ -2052,13 +2085,13 @@ export function createLongWake(scene, ocean) {
   mesh.frustumCulled = false; mesh.renderOrder = 1.5; mesh.name = 'tw-long-wake'; scene.add(mesh);   // after the water (1), under the white wake (2)
   const trail = [], pool = [];   // newest first: { x, z, lx, lz, t, s }
   let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0;
-  function put(t, x, z, kx, kz, age, s) {
+  function put(t, x, z, kx, kz, age, s, k = 0) {
     d += Math.hypot(x - px, z - pz); px = x; pz = z;
     const w = kelvinWidth(d / wl, wk), tail = sstep(0, 30 * wl, D - d);
     for (let j = 0; j < 3; j++) {
-      const side = j - 1, o = n * 3 + j, vx = x + kx * w * side, vz = z + kz * w * side;
+      const side = j - 1, o = n * 3 + j, wi = innerWidth(w, k, side), vx = x + kx * wi * side, vz = z + kz * wi * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.03; pos[o * 3 + 2] = vz;
-      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s * tail; dat[o * 4 + 3] = d / wl;
+      dat[o * 4] = w > 0 ? side * wi / w : side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s * tail * (wi < w ? sstep(0.55, 1, wi / w) : 1); dat[o * 4 + 3] = d / wl;
     }
     n++;
   }
@@ -2082,15 +2115,15 @@ export function createLongWake(scene, ocean) {
       if (head && (t < head.t || Math.hypot(bx - head.x, bz - head.z) > 40)) { while (trail.length) pool.push(trail.pop()); }   // clock or boat jumped
       backOver(trail, pool, bx, bz, lx, lz);
       if (!trail[0] || Math.hypot(bx - trail[0].x, bz - trail[0].z) > W.step) {
-        const e = pool.pop() || { x: 0, z: 0, lx: 0, lz: 0, t: 0, s: 0 };
-        e.x = bx; e.z = bz; e.lx = lx; e.lz = lz; e.t = t; e.s = s;
+        const e = pool.pop() || { x: 0, z: 0, lx: 0, lz: 0, t: 0, s: 0, k: 0 };
+        e.k = bendOf(trail, bx, bz, lx, lz); e.x = bx; e.z = bz; e.lx = lx; e.lz = lz; e.t = t; e.s = s;
         trail.unshift(e);
       }
       while (trail.length && (t - trail[trail.length - 1].t > W.life || trail.length > M - 1)) pool.push(trail.pop());
       D = trailLength(trail, bx, bz);
       n = 0; d = 0; px = bx; pz = bz;
-      put(t, bx, bz, lx, lz, 0, s);
-      for (let i = 0; i < trail.length; i++) { const e = trail[i]; put(t, e.x, e.z, e.lx, e.lz, clamp((t - e.t) / W.life, 0, 1), e.s); }
+      put(t, bx, bz, lx, lz, 0, s, trail[0]?.k);
+      for (let i = 0; i < trail.length; i++) { const e = trail[i]; put(t, e.x, e.z, e.lx, e.lz, clamp((t - e.t) / W.life, 0, 1), e.s, e.k); }
       g.attributes.position.needsUpdate = g.attributes.aData.needsUpdate = true;
       g.setDrawRange(0, Math.max(0, n - 1) * 12);
     },
@@ -2556,7 +2589,7 @@ export function createBoat(scene, ocean, world) {
     for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, s = Math.sin(a), c = Math.cos(a); for (const r of [0.6, 1.5]) if (!(groundAt(x + s * r, z + c * r) > WALL)) { nx += s; nz += c; } }
     let n = Math.hypot(nx, nz); if (n < 0.5) { nx = group.position.x - x; nz = group.position.z - z; n = Math.hypot(nx, nz) || 1; }
     wallT.pen = 0.6; wallT.nx = nx / n; wallT.nz = nz / n; wallT.px = x; wallT.pz = z;
-    st.wallX = x; st.wallZ = z;   // (where: damage.js says what it was)
+    st.wallX = x; st.wallZ = z; st.wallNX = wallT.nx; st.wallNZ = wallT.nz;   // (where: damage.js says what it was)
     wallM.v = boat.speed; wallM.lee = st.lee; wallM.yaw = st.yawRate;
     const A = hullAnswer(wallMe, wallM, wallT, still, 0, dt, helm);
     boat.speed = wallM.v; st.lee = wallM.lee; st.yawRate = wallM.yaw;

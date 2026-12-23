@@ -103,9 +103,11 @@ function material() {
 export function growth(g, h, slope, o = {}) {
   const top = Math.max(g.r, g.g, g.b) || 1e-3, green = clamp((g.g - g.r * 0.92) / top * 3.2, 0, 1), sat = 1 - Math.min(g.r, g.g, g.b) / top;
   const sand = clamp((g.r - g.g * 1.02) / top * 5, 0, 1) * sm(0.32, 0.5, top) * (1 - green), dry = (1 - green) * (1 - sand) * sm(0.12, 0.35, sat), rock = (1 - green) * (1 - sm(0.12, 0.3, sat));
-  const lie = 1 - sm(0.45, LIFE.maxSlope, slope);
-  o.grass = lie * clamp(green * 1.05 + dry * 0.62 + sand * 0.07 * sm(1.0, 1.8, h), 0, 1); o.tall = 0.55 + 0.75 * green; o.weed = lie * (green * 0.2 + dry * 0.05); o.flower = lie * (green * 0.12 + dry * 0.05 + sand * 0.008);
-  o.stone = (1 - sm(0.8, 1.2, slope)) * (0.02 + dry * 0.1 + rock * 0.2 + sand * 0.07); o.green = green; o.sand = sand; o.rock = rock; o.dry = dry; return o;
+  const snow = sm(0.4, 0.54, top) * (1 - sm(0.12, 0.22, sat)) * sm(-0.01, 0.01, g.b - g.r), lie = (1 - sm(0.45, LIFE.maxSlope, slope)) * (1 - snow);   // (nothing grows through snow)
+  const heath = clamp((Math.min(g.r, g.b) - g.g) / top * 4, 0, 1);   // (mauve ground is a heath in flower: thick low growth of its own colour)
+  const straw = dry * sm(0.3, 0.42, top) * sm(0.6, 0.69, sat);   // bleached grass stands taller, and in seed
+  o.grass = lie * clamp(straw * 0.25 + green * 1.05 + dry * 0.62 + dry * dry * sm(0.42, 0.6, sat) * 0.25 + sand * 0.07 * sm(1.0, 1.8, h) + heath * 1.2, 0, 1); o.tall = 0.55 + 0.75 * green + 0.4 * straw + 0.4 * dry; o.weed = lie * (green * 0.2 + dry * 0.05); o.flower = lie * (green * 0.12 + dry * 0.05 + sand * 0.008);
+  o.stone = (1 - sm(0.8, 1.2, slope)) * (0.02 + dry * 0.1 + rock * 0.2 + sand * 0.07) * (1 - snow); o.green = green; o.sand = sand; o.rock = rock; o.dry = dry; o.heath = heath; return o;
 }
 const hash = (a, b, c) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const PETALS = { warm: ['#fff3e0', '#ffd34a', '#f48fb0', '#ff9d5c', '#c9a0f0'], cold: ['#ffffff', '#f3b6cf', '#ffe27a', '#b9a4e6'] }, petal = (s) => PETALS[s].map(C), PC = { warm: petal('warm'), cold: petal('cold') };
@@ -126,7 +128,7 @@ export function createGroundLife({ world, parent, cold = () => false }) {
   let px = 1e9, pz = 1e9, dirty = false, off = true;
 
   // ---- everything flat that is drawn on the ground: half metre squares, the two lowest up-facing surfaces of each ----
-  const Q = 0.5, flat = new Map(), qk = (i, j) => (i + 65536) * 131072 + (j + 65536); let job = null, sx = 1e9, sz = 1e9, seen = '', look = 0;
+  const Q = 0.5, qk = (i, j) => (i + 65536) * 131072 + (j + 65536); let flat = new Map(), job = null, sx = 1e9, sz = 1e9, seen = '', look = 0;
   const HALF = 62;
   function meshes(x, z) {
     const out = []; let root = parent; while (root.parent) root = root.parent;
@@ -146,13 +148,13 @@ export function createGroundLife({ world, parent, cold = () => false }) {
       const A = o.geometry.attributes.position, I = o.geometry.index, a = A.array, st = A.isInterleavedBufferAttribute ? 0 : 3, m = o.matrixWorld.elements, plain = m[0] === 1 && m[5] === 1 && m[10] === 1 && !m[12] && !m[13] && !m[14]; if (!st) continue;
       const cnt = (I ? I.count : A.count), end = Math.min(cnt, (o.geometry.drawRange.count === Infinity ? cnt : o.geometry.drawRange.start + o.geometry.drawRange.count));
       for (let t = o.geometry.drawRange.start; t + 2 < end; t += 3) {
-        if ((++n & 4095) === 0) yield;
+        if (++n >= 4096) { n = 0; yield; }   // (n: triangles, and eight for each square written)
         let hit = false;
         for (let k = 0; k < 3; k++) { const q = (I ? I.array[t + k] : t + k) * 3, u = a[q], w = a[q + 1], s = a[q + 2]; if (plain) { p[k * 3] = u; p[k * 3 + 1] = w; p[k * 3 + 2] = s; } else { p[k * 3] = m[0] * u + m[4] * w + m[8] * s + m[12]; p[k * 3 + 1] = m[1] * u + m[5] * w + m[9] * s + m[13]; p[k * 3 + 2] = m[2] * u + m[6] * w + m[10] * s + m[14]; } if (Math.abs(p[k * 3] - x) < HALF && Math.abs(p[k * 3 + 2] - z) < HALF) hit = true; }
         if (!hit) continue;
         const ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2], bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2], nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, l = Math.hypot(nx, ny, nz); if (ny < l * 0.6 || l < 1e-5) continue;   // up-facing only
         const x0 = Math.min(p[0], p[3], p[6]), x1 = Math.max(p[0], p[3], p[6]), z0 = Math.min(p[2], p[5], p[8]), z1 = Math.max(p[2], p[5], p[8]); if ((x1 - x0) * (z1 - z0) > 900) continue;
-        const i0 = Math.floor(x0 / Q), i1 = Math.floor(x1 / Q), j0 = Math.floor(z0 / Q), j1 = Math.floor(z1 / Q), y = (p[1] + p[4] + p[7]) / 3;
+        const i0 = Math.floor(x0 / Q), i1 = Math.floor(x1 / Q), j0 = Math.floor(z0 / Q), j1 = Math.floor(z1 / Q), y = (p[1] + p[4] + p[7]) / 3; n += 8 * (i1 - i0 + 1) * (j1 - j0 + 1);
         if (i1 - i0 < 2 && j1 - j0 < 2) { for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) put(qk(i, j), y); continue; }
         for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {   // the squares the triangle reaches (its own plane's height there)
           const u = clamp((i + 0.5) * Q, x0, x1), w = clamp((j + 0.5) * Q, z0, z1), d = ny, e1 = ((u - p[0]) * bz - (w - p[2]) * bx) / -d, e2 = ((w - p[2]) * ax - (u - p[0]) * az) / -d; if (e1 < -0.3 || e2 < -0.3 || e1 + e2 > 1.3) continue;
@@ -160,7 +162,7 @@ export function createGroundLife({ world, parent, cold = () => false }) {
         }
       }
     }
-    flat.clear(); for (const [k, l] of next) flat.set(k, l); stats.scans++;
+    flat = next; stats.scans++;
     for (const c of cells.values()) c.old = true; dirty = true;   // looked at again, nearest first
   }
   const laid = (x, z, y) => { const l = flat.get(qk(Math.floor(x / Q), Math.floor(z / Q))); return !!l && ((l[0] > y - 0.1 && l[0] < y + 1.4) || (l[1] > y - 0.1 && l[1] < y + 1.4)); };
@@ -182,7 +184,7 @@ export function createGroundLife({ world, parent, cold = () => false }) {
       const slope = Math.hypot(H(x + 0.6, z) - H(x - 0.6, z), H(x, z + 0.6) - H(x, z - 0.6)) / 1.2; if (slope > 1.2) continue;
       growth(gc, y, slope, o);
       const patch = 0.5 + 0.5 * N(x * 0.13 + 3, z * 0.13 - 5), pf = 0.5 + 0.5 * N(x * 0.07 - 11, z * 0.07 + 4);   // grass stands in thicker and thinner patches, flowers in drifts
-      let kind = null; const t = r3, gk = o.grass * (0.35 + 0.95 * sm(0.2, 0.7, patch));
+      let kind = null; const t = r3, gk = Math.min(1, o.grass * (0.35 + 0.95 * sm(0.2, 0.7, patch) + 0.6 * o.heath));
       const pw = o.weed * sm(0.35, 0.75, 1 - patch) * 2, pq = o.flower * sm(0.5, 0.8, pf) * 2.6, ps = o.stone * (0.5 + sm(0.55, 0.8, 1 - pf) * 1.6);
       if (t < pq) kind = 'flower'; else if (t < pq + pw) kind = 'weed'; else if (t < pq + pw + ps) kind = 'stone'; else if (t < pq + pw + ps + gk * (1 - pq - pw - ps)) kind = 'tuft'; else continue;
       // what is in the way
@@ -192,13 +194,13 @@ export function createGroundLife({ world, parent, cold = () => false }) {
       if (laid(x, z, y) || laid(x + 0.2, z, y) || laid(x, z + 0.2, y) || laid(x - 0.2, z, y) || laid(x, z - 0.2, y)) continue;
       const top = world.walkHeight(x, z); if (top != null && top > (world.groundAt(x, z) ?? y) + 0.05) continue;
       const far = r5 < 0.36, range = far ? LIFE.R * (0.8 + 0.2 * r4) : LIFE.near * (0.72 + 0.28 * r4), ry = r4 * 6.283;
-      let s = 0.8 + r5 * 0.5; tc.copy(gc);
-      if (kind === 'tuft') { s = (0.72 + 0.6 * r1) * o.tall * (0.75 + 0.6 * patch); tc.multiplyScalar(0.98 + 0.16 * r2); if (o.sand > 0.5) { tc.setRGB(0.36, 0.42, 0.16); s *= 1.1; } }
+      let s = 0.8 + r5 * 0.5, low = 1; tc.copy(gc);
+      if (kind === 'tuft') { s = (0.72 + 0.6 * r1) * o.tall * (0.75 + 0.6 * patch); tc.multiplyScalar(0.98 + 0.16 * r2); if (o.heath > 0.15) { if (r2 < 0.4) tc.setRGB(0.13 + 0.05 * r1, 0.19 + 0.05 * r1, 0.06); else tc.setRGB(tc.r * (1.1 + 0.5 * r1), tc.g * (0.95 + 0.4 * r1), tc.b * (1.15 + 0.5 * r1)); s *= 1.75 + 0.6 * r5; low = 0.55; } /* low, wide sprigs, green ones among them */ if (o.sand > 0.5) { tc.setRGB(0.36, 0.42, 0.16); s *= 1.1; } }
       else if (kind === 'weed') { s = 0.75 + 0.8 * r1 * r1; tc.setRGB(gc.r * 0.8, gc.g * 1.0, gc.b * 0.85); }
       else if (kind === 'flower') { const L = wind ? PC.cold : PC.warm; tc.copy(L[(clamp(0.5 + 0.9 * N(x * 0.05 + 2, z * 0.05), 0, 0.999) * L.length) | 0]).multiplyScalar(0.9 + r1 * 0.15); s = 0.85 + 0.5 * r1; }
       else if (o.sand > 0.5) { if (r2 < 0.55) tc.copy(SHELL[(r1 * 3) | 0]); else tc.multiplyScalar(0.72 + 0.3 * r1); s = 0.3 + 0.5 * r1 * r1; }
       else { const m = (gc.r + gc.g + gc.b) / 3; tc.setRGB(gc.r * 0.35 + m * 0.75, gc.g * 0.35 + m * 0.75, gc.b * 0.3 + m * 0.75).multiplyScalar(0.9 + 0.35 * r2); s = 0.45 + 1.1 * r1 * r1; }
-      out[kind].push(x, y, z, ry, s, s * (0.85 + 0.35 * r2), tc.r, tc.g, tc.b, range, far ? 1 : 0);
+      out[kind].push(x, y, z, ry, s, s * low * (0.85 + 0.35 * r2), tc.r, tc.g, tc.b, range, far ? 1 : 0);
     }
     return out;
   }
@@ -223,7 +225,7 @@ export function createGroundLife({ world, parent, cold = () => false }) {
     px = cx; pz = cz; dirty = false;
   }
   function hide() { if (off) return; off = true; for (const k of KINDS) { set[k].visible = false; set[k].count = 0; } px = pz = 1e9; }
-  function clear() { cells.clear(); flat.clear(); job = null; sx = sz = 1e9; seen = ''; hide(); }
+  function clear() { cells.clear(); flat = new Map(); job = null; sx = sz = 1e9; seen = ''; hide(); }
   onShift(() => clear(), 'ground life');
   function work(ms, fx, fz) {
     const t0 = performance.now();

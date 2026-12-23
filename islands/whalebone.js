@@ -8,7 +8,8 @@ import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { KEEP, LANDFORMS, keepWeight, openLand, worn, lobes, makeChannel, bench, strata, settleRocks, dropOverCuts } from './landform.js';   // Phase 8 land rework (landforms)
 import { landPaint, inLand } from '../farmland.js';
-import { LIVE, FOOTPATHS, distToTrail, soup, drawNear } from '../trails.js';
+import { LIVE, FOOTPATHS, distToTrail, soup, drawNear, resample as wayPoints } from '../trails.js';
+import { twinMaterial } from '../shared.js';
 import { shadowOnly } from '../lod.js';
 import { cliffFaces } from '../cliff-kit.js';
 import { addFarLand, farStands } from '../farmland-far.js';
@@ -184,7 +185,7 @@ function moorPaint(I, H, valleys) {
     const u = clamp((x - X0) / CELL, 0, W - 1.001), v = clamp((z - Z0) / CELL, 0, W - 1.001), i = u | 0, j = v | 0, fx = u - i, fz = v - j, a = node(i, j), b = node(i + 1, j), c = node(i, j + 1), d = node(i + 1, j + 1), wa = (1 - fx) * (1 - fz), wb = fx * (1 - fz), wc = (1 - fx) * fz, wd = fx * fz;
     Q.low = low[a] * wa + low[b] * wb + low[c] * wc + low[d] * wd; Q.lee = lee[a] * wa + lee[b] * wb + lee[c] * wc + lee[d] * wd; return Q;
   };
-  const sand = C('#ddcfa6'), sandy = C('#b9b07c'), straw = C('#b3a567'), grit = C('#8b8372'), heather = C('#8f6480'), heatherD = C('#745a62'), bracken = C('#94743f'), rush = C('#5f7540'), peat = C('#50482f'), turf = C('#7d9150'),
+  const sand = C('#ddcfa6'), sandy = C('#b9b07c'), straw = C('#b3a567'), grit = C('#8b8372'), heather = C('#94608a'), heatherD = C('#70506a'), deep = C('#5d7238'), bracken = C('#94743f'), rush = C('#5f7540'), peat = C('#50482f'), turf = C('#7d9150'),
     rock = C('#59544e'), rockD = C('#3f3b38'), tide = C('#2b2927'), weed = C('#454a2a'), splash = C('#6d675c'), nq = { d: 0, s: 0, i: 0 };
   return (x, z, h, ny, out, G) => {
     const t = G.shore - G.d, n2 = N(x * 0.17 + 3, z * 0.17 - 8), n3 = N(x * 0.55, z * 0.55 + 4);
@@ -209,10 +210,11 @@ function moorPaint(I, H, valleys) {
     const lo = q.low + 0.9 * n1 + 0.5 * n2, flat = sm(0.9, 0.97, ny), wet = Math.max(sm(0.9, 3.4, lo) * sm(0.86, 0.95, ny), bed * 0.85), dry = sm(0.6, 3.4, -lo - 7 * Math.max(0, q.lee));
     if (by > 0) out.lerp(turf, by * L * sm(0.55, 0.75, ny) * (1 - cove));   // the little banks of a dry valley's floor are turf, not rock (they drew two dark lines down it)
     if (k > 0) {
-      out.lerp(turf, 0.35 * k);
-      out.lerp(straw, dry * (0.45 + 0.25 * n3) * k);
-      const hs = -q.low + 1.2 * nb, He = sm(0.05, 0.4, nb + 0.4 * n2 + 0.2 * n3) * sm(-0.6, 0.6, hs) * sm(4.6, 2.6, hs) * (1 - wet);   // heather: on the shoulders, neither in the wet nor on the bare tops
-      if (He > 0) out.lerp(_pc.copy(heather).lerp(heatherD, 0.5 + 0.5 * n3), He * 0.6 * k);
+      const drift = 0.75 * nb + 0.55 * n2 - 0.35 * n1;   // the grass itself: bleached drifts and deep green ones, twenty to forty metres across
+      out.lerp(turf, 0.35 * k); out.lerp(deep, sm(-0.08, -0.4, drift) * 0.55 * k);
+      out.lerp(straw, Math.max(dry * (0.45 + 0.25 * n3), sm(0.12, 0.5, drift + 0.2 * n3) * 0.62) * k);
+      const hs = -q.low + 1.2 * nb, He = sm(-0.08, 0.26, nb + 0.4 * n2 + 0.2 * n3) * sm(-0.6, 0.6, hs) * sm(4.6, 2.6, hs) * (1 - wet);   // heather: on the shoulders, neither in the wet nor on the bare tops
+      if (He > 0) out.lerp(_pc.copy(heather).lerp(heatherD, 0.5 + 0.5 * n3), He * (0.8 + 0.12 * n3) * k);
       const Br = sm(0.05, 0.16, q.lee + 0.05 * n2) * sm(0.985, 0.95, ny) * sm(-0.35, 0.15, n1 + 0.4 * n2) * (1 - wet) * (1 - He * 0.7); if (Br > 0) out.lerp(bracken, Br * (0.5 + 0.15 * n3) * k);   // bracken: on the slopes out of the wind
       out.lerp(grit, sm(0.75, 1, dry) * sm(0.15, 0.55, n2 * 0.6 + n3 * 0.5) * 0.55 * k);
       out.lerp(rush, wet * (0.62 + 0.2 * n3) * Math.max(k, bed * L));
@@ -257,7 +259,7 @@ function drum(pos, col, x, y, z, r, len, ry, pitch, rng, wet) {
  */
 function* moorStones(K) {
   if (K.I.id !== 'whalebone' || !K.bluffLines) return;
-  const { H, sc, I } = K, rng = mulberry(90211), nq = { d: 0, s: 0, i: 0 }, pos = [], col = [], keep = KEEP.whalebone, ways = [...(LIVE.get(I.id) || []), ...(FOOTPATHS.get(I.id) || [])];
+  const bankPlants = [], { H, sc, I } = K, rng = mulberry(90211), nq = { d: 0, s: 0, i: 0 }, pos = [], col = [], keep = KEEP.whalebone, ways = [...(LIVE.get(I.id) || []), ...(FOOTPATHS.get(I.id) || [])];
   const hit = new Map(), HK = (x, z) => Math.floor(x / 12) + ',' + Math.floor(z / 12); for (const o of K.obstacles) { const k = HK(o.x, o.z); if (!hit.has(k)) hit.set(k, []); hit.get(k).push(o); }
   const free = (x, z, r) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of hit.get(HK(x + i * 12, z + j * 12)) || []) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2) return false; return true; };
   const G0 = K.ctx?.groundAt, cut = (x, z) => typeof G0 === 'function' && H(x, z) - G0(x, z) > 0.5;   // another module has cut the ground away here (a dive pool, a hole)
@@ -329,8 +331,41 @@ function* moorStones(K) {
     }
   }
   yield 'bluff columns';
+  // by the ways: every so often a few columns stand out of the bank, the tallest in the middle, with scrub in their lee and a drum or two rolled off
+  const beds = [], own = mulberry(77041);
+  for (const T of ways) {
+    const L = wayPoints(T.pts, 10);
+    for (let i = 1; i < L.length - 1; i++) for (const sd of [-1, 1]) {
+      yield* breathe(); if (own() < 0.12) continue;
+      const [ax, az] = L[i - 1], [bx, bz] = L[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, off = 2.7 + own() * own() * 5, x = L[i][0] + (az - bz) / l * sd * off, z = L[i][1] + (bx - ax) / l * sd * off, h = H(x, z), shoreBed = h != null && h > 1.9 && h < 5 && K.shape.geo(x, z).beach > 0.4, stone = !shoreBed && own() < 0.17, big = 0.7 + own() * 0.6;
+      if (h == null || h < 3.4 && !shoreBed || beds.some((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 34) || !open(x, z, 1.6)) continue;
+      beds.push([x, z]);
+      if (stone) {
+        const n = 4 + (own() * 5 | 0), ry = own() * TAU;
+        for (let k = 0; k < n; k++) { const a = ry + k * 2.4, d = 0.62 * Math.sqrt(k) * big, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, g = H(px, pz); column(pos, col, px, g - 0.5, pz, g + (0.3 + 1.35 * own() * (1 - k / n) + 0.5 * (1 - k / n)) * big, 0.4 * big + own() * 0.1, ry, own, { sides: 6, tx: 0.06, moss: 0.6 }); }
+        solid(x, z, 0.75 * Math.sqrt(n / 4) * big);
+        { const a = own() * TAU, r = 0.26 + own() * 0.14, px = x + Math.sin(a) * 1.9 * big, pz = z + Math.cos(a) * 1.9 * big; if (open(px, pz, r)) drum(pos, col, px, H(px, pz) + r * 0.35, pz, r, r * 3, own() * TAU, 0, own); }
+      }
+      bankPlants.push([x, z, stone ? 1.5 * big : 0.3, shoreBed]);
+    }
+  }
+  yield 'way stones';
+  const cast = pos.length;
+  // the small steps of the old flows, all over the moor: where the ground breaks, the lava's columns show through the turf in stretches of broad steps (they cast no shadow of their own: they are the hill's face, and it has one)
+  const E = 330;
+  for (let gx = -E; gx < E; gx += 1.75) for (let gz = -E; gz < E; gz += 1.75) {
+    const x = I.x + gx + (own() - 0.5) * 1.1, z = I.z + gz + (own() - 0.5) * 1.1, u = own(), v = own(), w = own(); if (N(x * 0.03 - 7, z * 0.03 + 2) < 0.24) continue;
+    yield* breathe();
+    const h = H(x, z); if (h == null || h < 5.5 || h > 40) continue;
+    const g = grad(x, z, 1.6); if (g[2] < 0.66 || K.shape.geo(x, z).shore - Math.hypot(gx, gz) < 24 || keepWeight(keep, x, z) < 0.5) continue;
+    if (grad(x - g[1] * 2.6, z + g[0] * 2.6, 1.6)[2] < 0.55 || grad(x + g[1] * 2.6, z - g[0] * 2.6, 1.6)[2] < 0.55) continue;   // (part of a step some metres long: one block in a hollow looked like a dropped crate)
+    const R = 0.78 + u * 0.34; if (!open(x, z, R + 0.2)) continue;
+    const up = H(x + g[0] * R, z + g[1] * R), front = H(x - g[0] * R, z - g[1] * R), top = up + 0.06 + (v - 0.4) * 0.6; if (top - front < 0.8) continue;
+    column(pos, col, x, front - 0.4, z, top, R, w * TAU, own, { sides: 5, skip: top - up < 0.12 ? [g[0], g[1]] : null, moss: 0.5 }); if (top - front > 2) solid(x, z, R * 0.9);
+  }
+  yield 'flow steps';
   if (pos.length) {
-    const g = soup(pos, col); yield 'basalt'; const m = new THREE.Mesh(g, S.mats().solid), h = shadowOnly(new THREE.BufferGeometry().copy(g), S.mats().solid);
+    const g = soup(pos, col); yield 'basalt'; const m = new THREE.Mesh(g, twinMaterial(S.mats().rock, 'plain')), sg = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) if (g.attributes[k]) sg.setAttribute(k, new THREE.BufferAttribute(g.attributes[k].array.slice(0, cast), 3)); const h = shadowOnly(sg, S.mats().solid);   // (the shore rocks' stone: facets, cracks and chips close to)
     m.name = 'isle-basalt'; h.name = 'shadow-isle-basalt'; m.receiveShadow = true; m.matrixAutoUpdate = false; h.count = 0; K.group.add(m, h); yield 'basalt'; drawNear(K, h, 150);
   }
   yield 'basalt';
@@ -352,6 +387,16 @@ function* moorStones(K) {
     yield* breathe(); const a = back + (rng() - 0.5) * 1.5, d = rng() * lr, x = lx + Math.sin(a) * d, z = lz + Math.cos(a) * d; if (!open(x, z, 1.1)) continue;
     if (k === 0) { if (sc.addOn(H, 'windtree', x, z, { ry: -0.95 + (rng() - 0.5) * 0.3, s: 0.65 + rng() * 0.25 }) !== null) solid(x, z, 0.4); } else sc.addOn(H, bush, x, z, { ry: rng() * TAU, s: 0.8 + rng() * 0.6, sy: 0.75 + rng() * 0.2 });
   }
+  // the plants of the banks by the ways: scrub, fern and long grass in a knot, flowers on the side toward the path
+  { const r2 = mulberry(40127), has = (k) => { try { S.libGeo(k); return true; } catch { return false; } }, fern = has('fern') ? 'fern' : 'tussock';
+    const grow = (key, x, z, s) => { const h = H(x, z); if (h < 2.4 || !open(x, z, 0.3)) return; sc.addOn(H, key, x, z, { ry: r2() * TAU, s }); };
+    for (const [bx, bz, r0, shoreBed] of bankPlants) { yield* breathe();
+      const a0 = back + (r2() - 0.5) * 0.8, at = (a, d) => [bx + Math.sin(a) * d, bz + Math.cos(a) * d], low = r2() < 0.6;
+      if (shoreBed) { for (let k = 0; k < 4; k++) grow(k ? 'dunegrass' : 'tussock', ...at(r2() * TAU, 0.3 + r2() * 1.5), 0.8 + r2() * 0.6); if (r2() < 0.5) grow('flowers', ...at(r2() * TAU, 1.2), 0.9); continue; }
+      for (let k = 0; k < 2; k++) grow(low ? fern : k ? 'undergrowthB' : bush, ...at(a0 + (k - 0.5) * 1.1, r0 + 0.5 + r2() * 0.7), low ? 1 + r2() * 0.5 : 0.75 + r2() * 0.5);
+      for (let k = 0; k < 3; k++) grow('tussock', ...at(r2() * TAU, r0 + 0.5 + r2() * 1.5), 0.9 + r2() * 0.6);
+      for (let k = 0; k < 2; k++) grow('flowers', ...at(r2() * TAU, r0 + 0.8 + r2() * 1.6), 0.8 + r2() * 0.4);
+    } }
   // marram on the blown sand, behind the beach and round the bones
   for (let k = 0, n = 0; k < 700 && n < 48; k++) {
     yield* breathe(); const bones = k % 5 === 0, a = K.shape.plan.thB + (rng() - 0.5) * 1.5, s = Math.sin(a), c = Math.cos(a), d = K.shape.coast(c, s) - 24 - rng() * 62, x = bones ? 714 + (rng() - 0.5) * 52 : I.x + s * d, z = bones ? 5407 + (rng() - 0.5) * 36 : I.z + c * d, h = H(x, z);

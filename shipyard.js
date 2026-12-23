@@ -44,7 +44,7 @@ import { fitDeck } from './partboxes.js';   // Phase 14: walk boxes for the part
 import { fitBoarding } from './ladders.js';   // boarding ladders, fitted to each boat as she is built
 import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
 import { buyButton, priceCell, createConfirm, ensureShopCss, tabStep, stepId, WALK_AWAY } from './shop-ui.js';   // the shared shop pieces (buy button with the shortfall, two-press big buys, tab keys)
-import { createTrollStrike } from './trollstrike.js';   // a fish on a rod in its holder, drawn in
+import { createTrollStrike, createTrollKeep } from './trollstrike.js';   // a fish on a rod in its holder, drawn in
 import { boatPic, slotPic } from './shop-pics.js';   // small pictures for the cards
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
 
@@ -394,6 +394,7 @@ export function applyTune(boat, tier, up = {}) {
     // over a shoaling bottom it overhangs the water (tests/ship/ground-node.mjs)
     T.probes = [G.bow - 0.2, G.bow * 0.5, 0, -3.1];
     if (G.smack) T.spar = G.bow + 1.0;
+    if (!D.wakeL && !T.twin) { T.wakeW = G.beamK + 0.03; T.wakeL = (G.bow + 3.3) / 7; }   // her foam starts at her own stern (look only: on a brig the sloop's wake was narrower than her hull and had faded before it left her)
     if (G.cat) T.twinProfile = G.twinProfile || (G.twinProfile = catProfile(G, HULL_MASK_N));
   } else T.probes = PROBES0;
   const keel = up.keel | 0, rud = up.rudder | 0, winch = up.winch | 0;
@@ -707,7 +708,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   }
   const lines = [], table = { ids: [], w: [], W: 0, mean: Infinity };
   let bigToldT = -999;
-  const strike = createTrollStrike({ boat, ocean, wet: (x, y, z, k) => { const f = player && player.fishing; if (f && f.wet) f.wet(x, y, z, k); } });
+  const strike = createTrollStrike({ boat, ocean, wet: (x, y, z, k) => { const f = player && player.fishing; if (f && f.wet) f.wet(x, y, z, k); } }), keep = log ? createTrollKeep({ state, log, strike }) : null;
   function stepLines(dt) {
     const n = Math.min(2, Y.up.rods | 0) * 2, bigKg = BIG_KG[Y.up.rods | 0];
     if (!n || S !== Y || !aboard() || !log) return;
@@ -731,7 +732,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
         const len = fsp.length * lerp(0.7, 1.05, (Math.random() + Math.random()) / 2), wt = SL.weightOf(fsp, len);
         if (wt >= bigKg) big = fsp; else got = { speciesId: fsp.id, name: fsp.name, length: len, weight: wt, method: 'rod', prefer: 'hold' };
       }
-      if (got) { const g = got, fsp = SL.speciesById(g.speciesId); if (!fsp || !strike.show(fsp, g.length, i, Y.tier, () => log.add(g))) log.add(g); }   // seen coming in over the stern, then counted (trollstrike.js)
+      if (got) { keep.catchOne(got, SL.speciesById(got.speciesId), i, Y.tier); }   // seen coming in over the stern, then counted (trollstrike.js)
       else if (big && !strike.busy) strike.part(i, Y.tier);
       if (!got && big && clockT - bigToldT > 240) { bigToldT = clockT; say(`A big ${String(big.name).toLowerCase()} broke a trolling line. Fight the big ones with the rod in your hands.`); }
     }
@@ -869,7 +870,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     else { S = rec; if (wearNow() !== wearApplied) { applyTune(boat, S.tier, S.up); applyWear(); } }   // (S follows the record: a load replaces Y with an equal one)
     if (m === 'host' && w && !lookPreview) { if (wireStr !== key) wireStr = key; w.yard = wireStr; }
     if (m === 'solo') boat.autoTrim = up('winch') >= 2 || !!boat.assistTrim;   // assistTrim: the auto-trim helper (assist.js)
-    stepLines(dt); if (strike.busy) strike.update(dt, clockT);
+    stepLines(dt); if (strike.busy) strike.update(dt, clockT); if (keep && dt > 0) keep.update(m !== 'guest' && !state.worldHeld);
     // lanterns: a pool of light in the free lamp slot, lit with the stern lantern's glass. The slot is held (SHARED.lampHold) while
     // they burn, so the deck lamps (boatlooks.js) leave it to them rather than taking it whenever the glass goes dark for a frame
     // (a refit at night) and keeping it.

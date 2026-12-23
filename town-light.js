@@ -18,11 +18,11 @@ import * as Kit from './town-kit.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const LAMP = Kit.lin('#ffb45e');
+const LAMP = Kit.lin('#ffa64a');   // (a flame's colour: paler, and pale walls and paving beside a lamp burnt out to white)
 
 export const LAMPLIGHT = {
-  reach: 10, k: 1.5,            // a street lamp on the town: how far (m), how strong (the shared slots light surfaces by the same rule: 1.6 at 9 m)
-  door: { reach: 4.2, k: 0.95 },   // a door lantern
+  reach: 10, k: 1.32,           // a street lamp on the town: how far (m), how strong (the shared slots light surfaces by the same rule: 1.6 at 9 m)
+  door: { reach: 4.2, k: 0.2 },   // a door lantern
   up: 3.16,                     // the lantern's middle over the foot of the post (Kit.prop.lantern)
   wrap: 0.16,                   // light that comes round the edge of a form, so a face just turned away is not black
   floor: 0.012,                 // less light than this (albedo x light, brightest channel) is left out, and taken off the rest so there is no rim
@@ -66,7 +66,7 @@ function lightAt(near, x, y, z, nx, ny, nz) {
     if (!cut) for (let i = 0; i < l.near.length; i++) if (l.near[i] !== l.last && cutBy(l.near[i], l.x, l.y, l.z, px, py, pz)) { cut = true; l.last = l.near[i]; break; }
     if (!cut) sum += v;
   }
-  return sum > 0.55 ? 0.55 + (sum - 0.55) * 0.4 : sum;   // a wall right beside a lamp, or between two, does not burn out
+  const f = ny > 0.7, kn = f ? 0.5 : 0.24; return sum > kn ? kn + (sum - kn) * (f ? 0.25 : 0.14) : sum;   // a wall right beside a lamp, or between two, does not burn out
 }
 /** Lay the light of `src` on triangles [t0, t1) of the solid target b; put(three corners: x, y, z, r, g, b, light; the triangle's number) takes each lit piece. */
 function* litTriangles(b, tris, src, put, over, seen, H, grid = gridOf(src), list = null) {

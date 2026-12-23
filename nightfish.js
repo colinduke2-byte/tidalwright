@@ -258,7 +258,7 @@ export function createNightFish({ scene, state, player, boat = null, ocean = nul
       const S = sw.find((q) => q.t > 1.2) || sw[0], a = Math.random() * 6.283, r = T.r * (0.7 + Math.random() * 0.5);
       S.x = L.px + Math.sin(a) * r; S.z = L.pz + Math.cos(a) * r; S.t = 0; S.s = 0.6 + Math.random() * 0.8;
       for (const b of bait) b.scat = 1;
-      D().swirls++; touch.ring(S.x, S.z, 1.9 * S.s, 1.6, 1); touch.ring(S.x, S.z, 1.0 * S.s, 1.1, 0.7); touch.foam(2, S.x, S.z, 0.3 * S.s, 0.16 * S.s, 1.8, 0.5); touch.drops(5, S.x, sy, S.z, 0.18, 1.1 + 0.6 * S.s, 0.5, 0.011);
+      D().swirls++; touch.boil(S.x, S.z, 0.8 * S.s, 1);
     }
     for (let i = 0; i < SW_N; i++) sw[i].t += dt;
   }

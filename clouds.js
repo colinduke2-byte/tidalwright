@@ -20,16 +20,17 @@ export function cloudTexture() {
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const Z = new Float32Array(W * H), F = new Float32Array(W * H), R = new Float32Array(W * H);
   // One cloud: its puffs into Z (how far it stands toward the eye), F (how far inside) and R (its rank). wrapY: tiles upward too.
+  const under = new Float32Array(W);   // how far a bank's underside hangs below its level, by column (texels): uneven, and drawn up at its ends
   const puff = (x, y, r, z, rank, base, wrapY) => {
     const x0 = Math.floor(x - r), x1 = Math.ceil(x + r), y0 = Math.floor(y - r), y1 = Math.ceil(y + r), ir = 1 / r;
     for (let j = y0; j <= y1; j++) {
       if (!wrapY && (j < 0 || j >= H)) continue;
-      const row = (wrapY ? j & (H - 1) : j) * W, cut = base < 0 ? 1 : Math.min(1, (j - base) / 9);
-      if (cut <= 0) continue;
+      const row = (wrapY ? j & (H - 1) : j) * W; if (base >= 0 && j <= base - 10) continue;
       const dy = (j - y) * ir, dy2 = dy * dy; if (dy2 >= 1) continue;
       for (let i = x0; i <= x1; i++) {
         const dx = (i - x) * ir, d2 = dx * dx + dy2; if (d2 >= 1) continue;
-        const o = row + (i & (W - 1)), h = Math.sqrt(1 - d2) * r + z;
+        const o = row + (i & (W - 1)), cut = base < 0 ? 1 : Math.min(1, (j - base + under[i & (W - 1)]) / 9); if (cut <= 0) continue;
+        const h = Math.sqrt(1 - d2) * r + z;
         if (F[o] < cut) { const f = Math.min(cut, (1 - Math.sqrt(d2)) * r / 16); if (f > F[o]) F[o] = f; }
         if (h > Z[o]) { Z[o] = h; R[o] = rank; }
       }
@@ -54,6 +55,8 @@ export function cloudTexture() {
     const rank = 0.12 + 0.86 * ((n * 0.618034 + 0.2) % 1), z0 = 30 * n, tops = 2 + Math.floor(rnd() * 3), T = [];
     for (let t = 0; t < tops; t++) T.push([(rnd() * 1.3 - 0.65) * w, h * (0.55 + 0.45 * rnd()), w * (0.3 + 0.3 * rnd())]);
     const high = (x) => { let e = h * 0.3 * Math.sqrt(Math.max(0, 1 - (x / w) * (x / w))); for (const [tx, th, tw] of T) e = Math.max(e, th * Math.exp(-((x - tx) / tw) * ((x - tx) / tw))); return e * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(x) / w, 4))); };
+    const lump = Math.min(3, 1.4 + h * 0.03), lift = Math.min(9, 3 + h * 0.1);   // (soft round lobes, never teeth)
+    for (let x = -Math.ceil(w * 1.6); x <= w * 1.6; x++) { const e = Math.abs(x) / w; under[Math.floor(cx + x) & (W - 1)] = lump * (1.6 * Math.abs(Math.sin(x * 0.072 + n * 2.1)) + 0.8 * Math.abs(Math.sin(x * 0.171 + n * 4.7)) - 0.8) - lift * e * e * e; }
     const N = 26 + Math.floor(w / 4 + h / 5);
     for (let k = 0; k < N; k++) {
       const x = (rnd() * 2 - 1) * w * 0.94, top = high(x), r = Math.max(7, (0.10 + 0.13 * rnd()) * Math.min(w, h + 30) + 4), y = base + Math.max(1, (top - r * 0.7) * Math.pow(rnd(), 0.55)), z = z0 + 8 * rnd() + 0.05 * (h - y + base);

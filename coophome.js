@@ -81,7 +81,9 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
 
   // ───────── grants: the host gives one guest something, exactly once ─────────
   const out = [];                    // host: [peer, seq, kind, a, b, born]
-  let gseq = 0, hostRun = 0, lastNonce = null, seen = new Set(), clock = 0, outDirty = false, tickT = 0;
+  // read by this guest: the host numbers grants upwards and shows them in that order, so the last number stands for all before it (it never grows)
+  const seen = { last: 0, has: (q) => q <= seen.last, add(q) { seen.last = Math.max(seen.last, q); } };
+  let gseq = 0, hostRun = 0, lastNonce = null, clock = 0, outDirty = false, tickT = 0;
   function grant(peer, kind, a = 0, b = '', lost = null) {
     if (mode() !== 'host' || !peer || peer === net.selfPeer || peer === 'self') { runGrant(kind, a, b); return; }
     out.push([peer, ++gseq, String(kind).slice(0, 12), Number.isFinite(a) ? a : 0, String(b).slice(0, 64), clock, typeof lost === 'function' ? lost : null]);
@@ -117,9 +119,9 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
       publish('cg', out.length ? { n: `${net.selfPeer}:${hostRun}`, g: out.map((e) => [e[0], e[1], e[2], e[3], e[4]]) } : null);
     } else if (mode() === 'guest') {
       const cg = hostW('cg'); if (!cg) return;
-      if (cg.n !== lastNonce) { lastNonce = cg.n; seen = new Set(); }
+      if (cg.n !== lastNonce) { lastNonce = cg.n; seen.last = 0; }
       for (const e of decodeGrants(cg, net.selfPeer, seen)) runGrant(e.kind, e.a, e.b);
-      let last = 0; for (const q of seen) if (q > last) last = q;
+      const last = seen.last;
       const ga = `${cg.n}|${last}`; if (last && ga !== gaSent) { gaSent = ga; net.setPresence({ ga: [cg.n, last] }); }   // tell the host what has arrived
     }
   }
@@ -277,7 +279,7 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
     if (!activities || activities.peerPot) return;
     activities.peerPot = (x, z, r) => {   // activities.js asks on deck when none of your own pots is in reach
       const p = mode() === 'solo' ? null : nearestPeerPot(peerPots, x, z, r); if (!p) return null;
-      return { prompt: p.ready ? `E haul ${p.name}'s pot for them` : `E look at ${p.name}'s pot`, use: () => haulFor(p) };
+      return { ready: !!p.ready, prompt: p.ready ? `E haul ${p.name}'s pot for them` : `E look at ${p.name}'s pot`, use: () => haulFor(p) };
     };
   }
   function haulFor(p) {

@@ -1340,8 +1340,9 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     if (depthE > 0.08 && horiz > 0.2) {
       const f = 1 - clamp(depthE / (horiz * 0.9 + depthE + 0.01), 0.02, 0.65);
       qx = lerp(tx, ex, f); qz = lerp(tz, ez, f); qy = surfaceY(qx, qz, t);
-      if (world.groundAt(qx, qz) < 0) { touch.cut(lineCut, qx, qz, Math.min(0.1, Math.max(0, t - (lineCut.t ?? t))), 0.02); lineCut.t = t; }   // where the line cuts the water: a ring when it hangs still, a small V when it is dragged through
-    } else lineCut.on = false;
+      if (world.groundAt(qx, qz) < 0) { touch.line(lineCut, qx, qz, tx, ty, tz, tension, Math.min(0.1, Math.max(0, t - (lineCut.t ?? t)))); lineCut.t = t; }   // where the line cuts the water: a ring when it hangs still, a small V when it is dragged through
+    } else if (state === 'fight' && Math.abs(depthE) <= 0.08 && horiz > 0.2) { touch.line(lineCut, ex, ez, tx, ty, tz, tension, Math.min(0.1, Math.max(0, t - (lineCut.t ?? t)))); lineCut.t = t; }   // (a fish just under the top: the line goes in right in front of it)
+    else lineCut.on = false;
     const dist = Math.hypot(qx - tx, qz - tz) + Math.abs(qy - ty) * 0.3;
     const slack = clamp(1 - tension, 0, 1);
     const sag = clamp(slack * slack * dist * 0.12, 0, 3.2) + (state === 'flight' ? 0.02 * dist : 0);

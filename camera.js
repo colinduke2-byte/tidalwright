@@ -307,10 +307,15 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   // free(x, y, z): above the ground and (when the game sets cam.solidAt, e.g. discoveries.solidAt) outside cave rock
   // On foot the boom also stops at solid boxes (house walls, the market stall, huts): world.boxesNear. A box carries its own
   // height as `top` (town houses); the others are taken as low (a rowboat, a crate) or a stall-sized (3.4 m) block.
-  let boxBoom = false;
+  let boxBoom = false; const boomBoxes = [];
+  // the boxes near any point of the boom, asked for once (it was asked again for each of its 13 to 17 points, and each asking goes through every
+  // place that has walls of its own). A copy: the world gives the same list back filled anew each time.
+  function gatherBoxes(p, c) {
+    boomBoxes.length = 0; if (!world.boxesNear) return;
+    const bs = world.boxesNear((p.x + c.x) / 2, (p.z + c.z) / 2, Math.hypot(c.x - p.x, c.z - p.z) / 2 + 0.4); for (let i = 0; i < bs.length; i++) boomBoxes.push(bs[i]);
+  }
   function inBox(x, y, z) {
-    if (!world.boxesNear) return false;
-    const bs = world.boxesNear(x, z, 0.4);
+    const bs = boomBoxes;
     for (let i = 0; i < bs.length; i++) {
       const b = bs[i], c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x - b.x, dz = z - b.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
       if (Math.abs(lx) < b.hw + 0.15 && Math.abs(lz) < b.hd + 0.15 && y < (b.top ?? world.groundAt(b.x, b.z) + (Math.min(b.hw, b.hd) < 1 ? 1.8 : 3.4))) return true;
@@ -350,7 +355,13 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     }
     return false;
   }
-  const free = (x, y, z) => y > world.groundAt(x, z) + GROUND_CLEAR && !(cam.solidAt && cam.solidAt(x, y, z)) && !(boxBoom && inBox(x, y, z)) && !(deckBoom && inDeck(x, y, z));
+  // (the boom on foot is walked twice along the same points, bare and with the walls: the ground under the last ones is kept)
+  const gX = new Float64Array(16).fill(NaN), gZ = new Float64Array(16), gH = new Float64Array(16); let gI = 0;
+  const groundOnBoom = (x, z) => {
+    if (boxBoom) for (let i = 0; i < 16; i++) if (gX[i] === x && gZ[i] === z) return gH[i];
+    const g = world.groundAt(x, z); gX[gI] = x; gZ[gI] = z; gH[gI] = g; gI = (gI + 1) & 15; return g;
+  };
+  const free = (x, y, z) => y > groundOnBoom(x, z) + GROUND_CLEAR && !(cam.solidAt && cam.solidAt(x, y, z)) && !(boxBoom && inBox(x, y, z)) && !(deckBoom && inDeck(x, y, z));
   function clearFraction(p, c, n) {
     let buried = true, lastOk = 0;
     const dx = c.x - p.x, dy = c.y - p.y, dz = c.z - p.z;
@@ -643,7 +654,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     } else camPos.set(pivotS.x + Math.sin(yaw) * cp * dist, pivotS.y + sp * dist, pivotS.z + Math.cos(yaw) * cp * dist);
     let clear = Math.max(clearFraction(pivotS, camPos, onFoot ? 12 : 18), Math.min(1, MIN_BOOM / boom));
     if (onFoot && mode !== 'dive') {   // a wall behind you: the boom comes in as far as 0.8 m rather than ending inside the house
-      boxBoom = true; const cb = clearFraction(pivotS, camPos, 12); boxBoom = false;
+      boxBoom = true; gatherBoxes(pivotS, camPos); const cb = clearFraction(pivotS, camPos, 12); boxBoom = false;
       if (cb < clear) clear = Math.max(cb, Math.min(1, 0.8 / boom));
     }
     // aboard and looking up: not through her deckhouses, masts or rails. The boom eases in and out as everywhere, but never past

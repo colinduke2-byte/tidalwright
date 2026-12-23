@@ -123,6 +123,7 @@ function makeShape(I) {
   const P = ringPlan(I), Rmax = I.r * 1.6, floor = I.floor ?? -450, sd = (I.seed || 1) * 0.61;
   const shelf = (h) => (h < floor + 6 ? floor + 6 * Math.exp((h - floor) / 6 - 1) : h);   // the outer faces level out on the floor
   const MR = P.mantaRock, G = P.gate;
+  const MX = MR.x, MZ = MR.z, MRR = MR.r, MTOP = MR.top;   // (plain numbers: V8 threw height() away again and again on the record's shape)
   const T = rimOf(I, P);
   /** where (x, z) lies on the ring: d, th, q (radial offset from the flat's centre line, > 0 outside), hw (flat half width as planned),
    *  e (metres outside the flat's own edge on that side, negative on it), i and f (the place in the rim table) */
@@ -210,8 +211,8 @@ function makeShape(I) {
         const w = (1 - sm(hw0, ed, dp + 9 * N((x - OX) * 0.035, (z - OZ) * 0.035) + 4 * N((x - OX) * 0.12 + 2, (z - OZ) * 0.12))) * sm(-g.hw - 320, -g.hw - 220, g.q);   // fades out on the lagoon floor
         if (w > 0) h = mix(h, Math.min(h, -GATE.depth + 1.2 * N((x - OX) * 0.03 + 4, (z - OZ) * 0.03)), w);
       }
-      const mx = x - MR.x, mz = z - MR.z, dm = Math.hypot(mx, mz);   // Manta Rock, a bommie on the pass's flank
-      if (dm < MR.r + 4) h = Math.max(h, mix(h, MR.top + 0.6 * N((x - OX) * 0.2, (z - OZ) * 0.2), 1 - sm(8, MR.r, dm)));
+      const mx = x - MX, mz = z - MZ, dm = Math.hypot(mx, mz);   // Manta Rock, a bommie on the pass's flank
+      if (dm < MRR + 4) h = Math.max(h, mix(h, MTOP + 0.6 * N((x - OX) * 0.2, (z - OZ) * 0.2), 1 - sm(8, MRR, dm)));
     }
     const GI = P.gateIslet, gx = x - GI.x, gz = z - GI.z;   // the Gate's palm islet (a small sand cay on the flat)
     if (gx * gx + gz * gz < (GI.r * 1.6) ** 2) {
