@@ -324,7 +324,6 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
 
   // ── E and the prompt (chained like traders.js and nightfish.js; cabins.js wraps this) ──
   const P_LOWER = 'E lower the ship\'s boat', P_HOIST = 'E hoist the ship\'s boat aboard';
-  const plain = (p) => isPlainPrompt(p);
   if (player) {
     let otherI = player.onInteract || null, otherN = player.onNear || null;
     const mineI = (t) => {
@@ -334,7 +333,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     };
     const mineN = () => {
       if (otherN) otherN();
-      if (!plain(player.prompt)) return;
+      if (!isPlainPrompt(player.prompt, 'E set a pot over the side')) return;   // (a pot can be set from anywhere on deck, the boat only from beside it: there the boat comes first)
       if (rec()) { if (player.mode === 'helm' && canHoist().ok) player.prompt = P_HOIST; }
       else if (player.prompt !== 'E step ashore' && byTheBoat() && canLower().ok) player.prompt = P_LOWER;   // (with a landing in reach E steps ashore)
     };
