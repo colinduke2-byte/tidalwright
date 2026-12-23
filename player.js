@@ -1040,7 +1040,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const back = player.back = { w: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 1, 0) };
   function sling(dt) {
     const T = st.transit, on = T && (T.kind === 'ladder' || T.kind === 'climb') && player.mode !== 'helm';
-    back.w = clamp(back.w + (on ? dt : -dt) / 0.3, 0, 1); if (!back.w) return;
+    back.w = clamp(back.w + (on ? dt : -dt) / 0.45, 0, 1); if (!back.w) return;
     const c = anim.rig.chest; c.updateWorldMatrix(true, false);
     back.pos.set(-0.06, 0.02, -0.2).applyMatrix4(c.matrixWorld); back.dir.set(0.34, 0.94, -0.06).transformDirection(c.matrixWorld);
   }
@@ -1816,7 +1816,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       player.facing = st.yaw = boat.heading;
       animState.transit = null; animState.toMode = null; animState.grounded = true; animState.knocked = 0; st.knockT = 0;
       animateHelm(dt, t, input);
-      st.charging = false; st.wantCharge = false; spear.visible = false; tether.visible = false; aimG.visible = false;
+      st.charging = false; st.wantCharge = false; spear.visible = false; tether.visible = false; aimG.visible = false;  back.w = 0;
       if (spearSt.state !== 'hand') { if (spearSt.state === 'lost') kit.onRecover(t, true); spearSt.state = 'hand'; if (spearSt.fishMesh) spearSt.fishMesh.visible = false; spearSt.hit = null; kit.onReturned(); }
       kit.placeGun(_hand, Z, false);
       player.breath = Math.min(1, player.breath + dt / BREATH_REFILL);
