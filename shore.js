@@ -17,7 +17,8 @@ import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
 import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
 import { rockDefs } from './rock-kit.js';
-import { rockUniforms, PROP_HEAD, PROP_FRAG, wearGeo } from './rock-look.js';   // stone detail on the boulders
+import { COLD_UNI, COLD_HEAD, COLD_DEEP } from './cold-rock.js';   // what grows on rock under the north's water
+import { rockV2, rockUniforms, PROP_HEAD, PROP_FRAG, wearGeo } from './rock-look.js';   // stone detail on the boulders
 import { strataMaterial, softenNormals } from './cliff-kit.js';   // the cliff faces' strata material (cliff-kit imports this module too; both are used at call time only)
 export { runToEnd };
 /** 0 by day .. 1 at night (sky.js drives it). */
@@ -147,8 +148,8 @@ export function mats() {
   twinMaterial(solid2, 'plain'); twinMaterial(solid2, 'icol');
   // Rock: darker and wet below about 0.8 m, a green weed band right at the waterline, lighter dry tops.
   const rock = makeToonMaterial({ vertexColors: true, key: 'isle-rock', onShader: (sh) => {
-    Object.assign(sh.uniforms, rockUniforms());
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PROP_HEAD()).replace('#include <color_fragment>', `#include <color_fragment>${PROP_FRAG()}
+    Object.assign(sh.uniforms, rockUniforms(), COLD_UNI);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PROP_HEAD() + (rockV2() ? COLD_HEAD() : '')).replace('#include <color_fragment>', `#include <color_fragment>${PROP_FRAG()}
       {
         float wy = vTwWorld.y;
         float wet = 1.0 - smoothstep(0.05, 0.85, wy);
@@ -157,7 +158,8 @@ export function mats() {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.33, 0.14), weed * 0.7);
         float lichen = smoothstep(0.55, 0.9, sin(vTwWorld.x * 1.3 + vTwWorld.y * 2.1) * sin(vTwWorld.z * 1.1 - vTwWorld.y * 1.7)) * smoothstep(1.5, 3.0, wy);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.72, 0.38), lichen * 0.35);
-      }`);
+      }${rockV2() ? `
+      { vec3 twDx = dFdx(vTwWorld), twDy = dFdy(vTwWorld), twNu = normalize(vTwNormal);${COLD_DEEP('1.0')} }` : ''}`);
   } });
   const sway = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'isle-sway', onShader: (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS);

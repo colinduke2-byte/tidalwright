@@ -121,7 +121,7 @@ export function floorPlan(ground, ix, iz, kelp = () => 0) {
  * and rust crusts sit instead, a crowd to each. w: zones.js's wreck, just built (onWreck 'in'); its own growth meshes are taken away.
  */
 export function dressWreck(w) {
-  if (!w || w.type !== 'trawler' || !w.group || !w.growth || w.coldGrowth) return null;
+  if (!w || w.id !== 'north-trawler' || !w.group || !w.growth || w.coldGrowth) return null;
   const r = mulberry((w.seed || 1) * 13 + 5), lists = { hand: [], plume: [], dahlia: [], crust: [] }, col = new THREE.Color(), pos = new V(), q = new THREE.Quaternion(), sc = new V(), m = new THREE.Matrix4();
   const put = (k, x, y, z, s, sy, pal, lean = 0.3) => { q.setFromEuler(new THREE.Euler((r() - 0.5) * lean, r() * TAU, (r() - 0.5) * lean)); lists[k].push([new THREE.Matrix4().compose(new V(x, y, z), q, new V(s, sy, s)), C(pal[(r() * pal.length) | 0]).multiplyScalar(0.9 + 0.3 * r())]); };
   for (const im of w.growth) { const kind = im.name.slice(im.name.lastIndexOf('-') + 1);

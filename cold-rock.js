@@ -27,7 +27,7 @@ export const COLD_FRAG = () => `
           float cL = dot(cC, vec3(0.3, 0.55, 0.15)), cHi = max(cC.r, max(cC.g, cC.b));
           float cCool = 1.0 - smoothstep(0.1, 0.3, (cHi - cC.b) / max(cHi, 0.001));                                  // snow and gneiss are cool; turf, rust and shingle are not
           float cS = smoothstep(0.1, 0.72, cL) * mix(0.55, 1.0, cCool);                                                 // how much snow the painter laid here
-          cS = max(cS, smoothstep(230.0, 330.0, vTwWorld.y) * smoothstep(0.70, 0.93, twNu.y) * 0.50);                   // on the tops nothing level is quite bare: the hollows of the stone hold snow
+          cS = max(cS, smoothstep(230.0, 330.0, vTwWorld.y) * smoothstep(0.52, 0.86, twNu.y) * 0.54);                   // on the tops nothing level is quite bare: the hollows of the stone hold snow
           float cR = 1.0 - smoothstep(0.7, 0.88, twNu.y);                                                             // how much of a face it is
           if (cS > 0.004 || cR > 0.0) {
             vec3 cP = twTurn(vTwWorld), cX = twTurn(twDx), cY = twTurn(twDy), cN = abs(twTurn(twNu));
@@ -51,19 +51,19 @@ export const COLD_FRAG = () => `
 
 /** The same ground under water, for a diver: what grows flat on every rock in cold clear water, so no wall is bare between the bigger animals: pink
  *  lime crust in plates, low rust and olive turf where the light reaches, orange and cream sponge deeper, white tube worms and barnacles close to. */
-export const COLD_DEEP = () => `
+export const COLD_DEEP = (much = '1.0 - smoothstep(0.80, 0.955, twNu.y)') => `
         if (uTwCold > 0.5 && uTwUw.x > 0.5 && vTwWorld.y < -0.8) {
-          float dR = 1.0 - smoothstep(0.80, 0.955, twNu.y), dL = length(vTwWorld - cameraPosition);                       // how much of a rock it is; flat sand and mud keep none
+          float dR = ${much}, dL = length(vTwWorld - cameraPosition);                       // how much of a rock it is; flat sand and mud keep none
           if (dR > 0.01 && dL < 60.0) {
             vec3 dP = twTurn(vTwWorld), dX = twTurn(twDx), dY = twTurn(twDy), dN = abs(twTurn(twNu)); bool dF = dN.y > max(dN.x, dN.z) * 1.35, dZ = dN.z > dN.x;
             vec2 du = dF ? vTwWorld.xz : vec2(dZ ? dP.x : dP.z, dP.y), dux = dF ? twDx.xz : vec2(dZ ? dX.x : dX.z, dX.y), duy = dF ? twDy.xz : vec2(dZ ? dY.x : dY.z, dY.y);
             vec4 dA = textureGrad(uTwRockTex, du * 0.03515625, dux * 0.03515625, duy * 0.03515625), dB = textureGrad(uTwRockTex, du * 0.140625 + dA.ab * 0.09, dux * 0.140625, duy * 0.140625), dC = textureGrad(uTwRockTex, du * 0.609375 + dB.ab * 0.05, dux * 0.609375, duy * 0.609375);
             float dm = dA.a - 0.5, dn = dB.a - 0.5, dk = dC.a - 0.5, dDeep = smoothstep(-9.0, -19.0, vTwWorld.y), dn2 = dB.b - 0.5;
-            float dCr = smoothstep(0.02, 0.10, dn + 0.55 * dm + 0.4 * dk + 0.05), dTu = smoothstep(0.02, 0.12, -dn - 0.45 * dm + 0.5 * dk - 0.03) * (1.0 - 0.75 * dDeep), dSp = smoothstep(0.10, 0.15, dn2 * 0.9 + 0.5 * dk - 0.35 * dm - 0.05 + 0.07 * dDeep);
+            float dCr = smoothstep(0.0, 0.17, dn + 0.7 * dm + 0.2 * dk + 0.04), dTu = smoothstep(0.0, 0.2, -dn - 0.6 * dm + 0.25 * dk - 0.02) * (1.0 - 0.75 * dDeep), dSp = smoothstep(0.15, 0.21, dn2 * 0.95 + 0.22 * dk - 0.5 * dm - 0.03 + 0.05 * dDeep);
             vec3 dc = diffuseColor.rgb;
-            dc = mix(dc, mix(vec3(0.22, 0.085, 0.115), vec3(0.40, 0.19, 0.225), clamp(0.5 + 1.6 * dk + dm, 0.0, 1.0)), 0.80 * dCr);
-            dc = mix(dc, mix(vec3(0.115, 0.095, 0.035), vec3(0.22, 0.085, 0.045), smoothstep(-0.1, 0.15, dm + dk)) * (0.8 + 1.2 * dC.b), 0.72 * dTu);
-            dc = mix(dc, mix(vec3(0.52, 0.17, 0.035), vec3(0.60, 0.47, 0.26), smoothstep(-0.05, 0.05, dm + 0.4 * dn)) * (0.75 + dC.b * 0.6), 0.88 * dSp);
+            dc = mix(dc, mix(vec3(0.22, 0.085, 0.115), vec3(0.40, 0.19, 0.225), clamp(0.5 + 1.6 * dk + dm, 0.0, 1.0)), 0.66 * dCr);
+            dc = mix(dc, mix(vec3(0.115, 0.095, 0.035), vec3(0.22, 0.085, 0.045), smoothstep(-0.1, 0.15, dm + dk)) * (0.8 + 1.2 * dC.b), 0.62 * dTu);
+            dc = mix(dc, mix(vec3(0.52, 0.17, 0.035), vec3(0.40, 0.27, 0.12), smoothstep(-0.05, 0.05, dm + 0.4 * dn)) * (0.7 + dC.b * 0.6), 0.8 * dSp);
             float dSpk = smoothstep(0.20, 0.27, dC.b - 0.5 + 0.3 * dn) * (1.0 - smoothstep(7.0, 16.0, dL)); dc = mix(dc, vec3(0.62, 0.60, 0.54), 0.7 * dSpk);
             diffuseColor.rgb = mix(diffuseColor.rgb, dc, dR * (1.0 - smoothstep(38.0, 60.0, dL) * 0.4));
           }

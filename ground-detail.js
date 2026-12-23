@@ -57,9 +57,9 @@ const FRAG = () => { const L = GROUND_LOOK; return `
           vec3 twGc = diffuseColor.rgb;
           float twGl = dot(twGc, vec3(0.3, 0.55, 0.15)) + 1e-3, twGm = max(twGc.r, max(twGc.g, twGc.b)) + 1e-3, twGs = 1.0 - min(twGc.r, min(twGc.g, twGc.b)) / twGm;
           float twGn = twNu.y, twGk = uTwGdK.x * smoothstep(-0.05, 0.12, vTwWorld.y);
-          // what is it? green (1) to tan or grey (0); snow
+          // what is it? green (1) to tan or grey (0); snow (the north's is blue in the hollows, and is not slabs of stone)
           float twGg = smoothstep(-0.26, 0.24, (twGc.g - twGc.r) / twGl) * smoothstep(0.18, 0.5, twGs);
-          float twGw = (1.0 - smoothstep(0.14, 0.24, twGs)) * smoothstep(0.42, 0.58, twGl);
+          float twGw = (1.0 - smoothstep(0.14, 0.24, twGs * (twGc.b > twGc.g ? 0.4 : 1.0))) * smoothstep(0.42, 0.58, twGl);
           float twGa0 = smoothstep(${f(L.mid[0])}, ${f(L.mid[1])}, twGd), twGo = 0.0, twGa1 = mix(${f(L.mottleSand)}, 1.0, twGg) * (1.0 - 0.8 * twGw);
           vec3 twGt = vec3(1.0);
           if (twGa0 < 1.0) {

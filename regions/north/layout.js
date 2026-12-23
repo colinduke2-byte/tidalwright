@@ -183,9 +183,9 @@ export const LOOK = {
   // multiplier on home's blue water (colour / PALETTE.mid), so it reads greener as a hex than the water looks: in the fjord basin
   // at 15 m (zones.js 'deep') it gives a dark teal-grey, and Kelp Sound's own `water` (kelp.js) takes out the extra green that
   // zones.js's kelp kind adds there. absorb keeps some red to 10 m (home 0.14), so the kelp reads brown and gold, not olive;
-  // blue goes about as fast as green (green-grey, not blue, with depth). vis 44: cold water is clear water, and the Kenwyn, 28 m down,
-  // is seen as a ship and not as a shadow (35 and a third more taken by the depth before the second visual pass).
-  water: { vis: 44, colour: '#2fadb0', absorb: [0.1, 0.032, 0.031], temp: 4 },
+  // blue goes about as fast as green (green-grey, not blue, with depth). vis 60: cold water is clear water, and the Kenwyn, 28 m down,
+  // is seen as a ship and not as a shadow (35, and half as much again taken by the depth before the second visual pass).
+  water: { vis: 60, colour: '#2fadb0', absorb: [0.1, 0.025, 0.024], temp: 4 },
   haze: {   // horizon.js ISLE_AIR shape, by island id
     'north-longfjord': { tint: '#e4eaee', mist: 0.34, height: 140 },   // cold pale air along the walls
     'north-skerries': { tint: '#dde5e9', mist: 0.3, height: 18 },      // spray and sea smoke over the low rocks
