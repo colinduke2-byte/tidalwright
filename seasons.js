@@ -35,6 +35,7 @@ import { WEATHER_HOOKS } from './weather.js';
 import { SEASON_HOOKS, clearSchedule } from './events.js';
 import { BALL_HOOKS } from './schools.js';
 import * as R from './seasons-rules.js';
+import { touch } from './watertouch.js';   // weed gives way to a hull
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -172,7 +173,7 @@ export function createSeasons({ scene, state, world = null, ocean = null, weathe
     const sk = `${cur.year}:${cur.season}`;
     if (sn.season !== sk) {
       sn.season = sk; const S = R.SEASON_BY_ID[cur.season];
-      toast(`${S.name}, ${S.span.toLowerCase()}`, S.conditions.split('. ')[0] + '. The journal\'s Year page has the rest.');
+      toast(`${S.name}, ${S.span}`, S.conditions.split('. ')[0] + '. The journal\'s Year page has the rest.');
     }
     const F = R.festivalNow(cur.day, off(), cur.hour);
     if (F) {
@@ -471,7 +472,7 @@ export function createSeasons({ scene, state, world = null, ocean = null, weathe
     const mesh = new THREE.InstancedMesh(g, makeToonMaterial({ vertexColors: true, key: 'tw-seasons-weed', side: THREE.DoubleSide }), N);
     mesh.name = 'tw-seasons-sargassum'; mesh.visible = false; mesh.frustumCulled = false; group.add(mesh);
     const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
-    const Rw = R.RUN_BY_ID.sargassum;
+    const Rw = R.RUN_BY_ID.sargassum, _as = { x: 0, z: 0 };
     return {
       mesh,
       update(dt, on) {
@@ -486,7 +487,7 @@ export function createSeasons({ scene, state, world = null, ocean = null, weathe
           if (Math.hypot(x - cur.fx, z - cur.fz) > LOOK.weed.r) continue;
           if (world && world.groundAt && world.groundAt(x, z) > -0.5) continue;
           const y = (ocean && ocean.heightAt ? ocean.heightAt(x, z, t) : 0) + 0.04, sc = 1.5 + 4 * R.hash(cx, cz, 64);
-          _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(0, R.hash(cx, cz, 65) * TAU, 0)), _s.set(sc, 1, sc));
+          touch.aside(x, z, sc, _as); _m.compose(_p.set(x + _as.x, y, z + _as.z), _q.setFromEuler(_e.set(0, R.hash(cx, cz, 65) * TAU, 0)), _s.set(sc, 1, sc));
           mesh.setMatrixAt(n++, _m);
         }
         mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = true;
