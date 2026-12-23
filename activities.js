@@ -481,7 +481,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     if (!pot.catch) pot.catch = rollPot(pot, potDays(pot, state.g));
     const got = [];
     while (pot.catch.length) {
-      const c = pot.catch[0], where = state.addCatch({ ...c, method: 'trap' }, { nearBoat });
+      const c = pot.catch[0], where = state.addCatch({ ...c, method: 'trap' }, { nearBoat, at: { x: pot.x, z: pot.z } });
       if (!where) break;
       pot.catch.shift(); got.push(c);
     }
