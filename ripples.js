@@ -20,7 +20,7 @@ const MODES = { ring: 0, splash: 1, wade: 2, soft: 3 };   // soft: the small wav
 function ringMaterial() {
   return new THREE.ShaderMaterial({
     name: 'tw-ripples',
-    transparent: true, depthWrite: false, fog: true,
+    transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,   // (laid flat, the plane's front faces down: without this no ring was ever drawn)
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uCol: { value: new THREE.Color(0.93, 0.97, 1.0) } }]),
     vertexShader: /* glsl */`
@@ -43,25 +43,13 @@ function ringMaterial() {
       void main() {
         float d = length(vUv);
         if (d > 1.0) discard;
-        if (vMode > 2.5) {   // a short train of waves behind its front, each crest lit on one side of the circle and shaded on the other
+        {   // a short train of waves behind its front, each crest lit on one side of the circle and shaded on the other
           float w = max(fwidth(d), 0.001), keep = 1.0 - smoothstep(0.05, 0.2, w), an2 = atan(vUv.y, vUv.x), wob = 0.02 * sin(an2 * 3.0 + vSeed) + 0.012 * sin(an2 * 7.0 - vSeed * 1.7);
           float q = d + wob, env = (1.0 - smoothstep(0.9, 0.98, q)) * smoothstep(0.15 + 0.35 * vU, 0.75, q), s = sin((0.95 - q) * 27.0) * env * keep, face = 0.5 + 0.5 * sin(an2 + vSeed * 0.2 + 0.7);
-          float lit = max(s, 0.0) * (0.35 + 0.65 * face), dim = max(-s, 0.0) * (1.0 - 0.6 * face), k = fract(vMode) * (1.0 - vU) * (1.0 - vU * vU), a = (lit * 0.55 + dim * 0.28) * k * 1.1;
+          float lit = max(s, 0.0) * (0.35 + 0.65 * face), dim = max(-s, 0.0) * (1.0 - 0.6 * face), k = (vMode > 2.5 ? fract(vMode) : vMode > 1.5 ? 0.45 : 0.75) * (1.0 - vU) * (1.0 - vU * vU), a = (lit * 0.55 + dim * 0.28) * k * 1.1;
           if (a < 0.008) discard;
           gl_FragColor = vec4(uCol * mix(vec3(0.10, 0.22, 0.30), vec3(0.95), lit * 0.55 / max(lit * 0.55 + dim * 0.28, 1e-3)), a);
-          #include <fog_fragment>
-          return;
         }
-        // a ring: a bright band at the edge, a fainter second ring inside it; a splash also fills its middle with foam at first
-        float band = smoothstep(0.80, 0.93, d) * (1.0 - smoothstep(0.93, 1.0, d));
-        float inner = smoothstep(0.48, 0.56, d) * (1.0 - smoothstep(0.56, 0.64, d)) * 0.45;
-        float foam = vMode > 0.5 && vMode < 1.5 ? (1.0 - smoothstep(0.0, 0.7, d)) * (1.0 - smoothstep(0.0, 0.45, vU)) * 0.8 : 0.0;
-        // never a closed hoop: the crest catches the light in pieces, and the pieces part as it widens
-        float an = atan(vUv.y, vUv.x), br = 0.5 + 0.5 * sin(an * 3.0 + vSeed) * sin(an * 5.0 - vSeed * 2.3 + 1.0); br = smoothstep(0.12 + 0.35 * vU, 0.6 + 0.3 * vU, br);
-        band *= br; inner *= br;
-        float a = (band + inner + foam) * pow(1.0 - vU, 1.6) * (vMode > 1.5 ? 0.55 : 0.7);
-        if (a < 0.01) discard;
-        gl_FragColor = vec4(uCol, a);
         #include <fog_fragment>
       }`,
   });
