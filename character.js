@@ -1445,6 +1445,11 @@ function makeCharacter(opts, steps) {
   let geometry = geos.near, geometryFar = geos.far, geometryCrowd = geos.crowd, suitGeo = geos.suit, suitOn = false, far = 0;   // far: 0 near, 1 far, 2 crowd
   const pickGeo = () => (suitOn && suitGeo ? (far === 2 ? suitCrowd : suitGeo[far]) : far === 2 ? geometryCrowd : far ? geometryFar : geometry);
   const mesh = new THREE.SkinnedMesh(geometry, material());
+  // Whoever drops a person frees the model that shows (root.traverse, geometry.dispose); the ones put by for other distances and
+  // the bones' texture go with it, or each person who came and went would leave them on the card for good.
+  const allGeos = () => [geometry, geometryFar, geometryCrowd, ...(suitGeo ?? []), ...(suitCrowd ? [suitCrowd] : [])];
+  const together = () => { const all = allGeos(); let busy = false; const free = (e) => { if (busy) return; busy = true; for (const g of all) if (g !== e.target) g.dispose(); if (mesh.skeleton) mesh.skeleton.dispose(); busy = false; }; for (const g of all) g.addEventListener('dispose', free); };
+  together();
   mesh.name = 'character'; mesh.castShadow = true; mesh.receiveShadow = false;   // shadow-map texels are bigger than a face
   mesh.boundingSphere = geometry.boundingSphere.clone(); mesh.boundingBox = geometry.boundingBox.clone();
   mesh.computeBoundingSphere = () => {}; mesh.computeBoundingBox = () => {};    // keep the fixed bounds (the default re-skins every vertex)
@@ -1697,11 +1702,11 @@ function makeCharacter(opts, steps) {
     const h0 = height;
     ({ C, F, hairStyle, hasHat, hatKind, build, height } = lookOf(o));
     if (height !== h0) root.scale.multiplyScalar(height / h0);     // keeps any scale the caller put on top
-    const old = [geometry, geometryFar, geometryCrowd, ...(suitGeo ?? []), ...(suitCrowd ? [suitCrowd] : [])];
+    const old = allGeos();
     suitCrowd = null;
-    geometry = makeGeo(false); geometryFar = makeGeo(true); geometryCrowd = makeGeo(2); suitGeo = suitPair(o);
+    geometry = makeGeo(false); geometryFar = makeGeo(true); geometryCrowd = makeGeo(2); suitGeo = suitPair(o); together();
     mesh.geometry = pickGeo();
-    for (const gm of old) gm.dispose();
+    old[0].dispose();   // (and the rest of the old look with it)
     const w = wetState.w; wetState.sets = null; wetState.w = -1; setWet(w);
     Object.assign(rig, lookFields());
     hat.visible = hasHat && (!rig.inDive || hatKind === 'bandana') && !rig.hatOff;   // the animator's rule (below), so a restyle while diving does not show a hat for one frame
