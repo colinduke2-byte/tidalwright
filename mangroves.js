@@ -805,10 +805,12 @@ export function createMangroves({ scene = null, world = null, boat = null, playe
     if (r.done) { E.gen = null; E.F = r.value; scene.add(E.F.group); REG.forests.add(E.F); }
   };
   let extraT = 0;
+  /** The crowns for where the camera is now. Called by itself while the game is paused: photo mode flies the camera far from the walker. */
+  function view() { if (camera) for (const F of REG.forests) if (F.lodSets) lodUpdate(F.lodSets, camera.position); }
   function update(dt, t, focus) {
     if ((extraT -= dt) <= 0 && focus) { extraT = 1; streamExtras(focus); }
     for (const E of extras) if (E.gen) { frameBudget.run('mangroves', 2, (ms) => growExtra(E, ms), { d: Math.max(0, Math.hypot(focus.x - E.A.x, focus.z - E.A.z) - E.A.r - 300) }); break; }
-    if (camera) for (const F of REG.forests) if (F.lodSets) lodUpdate(F.lodSets, camera.position);
+    view();
     if (!REG.forests.size) { CUT.a.value.w = 0; return; }
     // canopy cut-away along the line from the boat or the player to the camera
     const atHelm = player ? player.mode === 'helm' : true;
@@ -858,7 +860,7 @@ export function createMangroves({ scene = null, world = null, boat = null, playe
     }
   }
   return {
-    update, boatGround, collide, canalAt, solidAt, tooWide, narrowText,
+    update, view, boatGround, collide, canalAt, solidAt, tooWide, narrowText,
     get forests() { return [...REG.forests]; },
     get stats() { const out = []; for (const F of REG.forests) out.push(F.stats); return out; },
     debug: { CUT, S },
