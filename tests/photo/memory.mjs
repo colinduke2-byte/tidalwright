@@ -68,7 +68,11 @@ const read = async () => { const { usedSize } = (await cdp.send('HeapProfiler.co
   return { ...window.__gpu, geo: i.geometries, save: JSON.stringify(__tw.state.g).length, store: ls.reduce((a, b) => a + b, 0), album: __tw.wildlife.camera.thumbs.size, shots: __tw.photo.shots, up: __tw.wildlife.camera.active }; })) }; };
 const line = (n, r) => console.log(`${String(n).padStart(3)} heap ${MB(r.heap)} MB; textures ${r.nTex} (${MB(r.tex)} MB), render buffers ${r.nRb} (${MB(r.rb)} MB), frame buffers ${r.nFb}, geometry ${r.geo} (${MB(r.buf)} MB), programs ${r.nProg}; canvases made ${r.canvases}, data URLs ${r.urls} (${(r.urlBytes / 1024).toFixed(0)} KB); save ${(r.save / 1024).toFixed(0)} KB, album ${r.album}; ${r.os}`);
 let first = null, last = null; const ms = [];
+const SHOT0 = (await page.evaluate(() => __tw.photo.shots)) | 0;
 console.log(`${W} x ${H}${E.NODRAW ? ', draw calls skipped' : ''}${lock ? ', mouse captured' : ''}`); line('at eye', await read());
+// the same twelve views with no picture taken, round after round, until a round loads nothing more: what the world still loads is not a picture's cost
+let calm = await read(), rounds = 0;
+for (; rounds < 8; rounds++) { for (let i = 0; i < 12; i++) await page.evaluate((i) => { const tw = __tw; tw.photo.look(i * Math.PI / 6, -0.05); tw.advance(2); tw.post.render(tw.scene, tw.camera); }, i); const r = await read(); line('look', r); const same = r.nTex === calm.nTex && r.nProg === calm.nProg && r.canvases === calm.canvases && Math.abs(r.geo - calm.geo) < 3; calm = r; if (same) break; }
 for (let i = 0; i < N; i++) {
   // another way to look each time round, and the same twelve views again after twelve: what the first round loads is not a leak
   const t = await page.evaluate((i) => { const tw = __tw; tw.photo.look((i % 12) * Math.PI / 6, -0.05); tw.advance(0.8); const t = performance.now(); const o = { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: 300, clientY: 180, pointerType: 'mouse' }, el = tw.renderer.domElement; el.dispatchEvent(new PointerEvent('pointerdown', o)); el.dispatchEvent(new PointerEvent('pointerup', { ...o, buttons: 0 })); return performance.now() - t; }, i); ms.push(t);
@@ -76,7 +80,8 @@ for (let i = 0; i < N; i++) {
 }
 let bad = 0; const ok = (s, c, i = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${s}  ${i}`); if (!c) bad++; };
 const n = N - 12;
-ok(`${N} pictures were taken`, last.shots >= N, String(last.shots));
+ok(`${N} pictures were taken`, last.shots - SHOT0 >= N, String(last.shots - SHOT0));
+ok('the world had finished loading before the first picture', rounds < 8, `${rounds + 1} rounds of looking`);
 if (first && last !== first) {
   ok('after the first twelve views no texture, render buffer or frame buffer is added', last.nTex <= first.nTex + 2 && last.nRb <= first.nRb && last.nFb <= first.nFb, `${last.nTex - first.nTex}, ${last.nRb - first.nRb}, ${last.nFb - first.nFb}`);
   ok('and no graphics memory', last.tex + last.rb - first.tex - first.rb < 2e6, `${MB(last.tex + last.rb - first.tex - first.rb)} MB in ${n} pictures`);
