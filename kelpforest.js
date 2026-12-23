@@ -194,7 +194,10 @@ const LEAF_FRAG = `
     if (lfX > lfW) discard;
     float lfR = sin((lfV * 13.0 - lfX * 1.3) * 6.2832 + vLeaf.z), lfE = smoothstep(0.55, 1.0, lfX / max(lfW, 0.01));
     diffuseColor.rgb *= (0.92 + 0.13 * lfR * lfN * (1.0 - lfE)) * mix(0.78, 1.0, smoothstep(0.0, 0.16, lfX)) * (1.0 + 0.28 * lfE) * (0.84 + 0.26 * lfV);
-  } else {   // a stem, a float: round, with a soft sheen down its middle
+  } else if (vLeaf.y > -6.0) {   // a float: a little drop, lit as a ball
+    vec2 lfB = vec2(vLeaf.x * (1.12 - 0.22 * (vLeaf.y + 4.0)), vLeaf.y + 4.0); float lfQ = dot(lfB, lfB); if (lfQ > 1.0) discard;
+    diffuseColor.rgb *= 0.7 + 0.45 * sqrt(1.0 - lfQ);
+  } else {   // a stem: round, with a soft sheen down its middle
     float lfS = abs(dot(normalize(vNormal), normalize(vViewPosition))); diffuseColor.rgb *= 0.74 + 0.34 * lfS * lfS;
   }`;
 const TC = new THREE.Color();
@@ -208,6 +211,8 @@ class KB {
   }
   /** A leaf in the two triangles of the strip a, b (foot), c, d (tip): the shader cuts its outline and draws its ribs. */
   leaf(a, b, c, d, col, fa, fb) { const n = this.u.length; this.tri(a, b, c, col, fa, fa, fb); this.tri(a, c, d, col, fa, fb, fb); [-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1].forEach((v, i) => { this.u[n + i] = v; }); }
+  /** A gas float, in the two triangles of a card: the shader cuts it round and shades it as a ball. */
+  float(a, b, c, d, col) { const n = this.u.length; this.quad(a, b, c, d, col, 0.05, 0.05, 0.1, 0.1); [-1, -5, 1, -5, 1, -3, -1, -5, 1, -3, -1, -3].forEach((v, i) => { this.u[n + i] = v; }); }
   quad(a, b, c, d, col, fa = 0, fb = 0, fc = 0, fd = 0) { this.tri(a, b, c, col, fa, fb, fc); this.tri(a, c, d, col, fa, fc, fd); }
   /** A round stem from p0 to p1 (y in shares of H metres): rings of `sides` points, half as wide as w along `q` (level, across it) and h the other way,
    *  turned by a; t: the way it runs there (m). shade(k) darkens one side of it, so that its twist shows. */
@@ -364,10 +369,9 @@ function kelpGeo(seed, lod) {
       tc2.copy(tc).multiplyScalar(0.86);
       b.leaf([B[0] - wx * K1, B[1] + ta, B[2] - wz * K1], [B[0] + wx * K1, B[1] - ta, B[2] + wz * K1], [T[0] + wx * K1, T[1] + tb, T[2] + wz * K1], [T[0] - wx * K1, T[1] - tb, T[2] - wz * K1], tc, 0.1, 1);
       if (lod === 0) {   // gas bladder: a small golden float between stipe and blade
-        const s = 0.045, A = [px, py, pz], Bm = [px + ex * bl * 0.5, py + 0.06 / H0, pz + ez * bl * 0.5];
+        const s = 0.045 / W, bx = wx * s, bz = wz * s, y0 = py, y1 = py + 0.05 / H0;
         tc2.copy(KCOL.bladder).multiplyScalar(under(py));
-        b.tri(A, [Bm[0] + wx * s / W, Bm[1], Bm[2] + wz * s / W], B, tc2, 0.05, 0.1, 0.1);
-        b.tri(A, B, [Bm[0] - wx * s / W, Bm[1], Bm[2] - wz * s / W], tc2, 0.05, 0.1, 0.1);
+        b.float([px - bx, y0, pz - bz], [px + bx, y0, pz + bz], [px + ex * 0.13 + bx, y1, pz + ez * 0.13 + bz], [px + ex * 0.13 - bx, y1, pz + ez * 0.13 - bz], tc2);
       }
     }
     // canopy blades: lying flat on the surface either side of the floating top
@@ -650,7 +654,7 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
     // (seen from above water the gold is held down to brown and olive, awash or dry alike, and a low sun's orange partly taken back out, or the blades burn neon: the reefs do the same in ocean.js)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + sea + 'uniform float uTime, uKRide; uniform vec2 uKRun;\nuniform vec4 uKPush[4];\nuniform vec4 uKBoat[3];\nuniform vec4 uKSurge;\nuniform vec4 uKUw; uniform vec3 uKSun;\nattribute float aFlex;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0);\nif (uKUw.x < 0.5) vColor.rgb *= mix(vec3(0.21, 0.72, 2.6), vec3(0.50, 0.64, 1.6), smoothstep(0.12, 0.5, uKSun.y));\n' + KELP_VERT)
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nif (aLeaf.y < -0.5) vTwNormal = normalize(vec3(vTwNormal.x, min(vTwNormal.y, 0.0) - 0.35, vTwNormal.z));');   // (the dancing light ran along the thin stems as white glitter: it plays on the blades only)
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nif (aLeaf.y < -6.0) vTwNormal = normalize(vec3(vTwNormal.x, min(vTwNormal.y, 0.0) - 0.35, vTwNormal.z));');   // (the dancing light ran along the thin stems as white glitter: it plays on the blades only)
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;').replace('#include <color_fragment>', '#include <color_fragment>\n' + LEAF_FRAG);
   } });
   const mSolid = makeToonMaterial({ vertexColors: true, key: 'kelpforest-solid' });

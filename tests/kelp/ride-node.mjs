@@ -27,7 +27,7 @@ const H = 18, up = (h) => (h + sm(0.86, 0.935, h) * (1 - h) * 0.93) * H;
   let stem = 0, worst = 1, n = 0; const A = new THREE.Vector3(), B = new THREE.Vector3(), segs = [];
   for (let i = 0; i < P.length / 3; i += 3) {
     if (L[i * 2 + 1] > -0.5) { if (L[i * 2 + 1] < 0.01 && F[i] < 0.15) leafY.push(P[i * 3 + 1] * H); continue; }
-    if (F[i] || F[i + 1] || F[i + 2]) continue;
+    if (L[i * 2 + 1] > -6 || F[i] || F[i + 1] || F[i + 2]) continue;
     // (a stem's side: a, b on the lower ring, c on the upper, over b)
     A.set(P[i * 3 + 3], up(P[i * 3 + 4]), P[i * 3 + 5]); B.set(P[i * 3 + 6], up(P[i * 3 + 7]), P[i * 3 + 8]); const d = B.clone().sub(A); if (d.length() > 0.12) segs.push([A.clone(), B.clone(), d.normalize()]);
   }
