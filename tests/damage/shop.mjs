@@ -15,7 +15,7 @@ await h.ev(async () => {
   const tw = __tw; tw.freeze = true; tw.noRender = true; tw.state.g.money = 400;
   const L = tw.town.layout || tw.town.computeLayout(), q = L.spots.chandlery;
   __twTeleport(q.x, q.z + 1, 'walk', null, 0); for (let i = 0; i < 40; i++) tw.advance(0.1);
-  for (let i = 0; i < 60 && !tw.state.interactables.some((x) => x.id === 'chandlery'); i++) { tw.advance(0.1); await new Promise((r) => setTimeout(r, 250)); }   // (the town is built over many frames)
+  for (let i = 0; i < 200 && !tw.state.interactables.some((x) => x.id === 'chandlery'); i++) { for (let k = 0; k < 10; k++) tw.advance(0.05); await new Promise((r) => setTimeout(r, 60)); }   // (the town is built over many frames)
 });
 const it = await h.ev(() => { const i = __tw.state.interactables.find((x) => x.id === 'chandlery'); if (i) i.use(); return !!i; });
 await raf(); ok('the chandlery is there to use', it, await h.ev(() => ({ at: __tw.player.position.toArray().map(Math.round), open: !!document.querySelector('.twt-body'), near: __tw.state.interactables.length })));
