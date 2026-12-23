@@ -21,6 +21,7 @@ import { UNDER } from '../grove.js';
 import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, profile, edgeBlend, mulberry, angDiff } from '../../../islands/common.js';
 import * as S from '../../../shore.js';
+import { craftIn } from '../../../npcboats.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
 import { ringPlan, GATE } from './plan.js';
 import { STORY } from '../story.js';
@@ -611,19 +612,8 @@ function* dressMotu(K, shp, palms) {
   }
 }
 
-/** An old outrigger canoe on the sand, 5.2 m, grey with weather: an open hull settled over on one side, two booms, one still lashed to its float. */
-function oldHull(b, p, ry, H, C) {
-  const L = 2.6, n = 8, st = [], M = S.mat(p.x, p.y + 0.3, p.z, 0, ry, 0.2), V = THREE.Vector3;
-  for (let i = 0; i <= n; i++) { const t = i / n * 2 - 1, w = 0.36 * Math.pow(Math.max(0.02, 1 - t * t * t * t), 0.7), y = 0.32 * t * t; st.push([[-w, 0.32 + y * 0.8], [-w * 0.8, -0.05 + y], [0, -0.26 + y * 0.9], [w * 0.8, -0.05 + y], [w, 0.32 + y * 0.8]].map(([x, yy]) => new V(x, yy, t * L))); }
-  const quad = (a, c, d, e, col) => b.add(new THREE.BufferGeometry().setFromPoints([a, c, d, a, d, e]), M, col, { jitter: 0.14 });
-  for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) {
-    if (i === 5 && j === 3) continue;   // a strake gone
-    const a = st[i][j], c = st[i][j + 1], d = st[i + 1][j + 1], e = st[i + 1][j]; quad(a, c, d, e, C.hull); quad(e, d, c, a, C.hullIn);
-  }
-  const w = (x, y, z) => { const v = new V(x, y, z).applyMatrix4(M); return [v.x, v.y, v.z]; }, on = (x, z, up) => { const v = w(x, 0, z), g = H(v[0], v[2]); return [v[0], (g ?? p.y) + up, v[2]]; };
-  for (const z of [-0.95, 1.05]) spar(b, w(-0.45, 0.4, z), on(1.95, z, z < 0 ? 0.2 : 0.06), 0.045, 0.035, C.grey);
-  const f0 = on(1.95, -1.9, 0.08), f1 = on(1.9, 0.2, 0.1); spar(b, f0, f1, 0.1, 0.085, C.grey);
-}
+/** An old outrigger canoe on the sand (npcboats.js), grey with weather, settled over on one side, one boom adrift from its float. */
+function oldHull(b, p, ry, H, C) { void H; void C; craftIn(b, 'canoe', { hull: '#8d8472', trim: '#a39a86', side: 1, old: true, seed: 3 }, 1, p.x, p.y + 0.12, p.z, ry, 0, -0.14, 1, 1, 0.97); }
 
 /** Far version: the surf on the reef crest all round (open at the Gate), the motu's own surf and palm groves. The streamed
  *  terrain tiles draw the land and the reef. Cheap: three coarse traces of the motu and a crest line from the plan. */

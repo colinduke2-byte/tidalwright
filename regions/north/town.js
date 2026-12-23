@@ -29,6 +29,7 @@
 //                        coldwater.js reads TOWN.fires: the hall's fire and the smokehouse door are warm-up places.
 import * as THREE from 'three';
 import * as S from '../../shore.js';
+import { craftIn } from '../../npcboats.js';
 import { mulberry, N } from '../../islands/common.js';
 import { buildCharacterSteps, createAnimator } from '../../character.js';
 import { folkActs, ACTS } from '../../folk-acts.js';
@@ -613,15 +614,9 @@ function smokehouse(b, Sm, H) {
   { const [x, z] = P(0, 0); box(b, x, floor + wallH + 1.35, z, 0.8, 0.5, 0.5, COL.board, Sm.ry); }   // the smoke vent on the ridge
   { const [x, z] = P(-Sm.w / 2 - 0.8, 0.6); for (let i = 0; i < 3; i++) box(b, x, H(x, z) + 0.18 + i * 0.32, z + (i % 2) * 0.15, 1.1, 0.3, 0.6, COL.woodL, Sm.ry + i * 0.2, 0, 0, { jitter: 0.2 }); }   // split alder in a stack
 }
-function hull(b, x, y, z, ry, len, k0 = 1) {   // a fjord boat on the stocks, bow to the water: keel, stems, lapped strakes sweeping up at both ends (k0 scales her depth and beam)
-  const P = loc(x, z, ry);
-  box(b, x, y, z, 0.18, 0.22, len, COL.woodD, ry);
-  for (const e of [-1, 1]) { const [sx, sz] = P(0, e * len / 2); box(b, sx, y + 0.9 * k0, sz, 0.14, 1.9 * k0, 0.18, COL.woodD, ry, -e * 0.25); }
-  for (let k = 0; k < 5; k++) for (const s of [-1, 1]) {
-    const lift = (k + 1) * 0.28 * k0, out = (0.25 + k * 0.24) * k0, [px, pz] = P(s * out, 0);
-    box(b, px, y + lift, pz, 0.05, 0.3 * k0, len * (0.9 - k * 0.04), (v) => (Math.abs(v.y - y - lift) < 0.04 ? COL.woodL : COL.wood), ry, 0, s * (0.45 + k * 0.08), { jitter: 0.05 });
-  }
-  for (const a of [-0.3, 0, 0.3]) { const [cx, cz] = P(0, a * len); box(b, cx, y - 0.4 * k0, cz, 1.4 * k0, 0.6 * k0, 0.25, COL.woodD, ry); }   // the stocks
+function hull(b, x, y, z, ry, len, k0 = 1) {   // a fjord boat on the stocks, bow to the water (npcboats.js): new wood, not yet painted (k0 scales her depth and beam)
+  const P = loc(x, z, ry), k = len / 4.6, h = 2.3 * k0; craftIn(b, 'faering', { hull: '#a87c4c', trim: '#c39a62', seed: 7, bare: true }, k0 < 1 ? 1 : 0, x, y + 0.2 * h, z, ry, 0, 0, 1.75 * k0, h, k);
+  for (const a of [-0.3, 0, 0.3]) { const [cx, cz] = P(0, a * len); box(b, cx, y - 0.32 * k0, cz, 1.4 * k0, 0.6 * k0, 0.25, COL.woodD, ry); for (const s of [-1, 1]) { const [px, pz] = P(s * 0.95 * k0, a * len); box(b, px, y + 0.15 * k0, pz, 0.12, 1.5 * k0, 0.12, COL.woodL, ry, 0, s * 0.35); } }   // the stocks and the shores
 }
 function shed(b, D, H) {
   const P = loc(D.x, D.z, D.ry), floor = floorOf(D, H) - 0.4, wallH = 3.6;

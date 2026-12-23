@@ -11,6 +11,7 @@
 // boxes / obstacles / walk are in world space: the walker's colliders and standing surfaces.
 // farShell(K, plot, level) writes a cheap version (a box and a roof) for the far view and the shadow caster.
 import * as Kit from './town-kit.js';
+import { craftAt } from './npcboats.js';   // the boats in the docks
 
 const { PAL, lin, hash, ROOFC } = Kit;
 const mulc = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
@@ -841,7 +842,7 @@ function docksHead(K, f, len, seed, o) {
     walk.push({ x0: sx0, x1: sx1, z0: sz0, z1: e, y: sy });
     for (const x of [sx0 + 0.1, sx1 - 0.1]) for (const z of [sz0 + 0.1, e - 0.1]) docksPile(K, f, x, z, x > sx0 + 1 ? sy + 0.35 : sy, 0.11, seed + 30, 0.01);
     K.P.box((sx0 + sx1) / 2, sy - 0.16, (sz0 + e) / 2, sx1 - sx0, 0.14, 0.16, WOOD_D);
-    const px = sx1 + 1.15, pz = (sz0 + e) / 2 - 0.5; K.P.push(px, sea + 0.06, pz, 0.04); boatshedHull(K, 3.4, lin('#d2694a'), 8, { open: true }); K.P.pop();
+    const px = sx1 + 1.15, pz = (sz0 + e) / 2 - 0.5; K.P.push(px, sea + 0.02, pz, 0.04); craftAt(K.P, 'punt', '#d2694a', 8); K.P.pop();
     K.P.beam([sx1 - 0.1, sy + 0.3, e - 0.1], [px - 0.2, sea + 0.42, pz + 1.25], 0.035, PAL.rope); K.P.beam([sx1 - 0.1, sy + 0.3, sz0 + 0.1], [px - 0.3, sea + 0.4, pz - 1.4], 0.035, PAL.rope); }
   for (let i = 0; i < 9; i++) { const x = sx0 + 0.32 + i * 0.36, t = 0.55 + 0.16 * hash(i, seed, 6) - i * 0.03; K.P.box(x, (t + sea - 0.6) / 2, z1 - 0.12 + 0.05 * (i % 2), 0.33, t - sea + 0.6, 0.22, docksWet(mulc(WOOD, 0.75 + 0.4 * hash(i, seed, 8)), seed + i), { skip: '-y', ry: 0.2 * (hash(i, seed, 9) - 0.5) }); if (i % 4 === 0) docksPile(K, f, x, z1 - 0.32, 0.3, 0.13, seed + 40 + i); }
   for (const y of [0.2, -0.75]) K.P.box(sx0 + 1.8, y, z1 - 0.32, 3.3, 0.16, 0.1, docksWet(WOOD_D, seed));
@@ -941,7 +942,7 @@ function boatshedSlip(K, f, seed) {
     for (const sd of [-1, 1]) { pole( [sd * 0.8, y, z], [sd * 0.8, y + sd * 0.36, z + 0.1], 0.05, PAL.iron); pole( [sd * 0.78, y + sd * 0.36, z + 0.1], [sd * 1.05, y + sd * 0.36, z + 0.1], 0.05, WOOD_L); }
     boxes.push({ x: 0, z, hw: 0.85, hd: 0.36 }); spar(K.P, [0, y + 0.17, z], [0, slip(-3.7) + 0.72, -3.72], 0.035, PAL.rope); }
   // the punt, bow up, on a cradle with rollers
-  { const z = -1.95, y = slip(z) + 0.13; K.P.push(0, y, z, 0, 0.1, 0); for (const cz of [-1.05, 0.95]) { K.P.box(0, 0.07, cz, 1.75, 0.13, 0.17, WOOD); for (const sd of [-1, 1]) K.P.box(sd * 0.62, 0.24, cz, 0.12, 0.34, 0.15, WOOD_D, { rz: sd * -0.35 }); } K.P.push(0, 0.5, 0, Math.PI); boatshedHull(K, 3.5, lin('#4f8fa8'), 5, { open: true }); K.P.pop(); K.P.pop(); boxes.push({ x: 0, z, hw: 0.7, hd: 1.8 }); }
+  { const z = -1.95, y = slip(z) + 0.13; K.P.push(0, y, z, 0, 0.1, 0); for (const cz of [-1.05, 0.95]) { K.P.box(0, 0.07, cz, 1.75, 0.13, 0.17, WOOD); for (const sd of [-1, 1]) K.P.box(sd * 0.62, 0.24, cz, 0.12, 0.34, 0.15, WOOD_D, { rz: sd * -0.35 }); } K.P.push(0, 0.42, 0, Math.PI); craftAt(K.P, 'punt', '#4f8fa8', 5); K.P.pop(); K.P.pop(); boxes.push({ x: 0, z, hw: 0.7, hd: 1.8 }); }
   // what lies about: oars against the post, rope, a tar barrel, a hung lamp
   K.P.push(w - 0.25, 0, zs[1] + 0.3, -Math.PI / 2); Kit.prop.oars(K.P); K.P.pop(); prop(K, 'coil', 2.0, -6.4, 0, f, 3); docksCask(K, -2.15, 0, -6.45, 4); obstacles.push([-2.15, -6.45, 0.33]); prop(K, 'pot', 1.95, 3.9, 0.7, f, 6); obstacles.push([1.95, 3.9, 0.3]);
   docksRocks(K, f, [[2.95, 3.9, 0.45], [3.2, 5.1, 0.36], [-3.0, 4.6, 0.4], [-3.35, 3.5, 0.3]], seed);
@@ -977,7 +978,7 @@ function boatshedGate(K, sd, half, z, y0, y1, reach, seed) {
 /** A boat on keel blocks with raking shores, level on a floor at floor(z); y: her waterline. */
 function boatshedOnBlocks(K, z, y, floor, col, seed, dry) {
   for (const dz of [-2.5, -0.9, 0.8, 2.4]) { const a = floor(z + dz), top = y - 0.63 + (dz > 2 ? 0.1 : 0); let h = a - 0.05, i = 0; while (h < top - 0.03) { const t = Math.min(0.22, top - h); K.P.box(0, h + t / 2, z + dz, i % 2 ? 0.34 : 0.95, t - 0.01, i % 2 ? 0.7 : 0.3, docksWet(mulc(WOOD, 0.8 + 0.4 * hash(i, dz, seed)), seed), { skip: '-y' }); h += t; i++; } }
-  K.P.push(0, y, z); boatshedHull(K, 6.2, col, seed, dry ? { ribs: true, house: true } : { house: true, mast: true, well: true }); K.P.pop();
+  K.P.push(0, y, z); if (dry) boatshedHull(K, 6.2, col, seed, { ribs: true, house: true }); else craftAt(K.P, 'crabber', col, seed); K.P.pop();
   for (const dz of dry ? [-1.8, 1.5] : [-1.9, 0.2, 1.8]) for (const sd of [-1, 1]) { const b = dz > 1.6 ? 0.88 : dz > 1 ? 0.96 : 1.09; K.P.beam([sd * b, y + 0.28, z + dz], [sd * (b + 0.42), floor(z + dz) - 0.03, z + dz], 0.1, WOOD_L); K.P.box(sd * (b + 0.42), floor(z + dz) + 0.02, z + dz, 0.3, 0.07, 0.24, WOOD_D); }
 }
 /** Steps 2 and 3: the stone dock. Step 2 stands under the open sky, half full, with sheerlegs and a pantiled store; step 3 is dry under a great trussed roof. */
@@ -1064,7 +1065,7 @@ function boatshedHall(K, f, seed, o) {
   // the hoist: an iron rail under the ties, a trolley, chains and a punt in the slings over the shop floor
   P.box(0, H - 0.14, 1.3, 0.12, 0.2, 13.0, PAL.iron, { skip: '-z' }); const hz = -3.7, hy = 3.0; P.box(0, H - 0.34, hz, 0.34, 0.22, 0.5, lin('#c9a14a')); for (const x of [-0.07, 0.07]) P.beam([x, H - 0.4, hz], [x, 4.15, hz], 0.03, PAL.iron); P.box(0, 4.08, hz, 0.16, 0.2, 0.2, PAL.iron); P.box(0, 3.94, hz, 0.1, 0.1, 1.7, WOOD_D);
   for (const dz of [-0.8, 0.8]) for (const sd of [-1, 1]) { P.beam([0, 3.95, hz + dz], [sd * 0.64, hy + 0.5, hz + dz], 0.035, PAL.rope); P.beam([sd * 0.64, hy + 0.5, hz + dz], [0, hy - 0.24, hz + dz], 0.05, PAL.rope); }
-  K.P.push(0, hy, hz); boatshedHull(K, 3.4, lin('#c8603a'), 6, { deck: false }); K.P.pop(); for (const dz of [-0.1, 0.06]) P.beam([0.17, H - 0.3, hz + dz], [0.17, 1.3, hz + dz], 0.022, PAL.iron);
+  K.P.push(0, hy, hz); craftAt(K.P, 'punt', '#c8603a', 6, { bare: true }); K.P.pop(); for (const dz of [-0.1, 0.06]) P.beam([0.17, H - 0.3, hz + dz], [0.17, 1.3, hz + dz], 0.022, PAL.iron);
   // the geared winch
   { const x = -2.55, z = -2.35; for (const s2 of [-0.42, 0.42]) { P.beam([x + s2, 0, z - 0.34], [x + s2, 0.95, z], 0.09, PAL.iron); P.beam([x + s2, 0, z + 0.34], [x + s2, 0.95, z], 0.09, PAL.iron); } P.push(x, 0.86, z, 0, 0, Math.PI / 2); P.lathe(0, -0.36, 0, [[0.2, 0], [0.14, 0.03], [0.14, 0.62], [0.2, 0.65]], 8, PAL.rope); P.lathe(0, 0.4, 0, [[0, 0], [0.38, 0], [0.38, 0.07], [0, 0.07]], 12, lin('#5d6f63')); P.lathe(0, 0.55, 0, [[0, 0], [0.035, 0], [0.035, 0.2], [0, 0.2]], 5, PAL.iron); P.pop(); P.push(x, 0.5, z + 0.27, 0, 0, Math.PI / 2); P.lathe(0, 0.4, 0, [[0, 0], [0.13, 0], [0.13, 0.08], [0, 0.08]], 8, PAL.brass); P.pop(); P.beam([x - 0.7, 0.86, z], [x - 0.7, 0.56, z + 0.25], 0.05, PAL.iron); P.beam([x - 0.7, 0.56, z + 0.25], [x - 0.9, 0.56, z + 0.25], 0.05, WOOD_L); box(x, z, 0.62, 0.36); spots.winch = [x + 0.95, 0, z - 0.3]; }
   // the hand pump at the basin's head, clear of the way onto the quay: a long lever, its pipe over the floor, along the quay and out past the gate

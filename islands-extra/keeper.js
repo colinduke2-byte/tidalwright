@@ -8,6 +8,7 @@
 // What she left is still there: the hearth in the east gable, her sea chest (lighthouse.js lays the log on its lid), a dresser with two
 // plates, the table. The shed holds her gear. An upturned dinghy and a dead lantern stand by the jetty's foot.
 import * as THREE from 'three';
+import { craftAt } from '../npcboats.js';
 import { Poly, PAL, lin, wallPaint, roofPaint, boardPaint, wallFace, roof, chimney, prop, hash, vnoise } from '../town-kit.js';
 
 const mulc = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
@@ -228,9 +229,7 @@ export function* buildKeeper(builder, H, site, path, rng) {
     P.lathe(0, 1.78, 0.42, [[0.1, 0], [0.12, 0.05], [0.13, 0.32], [0.17, 0.33], [0.05, 0.46], [0, 0.48]], 6, (x, yy) => (yy > g + 1.82 && yy < g + 2.08 ? lin('#5f7274') : mix3(PAL.iron, RUST, 0.3))); obstacles.push({ x: lx, z: lz, r: 0.2 });
     const bx = jx + 8.4, bz = jz - 1.0, bg = (H(bx - 1.2, bz) + H(bx + 1.2, bz) + H(bx, bz - 0.5) + H(bx, bz + 0.5)) / 4; P.align(bx, bg, bz, 1.35, (H(bx - 1.2, bz) - H(bx + 1.2, bz)) / 2.4, 1, H(bx, bz - 0.5) - H(bx, bz + 0.5));   // she lies to the slope of the beach
     for (const v of [-0.85, 0.85]) P.box(0, 0.07, v, 1.0, 0.34, 0.16, PAL.woodD, { skip: '-y' });
-    const N = 6, ring = (i) => { const f = i / (N - 1), z = -1.75 + 3.5 * f, w = 0.66 * Math.pow(Math.sin(Math.PI * (0.16 + 0.8 * f)), 0.55), d = 0.5 - 0.16 * Math.max(0, f - 0.6) / 0.4; return [[-w, 0.24, z], [-w * 0.86, 0.24 + d * 0.62, z], [0, 0.24 + d, z], [w * 0.86, 0.24 + d * 0.62, z], [w, 0.24, z]]; };
-    for (let i = 0; i + 1 < N; i++) { const A = ring(i), B = ring(i + 1); for (let k = 0; k < 4; k++) { const cc = mulc(k === 0 || k === 3 ? lin('#6f98a3') : mix3(lin('#6f98a3'), OLD, 0.55), 0.8 + 0.25 * hash(i, k, 81)); P.quad(A[k], B[k], B[k + 1], A[k + 1], cc); } P.beam([0, A[2][1] + 0.02, A[2][2]], [0, B[2][1] + 0.02, B[2][2]], 0.05, PAL.woodD, 0.07); }
-    for (const [R0, f] of [[ring(0), 1], [ring(N - 1), 0]]) for (let k = 0; k < 4; k++) { const e = [[0, 0.24, R0[0][2]], R0[k], R0[k + 1]]; P.tri(...(f ? e : [e[0], e[2], e[1]]), mulc(lin('#6f98a3'), 0.85)); }
+    P.push(0, 0.72, 0, 0, 0, Math.PI); craftAt(P, 'punt', '#6f98a3', 4, { trim: '#b9b39c', bare: true }); P.pop();
     P.beam([-0.95, 0.03, -1.1], [-0.75, 0.05, 1.2], 0.05, PAL.woodL);   // an oar beside her
     for (const v of [-0.9, 0, 0.9]) obstacles.push({ x: bx + Math.sin(1.35) * v, z: bz + Math.cos(1.35) * v, r: 0.7 }); }
   return { boxes, obstacles };

@@ -11,7 +11,8 @@ const mounts = [2.2, 1.6, 1.3, 1.1, 0.9, 0.8, 0.6, 0.5].map((len, i) => ({ speci
 const inBox = (b, x, z, r) => { const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x - b.x, dz = z - b.z; return Math.abs(dx * c - dz * s) < b.hw + r && Math.abs(dx * s + dz * c) < b.hd + r; };
 // Triangles: one building at one step; the whole Key at its finest as it is really drawn, by night (panes and spill of light with it): from the
 // sea only the big parts (home.js smallParts), ashore those and the small parts in reach of the worst place to stand; one outpost.
-const MAX_LEVEL = 6000, MAX_SEA = 50000, MAX_ASHORE = 66000, MAX_OUTPOST = 12000;
+const MAX_LEVEL = 6600,   // (6000 before the boats in the dock and the shed were npcboats.js's)
+   MAX_SEA = 50000, MAX_ASHORE = 66000, MAX_OUTPOST = 12000;
 const loc = (p, q) => { const c = Math.cos(p.ry), s = Math.sin(p.ry), dx = q.x - p.x, dz = q.z - p.z; return `(${f1(dx * c - dz * s)}, ${f1(dx * s + dz * c)})`; };
 const drawn = [];   // each building at step 3: { p, always, solid, glass (smallParts, the fish behind the panes) }
 for (const id of H.IDS) {

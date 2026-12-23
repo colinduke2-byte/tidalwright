@@ -1,6 +1,6 @@
 // Tidewright: the clouds. Painted cumulus: banks that stand on the horizon with flat bases and puffed tops, patches of the same
-// cloud overhead, high thin streaks on some days, a closed grey deck in bad weather, and squalls seen from afar (a dark bank with
-// rain falling from it, where the weather's own fronts are: weather.js). horizon.js draws them on the sky dome; ocean.js mirrors
+// cloud overhead, high thin streaks on some days and a closed grey deck in bad weather. Squalls and storms seen from afar are
+// stormsky.js's. horizon.js draws them on the sky dome; ocean.js mirrors
 // them in the water; sky.js sets the colours, the cover, the drift and the squalls.
 //   cloudUniforms() -> the uniforms (one set, shared by the sky and the water)     cloudTexture() -> their one texture (made once)
 //   CLOUD_GLSL      GLSL: vec4 twClouds(vec3 dir, float px) (dir: unit view direction, px: a pixel's angle) and vec4 twCloudRefl(vec3 dir)
@@ -10,9 +10,10 @@
 // stays crisp however large it is drawn), g b: which way its surface faces, a: how soon it appears as the cover grows.
 // Cost: five texture reads a pixel of sky (as before), two in the water (four before); no draw call of its own beyond the one it had.
 import * as THREE from 'three';
+import { stormUniforms } from './stormsky.js';
 
 const W = 1024, H = 512;
-export const CLOUDS = { cells: 3, w: W, h: H };
+export const CLOUDS = { cells: 5, w: W, h: H };
 
 export function cloudTexture() {
   const data = new Uint8Array(W * H * 4 * 4);
@@ -100,12 +101,11 @@ export function cloudUniforms() {
   return { uCloudTex: { value: null }, uCloudOff: { value: new THREE.Vector4() },   // the patches' drift (x, y), the banks' turn, the streaks' drift
     uCloudCov: { value: 0.4 }, uCloudK: { value: 1 }, uCloudHigh: { value: 0.3 },     // cover, strength (0 in thick fog), high streaks 0..1
     uCloudLit: { value: new THREE.Color('#ffffff') }, uCloudShade: { value: new THREE.Color('#a9c4dc') },
-    uCloudCell: { value: Array.from({ length: CLOUDS.cells }, () => new THREE.Vector4(0, 1, 0, 0)) },   // squalls: direction (x, z), half its width (rad), strength 0..1
-    uCloudCellY: { value: new THREE.Vector3(0.3, 0.3, 0.3) }, uCloudCellF: { value: new THREE.Vector3() } };   // how high each stands (sin of the angle), and the lightning in it (squalls.js)
+    ...stormUniforms() };   // squalls and storms (stormsky.js, driven by squalls.js)
 }
 
 export const CLOUD_GLSL = /* glsl */`
-  uniform highp sampler2DArray uCloudTex; uniform vec4 uCloudOff, uCloudCell[${CLOUDS.cells}]; uniform vec3 uCloudLit, uCloudShade, uCloudCellY, uCloudCellF; uniform float uCloudCov, uCloudK, uCloudHigh;
+  uniform highp sampler2DArray uCloudTex; uniform vec4 uCloudOff, uCloudCell[${CLOUDS.cells}]; uniform vec3 uCloudLit, uCloudShade; uniform float uCloudCov, uCloudK, uCloudHigh;
   // Light on a face of cloud: three soft steps, as a brush would lay them.
   float twCloudTone(vec3 n, vec3 l) { float k = dot(n, l); return 0.5 * smoothstep(-0.30, 0.18, k) + 0.5 * smoothstep(0.28, 0.62, k); }
   // The banks that stand on the horizon, seen from the side. sc: 1 the near ones, more for smaller ones farther off.
@@ -125,37 +125,6 @@ export const CLOUD_GLSL = /* glsl */`
     vec3 c = mix(uCloudShade, uCloudLit, t);
     float sd = max(dot(d, uSkySun), 0.0);
     return c + uGlowCol * (pow(sd, 6.0) * (1.0 - edge * 0.65) * uGlowK * 0.9);   // a silver lining round the sun, strongest on the thin edges
-  }
-  // Squalls on the horizon: a dark bank with a ragged top, and rain falling from it down to the sea.
-  void twSqualls(vec3 d, inout vec4 o, float lod) {
-    vec2 h = normalize(d.xz + 1e-5);
-    for (int i = 0; i < ${CLOUDS.cells}; i++) {
-      vec4 C = uCloudCell[i]; if (C.w < 0.01) continue;
-      float c = dot(h, C.xy); if (c < 0.0) continue;
-      float x = asin(clamp(h.x * C.y - h.y * C.x, -1.0, 1.0)) / C.z, top = i == 0 ? uCloudCellY.x : i == 1 ? uCloudCellY.y : uCloudCellY.z;
-      if (abs(x) > 1.6) continue;
-      float y = d.y / top; if (y > 1.5) continue;
-      float s = float(i) * 0.37, ang = x * C.z;
-      vec4 q = textureLod(uCloudTex, vec3(ang * 0.55 + s + uCloudOff.w, d.y * 1.10, 3.0), lod);                // its billows
-      vec2 nz = textureLod(uCloudTex, vec3(ang * 0.20 + s - uCloudOff.w, d.y * 0.30, 2.0), lod).rg;           // its own shape
-      float ns = textureLod(uCloudTex, vec3(ang * 1.6 - d.y * 0.55 + s + uCloudOff.w * 6.0, d.y * 0.10, 2.0), lod).r;   // the shafts of the rain, leaning with the wind
-      float ax = abs(x + (nz.g - 0.5) * 0.45 + (q.r - 0.5) * 0.10);
-      float crest = 1.06 - 0.60 * ax * ax + (nz.r - 0.5) * 0.9 + (q.r - 0.60) * 0.40;                         // how high it stands here
-      float body = smoothstep(crest, crest - 0.035, y) * smoothstep(0.25, 0.31, y + (q.r - 0.5) * 0.10 + (nz.g - 0.5) * 0.12) * (1.0 - smoothstep(0.98, 1.06, ax));
-      float rain = (1.0 - smoothstep(0.40, 0.95, ax + (ns - 0.5) * 0.5)) * (1.0 - smoothstep(0.27, 0.38, y)) * (0.66 + 0.55 * (ns - 0.5)) * smoothstep(0.35, 0.75, C.w);
-      vec3 n = vec3(q.gb * 2.0 - 1.0, 0.0); n.z = sqrt(max(0.0, 1.0 - dot(n.xy, n.xy)));
-      float t = twCloudTone(n, normalize(vec3(dot(uSkySun.xz, vec2(h.y, -h.x)), uSkySun.y + 0.35, 0.15 - dot(uSkySun.xz, h)))), up = smoothstep(0.30, 1.0, y / max(crest, 0.35));
-      vec3 ink = uCloudShade * vec3(0.23, 0.28, 0.36), dark = mix(ink, uCloudShade * vec3(0.62, 0.68, 0.76), up * 0.65 + 0.35 * t * (0.35 + 0.65 * up));
-      dark = mix(dark, uCloudLit, 0.55 * t * up * up);                                                        // the light catches only its heads
-      vec3 veil = mix(ink * 1.5, uHzCol, 0.20);
-      float fl = i == 0 ? uCloudCellF.x : i == 1 ? uCloudCellF.y : uCloudCellF.z;
-      if (fl > 0.003) { float g = fl * exp(-3.0 * (x * x + (y - 0.5) * (y - 0.5) * 2.0)); dark += vec3(0.50, 0.55, 0.72) * g * (0.35 + 1.0 * q.r); veil += vec3(0.30, 0.34, 0.46) * g; }
-      dark = mix(dark, uHzCol, 0.30 * exp(-d.y * 7.0));
-      veil = mix(veil, uHzCol, 0.92 * exp(-d.y * 38.0));                                                      // at its foot the rain goes into the haze over the sea's far edge
-      float a = body * min(1.0, C.w * 1.6) * 0.97, r = clamp(rain, 0.0, 0.88) * C.w;
-      o.rgb = mix(o.rgb, dark, a / max(a + o.a * (1.0 - a), 1e-4)); o.a = a + o.a * (1.0 - a);
-      o.rgb = mix(o.rgb, veil, r / max(r + o.a * (1.0 - r), 1e-4)); o.a = r + o.a * (1.0 - r);
-    }
   }
   vec4 twClouds(vec3 d, float px) {
     if (uCloudK < 0.004 || d.y < 0.0) return vec4(0.0);
@@ -197,7 +166,6 @@ export const CLOUD_GLSL = /* glsl */`
       o.rgb = mix(o.rgb, c, a * 0.88); o.a = max(o.a, a);
     }
     o.a *= smoothstep(0.0, 0.035, d.y);
-    twSqualls(d, o, lod0);
     o.a *= uCloudK;
     return o;
   }
@@ -211,7 +179,9 @@ export const CLOUD_GLSL = /* glsl */`
     vec4 b = twCloudBank(d, 1.0, uCloudOff.z, 2.5, 0.0, 0.98 - uCloudCov * 0.95);
     c = mix(c, mix(twCloudPaint(b.x, d, b.y), uHzCol, 0.06 + 0.55 * exp(-d.y * 11.0)), b.w); a = max(a, b.w);
     c = mix(c, mix(uCloudShade, uCloudLit, 0.35), over); a = max(a, over * 0.9);
-    for (int i = 0; i < ${CLOUDS.cells}; i++) { vec4 C = uCloudCell[i]; if (C.w < 0.01) continue; vec2 h = normalize(d.xz + 1e-5); float x = abs(asin(clamp(h.x * C.y - h.y * C.x, -1.0, 1.0))) / C.z, s = step(0.0, dot(h, C.xy)) * (1.0 - smoothstep(0.6, 1.1, x)) * (1.0 - smoothstep(0.7, 1.2, d.y / (i == 0 ? uCloudCellY.x : i == 1 ? uCloudCellY.y : uCloudCellY.z))) * C.w * 0.85; c = mix(c, uCloudShade * vec3(0.32, 0.37, 0.45), s); a = max(a, s); }
+    if (d.y < 0.75) { vec2 h = normalize(d.xz + 1e-5); for (int i = 0; i < ${CLOUDS.cells}; i++) {   // a storm: its dark mass, paler where the rain hangs (far: its radius is about a third of a turn of its distance)
+      vec4 C = uCloudCell[i]; if (C.w < 0.01) continue; float w = clamp(1700.0 / max(C.z - 1300.0, 700.0), 0.05, 1.6), x = abs(h.x * C.y - h.y * C.x) / w;
+      float s = step(0.0, dot(h, C.xy)) * (1.0 - smoothstep(0.6, 1.15, x)) * (1.0 - smoothstep(0.65, 1.15, d.y / min(w * 1.1, 0.8))) * C.w * 0.85; c = mix(c, uCloudShade * vec3(0.28, 0.36, 0.42), s); a = max(a, s); } }
     return vec4(c, a * uCloudK);
   }
 `;

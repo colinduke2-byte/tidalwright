@@ -11,6 +11,7 @@
 //   COL, loc, P2, post, path, hungFish, cords, Quads   shared with town.js
 import * as THREE from 'three';
 import * as S from '../../shore.js';
+import { craftIn } from '../../npcboats.js';   // the town's rowing boats
 
 const C = S.C;
 export const COL = {
@@ -198,30 +199,12 @@ function drain(b, plan, run, H, rng) {
   }
   Q.flush(b);
 }
-/** One of the town's rowing boats, 4.6 m: double-ended, a light sheer strake over tarred planks. Keel up, or upright with thwarts and oars. */
+/** One of the town's rowing boats, 4.6 m (npcboats.js): clinker, sharp at both ends, a light sheer strake over tarred planks. Keel up, or upright on chocks with her oars. */
 function faering(b, B, H, rng) {
-  const Q = new Quads(), P = loc(B.x, B.z, B.ry), N = 6, L = 4.6, rows = [], col = rng() < 0.5 ? COL.tar : shade(COL.wood, 0.85), fw = B.up ? 1 : -1;
-  // (the ground under each end: a boat lies along the beach's slope)
-  const g0 = H(...P(0, -L / 2)), g1 = H(...P(0, L / 2)), base = (v) => g0 + (g1 - g0) * (v / L + 0.5) + (B.up ? 0.08 : 0.78);
-  for (let i = 0; i <= N; i++) {
-    const t = i / N * 2 - 1, k = Math.pow(1 - t * t, 0.6), v = t * L / 2, y = base(v), sheer = 0.52 + 0.34 * t * t, keel = 0.16 * t * t * t * t;
-    const at = (u, h) => { const [x, z] = P(u, v); return [x, y + fw * h, z]; };
-    rows.push({ keel: at(0, keel), bl: at(-0.42 * k, keel + 0.16), br: at(0.42 * k, keel + 0.16), sl: at(-0.7 * k, sheer), sr: at(0.7 * k, sheer), ml: at(-0.66 * k, sheer - 0.14), mr: at(0.66 * k, sheer - 0.14) });
-  }
-  const f = [Math.cos(B.ry), 0, -Math.sin(B.ry)];
-  for (let i = 1; i < rows.length; i++) { const a = rows[i - 1], c = rows[i];
-    for (const [s, B1, M1, S1] of [[-1, 'bl', 'ml', 'sl'], [1, 'br', 'mr', 'sr']]) {
-      const n = [f[0] * s, -0.2 * fw, f[2] * s], up = [-f[0] * s, 0.8, -f[2] * s];
-      Q.quad(a.keel, c.keel, c[B1], a[B1], [f[0] * s * 0.3, -fw, f[2] * s * 0.3], shade(col, 0.9)); Q.quad(a[B1], c[B1], c[M1], a[M1], n, shade(col, 1.12)); Q.quad(a[M1], c[M1], c[S1], a[S1], n, COL.woodL);
-      if (B.up) { Q.quad(a.keel, c.keel, c[B1], a[B1], up, shade(COL.wood, 0.8)); Q.quad(a[B1], c[B1], c[S1], a[S1], up, COL.wood); }
-    } }
-  Q.flush(b);
-  const y = base(0);
-  if (B.up) {
-    for (const v of [-0.95, 0, 0.95]) { const [x, z] = P(0, v); box(b, x, y + 0.38, z, 1.16, 0.05, 0.22, COL.woodL, B.ry); }
-    for (const s of [-1, 1]) { const [x, z] = P(s * 0.3, 0.1); box(b, x, y + 0.45, z, 0.07, 0.05, 3.4, COL.woodL, B.ry + s * 0.03); }
-    for (const s of [-1, 1]) { const [x, z] = P(s * 0.62, -0.5); box(b, x, H(x, z) + 0.12, z, 0.16, 0.3, 0.5, COL.woodD, B.ry); }   // chocks
-  } else { const [x, z] = P(0, 0); box(b, x, y + 0.02, z, 0.07, 0.08, 3.6, COL.woodL, B.ry); }
+  const P = loc(B.x, B.z, B.ry), L = 4.6, tar = rng() < 0.5, g0 = H(...P(0, -L / 2)), g1 = H(...P(0, L / 2)), y = (g0 + g1) / 2, slope = -Math.atan2(g1 - g0, L);   // (a boat lies along the beach's slope)
+  craftIn(b, 'faering', { hull: tar ? '#4a3d33' : '#7a5a3c', trim: tar ? '#b35a3a' : '#5f7f78', seed: Math.round(B.x), bare: !B.up }, 1, B.x, y + (B.up ? 0.27 : 0.84), B.z, B.ry, slope, B.up ? 0 : Math.PI);
+  if (B.up) for (const v of [-1.1, 1.1]) for (const s of [-1, 1]) { const [x, z] = P(s * 0.4, v); box(b, x, H(x, z) + 0.12, z, 0.2, 0.34, 0.3, COL.woodD, B.ry, 0, -s * 0.4); }   // chocks
+  else for (const v of [-1.5, 1.5]) { const [x, z] = P(0, v); box(b, x, H(x, z) + 0.05, z, 1.7, 0.16, 0.16, COL.woodD, B.ry); }
 }
 /** Split cod hung by their tails from a rail: flat, narrow above and broad at the shoulders, seen from both sides (4 triangles each).
  *  p(u): [x, z] along the rail; y the rail's height; n the way they face. */
