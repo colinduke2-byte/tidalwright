@@ -733,7 +733,7 @@ export function createSeafloor({ scene, world, state, player = null, ocean = nul
     const ms1 = performance.now() - clock.t0; if (ms1 > stats.maxStepMs) stats.maxStepMs = ms1;
     clock.ms = saved; stats.jobs = jobs.length + (cur ? 1 : 0);
   }
-  function freeMesh(m) { if (!m) return; if (m.parent) m.parent.remove(m); m.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== rockMaterial() && !o.userData.sharedMaterial) { if (Array.isArray(o.material)) o.material.forEach((q) => q.dispose()); else o.material.dispose(); } }); }
+  function freeMesh(m) { if (!m) return; if (m.parent) m.parent.remove(m); m.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.material !== rockMaterial() && !o.userData.sharedMaterial) { if (Array.isArray(o.material)) o.material.forEach((q) => q.dispose()); else o.material.dispose(); } }); }
 
   // ---- pickups: a set per place; E takes the nearest (wrapped into player.onInteract below)
   const pickSets = [];

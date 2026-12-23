@@ -1368,7 +1368,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       },
       dispose() {   // its own geometries and the sunbeams' material; the materials are the home forest's and stay
         rest();
-        grp.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+        grp.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
         if (shafts) shafts.mesh.material.dispose();
         regionRoot.remove(grp); gen = null; cells = null;
       },
