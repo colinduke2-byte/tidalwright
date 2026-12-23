@@ -185,7 +185,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     if (Math.abs(s0) >= BUMP_MIN && s1 * s0 < 0 && Math.abs(s1 / s0 + 0.35) < 0.1) { const h = groundHit(s0, placeOf()); if (h) hit(h, placeOf()); }
     const gh = boat.debug ? boat.debug.st.groundHit : 0; if (gh > 0) { boat.debug.st.groundHit = 0; if (gh >= BUMP_MIN && touchCool <= 0) { const h = groundHit(gh, placeOf()); if (h) hit(h, placeOf()); } }   // (grounding.js: the ground stops her without a bounce)
     const wall = boat.debug ? boat.debug.st.wallHit : 0;   // (a quay or a standing rock: ocean.js meetWall, the speed she met it with)
-    if (wall > 0) { boat.debug.st.wallHit = 0; if (wall >= BUMP_MIN) { const pl = quayAt && quayAt(boat.debug.st.wallX, boat.debug.st.wallZ) ? 'dock' : placeOf() === 'aground' ? 'rocks' : placeOf(), h = groundHit(wall, pl); if (h) hit(h, pl); } }
+    if (wall > 0) { const w = boat.debug.st; w.wallHit = 0; WATER.squeeze('wall', w.wallX, w.wallZ, w.wallNX, w.wallNZ, wall); if (wall >= BUMP_MIN) { const pl = quayAt && quayAt(boat.debug.st.wallX, boat.debug.st.wallZ) ? 'dock' : placeOf() === 'aground' ? 'rocks' : placeOf(), h = groundHit(wall, pl); if (h) hit(h, pl); } }
     bottomTick(dt, s1 * s0 < 0 ? s0 : s1);
   };
   boat.knock = function (dx, dz, strength = 1, from = 'wave') {

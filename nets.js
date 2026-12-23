@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { weightOf } from './sealife.js';
 import { netCatchable, ruleOf } from './fight.js';
+import { touch } from './watertouch.js';   // hand lines cutting the sea, a net running off as it is lifted
 
 // Every number of the nets that is not on the tackle.js row.
 export const NET_TUNE = {
@@ -170,6 +171,17 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
     poleShaft.rotation.x = Math.asin(clamp(_v.y / L, -1, 1));
   }
 
+  // The water and a net: its hand line cuts the sea as it comes home, it breaks the top in a heap of white, and it runs off all the way up.
+  const netW = { cut: {}, out: false, wet: 0, run: 0 };
+  function netWater(p, h, sy, u, dt) {
+    if (p.y < sy - 0.05) { netW.out = false; netW.wet = 1; const k = clamp((h.y - sy) / Math.max(0.1, h.y - p.y), 0, 1); touch.line(netW.cut, lerp(h.x, p.x, k), lerp(h.z, p.z, k), h.x, h.y, h.z, 0.8, dt); if (p.y > sy - 0.8 && Math.random() < dt * 9) touch.foam(1, p.x, p.z, 0.35, 0.16, 1.5, 0.5); return; }
+    netW.cut.on = false; if (!netW.out) { netW.out = true; touch.foam(4, p.x, p.z, 0.35, 0.25, 2.4, 0.65); touch.drops(14, p.x, sy, p.z, 0.3, 1.3, 0.5, 0.013); touch.ring(p.x, p.z, 1.3, 1.6, 0.9); }
+    netW.wet = Math.max(0, netW.wet - dt / 2.5); touch.stream(netW, p.x, p.y - 0.25, p.z, 1, 0, 0.5, netW.wet, dt);
+  }
+
+  /** A hooped net on its pole, up out of the sea: the bag lets its water go. */
+  function poleWater(p, sy, dt) { if (p.y > sy + 0.05) touch.stream(netW, p.x, p.y - 0.2, p.z, 1, 0, 0.35, Math.max(netW.wet, 0.4), dt); else netW.wet = 1; }
+
   // ---- the cast net
   function castUpdate(dt, t, ctx, net) {
     if (state === 'idle') {
@@ -206,10 +218,10 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
     if (state === 'wait') {
       // it sinks over the fish, then the lead line is drawn shut and it is hauled back hand over hand
       const sy = host.surfaceY(tgt.x, tgt.z, t), dep = Math.min(2.2, host.depthAt(tgt.x, tgt.z) - 0.1);
-      if (st < net.sink) { const u = st / net.sink; castNet.position.set(tgt.x, sy - dep * u, tgt.z); shapeNet(throwS.R, 0.5 * u); }
+      if (st < net.sink) { const u = st / net.sink; castNet.position.set(tgt.x, sy - dep * u, tgt.z); shapeNet(throwS.R, 0.5 * u); netW.out = false; if (Math.random() < dt * 7 * (1 - u)) { const a = Math.random() * 6.283, q = throwS.R * Math.sqrt(Math.random()); touch.bubbles(2, tgt.x + Math.sin(a) * q, sy - dep * u, tgt.z + Math.cos(a) * q, 0.1); } }
       else {
         const u = Math.min(1, (st - net.sink) / net.haul), h = ctx.handPos;
-        castNet.position.set(lerp(tgt.x, h.x, u), lerp(sy - dep, h.y - 0.3, u), lerp(tgt.z, h.z, u)); shapeNet(lerp(throwS.R, 0.25, Math.min(1, u * 2.5)), -0.6);
+        castNet.position.set(lerp(tgt.x, h.x, u), lerp(sy - dep, h.y - 0.3, u), lerp(tgt.z, h.z, u)); netWater(castNet.position, h, sy, u, dt); shapeNet(lerp(throwS.R, 0.25, Math.min(1, u * 2.5)), -0.6);
         if (u >= 1) { castNet.visible = false; const c = caught; set('idle'); host.present(c, 'castnet'); }
       }
     }
@@ -291,7 +303,7 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
         if (u >= 0.5) { dip.done = true; dip.got = Math.hypot(dip.x - dip.hx, dip.z - dip.hz) < NET_TUNE.dipHoop; host.note(dip.got ? 'dip-hit' : 'dip-miss'); }
       } else if (!dip.sp && !dip.done) { dip.done = true; host.note('dip-miss'); }
       const px = dip.got ? dip.x : dip.hx, pz = dip.got ? dip.z : dip.hz;
-      placePole(ctx, px, sy + lerp(0.9, -0.3, Math.sin(u * Math.PI)), pz);
+      placePole(ctx, px, sy + lerp(0.9, -0.3, Math.sin(u * Math.PI)), pz); if (u > 0.5) poleWater(pole.position, sy, dt);
       if (u >= 0.5 && dip.swing - dt < NET_TUNE.dipSwing * 0.5) { host.splash(px, sy, pz, 10, 1.4); host.ring(px, pz, 1, 0.7); host.sfx('netScoop'); }
       if (u >= 1) {
         dip.swing = -1;
@@ -330,7 +342,7 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
     const sy = host.surfaceY(tgt.x, tgt.z, t);
     if (state === 'flight') {
       const u = Math.min(1, st / NET_TUNE.sweep);
-      placePole(ctx, tgt.x + Math.sin(u * 3.1) * 0.4 - 0.2, sy - 0.35 * Math.sin(u * Math.PI), tgt.z);
+      placePole(ctx, tgt.x + Math.sin(u * 3.1) * 0.4 - 0.2, sy - 0.35 * Math.sin(u * Math.PI), tgt.z); touch.cut(netW.cut, pole.position.x, pole.position.z, dt, 0.12); netW.wet = 1;
       if (u >= 0.5 && st - dt < NET_TUNE.sweep * 0.5) {
         if (!sweep.sp && V.on && V.k === 'h') { if (Math.hypot(V.x - tgt.x, V.z - tgt.z) < NET_TUNE.shyHoop) { sweep.sp = V.sp; sweep.len = V.len; sendOff(); V.next = NET_TUNE.come.reef; } else V.flee = 0.01; }   // the shy fish, if the hoop came up under it
         host.splash(tgt.x, sy, tgt.z, 8, 1.2); host.ring(tgt.x, tgt.z, 0.9, 0.7); host.sfx('netScoop'); }
@@ -342,7 +354,7 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
       return;
     }
     if (state === 'wait') {   // it flutters in the mesh for a moment, then lies still
-      placePole(ctx, tgt.x + Math.sin(t * 30) * 0.03 * Math.max(0, 1 - st / net.settle), sy + 0.25, tgt.z);
+      placePole(ctx, tgt.x + Math.sin(t * 30) * 0.03 * Math.max(0, 1 - st / net.settle), sy + 0.25, tgt.z); netW.wet = Math.max(0, netW.wet - dt / 1.6); poleWater(pole.position, sy, dt);
       if (st >= net.settle) {
         const sp = sweep.sp, len = sweep.len; pole.visible = false; set('idle');
         host.present([{ sp, len, wt: weightOf(sp, len) }], 'handnet');

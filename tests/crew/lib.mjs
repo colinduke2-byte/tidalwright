@@ -41,7 +41,6 @@ export async function launch() {
     await p.goto(`http://127.0.0.1:${PORT}/index-crew.html?play=1&${query}`, { timeout: 120000 });
     await p.waitForFunction(() => window.__tw && window.__tw.fishing, null, { timeout: Number(process.env.TW_LOAD_MS) || 240000 });   // (the game takes 25 s to load alone and several times that on the shared machine)
     await p.evaluate(() => { const tw = window.__tw; tw.freeze = true; tw.noRender = true; tw.cam.debug.forceFallback?.();   // (no pointer lock: the first click would be spent on asking for it, and nothing cast or thrown)
-      if (tw.state.g.activities) tw.state.g.activities.potsOwned = 0;   // (no pot aboard: with one, E on the side deck sets it over the side before it steps ashore or jumps in)
       tw.sample = () => { const b = tw.boat, pl = tw.player; return { t: tw.clock.t, x: b.position.x, z: b.position.z, y: b.position.y, h: b.heading, spd: b.speed, sheet: b.sheet, hoist: b.hoist,
         mode: pl.mode, seat: tw.crew.mySeat, px: pl.position.x, py: pl.position.y, pz: pl.position.z, prompt: pl.prompt, msg: pl.message, seats: { ...tw.crew.seats }, net: tw.net ? tw.net.mode : 'none' }; };
       // the player's place in boat space, from the boat's full transform (heave, pitch, roll and heading)

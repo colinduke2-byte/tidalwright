@@ -287,8 +287,9 @@ const TAILS = {
 };
 
 function addTail(m, sp, F) {
-  const T = sp.tail;
+  let T = sp.tail;
   if (!T || T.kind === 'none') return;
+  if (sp.plan === 'seal') T = { ...T, kind: 'emarginate', span: T.span * 0.55 };   // a seal's hind flippers, held together: a small closed fan, not a fish's fork
   const L = F.L, Lt = T.len * L, H = T.span * L / 2, S = F.sec(1), flat = T.kind === 'fluke' || !!T.flat;   // flat: the tail lies level (whales, flatfish)
   const rt = (flat ? S.w : (S.dt + S.db) / 2) * 0.9;
   const pts = [[0, rt], ...TAILS[T.kind](Lt, H, T), [0, -rt]];
@@ -520,7 +521,7 @@ vec3 slBody(vec3 f, float s) {
   if (uBarA.z > 0.0) {
     float k = (s - uBarA.x) / (uBarA.y - uBarA.x);
     float q = abs(fract(k * uBarA.z) - 0.5);
-    float m = (1.0 - slAA(uBarA.w * 0.5, q)) * step(0.0, k) * step(k, 1.0) * slAA(uBarH.x, h) * (1.0 - slAA(uBarH.y, h));
+    float m = (1.0 - slAA(uBarA.w * 0.5 * (uBarA.z < 1.5 && uBarH.y > 1.1 ? sqrt(clamp((h - uBarH.x) * 1.8, 0.0, 1.0)) : 1.0), q)) * step(0.0, k) * step(k, 1.0) * slAA(uBarH.x, h) * (1.0 - slAA(uBarH.y, h));
     c = mix(c, uBarC, m);
   }
   if (uSpotA.x > 0.0) {

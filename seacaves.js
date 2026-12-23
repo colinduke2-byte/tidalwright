@@ -420,7 +420,7 @@ export function createSeaCaves({ scene, world, state, player = null, boat = null
       const { src } = E.drips;
       for (let i = 0; i < src.length; i++) {
         const S = src[i], per = mix(K.drip[0], K.drip[1], S.ph), f = ((t / per + S.ph) % 1), fall = f < 0.7 ? 0 : (f - 0.7) / 0.3;
-        if (fall > 0 && !S.let) { S.let = true; touch.drip(S.x, S.top, S.z); } else if (fall === 0) S.let = false;
+        if (fall > 0 && !S.let) { S.let = true; touch.drip(S.x, S.top, S.z, null, 0, 0, 0.5, 1.5); } else if (fall === 0) S.let = false;
         if (fall > 0.97 && !S.rang && E.inside) { S.rang = true; drip(S.x, S.z); } else if (fall < 0.5) S.rang = false;
       }
     }

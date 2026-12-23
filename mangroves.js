@@ -573,7 +573,7 @@ export function* dressForest(K, shp) {
   const still = pools.find((p) => p.id === 'still-pool');
   let big = null;
   if (still) {
-    big = new THREE.Mesh(G.fish, MT.fish); big.scale.setScalar(13); big.name = 'mangrove-still-fish'; group.add(big);
+    big = new THREE.Mesh(G.fish, makeToonMaterial({ vertexColors: true, color: '#3c3a2e', key: 'mangrove-still-fish' })); big.scale.setScalar(13); big.name = 'mangrove-still-fish'; group.add(big);
     K.landmarks.push({ name: 'The Still Pool', x: still.x, y: 0, z: still.z });
   }
   // fireflies over the pools (at night)
@@ -669,7 +669,7 @@ export function* dressForest(K, shp) {
         big.position.set(still.x + Math.cos(a) * r, -1.1 + Math.sin(t * 0.3) * 0.15, still.z + Math.sin(a) * r);
         dir.set(-Math.sin(a), 0, Math.cos(a)); big.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
         ringT -= dt;
-        if (ringT <= 0) { ringT = 7 + 6 * Math.abs(Math.sin(t * 1.3)); ringX = big.position.x + dir.x * 0.8; ringZ = big.position.z + dir.z * 0.8; touch.ring(ringX, ringZ, 3, 2.6, 1); touch.ring(ringX, ringZ, 1.5, 1.6, 0.8); touch.foam(2, ringX, ringZ, 0.3, 0.2, 2, 0.5); }
+        if (ringT <= 0) { ringT = 7 + 6 * Math.abs(Math.sin(t * 1.3)); ringX = big.position.x + dir.x * 0.8; ringZ = big.position.z + dir.z * 0.8; touch.boil(ringX, ringZ, 1.3, 1); }
       }
     }
     let fl = false; if (SHARED.night.value > 0.2) for (let i = 0; i < pools.length; i++) if ((pools[i].x - f.x) ** 2 + (pools[i].z - f.z) ** 2 < 260 * 260) fl = true;
