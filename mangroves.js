@@ -87,13 +87,22 @@ function mats() {
           float dz = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
           if (dz > keep * 1.05 + 0.08) discard;
         }`);
-    // the solid heart of a leaf mass is what you see from under it: it carries the leaves' own drawing, so it is foliage and not a slab
-    if (!far) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        if (vLf.z > 1.5) { vec2 q = vTwWorld.xz * 0.5 + vTwWorld.y * vec2(0.31, 0.43), f = fract(q);
-          vec4 lt = textureGrad(uLeafTex, vec2(0.5 + 0.5 * f.x, 0.25 * f.y), dFdx(q) * vec2(0.5, 0.25), dFdy(q) * vec2(0.5, 0.25));
-          diffuseColor.rgb *= mix(vec3(0.5), lt.rgb * 1.25, smoothstep(0.2, 0.6, lt.a)); }`);
+    // the solid heart of a leaf mass is what you see from under it: it carries the leaves' own drawing, and where it turns away from the eye it is
+    // cut out along the leaves, so its edge is foliage and not a slab. The far crowns (plain blobs) get the same from a sum of waves.
+    // Wood in the leaf material (limbs, leaning trunks) keeps the colour of bark: the instance tint is a green
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        ${far ? '' : 'if (vLf.z > 1.5)'} { float gz = abs(dot(normalize(vTwNormal), normalize(vTwWorld - cameraPosition)));
+          ${far ? `vec3 w = vTwWorld; float fd = 1.0 - smoothstep(260.0, 420.0, length(w - cameraPosition));
+          float n = sin(w.x * 1.9 + 1.4 * sin(w.y * 2.3 + w.z)) + sin(w.y * 3.1 + 1.3 * sin(w.z * 1.7)) + sin(w.z * 2.2 + 1.2 * sin(w.x * 2.6 - w.y));
+          if (fd > 0.0 && n * fd > 0.35 + gz * 4.5) discard;
+          diffuseColor.rgb *= 1.0 + 0.16 * fd * n;`
+    : `vec2 q = (abs(vTwNormal.y) > 0.6 ? vTwWorld.xz : abs(vTwNormal.x) > abs(vTwNormal.z) ? vTwWorld.zy : vTwWorld.xy) * 0.62, f = fract(q);
+          vec4 lt = textureGrad(uLeafTex, vec2(0.5 + 0.5 * f.x, 0.25 + 0.25 * f.y), dFdx(q) * vec2(0.5, 0.25), dFdy(q) * vec2(0.5, 0.25));
+          if (lt.a < 0.45 && gz < 0.6) discard;
+          diffuseColor.rgb *= mix(vec3(0.42), lt.rgb * 1.15, smoothstep(0.2, 0.6, lt.a));`} }
+        ${far ? '' : 'else if (vLf.z < 0.5) diffuseColor.rgb = dot(diffuseColor.rgb, vec3(0.4, 0.45, 0.15)) * vec3(1.32, 1.08, 0.8);'}`);
     // by day the leaves let light through: the underside of the wood glows a dull green instead of going black
-    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * vec3(0.62, 0.74, 0.30) * (1.0 - uNight) * (1.0 - clamp(vTwNormal.y * 0.5 + 0.5, 0.0, 1.0)) * ${far ? '0.35' : '0.8'};
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * vec3(0.62, 0.74, 0.30) * (1.0 - uNight) * (1.0 - clamp(vTwNormal.y * 0.5 + 0.5, 0.0, 1.0)) * ${far ? '0.35' : '(vLf.z > 0.5 ? 0.8 : 0.25)'};
         #include <opaque_fragment>`);
   };
   // near: leaf cards (foliage.js). Used by the lean trees, roofs and the Grandmother Tree, and by the crowns within LOD_B metres.
@@ -150,7 +159,7 @@ function mats() {
 const BARK = C('#5f5040'), BARK_L = C('#8c7a60'), MUD = C('#3b3529'), BARN = C('#a8a28c');
 const LEAF0 = C('#2b5a33'), LEAF1 = C('#4f8a43'), LEAF2 = C('#79ad57');
 const LEAF3 = C('#a9c85e'), LEAFD = C('#24491f');
-const tc = new THREE.Color();
+const tc = new THREE.Color(), LEAFY = ['bushy', 'twig', 'bushy'];   // small leaves, many to a card: the broad rosettes read as single leaves a metre wide
 /** Leaf colour for a card: dark below, lighter above, every card its own tone, a few sun-yellow ones (foliage.js cluster col). */
 function leafCol(y0, h, hi = LEAF1) {
   return (p, t) => { lerpC(LEAF0, hi, (p.y - y0) / h * 0.85 + t * 0.4 - 0.15, tc); if (t > 0.9) tc.lerp(LEAF3, 0.35); return tc; };
@@ -158,8 +167,8 @@ function leafCol(y0, h, hi = LEAF1) {
 /** One leaf mass: a dark solid core and leaf cards over it (foliage.js). rx, ry, rz in metres, centre cx, cy, cz; y0, h: the height band the colour runs over. */
 function leafMass(bld, cx, cy, cz, rx, ry, rz, n, y0, h, swayY, swayK, hi, size = [1.1, 1.9], solid = true) {   // solid false: cards only, for what a camera sits under (tunnel roofs, leaning crowns)
   const sw = (v) => Math.max(0, v.y - swayY) * swayK;
-  if (solid) core(bld, blobGeo(0, 0.25, bld.rng() * 40), M4(cx, cy + ry * 0.05, cz, 0, bld.rng() * 6, 0, rx * 0.56, ry * 0.6, rz * 0.56), (v) => lerpC(LEAFD, LEAF0, (v.y - cy + ry) / (2 * ry), tc), { jitter: 0.12, sway: sw });
-  cluster(bld, { c: new V3(cx, cy, cz), rx, ry, rz, n, size, col: leafCol(y0, h, hi), sway: sw, belly: 0.25 });
+  if (solid) core(bld, blobGeo(0, 0.25, bld.rng() * 40), M4(cx, cy + ry * 0.05, cz, 0, bld.rng() * 6, 0, rx * 0.72, ry * 0.74, rz * 0.72), (v) => lerpC(LEAF0, hi, (v.y - cy + ry * 0.6) / (1.5 * ry), tc), { jitter: 0.12, sway: sw });
+  cluster(bld, { c: new V3(cx, cy, cz), rx, ry, rz, n, size, cells: LEAFY, col: leafCol(y0, h, hi), sway: sw, belly: 0.25 });
 }
 function barkCol(v) { // muddy below the waterline, a pale band of barnacles and oysters at it, bark above
   if (v.y < -0.25) return lerpC(MUD, BARK, (v.y + 1.4) / 1.2, tc);
@@ -192,11 +201,11 @@ function* geosG() {   // built once per session, a piece per step
   if (GEO) return GEO;
   // near: trunk and nine prop roots, aerial roots dropping from the low branches
   const hi = new Builder(5101);
-  hi.add(tubeGeo([new V3(0.02, 0.35, 0), new V3(0, 1.15, 0.02), new V3(-0.06, 3.0, 0.06), new V3(0.02, 4.7, 0)], [0.035, 0.23, 0.16, 0.1], 6, false), null, barkCol);
-  for (const r of ROOTS) hi.add(tubeGeo(rootCurve(r.a, r.R, r.y0, 8), [0.1, 0.088, 0.078, 0.07, 0.063, 0.057, 0.053, 0.05], 4, false), null, barkCol);   // (seven pieces: five showed their knees)
+  hi.add(tubeGeo([new V3(0.02, 0.74, 0), new V3(0.01, 0.84, 0), new V3(0, 1.3, 0.02), new V3(-0.06, 3.0, 0.06), new V3(0.02, 4.7, 0)], [0.05, 0.19, 0.22, 0.16, 0.1], 6, false), null, barkCol);
+  for (const r of ROOTS) hi.add(tubeGeo(rootCurve(r.a, r.R, r.y0, 8), [0.1, 0.088, 0.078, 0.07, 0.063, 0.057, 0.053, 0.05], 5, false), null, barkCol);   // (seven pieces: five showed their knees)
   for (let k = 0; k < 3; k++) {   // aerial (drop) roots from the branches straight down into the water
-    const a = 0.7 + k * 2.1, x = Math.sin(a) * 1.6, z = Math.cos(a) * 1.6;
-    hi.add(tubeGeo([new V3(0, 3.0, 0), new V3(x * 0.42, 3.72, z * 0.42), new V3(x * 0.74, 3.84, z * 0.74), new V3(x * 0.93, 3.42, z * 0.93), new V3(x * 1.0, 2.3, z * 1.0), new V3(x * 1.06, -1.2, z * 1.06)], [0.075, 0.062, 0.05, 0.042, 0.036, 0.03], 3, false), null, barkCol);
+    const a = 0.3 + k * 2.1, d = 1.15 + k * 0.22, x = Math.sin(a) * d, z = Math.cos(a) * d;   // (out of the leaves over them, not in a hoop from the trunk)
+    hi.add(tubeGeo([new V3(x * 0.9, 4.9, z * 0.9), new V3(x * 0.98, 3.3, z * 1.02), new V3(x * 1.05, 1.4, z * 0.98), new V3(x * 1.02, -1.2, z * 1.04)], [0.03, 0.034, 0.03, 0.036], 3, false), null, barkCol);
   }
   // far: the trunk and four of the same roots, a little thinner so they hide inside the near ones
   // (the water's edge is what you see from the sea: five arching roots, thick enough to read from 100 m, and a trunk that bends)

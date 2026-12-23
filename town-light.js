@@ -66,7 +66,7 @@ function lightAt(near, x, y, z, nx, ny, nz) {
     if (!cut) for (let i = 0; i < l.near.length; i++) if (l.near[i] !== l.last && cutBy(l.near[i], l.x, l.y, l.z, px, py, pz)) { cut = true; l.last = l.near[i]; break; }
     if (!cut) sum += v;
   }
-  return sum > 0.55 ? 0.55 + (sum - 0.55) * 0.4 : sum;   // a wall right beside a lamp, or between two, does not burn out
+  const kn = ny > 0.7 ? 0.5 : 0.3; return sum > kn ? kn + (sum - kn) * 0.25 : sum;   // a wall right beside a lamp, or between two, does not burn out
 }
 /** Lay the light of `src` on triangles [t0, t1) of the solid target b; put(three corners: x, y, z, r, g, b, light; the triangle's number) takes each lit piece. */
 function* litTriangles(b, tris, src, put, over, seen, H, grid = gridOf(src), list = null) {
