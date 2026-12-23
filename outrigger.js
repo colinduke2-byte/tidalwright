@@ -76,7 +76,7 @@ export const HULL = { name: 'outrigger', paint: { hull: '#7a5434', stripe: '#c45
 export const YARD = { id: 'outrigger', name: 'Reef outrigger', price: 3500, crew: 2, carries: 2, holdK: 0.45, lengthM: 7.5, regionYard: 'coral', mastH: 4.7, draught: 0.3, wide: 3.0,
   text: 'A 7.5 metre sailing canoe from the far coral chain: a slim hull with a single float to port on two long booms, a small platform over the booms, and one low, wide sprit sail. She floats in 0.3 metres of water and is very fast on a reach in flat water. She points poorly, and in a head sea she is wet and slow. She is steered with a paddle, carries two paddles, two crew and a small hold.',
   tune: { hull: 1.32, acc: 1.25, turn: 1.1, turnLag: 1.1, flow: 2.2, heel: 0.5, lee: 1.45, knock: 0.9, gale: -1, point: -0.12, ground: 0.3, punch: 2.4 }, K: 0.9,
-  stats: { speed: 10.3, turn: 4.6, accel: 4.6, heel: 8 } };
+  stats: { speed: 10.3, turn: 6.5, accel: 4.6, heel: 8 } };
 OUTRIGGER.yard = YARD;
 // the mangrove canals (mangroves.js BOATS): her float rides 2.61 m out to port, so she needs 5.2 m of clear water about the line she is rowed on,
 // and a little more for her length in the bends. That keeps her out of the sea caves' dinghy-only arches (seacaves.js needOf).

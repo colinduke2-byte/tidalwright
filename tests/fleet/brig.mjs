@@ -98,7 +98,7 @@ check(G.deck.Y[0] > 1.25 && G.deck.Y[0] < 1.35 && Math.min(...G.deck.Y) > 1.2, `
   check(s60 > 6 && s60 < 8, `${s60.toFixed(1)} knots at 60 degrees off the wind (target about 7)`);
   check(s135 > 11 && s135 < 13, `${s135.toFixed(1)} knots on a broad reach (target about 12)`);
   check(s175 > 9 && s175 < 11, `${s175.toFixed(1)} knots on a run (target about 10)`);
-  check(tt > 10 && tt < 14, `half a turn from a beam reach in ${tt.toFixed(1)} s (target about 12)`);
+  check(tt > 15 && tt < 19.5, `half a turn from a beam reach in ${tt.toFixed(1)} s (target about 17: the boats turn at the pace of their size, heel.js HELM_TABLE)`);
   check(h14 < 10 && h11 < 10, `heel close-hauled ${h14.toFixed(1)} degrees in 14 knots, ${h11.toFixed(1)} in 21 (under 10)`); }
 
 console.log(fails ? `${fails} check(s) failed` : 'every brigantine check passed');

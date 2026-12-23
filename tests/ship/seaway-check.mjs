@@ -20,7 +20,7 @@ const { SHARED } = await import('../../shared.js');
 const { createOcean, createBoat } = await import('../../ocean.js');
 const { refitBoatModel } = await import('../../ship.js');
 const { applyTune, createSailPlan } = await import('../../shipyard.js');
-const { GUST } = await import('../../gusts.js');
+const { GUST } = await import('../../gusts.js'), { FORCE } = await import('../../seaforce.js');
 
 const only = process.argv[2] && process.argv[2] !== 'all' ? process.argv[2].split(',') : ['calm', 'surf', 'head', 'comfort', 'gust', 'field'];
 const tiers = process.argv[3] ? process.argv[3].split(',').map(Number) : [0, 1, 2, 3, 4, 5];
@@ -33,6 +33,9 @@ let fails = 0;
 const check = (ok, what) => { console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails++; };
 
 // ── calm: the trace script ──
+// The record was made with the helm of version 69 and before a boat felt her own wake (heel.js HELM_TABLE, seaforce.js createTrack): the old helm is put
+// back and her own wake is off while this is sailed, so the limit still guards everything else to the last bit. Those two: turn-node.mjs.
+const OLD_HELM = { rateK: 1, lagK: 1, flowK: 1, turnDrag: 0.12, turnLean: -0.02, skid: 0 };
 function trace(gust) {
   const script = (t) => {
     const i = { rudder: 0, trim: 0, crewed: true };
@@ -45,6 +48,7 @@ function trace(gust) {
     const scene = new THREE.Scene(), ocean = createOcean(scene);
     ocean.setWeather({ windDir: WAVE_DIR, windSpeed: 7, wave: 1, chop: 1, gust }); ocean.setRogue(null);
     const boat = createBoat(scene, ocean, { groundAt: () => -30, spawn: { x: 0, z: 0, heading: 2.2 } });
+    Object.assign(boat.tune, OLD_HELM);
     boat.autoTrim = autoTrim; boat.driveMult = driveMult;
     const rows = []; let t = 0, gmax = 0;
     for (let n = 0; n < 150 * 30; n++) {
@@ -73,9 +77,10 @@ function compare(old, now) {
 if (only.includes('calm')) {
   console.log('calm: the trace.mjs script, fair-weather sea (wave 1), sloop');
   const old = JSON.parse(fs.readFileSync(new URL('trace-old.json', here)));
+  const own = FORCE.own; FORCE.own = 0;
   const c0 = compare(old, trace(0));
   check(c0.worst < CALM_TOL, `no cat's-paws: worst |new - old| over every column ${c0.worst.toExponential(2)} (limit ${CALM_TOL})`);
-  const now = trace(null), c1 = compare(old, now);
+  const now = trace(null), c1 = compare(old, now); FORCE.own = own;
   for (const k of Object.keys(c1.per)) {
     const m = c1.per[k], spd = (r) => r.reduce((s, x) => s + x[4], 0) / r.length, hl = (r) => r.reduce((s, x) => s + Math.abs(x[5]), 0) / r.length;
     console.log(`  with the fair-breeze cat's-paws (${k}): strongest paw felt +${(100 * now[k].gmax).toFixed(0)}% wind; max |new - old| heel ${m[4].toFixed(3)} rad, speed ${m[3].toFixed(2)} m/s, heading ${m[2].toFixed(3)} rad, end position ${Math.hypot(now[k].at(-1)[1] - old[k].at(-1)[1], now[k].at(-1)[2] - old[k].at(-1)[2]).toFixed(1)} m;` +
@@ -208,7 +213,7 @@ if (only.includes('field')) {
     SHARED.time.value = t; O.update(t, new THREE.Vector3(130 * t % 900, 0, -70 * t % 700));
     const tex = U.uGustTex.value.image.data, win = U.uGustWin.value, dir = U.uGustDir.value;
     for (let k = 0; k < 400; k++) {
-      const x = win.x + 300 + ((k * 37) % 20) * 130, z = win.y + 300 + Math.floor(k / 20) * 130;
+      const gap = (win.w * win.z - 600) / 19, x = win.x + 300 + ((k * 37) % 20) * gap, z = win.y + 300 + Math.floor(k / 20) * gap;   // (the whole window, 300 m in from its edges)
       // the shader's twGust, in JS, from the texture
       const cx = Math.floor((x - win.x) / win.z), cz = Math.floor((z - win.y) / win.z); let g = 0;
       for (let j = cz - 1; j <= cz + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) {

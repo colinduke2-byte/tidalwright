@@ -5,7 +5,7 @@
 //   boatsound.update(dt, boat, { aboard, camera, wave })    once a frame (index.html); cheap, nothing before the first click or key
 //
 // Continuous layers (smooth, set ~20 times a second, no allocation per frame):
-//   rush     water along the hull: a dark body plus a hiss; both louder and brighter with speed (and a slow swell in the level)
+//   rush     water along the hull: a dark body plus a hiss; both louder and brighter with speed, and in a hard turn (and a slow swell in the level)
 //   rustle   a very low band-limited cloth rustle under the flaps (luffing)
 //   lap      a quiet lap of water on the hull when she is at anchor or barely moving
 //   whine    a thin hum in the rigging in a hard wind (very quiet)
@@ -27,7 +27,7 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 const MAXV = 14;
 const GAP = { slap: 0.16, slam: 0.7, lap: 0.45, creakH: 1.1, creakR: 1.6, crack: 0.07, tap: 0.4, line: 0.065 };
 // Levels (linear, before the bus). Tuned in tests/audio/boat.mjs against the sea and wind beds of weather.js.
-const K = { rushLo: 0.06, rushHi: 0.02, flap: 0.006, lap: 0.012, whine: 0.0045, slap: 0.085, slam: 0.1, creak: 0.16, crack: 0.085, line: 0.07, bus: 1 };
+const K = { rushLo: 0.06, rushHi: 0.02, turn: 0.011, flap: 0.006, lap: 0.012, whine: 0.0045, slap: 0.085, slam: 0.1, creak: 0.16, crack: 0.085, line: 0.07, bus: 1 };
 
 /** Build the engine on `ctx`, output to `out`. opts: { rand (seeded in tests), log (array: every one-shot is pushed as {t, kind, k}) }. */
 export function createBoatSound(ctx, out, opts = {}) {
@@ -204,7 +204,7 @@ export function createBoatSound(ctx, out, opts = {}) {
     m.acc += dt; if (m.acc < 0.05) return; m.acc = 0;
     const T = (p, x, tc = 0.12) => p.setTargetAtTime(x, now, tc);
     const sea = 1 + 0.35 * clamp(wave - 1, 0, 3);
-    const lo = K.rushLo * Math.pow(v, 1.3) * sea, hi = K.rushHi * Math.pow(v, 2.4) * sea;
+    const sw = sstep(0.35, 1.5, S.sweep || 0) * Math.sqrt(v), lo = K.rushLo * (Math.pow(v, 1.3) + 0.3 * sw) * sea, hi = (K.rushHi * Math.pow(v, 2.4) + K.turn * sw) * sea;   // (sw: a hard turn, the water shoved aside by her quarter)
     T(rushLo.g.gain, lo * big); T(rushLo.f.frequency, (220 + 900 * v) * deep); T(rushHi.g.gain, hi); T(rushHi.f.frequency, 900 + 3200 * v); T(swellG.gain, 0.22 * (lo + hi), 0.3);
     T(rustle.g.gain, K.flap * Math.pow(clamp(S.luff, 0, 1), 1.5) * clamp(S.hoist, 0, 1), 0.2);
     const still = 1 - sstep(0.4, 2.5, S.speed);
@@ -218,7 +218,7 @@ export function createBoatSound(ctx, out, opts = {}) {
 
 // ---- the game's instance: built on the shared bus once the context exists
 let eng = null;
-const S = { speed: 0, heel: 0, pitch: 0, roll: 0, heave: 0, luff: 0, hoist: 1, sheet: 0, aws: 0, wave: 1, anchored: false, dist: 0, under: false, size: 1 };
+const S = { speed: 0, heel: 0, pitch: 0, roll: 0, heave: 0, luff: 0, hoist: 1, sheet: 0, aws: 0, wave: 1, anchored: false, dist: 0, under: false, size: 1, sweep: 0 };
 audio.onReady((ctx) => { try { eng = createBoatSound(ctx, audio.outside || audio.out); } catch (e) { eng = null; /* sound is a nicety */ } });
 
 export const boatsound = {
@@ -230,6 +230,7 @@ export const boatsound = {
     const g = boat.group, r = g && g.rotation, p = boat.position, cam = env.camera && env.camera.position;
     S.speed = Math.abs(boat.speed) || 0; S.heel = boat.press ?? boat.heel ?? 0; S.pitch = r ? -r.x : 0; S.roll = r ? r.z : 0; S.heave = p ? p.y : 0;
     S.luff = boat.luffing || 0; S.hoist = boat.hoist ?? 1; S.sheet = boat.sheet || 0; S.aws = boat.aws || 0; S.wave = env.wave > 0 ? env.wave : 1;
+    S.sweep = Math.abs(boat.yawRate || 0) * (boat.tune?.b1 || 2.8);
     S.anchored = !!boat.anchored; S.under = audio.underwater; S.size = env.size > 0 ? env.size : 1;
     S.dist = env.aboard || !cam || !p ? 0 : Math.hypot(cam.x - p.x, cam.y - p.y, cam.z - p.z);
     try { eng.update(c.currentTime, dt, S); } catch (e) { /* sound is a nicety */ }

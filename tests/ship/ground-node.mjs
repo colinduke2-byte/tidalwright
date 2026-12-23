@@ -35,6 +35,8 @@ const SHORES = {
 };
 // The record was made in still water: no coastal stream or surf (seaforce.js, tests/water/wavefield-node.mjs checks those), which
 // would carry her a hand's breadth sideways on the way in. Everything about how and where she grounds is checked as before.
+// (the record was made with the helm of before 22 December 2026, heel.js HELM_TABLE: these are its numbers)
+const OLD_HELM = { rateK: 1, lagK: 1, flowK: 1, turnDrag: 0.12, turnLean: -0.02 }, OLD_SKID = { cutter: 0.03, schooner: 0.05, classic: 0.07, dinghy: 0.02, skiff: 0.09, smack: 0.05 };
 FORCE.stream = FORCE.rush = FORCE.back = FORCE.shoal = 0;
 // And in the even wind and the cat's-paws of that day (windfield.js and gusts.js have their own checks, tests/wx/windfield-node.mjs).
 WINDF.lee = 1; WINDF.funnel = WINDF.corner = WINDF.cushion = WINDF.ahead = WINDF.behind = 0;
@@ -46,7 +48,7 @@ function run(tier, shore) {
   // is 51.5 m ahead of her origin, past them; every boat before her starts at 0, as in the record)
   const back = Math.max(0, (tier ? RIG[tier].bow - 0.2 : 3.5) - 25);
   const boat = createBoat(scene, ocean, { groundAt: ground, spawn: { x: 0, z: -back, heading: 0 } });
-  applyTune(boat, tier, {});
+  applyTune(boat, tier, {}); Object.assign(boat.tune, OLD_HELM, { skid: OLD_SKID[TIERS[tier].id] || 0 });
   boat.position.set(0, 0, -back); boat.heading = 0;
   let t = 0, hitN = -1, at = null, after = null;
   for (let n = 0; n < 30 * 40; n++) {
@@ -92,7 +94,7 @@ for (let tier = 0; tier < TIERS.length; tier++) {
   const scene = new THREE.Scene(), ocean = createOcean(scene); ocean.setWeather({ windSpeed: 4, wave: 0.1 });
   const ground = (x, z) => (z > 40 ? -0.2 : -2.4 + 0.02 * Math.sin(x * 0.9));
   const boat = createBoat(scene, ocean, { groundAt: ground, spawn: { x: 0, z: 0, heading: 0 } });
-  applyTune(boat, tier, {});
+  applyTune(boat, tier, {}); Object.assign(boat.tune, OLD_HELM, { skid: OLD_SKID[TIERS[tier].id] || 0 });
   boat.position.set(0, 0, 40.3 - boat.tune.probes[0]); boat.heading = 0;   // her forefoot 0.3 m into the wall
   let t = 0; const z0 = boat.position.z, x0 = boat.position.x;
   for (let n = 0; n < 90; n++) { t += DT; SHARED.time.value = t; ocean.update(t, boat.position); boat.heading = 0; boat.speed = -0.6; boat.update(DT, t, { rudder: 0, trim: 0, crewed: true }); }

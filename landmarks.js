@@ -1404,6 +1404,9 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
     get found() { return found('lm:' + r.L.id); }, get rumoured() { return rumoured(r.L); }, get hint() { return r.L.rumour ? r.L.rumour.text : ''; },
     /** a note found there (the keeper's log, the bottle), for the journal */
     get paper() { const id = PAPERS[r.L.id]; return id && found(id) ? NOTES[id] : null; } }));
+  // the places in the open water are in neither list until they have been found: nobody is told that there is something to look for
+  const quietRecs = recs.slice(named).filter((q) => q.L.name), quietPlaces = quietRecs.map((q) => ({ id: q.L.id, name: q.L.name, kind: q.L.kind, surface: true, note: q.L.line || '', x: q.x, z: q.z, found: true, rumoured: false, hint: '', paper: null }));
+  const shownPlaces = () => { const more = quietPlaces.filter((q) => found('lm:' + q.id)); return more.length ? places.concat(more) : places; };
   const mapList = [];
   function mapPlaces() {
     mapList.length = 0;
@@ -1412,6 +1415,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
       if (found('lm:' + L.id)) mapList.push({ id: 'lm-' + L.id, kind: 'landmark', name: L.name, x: Math.round(L.x), z: Math.round(L.z), always: true });   // the Drifter: the middle of its loop
       else if (rumoured(L)) { const h = (L.x * 7 + L.z * 13) % 360; mapList.push({ id: 'lm-' + L.id, kind: 'landmark-rumour', name: L.name + '?', x: Math.round(L.x + 140 * Math.sin(h)), z: Math.round(L.z + 140 * Math.cos(h)), always: true }); }
     }
+    for (const q of quietPlaces) if (found('lm:' + q.id)) mapList.push({ id: 'lm-' + q.id, kind: 'landmark', name: q.name, x: Math.round(q.x), z: Math.round(q.z), always: true });
     return mapList;
   }
   // where animals gather (pelagic.js); the array and its objects are reused
@@ -1488,7 +1492,11 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   let findT = 0, nearT = 0, warnedWhirl = false, warnedCold = false;
   const _pp = new THREE.Vector3();
   function markFound(r) {
-    if (r.L.quiet) { foundMap()['lm:' + r.L.id] = state.g.day || 1; return; }
+    if (r.L.quiet) {   // on the map and in the journal from now on; four of them have a line, the others say nothing
+      foundMap()['lm:' + r.L.id] = state.g.day || 1; state.save && state.save(); syncMap();
+      if (r.L.line) ui.toast(`You found ${r.L.name.replace(/^The /, 'the ')}`, r.L.line);
+      return;
+    }
     foundMap()['lm:' + r.L.id] = state.g.day || 1; state.save && state.save();
     const first = r.L.note.split(/(?<=\.)\s/)[0];
     ui.toast(`You found ${r.L.name.replace(/^The /, 'the ')}`, first);
@@ -1496,7 +1504,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
     for (const fn of findFns) { try { fn(places.find((q) => q.id === r.L.id)); } catch (e) { console.error(e); } }
   }
   const api = {
-    LANDMARKS, places, stats, recs, NOTES, LOOT, darkness: 0,
+    LANDMARKS, get places() { return shownPlaces(); }, stats, recs, NOTES, LOOT, darkness: 0,
     collide, solidAt, boatGround, mapPlaces, lifeSpots, say: ui.toast,
     onFind(fn) { findFns.push(fn); return () => { const i = findFns.indexOf(fn); if (i >= 0) findFns.splice(i, 1); }; },
     isFound(id) { return found('lm:' + id) || found(id); },

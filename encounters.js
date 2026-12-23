@@ -723,6 +723,8 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
     get(id) { return active.get(id) ?? null; },
     /** Debug: start `kind` now near the player whatever the conditions. Returns true if it started. */
     force(kind) { if (!MAKERS[kind]) return false; end(kind); return !!start(kind, true); },
+    /** A side quest's whales (quest-parts.js): `kind` passes (x, z), heading h, for somebody watching from the shore. A guest sees it as any other. */
+    pass(kind, x, z, h) { return active.has(kind) ? false : !!start(kind, true, { s: Math.floor(Math.random() * 1e6), f: 1, c: { x: r2(x), z: r2(z), px: r2(x), py: 0, pz: r2(z), fx: r2(Math.sin(h)), fz: r2(Math.cos(h)), h: r2(h), ob: 1, iw: 0, m: 'helm' } }); },
     stop(kind) { if (kind) end(kind); else for (const id of [...active.keys()]) end(id); },
     conditions() { return snapshot(); },
     // Phase 11 (3.4), the open sea (see the header)
@@ -932,6 +934,7 @@ function makeWhale(K, c, forced) {
   const blow = () => { herd.blow(0); K.sound.blow(K.vol(W.x, W.z)); };
   return {
     species: ['humpback'],
+    get position() { return W.y > -5 ? W : null; },   // up: the camera can find her (wildlife.js)
     update(dt, t) {
       const [phase, dur] = plan[pi]; pt += dt; const p = clamp(pt / dur, 0, 1);
       const fwdX = Math.sin(W.yaw), fwdZ = Math.cos(W.yaw);

@@ -484,5 +484,5 @@ export function seaPlaces(env, kit) {
 
   const MAKE = { steeple, steamer, organ, masts, lightship, temple, wreck, watchman };
   const run = (g) => { let s; do { s = g.next(); } while (!s.done); return s.value; };
-  return PLACES.map((p) => ({ p, d: MAKE[p.kind]({ id: p.id, x: p.x, z: p.z }) })).map(({ p, d }) => ({ d: { ...d, farGen: d.far, far: (ctx) => run(d.far(ctx || { clock: { over: () => false } })) }, L: { id: p.id, name: p.id, kind: p.kind, note: '', surface: true, quiet: true, x: p.x, z: p.z, findR: p.findR, life: p.life } }));
+  return PLACES.map((p) => ({ p, d: MAKE[p.kind]({ id: p.id, x: p.x, z: p.z }) })).map(({ p, d }) => ({ d: { ...d, farGen: d.far, far: (ctx) => run(d.far(ctx || { clock: { over: () => false } })) }, L: { id: p.id, name: p.name || '', line: p.line || '', kind: p.kind, note: '', surface: true, quiet: true, x: p.x, z: p.z, findR: p.findR, life: p.life } }));
 }

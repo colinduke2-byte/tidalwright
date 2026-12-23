@@ -115,7 +115,7 @@ function newState(hour = 12) {
 {
   const { QUESTS, WAITING, createQuests, advance, stepOf } = Qm;
   const draft = fs.readFileSync(new URL('docs/drafts/phase7-side-quests.md', ROOT), 'utf8');
-  ok('10 quests load and 26 wait, together the draft\'s 36', QUESTS.length === 10 && WAITING.length === 26 && new Set([...QUESTS.map((q) => q.n), ...WAITING.map((w) => w.n)]).size === 36);
+  ok('36 quests load and none waits: the draft\'s 36', QUESTS.length === 36 && WAITING.length === 0 && new Set([...QUESTS.map((q) => q.n), ...WAITING.map((w) => w.n)]).size === 36);
   const off = [];
   for (const Q of QUESTS) { if (!draft.includes(`**${Q.n}. ${Q.title}`)) off.push(Q.id + ' title'); if (!draft.includes(Q.start)) off.push(Q.id + ' start'); for (const c of ['a', 'b']) if (!draft.includes(Q.close[c])) off.push(Q.id + ' close ' + c); }
   ok('the quests\' titles, opening and closing lines are the draft\'s', off.length === 0, off.join(', '));
@@ -125,7 +125,8 @@ function newState(hour = 12) {
     : S.k === 'release' ? { type: 'release', sp: S.sp } : S.k === 'photo' ? { type: 'photo', key: S.key, stars: 3 }
     : S.k === 'spot' ? { type: 'spot', bird: S.bird, t: k * 10 } : S.k === 'haul' ? { type: 'catch', sp: S.sp || 'bluecrab', method: 'trap', x: S.apart ? 40 : 2, z: 0 } : null;
   let walked = 0;
-  for (const Q of QUESTS) for (const c of ['a', 'b']) {
+  const { WHEN } = await import('../../quests-more.js');   // the later 26 are played both ways in tests/quests/walk-node.mjs
+  for (const Q of QUESTS.filter((q) => !WHEN[q.id])) for (const c of ['a', 'b']) {
     const st = newState(Q.night ? 22 : 12); st.g.money = 0;
     const pl = { position: { x: I[Q.island].x, y: 1, z: I[Q.island].z }, mode: 'walk' };
     const rowing = { out: false };
