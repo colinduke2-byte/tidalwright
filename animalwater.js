@@ -355,6 +355,16 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
     if (G.cet && L < 5 && U > 3 && front < 0) {   // carried on the bow wave: a pressed swell of water stands over and ahead of the head
       const e = G.z[0] * s + 0.3, hy = y + sp * e - seaN; if (hy > -1.1) { A[4] += dt * 7 * k; if (A[4] > 1) { A[4] = 0; crest(x + fxx * e, z + fzz * e, yaw + Math.PI / 2 + rr(-0.25, 0.25), b.vx, b.vz, 0.5 + 0.1 * Math.min(U, 7), 0.8, 0.75 * (1 + hy / 1.1)); } }
     }
+    if (L > 3 && back >= 0 && U > 0.9 && b.vy < 3 && Math.abs(pitch) < 0.9) {   // a big body swimming half out: water piles up before its shoulders and pours off to both sides, and a broken white road stays behind it
+      let i = front; while (i < back && b.out[i] === 2) i++;   // (where the skin meets the sea: its head may be clear of it)
+      const v = Math.min(U, 6), w = G.w[i] * s, zi = G.z[i] * s; A[6] += dt * k * (1.2 + v) * 0.9; if (A[6] > 1 && b.out[i] === 1) {
+        A[6] = 0; for (let sd = -1; sd <= 1; sd += 2) { const e = w * rr(0.8, 1.05), q = zi + rr(-0.5, 0.3) * L / NS, qx = x + fxx * q + lx * sd * e, qz = z + fzz * q + lz * sd * e, o = 0.09 * v;
+          fx.spawn(WK.foam, qx, seaN + 0.08, qz, b.vx * 0.3 + lx * sd * o, 0, b.vz * 0.3 + lz * sd * o, (0.16 + 0.26 * big) * rr(0.5, 1.4), rr(1, 2), 0.6, 0, 0.9);
+          crest(qx + lx * sd * 0.12, qz + lz * sd * 0.12, yaw + sd * 0.35, b.vx * 0.5 + lx * sd * o * 2, b.vz * 0.5 + lz * sd * o * 2, (0.35 + 0.45 * big) * rr(0.7, 1.3), rr(0.8, 1.4), 1);
+          if (v > 1.6 && r() < 0.6) sheet(qx, qz, (0.1 + 0.075 * v) * (0.6 + 0.7 * big), 0.9, 0.5, b.vx * 0.6 + lx * sd * o, b.vz * 0.6 + lz * sd * o, 0.6);
+          for (let n = Math.floor(v * 0.8 * k + r()); n > 0; n--) drop(qx, seaN + 0.05, qz, b.vx * 0.7 + lx * sd * rr(0.2, 0.9), rr(0.3, 0.45) * v, b.vz * 0.7 + lz * sd * rr(0.2, 0.9), ds * 0.9, seaN); } }
+      A[7] += dt * k * (0.4 + 0.5 * v); if (A[7] > 1) { A[7] = 0; const q = G.z[back] * s, e = G.w[back] * s + 0.15; foamAt(x + fxx * q, z + fzz * q, e, (0.18 + 0.32 * big) * rr(0.6, 1.4), 2.6 + 1.6 * big, 0.6, 0.15); }
+    }
     // the first of it to part the water, and a back fin on its own, push a small V
     const h = Math.atan2(b.vx, b.vz);
     if (U > 0.6 && front >= 0 && b.out[front] === 1 && Math.abs(pitch) < 0.7) { A[0] += dt * (1.5 + U) * 0.9; if (A[0] > 1) { A[0] = 0; const zi = G.z[front] * s; vee(x + fxx * zi, z + fzz * zi, h, U, G.w[front] * s + 0.05, 0.32 + 0.85 * big, (L > 3 ? 0.95 : 0.8) * k, L > 3 ? 1.35 : 1); } }

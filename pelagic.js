@@ -720,11 +720,11 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
           if (boat && a.k > 0) clearHull(a, a.st === 1 ? a.vx * 0.5 : a.vx, dt);
           if (a.st === 1) {   // touched down: the tail beats on the water, leaving a line of rings, then a second glide
             const s = a.k * a.vx * 0.5, x = a.sx + Math.sin(a.yaw) * s, z = a.sz + Math.cos(a.yaw) * s;
-            a.w2 -= dt; if (a.w2 <= 0) { a.w2 = F.ringEvery; ripples.add(x, z, 0.3, 'splash'); if (SEA) SEA.foamAt(x, z, 0.04, 0.1, 1.5, 0.75, 0.05); }
+            a.w2 -= dt; if (a.w2 <= 0) { a.w2 = F.ringEvery; ripples.add(x, z, 0.3, 'splash'); if (SEA) { const e = (a.beat = -(a.beat || 1)) * 0.09, fx = x + Math.cos(a.yaw) * e, fz = z - Math.sin(a.yaw) * e; SEA.foamAt(fx, fz, 0.03, 0.22, 1.8, 0.8, 0.05); SEA.crown(5, fx, H(fx, fz, t), fz, 0.04, 1.3, 0.5, 0.014, Math.sin(a.yaw) * 1.5, Math.cos(a.yaw) * 1.5); } }
             if (a.k >= a.sy) { a.st = 2; a.sx = x; a.sz = z; a.k = 0; a.t *= span(F.second, rnd()); a.oy *= 0.75; a.lt = 1; }
             place(a, x, H(x, z, t) - 0.03, z, a.yaw, -0.06, Math.sin(a.k * 21 + a.ph) * 0.2, a.s * 1.2); swim(a, dt, 3); break;
           }
-          if (!a.lt) { a.lt = 1; ripples.add(a.sx, a.sz, 0.45, 'splash'); if (SEA) for (let q = 0; q < 6; q++) SEA.foamAt(a.sx + Math.sin(a.yaw) * q * 0.4, a.sz + Math.cos(a.yaw) * q * 0.4, 0.05, 0.17, 1.9, 0.9, 0.05); }   // the tail's trace where it leaves
+          if (!a.lt) { a.lt = 1; ripples.add(a.sx, a.sz, 0.45, 'splash'); if (SEA) for (let q = 0; q < 8; q++) { const e = (q & 1 ? 1 : -1) * 0.1, fx = a.sx + Math.sin(a.yaw) * (q - 4) * 0.42 + Math.cos(a.yaw) * e, fz = a.sz + Math.cos(a.yaw) * (q - 4) * 0.42 - Math.sin(a.yaw) * e; SEA.foamAt(fx, fz, 0.03, 0.24, 2, 0.8, 0.05); if (q > 2) SEA.crown(4, fx, H(fx, fz, t), fz, 0.05, 1.5, 0.5, 0.015, Math.sin(a.yaw) * 2, Math.cos(a.yaw) * 2); } }   // the tail's trace where it leaves
           const s = a.k * a.vx, x = a.sx + Math.sin(a.yaw) * s, z = a.sz + Math.cos(a.yaw) * s, u = a.k / a.t;
           if (a.k > a.t || G(x, z) > -0.6) {   // back in the water (or the glide reached the shallows)
             ripples.add(x, z, 0.4, 'splash'); if (SEA) SEA.plunge(x, z, 0.05, 5, Math.sin(a.yaw) * 6, Math.cos(a.yaw) * 6);

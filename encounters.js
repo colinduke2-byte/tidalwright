@@ -1067,7 +1067,7 @@ function makeDolphins(K, c, forced) {
   return {
     species: ['dolphin'],
     update(dt, t) {
-      const E = this, h = B.heading, bfx = Math.sin(h), bfz = Math.cos(h), bs = Math.abs(B.speed || 0), still = bs < 1.2; bored = still ? bored + dt : Math.max(0, bored - dt); const leaving = E.t > RIDE || bored > 26; if (leaving && E.left === undefined) E.left = E.t;
+      const E = this, h = B.heading, bfx = Math.sin(h), bfz = Math.cos(h), bs = Math.abs(B.speed || 0), still = bs < 1.2, Dv = K.player.position, inW = still && (K.player.mode === 'swim' || K.player.mode === 'dive') && Math.hypot(Dv.x - B.position.x, Dv.z - B.position.z) < 45; bored = still ? bored + (inW ? 0.35 : 1) * dt : Math.max(0, bored - dt); const leaving = E.t > RIDE || bored > 26; if (leaving && E.left === undefined) E.left = E.t;
       if ((whistleT -= dt) <= 0) { whistleT = vrnd(2.5, 6); if (!leaving) K.sound.whistle(K.vol(B.position.x, B.position.z, 80)); }
       let anyNear = false;
       for (let i = 0; i < N; i++) {
@@ -1078,6 +1078,8 @@ function makeDolphins(K, c, forced) {
         let tx, tz, ty;
         if (gone) { const w = d.way + 0.25 * Math.sin(t * 0.4 + d.ph); tx = d.x + Math.sin(w) * 30; tz = d.z + Math.cos(w) * 30; ty = E.t - E.left < d.go + 9 ? -0.9 : -6;   // away together, porpoising low and fast, then down
           const rx = (d.x - B.position.x) * bfz - (d.z - B.position.z) * bfx, rz = (d.x - B.position.x) * bfx + (d.z - B.position.z) * bfz, hb = (B.hullBow ?? 3.5) + 3; if (Math.abs(rx) < 4 + hb * 0.15 && Math.abs(rz) < hb + 2) { const sd = rx >= 0 ? 1 : -1; tx = d.x + bfz * sd * 12 + bfx * 6; tz = d.z - bfx * sd * 12 + bfz * 6; } }   // (never across her)
+        else if (inW && i % 3 !== 2) {   // someone in the water by a boat at rest is worth a look: most of them come round the diver, each on its own ring, in close and out again, at the diver's own depth
+          d.ang += dt * (0.5 + 0.08 * i) * d.sd; const r = 4.6 + (i >> 1) * 1.1 + 1.6 * Math.sin(t * 0.31 + d.ph); tx = Dv.x + Math.sin(d.ang) * r; tz = Dv.z + Math.cos(d.ang) * r; ty = clamp(Dv.y + 0.4 + 1.3 * Math.sin(t * 0.43 + d.ph), -14, -0.8); }
         else if (still) { d.ang += dt * 0.35; const r = 7 + (i % 3) * 1.5 + Math.max(0, (B.hullBow ?? 3.5) - 3.5) * 1.3; tx = B.position.x + Math.sin(d.ang) * r; tz = B.position.z + Math.cos(d.ang) * r; ty = -d.depth - 0.4; }
         else { const ah = d.ahead + Math.max(0, (B.hullBow ?? 3.5) - 3.5) * 1.1 + ((B.hullBow ?? 3.5) > 3.6 ? 1.3 : 0);   // a longer hull (shipyard.js hullBow): ride beyond her stem, not inside it
           // now and then one peels off the bow, runs out abeam where the helm can see it, leaps there, and comes back to the wave

@@ -521,7 +521,7 @@ vec3 slBody(vec3 f, float s) {
   if (uBarA.z > 0.0) {
     float k = (s - uBarA.x) / (uBarA.y - uBarA.x);
     float q = abs(fract(k * uBarA.z) - 0.5);
-    float m = (1.0 - slAA(uBarA.w * 0.5, q)) * step(0.0, k) * step(k, 1.0) * slAA(uBarH.x, h) * (1.0 - slAA(uBarH.y, h));
+    float m = (1.0 - slAA(uBarA.w * 0.5 * (uBarA.z < 1.5 && uBarH.y > 1.1 ? sqrt(clamp((h - uBarH.x) * 1.8, 0.0, 1.0)) : 1.0), q)) * step(0.0, k) * step(k, 1.0) * slAA(uBarH.x, h) * (1.0 - slAA(uBarH.y, h));
     c = mix(c, uBarC, m);
   }
   if (uSpotA.x > 0.0) {
