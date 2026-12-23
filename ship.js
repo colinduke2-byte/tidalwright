@@ -3981,7 +3981,7 @@ function buildRudderTier(TB, G, lv) {
 }
 
 const _wr = new THREE.Vector3(), _wq = new THREE.Quaternion(), _YAX = new THREE.Vector3(0, 1, 0), _ZAX = new THREE.Vector3(0, 0, 1);
-const disposeTree = (o) => o.traverse((c) => { if (c.geometry) c.geometry.dispose(); });
+const disposeTree = (o) => o.traverse((c) => { if (c.geometry) c.geometry.dispose(); if (c.skeleton) c.skeleton.dispose(); });   // (the moving parts' bones are a texture on the card)
 const _proxy = { rotation: null, scale: null, position: { x: 0, y: BOOM_Y, z: MAST_Z } };
 /**
  * Rebuild a boat model in place as another tier, with upgrade parts and paint. model: what buildBoatModel returned (the
