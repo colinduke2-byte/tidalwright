@@ -1286,7 +1286,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
       focus.x = f.x; focus.z = f.z; focus.y = Number.isFinite(f.y) ? f.y : 0;
       const jump = Math.hypot(focus.x - lastFX, focus.z - lastFZ) > 250; lastFX = focus.x; lastFZ = focus.z;
       // zone weights and tint, smoothed over a few seconds (snap on the first frame or a teleport)
-      weightsAt(focus.x, focus.z, Wt);
+      weightsAt(focus.x, focus.z, Wt); SHARED.kelpK.value = nearZone('kelp', focus.x, focus.z, 400) ? 1 : 0;   // (no kelp is drawn from farther off, so nothing is seen to switch)
       tintAt(focus.x, focus.z, tintT);
       const k = first || jump ? 1 : 1 - Math.exp(-dt * 0.5);
       for (const key of KINDS) W[key] += (Wt[key] - W[key]) * k;

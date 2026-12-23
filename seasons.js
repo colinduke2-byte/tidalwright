@@ -173,7 +173,7 @@ export function createSeasons({ scene, state, world = null, ocean = null, weathe
     const sk = `${cur.year}:${cur.season}`;
     if (sn.season !== sk) {
       sn.season = sk; const S = R.SEASON_BY_ID[cur.season];
-      toast(`${S.name}, ${S.span.toLowerCase()}`, S.conditions.split('. ')[0] + '. The journal\'s Year page has the rest.');
+      toast(`${S.name}, ${S.span}`, S.conditions.split('. ')[0] + '. The journal\'s Year page has the rest.');
     }
     const F = R.festivalNow(cur.day, off(), cur.hour);
     if (F) {
