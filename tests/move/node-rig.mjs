@@ -34,7 +34,7 @@ export async function playerRig() {
       t += h; SHARED.time.value = t; ocean.update(t, boat.position);
       crew.update(h, t, { keys, pressed });   // (solo: it moves her, as index.html's step does)
       if (R.hold) { boat.position.x = R.hold.x; boat.position.z = R.hold.z; boat.heading = R.hold.heading; boat.speed = 0; }
-      player.update(h, t, { keys, pressed, camYaw: cam.yaw, locked: false, faceAim: false });
+      player.update(h, t, { keys, pressed, camYaw: cam.yaw, locked: false, faceAim: !!R.faceAim });
       pressed.clear();
       cam.update(h);
     },

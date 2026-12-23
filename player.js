@@ -1946,6 +1946,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     // facing: toward the aim while charging (or fishing), otherwise toward the stick
     const mode = player.mode;
     if (st.charging || (st.postT > 0 && isGun())) st.yaw += wrap(Math.atan2(A.dir.x, A.dir.z) - st.yaw) * damp(16, dt);   // (a gun: and just after the shot)
+    else if (input.faceAim && player.tool === 'rod' && player.fishing?.rodState?.face != null) st.yaw += wrap(player.fishing.rodState.face - st.yaw) * damp(9, dt);   // with a line out he faces his float, his lure or the fish, wherever the view is turned (the rod went through him)
     else if (input.faceAim && player.tool === 'rod' && player.aim) st.yaw += wrap(Math.atan2(player.aim.x - position.x, player.aim.z - position.z) - st.yaw) * damp(14, dt);
     else if (mode === 'swim' || mode === 'dive') swimTurn(dt, want, want.lengthSq() > 0.01);   // in the water the body turns in an arc
     else if (want.lengthSq() > 0.01 && !input.locked) {

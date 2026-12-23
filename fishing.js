@@ -636,7 +636,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   let msg = '', msgT = 0, msgTone = '', msgSub = '';
   const bob = new THREE.Vector3(), tip = new THREE.Vector3(), handPos = new THREE.Vector3(), handQ = new THREE.Quaternion(), qW = new THREE.Quaternion();
   const butt = new THREE.Vector3(), reelHandle = new THREE.Vector3(), lureDir = new THREE.Vector3(0, 0, 1);
-  const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand: handPos, butt, reelHandle, tension: 0, lineOut: 0, reelAxis: new THREE.Vector3(1, 0, 0), fore: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), gaffAt: null, get shown() { return rod.visible; }, pitch: 0.95, side: 0, lift: 0 };
+  const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand: handPos, butt, reelHandle, tension: 0, lineOut: 0, reelAxis: new THREE.Vector3(1, 0, 0), fore: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), gaffAt: null, get shown() { return rod.visible; }, face: null, pitch: 0.95, side: 0, lift: 0 };
   api.rodState = rodState; api.tackle = tackle;
   /** weather.js, for the rattler (it calls fish in a storm or fog); without it the page's __tw.weather is read. */
   api.setWeather = (w) => { weatherRef = w; };
@@ -1339,6 +1339,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     rodState.reel = reelRate / (Math.PI * 2);
     // for the arms (rodhold.js, character.js)
     rodState.reelAxis.set(1, 0, 0).transformDirection(rod.matrixWorld); rodState.dir.set(0, 0, 1).transformDirection(rod.matrixWorld); rodState.fore.set(0, -0.004, 0.19).applyMatrix4(rod.matrixWorld);
+    rodState.face = state === 'idle' || state === 'landed' ? null : wrap(yawTarget(lastCtx) + (state === 'fight' ? F.side * 1.05 : 0));   // the way to stand
     rodState.pitch = pitch; rodState.side = state === 'fight' ? F.side || 0 : 0; rodState.lift = state === 'fight' ? F.lift || 0 : 0; rodState.gaffAt = state === 'gaff' && gaff.visible ? gaff.position : null;
   }
 

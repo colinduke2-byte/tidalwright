@@ -57,6 +57,9 @@ for (const pl0 in places) {
   F.reset?.(); let w = { jumpL: 0, jumpR: 0 }, at = ''; for (const [n, s] of [['charge', 0.8], ['whip', 0], ['flight', 0.6], ['wait', 1], ['bite', 0.5], ['fight', 1.2], ['landed', 1]]) { if (!s) continue; D.force(n, undefined, { yaw: P.facing, pin: false }); const q = watch(s); for (const k of ['jumpL', 'jumpR']) if (q[k] > w[k]) { w[k] = q[k]; at = n; } }
   ok(`${pl0}: cast to catch, no hand jumps`, w.jumpL < 0.13 && w.jumpR < 0.13, `${w.jumpL.toFixed(3)} ${w.jumpR.toFixed(3)} m in a frame (${at})`);
 }
+// with a line out he faces it, wherever the view is turned: the rod never goes through him
+places['on the beach'](); D.force('wait', undefined, { yaw: P.facing + 2.4 }); let most = 0; for (let i = 0; i < 150; i++) { R.faceAim = true; step(); if (i > 60) most = Math.max(most, Math.abs(Math.atan2(Math.sin(P.facing - Math.atan2(S.dir.x, S.dir.z)), Math.cos(P.facing - Math.atan2(S.dir.x, S.dir.z))))); } R.faceAim = false;
+ok('he turns to his line', most < 0.2, most.toFixed(2) + ' rad off');
 // sat on the bench: he fishes sitting, his thighs where they were
 places['on deck'](); Object.defineProperty(P, 'benchSeat', { get: () => 0.45, set() {}, configurable: true }); P.tool = 'rod'; for (let i = 0; i < 60; i++) { step(); } D.force('wait'); let hip = 0; for (let i = 0; i < 90; i++) { step(); } hip = rig().LL.hip.rotation.x; D.force('fight', undefined, { yaw: P.facing }); I.held = true; for (let i = 0; i < 60; i++) { D.fight.phase = 'rest'; D.fight.pt = 9; step(); } rig().handL.getWorldPosition(hL);
 ok('sat on the bench: he fishes sitting, the hand on the knob', hip < -0.9 && Math.abs(rig().LL.hip.rotation.x - hip) < 0.1 && hL.distanceTo(S.reelHandle) < 0.06, `${hip.toFixed(2)} ${rig().LL.hip.rotation.x.toFixed(2)} ${hL.distanceTo(S.reelHandle).toFixed(3)}`);

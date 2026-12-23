@@ -163,7 +163,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   const dbg = { events: [], lastEnd: '', aimAt: null, trueCast: false, noSpawn: false, fixedFish: false, safeHands: false };
   function note(e) { dbg.events.push(e); if (dbg.events.length > 60) dbg.events.shift(); }
   const hand = new THREE.Vector3(), tip = new THREE.Vector3(), butt = new THREE.Vector3(), look = new THREE.Vector3();
-  const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand, butt, reelHandle: new THREE.Vector3(), reelAxis: new THREE.Vector3(1, 0, 0), fore: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), gaffAt: null, get shown() { return kitMesh.visible; }, pitch: 0.6, side: 0, lift: 0, tension: 0, lineOut: 0 };
+  const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand, butt, reelHandle: new THREE.Vector3(), reelAxis: new THREE.Vector3(1, 0, 0), fore: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), gaffAt: null, get shown() { return kitMesh.visible; }, get face() { return api.on && raw !== 'idle' && raw !== 'landed' ? wrap(castYaw + (raw === 'fight' ? (F.side || 0) * 1.05 : 0)) : null; }, pitch: 0.6, side: 0, lift: 0, tension: 0, lineOut: 0 };
   api.rodState = rodState;
   let yaw = 0, castYaw = 0, elev = FLY.rod.rest, elevV = 0, bendAmt = 0;
   // casting
