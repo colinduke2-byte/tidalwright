@@ -44,7 +44,7 @@ import { PEOPLE, KEEPER } from './people.js';
 import { createLights, LIGHT } from './lights.js';
 import { COL, loc, P2, post, path, hungFish, cords, Quads, planStreet, dressStreet, segD } from './town-parts.js';
 import { ROOMED, FOLK as INDOORS, roomList, createDoors, paint } from './rooms.js';   // the hall and two houses, furnished, to walk into
-import { roomsSteps } from '../../town-rooms.js';
+import { roomsSteps, roomMaterial } from '../../town-rooms.js';
 import { createIndoors } from '../../town-indoors.js';
 import { SHARED } from '../../shared.js';
 import * as TB from './timber.js';   // the boards, stones, slates and turf over the plain blocks below
@@ -993,7 +993,7 @@ export function townFar(I, H) {
 }
 
 /** Warm items for the package's warm list (fjordland.js warm): one townsperson's rig, built in the warmer's two items (boatkit.js kitWarm). */
-export function townWarm() { const P = PEOPLE[0]; return kitWarm({ rigs: [{ ...P.look, age: P.age, kit: false }] }); }
+export function townWarm() { const P = PEOPLE[0]; return [roomMaterial(), ...kitWarm({ rigs: [{ ...P.look, age: P.age, kit: false }] })]; }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // the people's days (pure)

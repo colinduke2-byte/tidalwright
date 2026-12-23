@@ -32,7 +32,7 @@ import { TAU, N, fbm, sm, mix, clamp, ridged, mulberry, profile } from '../../..
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
 import { strataMaterial, cliffFaces } from '../../../cliff-kit.js';
-import { waterMaterial } from '../../../streams.js';
+import { waterMaterial, FALLS } from '../../../runwater.js';   // FALLS: where they are heard (soundwire.js)
 import { touch } from '../../../watertouch.js';   // the falls beat the fjord white
 import { seabed } from '../seabed.js';
 import { fjordPlan, GNEISS } from './plan.js';
@@ -47,7 +47,10 @@ export const SHELF = { len: 560, depth: 230, top: 6.2 };
 export const gneissMat = () => strataMaterial(GNEISS.bands.map(S.C), S.C(GNEISS.foot));
 /** Programs this kind draws that the shore kit's own set does not hold (the region's warm list takes them), and a townsperson's rig
  *  (task 2.4, town.js townWarm: the character program, linked at sea rather than on arrival). */
-export function warm() { return [gneissMat(), ...townWarm()]; }
+export function warm() { return [gneissMat(), waterMaterial(), spray(), ...townWarm()]; }
+let SPRAY = null;
+/** The falls' spray: one material for all of them. */
+const spray = () => (SPRAY ??= new THREE.PointsMaterial({ size: 9, map: S.softTex(), transparent: true, depthWrite: false, color: '#f2f2ee', opacity: 0.5, sizeAttenuation: true }));
 
 const smin = (a, b, e) => 0.5 * (a + b - Math.sqrt((a - b) * (a - b) + e * e));
 /** A smooth minimum that is exactly min(a, b) once they are k apart (so a feature leaves the ground away from it untouched). */
@@ -395,7 +398,7 @@ export function shape(I) {
       // gullies cut back into the wall; buttresses and ribs stand out from it between them, slanting a little as they climb
       const Tl = Math.max(Tw - base, 60), cut = sm(10, 120, cV), o1 = sm(6, 60, cV), o2 = 1 - sm(Tl * 0.55, Tl * 0.9, cV * kW);
       let c2 = cV; if (cut > 0) c2 -= 26 * G.gully(s + G.crook(s, side, cV), side) * cut;
-      if (o1 > 0 && o2 > 0) c2 += (30 * (ridged(s * 0.0105 + cV * 0.0016 + side * 7.1, G.sd + 2.3) - 0.45) + 9 * (ridged(s * 0.031 - cV * 0.0031 + side * 3.9, G.sd + 5.1) - 0.45)) * o1 * o2;   // (great buttresses some 90 m apart, and ribs on them)
+      if (o1 > 0 && o2 > 0) c2 += (23 * (ridged(s * 0.0105 + cV * 0.0016 + side * 7.1, G.sd + 2.3) - 0.45) + 6 * (ridged(s * 0.031 - cV * 0.0031 + side * 3.9, G.sd + 5.1) - 0.45)) * o1 * o2;   // (great buttresses some 90 m apart, and ribs on them)
       hV = base + wallRise(c2, Tl, kW);
       // benches: soft steps up the wall in places (steeper risers, gentler treads)
       const b1 = sm(15, 40, hV), b2 = 1 - sm(Tw * 0.75, Tw * 0.95, hV), tk = b1 > 0 && b2 > 0 ? 0.22 * sm(-0.15, 0.35, N(s * 0.0013 + side * 2.7, G.sd + 4)) * b1 * b2 : 0;
@@ -890,11 +893,11 @@ export function* build(I, ctx) {
     const p = L.pts;
     for (let i = 0; i < p.length; i += 6) {
       const x = p[i], z = p[i + 1], dens = sm(-0.3, 0.5, N((x - OX) * 0.013 + 2.2, (z - OZ) * 0.013 - 0.7));
-      if (rng() > dens * 0.7 || inTown(x, z, 30) || nearFront(x, z)) continue;
+      if (rng() > dens * 0.6 || inTown(x, z, 30) || nearFront(x, z)) continue;
       const f = P.frame(x, z), side = f.u >= 0 ? 1 : -1, k = 1 + ((rng() * 3.2) | 0);
       for (let j = 0; j < k; j++) {
         const c = -3 + Math.pow(rng(), 1.4) * 9, q = G.shore(f.s + (rng() - 0.5) * 9, side, c), sz = 1.3 + Math.pow(rng(), 1.5) * 4.8;
-        const key = rng() < 0.3 ? 'rockA' : 'rockB';
+        const key = rng() < 0.12 ? 'rockA' : 'rockB';
         const y = wallRock(sc, H, key, q.x, q.z, sz, rng() * TAU, tc.copy(cols[(rng() * 4) | 0]).multiplyScalar(0.46 + rng() * 0.2).clone(), 0.24);
         if (y != null) { apron++; if (y + sz * 0.5 > -0.3 && sz > 1.2) obstacles.push({ x: q.x, z: q.z, r: sz * 0.9 }); }
       }
@@ -943,7 +946,7 @@ export function* build(I, ctx) {
     if (gs < 0.55 || gs < G.gully(s - 9, side) || gs < G.gully(s + 9, side) || G.shelfK(s, side) > 0) continue;
     for (let i = 0; i < 16; i++) {
       const c = Math.pow(rng(), 1.5) * 38, d = (rng() - 0.5) * (10 + c * 0.9), p = G.shore(s + d, side, c);
-      const sz = 0.4 + Math.pow(rng(), 2) * (c < 10 ? 2.2 : 1.2), key = rng() < 0.6 ? 'rockC' : rng() < 0.5 ? 'rockA' : 'slab';
+      const sz = 0.4 + Math.pow(rng(), 2) * (c < 10 ? 2.2 : 1.2), key = rng() < 0.7 ? 'rockC' : rng() < 0.3 ? 'rockA' : 'slab';
       if (H(p.x, p.z) == null) continue;
       if (sc.addOn(H, key, p.x, p.z, { ry: rng() * TAU, s: sz, sy: 0.6 + rng() * 0.4, c: tc.copy(cols[(rng() * 4) | 0]).multiplyScalar(0.9 + rng() * 0.2).clone(), sink: 0.3 }) != null) { scree++; if (sz > 1) obstacles.push({ x: p.x, z: p.z, r: sz }); }
     }
@@ -952,12 +955,12 @@ export function* build(I, ctx) {
   yield 'scree';
   // outcrops on the walls: big blocks of the rock kit, sunk into the slope, whose facets break up the far tiles' long triangles
   let outcrops = 0;
-  for (let i = 0; i < 520 && outcrops < 300; i++) {
+  for (let i = 0; i < 420 && outcrops < 210; i++) {
     if ((i & 7) === 7 && pace.due()) { yield; pace.resume(); }   // (at the top of the loop: a place that is turned down has cost as much as one that is not)
     const side = rng() < 0.5 ? -1 : 1, s = mix(0, G.len + 300, rng()), T = G.tops(s, side), c = 35 + rng() * (T / G.kWall(s, side)) * 1.1, p = G.shore(s, side, c);
     if (inTown(p.x, p.z, 40)) continue;
     G.geo(p.x, p.z, g); if ((g.ice && g.cV < 30) || g.cE < 20) continue;
-    const sz = 2.5 + Math.pow(rng(), 1.7) * 7, key = rng() < 0.6 ? 'rockB' : 'rockA';
+    const sz = 2.5 + Math.pow(rng(), 1.7) * 7, key = rng() < 0.85 ? 'rockB' : 'rockA';
     if (wallRock(sc, H, key, p.x, p.z, sz, Math.atan2(P.d.x, P.d.z) + (rng() - 0.5) * 0.8, tc.copy(cols[(rng() * 4) | 0]).multiplyScalar(0.5 + rng() * 0.18).clone(), 0.55) != null) outcrops++;
   }
   yield 'outcrops';
@@ -1004,7 +1007,7 @@ export function* build(I, ctx) {
   for (const f of fallsPlan(G)) { falls.push({ ...f, ...fallMesh(W, G, H, f) }); if (pace.due()) { yield; pace.resume(); } }
   for (const f of falls) {   // where each meets the fjord: beaten white, no hard edge to it, and its spray hanging over the foot
     K.disposers.push(touch.source({ x: f.x, z: f.z, w: 5, kind: 'fall' }));
-    const p = S.plume(f.x, 0.4, f.z, { count: 24, rise: 10, spread: 8, size: 9, life: 3.8, opacity: 0.5 }); K.group.add(p.obj); K.updaters.push((dt, t, at) => { const on = Math.hypot(at.x - f.x, at.z - f.z) < 900; p.obj.visible = on; if (on) p.update(dt, t); }); K.disposers.push(() => p.dispose());
+    const p = S.plume(f.x, 0.4, f.z, { count: 24, rise: 10, spread: 8, life: 3.8 }); p.obj.material.dispose(); p.obj.material = spray(); K.group.add(p.obj); K.updaters.push((dt, t, at) => { const on = Math.hypot(at.x - f.x, at.z - f.z) < 900; p.obj.visible = on; if (on) p.update(dt, t); }); K.disposers.push(() => p.obj.geometry.dispose());
   }
   if (W.idx.length) {
     const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(W.pos, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(W.col, 3)); fg.setAttribute('aFlow', new THREE.Float32BufferAttribute(W.flow, 3));
@@ -1022,7 +1025,7 @@ export function* build(I, ctx) {
   K.anchors.iceWall = { x: P.head.x, z: P.head.z, y: G.front, heading, halfWidth: G.hwH, height: G.front };
   const gl = P.at(G.len + 600, 0); K.anchors.glacier = { x: gl.x, z: gl.z, y: ground(gl.x, gl.z) };
   K.anchors.fjord = []; for (let s = 0; s <= G.len; s += 250) { const c = P.at(s, 0); K.anchors.fjord.push({ x: c.x, z: c.z, s, hw: P.halfW(s), depth: -ground(c.x, c.z) }); }
-  K.anchors.falls = falls.map((f) => ({ x: f.x, z: f.z, y: f.y, side: f.side }));
+  K.anchors.falls = falls.map((f) => ({ x: f.x, z: f.z, y: f.y, side: f.side })); FALLS.splice(0, FALLS.length, ...falls.map((f) => ({ x: f.x, z: f.z })));
   K.stats = { apron, scree, outcrops, trees, cover, piled };
   const mid = P.at(G.tS, 0);
   K.landmarks.push({ name: 'The Ice Wall', x: P.head.x, y: G.front, z: P.head.z }, { name: I.name || 'The fjord', x: mid.x, y: 0, z: mid.z });

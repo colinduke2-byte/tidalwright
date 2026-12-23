@@ -175,7 +175,7 @@ export const LOOK = {
   // Slate-blue northern water seen from above: darker and greyer than home's (zones.js open water mid #1670b4, reef shallows #2eb2e2);
   // (their red stays close to home's: more of it turns the sea purple under cloud and at dusk, when the palette's own red is up)
   // zones.js PLACE_TINT lays it on the surface by how much of the north's climate rules at a place. kelp: the ground over Kelp Sound.
-  tint: { shallow: '#3b8494', open: '#1d5674', deep: '#0e3048', kelp: '#3b8077' },
+  tint: { shallow: '#3b8c8a', open: '#1d5674', deep: '#0e3048', kelp: '#3b8077' },
   // Underwater: visibility in metres (dive.js; home keeps VIS, 105 m). colour and absorb (task 1.3: dive.js's water volume
   // and shared.js uwAbs, absorption per metre in red, green and blue; home's are 0.14, 0.05, 0.016). temp (degrees C) is task
   // 1.6's: coldwater.js chills a swimmer by it (home, the open sea and the coral chain set none).

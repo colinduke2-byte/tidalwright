@@ -36,6 +36,12 @@ export class Quads {
     const q = flip ? [[a, ca], [c, cc], [b, cb], [a, ca], [d, cd], [c, cc]] : [[a, ca], [b, cb], [c, cc], [a, ca], [c, cc], [d, cd]];
     for (const [p, k] of q) { this.pos.push(p[0], p[1], p[2]); this.cols.push(k); }
   }
+  /** One triangle: a blade. */
+  tri(a, b, c, n, ca, cc) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    if ((uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] < 0) [a, b] = [b, a];
+    for (const [p, k] of [[a, ca], [b, ca], [c, cc]]) { this.pos.push(p[0], p[1], p[2]); this.cols.push(k); }
+  }
   flush(b) {
     if (!this.pos.length) return;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));

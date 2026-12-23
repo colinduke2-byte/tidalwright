@@ -105,7 +105,7 @@ export const ROCK_FRAG2 = () => `
           float twRsl = max(1.0 - smoothstep(${gf(ROCK_LOOK.steep[1])}, ${gf(ROCK_LOOK.steep[0])}, twRn.y),
             twRgrey * (1.0 - smoothstep(0.96 - 0.07 * twDark, 0.997 - 0.03 * twDark, twRn.y)) * smoothstep(0.8 + 1.6 * twDark, 2.0 + 2.4 * twDark, vTwWorld.y));
           // snow lies on stone the way turf does: white and not warm (chalk is), it stays on all but the steepest ground and breaks off with an edge
-          float twSnow = smoothstep(0.3, 0.6, twRl) * (1.0 - smoothstep(0.05, 0.11, (twRc.r - twRc.b) / max(twRc.r, 0.001)));
+          float twSnow = smoothstep(0.26, 0.42, twRl) * (1.0 - smoothstep(0.05, 0.11, (twRc.r - twRc.b) / max(twRc.r, 0.001)));
           float twRb = max((1.0 - max(smoothstep(0.25, 0.95, twRg), twSnow)) * twRsl, 0.95 * (1.0 - twSnow) * (1.0 - smoothstep(${gf(ROCK_LOOK.bare[1])}, ${gf(ROCK_LOOK.bare[0])}, twRn.y)));
           // where the colour is stone and turf half and half, a grey green: the turf's own colour again (stone is drawn over it below)
           float twEdge = clamp((twRg - 0.02) * 12.0, 0.0, 1.0), twRmix = twEdge * twRgrey * smoothstep(0.8, 2.0, vTwWorld.y), twRp = clamp(twRg * 0.78 + max(0.0, twRgr * 1.72 - 0.78), 0.4, 1.0);

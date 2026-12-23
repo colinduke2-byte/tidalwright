@@ -10,10 +10,9 @@
 import * as THREE from 'three';
 import * as S from '../../shore.js';
 import { FURNISH } from '../../town-rooms.js';
-import * as Kit from '../../town-kit.js';
 import { COL } from './town-parts.js';
 
-const lin = Kit.lin, mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k], rnd = (i, j = 0, k = 0) => { const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
+const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }, mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k], rnd = (i, j = 0, k = 0) => { const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
 const C = { board: lin('#8a6a4a'), boardD: lin('#5f4833'), dark: lin('#4a382a'), post: lin('#7a5a3c'), carve: lin('#a07a4e'), stone: lin('#8f9294'), stoneL: lin('#adb0ae'), soot: lin('#24211f'), ash: lin('#6a6660'), iron: lin('#3b4249'), rope: lin('#b39a6c'),
   madder: lin('#a8412f'), woad: lin('#3b5f7c'), weld: lin('#d0a344'), wool: lin('#e4dac4'), moss: lin('#5d6f49'), cod: lin('#c9bfa2'), codD: lin('#9a8d70'), oak: lin('#74563a'), clay: lin('#a86a4a'), ember: [2.4, 0.8, 0.16], fleece: lin('#d8d2c2') };
 

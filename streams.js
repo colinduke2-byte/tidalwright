@@ -19,7 +19,7 @@ import * as THREE from 'three';
 import { ISLANDS } from './atlas.js';
 import { TAU, N, sm, mix, mulberry } from './islands/common.js';
 import { makeChannel, LANDFORMS } from './islands/landform.js';
-import { makeToonMaterial, SHARED } from './shared.js';
+import { waterMaterial, FLOW_SPEED } from './runwater.js';   // the running water's own material
 import * as SH from './shore.js';
 import { touch } from './watertouch.js';   // the fresh water meeting the sea
 
@@ -60,7 +60,7 @@ export const STREAMS = [
 ];
 export const STREAM_TUNING = {
   heavyRainHours: 6,      // Shingle run's pool closes for this long after heavy rain
-  flowSpeed: 1.4,         // m/s the streaks run down a stream (times 6 over a fall)
+  flowSpeed: FLOW_SPEED,         // m/s the streaks run down a stream (times 6 over a fall)
   overlookOffset: 16,
   fernSlope: 0.6,         // ferns on the banks: the steepest ground they take, and the most the ground may vary under one (m)
   fernRange: 0.4,
@@ -173,36 +173,6 @@ export function streamSites(kinds = null) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Build hook: the water and the dressing for the near island
 // ---------------------------------------------------------------------------------------------------------------------
-let WMAT = null;
-export function waterMaterial() {   // (the north's falls run in it too: regions/north/islands/fjordland.js)
-  if (WMAT) return WMAT;
-  WMAT = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'stream-water', onShader: (sh) => {
-    sh.uniforms.uStreamT = SHARED.time;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFlow;\nvarying vec3 vFlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlow = aFlow;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float uStreamT; varying vec3 vFlow;
-      float stH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-      float stN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(stH(i), stH(i + vec2(1, 0)), f.x), mix(stH(i + vec2(0, 1)), stH(i + vec2(1, 1)), f.x), f.y); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        {
-          float along = vFlow.x, across = vFlow.y, sp = vFlow.z;
-          float t = uStreamT * ${STREAM_TUNING.flowSpeed.toFixed(2)};
-          float still = 1.0 - step(0.01, sp);
-          vec2 q = vec2(across * 2.2, along * 0.9 - t * max(sp, 0.08));
-          float streak = smoothstep(0.62, 0.9, stN(q * vec2(1.0, 0.45)) * 0.6 + stN(q * 2.3 + 5.0) * 0.4);
-          float ring = still * smoothstep(0.8, 0.95, sin(length(vTwWorld.xz - floor(vTwWorld.xz / 6.0) * 6.0 - 3.0) * 4.0 - uStreamT * 1.5)) * 0.12;
-          float foam = clamp((sp - 1.6) / 3.0, 0.0, 1.0);
-          float churn = smoothstep(0.35, 0.75, stN(vec2(across * 3.0, along * 0.6 - t * 6.0)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.98, 1.0) * (1.0 + 0.75 * smoothstep(7.2, 7.9, sp)), clamp(streak * 0.45 * (1.0 - still) + foam * (0.55 + 0.45 * churn) + ring, 0.0, 1.0));
-          float edge = 1.0 - smoothstep(0.7, 1.0, abs(across));
-          diffuseColor.a = mix(0.78, 0.95, foam) * edge * mix(1.0, 0.92, still);
-        }`);
-  } });
-  WMAT.transparent = true; WMAT.depthWrite = false; WMAT.polygonOffset = true; WMAT.polygonOffsetFactor = -1; WMAT.polygonOffsetUnits = -2;
-  return WMAT;
-}
-
 function waterGeometry(chans) {
   const pos = [], col = [], flow = [], idx = [], c = new THREE.Color(), cd = new THREE.Color();
   const vert = (x, y, z, cr, a, b, s) => { pos.push(x, y, z); col.push(cr.r, cr.g, cr.b); flow.push(a, b, s); return pos.length / 3 - 1; };

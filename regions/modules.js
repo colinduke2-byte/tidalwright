@@ -25,6 +25,7 @@ export const MODULES = {
   'ladders.js': ['global'],
   'clouds.js': ['global'],
   'wet.js': ['global'],
+  'runwater.js': ['global', 'the material of running water, and where the falls are heard'],
   'watertouch.js': ['global', 'splashes, rings, foam and drips of people, gear and small things'],
   'grounding.js': ['global', 'soft and hard ground under a keel'],
   'footmarks.js': ['global', 'prints on sand, wet prints on a deck'],

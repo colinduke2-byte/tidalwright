@@ -27,7 +27,7 @@ export function planks(Q, F, y0, top, col, seed, o = {}) {
     const c = sh(col, k), lo = mixC(sh(col, k * 0.62), COL.moss, 0.16), hi = sh(col, k * 0.86);
     Q.quad(F.at(a, y0, out), F.at(b, y0, out), F.at(b, ym, out), F.at(a, ym, out), F.n, lo, lo, c, c);
     if (Math.max(ya, yb) > ym + 0.02) Q.quad(F.at(a, ym, out), F.at(b, ym, out), F.at(b, yb, out), F.at(a, ya, out), F.n, c, c, hi, hi);
-    if (b < end - 0.05 && i % (o.every ?? 1) === 0) { const s = sh(col, k * 1.22), e = sh(col, 0.5), p = out + 0.035, h = 0.028; Q.quad(F.at(b - h, y0, p), F.at(b + h, y0, p), F.at(b + h, yb, p), F.at(b - h, yb, p), F.n, s); Q.quad(F.at(b + h, y0, out + 0.004), F.at(b + h + 0.03, y0, out + 0.004), F.at(b + h + 0.03, yb, out + 0.004), F.at(b + h, yb, out + 0.004), F.n, e); }   // (the strip, and the shade beside it)
+    if (b < end - 0.05 && i % (o.every ?? 1) === 0) { const s = sh(col, k * 1.22), e = sh(col, 0.5), p = out + 0.035, h = 0.028; Q.quad(F.at(b - h, y0, p), F.at(b + h, y0, p), F.at(b + h, yb, p), F.at(b - h, yb, p), F.n, s, e, e, s); }   // (the strip, dark on its far edge)
     a = b; i++;
   }
 }
@@ -46,13 +46,13 @@ export function laps(Q, F, y0, top, col, seed, o = {}) {
 }
 /** Coursed stone, each stone its own size, shade and stand. */
 export function stones(Q, F, y0, y1, seed, o = {}) {
-  const n = Math.max(1, Math.round((y1 - y0) / (o.h ?? 0.34))), h = (y1 - y0) / n, A = o.cols ?? [COL.stone, COL.stoneL, COL.stoneD];
+  const n = Math.max(1, Math.round((y1 - y0) / (o.h ?? 0.38))), h = (y1 - y0) / n, A = o.cols ?? [COL.stone, COL.stoneL, COL.stoneD];
   Q.quad(F.at(-F.half, y0, 0.012), F.at(F.half, y0, 0.012), F.at(F.half, y1, 0.012), F.at(-F.half, y1, 0.012), F.n, sh(COL.stoneD, 0.5));
   for (let r = 0; r < n; r++) { let a = -F.half, k = 0; while (a < F.half - 0.03) {
-    let w = 0.38 + 0.5 * rnd(seed + r * 7, k); if (F.half - a - w < 0.25) w = F.half - a; const p = 0.03 + 0.045 * rnd(seed + r, k, 4), g = 0.018, low = r === 0 ? 0.78 : 1;
+    let w = 0.44 + 0.56 * rnd(seed + r * 7, k); if (F.half - a - w < 0.25) w = F.half - a; const p = 0.03 + 0.045 * rnd(seed + r, k, 4), g = 0.018, low = r === 0 ? 0.78 : 1;
     const c = sh(A[Math.floor(rnd(seed + r * 3, k, 2) * A.length)], (0.84 + 0.3 * rnd(seed + r, k, 3)) * low), m = rnd(seed + r, k, 5) < 0.16 ? mixC(c, COL.moss, 0.45) : c, y = y0 + r * h;
     const L = a + g, R = a + w - g, B = y + g, U = y + h - g; Q.quad(F.at(L, B, p), F.at(R, B, p), F.at(R, U, p), F.at(L, U, p), F.n, sh(m, 0.88), sh(m, 0.88), sh(m, 1.06), sh(m, 1.06));
-    Q.quad(F.at(L, U, p), F.at(R, U, p), F.at(R, U + g, 0.012), F.at(L, U + g, 0.012), UP, sh(m, 1.14)); a += w; k++; } }
+    a += w; k++; } }
 }
 /** Over a pane drawn by town.js windows(): bars, a sill, a drip board and a pair of curtains. The pane's own plane (where the lights glow) stays. */
 export function windowTrim(Q, F, a, y, seed, o = {}) {
@@ -74,7 +74,7 @@ export function slope(x, z, ry, s, w, run, y, rise, eave, th) {
   return { L, half: w / 2 + 0.25, n: [P(0, s)[0] - x, 1, P(0, s)[1] - z], at: (u, t, o = 0) => { const v = R * (1 - t), q = th + o, p = P(u, s * (v + nh * q)); return [p[0], y + rise * (1 - v / run) + ny * q, p[1]]; } };
 }
 export function slates(Q, R, col, colD, seed, o = {}) {
-  const n = Math.max(3, Math.round(R.L / (o.h ?? 0.36))), sw = o.w ?? 0.44;
+  const n = Math.max(3, Math.round(R.L / (o.h ?? 0.42))), sw = o.w ?? 0.52;
   for (let r = 0; r < n; r++) { const t0 = r / n - (r ? 0.012 : 0), t1 = (r + 1) / n; let u = -R.half - (r % 2) * sw / 2, k = 0;
     while (u < R.half - 0.01) { const a = Math.max(-R.half, u), b = Math.min(R.half, u + sw - 0.012), v = 0.8 + 0.42 * rnd(seed + r, k), c = mixC(sh(rnd(seed + r, k, 2) < 0.3 ? colD : col, v), COL.moss, rnd(seed + r, k, 3) < 0.09 ? 0.35 : 0), d = sh(c, 0.74), l = 0.035 + 0.012 * rnd(seed + r, k, 4);
       if (b > a + 0.02) Q.quad(R.at(a, t0, l), R.at(b, t0, l), R.at(b, t1, 0.012), R.at(a, t1, 0.012), R.n, c, c, d, d); u += sw; k++; } }
@@ -85,7 +85,7 @@ export function turf(Q, R, seed, o = {}) {
   for (let i = 0; i <= nu; i++) for (let j = 0; j <= nt; j++) { H.push(0.02 + 0.13 * rnd(seed + i, j) * (i % nu ? 1 : 0.3)); const m = rnd(seed + (i >> 1), j >> 1, 5), v = 0.82 + 0.36 * rnd(seed + i, j, 6); K.push(sh(m < 0.22 ? COL.turfDry : m < 0.6 ? COL.turf : mixC(COL.turf, GRASS, 0.6), v)); }
   const id = (i, j) => i * (nt + 1) + j, p = (i, j) => R.at(-R.half + 2 * R.half * i / nu, top * j / nt, H[id(i, j)]);
   for (let i = 0; i < nu; i++) for (let j = 0; j < nt; j++) Q.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), R.n, K[id(i, j)], K[id(i + 1, j)], K[id(i + 1, j + 1)], K[id(i, j + 1)]);
-  const blade = (u, t, h, lean, c) => { const a = R.at(u - 0.05, t, 0.03), b = R.at(u + 0.05, t, 0.03), e = R.at(u + lean, t, 0.03); e[1] += h; const m = [(a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2]; Q.quad(a, b, e, m, R.n, sh(c, 0.7), sh(c, 0.7), c, sh(c, 0.7)); };
+  const blade = (u, t, h, lean, c) => { const a = R.at(u - 0.05, t, 0.03), b = R.at(u + 0.05, t, 0.03), e = R.at(u + lean, t, 0.03); e[1] += h; Q.tri(a, b, e, R.n, sh(c, 0.7), c); };
   const nb = Math.round(R.half * R.L * top * 2 * (o.blades ?? 1.6)); for (let k = 0; k < nb; k++) { const u = (rnd(seed, k, 11) * 2 - 1) * R.half, t = top * (0.03 + 0.95 * rnd(seed, k, 12)); blade(u, t, 0.12 + 0.2 * rnd(seed, k, 13), (rnd(seed, k, 14) - 0.5) * 0.2, rnd(seed, k, 15) < 0.35 ? DRYL : GRASSL); }
   for (let u = -R.half; u < R.half - 0.05; u += 0.2) { const k = Math.round(u * 50), a = R.at(u, 0.03, 0.05), b = R.at(u + 0.21, 0.03, 0.05), e = R.at(u + 0.1 + (rnd(seed, k, 8) - 0.5) * 0.12, -0.035, 0.0); e[1] -= 0.08 + 0.14 * rnd(seed, k, 7); const c = sh(rnd(seed, k, 9) < 0.4 ? COL.turfDry : COL.turf, 0.8 + 0.3 * rnd(seed, k, 10)); Q.quad(a, b, e, e, R.n, c, c, sh(c, 0.6), sh(c, 0.6)); }
   for (let k = 0; k < (o.flowers ?? 5); k++) { const u = (rnd(seed, k, 21) * 1.8 - 0.9) * R.half, t = top * (0.1 + 0.8 * rnd(seed, k, 22)), c = FLOWERS[k % 3], q = 0.045; Q.quad(R.at(u - q, t, 0.24), R.at(u + q, t, 0.24), R.at(u + q, t + 0.02, 0.24), R.at(u - q, t + 0.02, 0.24), R.n, c); }
@@ -95,5 +95,5 @@ export function foot(Q, list, H, seed, skip = () => false) {
   for (const [si, F] of list.entries()) { const n = Math.max(2, Math.round(F.half * 2 / 0.7)), row = []; for (let i = 0; i <= n; i++) { const a = -F.half + 2 * F.half * i / n, d = 0.25 + 0.3 * rnd(seed + si, i), p = F.at(a, 0, 0), q = F.at(a * (1 + d / F.half * (i % n ? 0 : 1)), 0, d); p[1] = H(p[0], p[2]) + 0.06; q[1] = H(q[0], q[2]) + 0.035; row.push([p, q]); }
     for (let i = 0; i < n; i++) Q.quad(row[i][0], row[i + 1][0], row[i + 1][1], row[i][1], UP, sh(SOIL, 0.6), sh(SOIL, 0.6), mixC(SOIL, GRASS, 0.75), mixC(SOIL, GRASS, 0.75));
     for (let i = 0; i < n * 3; i++) { const a = (rnd(seed + si, i, 2) * 2 - 1) * F.half; if (skip(a, si)) continue; const p = F.at(a, 0, 0.06 + 0.16 * rnd(seed + si, i, 3)), g = H(p[0], p[2]), h = 0.18 + 0.3 * rnd(seed + si, i, 4), c = rnd(seed + si, i, 5) < 0.25 ? DRYL : GRASSL, w = 0.05;
-      const l = F.at(a - w, g, 0.12), r = F.at(a + w, g, 0.12), e = F.at(a + (rnd(seed, i, 6) - 0.5) * 0.24, g + h, 0.2); Q.quad(l, r, e, [(l[0] + r[0]) / 2, g, (l[2] + r[2]) / 2], F.n, sh(c, 0.6), sh(c, 0.6), c, sh(c, 0.6)); } }
+      const l = F.at(a - w, g, 0.12), r = F.at(a + w, g, 0.12), e = F.at(a + (rnd(seed, i, 6) - 0.5) * 0.24, g + h, 0.2); Q.tri(l, r, e, F.n, sh(c, 0.6), c); } }
 }

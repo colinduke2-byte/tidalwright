@@ -210,10 +210,13 @@ export function* roomSteps(kind, f, box, over = () => false) {
     room: { x0: X0, x1: X1, z0: Z0, z1: Z1, y0: fl, y1: (box.open ?? h) - 0.2, ox0: -w / 2, ox1: w / 2, oz0: -d / 2, oz1: d / 2, d0: u0, d1: u1, dt } };
 }
 
+let ROOM_MAT = null;
+/** The rooms' material: one for every town (a package's warm list takes it). */
+export const roomMaterial = () => (ROOM_MAT ??= new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 /** All a town's rooms. list: [{ key, f, box, kind }]; mat: a basic vertex-coloured material. */
 export function* roomsSteps(list, over = () => false) {
   const group = new THREE.Group(), rooms = []; group.name = 'town-rooms';
-  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const mat = roomMaterial();
   for (const { key, f, box, kind } of list) {
     const r = yield* roomSteps(kind, f, box, over), c = Math.cos(f.ry), s = Math.sin(f.ry), W = (x, z) => ({ x: f.x + x * c + z * s, z: f.z - x * s + z * c });
     const mesh = new THREE.Mesh(r.geo, mat); mesh.name = 'town-room-' + r.kind; mesh.position.set(f.x, f.y, f.z); mesh.rotation.y = f.ry; mesh.updateMatrix(); mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.castShadow = false; mesh.receiveShadow = false; group.add(mesh);
@@ -241,7 +244,7 @@ export function* roomsSteps(list, over = () => false) {
       }
       return last;
     },
-    dispose() { for (const r of rooms) r.geo.dispose(); mat.dispose(); },
+    dispose() { for (const r of rooms) r.geo.dispose(); },
   };
   return api;
 }
