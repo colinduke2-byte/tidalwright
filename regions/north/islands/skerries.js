@@ -151,7 +151,7 @@ export function shape(I) {
       let v = smax(sb, islet(q, x, z), 2);
       if (q.ledge) {   // the seal ledge: worn beds of the rock, all but level where the seals lie, with low steps up behind (dry at any tide) and down to the water
         const L = q.ledge, e = ledgeE(L, x, z);
-        if (e < L.r + 9) v = mix(v, ledgeY(L, x, z), sm(L.r + 9, L.r, e));
+        if (e < L.r + 9) v = mix(v, ledgeY(L, x, z) - 0.17 * Math.max(0, e - L.r + 2), sm(L.r + 9, L.r + 3, e));   // (it runs on under the water as a worn apron: a wall there cut the waterline into square steps, a ground cell each)
       }
       v = mix(v, sb, sm(2.0, REACH - 0.05, dn));
       h = h === null ? v : Math.max(h, v);
@@ -215,7 +215,7 @@ export function* build(I, ctx) {
   const onLedge = (x, z, pad = 3) => P.ledges.some((L) => Math.hypot(x - L.x, z - L.z) < L.r + pad);
   // the landings: the cobble gullies (plan: skerries() landing); pad (a boulder's own radius and a walker's) keeps the ways clear, past both their ends too
   const onLanding = (x, z, pad = 0) => P.landings.some((q) => { const L = q.landing, a = (x - q.x) * L.s + (z - q.z) * L.c, b = Math.abs((x - q.x) * L.c - (z - q.z) * L.s + 1.6 * Math.sin(a * 0.12)); return a > -pad && a < L.R + 14 + pad && b < L.w + pad; });
-  const sw = yield* S.swashMesh(lines, H, { pace, ds: 2.5 }); if (sw) K.group.add(sw);
+  const sw = yield* S.swashMesh(lines, H, { pace, ds: 2.5, skip: (x, z) => P.ledges.some((L) => Math.hypot(x - L.x, z - L.z) < L.r + 8) }); if (sw) K.group.add(sw);   // (none on the seal ledges: on worn rock a ribbon of wash wandered over the dry steps)
   yield 'swash';
   // Puffin Stack's cliffs, in the gneiss beds
   // (from the top of the talus: traced lower, the gentle fallen rock would end the climb before the wall starts)
