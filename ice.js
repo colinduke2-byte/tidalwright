@@ -189,7 +189,13 @@ export function createIceClock(ice, ground) {
   // (the face's nearest point over a slab's whole width, so the face's bays and buttresses never stand into a slab: 14 m each way is
   // the widest slab, SLAB.a * 1.35 at the largest fall, with 2 m to spare)
   const foot = (u, gap = 1.5, half = 14) => { let s = 1e9; for (let v = u - half; v <= u + half; v += 1) s = Math.min(s, face(v)); return F.at(s - gap, u); };
-  return { spec, sched, at, alive, calving, calvingsAt, laneU, placeAt, perBerg, every, face, foot };
+  /** The schedules alive(t) will ask for, one a call: true when all are there (each reads the sea floor along its whole path). */
+  function warm(t) {
+    const longest = B.life + P.ground.hours[1] * HOUR;
+    for (let k = Math.floor((t - longest - FALL) / (every * perBerg)) - 1; k <= Math.floor(t / (every * perBerg)) + 1; k++) if (!scheds.has(k)) { sched(k); return false; }
+    return true;
+  }
+  return { warm, spec, sched, at, alive, calving, calvingsAt, laneU, placeAt, perBerg, every, face, foot };
 }
 
 // ---- the model --------------------------------------------------------------------------------------------------------------------
@@ -234,7 +240,7 @@ const n3 = (x, y, z) => (N(x + z * 0.71, y - z * 0.37) + N(y + 5.1, z - x * 0.53
  */
 export function* bergGen(q, detail = 3, aboveOnly = false, pace = null) {
   const step = function* () { if (pace && pace.due()) { yield; pace.resume(); } };
-  const sp = sphere(detail), nv = sp.v.length / 3, nf = sp.f.length / 3, r = mulberry(q.seed + 17), pos = new Float32Array(nv * 3), cav = new Float32Array(nv), cutA = new Float32Array(nv);
+  const sp = sphere(detail), nv = sp.v.length / 3, nf = sp.f.length / 3, r = mulberry(q.seed + 17), pos = new Float32Array(nv * 3), cav = new Float32Array(nv), cutA = new Float32Array(nv); yield* step();
   const { a, b, H, D, type } = q, size = Math.max(a, b), nDn = 2.3, o = r() * 50;
   const pn = (th, f, s = 0) => 1.6 * n3(Math.cos(th) * f + o + s, Math.sin(th) * f - o * 0.7, s * 0.37 + o * 0.13);   // noise round the berg
   const wrap = (x) => x - TAU * Math.floor((x + Math.PI) / TAU);
@@ -1105,6 +1111,7 @@ export function installIce(ctx = {}) {
     if (group) { for (const m of [show.slab, show.splash, show.ring]) if (m) m.geometry.dispose(); scene.remove(group); }   // (the materials are shore.js's, shared)
   }
   return {
+    warm: () => clk.warm(clockT()),   // the bergs' schedules, one a call (regions/north/systems.js, as she sails in)
     update, hide, dispose, clock: clk, obstacles,
     at: (k, t, out) => clk.at(k, t, out), calvings: (t) => clk.calvingsAt(t), alive: (t) => clk.alive(t),
     get bergs() { return [...live.values()].map((V) => ({ k: V.k, x: V.w.x, z: V.w.z, m: V.w.m, s: V.w.s, grounded: V.w.grounded, near: V.nearOn, built: !!V.near, far: !!V.far, visible: !!((V.near && V.near.visible) || (V.far && V.far.visible)) })); },

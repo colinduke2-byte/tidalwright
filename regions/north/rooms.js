@@ -47,7 +47,7 @@ const fleece = (G, x, y, z, w, d) => { for (let i = 0; i < 9; i++) G.box(x + (rn
 
 const HALLH = { in: 2.5, aisle: 1.5, nave: 2.85, ridge: 6.0, high: [-6.4, -3.2, 0, 3.2, 6.4], high0: 2.2 };   // (town.js HALL: heights over the wall's top)
 /** The hall: posts and tie beams, the long hearth, tables down both ends, benches, hangings and the winter's cod in the smoke. */
-function hall(G, R) {
+function* hall(G, R) {
   R.sky = 0.2;   // what comes down through the smoke hole
   R.at.c = (u, v, o = 0) => [u, v, HALLH.in - 0.24 - o]; for (const u of HALLH.high) R.wins.push([u, R.top + HALLH.high0, HALLH.in - 0.24, 0, -1, 1.6]);   // (the row of small panes under the upper roof)
   const { X0, X1, Z0, Z1, at, fl } = R, { box, beam, lathe, block, round, shade, glow, P } = G, K = HALLH, top = R.top;
@@ -66,6 +66,7 @@ function hall(G, R) {
     box(0, top - fl - 0.02, s * (Z1 - 0.1), X1 - X0, 0.16, 0.2, C.dark);
   }
   beam([X0 + 0.52, top + K.ridge - 0.32, 0], [NX, top + K.ridge - 0.32, 0], 0.1, C.dark);
+  yield;
   // tie beams, king posts, rafters, and four carved posts from the floor
   for (const u of [-5.4, -1.8, 1.8, 5.4]) {
     box(u, top - fl - 0.1, 0, 0.24, 0.26, Z1 - Z0, C.dark); for (const s of [-1, 1]) { beam([u, top + 0.02, s * (K.in - 0.2)], [u, top + K.aisle - 0.05, s * (K.in - 0.2)], 0.09, C.post); beam([u, top + K.nave, s * (K.in - 0.2)], [u, top + K.ridge - 0.35, 0], 0.075, C.dark); beam([u, top + 0.05, s * 1.3], [u, top + 1.2, s * (K.in - 0.25)], 0.06, C.dark); }
@@ -76,6 +77,7 @@ function hall(G, R) {
     for (let i = 0; i < 5; i++) { box(u, 0.75 + i * 0.36, z, 0.29, 0.05, 0.29, C.carve); for (const [dx, dz] of [[0.125, 0], [-0.125, 0], [0, 0.125], [0, -0.125]]) { const e = 0.07, y = fl + 0.93 + i * 0.36, x = u + dx * 1.02, zz = z + dz * 1.02; if (i < 4) dx ? P.quad([x, y - e, zz], [x, y, zz - e], [x, y + e, zz], [x, y, zz + e], C.carve) : P.quad([x, y - e, zz], [x + e, y, zz], [x, y + e, zz], [x - e, y, zz], C.carve); } }
     for (const q of [-1, 1]) beam([u, top - 0.75, z], [u, top - 0.18, z + q * 0.55], 0.055, C.post);
   }
+  yield;
   // the hearth: a kerb of stones, ash and embers, the pot on its chain from a beam
   for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, r = 0.98 + 0.05 * rnd(i, 1); P.push(Math.sin(a) * r, fl + 0.13, Math.cos(a) * r, a); P.box(0, 0, 0, 0.37, 0.27 + 0.06 * rnd(i, 2), 0.3, mul(i % 3 ? C.stone : C.stoneL, 0.8 + 0.3 * rnd(i, 3))); P.pop(); }
   lathe(0, 0, 0, [[0.86, 0.1], [0.5, 0.15], [0, 0.18]], 12, C.ash); glow(() => { for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 0.1 + 0.4 * rnd(i, 4); box(Math.sin(a) * r, 0.18 + 0.03 * rnd(i, 6), Math.cos(a) * r, 0.16, 0.07, 0.13, mul(C.ember, 0.6 + 0.6 * rnd(i, 5))); } }, 2);
@@ -89,6 +91,7 @@ function hall(G, R) {
     for (let i = 0; i < 6; i++) { const z = -1.75 + i * 0.7, q = i % 2 ? 1 : -1; lathe(x + q * 0.22, 0.79, z, [[0.05, 0], [0.12, 0.05], [0.13, 0.075], [0.08, 0.04], [0, 0.025]], 9, mul(C.carve, 0.8 + 0.3 * rnd(i, s))); if (i % 2) G.mug(x + q * 0.24, 0.79, z + 0.2, C.clay); }
     lathe(x, 0.79, -0.3, [[0.15, 0], [0.17, 0.05], [0.12, 0.1], [0, 0.12]], 10, lin('#b0824a')); lathe(x, 0.79, 0.75, [[0.09, 0], [0.12, 0.12], [0.07, 0.24], [0.09, 0.29], [0, 0.27]], 9, C.clay); G.candle(x, 0.79, 0.25); G.candle(x, 0.79, -1.3);
   }
+  yield;
   // benches along the walls: the back one, where the old hands sit (town.js seats them), and the ends
   box(0, 0.45, Z0 + 0.52, X1 - X0 - 2.4, 0.1, 0.5, C.oak); for (let u = -6; u <= 6; u += 2) box(u, 0.2, Z0 + 0.52, 0.12, 0.4, 0.42, C.dark); shade(0, Z0 + 0.55, X1 - 1.2, 0.3, 0.6); for (const u of [-5.6, -1.6, 1.5, 5.6]) fleece(G, u, 0.5, Z0 + 0.52, 0.9, 0.42); block(0, Z0 + 0.5, X1 - 1.2, 0.27, 0.6);
   // the walls: hangings, the oars, a votive boat under the beams, cod in the smoke, nets, barrels

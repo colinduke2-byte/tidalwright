@@ -280,7 +280,7 @@ export function seaPlaces(env, kit) {
     };
     d.build = function* (ctx) {
       const q = new P.Batch(), b = new P.Batch(), rng = mulberry(843), G = env.G;
-      const H = shipHull(q, { len: 38, beam: 4.7, deep: 7.6, n: 24, k: 10, cols: (t, g) => (g > 0.9 ? '#7d684c' : g > 0.72 && g < 0.82 ? '#b0a483' : ['#5f5a43', '#54533f', '#6a6148', '#4f523f'][(Math.floor(t * 4 + Math.floor(g * 10) * 0.37) + Math.floor(g * 10) * 3) % 4]) }, rng); if (ctx.clock.over()) yield;
+      const H = shipHull(q, { len: 38, beam: 4.7, deep: 7.6, n: 24, k: 10, cols: (t, g) => (g > 0.9 ? '#7d684c' : g > 0.72 && g < 0.82 ? '#b0a483' : ['#5f5a43', '#54533f', '#6a6148', '#4f523f'][(Math.floor(t * 4 + Math.floor(g * 10) * 0.37) + Math.floor(g * 10) * 3) % 4]) }, rng); if (ctx.clock.over()) yield; if (ctx.clock.over()) yield;
       for (let z = -17; z < 17.5; z += 0.62) { const t = z / 38 + 0.5; if ((z > 3.4 && z < 7.2) || (z > -8.4 && z < -5)) { for (const s of [1, -1]) q.add(P.boxG(), s * (H.w(t) + 1.5) / 2, DECK, z, { sx: H.w(t) - 1.7, sy: 0.12, sz: 0.58, color: '#7d7258', jitter: 0.12 }); continue; } if (rng() < 0.05) continue; q.add(P.boxG(), 0, DECK, z, { sx: H.w(t) * 2 - 0.3, sy: 0.12, sz: 0.58, color: rng() < 0.5 ? '#7d7258' : '#8a7f62', jitter: 0.12 }); }
       if (ctx.clock.over()) yield;
       for (const [z0, z1] of [[3.4, 7.2], [-8.4, -5]]) for (const s of [1, -1]) { q.add(P.boxG(), s * 1.55, DECK + 0.35, (z0 + z1) / 2, { sx: 0.16, sy: 0.7, sz: z1 - z0, color: '#6b5a40' }); q.add(P.boxG(), 0, DECK + 0.35, s > 0 ? z0 : z1, { sx: 3.2, sy: 0.7, sz: 0.16, color: '#6b5a40' }); }
@@ -395,7 +395,7 @@ export function seaPlaces(env, kit) {
     const D = 5.7;
     d.far = function* (ctx) {
       const q = new P.Batch(), b = new P.Batch(), rng = mulberry(872), WD = ['#8a7354', '#7b664a', '#97805e', '#6f5c44'];
-      const H = shipHull(q, { len: LEN, beam: 4.4, deep: 6.6, n: 22, k: 11, gone, rib: (t, s) => (s > 0 ? 0.8 + 0.2 * Math.sin(t * 40) : 1), ribCol: '#a08a68', cols: (t, g) => (g < 0.3 ? (g < 0.2 ? '#4a4a38' : '#5f5a43') : g > 0.92 ? '#5a4836' : g > 0.74 && g < 0.83 ? '#cfc3a0' : WD[(Math.floor(t * 4 + Math.floor(g * 11) * 0.37) + Math.floor(g * 11) * 3) % 4]) }, rng);
+      const H = shipHull(q, { len: LEN, beam: 4.4, deep: 6.6, n: 22, k: 11, gone, rib: (t, s) => (s > 0 ? 0.8 + 0.2 * Math.sin(t * 40) : 1), ribCol: '#a08a68', cols: (t, g) => (g < 0.3 ? (g < 0.2 ? '#4a4a38' : '#5f5a43') : g > 0.92 ? '#5a4836' : g > 0.74 && g < 0.83 ? '#cfc3a0' : WD[(Math.floor(t * 4 + Math.floor(g * 11) * 0.37) + Math.floor(g * 11) * 3) % 4]) }, rng); if (ctx.clock.over()) yield;
       for (let z = -15; z < 15.5; z += 0.7) { const t = z / LEN + 0.5; if ((z > -3 && z < 1.4) || rng() < 0.12) continue; q.add(P.boxG(), 0, D, z, { sx: H.w(t) * 2 - 0.3, sy: 0.12, sz: 0.62, color: rng() < 0.5 ? '#b0a07c' : '#9a8a68', jitter: 0.1 }); }
       for (let z = -3; z < 1.6; z += 1.1) q.add(P.boxG(), 0, D - 0.1, z, { sx: 8.2, sy: 0.24, sz: 0.24, color: '#6b5641' });
       q.add(P.boxG(), 0, D + 1.2, -12.6, { sx: 5.4, sy: 2.3, sz: 5, color: '#8d7a5a', jitter: 0.08 }); q.add(P.boxG(), 0, D + 2.42, -12.6, { sx: 5.9, sy: 0.16, sz: 5.4, color: '#b0a07c' }); for (const x of [-1.5, 1.5]) q.add(P.boxG(), x, D + 1.3, -10.06, { sx: 0.8, sy: 0.7, sz: 0.1, color: '#2a2622' }); q.add(P.boxG(), 0, D + 1, -10.06, { sx: 0.9, sy: 1.8, sz: 0.1, color: '#2a2622' });

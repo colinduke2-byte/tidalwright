@@ -448,7 +448,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     const cast = acrossCaster(meshes, inv);
     const side0 = R() < 0.5 ? 1 : -1, small = !!(T.tune && T.tune.ground), K = clamp((T.loa || 9) / 9, 0.55, 1.8);   // the small boats sit low: marks go nearer the waterline
     for (let i = 0; i < cnt; i++) {
-      if (i) { yield; group.updateMatrixWorld(true); inv.copy(group.matrixWorld).invert(); }
+      yield; group.updateMatrixWorld(true); inv.copy(group.matrixWorld).invert();   // (the first ray in a step of its own too: finding what it can meet took 7 ms)
       const side = i % 2 ? -side0 : side0;
       let h = null;
       for (let tryN = 0; tryN < 4 && !h; tryN++) {   // a ray can miss at one spot (a cabin step, the bow tuck): move a little

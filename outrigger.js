@@ -111,10 +111,13 @@ export const platTop = (K, z) => strY(K, z) + 0.03 + 0.02;
  * B: the hull batch, D: the near detail, R: the rig; up: her parts; glass: lamp glasses for ship.js; K: ship.js KIT and the
  * small boats' builders (buildSmallSkin, slab, DRY, buildParts2).
  */
-export function buildOutrigger(B, D, R, up, glass, G, K) {
+export function buildOutrigger(...a) { const g = buildOutriggerSteps(...a, false); let r; do r = g.next(); while (!r.done); return r.value; }
+/** The same in parts (as fjordboat.js): yields, when fine, within her skin and between the parts after it. */
+export function* buildOutriggerSteps(B, D, R, up, glass, G, K, fine = true) {
   const { C } = K, f = O.floor, seat = O.seat, mz = O.mastZ, inX = (z, y) => Math.max(0.02, K.halfBreadth(z, y) - 0.02), DRY = K.DRY;
   // The dugout: a smooth skin (no laps), a washstrake in the stripe colour, the inside in bare timber.
-  K.buildSmallSkin(B, { sub: 3, strakes: 8, lap: 0, sheerN: 2, inner: O.inner, thick: 0.03, transom: C.trim, cap: [0.02, 0.035, 0.01], stemL: 0.7 });
+  yield* K.buildSmallSkinSteps(B, { sub: 3, strakes: 8, lap: 0, sheerN: 2, inner: O.inner, thick: 0.03, transom: C.trim, cap: [0.02, 0.035, 0.01], stemL: 0.7 }, fine);
+  if (fine) yield;
   // Carved ends: the stem and the stern piece rise a hand above the gunwale (hulls.js counts the stem).
   B.tag('hullsstem');
   { const bow = G.lines.bow;
@@ -134,6 +137,7 @@ export function buildOutrigger(B, D, R, up, glass, G, K) {
   K.slab(B, mz - 0.12, mz + 0.12, seat + 0.18, 0.03, (z) => inX(z, seat + 0.165), C.trim, 1, 1);
   for (const [z, y] of [[-2.15, seat], [-0.75, seat + 0.04]]) B.box(0.04, y - f - 0.03, 0.04, C.trim, 0, (y + f) / 2 - 0.015, z);   // a post under each thwart
   // The mast: unstayed, stepped on the floor through its thwart; a pennant staff at the truck.
+  if (fine) yield;
   R.tag('mast0');
   { const y0 = f, n = 6, r = (y) => lerp(0.06, 0.036, (y - y0) / (O.mastTop - y0));
     for (let k = 0; k < n; k++) { const a = lerp(y0, O.mastTop, k / n), b = lerp(y0, O.mastTop, (k + 1) / n); R.rod(V(0, a, mz), V(0, b, mz), r(a), r(b), C.spar, 8, k === 0 || k === n - 1); }
