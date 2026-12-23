@@ -76,8 +76,9 @@ const seedOf = (ix, iz) => (Math.imul(ix, 73856093) ^ Math.imul(iz, 19349663) ^ 
 /** One cell's things: [{ k, m (Matrix4), c (Color) }]. ground(x, z): the floor's height. kelp(x, z): 0..1, inside the kelp forest. */
 export function floorPlan(ground, ix, iz, kelp = () => 0) {
   const out = [], L = FLOOR.cell, r = mulberry(seedOf(ix, iz)), put = (k, x, y, z, n, ry, sx, sy = sx, sz = sx) => { _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, ry)); const c = C(TINTS[k][Math.floor(r() * TINTS[k].length)]).multiplyScalar(0.82 + 0.36 * r()); out.push({ k, x, y, z, m: new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)), c }); };
-  const cx = (ix + 0.5) * L, cz = (iz + 0.5) * L, g0 = ground(cx, cz); if (!(g0 < -1.6) || g0 < -FLOOR.deep) return out;
-  const slope = Math.hypot(ground(cx + 3, cz) - ground(cx - 3, cz), ground(cx, cz + 3) - ground(cx, cz - 3)) / 6, kf = kelp(cx, cz);
+  const cx = (ix + 0.5) * L, cz = (iz + 0.5) * L, g0 = ground(cx, cz); if (!Number.isFinite(g0)) return out;
+  const slope = Math.hypot(ground(cx + 3, cz) - ground(cx - 3, cz), ground(cx, cz + 3) - ground(cx, cz - 3)) / 6, kf = kelp(cx, cz), span = slope * L * 0.6, face = Math.min(3, Math.hypot(1, slope));
+  if (g0 - span > -1.6 || g0 + span < -FLOOR.deep) return out;   // (face: a cell of a wall has that much more rock than one of the flat)
   const hard = Math.min(1, sm(0.12, 0.45, slope) + sm(-0.05, 0.4, N(cx * 0.021 + 5.1, cz * 0.021 - 2.7)) * 0.85 + 0.45 * sm(0.14, 0.4, N(cx * 0.047 - 9.3, cz * 0.047 + 4.4)) + 0.06), nR = Math.round((0.7 + 4.4 * hard) * (0.5 + r()) * (1 - 0.7 * kf));
   const nrm = (x, z) => _n.set(ground(x - 0.6, z) - ground(x + 0.6, z), 1.2, ground(x, z - 0.6) - ground(x, z + 0.6)).normalize().clone();
   const animal = (x, y, z, n, big = 1) => { const lit = sm(-22, -9, y), q = r(); if (q < 0.34 * lit) put('red', x, y, z, n, r() * TAU, 0.3 + 0.28 * r()); else if (q < 0.62) put('hand', x, y, z, n, r() * TAU, (0.22 + 0.24 * r()) * big); else if (q < 0.84) put('dahlia', x, y, z, n, r() * TAU, (0.17 + 0.17 * r()) * big); else if (q < 0.95) put('urchin', x, y, z, n, r() * TAU, 0.1 + 0.07 * r()); else put('star', x, y, z, n, r() * TAU, 0.19 + 0.14 * r()); };
@@ -88,11 +89,11 @@ export function floorPlan(ground, ix, iz, kelp = () => 0) {
     for (let j = 0; j < many; j++) { at = (at + 1 + ((r() * 5) | 0)) % T.length; const t = T[at]; _v.set(t.x, t.y, t.z).applyMatrix4(M); const nn = new V(t.nx / sx, t.ny / sy, t.nz / R).applyQuaternion(_q.setFromRotationMatrix(new THREE.Matrix4().extractRotation(M))).normalize(); animal(_v.x, _v.y - 0.01, _v.z, nn, 1); }
     if (y > -15 && r() < 0.6 * (1 - kf)) { const t = T[(r() * T.length) | 0]; _v.set(t.x, t.y, t.z).applyMatrix4(M); put('weed', _v.x, _v.y - 0.02, _v.z, UP, r() * TAU, 0.9 + 0.9 * r()); }
   }
-  const nG = Math.round(2 + 11 * hard * (0.4 + 0.6 * r()) + 2 * r() + 16 * sm(0.45, 0.9, slope) * (0.6 + 0.8 * r()));   // and on the ground itself: weed and red tufts on hard ground, starfish and urchins on any
+  const nG = Math.round((2 + 11 * hard * (0.4 + 0.6 * r()) + 2 * r() + 8 * sm(0.45, 0.9, slope) * (0.6 + 0.8 * r())) * face);   // and on the ground itself: weed and red tufts on hard ground, starfish and urchins on any
   for (let i = 0; i < nG; i++) { const x = (ix + r()) * L, z = (iz + r()) * L, y = ground(x, z); if (!(y < -1.8)) continue; const n = nrm(x, z);
     if (r() < 0.25 + 0.6 * hard) { if (y > -15 && r() < 0.5 * (1 - kf)) put('weed', x, y - 0.03, z, UP, r() * TAU, 0.8 + 0.8 * r()); else animal(x, y - 0.01, z, n); } else put(r() < 0.6 ? 'star' : 'urchin', x, y, z, n, r() * TAU, r() < 0.5 ? 0.2 : 0.14); }
   // the walls carry colonies: soft corals or anemones in a crowd, big enough to read across the water, and higher up a stand of weed
-  const st = sm(0.4, 0.8, slope), nC = Math.round(st * (0.9 + 2.2 * r()));
+  const st = sm(0.4, 0.8, slope), nC = Math.round(st * (1 + 2.2 * r()) * face);
   for (let i = 0; i < nC; i++) {
     const X = (ix + r()) * L, Z = (iz + r()) * L, Y = ground(X, Z), q = r(), k = Y > -13 && q < 0.4 * (1 - kf) ? 'weed' : q < 0.8 ? 'hand' : 'dahlia', rad = 0.8 + 0.9 * r(), m = 5 + Math.floor(r() * 5), tone = Math.floor(r() * TINTS[k].length);
     for (let j = 0; j < m; j++) { const a = j * 2.39996 + r(), d = rad * Math.sqrt((j + 0.5) / m), x = X + Math.sin(a) * d, z = Z + Math.cos(a) * d, y = ground(x, z); if (!(y < -1.8)) continue; const n = nrm(x, z), e = 1.15 - 0.45 * d / rad;
