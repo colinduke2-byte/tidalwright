@@ -52,7 +52,7 @@ for (const r of rooms ? rooms.rooms : []) {
   ok(town.solidAt(over.x, r.f.y + 3, over.z) && town.solidAt(wall.x, r.f.y + 1.4, wall.z) && !town.solidAt(over.x, r.f.y + 1.6, over.z) && !town.solidAt(doorway.x, r.f.y + 1.4, doorway.z), `${r.key}: the camera stays under the ceiling and inside the walls`);
   ok(r.mesh.visible && SHARED.indoors.value === 1 && D.want, `${r.key}: drawn, dry and its door open while you are in it`);
   const bad = []; const A = r.geo.attributes.position.array; for (let i = 0; i < A.length; i += 3) if (!Number.isFinite(A[i] + A[i + 1] + A[i + 2]) || Math.abs(A[i]) > r.f.w / 2 + 0.02 || Math.abs(A[i + 2]) > r.f.d / 2 + 0.02 || A[i + 1] < 0 || A[i + 1] > 2.7) bad.push([A[i], A[i + 1], A[i + 2]].map((v) => +v.toFixed(2)));
-  ok(!bad.length, `${r.key}: nothing pokes out through the walls`, bad.slice(0, 4)); ok(r.tris < 14000, `${r.key}: under 14,000 triangles`, r.tris);
+  ok(!bad.length, `${r.key}: nothing pokes out through the walls`, bad.slice(0, 4)); ok(r.tris < 36000, `${r.key}: under 36,000 triangles`, r.tris);   // (one draw, unlit; 14,000 before the goods were round)
   mk.position.set(st.x + D.nx * 40, st.y, st.z + D.nz * 40); town.update(1 / 60, 101); ok(!r.mesh.visible && SHARED.indoors.value === 0, `${r.key}: not drawn from 40 m`);
 }
 ok(its.some((o) => o.id === 'chandlery-in'), 'the chandlery opens at its counter too');

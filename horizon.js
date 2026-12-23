@@ -8,6 +8,8 @@
 // The dome is one small sphere that follows the camera's rotation only, drawn first, no depth: nothing allocates per frame.
 import * as THREE from 'three';
 import { CLOUD_GLSL, cloudUniforms, cloudTexture } from './clouds.js';
+import { STORM_GLSL } from './stormsky.js';
+import { stormTexture } from './stormtex.js';
 export { CLOUD_GLSL, cloudUniforms };
 import { islands as regionIslands, look as regionLook, isHome, onWorldChange } from './region.js';
 import { FAR_AIR } from './oneworld.js';   // Phase 11 (2.5): the current region's islands and look
@@ -50,6 +52,7 @@ export function flatUniform(vec) {
 export const HAZE = {
   hz: { value: new THREE.Color('#8cc8dc') }, zen: { value: new THREE.Color('#4a9cc8') }, glow: { value: new THREE.Color('#fff1d6') },
   glowK: { value: 0.2 }, bandK: { value: 0.2 }, near: { value: 1e5 }, far: { value: 2e5 }, p: { value: new THREE.Vector4(1, 150, 0.9, 0) },
+  storm: { value: new THREE.Vector4(0, 1, 1, 0) }, stormCol: { value: new THREE.Color('#5d7480') },   // the nearest squall (squalls.js): the way it lies (x, z), the cosine of half its width, how much; and the colour of its rain. All haze that way goes to it
 };
 
 // Each island's own air, as it shows from afar (Phase 8, shores): one table.
@@ -112,11 +115,12 @@ function ssAir(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 
 export const SKY_GLSL = /* glsl */`
   uniform vec3 uHzCol, uZenCol, uGlowCol, uSkySun;
-  uniform float uGlowK, uBandK;
+  uniform float uGlowK, uBandK; uniform vec4 uStormHz; uniform vec3 uStormCol;
   vec3 twSky(vec3 d) {
     float el = max(d.y, 0.0);
     float k = 1.0 - exp(-el * 3.8);                                     // fast rise out of the haze, slow towards the zenith
     vec3 c = mix(uHzCol, uZenCol, pow(k, 1.15));
+    if (uStormHz.w > 0.0) c = mix(c, uStormCol, uStormHz.w * exp(-el * 7.0) * smoothstep(uStormHz.z, mix(uStormHz.z, 1.0, 0.75), dot(normalize(d.xz + 1e-5), uStormHz.xy)));   // under a squall the air is dark with rain
     float sd = max(dot(d, uSkySun), 0.0);
     float az = max(dot(normalize(d.xz + 1e-5), normalize(uSkySun.xz + 1e-5)), 0.0);
     float low = exp(-el * 4.5);                                          // hugs the horizon
@@ -240,6 +244,7 @@ export function createSkyDome(scene, shared = {}) {
     uHzCol: shared.hz || { value: new THREE.Color('#8cc8dc') }, uZenCol: shared.zen || { value: new THREE.Color('#4a9cc8') },
     uGlowCol: shared.glow || { value: new THREE.Color('#fff1d6') }, uSkySun: shared.sun || { value: new THREE.Vector3(0, 1, 0) },
     uGlowK: shared.glowK || { value: 0.2 }, uBandK: shared.bandK || { value: 0.2 }, uDiscCol: shared.disc || { value: new THREE.Color('#fff1d6') }, uDiscK: shared.discK || { value: 0 }, uSunHdr: { value: 1.6 },
+    uStormHz: HAZE.storm, uStormCol: HAZE.stormCol,
   };
   const mat = new THREE.ShaderMaterial({
     uniforms: u, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false,
@@ -272,7 +277,7 @@ function createClouds(scene, geo, sky, shared = null) {
     ...(shared || cloudUniforms()),
     uHzCol: sky.uHzCol, uGlowCol: sky.uGlowCol, uSkySun: sky.uSkySun, uGlowK: sky.uGlowK, uBow: { value: 0 },   // the rainbow, 0..1 (sky.js)
   };
-  u.uCloudTex.value = cloudTexture();
+  u.uCloudTex.value = cloudTexture(); u.uStormTex = { value: stormTexture() }; u.uStormVeil = HAZE.stormCol;
   const mat = new THREE.ShaderMaterial({
     uniforms: u, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false, transparent: false,
     blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -281,10 +286,13 @@ function createClouds(scene, geo, sky, shared = null) {
       void main() { vDir = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww; }`,
     fragmentShader: /* glsl */`uniform float uGlowK; uniform vec3 uHzCol, uGlowCol, uSkySun; uniform float uBow; varying vec3 vDir;
       ${CLOUD_GLSL}
+      ${STORM_GLSL}
       void main() {
         vec3 d = normalize(vDir);
         if (d.y < 0.0 || (uCloudK < 0.004 && uBow < 0.004)) discard;
-        vec4 c = twClouds(d, max(length(dFdx(d)), length(dFdy(d))));
+        float px = max(length(dFdx(d)), length(dFdy(d))); vec4 st = uCloudK < 0.004 ? vec4(0.0) : twStorms(d, px); st *= uCloudK;
+        vec4 c = st.a > 0.985 ? vec4(0.0) : twClouds(d, px);
+        if (st.a > 0.0) { c.rgb = (st.rgb + c.rgb * c.a * (1.0 - st.a)); c.a = st.a + c.a * (1.0 - st.a); c.rgb /= max(c.a, 1e-4); }
         if (uBow > 0.004) {   // the rainbow: 42 degrees round the point opposite the sun, red outside; a faint second one at 51, turned about
           float g = degrees(acos(clamp(-dot(d, uSkySun), -1.0, 1.0))), u = (g - 39.6) / 3.0, w = (54.0 - g) / 4.2, s = u > -0.3 && u < 1.3 ? u : w;
           float b = (s == u ? 1.0 : 0.28) * smoothstep(-0.12, 0.22, s) * (1.0 - smoothstep(0.84, 1.12, s)) * uBow * smoothstep(0.0, 0.05, d.y);

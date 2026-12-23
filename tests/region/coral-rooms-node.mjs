@@ -48,6 +48,7 @@ const rooms = find('town-rooms');
 ok('the rooms are in the island', !!rooms && rooms.children.length === 3);
 let roomTris = 0;
 for (const [i, m] of (rooms ? rooms.children : []).entries()) {
+  void m.userData.room.geo;   // (a room is furnished when somebody comes near; asked for its shape, it furnishes at once)
   const h = roomed[i], p = m.geometry.attributes.position.array, c = m.geometry.attributes.color.array, lk = h.kind === 'stilt' ? 3.95 : 4.4; let out = 0, high = 0, bad = 0, eg = []; roomTris += p.length / 9;
   for (let k = 0; k < p.length; k += 3) { if (Math.abs(p[k]) > h.w / 2 + 0.02 || Math.abs(p[k + 2]) > h.dp / 2 + 0.02) { out++; if (out % 90 === 1) eg.push([p[k], p[k + 1], p[k + 2]].map((q) => q.toFixed(1)).join(' ')); } if (p[k + 1] > lk || p[k + 1] < -0.1) high++; for (let q = 0; q < 3; q++) if (!Number.isFinite(c[k + q]) || !Number.isFinite(p[k + q])) bad++; }
   ok(`${h.id}: nothing sticks out through its walls or its thatch`, !out && !high, `${out} out, ${high} high: ${eg.slice(0, 12)}`); ok(`${h.id}: its light is a colour everywhere`, !bad, String(bad));

@@ -35,7 +35,8 @@ for (const S of O.SITES) {
   const dys = ['stall', 'store', 'smoke'].map((k) => Math.abs(P[k].y - P.hut.y));
   ok(`${S.id}: the stall, store and smokehouse stand within ${f1(O.OUTPOST.stepDy * 1.7)} m of the hut's ground`, dys.every((d) => d <= O.OUTPOST.stepDy * 1.7 + 1e-6), dys.map(f1).join(' '));
   const geo = O.buildOutpostGeometry(P, ALL, G), tris = geo.attributes.position.count / 3;
-  ok(`${S.id}: buildings made of parts, under 12000 triangles`, tris > 3000 && tris < 12000, tris);
+  const bg = O.buildOutpostGeometry(P, ALL, G, true), bare = bg.attributes.position.count / 3; bg.dispose();   // (bare: what is drawn until you stand at the hut)
+  ok(`${S.id}: buildings made of parts, under 12000 triangles, and under 22000 with the hut's own things in it`, bare > 3000 && bare < 12000 && tris < 22000, [bare, tris]);
   geo.dispose();
   {   // the hut's thatch is a gable: highest along its ridge, falling to the eaves both sides (it once splayed up into a V)
     const hg = O.buildOutpostGeometry(P, ['jetty', 'hut'], G), pa = hg.attributes.position.array, ry = room.rot;
