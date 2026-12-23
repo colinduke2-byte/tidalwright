@@ -20,6 +20,7 @@ const C = { fresh: lin('#cf9f66'), frame: lin('#b07c48'), oak: lin('#8f633c'), p
 /** Where each yard stands: x, z its middle, ry its way to the water. path: the trodden way from the landing, in the island's LAND.paths. */
 export const YARD_SITES = {
   atoll: { x: 2001, z: -1563.3, ry: 2.92 },
+  volcano: { x: -2914.5, z: 1688, ry: -0.907 },
 };
 /** The yard's frame on the ground H(x, z): S.y the ground at its middle, gl(lx, lz) the ground in the frame. */
 export function yardFrame(site, H) {
