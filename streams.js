@@ -174,7 +174,7 @@ export function streamSites(kinds = null) {
 // Build hook: the water and the dressing for the near island
 // ---------------------------------------------------------------------------------------------------------------------
 let WMAT = null;
-function waterMaterial() {
+export function waterMaterial() {   // (the north's falls run in it too: regions/north/islands/fjordland.js)
   if (WMAT) return WMAT;
   WMAT = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'stream-water', onShader: (sh) => {
     sh.uniforms.uStreamT = SHARED.time;
@@ -194,7 +194,7 @@ function waterMaterial() {
           float ring = still * smoothstep(0.8, 0.95, sin(length(vTwWorld.xz - floor(vTwWorld.xz / 6.0) * 6.0 - 3.0) * 4.0 - uStreamT * 1.5)) * 0.12;
           float foam = clamp((sp - 1.6) / 3.0, 0.0, 1.0);
           float churn = smoothstep(0.35, 0.75, stN(vec2(across * 3.0, along * 0.6 - t * 6.0)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.98, 1.0), clamp(streak * 0.45 * (1.0 - still) + foam * (0.55 + 0.45 * churn) + ring, 0.0, 1.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.98, 1.0) * (1.0 + 0.75 * smoothstep(7.2, 7.9, sp)), clamp(streak * 0.45 * (1.0 - still) + foam * (0.55 + 0.45 * churn) + ring, 0.0, 1.0));
           float edge = 1.0 - smoothstep(0.7, 1.0, abs(across));
           diffuseColor.a = mix(0.78, 0.95, foam) * edge * mix(1.0, 0.92, still);
         }`);

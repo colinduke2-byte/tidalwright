@@ -43,6 +43,10 @@ const { x: OX, z: OZ } = shiftOf('north-longfjord');
 import { PEOPLE, KEEPER } from './people.js';
 import { createLights, LIGHT } from './lights.js';
 import { COL, loc, P2, post, path, hungFish, cords, Quads, planStreet, dressStreet, segD } from './town-parts.js';
+import { ROOMED, FOLK as INDOORS, roomList, createDoors, paint } from './rooms.js';   // the hall and two houses, furnished, to walk into
+import { roomsSteps } from '../../town-rooms.js';
+import { createIndoors } from '../../town-indoors.js';
+import { SHARED } from '../../shared.js';
 import * as TB from './timber.js';   // the boards, stones, slates and turf over the plain blocks below
 
 export const TUNE = {
@@ -178,7 +182,10 @@ function makePlan(I) {
     const ry = faceAt(h.ds) + 0.05 * Math.sin(h.ds * 0.37), B = building(h, ry), P = loc(B.x, B.z, ry);
     const doorU = KIND[h.kind].doorU, door = P2(P(doorU, h.dp / 2 + 1.1));
     plan.houses.push({ id: h.id, ...B, door, doorU, paint: h.paint, roof: h.roof, kind: h.kind, ds: h.ds, lift: h.lift || 0 });
-    plan.boxes.push({ x: B.x, z: B.z, hw: h.w / 2 + 0.1, hd: h.dp / 2 + 0.1, rot: ry });
+    if (ROOMED[h.id]) {   // a room to walk into: four walls, the doorway open
+      const W = h.w / 2, D = h.dp / 2, t = 0.17, wall = (u0, u1, v0, v1) => { const [x, z] = P((u0 + u1) / 2, (v0 + v1) / 2); plan.boxes.push({ x, z, hw: (u1 - u0) / 2, hd: (v1 - v0) / 2, rot: ry }); };
+      wall(-W - 0.1, W + 0.1, -D - 0.1, -D + t * 2); for (const s of [-1, 1]) wall(s < 0 ? -W - 0.1 : W - t * 2, s < 0 ? -W + t * 2 : W + 0.1, -D, D); wall(-W - 0.1, doorU - 0.62, D - t * 2, D + 0.1); wall(doorU + 0.62, W + 0.1, D - t * 2, D + 0.1);
+    } else plan.boxes.push({ x: B.x, z: B.z, hw: h.w / 2 + 0.1, hd: h.dp / 2 + 0.1, rot: ry });
     place(`home:${h.id}`, door, ry + Math.PI, { ps: h.ds, spur: [door] });
   }
   // the hall: a long tarred hall under turf, its door to the water; inside, the hearth in the middle and benches along the walls.
@@ -399,11 +406,16 @@ export function chimneyOf(h) {
 }
 function house(b, h, H) {
   const P = loc(h.x, h.z, h.ry), [wc, wd] = PAINT[h.paint], floor = floorOf(h, H), wallH = wallOf(h), rise = riseOf(h), W = h.w / 2, D = h.dp / 2;
+  const open = !!ROOMED[h.id], front = (y, hh, w, d, col, o) => {   // a wall block; a house with a room (rooms.js) is a shell of four walls open at the door
+    if (!open) { box(b, h.x, y, h.z, w, hh, d, col, h.ry, 0, 0, o); return; }
+    const t = 0.2, part = (u, v, ww, dd, yy = y, h2 = hh) => { const [x, z] = P(u, v); box(b, x, yy, z, ww, h2, dd, col, h.ry, 0, 0, o); }, V = d / 2 - t / 2, a = h.doorU - 0.52, c = h.doorU + 0.52, y1 = floor + 1.94;
+    part(0, -V, w, t); for (const s of [-1, 1]) part(s * (w / 2 - t / 2), 0, t, d - 2 * t); part((-w / 2 + a) / 2, V, a + w / 2, t); part((w / 2 + c) / 2, V, w / 2 - c, t); part(h.doorU, V, c - a, t, (y1 + y + hh / 2) / 2, y + hh / 2 - y1);
+  };
   // a stone footing under the sill, on the ground at each corner
   const low = Math.min(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => { const [x, z] = P(u * W, v * D); return H(x, z); }));
   box(b, h.x, (low - 0.3 + floor) / 2, h.z, h.w + 0.3, floor - low + 0.3, h.dp + 0.3, (v) => (v.y < floor - 0.25 ? COL.stoneD : COL.stone), h.ry, 0, 0, { jitter: 0.1 });
   if (h.kind === 'two') {   // a store of dressed stone below, the dwelling of painted boards above, a belt course between
-    box(b, h.x, floor + 1.15, h.z, h.w + 0.12, 2.3, h.dp + 0.12, (v) => (v.y < floor + 0.5 ? COL.stoneD : COL.stone), h.ry, 0, 0, { jitter: 0.12 });
+    front(floor + 1.15, 2.3, h.w + 0.12, h.dp + 0.12, (v) => (v.y < floor + 0.5 ? COL.stoneD : COL.stone), { jitter: 0.12 });
     box(b, h.x, floor + 2.3 + 1.15, h.z, h.w, 2.3, h.dp, wc, h.ry, 0, 0, { jitter: 0.07 });
     box(b, h.x, floor + 2.33, h.z, h.w + 0.22, 0.12, h.dp + 0.22, COL.board, h.ry);
     for (const u of [-1, 1]) for (const v of [-1, 1]) { const [x, z] = P(u * (W + 0.03), v * (D + 0.03)); box(b, x, floor + 3.45, z, 0.16, 2.3, 0.16, COL.trim, h.ry); }
@@ -413,10 +425,10 @@ function house(b, h, H) {
   } else {
     const y0 = floor + (h.lift || 0), hB = floor + wallH - y0;
     if (h.lift) { box(b, h.x, floor + h.lift / 2, h.z, h.w + 0.12, h.lift, h.dp + 0.12, (v) => (v.y < floor + 0.5 ? COL.stoneD : COL.stone), h.ry, 0, 0, { jitter: 0.12 }); box(b, h.x, y0 + 0.02, h.z, h.w + 0.22, 0.12, h.dp + 0.22, COL.board, h.ry); }   // the cellar, a belt course over it
-    box(b, h.x, y0 + hB / 2, h.z, h.w, hB, h.dp, (v) => (v.y < y0 + 0.4 ? wd : wc), h.ry, 0, 0, { jitter: 0.07 });   // board walls
+    front(y0 + hB / 2, hB, h.w, h.dp, (v) => (v.y < y0 + 0.4 ? wd : wc), { jitter: 0.07 });   // board walls
     for (const u of [-1, 1]) for (const v of [-1, 1]) { const [x, z] = P(u * (W + 0.03), v * (D + 0.03)); box(b, x, y0 + hB / 2, z, 0.16, hB, 0.16, COL.trim, h.ry); }   // white corner boards
   }
-  { const [x, z] = P(h.doorU, D + (h.lift ? 0.1 : 0.04)); box(b, x, floor + 0.95, z, 1.0, 1.9, 0.1, COL.door, h.ry); box(b, x, floor + 1.95, z, 1.2, 0.12, 0.14, COL.trim, h.ry); }
+  { const [x, z] = P(h.doorU, D + (h.lift ? 0.1 : 0.04)); if (!open) box(b, x, floor + 0.95, z, 1.0, 1.9, 0.1, COL.door, h.ry); box(b, x, floor + 1.95, z, 1.2, 0.12, 0.14, COL.trim, h.ry); }
   windows(b, P, h.ry, houseWindows(h), floor);
   if (h.kind === 'gable') pitched(b, h.x, floor + wallH, h.z, h.ry + Math.PI / 2, h.dp, h.w, rise, h.roof, wc, { eave: 0.4 });
   else pitched(b, h.x, floor + wallH, h.z, h.ry, h.w, h.dp, rise, h.roof, wc, { eave: h.kind === 'long' ? 0.6 : 0.45 });
@@ -431,16 +443,20 @@ function house(b, h, H) {
 }
 /** The boards, the stones, the windows' and the door's joinery over house()'s plain blocks, and the damp ground at its foot (timber.js). */
 function houseSkin(b, h, H, { floor, wallH, rise }) {
+  const open = !!ROOMED[h.id], round = (f, i, y0, fn) => { if (!open || i) { fn(f, y0); return; } for (const [a, c, y] of [[-f.half, h.doorU - 0.52, y0], [h.doorU + 0.52, f.half, y0], [h.doorU - 0.52, h.doorU + 0.52, Math.max(y0, floor + 1.95)]]) fn({ half: (c - a) / 2, n: f.n, at: (u, yy, o) => f.at(u + (a + c) / 2, yy, o) }, y); };   // (round the doorway of a house with a room)
   const Q = new Quads(), seed = Number(h.id.slice(1)) * 13.7, low = h.kind === 'two' ? 2.3 : h.lift || 0, [wc] = PAINT[h.paint], F = TB.sides(h.x, h.z, h.ry, h.w, h.dp), P = loc(h.x, h.z, h.ry);
   for (const [i, f] of F.entries()) {
     const end = h.kind === 'gable' ? i < 2 : i > 1, top = end ? (a) => floor + wallH + rise * (1 - Math.abs(a) / f.half) : floor + wallH, y0 = floor + low + (low ? 0.08 : 0);
-    (h.paint === 'tar' ? TB.planks : TB.laps)(Q, f, y0, top, wc, seed + i * 5);
+    if (low) (h.paint === 'tar' ? TB.planks : TB.laps)(Q, f, y0, top, wc, seed + i * 5); else round(f, i, y0, (g, y) => (h.paint === 'tar' ? TB.planks : TB.laps)(Q, g, y, top, wc, seed + i * 5));
   }
   { let g = Infinity; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [x, z] = P(u * h.w / 2, v * h.dp / 2); g = Math.min(g, H(x, z)); }
     const S0 = TB.sides(h.x, h.z, h.ry, h.w + (low ? 0.12 : 0.3), h.dp + (low ? 0.12 : 0.3)); for (const [i, f] of (low ? TB.sides(h.x, h.z, h.ry, h.w + 0.3, h.dp + 0.3) : S0).entries()) TB.stones(Q, f, g - 0.15, floor + 0.0, seed + i, { h: 0.3 });
-    if (low) for (const [i, f] of S0.entries()) TB.stones(Q, f, floor, floor + low - 0.05, seed + 20 + i); }
+    if (low) for (const [i, f] of S0.entries()) {
+      const st = (g, y) => TB.stones(Q, g, y, floor + low - 0.05, seed + 20 + i); if (h.kind !== 'two' || i) { round(f, i, floor, st); continue; }
+      const cut = (a, c, y) => st({ half: (c - a) / 2, n: f.n, at: (u, yy, o) => f.at(u + (a + c) / 2, yy, o) }, y), d0 = h.doorU - 0.52, d1 = h.doorU + 0.52; cut(-f.half, -2.56, floor); cut(-2.56, -0.64, floor + 2.13); cut(-0.64, d0, floor); cut(d0, d1, floor + 1.95); cut(d1, f.half, floor);   // (round the store's double doors and the house door)
+    } }
   for (const [k, [u, v, off, wy = 1.35]] of houseWindows(h).entries()) { const i = off === 0 ? 0 : off === Math.PI ? 1 : off > 0 ? 2 : 3; TB.windowTrim(Q, F[i], i < 2 ? u : v, floor + wy, seed + k * 3.3); }
-  TB.door(Q, F[0], h.doorU, floor + 0.04, floor + 1.9, 0.98, seed, COL.wood, h.lift || h.kind === 'two' ? 0.17 : 0.115);
+  if (!open) TB.door(Q, F[0], h.doorU, floor + 0.04, floor + 1.9, 0.98, seed, COL.wood, h.lift || h.kind === 'two' ? 0.17 : 0.115);
   TB.foot(Q, TB.sides(h.x, h.z, h.ry, h.w + 0.3, h.dp + 0.3), H, seed, (a, i) => i === 0 && Math.abs(a - h.doorU) < 1.0);
   Q.flush(b.skin || b);
 }
@@ -541,14 +557,15 @@ function hallRoof(b, L, P, y) {
   }
   { // the porch: a small gable over the way in, on two carved posts
     const o = L.porch, yb = y - 0.55, depth = o.v - 3.7;
-    for (const s of [-1, 1]) { const [px, pz] = P(s * o.u, o.v); box(b, px, y - 1.85, pz, 0.2, 2.7, 0.2, COL.woodL, L.ry); const [rx, rz] = P(s * (o.u + 0.25) / 2, 3.7 + depth / 2 + 0.15); box(b, rx, yb + 0.82, rz, 2.3, 0.14, depth + 0.5, COL.shingle, L.ry, 0, -s * 0.72, { jitter: 0.1 }); }
+    for (const s of [-1, 1]) { const [px, pz] = P(s * o.u, o.v); box(b, px, y - 1.85, pz, 0.2, 2.7, 0.2, COL.woodL, L.ry); const v0 = L.dp / 2 - 0.02, v1 = 3.7 + depth + 0.4, [rx, rz] = P(s * (o.u + 0.25) / 2, (v0 + v1) / 2); box(b, rx, yb + 0.82, rz, 2.3, 0.14, v1 - v0, COL.shingle, L.ry, 0, -s * 0.72, { jitter: 0.1 });
+      const [tx, tz] = P(s * 0.4, (4.2 + v0) / 2); box(b, tx, yb + 1.32, tz, 0.86, 0.14, v0 - 4.2, COL.shingle, L.ry, 0, -s * 0.72, { jitter: 0.1 }); }   // (only its ridge runs on back, over the turf: the rest hung inside the hall)
     const [gx, gz] = P(0, o.v); box(b, gx, yb - 0.02, gz, o.u * 2 + 0.3, 0.2, 0.18, COL.woodD, L.ry); box(b, gx, yb + 0.72, gz, 0.16, 1.4, 0.14, COL.woodL, L.ry);
   }
 }
 function hall(b, L, H) {
   const P = loc(L.x, L.z, L.ry), floor = floorOf(L, H) - 0.25, wallH = 3.0, t = L.t;
   box(b, L.x, floor - 0.25, L.z, L.w + 0.4, 0.7, L.dp + 0.4, COL.stoneD, L.ry, 0, 0, { jitter: 0.08 });
-  box(b, L.x, floor + 0.06, L.z, L.w - 0.6, 0.1, L.dp - 0.6, COL.woodD, L.ry, 0, 0, { jitter: 0.08 });                  // the floorboards
+  box(b, L.x, floor + 0.02, L.z, L.w - 0.6, 0.1, L.dp - 0.6, COL.woodD, L.ry, 0, 0, { jitter: 0.08 });                  // the floorboards
   const wall = (u, v, w, d) => { const [x, z] = P(u, v); box(b, x, floor + wallH / 2, z, w, wallH, d, (q) => (q.y < floor + 0.5 ? COL.tarD : COL.tar), L.ry, 0, 0, { jitter: 0.06 }); };
   wall(0, -L.dp / 2 + t / 2, L.w, t); for (const s of [-1, 1]) wall(s * (L.w / 2 - t / 2), 0, t, L.dp);
   const fw = (L.w - L.gap) / 2; for (const s of [-1, 1]) wall(s * (L.gap / 2 + fw / 2), L.dp / 2 - t / 2, fw, t);
@@ -560,34 +577,27 @@ function hall(b, L, H) {
     for (const [i, f] of F.entries()) {   // broad tarred boards outside, bare ones within; the footing in courses; windows, eaves and ends
       const top = i > 1 ? (a) => floor + wallH + Math.min(K.aisle, (f.half - Math.abs(a)) * K.aisle / (f.half - K.in)) : floor + wallH, cut = i ? [{}] : [{ to: -L.gap / 2 - 0.22 }, { from: f.half + L.gap / 2 + 0.22 }];
       for (const o of cut) TB.planks(Q, f, floor + 0.1, top, COL.tar, 200 + i * 7 + (o.from ? 3 : 0), o);
-      const G = { half: f.half - L.t, n: f.n.map((v) => -v), at: (a, y, o = 0) => f.at(a, y, -L.t - o) }, ig = i ? [{}] : [{ to: -L.gap / 2 }, { from: G.half + L.gap / 2 }]; for (const o of ig) TB.planks(Q, G, floor + 0.1, floor + wallH, COL.wood, 240 + i * 7 + (o.from ? 3 : 0), { every: 3, ...o });
     }
     for (const [i, f] of TB.sides(L.x, L.z, L.ry, L.w + 0.4, L.dp + 0.4).entries()) TB.stones(Q, f, Math.min(g - 0.1, floor - 0.5), floor + 0.09, 260 + i, { h: 0.32 });
     for (const [k, u] of [-6, -3.4, 3.4, 6].entries()) TB.windowTrim(Q, F[0], u, floor + 1.35, 280 + k * 3);
     TB.foot(Q, TB.sides(L.x, L.z, L.ry, L.w + 0.4, L.dp + 0.4), H, 290, (a, i) => i === 0 && Math.abs(a) < 2.4);
-    { const n = 38, wd = (L.w - 0.7) / n; for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) { const u = -L.w / 2 + 0.35 + i * wd, v0 = -L.dp / 2 + 0.35 + (j ? (j + 0.4 * Math.sin(i * 5.1)) * (L.dp - 0.7) / 3 : 0), v1 = -L.dp / 2 + 0.35 + (j < 2 ? (j + 1 + 0.4 * Math.sin(i * 5.1)) * (L.dp - 0.7) / 3 : L.dp - 0.7), y = floor + 0.114, c = COL.woodL.clone().multiplyScalar(0.62 + 0.3 * Math.abs(Math.sin(i * 12.9 + j * 4.1))), q = (a, d) => { const [x, z] = P(a, d); return [x, y, z]; }; Q.quad(q(u, v0), q(u + wd - 0.012, v0), q(u + wd - 0.012, v1), q(u, v1), [0, 1, 0], c); } }   // the floor, board by board
     const run = L.dp / 2 - K.in; for (const s of [-1, 1]) TB.turf(Q, TB.slope(L.x, L.z, L.ry, s, L.w, L.dp / 2, floor + wallH, K.aisle * (L.dp / 2) / run, 0.6, 0.34), 300 + s, { to: 1 - K.in / (L.dp / 2 + 0.6), flowers: 9 });
     for (const s of [-1, 1]) TB.slates(Q, TB.slope(L.x, L.z, L.ry, s, L.w - 1.35, K.in, floor + wallH + K.nave, K.ridge - K.nave, 0.5, 0.165), COL.shingle, COL.shingleD, 310 + s, { w: 0.3, h: 0.4 });
     Q.flush(b.skin || b); }
-  // inside: the hearth (a ring of stones round the embers), benches along three walls, a long table
-  const y = floor + 0.1;
-  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, [x, z] = [L.x + Math.sin(a) * 0.95, L.z + Math.cos(a) * 0.95]; b.add(S.unitIco, M4(x, y + 0.12, z, a, a, 0, 0.3, 0.24, 0.28), i % 2 ? COL.stone : COL.stoneD); }
-  box(b, L.x, y + 0.08, L.z, 1.3, 0.12, 1.3, COL.ash, 0.4); box(b, L.x, y + 0.16, L.z, 0.8, 0.1, 0.7, COL.ember, 0.9);
-  for (const [u, v] of [[-0.25, 0.1], [0.2, -0.15]]) { box(b, L.x + u, y + 0.25, L.z + v, 0.9, 0.14, 0.14, COL.woodD, u * 3); }   // logs on the fire
-  for (const s of [-1, 1]) { const [x, z] = P(s * (L.w / 2 - 0.9), 0); box(b, x, y + 0.45, z, 0.5, 0.1, L.dp - 2, COL.woodL, L.ry); for (const v of [-2.8, 0, 2.8]) { const [px, pz] = P(s * (L.w / 2 - 0.9), v); box(b, px, y + 0.2, pz, 0.4, 0.4, 0.12, COL.woodD, L.ry); } }
-  { const [x, z] = P(0, -L.dp / 2 + 0.9); box(b, x, y + 0.45, z, L.w - 3, 0.1, 0.5, COL.woodL, L.ry); }
-  // S-03: tie beams across under the roof, two oil lamps hung from them (the smoke goes up through the louvred turret, hallRoof)
-  for (const u of [-5.4, -1.8, 1.8, 5.4]) { const [x, z] = P(u, 0); box(b, x, floor + wallH - 0.1, z, 0.22, 0.24, L.dp - 0.2, COL.woodD, L.ry); }
-  for (const u of [-5.4, 5.4]) { const [x, z] = P(u, 0); box(b, x, floor + wallH - 0.6, z, 0.02, 0.8, 0.02, COL.iron, L.ry); box(b, x, floor + wallH - 1.12, z, 0.24, 0.3, 0.24, COL.lamp, L.ry); box(b, x, floor + wallH - 0.94, z, 0.3, 0.06, 0.3, COL.iron, L.ry); }
+  // (what is inside, the hearth, the benches and tables, is rooms.js's)
   { const [x, z] = P(0, L.dp / 2 + 0.45); box(b, x, floor - 0.42, z, L.gap + 0.7, 0.64, 0.6, COL.stone, L.ry, 0, 0, { jitter: 0.06 }); }   // the step up to the door (hallWalk: its top 0.1 under the floor beam)
-  // oars on the back wall, a barrel of ale by the door
-  for (const u of [-3.2, -2.9, 2.9, 3.2]) { const [x, z] = P(u, -L.dp / 2 + 0.45); box(b, x, floor + 1.9, z, 0.08, 2.6, 0.05, COL.woodL, L.ry, 0, u > 0 ? 0.25 : -0.25); }
-  { const [x, z] = P(-L.gap / 2 - 1.1, L.dp / 2 - 1.0); b.add(S.unitCyl, M4(x, y, z, 0, 0, 0, 0.32, 0.8, 0.32), COL.board); }
 }
 /** The hall's floorboards and its door step as walk strips (22 December 2026: there were none, so everybody in the hall stood a foot deep in the boards). */
 export function hallWalk(L, H) {
   const P = loc(L.x, L.z, L.ry), top = floorOf(L, H) - 0.14, [fx, fz] = P(0, 0.2), [sx, sz] = P(0, L.dp / 2 + 0.05);   // (hall(): the boards' top, 0.11 over its floor)
   return [...walkStrips(fx, fz, L.ry, L.w / 2 - 0.2, L.dp / 2, top, 0.3), ...walkStrips(sx, sz, L.ry, L.gap / 2 + 0.35, 0.7, top - 0.21, 0.3)];
+}
+/** A house's room's floor, its sill and the two steps up to the door. */
+function roomWalk(h, H) {
+  const P = loc(h.x, h.z, h.ry), D = h.dp / 2, floor = floorOf(h, H), at = (u, v, hu, hv, y, st) => { const [x, z] = P(u, v); return walkStrips(x, z, h.ry, hu, hv, y, st); };
+  const out = [...at(0, 0, h.w / 2 - 0.15, D - 0.1, floor + 0.06, 0.25), ...at(h.doorU, D - 0.1, 0.62, 0.42, floor + 0.05, 0.12)];
+  for (let i = 1; i <= 2; i++) { const [x, z] = P(h.doorU, D + 0.2 + i * 0.36); out.push(...at(h.doorU, D + 0.2 + i * 0.36, 0.62, 0.24, floor - i * (floor - H(x, z)) / 3 + 0.07, 0.12)); }
+  return out;
 }
 /** Where the hall's lamps hang and its hearth burns (the lights draw them). */
 function hallLights(L, H) { const P = loc(L.x, L.z, L.ry), floor = floorOf(L, H) - 0.25, wallH = 3.0; return { floor, lamps: [-5.4, 5.4].map((u) => { const [x, z] = P(u, 0); return { x, y: floor + wallH - 1.12, z }; }), hearthY: floor + 0.18, smokeY: floor + wallH + HALL.louvre }; }
@@ -892,9 +902,14 @@ export function* dressTown(K, I) {
   K.anchors.graze = yield* graze(b, plan, H, (I.seed || 1) * 1471 + 19, tick);
   // the walk, the walls, the posts, the quay as a dock (docking.js shoreDockSpec reads the berth)
   const Q = plan.quay;
-  K.walk.push(...plan.walk, ...hallWalk(plan.hall, H)); K.boxes.push(...plan.boxes, ...plan.stallBoxes); K.obstacles.push(...plan.obstacles, ...plan.stallObstacles);
+  K.walk.push(...plan.walk, ...hallWalk(plan.hall, H), ...plan.houses.filter((h) => ROOMED[h.id]).flatMap((h) => roomWalk(h, H))); K.boxes.push(...plan.boxes, ...plan.stallBoxes); K.obstacles.push(...plan.obstacles, ...plan.stallObstacles);
   K.docks.push({ x: Q.end.x - Q.dx * Q.head / 2, z: Q.end.z - Q.dz * Q.head / 2, y: Q.y, heading: Q.ry, berth: { x0: Q.root.x, z0: Q.root.z, dx: Q.dx, dz: Q.dz, len: Q.len, w: Q.w, head: Q.head, headW: Q.w, y: Q.y - 0.06 } });
   K.anchors.ravenhithe = { centre: plan.centre, quay: { ...Q.end }, hall: { x: plan.hall.x, z: plan.hall.z }, shed: { ...plan.shed.door }, stall: { ...plan.stall } };
+  if (K.group) {   // the rooms, their light baked in slices; the furniture stands in the way as the walls do
+    const over = () => pace.due(), it = roomsSteps(roomList(plan, { floorOf, H, windowsOf: houseWindows, wallOf }), over); let r; while (!(r = it.next()).done) { yield 'town'; pace.resume(); }
+    const rooms = r.value; for (const q of rooms.rooms) { paint(q, q.panes); q.mixed = -1; K.boxes.push(...q.solid.slice(q.walls)); K.obstacles.push(...q.round); }
+    K.group.add(rooms.group); const doors = createDoors(rooms, plan); LAST_H.rooms = rooms; LAST_H.doors = doors; const own = LAST_H; K.disposers.push(() => { own.rooms = own.doors = null; rooms.dispose(); }); yield* tick();
+  }
   b.skin = null;
   if (K.group && skin.tris) {
     const m = new THREE.Mesh(skin.geometry(), S.mats().solid); m.name = 'ravenhithe-boards'; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; m.visible = false; K.group.add(m); yield 'town';
@@ -944,7 +959,7 @@ export function lightSpec(plan, H) {
     lamps.push({ x, y, z, owner: lampO, flat, clip, r: Ln.on === 'wall' ? 3.6 : Ln.on === 'street' ? 5.2 : 4.2, k: 0.75 });
     if (Ln.on !== 'wall') far.push({ x, y, z, size: 2.4, owner: lampO, near: 0, col: [0.95, 0.62, 0.3] });   // and from out on the water, all night: the street as a row of lights
   }
-  for (const p of hl.lamps) lamps.push({ x: p.x, y: p.y, z: p.z, owner: hallO, flat: hl.floor + 0.1, r: 3.4, k: 0.55 });   // the hall's own lamps
+  for (const p of hl.lamps) lamps.push({ x: p.x, y: p.y, z: p.z, owner: hallO, flat: hl.floor + 0.1, r: 3.4, k: 0.06 });   // the hall's own lamps
   smoke.push({ x: L.x, y: hl.smokeY, z: L.z, k: 1.3, size: 1.3 });
   { const Sm = plan.smokehouse, floor = floorOf(Sm, H) - 0.2; smoke.push({ x: Sm.x, y: floor + 2.1 + 1.65, z: Sm.z, k: 1.6, size: 1.2 }); }
   return { owners, windows, lamps, far, smoke, hearth: { x: L.x, y: hl.hearthY, z: L.z }, centre: { ...plan.centre }, ground: H };
@@ -1196,9 +1211,18 @@ export function installTown(ctx = {}) {
     catch (e) { console.warn('[north] the town lights', e); lights = false; }
   }
 
+  // ---- the rooms (rooms.js; built with the town): which are drawn and in what light, the doors, and who is in
+  let indoors = null, inRooms = null;
+  function roomsUpdate(dt) {
+    const R = LAST_H && LAST_H.rooms || null;
+    if (R !== inRooms) { if (indoors) indoors.dispose(); indoors = null; inRooms = R; if (R && scene && FA) indoors = createIndoors({ parent: scene, rooms: R, player, camera, FA, buildCharacterSteps, createAnimator, hour, who: INDOORS }); }
+    if (!R) return;
+    R.update(!hidden && player && player.position ? player.position : null, SHARED.lamp ? SHARED.lamp.value : 0); LAST_H.doors.update(dt); if (indoors) indoors.update(dt, clockT());
+  }
+
   function update(dt = 0) {
     if (disposed || !plan) return;
-    tNow += dt;
+    tNow += dt; roomsUpdate(dt);
     const h = hour(), cam = camera ? camera.position : (player ? player.position : null);
     const dTown = cam ? Math.hypot(cam.x - plan.centre.x, cam.z - plan.centre.z) : 1e9;
     if (!hidden && cam && dTown < LIGHT.buildR) ensureLights();
@@ -1253,13 +1277,15 @@ export function installTown(ctx = {}) {
     placeBubbles();
   }
   function dispose() {
-    if (disposed) return; disposed = true; seen.dispose();
+    if (disposed) return; disposed = true; seen.dispose(); if (indoors) indoors.dispose(); indoors = null;
     for (const V of people) unbuild(V);
     if (lights) lights.dispose(); lights = null;
     if (root) { root.remove(); root = null; }
   }
   return {
     update, hide, dispose, talk, plan,
+    /** For the camera boom: the walls and the ceiling of the room the player stands in. */
+    solidAt: (x, y, z) => !!inRooms && !!player && inRooms.solidAt(player.position, x, y, z), get room() { return inRooms && inRooms.inside ? inRooms.inside.kind : null; },
     bark(id) { const V = people.find((q) => q.P.id === id); if (!V) return null; refreshBarkCtx(); const r = barker.tryBark(id, id, tNow, barkCtx); if (r) speak(V, r); return r; },
     get said() { return said.slice(); },
     get steps() { return steps.slice(); },

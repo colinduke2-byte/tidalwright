@@ -32,6 +32,7 @@ import { TAU, N, fbm, sm, mix, clamp, ridged, mulberry, profile } from '../../..
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
 import { strataMaterial, cliffFaces } from '../../../cliff-kit.js';
+import { waterMaterial } from '../../../streams.js';
 import { touch } from '../../../watertouch.js';   // the falls beat the fjord white
 import { seabed } from '../seabed.js';
 import { fjordPlan, GNEISS } from './plan.js';
@@ -831,16 +832,27 @@ export function fallsPlan(G, n = 4) {
   }
   return out;
 }
-function fallMesh(b, G, H, f) {
-  const V3 = THREE.Vector3, k = G.kWall(f.s, f.side), cTop = (f.top / k) * 1.25, white = S.C('#f3f7f9'), blue = S.C('#c4d9e6'), tc = new THREE.Color();
-  let prev = null, topY = 0;
-  for (let c = cTop; c >= -1; c -= 3) {
-    let s = f.s; for (let i = 0; i < 4; i++) s = f.s - G.crook(s, f.side, c);   // (down the gully's own bed, which wanders)
-    const p = G.shore(s, f.side, c), y = (H(p.x, p.z) ?? 0) + (c < 2 ? 0.15 : 1.4), w = 1.6 + 2.6 * sm(cTop, 0, c);
-    const a = G.shore(s - w, f.side, c), bb = G.shore(s + w, f.side, c), row = [new V3(a.x, y, a.z), new V3(bb.x, y, bb.z)];
-    if (!prev) topY = y;
-    else { const g = new THREE.BufferGeometry().setFromPoints([prev[0], row[0], prev[1], prev[1], row[0], row[1]]); b.add(g, null, (v) => tc.copy(white).lerp(blue, 0.5 + 0.5 * Math.sin(v.y * 0.7 + v.x * 0.3)), { double: true }); g.dispose(); }
-    prev = row;
+/** One fall's water into W ({ pos, col, flow, idx }: streams.js's running water, white where it drops): a broad sheet down the gully's bed that parts round
+ *  the rock into strands and joins again, widening and breaking up toward the foot, where a last skirt spreads over the blocks into the fjord. */
+function fallMesh(W, G, H, f) {
+  const k = G.kWall(f.s, f.side), cTop = (f.top / k) * 1.25, white = S.C('#f4fafc').multiplyScalar(1.25), blue = S.C('#b4cedb'), tc = new THREE.Color(), id = f.s * 0.37;
+  const bed = (c) => { let s = f.s; for (let i = 0; i < 4; i++) s = f.s - G.crook(s, f.side, c); return s; };   // (down the gully's own bed, which wanders)
+  let topY = 0;
+  for (let q = 0; q < 3; q++) {   // the main water, and two strands that leave it and come back
+    let prev = -1, run = 0, py = 0, pc = null;
+    for (let c = cTop * (q ? 0.86 - 0.2 * q : 1); c >= -3; c -= 2.5) {
+      const d = 1 - c / cTop, off = q ? (q === 1 ? 1 : -1) * (1.2 + 5.5 * d) * Math.abs(Math.sin(c * 0.045 + id + q * 1.9)) : 0.9 * N(c * 0.06, id);
+      const w = (q ? 0.55 + 0.8 * d : 1.1 + 2.6 * d) * (0.75 + 0.5 * N(c * 0.11 + q * 7, id)) * sm(cTop * 1.01, cTop * 0.94, c) + (c < 6 ? (6 - c) * 0.35 : 0) + 0.15;
+      const s = bed(c) + off, m = G.shore(s, f.side, c), a = G.shore(s - w, f.side, c), b = G.shore(s + w, f.side, c), n = G.shore(s, f.side, c + 2.5);
+      const ya = H(a.x, a.z) ?? 0, yb = H(b.x, b.z) ?? 0, ym = H(m.x, m.z) ?? 0, yn = H(n.x, n.z) ?? ym, lift = c < 2 ? 0.25 : 0.8, g = Math.max(0, (yn - ym) / 2.5);
+      if (!q && !pc) topY = ym;
+      if (pc) run += Math.hypot(m.x - pc.x, m.z - pc.z, ym - py); pc = { x: m.x, z: m.z }; py = ym;
+      const sp = 8, i = W.pos.length / 3; tc.copy(blue).lerp(white, 0.35 + 0.65 * sm(0.4, 1.2, g));
+      W.pos.push(a.x, Math.max(-0.5, Math.max(ya, ym - 1) + lift), a.z, m.x, Math.max(-0.35, ym + lift * 1.35), m.z, b.x, Math.max(-0.5, Math.max(yb, ym - 1) + lift), b.z);
+      for (const e of [-1, 0, 1]) { W.col.push(tc.r, tc.g, tc.b); W.flow.push(run * 0.5, e, sp); }
+      if (prev >= 0) for (const e of [0, 1]) W.idx.push(prev + e, i + e, prev + e + 1, prev + e + 1, i + e, i + e + 1);
+      prev = i;
+    }
   }
   const foot = G.shore(f.s, f.side, -4);
   return { x: foot.x, z: foot.z, y: topY };
@@ -879,11 +891,11 @@ export function* build(I, ctx) {
     for (let i = 0; i < p.length; i += 6) {
       const x = p[i], z = p[i + 1], dens = sm(-0.3, 0.5, N((x - OX) * 0.013 + 2.2, (z - OZ) * 0.013 - 0.7));
       if (rng() > dens * 0.7 || inTown(x, z, 30) || nearFront(x, z)) continue;
-      const f = P.frame(x, z), side = f.u >= 0 ? 1 : -1, k = 1 + ((rng() * 2.4) | 0);
+      const f = P.frame(x, z), side = f.u >= 0 ? 1 : -1, k = 1 + ((rng() * 3.2) | 0);
       for (let j = 0; j < k; j++) {
-        const c = -5 + Math.pow(rng(), 1.4) * 14, q = G.shore(f.s + (rng() - 0.5) * 8, side, c), sz = 1.3 + Math.pow(rng(), 1.6) * 4.5;
-        const key = rng() < 0.18 ? 'graniteA' : 'rockB';
-        const y = wallRock(sc, H, key, q.x, q.z, sz, rng() * TAU, tc.copy(cols[(rng() * 4) | 0]).multiplyScalar(0.7 + rng() * 0.2).clone(), 0.3);
+        const c = -3 + Math.pow(rng(), 1.4) * 9, q = G.shore(f.s + (rng() - 0.5) * 9, side, c), sz = 1.3 + Math.pow(rng(), 1.5) * 4.8;
+        const key = rng() < 0.3 ? 'rockA' : 'rockB';
+        const y = wallRock(sc, H, key, q.x, q.z, sz, rng() * TAU, tc.copy(cols[(rng() * 4) | 0]).multiplyScalar(0.46 + rng() * 0.2).clone(), 0.24);
         if (y != null) { apron++; if (y + sz * 0.5 > -0.3 && sz > 1.2) obstacles.push({ x: q.x, z: q.z, r: sz * 0.9 }); }
       }
     }
@@ -945,8 +957,8 @@ export function* build(I, ctx) {
     const side = rng() < 0.5 ? -1 : 1, s = mix(0, G.len + 300, rng()), T = G.tops(s, side), c = 35 + rng() * (T / G.kWall(s, side)) * 1.1, p = G.shore(s, side, c);
     if (inTown(p.x, p.z, 40)) continue;
     G.geo(p.x, p.z, g); if ((g.ice && g.cV < 30) || g.cE < 20) continue;
-    const sz = 2.5 + Math.pow(rng(), 1.7) * 7, key = rng() < 0.2 ? 'graniteA' : rng() < 0.7 ? 'rockB' : 'slab';
-    if (wallRock(sc, H, key, p.x, p.z, sz, Math.atan2(P.d.x, P.d.z) + (rng() - 0.5) * 0.8, tc.copy(cols[(rng() * 4) | 0]).multiplyScalar(0.85 + rng() * 0.2).clone()) != null) outcrops++;
+    const sz = 2.5 + Math.pow(rng(), 1.7) * 7, key = rng() < 0.6 ? 'rockB' : 'rockA';
+    if (wallRock(sc, H, key, p.x, p.z, sz, Math.atan2(P.d.x, P.d.z) + (rng() - 0.5) * 0.8, tc.copy(cols[(rng() * 4) | 0]).multiplyScalar(0.5 + rng() * 0.18).clone(), 0.55) != null) outcrops++;
   }
   yield 'outcrops';
   // the plateau's rock piles: split blocks and slabs on the tors (the record's places, a sequence of its own: nothing planted on the shore moves them)
@@ -988,8 +1000,17 @@ export function* build(I, ctx) {
   for (const q of ice.userData.face) obstacles.push(q);   // the face, where it stands out over the water in front of the ice's ramp
   yield 'ice';
   // waterfalls down the deepest gullies
-  const fb = new S.Builder((I.seed || 1) * 3 + 1), falls = fallsPlan(G).map((f) => ({ ...f, ...fallMesh(fb, G, H, f) })); for (const f of falls) K.disposers.push(touch.source({ x: f.x, z: f.z, w: 5, kind: 'fall' }));   // where each meets the fjord: beaten white, and no hard edge to it
-  if (fb.tris) { const m = new THREE.Mesh(fb.geometry(), S.mats().solid); m.name = 'north-falls'; m.updateMatrix(); m.matrixAutoUpdate = false; K.group.add(m); }
+  const W = { pos: [], col: [], flow: [], idx: [] }, falls = [];
+  for (const f of fallsPlan(G)) { falls.push({ ...f, ...fallMesh(W, G, H, f) }); if (pace.due()) { yield; pace.resume(); } }
+  for (const f of falls) {   // where each meets the fjord: beaten white, no hard edge to it, and its spray hanging over the foot
+    K.disposers.push(touch.source({ x: f.x, z: f.z, w: 5, kind: 'fall' }));
+    const p = S.plume(f.x, 0.4, f.z, { count: 24, rise: 10, spread: 8, size: 9, life: 3.8, opacity: 0.5 }); K.group.add(p.obj); K.updaters.push((dt, t, at) => { const on = Math.hypot(at.x - f.x, at.z - f.z) < 900; p.obj.visible = on; if (on) p.update(dt, t); }); K.disposers.push(() => p.dispose());
+  }
+  if (W.idx.length) {
+    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(W.pos, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(W.col, 3)); fg.setAttribute('aFlow', new THREE.Float32BufferAttribute(W.flow, 3));
+    fg.setAttribute('normal', new THREE.Float32BufferAttribute(W.pos.map((v, i) => (i % 3 === 1 ? 1 : 0)), 3)); fg.setIndex(W.idx); fg.computeBoundingSphere();
+    const m = new THREE.Mesh(fg, waterMaterial()); m.name = 'north-falls'; m.renderOrder = 2; m.updateMatrix(); m.matrixAutoUpdate = false; K.group.add(m); K.disposers.push(() => fg.dispose());
+  }
   yield 'falls';
   yield* dressTown(K, I);   // Ravenhithe on the shelf (task 2.4; only for a record with a `town`)
   // anchors: for Ravenhithe (2.4), the ice (2.2, 3.3), the big animals in the fjord (2.3), its boats (2.7)

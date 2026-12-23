@@ -180,7 +180,7 @@ const airMass = (day) => { const x = Math.sin(day * 12.9898 + 4.1414) * 43758.54
 function cool(c, k, r, g, b) { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; c.r += (l * r - c.r) * k; c.g += (l * g - c.g) * k; c.b += (l * b - c.b) * k; }
 export function coldLight(P, k) {
   cool(P.bg, 0.5 * k, 0.98, 1.0, 1.06); cool(P.zenith, 0.4 * k, 0.88, 1.0, 1.2); cool(P.sky, 0.45 * k, 0.94, 1.0, 1.1);
-  cool(P.hemiSky, 0.5 * k, 0.95, 1.0, 1.1); cool(P.hemiGround, 0.55 * k, 0.88, 1.0, 1.16); cool(P.key, 0.5 * k, 0.99, 1.0, 1.03);
+  cool(P.hemiSky, 0.5 * k, 0.95, 1.0, 1.1); cool(P.hemiGround, 0.6 * k, 0.88, 1.0, 1.16); cool(P.key, 0.62 * k, 0.99, 1.0, 1.03);
   cool(P.glow, 0.4 * k, 1.05, 0.98, 1.0); cool(P.cLit, 0.4 * k, 0.99, 1.0, 1.03); cool(P.cShade, 0.4 * k, 0.94, 1.0, 1.08); cool(P.uwShallow, 0.3 * k, 0.8, 1.0, 1.1);
   P.hemiI *= 1 + 0.24 * k; P.gGain.lerp(WX_COOL, 0.35 * k); P.gSat *= 1 - 0.05 * k;
 }

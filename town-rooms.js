@@ -76,7 +76,7 @@ function hearth(G, R, x, z, dir, wide = 0.66) {
   beam([x + dir * 0.55, 0.04, z + wide + 0.25], [x + dir * 0.14, 1.0, z + wide + 0.27], 0.014, C.iron);
 }
 
-const FURNISH = {
+export const FURNISH = {
   // Elowen's chandlery: a counter across the back, shelves of tins, twine and lamps behind it, rope and floats and oars about the floor
   shop(G, R) {
     const { X0, X1, Z0, Z1, at } = R, { box, lathe, beam, shade, block, round } = G, cz = Z0 + 1.32, c0 = X0 + 0.02, c1 = X1 - 1.75, cm = (c0 + c1) / 2, cw = c1 - c0;
@@ -151,21 +151,21 @@ function house(G, R, k) {
 export function buildRoom(kind, f, box) { const g = roomSteps(kind, f, box); for (;;) { const s = g.next(); if (s.done) return s.value; } }
 /** The same in steps the frame ledger can share: over() says when this frame has had enough. */
 export function* roomSteps(kind, f, box, over = () => false) {
-  const w = f.w, d = f.d, X1 = w / 2 - T, Z1 = d / 2 - T, X0 = -X1, Z0 = -Z1, fl = FLOOR, h = Math.min(2.56, box.wallH - 0.12), faces = box.faces;
+  const w = f.w, d = f.d, X1 = w / 2 - T, Z1 = d / 2 - T, X0 = -X1, Z0 = -Z1, fl = FLOOR, h = box.h ?? Math.min(2.56, box.wallH - 0.12), faces = box.faces;
   const door = faces.f[4].find((q) => q.door && !q.planks), u0 = door.u0, u1 = door.u1, dt = door.v1;
   const at = { f: (u, v, o = 0) => [u, v, Z1 - o], b: (u, v, o = 0) => [-u, v, Z0 + o], r: (u, v, o = 0) => [X1 - o, v, -u], l: (u, v, o = 0) => [X0 + o, v, u] };
-  const R = { X0, X1, Z0, Z1, W: w, D: d, fl, h, at, lamps: [], wins: [], counter: null }, G = kitOf(R), { P } = G;
+  const R = { X0, X1, Z0, Z1, W: w, D: d, fl, h, at, lamps: [], wins: [], counter: null, ops: box.ops, top: h }, G = kitOf(R), { P } = G;
   // the floor: boards along the room; the ceiling and its beams
   for (let i = 0, n = Math.round((Z1 - Z0) / 0.24); i < n; i++) { const a = Z0 + (Z1 - Z0) * i / n, b = Z0 + (Z1 - Z0) * (i + 1) / n - 0.01, m = 4, s = rnd(i, 3, w); for (let j = 0; j < m; j++) { const p = X0 + (X1 - X0) * (j + (j ? s * 0.6 - 0.3 : 0)) / m, q = X0 + (X1 - X0) * (j + 1 + (j < m - 1 ? s * 0.6 - 0.3 : 0)) / m - 0.006; P.quad([p, fl, b], [q, fl, b], [q, fl, a], [p, fl, a], mul(C.board, 0.76 + 0.36 * rnd(i, j, 31))); } }
   P.quad([X0, fl - 0.012, Z1], [X1, fl - 0.012, Z1], [X1, fl - 0.012, Z0], [X0, fl - 0.012, Z0], mul(C.dark, 0.5));
   P.quad([u0, fl, d / 2 - 0.02], [u1, fl, d / 2 - 0.02], [u1, fl, Z1], [u0, fl, Z1], C.stoneL);
-  { const n = 8, m = 4; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = X0 + (X1 - X0) * i / n, b = X0 + (X1 - X0) * (i + 1) / n, c = Z0 + (Z1 - Z0) * j / m, e = Z0 + (Z1 - Z0) * (j + 1) / m; P.quad([a, h, c], [b, h, c], [b, h, e], [a, h, e], mul(C.lime, 0.92)); } }
-  for (let i = 0, n = Math.max(3, Math.round(w / 1.5)); i < n; i++) P.box(X0 + (X1 - X0) * (i + 0.5) / n, h - 0.09, 0, 0.16, 0.18, Z1 - Z0, C.dark, { skip: '+y-z+z' });
+  if (!box.open) { const n = 8, m = 4; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = X0 + (X1 - X0) * i / n, b = X0 + (X1 - X0) * (i + 1) / n, c = Z0 + (Z1 - Z0) * j / m, e = Z0 + (Z1 - Z0) * (j + 1) / m; P.quad([a, h, c], [b, h, c], [b, h, e], [a, h, e], mul(C.lime, 0.92)); } }
+  if (!box.open) for (let i = 0, n = Math.max(3, Math.round(w / 1.5)); i < n; i++) P.box(X0 + (X1 - X0) * (i + 0.5) / n, h - 0.09, 0, 0.16, 0.18, Z1 - Z0, C.dark, { skip: '+y-z+z' });
   // the walls, seen from the room: panelling to the rail, plaster over it, the house's own windows left open to its panes
   const wall = (side, L, ops) => {
     const A = at[side], us = new Set([-L, L]), vs = new Set([fl, fl + 0.9, 1.5, 2.05, h]); for (const q of ops) { us.add(q.u0); us.add(q.u1); vs.add(q.v0); vs.add(q.v1); }
     const U = [...us].filter((u) => u >= -L && u <= L).sort((a, b) => a - b), V = [...vs].filter((v) => v >= fl && v <= h).sort((a, b) => a - b), uu = []; for (let i = 0; i + 1 < U.length; i++) { const n = Math.max(1, Math.round((U[i + 1] - U[i]) / 0.6)); for (let k = 0; k < n; k++) uu.push(U[i] + (U[i + 1] - U[i]) * k / n); } uu.push(L);
-    for (let i = 0; i + 1 < uu.length; i++) for (let j = 0; j + 1 < V.length; j++) { const a = uu[i], b = uu[i + 1], c = V[j], e = V[j + 1], um = (a + b) / 2, vm = (c + e) / 2; if (e - c < 0.004 || ops.some((q) => um > q.u0 && um < q.u1 && vm > q.v0 && vm < q.v1)) continue; P.quad(A(b, c), A(a, c), A(a, e), A(b, e), vm < fl + 0.9 ? mul(C.dado, 0.94 + 0.1 * rnd(i, 1, L)) : C.lime); }
+    for (let i = 0; i + 1 < uu.length; i++) for (let j = 0; j + 1 < V.length; j++) { const a = uu[i], b = uu[i + 1], c = V[j], e = V[j + 1], um = (a + b) / 2, vm = (c + e) / 2; if (e - c < 0.004 || ops.some((q) => um > q.u0 && um < q.u1 && vm > q.v0 && vm < q.v1)) continue; P.quad(A(b, c), A(a, c), A(a, e), A(b, e), vm < fl + 0.9 ? mul(box.dado || C.dado, 0.94 + 0.1 * rnd(i, 1, L)) : box.wall ? mul(box.wall, 0.8 + 0.4 * rnd(i, 2, L)) : C.lime); }
     // the rail and the skirting, in lengths that miss the openings
     const bar = (v, hh, o, c) => { let a = -L; const cut = ops.filter((q) => v > q.v0 - 0.05 && v < q.v1 + 0.05).sort((p, q) => p.u0 - q.u0); for (const q of [...cut, { u0: L, u1: L }]) { if (q.u0 - a > 0.05) { const m = A((a + q.u0) / 2, v, o / 2), len = q.u0 - a; side === 'f' || side === 'b' ? P.box(m[0], v, m[2], len, hh, o, c) : P.box(m[0], v, m[2], o, hh, len, c); } a = q.u1; } };
     bar(fl + 0.9, 0.06, 0.05, C.wood); bar(fl + 0.07, 0.14, 0.03, C.wood);
@@ -180,7 +180,8 @@ export function* roomSteps(kind, f, box, over = () => false) {
   const low = (k) => faces[k][4].filter((q) => q.v0 < 2.2 && !q.planks);
   wall('f', X1, low('f')); wall('b', X1, low('b')); wall('r', Z1, low('r')); wall('l', Z1, low('l'));
   if (over()) yield 'room:walls';
-  FURNISH[kind](G, R); if (over()) yield 'room:furniture';
+  (box.furnish || FURNISH[kind])(G, R);   // (box.furnish, box.open: a town with rooms of its own, regions/north/rooms.js)
+  if (over()) yield 'room:furniture';
   // ── the light, baked: by day from the windows and the open door, after dark from the lamps and the fire; one colour array each, mixed by the hour
   const S = G.K.solid, n = S.pos.length / 3, pos = new Float32Array(S.pos), day = new Float32Array(n * 3), night = new Float32Array(n * 3);
   for (let t = 0; t < n; t += 3) {
@@ -190,8 +191,8 @@ export function* roomSteps(kind, f, box, over = () => false) {
     for (let v = t; v < t + 3; v++) {
       const o = v * 3, x = pos[o], y = pos[o + 1], z = pos[o + 2], tag = S.sway[v], r = S.col[o], g = S.col[o + 1], b = S.col[o + 2];
       if (tag) { const k = tag === 2 ? 0.75 : 0.18; for (const [q, c] of [[0, r], [1, g], [2, b]]) { day[o + q] = c * k; night[o + q] = c; } continue; }
-      const edge = Math.min(X1 - Math.abs(x), Z1 - Math.abs(z), h - y + 0.1), ao = 0.72 + 0.28 * Math.min(1, Math.max(0, edge) / 0.45) * Math.min(1, 0.4 + (y - fl) / 0.4 + (ny > 0.9 ? 0.6 : 0));
-      let D = 0.27 + 0.06 * ny, N = 0.13, warm = 0.03;
+      const edge = Math.min(X1 - Math.abs(x), Z1 - Math.abs(z), (box.open || h) - y + 0.1), ao = 0.72 + 0.28 * Math.min(1, Math.max(0, edge) / 0.45) * Math.min(1, 0.4 + (y - fl) / 0.4 + (ny > 0.9 ? 0.6 : 0));
+      let D = 0.27 + 0.06 * ny + (R.sky || 0), N = 0.13, warm = 0.03;
       for (const q of R.wins) { const dx = q[0] - x, dy = q[1] - y, dz = q[2] - z, l2 = dx * dx + dy * dy + dz * dz, l = Math.sqrt(l2) + 1e-4, e = Math.max(0.12, (nx * dx + ny * dy + nz * dz) / l * 0.75 + 0.25), out = Math.max(0.15, -(dx * q[3] + dz * q[4]) / l); D += q[5] * e * out * 0.95 / (0.9 + l2 * 0.42); }
       for (const q of R.lamps) { const dx = q[0] - x, dy = q[1] - y, dz = q[2] - z, l2 = dx * dx + dy * dy + dz * dz, e = Math.max(0.1, (nx * dx + ny * dy + nz * dz) / (Math.sqrt(l2) + 1e-4) * 0.7 + 0.3), k = q[3] * e / (0.75 + l2 * 0.36); N += k; if (q[4]) warm += k * 0.35; }
       D = ao * Math.min(1.25, D); N = ao * Math.min(1.2, N);
@@ -205,8 +206,8 @@ export function* roomSteps(kind, f, box, over = () => false) {
   const OX = w / 2 + 0.25, OZ = d / 2 + 0.25; ww(-OX, OX, -OZ, Z0 - 0.02); ww(-OX, X0 - 0.02, -OZ, OZ); ww(X1 + 0.02, OX, -OZ, OZ); ww(-OX, gd - GAP, Z1 + 0.02, OZ); ww(gd + GAP, OX, Z1 + 0.02, OZ);
   const px0 = pl.cx - pl.hw, px1 = pl.cx + pl.hw, pz0 = pl.cz - pl.hd; ww(px0, px1, pz0, -OZ + 0.1, 0); ww(px0, -OX + 0.1, pz0, zf, 0); ww(OX - 0.1, px1, pz0, zf, 0); ww(px0, gd - GAP - 0.12, OZ - 0.1, zf, 0); ww(gd + GAP + 0.12, px1, OZ - 0.1, zf, 0);
   const walk = [{ x0: X0 - 0.05, x1: X1 + 0.05, z0: Z0 - 0.05, z1: Z1, y: fl }, { x0: gd - 0.75, x1: gd + 0.75, z0: Z1, z1: d / 2, y: fl }, { x0: gd - 0.85, x1: gd + 0.85, z0: d / 2, z1: zf + 0.02, y: -0.03 }, ...(f.treads || []).map(([lz, y]) => ({ x0: gd - 0.8, x1: gd + 0.8, z0: lz - 0.18, z1: lz + 0.18, y }))];
-  return { kind, geo, day, night, mixed: 0, tris: n / 3, walk, lamps: R.lamps, boxes: [...walls, ...G.blocks], rounds: G.rounds, counter: R.counter, door: gd,
-    room: { x0: X0, x1: X1, z0: Z0, z1: Z1, y0: fl, y1: h - 0.2, ox0: -w / 2, ox1: w / 2, oz0: -d / 2, oz1: d / 2, d0: u0, d1: u1, dt } };
+  return { kind, panes: R.panes, walls: walls.length, show: box.show ?? SHOW, geo, day, night, mixed: 0, tris: n / 3, walk, lamps: R.lamps, boxes: [...walls, ...G.blocks], rounds: G.rounds, counter: R.counter, door: gd,
+    room: { x0: X0, x1: X1, z0: Z0, z1: Z1, y0: fl, y1: (box.open ?? h) - 0.2, ox0: -w / 2, ox1: w / 2, oz0: -d / 2, oz1: d / 2, d0: u0, d1: u1, dt } };
 }
 
 /** All a town's rooms. list: [{ key, f, box, kind }]; mat: a basic vertex-coloured material. */
@@ -235,7 +236,7 @@ export function* roomsSteps(list, over = () => false) {
     update(P, dark) {
       last = P ? api.roomAt(P.x, P.y, P.z) : null;
       for (const r of rooms) {
-        const d = P ? Math.hypot(P.x - r.doorAt.x, P.z - r.doorAt.z) : 1e9; r.near = d; r.mesh.visible = d < SHOW || r === last; if (!r.mesh.visible) continue;
+        const d = P ? Math.hypot(P.x - r.doorAt.x, P.z - r.doorAt.z) : 1e9; r.near = d; r.mesh.visible = d < r.show || r === last; if (!r.mesh.visible) continue;
         const k = Math.round(dark * 40) / 40; if (k !== r.mixed) { r.mixed = k; const a = r.geo.attributes.color.array, A = r.day, B = r.night; for (let i = 0; i < a.length; i++) a[i] = A[i] + (B[i] - A[i]) * k; r.geo.attributes.color.needsUpdate = true; }
       }
       return last;
