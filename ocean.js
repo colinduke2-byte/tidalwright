@@ -698,13 +698,13 @@ const WATER_FRAG = /* glsl */`
       }
       float s = vFlow.z / 480.0, ls = log2(max(psiFp * 256.0, 1.0));
       lane = smoothstep(0.38, 0.70, textureLod(uFoamTex, vec2(s, 0.37), ls).b * 0.7 + br.x * 0.3) * flowK;
-      float tq = abs(textureLod(uFoamTex, vec2(s + 0.31, 0.71), ls).b - 0.5 + (br.y - 0.5) * 0.10), tw = 0.03 + 0.05 * br.x;
+      float tq = abs(textureLod(uFoamTex, vec2(s + 0.31, 0.71), ls).b - 0.5 + (br.y - 0.5) * 0.10), tw = 0.05 + 0.07 * br.x;
       thread = (1.0 - smoothstep(tw * 0.4, tw + 6.0 * psiFp, tq)) * smoothstep(0.38, 0.62, br.y) * smoothstep(0.35, 0.65, br.x) * flowK * (1.0 - smoothstep(120.0, 380.0, camDist));
     }
     // Light airs leave glassy patches between the cat's-paws; from a fair breeze up the whole sea is ruffled.
     float glassy = (1.0 - smoothstep(0.35, 0.85, uWind)) * (1.0 - smoothstep(0.24, 0.68, gustN + (n1 - 0.5) * 0.3)) * (1.0 - paw);
     glassy = max(glassy, lane * 0.9);
-    float ruffle = (0.5 + 0.8 * gust + 0.9 * paw + 0.6 * flowK) * uChop * (1.0 - 0.88 * glassy);
+    float ruffle = (0.5 + 0.8 * gust + 0.9 * paw + 0.3 * flowK) * uChop * (1.0 - 0.88 * glassy);
     float ruffleK = 0.3 + 0.7 * smoothstep(0.35, 0.85, uWind) - 0.3 * glassy;   // sparkles need ripples (1 from a fair breeze up)
     vec2 w1 = uWindDir, w2 = vec2(uWindDir.x * 0.6 - uWindDir.y * 0.8, uWindDir.y * 0.6 + uWindDir.x * 0.8);
     vec2 w3 = vec2(uWindDir.x * 0.75 + uWindDir.y * 0.66, uWindDir.y * 0.75 - uWindDir.x * 0.66);
@@ -752,7 +752,7 @@ const WATER_FRAG = /* glsl */`
     if (uDetailK > 0.0) {
       chopK = uDetailK * (1.0 - smoothstep(${SEA_DETAIL.farFade[0].toFixed(1)}, ${SEA_DETAIL.farFade[1].toFixed(1)}, camDist));
       vec4 sdt = twSeaDetail(p, uWindDir, uT);
-      chop = sdt.xy * twChopRms(uWind) * clamp(0.15 + 0.95 * ruffle, 0.15, 1.8) * chopK;
+      chop = sdt.xy * twChopRms(uWind) * clamp(0.15 + 0.95 * ruffle, 0.15, 1.8) * chopK * (1.0 - 0.85 * lane);
       Nd = normalize(Nd + vec3(-chop.x, 0.0, -chop.y));
     }
 
@@ -814,6 +814,7 @@ const WATER_FRAG = /* glsl */`
     float tw_ = fwidth(tilt) * 0.7;
     float b2t = 0.13 + (d1.r - 0.5) * 0.05;
     float b1 = smoothstep(-0.03 - tw_, 0.18 + tw_, tilt), b2 = smoothstep(b2t - 0.03 - tw_, b2t + 0.22 + tw_, tilt), bd = smoothstep(0.0 - tw_, 0.16 + tw_, -tilt);
+    { float q = 1.0 - 0.8 * lane; b1 *= q; b2 *= q; bd *= q; }   // (a lane of the stream lies smooth: no facets of light and dark on it)
     // Under the moon in a stiff breeze the lit faces of the chop lie in a regular lattice of pale stripes across the whole sea:
     // fainter there, and broken into patches by a slow noise.
     float bandN = uNight * smoothstep(0.8, 1.5, uWind);
@@ -832,6 +833,7 @@ const WATER_FRAG = /* glsl */`
     col = mix(col, hi2, b2 * 0.55 * lit);
     col = mix(col, mix(cDeep, cMid, 0.40), bd * 0.50);
     col = mix(col, mix(cDeep, cMid, 0.4), paw * 0.7);   // seaway: a cat's-paw has no light swell bands, only ripples
+    col = mix(col, mix(cMid, cShallow, 0.45 + 0.4 * shallow), lane * 0.28 * lit);   // and pale, with the sky in it
     col *= 1.0 - 0.42 * shade;
     float alpha = 0.40 + b1 * 0.05 + b2 * 0.07 + bd * 0.08 - shallow * 0.12 + smoothstep(3.0, 30.0, dC) * 0.22   // the seabed fades out gradually with depth
       + max(smoothstep(3.0, 16.0, step_) * 0.30, smoothstep(0.02, 0.14, steep) * smoothstep(3.0, 9.0, dC) * 0.45);
@@ -942,7 +944,7 @@ const WATER_FRAG = /* glsl */`
       float sv = texture2D(uFoamTex, st).r * 0.75 + ft.y * 0.25;
       lace = smoothstep(0.86 - 0.22 * sk, 1.04 - 0.18 * sk, sv) * (0.10 + 0.20 * sk);
     }
-    lace = max(lace, twFoam(ft.x, thread * 0.62, 0.22, fp) * 0.55);   // the stream's threads of foam
+    lace = max(lace, twFoam(ft.x, thread * 0.40, 0.25, fp) * 0.40);   // the stream's threads of foam
     float breaking = max(foam, lace);         // open-sea foam only (for the night glow)
     // The rogue wave: dark steep faces, a breaking crest, lace streaming down its back.
     col = mix(col, cDeep, smoothstep(0.06, 0.4, length(vRogue.yz)) * 0.55);
