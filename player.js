@@ -698,6 +698,18 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (wet) ring(position.x, position.z, player._t, 0.3, 1.3, 0.8);
   }
 
+  // shipsboat.js: the boat under you has just become another one. From where the body stood (from) into her boat alongside (no
+  // `to`: a jump over the ship's rail, down to its thwart), or out of the boat, up over her rail to a spot on her deck
+  // (to: { x, y, z } and the rail there { ex, ey }, in boat space). It was a cut from one to the other.
+  player.changeBoat = (from, yaw, to = null) => {
+    const f = { x: from.x, y: from.y, z: from.z }; setMode('walk', { keepMove: true }); position.set(f.x, f.y, f.z); st.yaw = player.facing = yaw;
+    if (!to) { seatWorld(_b); return startTransit('helm', _b.x, boat.position.y + (boat.helmY ?? 0.8), _b.z, 1.2, 1.6, 'hop'); }
+    st.boardAt.x = to.x; st.boardAt.y = to.y; st.boardAt.z = to.z; boatLocal(to.x, to.z, _b);
+    startTransit('crew', _b.x, boat.position.y + to.y, _b.z, 1.9, 0, 'climb');
+    const T = st.transit, side = Math.sign(to.ex) || 1; boatLocal(to.ex, to.z, _d); T.ex = _d.x - _b.x; T.ez = _d.z - _b.z; T.ey = to.ey - to.y;
+    boatLocal(to.ex + side * 0.42, to.z, _d); T.ax = _d.x - _b.x; T.az = _d.z - _b.z; T.dur = 1.9; T.u1 = 0.3;
+  };
+
   function refreshNear() {
     const N = player.near, m = player.mode, plan = ensureBoarding(boat);
     N.dock = false; N.use = null; N.ladderDown = null; N.ladderUp = null;
@@ -1743,7 +1755,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       const u = clamp(T.t / T.dur, 0, 1);
       if (T.path) followPath(T, dt, t);
       else if (T.toMode === 'helm') { seatWorld(_b); T.x = _b.x; T.z = _b.z; T.y = boat.position.y + (boat.helmY ?? 0.8); }
-      else if (T.toMode === 'crew') { boatLocal(st.boardAt.x, st.boardAt.z, _b); T.x = _b.x; T.z = _b.z; T.y = boat.position.y + st.boardAt.y; }
+      else if (T.toMode === 'crew') { toWorld(st.boardAt, _b, t); T.x = _b.x; T.z = _b.z; T.y = _b.y; }   // (with her pitch and heel: at the ketch's boat that is 0.4 m)
       if (T.path) { /* followPath placed the body */ }
       else if (T.kind === 'climb') {
         // swim in under the edge, come up past the hands, then over the edge to the spot
