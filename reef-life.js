@@ -18,6 +18,7 @@
 // Conventions: y up, sea level y = 0, metres. Model space: nose toward +z.
 // Performance: one InstancedMesh (one draw call) per creature kind, vertex animation in shaders, simulation only
 // near the view, frustum tests per instance, no allocation per frame.
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, buildSpeciesMesh, speciesById } from './sealife.js';
@@ -675,7 +676,7 @@ function createSchools(scene, A, world, rng, indo = false) {
     const hd = heads[g.h], K = RFK[g.kind], r = hd.r;
     g.alarm = 0; g.phys = 0; g.shown = 0; g.dt = 0; g.spin = (rng() < 0.5 ? -1 : 1) * (0.05 + rng() * 0.06); g.def = -1; g.defT = 0; g.defWait = 0; g.cur = 0; g.inN = 0; g.fl = -1e3; g.flx = 1e9; g.flz = 1e9; g.flt = 0; g.rad = 0; g.hide = 0; g.cl = -1; g.clT = 0; g.clWait = 3 + (g.h % 5) * 1.7; g.stn = g.mode === 'top' && STN.has(hd);
     g.hx = hd.x; g.hy = hd.y; g.hz = hd.z; g.ext = r + 3;
-    if (g.mode === 'top') { g.hy = Math.min(hd.y + 0.6 + r * 0.35, -0.9); g.spin *= 0.6; }
+    if (g.mode === 'top') { g.hy = Math.min(hd.y + 0.6 + r * 0.35, TIDE.y - 0.9); g.spin *= 0.6; }
     else if (g.mode === 'hang') {
       // by day: under the nearest ledge, else on the lee side of the head, near the bottom
       let best = null, bd = r + 6;
@@ -688,7 +689,7 @@ function createSchools(scene, A, world, rng, indo = false) {
       const ax = g.hx - hd.x, az = g.hz - hd.z, al = Math.hypot(ax, az) || 1;
       g.nx = sn ? sn.x : hd.x + ax / al * (r + 10); g.nz = sn ? sn.z : hd.z + az / al * (r + 10); g.ny = gy(g.nx, g.nz) + 0.6;
       g.ext = r + 5;
-    } else if (g.mode === 'hover') { const a = rng() * TAU; g.hx = hd.x + Math.sin(a) * r * 0.5; g.hz = hd.z + Math.cos(a) * r * 0.5; g.hy = Math.min(hd.y + r + 2.2, -1.5); g.ext = r + 6; }
+    } else if (g.mode === 'hover') { const a = rng() * TAU; g.hx = hd.x + Math.sin(a) * r * 0.5; g.hz = hd.z + Math.cos(a) * r * 0.5; g.hy = Math.min(hd.y + r + 2.2, TIDE.y - 1.5); g.ext = r + 6; }
     else if (g.mode === 'rove') { g.to = g.h; g.wait = 2 + rng() * 6; g.ext = 5; }
     else if (g.mode === 'night') g.spin *= 0.3;
     g.cx = g.hx; g.cy = g.hy; g.cz = g.hz; g.cull = g.ext;
@@ -1451,7 +1452,7 @@ function createOctopus(scene, A, world, rng, fx) {
         const drag = Math.exp(-1.4 * dt); o.vx *= drag; o.vz *= drag; o.vy = o.vy * drag - 0.6 * dt;
         o.x += o.vx * dt; o.z += o.vz * dt; o.y += o.vy * dt;
         const gy = world.groundAt(o.x, o.z); if (o.y < gy + 0.1) { o.y = gy + 0.1; o.vy = 0; }
-        o.y = Math.min(o.y, -0.5);
+        o.y = Math.min(o.y, TIDE.y - 0.5);
         easeTurn(o, Math.atan2(-o.vx, -o.vz), 8, dt, 60); turned = true;   // mantle first
         pitchT = 0.5;
         if (o.jetT <= 0) { o.mode = 'settle'; o.timer = 8 + rnd() * 8; fx.puff(o.x, gy + 0.05, o.z, 0.6, 1.6); }
@@ -1554,7 +1555,7 @@ function createTurtles(scene, A, world, rng, fx, count = 2) {
           }
           case 'rise': {
             tx = t.x + Math.sin(t.yaw) * 4; tz = t.z + Math.cos(t.yaw) * 4; ty = -0.35; sp = 0.7; stroke = 1;
-            if (t.y > -0.75) { t.mode = 'breathe'; t.timer = 3 + rnd() * 2.5; }
+            if (t.y > TIDE.y - 0.75) { t.mode = 'breathe'; t.timer = 3 + rnd() * 2.5; }
             break;
           }
           case 'breathe': {
@@ -1719,7 +1720,7 @@ function createParrotfish(scene, A, world, rng, fx, count = 4) {
         // climbs and dives are swum, nose first: the climb rate is held to the forward speed and the body pitches into it
         // (negative pitch is nose up)
         const hs = Math.max(Math.abs(v), 0.1), vm = Math.max(0.12, hs * 0.8), gy = world.groundAt(p.x, p.z), vy = clamp((p.ty - p.y) * 1.2, -vm, vm);
-        p.y = clamp(p.y + vy * dt, gy + 0.18, -0.4);
+        p.y = clamp(p.y + vy * dt, gy + 0.18, TIDE.y - 0.4);
         p.pt += ((pitchT || clamp(-Math.atan2(vy, hs), -0.6, 0.6)) - p.pt) * lerpK(4, dt); p.pitch += (p.pt - p.pitch) * lerpK(4, dt);
         sw[i * 2] += dt * TAU * SP_PARROT.swim.freq * (0.4 + flap * 0.8); sw[i * 2 + 1] = flap;
         const vis = nearFocus(F, p.x, p.z, F.close ? R_NEAR + 16 : 0) && inView(F, p.x, p.y, p.z, 1);
@@ -1781,7 +1782,7 @@ function createMantas(scene, S, world, rng, fx, count = 3) {
         m.speed += ((m.mode === 'hover' ? Math.min(spd, l * 0.5) : spd) - m.speed) * lerpK(0.8, dt);
         m.x += Math.sin(m.yaw) * m.speed * dt; m.z += Math.cos(m.yaw) * m.speed * dt;
         const gy = world.groundAt(m.x, m.z), vy = clamp((ty - m.y) * 0.6, -0.6, 0.6);
-        m.y = clamp(m.y + vy * dt, gy + 1.0, -1.0);
+        m.y = clamp(m.y + vy * dt, gy + 1.0, TIDE.y - 1.0);
         m.pitch += (Math.atan2(vy, Math.max(m.speed, 0.3)) * 0.7 - m.pitch) * lerpK(1.5, dt);
         m.roll += (clamp(-wrapA(m.yaw - oy) / Math.max(dt, 1e-4) * 0.9, -0.6, 0.6) - m.roll) * lerpK(1.5, dt);
         m.flap += (flap - m.flap) * lerpK(1, dt);

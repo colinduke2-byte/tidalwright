@@ -3,6 +3,7 @@
 // Drives the key light (the sun by day, the moon at night), the hemisphere light, background, distance fog,
 // the water and underwater colours, the lanterns (hut, dock end, boat stern), the campfire glow, a diver's lamp
 // and bioluminescence. Everything is uniforms and light values: nothing recompiles while time passes.
+import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import { SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
 import { createSkyDome, HAZE } from './horizon.js';
@@ -365,7 +366,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
 
       // Background and fog: the haze starts just beyond the focus, wherever the camera is.
       if (scene.background?.isColor) scene.background.copy(P.bg);
-      dome.mesh.visible = !camera || camera.position.y > -0.5;
+      dome.mesh.visible = !camera || camera.position.y > SEA.y - 0.5;
       // Clouds: colours and cover from the palette, fading out in fog; they drift with the wind.
       dome.clouds.mesh.visible = dome.mesh.visible;
       cu.uCloudLit.value.copy(P.cLit); cu.uCloudShade.value.copy(P.cShade); cu.uCloudCov.value = P.cCov; cu.uCloudK.value = 1 - 0.92 * wx.fog;

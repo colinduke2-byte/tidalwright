@@ -24,6 +24,7 @@
 // warm near the surface and blue and dim deep; things fade into the water with distance; caustics fade with depth.
 // How far you see is VIS (105 m) at home; a region package may set look.water.vis (metres) for its own water (waterVis below),
 // and look.water.colour and absorb for its colour and how fast sunlight goes with depth (shared.js waterAbsorb, waterTint; Phase 13, 1.3).
+import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import { seamless } from './noise.js';
 import * as THREE from 'three';
 import { SHARED, SEA_LOOK, makeToonMaterial, waterAbsorb, waterTint } from './shared.js';   // waterAbsorb, waterTint: a region's look.water colour and absorb (Phase 13, 1.3)
@@ -110,7 +111,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       uniforms: { uWaveA: ou.uWaveA, uWaveB: ou.uWaveB, uWavePh: ou.uWavePh, uNzO: ou.uNzO, uT: ou.uT, uFocus: ou.uFocus, uRogueA: ou.uRogueA, uRogueB: ou.uRogueB, uRogueC: ou.uRogueC,
         uHullInv: ou.uHullInv, uHull: ou.uHull, uHullZ: ou.uHullZ, uHullM: ou.uHullM,   // the boat's mask and waves (ocean.js HULL)
         uHullXN: ou.uHullXN, uHullXInv: ou.uHullXInv, uHullXZ: ou.uHullXZ, uHullXM: ou.uHullXM, uHullXC: ou.uHullXC, uHullXTex: ou.uHullXTex,   // and the other boats' (ocean.js HULLX)
-        uFldA: ou.uFldA, uFldB: ou.uFldB, uFldC: ou.uFldC, uFldR: ou.uFldR, uFldS: ou.uFldS,   // the waves near land (wavefield.js)
+        uFldA: ou.uFldA, uFldB: ou.uFldB, uFldC: ou.uFldC, uFldP: ou.uFldP, uFldR: ou.uFldR, uFldS: ou.uFldS, uTwSea: ou.uTwSea, uTwFlow: ou.uTwFlow,   // the waves near land (wavefield.js)
         uRain: ou.uRain,                                                                // rain rings from below
         uFog: U.uFog, uUw: U.uUw, uSun: U.uSun, uSky: U.uSky, uGlare: U.uGlare, uDay: U.uDay, uCamDepth: U.uCamDepth },
       vertexShader: ocean.mesh.material.vertexShader, side: THREE.BackSide, transparent: true, depthWrite: true, fog: false,
@@ -264,16 +265,16 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
     const u = { uT: U.uT, uFog: U.uFog, uSpotPos: U.uSpotPos, uSpotDir: U.uSpotDir, uSpotCol: U.uSpotCol, uCenter: { value: new THREE.Vector3() },
-      uScale: { value: 600 }, uK: { value: 0 }, uTop: { value: 0 }, uUw: U.uUw };
+      uScale: { value: 600 }, uK: { value: 0 }, uTop: { value: 0 }, uUw: U.uUw, uRun: { value: new THREE.Vector2() } };
     const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
       uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-      vertexShader: /* glsl */`attribute float aSeed; uniform float uT, uScale, uK, uTop; uniform vec3 uCenter, uSpotCol; uniform vec4 uSpotPos, uSpotDir, uUw;
+      vertexShader: /* glsl */`attribute float aSeed; uniform float uT, uScale, uK, uTop; uniform vec2 uRun; uniform vec3 uCenter, uSpotCol; uniform vec4 uSpotPos, uSpotDir, uUw;
         ${FOG_GLSL}
         varying vec3 vC;
         void main() {
           vec3 box = vec3(26.0, 16.0, 26.0);
           // each speck sinks slowly and wanders; the box wraps around the lens, so the specks stay put as you swim past
-          vec3 p = position + vec3(sin(uT * 0.13 + aSeed * 40.0) * 0.5 + uT * 0.04, -uT * (0.02 + aSeed * 0.035) + sin(uT * 0.21 + aSeed * 23.0) * 0.25, cos(uT * 0.11 + aSeed * 31.0) * 0.5);
+          vec3 p = position + vec3(sin(uT * 0.13 + aSeed * 40.0) * 0.5 + uT * 0.04, -uT * (0.02 + aSeed * 0.035) + sin(uT * 0.21 + aSeed * 23.0) * 0.25, cos(uT * 0.11 + aSeed * 31.0) * 0.5) + vec3(uRun.x, 0.0, uRun.y);   // (uRun: how far the tidal stream has carried them)
           vec3 lo = uCenter - box * 0.5;
           p = lo + mod(p - lo, box);
           vec3 e = min(p - lo, lo + box - p) / box;
@@ -725,6 +726,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       let amp = 0; const wa = ocean.uniforms?.uWaveA?.value; if (wa) for (let i = 0; i < wa.length; i++) amp += Math.abs(wa[i].w);
       rays.u.uSway.value = clamp(0.35 + amp * 0.5, 0.35, 1.3);
       // marine snow: sparse in the bright shallows, plain to see in dim water and at night
+      if (ocean.force?.streamNow && !paused) { const v = ocean.force.streamNow(cp.x, cp.z), r = snow.u.uRun.value; r.x = (r.x + v.x * dt) % 26; r.y = (r.y + v.z * dt) % 26; }
       snow.u.uCenter.value.copy(cp); snow.u.uTop.value = surf - 0.15;
       snow.u.uK.value = lerp(0.28, 0.7, Math.max(sstep(4, 26, d), 1 - day)) * (light.k > 0.5 ? 1.15 : 1);
       renderer.getDrawingBufferSize(_buf);
@@ -740,7 +742,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
 
     // ---- breaths: the diver lets a little air go every few seconds (player.js times it); more often when air is short
     const st = player.debug?.st;
-    if (st && diving && pp.y < -0.5) {
+    if (st && diving && pp.y < SEA.y - 0.5) {
       if (st.bubbleT > S.lastBubT + 0.2 && !paused) {
         const low = player.breath < 0.3, fx = Math.sin(player.facing), fz = Math.cos(player.facing);
         bub.emit(low ? 4 : 8, pp.x + fx * 0.55, pp.y + 0.3, pp.z + fz * 0.55, 0.22, 0.85);
@@ -802,7 +804,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       // the beam: where the axis meets the seabed or the surface it is soaked up (softly, in the shader)
       let hit = BEAM_LEN;
       if (under) {
-        if (light.dir.y > 0.02 && light.pos.y < 0) hit = Math.min(hit, -light.pos.y / light.dir.y);
+        if (light.dir.y > 0.02 && light.pos.y < SEA.y) hit = Math.min(hit, (SEA.y - light.pos.y) / light.dir.y);
         for (let s = 1.5; s <= BEAM_LEN; s += 1.5) { const px = light.pos.x + light.dir.x * s, pz = light.pos.z + light.dir.z * s; if (light.pos.y + light.dir.y * s < world.groundAt(px, pz)) { hit = Math.min(hit, s - 0.75); break; } }
       }
       light.hit += (hit - light.hit) * Math.min(1, dt * 6);

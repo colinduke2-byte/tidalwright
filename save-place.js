@@ -30,6 +30,7 @@
 //          Breath as it was saved: the game never hurts a diver who runs out (player.js turns them for the surface), so no
 //          safer rule is needed. The cold meter is in state.g.cold and comes back with it (coldwater.js).
 //          Water too shallow to swim in now (the ground moved): the walk rule.
+import { SEA } from './sealevel.js';   // the tide
 export const LAND = -0.75;          // an on-foot save resumes on foot where the ground is above this (index.html, since Phase 4)
 export const WADE = -0.95;          // player.js SWIM_TO_WADE: ground above this is wading depth, not swimming
 export const SHALLOW_PIER = -12;    // an older walk save (no `on` mark) over water deeper than this is a diver's, not a pier's
@@ -86,14 +87,15 @@ export function cleanPlace(w) {
 }
 
 /** A boat saved where a later version of the sea has dry land (a shore that grew a headland): she is set in the nearest water that floats
- *  her, before anyone is put aboard. Only from ground above 0.2 m under the water, where no hull can have been left (the shallowest floats in 0.25 m). A boat
+ *  her, before anyone is put aboard. Only from ground
+ *  no hull can have been left on: above 0.2 m under the water, or, where the sea has a tide (sealevel.js), above what the highest of it floats the shallowest boat over (0.35 m). A boat
  *  saved at anchor is anchored again where she now lies (her anchor was let go at the old place), in water an anchor reaches when there is some.
  *  hull { bow, stern, draught, ground } (m, shipyard.js TIERS; ground: the water that stops her): given for a save brought from the old far seas (one-save.js `moved`), whose shores have
  *  grown rock since: then she is moved too when any of her would lie on the bottom, and is set where all of her floats. */
 const touches = (hull, h, x, z, world, spare) => { const fx = Math.sin(h || 0), fz = Math.cos(h || 0); for (let o = -hull.stern; o < hull.bow + 0.5; o += 0.5) if (world.groundAt(x + fx * o, z + fz * o) > -spare) return true; return false; };
 export function floatFree(boat, world, deep = -4, reach = 260, hull = null) {
   if (!boat?.position || !world?.groundAt) return false;
-  const x = boat.position.x, z = boat.position.z; if (!(world.groundAt(x, z) > -0.2) && !(hull && touches(hull, boat.heading, x, z, world, hull.ground))) return false;
+  const x = boat.position.x, z = boat.position.z; if (!(world.groundAt(x, z) > (SEA.live ? 0.35 : -0.2)) && !(hull && touches(hull, boat.heading, x, z, world, hull.ground))) return false;
   if (hull) deep = Math.min(deep, -hull.draught - 1);
   const held = !!(boat.anchored && boat.restoreRig);
   for (const floor of held ? [-32, -Infinity] : [-Infinity]) for (let r = 6; r <= reach; r += 6) for (let k = 0, n = Math.max(8, Math.round(r / 3)); k < n; k++) {

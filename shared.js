@@ -3,6 +3,7 @@
 // Headings and directions use forward = (sin(a), 0, cos(a)).
 import * as THREE from 'three';
 import { HAZE, SKY_GLSL, HAZE_GLSL, FlatVector4, FlatVector3, FlatColor, flatUniform } from './horizon.js';
+import { SEA } from './sealevel.js';   // the tide: heights under the sea are measured from where it stands (uTwSea)
 import { WET, WET_GLSL, WET_APPLY, SHADE, SHADE_GLSL } from './wet.js';
 export { FlatVector4, FlatVector3, FlatColor, flatUniform };
 
@@ -210,8 +211,8 @@ export function makeToonMaterial(opts = {}) {
 const REEF_AFAR = /^(reef-(rock|static|sway|solid|coral)|coral-)/, FISHY = /^(sealife-|reef-swarm)/, SANDY = /^tw-terrain$/;
 export function applyWaterTint(mat, onShader, key = '') {
   const afar = !REEF_AFAR.test(key) ? '' : `
-          if (uDive > 0.0 && cameraPosition.y > 0.0) {   // reef view: looked down on from the boat, the living rock keeps the light and the colour it has for a diver
-            float twRv = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor.rgb = mix(gl_FragColor.rgb, max(mix(vec3(twRv), gl_FragColor.rgb, 1.2), 0.0) * vec3(1.20, 1.24, 1.20), uDive * smoothstep(0.0, 1.5, cameraPosition.y) * smoothstep(0.2, 1.2, depth)); }
+          if (uDive > 0.0 && cameraPosition.y > uTwSea) {   // reef view: looked down on from the boat, the living rock keeps the light and the colour it has for a diver
+            float twRv = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor.rgb = mix(gl_FragColor.rgb, max(mix(vec3(twRv), gl_FragColor.rgb, 1.2), 0.0) * vec3(1.20, 1.24, 1.20), uDive * smoothstep(0.0, 1.5, cameraPosition.y - uTwSea) * smoothstep(0.2, 1.2, depth)); }
           if (uTwRefr > 0.5) { float twRl = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
             gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(gl_FragColor.rgb, vec3(twRl), 0.1) * vec3(0.96, 0.86, 0.74) * min(1.0, 0.36 / max(twRl, 0.02)), smoothstep(16.0, 55.0, length(cameraPosition - vTwWorld)) * (1.0 - uDive) * smoothstep(0.2, 1.2, depth)); }`;
   // Fish in the dive view, looked down on: their backs are made to match the bottom, so there they get a pale edge and more light.
@@ -250,7 +251,7 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uTwSpotFl = SHARED.spotFl;
     shader.uniforms.uTwVeilTex = SHARED.veilTex;
     shader.uniforms.uTwVeilRect = SHARED.veilRect;
-    shader.uniforms.uTwRefl = SHARED.reflPass;
+    shader.uniforms.uTwRefl = SHARED.reflPass; shader.uniforms.uTwSea = SEA.u;
     shader.uniforms.uTwWet = WET.k; shader.uniforms.uTwWash = WET.wash; shader.uniforms.uTwFoam = WET.foam; shader.uniforms.uTwWetB = WET.inv; shader.uniforms.uTwWetH = WET.hull; shader.uniforms.uTwShade = SHADE;   // rain on things (wet.js)
     shader.uniforms.uTwRefr = SHARED.grab.on;
     shader.uniforms.uTwFarTex = SHARED.farTex;
@@ -298,6 +299,10 @@ export function applyWaterTint(mat, onShader, key = '') {
         uniform sampler2D uTwVeilTex;
         uniform vec3 uTwVeilRect;
         uniform float uTwRefl;
+        #ifndef TW_SEA
+        #define TW_SEA
+        uniform float uTwSea;
+        #endif
         uniform float uTwRefr;
         uniform float uTwHzNear, uTwHzFar;
         ${SKY_GLSL}
@@ -360,7 +365,7 @@ export function applyWaterTint(mat, onShader, key = '') {
           return mix(min(c * c * 0.5, 2.2), 0.12, soft);
         }`)
       // the water's mirrored pass: nothing from under the sea shows in a reflection
-      .replace('#include <clipping_planes_fragment>', 'if (uTwRefl > 0.5 && vTwWorld.y < -0.12) discard;\n#include <clipping_planes_fragment>')
+      .replace('#include <clipping_planes_fragment>', 'if (uTwRefl > 0.5 && vTwWorld.y < uTwSea - 0.12) discard;\n#include <clipping_planes_fragment>')
       // the far shadow layer dims the key light (the sun or moon) exactly as the near shadow map does
       .replace('#include <lights_fragment_begin>', 'float twFarSh = twFarShadow(vTwWorld, inverseTransformDirection(normal, viewMatrix));\n'
         + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= twFarSh * twCloudShade(vTwWorld.xz);'))
@@ -384,7 +389,7 @@ export function applyWaterTint(mat, onShader, key = '') {
         if (uTwUw.x > 0.5) {
           // The camera is under water: sunlight fades with depth (reds first), caustics play near the surface, lamps and
           // the dive light give the true colours back, and everything fades into the water with distance.
-          float depth = max(-vTwWorld.y, 0.0);${sandy}
+          float depth = max(uTwSea - vTwWorld.y, 0.0);${sandy}
           float up = clamp(vTwNormal.y * 0.7 + 0.3, 0.0, 1.0);
           vec3 twTo = vTwWorld - cameraPosition; float twDist = length(twTo);
           // near the lens the eye makes up for part of what the water takes (SEA_LOOK.eyeNear)
@@ -414,10 +419,10 @@ export function applyWaterTint(mat, onShader, key = '') {
           // with distance the water takes red first, then green: far things go blue-green before they are lost in it
           gl_FragColor.rgb = mix(lit, twFogC, twLitK - twLitK * exp(-twDist * (1.0 + twDist * 0.012) * mix(0.36, 1.0, smoothstep(${/wreck/.test(key) ? '14.0, 64.0' : '8.0, 36.0'}, twDist)) * uTwUw.y * vec3(1.5, 1.0, 0.84)));   // (more than in step with the distance: clear near by, and no edge where the far floor ends)
         } else {
-        if (vTwWorld.y < 0.0) {
-          float depth = -vTwWorld.y;
+        if (vTwWorld.y < uTwSea) {
+          float depth = uTwSea - vTwWorld.y;
           float up = clamp(vTwNormal.y, 0.0, 1.0);
-          float caus = twCaustic(vTwWorld.xz, uTime) * up * exp(-depth / 9.0);
+          float caus = twCaustic(vTwWorld.xz, uTime) * up * exp(-depth / 9.0) * smoothstep(0.02, 0.25, depth);
           gl_FragColor.rgb += uCaustic * caus * 0.55 * (1.0 - 0.7 * uDive);${afar}${fishy}
           // The water the light really crosses: down to here from the surface along the bent sunbeam, and back up along the
           // bent line of sight. Light bends toward the vertical as it enters, so each leg is at most about 1.5 times the depth

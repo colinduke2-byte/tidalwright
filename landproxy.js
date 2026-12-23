@@ -9,6 +9,7 @@
 // by more than a few metres (an eruption's lava: terrain.js groundDirtySince; a dug hole is too small to show).
 import * as THREE from 'three';
 import { SHARED, LAYER } from './shared.js';
+import { SEA } from './sealevel.js';
 import { HAZE, MELT_GLSL } from './horizon.js';
 import { islands as regionIslands, REGION, onWorldChange } from './region.js';   // Phase 11 (2.5): the current region's islands
 import { worldOf } from './oneworld.js';
@@ -25,11 +26,11 @@ const VERT = /* glsl */`
   attribute vec3 color; varying vec3 vCol; varying vec3 vN; varying vec3 vW;
   void main() { vCol = color; vN = normal; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
 const FRAG = /* glsl */`
-  uniform vec3 uSunDir, uSunCol, uHemiSky, uHemiGnd; uniform float uFogNear, uFogFar;
+  uniform float uTwSea; uniform vec3 uSunDir, uSunCol, uHemiSky, uHemiGnd; uniform float uFogNear, uFogFar;
   ${MELT_GLSL}
   varying vec3 vCol; varying vec3 vN; varying vec3 vW;
   void main() {
-    if (vW.y < -0.12) discard;
+    if (vW.y < uTwSea - 0.12) discard;
     vec3 n = normalize(vN);
     float g = dot(n, uSunDir) * 0.5 + 0.5;
     float band = g < 0.25 ? 0.353 : g < 0.5 ? 0.667 : g < 0.75 ? 0.922 : 1.0;
@@ -50,7 +51,7 @@ export function createLandProxies({ world, sun, hemi, look }) {
   const group = scene;
   const uniforms = {
     uSunDir: SHARED.sunDir, uSunCol: { value: new THREE.Color() }, uHemiSky: { value: new THREE.Color() }, uHemiGnd: { value: new THREE.Color() },
-    uFogNear: look ? look.fogNear : { value: 1e5 }, uFogFar: look ? look.fogFar : { value: 2e5 }, uHazeP: HAZE.p,
+    uTwSea: SEA.u, uFogNear: look ? look.fogNear : { value: 1e5 }, uFogFar: look ? look.fogFar : { value: 2e5 }, uHazeP: HAZE.p,
   };
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, fog: false });
   material.name = 'tw-land-proxy';

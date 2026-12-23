@@ -16,8 +16,10 @@ const { islands: ISLANDS, zones: ZONES } = homeRegion().atlas;
 import { shadowOnly, frameBudget } from './lod.js';
 import { SHARED } from './shared.js';
 import { WET_LOOK } from './tide-wet.js';
+import { SEA as TIDE, TW_SEA_GLSL } from './sealevel.js';
 import { wetFrag2, wetSheen2 } from './tide-wet.js';   // the shore up close: wet sand, the high-water mark, rock at the tide line
 import { GROUND_DETAIL } from './ground-detail.js';   // grass, sand and stone per pixel, close to the camera
+import { flatFrag, flatSheen } from './tide-flat.js';   // what the ebb leaves on the flats: ripples, pools, runnels, a line of weed
 import { SEABED_DETAIL } from './seabed-detail.js';   // and the sea floor's sand, rubble and rock
 import { ROCK_LOOK, rockV2, rockUniforms, STONE_HEAD, ROCK_FRAG2 } from './rock-look.js';   // rock on steep ground
 import { COLD_UNI, COLD_HEAD, COLD_FRAG, coldTick } from './cold-rock.js';   // the cold north's snow and rock, pixel by pixel
@@ -486,19 +488,19 @@ function tileIndexLow() {
 }
 
 // ---------- wet sand (Phase 4, tide) ----------
-// The sea itself does not move with the tide (tides.js), so the beach shows the tide as wetness: sand that the tide has
+// The beach shows where the tide (sealevel.js) has been: sand that it has
 // covered within the last hours is darker, more saturated and shiny, and it dries from the top downwards as the tide falls.
 // WET.value = (tide amplitude in m, tide phase 0..1, strength 0..1, unused); tide-pools.js sets it every frame.
 // The numbers are tide-wet.js WET_LOOK (wetAt there is the JS mirror of twWetAt): the wet line climbs only a share of the tide,
 // with a soft top, and ground it never reaches is never wet (p14 review I-01: it went dark and glossy at every high water).
 // Sand right at the sea (under about 0.3 m) stays damp from the groundwater.
 export const WET = { value: new THREE.Vector4(1, 0, 0, 0) };
-const WET_UNI = { uWet: WET, uWetSun: SHARED.sunDir, uWetNight: SHARED.night };
+const WET_UNI = { uTwSea: TIDE.u, uWet: WET, uWetSun: SHARED.sunDir, uWetNight: SHARED.night };
 const gf = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
-const WET_GLSL = `
+const WET_GLSL = TW_SEA_GLSL + `
 uniform vec4 uWet; uniform vec3 uWetSun; uniform float uWetNight;
 float twWetAt(float h) {
-  float sea = smoothstep(0.12, 0.8, 0.92 * (1.0 - smoothstep(${gf(WET_LOOK.seaDamp[0])}, ${gf(WET_LOOK.seaDamp[1])}, h)));   // damp right at the sea
+  float sea = smoothstep(0.12, 0.8, 0.92 * (1.0 - smoothstep(${gf(WET_LOOK.seaDamp[0])}, ${gf(WET_LOOK.seaDamp[1])}, h - uTwSea)));   // damp right at the sea
   float rv = max(uWet.x, 0.3) * ${gf(WET_LOOK.reach)};               // how high the wet line climbs
   float hm = h - ${gf(WET_LOOK.runup)};                              // wave run-up
   if (hm >= rv) return sea;                                          // never reached: dry
@@ -542,10 +544,10 @@ float twFsHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.54
 float twFsNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(twFsHash(i), twFsHash(i + vec2(1.0, 0.0)), f.x), mix(twFsHash(i + vec2(0.0, 1.0)), twFsHash(i + vec2(1.0, 1.0)), f.x), f.y); }`;
 const FAR_SHORE_FRAG = `
-        if (vTwWorld.y > -0.4 && uTwUw.x < 0.5 && (vTwShoreK.x + vTwShoreK.y) > 0.003) {
+        if (vTwWorld.y > uTwSea - 0.4 && uTwUw.x < 0.5 && (vTwShoreK.x + vTwShoreK.y) > 0.003) {
           float twFd = distance(cameraPosition, vTwWorld), twFk = smoothstep(uFsNear.x, uFsNear.y, twFd);
           if (twFk > 0.0) {
-            float twFh = vTwWorld.y;
+            float twFh = vTwWorld.y - uTwSea;
             float twFg = min(length(vec2(twDx.y, twDy.y)), twFd * uFsPxMax);     // metres of height one pixel covers here
             // the beach in its own colour, a little darker (damp) low down
             float twBt = max(uFsPx.w, uFsPx.z * twFg);
@@ -672,9 +674,9 @@ const ROCK_FRAG = () => !ROCK_LOOK.on ? '' : rockV2() ? ROCK_FRAG2() : `
 const wetTex = () => (GROUND_DETAIL.on || SEABED_DETAIL.on ? 'uTwGdTex' : rockV2() ? 'uTwRockTex' : '');
 const wetV2 = () => WET_LOOK.v === 2 && wetTex() !== '';
 const WET_FRAG2 = () => wetFrag2({ tex: wetTex(), rock: rockV2(), reach: GROUND_DETAIL.on ? 'uTwGdK.y' : '1.0' });
-const WET_FRAG1 = () => `        if (uWet.z > 0.0 && vTwWorld.y > -0.12 && vTwWorld.y < max(${gf(WET_LOOK.seaDamp[1])}, max(uWet.x, 0.3) * ${gf(WET_LOOK.reach)} + ${gf(WET_LOOK.runup)})) {      // (all other ground is dry: twWetAt gives 0)
+const WET_FRAG1 = () => `        if (uWet.z > 0.0 && vTwWorld.y > uTwSea - 0.12 && vTwWorld.y < max(uTwSea + ${gf(WET_LOOK.seaDamp[1])}, max(uWet.x, 0.3) * ${gf(WET_LOOK.reach)} + ${gf(WET_LOOK.runup)})) {      // (all other ground is dry: twWetAt gives 0)
           float twLand = 1.0 - smoothstep(0.0, 0.07, diffuseColor.g - diffuseColor.r);        // not on grass
-          twWetK = twWetAt(vTwWorld.y) * twLand * uWet.z * smoothstep(-0.12, 0.04, vTwWorld.y);
+          twWetK = twWetAt(vTwWorld.y) * twLand * uWet.z * smoothstep(-0.12, 0.04, vTwWorld.y - uTwSea);
           float twLum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
           vec3 twDamp = max(mix(vec3(twLum), diffuseColor.rgb, 1.12), 0.0) * vec3(${WET_LOOK.damp.map(gf).join(', ')});   // darker and a touch richer, not grey (I-07)
           diffuseColor.rgb = mix(diffuseColor.rgb, twDamp, twWetK);
@@ -710,9 +712,10 @@ function patchWetSand(material) {
         float twMo = -1.0; vec4 twBr = vec4(-1.0);${GROUND_WAYS.frag()}${rockV2() ? COLD_FRAG() : ''}${ROCK_FRAG()}${GROUND_DETAIL.frag()}${SEABED_DETAIL.frag()}
         float twWetK = 0.0;
 ${wetV2() ? WET_FRAG2() : WET_FRAG1()}
+${wetTex() ? flatFrag({ tex: wetTex() }) : ''}
         ${FAR_SHORE_FRAG}`)
       .replace('#include <opaque_fragment>', `
-${wetV2() ? wetSheen2() : WET_SHEEN1()}
+${wetV2() ? wetSheen2() : WET_SHEEN1()}${wetTex() ? flatSheen() : ''}
         #include <opaque_fragment>`);
   };
   material.needsUpdate = true;

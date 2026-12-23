@@ -1,5 +1,5 @@
 // Save-file robustness (browser): each fixture is put into localStorage before the page loads, then Continue is clicked with the real mouse.
-//   node --import ./tests/zone/on-index.mjs tests/saves/saves-browser.mjs [fixture-file ...]      (no names: all of them)
+//   [TW_TIDE=low|high] node --import ./tests/zone/on-index.mjs tests/saves/saves-browser.mjs [fixture-file ...]      (no names: all of them)
 // Good saves: the game runs for 10 seconds with no console errors; after a save and a reload the coins and the position come back (within 1 m).
 // Bad saves (damaged, newer version): Continue says in plain words that the save could not be loaded, nothing throws, the stored text is untouched.
 import { readFileSync } from 'node:fs';
@@ -21,7 +21,14 @@ const GOOD = [
 const BAD = ['damaged-truncated.json', 'damaged-garbage.json', 'damaged-null.json', 'newer-version.json'];
 const only = process.argv.slice(2);
 for (const f of only) if (!BAD.includes(f) && !GOOD.some((g) => g.file === f)) { console.log('FAIL no such save in this test: ' + f); process.exit(1); }
-const fixture = (f) => readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8');
+// TW_TIDE=low | high: the good saves are given a time at the lowest or the highest water of a spring tide (the next one after their own day), so they are loaded with the sea down or up.
+const TIDE = process.env.TW_TIDE || '', { tidePhase, tideRange } = await import('../../tides.js');
+function atTide(text) {
+  let g; try { g = JSON.parse(text); } catch { return text; } if (!TIDE || !g || typeof g !== 'object' || !Number.isFinite(g.day)) return text;
+  for (let T = (g.day - 1) * 24; T < (g.day + 40) * 24; T += 0.05) if (tideRange(T) > 1.13 && Math.abs(tidePhase(T) - (TIDE === 'low' ? 0.004 : 0.5)) < 0.003) { g.day = Math.floor(T / 24) + 1; g.time = (T % 24) * 50; delete g.moon; break; }
+  return JSON.stringify(g);
+}
+const fixture = (f) => atTide(readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8'));
 
 let fails = 0, current = '';
 const ok = (name, cond, info = '') => {
@@ -64,6 +71,8 @@ for (const { file, key, label = 'Continue', bag } of GOOD) {
   await h.ev(() => { window.__tw.advance(0.5); });
   const s0 = await snap(h);
   ok('the game is out of the menu and running', s0.paused === false);
+  if (TIDE) { const w = await h.ev(async () => { const { SEA } = await import('/sealevel.js'), T = window.__tw, b = T.boat.position, p = T.player; return { sea: +SEA.y.toFixed(2), boat: +b.y.toFixed(2), swell: +T.ocean.heightAt(b.x, b.z, T.clock.t).toFixed(2), ground: +T.world.groundAt(b.x, b.z).toFixed(2), mode: p.mode, py: +p.position.y.toFixed(2), pg: +T.world.groundAt(p.position.x, p.position.z).toFixed(2) }; });
+    ok('the sea stands at ' + TIDE + ' springs', Math.abs(w.sea - (TIDE === 'low' ? -0.51 : 0.51)) < 0.03, JSON.stringify(w)); ok('the boat floats on it, or lies on the ground', Math.abs(w.boat - w.swell) < 0.6 || w.boat > w.swell && w.ground > w.sea - 1.2, JSON.stringify(w)); }
   ok('coins are the saved coins', s0.money === src.money, `${s0.money} vs ${src.money}`);
   ok('day is the saved day', s0.day === src.day);
   ok('bag, hold and journal counts are the saved ones', s0.bag === (bag ?? src.bag.length) && s0.hold === src.hold.length && s0.journal === Object.keys((src.journal && src.journal.p) || {}).length);

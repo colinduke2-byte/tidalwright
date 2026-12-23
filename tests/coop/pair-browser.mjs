@@ -12,6 +12,9 @@ const PART = (process.argv.find((a) => a.startsWith('--part=')) || '').slice(7),
 let fails = 0; const ok = (n, c, i = '') => { if (!c) fails++; console.log(`${c ? 'PASS' : 'FAIL'} ${n}${i !== '' ? '  ' + (typeof i === 'string' ? i : JSON.stringify(i)).slice(0, 500) : ''}`); };
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 640, height: 360 } }), errs = [], junked = [];
+// The game comes from this tree's own files (no web server to start, and no other tree's by mistake).
+const { readFileSync, existsSync, statSync } = await import('node:fs'), { extname } = await import('node:path'), ROOT = new URL('../../', import.meta.url).pathname, TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css' };
+await ctx.route('http://127.0.0.1:8740/**', (r) => { const f = ROOT + decodeURIComponent(new URL(r.request().url()).pathname).slice(1); return existsSync(f) && statSync(f).isFile() ? r.fulfill({ status: 200, contentType: TYPES[extname(f)] ?? 'application/octet-stream', body: readFileSync(f) }) : r.fulfill({ status: 404, body: 'not found' }); });
 const open = async (tag) => { const p = await ctx.newPage();
  
   p.on('console', (m) => { if (m.type() === 'error') errs.push(tag + ': ' + m.text().slice(0, 300)); }); p.on('pageerror', (e) => errs.push(tag + ' pageerror: ' + String(e.stack).slice(0, 400)));
@@ -30,6 +33,9 @@ try {
   await adv(1);
   const h = await A.evaluate(() => __tw.net.host({ name: 'Ana', pal: 'islander' })), j = await B.evaluate((c) => __tw.net.join(c, { name: 'Ben', pal: 'coral' }), h.code);
   ok('joined', h.ok && j.ok, j.reason || ''); await adv(3);
+  const sea = async () => { const o = []; for (const p of [A, B]) o.push(await p.evaluate(async () => { const { SEA } = await import('/sealevel.js'), g = __tw.state.g; return { y: SEA.y, phase: __tw.isle.tides.phase(), range: __tw.isle.tides.range(), drawn: __tw.ocean.uniforms.uTwSea.value, day: g.day }; })); return o; };
+  { const seas = []; for (const [day, hour] of [[12, 14], [15, 3.2], [15, 9.4], [19, 21]]) { await A.evaluate(([d, h]) => { __tw.state.g.day = d; __tw.state.g.time = h * 50; }, [day, hour]); await adv(1.5); seas.push(await sea()); }   // (days apart, springs and neaps, low and high water)
+    ok("the guest has the host's sea, on its own calendar", seas.every(([a, b]) => Math.abs(a.y - b.y) < 0.04 && Math.abs(a.range - b.range) < 0.02 && a.drawn === a.y && b.drawn === b.y && a.day !== b.day), seas.map(([a, b]) => [a.y, b.y, a.day, b.day].map((v) => +v.toFixed(2)))); }
   const world = (p) => p.evaluate(() => { const w = __tw.net.hostPresence()?.w || {}; return { keys: Object.keys(w).sort(), hs: JSON.stringify(w.hs ?? null).length, size: JSON.stringify(w).length, home: !!__tw.home.claimed, refused: __tw.net.stats.refused, bytes: __tw.net.stats.bytes, max: __tw.net.stats.maxBytes }; });
   const wa = await world(A), wb = await world(B);
   const blocks = await A.evaluate(() => { const p = __tw.net.hostPresence(), o = {}; for (const k in p) if (k !== 'w') o[k] = JSON.stringify(p[k])?.length; for (const k in p.w) o['w.' + k] = JSON.stringify(p.w[k])?.length; return Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 16); });

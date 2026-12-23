@@ -23,6 +23,7 @@
 // The guide meets you, leads at your pace, waits (and says so) when you fall behind, gives up if you leave it, and
 // circles the place when you get there: a discovery toast, a map landmark and a journal place.
 // Places are sited from the live seabed (world.groundAt), a step at a time, when you first come near their island.
+import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
 import { ISLANDS } from './atlas.js';
@@ -525,7 +526,7 @@ export function createGuides({ scene, world, state = null, player = null, boat =
       if (camera) { camera.getWorldDirection(fwd); fwd.y = 0; if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, 1); fwd.normalize(); } else fwd.set(0, 0, 1);
       const d = trail.medium === 'water' ? 14 : 26;
       run.x = focus.x + fwd.x * d + fwd.z * 4; run.z = focus.z + fwd.z * d - fwd.x * 4;
-      run.y = trail.medium === 'air' ? 10 : trail.medium === 'surface' ? -0.6 : clamp(focus.y, world.groundAt(run.x, run.z) + 1.5, -1.2);
+      run.y = trail.medium === 'air' ? 10 : trail.medium === 'surface' ? TIDE.y - 0.6 : clamp(focus.y, world.groundAt(run.x, run.z) + 1.5, -1.2);
       run.yaw = Math.atan2(focus.x - run.x, focus.z - run.z);
     }
     stats.started++; say(trail.hello);
@@ -597,7 +598,7 @@ export function createGuides({ scene, world, state = null, player = null, boat =
       run.y = ty;
     } else {
       const dy = ty - run.y; run.y += dy * lerpK(med === 'air' ? 0.8 : 0.6, dt);
-      if (med === 'water') { run.y = Math.max(run.y, g2 + 0.5); run.y = Math.min(run.y, -0.4); }
+      if (med === 'water') { run.y = Math.max(run.y, g2 + 0.5); run.y = Math.min(run.y, TIDE.y - 0.4); }
       else run.y = Math.max(run.y, Math.max(g2, 0) + 2.5);
       run.pitch += (clamp(-dy * 0.25, -0.4, 0.4) - run.pitch) * lerpK(1.5, dt);
       if (med === 'air') flap = run.v > 7 || dy > 0.5 ? 1 : 0.15 + 0.85 * Math.max(0, Math.sin(T.t * 0.4));

@@ -800,6 +800,7 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
     for (let i = 0; i < marks.length; i++) if (clock >= marks[i][0] && S.signal < i) { S.signal = i; horn(marks[i][1]); }
   }
   function update(dt, t) {
+    if (ocean && ocean.force) ocean.force.hush = !!(R || guestWire);   // a race is held at slack water: every start, and every ghost, meets the same sea
     rideDt = Math.min(0.1, Math.max(0, dt || 0));
     if (!boardSpot) placeBoard();
     if (S.sheetT > 0) { S.sheetT -= dt; if (S.sheetT <= 0) sheet.style.display = 'none'; }

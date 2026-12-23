@@ -45,7 +45,7 @@ ok(/if \(twMo < 0\.0\) twMo = /.test(code) && /if \(twGh0 \|\| twBr\.a < 0\.0\) 
 ok(code.lastIndexOf('dFd') < code.indexOf('if (') && n(/fwidth/g) === 0, 'derivatives are taken before the first branch');
 ok(n(/\{/g) === n(/\}/g) && n(/\(/g) === n(/\)/g) && !/undefined|NaN|\[object/.test(code), 'braces and numbers are whole');
 ok(!/[^\w.-]\d+(?![\w.])(?!\s*\/)/.test(code.replace(/vec\d|mat\d/g, '')), 'every number is a float');
-ok(/uTwUw\.x < 0\.5/.test(code) && /uTwRefl < 0\.5/.test(code) && /vTwWorld\.y > -0\.05/.test(code), 'nothing under water or in the mirror');
+ok(/uTwUw\.x < 0\.5/.test(code) && /uTwRefl < 0\.5/.test(code) && /vTwWorld\.y > uTwSea - 0\.05/.test(code), 'nothing under water or in the mirror');
 const src = readFileSync(new URL('../../terrain.js', import.meta.url), 'utf8'), a = src.indexOf('GROUND_DETAIL.frag()');
 ok(a > src.indexOf('ROCK_FRAG()}') && a > 0 && a < src.indexOf('float twWetK = 0.0'), 'in the ground\'s program, after the paths and the rock, before the wet sand');
 

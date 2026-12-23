@@ -89,7 +89,7 @@ for (const [name, ways, tol] of [['Driftwood Key', keyWays, 0.12], ['a 700 m tra
   ok((body.match(/texture\w*\(/g) || []).length === 2 && (body.match(/textureLod\(uTwWayTex/g) || []).length === 1 && (body.match(/twBr = textureGrad\(uTwGsTex/g) || []).length === 1 && !/twFsNoise/.test(body), 'one read of the map a pixel, and by a way the strokes, left for ground-detail.js; no noise');
   const inner = body.slice(body.indexOf('if (twYe')); ok(!/dFd|fwidth/.test(inner) && /dFdx/.test(body) && body.split('{').length === body.split('}').length, 'the derivatives are all taken under the uniform\'s test only');
   ok(!/undefined|NaN|\[object/.test(body) && !/[^\w.]\d+(?![\w.])(?!\.)/.test(body.replace(/\/\/.*$/gm, '').replace(/^.*(ivec2 twYi|uTwWayGrid\[).*$/gm, '')), 'its numbers are all floats (but for the grid\'s bits)');
-  ok(/vTwWorld\.y > -0\.05/.test(body), 'never on ground below the water');
+  ok(/vTwWorld\.y > uTwSea - 0\.05/.test(body), 'never on ground below the water');
   ok([...body.matchAll(/smoothstep\((-?[\d.]+), (-?[\d.]+),/g)].every((m) => +m[1] < +m[2]), 'every smoothstep runs upward (the other way round is undefined in GLSL)');
   G.on = false; const o = text().fragmentShader; G.on = true; ok(!o.includes('uTwWay'), 'switched off there is none of it');
   const src = readFileSync(new URL('../../terrain.js', import.meta.url), 'utf8');

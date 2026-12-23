@@ -3,6 +3,7 @@
 // come up to it; `build` adds what is under the water, the solid shapes, the foam and what can be found.
 //   seaShapes(blob)         the banks they stand on, for terrain.addGroundMod
 //   seaPlaces(env, kit)     [{ L, d }] records for landmarks.js; kit: its drawing helpers
+import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import * as P from './poi-props.js';
 import { meshSDF, noise3, fbm3, sdBox, sdCapsule, sdCylY, sdEllipsoid, smin, ssub, rockMaterial } from './poi-sdf.js';
@@ -58,7 +59,7 @@ export function seaPlaces(env, kit) {
   function washes(list, w = 0.7, op = 0.6) {
     const lines = list.map(([x, z, r], k) => { const [a, c, y] = Array.isArray(r) ? r : [r, r, 0], n = Math.max(12, Math.ceil((a + c) * 2)), cs = Math.cos(y), sn = Math.sin(y), pts = [];
       for (let i = 0; i < n; i++) { const q = i / n * TAU, j = 1 + 0.09 * Math.sin(q * 3 + k * 2) + 0.06 * Math.sin(q * 7 + k), u = Math.sin(q) * a * j, v = Math.cos(q) * c * j; pts.push([x + u * cs + v * sn, z - u * sn + v * cs]); } return { pts, closed: true }; });
-    const m = foamRibbon(lines, w, 0.16, op); if (!m) return null; const [x0, z0] = list[0], t0 = m.userData.tick; m.userData.tick = (t) => { t0(t); if (env.ocean) m.position.y = env.ocean.heightAt(x0, z0, t) * 0.8; }; return m;
+    const m = foamRibbon(lines, w, 0.16, op); if (!m) return null; const [x0, z0] = list[0], t0 = m.userData.tick; m.userData.tick = (t) => { t0(t); if (env.ocean) m.position.y = SEA.y + (env.ocean.heightAt(x0, z0, t) - SEA.y) * 0.8; }; return m;
   }
   const group = (...m) => { const g = new THREE.Group(); for (const q of m) if (q) g.add(q); return g; };
   const chestAt = (id, x, z, amount, loot, ry = 0.6, up = 0) => { const y = env.G(x, z) + up - 0.05; return { id, x, y: y + 0.3, z, kind: 'chest', amount, loot, label: 'open the chest', draw: (q) => P.chest(q, x, y, z, ry, 1.1) }; };

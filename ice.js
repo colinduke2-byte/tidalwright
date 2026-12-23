@@ -36,6 +36,7 @@
 //                      ctx plus pkg; without a scene it only answers where the bergs are)
 //   createIceClock(ice, ground) -> { spec(k), sched(k), at(k, t, out), alive(t), calving(j), calvingsAt(t, span) }   (pure)
 //   bergMesh(spec, detail, aboveOnly) / bergGen(...)   the model (a generator that yields between its steps)
+import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import { mulberry, N, clamp, sm, mix, TAU } from './islands/common.js';
 import * as S from './shore.js';
@@ -955,7 +956,7 @@ export function installIce(ctx = {}) {
         T.nearOn = !!T.near && nn < KP.nearMax && T.d < (T.nearOn ? KP.nearOut : KP.nearIn); if (T.nearOn) nn++;
         const obj = T.nearOn ? T.near : T.d < KP.drawR ? T.far : null;
         for (const m of [T.near, T.far]) if (m) m.visible = m === obj;
-        if (obj) obj.position.y = ocean && ocean.heightAt ? ocean.heightAt(T.ox + dx, T.oz + dz, wt) * 0.6 : 0;
+        if (obj) obj.position.y = ocean && ocean.heightAt ? SEA.y + (ocean.heightAt(T.ox + dx, T.oz + dz, wt) - SEA.y) * 0.6 : 0;
       }
       if (t - pack.pushT > 0.3 || t < pack.pushT) { pack.pushT = t; pushFloes(t); }
       giveWay(dt);
@@ -993,7 +994,7 @@ export function installIce(ctx = {}) {
       const obj = V.nearOn ? V.near : V.far;
       for (const m of [V.near, V.far]) if (m) m.visible = vis && m === obj;
       if (!vis || !obj) continue;
-      const sea = ocean && ocean.heightAt ? ocean.heightAt(V.w.x, V.w.z, wt) * 0.6 : 0;
+      const sea = ocean && ocean.heightAt ? SEA.y + (ocean.heightAt(V.w.x, V.w.z, wt) - SEA.y) * 0.6 : 0;
       obj.position.set(V.w.x, sea + V.w.y, V.w.z); obj.rotation.set(0.012 * Math.sin(t * 0.31 + V.k), V.w.yaw, 0.012 * Math.sin(t * 0.27 + V.k * 1.7), 'YXZ');
       obj.scale.setScalar(V.w.m);
     }
