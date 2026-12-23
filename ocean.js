@@ -677,7 +677,7 @@ const WATER_FRAG = /* glsl */`
     if (uStormSea.w > 0.0) {
       vec2 sq = vWorld.xz - uStormSea.xy; sq = vec2(dot(sq, uStormSea2.xy), dot(sq, vec2(uStormSea2.y, -uStormSea2.x)) / uStormSea2.w);
       float sr = length(sq), st = sr / uStormSea.z + (gustN - 0.5) * 0.10 + (n1 - 0.5) * 0.03;
-      sqs = vec3(1.0 - smoothstep(0.72, 1.22, st), smoothstep(1.30, 1.02, st) * smoothstep(0.55, 0.95, st) * smoothstep(-0.35, 0.35, sq.x / max(sr, 1.0)), 1.0 - smoothstep(0.86, 1.02, sr / uStormSea2.z + (gustN - 0.5) * 0.12)) * uStormSea.w;
+      sqs = vec3(1.0 - smoothstep(0.80, 1.80, st), smoothstep(1.30, 1.02, st) * smoothstep(0.55, 0.95, st) * smoothstep(-0.35, 0.35, sq.x / max(sr, 1.0)), 1.0 - smoothstep(0.86, 1.02, sr / uStormSea2.z + (gustN - 0.5) * 0.12)) * uStormSea.w;
       sqs.y *= 0.45 + 0.55 * smoothstep(0.42, 0.60, gustN);   // (in paws, not a painted band)
     }
     // Seaway: the cat's-paws the boat feels (gusts.js). Inside one the water is ruffled (no glassy sheen, stronger ripples)
@@ -1167,7 +1167,7 @@ const WATER_FRAG = /* glsl */`
       alpha = mix(alpha, max(alpha, 0.85), pd);
     }
     if (uStormSea.w > 0.0) {   // under the squall: the front lies near black on the water, the sea in its shade a slate green, and where the rain comes down it is beaten pale
-      col *= 1.0 - min(0.62, 0.40 * sqs.x + 0.34 * sqs.y); col = mix(col, mix(uStormCol, uFoam, 0.30), sqs.z * (0.16 + 0.22 * n1) * smoothstep(120.0, 500.0, camDist));
+      col *= 1.0 - min(0.62, 0.46 * sqs.x + 0.34 * sqs.y); col = mix(col, vec3(0.74, 1.04, 1.10) * dot(col, vec3(0.3, 0.5, 0.2)), 0.5 * sqs.x); col = mix(col, mix(uStormCol, uFoam, 0.30), sqs.z * (0.16 + 0.22 * n1) * smoothstep(120.0, 500.0, camDist));
       alpha = max(alpha, 0.9 * max(sqs.x, sqs.y));
     }
     float white = max(foam, lace);
