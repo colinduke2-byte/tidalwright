@@ -39,7 +39,7 @@ const yard = { shown: own, tender: null };
 const use = (tier) => { own.tier = tier; refitBoatModel(boat.debug.model, ocean.look, { tier, up: {}, look: {} }); applyTune(boat, tier, {}); };
 use(BQ);
 const net = { mode: 'solo' };
-const tow = createTow({ scene, state, boat, player, world, yard, docking, net });
+const tow = createTow({ scene, state, boat, player, world, yard, docking, net, ocean });
 let t = 0;
 const step = (n = 1) => { for (let i = 0; i < n; i++) { t += 1 / 30; SHARED.time.value = t; ocean.update(t, boat.position); boat.update(1 / 30, t, { rudder: 0, trim: 0, crewed: true }); tow.update(1 / 30, t); } };
 const KK = (k) => `[${k}]`;
@@ -68,13 +68,14 @@ shallow = null;
 r = tow.call();
 check(r.ok && tow.on && tow.kind === 'in' && state.g.money === 600, `O calls it: ${r.text}`);
 check(!!boat.puppet && !!scene.getObjectByName('harbour-tug') && !!scene.getObjectByName('towline'), 'the tug and its towline are drawn, and the tug has her');
+step(60); { const g = scene.getObjectByName('harbour-tug'), h = ocean.hulls.list.find((q) => q.object === g); check(!!h && h.on && h.solid !== false && h.speed > 0.05 && g.children[0].geometry.attributes.position.count > 9000, `the tug lies in the sea as a hull: her own wake at ${h && h.speed.toFixed(1)} m/s`); }
 const in0 = { x: boat.position.x, z: boat.position.z };
 let n = 0; while (tow.on && n < 30 * 600) { step(30); n += 30; }
 const dIn = Math.hypot(boat.position.x - 0, boat.position.z - (40 + TOW.inOff));
 check(!tow.on && !boat.puppet, `she is brought in, in ${(n / 30).toFixed(0)} s from ${Math.hypot(in0.x, in0.z - 130).toFixed(0)} m off`);
 check(dIn < 4, `to the anchorage ${TOW.inOff} m off the quay's head (${dIn.toFixed(1)} m from it)`);
 check(boat.anchorState === 'dropping' || boat.anchorState === 'set', `and she anchors there (${boat.anchorState})`);
-check(!scene.getObjectByName('harbour-tug'), 'the tug is gone');
+check(!scene.getObjectByName('harbour-tug') && !ocean.hulls.list.some((q) => q.name === 'the tug'), 'the tug is gone');
 check(said.some((s) => /at anchor off the test quay/.test(s)), `it says so ("${said[said.length - 1]}")`);
 step(30 * 5);
 r = tow.call();

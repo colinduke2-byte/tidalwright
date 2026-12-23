@@ -73,7 +73,7 @@ function loft(B, F, C, lod, o = {}) {
     if (i === N - 1) B.quad(q(b, w, -0.04), q(b, w * 0.6, d), q(b, -w * 0.6, d), q(b, -w, -0.04), col, UP, UP, UP, UP); } };
   post(1); if (F.sharp) post(0);
   // the keel and the skeg under her
-  if (lod < 2) for (let i = 0; i + 1 < U.length; i += 1) { const a = U[i] * 0.94, b = U[i + 1] * 0.94, d = (u) => (F.open ? 0.045 : 0.1) + (F.sharp ? 0 : 0.35 * Math.max(0, F.keel(u) - F.keel(0.5))); for (const sx of [1, -1]) B.quad(V(sx * 0.03, F.keel(a) + 0.02, zAt(F, a, 0)), V(sx * 0.03, F.keel(b) + 0.02, zAt(F, b, 0)), V(sx * 0.03, F.keel(b) - d(b), zAt(F, b, 0)), V(sx * 0.03, F.keel(a) - d(a), zAt(F, a, 0)), C.bottom, V(sx, 0, 0), V(sx, 0, 0), V(sx, 0, 0), V(sx, 0, 0)); }
+  if (lod < 2) for (let i = 0; i + 1 < U.length; i += 1) { const e = F.sharp ? (u) => lerp(0.012, 0.988, u) : (u) => u * 0.988, a = e(U[i]), b = e(U[i + 1]), d = (u) => (F.open ? 0.045 : 0.1) * Math.min(1, 0.1 + 9 * (1 - u), F.sharp ? 0.1 + 9 * u : 1) + (F.sharp ? 0 : 0.35 * Math.max(0, F.keel(u) - F.keel(0.5))); for (const sx of [1, -1]) B.quad(V(sx * 0.03, F.keel(a) + 0.02, zAt(F, a, 0)), V(sx * 0.03, F.keel(b) + 0.02, zAt(F, b, 0)), V(sx * 0.03, F.keel(b) - d(b), zAt(F, b, 0)), V(sx * 0.03, F.keel(a) - d(a), zAt(F, a, 0)), C.bottom, V(sx, 0, 0), V(sx, 0, 0), V(sx, 0, 0), V(sx, 0, 0)); }
   return U;
 }
 /** A band that runs along her side: yOf(u) its middle, h tall, out proud of the planking (a rubbing strake, a rail's edge). */
@@ -261,7 +261,7 @@ function* openBoat(B, L, kind, look, lod) {
  *  look.side (1 or -1): where the float lies; look.float === false: the bare hull; look.old: grey, a boom adrift. */
 function* outriggerCanoe(B, L, kind, look, lod) {
   const F = FORMS.canoe, old = look.old, wood = old ? '#8f8674' : '#9a6b3f', C = { hull: look.hull, bottom: shade(look.hull, 0.8), rub: old ? '#7c7464' : '#5e3d24', seam: shade(look.hull, 0.45), strake: (j) => (j === F.strakes - 1 ? look.trim || CREAM : null) };
-  const U = loft(B, F, C, lod, { stemUp: 0.17 }), fl = () => F.open; capRail(B, F, U, 0.045, 0.02, C.rub); inside(B, F, U, fl, wood, 0, C.rub, lod, 0.3, 0.03); floorAt(B, F, U, 0, 1, fl, shade(wood, 0.9), 0.02, 0.03); yield;
+  const U = loft(B, F, C, lod, { stemUp: 0.17 }), fl = () => F.open; capRail(B, F, U, 0.045, lod ? 0.003 : 0.02, C.rub); inside(B, F, U, fl, wood, 0, C.rub, lod, 0.3, 0.03); floorAt(B, F, U, 0, 1, fl, shade(wood, 0.9), 0.02, 0.03); yield;
   if (look.keelUp) return; const at = (z) => F.sheer(uOf(F, z));
   for (const z of old ? [-1.2, 0.2] : [-1.45, -0.15, 1.25]) { const y = at(z) * 0.68, x = inX(F, uOf(F, z), y, 0.03); B.box(x * 2, 0.026, 0.17, old ? '#a39a86' : W.pine, 0, y, z); }
   if (look.float === false) return; const s = look.side || -1, fx = s * 1.75, fy = 0.0, R = lod ? 4 : 8;

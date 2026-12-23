@@ -339,8 +339,9 @@ function addHut(b, rng, hx, hz, ry, boxes) {
   { const [x, z] = R(0, 2.5); boxes.push({ x, z, hw: 1.5, hd: 0.75, rot: ry, hut: true }); }
   return { fl, front: R(0, 6.5) };
 }
-function addRowboat(b, x, y, z, ry) {   // (npcboats.js: a clinker punt drawn up on the sand, 4.4 m)
-  craftIn(b, 'punt', { hull: '#4f9fb5', trim: '#e9dfc4', seed: 3 }, 0, x, y + 0.27, z, ry, 0.03, 0.12, 1.24, 1.24, 1.257);
+function addRowboat(b, x, z, ry, H) {   // (npcboats.js: a clinker punt drawn up on the sand, 4.4 m: her keel along the slope of the beach, heeled over on her bilge)
+  const s = Math.sin(ry), c = Math.cos(ry), f = H(x + s * 1.7, z + c * 1.7), a = H(x - s * 1.7, z - c * 1.7), l = H(x + c * 0.5, z - s * 0.5), r = H(x - c * 0.5, z + s * 0.5);
+  craftIn(b, 'punt', { hull: '#4f9fb5', trim: '#e9dfc4', seed: 3 }, 0, x, (f + a) / 2 + 0.2, z, ry, -Math.atan2(f - a, 3.4), Math.atan2(l - r, 1) + 0.12, 1.24, 1.24, 1.257);
 }
 function addCampfire(b, x, y, z) {
   for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; b.add(blobGeo(0, 0.2, i), mat(x + Math.sin(a) * 0.75, y + 0.08, z + Math.cos(a) * 0.75, 0, i, 0, 0.2, 0.15, 0.22), i & 1 ? C('#9aa0a8') : C('#7f858f'), { jitter: 0.1 }); }
@@ -354,7 +355,7 @@ function buildProps(spots) {
   const obs = spots.obstacles = [], boxes = spots.boxes = [];
   spots.deck = addDock(b, rng, spots.dock.x, spots.dock.zroot, spots.dock.len, obs, boxes);
   const hut = addHut(b, rng, spots.hut.x, spots.hut.z, spots.hut.ry, boxes); spots.hutFront = hut.front;
-  addRowboat(b, spots.boat.x, groundAt(spots.boat.x, spots.boat.z), spots.boat.z, spots.boat.ry);
+  addRowboat(b, spots.boat.x, spots.boat.z, spots.boat.ry, groundAt);
   boxes.push({ x: spots.boat.x, z: spots.boat.z, hw: 0.85, hd: 2.1, rot: spots.boat.ry });
   addCampfire(b, spots.fire.x, groundAt(spots.fire.x, spots.fire.z), spots.fire.z);
   obs.push({ x: spots.fire.x, z: spots.fire.z, r: 0.85 });

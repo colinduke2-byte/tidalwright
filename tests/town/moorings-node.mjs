@@ -5,6 +5,7 @@
 //  2. each lies with her bow to the wind and her buoy ahead of her, and rides the sea at her own waterline
 //  3. they are solid shapes for the contact code (hullcontact.js), and what is drawn is the same boat
 //  4. cost: triangles near, middle and far, draw calls, the longest build step
+import '../cputime.mjs';   // step times are this thread's own, not the clock of a shared machine
 import * as THREE from 'three';
 const { collect } = await import('../layout/collect-node.mjs'); const C = await collect(), W = C.W;
 let fails = 0; const ok = (c, m, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}${v !== '' ? ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)) : ''}`); if (!c) fails++; };
