@@ -13,6 +13,7 @@ import { offShorePlots } from './veg-kit.js';   // Driftwood Key's buildings tha
 import { nearestAir, HAZE, seaGone } from './horizon.js';
 import { keyFar, stepFade, thinFar, thinNear, closeSurf } from './farmarks.js';   // Phase 14 (I-06, I-11): the Key's palms from afar; the change from a far island to the near one
 import { createChunkedInstances, sunShadowHalf, shadowNear, frameBudget } from './lod.js';
+import { craftIn } from './npcboats.js';   // the rowing boat on the Key's beach
 import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
 import { CARVINGS } from './carvings.js';   // the star-path stones on the Key: the props keep clear of them
 import * as KEY from './keyplan.js';   // Driftwood Key's shape, terraces, paths and plant zones (layout wave W2)
@@ -338,23 +339,8 @@ function addHut(b, rng, hx, hz, ry, boxes) {
   { const [x, z] = R(0, 2.5); boxes.push({ x, z, hw: 1.5, hd: 0.75, rot: ry, hut: true }); }
   return { fl, front: R(0, 6.5) };
 }
-function addRowboat(b, x, y, z, ry) {
-  const sec = 9, ring = 7, pts = [], L = 4.4, tc = new THREE.Color();
-  for (let i = 0; i <= sec; i++) {
-    const u = i / sec * 2 - 1, w = 0.95 * Math.pow(1 - u * u, 0.55) + 0.02, dep = 0.62 * (1 - 0.35 * u * u) + (Math.abs(u) > 0.8 ? 0.12 : 0), row = [];
-    for (let k = 0; k <= ring; k++) { const a = (k / ring) * 2 - 1; row.push(new V3(a * w, dep * (a * a) * 0.95 - dep * 0.1 + (Math.abs(u) > 0.7 ? Math.abs(u) * 0.28 : 0), u * L / 2)); }
-    pts.push(row);
-  }
-  const outer = [], inner = [];
-  for (let i = 0; i < sec; i++) for (let k = 0; k < ring; k++) {
-    const a = pts[i][k], bb = pts[i][k + 1], c = pts[i + 1][k], d = pts[i + 1][k + 1];
-    outer.push(a, c, bb, bb, c, d);
-  }
-  const g = new THREE.BufferGeometry().setFromPoints(outer), hull = C('#4f9fb5'), inn = C('#e2c392');
-  b.add(g, mat(x, y + 0.55, z, 0.08, ry, 0.12), (v) => lerpC(C('#e0654d'), hull, sm(0.1, 0.6, v.y - y) , tc), { double: false, jitter: 0.06 });
-  b.add(g, mat(x, y + 0.6, z, 0.08, ry, 0.12, 0.93, 0.97, 0.97), inn, { double: true });
-  for (const t of [-0.9, 0.2, 1.1]) b.add(unitBox, mat(x + Math.sin(ry) * t, y + 0.78, z + Math.cos(ry) * t, 0.08, ry, 0.12, 1.7, 0.08, 0.3), WOOD_L);
-  b.add(unitCyl4, mat(x + Math.cos(ry) * 1.6, y + 0.1, z - Math.sin(ry) * 1.6, 0.3, ry, 1.2, 0.04, 2.1, 0.04), WOOD_L);
+function addRowboat(b, x, y, z, ry) {   // (npcboats.js: a clinker punt drawn up on the sand, 4.4 m)
+  craftIn(b, 'punt', { hull: '#4f9fb5', trim: '#e9dfc4', seed: 3 }, 0, x, y + 0.27, z, ry, 0.03, 0.12, 1.24, 1.24, 1.257);
 }
 function addCampfire(b, x, y, z) {
   for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; b.add(blobGeo(0, 0.2, i), mat(x + Math.sin(a) * 0.75, y + 0.08, z + Math.cos(a) * 0.75, 0, i, 0, 0.2, 0.15, 0.22), i & 1 ? C('#9aa0a8') : C('#7f858f'), { jitter: 0.1 }); }

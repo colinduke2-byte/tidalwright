@@ -33,7 +33,7 @@ import { getRoster } from './roster.js';
 import { floatOn } from './boatride.js';
 const ADRIFT_FLOAT = { half: 2.8, beam: 1, share: 0.7, lag: 0.2 }, SUNK_FLOAT = { half: 2.8, beam: 1, share: 0.45, lag: 0.6 }, _xAxis = new THREE.Vector3(1, 0, 0);
 import { buildCharacter, buildCharacterSteps, createAnimator } from './character.js';
-import { traderSteps, swingSync } from './trader-boat.js';
+import { traderSteps, swingSync, traderProfile } from './trader-boat.js';
 import { frameBudget } from './lod.js';   // the frame's one build ledger
 import { coopHub } from './coophome.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
@@ -378,12 +378,13 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       anchor.add(log, fl); sceneGroup.add(anchor);
     }
     sceneGroup.add(root);
-    built = { inc, info, root, T, flag, cloth, people, smoke, flare, tow, anchor, flareT: 3, flareAge: 9, x: inc.x, z: inc.z, h: inc.h, sw: null, target: null };
+    let sea = null; if (ocean && ocean.hulls && ocean.hulls.add) { const P = traderProfile(), d = P.data.map((v, i) => (i % 4 === 3 ? v : v * sc)); sea = ocean.hulls.add({ object: root, profile: { z0: P.z0 * sc, z1: P.z1 * sc, data: d } }); }   // she is solid, and the sea parts round her
+    built = { inc, info, root, sea, T, flag, cloth, people, smoke, flare, tow, anchor, flareT: 3, flareAge: 9, x: inc.x, z: inc.z, h: inc.h, sw: null, target: null };
     place(0, 0);
   }
   function drop() {
     prep = null; if (!built) return;
-    const B = built; built = null;
+    const B = built; built = null; if (B.sea) B.sea.remove();
     for (const o of [B.root, B.smoke, B.flare, B.tow, B.anchor]) if (o && o.parent) o.parent.remove(o);
     B.root.traverse((o) => { if (o.isMesh && o.geometry && o.geometry !== smokeGeo && o.geometry !== flareGeo && o.geometry !== flagGeo && o.geometry !== poleGeo) o.geometry.dispose(); });
     if (B.tow) B.tow.geometry.dispose();
@@ -396,6 +397,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     let y = wy, pitch = Math.sin(t * 0.9 + 1) * 0.03, roll = Math.sin(t * 0.7) * 0.05;
     if (inc.type === 'wreck') { const gy = world.groundAt(B.x, B.z); y = Math.max(gy + 0.4, wy - 0.35); roll = s.heel || 0.3; pitch = 0.05; }
     else if (inc.type === 'sinking') { const k = 1 - Math.max(0, inc.sink) / TUNE.sinkSeconds; y = wy - 0.25 - 1.4 * k; pitch = -0.06 - 0.22 * k; }
+    if (B.sea) B.sea.solid = !inc.towing && inc.type !== 'wreck';   // (on your towline she follows close; aground the reef under her stops you)
     _e.set(pitch, B.h, roll, 'YXZ');
     B.root.position.set(B.x, y, B.z); B.root.quaternion.setFromEuler(_e);
     if (inc.type !== 'wreck') { const full = inc.type === 'sinking'; floatOn(B.root, ocean, t, B.x, B.z, B.h, full ? SUNK_FLOAT : ADRIFT_FLOAT); if (full) { _q.setFromAxisAngle(_xAxis, pitch); B.root.quaternion.multiply(_q); } B.root.position.y += y - wy; }   // (on the water under her: the fuller she is the slower she answers it)

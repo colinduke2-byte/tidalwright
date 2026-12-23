@@ -121,7 +121,7 @@ const push = (p) => {
 // ---- 5. the cost -------------------------------------------------------------------------------------------------------------------------
 {
   const far = T.townFar(LF, H).geometry.attributes.position.count / 3;
-  ok(`the near town ${b.tris} triangles (25,338 before this work, 12,000 more at most), the far one ${far} (462 before, 500 more at most)`, b.tris <= 37338 && far <= 962);
+  ok(`the near town ${b.tris} triangles (25,338 before this work, 19,000 more at most: 7,000 of them the rowing boats and the boat on the stocks, npcboats.js), the far one ${far} (462 before, 500 more at most)`, b.tris <= 44338 && far <= 962);
   ok(`every colour and corner is a number (${steps} paced steps)`, b.pos.every(Number.isFinite) && b.col.every(Number.isFinite));
   ok('two builds of the town are the same, corner for corner', (() => { const b2 = new S.Builder(5), K2 = { ...K, builder: b2, walk: [], boxes: [], obstacles: [], docks: [], landmarks: [] }; for (const s of T.dressTown(K2, LF)) void s; return b2.pos.length === b.pos.length && b2.pos.every((v, i) => v === b.pos[i]) && b2.col.every((v, i) => v === b.col[i]); })());
 }
