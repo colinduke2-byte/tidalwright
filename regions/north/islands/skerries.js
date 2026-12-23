@@ -158,10 +158,10 @@ export function shape(I) {
     }
     return h;
   }
-  const base = makeGroundPainter({ at: { x: OX, z: OZ }, sand: '#8e877c', sandHi: '#a19a8e', wet: '#4f4c45', shallow: '#6c6a5c', reef: '#5d5c4f', deep: '#3f403d',
+  const base = makeGroundPainter({ at: { x: OX, z: OZ }, sand: '#88857d', sandHi: '#9b9890', wet: '#4a4a46', shallow: '#5f645b', reef: '#545a50', deep: '#3f403d',
     rock: '#857c75', rockDark: '#625b56', grass: '#5f7449', grassDark: '#4a5c3b', grassLight: '#7c8a5a', soil: '#6a665c', dry: '#857f6c', wrack: '#3c3a2c',
     beach: 3, beachMax: 1.2, rockSlope: 0.92 });
-  const K = { lichenBlack: S.C('#2b2a29'), lichenOrange: S.C('#c48a3c'), barnacle: S.C('#a9a59a'), granite: S.C('#7c7f80'), granite2: S.C('#929594'), guano: S.C('#ecebe4'), turf: S.C('#5f8446'), weed: S.C('#35321c'), weed2: S.C('#554c26'), worn: S.C('#a3a6a6'), damp: S.C('#565b5e'), cobble: S.C('#6b6a68'), cobble2: S.C('#8d8b86') };
+  const K = { lichenBlack: S.C('#2b2a29'), lichenOrange: S.C('#c48a3c'), barnacle: S.C('#a9a59a'), granite: S.C('#7c7f80'), granite2: S.C('#929594'), guano: S.C('#ecebe4'), turf: S.C('#5f8446'), weed: S.C('#2d3020'), weed2: S.C('#474a2c'), worn: S.C('#a3a6a6'), damp: S.C('#565b5e'), cobble: S.C('#6b6a68'), cobble2: S.C('#8d8b86') };
   const tc = new THREE.Color(), st = P.stack;
   function color(x, z, h, ny, out) {
     base(x, z, h, ny, out);

@@ -29,7 +29,9 @@ export const COLD_FRAG = () => `
           float cS = smoothstep(0.1, 0.72, cL) * mix(0.55, 1.0, cCool);                                                 // how much snow the painter laid here
           cS = max(cS, smoothstep(230.0, 330.0, vTwWorld.y) * smoothstep(0.52, 0.86, twNu.y) * 0.54);                   // on the tops nothing level is quite bare: the hollows of the stone hold snow
           // low bare rock lying level (the skerries' backs, the seals' ledges): the ice's pavement, joints a few metres apart, damp hollows, a crust of pale lichen
-          float cPv = smoothstep(0.86, 0.95, twNu.y) * (1.0 - smoothstep(3.5, 6.0, vTwWorld.y)) * smoothstep(0.06, 0.1, cL) * (1.0 - smoothstep(0.42, 0.5, cL)) * smoothstep(-0.02, 0.02, (cC.b - cC.r) / max(cHi, 0.001)) * (1.0 - smoothstep(35.0, 90.0, distance(cameraPosition, vTwWorld)));
+          float cPw = smoothstep(0.80, 0.93, twNu.y) * (1.0 - smoothstep(3.5, 6.0, vTwWorld.y)) * smoothstep(0.06, 0.1, cL) * (1.0 - smoothstep(0.48, 0.58, cL)) * smoothstep(-0.05, 0.0, (cC.b - cC.r) / max(cHi, 0.001));
+          cS *= 1.0 - cPw;                                                                                            // (pale stone, not snow: the painter lays no snow so low)
+          float cPv = cPw * (1.0 - smoothstep(35.0, 90.0, distance(cameraPosition, vTwWorld)));
           if (cPv > 0.01) {
             vec2 pU = twTurn(vTwWorld).xz, pX = twTurn(twDx).xz, pY = twTurn(twDy).xz;
             vec4 pA = textureGrad(uTwRockTex, pU * vec2(0.05859375, 0.08984375), pX * vec2(0.05859375, 0.08984375), pY * vec2(0.05859375, 0.08984375)), pB = textureGrad(uTwRockTex, pU * 0.2890625 + pA.ab * 0.1, pX * 0.2890625, pY * 0.2890625);
