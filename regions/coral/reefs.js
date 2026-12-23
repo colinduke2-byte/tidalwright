@@ -39,10 +39,10 @@ export const ONE_VARIANT = ['encrust', 'coralline', 'zoanthid', 'carpet', 'cup',
 // The clearest water in the game shows the colour: brighter and bluer than the home sea's earth tones (corals.js PAL), still mostly
 // soft, with the accents of the Indo-Pacific (red and orange fans, yellow whips, blue-tipped branches, purple and pink crusts).
 export const PALETTE = {
-  plate: ['#8fa08a', '#9aa6b4', '#a69a7c', '#7f9c94', '#b39a86', '#8c94a8'],
-  star: ['#b49a74', '#9c8aa6', '#a6a07c', '#8a9aac', '#c0a888'],
+  plate: ['#84a678', '#8ca8c8', '#b89c62', '#6ea698', '#c4907a', '#8a8cc0'],
+  star: ['#c2a066', '#a484b8', '#98a86a', '#7c9cc0', '#cf9a80'],
   finger: ['#c2b08c', '#b4a6b8', '#a8b49a'],
-  brain: ['#9aa070', '#a49264', '#8aa088', '#b0946a'],
+  brain: ['#98a85c', '#b09450', '#78a886', '#bc8a5a'],
   fire: ['#d0b456', '#c4aa5c'],
   staghorn: ['#a8b6c0', '#b8a88a', '#9cb4a8', '#c4b49a'],
   encrust: ['#b27a9a', '#9a7ab4', '#c48a7a', '#7a96b0', '#b4906c'],
@@ -63,8 +63,8 @@ export const PALETTE = {
 };
 export const ROCK = {   // reef rock: grey limestone furred pink and lilac with coralline algae; darker deep down
   shallow: ['#a89c8c', '#b0a48e', '#9e968a'],
-  wall: ['#7c7c86', '#86828e', '#74788a', '#8a8076'],
-  deep: ['#5c6270', '#646876', '#585e6c'],
+  wall: ['#a49aa4', '#aea2b0', '#9a9cac', '#b2a496'],
+  deep: ['#7c8292', '#868a98', '#787e8e'],
   lagoon: ['#c8bca4', '#bcb29c', '#d0c4aa'],
 };
 
