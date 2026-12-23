@@ -968,7 +968,7 @@ function step(dt) {
     fishing.update(dt, t, {
       enabled: player.tool === 'rod' && (m === 'walk' || atHelm || m === 'crew') && !player.indoors && !(fly && fly.on),
       aboard: atHelm || m === 'crew', boat, pressed,   // trolling from a moving boat; T (bait or lure) and F (gaff) keys
-      hand, handL: atHelm ? null : player.handL, origin: _origin, facing: atHelm ? boat.heading + Math.PI : player.facing, aim: player.aim,   // handL: the catch is held up in it
+      hand, handL: atHelm ? null : player.handL, back: atHelm ? null : player.back, origin: _origin, facing: atHelm ? boat.heading + Math.PI : player.facing, aim: player.aim,   // handL: the catch is held up in it
       press: player.mouse.pressed, held: player.mouse.held, release: player.mouse.released, cancel,
       rodIn: cam.rodIn, camYaw: cam.yaw, keys: atHelm ? null : keys,   // leaning the rod in a fight (rodhand.js): the mouse or right stick, and off the helm the move keys
       aimRay: atHelm ? null : cam.aimRay,   // on foot the cast lands at the crosshair; at the helm it stays hold-for-distance

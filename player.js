@@ -1023,8 +1023,18 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     else dy = water ? (player.mode === 'dive' ? -Math.sin(cur.pitch - Math.PI / 2) : 0) : 0.9 + 7 * (player.mode === 'crew' ? player.tight || 0 : 0) ** 2;   // (tight: close to a cabin side, a mast or a fitting the shaft is held upright, clear of it: crew.js)
     return out.set(Math.sin(st.yaw), dy, Math.cos(st.yaw)).normalize();
   }
+  // Up or down a ladder, or in over a gunwale, both hands are busy: what was in the hand goes on the back, aslant, and comes
+  // back to it at the end (it used to vanish and reappear). back.w: 0 in the hand, 1 on the back; the rod too (fishing.js).
+  const back = player.back = { w: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 1, 0) };
+  function sling(dt) {
+    const T = st.transit, on = T && (T.kind === 'ladder' || T.kind === 'climb') && player.mode !== 'helm';
+    back.w = clamp(back.w + (on ? dt : -dt) / 0.3, 0, 1); if (!back.w) return;
+    const c = anim.rig.chest; c.updateWorldMatrix(true, false);
+    back.pos.set(-0.06, 0.02, -0.2).applyMatrix4(c.matrixWorld); back.dir.set(0.34, 0.94, -0.06).transformDirection(c.matrixWorld);
+  }
   function updateSpear(dt, t) {
     const S = spearSt;
+    sling(dt);
     ch.hand.getWorldPosition(_hand);
     if (st.hitT > 0) { st.hitT += dt; if (st.hitT > 0.5) st.hitT = 0; }
     if (hitFlash.visible) {   // a quick white ring where the spear struck
@@ -1039,8 +1049,13 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       return;
     }
     if (S.state === 'hand') {
-      player.aiming = st.charging; spear.visible = !satDown() && player.tool === 'spear' && player.mode !== 'helm' && !player.indoors && !(st.transit && st.transit.kind !== 'hop');   // both hands are busy in a climb, a dive or a tumble
+      player.aiming = st.charging; spear.visible = !satDown() && player.tool === 'spear' && player.mode !== 'helm' && !player.indoors && !(st.transit && st.transit.kind !== 'hop' && !back.w);   // not in a dive or a tumble
       tether.visible = false;
+      if (back.w > 0 && spear.visible) {
+        const k = smooth(back.w); _hand.lerp(back.pos, k); _v.copy(spearDir(_v)).lerp(back.dir, k).normalize();
+        kit.placeGun(_hand, _v, true, 0, 0, true); if (!isGun()) { spear.position.copy(_hand); spear.quaternion.setFromUnitVectors(Z, _v); }
+        return;
+      }
       if (isGun()) {   // the shaft lies home in the gun (sliding the last bit in after the reel-in)
         kit.placeGun(_hand, GD, spear.visible, st.recoilT, 0.45 * Math.min(1, st.reloadT / Math.max(0.05, kit.gear.reload)), true);
         return;
