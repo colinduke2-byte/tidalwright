@@ -36,7 +36,9 @@ import { tipsOf } from './tips.js';   // discover: which sites you have been nea
 import { keeperJetty } from './islands/cays.js';                      // Phase 9: the Cay landing is the keeper's jetty
 import { POOLS as MANGROVE_POOLS } from './islands/mangrove.js';      // Phase 9: Root landing keeps away from the hidden pools
 import { standNear, clearOf, WALKER } from './home.js';              // where someone can stand among walls: the Key's own check
+import { frameBudget } from './lod.js';
 import { lightsLayer } from './town-kit.js';                         // the lamps and lit windows as soft points, as the towns and the Key show theirs
+import { hutInside } from './hut-inside.js';
 import { SITE_TABLE } from './outposts-sites.js';                    // perf review 2 (P2-07): the sites findSite finds, kept as data
 
 const TAU = Math.PI * 2;
@@ -364,7 +366,7 @@ const SKIP = { back: 1, front: 2, bottom: 4, top: 8, left: 16, right: 32 };
 const _oc = new THREE.Color();
 class Builder {
   /** S: the site's style (outpostStyle), g: its ground. A COL colour given to any part comes out in the site's own (own()). */
-  constructor(S = COL, g = null) { this.p = []; this.c = []; this.i = []; this.S = S; this.g = g; this.swap = new Map(); for (const k of Object.keys(COL)) if (S[k] && S[k] !== COL[k]) this.swap.set(COL[k], S[k]); }
+  constructor(S = COL, g = null) { this.p = []; this.c = []; this.i = []; this.sm = []; this.S = S; this.g = g; this.swap = new Map(); for (const k of Object.keys(COL)) if (S[k] && S[k] !== COL[k]) this.swap.set(COL[k], S[k]); }
   own(col) { const s = this.swap.get(col.of || col); return !s ? col : col.of ? _oc.copy(s).multiplyScalar(col.by) : s; }
   /** A box centred at (x, y, z) in a frame turned by ry about y, size w (along x'), h, d (along z'), optional pitch about x'. */
   box(x, y, z, w, h, d, ry, col, tilt = 0) { this.block(x, y, z, w, h, d, ry, col, tilt, 0); }
@@ -412,17 +414,33 @@ class Builder {
     for (let j = 0; j + 1 < m; j++) for (let k = 0; k < n; k++) { const a = base + j * n + k, b = base + j * n + (k + 1) % n; this.i.push(a, b, b + n, a, b + n, a + n); }
     const T = base + m * n; for (let k = 0; k < n; k++) this.i.push(T - n + k, T - n + (k + 1) % n, T);
   }
+  /** Rings of points [x, y, z] joined with smooth sides (col, or col(ring)); close: each ring shuts on itself, and the ends are filled. */
+  skin(R, col, close = true) {
+    const base = this.p.length / 3, m = R.length, n = R[0].length, s = this.i.length, f = typeof col === 'function' ? col : Array.isArray(col) ? (i) => col[i] : () => col;
+    for (let j = 0; j < m; j++) { const q = this.own(f(j)); for (const v of R[j]) { this.p.push(v[0], v[1], v[2]); this.c.push(q.r, q.g, q.b); } }
+    for (let j = 0; j + 1 < m; j++) for (let k = 0; k < (close ? n : n - 1); k++) { const a = base + j * n + k, b = base + j * n + (k + 1) % n; this.i.push(a, b, b + n, a, b + n, a + n); }
+    this.sm.push(s, this.i.length); if (!close) return;
+    for (const [j, u] of [[0, 1], [m - 1, 0]]) for (let k = 1; k + 1 < n; k++) { const a = base + j * n; this.i.push(a, a + (u ? k + 1 : k), a + (u ? k : k + 1)); }
+  }
+  /** A turned thing with smooth sides: prof [[height over y, radius], ...] from the foot up. */
+  round(x, y, z, prof, col, n = 14) { this.skin(prof.map(([h, r]) => Array.from({ length: n }, (_, k) => { const a = k / n * TAU; return [x + Math.sin(a) * r, y + h, z + Math.cos(a) * r]; })), col); }
   geometry() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.setIndex(this.i); const ng = g.toNonIndexed(); g.dispose(); ng.computeVertexNormals(); return ng;
+    g.setIndex(this.i); const ng = g.toNonIndexed(); g.dispose(); ng.computeVertexNormals();
+    if (this.sm.length) { const N = ng.attributes.normal.array, P = ng.attributes.position.array, A = new Float32Array(this.p.length), I = this.i;   // skin: one normal a point, by the area of the faces round it
+      for (let q = 0; q < this.sm.length; q += 2) { const s = this.sm[q], e = this.sm[q + 1]; for (let t = s; t < e; t += 3) { const o = t * 3, ax = P[o + 3] - P[o], ay = P[o + 4] - P[o + 1], az = P[o + 5] - P[o + 2], bx = P[o + 6] - P[o], by = P[o + 7] - P[o + 1], bz = P[o + 8] - P[o + 2], x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; for (let k = 0; k < 3; k++) { const v = I[t + k] * 3; A[v] += x; A[v + 1] += y; A[v + 2] += z; } }
+        for (let t = s; t < e; t++) { const v = I[t] * 3, l = Math.hypot(A[v], A[v + 1], A[v + 2]) || 1; N[t * 3] = A[v] / l; N[t * 3 + 1] = A[v + 1] / l; N[t * 3 + 2] = A[v + 2] / l; } } }
+    return ng;
   }
 }
 // a building's frame: local (lx, lz) to world (x, z), turned by ry about Q (Builder.box's own convention); -lz faces the sea
 const frameOf = (Q, ry) => { const c = Math.cos(ry), s = Math.sin(ry); return (lx, lz) => [Q.x + lx * c + lz * s, Q.z - lx * s + lz * c]; };
 // the sizes every building is drawn and made solid with (outpostColliders reads the same)
 const DIM = { hut: { w: 3.6, d: 3.0, wall: 2.25, porch: 1.5, rise: 1.3 }, stall: { w: 2.4, d: 1.6 }, store: { w: 2.6, d: 2.2 }, smoke: { w: 2.4, d: 2.4 } };
+const FILL = { day: [1.5, 1.34, 1.1], night: [2.1, 1.3, 0.68] };   // the hut's own light, linear colour times strength
+const GOODS_AT = { d: 20 };   // (how near the build ledger takes the hut's goods to be, m)
 const B_WALL = 0.13;   // half a hut wall's thickness to a walker, m
 // the hut's openings, local (ax: the wall's run, at: where, out: which way is outside, y above the floor)
 const HUT_DOOR = { ax: 'x', at: -1.5, out: -1, u0: -0.58, u1: 0.58, y0: 0, y1: 1.95 };
@@ -606,7 +624,12 @@ function logSteps(B, g, a, b, seed) {
 }
 // The hut: one room and a porch under one roof, on what its site stands things on (B.S.base). You walk up the steps, across the porch
 // and in at the open door; outpostColliders has its walls and furniture, outpostWalk its floors.
-function buildHut(B, P, g) {
+/** What stands in the hut (hut-inside.js), in steps. */
+function* hutGoods(B, P, g) {
+  const D = DIM.hut, { F, fy, hry } = hutLevels(P, g), box = (lx, y, lz, w, h, d, col, skip = 0) => { const [x, z] = F(lx, lz); B.block(x, y, z, w, h, d, hry, col, 0, skip); };
+  yield* hutInside(B, { F, box, W: (lx, y, lz) => { const [x, z] = F(lx, lz); return [x, y, z]; }, fy, hw: D.w / 2, hd: D.d / 2, ridge: fy + D.wall + D.rise, seed: P.hut.x * 0.37 + P.hut.z, COL, SKIP, jit, FIRE: HUT_FIRE, LAMP: HUT_LAMP });
+}
+function buildHut(B, P, g, bare = false) {
   const D = DIM.hut, S = B.S, Lv = hutLevels(P, g), { F, H, fy } = Lv, ry = Lv.hry, seed = P.hut.x * 0.37 + P.hut.z, hw = D.w / 2, hd = D.d / 2;
   const box = (lx, y, lz, w, h, d, col, skip = 0, turn = 0) => { const [x, z] = F(lx, lz); B.block(x, y, z, w, h, d, ry + turn, col, 0, skip); };
   const W = (lx, y, lz) => { const [x, z] = F(lx, lz); return [x, y, z]; };
@@ -657,14 +680,7 @@ function buildHut(B, P, g) {
   if (S.base !== 'stone' && S.base !== 'coral' && Lv.n > 0) for (const s of [-1, 1]) {   // timber steps: a string each side, on the ground at the foot
     const f = (r) => { const [lx, lz] = Lv.at(r); return Lv.dir ? [lx, lz + s * (Lv.hw - 0.06)] : [lx + s * (Lv.hw - 0.06), lz]; }, a = f(0), b = f(Lv.n * 0.3 + 0.12); B.strut(W(a[0], fy - 0.2, a[1]), W(b[0], Math.min(Lv.gF, H(...b)) - 0.08, b[1]), 0.07, COL.dark, 0.2);
   }
-  // inside: a bunk with a blanket and a pillow, an iron stove with its pipe, a shelf table with a lamp, a mat; the door folded back in
-  box(-0.78, fy + 0.22, 1.08, 1.9, 0.1, 0.76, COL.woodL); for (const u of [-1.68, 0.12]) box(u, fy + 0.22, 1.08, 0.08, 0.5, 0.76, COL.dark);
-  box(-0.78, fy + 0.34, 1.08, 1.78, 0.14, 0.7, COL.cloth); box(-0.4, fy + 0.37, 1.07, 1.05, 0.13, 0.74, COL.stripe); box(-0.4, fy + 0.375, 1.07, 0.16, 0.135, 0.75, COL.cloth); box(-1.4, fy + 0.45, 1.08, 0.34, 0.12, 0.5, COL.cloth);
-  { const [x, z] = F(1.3, 1.02); B.cyl(x, fy + 0.02, z, 0.24, 0.62, COL.iron, 8); B.cyl(x, fy + 0.6, z, 0.07, R.ridge + 0.32 - fy - 0.6, COL.iron, 6); B.cyl(x, R.ridge + 0.3, z, 0.13, 0.07, COL.soot, 6); box(1.3, fy + 0.3, 0.77, 0.2, 0.18, 0.05, HUT_FIRE); }
-  box(1.52, fy + 0.74, -0.35, 0.44, 0.06, 0.95, COL.woodL); for (const v of [-0.75, 0.05]) box(1.36, fy + 0.36, v, 0.06, 0.72, 0.06, COL.dark, SKIP.top | SKIP.bottom);
-  { const [x, z] = F(1.5, -0.62); B.cyl(x, fy + 0.77, z, 0.08, 0.05, COL.iron, 6); B.cyl(x, fy + 0.82, z, 0.055, 0.14, HUT_LAMP, 6); B.cyl(x, fy + 0.96, z, 0.08, 0.04, COL.iron, 6); }
-  box(-0.1, fy + 0.012, -0.2, 1.5, 0.025, 0.85, COL.rope, SKIP.bottom); for (const u of [-0.6, 0.4]) box(u, fy + 0.016, -0.2, 0.14, 0.026, 0.86, COL.stripe, SKIP.bottom);
-  for (let k = 0; k < 3; k++) box(-0.82 - 0.36 * k, y0 + 0.97, -hd + 0.11, 0.345, 1.9, 0.05, jit(COL.woodL, 0.1, seed + 3, k)); for (const y of [0.4, 1.5]) box(-1.18, y0 + y, -hd + 0.15, 1.02, 0.1, 0.04, COL.dark);   // (the door leaf)
+  if (!bare) for (const _ of hutGoods(B, P, g)); // the bunk, the stove, the table with its lamp, the stores, the door folded back in
   // on the porch: a bench, a coil and a net's floats on the end wall, a water butt by the back corner, an oar against the wall
   const bs = hutBench(Lv); box(bs, fy + 0.44, -hd - 0.3, 0.95, 0.06, 0.34, COL.woodL); for (const u of [-0.38, 0.38]) box(bs + u, fy + 0.21, -hd - 0.3, 0.07, 0.42, 0.3, COL.dark, SKIP.top);
   { const [x, z] = F(-hw - 0.5, hd - 0.35), gy = Math.min(H(-hw - 0.7, hd - 0.35), H(-hw - 0.3, hd - 0.35), H(-hw - 0.5, hd)) - 0.05, t = H(-hw - 0.5, hd - 0.35); B.turned(x, z, [[gy, 0.27, COL.wood], [t + 0.4, 0.33, COL.wood], [t + 0.85, 0.28, COL.wood]], 8); B.cyl(x, t + 0.14, z, 0.325, 0.05, COL.iron); B.cyl(x, t + 0.6, z, 0.325, 0.05, COL.iron); }
@@ -1120,7 +1136,7 @@ function buildJettyLamp(B, P, st = B.S || COL) {
   opPole(B, at(0.1, 2.16), at(-0.46, 2.2), 0.035, 4, st.dark, st.woodL); opPole(B, at(0, 1.8), at(-0.3, 2.16), 0.025, 4, st.dark);
   { const [x, y, z] = at(-0.4, 2.17); opLantern(B, x, y, z, J.a, st, 1.15); }
 }
-export function buildOutpostGeometry(P, built, g) {
+export function buildOutpostGeometry(P, built, g, bare = false) {   // bare: without what stands in the hut, which createOutposts adds when you come near
   const B = new Builder(outpostStyle(P), g), a = P.a, dx = Math.sin(a), dz = Math.cos(a), ry = a, has = (s) => built.includes(s);
   if (!has('jetty')) {   // an unbuilt site: a surveyor's stake with a strip of cloth on the shore (beside the keeper's jetty at the Cays)
     const ox = P.keeper ? -2.2 : 0, y = g(P.x + ox, P.z); B.box(P.x + ox, y + 0.7, P.z, 0.12, 1.8, 0.12, ry, COL.wood); B.box(P.x + ox + 0.25 * Math.cos(a), y + 1.4, P.z - 0.25 * Math.sin(a), 0.45, 0.28, 0.03, ry, COL.stripe);
@@ -1129,7 +1145,7 @@ export function buildOutpostGeometry(P, built, g) {
   if (P.keeper) buildKeeperRepair(B, P, g); else buildJetty(B, P, g);
   const hry = P.keeper ? -Math.PI / 2 : a + Math.PI;   // every building's door faces the sea (at the Cays, east to the jetty)
   if (has('hut')) {
-    buildHut(B, P, g);
+    buildHut(B, P, g, bare);
     const Lv = hutLevels(P, g), [fx, fz] = Lv.F(...Lv.door);
     logSteps(B, g, { x: P.x - dx * 1.5, z: P.z - dz * 1.5 }, { x: fx, z: fz }, 1);   // up from the jetty to the hut's steps
   }
@@ -1198,8 +1214,8 @@ export function buildOutpostLights(P, built, g, panes = outpostPanes(P, built, g
   // a hut you can walk into: the lamp on its table lights the room, and the open door the porch
   if (Lv && Lv.door) {
     const at = (u, y, v) => opAt(Lv.F, u, Lv.fy + y, v), hd = D.d / 2, lu = 1.5, lv = -0.62, N = 5, lay = (u0, u1, v0, v1, f) => { for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) { const p = (a, b) => f(u0 + (u1 - u0) * a / N, v0 + (v1 - v0) * b / 3); quad(glow, none, p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), p(i, j)); } };
-    lay(-1.68, 1.68, -hd + 0.08, hd - 0.08, (u, v) => { const f = Math.max(0, 1 - Math.hypot(u - lu, v - lv) / 3.8); return [at(u, 0.045, v), mul(GLOW.spill, 0.4 * f * f + 0.05)]; });   // its floor
-    for (let i = 0; i < N; i++) { const p = (k, y) => { const u = -1.68 + 3.36 * k / N; return [at(u, y, hd - 0.12), mul(GLOW.spill, (0.1 + 0.12 * (k / N)) * (y > 1 ? 0.45 : 1))]; }; quad(glow, none, p(i + 1, 0.05), p(i, 0.05), p(i, 2.0), p(i + 1, 2.0)); }   // the wall you see from the door
+    lay(-1.68, 1.68, -hd + 0.08, hd - 0.08, (u, v) => { const f = Math.max(0, 1 - Math.hypot(u - lu, v - lv) / 3.8); return [at(u, 0.045, v), mul(GLOW.spill, 0.2 * f * f + 0.03)]; });   // its floor
+    for (let i = 0; i < N; i++) { const p = (k, y) => { const u = -1.68 + 3.36 * k / N; return [at(u, y, hd - 0.12), mul(GLOW.spill, (0.05 + 0.06 * (k / N)) * (y > 1 ? 0.45 : 1))]; }; quad(glow, none, p(i + 1, 0.05), p(i, 0.05), p(i, 2.0), p(i + 1, 2.0)); }   // the wall you see from the door
     for (let k = 0; k < 6; k++) { const a = (q) => q / 6 * TAU, e = (q, r, h, c) => [at(lu + Math.sin(a(q)) * r, h, lv + Math.cos(a(q)) * r), c]; quad(glow, none, e(k, 0.062, 0.83, GLOW.lamp), e(k + 1, 0.062, 0.83, GLOW.lamp), e(k + 1, 0.062, 0.95, GLOW.winHi), e(k, 0.062, 0.95, GLOW.winHi)); }
     const rows = [[0.0, 0.55, 0.42], [0.7, 0.62, 0.26], [D.porch, 0.8, 0.06]], G = (r, j) => { const [o, w, k] = rows[r]; return [at([-1, 0, 1][j] * w, 0.05, -hd - 0.06 - o * 0.96), mul(GLOW.spill, j === 1 ? k : k * 0.45)]; };
     for (let r = 0; r < 2; r++) for (let j = 0; j < 2; j++) quad(glow, none, G(r, j), G(r, j + 1), G(r + 1, j + 1), G(r + 1, j));
@@ -1410,7 +1426,7 @@ export function createOutposts({ scene, world, state, player, boat, market, came
     if (s.mesh) { scene.remove(s.mesh); s.mesh = null; for (const k of ['near', 'far']) if (s[k]) { s[k].dispose(); s[k] = null; } }
     dropLights(s);
     if (s.glow) { scene.remove(s.glow); for (const o of s.glow.children) o.material.dispose(); s.glow = null; }
-    s.key = ''; s.panes = null;
+    s.key = ''; s.panes = null; s.lv = s.lampAt = null;
   }
   // one mesh a site, its geometry the full one or the far one (setLod); the full one is built when you first come that near
   function makeMesh(s) {
@@ -1427,7 +1443,33 @@ export function createOutposts({ scene, world, state, player, boat, market, came
       G.visible = false; scene.add(G); s.glow = G;
     }
   }
-  function nearGeo(s) { if (!s.near) { const log = paneLog = []; try { s.near = buildOutpostGeometry(s, builtOf(s.id), g); } finally { paneLog = null; } s.panes = log; } return s.near; }
+  // What stands in the hut joins the full mesh when you come within GOODS_D of it, a little each frame (the build ledger): from further off
+  // nobody sees it, so neither the view nor the shadows draw it.
+  const GOODS_D = 45; let goodsJob = null, goodsNext = null;
+  // Inside, the hut is lit by one of the shared lamp slots (SHARED.lampPos; no light source, no draw): by day what comes in at the door and
+  // the windows, after dark the lamp on its table, and that one from the porch already. Held only while somebody is there.
+  const SLOT = 2, fill = { s: null, k: 0 };
+  function lightHut(dt, P) {
+    let s = null, want = 0; const n = SHARED.night.value; if (P && player.mode === 'walk') for (const q of sites) if (q.near && q.key.includes('hut')) { const d = Math.hypot(P.x - q.hut.x, P.z - q.hut.z); if (d < 9) { s = q; want = d < 2.1 ? 1 : n > 0.15 ? 1 - clamp((d - 4) / 5, 0, 1) : 0; } }
+    if (s && s !== fill.s) { if (fill.k > 0.01) want = 0; else fill.s = s; }
+    if (!s && fill.k <= 0) return;
+    const hold = SHARED.lampHold || (SHARED.lampHold = []); if (hold[SLOT] && !fill.on) return;
+    fill.k += clamp(want - fill.k, -dt * 3, dt * 3); const V = SHARED.lampPos.vec[SLOT], C = SHARED.lampCol.vec[SLOT];
+    if (fill.k <= 0.001 && want === 0) { fill.k = 0; if (fill.on) { fill.on = hold[SLOT] = false; V.w = 0; C.set(0, 0, 0); } return; }
+    const q = fill.s, L = q.lv || (q.lv = hutLevels(q, g)), m = clamp((n - 0.15) / 0.5, 0, 1), [x, z] = q.lampAt || (q.lampAt = L.F(1.42, -0.6)); fill.on = hold[SLOT] = true;
+    V.set(L.Q.x + (x - L.Q.x) * m, L.fy + 1.9 - 0.85 * m, L.Q.z + (z - L.Q.z) * m, 6); C.set(FILL.day[0] + (FILL.night[0] - FILL.day[0]) * m, FILL.day[1] + (FILL.night[1] - FILL.day[1]) * m, FILL.day[2] + (FILL.night[2] - FILL.day[2]) * m).multiplyScalar(fill.k);
+  }
+  function furnish(ms) {
+    const s = goodsNext, end = performance.now() + ms; if (!s || !s.near || s.goods) return;
+    if (!goodsJob || goodsJob.s !== s || goodsJob.near !== s.near) { const B = new Builder(outpostStyle(s), g); goodsJob = { s, near: s.near, B, it: hutGoods(B, s, g) }; }
+    if (goodsJob.done && !goodsJob.geo) { goodsJob.geo = goodsJob.B.geometry(); return; }
+    if (goodsJob.geo) {
+      const a = s.near, b = goodsJob.geo, q = new THREE.BufferGeometry(); for (const k of ['position', 'color', 'normal']) { const u = a.attributes[k].array, v = b.attributes[k].array, w = new Float32Array(u.length + v.length); w.set(u); w.set(v, u.length); q.setAttribute(k, new THREE.BufferAttribute(w, 3)); }
+      q.computeBoundingSphere(); s.near = q; s.goods = true; goodsJob = null; if (s.mesh && s.mesh.geometry === a) s.mesh.geometry = q; a.dispose(); b.dispose(); return;
+    }
+    do goodsJob.done = goodsJob.it.next().done; while (!goodsJob.done && performance.now() < end);
+  }
+  function nearGeo(s) { if (!s.near) { const log = paneLog = []; try { s.near = buildOutpostGeometry(s, builtOf(s.id), g, true); s.goods = !builtOf(s.id).includes('hut'); } finally { paneLog = null; } s.panes = log; } return s.near; }
   // The full mesh or the far one, by how big the site looks: its distance, less when a lens is up (birding.js narrows camera.fov). The
   // swap is well past the sun's near shadow box (lod.js shadowHalf, 90 m), so no shadow changes with it.
   const FOV0 = Math.tan(38 * Math.PI / 360);   // index.html's camera
@@ -1667,8 +1709,11 @@ export function createOutposts({ scene, world, state, player, boat, market, came
         const d = s.d = Math.hypot(fx - s.x, fz - s.z);
         if (d < OUTPOST.drawNear) makeMesh(s); else if (d > OUTPOST.drawFar && s.mesh) dropMesh(s);
         if (s.mesh) setLod(s);
+        if (s.mesh && s.near && !s.goods && s.detail === 'near' && Math.hypot(fx - s.hut.x, fz - s.hut.z) < GOODS_D) goodsNext = s; else if (goodsNext === s) goodsNext = null;
       }
     }
+    lightHut(dt, player && player.position);
+    if (goodsNext) { frameBudget.run('hut-goods', 1.5, furnish, GOODS_AT); if (goodsNext.goods) goodsNext = null; }
     const lit = SHARED.night.value > 0.35, k = Math.round(clamp((SHARED.night.value - 0.15) / 0.5, 0, 1) * 20) / 20;   // k: the lamps come up with the dusk, as the Key's do
     if (lightMat.opacity !== k) lightMat.opacity = k;
     for (const s of sites) {

@@ -117,7 +117,7 @@ function surround(P, q, seed, fine) {
 function quoins(P, w, d, top, seed, out = 0.035) {   // out: how proud of the wall
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < 12; i++) {
     const y = 0.7 + i * 0.44; if (y > top - 0.2) break;
-    const lg = i % 2 === 0, lx = lg ? 0.52 : 0.3, lz = lg ? 0.3 : 0.52, c = mul(PAL.stoneL, 0.82 + 0.24 * hash(i, sx * 2 + sz, seed));
+    const lg = i % 2 === 0, lx = lg ? 0.52 : 0.26, lz = lg ? 0.26 : 0.52, c = mul(PAL.stoneL, 0.82 + 0.24 * hash(i, sx * 2 + sz, seed));
     P.box(sx * (w / 2 + out - lx / 2), y, sz * (d / 2 + out - lz / 2), lx, 0.4, lz, c, { skip: sx > 0 ? '-x-y' : '+x-y' });
   }
 }
