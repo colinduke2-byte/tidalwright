@@ -87,7 +87,7 @@ export const touch = {
     if (!D || far(x, z, 120)) return; const W = water(); if (!W) return; touch.stats.calls++; const n = 3 + Math.round(3 * k), a0 = r() * TAU;
     W.fx.spawn(WK.slick, x, surf(x, z) + 0.04, z, 0, 0, 0, R * 1.15, 4.5, 0.9 * k, 0, 0, -1e9, r());
     touch.ring(x, z, R * 2.2, 2.6, k); touch.ring(x, z, R * 1.2, 1.5, 0.8 * k);
-    for (let i = 0; i < n; i++) { const a = a0 + (i + 0.7 * r()) * TAU / n, d = R * rr(0.45, 0.8), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, v = R * 0.22; W.fx.spawn(WK.foam, px, surf(px, pz) + 0.07, pz, Math.sin(a) * v, 0, Math.cos(a) * v, R * rr(0.2, 0.42), rr(1.8, 3.2), 0.75 * k, 0, 0.5, -1e9, r()); }
+    for (let i = 0; i < n; i++) { const a = a0 + (r() < 0.6 ? 1.9 * r() : TAU * r()), d = R * rr(0.15, 0.95), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, v = R * 0.22; W.fx.spawn(WK.foam, px, surf(px, pz) + 0.07, pz, Math.sin(a) * v, 0, Math.cos(a) * v, R * rr(0.12, 0.5), rr(1.6, 3.4), 0.75 * k, 0, 0.5, -1e9, r()); }
     if (k > 0.6) touch.drops(5, x, surf(x, z), z, R * 0.25, 0.9 + 0.5 * R, 0.4, 0.013);
   },
   splash(x, y, z, n, v, spread = 0.5, r0 = 0.1) {
