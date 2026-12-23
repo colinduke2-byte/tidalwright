@@ -11,6 +11,7 @@ import { mulberry, N, sm, TAU } from '../../islands/common.js';
 import * as S from '../../shore.js';
 
 export const GARDEN = { cell: 12, reach: 50, fade: 10, cap: { head: 54, table: 36, stag: 36, leaf: 36, fan: 38, whip: 40, grass: 150, star: 14 }, top: -0.85, deep: 95,
+  indoors: () => false,   // (village.js: in a room of the village none of it is drawn)
   air: { y: 14, deep: 13, reach: 34, k: 0.6 } };   // air: from above the water, the camera's height, how deep the floor may lie, how far it goes and what share of the caps
 const C = S.C, V = THREE.Vector3, W1 = C('#ffffff');
 
@@ -156,5 +157,5 @@ export function installGarden(ctx = {}) {
   const { scene = null, camera = null, world = null, clear = null } = ctx; if (!scene || !camera || !world || typeof world.groundAt !== 'function') return { update() {}, hide() {}, dispose() {}, stats: {} };
   const ground = (x, z) => world.groundAt(x, z), F = GARDEN, under = { reach: F.reach, k: 1 }, air = { reach: F.air.reach, k: F.air.k };
   return nearField(ctx, { ...F, name: 'coral-garden', geos, matOf, plan: (ix, iz) => gardenPlan(ground, ix, iz, clear),
-    state: (p) => { if (p.y > F.air.y) return null; const g = ground(p.x, p.z); return p.y < 0.2 ? (g < -1 ? under : null) : g < -0.3 && g > -F.air.deep ? air : null; } });
+    state: (p) => { if (p.y > F.air.y || F.indoors()) return null; const g = ground(p.x, p.z); return p.y < 0.2 ? (g < -1 ? under : null) : g < -0.3 && g > -F.air.deep ? air : null; } });
 }

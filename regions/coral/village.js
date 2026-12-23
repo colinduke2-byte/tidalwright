@@ -28,7 +28,8 @@
 // empty for the stall (ry faces the lagoon, r its clear radius); CANOE_SHED { x, z, ry, w, d, door: { x, z }, slip: { x, z, ry } }
 // is the shed (open front toward the lagoon) and the beach in front of it where a canoe is launched. Both are Brightwater's, in
 // region-local metres, worked out on first read.
-import { UNDER } from './grove.js';   // (told when the player is in a room)
+import { UNDER } from './grove.js';
+import { GARDEN } from './garden.js';   // (told when the player is in a room)
 import * as THREE from 'three';
 import * as S from '../../shore.js';
 import { mulberry } from '../../islands/common.js';
@@ -784,7 +785,7 @@ function causeSteps(b, plan, H) {
   }
 }
 
-const SKIN_AT = 280, BUILT = { rooms: null };   // m from a piece of the skin within which it is drawn; the rooms of the village as it stands now
+const SKIN_AT = 150, BUILT = { rooms: null };   // m from a piece of the skin within which it is drawn; the rooms of the village as it stands now
 /** The island build's hook (ringatoll.js build): Brightwater into K (a shore.js beginIsland record). */
 export function* dressVillage(K, I) {
   const H = K.H, plan = villagePlan(I, H); if (!plan) return null;
@@ -827,7 +828,7 @@ export function* dressVillage(K, I) {
     // the rooms (rooms.js), their light baked in slices; the furniture stands in the way as the walls do
     const it = roomsSteps(roomList(plan.houses, lookOf), () => pace.due()); let r; while (!(r = it.next()).done) { yield 'village rooms'; pace.resume(); }
     const rooms = r.value; for (const q of rooms.rooms) { paint(q); q.mixed = -1; K.boxes.push(...q.solid.slice(q.walls)); K.obstacles.push(...q.round.map((o) => ({ ...o, room: q.key }))); }
-    K.group.add(rooms.group); BUILT.rooms = rooms; UNDER.indoors = () => !!BUILT.rooms?.inside; K.disposers.push(() => { if (BUILT.rooms === rooms) BUILT.rooms = null; rooms.dispose(); }); yield* tick();
+    K.group.add(rooms.group); BUILT.rooms = rooms; UNDER.indoors = GARDEN.indoors = () => !!BUILT.rooms?.inside; K.disposers.push(() => { if (BUILT.rooms === rooms) BUILT.rooms = null; rooms.dispose(); }); yield* tick();
     const M = []; for (const b of skins) { if (!b.pos.length) continue; const m = new THREE.Mesh(yield* SK.skinGeo(b, tick), S.mats().solid); m.name = 'brightwater-skin'; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; m.visible = false; K.group.add(m); M.push(m); yield 'village'; }
     K.updaters.push((dt, t, f) => { for (const m of M) { const c = m.geometry.boundingSphere; m.visible = Math.hypot(f.x - c.center.x, f.z - c.center.z) < SKIN_AT; } });
   }
