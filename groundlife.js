@@ -102,9 +102,9 @@ function material() {
 export function growth(g, h, slope, o = {}) {
   const top = Math.max(g.r, g.g, g.b) || 1e-3, green = clamp((g.g - g.r * 0.92) / top * 3.2, 0, 1), sat = 1 - Math.min(g.r, g.g, g.b) / top;
   const sand = clamp((g.r - g.g * 1.02) / top * 5, 0, 1) * sm(0.32, 0.5, top) * (1 - green), dry = (1 - green) * (1 - sand) * sm(0.12, 0.35, sat), rock = (1 - green) * (1 - sm(0.12, 0.3, sat));
-  const lie = 1 - sm(0.45, LIFE.maxSlope, slope);
+  const snow = sm(0.4, 0.54, top) * (1 - sm(0.12, 0.22, sat)) * sm(-0.01, 0.01, g.b - g.r), lie = (1 - sm(0.45, LIFE.maxSlope, slope)) * (1 - snow);   // (nothing grows through snow)
   o.grass = lie * clamp(green * 1.05 + dry * 0.62 + sand * 0.07 * sm(1.0, 1.8, h), 0, 1); o.tall = 0.55 + 0.75 * green; o.weed = lie * (green * 0.2 + dry * 0.05); o.flower = lie * (green * 0.12 + dry * 0.05 + sand * 0.008);
-  o.stone = (1 - sm(0.8, 1.2, slope)) * (0.02 + dry * 0.1 + rock * 0.2 + sand * 0.07); o.green = green; o.sand = sand; o.rock = rock; o.dry = dry; return o;
+  o.stone = (1 - sm(0.8, 1.2, slope)) * (0.02 + dry * 0.1 + rock * 0.2 + sand * 0.07) * (1 - snow); o.green = green; o.sand = sand; o.rock = rock; o.dry = dry; return o;
 }
 const hash = (a, b, c) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const PETALS = { warm: ['#fff3e0', '#ffd34a', '#f48fb0', '#ff9d5c', '#c9a0f0'], cold: ['#ffffff', '#f3b6cf', '#ffe27a', '#b9a4e6'] }, petal = (s) => PETALS[s].map(C), PC = { warm: petal('warm'), cold: petal('cold') };

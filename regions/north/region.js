@@ -15,6 +15,7 @@
 // Nothing in regions/north/ imports a home-bound module (regions/modules.js); tests/region/north-region.mjs checks.
 import * as THREE from 'three';
 import { mats } from '../../shore.js';
+import { floorWarm } from './floor.js';
 import { AT, HALF, ISLANDS, ZONES, CLIMATE, WRECKS, SITES, SIGHTS, APPROACHES, LOOK } from './layout.js';
 import { seabed } from './seabed.js';
 import { LIFE } from './life.js';
@@ -86,6 +87,7 @@ export default {
     ...Object.values(loaded).flatMap((m) => (typeof m.warm === 'function' ? m.warm() : [])),
     ...kitWarm({ boats: ['fjordboat'], fine: true }),   // the town boats' near fjord boat (2.7), in the kit's fine steps as the boats build her (3.6)
     ...encounterNorthWarm(), ...colonyWarm(),   // the big animals (2.3): nothing is compiled when a bout starts or the stack comes near
+    ...floorWarm(),   // the weed on the sea floor (floor.js)
     ...decalWarm(),   // the hull's scuffs, first drawn on bumping the ice (3.6)
   ],
 };

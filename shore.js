@@ -1155,7 +1155,7 @@ export function stats(root) {
 
 // ───────────────────────── small animated things ─────────────────────────
 let SOFT = null;
-function softTex() {
+export function softTex() {
   if (SOFT) return SOFT;
   const n = 32, d = new Uint8Array(n * n * 4);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const r = Math.hypot(i + 0.5 - n / 2, j + 0.5 - n / 2) / (n / 2), a = Math.max(0, 1 - r) ** 1.6, k = (j * n + i) * 4; d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = Math.round(a * 230); }

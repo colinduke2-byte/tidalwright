@@ -6,8 +6,11 @@
 import { newScene, newCueMemo, cueFor } from './cues.js';
 import { newMixScene, duckFor } from './mix.js';
 import { music } from './music.js';
-import { ambience } from './ambience.js';
+import { ambience, AMB } from './ambience.js';
 import { audio } from './audio.js';
+import { NOW } from './oneworld.js';
+import { FALLS } from './runwater.js';
+import { FJORD } from './regions/north/layout.js';
 import { warnDue, FESTIVALS } from './seasons-rules.js';
 
 export const WIRE = {
@@ -57,6 +60,11 @@ export function createSoundWire(get = () => globalThis.__tw) {
     s.speed = Math.abs(boat?.speed ?? 0);
     const L = tw.town?.layout;
     s.quayDist = L ? d2(L.centre, fx, fz) : 1e9; s.tavernDist = L?.spots?.tavern ? d2(L.spots.tavern, fx, fz) : 1e9;
+    s.cold = NOW.w.north; s.quayN = s.fallD = 1e9; s.iceK = 0;   // the cold north's own sounds
+    if (s.cold > 0) {
+      s.quayN = d2(FJORD.town, fx, fz); for (const f of FALLS) { const d = d2(f, fx, fz); if (d < s.fallD) s.fallD = d; }
+      const [i0, i1] = AMB.ice.r; s.iceK = Math.min(1, Math.max(0, (i1 - d2(FJORD.iceFront, fx, fz)) / (i1 - i0)));
+    }
     let rd = 1e9; for (const r of tw.ruins?.sites ?? []) { const d = d2(r, fx, fz); if (d < rd) rd = d; }
     s.ruinsDist = rd; s.reading = !!tw.story?.cardOpen;   // an inscription's page (story.js) is showing
     const F = tw.fishing?.debug; s.fishFight = F?.state === 'fight'; s.fishRun = !!F?.fishRun; s.fishPull = F?.tension ?? 0; s.fishTired = (F?.stamina ?? 1) < 0.3;

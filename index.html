@@ -203,7 +203,7 @@ import { sfx } from './sfx.js';   // Phase 12 (1.3): the small sound effects, ha
 import { createBoatKit } from './boatkit.js';   // Phase 12 (2.7 near): full boat models for a region's own boats (regionCtx.boatKit)
 
 import { AUTO_SHIFT, maybeShift, ORIGIN, SHIFT_STEP } from './origin.js';   // Phase 11 (2.3): the moving origin, off until the region loader turns it on
-import { ONE, worldOf } from './oneworld.js';
+import { NOW, ONE, worldOf } from './oneworld.js';
 import { farKinds } from './oneworld-land.js';
 import { here, homeBound, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home no home-bound module acts and nothing at home answers
 import { createCreative } from './creative.js';                                                  // modes: the Creative sandbox
@@ -560,7 +560,7 @@ foundMapPlaces(); seafloor.onFind(foundMapPlaces); isle.onFind(foundMapPlaces); 
   { const A = Object.getOwnPropertyDescriptor(player, 'airAt'), inner = A.get ? A.get : () => A.value, air = (p) => (atHome() ? inner()(p) : false);   // Phase 11 (2.2): every air pocket is in the home sea
     Object.defineProperty(player, 'airAt', { configurable: true, get: () => air, set: (f) => { if (A.set) A.set(f); else A.value = f; } }); }
   const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, tavaren, seafloor, caves, world.reefApi, home, homestead, town].filter((o) => o && o.solidAt);   // world.reefApi: the home reef's arch and cave
-  cam.solidAt = (x, y, z) => { if (!atHome()) return false; for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; return false; }; }
+  cam.solidAt = (x, y, z) => { if (!atHome()) return false; for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; const nt = NOW.w.north > 0 && regionLoader.regions.get('north')?.sys?.parts?.town; return !!nt && nt.solidAt(x, y, z); }; }   // (nt: the rooms of Ravenhithe)
 journal.addPage(ruins.story.journalPage);   // the Lost people section
 // D: the wreck stories, a page at a time as they are found in the wrecks. (The lighthouse and the job boards add their own pages; birds above.)
 { const escH = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

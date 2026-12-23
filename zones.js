@@ -106,11 +106,12 @@ export function newTint() {
 }
 const TKEYS = ['shallow', 'mid', 'deep', 'uwShallow', 'uwDeep'];
 // The one connected sea: the open, deep and reef water of the coral chain and the north take their own surface colours there (oneworld.js
-// SEA_TINT, the packages' look.tint), by how much of each climate rules at the place. Kelp, wrecks and flats keep their kind's colour.
+// SEA_TINT, the packages' look.tint), by how much of each climate rules at the place. Kelp, wrecks and flats keep their kind's colour, unless the package gives its kelp one (the north).
 const PLACE_TINT = {};
 for (const [id, T] of Object.entries(SEA_TINT)) {
   const q = (c, b) => { const a = C(c); return new THREE.Color(a.r / Math.max(b.r, 1e-3), a.g / Math.max(b.g, 1e-3), a.b / Math.max(b.b, 1e-3)); };
   PLACE_TINT[id] = { open: { shallow: q(T.shallow, DAY.shallow), mid: q(T.open, DAY.mid), deep: q(T.deep, DAY.deep) } };
+  if (T.kelp) { PLACE_TINT[id].kelp = { shallow: q(T.kelp, DAY.shallow), mid: q(T.open, DAY.mid).lerp(q(T.kelp, DAY.mid), 0.25), deep: q(T.deep, DAY.deep) }; PLACE_TINT[id].wreck = { ...PLACE_TINT[id].open, uwShallow: TINT.wreck.uwShallow.clone().lerp(TINT.deep.uwShallow, 0.7), uwDeep: TINT.wreck.uwDeep.clone().lerp(TINT.deep.uwDeep, 0.7) }; }   // (the north's kelp ground: a slate green, not the warm sea's)
   PLACE_TINT[id].reef = PLACE_TINT[id].open; PLACE_TINT[id].deep = { shallow: PLACE_TINT[id].open.shallow, mid: q(T.open, DAY.mid).lerp(q(T.deep, DAY.mid), 0.35), deep: PLACE_TINT[id].open.deep };
 }
 const _cl = { home: 1, coral: 0, north: 0 };
@@ -124,7 +125,7 @@ export function tintAt(x, z, out = newTint(), edgeK = 1) {
     const T = TINT[k];
     for (const key of TKEYS) { const c = out[key], m = T[key]; c.r += m.r * a; c.g += m.g * a; c.b += m.b * a; }
     const F = far && PLACE_TINT[far][k];
-    if (F) for (const key of ['shallow', 'mid', 'deep']) { const c = out[key], m = T[key], f = F[key]; c.r += (f.r - m.r) * a * fw; c.g += (f.g - m.g) * a * fw; c.b += (f.b - m.b) * a * fw; }
+    if (F) for (const key of TKEYS) if (F[key]) { const c = out[key], m = T[key], f = F[key]; c.r += (f.r - m.r) * a * fw; c.g += (f.g - m.g) * a * fw; c.b += (f.b - m.b) * a * fw; }
     out.clarity += T.clarity * a; out.caustic += T.caustic * a;
   }
   return out;
