@@ -128,8 +128,8 @@ export function shape(I) {
   }
   // how far out on a seal ledge (its outline wanders, a joint here and a corner there), and its beds: 0.3 m each, dipping a little to the water
   const ledgeE = (L, x, z) => Math.hypot(x - L.x, z - L.z) + 3.4 * N((x - OX) * 0.11 + 9, (z - OZ) * 0.11) + 1.3 * N((x - OX) * 0.33, (z - OZ) * 0.33 + 5);
-  const bedOf = (L, x, z) => { const a = (x - L.x) * Math.sin(L.heading) + (z - L.z) * Math.cos(L.heading), b = (x - L.x) * Math.cos(L.heading) - (z - L.z) * Math.sin(L.heading); return (1.2 - 0.062 * a + 0.34 * N(a * 0.07 + L.x * 0.01, b * 0.09) + 0.1 * N(a * 0.25, b * 0.12 + 3)) / 0.3; };
-  const ledgeY = (L, x, z) => { const t = bedOf(L, x, z), k = Math.floor(t), f = t - k; return 0.3 * (k + 0.22 * f + 0.78 * sm(0.66, 0.98, f)) + 0.03 * N((x - OX) * 0.5, (z - OZ) * 0.5); };
+  const bedOf = (L, x, z) => { const a = (x - L.x) * Math.sin(L.heading) + (z - L.z) * Math.cos(L.heading), b = (x - L.x) * Math.cos(L.heading) - (z - L.z) * Math.sin(L.heading); return (1.2 - 0.062 * a + 0.34 * N(a * 0.07 + (L.x - OX) * 0.01, b * 0.09) + 0.1 * N(a * 0.25, b * 0.12 + 3)) / 0.3; };
+  const ledgeY = (L, x, z) => { const t = bedOf(L, x, z), k = Math.floor(t), f = t - k, y = 0.3 * (k + 0.22 * f + 0.78 * sm(0.66, 0.98, f)); return mix(0.68 + 0.12 * (y - 1.2), y, sm(9.5, 15, Math.hypot(x - L.x, z - L.z))) + 0.02 * N((x - OX) * 0.5, (z - OZ) * 0.5); };   // (the middle, where the seals lie, all but level)
   function height(x, z) {
     let h = null, sb = null, dnMin = 1e9;
     for (const q of P.islets) {
@@ -138,7 +138,7 @@ export function shape(I) {
       const dn = Math.sqrt(qx * qx + qz * qz) / q.rad; if (dn > REACH) continue;
       if (sb === null) sb = seabed(x, z);
       let v = smax(sb, islet(q, x, z), 2);
-      if (q.ledge) {   // the seal ledge: broad worn beds of the rock, going down to the water in low steps, so that some of it is dry at any tide
+      if (q.ledge) {   // the seal ledge: worn beds of the rock, all but level where the seals lie, with low steps up behind (dry at any tide) and down to the water
         const L = q.ledge, e = ledgeE(L, x, z);
         if (e < L.r + 9) v = mix(v, ledgeY(L, x, z), sm(L.r + 9, L.r, e));
       }
@@ -180,10 +180,10 @@ export function shape(I) {
       if (b < 7) out.lerp(tc.copy(K.cobble).lerp(K.cobble2, 0.5 + 0.5 * nw), sm(6, 3.6, b + 0.5 * nw) * sm(L.R - 25, L.R - 18, a) * 0.85);
     }
     for (const L of P.ledges) {   // the seals' beds: rock worn pale and smooth where they lie, each bed its own grey, dark and damp in the joints and toward the water
-      const e = ledgeE(L, x, z); if (e > L.r + 5 || h < 0.1) continue; const t = bedOf(L, x, z), f = t - Math.floor(t), own = 0.5 + 0.5 * Math.sin(Math.floor(t) * 2.7 + L.x);
+      const e = ledgeE(L, x, z); if (e > L.r + 5 || h < 0.1) continue; const t = bedOf(L, x, z), f = t - Math.floor(t), own = 0.5 + 0.5 * Math.sin(Math.floor(t) * 2.7 + L.x - OX);
       out.lerp(tc.copy(K.granite).lerp(K.worn, 0.25 + 0.5 * own + 0.35 * n1), sm(L.r + 5, L.r - 1, e) * 0.94);
-      out.lerp(K.damp, sm(L.r + 5, L.r, e) * Math.min(1, sm(0.6, 0.75, f) * 0.6 + sm(0.8, 0.35, h) * 0.5 + 0.35 * sm(0.3, 0.6, n2)));
-      out.lerp(K.guano, 0.3 * sm(0.42, 0.7, N((x - OX) * 0.17 + 2, (z - OZ) * 0.17)) * sm(0.9, 1.3, h) * sm(L.r + 2, L.r - 3, e));
+      out.lerp(K.damp, sm(L.r + 5, L.r, e) * Math.min(1, sm(0.6, 0.75, f) * 0.6 + sm(0.58, 0.3, h) * 0.5 + 0.35 * sm(0.3, 0.6, n2)));
+      out.lerp(K.guano, 0.3 * sm(0.42, 0.7, N((x - OX) * 0.17 + 2, (z - OZ) * 0.17)) * sm(0.6, 0.75, h) * sm(L.r + 2, L.r - 3, e));
     }
     if (h > 2 && h < 9.5 && ds > st.rad * 1.2) out.lerp(K.guano, 0.55 * sm(0.45, 0.75, N((x - OX) * 0.13 + 4, (z - OZ) * 0.13)) * sm(2, 3.5, h));   // where the gulls stand
     if (ds < st.rad * 1.1) {   // Puffin Stack: white-streaked ledges, the turf cap
