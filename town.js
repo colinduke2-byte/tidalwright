@@ -540,7 +540,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const specs = houseSpecs(), houses = [], benches = [];
     for (const sp of specs) { const D = L.doors[sp.key]; if (D) { D.k = 0; D.hid = houses.length; houses.push(D); } }
     // ── the stone quay, with its fixtures, and what lies on it
-    Kit.buildQuay(Kt, Q, rng);
+    yield* Kit.buildQuaySteps(Kt, Q, rng, over); if (over()) yield 'quay';
     walk.push(quayWalk(Q));
     {
       const sa = [-Q.dv[1], Q.dv[0]], berth = Math.sign((Q.moor.x - Q.root.x) * sa[0] + (Q.moor.z - Q.root.z) * sa[1]) || 1;
@@ -556,7 +556,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       L.stallAt = Q.len > 20 ? { x: at(17.5, -berth, 0.4)[0], z: at(17.5, -berth, 0.4)[1] } : null;
     }
     yield 'quay';
-    Dress.dressQuay(Kt, Q, obstacles, walk); yield 'quay:dress';
+    yield* Dress.dressQuaySteps(Kt, Q, obstacles, walk, over); yield 'quay:dress';
     // the streets give way where the step's time is up (tests/region/town-steps.mjs), wherever that falls in a street: a step
     // over the town's 3 ms grant ends its frame, so a fixed step per street would cost the arrival a frame each
     { const ways = L.paving, o = { ways, square: L.square, quay: L.quay, doors: Object.values(L.doors) };
@@ -1176,13 +1176,15 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const Sq = L.square, dx = x - Sq.x, dz = z - Sq.z; if (Math.abs(dx * L.ax + dz * L.az) < Sq.hu && Math.abs(dx * L.px + dz * L.pz) < Sq.hv) return true;
     for (const w of L.paving) if (TP.nearestOnLine(w.pts, x, z).d < w.hw) return true; return false;
   };
+  let doorsOf = null, doorList = [];
   function updateFolk(dt, t) {
     const h = hrs(), camX = camera.position.x, camZ = camera.position.z, px = player.position.x, pz = player.position.z;
     FCTX.h = h; FCTX.folk = folk; FCTX.benches = built.benches; FCTX.lamps = L.lamps; FCTX.camX = camX; FCTX.camZ = camZ;
     if (lastH >= 0 && Math.abs((h - lastH + 36) % 24 - 12) > 0.75) placeFolk(); lastH = h;   // a night slept, a time skip
     if (toPlace === 0) DAY.frame(1); else DAY.frame(dt);
     if (toPlace >= 0) { placeOne(folk[toPlace], h); if (++toPlace >= folk.length) toPlace = -1; }
-    for (const k in L.doors) { const D = L.doors[k]; D.want = false; D.inside = 0; D.lit = false; }
+    if (doorsOf !== L.doors) { doorsOf = L.doors; doorList = Object.values(L.doors); }   // (every person asks every door every frame)
+    for (let i = 0; i < doorList.length; i++) { const D = doorList[i]; D.want = false; D.inside = 0; D.lit = false; }
     for (const F of folk) {
       if (!F.on) continue;
       const bed = wantIn(F, h), blow = DAY.stormIn(F);
@@ -1255,8 +1257,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       if (F.inside) continue;
       F.y = world.walkHeight ? world.walkHeight(F.x, F.z) : world.groundAt(F.x, F.z);
       // the doorstep: stone steps rise to the sill, so climb them (the ground under them is the hillside)
-      for (const k in L.doors) {
-        const D = L.doors[k], ex = F.x - D.x, ez = F.z - D.z; if (ex * ex + ez * ez > 36) continue;
+      for (let i = 0; i < doorList.length; i++) {
+        const D = doorList[i], ex = F.x - D.x, ez = F.z - D.z; if (ex * ex + ez * ez > 36) continue;
         const dd = ex * D.nx + ez * D.nz, lat = Math.abs(ex * D.nz - ez * D.nx);
         if (lat < 1.3 && dd < D.stair && dd > -1.2) { const kk = clamp(1 - dd / D.stair, 0, 1); F.y = Math.max(F.y, F.y + (D.y - F.y) * kk); }
       }

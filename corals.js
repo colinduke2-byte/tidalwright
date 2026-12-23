@@ -267,7 +267,7 @@ function* kindGeoGen(key) {
   const L = lib(); if (L.geo[key]) return;
   const d = CORAL_KINDS[key], hi = [], lo = [];
   const H = d.h / (d.sy?.[1] ?? 1.1), W = d.w / 1.1;
-  for (const f of d.variants) { hi.push(f().within(H, W).geometry()); yield; coarse(true); try { lo.push(f().within(H, W).geometry()); } finally { coarse(false); } yield; }
+  for (const f of d.variants) { let b = f(); yield; hi.push(b.within(H, W).geometry()); yield; coarse(true); try { b = f(); } finally { coarse(false); } lo.push(b.within(H, W).geometry()); yield; }
   if (d.glow === 0) for (const g of [...hi, ...lo]) { const a = g.attributes.aC.array; for (let i = 2; i < a.length; i += 4) a[i] = 0; }
   if (L.geo[key]) { for (const g of [...hi, ...lo]) g.dispose(); return; }   // built meanwhile by a direct call
   L.geo[key] = { hi, lo, tris: hi.map((g) => g.attributes.position.count / 3), loTris: lo.map((g) => g.attributes.position.count / 3) };

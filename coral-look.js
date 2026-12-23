@@ -280,6 +280,8 @@ export class GB {
     const a = Math.min(1, w / Math.max(hi[0] - lo[0], hi[2] - lo[2])), b = Math.min(1, h / hi[1]); if (a < 1 || b < 1) for (let i = 0; i < p.length; i += 3) { p[i] *= a; p[i + 1] *= b; p[i + 2] *= a; } return this;
   }
   get tris() { return this.p.length / 9; }
+  /** The numbers it was built from, let go once the geometry is made (its attributes are copies): functions that live on with the reef would keep them. */
+  free() { this.p = []; this.n = []; this.c = []; this.a = []; this.k = []; this.an = []; }
   /** kind 'coral': attributes aC (tint, sway, glow, writhe) and aK; 'reef': aTint, aSway, aAnim and aK; 'plain': neither */
   geometry(kind = 'coral') {
     const g = new THREE.BufferGeometry(), set = (n, A, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(A), k));

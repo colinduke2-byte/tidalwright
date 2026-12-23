@@ -544,7 +544,7 @@ function makeBird(B, brain, x, y, z, o) {
     B, brain, x, y, z, yaw: 0, rx: 0, roll: 0, s: sh.s ?? 1, pitch: 0, ph: R() * TAU, amp: 0, fold: 1, sweep: 0,
     span: sh.span ?? 1, beak: sh.beak ?? 1, neck: sh.neck ?? 1, hp: 0, lph: 0, lamp: 0, tail: 0, tuck: 0, flare: 0, fan: 0,
     vis: true, st: 'idle', tm: 0, tx: x, ty: y, tz: z, v: 0, dp: 1e9, d3: 1e9, dc: 1e9, flapT: 0, flapping: false, oa: R() * TAU,
-    P: null, F: B.F, always: false, standRx: B.stand ?? -0.1, legsDown: false, flareT: 0, next: null, nextTm: 0, hy: R() * 9,
+    P: null, F: B.F, always: false, standRx: B.stand ?? -0.1, legsDown: false, flareT: 0, next: null, nextTm: 0, hy: R() * 9, gx: NaN, gz: NaN, gy: NaN, gh: 0,
   }, o);
 }
 
@@ -553,8 +553,13 @@ function makeBird(B, brain, x, y, z, o) {
 function fly(a, tx, ty, tz, spd, dt, E, flapK = 0, clear = 0) {
   let climb = false;
   if (clear > 0) {
-    const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw), la = Math.max(8, a.v * 1.5);
-    const gh = Math.max(E.g(a.x, a.z), E.g(a.x + sy * la, a.z + cy * la), E.g(a.x + sy * la * 2, a.z + cy * la * 2), E.g(a.x + sy * la * 3.5, a.z + cy * la * 3.5));
+    // the ground on the way ahead, asked for again when it has flown half a metre or turned a few degrees (every frame, birds were a third of all
+    // questions about the ground at a harbour)
+    if (!(Math.abs(a.x - a.gx) + Math.abs(a.z - a.gz) < 0.5 && Math.abs(a.yaw - a.gy) < 0.05)) {
+    const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw), la = Math.max(8, a.v * 1.5); a.gx = a.x; a.gz = a.z; a.gy = a.yaw;
+    a.gh = Math.max(E.g(a.x, a.z), E.g(a.x + sy * la, a.z + cy * la), E.g(a.x + sy * la * 2, a.z + cy * la * 2), E.g(a.x + sy * la * 3.5, a.z + cy * la * 3.5));
+    }
+    const gh = a.gh;
     if (gh > 0 && ty < gh + clear) { ty = gh + clear; climb = true; }
   }
   let dx = tx - a.x, dz = tz - a.z; const dy = ty - a.y, dh = Math.hypot(dx, dz) || 1e-3, F = a.F;
