@@ -1790,7 +1790,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     // aim (shared with the rod): the point under the cursor on the plane at the diver's depth, or the sea surface
     if (aimFromRay()) {   // camera.js: the crosshair ray while the mouse is captured, else the cursor ray
       if (player.mode === 'dive') player.aim = aimAlongRay(aimPt, 6);   // dive camera (agent I)
-      else { plane.constant = 0; player.aim = ray.ray.intersectPlane(plane, aimPt) ? aimPt : null; }
+      else { plane.constant = -SEA.y; player.aim = ray.ray.intersectPlane(plane, aimPt) ? aimPt : null; }
     }
 
     // what is near (for E, the prompt and the hints), a few times a second

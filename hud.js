@@ -194,7 +194,7 @@ body .twg-fps { box-sizing: border-box; height: 40px; padding: 0 12px; font-size
   body .twg-gear { left: calc(68px + env(safe-area-inset-left, 0px)); right: auto; top: calc(${S.edge}px + env(safe-area-inset-top, 0px)); bottom: auto; }
   body > .tw-touch2 { left: calc(120px + env(safe-area-inset-left, 0px)); right: auto; top: calc(${S.edge}px + env(safe-area-inset-top, 0px)); bottom: auto; flex-direction: row-reverse; }
   body .twg-fps { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; top: calc(68px + env(safe-area-inset-top, 0px)); bottom: auto; }
-  body.tw-fight > .twg-fps { left: auto; right: calc(68px + env(safe-area-inset-right, 0px)); top: calc(136px + env(safe-area-inset-top, 0px)); }   /* (the fishing panel has the left) */
+  body.tw-fight .twg-fps { left: auto; right: calc(68px + env(safe-area-inset-right, 0px)); top: calc(136px + env(safe-area-inset-top, 0px)); }   /* (the fishing panel has the left) */
   body > .tw-col { top: calc(${S.edge}px + env(safe-area-inset-top, 0px)); right: calc(68px + env(safe-area-inset-right, 0px)); width: 158px; }
 }
 /* narrow windows have no room for the key hints beside the tool bar (touch devices never show them): the Controls list in the menu has them */

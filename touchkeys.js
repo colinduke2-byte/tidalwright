@@ -14,8 +14,8 @@ const ICON = {
   anchor: svg('<circle cx="12" cy="5" r="2"/><path d="M12 7v13M8 10.5h8M4.5 13.5c0 4 3.5 6.5 7.5 6.5s7.5-2.5 7.5-6.5"/>'),
   gaff: svg('<path d="M5 20L15.5 8.5"/><path d="M15.5 8.5c2.5-3 5-1.5 4 1.2-.8 2-2.8 2-3.5 1"/>'),
   release: svg('<path d="M4 9c3-4 9-4 12 0-3 4-9 4-12 0zM16 9l4-3v6z"/><path d="M10 15v5M7.5 17.5L10 20l2.5-2.5"/>'),
-  reef: svg('<path d="M12 3v18M12 4c5 2.5 7 6 7 9.5h-7"/><path d="M10 13.5H4.5c.5-3.5 2.5-6.5 5.5-8.5"/><path d="M4 17h16M7 15.5v3M17 15.5v3"/>'),
-  oars: svg('<path d="M5 4l11 12.5M19 4L8 16.5"/><path d="M16 16.5l3.5 3.5M8 16.5L4.5 20" stroke-width="4"/>'),
+  reef: svg('<path d="M7 2.5v19M7 3.5l11.5 14.5H7"/><path d="M7 13h7.5M9.5 13v2.5M12.5 13v2.5"/>'),
+  oars: svg('<path d="M4 3l12 13.5M20 3L8 16.5"/><path d="M15.5 16l3.5 4M8.5 16L5 20" stroke-width="5"/>'),
   bait: svg('<path d="M14 4v9.5a4 4 0 1 1-8 0V12l2.5 2"/><circle cx="14" cy="3.5" r="1.2"/>'),
 };
 /** Which action the middle button has now, or ''. m: player.mode, tool: in the hand, rod: fishing.state. */

@@ -72,7 +72,7 @@ body > :is(.fx-photo, .fly-card, .poi-note, .lm-note, .wk-note, .lh-card, .tk-bo
 body.tw-panel > .tw-say { opacity: 0; visibility: hidden; }
 body.tw-panel > .twm-toast { visibility: visible !important; }
 /* room for the place beside the compass and the readouts: tablets, and a phone on its side */
-@media (min-width: 761px) { :root { --tc-w: min(460px, calc(100vw - 32px - 2 * \${small}px * var(--hud-z, 1))); --tc-l: calc(50vw - var(--tc-w) / 2); --tc-t: 72px; --tc-j: center; --tc-pl: var(--tc-l); --tc-pw: var(--tc-w); --tc-pt: 72px; --tc-ph: 40vh; } .tw-say > div { text-align: center; } }
+@media (min-width: 761px) { :root { --tc-w: min(460px, calc(100vw - 48px - 2 * \${small}px * var(--hud-z, 1))); --tc-l: calc(50vw - var(--tc-w) / 2); --tc-t: 72px; --tc-j: center; --tc-pl: var(--tc-l); --tc-pw: var(--tc-w); --tc-pt: 72px; --tc-ph: 40vh; } .tw-say > div { text-align: center; } }
 @media (min-width: 981px) { :root { --tc-w: min(460px, calc(100vw - 64px - 2 * \${wide}px * var(--hud-z, 1))); } }
 @media (min-width: 761px) and (max-height: 520px) { :root { --tc-l: 244px; --tc-w: calc(100vw - 478px); --tc-t: 60px; --tc-h: 45vh; --tc-pt: 60px; --tc-ph: 50vh; } }
 `;
