@@ -2658,7 +2658,7 @@ function* buildUpgradePartsSteps(B, D, G, up, glass) {
     B.tag('rods');
     const a = V(x + sx * 0.02, ry - 0.08 + (G.rodLift || 0), z - 0.02), tip = V(x + sx * (0.9 + 0.5 * i), 0, z - 0.45);   // (rodLift: the barque's butts sit higher in their holders, over her heavy taffrail)
     tip.y = Math.min(ry + 1.5 - 0.35 * i, boomCeiling(G, tip.x, tip.z) - 0.05);
-    (G.rodTips ??= [])[k] = [tip.x, tip.y, tip.z];   // (trollstrike.js: the line to a fish on it)
+    noteRod(G, k, a, tip);   // (trollstrike.js: the line to a fish on it, and the rod it bends)
     GEAR.trollingRod(B, D, a, tip, (n) => { B.tag(n); D.tag(n); });
   }
   { const z = -1.7, ze = [z - 0.31, z + 0.31];   // livewell to port, ice chest to starboard: on the side decks inside the bulwark, or in the sloop's cockpit
@@ -3207,6 +3207,8 @@ function rowlock(B, x, y, z, rise = 0) {
   for (const s of [1, -1]) B.rod(V(x, y - 0.012, z), V(x, y + 0.045, z + s * 0.034), 0.008, 0.007, C.brass, 4, true);
 }
 
+// Where rod k stands in its holder (boat space): from a, above the butt, to its tip. trollstrike.js reads it.
+function noteRod(G, k, a, tip) { (G.rodTips ??= [])[k] = [tip.x, tip.y, tip.z]; (G.rodButts ??= [])[k] = [a.x, a.y, a.z]; }
 function buildDinghy(B, D, R, up, glass) { return drain(buildDinghySteps(B, D, R, up, glass)); }
 function* buildDinghySteps(B, D, R, up, glass) {
   const S = SMALL.dinghy, fy = S.floor, seat = S.seat, mz = S.mastZ, inX = (z, y) => Math.max(0.02, halfBreadth(z, y) - 0.02);
@@ -3301,7 +3303,7 @@ function* buildDinghySteps(B, D, R, up, glass) {
     if (DUE()) yield;
     const sx = k % 2 ? -1 : 1, i = k >> 1, z = -2.75 + 0.42 * i, x = sx * (beamAt(z) - 0.012), y = sheerAt(z) + 0.012;
     B.tag('rodholders'); D.tag('rodholders'); B.rod(V(x, y - 0.14, z), V(x + sx * 0.03, y + 0.1, z - 0.03), 0.026, 0.026, C.dark, 6);
-    B.tag('rods'); const a = V(x + sx * 0.024, y + 0.05, z - 0.024), tip = V(x + sx * (0.55 + 0.2 * i), y + 1.0 - 0.2 * i, z - 0.42);
+    B.tag('rods'); const a = V(x + sx * 0.024, y + 0.05, z - 0.024), tip = V(x + sx * (0.55 + 0.2 * i), y + 1.0 - 0.2 * i, z - 0.42); noteRod(RIG[4], k, a, tip);
     B.rod(a, tip, 0.012, 0.005, '#b98a4a', 4); const r = a.clone().lerp(tip, 0.2); D.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.028, 8), C.brass, D.at(r.x, r.y - 0.035, r.z, 0, 0, Math.PI / 2));
   }
   if (DUE()) yield;
@@ -3546,7 +3548,7 @@ function* buildSkiffSteps(B, D, R, up, glass, G) {
     if (DUE()) yield;
     const sx = k % 2 ? -1 : 1, i = k >> 1, z = -2.3 - 0.36 * i, x = sx * (deckEdge(z) - 0.05 - (sx < 0 ? 0.11 : 0)), y = dy(z);
     B.tag('rodholders'); D.tag('rodholders'); B.rod(V(x, y - 0.02, z), V(x + sx * 0.04, y + 0.22, z - 0.03), 0.028, 0.028, C.dark, 6);
-    B.tag('rods'); const a = V(x + sx * 0.025, y + 0.12, z - 0.018), tip = V(x + sx * (0.6 + 0.25 * i), y + 1.25 - 0.25 * i, z - 0.4);
+    B.tag('rods'); const a = V(x + sx * 0.025, y + 0.12, z - 0.018), tip = V(x + sx * (0.6 + 0.25 * i), y + 1.25 - 0.25 * i, z - 0.4); noteRod(G, k, a, tip);
     B.rod(a, tip, 0.013, 0.005, '#b98a4a', 4); const r = a.clone().lerp(tip, 0.2); D.geo(new THREE.CylinderGeometry(0.032, 0.032, 0.03, 8), C.brass, D.at(r.x, r.y - 0.036, r.z, 0, 0, Math.PI / 2));
   }
   if (DUE()) yield;
@@ -3674,7 +3676,7 @@ function* buildSmallTiersSteps(B, D, G, up) {
   if ((up.rods | 0) > 2) { B.tag('rods'); D.tag('rods');   // outriggers: a bamboo pole swung out from each quarter, a line to its tip
     for (const sx of [1, -1]) {
       const z = dinghy ? -2.75 : -2.3, x = dinghy ? sx * (beamAt(z) - 0.012) : sx * (deckEdge(z) - 0.05 - (sx < 0 ? 0.11 : 0)), y = dinghy ? sheerAt(z) + 0.012 : dy(z);
-      const a = dinghy ? V(x + sx * 0.03, y + 0.1, z - 0.03) : V(x + sx * 0.04, y + 0.22, z - 0.03), tip   /* from the head of the basic holder */ = V(x + sx * 1.5, y + (dinghy ? 0.7 : 0.85), z - 0.5);
+      const a = dinghy ? V(x + sx * 0.03, y + 0.1, z - 0.03) : V(x + sx * 0.04, y + 0.22, z - 0.03), tip   /* from the head of the basic holder */ = V(x + sx * 1.5, y + (dinghy ? 0.7 : 0.85), z - 0.5); (G.outTips ??= {})[sx] = tip;
       B.rod(a, tip, 0.016, 0.006, BAMBOO, 4);
       { const zf = z + 0.7, r1 = a.clone().lerp(tip, 0.55); D.rod(r1, V(sx * (beamAt(zf) + (dinghy ? 0.03 : 0.064)), sheerAt(zf) - (dinghy ? 0.03 : 0.035), zf), 0.005, 0.005, C.rope, 3); }   // the guy forward, to the hull side below the gunwale (the skiff's: to her rub rail)
       B.geo(new THREE.SphereGeometry(0.02, 5, 4), C.brass, B.at(tip.x, tip.y, tip.z)); } }
@@ -3845,7 +3847,7 @@ function* buildPartTiersSteps(B, D, G, up, glass) {
     const a = V(x + sx * 0.03, y + 0.1, z - 0.017), L = 2.9 * Math.sqrt(dk), dir = V(sx * 0.8, 0.5, -0.33).normalize(), tip = a.clone().addScaledVector(dir, L);
     for (const u of [0.25, 0.5, 0.75, 1]) { const q = a.clone().lerp(tip, u), c = boomCeiling(G, q.x, q.z) - 0.1; if (q.y > c) tip.y = a.y + (c - a.y) / u; }   // under every boom
     const foot = V(sx * (beamAt(z + 0.75) + (G.yacht ? 0.022 : 0.03 * dk) + 0.004), sheerAt(z + 0.75) - 0.03, z + 0.75);
-    GEAR.outrigger(B, D, a, tip, foot, (n) => { B.tag(n); D.tag(n); }, !G.cat && !G.yacht);
+    (G.outTips ??= {})[sx] = GEAR.outrigger(B, D, a, tip, foot, (n) => { B.tag(n); D.tag(n); }, !G.cat && !G.yacht);
   }
 
   { const z = -1.7;   // livewell to port, ice chest to starboard, where buildUpgradeParts puts the basic ones

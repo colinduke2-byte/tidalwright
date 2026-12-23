@@ -587,12 +587,14 @@ export function jumpRoute(plan, from, side) {
   const PR = plan.prof, C = plan.col, z = from.z, low = PR.at(PR.low, z, 0.6);
   if (arcClear(C, plainJump(from, side)) && arcClear(C, plainJump(from, side, 16)) && Math.abs(from.x + side * 2.2) > low + 0.4) return null;
   const hb = PR.at(PR.hb, z, 0.3);
-  let H = from.y;
-  for (let x = Math.abs(from.x); x <= hb + 0.1; x += 0.08) H = Math.max(H, C.topNear(side * x, z, 0.12, from.y + 3, from.y - 0.3));
-  H += 0.08;
-  const up = [from.x, H, z], rail = [side * (hb + 0.02), H, z];
+  let H = from.y, xr = hb;   // (xr: the outer edge of her rail. hb counts what hangs outside it too: a boat in davits, a channel)
+  for (let x = Math.abs(from.x); x <= hb + 0.1; x += 0.08) { const y = C.topNear(side * x, z, 0.12, from.y + 3, from.y - 0.3); if (y > from.y - 0.3) xr = x; H = Math.max(H, y); }
+  H += 0.08; xr = Math.min(xr, hb);
+  const up = [from.x, H, z]; let rail = [side * (xr + 0.02), H, z];
   let out = null;
-  for (const [d, arc] of [[1.6, 0.6], [2.4, 0.9], [3.2, 1.2]]) { const o = [side * (Math.max(low, hb) + d), -0.95, z]; if (arcClear(C, arcPts(rail, o, arc))) { out = [o, arc]; break; } }
+  if (xr < hb - 0.3) for (const [d, arc] of [[1.2, 0.6], [1.6, 0.6], [2.4, 0.9]]) { const o = [side * (Math.max(low, xr) + d), -0.95, z]; if (Math.max(low, xr) + d > low + 0.4 && arcClear(C, arcPts(rail, o, arc, 16))) { out = [o, arc]; break; } }
+  if (!out) rail = [side * (hb + 0.02), H, z];
+  if (!out) for (const [d, arc] of [[1.6, 0.6], [2.4, 0.9], [3.2, 1.2]]) { const o = [side * (Math.max(low, hb) + d), -0.95, z]; if (arcClear(C, arcPts(rail, o, arc))) { out = [o, arc]; break; } }
   if (!out) out = [[side * (Math.max(low, hb) + 3.2), -0.95, z], 1.2];
   return [{ x: from.x, y: from.y, z, w: false, u: 0 }, { x: up[0], y: up[1], z, w: false, u: 0.25 }, { x: rail[0], y: rail[1], z, w: false, u: 0.4 },
     { x: out[0][0], y: -0.95, z, w: true, u: 1, arc: out[1] }];

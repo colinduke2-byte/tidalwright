@@ -1254,7 +1254,9 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     vis = clamp(camera.position.distanceTo(handPos) / 8, 1, 2.4);   // thicker when far away, so it reads on screen
     grip.scale.set(vis, vis, 1); reel.scale.setScalar(Math.min(vis, 1.8)); reel.position.set(0, -0.012 * vis, 0);
     _q.setFromAxisAngle(AY, yaw); _q2.setFromAxisAngle(AX, -pitch); qW.copy(_q).multiply(_q2);
-    if (hand) { rod.position.set(0, 0, 0); rod.quaternion.copy(handQ).invert().multiply(qW); }
+    const B = ctx.back, bw = hand && B ? B.w : 0;   // on a ladder both hands are busy: the rod is on the back (player.js)
+    if (bw > 0) { const k = bw * bw * (3 - 2 * bw); qW.slerp(_q.setFromUnitVectors(AZ, B.dir), k); _v.copy(handPos).lerp(B.pos, k); rod.position.copy(hand.worldToLocal(_v)); rod.quaternion.copy(handQ).invert().multiply(qW); }
+    else if (hand) { rod.position.set(0, 0, 0); rod.quaternion.copy(handQ).invert().multiply(qW); }
     else { rod.position.copy(handPos); rod.quaternion.copy(qW); }
     rod.visible = true;
     rod.updateMatrixWorld(true);

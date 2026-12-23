@@ -61,6 +61,7 @@ export const TUNE = {
   findsBase: 3,            // finds on a beach that has had no storm in your game
   findsStorm: [6, 12],     // finds after a storm: from + power * (to - from)
   findHeight: [0.45, 1.25],// m above the sea: the wrack line (shore.js draws its wrack line at about 0.75)
+  findAtFeet: 0.6,         // m: a find this near comes before any other prompt
   findReach: 1.7,          // m to pick one up
   findNear: 220,           // m: finds are placed for an island once you are this close to its coast
   rareStorm: 2.2,          // a big storm makes rare finds this much likelier
@@ -635,15 +636,20 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     for (const f of nearFinds) { const d = hyp(f.x - x, f.z - z); if (d < bd) { bd = d; best = f; } }
     return best;
   };
+  // E takes a find only while the line says so: with another prompt up, E is for that. A find beats the plain way aboard, and one right at her
+  // feet beats any prompt, so none is out of reach beside a bench or a door. With no room for it, it never stands in front of something else.
+  let shownFind = null, shownText = '';
+  const roomFor = (f) => (isCommon(f.id) ? pocketTotal() < TUNE.pocketMax : !state.bagFull());
   api.onInteract(() => {
-    if (!player || player.mode !== 'walk') return false;
-    const f = api.nearestFind(player.position.x, player.position.z); if (!f) return false;
-    const r = api.takeFind(f.island, f); say(r.text); if (r.ok) { nearFinds = nearFinds.filter((q) => q !== f); view && view.setFinds && view.setFinds(nearFinds); }
+    const f = shownFind; if (!player || player.mode !== 'walk' || !f || player.prompt !== shownText || !nearFinds.includes(f)) return false;
+    const r = api.takeFind(f.island, f); say(r.text); if (r.ok) { shownFind = null; nearFinds = nearFinds.filter((q) => q !== f); view && view.setFinds && view.setFinds(nearFinds); }
     return true;
   });
   api.onNear(() => {
-    if (!player || player.mode !== 'walk' || player.prompt) return;
-    const f = api.nearestFind(player.position.x, player.position.z); if (f) player.prompt = `E pick up ${lc(findName(FIND[f.id], state.g))}`;
+    shownFind = null; if (!player || player.mode !== 'walk') return;
+    const x = player.position.x, z = player.position.z, f = api.nearestFind(x, z); if (!f) return;
+    if (player.prompt && !(roomFor(f) && (isPlainPrompt(player.prompt) || hyp(f.x - x, f.z - z) < TUNE.findAtFeet))) return;
+    shownFind = f; player.prompt = shownText = `E pick up ${lc(findName(FIND[f.id], state.g))}`;
   });
   api.addShoreSection(() => {
     const a = G(), ids = Object.keys(a.pocket).filter((k) => a.pocket[k] > 0); let total = 0, n = 0;
@@ -861,8 +867,9 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   // A beach fire (yours or a friend's) opens the same cook panel as the campfire, with the fire tab (A-02): a fish is cooked only
   // when you pick it there. With no cook panel (a test, a stripped build) E tells the story, then sleeps; it never eats a fish.
   const cookPanel = () => cooking || (typeof window !== 'undefined' && window.__tw && window.__tw.cooking) || null;
+  let firePrompt = '';   // the fire's own line: under any other prompt (the boat, a quest, a find) E is not for the fire
   api.onInteract(() => {
-    if (!player || player.mode !== 'walk') return false;
+    if (!player || player.mode !== 'walk' || (player.prompt && player.prompt !== firePrompt)) return false;
     const x = player.position.x, z = player.position.z, site = nearFire(x, z);
     if (site && site.home) return false;   // the Driftwood Key fire: cooking.js answers E there (A-01)
     if (site) {
@@ -880,12 +887,15 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     return false;
   });
   api.onNear(() => {
-    if (!player || player.mode !== 'walk' || player.prompt) return;
+    firePrompt = ''; if (!player || player.mode !== 'walk' || player.prompt) return;
+    fireLine(); firePrompt = player.prompt;
+  });
+  function fireLine() {
     const x = player.position.x, z = player.position.z;
     const near = nearFire(x, z); if (near && near.home) return;   // cooking.js puts up its own prompt at the Driftwood Key fire
     if (near) { const C = cookPanel(); player.prompt = C && typeof C.open === 'function' ? 'E sit by the fire' : !evening() ? '' : nightState().heard ? 'E sleep by the fire' : 'E listen to a story by the fire'; return; }
     if (evening() && isBeach(gnd, x, z) && !(world.fire && hyp(x - world.fire.x, z - world.fire.z) < TUNE.fireSite)) player.prompt = woodCount() >= TUNE.fireWood ? 'E light a campfire' : 'E gather driftwood for a fire';
-  });
+  }
   api.addUpdater((dt) => {
     if (lines.length && (lineT -= dt) <= 0) { lineT = 3.3; say(lines.shift()); }
     const a = G(); if (!a.fire) return;

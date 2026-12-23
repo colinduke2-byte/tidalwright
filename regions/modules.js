@@ -230,6 +230,7 @@ export const MODULES = {
   'footplant.js': ['global'],
   'galley.js': ['global'],
   'gamepad.js': ['global'],
+  'touchkeys.js': ['global'],
   'ground-detail.js': ['global'],
   'ground-paint.js': ['global'],
   'ground-tex.js': ['global', 'one small painted texture for ground and rock, made at load'],
