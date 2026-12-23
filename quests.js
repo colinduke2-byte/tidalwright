@@ -259,7 +259,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
   let clock = 0;
   const parts = createParts({ state, player, get, scene, say: (a, b, c) => say(a, b, c), press: (id) => tick({ type: 'use', id }) });
   let hinted = '', hintT = -99;
-  const ctx = { pos: { x: 0, z: 0 }, mode: 'walk', rowing: false, night: false, bag: [], t: 0, day: 1, hour: 12, dt: 0, speed: 0, under: false, look: null, inc: null, whale: false, crab: null,
+  const ctx = { pos: { x: 0, z: 0 }, mode: 'walk', rowing: false, night: false, bag: [], t: 0, day: 1, hour: 12, dt: 0, speed: 0, under: false, look: null, inc: null, whale: false, crabShot: null,
     has: (n) => !parts.missing(n), missing: parts.missing, fits: parts.fits, choiceOf: (id) => (D().d[id] || {}).c, done: (Q, rec, S) => {
       parts.effects(Q, rec, S); const p = S.k === 'route' || S.k === 'shot' ? null : S.at; if (S.island && S.island !== Q.island) return;
       const P = p || (S.k === 'route' && (Array.isArray(S.pts) ? S.pts[S.pts.length - 1] : null)); if (P) rec.mp = [P[0], P[1]]; },   // (a mark is drawn where the last of the work was done)
@@ -273,7 +273,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
     ctx.bag = [...(state.g.bag || []), ...(state.g.hold || [])].map((f) => f.speciesId);
     ctx.day = state.g.day || 1; ctx.hour = state.hour ? state.hour() : 12; ctx.speed = tw.boat ? Math.abs(tw.boat.speed || 0) : 0; ctx.under = !!player && (player.depth || 0) > 1;
     const e = tw.camera && tw.camera.matrixWorld && tw.camera.matrixWorld.elements; ctx.look = e ? { x: -e[8], z: -e[10] } : null;
-    const R = parts.rescuesOf(), W = tw.encounters && tw.encounters.get ? tw.encounters.get('whale') : null; ctx.inc = R ? R.incident : null; ctx.whale = !!(W && W.witnessed); ctx.crab = tw.seasons && tw.seasons.crabsNear ? tw.seasons.crabsNear : null;
+    const R = parts.rescuesOf(), W = tw.encounters && tw.encounters.get ? tw.encounters.get('whale') : null; ctx.inc = R ? R.incident : null; ctx.whale = !!(W && W.witnessed); ctx.crabShot = tw.seasons && tw.seasons.crabsSeen ? () => tw.seasons.crabsSeen(tw.camera) : null;
     return ctx;
   }
   const offers = () => {
@@ -350,7 +350,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
   let props = [];
   function world() {
     const d = D(), act = Object.keys(d.a).filter((id) => more.has(id)).map((id) => { const Q = BY_ID[id], rec = d.a[id]; return [Q, rec, rec.s < Q.steps.length && Q.steps[rec.s].k === 'choose' ? Q.steps[rec.s] : stepOf(Q, rec)]; });
-    parts.boats(act); parts.whales(act, ctx, 0.25); state.questCrabs = act.some(([Q]) => Q.crabs);
+    parts.boats(act); parts.whales(act, ctx, 0.25); const crabs = act.find(([Q]) => Q.crabs); if (!crabs) state.questCrabs = null; else if (!state.questCrabs) state.questCrabs = parts.crabLines(crabs[0]);
     props = act.flatMap(([Q, rec]) => parts.propsOf(Q, rec)); for (const id of Object.keys(d.d)) if (more.has(id) && BY_ID[id]) props.push(...parts.propsOf(BY_ID[id], null, d.d[id]));
     const at = act.map(([Q, rec, S]) => { const p = parts.markOf(Q, rec, S, ctx.choiceOf); return p ? Q.id + Math.round(p.x / 20) + ',' + Math.round(p.z / 20) : ''; }).join(); if (at !== markKey) { markKey = at; marks(); }   // (a boat under tow moves her mark)
   }
@@ -367,6 +367,9 @@ export function createQuests({ state, player = null, journal = null, get = () =>
      *  comes straight to hand (the Y key is for one lying beside the boat), so without this it went into the bag and the step never ended. */
     const freed = { sp: '', t: -1 };   // (the first of a netful ends the step: the rest of the same haul go back with it)
     state.letGo = (sp) => { if (freed.sp === sp && freed.t === clock) return true; const d = D(); for (const id of Object.keys(d.a)) { const S = stepOf(BY_ID[id], d.a[id]); if (S && S.k === 'release' && S.sp === sp && (!S.night || (state.isNight && state.isNight()))) { freed.sp = sp; freed.t = clock; return true; } } return false; };
+    /** cooking.js asks: which fish does a quest want cooked at such a place now ('' for none)? A dish takes the best fish it finds, so with another
+     *  fish aboard the one you were sent to cook could stay in the bag for ever. */
+    state.questCook = (where) => { const d = D(); for (const id of Object.keys(d.a)) { const S = stepOf(BY_ID[id], d.a[id]); if (S && S.k === 'cook' && S.where.includes(where) && !parts.missing(S.take)) return S.sp; } return ''; };
     state.on('cooked-from', (dish, used) => { const R = dish && RECIPE_BY[dish.r]; if (R) tick({ type: 'cook', used: (used || []).map((f) => f.speciesId), where: R.where }); });
     state.on('pot-hauled', (pot) => { if (pot) tick({ type: 'pot', x: pot.x, z: pot.z }); });
     state.on('rescue', (r) => { if (r) tick({ type: 'rescue', ref: r.ref }); });

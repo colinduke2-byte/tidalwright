@@ -542,11 +542,12 @@ export function missingFor(recipe, pantry, items) {
   return out;
 }
 export const canMake = (recipe, pantry, items) => { const m = missingFor(recipe, pantry, items); return !m.fish && !m.fish2 && !m.extras.length; };
-/** Pick the fish for a recipe from items: the best fit, then the freshest. Returns { a, b, fit } or null. */
-export function pickFish(recipe, items, freshOf) {
+/** Pick the fish for a recipe from items: one of the species `want` when it will do at all (a side quest's), else the best fit, then the freshest. Returns { a, b, fit } or null. */
+export function pickFish(recipe, items, freshOf, want = '') {
   if (recipe.drink) return { a: null, b: null, fit: 1 };   // Phase 13 (2.5): a hot drink takes no fish
   const best = (slot, skip) => { let o = null, ok = 0, of = -1; for (const f of items) { if (f === skip) continue; const k = fishFit(recipe, f, slot), fr = freshOf(f); if (k > ok || (k === ok && k > 0 && fr > of)) { o = f; ok = k; of = fr; } } return o ? { f: o, k: ok } : null; };
-  const a = best('fish'); if (!a) return null;
+  const w = want ? items.filter((f) => f.speciesId === want && fishFit(recipe, f) > 0).sort((p, q) => freshOf(q) - freshOf(p))[0] : null;
+  const a = w ? { f: w, k: fishFit(recipe, w) } : best('fish'); if (!a) return null;
   const b = recipe.fish2 ? best('fish2', a.f) : null; if (recipe.fish2 && !b) return null;
   return { a: a.f, b: b ? b.f : null, fit: a.k };
 }
@@ -847,7 +848,7 @@ export function createCooking({ state, player, world, market, town, danger, home
   function startCook(id) {
     const r = RECIPE_BY[id], c = C(); if (!r || cookRun) return;
     const st = ctx.station; if (!st || !canCookAt(r, st)) { setNote(`${r.name} is cooked on ${r.where === 'stove' ? 'a stove: the galley stove or the home kitchen' : r.where === 'grill' ? 'a grill or a campfire' : 'a campfire or a grill'}.`, true); return render(); }
-    const pick = pickFish(r, items(), fresh); if (!pick || !canMake(r, c.pantry, items())) { setNote(`You are missing something for ${lowerName(r.name)}.`, true); return render(); }
+    const want = state.questCook ? state.questCook(r.where) : '', pick = pickFish(r, items(), fresh, want); if (!pick || !canMake(r, c.pantry, items())) { setNote(`You are missing something for ${lowerName(r.name)}.`, true); return render(); }
     beginBar({ r, pick, learn: !c.known.includes(r.id) });
   }
   function beginBar(job) {

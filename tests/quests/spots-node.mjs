@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 const { collect } = await import('../layout/collect-node.mjs');
 const S = await import('../../shore.js'), THREE = await import('three'); await import('../../flora.js');
 const { makeToonMaterial } = await import('../../shared.js'), { mulberry } = await import('../../islands/common.js');
-const { MORE, QUEST_SITES } = await import('../../quests-more.js'), { spotXZ } = await import('../../quest-parts.js');
+const { MORE, QUEST_SITES } = await import('../../quests-more.js'), { spotXZ, PART } = await import('../../quest-parts.js'), { NESTS } = await import('../../nestclimb.js');
 const C = await collect(), W = C.W, G = (x, z) => W.groundAt(x, z), { ISLANDS } = await import('../../atlas.js');
 let n = 0, bad = 0; const ok = (name, c, why = '') => { n++; if (!c) { bad++; console.log(`FAIL  ${name}  ${why}`); } };
 const lim = +readFileSync(new URL('../../player.js', import.meta.url), 'utf8').match(/SLOPE_MAX = ([0-9.]+)/)[1];
@@ -44,6 +44,15 @@ for (const Q of MORE) {
   if (Q.end && !ISLANDS.some((I) => I.id === Q.end)) ok(Q.id + ' ends somewhere', false);
 }
 for (const [id, s] of Object.entries(QUEST_SITES)) { const h = G(s.at.x, s.at.z); if (show) console.log(id, h.toFixed(1)); ok(id + ' lies right', s.type === 'wreck' ? h < -0.3 && h > -2.5 : h < -6, h.toFixed(2)); }
-// the whales' line off the Whalebone bench: one side has more than 14 m all along (encounters.js makeWhale)
-{ const Q = MORE.find((q) => q.id === 'q34'), w = spotXZ(Q, Q.steps[0]), a = 0.77, x = w.x + Math.sin(a) * 40, z = w.z + Math.cos(a) * 40, h = a + Math.PI / 2, dx = -Math.sin(h), dz = -Math.cos(h); let best = -99, L = ''; for (const s of [1, -1]) for (const lat of [42, 60, 80]) { const px = x + dz * s * lat, pz = z - dx * s * lat, m = Math.max(...[-90, -45, 0, 45, 100].map((u) => G(px + dx * u, pz + dz * u))); if (show) console.log('whale', s, lat, m.toFixed(1), Math.hypot(px - w.x, pz - w.z).toFixed(0)); if (m < -14) L += s + ' ' + lat + ' '; } ok('q34: the whales have deep water to pass in', !!L, L); }
+// the whales' line off the Whalebone bench (encounters.js makeWhale's own choice): deep water, never the wrong side, and all of it in sight of
+// somebody at the bench or its rail: the lip of the cliff once hid the nearer half of it
+{ const Q = MORE.find((q) => q.id === 'q34'), w = spotXZ(Q, Q.steps[0]), a = PART.whaleFace, x = w.x + Math.sin(a) * PART.whaleOff, z = w.z + Math.cos(a) * PART.whaleOff, h = a + Math.PI / 2, dx = -Math.sin(h), dz = -Math.cos(h), L = [];
+  for (const s of [1, -1]) for (const lat of [42, 60, 80]) { const px = x + dz * s * lat, pz = z - dx * s * lat, m = Math.max(...[-90, -45, 0, 45, 100].map((u) => G(px + dx * u, pz + dz * u))); if (show) console.log('whale', s, lat, m.toFixed(1), Math.hypot(px - w.x, pz - w.z).toFixed(0)); if (m < -14) { L.push([px, pz]); break; } }
+  ok('q34: the whales have one line with deep water', L.length === 1, String(L.length));
+  for (const [px, pz] of L) for (const [name, f] of [['bench', 0], ['rail', 2.2], ['seat', -0.9]]) { const ex = w.x + Math.sin(0.785) * f, ez = w.z + Math.cos(0.785) * f, ey = G(ex, ez) + 1.6; let hid = '';
+    for (let u = -90; u <= 80; u += 5) { const tx = px + dx * u, tz = pz + dz * u; for (let k = 0.005; k < 1; k += 0.005) if (G(ex + (tx - ex) * k, ez + (tz - ez) * k) > ey + (0.8 - ey) * k) { hid += u + ' '; break; } } ok(`q34: from the ${name} the whales are never behind the land`, !hid, hid); } }
+// a place where you are asked to work is outside every nesting boundary, and the crabs of q17 cross from dry ground to the wash near its spot
+for (const Q of MORE) for (const S0 of Q.steps) for (const T of S0.k === 'branch' ? [S0.a, S0.b] : [S0]) if (T.at && (T.k === 'use' || T.on === 'land')) { const w = spotXZ(Q, T), N = NESTS.sites.find((s) => Math.hypot(s.nest.x - w.x, s.nest.z - w.z) < s.R + 1); ok(`${Q.id} ${T.k} is outside the nesting boundaries`, !N, N && N.name); }
+{ const Q = MORE.find((q) => q.id === 'q17'), at = spotXZ(Q, Q.steps[0]); for (const [a, b, c, d] of Q.crabs) { const p = spotXZ(Q, null, [a, b]), q = spotXZ(Q, null, [c, d]), hp = G(p.x, p.z), hq = G(q.x, q.z); let top = 0; for (let u = 0.1; u <= 1; u += 0.1) top = Math.max(top, G(p.x + (q.x - p.x) * u, p.z + (q.z - p.z) * u) - G(p.x + (q.x - p.x) * (u - 0.1), p.z + (q.z - p.z) * (u - 0.1)));
+  if (show) console.log('crabs', hp.toFixed(2), hq.toFixed(2)); ok('q17: the crabs come down to the wash', hp > 1 && hp < 4 && hq > -0.4 && hq < 0.6 && top < 0.15, `${hp.toFixed(2)} to ${hq.toFixed(2)}, up ${top.toFixed(2)}`); ok('q17: and close to the path', Math.hypot((p.x + q.x) / 2 - at.x, (p.z + q.z) / 2 - at.z) < 28); } }
 console.log(`${n - bad} of ${n} checks`); if (bad) process.exit(1); console.log('ALL PASS'); process.exit(0);
