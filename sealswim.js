@@ -65,14 +65,14 @@ export function swimStep(b, dt, E) {
     if (!W || who > 18) b.at = 0; else {
       const a = Math.atan2(b.x - W.x, b.z - W.z) + b.side * 0.75, r = b.rad; gx = W.x + Math.sin(a) * r; gz = W.z + Math.cos(a) * r; gy = W.y + 0.5 * Math.sin(b.t * 0.6 + b.s % 7) + 0.3; v = b.cruise * (who > r * 2 ? 1.3 : 0.85); rate = 2.4; st = 0.35; roll = -b.side * 0.25; }
   } else if (act === 'bottle') {
-    hang = true; st = b.shy ? 0 : 0.75; open = 0.8; shut = b.shy && !up ? sm(1.5, 3.5, b.t) : 0; look = b.shy ? 0 : look; pt = 1.32; gy = up ? -0.24 * L : b.shy ? -0.55 * L : clamp(W ? W.y + 0.25 * L : b.y, -30, -0.55 * L);
+    hang = true; st = b.shy ? 0 : 0.75; open = 0.8; shut = b.shy && !up ? sm(1.5, 3.5, b.t) : 0; look = b.shy ? 0 : look; pt = 1.32; gy = up ? -0.24 * L : b.shy ? -0.27 * L : clamp(W ? W.y + 0.25 * L : b.y, -30, -0.55 * L);
     if (!b.shy && (!W || who > 9)) b.at = 0; if (b.shy && W && who < 10) b.at = 0;
   } else if (act === 'back') { const s = sm(0.2, 1.5, b.t) - (b.at < 1.4 ? 0 : 0), q = sm(0, 1.3, 1.3 - b.at); roll = b.side * Math.PI * (s + q); open = 0.25 * s * (1 - q); rate = 0.7; v = b.cruise * 0.9; st = 0.25; if (b.at <= dt) { b.roll -= b.side * TAU; roll = 0; } }
   else if (act === 'loop') { pt = NaN; v = b.cruise * 1.5; rate = 0.6; }
   else if (act === 'breath') {
     const up = 0.42 * L; v = b.cruise * 1.1; pmax = 1.15;
     if (b.st2 !== 1) { b.st2 = 0; gx = b.x + Math.sin(b.yaw) * 1.6; gz = b.z + Math.cos(b.yaw) * 1.6; gy = 0.4; if (b.y > -up * 0.95 - 0.12) { b.st2 = 1; b.t = 0; b.blow = true; } }
-    if (b.st2 === 1) { hang = true; pt = 1.18; open = 0.55; st = 0.6; gy = -up * Math.sin(1.18) + 0.13 - 0.55 * sm(3.0, 3.9, b.t); if (b.t > 1.7 && b.t - dt <= 1.7) b.blow = true; if (b.t > 3.9) { b.st2 = 0; b.air = 26 + 34 * rnd(b); begin(b, 'swim', 4); b.ty = Math.min(E.hy, b.y - 1.5); b.pow = 1; b.burst = 1.5; b.tx = b.x + Math.sin(b.yaw) * 7; b.tz = b.z + Math.cos(b.yaw) * 7; } }
+    if (b.st2 === 1) { hang = true; pt = 1.18; open = 0.55; st = 0.6; gy = -up * Math.sin(1.18) + 0.13 + 0.11 * L - 0.55 * sm(3.0, 3.9, b.t); if (b.t > 1.7 && b.t - dt <= 1.7) b.blow = true; if (b.t > 3.9) { b.st2 = 0; b.air = 26 + 34 * rnd(b); begin(b, 'swim', 4); b.ty = Math.min(E.hy, b.y - 1.5); b.pow = 1; b.burst = 1.5; b.tx = b.x + Math.sin(b.yaw) * 7; b.tz = b.z + Math.cos(b.yaw) * 7; } }
   } else if (act === 'bolt') { gx = b.x + b.tx * 6; gz = b.z + b.tz * 6; gy = b.y - 0.6; v = b.top * 0.95; rate = 5.2; if ((b.bub -= dt) <= 0) { b.bub = 0.12; puff(b, 2, -0.25); } }
   const fl = E.floor(b.x, b.z), lo = fl + 0.35 + 0.2 * L; gy = Math.max(gy, lo + 0.3); if (act !== 'breath' && !hang) gy = Math.min(gy, top);
   // strokes and glides: it works for a second or two, then lets itself run

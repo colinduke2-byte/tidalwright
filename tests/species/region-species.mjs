@@ -23,7 +23,8 @@ const hash = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex')
 // commit the home prices hash to d4cea7c3b9c5 again, and only tuna, swordfish, marlin, sailfish, opah, stripedmarlin and spearfish differ.
 // Big animals: the run pin was repinned (71728715b0c7 -> 152badedf173): pods come up to breathe at a pace that fits their size (with the old arc numbers put back the old hash returns).
 // Seals on land: the run pin was repinned (152badedf173 -> 37c1b8226af4): the seal's mesh has its own flippers now, and a body's size, its spacing and its share of the triangle budget come from the mesh (with the old fishrig.js put back the old hash returns).
-const PIN = { lists: 'b5f4679a907e', rod: '5a5c6292cbfb', bites: 'd4d884ea52c2', prices: 'c46eae3b4e78', run: '37c1b8226af4' };
+// Seals in the water: the run pin was repinned (37c1b8226af4 -> a1ff2ee3d950): seals live by sealswim.js, and seals and the big sharks, billfish and whales have new meshes, so their size and share of the triangle budget changed (with the old sealife.js, fishrig.js, sealrig.js and species files put back the old hash returns).
+const PIN = { lists: 'b5f4679a907e', rod: '5a5c6292cbfb', bites: 'd4d884ea52c2', prices: 'c46eae3b4e78', run: 'a1ff2ee3d950' };
 
 const SL = await imp('sealife.js');
 const F = await imp('fishing.js');
