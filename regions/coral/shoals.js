@@ -16,7 +16,7 @@ import { reefSwarm, reefSpear } from '../../reef-life.js';
 import { GARDEN, bommies } from './garden.js';
 
 export const SHOALS = { cell: 24, reach: 62, fade: 12, big: 96,   // m: how far the small ones are drawn, over how many they fade, and how far the large
-  swarm: 430, near: 20, nearR: 6, poolNear: 13, pools: { unicornfish: 26, bluetang: 26, bigeyetrevally: 44, sweetlips: 10, coraltrout: 6, cleanerwrasse: 18, bumpheadparrot: 14, napoleonwrasse: 3, greyreefshark: 6, blacktipreef: 5, moorishidol: 14, rainbowrunner: 30 } };
+  swarm: 430, near: 20, nearR: 6, poolNear: 13, pools: { unicornfish: 26, bluetang: 26, bigeyetrevally: 44, sweetlips: 10, coraltrout: 6, cleanerwrasse: 18, bumpheadparrot: 14, napoleonwrasse: 3, greyreefshark: 6, blacktipreef: 5, moorishidol: 14, rainbowrunner: 30, manta: 4 } };
 // The swarm's kinds (reef-life.js INDO_KINDS, in its order) and how large each is drawn beside its real length, as sealife.js draws its small fish larger (`show`).
 const CHROMIS = 0, ANTHIAS = 1, SNAPPER = 2, BANNER = 3, TRIGGER = 4, TANG = 5, SOLDIER = 6;
 const SWARM = [{ id: 'greenchromis', L: [0.17, 0.24] }, { id: 'lyretailanthias', L: [0.2, 0.3] }, { id: 'bluestripesnapper', L: [0.34, 0.48] }, { id: 'pennantbanner', L: [0.3, 0.4] }, { id: 'redtoothtrigger', L: [0.36, 0.52] }, { id: 'yellowtang', L: [0.28, 0.36] }, { id: 'soldierfish', L: [0.28, 0.38] }];
@@ -71,6 +71,8 @@ export function shoalPlan(ground, ix, iz, clear = null) {
     else if (w < 0.7) ring('napoleonwrasse', 1, { ...o, R: 15, sp: 0.6, up: 2, len: 1 });
     else ring('greyreefshark', 1 + ((r() * 2) | 0), { ...o, up: 3, len: 10 });
   }
+  // off a wall, two cells in five: something large passing in the open water, out where it stands dark against the blue
+  const m5 = ((ix * 7 + iz * 11) % 5 + 5) % 5; if (wall > 0.4 && d > 18 && (m5 === 2 || m5 === 3)) { const w = r(); if (m5 === 2) ring(w < 0.45 ? 'manta' : 'greyreefshark', w < 0.45 ? 1 : 2 + ((r() * 2) | 0), { R: 15 + 5 * r(), sp: w < 0.45 ? 0.8 : 1.1, up: 7 + 6 * r(), off: 15, wide: 2.5, tall: 1.2, len: 3, low: 2.5 }); else ring('greyreefshark', 1, { R: 13, sp: 1.2, up: 5, off: 12, wide: 2.5, tall: 1, len: 1, low: 2 }); }
   return out;
 }
 
@@ -107,7 +109,7 @@ export function installShoals(ctx = {}) {
     if (D.on) { const dx = x - D.x, dy = y - D.y, dz = z - D.z, R = 1.5 + 0.5 * Math.min(2, D.sp), d2 = dx * dx + dy * dy + dz * dz, m = g.wide === 2.5 ? 0 : 1; if (m && d2 < R * R) { const d = Math.sqrt(d2) || 0.01, q = (R - d) * (1 - 0.35 * d / R) / d; x += dx * q; y += dy * q * 0.7; z += dz * q; amp *= 1.5; } }
     const lid = SEA.y - 0.45; if (y > lid) y = lid;
     const ex = x - F.x, ey = y - F.y, ez = z - F.z, d = Math.sqrt(ex * ex + ey * ey + ez * ez); if (d < 0.5) return;
-    if (typeof g.k === 'number') swarm.add(g.k, v, x, y, z, yaw, pitch, lenOf(g, v) * k, d < SHOALS.nearR); else { const P = poolOf(g.k); if (P) P.add(x, y, z, yaw, pitch, lenOf(g, v) / P.sp.length * k, v * TAU + clock * 5 * (0.7 + 0.5 * amp), 0.1 + 0.12 * amp, d < SHOALS.poolNear && P.a < 9, bend); }
+    if (typeof g.k === 'number') swarm.add(g.k, v, x, y, z, yaw, pitch, lenOf(g, v) * k, d < SHOALS.nearR); else { const P = poolOf(g.k); if (P) P.add(x, y, z, yaw, pitch, lenOf(g, v) / P.sp.length * k, g.k === 'manta' ? v * TAU + clock * 1.9 : v * TAU + clock * 5 * (0.7 + 0.5 * amp), g.k === 'manta' ? 0.8 : 0.1 + 0.12 * amp, d < SHOALS.poolNear && P.a < 9, bend); }
     if (rn < RN && d < 40) { const o = rn * 4; RP[o] = x; RP[o + 1] = y; RP[o + 2] = z; RP[o + 3] = yaw; RG[rn] = g; RI[rn] = i; rn++; }
   }
   function drawGroup(g, t, night, dist, edge) {

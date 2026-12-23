@@ -10,6 +10,7 @@ import { twinMaterial } from '../../shared.js';
 import { mulberry, N, sm, TAU } from '../../islands/common.js';
 import * as S from '../../shore.js';
 import { SHAPES as GROWN, materialOf } from './growth.js';
+import { LEDGES, ledgesAt, onLedge } from './ledges.js';
 
 export const GARDEN = { cell: 12, reach: 50, fade: 10, cap: { head: 260, table: 120, stag: 210, leaf: 170, fan: 100, whip: 50, grass: 150, star: 14 }, top: -0.85, deep: 95,
   lod: { head: [18, 15], table: [14, 15], stag: [14, 13], leaf: [12, 12] },   // the full shape for the nearest [how many, within m]; plainer ones (…Far) beyond
@@ -94,6 +95,12 @@ export function gardenPlan(ground, ix, iz, clear = null) {
   if (wall > 0.3) for (let i = 0, n = Math.round((2 + 2.5 * r()) * wall * face * (0.4 + 0.6 * light)); i < n; i++) {   // and knuckles of coral on it, each with its crown: a face is never bare rock between the fans
     const X = (ix + r()) * L, Z = (iz + r()) * L, R = 0.45 + 0.6 * r(), tone = (r() * 6) | 0, u = nrm(X, Z, 0.35); put('head', X, Z, u, R, tone, 0.8, r() * TAU, 0.12);
     for (let j = 0, m = 3 + ((r() * 3) | 0); j < m; j++) { const a = j * 2.4 + tone, x = X + Math.sin(a) * R * 1.2, z = Z + Math.cos(a) * R * 1.2, k = j % 3 === 0 ? 'fan' : light > 0.3 ? (j % 3 === 1 ? 'leaf' : 'table') : 'whip'; put(k, x, z, nrm(x, z, 0.5), k === 'fan' || k === 'whip' ? 0.7 + 0.6 * r() : 0.35 + 0.3 * r(), tone + j, 1, k === 'fan' ? Math.atan2(-gx, -gz) + (r() - 0.5) : r() * TAU, 0.06); }
+  }
+  if (d > 6) for (const l of ledgesAt(ground, Math.floor(cx / LEDGES.cell), Math.floor(cz / LEDGES.cell), clear)) {   // the ledges (ledges.js) that stand in this cell: plates and heads on their tops, fans and whips off their lips, plate corals in steps down one end
+    if (Math.floor(l.x / L) !== ix || Math.floor(l.z / L) !== iz) continue; const q = mulberry(l.seed), tone = (q() * 5) | 0, side = q() < 0.5 ? -1 : 1, out = (k) => new V(l.ox * k, 1, l.oz * k).normalize(), low = l.y < -45;
+    for (let i = 0, n = 3 + Math.round(l.w * 0.9); i < n; i++) { const u = -0.82 + 1.64 * (i + 0.6 * q()) / n, t = q(), k = t < 0.34 ? 'table' : t < 0.6 ? 'leaf' : t < 0.78 ? 'head' : low ? 'whip' : 'stag', p = onLedge(l, u, 0.35 + 0.5 * q()); put(k, p[0], p[2], out(0.12), k === 'head' ? 0.3 + 0.4 * q() : k === 'table' ? 0.6 + 0.6 * q() : 0.4 + 0.4 * q(), tone + (i % 3 === 0 ? 1 : 0), 1, q() * TAU, 0.05, p[1]); }
+    for (let i = 0, n = 2 + Math.round(l.w * 0.5); i < n; i++) { const u = -0.75 + 1.5 * (i + q()) / n, p = onLedge(l, u, 0.95); put(q() < 0.7 ? 'fan' : 'whip', p[0], p[2], out(1.1), 0.9 + 0.9 * q(), tone + (i & 1), 1, Math.atan2(l.ox, l.oz) + (q() - 0.5) * 0.8, 0.05, p[1] - 0.1 * l.H); }
+    for (let i = 0, n = 4 + ((q() * 3) | 0), u = side * (0.72 * l.w), fall = l.H / l.D; i < n; i++) { const o = l.D * 0.35 + i * 0.85, s = 1.15 + 0.7 * q() - 0.07 * i, x = l.x + l.tx * (u + side * i * 0.35 * (i & 1 ? 1 : -0.4)) + l.ox * o, z = l.z + l.tz * (u + side * i * 0.35 * (i & 1 ? 1 : -0.4)) + l.oz * o; put('table', x, z, out(0.1), s, tone + 2, 0.9, q() * TAU, 0, ground(x, z) + 0.12 * s * fall); }
   }
   const flat = 1 - wall, hard = sm(-0.12, 0.3, grow + 0.35 * sm(0.06, 0.25, slope));
   if (flat > 0.25 && d < 60) {
