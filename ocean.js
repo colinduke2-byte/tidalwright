@@ -1209,7 +1209,7 @@ const WATER_FRAG = /* glsl */`
       float seenL = dot(seen, vec3(0.2126, 0.7152, 0.0722)), pale = smoothstep(${glf(SEA_LOOK.reefLo)}, ${glf(SEA_LOOK.reefHi)}, seenL / max(uSeaKey, 0.03));
       // A reef under a few metres of clear water, looked down on from a boat near by, keeps its own colours (gold, violet, rust): the water
       // takes and washes less of what is dark there. It fades with depth, with distance and at a low angle; pale sand stays turquoise.
-      float reefK = (1.0 - pale) * (1.0 - smoothstep(2.5, 13.0, th * cosT)) * (1.0 - smoothstep(30.0, 110.0, camDist)) * smoothstep(0.03, 0.30, V.y) * (1.0 - uDive) * (1.0 - uMurk);
+      float reefK = (1.0 - smoothstep(0.26, 0.60, seenL / max(uSeaKey, 0.03))) * (1.0 - smoothstep(3.0, 14.0, th * cosT)) * (1.0 - smoothstep(45.0, 140.0, camDist)) * smoothstep(0.01, 0.20, V.y) * (1.0 - uDive) * (1.0 - uMurk);
       sigma *= mix(vec3(1.0), vec3(${SEA_LOOK.reefKeep.map(glf).join(', ')}), reefK);
       vec3 T = exp(-sigma * (th + 1.1 * th * cosT));
       // Reefs to steer by: under a metre or more of water the dark of coral, rock and grass goes darker and pale sand paler, so
@@ -1234,7 +1234,7 @@ const WATER_FRAG = /* glsl */`
         dv *= 1.12 * mix(1.0, 0.62, uNight);
         seen = mix(seen, max(dv, 0.0), uDive);
       }
-      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), (1.0 - 0.75 * uDive) * mix(${glf(SEA_LOOK.washTop)}, -0.30, reefK) * (1.0 - exp(-th * ${glf(SEA_LOOK.washTopK)})));   // (below 0: a little more colour than it has, to be read through the glitter)
+      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), (1.0 - 0.75 * uDive) * mix(${glf(SEA_LOOK.washTop)}, ${glf(SEA_LOOK.reefSat)}, reefK) * (1.0 - exp(-th * ${glf(SEA_LOOK.washTopK)})));   // (below 0: a little more colour than it has, to be read through the glitter)
       seen = max(seen, 0.0);
       // the light the water itself sends back: the colour of the water seen from inside it (sky.js uwShallow, uwDeep, as the
       //  toon tint used before), cyan over the shallows to cobalt, carrying the sea zone's tint; dimmer in murky or dark water.
@@ -1248,7 +1248,7 @@ const WATER_FRAG = /* glsl */`
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-    if (underK > 0.0) gl_FragColor = vec4(mix(twToSrgb(under), gl_FragColor.rgb, alpha * (1.0 - 0.35 * reefSee)), 1.0);   // (mixed as the blend did: in display values)
+    if (underK > 0.0) gl_FragColor = vec4(mix(twToSrgb(under), gl_FragColor.rgb, alpha * (1.0 - ${glf(SEA_LOOK.reefClear)} * reefSee)), 1.0);   // (mixed as the blend did: in display values)
 #ifdef TW_DEBUG_FLAT
     gl_FragColor = vec4(0.0, 1.0, 0.0, 1.0);   // tests/water/hullmask.mjs: every water pixel flat green, to count where the sea is drawn
 #endif

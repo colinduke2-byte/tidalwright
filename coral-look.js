@@ -45,7 +45,7 @@ export const REEF_SCHEMES = {
   cays: { at: [4300, -300], crust: ['#c27c70', '#c29038', '#a0953e', '#cc5f2c', '#b84a48'], pal: {   // Lantern Cays: amber, apricot and rust
     star: ['#b88a44', '#a8803e', '#b06a42', '#97863e', '#c09a56', '#a0603c'], brain: ['#bc9a40', '#b08a3c', '#a89440', '#c48c48'], stag: ['#c8963e', '#bc7f38', '#cfa24e'], elk: ['#c0853a', '#b57732', '#cc9444'], finger: ['#c8a850', '#c08a4a', '#b89a4a'], lettuce: ['#b48a3e', '#a87a3a', '#96863e'],
     fan: ['#c88f34', '#b8562e', '#d0a040', '#a84a3a', '#8e4e86'], whip: ['#b87a38', '#a85a3a', '#c49a48'], tube: ['#d4a82e', '#c8702e', '#d8b84a'], encrust: ['#cc7a34', '#d49a3c', '#c05a3c', '#b8788a'], rope: ['#bc3e30', '#c85a32'], barrel: ['#a05a38', '#94503a'] } },
-  volcano: { at: [-2700, 1500], crust: ['#84404c', '#8a3a3c', '#54564c', '#d0682c', '#b8942e'], pal: {} },   // Emberpeak: black rock, crimson crusts, sulphur yellow
+  volcano: { at: [-2700, 1500], crust: ['#7a3642', '#943c34', '#42443f', '#d8782c', '#4a4442'], pal: {} },   // Emberpeak: black rock, crimson crusts, sulphur yellow
   kelp: { at: [-4300, -1900], crust: ['#a8486e', '#9a6a3a', '#7a7434', '#c4602e', '#d8cdb4'], pal: {} },   // Stillwater Rock: magenta crusts and rust under the green
   coral: { region: 'coral', crust: ['#c06a9c', '#6f9a92', '#93a458', '#e0884a', '#7a62b8'], pal: {} },     // the coral chain: every colour, clearest water (its colonies: regions/coral/reefs.js)
   north: { region: 'north', crust: ['#8e4a60', '#7d7a46', '#6a6a34', '#c06a3a', '#d6cbb8'], pal: {} },     // the north: maroon, rust and white
@@ -229,7 +229,7 @@ const WRECK_FRAG = `#include <normal_fragment_maps>
       vec3 n = normalize(vCoN); if (!gl_FrontFacing) n = -n; vec3 w = coW(n), dx = dFdx(vCoO), dy = dFdy(vCoO); vec4 b = coTri(vCoO + 2.3, w, dx, dy, 0.23), s = coTri(vCoO, w, dx, dy, 1.1);
       float up = smoothstep(0.45, 0.8, (vTwNormal * (gl_FrontFacing ? 1.0 : -1.0)).y), q = (abs(n.y) > 0.6 ? vCoO.x : vCoO.y) / 0.34, l = abs(fract(q) - 0.5) * 2.0, fw = fwidth(q);
       float seam = (0.4 + 0.6 * s.b) * smoothstep(0.86, 0.98, l) * (1.0 - smoothstep(0.25, 0.8, fw)), tone = fract(sin(floor(q) * 12.9898) * 43758.5453) - 0.5;
-      vec3 c = diffuseColor.rgb; c *= 0.82 * (1.0 + 0.22 * tone * (1.0 - smoothstep(0.25, 0.8, fw))) * (1.0 - 0.42 * seam) * (0.78 + 0.44 * s.a);
+      vec3 c = diffuseColor.rgb * vec3(1.12, 0.98, 0.84); c *= 0.82 * (1.0 + 0.22 * tone * (1.0 - smoothstep(0.25, 0.8, fw))) * (1.0 - 0.42 * seam) * (0.78 + 0.44 * s.a);
       float lum = dot(c, vec3(0.3, 0.55, 0.15)) + 0.02;
       float g1 = smoothstep(0.54, 0.62, b.a + (s.a - 0.5) * 0.45), g2 = smoothstep(0.56, 0.62, 1.0 - b.a + (s.b - 0.5) * 0.4), g3 = smoothstep(0.60, 0.65, b.r * 0.35 + b.g * 0.25 + s.a * 0.45);
       c = mix(c, lum * vec3(1.30, 0.78, 0.84), g1 * 0.6 * (1.0 - up)); c = mix(c, lum * vec3(0.72, 0.90, 0.50), g2 * 0.7); c = mix(c, lum * vec3(1.45, 0.98, 0.45), g3 * 0.5);

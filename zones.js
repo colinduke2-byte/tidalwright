@@ -987,9 +987,9 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   // The meadow between the tufts, for a diver's own neighbourhood: thick where it is thick already. Its tufts are a hair narrower one way, which is how the shader knows them.
   const fillStream = new CellStream(20, FLAT_FILL + 6, (i, j, cx, cz, r) => {
     const fill = []; if (!nearZone('flats', cx, cz, 15)) return null;
-    for (let k = 0; k < 280; k++) {
+    for (let k = 0; k < 460; k++) {
       const x = cx + (r() - 0.5) * 20, z = cz + (r() - 0.5) * 20, dens = 0.5 + 0.5 * N(x * 0.03 - 11, z * 0.03 + 5) + 0.3 * N(x * 0.11, z * 0.11);
-      if (r() > sm(0.38, 0.72, dens) || !nearZone('flats', x, z, 0)) continue;
+      if (r() > sm(0.28, 0.66, dens) || !nearZone('flats', x, z, 0)) continue;
       const g = ground(x, z); if (g > -0.6 || g < -7) continue;
       const s = 0.85 + r() * 0.6; pushRec(fill, x, g - 0.03, z, r() * TAU, s, s * (0.55 + r() * 0.6) * Math.min(1, -g / 1.2), s * 0.94);
     }

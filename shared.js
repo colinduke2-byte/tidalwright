@@ -68,7 +68,7 @@ export const SEA_LOOK = {
   washTop: 0.85,     // seen from above through the water (refraction): at most this share,
   washTopK: 0.7,     //   per metre of water the light crosses
   reefDark: 0.42, sandLight: 1.10, reefLo: 0.07, reefHi: 0.36,   // seen from above: how much darker coral and rock and lighter sand are drawn, between these brightnesses (at noon)
-  reefKeep: [0.30, 0.75, 0.95], reefNear: 1.25,   // seen from a boat close over a shallow reef: this share of the red, green and blue the water takes, and its brightness there
+  reefKeep: [0.18, 0.45, 0.55], reefNear: 1.7, reefSat: -0.75, reefClear: 0.6,   // seen from a boat close over a shallow reef: this share of the red, green and blue the water takes, its brightness, its colour (below 0: more than it has, to be read through the water) and how much of the surface's own colour is left off
   deepLiftG: 0.12,   // dive.js: green and blue added to the deep-water fog by day, so deep water stays a full blue,
   deepLiftB: 0.15,   //   not indigo, as the water takes the red and green away
   hazeK: 0.4,        // dive.js: how far the water's colour is drawn from pure blue toward the pale blue-green of light scattered in it (by day),
@@ -312,8 +312,8 @@ export function applyWaterTint(mat, onShader, key = '') {
           float cone = 1.2 * exp(-1.6 * u2) * win * win;
           float fall = 1.0 - clamp(dist / uTwSpotPos.w, 0.0, 1.0);
           float s = 1.9 * cone * fall * fall * (0.4 + 0.6 * max(dot(n, -d), 0.0)); s /= 1.0 + 0.95 * s;   // (even from an arm's length to ten metres: a pillar beside him is not burnt white)
-          float sp = max(1.0 - dist / 7.5, 0.0);                                                          // what the water round the lamp throws back: the reef at his side shows too
-          return uTwSpotCol * (s + 0.34 * sp * sp * (0.55 + 0.45 * dot(n, -d)));
+          float sp = max(1.0 - dist / 11.0, 0.0);                                                        // what the water round the lamp throws back: the reef at his side shows too
+          return uTwSpotCol * (s + 0.62 * sp * sp * (0.55 + 0.45 * dot(n, -d)));
         }
         vec3 twLamps(vec3 p, vec3 n) {
           vec3 acc = vec3(0.0);
@@ -401,7 +401,7 @@ export function applyWaterTint(mat, onShader, key = '') {
             * (1.0 - exp(-(depth + twDist * ${glf(SEA_LOOK.washUwDist)}) * ${glf(SEA_LOOK.washUwK)})));${vivid}
           // the blue of the water all round fills the sides the sun does not reach, so shapes turn from sunlit to blue, not to grey
           vec3 lit = twBase * att * (1.0 + ${SANDY.test(key) ? '0.02' : '0.22'} * up) + twBase * mix(uTwUwFog[1], vec3(dot(uTwUwFog[1], vec3(0.2126, 0.7152, 0.0722))) * vec3(0.85, 1.0, 1.15), 0.88 * twEye) * (0.75 - 0.6 * up + ${glf(SEA_LOOK.deepFill)} * smoothstep(5.0, 20.0, depth)) * (1.0 - exp(-depth * 0.35)) + uCaustic * caus * 0.6 * att.g;
-          lit += diffuseColor.rgb * (twLamp + twSpot(vTwWorld, twNn));
+          vec3 twSp = twSpot(vTwWorld, twNn); lit += diffuseColor.rgb * (twLamp + twSp); float twLitK = 1.0 - 0.7 * min(twSp.g * 1.6, 1.0);   // (what the torch lights cuts through the dark water)
           if (uTwSpotFl > 0.0) {   // the blue-glass lamp (divelights.js): saturated colours glow their own hue in its cone, sand and rock stay dark
             float twMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), twSat = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - twMn;
             vec3 twHue = (diffuseColor.rgb - twMn) / max(twSat, 0.001);
@@ -410,7 +410,7 @@ export function applyWaterTint(mat, onShader, key = '') {
           float twUp = twTo.y / max(twDist, 0.001);
           vec3 twFogC = twUp > 0.0 ? mix(uTwUwFog[1], uTwUwFog[0], smoothstep(0.0, 1.0, twUp)) : mix(uTwUwFog[1], uTwUwFog[2], smoothstep(0.0, 1.0, -twUp));
           // with distance the water takes red first, then green: far things go blue-green before they are lost in it
-          gl_FragColor.rgb = mix(lit, twFogC, 1.0 - exp(-twDist * (1.0 + twDist * 0.012) * mix(0.36, 1.0, smoothstep(8.0, 36.0, twDist)) * uTwUw.y * vec3(1.5, 1.0, 0.84)));   // (more than in step with the distance: clear near by, and no edge where the far floor ends)
+          gl_FragColor.rgb = mix(lit, twFogC, twLitK - twLitK * exp(-twDist * (1.0 + twDist * 0.012) * mix(0.36, 1.0, smoothstep(${/wreck/.test(key) ? '14.0, 64.0' : '8.0, 36.0'}, twDist)) * uTwUw.y * vec3(1.5, 1.0, 0.84)));   // (more than in step with the distance: clear near by, and no edge where the far floor ends)
         } else {
         if (vTwWorld.y < 0.0) {
           float depth = -vTwWorld.y;
