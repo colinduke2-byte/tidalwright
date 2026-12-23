@@ -287,8 +287,9 @@ const TAILS = {
 };
 
 function addTail(m, sp, F) {
-  const T = sp.tail;
+  let T = sp.tail;
   if (!T || T.kind === 'none') return;
+  if (sp.plan === 'seal') T = { ...T, kind: 'emarginate', span: T.span * 0.55 };   // a seal's hind flippers, held together: a small closed fan, not a fish's fork
   const L = F.L, Lt = T.len * L, H = T.span * L / 2, S = F.sec(1), flat = T.kind === 'fluke' || !!T.flat;   // flat: the tail lies level (whales, flatfish)
   const rt = (flat ? S.w : (S.dt + S.db) / 2) * 0.9;
   const pts = [[0, rt], ...TAILS[T.kind](Lt, H, T), [0, -rt]];
@@ -844,7 +845,7 @@ export const PLANS = {
   seal: P({ family: 'seal', note: 'Seals and sea lions: a round head, a plump body and hind flippers.',
     shape: { at: [0, 0.05, 0.12, 0.19, 0.4, 0.66, 0.86, 1], depth: [0.05, 0.1, 0.13, 0.14, 0.21, 0.18, 0.09, 0.05],
       width: [0.05, 0.1, 0.13, 0.14, 0.22, 0.18, 0.08, 0.05], centre: [-0.01, 0, 0.005, 0, 0, 0, 0, 0], belly: 0.5 },
-    tail: { kind: 'emarginate', len: 0.14, span: 0.15 }, dorsal: 'none', pectoral: 'none', pelvic: 'none', anal: 'none', eye: { at: 0.07, r: 0.022, ang: 28 },
+    tail: { kind: 'forked', len: 0.15, span: 0.26 }, dorsal: 'none', pectoral: 'none', pelvic: 'none', anal: 'none', eye: { at: 0.07, r: 0.022, ang: 28 },
     fins: [{ t: 'pectoral', at: 0.28, root: 0.06, h: 0.12, sweep: 0.5, elev: -45, ang: -40, shape: 'round', flap: 1 }],
     line: [-0.45, 0.15, 0.14], swim: { mode: 'lateral', freq: 1.1, amp: 0.1, waves: 0.6, head: 0.02, start: 0.45, pow: 2.0, flap: [0.25, 0, 0, 0.5] }, pace: 1.6 }),
   squid: P({ family: 'squid', note: 'Squid: a long mantle with a fin at the tip, big eyes and trailing arms.',
