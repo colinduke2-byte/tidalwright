@@ -29,11 +29,11 @@ export default [
       'A tall black fin, a white patch behind each eye and a pale chin make them easy to know.',
     ],
     body: {
-      plan: 'dolphin', deep: 1.1, wide: 1.1, dorsal: 'single',
+      plan: 'dolphin', deep: 1.1, wide: 1.1, parts: { dorsal: { at: 0.42, root: 0.13, h: 0.165, sweep: 0.6 } },   // (one tall fin: a 'dorsal' set would be added to the plan's own)
       colors: { dorsal: '#14171c', flank: '#1c2026', belly: '#f2f4f4', fin: '#14171c' },
       pattern: [
         { type: 'patch', at: 0.2, around: 0.2, size: [0.09, 0.05], colour: '#f2f4f4' },
-        { type: 'saddle', n: 1, from: 0.5, to: 0.6, width: 1, bottom: 0.2, colour: '#8c929a' },
+        { type: 'saddle', n: 1, from: 0.52, to: 0.68, width: 1, bottom: 0.3, colour: '#737a83' },
       ],
     },
   },
@@ -63,7 +63,7 @@ export default [
       'It rolls at the surface without leaping, so a quiet sea is the best time to spot one.',
     ],
     body: {
-      plan: 'dolphin', deep: 0.9, wide: 0.9, dorsal: 'low', eye: 'small',
+      plan: 'dolphin', deep: 0.9, wide: 0.9, parts: { dorsal: { at: 0.44, root: 0.13, h: 0.055, sweep: 0.5, shape: 'tri' } }, eye: 'small',
       colors: { dorsal: '#3a4048', flank: '#7c8288', belly: '#eceeee', fin: '#33383e' },
     },
     beh: { kind: 'pod', groups: 1, count: 2, radius: 4, sep: 2, sepK: 2, pull: 0.3, agility: 1.4, near: [12, 24], turn: 0.8, minWater: 2.5, bow: false },

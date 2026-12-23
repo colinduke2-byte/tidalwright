@@ -204,7 +204,7 @@ export function shape(I) {
       out.lerp(olive, (1 - dry) * 0.35 * sm(0.1, 0.6, N(x * 0.06 + 11, z * 0.06 + 5)) * sm(0.4, 1.0, h));   // sedge and seedlings over it in places
     }
     if (h > 0.6 && h < 5) {   // low green in drifts on the higher mud, and the fallen leaves of the trees
-      const d1 = N(x * 0.09 - 5, z * 0.09 + 13) + 0.45 * N(x * 0.31 + 2, z * 0.31), d2 = N(x * 0.12 + 21, z * 0.12 - 9) + 0.5 * N(x * 0.5, z * 0.5 + 6), k = sm(0.6, 1.1, h), gr = sm(0.0, 0.45, d1);
+      const d1 = N(x * 0.09 - 5, z * 0.09 + 13) + 0.45 * N(x * 0.31 + 2, z * 0.31), d2 = N(x * 0.12 + 21, z * 0.12 - 9) + 0.5 * N(x * 0.5, z * 0.5 + 6), k = sm(0.6, 1.1, h), gr = sm(0.0, 0.45, d1) * sm(0.8, 1.4, h);
       out.lerp(moss, k * 0.65 * gr); out.lerp(litter, k * 0.4 * sm(0.2, 0.6, d2) * (1 - gr));
     }
     return farm(x, z, h, ny, out);

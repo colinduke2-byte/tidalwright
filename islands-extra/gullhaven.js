@@ -570,6 +570,25 @@ export function gullFar(I, S, shp) {
 // ---------------------------------------------------------------------------------------------------------------------
 const setMix = (out, a, b, t) => { const A = PP.C(a), B = PP.C(b), k = clamp(t, 0, 1); out[0] = A.r + (B.r - A.r) * k; out[1] = A.g + (B.g - A.g) * k; out[2] = A.b + (B.b - A.b) * k; };
 
+/** The sea in the shut mouth: surging, streaked with torn foam, broken off unevenly where the rock takes over and under the sea outside. (A flat disc stood before the hole.) */
+function curtainWater(mat, R) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = SHARED.time;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCw = vec3(position.xy, (modelMatrix * vec4(position, 1.0)).y);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vCw; uniform float uTime;
+      float ch(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
+      float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ch(i), ch(i + vec2(1.0, 0.0)), f.x), mix(ch(i + vec2(0.0, 1.0)), ch(i + 1.0), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { vec2 p = vCw.xy; float r = length(p), sw = 0.5 + 0.5 * sin(uTime * 1.5), y = p.y - 0.35 * sw;
+        float n = cn(p * 1.7 + 9.0) * 0.6 + cn(p * 4.3 + vec2(0.0, uTime * 0.25)) * 0.4, st = cn(vec2(p.x * 2.4 + 0.8 * cn(p * 1.3), y * 5.0)) * 0.6 + cn(vec2(p.x * 6.0, y * 11.0) + 31.0) * 0.4;
+        float edge = 1.0 - smoothstep(${(R - 0.35).toFixed(2)}, ${(R + 0.3).toFixed(2)}, r + (n - 0.5) * 0.7), rim = smoothstep(${(R - 1.3).toFixed(2)}, ${(R - 0.2).toFixed(2)}, r + (n - 0.5) * 1.1);
+        float foam = smoothstep(0.62, 0.74, st + 0.16 * rim + 0.07 * sw) * 0.75;
+        diffuseColor.rgb = mix(diffuseColor.rgb * mix(0.34, 0.62, smoothstep(-1.5, 1.6, y + n)), diffuseColor.rgb * 0.4 + vec3(0.5) * dot(diffuseColor.rgb, vec3(0.9)), foam);
+        diffuseColor.a *= edge * smoothstep(-0.25, 0.1, vCw.z); if (diffuseColor.a < 0.01) discard; }`);
+  };
+}
+
 export function createGullhaven({ world, state, player = null, ui, root, onPlace }) {
   const sh = world.field && world.field.shapes ? world.field.shapes.find((s) => s.I.id === GULL.id) : null;
   const plan = sh && sh.shape && sh.shape.gull;
@@ -648,7 +667,7 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
     water.position.set(mi.x + C.rx * 5.2, 0, mi.z + C.rz * 5.2); water.renderOrder = 3; water.name = 'isx-gate-water'; group.add(water);
     // seen from outside, the flooded mouth: a sheet of sea filling the hole in the rock face (fades in as the tide rises)
     const curtain = new THREE.Mesh(new THREE.CircleGeometry(C.mouthR + 0.7, 20), new THREE.MeshBasicMaterial({ color: '#4fa6b4', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
-    curtain.position.set(face.x + C.rx * 0.6, mo.y, face.z + C.rz * 0.6); curtain.rotation.y = Math.atan2(C.rx, C.rz); curtain.renderOrder = 3; curtain.name = 'isx-gate-curtain'; group.add(curtain);
+    curtainWater(curtain.material, C.mouthR); curtain.position.set(face.x + C.rx * 0.6, mo.y, face.z + C.rz * 0.6); curtain.rotation.y = Math.atan2(C.rx, C.rz); curtain.renderOrder = 3; curtain.name = 'isx-gate-curtain'; group.add(curtain);
     // the chest on the beach (until taken)
     const cy = world.groundAt(C.chest.x, C.chest.z), cb = new PP.Batch(); PP.chest(cb, C.chest.x, cy, C.chest.z, C.th + Math.PI, 0.85, false);
     const chestMesh = cb.mesh(res.lightAt); group.add(chestMesh);
@@ -684,7 +703,7 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
       ui.toast('You wait in the dark while the sea falls', `${h < 1 ? 'Less than an hour' : `About ${Math.round(h)} hours`} later the mouth of the cave is clear again.`);
     } });
 
-  let said = { shut: -1e9, trapped: false, open: false }, sprayT = 0;
+  let said = { shut: -1e9, trapped: false, open: false }, sprayT = 0, surge = 0;
   const api = {
     plan, C,
     get open() { return isOpen(); },
@@ -729,8 +748,8 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
       st.curtain.material.opacity = 0.88 * sm(0.35, 0.9, k); st.curtain.visible = k > 0.35;
       const shut = !isOpen();
       if (shut && (sprayT -= dt) <= 0) {   // the sea works at the shut mouth: a slap of water now here, now there
-        sprayT = 0.25 + 0.5 * Math.random(); const a = (Math.random() * 2 - 1) * 1.4, x = face.x + C.tx * a + C.rx * 0.5, z = face.z + C.tz * a + C.rz * 0.5;
-        touch.drops(5, x, wy, z, 0.15, 1.2 + 1.2 * Math.random(), 0.5, 0.014, C.rx * 0.7, C.rz * 0.7); touch.foam(1, x + C.rx, z + C.rz, 0.3, 0.3, 2.4, 0.6);
+        sprayT = 0.2 + 0.35 * Math.random(); surge = (surge + 1) % 13; const big = surge < 3, a = (Math.random() * 2 - 1) * C.mouthR * 0.9, x = face.x + C.tx * a + C.rx * 0.8, z = face.z + C.tz * a + C.rz * 0.8, y = Math.random() < 0.6 ? 0.05 : mo.y + Math.sqrt(Math.max(0, C.mouthR * C.mouthR - a * a)) - 0.1;   // at the sea's edge or along the lip; every few seconds a swell comes home harder
+        touch.drops(big ? 12 : 5, x, y, z, 0.2, (big ? 2.2 : 1) + 1.2 * Math.random(), 0.6, big ? 0.02 : 0.015, C.rx * (big ? 1.3 : 0.7), C.rz * (big ? 1.3 : 0.7)); touch.foam(big ? 3 : 1, x + C.rx * 0.7, z + C.rz * 0.7, 0.5, big ? 0.5 : 0.35, 3, 0.75, 0.6);
       }
       // places and messages
       if (player) {

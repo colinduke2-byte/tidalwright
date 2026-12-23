@@ -11,6 +11,7 @@ import { RIG } from './ship.js';
 import { potPlace } from './pothaul.js';
 import { SHARED } from './shared.js';
 import { floatOn } from './boatride.js';
+import { touch } from './watertouch.js';   // the line cutting the sea, the pot breaking it and running off
 const LOG_FLOAT = { half: 1.5, beam: 0.35, sink: 0.12, share: 0.85, lag: 0.25 }, LOG_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);   // (its geometry lies along x)
 const POT_FLOAT = { half: 0.25, beam: 0.25, sink: -0.05, share: 0.9, lag: 0.05, wind: 0.16 };
 // Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
@@ -57,6 +58,7 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
   const spent = [], place = { x: 0, y: 0, z: 0 };   // spent: a pot just hauled stands on deck a moment before it is stowed
   view.potHeld = (id, h, at) => { const e = pots.get(id); if (!e) return; e.h = h; e.at = at; if (!h) { e.pot.position.set(e.p.x, world.groundAt(e.p.x, e.p.z) + 0.02, e.p.z); e.pot.rotation.z = 0; } };
   view.potDone = (id) => { const e = pots.get(id); if (!e || !boat) return; e.keep = true; e.pot.userData.at = boat.group.worldToLocal(e.pot.position.clone()); };
+  view.potCast = (id) => { const e = pots.get(id); if (e) e.sink = -1; };   // just put over the side: it goes in with a plunge and sinks, bubbling
   view.potPlace = (id) => { const e = pots.get(id); return e ? e.pot.position : null; };
   view.potRemoved = (id) => {
     const e = pots.get(id); if (!e) return; root.remove(e.pot, e.buoy, e.line); if (e.keep) { spent.push(e.pot); root.add(e.pot); e.pot.userData.t = 1.6; } e.line.geometry.dispose(); e.line.material.dispose(); pots.delete(id);
@@ -248,6 +250,17 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
   view.addUpdate = (f) => updates.push(f);
   view.THREE = THREE; view.S = S; view.Kit = Kit;
 
+  /** What a pot coming up does to the sea: its line cuts it, it boils up under the surface, breaks it, and hangs there running off. */
+  function potWater(e, A, sea, dt) {
+    const q = e.pot.position, u = e.h.u, up = Math.max(0, u - (e.lu ?? u)) / Math.max(dt, 1e-3); e.lu = u;
+    if (q.y + 0.3 < sea) { const k = Math.min(1, Math.max(0, (A.rail.y - sea) / Math.max(0.2, A.rail.y - q.y - 0.3))); touch.line(e.cut || (e.cut = {}), A.rail.x + (q.x - A.rail.x) * k, A.rail.z + (q.z - A.rail.z) * k, A.rail.x, A.rail.y, A.rail.z, Math.min(1, 0.3 + up * 5), dt); }
+    else if (e.cut) e.cut.on = false;
+    const dep = sea - q.y - 0.4;
+    if (dep > 0 && dep < 1.6) { e.boil = (e.boil || 0) + dt * (1.6 - dep) * (1 + 14 * up); for (; e.boil > 1; e.boil--) { touch.foam(1, q.x, q.z, 0.3, 0.12 + 0.12 * (1.6 - dep), 1.5, 0.5); touch.bubbles(2, q.x, q.y + 0.35, q.z, 0.25); } }
+    if (dep <= 0 && !e.out) { e.out = true; e.wet = 1; touch.foam(4, q.x, q.z, 0.35, 0.28, 2.6, 0.65); touch.drops(14, q.x, sea, q.z, 0.3, 1.3, 0.5, 0.014); touch.ring(q.x, q.z, 1.5, 1.8, 0.9); } else if (dep > 0.2) e.out = false;
+    if (e.wet > 0 && dep <= 0) { e.wet = Math.max(0, e.wet - dt / 5); touch.stream(e, q.x, q.y - 0.02, q.z, 1, 0, 0.55, e.wet, dt); }
+  }
+
   view.update = (dt, t, focus, info) => {
     _focus.set(focus.x, focus.y ?? 0, focus.z);
     for (const e of pots.values()) {
@@ -258,8 +271,16 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
         place.y = world.groundAt(p.x, p.z) + 0.02; place.x = p.x; place.z = p.z; potPlace(e.h, place, A.rail, A.side, A.deck, sea, e.pot.position);
         e.pot.rotation.z = 0.12 * Math.sin(t * 2.3) * Math.min(1, e.h.u * 4) * (1 - e.h.u); e.buoy.position.set(A.deck.x, A.deck.y + 0.15, A.deck.z); e.buoy.rotation.set(0, 0, 1.4); e.buoy.visible = e.h.u < 0.9;
         const a = e.line.geometry.attributes.position; a.setXYZ(0, A.rail.x, A.rail.y + 0.05, A.rail.z); a.setXYZ(1, e.pot.position.x, e.pot.position.y + 0.3, e.pot.position.z); a.needsUpdate = true;
+        potWater(e, A, sea, dt);
         continue;
       }
+      if (e.sink !== undefined) {
+        const s = ocean ? ocean.heightAt(p.x, p.z, t) : 0, y0 = world.groundAt(p.x, p.z) + 0.02;
+        if (e.sink < 0) { e.sink = 0; touch.entry(p.x, p.z, 3.2, 0.25); }
+        e.sink += dt; const y = s - 0.2 - 1.6 * e.sink, air = Math.max(0, 1 - e.sink / 5); if (air > 0 && y < s - 0.3) { e.air = (e.air || 0) + dt * 5 * air; for (; e.air > 1; e.air--) touch.bubbles(2, p.x, y + 0.4, p.z, 0.25); if (e.sink < 2.4 && Math.random() < dt * 3 * air) touch.foam(1, p.x, p.z, 0.25, 0.14, 1.6, 0.5); }
+        e.pot.position.y = Math.max(y0, y); if (y <= y0) { e.sink = undefined; touch.silt(6, p.x, y0, p.z, 0.4, 0.6); }
+      }
+      if (d < 40) touch.cut(e.lap || (e.lap = {}), p.x, p.z, dt, 0.06);   // the sea laps at its buoy
       const ready = info && info.ready(p); e.buoy.position.set(p.x, 0, p.z); floatOn(e.buoy, ocean, t, p.x, p.z, p.id, POT_FLOAT); const by = e.buoy.position.y;   // a light buoy: flat on the water, leaning downwind
       e.buoy.scale.setScalar(ready ? 1.12 : 1);
       const a = e.line.geometry.attributes.position; a.setXYZ(0, p.x, by, p.z); a.setXYZ(1, p.x, e.pot.position.y + 0.3, p.z); a.needsUpdate = true;

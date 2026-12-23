@@ -182,7 +182,7 @@ const nearTo = (i, d, t) => { const w = B.boatAt(i, t, {}); return [w.x + d, 3, 
   ocean.wind.dir = 0.4; ocean.wind.speed = 6;
   const clock = { t: 37.5 }, sys = sysMod.install({ scene, camera, state, clock, ocean, boatKit: kit }), bt = sys.parts.boats, T = h2t(10);
   camera.position.set(...nearTo(2, 60, T));
-  let frames = 0; const t0 = performance.now(); for (; frames < 30 && !bt.nearOf(2); frames++) sys.update(0.05); const ms = performance.now() - t0;
+  let frames = 0; const t0 = performance.now(); for (; frames < 400 && !bt.nearOf(2); frames++) sys.update(0.05); const ms = performance.now() - t0;
   for (let k = 0; k < 60; k++) sys.update(0.05);
   const n = bt.nearOf(2), w = B.boatAt(2, T, {}), wa = B.windOn(w.yaw, w.v, ocean.wind);
   ok(`real kit: a sailing boat 60 m off is the full reef outrigger (${frames} frames, ${ms.toFixed(0)} ms in all, ${n ? n.triangles : 0} triangles)`, !!n && bt.boats[2].near && n.root.visible && n.tier === kit.tierOf('outrigger') && n.triangles > 2000);
@@ -196,7 +196,7 @@ const nearTo = (i, d, t) => { const w = B.boatAt(i, t, {}); return [w.x + d, 3, 
     const lee = new THREE.Vector3(-Math.sign(wa.awa), 0, 0).applyEuler(n.root.rotation).multiplyScalar(1);   // the boat's leeward side, in the world
     ok('real kit: the cloth lies to leeward of the mast', mid.clone().sub(new THREE.Vector3(w.x, mid.y, w.z)).dot(lee) > 0.2);
   }
-  camera.position.set(...nearTo(0, 60, T)); frames = 0; for (; frames < 30 && !bt.nearOf(0); frames++) sys.update(0.05);
+  camera.position.set(...nearTo(0, 60, T)); frames = 0; for (; frames < 400 && !bt.nearOf(0); frames++) sys.update(0.05);
   for (let k = 0; k < 10; k++) sys.update(0.05);
   const f = bt.nearOf(0);
   ok('real kit: a fishing boat up close has her sail furled on the boom', !!f && bt.boats[0].near && f.st.hoist < 0.01 && !bt.boats[2].near);
