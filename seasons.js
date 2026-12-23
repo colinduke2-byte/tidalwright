@@ -48,19 +48,19 @@ export const LOOK = {
   festR: 420,                                          // m: festival dressing is built within this of the place
   flagCols: ['#c8463c', '#e8b83a', '#2f6fb7', '#f2eee2', '#3a9a62'],
   coral: { n: 700, r: 150, rise: 0.06, cols: ['#ffe6d0', '#ffd2c4', '#fff3dc'], showR: 1100 },
-  crabs: { n: 22, speed: 0.22, showR: 260 },
+  crabs: { n: 22, speed: 0.22, showR: 260, quest: 14, share: 0.02 },   // quest: how many cross where a side quest wants them; share: the least part of the picture's height one fills to count as in it
   tracks: { per: 5, showR: 520 },
   weed: { n: 40, cell: 55, r: 240 },
   toastSecs: 7,
 };
 
-/** Merge box parts into one non-indexed geometry with vertex colours. parts: [w, h, d, x, y, z, rotY, colour]. */
+/** Merge box parts into one non-indexed geometry with vertex colours. parts: [w, h, d, x, y, z, rotY, colour, rotZ?, light?]. */
 function boxesGeometry(parts) {
   const pos = [], nor = [], col = [], c = new THREE.Color(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), n3 = new THREE.Matrix3();
-  for (const [w, h, d, x, y, z, ry, hex] of parts) {
+  for (const [w, h, d, x, y, z, ry, hex, rz = 0, light = 1] of parts) {
     const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
-    m.compose(p.set(x, y, z), q.setFromEuler(e.set(0, ry || 0, 0)), s); g.applyMatrix4(m); n3.getNormalMatrix(m);
-    const P = g.getAttribute('position'), N = g.getAttribute('normal'); c.set(hex);
+    m.compose(p.set(x, y, z), q.setFromEuler(e.set(0, ry || 0, rz)), s); g.applyMatrix4(m); n3.getNormalMatrix(m);
+    const P = g.getAttribute('position'), N = g.getAttribute('normal'); c.set(hex).multiplyScalar(light);
     for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(c.r, c.g, c.b); }
     g.dispose();
   }
@@ -357,13 +357,18 @@ export function createSeasons({ scene, state, world = null, ocean = null, weathe
   // ── black land crabs at Emberpeak: crossing the path to the sea on damp evenings ──
   const crabs = (() => {
     const N = LOOK.crabs.n;
-    const parts = [[0.16, 0.07, 0.12, 0, 0.09, 0, 0, '#2a1d2c'], [0.07, 0.05, 0.05, 0.04, 0.11, 0.08, 0.4, '#8a2a24'], [0.07, 0.05, 0.05, -0.04, 0.11, 0.08, -0.4, '#8a2a24'],
-      [0.03, 0.03, 0.03, 0.03, 0.14, 0.06, 0, '#e8c040'], [0.03, 0.03, 0.03, -0.03, 0.14, 0.06, 0, '#e8c040']];
-    for (let i = 0; i < 4; i++) { const z = -0.045 + i * 0.03; parts.push([0.13, 0.015, 0.015, 0.13, 0.05, z, 0.25 - i * 0.15, '#3b2a33'], [0.13, 0.015, 0.015, -0.13, 0.05, z, -0.25 + i * 0.15, '#3b2a33']); }
+    // a dark shell with two pale marks, over orange-red legs and claws: these are what you see at dusk (light: more than the paint, for the low sun)
+    const LEG = '#e8703a', CLAW = '#f08848', SHELL = '#3a2440', parts = [[0.2, 0.06, 0.15, 0, 0.11, 0, 0, SHELL], [0.15, 0.035, 0.11, 0, 0.15, -0.005, 0, '#4c3052'], [0.035, 0.012, 0.03, 0.05, 0.172, 0.02, 0.4, '#f2d08a', 0, 1.5], [0.035, 0.012, 0.03, -0.05, 0.172, 0.02, -0.4, '#f2d08a', 0, 1.5],
+      [0.012, 0.05, 0.012, 0.035, 0.165, 0.075, 0, LEG], [0.012, 0.05, 0.012, -0.035, 0.165, 0.075, 0, LEG], [0.026, 0.026, 0.026, 0.035, 0.195, 0.075, 0, '#1a1216'], [0.026, 0.026, 0.026, -0.035, 0.195, 0.075, 0, '#1a1216']];
+    for (const s of [-1, 1]) {
+      parts.push([0.09, 0.03, 0.03, s * 0.12, 0.1, 0.1, -s * 0.9, LEG, 0, 1.4], [0.09, 0.055, 0.05, s * 0.11, 0.11, 0.155, s * 0.5, CLAW, 0, 1.6], [0.05, 0.02, 0.02, s * 0.06, 0.125, 0.175, s * 0.3, '#ffd9a8', 0, 1.4]);
+      for (let i = 0; i < 4; i++) { const z = 0.045 - i * 0.034, a = s * (0.3 - i * 0.22);   // each leg up and out, then down
+        parts.push([0.1, 0.022, 0.022, s * 0.135, 0.125, z, -a, LEG, s * 0.45, 1.4], [0.11, 0.018, 0.018, s * 0.205, 0.075, z - 0.012 * i + 0.012, -a, CLAW, -s * 1.05, 1.4]); }
+    }
     const G = boxesGeometry(parts);
     const mesh = new THREE.InstancedMesh(G, makeToonMaterial({ vertexColors: true, key: 'tw-seasons-crab' }), N);
     mesh.name = 'tw-seasons-landcrabs'; mesh.visible = false; mesh.frustumCulled = false; group.add(mesh);
-    const paths = [];   // { x0, z0, x1, z1, len } from above the path down to the wash
+    const paths = [], quest = [], at = new Float32Array(N * 3); let asked = null;   // paths: { x0, z0, x1, z1, len } from above the path down to the wash; quest: the same, a side quest's; at: where each crab is
     let built = false, k = 0;
     const I = R.RUN_BY_ID.landcrabs.at[0];
     function findPaths() {
@@ -383,25 +388,37 @@ export function createSeasons({ scene, state, world = null, ocean = null, weathe
     const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
     return {
       mesh,
+      /** How many of them the camera sees: in the frame, near enough to tell for a crab, and no ground in the way. */
+      seen(cam) {
+        if (!mesh.visible || !cam) return 0; cam.updateMatrixWorld(); const c = cam.position, tan = Math.tan((cam.fov * Math.PI) / 360); let n = 0;
+        for (let i = 0; i < N; i++) {
+          const x = at[i * 3], y = at[i * 3 + 1] + 0.12, z = at[i * 3 + 2], d = Math.hypot(x - c.x, y - c.y, z - c.z); if (d < 0.3 || 0.15 / d / tan < LOOK.crabs.share) continue;
+          _p.set(x, y, z).project(cam); if (_p.z > 1 || _p.z < -1 || Math.abs(_p.x) > 0.95 || Math.abs(_p.y) > 0.95) continue;
+          let clear = true; for (let u = 0.1; u < 0.95 && clear; u += 0.1) clear = world.groundAt(c.x + (x - c.x) * u, c.z + (z - c.z) * u) < c.y + (y - c.y) * u; if (clear) n++;
+        }
+        return n;
+      },
       /** Metres from (x, z) to the nearest line they cross on; Infinity while none are out. */
-      near(x, z) { if (!mesh.visible) return Infinity; let d = Infinity; for (const P of paths) { const vx = P.x1 - P.x0, vz = P.z1 - P.z0, u = clamp(((x - P.x0) * vx + (z - P.z0) * vz) / (vx * vx + vz * vz || 1), 0, 1); d = Math.min(d, Math.hypot(x - P.x0 - vx * u, z - P.z0 - vz * u)); } return d; },
+      near(x, z) { if (!mesh.visible) return Infinity; let d = Infinity; for (const L of [quest, paths]) for (const P of L) { const vx = P.x1 - P.x0, vz = P.z1 - P.z0, u = clamp(((x - P.x0) * vx + (z - P.z0) * vz) / (vx * vx + vz * vz || 1), 0, 1); d = Math.min(d, Math.hypot(x - P.x0 - vx * u, z - P.z0 - vz * u)); } return d; },
       update(dt, on) {
         const nearIt = Math.hypot(cur.fx - I.x, cur.fz - I.z) < I.r + LOOK.crabs.showR;
         k += ((on && nearIt ? 1 : 0) - k) * (1 - Math.exp(-dt / 2));
         if (!(on && nearIt) && k < 0.02) { mesh.visible = false; return; }
         if (!built) findPaths();
-        if (!paths.length) { mesh.visible = false; return; }
+        const Q = Array.isArray(state.questCrabs) ? state.questCrabs : null;
+        if (Q !== asked) { asked = Q; quest.length = 0; if (Q) for (const [x0, z0, x1, z1] of Q) quest.push({ x0, z0, x1, z1, len: Math.hypot(x1 - x0, z1 - z0) }); }
+        if (!paths.length && !quest.length) { mesh.visible = false; return; }
         mesh.visible = true;
         const t = SHARED.time.value, s = Math.max(0.05, k);
         for (let i = 0; i < N; i++) {
-          const P = paths[i % paths.length], off2 = (i / N) * 7.3, side = ((i * 0.37) % 1 - 0.5) * 5;
+          const own = quest.length && (i < LOOK.crabs.quest || !paths.length), L = own ? quest : paths, P = L[i % L.length], off2 = (i / N) * 7.3, side = ((i * 0.37) % 1 - 0.5) * (own ? 3 : 5);
           const u = ((t * LOOK.crabs.speed / P.len + off2 + (i * 0.173 % 1)) % 1);
           const dx = (P.x1 - P.x0) / P.len, dz = (P.z1 - P.z0) / P.len;
           const x = P.x0 + (P.x1 - P.x0) * u - dz * side, z = P.z0 + (P.z1 - P.z0) * u + dx * side;
           const y = (world && world.groundAt ? world.groundAt(x, z) : 0) + 0.01;
           const yaw = Math.atan2(dx, dz) + Math.PI / 2 * (i % 2 ? 1 : -1) + Math.sin(t * 3 + i) * 0.15;   // crabs go sideways
           _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(0, yaw, 0)), _s.setScalar(s * (0.9 + (i % 5) * 0.06)));
-          mesh.setMatrixAt(i, _m);
+          mesh.setMatrixAt(i, _m); at[i * 3] = x; at[i * 3 + 1] = y; at[i * 3 + 2] = z;
         }
         mesh.instanceMatrix.needsUpdate = true;
       },
@@ -555,7 +572,7 @@ export function createSeasons({ scene, state, world = null, ocean = null, weathe
     snapshot() { snap.o = off(); return snap; },
     apply(s) { const o = s && Number.isInteger(s.o) && s.o >= 0 && s.o < R.YEAR_DAYS ? s.o : null; if (o !== hostOff) { hostOff = o; refreshNow(); } },
     leaveCoop() { if (hostOff != null) { hostOff = null; refreshNow(); } },
-    townLine, pageHtml, crabsNear: (x, z) => crabs.near(x, z),
+    townLine, pageHtml, crabsNear: (x, z) => crabs.near(x, z), crabsSeen: (cam) => crabs.seen(cam),
     now() {
       refreshNow();
       const c = R.calendar(cur.day, off(), cur.hour, {});

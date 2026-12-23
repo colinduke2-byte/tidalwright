@@ -38,7 +38,7 @@ import { frameBudget } from './lod.js';   // the frame's one build ledger
 import { coopHub } from './coophome.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { encodeRescue, decodeRescue, rescueJoiners } from './coophome-rules.js';
-import { QUEST_SITES, QUEST_BOATS } from './quests-more.js';   // the boats that belong to a side quest (quest-parts.js asks for them)
+import { QUEST_SITES, QUEST_BOATS, MORE } from './quests-more.js';   // the boats that belong to a side quest (quest-parts.js asks for them)
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // ───────────────────────── numbers (one table, for the economy agent) ─────────────────────────
@@ -164,6 +164,8 @@ export function pickIncident(ctx) {
   const c = cands[cands.length - 1]; delete c.w; return c;
 }
 
+/** What the side quest says of its boat `ref` once the way to help is chosen (the step's text). */
+function questStep(ref) { for (const Q of MORE) for (const S of Q.steps) for (const T of [S.a, S.b]) if (T && T.k === 'rescue' && T.boat === ref) return T.text; return null; }
 /** The text of an incident: who, the boat's name, the draft lines. */
 export function incidentInfo(kind, ref) {
   if (kind === 'crew') {
@@ -171,7 +173,8 @@ export function incidentInfo(kind, ref) {
     return { name: c.name, boat: 'the ' + s.boat, trouble: c.rescue, call: c.onRescue, people: 1, help: ['crew'] };
   }
   const s = SITES[ref], sh = s.quest ? QUEST_BOATS[ref.slice(0, 3)] : SHIPS.find((o) => o.id === ref);
-  return { name: sh.name, boat: sh.name.replace(/^The /, 'the '), trouble: sh.trouble, arrival: sh.arrival, helpText: sh.help, thanks: sh.thanks, people: s.people || 1, help: s.help };
+  const now = s.quest && s.help.length ? questStep(ref) : null;   // once you have chosen, the step's own words stand where the card asked you to choose
+  return { name: sh.name, boat: sh.name.replace(/^The /, 'the '), trouble: sh.trouble, arrival: sh.arrival, helpText: now || sh.help, thanks: sh.thanks, people: s.people || 1, help: s.help };
 }
 
 export function cleanRescueSave(r) {
@@ -496,7 +499,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       if (pay && !quest) state.addMoney(pay);
       for (const peer of joiners(inc)) coopHub.inst.grant(peer, 'coins', pay, `${cap(info.boat)}: the skipper pays you ${pay} coins.`.slice(0, 64));
       if (!quest) say(`<b>${esc(info.name)}</b><span>${esc(info.thanks)}${pay ? ` The skipper pays you ${pay} coins.` : ''}</span>`, 8);
-      state.emit('rescue', { kind: 'ship', ref: inc.ref, people: info.people, taken: inc.taken | 0, wx: inc.wx || null, tow: info.help.includes('tow') });
+      state.emit('rescue', { kind: 'ship', ref: inc.ref, people: info.people, taken: inc.taken | 0, wx: inc.wx || null, tow: info.help.includes('tow'), quest: !!quest });
       endIncident(true);
     }
   }

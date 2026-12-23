@@ -989,6 +989,9 @@ const WATER_FRAG = /* glsl */`
     if (uFldR.w > 0.5) sfPh = (1.75 - (uWaveA[0].z * dot(uWaveA[0].xy, p) - sfW * uT + uWavePh[0] + fldA.x)) / 6.2831853 + (sqrt(max(depth, 0.0)) - sqrt(max(fldC.y, 0.0))) * SF_SPACE * 0.6 * step(fldC.y, 20.0);
     sfPh += (ft.z - 0.5) * 0.2 + (ft.w - 0.5) * 0.12;                  // (the front bows and frays: it is not ruled along a depth contour)
     float sfLw = min(fwidth(sfPh), 0.25);                             // (outside the branch: derivatives need every pixel)
+    float zW = twViewZ(gl_FragCoord.z), cosT = sqrt(1.0 - (1.0 - V.y * V.y) / 1.78), toPath = max(V.y, 0.0) / cosT * camDist / zW, thick0 = 1e3;
+    vec2 suv = gl_FragCoord.xy * uGrabPx;
+    if (uGrabInfo.x > 0.5) thick0 = max(twViewZ(texture2D(uGrabDepth, suv).r) - zW, 0.0) * toPath;        // metres of water the light crosses
     float shore = 0.0, sfSlope = SF_FAR_SLOPE, lipW = 0.36;                         // the seabed's slope (near map; the far one is too coarse)
     if (sfBase * (1.0 - smoothstep(sfDb * 0.8, sfDb * 1.6, depth)) > 0.002 || (thick < 0.5 && wet > 0.5)) {   // (wide enough for the face band too)
       if (uDepthRect.z > 0.0 && fine > 0.5) {
@@ -1001,7 +1004,7 @@ const WATER_FRAG = /* glsl */`
       sfK *= sfSlopeK;
       float sfX = fract(sfPh);
       float sfSet = mix(SF_SET_LOW, 1.0, smoothstep(-0.35, 0.55, sin(uT * sfW / SF_SET + n2 * 1.2)));
-      float sfOn = sfK * sfSet;
+      float sfOn = sfK * sfSet * smoothstep(0.03, 0.45, thick0 * cosT);   // (by the real sand under it, which can lie higher than the baked map: there the front was cut off square, a white tile)
       // how much is white: all of the front as it passes, then less and less, opening into lace, until the next one
       float sfC = smoothstep(0.0, 0.03 + sfLw, sfX) * mix(1.0, 0.55, smoothstep(0.03, 0.16, sfX)) * exp(-sfX * 2.6) * (1.0 - smoothstep(0.7, 0.98, sfX));
       shore = twFoam(ft.x, min(sfC * 1.7 * sfOn, 0.97), 0.06 + 0.16 * sfX, fp) * (1.0 - 0.45 * sfX);
@@ -1019,11 +1022,8 @@ const WATER_FRAG = /* glsl */`
     shore = max(shore, twFoam(fcH, edge * wet * lipS * (0.96 - 0.38 * drain), 0.2, fp) * 0.95);
     lace = max(lace, twFoam(ft.x, (1.0 - smoothstep(0.10, 0.80, thick)) * wet * (0.50 + 0.12 * drain) * mix(0.35, 1.0, lipS), 0.2, fp) * 0.6);
     // Whatever else stands in the water: a sea stack's foot, a cliff, a rock, the legs of a jetty. The picture of the
-    // scene under the water says how much of it lies in front of them (one read, used again below); where that is next to nothing
+    // scene under the water says how much of it lies in front of them (thick0, above); where that is next to nothing
     // while the seabed is well down, the sea laps white, wider the bigger the waves and as each crest comes by.
-    float zW = twViewZ(gl_FragCoord.z), cosT = sqrt(1.0 - (1.0 - V.y * V.y) / 1.78), toPath = max(V.y, 0.0) / cosT * camDist / zW, thick0 = 1e3;
-    vec2 suv = gl_FragCoord.xy * uGrabPx;
-    if (uGrabInfo.x > 0.5) thick0 = max(twViewZ(texture2D(uGrabDepth, suv).r) - zW, 0.0) * toPath;        // metres of water the light crosses
     // (only where it stands up out of the water: a swimmer's back or a flat ledge just awash is not painted white all over)
     vec3 sP = vWorld - V * (min(thick0, 50.0) / max(toPath, 0.02) * camDist / zW), sN = cross(dFdx(sP), dFdy(sP)); float upK = 1.0 - smoothstep(0.35, 0.7, abs(sN.y) / max(length(sN), 1e-9));
     if (thick0 < 3.0 && min(hullG, hullXG) > 1.0) {

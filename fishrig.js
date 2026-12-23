@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { LURE_IDS } from './tackle.js';   // pure data: every bait and lure on sale
+import { addSealParts, sealUniforms, SEAL_DECL } from './sealrig.js';   // seals and sea lions: their own parts, and how they sit and lie on land
 import { GLSL_DECL as BEND_DECL, bendUniform, bendAttr, envPow } from './swimbend.js';   // burst and glide, turn bend
 
 // ---------------------------------------------------------------------------------------------
@@ -69,7 +70,7 @@ export function bodyFrame(sp) {
 }
 
 function addBody(m, sp, F) {
-  const det = sp._lo ? [8, 6] : [[12, 8], [20, 12], [28, 16]][sp.detail ?? 1], N = det[0], M = det[1];
+  const det = sp._lo ? [8, 6] : sp.family === 'seal' ? [26, 14] : [[12, 8], [20, 12], [28, 16]][sp.detail ?? 1], N = det[0], M = det[1];
   const white = new THREE.Color(1, 1, 1), rings = [];
   let first, last;
   for (let i = 0; i <= N; i++) {
@@ -289,7 +290,6 @@ const TAILS = {
 function addTail(m, sp, F) {
   let T = sp.tail;
   if (!T || T.kind === 'none') return;
-  if (sp.plan === 'seal') T = { ...T, kind: 'emarginate', span: T.span * 0.55 };   // a seal's hind flippers, held together: a small closed fan, not a fish's fork
   const L = F.L, Lt = T.len * L, H = T.span * L / 2, S = F.sec(1), flat = T.kind === 'fluke' || !!T.flat;   // flat: the tail lies level (whales, flatfish)
   const rt = (flat ? S.w : (S.dt + S.db) / 2) * 0.9;
   const pts = [[0, rt], ...TAILS[T.kind](Lt, H, T), [0, -rt]];
@@ -386,6 +386,7 @@ export function buildSpeciesGeometry(sp, lo = false) {
   if (lo) sp = Object.assign(Object.create(sp), { _lo: true });
   const m = new Mesher(), F = bodyFrame(sp);
   addBody(m, sp, F);
+  if (sp.family === 'seal') { addSealParts(m, sp, F, { ellipsoid: addEllipsoid, eyeball: addEyeball }); return m.geometry(); }
   for (const f of sp.fins) addFin(m, sp, f, F);
   addTail(m, sp, F);
   addBill(m, sp, F);
@@ -413,6 +414,9 @@ ${BEND_DECL}`;
 const VERT_BODY = /* glsl */`
 vSurf = aSurf; vRig = aRig.xy;
 float slPh = aSwim.x, slA = aSwim.y;
+#ifdef SL_SEAL
+slA *= 1.0 - aLand.x;   // on land it does not swim
+#endif
 if (aRig.y < 0.5 && uMouth.y + uMouth.w > 0.0) {
   // breathing (big sharks, rays and groupers): the throat and lower jaw drop as the mouth opens, and the flanks over the
   // gills swell and settle, on a slow rhythm tied to the stroke. uMouth = (mouth end s, gape in body lengths, breaths
@@ -496,6 +500,9 @@ if (aRig.y > 1.5 && aRig.y < 3.5) {            // flapping appendage: rotate abo
   { float t0 = slTurn(aRig.x), tS = (slTurn(aRig.x + 0.01) - t0) / (0.01 * uLenG);   // the disc and tail curve into a turn, on top of the bank
     transformed.z += transformed.x * tS; transformed.x += t0; }
 }
+#endif
+#ifdef SL_SEAL
+{ vec3 slN = vec3(0.0, 1.0, 0.0); slSealPose(transformed, slN); }
 #endif
 `;
 
@@ -628,19 +635,20 @@ function buildMaterial(sp) {
     u.uOcelC.value = col(E.col); u.uOcelR.value = col(E.ringCol ?? E.col); }
   if (C.grad) { const G = C.grad; u.uGrad.value.set(G.s[0] * be, G.s[1] * be, G.k ?? 1, 0); u.uGradC.value = col(G.col); }
   if (C.tip) { const c = col(C.tip[0]); u.uTip.value.set(c.r, c.g, c.b, C.tip[1]); }
-  const mode = MODES[W.mode];
+  const mode = MODES[W.mode], seal = sp.family === 'seal'; if (seal) Object.assign(u, sealUniforms(sp, F));
   const inject = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#define SL_MODE ${mode}\n#include <common>\n${VERT_DECL}`)
+      .replace('#include <common>', `#define SL_MODE ${mode}\n${seal ? '#define SL_SEAL\n' : ''}#include <common>\n${VERT_DECL}${seal ? SEAL_DECL : ''}`)
+      .replace('#include <beginnormal_vertex>', seal ? '#include <beginnormal_vertex>\n{ vec3 slP = position; slSealPose(slP, objectNormal); }' : '#include <beginnormal_vertex>')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_BODY}`);
   };
   // Shadow caster that swims with the body.
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   depth.onBeforeCompile = inject;
-  depth.customProgramCacheKey = () => 'sealife-depth-' + W.mode;   // the bend uniforms are values, not code: one program per mode
+  depth.customProgramCacheKey = () => 'sealife-depth-' + W.mode + (seal ? '-seal' : '');   // the bend uniforms are values, not code: one program per mode
   const mat = makeToonMaterial({
-    vertexColors: true, side: THREE.DoubleSide, key: 'sealife-' + W.mode,
+    vertexColors: true, side: THREE.DoubleSide, key: 'sealife-' + W.mode + (seal ? '-seal' : ''),
     onShader: (sh) => {
       inject(sh);
       sh.fragmentShader = sh.fragmentShader
@@ -659,6 +667,7 @@ export function buildSpeciesMesh(sp, count) {
   geo.setAttribute('aSwim', swim);
   geo.setAttribute('aBend', bendAttr(count));   // turn bend per animal (swimbend.js); stays 0 for code that does not write it
   geo.setAttribute('aArch', bendAttr(count));   // pitch-rate arch per animal (swimpose.js); 0 unless written
+  if (sp.family === 'seal') for (const n of ['aLand', 'aGait']) { const a = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, a); }   // (sealrig.js)
   const { mat, depth } = buildMaterial(sp);
   const mesh = new THREE.InstancedMesh(geo, mat, count);
   mesh.customDepthMaterial = depth;
@@ -682,8 +691,8 @@ export function buildSpeciesMesh(sp, count) {
 export function speciesShaderStandIns(species) {
   const grp = new THREE.Group(); grp.name = 'warm-species-shaders'; grp.visible = false;
   const white = new THREE.Color(1, 1, 1);
-  for (const mode of Object.keys(MODES)) {
-    const sp = species.find((s) => s.swim && s.swim.mode === mode); if (!sp) continue;
+  for (const mode of [...Object.keys(MODES), 'seal']) {
+    const sp = species.find((s) => s.swim && (mode === 'seal' ? s.family === 'seal' : s.swim.mode === mode && s.family !== 'seal')); if (!sp) continue;
     for (const tinted of [false, true]) {
       const m = buildSpeciesMesh(sp, 1);
       m.name = `warm-${mode}${tinted ? '-tinted' : ''}`;
@@ -843,10 +852,10 @@ export const PLANS = {
     fins: [{ t: 'pectoral', at: 0.27, root: 0.06, h: 0.31, sweep: 0.5, elev: -25, ang: -30, shape: 'falcate', flap: 1 }, { t: 'dorsal', at: 0.63, root: 0.07, h: 0.03, sweep: 0.9 }],
     line: [-0.5, 0.0, 0.12], swim: { mode: 'vertical', freq: 0.22, amp: 0.07, waves: 0.5, head: 0, start: 0.4, pow: 2.0, flap: [0.12, 0, 0, 0.5] }, pace: 0.8 }),
   seal: P({ family: 'seal', note: 'Seals and sea lions: a round head, a plump body and hind flippers.',
-    shape: { at: [0, 0.05, 0.12, 0.19, 0.4, 0.66, 0.86, 1], depth: [0.05, 0.1, 0.13, 0.14, 0.21, 0.18, 0.09, 0.05],
-      width: [0.05, 0.1, 0.13, 0.14, 0.22, 0.18, 0.08, 0.05], centre: [-0.01, 0, 0.005, 0, 0, 0, 0, 0], belly: 0.5 },
-    tail: { kind: 'forked', len: 0.15, span: 0.26 }, dorsal: 'none', pectoral: 'none', pelvic: 'none', anal: 'none', eye: { at: 0.07, r: 0.022, ang: 28 },
-    fins: [{ t: 'pectoral', at: 0.28, root: 0.06, h: 0.12, sweep: 0.5, elev: -45, ang: -40, shape: 'round', flap: 1 }],
+    shape: { at: [0, 0.03, 0.08, 0.14, 0.2, 0.27, 0.4, 0.55, 0.7, 0.84, 0.94, 1], depth: [0.04, 0.066, 0.1, 0.118, 0.12, 0.135, 0.2, 0.225, 0.195, 0.125, 0.068, 0.045],
+      width: [0.05, 0.078, 0.106, 0.122, 0.124, 0.15, 0.215, 0.235, 0.2, 0.125, 0.065, 0.045], centre: [-0.014, -0.01, -0.002, 0.002, 0.001, -0.002, -0.006, -0.008, -0.006, 0, 0.002, 0.004], belly: 0.5 },
+    tail: { kind: 'forked', len: 0.13, span: 0.1 }, dorsal: 'none', pectoral: 'none', pelvic: 'none', anal: 'none', eye: { at: 0.085, r: 0.017, ang: 30 },
+    fins: [{ t: 'pectoral', at: 0.36, root: 0.06, h: 0.13, sweep: 0.5, elev: -45, ang: -40, shape: 'round', flap: 1 }],   // (the drawn flippers are sealrig.js's)
     line: [-0.45, 0.15, 0.14], swim: { mode: 'lateral', freq: 1.1, amp: 0.1, waves: 0.6, head: 0.02, start: 0.45, pow: 2.0, flap: [0.25, 0, 0, 0.5] }, pace: 1.6 }),
   squid: P({ family: 'squid', note: 'Squid: a long mantle with a fin at the tip, big eyes and trailing arms.',
     shape: { at: [0, 0.08, 0.3, 0.6, 0.7, 0.76, 0.86, 1], depth: [0.02, 0.09, 0.15, 0.14, 0.09, 0.11, 0.1, 0.07],

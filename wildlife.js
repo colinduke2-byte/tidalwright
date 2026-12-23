@@ -60,6 +60,7 @@ import { zoneAt, ISLANDS } from './atlas.js';
 import { findSite, SITES as OUTPOST_SITES } from './outposts.js';   // Phase 9: the seal pen stands beside the Kelp steps landing
 import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { labNow, labStars, labFee } from './ketch.js';   // the expedition ketch's lab bench: easier requests, better fees near her
+import { thumbOf } from './photo-thumb.js';
 import { saveStore } from './save-store.js';   // Phase 9: files with Steam Cloud in the desktop app, localStorage on the web link
 import { warmWater } from './region.js';   // Phase 14: warm-water animals (the turtle) are not found in trouble in the cold north
 import { careDays } from './home-perks.js';   // a better care pen on the Key: shorter stays
@@ -812,7 +813,8 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   const THUMB_KEY = 'tidewright.photos.v1';
   function loadThumbs() { try { const o = JSON.parse(saveStore.getItem(THUMB_KEY) || '{}'); if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (typeof v === 'string' && v.startsWith('data:image/')) thumbs.set(k, v); } catch (e) { /* storage blocked */ } }
   function saveThumbs() {
-    try { const keep = [...thumbs.entries()].slice(-WILD.camera.keepThumbs); saveStore.setItem(THUMB_KEY, JSON.stringify(Object.fromEntries(keep))); } catch (e) { /* storage full or blocked: the album still has them until you leave */ }
+    while (thumbs.size > WILD.camera.keepThumbs) thumbs.delete(thumbs.keys().next().value);   // the oldest go here too, not only from the saved album
+    try { const keep = [...thumbs.entries()]; saveStore.setItem(THUMB_KEY, JSON.stringify(Object.fromEntries(keep))); } catch (e) { /* storage full or blocked: the album still has them until you leave */ }
   }
   loadThumbs();
 
@@ -925,13 +927,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (!renderer) return null;
     try {
       if (post && post.render) post.render(scene, camera); else renderer.render(scene, camera);
-      const src = renderer.domElement, W0 = WILD.camera.thumbW, H0 = WILD.camera.thumbH;
-      const c = document.createElement('canvas'); c.width = W0; c.height = H0;
-      const ctx = c.getContext('2d'), a = src.width / src.height, b = W0 / H0;
-      let sw = src.width, sh = src.height, sx = 0, sy = 0;
-      if (a > b) { sw = src.height * b; sx = (src.width - sw) / 2; } else { sh = src.width / b; sy = (src.height - sh) / 2; }
-      ctx.drawImage(src, sx, sy, sw, sh, 0, 0, W0, H0);
-      return c.toDataURL('image/jpeg', 0.72);
+      return thumbOf(renderer.domElement, WILD.camera.thumbW, WILD.camera.thumbH, 0.72);
     } catch (e) { return null; }
   }
 
@@ -1029,7 +1025,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   // ===========================================================================================
   // 3. Rescue and care
   // ===========================================================================================
-  let rescueObj = null, rescueModelKey = '', rescueLen = 1, tangleObj = null, swimAttr = null, work = null, leaving = null;
+  let rescueObj = null, rescueModelKey = '', rescueLen = 1, tangleObj = null, swimAttr = null, landAttr = null, work = null, leaving = null;
   const nowDay = () => dayNow(state.g);
   // the first animal in trouble comes a while after the game starts or loads (set on the first frame: the start hour is set after the modules are made)
   let timerSet = false;
@@ -1067,7 +1063,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   const compassWord = (b) => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][((Math.round((b < 0 ? b + TAU : b) / (TAU / 8)) % 8) + 8) % 8];
   function dropModel() {
     if (rescueObj) { scene.remove(rescueObj); rescueObj.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { o.material.dispose?.(); } if (o.customDepthMaterial) o.customDepthMaterial.dispose?.(); }); }
-    rescueObj = null; tangleObj = null; swimAttr = null; rescueModelKey = '';
+    rescueObj = null; tangleObj = null; swimAttr = landAttr = null; rescueModelKey = '';
   }
   let modelFor = null;
   function syncModel() {
@@ -1079,7 +1075,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     const K = RESCUE_BY_ID[A.k]; rescueLen = lenOf(K);
     const g = new THREE.Group(); g.name = 'wildlife-rescue-' + K.id;
     let body = null;
-    if (K.species) { body = speciesModel(K.species); if (body) { swimAttr = body.geometry.getAttribute('aSwim'); g.add(body); } }
+    if (K.species) { body = speciesModel(K.species); if (body) { swimAttr = body.geometry.getAttribute('aSwim'); landAttr = K.where === 'shore' ? body.geometry.getAttribute('aLand') ?? null : null; g.add(body); } }
     else if (K.bird) { body = birdModel(K.bird); g.add(body); if (K.tangle === 'oil') body.traverse((o) => { if (o.material && o.material.color) o.material.color.multiplyScalar(0.45); }); }
     else { body = hermitModel(); g.add(body); }
     tangleObj = tangleModel(K.tangle, rescueLen); g.add(tangleObj);
@@ -1090,13 +1086,14 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     const A = D().res.active; if (!rescueObj || !A) return;
     const K = RESCUE_BY_ID[A.k], gr = world.groundAt(A.x, A.z);
     let y;
-    if (K.where === 'shore') y = Math.max(gr, TIDE.y + 0.02);
+    if (K.where === 'shore') y = Math.max(gr, TIDE.y + 0.02) + (landAttr ? rescueLen * 0.115 : 0);   // (a seal lies on the sand, not half in it)
     else if (K.id === 'octopus') y = gr + 0.25;
     else if (K.where === 'pool') y = gr + (K.id === 'seastar' ? 0.02 : 0.08);
     else y = (ocean && ocean.heightAt ? ocean.heightAt(A.x, A.z, t) : 0) - (K.bird ? 0.05 : rescueLen * 0.12);
     const struggle = work ? 0 : Math.sin(t * 5.3) * 0.12 * (K.bird ? 1 : 0.6);
     rescueObj.position.set(A.x, y, A.z);
     rescueObj.rotation.set(K.bird ? 0 : Math.sin(t * 1.7) * 0.06, A.yaw + struggle, K.bird ? struggle * 0.5 : 0);
+    if (landAttr) { landAttr.array.set([1, 0.55 * Math.sin(t * 0.37) * Math.sin(t * 0.21 + 1), 0.24 + 0.16 * Math.sin(t * 0.29), 0]); landAttr.needsUpdate = true; }   // a seal lies on its belly and looks round (sealrig.js)
     if (swimAttr) { swimAttr.array[0] = (t * 2.2) % 6283; swimAttr.array[1] = 0.6; swimAttr.needsUpdate = true; }
     rescueObj.visible = Math.hypot(camera.position.x - A.x, camera.position.z - A.z) < 260;
   }
@@ -1112,9 +1109,9 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (tangleObj) { rescueObj.remove(tangleObj); tangleObj.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose?.(); }); tangleObj = null; }
     if (leaving) { scene.remove(leaving.obj); leaving = null; }
     leaving = { obj: rescueObj, t: 0, yaw: rescueObj.rotation.y, v: K.bird ? 3 : K.id === 'seastar' || K.id === 'hermit' ? 0.08 : 1.4, vy: K.bird ? 0.8 : K.where === 'sea' || K.where === 'pool' ? -0.25 : 0, swim: swimAttr };
-    rescueObj = null; swimAttr = null; rescueModelKey = '';
+    rescueObj = null; swimAttr = landAttr = null; rescueModelKey = '';
   }
-  function hideCarried() { if (rescueObj) { scene.remove(rescueObj); rescueObj.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose?.(); }); rescueObj = null; swimAttr = null; tangleObj = null; rescueModelKey = ''; } }
+  function hideCarried() { if (rescueObj) { scene.remove(rescueObj); rescueObj.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose?.(); }); rescueObj = null; swimAttr = landAttr = null; tangleObj = null; rescueModelKey = ''; } }
 
   /** How near you are to the animal in trouble (m), and whether from the boat. */
   const _reach = { d: 0, onBoat: false, ok: false };

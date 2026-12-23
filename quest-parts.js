@@ -4,7 +4,7 @@
 //   use     { at, r, label, days?, has?, take?, give? }             press E at a spot (days: not before that many game days later)
 //   shot    { at, r, on, look, stars? }   a photograph from a spot, facing the point `look`       own { has }   have these things
 //   cook    { sp, where, take? }  a dish made with this fish at such a place              pot { at, r } haul a pot set near a spot
-//   reach / rescue { boat }       a named boat (rescues.js quest sites)                   crab / whale  the black land crabs, a whale from shore
+//   reach / rescue { boat }       a named boat (rescues.js quest sites)                   crab / whale  a black land crab in a picture, a whale from shore
 //   photo   { key, stars, n, apart }   n pictures at places apart metres from each other  skip  nothing to do on this branch
 // has / take: { cargo: [[good, n]], pantry: { id: n }, mat: { id: n }, fish: species, store? }; give: the same without fish, and { pots, kit, cured }.
 import { SEA, TIDE_SEA } from './sealevel.js';   // the tide that moves the sea
@@ -15,7 +15,7 @@ import { kgOf } from './economy.js';
 import { potMaxOf } from './home-perks.js';
 
 const ISL = Object.fromEntries(ISLANDS.map((I) => [I.id, I]));
-export const PART = { slow: 1.2, evening: [17.5, 22.5], whaleHours: [7, 18], whaleGap: 40, whaleOff: 40, whaleFace: 0.77, shotCos: 0.6, shotNear: 2.5, crabNear: 16, boatReach: 120 };
+export const PART = { slow: 1.2, evening: [17.5, 22.5], whaleHours: [7, 18], whaleGap: 40, whaleOff: 40, whaleFace: -0.4, shotCos: 0.6, shotNear: 2.5, boatReach: 120 };
 
 /** Hours of play a purse like this one stands for: tests/econ/sim.mjs' own curve (coins earned at hours 1, 5, 20 and 50). What the game counts as
  *  earned (fish and jobs) is about 0.6 of all income. A game day is 20 minutes, so nobody is ahead of the clock, and a player who sells little
@@ -93,7 +93,7 @@ export function partDone(Q, S, c, ev, rec) {
     case 'pot': { const w = spotXZ(Q, S); return !!ev && ev.type === 'pot' && Math.hypot(ev.x - w.x, ev.z - w.z) <= S.r; }
     case 'reach': return !ev && !!c.inc && c.inc.ref === S.boat && !!c.inc.near;
     case 'rescue': return !!ev && ev.type === 'rescue' && ev.ref === S.boat;
-    case 'crab': return !!ev && ev.type === 'photo' && !!c.crab && c.crab(c.pos.x, c.pos.z) < PART.crabNear;
+    case 'crab': if (!ev || ev.type !== 'photo') return false; if (c.crabShot && c.crabShot() > 0) return true; if (c.hint && atSpot(Q, S, c)) c.hint(S.text); return false;   // (a crab has to be in the picture)
     case 'whale': {
       if (!atSpot(Q, { ...S, on: 'land' }, c)) return false;
       if (S.photo) return !!ev && ev.type === 'photo' && ev.key === 'humpback';
@@ -165,6 +165,8 @@ export function createParts({ state, player = null, get, say, press, scene = nul
     its.set(Q.id, { key, off: state.addInteractable({ id: 'quest-' + Q.id, x: w.x, z: w.z, r: S.r, label: S.label, enabled: () => useReady(S, ctx(), rec),
       use: () => { const why = missing(S.has) || missing(S.take) || fits(S.give); if (why) say(Q.title, why.trim() ? why : S.text, 5); else press(Q.id); } }) || (() => {}) });
   }
+  /** The lines Q's crabs cross on, in world metres (seasons.js draws them there while the quest is under way). */
+  const crabLines = (Q) => Q.crabs.map(([a, b, c, d]) => { const p = spotXZ(Q, null, [a, b]), q = spotXZ(Q, null, [c, d]); return [p.x, p.z, q.x, q.z]; });
   const isGuest = () => { const n = tw().net; return !!(n && n.mode === 'guest'); };
   const rescuesOf = () => { const p = tw().people; return (p && p.rescues) || null; };
   function boats(list) {   // list: [[Q, rec, S]]
@@ -197,7 +199,7 @@ export function createParts({ state, player = null, get, say, press, scene = nul
     if (S.k === 'reach' || S.k === 'rescue') { const at = QUEST_SITES[S.boat].at, R = rescuesOf(), inc = R && R.incident; return inc && inc.ref === S.boat ? { x: inc.x, z: inc.z } : { x: at.x, z: at.z }; }
     return S.at ? spotXZ(Q, S) : null;
   }
-  return { missing, fits, give, effects, setE, dropE, boats, whales, drawProps, propsOf, markOf, isGuest, rescuesOf,
+  return { missing, fits, give, effects, setE, dropE, boats, whales, drawProps, propsOf, markOf, crabLines, isGuest, rescuesOf,
     clear() { for (const id of [...its.keys()]) dropE(id); }, get props() { return props; } };
 }
 const FISH = { stripedmullet: 'striped mullet', lionfish: 'red lionfish', whitegrunt: 'white grunt', peacockflounder: 'peacock flounder' };
