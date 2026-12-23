@@ -106,7 +106,7 @@ export function kelpPush(wx, wy, wz, kH, pushes, out) {
     const P = pushes[i]; if (!(P.w > 0)) continue;
     const dx = wx - P.x, dy = (wy - P.y) * 0.6, dz = wz - P.z, dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
     const f = 1 - sm(0, P.w, dist); if (f <= 0) continue;
-    const l = Math.max(Math.hypot(dx, dz), 0.05);
+    const l = Math.sqrt(dx * dx + dz * dz + 0.09 * P.w * P.w);   // (soft in the middle: a stem that leans across the diver's own axis makes a gentle S there, no corner)
     out.x += dx / l * f * P.w * 0.9 * stiff; out.z += dz / l * f * P.w * 0.9 * stiff;
   }
   return out;
@@ -141,13 +141,14 @@ const KELP_VERT = /* glsl */`
             + vec2(sin(uTime * 0.7 + kIp.x * 0.3 + kH * 4.0), cos(uTime * 0.6 + kIp.z * 0.3 + kH * 3.0)) * 0.22 * kBend;
   kOff += vec2(sin(uTime * 2.1 + position.y * 37.0 + kIp.z + position.x * 3.0), cos(uTime * 1.9 + position.z * 5.0 + kIp.x)) * 0.08 * aFlex * uKSurge.w;
   vec3 kW = (instanceMatrix * vec4(position, 1.0)).xyz + vec3(kOff.x, 0.0, kOff.y);
+  vec3 kAx = kW + mat3(instanceMatrix) * aAxis;   // (pushed as one with the stem it sits on: corner by corner, a stem beside the diver was torn wide into a plank and its blades into sheets)
   float kStiff = smoothstep(0.02, 0.2, kH), kSink = 0.0, kHull = 0.0; vec2 kOff0 = kOff;
   for (int i = 0; i < 4; i++) {
     vec4 P = uKPush[i];
     if (P.w <= 0.0) continue;
-    vec3 d = kW - P.xyz; d.y *= 0.6;
+    vec3 d = kAx - P.xyz; d.y *= 0.6;
     float f = 1.0 - smoothstep(0.0, P.w, length(d));
-    vec2 dir = d.xz / max(length(d.xz), 0.05);
+    vec2 dir = d.xz / sqrt(dot(d.xz, d.xz) + 0.09 * P.w * P.w);
     kOff += dir * f * P.w * 0.9 * kStiff;
   }
   // a boat: the mat opens along the whole of her hull, is pressed under her side, and closes again some way astern (watertouch.js lane)
@@ -202,12 +203,13 @@ const LEAF_FRAG = `
   }`;
 const TC = new THREE.Color();
 class KB {
-  constructor(seed) { this.p = []; this.c = []; this.f = []; this.u = []; this.n = [];   // (n: normals given by hand, by their place in p)
+  constructor(seed) { this.p = []; this.c = []; this.f = []; this.u = []; this.x = []; this.ax = null; this.n = [];   // (n: normals given by hand, by their place in p)
     this.rng = mulberry(seed); }
   tri(a, b, c, col, fa = 0, fb = 0, fc = 0) {
     this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
     for (let k = 0; k < 3; k++) this.c.push(col.r, col.g, col.b);
     this.f.push(fa, fb, fc); this.u.push(0, -9, 0, -9, 0, -9);
+    for (const v of [a, b, c]) { const m = v[6] || this.ax || v; this.x.push(m[0] - v[0], m[1] - v[1], m[2] - v[2]); }   // (from the corner to the point of the stem it hangs on)
   }
   /** A leaf in the two triangles of the strip a, b (foot), c, d (tip): the shader cuts its outline and draws its ribs. */
   leaf(a, b, c, d, col, fa, fb) { const n = this.u.length; this.tri(a, b, c, col, fa, fa, fb); this.tri(a, c, d, col, fa, fb, fb); [-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1].forEach((v, i) => { this.u[n + i] = v; }); }
@@ -219,12 +221,12 @@ class KB {
   stem(p0, p1, q, H, sides, col0, col1, fa, fb) {
     const ring = (p) => { const T = V1.set(p.t[0], p.t[1], p.t[2]).normalize(), Bx = T.y * q[2], By = T.z * q[0] - T.x * q[2], Bz = -T.y * q[0], out = [];
       for (let k = 0; k < sides; k++) { const an = p.a + k / sides * TAU, c = Math.cos(an), s = Math.sin(an), nx = q[0] * c / p.w + Bx * s / p.h, ny = By * s / p.h, nz = q[2] * c / p.w + Bz * s / p.h, l = Math.hypot(nx, ny * H, nz) || 1;
-        out.push([p.p[0] + (q[0] * c * p.w + Bx * s * p.h), p.p[1] + By * s * p.h / H, p.p[2] + (q[2] * c * p.w + Bz * s * p.h), nx / l, ny * H / l, nz / l]); }
+        out.push([p.p[0] + (q[0] * c * p.w + Bx * s * p.h), p.p[1] + By * s * p.h / H, p.p[2] + (q[2] * c * p.w + Bz * s * p.h), nx / l, ny * H / l, nz / l, p.p]); }
       return out; };
     const A = ring(p0), D = ring(p1);
     for (let k = 0; k < (sides < 3 ? 1 : sides); k++) {   // (two sides: a ribbon, for the plants farther off)
       const m = (k + 1) % sides, sh = k ? 1 : 0.8, a = A[k], b = A[m], c = D[m], d = D[k];
-      for (const [x, y, z, f0, f1, f2, c0] of [[a, b, c, fa, fa, fb, col0], [a, c, d, fa, fb, fb, col1]]) { if (sides > 2) this.n[this.tris] = [...x.slice(3), ...y.slice(3), ...z.slice(3)]; this.tri(x, y, z, TC.copy(c0).multiplyScalar(sh), f0, f1, f2); }
+      for (const [x, y, z, f0, f1, f2, c0] of [[a, b, c, fa, fa, fb, col0], [a, c, d, fa, fb, fb, col1]]) { if (sides > 2) this.n[this.tris] = [...x.slice(3, 6), ...y.slice(3, 6), ...z.slice(3, 6)]; this.tri(x, y, z, TC.copy(c0).multiplyScalar(sh), f0, f1, f2); }
     }
   }
   /** Adds a three.js geometry (indexed or not) through matrix m with colour col (or fn(v) -> Color). */
@@ -252,6 +254,7 @@ class KB {
     g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3));
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.c), 3));
     if (withFlex) g.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(this.u), 2));
+    if (withFlex) g.setAttribute('aAxis', new THREE.BufferAttribute(new Float32Array(this.x), 3));
     if (withFlex) g.setAttribute('aFlex', new THREE.BufferAttribute(new Float32Array(this.f), 1));
     g.computeBoundingSphere();
     return g;
@@ -359,6 +362,7 @@ function kelpGeo(seed, lod) {
     for (let i = 0; i < nb; i++) {   // (all the way up, closer together toward the top, and round the bend)
       const u = 1 - Math.pow(1 - (i + 0.3 + r() * 0.6) / nb, 1.4), fj = u < 0.9 ? 0.05 * NS + u / 0.9 * NS * 0.95 : NS + (u - 0.9) / 0.1 * NB, j = Math.min(TOP - 1, Math.floor(fj)), f = fj - j;
       const p0 = pts[j], p1 = pts[j + 1], px = mix(p0[0], p1[0], f), py = mix(p0[1], p1[1], f), pz = mix(p0[2], p1[2], f);
+      b.ax = [px, py, pz];
       const ba = dir + (i & 1 ? 1.7 : -1.7) + (r() - 0.5) * 1.4, L = (lod === 0 ? 0.55 : 0.75) + r() * 0.4, W = (lod === 0 ? 0.09 : 0.13) + r() * 0.05;
       const ex = Math.sin(ba), ez = Math.cos(ba), wx = Math.cos(ba) * W, wz = -Math.sin(ba) * W, rise = (L * (0.35 + r() * 0.4)) / H0;
       const bl = lod === 0 ? 0.1 : 0;   // the bladder at the base
@@ -379,11 +383,13 @@ function kelpGeo(seed, lod) {
     for (let i = 0; i < nc; i++) {
       const u = (i + 0.5) / nc, fj = TOP - NB * 0.3 + u * (NC + NB * 0.3), j = Math.min(pts.length - 2, Math.floor(fj)), f = fj - j;
       const p0 = pts[j], p1 = pts[j + 1], px = mix(p0[0], p1[0], f), py = mix(p0[1], p1[1], f), pz = mix(p0[2], p1[2], f);
+      b.ax = [px, py, pz];
       const ba = dir + (i & 1 ? 1 : -1) * (0.5 + r() * 0.9), L = 0.7 + r() * 0.5, W = 0.14 + r() * 0.06;
       const ex = Math.sin(ba), ez = Math.cos(ba), wx = Math.cos(ba) * W, wz = -Math.sin(ba) * W, y = py - 0.004;
       tc.copy(KCOL.canopy2).lerp(KCOL.canopy, r());
       { const k = 0.62; b.leaf([px - wx * k, y, pz - wz * k], [px + wx * k, y, pz + wz * k], [px + ex * L + wx * k, y, pz + ez * L + wz * k], [px + ex * L - wx * k, y, pz + ez * L - wz * k], tc, 0.2, 1); }
     }
+    b.ax = null;
   }
   return { geo: b.geometry(), lines };
 }
@@ -652,7 +658,7 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
     if (W) for (const k of ['uWaveA', 'uWaveB', 'uWavePh', 'uWaveN', 'uT', 'uFocus', 'uFldA', 'uFldB', 'uFldC', 'uFldR', 'uFldS', 'uTwFlow']) sh.uniforms[k] = W[k];
     const NWK = W ? W.uWaveA.value.length : 0, sea = W ? `${WAVEFIELD_GLSL}\n#define KELP_WAVES ${NWK}\nuniform vec4 uWaveA[${NWK}]; uniform vec2 uWaveB[${NWK}]; uniform float uWavePh[${NWK}]; uniform int uWaveN; uniform float uT; uniform vec3 uFocus;\n` : 'uniform float uTwSea;\n';
     // (seen from above water the gold is held down to brown and olive, awash or dry alike, and a low sun's orange partly taken back out, or the blades burn neon: the reefs do the same in ocean.js)
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + sea + 'uniform float uTime, uKRide; uniform vec2 uKRun;\nuniform vec4 uKPush[4];\nuniform vec4 uKBoat[3];\nuniform vec4 uKSurge;\nuniform vec4 uKUw; uniform vec3 uKSun;\nattribute float aFlex;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + sea + 'uniform float uTime, uKRide; uniform vec2 uKRun;\nuniform vec4 uKPush[4];\nuniform vec4 uKBoat[3];\nuniform vec4 uKSurge;\nuniform vec4 uKUw; uniform vec3 uKSun;\nattribute float aFlex; attribute vec3 aAxis;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0);\nif (uKUw.x < 0.5) vColor.rgb *= mix(vec3(0.21, 0.72, 2.6), vec3(0.50, 0.64, 1.6), smoothstep(0.12, 0.5, uKSun.y));\n' + KELP_VERT)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nif (aLeaf.y < -6.0) vTwNormal = normalize(vec3(vTwNormal.x, min(vTwNormal.y, 0.0) - 0.35, vTwNormal.z));');   // (the dancing light ran along the thin stems as white glitter: it plays on the blades only)
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;').replace('#include <color_fragment>', '#include <color_fragment>\n' + LEAF_FRAG);

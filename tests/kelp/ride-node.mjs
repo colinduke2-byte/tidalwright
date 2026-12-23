@@ -10,7 +10,7 @@ const THREE = await import('three');
 const KF = await import('../../kelpforest.js'), { createWorld } = await import('../../world.js'), { createOcean } = await import('../../ocean.js'), { SEA } = await import('../../sealevel.js');
 let fails = 0; const ok = (name, pass, info = '') => { if (!pass) fails++; console.log(`${pass ? 'PASS' : 'FAIL'} ${name}${info ? `  [${info}]` : ''}`); };
 const src = readFileSync(new URL('../../kelpforest.js', import.meta.url), 'utf8');
-for (const line of ['float kUp = smoothstep(0.86, 0.935, kH) * uKRide;', 'kSink -= kUp * ((1.0 - kH) * kHt * 0.93 + 0.02 + 0.26 *', 'uTwSea * mix(kH, 1.0, kUp) - kSink', 'float kRide = uKRide * smoothstep(0.5, 0.8, kH);', 'exp(-a.z * dp)', 'kWo += kRide * vec3('])
+for (const line of ['float kUp = smoothstep(0.86, 0.935, kH) * uKRide;', 'kSink -= kUp * ((1.0 - kH) * kHt * 0.93 + 0.02 + 0.26 *', 'uTwSea * mix(kH, 1.0, kUp) - kSink', 'float kRide = uKRide * smoothstep(0.5, 0.8, kH);', 'exp(-a.z * dp)', 'kWo += kRide * vec3(', 'vec3 d = kAx - P.xyz; d.y *= 0.6;', 'd.xz / sqrt(dot(d.xz, d.xz) + 0.09 * P.w * P.w)', 'mat3(instanceMatrix) * aAxis'])
   ok('the shader still says: ' + line, src.includes(line));
 
 const kinds = {}; for (const k of ['home', 'kelprock']) kinds[k] = await import(`../../islands/${k}.js`);
@@ -35,6 +35,25 @@ const H = 18, up = (h) => (h + sm(0.86, 0.935, h) * (1 - h) * 0.93) * H;
   ok('a stem never turns more than 35 degrees at one joint', n > 20 && worst > Math.cos(35 * Math.PI / 180), `${n} joints, the sharpest ${(Math.acos(worst) * 180 / Math.PI).toFixed(0)} degrees`);
   const lo = leafY.filter((y) => y > 2 && y < 8).length, hi = leafY.filter((y) => y > 9 && y < 15).length; let gap = 0; leafY.sort((a, b) => a - b); for (let i = 1; i < leafY.length; i++) gap = Math.max(gap, leafY[i] - leafY[i - 1]);
   ok('blades all the way up, more of them toward the top', hi > lo * 1.1 && gap < 1.2, `${lo} between 2 and 8 m, ${hi} between 9 and 15 m, no gap over ${gap.toFixed(2)} m`);
+}
+
+// ---- a diver among the stems: they bow aside whole, none is torn wide or broken at a corner
+{
+  const P = G.near.position.array, L = G.near.aLeaf.array, X = G.near.aAxis.array, F = G.near.aFlex.array, o = { x: 0, z: 0 }, rng = [];
+  let wide = 0, leaf = 0, turn = 1, moved = 0; const at = (i, D) => { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; KF.kelpPush(x + X[i * 3], (y + X[i * 3 + 1]) * H, z + X[i * 3 + 2], y, D, o); moved = Math.max(moved, Math.hypot(o.x, o.z)); return new THREE.Vector3(x + o.x, y * H, z + o.z); };
+  const was = (i) => new THREE.Vector3(P[i * 3], P[i * 3 + 1] * H, P[i * 3 + 2]);
+  for (let i = 0; i < P.length / 3; i += 3) if (L[i * 2 + 1] < -6 && !F[i] && !F[i + 2] && P[i * 3 + 1] > 0.25 && P[i * 3 + 1] < 0.7 && rng.length < 24 && i % 7 < 3) rng.push(i);
+  for (const s of rng) for (const off of [0, 0.02, 0.2, 0.6]) {
+    const D = [new THREE.Vector4(P[s * 3] + X[s * 3] + off, P[s * 3 + 1] * H, P[s * 3 + 2] + X[s * 3 + 2] - off * 0.6, 1.5)], segs = [];
+    for (let i = 0; i < P.length / 3; i += 3) {
+      if (Math.abs(P[i * 3 + 1] * H - D[0].y) > 4 || L[i * 2 + 1] < -0.5 && L[i * 2 + 1] > -6) continue;
+      const a = at(i, D), b = at(i + 1, D), c = at(i + 2, D), k = a.distanceTo(b) / was(i).distanceTo(was(i + 1));
+      if (L[i * 2 + 1] > -0.5) { if (L[i * 2 + 1] < 0.01 && L[i * 2 + 3] < 0.01) leaf = Math.max(leaf, k); } else if (!F[i] && !F[i + 2] && Math.abs(P[i * 3 + 4] - P[i * 3 + 1]) * H < 0.06) { wide = Math.max(wide, k); const d = c.clone().sub(b); if (d.length() > 0.2) segs.push([b, c, d.normalize()]); }
+    }
+    for (const u of segs) for (const v of segs) if (v[0].distanceTo(u[1]) < 1e-4) turn = Math.min(turn, u[2].dot(v[2]));
+  }
+  ok('beside a diver a stem and a blade keep their width', rng.length > 10 && moved > 0.3 && wide < 1.3 && leaf < 1.3, `a stem at most ${wide.toFixed(2)} times as wide, a blade ${leaf.toFixed(2)}; pushed up to ${moved.toFixed(2)} m`);
+  ok('and the stem bows, it does not break', turn > Math.cos(40 * Math.PI / 180), `sharpest joint ${(Math.acos(turn) * 180 / Math.PI).toFixed(0)} degrees`);
 }
 
 // ---- the ride
