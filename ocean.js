@@ -87,7 +87,7 @@ const WAVES = [[58, 0.34, 0.05], [37, 0.22, -0.26], [21, 0.14, 0.32], [12, 0.085
 // (amplitude 0 in fair weather) join in above wave 1.3. SEA is the set the CPU samples: just WAVES until a storm builds.
 // How the sea bends what lies under it (WATER_FRAG bendS): the most metres of shift, the share of folding one wave may make, and how much of the
 // waves' and the ripples' slope counts.
-const BEND = { max: 1.7, fold: 0.3, waves: 1.8, ripples: 3.6 };
+const BEND = { max: 1.7, fold: 0.26, waves: 1.8, ripples: 3.6 };
 const WAVE_GAIN = [0.55, 0.5, 0.4, 0.3, 0.2];
 WAVES.forEach((w, i) => { w.A0 = w.A; w.gain = WAVE_GAIN[i]; w.small = i >= 3; });
 const STORM_WAVES = [[150, 1.5, 0.18], [96, 1.0, -0.4], [70, 0.6, 0.62]].map(([L, A, off]) => {
@@ -660,7 +660,7 @@ const WATER_FRAG = /* glsl */`
     // bendS: the slope the picture under the water is bent by. Each wave gives its share, held down where it would turn that picture back on
     // itself: how far one wave shifts it from one pixel to the next is its steepness x its wave number x the metres of shift, stretched by the
     // flat angle the sea is looked at (bendQ). Under BEND.fold for every wave, the look-up stays one to one: no loops, no contour lines.
-    vec2 bendS = vec2(0.0); float bendQ = ${glf(BEND.max / BEND.fold)} * length(vWorld - cameraPosition) / max(cameraPosition.y - uTwSea, 0.5);
+    vec2 bendS = vec2(0.0); float bendQ = ${glf(BEND.max / BEND.fold)} * length(vWorld - cameraPosition) / max(cameraPosition.y - max(uTwSea, vWorld.y), 0.35);
     for (int i = 0; i < NW; i++) {
       TW_WAVE_END
       vec4 a = uWaveA[i]; vec2 b = uWaveB[i];
