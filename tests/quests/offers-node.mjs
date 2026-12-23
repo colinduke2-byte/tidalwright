@@ -38,15 +38,17 @@ for (const [round, rest] of [[8, 0], [12, 0.3], [20, 0.3]]) {
 }
 ok('the hour of play is read from what is earned, never ahead of the clock and never under half of it', (() => { const g = { day: 61, stats: { earned: 43467 * 0.6 } }; return Math.abs(playHours(g) - 20) < 0.1 && playHours({ day: 4, stats: { earned: 1e6 } }) === 1 && playHours({ day: 121, stats: { earned: 0 } }) === 20 && Number.isFinite(playHours({})) && Number.isFinite(playHours(null)); })());
 // the switches
-ok('every quest has its switch, and none is on', MORE.length === 26 && MORE.every((q) => QUEST_ON[q.id] === false) && ORDER.length === 26);
-ok('off: not in the game, and listed as waiting', QUESTS.length === 10 && WAITING.length === 26); ok('one line turns one on', (() => { QUEST_ON.q25 = true; const r = questOn('q25', '') && !questOn('q01', ''); QUEST_ON.q25 = false; return r; })());
-{ const R = rig({ list: QUESTS }); for (const I of Object.values(ISL)) { R.at(I.x, I.z, 'land'); R.tick(1); ok(`off: nothing of the 26 at ${I.id}`, !R.quests.offers().some((id) => WHEN[id])); } ok('off: it cannot be taken', !R.quests.take('q25').ok && !R.state.questCrabs && !R.rescues.incident?.ref?.startsWith('q')); }
-{ const R = rig({ list: [...QUESTS, MORE.find((q) => q.id === 'q25')] }); const I = ISL.mangrove; R.at(I.x, I.z, 'land'); R.tick(1); ok('switched on: the first ten come before it at the same place', R.quests.shown().length === 1 && R.quests.shown()[0] !== 'q25'); }
+// All 26 are on since their words were approved (23 December). FIRST: the game as it is with every one of them switched off.
+const FIRST = QUESTS.filter((q) => !WHEN[q.id]);
+ok('every quest has its switch, and all are on', MORE.length === 26 && MORE.every((q) => QUEST_ON[q.id] === true) && ORDER.length === 26);
+ok('on: in the game, and none is listed as waiting', QUESTS.length === 36 && FIRST.length === 10 && WAITING.length === 0); ok('one line turns one off', (() => { QUEST_ON.q25 = false; const r = !questOn('q25', '') && questOn('q01', ''); QUEST_ON.q25 = true; return r; })());
+{ const R = rig({ list: FIRST }); for (const I of Object.values(ISL)) { R.at(I.x, I.z, 'land'); R.tick(1); ok(`off: nothing of the 26 at ${I.id}`, !R.quests.offers().some((id) => WHEN[id])); } ok('off: it cannot be taken', !R.quests.take('q25').ok && !R.state.questCrabs && !R.rescues.incident?.ref?.startsWith('q')); }
+{ const R = rig({ list: [...FIRST, MORE.find((q) => q.id === 'q25')] }); const I = ISL.mangrove; R.at(I.x, I.z, 'land'); R.tick(1); ok('switched on: the first ten come before it at the same place', R.quests.shown().length === 1 && R.quests.shown()[0] !== 'q25'); }
 { const R = rig({ list: [MORE.find((q) => q.id === 'q20')] }), I = ISL.cays; R.at(I.x, I.z, 'land'); R.tick(1); ok('q20 alone switched on is offered although q19 is off', R.quests.shown()[0] === 'q20'); const g = R.state.g;
   R.quests.take('q20'); R.setHour(12); R.at(I.x - 74, I.z + 112, 'row'); R.tick(2); ok('q20: rowing out by day does not count', g.quests.a.q20.s === 0); R.setHour(22); R.at(I.x - 74, I.z + 112, 'boat'); R.tick(2); ok('q20: nor under sail', g.quests.a.q20.s === 0);
   R.at(I.x - 74, I.z + 112, 'row'); R.tick(2); R.look(I.x + 10, I.z); R.tick(1); R.state.emit('photo', { key: 'scene:x', stars: 1 }); ok('q20: a one-star picture does not count', g.quests.a.q20.s === 1); R.look(I.x - 300, I.z + 400); R.tick(1); R.state.emit('photo', { key: 'scene:x', stars: 3 }); ok('q20: nor one facing away', g.quests.a.q20.s === 1); }
 // an old save, a save from a build that had the quest on, broken records
-{ const R = rig({ list: QUESTS }); R.state.g.quests = undefined; R.reload(); ok('a save without quests loads', Object.keys(R.quests.data().a).length === 0);
+{ const R = rig({ list: FIRST }); R.state.g.quests = undefined; R.reload(); ok('a save without quests loads', Object.keys(R.quests.data().a).length === 0);
   R.state.g.quests = { a: { q25: { s: 2, n: 1, c: '', w: 3 } }, d: { q01: { c: 'a', day: 4 }, q05: { c: 'a', day: 3 } }, keep: ['A shallow approach mark'] }; R.reload(); const d = R.quests.data();
   ok('one under way whose switch is off is let go, what was done is kept', !d.a.q25 && d.d.q01 && d.d.q05 && d.keep.length === 1); R.quests.journalPage.count(); }
 { const R = rig(); R.state.g.quests = { a: { q25: { s: 99 }, q01: { s: 'x' }, q26: null, q31: { s: 1, n: 'z', w: 'q', c: 7 } }, d: {}, keep: [] }; R.reload(); R.tick(8); ok('broken records do no harm', true); }

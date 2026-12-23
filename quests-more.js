@@ -5,8 +5,8 @@
 // QUEST_ON is the switch, one line a quest: false, and the quest is not offered, not counted and not drawn (quests.js lists it in WAITING).
 // A save that was under way with one keeps nothing of it when it is off (as with any quest this build does not know).
 export const QUEST_ON = {
-  q01: false, q02: false, q03: false, q04: false, q07: false, q08: false, q09: false, q11: false, q13: false, q14: false, q16: false, q17: false, q18: false,
-  q19: false, q20: false, q21: false, q25: false, q26: false, q27: false, q30: false, q31: false, q32: false, q33: false, q34: false, q35: false, q36: false,
+  q01: true, q02: true, q03: true, q04: true, q07: true, q08: true, q09: true, q11: true, q13: true, q14: true, q16: true, q17: true, q18: true,
+  q19: true, q20: true, q21: true, q25: true, q26: true, q27: true, q30: true, q31: true, q32: true, q33: true, q34: true, q35: true, q36: true,
 };
 /** On by its flag; a test or a look at them all may ask with ?quests=all. */
 export const questOn = (id, search = typeof location !== 'undefined' ? location.search : '') => !!QUEST_ON[id] || /[?&]quests=all\b/.test(search || '');
