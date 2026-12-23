@@ -154,7 +154,7 @@ class Herd {
   constructor(scene, sp, n, opts = {}) {
     this.shape = shapeOf(sp); this.touch = Array.from({ length: n }, () => ({})); this.up = new Float32Array(n); this.archAdd = new Float32Array(n); this.tilt = new Float32Array(n); this.dry = new Uint8Array(n); this.sc = new Float32Array(n).fill(1);
     this.sp = sp; this.n = n; this.scene = scene;
-    this.mesh = buildSpeciesMesh(sp, n); this.mesh.name = 'encounter-' + sp.id;
+    this.mesh = buildSpeciesMesh(sp, n); this.mesh.name = 'encounter-' + sp.id; this.mesh.userData.dry = this.dry;
     this.mesh.castShadow = sp.length >= 1.5;
     this.swim = this.mesh.geometry.getAttribute('aSwim');
     this.m = this.mesh.instanceMatrix.array;
@@ -1394,7 +1394,7 @@ function makeSeaLions(K, c, forced) {
         s.look = 0.5 * Math.sin(t * 0.33 + s.ph * 2) * up;
         herd.amp[NW + j] = 0.15;
         herd.stroke(NW + j, dt, 0.15);
-        lieOn(K, herd, NW + j, s, dt, up, 0, 0.3 * up);
+        lieOn(K, herd, NW + j, s, dt, up, 0, 0.2 * up);
         herd.set(NW + j, s.x, s.y, s.z, s.yaw + s.look, s.pitch, 0, 1);
       }
       if ((barkT -= dt) <= 0) { barkT = vrnd(3, 9); if (NH) { const s = spots[(Math.random() * NH) | 0]; K.sound.bark(K.vol(s.x, s.z, 140)); } }

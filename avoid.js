@@ -657,6 +657,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     r.dirty[b.i] = (st[so] !== 0 || st[so + 1] !== 0 || st[so + 2] !== 0 || st[so + 6] !== 0) ? 1 : 0;
     emit(b);
   };
+  const DRY_K = [0, 1, 2, 6], dryB = { rec: null, i: 0, L: 1 };
   const order = [], bySize = (a, b) => b.L - a.L || a.uid - b.uid;
   const find = (k) => { while (bigs[k].par !== k) { bigs[k].par = bigs[bigs[k].par].par; k = bigs[k].par; } return k; };
   const rigid = (b) => b.grp >= 0 && b.lead !== b && b.lead.cls.id === 'whale' && b.L < 0.6 * b.lead.L;
@@ -685,6 +686,14 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
         // did the system rewrite it? (our own output is what is in the array otherwise)
         let same = r.live[i] === 1 && a[o + 12] === last[o + 12] && a[o + 13] === last[o + 13] && a[o + 14] === last[o + 14] && a[o + 8] === last[o + 8] && a[o + 10] === last[o + 10] && a[o] === last[o] && a[o + 5] === last[o + 5];   // (a system that rewrote the slot moved it; a few elements tell)
         if (!same) for (let k = 0; k < 16; k++) raw[o + k] = a[o + k];
+        // hauled out on land (encounters.js Herd): it lies where its script laid it. The floor's push slid it down its own rock and
+        // left it hanging beside it. What is left of an offset from the water fades, then the slot is the script's alone.
+        if (m.userData.dry?.[i]) {
+          st[so + 3] = st[so + 4] = st[so + 5] = st[so + 11] = 0;
+          if (!held) { r.live[i] = 0; continue; }
+          const k = Math.exp(-4 * dt); for (const q of DRY_K) st[so + q] = Math.abs(st[so + q]) < 0.01 ? 0 : st[so + q] * k;
+          dryB.rec = r; dryB.i = i; dryB.L = 2 * r.hz; emit(dryB); continue;
+        }
         // geometry from the raw matrix
         const sx = hyp(raw[o], raw[o + 1], raw[o + 2]), sy = hyp(raw[o + 4], raw[o + 5], raw[o + 6]), sz = hyp(raw[o + 8], raw[o + 9], raw[o + 10]);
         if (!(sz > 1e-4)) { r.live[i] = 0; continue; }
