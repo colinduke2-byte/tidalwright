@@ -15,6 +15,7 @@ const V = {
 };
 Object.assign(V, JSON.parse(arg('views', '{}')));
 const page = await openPage({ query: `play=1&hour=11&prewarm=1&wx=calm`, width: 1280, height: 720 }), { tw } = page, W = tw.world, B = tw.boat, P = tw.player;
+const { ISLANDS } = await import('../../atlas.js');
 const R = tw.renderer; let acc = null, pass = 'scene';
 { const f = R.renderBufferDirect.bind(R); R.renderBufferDirect = (cam, sc, g, mat, o, gr) => { const i0 = R.info.render.triangles, c0 = R.info.render.calls; f(cam, sc, g, mat, o, gr);
   if (acc && args.includes('--tiles') && o.name === 'tile' && cam === tw.camera) { const b = g.boundingBox || (g.computeBoundingBox(), g.boundingBox), e = cam.matrixWorld.elements; (globalThis.TL ||= []).push([Math.round(b.max.x - b.min.x), Math.round(Math.hypot((b.min.x + b.max.x) / 2 + o.position.x - e[12], (b.min.z + b.max.z) / 2 + o.position.z - e[14])), Math.round(b.min.y), Math.round(b.max.y), R.info.render.triangles - i0]); }
