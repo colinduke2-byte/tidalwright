@@ -220,7 +220,7 @@ function roomGlass(G, q, gz, bot, top, o) {
  * shutters, curtains. Solid parts go to P, the glass to G, the ground spill to Wl (pass spill = { H, ... } to add it).
  */
 export function dressOpening(P, G, q, o = {}) {
-  const w = q.u1 - q.u0, h = q.v1 - q.v0, cu = (q.u0 + q.u1) / 2, cv = (q.v0 + q.v1) / 2, dp = q.dp ?? 0.2, fr = o.frame ?? PAL.trim, ft = 0.06;
+  const w = q.u1 - q.u0, h = q.v1 - q.v0, cu = (q.u0 + q.u1) / 2, cv = (q.v0 + q.v1) / 2, dp = q.dp ?? 0.2, fr = o.frame ?? PAL.trim, ft = 0.06, up = q.lit ? 0.007 : 0;
   const gz = -dp + 0.02;
   // glass: a dim sky-blue reflection by day (lighter at the bottom), warm gradient when lit (hotter at the sill)
   const top = mixc(PAL.glassOff, [0.1, 0.14, 0.2], 0.5), bot = mulc(PAL.glassOff, 1.25), lt = q.lit?.litTop ?? o.litTop ?? PAL.glassOnD, lb = q.lit?.litBot ?? o.litBot ?? PAL.glassOn;
@@ -229,9 +229,9 @@ export function dressOpening(P, G, q, o = {}) {
   // frame, in front of the glass, inside the reveal
   P.box(cu, q.v0 + ft / 2, -dp + 0.07, w + 0.02, ft, 0.07, fr, { skip: '-z-x+x' });
   P.box(cu, q.v1 - ft / 2, -dp + 0.07, w + 0.02, ft, 0.07, fr, { skip: '-z-x+x' });
-  for (const s of [-1, 1]) P.box(cu + s * (w / 2 - ft / 2), cv, -dp + 0.07, ft, h, 0.07, fr, { skip: '-z-y+y' });
+  for (const s of [-1, 1]) P.box(cu + s * (w / 2 - ft / 2), cv, -dp + 0.07, ft, h, 0.07 + up, fr, { skip: '-z-y+y' });   // (Gullhaven's: 3 mm proud: two faces in one plane take the street lamp twice, and shone as squares)
   if (!o.noBars) {
-    if (w > 0.7) P.box(cu, cv, -dp + 0.07, 0.035, h, 0.05, fr, { skip: '-z-x+x-y+y' });
+    if (w > 0.7) P.box(cu, cv, -dp + 0.07, 0.035, h, 0.05 + up, fr, { skip: '-z-x+x-y+y' });
     P.box(cu, q.v0 + h * 0.58, -dp + 0.07, w, 0.035, 0.05, fr, { skip: '-z-x+x-y+y' });
   }
   // stone sill that projects, lintel above

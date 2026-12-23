@@ -441,7 +441,7 @@ class Builder {
 const frameOf = (Q, ry) => { const c = Math.cos(ry), s = Math.sin(ry); return (lx, lz) => [Q.x + lx * c + lz * s, Q.z - lx * s + lz * c]; };
 // the sizes every building is drawn and made solid with (outpostColliders reads the same)
 const DIM = { hut: { w: 3.6, d: 3.0, wall: 2.25, porch: 1.5, rise: 1.3 }, stall: { w: 2.4, d: 1.6 }, store: { w: 2.6, d: 2.2 }, smoke: { w: 2.4, d: 2.4 } };
-const FILL = { day: [1.5, 1.34, 1.1], night: [1.75, 1.3, 0.82] };   // the hut's own light, linear colour times strength
+const FILL = { day: [1.5, 1.34, 1.1], night: [1.8, 1.3, 0.71] };   // the hut's own light, linear colour times strength
 const GOODS_AT = { d: 20 };   // (how near the build ledger takes the hut's goods to be, m)
 const B_WALL = 0.13;   // half a hut wall's thickness to a walker, m
 // the hut's openings, local (ax: the wall's run, at: where, out: which way is outside, y above the floor)
