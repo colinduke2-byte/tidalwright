@@ -143,3 +143,38 @@ export const wetSheen2 = () => `
           twSky = mix(twSky, outgoingLight * 1.5, 0.25);
           outgoingLight = mix(outgoingLight, twSky, min(${gf(WET_LOOK.sheen[0])} * twFr * twFilm, 0.6)) + vec3(1.0, 0.94, 0.82) * ${gf(WET_LOOK.sheen[1])} * twSp * twFilm * (1.0 - 0.8 * uWetNight);
         }`;
+
+// ---------- what stands in the sea: quay walls, piles, ladders, rocks ----------
+// Between low and high springs they show where the tide has been: dark and wet below the last high water (it dries a little toward the top as the
+// sea goes down), a thin line of barnacles about the middle, green weed from there down. It goes by world height alone, so it is right on
+// anything that stays put, and only that: a material has it when shared.js TIDAL knows its key and tideOn() was called on it (boats and
+// all else that floats never have it). One comparison a pixel away from the shore, no texture, no draw call. SEA.high: sealevel.js.
+export const BAND = {
+  runup: 0.12,                  // m the lap of the waves wets above the high water
+  damp: [0.5, 0.52, 0.5],       // colour factor of the wet part
+  dry: 0.3,                     // how much of the damp has gone at the top of the band by low water
+  weed: [0.06, -0.24],          // m: the weed begins (its first tufts) and is whole, over the mean sea
+  weedCol: [0.062, 0.1, 0.045],
+  end: [-0.9, -1.9], endRock: [-0.35, -0.65],   // m: below this the weed goes over into what grows under water (a quay; the shore's rocks and coral heads have their own look down there)
+  barn: [0.17, 0.045],          // m: the middle of the barnacles' line and half its width
+  barnCol: [0.5, 0.47, 0.4],
+};
+export const BAND_GLSL = `
+        uniform float uTwTide, uTwHigh;
+        float twBandN(vec3 p) { return sin(p.x * 2.3 + 1.7 * sin(p.z * 1.9)) * 0.5 + sin(p.z * 5.1 + 1.3 * sin(p.x * 4.3) + p.y * 2.0) * 0.3 + sin((p.x + p.z) * 11.0 + p.y * 7.0) * 0.2; }`;
+/** The band, once the pixel's own colour is known (linear; before alphamap_fragment). rock: a shore rock. */
+export const bandFrag = (rock) => { const B = BAND, e = rock ? B.endRock : B.end; return `
+        if (uTwTide > 0.5 && vTwWorld.y < uTwHigh + ${gf(B.runup + 0.12)} && vTwWorld.y > ${gf(e[1])}) {
+          float twBn = twBandN(vTwWorld), twBh = vTwWorld.y + 0.045 * twBn, twBl = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), twBu = abs(normalize(vTwNormal).y);
+          float twBw = (1.0 - smoothstep(uTwHigh + ${gf(B.runup - 0.07)}, uTwHigh + ${gf(B.runup + 0.05)}, twBh)) * (1.0 - ${gf(B.dry)} * smoothstep(0.15, 1.0, twBh - uTwSea)) * smoothstep(${gf(e[1])}, ${gf(e[0])}, vTwWorld.y);
+          float twBd = distance(cameraPosition, vTwWorld), twBf = 1.0 - smoothstep(10.0, 34.0, twBd);
+          vec2 twBq = (twBu > 0.7 ? vTwWorld.xz : vec2(abs(vTwNormal.x) > abs(vTwNormal.z) ? vTwWorld.z : vTwWorld.x, vTwWorld.y)) * vec2(17.0, 21.0);
+          float twBs = mix(0.5, twWetN(twBq), twBf), twBt = mix(0.5, twWetN(twBq * vec2(0.35, 0.09) + 7.0), 1.0 - smoothstep(30.0, 90.0, twBd));   // grains; strands hanging down
+          vec3 twBc = diffuseColor.rgb * mix(vec3(1.0), ${v3(B.damp)}, twBw);
+          float twBg = smoothstep(${gf(B.weed[1])}, ${gf(B.weed[0])}, twBh);
+          twBg = smoothstep(twBg - 0.12, twBg + 0.22, 0.12 + 0.76 * twBt) * step(twBg, 0.999) * smoothstep(${gf(e[1])}, ${gf(e[0])}, vTwWorld.y);
+          twBc = mix(twBc, ${v3(B.weedCol)} * (0.55 + 0.9 * twBs) * (0.55 + 1.1 * min(twBl, 0.6)), 0.88 * twBg);
+          float twBb = (1.0 - smoothstep(${gf(B.barn[1] * 0.5)}, ${gf(B.barn[1] * 1.6)}, abs(twBh + 0.03 * twBn - ${gf(B.barn[0])}))) * (1.0 - smoothstep(0.6, 0.85, twBu)) * smoothstep(-0.55, 0.1, twBn + 0.35);
+          twBc = mix(twBc, ${v3(B.barnCol)} * (0.5 + 0.7 * min(twBl, 0.7)), twBb * mix(0.42, smoothstep(0.42, 0.62, twBs), twBf) * 0.85);
+          diffuseColor.rgb = twBc;
+        }`; };

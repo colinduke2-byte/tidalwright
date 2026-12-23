@@ -19,7 +19,7 @@
 //     story.p7.fireBlocker({ T, lit, atSill }) / lightFire(T) / tick(T) -> 'gate' on the dawn the gate rises / enterGate()
 //     story.p7.ending          the tablet inside the open gate is read: the closing page replaces EPILOGUE
 //     story.p7.hear(id)        a rumour heard on land (P7_RUMOURS)
-import { tideHeight } from './tides.js';
+import { tideHeight, seaHours } from './tides.js';
 
 export const SITES = {
   seren:   { name: 'Seren, the sunken town', short: 'Seren', where: 'in the lagoon of Palm Ring',
@@ -461,6 +461,9 @@ export function createStory({ state, menu = null }) {
     fireBlocker: (c) => fireBlocker({ flask: T7().flask > 0, done: T7().fire > 0, ...c }),
     /** Light the fire at game hour T (the caller checked fireBlocker). */
     lightFire(T) { const d = T7(); if (d.fire) return false; d.fire = T; save7(); emit(); return true; },
+    /** Set light to the oil now. The sill is judged by the sea that is there (a co-op guest stands at the host's: tides.js seaHours); the hour written
+     *  down is the player's own calendar, like everything a save keeps. Returns why not, or '' when it burns. */
+    strike(lit) { const why = p7.fireBlocker({ T: seaHoursNow(), lit }); if (!why) p7.lightFire(gameHoursNow()); return why; },
     get fireAt() { return T7().fire || 0; },
     get gateOpen() { return T7().gate > 0; },
     /** Once a frame or so: the gate rises at the first dawn after the fire. Returns 'gate' on that call. */
@@ -529,13 +532,16 @@ export function createStory({ state, menu = null }) {
       }
       h += '</div></section>';
     }
-    if (d.flask) h += `<p class="ru-j-where">You carry Ada's stoppered flask, filled with lamp oil.${isRead7('c11') && !d.fire ? ` The tide tables give the next spring low water after dark as ${esc(windowText(nextFireWindow(gameHoursNow())))}.` : ''}</p>`;
+    if (d.flask) h += `<p class="ru-j-where">You carry Ada's stoppered flask, filled with lamp oil.${isRead7('c11') && !d.fire ? ` The tide tables give the next spring low water after dark as ${esc(windowText(nextWindowOwn()))}.` : ''}</p>`;
     if (d.fire && !d.gate) h += '<p class="ru-j-where">The fire burned on the Tide Stair, in line with the Lantern Cays light.</p>';
     const heard = P7_RUMOURS.filter((r) => d.heard[r.id]);
     if (heard.length) h += `<section class="ru-j-site"><h3>Things you have heard<small>${heard.length} of ${P7_RUMOURS.length}</small></h3>${heard.map((r) => `<p class="ru-j-where">${esc(r.who)}: “${esc(r.text)}”</p>`).join('')}</section>`;
     return h;
   }
   const gameHoursNow = () => ((state.g.day || 1) - 1) * 24 + (state.hour ? state.hour() : 12);
+  const seaHoursNow = () => (state.hour ? seaHours(state) : gameHoursNow());
+  /** The next dry sill after dark in the sea that is there, told on the player's own calendar. */
+  const nextWindowOwn = () => { const T = seaHoursNow(), w = nextFireWindow(T); return w == null ? null : w - (T - gameHoursNow()); };
   const isFoundSite = (sid) => !!fmap()['ru-site:' + sid];
   if (state.on) state.on('load', () => emit());
   return {

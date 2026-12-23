@@ -25,7 +25,7 @@
 // the walker; which walls apply depends on how high the player is (the ground floor or the lamp-room level).
 import * as THREE from 'three';
 import { ISLANDS, ZONES } from './atlas.js';
-import { SHARED, makeToonMaterial, LAYER } from './shared.js';
+import { SHARED, makeToonMaterial, tideOn, LAYER } from './shared.js';
 import * as CAYS from './islands/cays.js';
 import { WRECKS } from './zones.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
@@ -541,7 +541,7 @@ export function reefMarks() {
 export function createLighthouse({ scene, world, state, player = null, camera = null, ocean = null, weather = null, compass = null, map = null, journal = null,
   market = null, net = null, w = null, town = null, missions = null } = {}) {
   const root = new THREE.Group(); root.name = 'tw-lighthouse'; scene.add(root);
-  const mat = makeToonMaterial({ vertexColors: true, key: 'lighthouse' });
+  const mat = tideOn(makeToonMaterial({ vertexColors: true, key: 'lighthouse' }));
   const mk = (b, name, shadow = false) => { const m = new THREE.Mesh(b.geometry(), mat); m.name = name; m.castShadow = shadow; m.receiveShadow = true; return m; };
   const L = () => {
     let g = state.g.light; if (!g || typeof g !== 'object') g = state.g.light = {};

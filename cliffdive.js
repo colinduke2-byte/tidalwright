@@ -19,7 +19,7 @@
 // Wiring: player.js puppet hook (the body in the air), world.walkHeight (the decks), player.onInteract / onNear (E),
 // index.html (create, update, hint). Saved under state.g.cliffdive.
 import * as THREE from 'three';
-import { makeToonMaterial } from './shared.js';
+import { makeToonMaterial, tideOn } from './shared.js';
 import { tideHeight, seaHours } from './tides.js';
 import { SEA } from './sealevel.js';   // the tide: how far the sea itself rises with it
 import { hookInteract } from './nightfish.js';
@@ -224,7 +224,7 @@ export function createCliffDive({ scene, state, player, ocean = null, world = nu
 
   // ---- the decks: one merged mesh per mark (timber, rails, posts, the steps' handrail) and a painted board with its name and height
   const root = new THREE.Group(); root.name = 'cliffdive'; scene.add(root);
-  const mat = makeToonMaterial({ vertexColors: true, key: 'cd-deck' });
+  const mat = tideOn(makeToonMaterial({ vertexColors: true, key: 'cd-deck' }));
   const marks = DIVE.spots.filter((s) => s.placed !== false).map((s) => {
     const dk = deckOf(s), land = landingOf(s);
     const g = buildDeck(s, dk, G), mesh = new THREE.Mesh(g, mat); mesh.name = 'cd-' + s.id;

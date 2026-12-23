@@ -194,9 +194,9 @@ export function createTavaren({ scene, world, state, player = null, camera = nul
   flame.name = 'tav-fire'; flame.position.set(sill.x, TAV.stair.sillTop + 0.7, sill.z); flame.visible = false; root.add(flame);
   let tremorAt = -1;
   function lightFire() {
-    const T = gameHours(state), why = p7.fireBlocker({ T, lit: !!(lighthouse && lighthouse.isLit) });
+    const why = p7.strike(!!(lighthouse && lighthouse.isLit));   // judged by the host's sea, written on this player's own calendar (story.js)
     if (why) { toast('Not yet', why, 6); return; }
-    p7.lightFire(T); toast(...p7.TOASTS.fire); tremorAt = 6;
+    toast(...p7.TOASTS.fire); tremorAt = 6;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
