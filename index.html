@@ -738,7 +738,7 @@ function fleetTurnBack(R) {
 // Phase 12 (1.3): what a region package's systems get (regions/loader.js installSystems passes { world, pkg, ...ctx }; the keys are
 // listed in the loader's header). clock is made further down, so it is a getter: a system installs on arrival, long after.
 const boatKit = createBoatKit({ ocean });   // (builds nothing until a region system asks)
-const regionCtx = { scene, renderer, camera, cam, state, player, boat, ocean, life, weather, sky, net, crew, menu, journal, map, inv, photo, dive, sfx, boatKit, cold,
+const regionCtx = { scene, renderer, camera, cam, state, player, boat, ocean, life, weather, sky, net, crew, menu, journal, map, inv, photo, dive, sfx, boatKit, cold, zones,
   get clock() { return clock; } };
 const regionLoader = createRegionLoader({ world, warmer: createWarmer({ renderer, scene, camera }), canCross: (kind, R) => {
   if (!shipsBoat.cross(kind, R, LEAVE_HYST, clock.t)) return false;   // the ship's boat stays in the ship's region (shipsboat.js)

@@ -18,6 +18,7 @@ import { makeToonMaterial } from './shared.js';
 import { buildSpeciesMesh } from './sealife.js';
 
 import { buildCharacter, createAnimator, finRest, AIR } from './character.js';
+import { snowUnder } from './cold-rock.js';   // snow underfoot: its own step and print
 import { createBedSettle } from './seabed.js';
 import { SEA } from './sealevel.js';   // the tide: SEA.y, what the sea stands at now over its mean (0 without it)
 import { onMarkedWay } from './trails.js';   // p14 I-05: a marked path's cut steps climb like a stair (SLOPE_MAX_BUILT)
@@ -1704,7 +1705,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (!water) {
       if (half !== Math.floor(ph0 / Math.PI - off) && hs > 0.5 && st.grounded) {   // a footstep: wood on a deck or the dock, wet in the shallows, sand on the beach, otherwise ground
         const gy = world.groundAt(position.x, position.z);
-        sfx.step(st.wade > 0.12 ? 'water' : (m === 'crew' || onDeck(position.x, position.z) || position.y - gy > 0.25) ? 'wood' : gy < 1.6 ? 'sand' : 'ground', clamp(0.35 + hs / 8, 0.3, 1) * (st.wade > 0.12 ? 0.5 + 0.5 * st.wade : 1));
+        sfx.step(st.wade > 0.12 ? 'water' : (m === 'crew' || onDeck(position.x, position.z) || position.y - gy > 0.25) ? 'wood' : snowUnder(gy) ? 'snow' : gy < 1.6 ? 'sand' : 'ground', clamp(0.35 + hs / 8, 0.3, 1) * (st.wade > 0.12 ? 0.5 + 0.5 * st.wade : 1));
       }
       if (half !== Math.floor(ph0 / Math.PI - off) && hs > 0.4 && st.grounded) {
         const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), side = half % 2 ? 1 : -1, x = position.x + fx * 0.22, z = position.z + fz * 0.22, gy = world.groundAt(x, z), run = clamp((hs - 1.6) / 2.5, 0, 1);
@@ -1713,6 +1714,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
           touch.drops((2 + 12 * run) * (1 - 0.6 * st.wade), x + fz * 0.1 * side, sea0(t), z - fx * 0.1 * side, 0.08, 0.9 + 1.7 * run, 0.35 + 0.5 * run, 0.012, fx * hs * 0.5 + fz * side * 0.4, fz * hs * 0.5 - fx * side * 0.4);
           if (run > 0.2) touch.foam(1, x, z, 0.12, 0.2 + 0.12 * run, 1.5, 0.6);
         } else if (m === 'crew') marks.step(x, position.y, z, st.yaw, side, 'deck', wetO.soak);
+        else if (position.y - gy < 0.12 && snowUnder(gy) && !onDeck(x, z)) marks.step(x, gy, z, st.yaw, side, 'snow');
         else if (position.y - gy < 0.12 && gy < 1.6 && !onDeck(x, z)) marks.step(x, gy, z, st.yaw, side, 'sand');
         else marks.step(x, position.y, z, st.yaw, side, 'floor', wetO.soak);
       }

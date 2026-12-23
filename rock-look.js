@@ -110,7 +110,7 @@ export const ROCK_FRAG2 = () => `
           // where the colour is stone and turf half and half, a grey green: the turf's own colour again (stone is drawn over it below)
           float twEdge = clamp((twRg - 0.02) * 12.0, 0.0, 1.0), twRmix = twEdge * twRgrey * smoothstep(0.8, 2.0, vTwWorld.y), twRp = clamp(twRg * 0.78 + max(0.0, twRgr * 1.72 - 0.78), 0.4, 1.0);
           diffuseColor.rgb = mix(twRc, mix(twRl * vec3(0.6, 1.3, 0.42), max(vec3(0.0), twRl + (twRc - twRl) / twRp), smoothstep(0.5, 1.0, twRg)), twRmix);
-          float twHiH = smoothstep(${gf(ROCK_LOOK.high[0])}, ${gf(ROCK_LOOK.high[1])}, vTwWorld.y) * (1.0 - twRb) * (1.0 - smoothstep(0.5, 0.62, twRl));   // high ground, not snow
+          float twHiH = smoothstep(${gf(ROCK_LOOK.high[0])}, ${gf(ROCK_LOOK.high[1])}, vTwWorld.y) * (1.0 - twRb) * (1.0 - smoothstep(0.5, 0.62, twRl)) * (uTwCold > 0.5 ? 1.0 - twSnow : 1.0);   // high ground, not snow
           if (twRb > 0.02 || twHiH > 0.02) {
             float twRm = twMo = twRockMottle(vTwWorld, twRdx, twRdy);                                       // (twMo: terrain.js; ground-detail.js draws with the same read)
             float twFw = sqrt(length(twRdx) * length(twRdy)), twOut = 0.0;                                // metres one pixel covers

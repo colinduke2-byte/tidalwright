@@ -46,7 +46,7 @@ import { createRogue } from './rogue.js';
 import { softFlash } from './comfort.js';
 import { createWaterspouts } from './waterspouts.js';
 import { createSqualls, squallFlash } from './squalls.js';
-import { WET, stepWet } from './wet.js';
+import { WET, stepWet, SNOW, stepSnow, snowRime } from './wet.js';
 import { HULL } from './ocean.js';
 import { seamless } from './noise.js';
 
@@ -348,35 +348,38 @@ function createRain(look) {
     uCol: { value: new THREE.Color('#dfeaf2') }, uAlpha: { value: 0.4 },
     // Snow (Phase 13 task 3.2): the share of drops drawn as flakes, their own fall offset, a clock for their flutter, their colour.
     // uSnow 0 (any climate without air) draws every drop exactly as before.
-    uSnow: { value: 0 }, uOffS: { value: new THREE.Vector3() }, uTime: { value: 0 }, uColS: { value: new THREE.Color('#f4f8fb') }, uAlphaS: { value: 0.85 },
+    uFwd: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uSnow: { value: 0 }, uSea: SEA.u, uOffS: { value: new THREE.Vector3() }, uTime: { value: 0 }, uColS: { value: new THREE.Color('#f4f8fb') }, uAlphaS: { value: 0.85 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       uniform vec3 uBox, uCentre, uOff, uStreak, uOffS;
-      uniform float uAmount, uSnow, uTime;
+      uniform float uAmount, uSnow, uTime, uSea; uniform vec3 uFwd, uCam;
       uniform vec2 uRes;
       attribute vec3 aInfo;
       varying float vA;
       varying float vSide;
       varying float vEnd;
-      varying float vFlake;
+      varying float vFlake, vClump, vSeed;
       void main() {
-        float k = 1.0 + 0.25 * floor(aInfo.z * 2.999);                 // three fall speeds (uOff wraps at 4 boxes)
+        vClump = 0.0; vSeed = aInfo.z; float k = 1.0 + 0.25 * floor(aInfo.z * 2.999);                 // three fall speeds (uOff wraps at 4 boxes)
         vFlake = uSnow > 0.0 ? step(fract(aInfo.z * 3.77), uSnow) : 0.0;
         vEnd = aInfo.x * 2.0 - 1.0;
         if (vFlake > 0.5) {
           // A snowflake: a soft round dot falling slowly with its own offset, fluttering as it goes.
-          vec3 q = position * uBox + uOffS * k;
-          q.x += 0.4 * sin(uTime * (0.9 + aInfo.z) + aInfo.z * 61.0);
-          q.z += 0.4 * cos(uTime * (0.7 + aInfo.z) + aInfo.z * 37.0);
-          q = mod(q - uCentre + uBox * 0.5, uBox) + uCentre - uBox * 0.5;
+          // Two in five fall close about the lens, thick as a shower is; the others are cards of six flakes each in a wider box
+          // beyond, out to 80 m, and make its depth. (Both boxes go into uOffS's wrap a whole number of times.)
+          float ffar = step(fract(aInfo.z * 23.17), 0.6); vec3 fbox = uBox * mix(0.5, 2.0, ffar), fc = uCam + uFwd * mix(9.0, 38.0, ffar);
+          vec3 q = position * fbox + uOffS * mix(k, 1.0, ffar);
+          float fl = aInfo.z * 61.0 + uTime * (0.9 + aInfo.z); q.x += 0.4 * sin(fl) + 0.12 * sin(fl * 2.7); q.z += 0.4 * cos(fl * 0.8 + 1.0);
+          q = mod(q - fc + fbox * 0.5, fbox) + fc - fbox * 0.5;
           vec4 fa = projectionMatrix * viewMatrix * vec4(q, 1.0);
-          float fshow = step(fract(aInfo.z * 7.31), uAmount) * step(0.6, fa.w) * step(0.0, q.y);
-          float fpx = clamp(0.03 * (0.6 + 0.8 * fract(aInfo.z * 5.3)) * uRes.y * projectionMatrix[1][1] * 0.5 / fa.w, 1.0, 4.5) * (uRes.y / 1080.0 > 1.5 ? 1.5 : 1.0);
-          fa.xy += vec2(aInfo.y, vEnd) * fpx / uRes * fa.w;
+          float fshow = step(fract(aInfo.z * 7.31), uAmount * (1.7 - 0.7 * uAmount)) * step(0.6, fa.w) * step(uSea, q.y), fh = uRes.y / 1080.0;
+          float fm = uRes.y * projectionMatrix[1][1] * 0.5 / max(fa.w, 0.6), fpx = clamp(0.05 * (0.5 + 0.9 * fract(aInfo.z * 5.3)) * fm, max(0.9, 1.1 * fh), 10.0 * fh);
+          vClump = 0.0; if (ffar > 0.5) { float fc6 = clamp(1.7 * fm, 9.0 * fh, 110.0 * fh); vClump = clamp(fpx * 1.25 / fc6, 0.02, 0.4); fpx = fc6; }   // (a flake's share of its card)
+          fa.xy += vec2(aInfo.y, vEnd * (0.8 + 0.2 * sin(fl * 1.7))) * fpx / uRes * fa.w;
           vSide = aInfo.y;
-          vA = fshow * (0.55 + 0.45 * fract(aInfo.z * 13.7)) * smoothstep(0.6, 2.0, fa.w) * (1.0 - smoothstep(22.0, 40.0, fa.w));
+          vA = fshow * (0.65 + 0.35 * fract(aInfo.z * 13.7)) * mix(smoothstep(0.6, 1.8, fa.w) * (1.0 - smoothstep(13.0, 20.0, fa.w)), smoothstep(8.0, 15.0, fa.w) * (1.0 - smoothstep(58.0, 82.0, fa.w)), ffar);
           gl_Position = fshow > 0.0 ? fa : vec4(2.0, 2.0, 2.0, 0.0);
           return;
         }
@@ -396,10 +399,15 @@ function createRain(look) {
       }`,
     fragmentShader: /* glsl */`
       uniform vec3 uCol, uColS; uniform float uAlpha, uAlphaS;
-      varying float vA; varying float vSide; varying float vEnd; varying float vFlake;
+      varying float vA; varying float vSide; varying float vEnd; varying float vFlake, vClump, vSeed;
       void main() {
         gl_FragColor = vec4(uCol, vA * uAlpha * (1.0 - vSide * vSide * 0.6));
         if (vFlake > 0.5) gl_FragColor = vec4(uColS, vA * uAlphaS * max(0.0, 1.0 - 0.5 * (vSide * vSide + vEnd * vEnd)));
+        if (vFlake > 0.5 && vClump > 0.0) {   // six flakes on one card, each with its own place and size
+          float s = 0.0, a = vSeed * 40.0; vec2 q = vec2(vSide, vEnd);
+          for (int i = 0; i < 6; i++) { float f = float(i); vec2 c = 0.9 * sin(vec2(a, a * 1.7 + 2.0) + f * vec2(2.4, 3.7)); s = max(s, 1.0 - smoothstep(0.4, 1.0, length(q - c) / (vClump * (0.7 + 0.6 * fract(a * 0.37 + f * 0.618))))); }
+          gl_FragColor.a = vA * uAlphaS * s;
+        }
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -429,7 +437,7 @@ function createRain(look) {
       off.x = (off.x + vx * dt) % wrap.x; off.y = (off.y + vy * dt) % wrap.y; off.z = (off.z + vz * dt) % wrap.z;
       uniforms.uStreak.value.set(-vx * 0.07, -vy * 0.07, -vz * 0.07);
       camera.getWorldDirection(fwd);
-      uniforms.uCentre.value.copy(camera.position).addScaledVector(fwd, RAIN_BOX.x * 0.42);
+      uniforms.uFwd.value.copy(fwd); uniforms.uCam.value.copy(camera.position); uniforms.uCentre.value.copy(camera.position).addScaledVector(fwd, RAIN_BOX.x * 0.42);
       uniforms.uAmount.value = amount;
       if (look) uniforms.uCol.value.copy(look.foam.value).lerp(look.fogCol.value, 0.35);
     },
@@ -713,7 +721,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   let forced = null, forcedVeer = 0, T = 0, first = true, simT = 0, shelter = 1, hostForced = false;
   let guest = null;                    // co-op guest: { t: host weather time, at: local sim time it was read }
   const snap = { t: 0, f: 0, r: 0, p: 0 };   // reused snapshot object
-  let seed = 20261203, wet = 0, wetT = 0;
+  let seed = 20261203, wet = 0, wetT = 0, lain = 0, lainNew = true, seaY = 0;
   // The squalls and storms about, seen from afar (squalls.js): the same cells and fronts, and how hard each blows at its middle.
   const squalls = look?.cloud ? createSqualls(look.cloud) : null, _sq = { x: 0, z: 0 }, _sqs = {};
   const wetAbout = (out) => {
@@ -882,7 +890,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       const cloud = Math.max(sstep(0.04, 0.7, s), 0.55 * f), rainT = sstep(0.27, 0.6, s), cap = 0.03 * sstep(0.1, 0.4, s) - 0.05 * sstep(0.5, 0.9, s);   // early whitecaps in a breeze; storm seas foam plenty on their own
       const snowT = snowShare(air);
       if (first) {
-        first = false; sqJump = true;
+        first = false; sqJump = true; lainNew = true;
         Object.assign(cur, { sigma: s, fog: f, veer: tgt.veer, speedK, wave, chop, cloud, rain: rainT, cap, fall: tgt.fall, snow: snowT, smoke: tgt.smoke });
       } else {
         if (tgt.fall > 0 || cur.fall > 0) ease('fall', tgt.fall, dt, tgt.fall > cur.fall ? 5 : 12);   // a surge comes down fast and dies more slowly
@@ -902,7 +910,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
         const pulse = 1 + 0.12 * cur.fall * Math.sin(t * TAU / 4.3) + 0.08 * cur.fall * Math.sin(t * TAU / 1.7 + 2);
         dir += fallTurn(cur.fall, fallDir, cur.veer + turn); speed *= (1 + cur.fall) * pulse; chopNow += 0.9 * cur.fall; capNow += 0.03 * cur.fall;
       }
-      ocean.setWeather?.({ turned: turn / TURN, windDir: dir, windSpeed: speed, wave: cur.wave, chop: chopNow, rain: cur.rain, cap: capNow,
+      ocean.setWeather?.({ turned: turn / TURN, windDir: dir, windSpeed: speed, wave: cur.wave, chop: chopNow, rain: cur.rain * (1 - 0.9 * cur.snow), cap: capNow,
         murk: 0.8 * cur.cloud * cur.cloud });
 
       lightning(dt, t);
@@ -911,7 +919,9 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       if (squalls) { sqX = focus ? focus.x : 0; sqZ = focus ? focus.z : 0; squalls.update(sqJump ? 1e9 : dt, sqX, sqZ, T, wetAbout, Math.max(cur.cloud, cur.fog)); sqJump = false;
         // The lightning in a squall some way off: its thunder comes after it, low and faint, when it is near enough to hear at all.
         for (const s of squalls.slots) { const f = s.k > 0.3 && s.id >= 0 ? squallFlash(s.id, T, s.sigma) : 0; if (f > 0.35 && !s.lit && s.d < 6500) audio.thunder(s.d / 340, 0, 0.45 * (1 - s.d / 7500) * s.k); s.lit = f > 0.05; } }
-      sky?.setWeather?.({ cloud: cur.cloud, rain: cur.rain, fog: cur.fog, flash: L.flash });
+      // A snow shower shuts the view in as fog does, white, and more than rain of the same strength.
+      const thick = cur.snow > 0 && cur.rain > 0 ? Math.max(cur.fog, 0.86 * cur.snow * sstep(0, 0.7, cur.rain)) : cur.fog;
+      sky?.setWeather?.({ cloud: cur.cloud, rain: cur.rain, fog: thick, flash: L.flash });
 
       const wind = ocean.wind || W.wind;
       W.wind.dir = wind.dir; W.wind.speed = wind.speed;
@@ -924,6 +934,12 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       smoke.update(dt, camera, under ? 0 : cur.smoke, wind.dir, wind.speed);
       // Rain on things (wet.js). By the weather clock, so a night slept through dries the deck; not in the cabin; snow does not soak.
       { const step = clamp(T - wetT, 0, DAY_SECONDS), wetRain = cur.rain * (1 - cur.snow); wetT = T; wet = stepWet(wet, step, wetRain, 1 - SHARED.night.value - 0.6 * cur.cloud, wind.speed);
+        // Snow lies where it falls and thaws after (wet.js stepSnow); the thaw leaves things damp. A load finds it as the weather would have left it.
+        const falling = cur.rain * cur.snow, was = lain, sunK = 1 - SHARED.night.value - 0.6 * cur.cloud;
+        lain = lainNew ? (falling > 0.02 ? 0.55 + 0.45 * Math.min(1, falling * 2) : snowRime(air)) : stepSnow(lain, step, falling, air, Math.max(0, sunK)); lainNew = false;
+        if (lain < was && lain > 0.05 && air > 0) wet = Math.max(wet, Math.min(0.5, 1.2 * (1 - lain) * lain * 2));
+        if (lain > 0.004) { const h = ocean.heightAt ? ocean.heightAt(camera.position.x, camera.position.z, t) : 0; if (Number.isFinite(h)) seaY += (h - seaY) * (step > 60 ? 1 : 1 - Math.exp(-dt / 25)); }
+        SNOW.value.set(SHARED.indoors.value > 0.5 ? 0 : lain, seaY, 0, 0);
         WET.k.value.set(SHARED.indoors.value > 0.5 ? 0 : wet, wetRain, t % 3600, WET.k.value.w);
 { const sp = ocean.sprayFx && ocean.sprayFx.drops && ocean.sprayFx.drops.material.uniforms.uCol; if (sp) WET.foam.value = sp.value; }
 WET.inv.value = HULL.uHullInv.value; const z = HULL.uHullZ.value, L = z.y - z.x; WET.hull.value.set(z.z > 0.5 ? Math.max(1.2, L * 0.24) : 0, z.x - 1.5, z.y + 2, 0.6 + L * 0.06); }   // (w: how high the foam of a sea on deck stands: her deck, not her roofs)

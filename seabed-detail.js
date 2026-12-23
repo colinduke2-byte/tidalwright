@@ -98,7 +98,8 @@ const FRAG = () => { const L = SEABED_LOOK, W = L.rippleWave; return `
               float sbY1 = ${f(1 + L.stoneLift)} + dot(sbY2, vec2(${L.knob.map(f).join(', ')})) + dot(vec2(max(sb2.b, -0.22), sb1.b), vec2(${L.stone.map(f).join(', ')})) * mix(${f(L.stoneSteep)}, 1.0, smoothstep(0.45, 0.8, sbN.y))
                 + (sb2.a + 0.06 * sbW.y) * ${f(L.stoneBlotch)} - ${f(L.pit)} * smoothstep(0.1, 0.3, -sb1.g) * smoothstep(-0.1, 0.15, sb2.a);
               float sbX1 = sb2.a * 0.75 + sb1.a * 0.45 + 0.05 * sbW.x;
-              vec3 sbZ3 = mix(mix(vec3(1.0), ${v3(L.crust[0])}, ${f(L.crustK)} * smoothstep(0.05, 0.13, sbX1)), ${v3(L.crust[1])}, ${f(L.crustK)} * smoothstep(0.05, 0.13, -sbX1));
+              float sbCk = ${f(L.crustK)}${rockV2() ? ' * (uTwCold > 0.5 && uTwUw.x < 0.5 ? 0.18 : 1.0)' : ''};   // (over the north's dark weed the two crusts read from a boat as patches of red and green: hardly any there)
+              vec3 sbZ3 = mix(mix(vec3(1.0), ${v3(L.crust[0])}, sbCk * smoothstep(0.05, 0.13, sbX1)), ${v3(L.crust[1])}, sbCk * smoothstep(0.05, 0.13, -sbX1));
               sbQ3 = mix(sbQ3, (1.0 + (sbY1 - 1.0) * mix(${f(L.darkRock)}, 1.0, smoothstep(0.04, 0.2, sbL))) * sbZ3, sbR);
             }
             sbQ3 *= 1.0 - ${f(L.foot)} * 4.0 * sbR * (1.0 - sbR);

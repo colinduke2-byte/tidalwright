@@ -22,7 +22,7 @@ import { GROUND_DETAIL } from './ground-detail.js';   // grass, sand and stone p
 import { flatFrag, flatSheen } from './tide-flat.js';   // what the ebb leaves on the flats: ripples, pools, runnels, a line of weed
 import { SEABED_DETAIL } from './seabed-detail.js';   // and the sea floor's sand, rubble and rock
 import { ROCK_LOOK, rockV2, rockUniforms, STONE_HEAD, ROCK_FRAG2 } from './rock-look.js';   // rock on steep ground
-import { COLD_UNI, COLD_HEAD, COLD_FRAG, coldTick } from './cold-rock.js';   // the cold north's snow and rock, pixel by pixel
+import { COLD_UNI, COLD_HEAD, COLD_FRAG, COLD_DEEP, coldTick } from './cold-rock.js';   // the cold north's snow and rock, pixel by pixel
 import { GROUND_WAYS } from './ground-ways.js';       // the footpaths, drawn by the ground itself
 import { TILE_MORPH, createTileMorph } from './tile-morph.js';         // a new tile eases from its parent's shape and colour
 
@@ -303,10 +303,16 @@ export function createField({ home = null, kinds = {}, islands = ISLANDS, seabed
     const h = meshHeight(x, z);
     return home && x * x + z * z < r0 * r0 ? home.solid(x, z, h) : h;
   }
-  /** The island (shape record) a point belongs to, or null. */
+  /** The island (shape record) a point belongs to, or null. Where two reaches cross (Longfjord's covers half the Skerries) it is the one whose own ground is there. */
   function islandAt(x, z) {
-    for (let i = 0; i < shapes.length; i++) { const S = shapes[i], dx = x - S.x, dz = z - S.z; if (dx * dx + dz * dz < S.R1sq) return S; }
-    return null;
+    let A = null, asked = false;
+    for (let i = 0; i < shapes.length; i++) {
+      const S = shapes[i], dx = x - S.x, dz = z - S.z; if (dx * dx + dz * dz >= S.R1sq) continue;
+      if (!A) { A = S; continue; }
+      if (!asked) { asked = true; const v = A.shape.height(x, z); if (v != null && Number.isFinite(v)) return A; }
+      const v = S.shape.height(x, z); if (v != null && Number.isFinite(v)) return S;
+    }
+    return A;
   }
   const _h = new THREE.Color();
   function paint(x, z, h, ny, out) {
@@ -709,7 +715,7 @@ function patchWetSand(material) {
         vec3 twDx = dFdx(vTwWorld), twDy = dFdy(vTwWorld), twNu = normalize(vTwNormal);   // for everything below: derivatives are taken once, before any branch
         float twWayK = 0.0;   // how much of the pixel is a footpath (ground-ways.js), for ground-detail.js
         // the ground texture's reads that two layers want are made once, by the first that needs one (below 0: not read yet): the mottling, and the strokes from above
-        float twMo = -1.0; vec4 twBr = vec4(-1.0);${GROUND_WAYS.frag()}${rockV2() ? COLD_FRAG() : ''}${ROCK_FRAG()}${GROUND_DETAIL.frag()}${SEABED_DETAIL.frag()}
+        float twMo = -1.0; vec4 twBr = vec4(-1.0);${GROUND_WAYS.frag()}${rockV2() ? COLD_FRAG() + COLD_DEEP() : ''}${ROCK_FRAG()}${GROUND_DETAIL.frag()}${SEABED_DETAIL.frag()}
         float twWetK = 0.0;
 ${wetV2() ? WET_FRAG2() : WET_FRAG1()}
 ${wetTex() ? flatFrag({ tex: wetTex() }) : ''}
