@@ -73,7 +73,7 @@ export const REEF_FISH = {
   sight: { r: 5, every: 90 },   // a diver within r m of a school (and looking at it) logs it seen, at most once per `every` s per species
   // A diver who comes within `near` m of a head's rock at more than `slow` m/s (or within `touch` m at any speed) sends the wrasse cloud
   // into the coral, one fish after another (`share` of them at most); when he hangs still they come back out over about `back` s.
-  hide: { near: 1.9, touch: 0.7, slow: 0.45, share: 0.8, in: 1.6, back: 7 },
+  hide: { near: 3.4, touch: 0.7, slow: 0.45, share: 0.85, in: 1.0, back: 9 },
   // A cleaning station (the shrimps on the three biggest heads): every few seconds one fish of the head's school comes down, hangs
   // nose up over the shrimps and holds still for them. wait, stay: s; up: m over the head's top.
   clean: { stations: 3, wait: [6, 16], stay: [7, 12], up: 0.34 },
