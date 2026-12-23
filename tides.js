@@ -2,7 +2,7 @@
 // (sealevel.js, fed once a frame by index.html). The table is read by the places that care about it (the tide-gate cave at
 // Gullhaven), by fishing (a bite bonus at the turn of the tide) and by the HUD line under the compass.
 //
-//   T = game hours since day 1, 00:00            gameHours(state) gives it for the running game
+//   T = game hours since day 1, 00:00            seaHours(state) gives it for the running game
 //   tideHeight(T) -> metres (about -1.15 .. 1.15)  0 is the mean sea level the ocean draws
 //   tidePhase(T)  -> 0..1                         0 low water, 0.25 rising (flood), 0.5 high water, 0.75 falling (ebb)
 //   tideRange(T)  -> amplitude in metres            spring tides (new and full moon) about 1.15 m, neaps about 0.6 m
@@ -44,6 +44,10 @@ export function hoursUntilBelow(T, level, step = 1 / 12) {
   return TIDE_PERIOD;
 }
 export function gameHours(state) { const g = state.g; return ((g.day || 1) - 1) * 24 + state.hour(); }
+/** The hour the SEA goes by. The tide moves on from day to day, and a co-op guest keeps its own save's day number, so in co-op everyone reads the
+ *  table on the host's day: seaDay.of(day, time) is net.js sharedDay, set by index.html. gameHours stays the player's own calendar (what a save keeps). */
+export const seaDay = { of: null };
+export function seaHours(state) { const g = state.g; return ((seaDay.of ? seaDay.of(g.day || 1, g.time) : g.day || 1) - 1) * 24 + state.hour(); }
 
 function fmtIn(h) {
   if (h < 0.75) return `${Math.max(5, Math.round(h * 60 / 5) * 5)} min`;
@@ -76,7 +80,7 @@ export function createTides({ state, hidden = () => false, document: doc = globa
     el = doc.createElement('div'); el.className = 'tw-tide off'; el.setAttribute('role', 'status'); el.setAttribute('aria-label', 'Tide');
     doc.body.appendChild(el);
   }
-  const now = () => { const g = state.g; MOON_OVERRIDE = Number.isFinite(g.moon) ? g.moon : null; return gameHours(state); };
+  const now = () => { const g = state.g; MOON_OVERRIDE = Number.isFinite(g.moon) ? g.moon : null; return seaHours(state); };
   let shown = '', off = true, acc = 1, below = false, hintEl;
   const api = {
     el,

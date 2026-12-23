@@ -129,7 +129,7 @@ import { createBoatMarker } from './boat-marker.js';
 import { boatsound } from './boatsound.js';   // sound that follows the boat: water, hull, rig, sails (docs/AUDIO.md, Boat)
 import { createMap } from './map.js';
 import { createCamera } from './camera.js';
-import { createNet } from './net.js';
+import { createNet, sharedDay } from './net.js';
 import { createLobbyUI } from './lobby-ui.js';
 import { createCrew } from './crew.js';
 import { createRemotePlayers, localAvatarState } from './remote-players.js';
@@ -174,6 +174,7 @@ import { createBaitGathering } from './tackle-look.js';                 // R: di
 import { createBirds } from './birds.js';                               // S
 import { createIslandPlaces } from './islands-extra/places.js';         // T: Emberpeak, Gullhaven, tides
 import { streamBite } from './tidestream.js';
+import { seaDay } from './tides.js';
 import { SEA } from './sealevel.js';                               // the tide: the level of the sea, one number for everything
 import { updateTidePools } from './tide-pools.js';                  // wet sand and rock pools follow the tide
 import { createRowing } from './rowing.js';                             // U
@@ -382,6 +383,7 @@ const compass = createCompass({ camera, boat, player, ocean, state, map,
 
 // ---- co-op (Phase 2): net finds a transport (artifact room, or ?net=local in tests); solo when there is none
 const net = await createNet({ state, region: () => worldOf(REGION.id) });   // (4.1: every presence carries our region and origin; net.js converts places)
+seaDay.of = (day, time) => sharedDay(net, day, time, DAY_SECONDS);   // the tide goes by the host's day: a guest has the host's sea
 const lobby = createLobbyUI({ net, state, menu });
 // Demo testing: a pause-menu button that adds coins so the player can try boats and upgrades. Remove before release.
 menu.extras.push({

@@ -15,7 +15,7 @@ import { dropOverCuts } from '../islands/landform.js';
 import { ISLANDS } from '../atlas.js';
 import { meshSDF, pushOut, noise3, fbm3, sdCapsule, sdEllipsoid, smin, ssub, rockMaterial } from '../poi-sdf.js';
 import * as PP from '../poi-props.js';
-import { tideHeight, gameHours, hoursUntilBelow } from '../tides.js';
+import { tideHeight, seaHours, hoursUntilBelow } from '../tides.js';
 import { SEA } from '../sealevel.js';
 import { DAY_SECONDS } from '../state.js';
 import { landPaint } from '../farmland.js';
@@ -621,7 +621,7 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
   const inBox = (x, y, z, pad = 0) => x > box2.x0 - pad && x < box2.x1 + pad && z > box2.z0 - pad && z < box2.z1 + pad && y > box.y0 - pad && y < box.y1 + pad;
 
   // --- the tide gate
-  const tideNow = () => tideHeight(gameHours(state));
+  const tideNow = () => tideHeight(seaHours(state));
   let force = null;   // tests: true open, false shut
   const isOpen = () => (force != null ? force : tideNow() < GATE_OPEN_BELOW);
   const A0 = C.plug[0], A1 = C.plug[1];
@@ -699,7 +699,7 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
   state.addInteractable({ id: 'isx-gull-wait', x: C.wait.x, z: C.wait.z, r: 4.2, label: 'E wait for the tide to fall',
     enabled: () => st.state === 'live' && !isOpen() && nearBeach(),
     use() {
-      const T = gameHours(state), h = hoursUntilBelow(T, GATE_OPEN_BELOW - 0.05);
+      const T = seaHours(state), h = hoursUntilBelow(T, GATE_OPEN_BELOW - 0.05);
       state.advanceTime(h / 24 * DAY_SECONDS);
       ui.toast('You wait in the dark while the sea falls', `${h < 1 ? 'Less than an hour' : `About ${Math.round(h)} hours`} later the mouth of the cave is clear again.`);
     } });
@@ -722,7 +722,7 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
         const toward = a < mid ? -1 : 1, edge = toward < 0 ? (A0.x - mi.x) * C.rx + (A0.z - mi.z) * C.rz - (r + C.mouthR * 0.2) : (A1.x - mi.x) * C.rx + (A1.z - mi.z) * C.rz + (r + C.mouthR * 0.2);
         const d = edge - a; p.x += C.rx * d; p.z += C.rz * d; moved = true;
         const t = performance.now() / 1000;
-        if (t - said.shut > 9) { said.shut = t; const h = hoursUntilBelow(gameHours(state), GATE_OPEN_BELOW); ui.toast('The tide fills the cave mouth', `The sea surges through to the roof. It will be passable again in ${h < 1 ? 'under an hour' : `about ${Math.round(h)} hours`}, at low tide.`, true); }
+        if (t - said.shut > 9) { said.shut = t; const h = hoursUntilBelow(seaHours(state), GATE_OPEN_BELOW); ui.toast('The tide fills the cave mouth', `The sea surges through to the roof. It will be passable again in ${h < 1 ? 'under an hour' : `about ${Math.round(h)} hours`}, at low tide.`, true); }
       }
       return moved;
     },
@@ -757,7 +757,7 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
         const p = player.position;
         if (inChamber(p) || Math.hypot(p.x - C.beach.x, p.z - C.beach.z) < 5) {
           if (!found('place:tidegate')) { mark('place:tidegate'); ui.toast('You found the tide-gate cave', 'A dry grotto behind a mouth the sea closes twice a day.'); onPlace && onPlace(api.places[1]); }
-          if (shut && !said.trapped) { said.trapped = true; const h = hoursUntilBelow(gameHours(state), GATE_OPEN_BELOW); ui.toast('The tide has shut the way out', `There is air up here. The sea will fall again in ${h < 1 ? 'under an hour' : `about ${Math.round(h)} hours`}.`, true); }
+          if (shut && !said.trapped) { said.trapped = true; const h = hoursUntilBelow(seaHours(state), GATE_OPEN_BELOW); ui.toast('The tide has shut the way out', `There is air up here. The sea will fall again in ${h < 1 ? 'under an hour' : `about ${Math.round(h)} hours`}.`, true); }
           if (!shut) said.trapped = false;
         }
       }
