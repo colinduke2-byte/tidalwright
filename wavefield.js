@@ -33,7 +33,7 @@ export const FIELD = {
   edge: 0.12,
   shoalMax: 1.35,
   budget: 1.1,               // ms a frame
-  title: 2.5,               // and while the title shows, for the saved place (expect)
+  title: 4,                 // and while the title shows, for the saved place (expect)
   forget: 600,               // m past reach: a patch this far behind is let go
 };
 const G = 9.81, clamp = (x, a, b) => (x < a ? a : x > b ? b : x), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -195,8 +195,8 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
     for (const I of L) {
       if (!(I.r > 0)) continue;
       let d = Math.hypot(I.x - lastF.x, I.z - lastF.z) - I.r; const e = hope ? Math.hypot(I.x + ORIGIN.x - hope.gx, I.z + ORIGIN.z - hope.gz) - I.r : Infinity;
-      if (e < 1600 && d > FIELD.reach) d = FIELD.reach + 1e-4 * e;   // (what the window will show round the expected place: after everything near her now)
-      if (d > FIELD.reach + FIELD.forget) { forget(keyOf(I)); continue; } if (d > FIELD.reach + 1) continue;
+      if (e < 1600) d = Math.min(d, 500 + 0.1 * Math.max(0, e));   // (what the window will show round the expected place: straight after what is close to her now)
+      if (d > FIELD.reach + FIELD.forget) { forget(keyOf(I)); continue; } if (d > FIELD.reach) continue;
       const k = keyOf(I); let P = patches.get(k);
       if (!P) {
         const r = I.r, gx = I.x + ORIGIN.x, gz = I.z + ORIGIN.z, ws = wavesAt(I), ax = ws[0].dx, az = ws[0].dz, m = r >= FIELD.coarse[0] ? FIELD.coarse[1] : 1, C = FIELD.cell * m;

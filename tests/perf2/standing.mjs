@@ -23,6 +23,11 @@ const nm = (c) => `${c.functionName || '(anon)'}@${c.url.split('/').pop().replac
 for (const k of (args.find((a) => !a.startsWith('--')) || 'dock,home,reef,sea,harbour,quay').split(',')) {
   await SCENES[k](); await run(900); globalThis.gc?.();
   const blocks = []; for (let b = 0; b < 6; b++) { const t = []; for (let i = 0; i < 40; i++) { t.push(page.frame(MS)); if ((i & 7) === 7) await page.settle(); } t.sort((a, b) => a - b); blocks.push(t[20]); }
+  if (args.includes('--objects')) {   // what the frame's walks (matrices, three's own three passes) go through: the objects under no hidden one, by top part and by kind
+    const T = new Map(), K = new Map(), HB = new Map(); let n = 0; const add = (M, k) => M.set(k, (M.get(k) || 0) + 1);
+    const go = (o, top) => { if (!o.visible) { let c = 0; o.traverse(() => c++); HB.set(top + '/' + (o.name || o.type), (HB.get(top + '/' + (o.name || o.type)) || 0) + c); return; } n++; add(T, top); add(K, o.type + (o.children.length ? '' : ' (leaf)')); for (const c of o.children) go(c, o === tw.scene ? c.name || c.type : top); }; go(tw.scene, 'scene');
+    const l = (M) => [...M].sort((a, b) => b[1] - a[1]).slice(0, TOP).map(([a, v]) => `${v} ${a}`).join(', '); console.log(`== ${k}: ${n} objects walked; the matrix update ${JSON.stringify(tw.shownMatrices.stats)}; hidden ones it looks through for bones ${l(HB)}\n   ${l(T)}\n   ${l(K)}`); continue;
+  }
   if (args.includes('--count')) {
     const T = {}, wrap = (o, k, name) => { const f = o[k]; if (typeof f !== 'function') return () => {}; const M = T[name] = { n: 0, by: new Map() };
       const g = function (...a) { if (M.n++ % 23 === 0) { const st = new Error().stack.split('\n').slice(2, 7).map((l) => l.trim().replace(/^at /, '').replace(/file:.*\//, '').replace(/\(|\)/g, '').replace(/\.page-\d+/, 'index')).filter((l) => !/regiongate|floorMemo|terrain.js/.test(l)).slice(0, 3).join(' < '); M.by.set(st, (M.by.get(st) || 0) + 23); } return f.apply(this, a); };

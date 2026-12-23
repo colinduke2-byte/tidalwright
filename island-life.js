@@ -1429,18 +1429,21 @@ export function* farmPerches(farm, res, g, pace) {
 }
 const ROOFED = new Set(['byre', 'shed', 'shelter', 'thatch']);
 /** Give an island's own perching birds the farm's perches near where they live, and start every second one of them on one. Counts do not change. */
-export function perchOnFarm(perches, groups, seed) {
+export function perchOnFarm(perches, groups, seed) { const g = perchOnFarmSteps(perches, groups, seed); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+/** The same a slice at a time (pace: buildColony's). */
+function* perchOnFarmSteps(perches, groups, seed, pace = null) {
   const rng = mulberry(seed), done = new Map(), n = { lists: 0, moved: 0 }; if (!perches.length) return n;
   for (const col of groups) for (const a of (col && col.agents) || []) {
     const id = a.B ? a.B.id : a.spId, P = a.P, F = a.G, list = P && P.perches ? P.perches : F && F.perches, O = P && P.orbit ? P.orbit : F && F.orbit; if (!FARM_PERCHERS.has(id) || !Array.isArray(list) || !list.length || (P && P.style === 'nest')) continue;
     let own = done.get(list);
     if (!own) {
       const w = P && P.water, r = O ? Math.max(90, O.r + 60) : 0; own = perches.filter((p) => (O ? hyp(p.x - O.x, p.z - O.z) < r || list.some((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 2500) : w && w.some((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 196)));   // near where they circle or sit now; a fisher's within reach of water
-      own = pickSpread(rng, own, Math.max(12, list.length), 1.2); done.set(list, own); own.k = 0; if (own.length) { n.lists++; for (const p of own) list.push(p); }
+      if (pace && pace.due()) { yield 'perch-near'; pace.resume(); } own = pickSpread(rng, own, Math.max(12, list.length), 1.2); done.set(list, own); own.k = 0; if (own.length) { n.lists++; for (const p of own) list.push(p); }
     }
     if (!own.length || !a.perch || a.st !== 'idle' || !(own.k++ & 1)) continue;
     const free = own.filter((p) => !p.occ); if (!free.length) continue; const p = free[(rng() * free.length) | 0];
     if (a.perch.occ === a) a.perch.occ = null; a.perch = p; p.occ = a; a.x = a.hx = a.tx = p.x; a.y = a.ty = p.y; a.z = a.hz = a.tz = p.z; a.yaw = p.yaw; n.moved++;
+    if (pace && pace.due()) { yield 'perch'; pace.resume(); }
   }
   return n;
 }
@@ -1781,7 +1784,7 @@ export function createIslandLife({ scene, world, camera, state = null, ocean = n
     C.noBirds = !!birdHook;
     if (recipe) yield* recipe(C, S, rctx);
     if (birdHook) { try { C.birds = yield* birdHook.island(I, S, { ...rctx, C, world }); } catch (e) { console.warn(`Birds for ${I.id} failed (${e.message})`); C.birds = null; } }
-    if (C.farm && res) { const L = yield* farmPerches(C.farm, res, world.groundAt, pace); C.farmBirds = perchOnFarm(L, [C, C.birds], I.seed * 331 + 5); }
+    if (C.farm && res) { const L = yield* farmPerches(C.farm, res, world.groundAt, pace); C.farmBirds = yield* perchOnFarmSteps(L, [C, C.birds], I.seed * 331 + 5, pace); }
     C.ready = true; C.buildMs = performance.now() - t0; C.survey = Object.fromEntries(Object.entries(S).map(([k, v]) => [k, v.length]));
     return C;
   }

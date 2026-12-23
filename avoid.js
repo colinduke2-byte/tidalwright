@@ -137,15 +137,17 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
       // the body bend for the drawn heading offset's turn (aBend, swimbend.js): the bend avoid adds, the script's own bend
       // under it, the value avoid wrote and its frame (a script that did not rewrite its bend leaves that value)
       bendA: g.getAttribute('aBend') || null, bk: new Float32Array(cap), braw: new Float32Array(cap), bw: new Float32Array(cap), bf: new Int32Array(cap),
-      shark: /^shark-/.test(m.name) };
+      shark: /^shark-/.test(m.name), pn: 0, im: m.instanceMatrix, arr: m.instanceMatrix.array, vs: new Float32Array(cap * 3) };
     recs.set(m, r); return r;
   }
   // st layout per instance: 0..2 offset, 3..5 offset velocity, 6 yaw offset, 7 side, 8..10 previous raw centre, 11 smoothed speed
 
   // ---- bodies (reused objects)
+  // (-0: a number V8 keeps as a double from the start. With 0 each field turned from whole to broken one after another as animals came near, and
+  // every new body threw the optimised update() away, a quarter of a second to compile again.)
   const pool = []; let nb = 0;
   const bodies = [];   // this frame's near animals (big first processed separately)
-  function body() { let b = pool[nb++]; if (!b) { b = { r: 0, half: 0, ax: 0, ay: 0, az: 0, cx: 0, cy: 0, cz: 0, ux: 0, uy: 0, uz: 1, vx: 0, vy: 0, vz: 0, L: 0, cls: null, rec: null, i: 0, uid: 0, big: false, grp: -1, k: 0, par: 0, worst: 0, xx: 0, xy: 0, xz: 0, sx: 0, sy: 0, sz: 0, lead: null, rawx: 0, rawy: 0, rawz: 0, bcx: 0, bcy: 0, bcz: 0, mag: 0, doneF: -1, g0: 0, g0F: -1 }; pool.push(b); } return b; }
+  function body() { let b = pool[nb++]; if (!b) { b = { r: -0, half: -0, ax: -0, ay: -0, az: -0, bx: -0, by: -0, bz: -0, cx: -0, cy: -0, cz: -0, ux: -0, uy: -0, uz: 0.5, vx: -0, vy: -0, vz: -0, L: -0, cls: null, rec: null, i: 0, uid: 0, big: false, grp: -1, k: 0, par: 0, worst: -0, xx: -0, xy: -0, xz: -0, sx: -0, sy: -0, sz: -0, lead: null, rawx: -0, rawy: -0, rawz: -0, bcx: -0, bcy: -0, bcz: -0, mag: -0, doneF: -1, g0: -0, g0F: -1 }; pool.push(b); } return b; }
   const bigHash = new Hash(24), fishHash = new Hash(1.6);
   const grpDv = [], grpLead = [];
   const bigs = [], fishes = [], touched = new Set(), sepOut = [0, 0, 0];
@@ -341,7 +343,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     if (!cnt) return null; sepOut[0] = sx; sepOut[1] = sy; sepOut[2] = sz; return sepOut;
   };
   const emit = (b) => {
-    const r = b.rec, st = r.st, so = b.i * 12, raw = r.raw, a = r.m.instanceMatrix.array, o = b.i * 16, cs = Math.cos(st[so + 6]), sn = Math.sin(st[so + 6]);
+    const r = b.rec, st = r.st, so = b.i * 12, raw = r.raw, a = r.arr, o = b.i * 16, cs = Math.cos(st[so + 6]), sn = Math.sin(st[so + 6]);
     for (let c = 0; c < 3; c++) { const k = o + c * 4, X = raw[k], Z = raw[k + 2]; a[k] = X * cs + Z * sn; a[k + 1] = raw[k + 1]; a[k + 2] = -X * sn + Z * cs; a[k + 3] = 0; }
     a[o + 12] = raw[o + 12] + st[so]; a[o + 13] = raw[o + 13] + st[so + 1]; a[o + 14] = raw[o + 14] + st[so + 2]; a[o + 15] = 1;
     for (let k = 0; k < 16; k++) r.last[o + k] = a[o + k];
@@ -688,6 +690,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
       if (!m.visible) { const r0 = recs.get(m); if (r0 && r0.pn) { r0.live.fill(0, 0, r0.pn); r0.pn = 0; } continue; }
       if (m.userData.held) { letGo(m, dt); continue; }
       const r = recOf(m), a = m.instanceMatrix.array, n = Math.min(m.count, r.cap), raw = r.raw, last = r.last, st = r.st;
+      r.im = m.instanceMatrix; r.arr = a;   // (looked up here only: the meshes are of many shapes to V8, and a rare place that asked one again threw the whole optimised update() away)
       if (r.pn > n) r.live.fill(0, n, r.pn); r.pn = n;   // slots that fell out of the drawn range (an animal moved to the far mesh) are no longer ours
       for (let i = 0; i < n; i++) {
         const o = i * 16, so = i * 12;
@@ -718,7 +721,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
           else { vx = jx / dt; vy = jy / dt; vz = jz / dt; }
         } else { for (let k = 0; k < 8; k++) st[so + k] = 0; r.cache[i * 8 + 7] = 0; r.ws[i] = r.pv[i] = r.pe[i] = 0; r.pf[i] = -9; }
         // smoothed velocity (raw motion is stepwise in some systems)
-        if (same === false || true) { const sm = Math.min(1, dt * 4); st[so + 11] = 1; r.vs ??= new Float32Array(r.cap * 3); r.vs[i * 3] += (vx - r.vs[i * 3]) * sm; r.vs[i * 3 + 1] += (vy - r.vs[i * 3 + 1]) * sm; r.vs[i * 3 + 2] += (vz - r.vs[i * 3 + 2]) * sm; }
+        if (same === false || true) { const sm = Math.min(1, dt * 4); st[so + 11] = 1; r.vs[i * 3] += (vx - r.vs[i * 3]) * sm; r.vs[i * 3 + 1] += (vy - r.vs[i * 3 + 1]) * sm; r.vs[i * 3 + 2] += (vz - r.vs[i * 3 + 2]) * sm; }
         st[so + 8] = cx; st[so + 9] = cy; st[so + 10] = cz;
         const b = body(); b.rec = r; b.i = i; b.uid = r.uid * 8192 + i; b.r = rad; b.half = half; b.L = L; b.cls = classFor(L);
         if (b.cls.id === 'mid' && !held && (Math.abs(dxc) > MID_R || Math.abs(dzc) > MID_R)) { r.live[i] = 0; continue; }
@@ -766,7 +769,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     order.length = 0; for (const b of bigs) order.push(b); order.sort(bySize);
     for (const b of order) finish(b);
     for (const b of fishes) { run(b, true); finish(b); }
-    for (const r of touched) r.m.instanceMatrix.needsUpdate = true;
+    for (const r of touched) r.im.needsUpdate = true;
     const s = api.stats; s.ms = performance.now() - t0; s.big = bigs.length; s.fish = fishes.length; s.shown = shown; s.pushed = pushed; s.urgent = urgent; s.meshes = list.length; s.safe = safeN; s.fixed = safeFix; s.scaled = safeScale; s.skipped = safeSkip; s.psiWide = psiWide;
   }
   /** Tests: the script's own matrices of the animals avoid.js drew this frame (mesh -> { raw, live } or null), so one run can be measured both ways. */

@@ -125,7 +125,7 @@ export function createGroundLife({ world, parent, cold = () => false }) {
   let px = 1e9, pz = 1e9, dirty = false, off = true;
 
   // ---- everything flat that is drawn on the ground: half metre squares, the two lowest up-facing surfaces of each ----
-  const Q = 0.5, flat = new Map(), qk = (i, j) => (i + 65536) * 131072 + (j + 65536); let job = null, sx = 1e9, sz = 1e9, seen = '', look = 0;
+  const Q = 0.5, qk = (i, j) => (i + 65536) * 131072 + (j + 65536); let flat = new Map(), job = null, sx = 1e9, sz = 1e9, seen = '', look = 0;
   const HALF = 62;
   function meshes(x, z) {
     const out = []; let root = parent; while (root.parent) root = root.parent;
@@ -145,13 +145,13 @@ export function createGroundLife({ world, parent, cold = () => false }) {
       const A = o.geometry.attributes.position, I = o.geometry.index, a = A.array, st = A.isInterleavedBufferAttribute ? 0 : 3, m = o.matrixWorld.elements, plain = m[0] === 1 && m[5] === 1 && m[10] === 1 && !m[12] && !m[13] && !m[14]; if (!st) continue;
       const cnt = (I ? I.count : A.count), end = Math.min(cnt, (o.geometry.drawRange.count === Infinity ? cnt : o.geometry.drawRange.start + o.geometry.drawRange.count));
       for (let t = o.geometry.drawRange.start; t + 2 < end; t += 3) {
-        if ((++n & 4095) === 0) yield;
+        if (++n >= 4096) { n = 0; yield; }   // (n: triangles, and eight for each square written)
         let hit = false;
         for (let k = 0; k < 3; k++) { const q = (I ? I.array[t + k] : t + k) * 3, u = a[q], w = a[q + 1], s = a[q + 2]; if (plain) { p[k * 3] = u; p[k * 3 + 1] = w; p[k * 3 + 2] = s; } else { p[k * 3] = m[0] * u + m[4] * w + m[8] * s + m[12]; p[k * 3 + 1] = m[1] * u + m[5] * w + m[9] * s + m[13]; p[k * 3 + 2] = m[2] * u + m[6] * w + m[10] * s + m[14]; } if (Math.abs(p[k * 3] - x) < HALF && Math.abs(p[k * 3 + 2] - z) < HALF) hit = true; }
         if (!hit) continue;
         const ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2], bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2], nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, l = Math.hypot(nx, ny, nz); if (ny < l * 0.6 || l < 1e-5) continue;   // up-facing only
         const x0 = Math.min(p[0], p[3], p[6]), x1 = Math.max(p[0], p[3], p[6]), z0 = Math.min(p[2], p[5], p[8]), z1 = Math.max(p[2], p[5], p[8]); if ((x1 - x0) * (z1 - z0) > 900) continue;
-        const i0 = Math.floor(x0 / Q), i1 = Math.floor(x1 / Q), j0 = Math.floor(z0 / Q), j1 = Math.floor(z1 / Q), y = (p[1] + p[4] + p[7]) / 3;
+        const i0 = Math.floor(x0 / Q), i1 = Math.floor(x1 / Q), j0 = Math.floor(z0 / Q), j1 = Math.floor(z1 / Q), y = (p[1] + p[4] + p[7]) / 3; n += 8 * (i1 - i0 + 1) * (j1 - j0 + 1);
         if (i1 - i0 < 2 && j1 - j0 < 2) { for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) put(qk(i, j), y); continue; }
         for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {   // the squares the triangle reaches (its own plane's height there)
           const u = clamp((i + 0.5) * Q, x0, x1), w = clamp((j + 0.5) * Q, z0, z1), d = ny, e1 = ((u - p[0]) * bz - (w - p[2]) * bx) / -d, e2 = ((w - p[2]) * ax - (u - p[0]) * az) / -d; if (e1 < -0.3 || e2 < -0.3 || e1 + e2 > 1.3) continue;
@@ -159,7 +159,7 @@ export function createGroundLife({ world, parent, cold = () => false }) {
         }
       }
     }
-    flat.clear(); for (const [k, l] of next) flat.set(k, l); stats.scans++;
+    flat = next; stats.scans++;
     for (const c of cells.values()) c.old = true; dirty = true;   // looked at again, nearest first
   }
   const laid = (x, z, y) => { const l = flat.get(qk(Math.floor(x / Q), Math.floor(z / Q))); return !!l && ((l[0] > y - 0.1 && l[0] < y + 1.4) || (l[1] > y - 0.1 && l[1] < y + 1.4)); };
@@ -222,7 +222,7 @@ export function createGroundLife({ world, parent, cold = () => false }) {
     px = cx; pz = cz; dirty = false;
   }
   function hide() { if (off) return; off = true; for (const k of KINDS) { set[k].visible = false; set[k].count = 0; } px = pz = 1e9; }
-  function clear() { cells.clear(); flat.clear(); job = null; sx = sz = 1e9; seen = ''; hide(); }
+  function clear() { cells.clear(); flat = new Map(); job = null; sx = sz = 1e9; seen = ''; hide(); }
   onShift(() => clear(), 'ground life');
   function work(ms, fx, fz) {
     const t0 = performance.now();

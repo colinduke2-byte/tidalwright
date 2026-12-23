@@ -187,6 +187,8 @@ class Builder { // accumulates flat-shaded, vertex-coloured triangles (optionall
     }
     return this;
   }
+  /** The numbers it was built from, let go once the geometry is made (its attributes are copies): functions that live on with the scene would keep them. */
+  free() { this.pos = []; this.col = []; this.sway = []; this.lf = []; this.nrm = []; }
   geometry(withSway) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
@@ -420,7 +422,7 @@ function buildProps(spots) {
     if (flower) b.add(unitIco, mat(x, h + 0.35, z, 0, 0, 0, 0.1), [C('#fff4e0'), C('#ffd166'), C('#ff8fa3')][(rng() * 3) | 0]), cyl(b, x, h - 0.05, z, 0.025, 0.42, C('#4d9a58'));
     else for (let k = 0; k < 4; k++) b.add(unitCyl4, mat(x + (rng() - 0.5) * 0.3, h - 0.05, z + (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.7, 0, (rng() - 0.5) * 0.7, 0.045, 0.45 + rng() * 0.3, 0.045), rng() < 0.5 ? C('#8fd26a') : C('#5aae58'));
   }
-  const g = b.geometry(true), fm = foliageMaterial('tw-props', (sh) => {   // leaf cards (foliage.js) and the push of a walker through a bush
+  const g = b.geometry(true); b.free(); const fm = foliageMaterial('tw-props', (sh) => {   // leaf cards (foliage.js) and the push of a walker through a bush
     sh.uniforms.uPush = BUSH_PUSH;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uPush;')
       .replace('transformed.z += cos(twPh * 0.9) * aSway * 0.5;', `transformed.z += cos(twPh * 0.9) * aSway * 0.5;
