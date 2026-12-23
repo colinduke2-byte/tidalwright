@@ -133,7 +133,7 @@ import { createNet } from './net.js';
 import { createLobbyUI } from './lobby-ui.js';
 import { createCrew } from './crew.js';
 import { createRemotePlayers, localAvatarState } from './remote-players.js';
-import { createReefLife, createReefSites, onReefSighting } from './reef-life.js';
+import { createReefLife, createReefSites, onReefSighting, reefSpearNear } from './reef-life.js';
 import { createZones } from './zones.js';
 import { createDive } from './dive.js';
 import { createWeather } from './weather.js';
@@ -430,7 +430,7 @@ ruins = createRuins({ scene, world, state, player, camera, menu });   // M
 const guides = createGuides({ scene, world, state, player, boat, camera, discoveries });   // N: animal memory and guided trails
 const critters = createCritters({ scene, world, camera, state, player, memory: guides.memory, catchLog: log });   // N
 guides.attach(critters);
-player.spearTargets = critters;   // Y: the spear also hits the bottom animals the data flags catch.spear
+player.reefTargets = reefSpearNear; player.spearTargets = critters;   // Y: the spear also hits the bottom animals the data flags catch.spear
 const kelp = createKelpForest({ scene, world, ocean, camera, player, boat, state, zones, dive, discoveries, net });   // O
 const bluewater = createBlueWater({ scene, camera, player, world, ocean, state, dive, cam });   // O
 landmarks = createLandmarks({ scene, world, state, player, ocean, camera, boat });   // J

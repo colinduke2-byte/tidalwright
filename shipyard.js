@@ -709,6 +709,12 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   const lines = [], table = { ids: [], w: [], W: 0, mean: Infinity };
   let bigToldT = -999;
   const strike = createTrollStrike({ boat, ocean, wet: (x, y, z, k) => { const f = player && player.fishing; if (f && f.wet) f.wet(x, y, z, k); } }), keep = log ? createTrollKeep({ state, log, strike }) : null;
+  let linesOut = false, wasTier = -1;   // the lines from the holders are seen astern while they fish (trollstrike.js)
+  function idleLines(dt) {
+    const n = Math.min(2, S.up.rods | 0) * 2, sp = Math.abs(boat.speed); if (!n || S !== Y || !FM) { if (linesOut) { linesOut = false; strike.idle(9, clockT, 4, wasTier, false, false); } return; }
+    const fish = FM.trollSpeedK(sp) > 0 && !boat.anchored && aboard(); if (!fish && !linesOut) return;
+    linesOut = fish || strike.linesOut; wasTier = Y.tier; strike.idle(dt, clockT, n, Y.tier, fish, (Y.up.rods | 0) > 2);
+  }
   function stepLines(dt) {
     const n = Math.min(2, Y.up.rods | 0) * 2, bigKg = BIG_KG[Y.up.rods | 0];
     if (!n || S !== Y || !aboard() || !log) return;
@@ -870,7 +876,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     else { S = rec; if (wearNow() !== wearApplied) { applyTune(boat, S.tier, S.up); applyWear(); } }   // (S follows the record: a load replaces Y with an equal one)
     if (m === 'host' && w && !lookPreview) { if (wireStr !== key) wireStr = key; w.yard = wireStr; }
     if (m === 'solo') boat.autoTrim = up('winch') >= 2 || !!boat.assistTrim;   // assistTrim: the auto-trim helper (assist.js)
-    stepLines(dt); if (strike.busy) strike.update(dt, clockT); if (keep && dt > 0) keep.update(m !== 'guest' && !state.worldHeld);
+    stepLines(dt); if (strike.busy) strike.update(dt, clockT); idleLines(dt); if (keep && dt > 0) keep.update(m !== 'guest' && !state.worldHeld);
     // lanterns: a pool of light in the free lamp slot, lit with the stern lantern's glass. The slot is held (SHARED.lampHold) while
     // they burn, so the deck lamps (boatlooks.js) leave it to them rather than taking it whenever the glass goes dark for a frame
     // (a refit at night) and keeping it.

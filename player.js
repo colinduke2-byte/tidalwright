@@ -351,6 +351,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     aimTarget: A.target, aimLocked: false, aimInReach: false,   // where a throw would go; valid while charge > 0
     aimRay: null,                                       // camera.js: { origin, direction } to aim along instead of the cursor (mouse captured), else null
     breathWarn: false, captain,
+    reefTargets: null,                                  // reef-life.js reefSpearNear (index.html)
     spearTargets: null,                                 // critters.js (set by index.html): more animals the spear can hit, see targetsNear
     say(text, t) { player.message = text; player.messageAt = t ?? player._t ?? 0; },
     _t: 0,
@@ -790,6 +791,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   function targetsNear(x, y, z, r) {
     const hits = life.fishNear(x, y, z, r).filter((h) => !handNetOnly(h.species)), C = player.spearTargets;   // hand-net-only aquarium fish are not spear targets
     if (C && C.spearNear) { C.spearNear(x, y, z, r, _crit); for (let i = 0; i < _crit.length; i++) hits.push(_crit[i]); }
+    if (player.reefTargets) player.reefTargets(x, y, z, r, hits);   // the grunts, yellowtail and parrotfish of the reef (reef-life.js)
     return hits;
   }
   const inWaterMode = () => player.mode === 'swim' || player.mode === 'dive';
@@ -842,7 +844,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       A.searchT = 0.08;
       const hits = targetsNear(_hand.x, _hand.y, _hand.z, A.full + 0.5);
       let best = null, bs = 1e9;
-      const n = Math.min(hits.length, 80);
+      const n = hits.length;   // (all of them: they are not in order, and a lobster or a snapper came after 80 small fry)
       for (let i = 0; i < n; i++) {
         const h = hits[i];
         if (h.y > -0.1 || isProtected(h.species)) continue;
