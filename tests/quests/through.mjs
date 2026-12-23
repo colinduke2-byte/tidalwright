@@ -267,7 +267,7 @@ async function doStep(id, choice, S, i, name, fault, notes) {
     await key('Digit3', 0.3); await page.mouse.click(...MID); await ev(() => __tw.advance(0.6));
     const seen = await ev(() => { let best = null; for (let k = 0; k < 48; k++) for (const p of [-0.35, -0.2]) { __tw.photo.look(k * Math.PI / 24, p); __tw.advance(0.05); const n = __tw.seasons.crabsSeen(__tw.camera); if (!best || n > best.n) best = { n, k, p }; } __tw.photo.look(best.k * Math.PI / 24 + Math.PI, 0.3); __tw.advance(0.05); return { ...best, away: __tw.seasons.crabsSeen(__tw.camera) }; });
     notes.push(`step ${i}: most crabs in one picture ${JSON.stringify(seen)}`);
-    await page.mouse.click(...MID); await ev(() => __tw.advance(0.6)); if (await ev((m) => eval(m), moved)) fault(`step ${i}: a picture of the sky counted`);
+    await page.mouse.click(...MID); await ev(() => __tw.advance(0.9)); if (await ev((m) => eval(m), moved)) fault(`step ${i}: a picture of the sky counted`);
     await ev((b) => { __tw.photo.look(b.k * Math.PI / 24, b.p); __tw.advance(0.05); }, seen); await pic(name + '-frame');
     await page.mouse.click(...MID); await ev(() => __tw.advance(0.6)); if (!await ev((m) => eval(m), moved)) fault(`step ${i}: the picture of the crabs did not count`);
     await look(name + '-crabs', c2.x, c2.z, 4, 2);
