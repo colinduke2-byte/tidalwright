@@ -1645,6 +1645,8 @@ function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the p
         }
         if (vDeck.w > 0.075 && vDeck.w < 0.085) {${surfWarm('0.55')}
         }
+        if (abs(vDeck.w) < 0.005 || (vDeck.w > 0.035 && vDeck.w < 0.045)) {${surfWarm('0.45')}
+        }   // (cushions, white tops, roofs)
         ${PATINA_GLSL}`);
   } });
   mat.userData.patina = patina; mat.userData.foot = foot.value; footWear(mat, RIG[0]);
