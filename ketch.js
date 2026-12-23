@@ -54,7 +54,7 @@ export const KETCH = {
     // keel runs long and deep, the forefoot stays down (no cut-away) so she tracks and lies quiet hove-to.
     shape: { B: [0.85, 0.93, 1, 1.02, 1.02, 0.99, 0.94, 1], K: [0.3, 0.3, 0, 0, 0, 0, 0.02, 0.0] },
     // draw: each gaff sail cut fuller than the numbers she was tuned on (a longer gaff peaked lower); drawn only (ship.js "draw")
-    masts: [{ z: 1.35, y: 2.5, boom: 3.1, luff: 4.0, gaff: 2.1, gam: 0.76, hounds: 5.3, h: 8.4, rake: 0.08, r: 0.1, name: 'Mizzen', draw: { gaff: 2.6, gam: 0.92 } },
+    masts: [{ z: 1.35, y: 2.5, boom: 3.1, luff: 4.0, gaff: 2.1, gam: 0.76, hounds: 5.3, h: 8.4, rake: 0.08, r: 0.1, name: 'Mizzen', horseZ: 0.15, draw: { gaff: 2.6, gam: 0.92 } },
       { z: 5.9, y: 2.6, boom: 4.0, luff: 6.5, gaff: 3.6, gam: 0.8, hounds: 8.1, h: 12.6, rake: 0.06, r: 0.14, name: 'Mainsail', draw: { gaff: 3.8, gam: 1.1 } }],
     heads: ['Staysail', 'Jib'], hullPorts: [0.4, 2.6, 3.9, 7.0, 8.4],
     // the wheelhouse (dog: the shelter by the helm), the deckhouse with the saloon and the lab below (cabin: 1), the forehatch
