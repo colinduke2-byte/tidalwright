@@ -10,7 +10,7 @@ import { makeToonMaterial, twinMaterial, SHARED } from '../../shared.js';
 import { mulberry, N, sm, TAU } from '../../islands/common.js';
 import * as S from '../../shore.js';
 
-export const GARDEN = { cell: 12, reach: 50, fade: 10, cap: { head: 60, table: 48, stag: 60, leaf: 44, fan: 46, whip: 40, grass: 170, star: 16 }, top: -0.85, deep: 95,
+export const GARDEN = { cell: 12, reach: 50, fade: 10, cap: { head: 54, table: 36, stag: 36, leaf: 36, fan: 38, whip: 40, grass: 150, star: 14 }, top: -0.85, deep: 95,
   air: { y: 14, deep: 13, reach: 34, k: 0.6 } };   // air: from above the water, the camera's height, how deep the floor may lie, how far it goes and what share of the caps
 const C = S.C, V = THREE.Vector3, W1 = C('#ffffff');
 
