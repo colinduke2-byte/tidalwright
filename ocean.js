@@ -694,11 +694,12 @@ const WATER_FRAG = /* glsl */`
       vec2 br = vec2(0.0); float lod = log2(max(flowFp, 0.125));
       for (int m = 0; m < 2; m++) {
         float ph = fract(uT / 28.0 + float(m) * 0.5), w = 1.0 - abs(2.0 * ph - 1.0); vec2 q = p - vFlow.xy * ((ph - 0.5) * 28.0) + float(m) * vec2(19.0, 37.0);
-        br += w * vec2(textureLod(uFoamTex, q * 0.0078125, lod + 1.0).a, textureLod(uFoamTex, q * 0.03125, lod + 3.0).r);
+        br += w * textureLod(uFoamTex, q * 0.015625, lod + 2.0).ar;
       }
       float s = vFlow.z / 480.0, ls = log2(max(psiFp * 256.0, 1.0));
-      lane = smoothstep(0.38, 0.70, textureLod(uFoamTex, vec2(s, 0.37), ls).b * 0.7 + br.x * 0.3) * flowK;
-      float tq = abs(textureLod(uFoamTex, vec2(s + 0.31, 0.71), ls).b - 0.5 + (br.y - 0.5) * 0.10), tw = 0.05 + 0.07 * br.x;
+      vec2 ln = textureLod(uFoamTex, vec2(s, 0.37), ls).ba;   // (two draws of one pattern: the lanes, and where the threads lie)
+      lane = smoothstep(0.38, 0.70, ln.x * 0.7 + br.x * 0.3) * flowK;
+      float tq = abs(ln.y - 0.5 + (br.y - 0.5) * 0.10), tw = 0.05 + 0.07 * br.x;
       thread = (1.0 - smoothstep(tw * 0.4, tw + 6.0 * psiFp, tq)) * smoothstep(0.38, 0.62, br.y) * smoothstep(0.35, 0.65, br.x) * flowK * (1.0 - smoothstep(120.0, 380.0, camDist));
     }
     // Light airs leave glassy patches between the cat's-paws; from a fair breeze up the whole sea is ruffled.
