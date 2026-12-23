@@ -70,7 +70,7 @@ function circle(c, r, a0 = 0) {   // a0: the bearing from the centre where s = 0
   return { len, at(s, o) { const a = (s / r + a0) % (2 * Math.PI); o.x = c.x + Math.sin(a) * r; o.z = c.z + Math.cos(a) * r; return o; } };
 }
 /** A closed polygon with its corners cut by a quadratic curve of reach `cut` (the path starts where the first corner's curve starts). */
-function rounded(pts, cut) {
+export function rounded(pts, cut) {
   const out = [], n = pts.length;
   for (let i = 0; i < n; i++) {
     const p = pts[(i + n - 1) % n], c = pts[i], q = pts[(i + 1) % n];

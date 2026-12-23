@@ -80,7 +80,7 @@ const HOME_WATER = { vis: 105, colour: '#1b8fb2', absorb: [0.14, 0.05, 0.016], t
 /** The water under the surface at a place (the shape of a package's look.water), or null in the home sea's own water. */
 export function waterAt(x, z) {
   const w = climateAt(x, z, _wc); if (w.home >= 1) return null;
-  const N = w.coral > 0 ? { temp: HOME_WATER.temp, ...CORAL_LOOK.water } : NORTH_LOOK.water, k = w.coral > 0 ? w.coral : w.north, glow = N.glow ? { glow: N.glow * k } : null, A = rgb(HOME_WATER.colour), B = rgb(N.colour);
+  const N = w.coral > 0 ? { temp: HOME_WATER.temp, ...CORAL_LOOK.water } : NORTH_LOOK.water, k = w.coral > 0 ? w.coral : w.north, glow = N.glow ? { glow: N.glow * k, ...(N.eye ? { eye: 1 + (N.eye - 1) * k } : null) } : null, A = rgb(HOME_WATER.colour), B = rgb(N.colour);
   return { vis: lerp(HOME_WATER.vis, N.vis, k), colour: hex(A.map((v, i) => lerp(v, B[i], k))), absorb: HOME_WATER.absorb.map((v, i) => lerp(v, N.absorb[i], k)), temp: lerp(HOME_WATER.temp, N.temp, k), ...glow };
 }
 const _wc = { home: 1, coral: 0, north: 0 };
