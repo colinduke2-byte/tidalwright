@@ -38,10 +38,10 @@ export const PAT = {
 // seas go by the region (coral, north). Colours as they are in white light, soft enough that nothing looks lit from inside.
 export const REEF_SCHEMES = {
   home: { at: [60, -84], crust: ['#a8708a', '#a08c44', '#7c8248', '#c07840', '#7a6090'], pal: {} },   // gold and violet, orange sponge
-  atoll: { at: [1900, -1300], crust: ['#b87a96', '#94809e', '#88905e', '#c88a7c', '#5c8a90'], pal: {   // Palm Ring: rose, lilac and sea green
+  atoll: { at: [1900, -1300], crust: ['#c06a94', '#9678ac', '#869650', '#d6826c', '#48909a'], pal: {   // Palm Ring: rose, lilac and sea green
     star: ['#9a84ac', '#908e5e', '#b08a78', '#86886c', '#a8788e', '#8f86b4'], brain: ['#98915a', '#a8965e', '#9a8ea6', '#87906c'], stag: ['#b8a07e', '#a492b8', '#c0a884', '#9a8ab0'], finger: ['#c09aa6', '#b4a26c', '#a694b0'], lettuce: ['#b07c90', '#938f64', '#a8886a'],
     plate: ['#9a7f98', '#a88a76', '#84907a'], fan: ['#a4528c', '#8a58a0', '#c06a92', '#7a5aa8'], whip: ['#8a6a90', '#a07a86', '#7a7092'], tube: ['#8a62b0', '#c07a9a', '#5f8fa0'], encrust: ['#c47a8e', '#a87aa8', '#d08a7a', '#6f9aa0'], barrel: ['#94606a', '#84586c'], vase: ['#5a94b0', '#8a7ac0'] } },
-  cays: { at: [4300, -300], crust: ['#b48478', '#b08a48', '#9a9050', '#bc683e', '#a85450'], pal: {   // Lantern Cays: amber, apricot and rust
+  cays: { at: [4300, -300], crust: ['#c27c70', '#c29038', '#a0953e', '#cc5f2c', '#b84a48'], pal: {   // Lantern Cays: amber, apricot and rust
     star: ['#b88a44', '#a8803e', '#b06a42', '#97863e', '#c09a56', '#a0603c'], brain: ['#bc9a40', '#b08a3c', '#a89440', '#c48c48'], stag: ['#c8963e', '#bc7f38', '#cfa24e'], elk: ['#c0853a', '#b57732', '#cc9444'], finger: ['#c8a850', '#c08a4a', '#b89a4a'], lettuce: ['#b48a3e', '#a87a3a', '#96863e'],
     fan: ['#c88f34', '#b8562e', '#d0a040', '#a84a3a', '#8e4e86'], whip: ['#b87a38', '#a85a3a', '#c49a48'], tube: ['#d4a82e', '#c8702e', '#d8b84a'], encrust: ['#cc7a34', '#d49a3c', '#c05a3c', '#b8788a'], rope: ['#bc3e30', '#c85a32'], barrel: ['#a05a38', '#94503a'] } },
   volcano: { at: [-2700, 1500], crust: ['#9c4a62', '#6f7a4a', '#5c6e44', '#c8582c', '#c9a232'], pal: {} },   // Emberpeak: black rock, crimson crusts, sulphur yellow
