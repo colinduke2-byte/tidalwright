@@ -619,33 +619,39 @@ function stiltHouse(b, h, H) {
 const WASH = [C('#e39c80'), C('#79b6bb')];
 const STILT_LOOK = { wallH: 1.95, over: 0.7, roof: 'hip', rh: 2.0 }, lookOf = (h) => (h.kind === 'stilt' ? STILT_LOOK : HOUSE_LOOK[h.look]);
 /** One house's skin. */
-function houseSkin(b, h, H) {
+function* houseSkin(b, h, H, tick) {
   const Q = new SK.Skin(b), { w, dp, ver, du } = h, y = h.floor, lk = lookOf(h), wH = lk.wallH, F = SK.sides(h.x, h.z, h.ry, w, dp), stilt = h.kind === 'stilt', seed = h.seed ?? h.s + 70, d0 = du - 0.53, d1 = du + 0.53, dTop = stilt ? 1.82 : 1.86, plank = lk.walls === 'plank', stone = h.look === 'tall';
   const paint = WASH[(seed >> 1) % 2], P = loc(h.x, h.z, h.ry);
-  F.forEach((f, i) => { const pieces = i ? [[f, y]] : SK.round(f, y, d0, d1, y + dTop + 0.1); for (const [q, y0] of pieces) if (y0 < y + wH - 0.05) {
+  for (let i = 0; i < 4; i++) { const f = F[i], pieces = i ? [[f, y]] : SK.round(f, y, d0, d1, y + dTop + 0.1); for (const [q, y0] of pieces) if (y0 < y + wH - 0.05) {
     if (plank) SK.boards(Q, q, y0, y + wH, paint, seed * 5 + i); else if (stone) SK.coralStone(Q, q, y0, y + wH, seed * 5 + i, { h: 0.27 });
     else if (stilt && i === 1 && ROOMED[h.id]) { for (const [a0, a1, v0, v1] of [[-w / 2, -0.72, 0, wH], [0.72, w / 2, 0, wH], [-0.72, 0.72, 0, 0.74], [-0.72, 0.72, 1.46, wH]]) SK.weave(Q, SK.part(q, a0, a1), y0 + v0, y0 + v1, seed + i); }
-    else SK.weave(Q, q, y0, y + wH, seed * 5 + i); } });
+    else SK.weave(Q, q, y0, y + wH, seed * 5 + i); } yield* tick(); }
   // the windows: a lattice over the front one, and one more in the back and an end wall of each shore house
   { const wu = stilt ? 1.2 : du > 0 ? -w / 2 + 1.25 : w / 2 - 1.25; SK.window(Q, F[0], wu, y + (stilt ? 1.1 : 1.12), stilt ? 0.75 : 0.8, stilt ? 0.5 : 0.55, seed, { trim: true, paint: plank ? TRIM[seed % 2] : undefined }); }
   for (const o of openings(h)) if (!o.was) SK.window(Q, F['fbrl'.indexOf(o.side)], o.a, y + o.y, o.w, o.h, seed + 5, { shutter: plank ? TRIM[seed % 2] : COL.weaveD, paint: plank ? COL.awnA : undefined });
   SK.painted(Q, F[0], du - 0.62, du + 0.62, y + dTop - 0.02, y + dTop + 0.2, 0.09, seed);
   if (ROOMED[h.id]) SK.cloth(Q, F[0], d0 + 0.03, d0 + 0.2, y + 0.16, y + dTop - 0.02, -0.07, seed + 1, 4);   // the door cloth, drawn aside
+  yield* tick();
   { const rw = w + 2 * lk.over, rd = dp + ver + 2 * lk.over * (stilt ? 1 : 0.7), [cx, cz] = P(0, ver / 2); SK.thatchRoof(Q, cx, cz, h.ry, y + wH, rw, rd, lk.rh, lk.roof === 'gable' ? 0.5 : 0.32, seed); }
+  yield* tick();
   for (const p of h.posts || []) SK.lashing(Q, p.x, y + wH - 0.3, p.z, 0.125);
   if (!stilt) { for (const u of [-1, 0, 1]) { const [x, z] = P(u * (w / 2 - 0.2), dp / 2 - 0.2), g = H(x, z); if (y - 0.16 - g > 0.25) for (const f of SK.sides(x, z, h.ry, 0.42, 0.42)) SK.coralStone(Q, f, g - 0.1, Math.min(y - 0.16, g + 0.36), seed + u * 3, { h: 0.23 }); }   // the piles stand in coral stone
     const s = du > 0 ? -1 : 1, a = s * (w / 2 - 0.75), q = { ...F[0], at: (u, yy, o) => F[0].at(u, yy, ver - 0.03 + o) }; SK.cloth(Q, q, a - 0.3, a + 0.34, y + 0.46, y + 0.945, 0, seed, 5); }   // a cloth over the rail
 }
 const TRIM = [C('#2f7f94'), C('#b5432f')];
 /** The meeting house's and the canoe shed's. */
-function hallSkin(b, plan) {
+function* hallSkin(b, plan, tick) {
   const Q = new SK.Skin(b), M = plan.meeting, R = meetingShape(M), y = M.floor;
   SK.thatchCurve(Q, R.at, [[R.mid - 0.02, 1, 0, 0], [0.02, R.mid + 0.05, 0, 0.3]], R.half, 40);
+  yield* tick();
   SK.sides(M.x, M.z, M.ry, M.w + 1.2, M.dp + 1.2).forEach((f, i) => SK.coralStone(Q, f, y - KERB.d, y, 300 + i, { h: 0.24 }));
   SK.sides(M.x, M.z, M.ry, M.w + 1.2 + 2 * KERB.w, M.dp + 1.2 + 2 * KERB.w).forEach((f, i) => SK.coralStone(Q, f, y - KERB.d - 0.5, y - KERB.d, 310 + i, { h: 0.25 }));
   for (const p of M.posts) SK.lashing(Q, p.x, y + 1.95, p.z, 0.165);
+  yield* tick();
   SK.underCurve(Q, R.at, R.half, 60);
+  yield* tick();
   const P = loc(M.x, M.z, M.ry), v = -(M.dp / 2 - 0.3); [[0, 0.4, 3.4, 2.4, 0], [-3.9, -0.7, 2.6, 2.0, 0.08], [4.0, -0.5, 2.6, 2.0, -0.06], [-1.9, 2.6, 2.4, 1.3, 0.03], [2.4, 2.7, 2.4, 1.3, -0.04]].forEach(([a, c, w, d, t], i) => { const [x, z] = P(a, c); SK.mat(Q, x, y + 0.035, z, M.ry + t, w, d, i); });
+  yield* tick();
   { // the floor under them: coral flags, no two alike
     const U = M.w / 2 + 0.55, V = M.dp / 2 + 0.55, nu = 17, nv = 11, g = 0.03; for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const s = (j % 2) * 0.4, a0 = Math.max(-U, -U + (2 * U * (i - s)) / nu), a1 = -U + (2 * U * (i + 1 - s)) / nu, b0 = -V + 2 * V * j / nv, b1 = -V + 2 * V * (j + 1) / nv, c = [SK.TONE.coral, SK.TONE.coralB, SK.TONE.coral, SK.TONE.coralC][Math.floor(SK.rnd(i, j, 3) * 4)].clone().multiplyScalar(0.84 + 0.22 * SK.rnd(i, j)), q = (u, w) => { const [x, z] = P(u, w); return [x, y + 0.012, z]; }; Q.quad(q(a0 + g, b0 + g), q(a1 - g, b0 + g), q(a1 - g, b1 - g), q(a0 + g, b1 - g), [0, 1, 0], c); } } [-0.81, -0.41, 0.41, 0.81].forEach((u, i) => { const [x, z] = P(u * (M.w / 2 - 0.3), v); for (const f of SK.sides(x, z, M.ry, M.w * 0.18, 0.04).slice(0, 2)) { SK.weave(Q, f, y + 0.55, y + 1.85, 330 + i, u > 0 ? {} : { a: COL.tapaD, b: C('#6e3d28') }); SK.painted(Q, f, -f.half, f.half, y + 1.85, y + 2.33, 0.014, i); } });
 }
@@ -784,8 +790,8 @@ export function* dressVillage(K, I) {
   const b = K.builder, pace = K.pace;
   const tick = function* () { if (pace.due()) { yield 'village'; pace.resume(); } };
   const skin = new S.Builder(29);
-  for (const h of plan.houses) { (h.kind === 'shore' ? shoreHouse : stiltHouse)(b, h, H); yield* tick(); houseSkin(skin, h, H); yield* tick(); }
-  hallSkin(skin, plan); yield* tick(); shedSkin(skin, plan); yield* tick();
+  for (const h of plan.houses) { (h.kind === 'shore' ? shoreHouse : stiltHouse)(b, h, H); yield* tick(); yield* houseSkin(skin, h, H, tick); yield* tick(); }
+  yield* hallSkin(skin, plan, tick); yield* tick(); shedSkin(skin, plan); yield* tick();
   for (const h of plan.houses) if (h.kind === 'stilt') walkway(b, h.walkway, h.A, H);
   causeway(b, plan, H);
   yield* tick();
