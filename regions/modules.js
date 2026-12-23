@@ -24,6 +24,8 @@ export const MODULES = {
   'horizon.js': ['generic', 'the island air from region.js islands() (first 8) with ISLE_AIR at home and the package\'s look.haze elsewhere, rewritten on a region change'],
   'ladders.js': ['global'],
   'clouds.js': ['global'],
+  'stormsky.js': ['global', 'how a squall or storm stands on the sky: the shader and its uniforms; squalls.js drives them'],
+  'stormtex.js': ['global', 'the storm clouds\' texture, made at load'],
   'wet.js': ['global'],
   'runwater.js': ['global', 'the material of running water, and where the falls are heard'],
   'watertouch.js': ['global', 'splashes, rings, foam and drips of people, gear and small things'],
