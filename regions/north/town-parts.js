@@ -14,9 +14,9 @@ import * as S from '../../shore.js';
 
 const C = S.C;
 export const COL = {
-  ochre: C('#8a3a28'), ochreD: C('#6e2c1f'), tar: C('#2f2a26'), tarD: C('#241f1c'), pale: C('#c8bfa8'), paleD: C('#a89e86'),
+  ochre: C('#8a3a28'), ochreD: C('#6e2c1f'), tar: C('#3b342e'), tarD: C('#2e2823'), pale: C('#c8bfa8'), paleD: C('#a89e86'),
   trim: C('#e6e0d2'), glass: C('#1e2a30'), door: C('#3b2e26'), turf: C('#56633a'), turfD: C('#46512f'), turfDry: C('#7a7046'),
-  slate: C('#47505a'), slateD: C('#3a4249'), board: C('#2a2420'), stone: C('#6c6e6c'), stoneD: C('#555856'), stoneL: C('#858784'),
+  slate: C('#47505a'), slateD: C('#3a4249'), board: C('#382f28'), stone: C('#6c6e6c'), stoneD: C('#555856'), stoneL: C('#858784'),
   wet: C('#3a3d3a'), weed: C('#3d3a25'), iron: C('#2a2c2e'), wood: C('#6a5440'), woodD: C('#4a3a2c'), woodL: C('#8a7258'),
   fish: C('#b8ae98'), fishD: C('#8e8470'), mud: C('#5e5546'), mudEdge: C('#55603a'), birch: C('#cfc6b2'), canvas: C('#d9cfb8'), silver: C('#d6dde2'), lamp: C('#e8c27a'), ember: C('#c4542a'), ash: C('#3a3532'), rope: C('#b8a47a'), net: C('#5a5a4e'), flag: C('#6a6458'),
   gravel: C('#7b7263'), moss: C('#5c6446'), drain: C('#33362f'), shingle: C('#4a3d33'), shingleD: C('#372d26'), red: C('#a8402e'), hay: C('#8f8250'),

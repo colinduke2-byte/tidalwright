@@ -374,7 +374,7 @@ function pitched(b, x, y, z, ry, w, dp, rise, roof, wallCol, o = {}) {
     const [bx, bz] = P(u * (w / 2 + 0.26), s * (run + eave) / 2 - s * 0.15);
     box(b, bx, y + rise * (1 - (run + eave) / (2 * run)) + 0.2 + 0.1, bz, 0.08, 0.22, L + 0.5, COL.board, ry, s * ang);
   }
-  { const Q = new Quads(), seed = Math.abs(x * 3.1 + z * 1.7) % 97; for (const s of [-1, 1]) { const R = TB.slope(x, z, ry, s, w, run, y, rise, eave, th * 0.95); if (roof === 'turf') TB.turf(Q, R, seed + s * 9, { flowers: w > 5 ? 5 : 2 }); else TB.slates(Q, R, c0, c1, seed + s * 9); } Q.flush(b.skin || b); }
+  { const seed = Math.abs(x * 3.1 + z * 1.7) % 97; for (const s of [-1, 1]) skinned(b, (Q) => { const R = TB.slope(x, z, ry, s, w, run, y, rise, eave, th * 0.95); if (roof === 'turf') TB.turf(Q, R, seed + s * 9, { flowers: w > 5 ? 5 : 2 }); else TB.slates(Q, R, c0, c1, seed + s * 9); }); }
   if (roof === 'turf') {   // S-05: the turf is held at the eaves by a log, and grows: tussocks along the ridge, dry grass at the eaves
     const ey = y - rise * eave / run + th * 0.5, rng = mulberry(Math.round(x * 31 + z * 17));
     for (const s of [-1, 1]) { const [ex, ez] = P(0, s * (run + eave - 0.05)); box(b, ex, ey + 0.05, ez, w + 0.45, 0.16, 0.16, COL.woodD, ry); }
@@ -437,11 +437,14 @@ function house(b, h, H) {
     const [x, z] = P(h.doorU, D + 0.55); box(b, x, floor + 2.0, z, 1.7, 0.08, 1.1, COL.board, h.ry, -0.25);
     for (const s of [-1, 1]) { const [px, pz] = P(h.doorU + s * 0.75, D + 1.0); post(b, px, H(px, pz) - 0.1, pz, floor + 1.95, 0.06, COL.woodD); }
   }
-  houseSkin(b, h, H, { floor, wallH, rise, W, D });
+  later(b, () => houseSkin(b, h, H, { floor, wallH, rise, W, D }));
   // two steps down from the door
   for (let i = 1; i <= 2; i++) { const [x, z] = P(h.doorU, D + 0.2 + i * 0.36); box(b, x, floor - i * (floor - H(x, z)) / 3, z, 1.2, 0.14, 0.38, COL.stoneL, h.ry); }
 }
 /** The boards, the stones, the windows' and the door's joinery over house()'s plain blocks, and the damp ground at its foot (timber.js). */
+// the boards, stones and turf over a building: made at once, or (dressTown sets b.late) kept for a step of their own
+const later = (b, fn) => { if (b.late) b.late.push(fn); else fn(); };
+const skinned = (b, fn) => later(b, () => { const Q = new Quads(); fn(Q); Q.flush(b.skin || b); });
 function houseSkin(b, h, H, { floor, wallH, rise }) {
   const open = !!ROOMED[h.id], round = (f, i, y0, fn) => { if (!open || i) { fn(f, y0); return; } for (const [a, c, y] of [[-f.half, h.doorU - 0.52, y0], [h.doorU + 0.52, f.half, y0], [h.doorU - 0.52, h.doorU + 0.52, Math.max(y0, floor + 1.95)]]) fn({ half: (c - a) / 2, n: f.n, at: (u, yy, o) => f.at(u + (a + c) / 2, yy, o) }, y); };   // (round the doorway of a house with a room)
   const Q = new Quads(), seed = Number(h.id.slice(1)) * 13.7, low = h.kind === 'two' ? 2.3 : h.lift || 0, [wc] = PAINT[h.paint], F = TB.sides(h.x, h.z, h.ry, h.w, h.dp), P = loc(h.x, h.z, h.ry);
@@ -472,7 +475,7 @@ function outhouse(b, o, H) {
   box(b, o.x, floor + wallH / 2, o.z, o.w, wallH, o.dp, (v) => (v.y < floor + 0.3 ? COL.tarD : COL.tar), o.ry, 0, 0, { jitter: 0.12 });
   { const [x, z] = P(0.3, o.dp / 2 + 0.04); box(b, x, floor + 0.8, z, 0.85, 1.6, 0.08, COL.woodD, o.ry); }
   pitched(b, o.x, floor + wallH, o.z, o.ry, o.w, o.dp, 1.15, 'turf', COL.tar, { eave: 0.35 });
-  boardSkin(b, o, floor + 0.1, floor + wallH, 1.15, H, o.ds ?? 5, [0.3, floor, floor + 1.6, 0.83]);
+  later(b, () => boardSkin(b, o, floor + 0.1, floor + wallH, 1.15, H, o.ds ?? 5, [0.3, floor, floor + 1.6, 0.83]));
 }
 /** A naust: a boathouse of dry stone sides on the beach, a turf roof down nearly to the ground, open to the water, a boat inside. */
 function naust(b, N, H) {
@@ -573,17 +576,16 @@ function hall(b, L, H) {
   for (const s of [-1, 1]) { const [x, z] = P(s * (L.gap / 2 + 0.12), L.dp / 2 + 0.05); box(b, x, floor + (wallH - 0.8) / 2, z, 0.22, wallH - 0.8, 0.22, COL.woodL, L.ry); }   // carved door posts
   windows(b, P, L.ry, [[-6, L.dp / 2 + 0.05, 0], [-3.4, L.dp / 2 + 0.05, 0], [3.4, L.dp / 2 + 0.05, 0], [6, L.dp / 2 + 0.05, 0]], floor);
   hallRoof(b, L, P, floor + wallH);
-  { const Q = new Quads(), F = TB.sides(L.x, L.z, L.ry, L.w, L.dp), K = HALL; let g = Infinity; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [x, z] = P(u * L.w / 2, v * L.dp / 2); g = Math.min(g, H(x, z)); }
+  { const F = TB.sides(L.x, L.z, L.ry, L.w, L.dp), K = HALL; let g = Infinity; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [x, z] = P(u * L.w / 2, v * L.dp / 2); g = Math.min(g, H(x, z)); }
     for (const [i, f] of F.entries()) {   // broad tarred boards outside, bare ones within; the footing in courses; windows, eaves and ends
       const top = i > 1 ? (a) => floor + wallH + Math.min(K.aisle, (f.half - Math.abs(a)) * K.aisle / (f.half - K.in)) : floor + wallH, cut = i ? [{}] : [{ to: -L.gap / 2 - 0.22 }, { from: f.half + L.gap / 2 + 0.22 }];
-      for (const o of cut) TB.planks(Q, f, floor + 0.1, top, COL.tar, 200 + i * 7 + (o.from ? 3 : 0), o);
+      for (const o of cut) skinned(b, (Q) => TB.planks(Q, f, floor + 0.1, top, COL.tar, 200 + i * 7 + (o.from ? 3 : 0), o));
     }
-    for (const [i, f] of TB.sides(L.x, L.z, L.ry, L.w + 0.4, L.dp + 0.4).entries()) TB.stones(Q, f, Math.min(g - 0.1, floor - 0.5), floor + 0.09, 260 + i, { h: 0.32 });
-    for (const [k, u] of [-6, -3.4, 3.4, 6].entries()) TB.windowTrim(Q, F[0], u, floor + 1.35, 280 + k * 3);
-    TB.foot(Q, TB.sides(L.x, L.z, L.ry, L.w + 0.4, L.dp + 0.4), H, 290, (a, i) => i === 0 && Math.abs(a) < 2.4);
-    const run = L.dp / 2 - K.in; for (const s of [-1, 1]) TB.turf(Q, TB.slope(L.x, L.z, L.ry, s, L.w, L.dp / 2, floor + wallH, K.aisle * (L.dp / 2) / run, 0.6, 0.34), 300 + s, { to: 1 - K.in / (L.dp / 2 + 0.6), flowers: 9 });
-    for (const s of [-1, 1]) TB.slates(Q, TB.slope(L.x, L.z, L.ry, s, L.w - 1.35, K.in, floor + wallH + K.nave, K.ridge - K.nave, 0.5, 0.165), COL.shingle, COL.shingleD, 310 + s, { w: 0.3, h: 0.4 });
-    Q.flush(b.skin || b); }
+    skinned(b, (Q) => { for (const [i, f] of TB.sides(L.x, L.z, L.ry, L.w + 0.4, L.dp + 0.4).entries()) TB.stones(Q, f, Math.min(g - 0.1, floor - 0.5), floor + 0.09, 260 + i, { h: 0.32 }); });
+    skinned(b, (Q) => { for (const [k, u] of [-6, -3.4, 3.4, 6].entries()) TB.windowTrim(Q, F[0], u, floor + 1.35, 280 + k * 3);
+    TB.foot(Q, TB.sides(L.x, L.z, L.ry, L.w + 0.4, L.dp + 0.4), H, 290, (a, i) => i === 0 && Math.abs(a) < 2.4); });
+    const run = L.dp / 2 - K.in; for (const s of [-1, 1]) skinned(b, (Q) => TB.turf(Q, TB.slope(L.x, L.z, L.ry, s, L.w, L.dp / 2, floor + wallH, K.aisle * (L.dp / 2) / run, 0.6, 0.34), 300 + s, { to: 1 - K.in / (L.dp / 2 + 0.6), flowers: 9 }));
+    for (const s of [-1, 1]) skinned(b, (Q) => TB.slates(Q, TB.slope(L.x, L.z, L.ry, s, L.w - 1.35, K.in, floor + wallH + K.nave, K.ridge - K.nave, 0.5, 0.165), COL.shingle, COL.shingleD, 310 + s, { w: 0.3, h: 0.4 })); }
   // (what is inside, the hearth, the benches and tables, is rooms.js's)
   { const [x, z] = P(0, L.dp / 2 + 0.45); box(b, x, floor - 0.42, z, L.gap + 0.7, 0.64, 0.6, COL.stone, L.ry, 0, 0, { jitter: 0.06 }); }   // the step up to the door (hallWalk: its top 0.1 under the floor beam)
 }
@@ -607,7 +609,7 @@ function smokehouse(b, Sm, H) {
   box(b, Sm.x, floor + wallH / 2, Sm.z, Sm.w, wallH, Sm.dp, (v) => (v.y < floor + 0.4 ? COL.tarD : COL.tar), Sm.ry, 0, 0, { jitter: 0.1 });
   { const [x, z] = P(0, Sm.dp / 2 + 0.04); box(b, x, floor + 0.85, z, 0.9, 1.7, 0.1, COL.door, Sm.ry); }
   pitched(b, Sm.x, floor + wallH, Sm.z, Sm.ry, Sm.w, Sm.dp, 1.3, 'turf', COL.tar);
-  boardSkin(b, Sm, floor + 0.15, floor + wallH, 1.3, H, 71, [0, floor + 0.05, floor + 1.7, 0.88]);
+  later(b, () => boardSkin(b, Sm, floor + 0.15, floor + wallH, 1.3, H, 71, [0, floor + 0.05, floor + 1.7, 0.88]));
   { const [x, z] = P(0, 0); box(b, x, floor + wallH + 1.35, z, 0.8, 0.5, 0.5, COL.board, Sm.ry); }   // the smoke vent on the ridge
   { const [x, z] = P(-Sm.w / 2 - 0.8, 0.6); for (let i = 0; i < 3; i++) box(b, x, H(x, z) + 0.18 + i * 0.32, z + (i % 2) * 0.15, 1.1, 0.3, 0.6, COL.woodL, Sm.ry + i * 0.2, 0, 0, { jitter: 0.2 }); }   // split alder in a stack
 }
@@ -633,8 +635,8 @@ function shed(b, D, H) {
     for (const k of [0, 1]) { const [x, z] = P(s * (D.w / 2 + 0.24), 0.1); box(b, x, floor + 2.45 + k * 0.22, z, 0.05, 0.08, 4.6, COL.woodL, D.ry, 0.03 - k * 0.05); }
   }
   for (const v of [-1, 1]) { const [x, z] = P(0, v * (D.dp / 2 - 0.12)); b.add(PRISM, M4(x, floor + wallH - 0.06, z, 0, D.ry + Math.PI / 2, 0, 0.26, 2.62, D.w), COL.tar); }   // the gables, closed on the inside too
-  { const Q = new Quads(), F = TB.sides(D.x, D.z, D.ry, D.w + 0.25, D.dp + 0.25); for (const i of [1, 2, 3]) TB.planks(Q, F[i], floor + 0.05, i === 1 ? (a) => floor + wallH + 2.6 * Math.max(0, 1 - Math.abs(a) / (D.w / 2)) : floor + wallH, COL.tar, 90 + i * 5, { every: 1 });
-    for (const [i, sd] of [[2, 1], [3, -1]]) for (const [k, v] of [-3.1, 3.2].entries()) TB.windowTrim(Q, { ...F[i], at: (a, y, o = 0) => F[i].at(a, y, o - 0.055) }, v, floor + 2.0, 95 + k + sd); TB.foot(Q, F.slice(1), H, 99); Q.flush(b.skin || b); }
+  skinned(b, (Q) => { const F = TB.sides(D.x, D.z, D.ry, D.w + 0.25, D.dp + 0.25); for (const i of [1, 2, 3]) TB.planks(Q, F[i], floor + 0.05, i === 1 ? (a) => floor + wallH + 2.6 * Math.max(0, 1 - Math.abs(a) / (D.w / 2)) : floor + wallH, COL.tar, 90 + i * 5, { every: 1 });
+    for (const [i, sd] of [[2, 1], [3, -1]]) for (const [k, v] of [-3.1, 3.2].entries()) TB.windowTrim(Q, { ...F[i], at: (a, y, o = 0) => F[i].at(a, y, o - 0.055) }, v, floor + 2.0, 95 + k + sd); TB.foot(Q, F.slice(1), H, 99); });
   hull(b, D.x, floor + 0.7, D.z, D.ry, 8.4);
   // the slip: timbers laid across the beach from the shed's mouth down into the water
   const s = D.slip, Q = loc(s.x, s.z, s.ry);
@@ -871,10 +873,24 @@ function* graze(b, plan, H, seed, tick) {
 }
 
 const SKIN_AT = 330;   // m from the middle of the town
+// a Builder's geometry (S.Builder geometry(): flat normals, no sway), made in slices
+function* skinGeo(b, tick) {
+  const n = b.pos.length, pos = new Float32Array(n), col = new Float32Array(n), nor = new Float32Array(n);
+  for (let i = 0; i < n; i += 9) {
+    if (i && i % 27000 === 0) yield* tick();
+    for (let j = i; j < i + 9; j++) { pos[j] = b.pos[j]; col[j] = b.col[j]; }
+    const ax = pos[i], ay = pos[i + 1], az = pos[i + 2], ux = pos[i + 3] - ax, uy = pos[i + 4] - ay, uz = pos[i + 5] - az, vx = pos[i + 6] - ax, vy = pos[i + 7] - ay, vz = pos[i + 8] - az;
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1;
+    for (let j = i; j < i + 9; j += 3) { nor[j] = x / l; nor[j + 1] = y / l; nor[j + 2] = z / l; }
+  }
+  const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', pos], ['color', col], ['normal', nor]]) g.setAttribute(k, new THREE.BufferAttribute(a, 3));
+  yield* tick(); g.computeBoundingSphere(); return g;
+}
 export function* dressTown(K, I) {
   const plan = townPlan(I); if (!plan) return null;
   const H = K.H, b = K.builder, pace = K.pace, rng = mulberry((I.seed || 1) * 271 + 5);
-  const tick = function* () { if (pace.due()) { yield 'town'; pace.resume(); } };
+  const late = b.late = [], one = function* () { if (pace.due()) { yield 'town'; pace.resume(); } };
+  const tick = function* () { yield* one(); while (late.length) { late.shift()(); yield* one(); } };
   const skin = b.skin = new S.Builder(19);   // the boards, stones and turf (timber.js): a mesh of their own, drawn only within SKIN_AT of the town, so nothing is paid for them out on the fjord
   LAST_H = { plan, H };   // the lights (installTown) stand on the same ground
   // the worn ground first: the paths, the yard in front of the hall, the flagstones at the quay's root round the stall
@@ -910,9 +926,9 @@ export function* dressTown(K, I) {
     const rooms = r.value; for (const q of rooms.rooms) { paint(q, q.panes); q.mixed = -1; K.boxes.push(...q.solid.slice(q.walls)); K.obstacles.push(...q.round.map((o) => ({ ...o, room: q.key }))); }
     K.group.add(rooms.group); const doors = createDoors(rooms, plan); LAST_H.rooms = rooms; LAST_H.doors = doors; const own = LAST_H; K.disposers.push(() => { own.rooms = own.doors = null; rooms.dispose(); }); yield* tick();
   }
-  b.skin = null;
+  yield* tick(); b.skin = b.late = null;
   if (K.group && skin.tris) {
-    const m = new THREE.Mesh(skin.geometry(), S.mats().solid); m.name = 'ravenhithe-boards'; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; m.visible = false; K.group.add(m); yield 'town';
+    const m = new THREE.Mesh(yield* skinGeo(skin, one), S.mats().solid); m.name = 'ravenhithe-boards'; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; m.visible = false; K.group.add(m); yield 'town';
     K.updaters.push((dt, t, f) => { m.visible = Math.hypot(f.x - plan.centre.x, f.z - plan.centre.z) < SKIN_AT; });
   }
   K.landmarks.push({ name: 'Ravenhithe', x: plan.centre.x, y: H(plan.centre.x, plan.centre.z), z: plan.centre.z });

@@ -812,10 +812,10 @@ export function* iceWallGen(G, H, o = {}, pace = null) {
   yield* brk();
   const bg = b.geometry();
   yield* brk();
-  const fn = fg.toNonIndexed(), geo = new THREE.BufferGeometry();
+  const fn = fg.toNonIndexed(), geo = new THREE.BufferGeometry(); yield* brk();
   for (const k of ['position', 'color', 'normal']) {
     const A = fn.attributes[k].array, B = bg.attributes[k].array, C = new Float32Array(A.length + B.length);
-    C.set(A); C.set(B, A.length); geo.setAttribute(k, new THREE.BufferAttribute(C, 3));
+    C.set(A); C.set(B, A.length); geo.setAttribute(k, new THREE.BufferAttribute(C, 3)); yield* step();
   }
   fg.dispose(); fn.dispose(); bg.dispose();
   geo.computeBoundingSphere();
@@ -1054,7 +1054,7 @@ export function* bakeProps(b, pace) {
       for (let k = i; k < i + 9; k += 3) { M[k] = x * l; M[k + 1] = y * l; M[k + 2] = z * l; }
     }
   };
-  for (let i = 0; i < n0; i += 18000) { run(A, i, Math.min(n0, i + 18000)); if (pace.due()) { yield 'props'; pace.resume(); } }
+  for (let i = 0; i < n0; i += 9000) { run(A, i, Math.min(n0, i + 9000)); if (pace.due()) { yield 'props'; pace.resume(); } }
   b.geometry = function (sway) {
     if (sway || this.lf.length || this.pos.length < n0) return Object.getPrototypeOf(this).geometry.call(this, sway);
     let B = A; const n = this.pos.length; if (n > n0) { B = A.map((a) => { const t = new Float32Array(n); t.set(a); return t; }); run(B, n0, n); }

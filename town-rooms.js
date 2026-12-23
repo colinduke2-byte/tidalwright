@@ -179,13 +179,13 @@ export function* roomSteps(kind, f, box, over = () => false) {
   };
   const low = (k) => faces[k][4].filter((q) => q.v0 < 2.2 && !q.planks);
   wall('f', X1, low('f')); wall('b', X1, low('b')); wall('r', Z1, low('r')); wall('l', Z1, low('l'));
-  if (over()) yield 'room:walls';
+  yield 'room:walls';   // (always: the furniture is one lump of work)
   (box.furnish || FURNISH[kind])(G, R);   // (box.furnish, box.open: a town with rooms of its own, regions/north/rooms.js)
-  if (over()) yield 'room:furniture';
+  yield 'room:furniture';
   // ── the light, baked: by day from the windows and the open door, after dark from the lamps and the fire; one colour array each, mixed by the hour
   const S = G.K.solid, n = S.pos.length / 3, pos = new Float32Array(S.pos), day = new Float32Array(n * 3), night = new Float32Array(n * 3);
   for (let t = 0; t < n; t += 3) {
-    if (t % 1536 === 0 && over()) yield 'room:light';
+    if (t % 192 === 0 && over()) yield 'room:light';
     const i = t * 3, ax = pos[i], ay = pos[i + 1], az = pos[i + 2], bx = pos[i + 3] - ax, by = pos[i + 4] - ay, bz = pos[i + 5] - az, cx = pos[i + 6] - ax, cy = pos[i + 7] - ay, cz = pos[i + 8] - az;
     let nx = by * cz - bz * cy, ny = bz * cx - bx * cz, nz = bx * cy - by * cx; const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
     for (let v = t; v < t + 3; v++) {
