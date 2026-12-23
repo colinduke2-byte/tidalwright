@@ -114,7 +114,7 @@ ok('latch: a toggle key pressed while a panel is open passes but does not latch'
 ok('latch: once latched, a press in a panel still lets it go', L.step('keydown', 'ShiftLeft') === 'pass' && L.step('keyup', 'ShiftLeft') === 'swallow' && L.step('keydown', 'ShiftLeft', false, false) === 'release' && L.step('keyup', 'ShiftLeft') === 'swallow' && L.latched.length === 0);
 
 // accessibility options
-ok('accessibility: missing entry gives the defaults', JSON.stringify(readAccess(mem())) === JSON.stringify({ text: 1, captions: false, markers: 'standard' }));
+ok('accessibility: missing entry gives the defaults', JSON.stringify(readAccess(mem())) === JSON.stringify({ text: 1, captions: false, markers: 'standard', vibration: true }));
 ok('accessibility: a damaged entry gives the defaults', readAccess(mem({ [ACCESS_STORAGE]: '{bad' })).text === 1);
 const acc = readAccess(mem({ [ACCESS_STORAGE]: JSON.stringify({ text: 1.25, captions: true, markers: 'safe' }) }));
 ok('accessibility: saved values load', acc.text === 1.25 && acc.captions === true && acc.markers === 'safe');

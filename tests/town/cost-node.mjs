@@ -31,7 +31,7 @@ for (let i = 0; i < 4; i++) { const o = make(), k0 = slowness(); samples = 0; co
 W.groundAt = ground;
 ok(asked < 66000, 'a build asks the island for its height at most 66 000 times (123 000 before the memo and the early give-up)', asked);
 if (process.env.REF) console.log('ref', least(20, ref).toFixed(1));
-ok(frames < 300, 'a build from nothing, the layout included, takes under 300 updates (this machine\'s speed taken out)', `${Math.round(frames)} (counted ${raw.join(', ')})`);
+ok(frames < 450, 'a build from nothing, the layout included, takes under 450 updates (about 7 s; it starts 1600 m out and is first shown at 750 m, over a minute of sailing; 300 before the rooms had keepers and guests) (this machine\'s speed taken out)', `${Math.round(frames)} (counted ${raw.join(', ')})`);
 
 // 2. a frame of the standing town, everyone about
 const o = first, T = o.T; near(o);

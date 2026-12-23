@@ -70,19 +70,19 @@ const GOLDEN = { ...DAY,
 };
 const SUNSET_P = {
   gLift: '#0a0414', gGain: '#fff4ec', gSat: 1.08, gCon: 1.05, gExp: 1, gBloom: 0.75, gVig: 0.15,
-  cLit: '#ffb07c', cShade: '#6e5088', cCov: 0.45,
-  bg: '#c98a98', hemiSky: '#eaa8a2', hemiGround: '#3a4668', key: '#ff8648', shallow: '#3a9aa8', mid: '#2a6890', deep: '#1a2c56',
-  foam: '#ffe2d4', glint: '#ffa070', sky: '#ea9c98', uwShallow: '#2a88b0', uwDeep: '#0a2652', caustic: '#ffc8a0',
+  cLit: '#ffc093', cShade: '#6a6294', cCov: 0.45,
+  bg: '#c59ca0', hemiSky: '#b3a9cc', hemiGround: '#36506e', key: '#ff9a58', shallow: '#3a9aa8', mid: '#2a6890', deep: '#1a2c56',
+  foam: '#ffe2d4', glint: '#ffa070', sky: '#d8a29c', uwShallow: '#2a88b0', uwDeep: '#0a2652', caustic: '#ffc8a0',
   hemiI: 0.9, keyI: 1.3, skyK: 0.12, causticK: 0.7, clarity: 0.9, sail: 0.46, lamp: 0.3, bio: 0.05, stars: 0, fogNear: 50, fogRange: 520,
-  zenith: '#2c4286', glow: '#ff7f3e', glowK: 1, discK: 1, bandK: 0.24, hazeK: 0.9,
+  zenith: '#345a9e', glow: '#ff7f3e', glowK: 1, discK: 1, bandK: 0.24, hazeK: 0.9,
 };
 const DUSK = {
   gLift: '#050414', gGain: '#f6f2ff', gSat: 1.06, gCon: 1.05, gExp: 1, gBloom: 0.85, gVig: 0.18,
-  cLit: '#d690bc', cShade: '#3a3066', cCov: 0.4,
-  bg: '#5c5596', hemiSky: '#9a84cc', hemiGround: '#34385e', key: '#c494c4', shallow: '#2c7898', mid: '#22487a', deep: '#0e1840',
-  foam: '#a496c8', glint: '#ecb4e2', sky: '#8a78c8', uwShallow: '#1c4e7a', uwDeep: '#08163e', caustic: '#9a88c8',
+  cLit: '#d6a2ac', cShade: '#3c4070', cCov: 0.4,
+  bg: '#566494', hemiSky: '#8796cc', hemiGround: '#2f3f60', key: '#d8a8a8', shallow: '#2c7898', mid: '#22487a', deep: '#0e1840',
+  foam: '#a496c8', glint: '#ecb4e2', sky: '#7e88c4', uwShallow: '#1c4e7a', uwDeep: '#08163e', caustic: '#9a88c8',
   hemiI: 1.05, keyI: 0.45, skyK: 0.2, causticK: 0.35, clarity: 0.7, sail: 0.26, lamp: 0.9, bio: 0.6, stars: 0.3, fogNear: 30, fogRange: 420,
-  zenith: '#161e52', glow: '#e07e9c', glowK: 0.75, discK: 0, bandK: 0.3, hazeK: 0.9,
+  zenith: '#182a5e', glow: '#ec8c80', glowK: 0.75, discK: 0, bandK: 0.3, hazeK: 0.9,
 };
 const NIGHT = {
   gLift: '#02040c', gGain: '#f0f4ff', gSat: 1.0, gCon: 1.06, gExp: 1, gBloom: 0.95, gVig: 0.2,
