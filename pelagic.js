@@ -29,6 +29,7 @@ import { beatHz, tailDriven } from './swimpose.js';
 import { SEA, shapeOf } from './animalwater.js';   // what the big ones do to the sea
 import { SURFACE, span, glideY, glidePitch, leapY, leapPitch, shallowKind, eagleDepth, breathY } from './surfacelife-rules.js';
 import { createRipples } from './ripples.js';
+import { touch } from './watertouch.js';   // a weed mat gives way to a hull
 import { ORIGIN, onShift, shiftArray } from './origin.js';   // Phase 11: the moving origin (places local; the cells hashed by global place)
 // Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
 const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
@@ -247,6 +248,7 @@ export function jellyMaterial({ fade = false } = {}) {
   });
 }
 
+const _aside = { x: 0, z: 0 };
 // ---- sargassum: a raft of floating golden weed ------------------------------------------------------------------------
 function weedGeometry() {
   const pos = [], col = [], c = new THREE.Color();
@@ -787,8 +789,8 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
         }
         case MAT: {
           const x = g.x + Math.sin(t * 0.01 + g.ph) * 3, z = g.z + Math.cos(t * 0.012 + g.ph) * 3;
-          g.bx = x; g.bz = z;
-          place(a, x, H(x, z, t) - 0.02, z, a.yaw + Math.sin(t * 0.05) * 0.1, 0, 0, a.s, 1, a.s); break;
+          g.bx = x; g.bz = z; touch.aside(x, z, 1.3 * a.s, _aside);
+          place(a, x + _aside.x, H(x, z, t) - 0.02, z + _aside.z, a.yaw + Math.sin(t * 0.05) * 0.1, 0, 0, a.s, 1, a.s); break;
         }
         case FOLLOW: {
           const hd = boat.heading, bfx = Math.sin(hd), bfz = Math.cos(hd), spd = Math.abs(boat.speed);
