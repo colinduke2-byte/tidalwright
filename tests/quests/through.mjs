@@ -197,7 +197,9 @@ async function doStep(id, choice, S, i, name, fault, notes) {
     const others = await ev(([x, z]) => T.others(x, z, 3), [at.x, at.z]); if (others.length) notes.push(`step ${i}: older E things in reach of the spot: ${others.join()}`);
     await pic(name);
     await look(name + '-spot', at.x, at.z, 6);
+    const lying = await ev(() => { const p = __tw.player.position, f = __tw.activities?.nearestFind?.(p.x, p.z); return f ? String(f.id) : ''; });
     await key('KeyE', 0.3);
+    if (lying) { notes.push(`step ${i}: E first picked up a beach find that lay there (${lying}), pressed again`); await key('KeyE', 0.3); }   // (activities.js gives a find the key before anything else)
     return;
   }
   if (S.k === 'go' || S.k === 'route') {
