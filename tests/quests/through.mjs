@@ -352,12 +352,14 @@ async function doStep(id, choice, S, i, name, fault, notes) {
 }
 
 /** The camera as a player takes it: 3, a click to the eye, a click to take. */
-async function takePhoto(name, fault, notes, i, moved, quiet = false, zoom = 0) {
+async function takePhoto(name, fault, notes, i, moved, quiet = false, zoom = 0, track = null) {
   const tr = (s) => { if (process.env.TRACE) log('    photo: ' + s); };
   tr('3'); await key('Digit3', 0.3);
   tr('raise'); await page.mouse.click(480, 270); await ev(() => __tw.advance(0.6));
   if (zoom) { await page.mouse.wheel(0, -zoom); await ev(() => __tw.advance(0.3)); }   // a small fish: zoom in, as a player would
   tr('picture of the viewfinder'); await pic(name);
+  if (track) await ev((k) => { const p = __tw.player.position, h = __tw.life.fishNear(p.x, p.y, p.z, 6).filter((h) => h.species.id === k).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y, a.z - p.z) - Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z))[0];   // follow the fish with the camera, up and down too
+    if (h) { __tw.cam.reset(Math.atan2(h.x - p.x, h.z - p.z), Math.atan2(p.y - h.y, Math.hypot(h.x - p.x, h.z - p.z) || 0.1)); __tw.advance(0.1); } }, track);
   tr('shutter'); await ev(() => { window.__last = null; __tw.state.on('photo', (p) => { window.__last = p; }); });
   await page.mouse.click(480, 270); tr('clicked'); await ev(() => __tw.advance(0.6));
   tr('done');
@@ -396,7 +398,7 @@ async function animalPhotos(id, S, i, name, fault, notes) {
     if (!f) { fault(`step ${i}: no ${S.key} on the home reef`); return; }
     await ev(([f, k]) => { T.put(f.x, f.z - 1.1, 'dive', f.y - 0.6); __tw.advance(0.2); const h = __tw.life.fishNear(f.x, f.y, f.z, 4).find((h) => h.species.id === k) || f; T.aim(h.x, h.y, h.z); }, [f, S.key]);
     const key0 = await ev((id) => T.key(id), id);
-    await takePhoto(`${name}${tries ? '-' + tries : ''}`, fault, notes, i, `T.key('${id}') !== '${key0}'`, true, tries < 2 ? 0 : 300 * (tries % 3 + 1));
+    await takePhoto(`${name}${tries ? '-' + tries : ''}`, fault, notes, i, `T.key('${id}') !== '${key0}'`, true, tries < 2 ? 0 : 300 * (tries % 3 + 1), S.key);
     if (await ev(([id, k]) => T.key(id) !== k, [id, key0])) return;
   }
   fault(`step ${i}: eight tries and no ${S.key} picture counted`);
