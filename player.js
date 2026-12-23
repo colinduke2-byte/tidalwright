@@ -1669,7 +1669,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const _uv = new THREE.Vector3();
   function animate(dt, t) {
     const T0 = st.transit, afoot = T0 && T0.walk > 0, T = afoot ? null : T0, m = afoot ? 'crew' : player.mode, hs = afoot ? T0.walk : Math.hypot(velocity.x, velocity.z);   // (afoot: walking to her rail before a jump)
-    const water = m === 'swim' || m === 'dive', tool = satDown() ? 'none' : player.tool;
+    const water = m === 'swim' || m === 'dive', tool = satDown() && !(player.tool === 'rod' && !player.lie && player.fishing && player.fishing.active) ? 'none' : player.tool;   // (sat on the bench he may still fish)
     if (st.knockT > 0) st.knockT = Math.max(0, st.knockT - dt / 1.8);
     AS.mode = m; AS.speed = hs; AS.vy = st.vy; AS.yawRate = st.yawRate; AS.wade = st.wade; AS.slope = st.slope; AS.grounded = st.grounded;
     // feet on what is under them (character.js / footplant.js): the ground, docks and steps on foot; the heeled deck aboard

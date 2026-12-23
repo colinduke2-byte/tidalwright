@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { armTo } from './spearhold.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ss = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, lerp = (a, b, k) => a + (b - a) * k;
-export const ROD_HOLD = { on: 0.24, off: 0.32, move: 0.2, turn: 1.45 };   // s to the rod, off it, and from one hold to the other; rad the wrist turns at most
+export const ROD_HOLD = { on: 0.24, off: 0.32, move: 0.2, turn: 1.45, bend: 0.4 };   // s to the rod, off it, and from one hold to the other; rad the forearm rolls, and the wrist bends, at most
 /** What the left hand does: '' | 'knob' | 'fore' | 'gaff'. */
 export function leftHand(state, reel, run) {
   if (state === 'gaff') return 'gaff';
@@ -18,7 +18,7 @@ export function leftHand(state, reel, run) {
   return Math.abs(reel) > 0.05 ? 'knob' : '';
 }
 export function createRodHold() {
-  let w = 0, w0 = 0, sg = 1, k = 1, at = '', was = null; const from = new THREE.Vector3(), T = new THREE.Vector3(), P = new THREE.Vector3(), a = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), h0 = new THREE.Quaternion(), qi = new THREE.Quaternion(), ZAX = new THREE.Vector3(0, 0, 1);
+  let w = 0, w0 = 0, sg = 1, k = 1, at = '', was = null; const from = new THREE.Vector3(), T = new THREE.Vector3(), P = new THREE.Vector3(), a = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), h0 = new THREE.Quaternion(), qi = new THREE.Quaternion(), ZAX = new THREE.Vector3(0, 0, 1), YAX = new THREE.Vector3(0, 1, 0), b = new THREE.Vector3(), h2 = new THREE.Quaternion();
   const H = { get w() { return w; }, get at() { return at; }, get k() { return k; }, reset() { w = 0; at = ''; k = 1; },
     update(dt, player, rod, away = false) {
       const m = player && player.mode, on = rod && rod.rodState && rod.rodState.shown && (m === 'walk' || m === 'crew') && player.tool === 'rod' && !player.indoors && !away && !(player.debug.st && player.debug.st.transit), rig = m === 'walk' || m === 'crew' ? player.debug.anim.rig : null;
@@ -35,7 +35,8 @@ export function createRodHold() {
       const ax = R ? (at === 'knob' ? R.reelAxis : R.dir) : null; if (ax) { rig.chest.getWorldQuaternion(qi).invert(); X.copy(ax).applyQuaternion(qi).normalize(); }
       for (let i = 0; i < 3; i++) {
         W.copy(rig.handL.position).applyQuaternion(wrist).applyQuaternion(fa.copy(L.sh.quaternion).multiply(L.el.quaternion)); W.subVectors(P, W); armTo(rig, L, W, rig.dims.fore);
-        if (ax && i < 2) { a.copy(X).applyQuaternion(fa.copy(L.sh.quaternion).multiply(L.el.quaternion).invert()); a.multiplyScalar(sg); if (a.z < -0.4) { a.negate(); sg = -sg; } q1.setFromUnitVectors(ZAX, a); const an = 2 * Math.acos(clamp(Math.abs(q1.w), 0, 1)); if (an > ROD_HOLD.turn) { h1.identity().slerp(q1, ROD_HOLD.turn / an); q1.copy(h1); } wrist.slerp(q1, (1 - Math.exp(-22 * dt)) / 2 + (w0 < 0.2 ? 0.2 : 0)); }
+        if (ax && i < 2) { a.copy(X).applyQuaternion(fa.copy(L.sh.quaternion).multiply(L.el.quaternion).invert()); a.multiplyScalar(sg); if (a.z < -0.4) { a.negate(); sg = -sg; } const tw = clamp(Math.atan2(a.x, a.z), -ROD_HOLD.turn, ROD_HOLD.turn);   // (the forearm rolls; the wrist itself bends only a little)
+          h1.setFromAxisAngle(YAX, tw); b.copy(ZAX).applyQuaternion(h1); q1.setFromUnitVectors(b, a); const an = 2 * Math.acos(clamp(Math.abs(q1.w), 0, 1)); if (an > ROD_HOLD.bend) { h2.identity().slerp(q1, ROD_HOLD.bend / an); q1.copy(h2); } q1.multiply(h1); wrist.slerp(q1, (1 - Math.exp(-22 * dt)) / 2 + (w0 < 0.2 ? 0.2 : 0)); }
       }
       q1.copy(L.sh.quaternion); L.sh.quaternion.copy(q0).slerp(q1, u); L.el.rotation.x = lerp(e0, L.el.rotation.x, u);
       L.hand.quaternion.copy(h0).slerp(wrist, u); rig.setGrip('L', u);

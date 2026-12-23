@@ -1859,6 +1859,7 @@ const DUCK_AUTO = 0.55;     // s: the length of a duck-dive (player.js DUCK_TIME
 /** Fin rhythm under water at a cruise: kick, kick, glide. 0 while kicking, up to 1 in the middle of the glide (one glide every two kick cycles). */
 export function finRest(ph) { const u = ph / (4 * Math.PI), x = (u - Math.floor(u) - 0.84) / 0.18; return x > -1 && x < 1 ? (1 - x * x) * (1 - x * x) : 0; }
 const T_HOP = [0, 0.14, 0.46, 0.76, 0.9, 1], T_DIVE = [0, 0.16, 0.42, 1], T_CLIMB = [0, 0.16, 0.36, 0.58, 0.8, 1];
+const SATK = ['pelvisX', 'pelvisY', 'pelvisZ', 'roll', 'lLx', 'lRx', 'lLz', 'lRz', 'kL', 'kR', 'fL', 'fR'];   // what a man who sits keeps still when he fishes
 const ROD_PITCH = [0.95, 0.95, 0.5, 0.62, 0.62, 0.6, 0.6, 1.3, 0.9];
 // Mouth and brow shapes (rig.face.mood / autoMood): [mouth width, mouth height, mouth up (m), brows up, brows knit, the brows' slant (+ the
 // inner ends down: angry, - up: worried), the corners of the mouth (+ up)]
@@ -2526,7 +2527,7 @@ export function createAnimator(rig) {
          wantR = base === 'air' ? 0.3 * (1 - st.airD) : 1;   // (a header: both arms go ahead, the reach lets go)
       }
     } else if (tool === 'rod' && !water) {
-      const rs = S.rod ?? 0, pw = S.rodPower ?? 0, T = clamp(S.rodT ?? 0, 0, 1.2), run = S.rodRun ?? 0;
+      const sat = S.seat > 0, legs = sat ? SATK.map((k) => P[k]) : null, rs = S.rod ?? 0, pw = S.rodPower ?? 0, T = clamp(S.rodT ?? 0, 0, 1.2), run = S.rodRun ?? 0;
       if (rs !== st.lastRod) { if (rs === 2) st.whipT = 0; st.lastRod = rs; }
       st.whipT += dt;
       P.gR = 1; wantR = 1;
@@ -2567,6 +2568,7 @@ export function createAnimator(rig) {
         P.chX -= 0.08; P.chY += 0.12; P.nkY += 0.55; P.nkX -= 0.12; P.nkZ += 0.08; act = 'landed'; brow = 1; rig.face.tip = 1; st.mood = 'grin';
       }
       else if (rs === 8) { gR.set(-0.215, 0.07, 0.29); P.chY -= 0.2; P.nkY += 0.18; reel = 1; two = 1; act = 'reel'; }
+      if (sat) { SATK.forEach((k, i) => { P[k] = legs[i]; }); gR.y += 0.08; }   // (on a bench only his back and arms do it)
       // the direction of the rod in chest space (from the real rod if we are told, else from the state)
       st.rodPitch += ((rs === 1 ? lerp(0.95, 1.95, pw) : ROD_PITCH[rs] ?? 0.95) - st.rodPitch) * damp(10, dt);
       if (S.toolDir) v1.copy(S.toolDir); else { rig.root.getWorldDirection(v1); v1.multiplyScalar(Math.cos(st.rodPitch)); v1.y = Math.sin(st.rodPitch); }
