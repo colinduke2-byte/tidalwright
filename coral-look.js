@@ -273,6 +273,14 @@ const PLACE_V = `#include <begin_vertex>
   #endif`;
 /** wet: the rock also stands above the water, where it keeps the look it has. */
 export function rockLook(sh, wet = false) { sh.uniforms.uReefC = CRUST; surface(sh, ROCK_FRAG(wet === true), 'uniform vec3 uReefC[5];', CANOPY_GLSL, CANOPY_MASK); }
+/** The flat patches under a home reef's clusters (corals.js): seen from above a canopy of colonies in the cluster's colour, ragged at the rim (aRim: 0 in the middle, 1 at the edge). */
+export function patchLook(sh) {
+  sh.uniforms.uReefC = CRUST;
+  surface(sh, `#include <normal_fragment_maps>
+  if (uTwUw.x < 0.5 && uTwRefl < 0.5) { coMask = 1.0; vec2 ti; vec4 k = coCanopy(vTwWorld, dFdx(vTwWorld.xz), dFdy(vTwWorld.xz), normalize(vTwNormal), smoothstep(0.55, 1.0, vRim), diffuseColor.rgb * 1.2, 0.42, ti);
+    if (k.a < 0.5) discard; diffuseColor.rgb = k.rgb; normal = normalize(normal + (viewMatrix * vec4(ti.x, 0.0, ti.y, 0.0)).xyz); }`, 'uniform vec3 uReefC[5]; varying float vRim;', CANOPY_GLSL, CANOPY_MASK);
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRim; varying float vRim;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRim = aRim;');
+}
 function surface(sh, frag, head = '', tail = '', out = '#include <opaque_fragment>') {
   sh.uniforms.uCoTex = texUniform;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoN; varying vec3 vCoO;').replace('#include <begin_vertex>', PLACE_V);

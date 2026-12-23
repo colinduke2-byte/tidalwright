@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { frameBudget } from './lod.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { partOf } from './oneworld.js';
-import { GB, PAT, coralLook, rockLook, gridNormals, reefScheme } from './coral-look.js';
+import { GB, PAT, coralLook, rockLook, patchLook as canopyPatch, gridNormals, reefScheme } from './coral-look.js';
 import { coarse, blobGeo, staghorn, elkhorn, pillar, brain, starBoulder, seaWhips, seaFan, barrelSponge, tubeSponge, encrusting, grassTuft, rubble, anemone, carpetAnemone, finger, fireCoral, lettuce, plateCoral, coralline, cupCoral, zoanthids, seaPen, blackCoral, vaseSponge, ropeSponge, deadStag } from './coral-shapes.js';
 import { REGION as CUR_REGION, onRegionChange } from './region.js';   // Phase 12 task 2.1: a region's reef zones (section 11)
 // Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
@@ -240,7 +240,7 @@ function coralMaterial(kind) {
   });
 }
 // The flat patches are there to read as colour from the boat: a diver's own neighbourhood has the corals themselves, so there they dissolve.
-const patchLook = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+const patchLook = (sh) => { canopyPatch(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   if (uTwUw.x > 0.5 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > smoothstep(16.0, 30.0, length(vTwWorld - cameraPosition))) discard;`); };
 let LIB = null;
 function lib() {
@@ -1028,7 +1028,7 @@ function* buildSiteGen(site, ctx) {
         col.set([cr, cg, cb, cr * 0.85, cg * 0.85, cb * 0.85, cr * 0.85, cg * 0.85, cb * 0.85], o); o += 9;
       }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, o), 3)); g.setAttribute('color', new THREE.BufferAttribute(col.subarray(0, o), 3)); g.computeVertexNormals(); g.computeBoundingSphere();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, o), 3)); g.setAttribute('color', new THREE.BufferAttribute(col.subarray(0, o), 3)); g.setAttribute('aRim', new THREE.BufferAttribute(new Float32Array(o / 3).map((_, i) => i % 3 ? 1 : 0), 1)); g.computeVertexNormals(); g.computeBoundingSphere();
     const pm = new THREE.Mesh(g, L.patchMat); pm.name = 'coral-patches'; pm.receiveShadow = true; group.add(freezeMatrix(pm)); meshes.push(pm);
   }
   yield 10;

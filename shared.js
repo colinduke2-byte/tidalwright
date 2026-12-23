@@ -71,7 +71,7 @@ export const SEA_LOOK = {
   washTopK: 0.7,     //   per metre of water the light crosses
   reefDark: 0.42, sandLight: 1.10, reefLo: 0.07, reefHi: 0.36,   // seen from above: how much darker coral and rock and lighter sand are drawn, between these brightnesses (at noon)
   kelpKeep: 0.35, kelpClear: 0.55,   // kelp near the surface seen from a boat: the share of the light the water takes from it, and how much of the surface's own colour is left off
-  reefKeep: [0.12, 0.55, 0.65], reefNear: [2.2, 1.6, 1.5], reefSat: -0.75, reefClear: 0.6,   // seen from a boat close over a shallow reef: this share of the red, green and blue the water takes, its brightness (a little warm), its colour (below 0: more than it has, to be read through the water) and how much of the surface's own colour is left off
+  darkNear: [0.62, 0.86, 1.0],   // seen from a boat close by: what is dark on the bottom and no living reef (a shadow on the sand, rock, grass) keeps this much of its red, green and blue
   canopyKeep: [0.30, 0.62, 0.75], canopyGain: [1.25, 1.12, 1.08], canopyClear: 0.55, canopySoft: 0.016,   // the living reef seen from above (coral-look.js CANOPY): this share of the red, green and blue the water takes close by, its brightness, how much of the surface's own colour is left off, how far its edge is blurred per metre of water
   shadeUp: 1.7, shade: 0.55,       // the shadow of a head on the sand: looked for this many metres over the bottom, how dark
   deepLiftG: 0.12,   // dive.js: green and blue added to the deep-water fog by day, so deep water stays a full blue,
