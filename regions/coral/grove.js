@@ -2,7 +2,7 @@
 // naupaka, fallen fronds and split husks under the palms. Dressing only: nothing here is taken or bumped. Drawn in instances round the camera
 // (garden.js nearField) and only over dry land, so it costs nothing at sea or under water.
 //   installGrove(ctx) -> { update, hide, dispose, stats }   a region system (systems.js)
-//   grovePlan(ground, ix, iz, clear) -> the plants of one cell (pure)      UNDER.clear: where none may stand (ringatoll.js fills it in)
+//   grovePlan(ground, ix, iz, clear) -> the plants of one cell (pure)      UNDER.clear: where none may stand (ringatoll.js fills it in)      UNDER.indoors: in a room of the village nothing of it is drawn (village.js)
 import * as THREE from 'three';
 import { makeToonMaterial } from '../../shared.js';
 import { mulberry, N, sm, TAU } from '../../islands/common.js';
@@ -10,7 +10,7 @@ import * as S from '../../shore.js';
 import { Shape, nearField } from './garden.js';
 
 export const GROVE = { cell: 10, reach: 42, fade: 9, cap: { pandan: 26, ti: 34, fern: 66, taro: 30, naupaka: 24, frond: 26, husk: 24 }, low: 1.25, top: 9 };
-export const UNDER = { clear: null };   // (x, z, r) -> true where the village, the footpath and the sights keep the ground clear
+export const UNDER = { clear: null, indoors: () => false };   // (x, z, r) -> true where the village, the footpath and the sights keep the ground clear
 const C = S.C, V = THREE.Vector3, UP = new V(0, 1, 0), PALE = [1.3, 1.32, 1.0], BARK = [0.62, 0.5, 0.36];
 /** A folded leaf from (0, y0, 0) outward along a, arching over: len long, wide w, rising to h and hanging to end. */
 function blade(s, a, y0, len, w, h, end, k0 = 0.55, k1 = 1.1, r0 = 0.02) {
@@ -55,6 +55,6 @@ export function grovePlan(ground, ix, iz, clear = null) {
 export function installGrove(ctx = {}) {
   const { scene = null, camera = null, world = null } = ctx; if (!scene || !camera || !world || typeof world.groundAt !== 'function') return { update() {}, hide() {}, dispose() {}, stats: {} };
   const ground = (x, z) => world.groundAt(x, z), on = { reach: GROVE.reach, k: 1 }; let clear = null;
-  const F = nearField(ctx, { ...GROVE, name: 'coral-grove', shade: true, geos, matOf: mat, plan: (ix, iz) => grovePlan(ground, ix, iz, UNDER.clear), state: (p) => (UNDER.clear && p.y > 0.4 && p.y < 26 && ground(p.x, p.z) > 0.2 ? on : null) }), up = F.update;
+  const F = nearField(ctx, { ...GROVE, name: 'coral-grove', shade: true, geos, matOf: mat, plan: (ix, iz) => grovePlan(ground, ix, iz, UNDER.clear), state: (p) => (UNDER.clear && !UNDER.indoors() && p.y > 0.4 && p.y < 26 && ground(p.x, p.z) > 0.2 ? on : null) }), up = F.update;
   F.update = () => { if (clear !== UNDER.clear) { clear = UNDER.clear; F.forget(); } up(); }; return F;
 }
