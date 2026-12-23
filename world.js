@@ -223,6 +223,7 @@ function ribbonGeo(c, side, hw, fold = 0.2) { // centre-line ribbon with a raise
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
 }
 const unitBox = new THREE.BoxGeometry(1, 1, 1), unitCyl = new THREE.CylinderGeometry(1, 1, 1, 7).translate(0, 0.5, 0);
+const BLADE = new THREE.ConeGeometry(1, 1, 3, 1, true).translate(0, 0.5, 0);   // one blade of grass, its foot at 0
 const unitCyl4 = new THREE.CylinderGeometry(1, 1, 1, 5).translate(0, 0.5, 0), unitIco = new THREE.IcosahedronGeometry(1, 0), unitIco1 = new THREE.IcosahedronGeometry(1, 1);
 const box = (b, x, y, z, sx, sy, sz, col, ry = 0, rx = 0, rz = 0, o) => b.add(unitBox, mat(x, y, z, rx, ry, rz, sx, sy, sz), col, o);
 const cyl = (b, x, y, z, r, h, col, rx = 0, rz = 0, o) => b.add(unitCyl, mat(x, y, z, rx, 0, rz, r, h, r), col, o); // base at (x,y,z)
@@ -414,7 +415,10 @@ function buildProps(spots) {
     if (h < 1.5 || !ok(x, z) || KEY.pathDist(x, z) < 1.2) continue; n++;
     const flower = rng() < 0.28;
     if (flower) b.add(unitIco, mat(x, h + 0.35, z, 0, 0, 0, 0.1), [C('#fff4e0'), C('#ffd166'), C('#ff8fa3')][(rng() * 3) | 0]), cyl(b, x, h - 0.05, z, 0.025, 0.42, C('#4d9a58'));
-    else for (let k = 0; k < 4; k++) b.add(unitCyl4, mat(x + (rng() - 0.5) * 0.3, h - 0.05, z + (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.7, 0, (rng() - 0.5) * 0.7, 0.045, 0.45 + rng() * 0.3, 0.045), rng() < 0.5 ? C('#8fd26a') : C('#5aae58'));
+    else for (let k = 0; k < 4; k++) {   // blades, each from the ground where it stands (they were four round sticks, and hung in the air on a slope)
+      const px = x + (rng() - 0.5) * 0.3, pz = z + (rng() - 0.5) * 0.3, rx = (rng() - 0.5) * 0.7, rz = (rng() - 0.5) * 0.7, L = 0.45 + rng() * 0.3, c = rng() < 0.5 ? C('#8fd26a') : C('#5aae58');
+      for (const [o, m] of [[0, 1], [0.09, 0.78]]) { const bx = px + o * (k & 1 ? 1 : -1), bz = pz + o * (k & 2 ? 1 : -1), g = Math.min(h, groundAt(bx, bz)); b.add(BLADE, mat(bx, g - 0.06, bz, rx * (1 + o * 5), k * 1.7 + o * 9, rz * (1 + o * 5), 0.038, L * m + 0.06, 0.012), o ? c.clone().multiplyScalar(0.86) : c); }
+    }
   }
   const g = b.geometry(true), fm = foliageMaterial('tw-props', (sh) => {   // leaf cards (foliage.js) and the push of a walker through a bush
     sh.uniforms.uPush = BUSH_PUSH;
