@@ -45,7 +45,7 @@ export const STORM_GLSL = /* glsl */`
         float D1 = max(dist - 1.02 * R, 60.0), m1 = D1 * s / cw, Y1 = D1 * el / cw, e = m1 / wide, yc = Hb * (0.86 - 0.42 * e * e) + (nz.g - 0.5) * 90.0, th = 74.0 + 90.0 * (nz.r - 0.3), dy = (Y1 - yc) / th;
         if (abs(dy) < 1.7 && abs(e) < 1.2) {
           vec4 q = textureLod(uStormTex, vec3(m1 / 1900.0 + E.z * 0.3, Y1 / 620.0 - m1 / 5200.0, 3.0), max(log2(px * D1 * 0.8), 0.0));
-          float a = smoothstep(1.15, 0.55, abs(dy + 0.15) + (q.r - 0.55) * 0.9) * (1.0 - smoothstep(0.65, 1.1, abs(e) + (nz.r - 0.5) * 0.4)) * lead * k;
+          float a = smoothstep(1.25, 0.35, abs(dy + 0.15) + (max(q.r, 0.42) - 0.55) * 0.55) * (1.0 - smoothstep(0.40, 1.0, abs(e) + (nz.r - 0.5) * 0.5)) * lead * k;
           float lam = 0.5 + 0.5 * sin(dy * 7.0 + nz.g * 9.0 + q.r * 2.0), t = smoothstep(-0.5, 0.9, dy + (q.a - 0.5) * 1.8) * (0.65 + 0.35 * lam);
           vec3 cc = mix(ink * 0.86, mid * 0.92, t * 0.80); cc += vec3(0.17, 0.29, 0.66) * fl * 0.35; cc = mix(cc, uHzCol, E.w * 0.7);
           acc += T * a * cc; T *= 1.0 - a;
@@ -93,12 +93,13 @@ export const STORM_GLSL = /* glsl */`
         vec2 uv = vec2(0.5 + 0.5 * mir * (m / (wide * 1.5) - C.x * 0.13 * vc * vc) + (nz.r - 0.5) * 0.035, ${f(STORM.base)} + (v * ${f(0.97 - STORM.base)}) + (nz.g - 0.5) * 0.035);
         vec4 q = textureLod(uStormTex, vec3(uv, layer), max(log2(px * D / cw * ${f(STORM.w)} / (3.0 * wide)), 0.0)); if (uv.x < 0.0 || uv.x > 1.0 || uv.y > 1.0 || uv.y < 0.0) q.r = 0.0;
         if (mir < 0.0) q.gb = q.bg;
-        float F = q.r + (bl.r * 0.42 + (nz.r - 0.5) * 0.30) * smoothstep(0.02, 0.25, q.r), w = 0.10 + 0.16 * smoothstep(0.55, 1.0, vc) + 0.10 * (1.0 - smoothstep(0.0, 0.12, vc));
-        float en = smoothstep(0.70, 1.12, abs(m) / wide + (nz.r - 0.5) * 0.7) * (1.0 - smoothstep(0.35, 0.7, vc)); F -= 0.30 * en; w += 0.12 * en;   // (its ends fray out)
+        float en = smoothstep(0.66, 1.10, abs(m) / wide + (nz.r - 0.5) * 0.7) * (1.0 - smoothstep(0.35, 0.7, vc)), nr = (1.0 - smoothstep(1.3, 2.4, dist / R)) * (1.0 - smoothstep(0.15, 0.5, vc));   // (its ends fray out; near by, its foot is mist, not a cut edge)
+        float F = q.r + (bl.r * 0.42 * (1.0 - 0.6 * max(en, nr)) + (nz.r - 0.5) * 0.30) * smoothstep(0.02, 0.25, q.r) - 0.24 * en, w = 0.10 + 0.16 * smoothstep(0.55, 1.0, vc) + 0.10 * (1.0 - smoothstep(0.0, 0.12, vc)) + 0.15 * max(en, nr);
         float a = smoothstep(0.27 - w, 0.27 + w, F) * wall * k;
         // light: the three it was made with, mixed by where the sun stands; seen against the sun its face is all in shade
         vec4 lw = vec4(max(l.x, 0.0), max(-l.x, 0.0), 0.30 + 0.75 * l.y, 0.9 * max(l.z, 0.0)); float back = max(-l.z, 0.0);
         float L = dot(lw, vec4(q.g, q.b, q.a, 0.18 + 0.82 * max(q.a, max(q.g, q.b)))) / (dot(lw, vec4(1.0)) + 0.55 * back) + (bl.a * lw.z + (l.x > 0.0 ? bl.g : bl.b) * abs(l.x)) / (lw.z + abs(l.x)) * 0.30;
+        L = mix(0.30, L, max(smoothstep(0.03, 0.34, q.r), smoothstep(0.25, 0.6, vc)));   // (low down, a shred at its edge is dark: nothing lights it)
         float t = 0.30 * L + 0.36 * smoothstep(0.30, 0.46, L) + 0.34 * smoothstep(0.54, 0.70, L), up = smoothstep(-0.02, 0.62, vc + (nz.g - 0.5) * 0.22 + (L - 0.5) * 0.16);
         vec3 cc = mix(ink * (1.0 + 0.8 * bl.a), mid, clamp(up * 0.72 + 0.28 * t * (0.35 + 0.65 * up), 0.0, 1.0)); cc = mix(cc, uCloudLit, t * smoothstep(0.10, 0.75, up) * 0.96);
         cc += uGlowCol * ((pow(sd, 7.0) * 1.1 + pow(sd, 40.0)) * (1.0 - smoothstep(0.18, 0.80, F)) * uGlowK * up);   // the lining, where the sun is behind a thin edge
