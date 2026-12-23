@@ -55,7 +55,7 @@ ok(Math.abs(after.hour - before.hour) < 1.2, 'time of day came back');
 // A planted journal record: it must not survive the new game. (state.g.birds is what happened to be in view, which depends on how far the
 // island and town builds, time-sliced by wall clock, had got: it is not compared as a whole below, it is checked for a reset instead.)
 // The birding life list (state.g.birding.life, birding.js) copies the birds in view the same way, so it is treated the same way.
-await q(() => { const g = window.__tw.state.g; g.birds = { ...(g.birds || {}), 'test-planted-bird': [3, 9] }; if (g.birding?.life) g.birding.life['test-planted-bird'] = [3, 'home', 9]; });
+await q(() => { const g = window.__tw.state.g; g.birds = { ...(g.birds || {}), 'test-planted-bird': [3, 9] }; if (g.birding?.life) g.birding.life['test-planted-bird'] = [3, 'home', 9]; g.friends = { ...(g.friends || {}), 'test-planted-friend': [9, 9000] }; });
 await h.page.keyboard.press('Escape'); await q(() => window.__tw.advance(0.3));
 ok(await click('quit'), 'pause menu: Quit to title'); await q(() => window.__tw.advance(0.3));
 ok(await click('quit-now'), 'confirm: Quit without saving'); await q(() => window.__tw.advance(0.3));
@@ -73,7 +73,10 @@ const a = JSON.parse(first), b = JSON.parse(second); const birdsNow = b.birds ||
 for (const o of [a, b]) { delete o.birds; if (o.birding) delete o.birding.life; }   // checked just below
 for (const o of [a, b]) if (o.town?.m) delete o.town.m.seed;   // each new game draws its own job seed
 for (const o of [a, b]) if (o.glow) delete o.glow.settle;   // glowbays.js: how settled the bays are drifts with game time since the new game (like time)
-const diff = Object.keys({ ...a, ...b }).filter((k) => !['time', 'world', 'explored'].includes(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+for (const o of [a, b]) if (!o.friends || !Object.keys(o.friends).length) delete o.friends;   // guides.js makes the empty record on first use: empty and absent are the same
+// savedAt is the wall-clock stamp of the save (state.js, for Restore a backup): the second new game's must be its own, not an older one.
+ok(!(b.savedAt < a.savedAt), 'new game: the save stamp is not an older save\'s');
+const diff = Object.keys({ ...a, ...b }).filter((k) => !['time', 'world', 'explored', 'savedAt'].includes(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k]));
 console.log('state keys that differ from a first new game:', diff.join(', ') || 'none'); for (const k of diff) console.log(k, 'first:', String(JSON.stringify(a[k])).slice(0, 600), 'second:', String(JSON.stringify(b[k])).slice(0, 600));
 ok(diff.length === 0, 'new game after playing matches a first new game');
 ok(!('test-planted-bird' in birdsNow) && Object.values(birdsNow).every((r) => r[0] === 1), 'new game: the bird journal was reset (no old record; anything in it was first seen on day 1)');
