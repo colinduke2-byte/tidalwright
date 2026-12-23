@@ -14,6 +14,7 @@ import { roomSolid, ROOMER } from './home-look.js';
 import { K, bakeSteps, roomGeometry, roomMaterial, setDark } from './room-kit.js';
 import { kitOf, lin, mul, mixc, rnd, C } from './room-goods.js';
 import { frameBudget } from './lod.js';
+import { SHARED } from './shared.js';
 export { roomMaterial };
 
 export const ROOMS = { chandlery: 'shop', tavern: 'inn', cottage1: 'home', cottage7: 'netloft' };
@@ -263,7 +264,19 @@ export function* roomSteps(kind, f, box, over = () => false) {
 
 ROOMER.plan = (kind, f, box) => { const g = lay(kind, f, box, true); let s; while (!(s = g.next()).done); const { R, G } = s.value; return { boxes: G.blocks, obstacles: G.rounds, bed: R.bed }; };   // (home-look.js: the walls and the floor are the house's own)
 /** One house's room by itself (the homesteads): what createRooms gives, for { kind, f, box }. */
-export function oneRoom(o, show = SHOW, mark = 'home-room') { const g = roomsSteps([{ key: mark, ...o, box: { ...o.box, show } }], () => false, mark); let s; while (!(s = g.next()).done); s.value.group.name = mark; return s.value; }
+export function oneRoom(o, show = SHOW, mark = 'home-room') { const g = roomsSteps([{ key: mark, ...o, box: { ...o.box, show } }], () => false, mark); let s; while (!(s = g.next()).done); s.value.group.name = mark; return lampLit(s.value); }
+/** A house on its own (a town's own lamps do this for its rooms): whoever is in it after dark is lit by its lamp, through one of the shared slots
+ *  (SHARED.lampPos), held only while somebody is in. */
+function lampLit(api) {
+  const SLOT = 2, up = api.update, end = api.dispose; let k = 0, mine = false; const off = () => { if (!mine) return; mine = SHARED.lampHold[SLOT] = false; k = 0; SHARED.lampPos.vec[SLOT].w = 0; SHARED.lampCol.vec[SLOT].set(0, 0, 0); };
+  api.update = (P, dark) => {
+    const r = up(P, dark), l = (r || api.rooms[0]).lamps[0], want = r && l ? dark : 0; if (want <= 0 && !mine) return r;
+    const hold = SHARED.lampHold || (SHARED.lampHold = []); if (hold[SLOT] && !mine) return r;
+    k += Math.max(-0.05, Math.min(0.05, want - k)); if (k <= 0.001) { off(); return r; }
+    mine = hold[SLOT] = true; SHARED.lampPos.vec[SLOT].set(l.x, l.y + 2.8, l.z, 8); SHARED.lampCol.vec[SLOT].set(1.7 * k, 1.08 * k, 0.56 * k); return r;
+  };
+  api.dispose = () => { off(); end(); }; return api;
+}
 
 /** What a room's mesh holds until it is furnished: one triangle of no size. */
 const stand = () => roomGeometry({ pos: new Float32Array(9), day: new Float32Array(9), night: new Float32Array(9), nk: new Int8Array(12), pat: new Int16Array(12) });

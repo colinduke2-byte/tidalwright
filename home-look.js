@@ -1288,7 +1288,7 @@ function houseFoot(K, f, x0, x1, z0, z1, y, seed, o = {}) {
   const piles = STYLE && STYLE.base === 'piles', F = [[(x0 + x1) / 2, z1, 0, x1 - x0], [(x0 + x1) / 2, z0, Math.PI, x1 - x0], [x1, (z0 + z1) / 2, Math.PI / 2, z1 - z0], [x0, (z0 + z1) / 2, -Math.PI / 2, z1 - z0]];
   for (const [i, [x, z, ry, L]] of F.entries()) { if ((o.skip || '').includes('fbrl'[i])) continue; K.P.push(x, 0, z, ry);
     if (piles) {   // round piles under a sill beam, the dark between them, and a cross of laths where it is high
-      const P = K.P, dk = lin(STYLE.dark), n = Math.max(1, Math.round(L / 1.5)); P.quad([-L / 2, lo, -0.3], [L / 2, lo, -0.3], [L / 2, y, -0.3], [-L / 2, y, -0.3], mulc(dk, 0.32)); P.box(0, y - 0.09, -0.03, L + 0.06, 0.18, 0.16, mulc(dk, 1.2));
+      const P = K.P, dk = lin(STYLE.dark), n = Math.max(1, Math.round(L / 1.5)); P.quad([-L / 2, lo, -0.2], [L / 2, lo, -0.2], [L / 2, y, -0.2], [-L / 2, y, -0.2], mulc(dk, 0.32)); P.box(0, y - 0.09, -0.03, L + 0.06, 0.18, 0.16, mulc(dk, 1.2));
       for (let k = 0; k <= n; k++) { const u = -L / 2 + 0.1 + (L - 0.2) * k / n; P.lathe(u, lo, -0.1, [[0.14, 0], [0.11, y - 0.16 - lo]], 6, mulc(dk, 0.85 + 0.35 * hash(k, i, seed))); if (k < n && y - lo > 0.9) spar(P, [u, lo + 0.25, -0.06], [u + (L - 0.2) / n, y - 0.25, -0.06], 0.05, mulc(dk, 1.1)); }
       P.pop(); continue;
     }
