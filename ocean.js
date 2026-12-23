@@ -296,12 +296,13 @@ export const HULL_GLSL = /* glsl */`
     float lam = max(6.2832 * V * V / 9.81, 1.0);
     float A = min(0.018 * V * V, 0.32 * K) * smoothstep(0.2, 1.5, V);     // the size of her wave system
     float off = max(g, 0.0), fall = exp(-off / (0.35 * K + 0.12 * lam));
-    float ahead = smoothstep(-1.2 * K, 0.0, along);                       // nothing ahead of the stem
+    float ship = smoothstep(12.2, 13.2, L);                               // 1 for a vessel over about 13 m (the schooner and up): she heaps up more water
+    float ahead = smoothstep(-1.2 * K - 1.0, 0.35, along);                // nothing ahead of the stem (it rises over 2 m and more: over less than the sea's 1 m grid it stood up as one hard-edged glassy facet at her stem)
     float aft = 1.0 - smoothstep(L + 0.4 * lam, L + 1.4 * lam, along);    // and it runs out astern
     float side = 1.0 + clamp(M.x * clamp(b.x / (0.7 * K), -1.0, 1.0), -0.6, 0.6) * 1.4;   // the low side heaps up more water (eased across her middle line: a jump there drew a straight crease ahead of her stem and far astern)
     float tw = cos(6.2832 * along / lam) * fall * ahead * aft;
     // the bow wave proper: a ridge peeling off the stem at a little under the Kelvin angle
-    float ridge = off - along * 0.42, bw = exp(-ridge * ridge / (0.08 * K + 0.02 * V)) * exp(-along / (0.25 * L + 0.4)) * ahead;
+    float ridge = off - along * 0.42, bw = (1.0 + 0.3 * ship) * exp(-ridge * ridge / (0.08 * K + 0.02 * V + 0.34)) * exp(-along / (0.25 * L + 0.4)) * ahead;
     return A * side * (0.55 * tw + 0.9 * bw);
   }
   float twHullWave(vec3 b, float g) { return twWaveOf(b, g, uHullZ, uHullM); }
