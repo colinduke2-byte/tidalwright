@@ -844,7 +844,8 @@ function fallMesh(W, G, H, f) {
   let topY = 0;
   for (let q = 0; q < 3; q++) {   // the main water, and two strands that leave it and come back
     let prev = -1, run = 0, py = 0, pc = null;
-    for (let c = cTop * (q ? 0.86 - 0.2 * q : 1); c >= -3; c -= 2.5) {
+    for (let c = cTop * (q ? 0.86 - 0.2 * q : 1); c >= -1.2; c -= 2.5) {
+      if (c < 1.3) c = -0.4;   // its last row, just under the fjord's edge: laid out over the water it ended in a ruled line across the beaten foam
       const d = 1 - c / cTop, off = q ? (q === 1 ? 1 : -1) * (1.2 + 5.5 * d) * Math.abs(Math.sin(c * 0.045 + id + q * 1.9)) : 0.9 * N(c * 0.06, id);
       const w = (q ? 0.55 + 0.8 * d : 1.1 + 2.6 * d) * (0.75 + 0.5 * N(c * 0.11 + q * 7, id)) * sm(cTop * 1.01, cTop * 0.94, c) + (c < 6 ? (6 - c) * 0.35 : 0) + 0.15;
       const s = bed(c) + off, m = G.shore(s, f.side, c), a = G.shore(s - w, f.side, c), b = G.shore(s + w, f.side, c), n = G.shore(s, f.side, c + 2.5);
@@ -852,7 +853,7 @@ function fallMesh(W, G, H, f) {
       if (!q && !pc) topY = ym;
       if (pc) run += Math.hypot(m.x - pc.x, m.z - pc.z, ym - py); pc = { x: m.x, z: m.z }; py = ym;
       const sp = 8, i = W.pos.length / 3; tc.copy(blue).lerp(white, c < 10 ? 1 : 0.35 + 0.65 * sm(0.4, 1.2, g));
-      W.pos.push(a.x, Math.max(-0.5, Math.max(ya, ym - 1) + lift), a.z, m.x, Math.max(-0.35, ym + lift * 1.35), m.z, b.x, Math.max(-0.5, Math.max(yb, ym - 1) + lift), b.z);
+      W.pos.push(a.x, c < 0 ? -0.6 : Math.max(-0.5, Math.max(ya, ym - 1) + lift), a.z, m.x, c < 0 ? -0.5 : Math.max(-0.35, ym + lift * 1.35), m.z, b.x, c < 0 ? -0.6 : Math.max(-0.5, Math.max(yb, ym - 1) + lift), b.z);
       for (const e of [-1, 0, 1]) { W.col.push(tc.r, tc.g, tc.b); W.flow.push(run * 0.5, e, sp); }
       if (prev >= 0) for (const e of [0, 1]) W.idx.push(prev + e, i + e, prev + e + 1, prev + e + 1, i + e, i + e + 1);
       prev = i;
