@@ -112,7 +112,8 @@ check(TIERS[LUG].boardReach > 3.5 && old.every((t) => !TIERS[t].boardReach), `pe
 check(bestAt(CAT) >= 90 && bestAt(CAT) <= 120, `catamaran: fastest at TWA ${bestAt(CAT)} (${best(CAT).toFixed(1)} kn), on a reach`);
 check(old.concat(LUG).every((t) => best(CAT) > best(t) + 1), `catamaran: the fastest boat on a reach (${best(CAT).toFixed(1)} kn; the others at best ${Math.max(...old.concat(LUG).map(best)).toFixed(1)} kn)`);
 check(heel[CAT] < 5 && old.concat(LUG).every((t) => heel[CAT] < 0.5 * heel[t]), `catamaran: heels ${heel[CAT].toFixed(1)} deg close-hauled (the least of the others ${Math.min(...old.concat(LUG).map((t) => heel[t])).toFixed(1)} deg): almost none`);
-check(old.concat(LUG).every((t) => turn[CAT] > turn[t]), `catamaran: 180 degrees in ${turn[CAT].toFixed(1)} s, the slowest to turn (the others at most ${Math.max(...old.concat(LUG).map((t) => turn[t])).toFixed(1)} s)`);
+const her = old.concat(LUG).filter((t) => TIERS[t].lengthM < 12.1);   // (up to her own length: since the boats turn at the pace of their size, heel.js HELM_TABLE, the long keels of 13 m and more are slower)
+check(her.length > 3 && her.every((t) => turn[CAT] > turn[t]), `catamaran: 180 degrees in ${turn[CAT].toFixed(1)} s, the slowest to turn of the boats up to her length (the others at most ${Math.max(...her.map((t) => turn[t])).toFixed(1)} s)`);
 check(old.concat(LUG).every((t) => P[CAT][0] / best(CAT) < P[t][0] / best(t)), `catamaran: at TWA 45 she makes ${(100 * P[CAT][0] / best(CAT)).toFixed(0)} % of her best speed, the lowest (the others at least ${(100 * Math.min(...old.concat(LUG).map((t) => P[t][0] / best(t)))).toFixed(0)} %)`);
 check(P[CAT][5] < 0.7 * best(CAT), `catamaran: ${P[CAT][5].toFixed(1)} kn dead before the wind, ${(100 * P[CAT][5] / best(CAT)).toFixed(0)} % of her reaching speed`);
 { // beating at TWA 55 in 11 m/s of wind: a calm sea against a big one

@@ -44,7 +44,7 @@ export const BRIG = {
     tune: { hull: 1.92, acc: 0.3, turn: 0.42, turnLag: 0.42, flow: 3.6, heel: 0.42, lee: 1.0, knock: 0.32, gale: 4, point: -0.12 }, K: 1.0, polar: { close: 0.3, free: 1.15, run: 1.15 },
     // the square sails' drive against the gaff and headsails' on each point of sail (shipyard.js createSailPlan, squareDrive)
     square: { close: 0.5, free: 1.3, run: 1.2, min: Math.PI / 2 - SQUARE.brace, max: Math.PI / 2 },
-    stats: { speed: 12.4, turn: 12.0, accel: 17.4, heel: 7 },   // measured: polars.mjs (best speed and half a turn at 7 m/s, 90 % of full speed from rest, heel close-hauled at 11 m/s)
+    stats: { speed: 12.4, turn: 16.7, accel: 17.4, heel: 7 },   // measured: polars.mjs (best speed and half a turn at 7 m/s, 90 % of full speed from rest, heel close-hauled at 11 m/s)
   },
   slots: [6, 5, 6, 6, 6],
   // rowing.js ROW_TIERS: she carries no sweeps (pairs 0); `noRow` is what she says when you try

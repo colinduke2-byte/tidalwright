@@ -239,6 +239,7 @@ export const HULL = {
 // same foam where hull and water meet, and their own bow, side and stern waves. Their stations live in one small texture
 // (a row per hull, read with linear filtering), so each costs four uniforms; water further than a hull's reach from its
 // middle (uHullXC) skips it after one distance test.
+const WAKE_FELT = 220;   // m from the focus: nearer than this another boat's track is kept, so that her wake can be crossed
 export const HULLX_N = 3, HULLX_RANGE = 350;   // how many, and how far from the focus (m)
 export const HULLX = {
   uHullXN: { value: 0 },                                                                    // slots in use (the highest + 1)
@@ -1598,6 +1599,7 @@ function createHulls(scene, sprayFx = null) {
         const e = o.matrixWorld.elements;
         let d = (e[12] - fx.x) * (e[12] - fx.x) + (e[14] - fx.z) * (e[14] - fx.z), c = h;
         if (d > HULLX_RANGE * HULLX_RANGE) continue;   // too far for her foam to be seen
+        if (!h.noBow && d < WAKE_FELT * WAKE_FELT && api.follow) api.follow(h, t, profileOf(h));   // (seaforce.js: the way she came, for whoever crosses it)
         if (slots.indexOf(h) >= 0) d *= 0.8;   // (a boat already drawn this way is not swapped out for one a hair nearer)
         for (let k = 0; k < HULLX_N; k++) {     // insertion into the short sorted list
           if (!pick[k] || d < pickD[k]) { const p0 = pick[k], d0 = pickD[k]; pick[k] = c; pickD[k] = d; c = p0; d = d0; if (!c) break; }
@@ -1715,9 +1717,9 @@ export function createOcean(scene, world = null) {
     uniforms.uZoneRect.value.x -= dx; uniforms.uZoneRect.value.y -= dz;   // the zones' tint stays where it is in the world
     if (ROGUE.amp > 0) { ROGUE.x -= dx; ROGUE.z -= dz; uniforms.uRogueA.value.x = ROGUE.x; uniforms.uRogueA.value.y = ROGUE.z; }
     if (uniforms.uSpout.value.w > 0) { uniforms.uSpout.value.x -= dx; uniforms.uSpout.value.y -= dz; }
-    hulls.shift(dx, dz); sprayFx.shift?.(dx, dz); rocks.shift(dx, dz);
+    hulls.shift(dx, dz); force.shift(dx, dz); sprayFx.shift?.(dx, dz); rocks.shift(dx, dz);
   }, 'ocean');
-  const { force, feelAt } = createSeaForce({ field, swell: () => SWELL, main: () => WAVES[0], hulls, broke, breaking, heightAt });
+  const { force, feelAt } = createSeaForce({ field, swell: () => SWELL, main: () => WAVES[0], hulls, broke, breaking, heightAt, wake: LONG_WAKE, windK: () => LOOK.windK.value }); hulls.follow = force.follow;
   const rocks = createRockBursts({ sea: { heightAt, shelterAt: force.shelterAt, swell: () => SWELL }, spray: sprayFx }); let rockT = null; if (world) rocks.attach(world);
   const offShift = () => { offOcean(); gusts.offShift(); };
   mesh.userData.twOrigin = true;   // re-centred by its own subscriber (tests/region: what is not marked, a test moves by hand)
@@ -2455,6 +2457,11 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
   return C;
 }
 
+// Her own wake where she meets it again (seaforce.js ownWake): tilt, how much steeper than drawn its short ridges
+// feel to a hull; g, how hard its slopes push her (m/s^2; a hull bridges most of a short
+// ridge); lag, 1/s; hold, what broken water costs her in way (1/s for each metre of it); swing, how a ridge met askew turns her bow;
+// heap, how much less she slides once the water has heaped up outside her
+const OWN = { tilt: 2.2, g: 3, lag: 4, hold: 1, swing: 0.5, heap: 0.35 }, RAD1 = Math.PI / 180, soft = (x, m) => (x === 0 ? 0 : m * Math.tanh(x / m)), OWN0 = { h: 0, p: 0, r: 0, twist: 0, on: false, amp: 0 };
 export function createBoat(scene, ocean, world) {
   const seaCur = { x: 0, z: 0 }, surfIn = { k: 0, x: 0, z: 0, r: 0 }, SEA_CARRY = 0.6;   // (seaforce.js: how much of the water's own movement a keel boat takes)
   if (ocean.attachWorld) ocean.attachWorld(world);
@@ -2476,7 +2483,7 @@ export function createBoat(scene, ocean, world) {
   const st = { lee: 0, yawRate: 0, sheet: -1, boom: 0, side: 0, luff: 0, hoist: 1, jib: 0, wing: 0, fillM: 0, fillJ: 0,
     twa: 0, awa: 0, aws: 0, ideal: 0.5, quality: 1, point: 'Beam reach', hint: '', trimHint: 0,
     heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, heel: 0, press: 0, bump: 0, capX: 0,
-    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0, gustT: 0, plane: 0, dig: 0, yo: 0, swing: 0 };
+    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0, gustT: 0, plane: 0, dig: 0, yo: 0, swing: 0, heap: 0, ownA: 0, ownU: 0, ownL: 0, ownLost: 0 };
   const anc = { state: 'up', x: 0, z: 0, y: 0, depth: 0, rode: 0, scope: 0, t: 0, lie: 0, yaw: 0 };
   const kn = { s: 0, dx: 0, dz: 0 };
   let duck = 0;   // the helmsman ducking under the boom as it comes across (0 to 1; drawing only)
@@ -2575,12 +2582,12 @@ export function createBoat(scene, ocean, world) {
   // A long hull (TU.fit, heel.js) rides the fitted surface in every sea; each boat answers it at her own pace (TU.heaveK, pitchK, rollK,
   // calmK, leadK). st.heave is the height of her middle (TU.cz ahead of her origin; the sloop's is her origin).
   const PR = { h: 0, p: 0, r: 0 };   // the five-point ride: height, pitch, roll
-  function rideSeaway(k, swellK, squat, lean, fx, fz, lx, lz, t, dt) {
+  function rideSeaway(k, swellK, squat, lean, fx, fz, lx, lz, t, dt, up) {
     const pos = group.position, cz = TU.cz;
     seaway.shape(model.geom ? model.geom.tier | 0 : 0);
     seaway.fit(pos.x, pos.z, fx, fz, lx, lz, t, group, swellK <= 0);
     const lead = RIDE.lead * k * TU.leadK, ama = TU.ama > 0;
-    const hT = lerp(PR.h, seaway.heave + cz * seaway.slope, k);
+    const hT = lerp(PR.h, seaway.heave + cz * seaway.slope, k) + up;
     const pT = lerp(PR.p, seaway.pitch, k) * TU.wavePitch + squat;
     const rT = lerp(PR.r, ama ? PR.r / 1.3 : seaway.roll, k) * waveRollOf(seaOf(), TU) + lean;
     const wh = lerp(5.0, RIDE.heaveW, k) * TU.heaveK, wp = lerp(4.5, RIDE.pitchW, k) * TU.pitchK, wr = lerp(4.0, RIDE.rollW, k) * TU.rollK;
@@ -2902,12 +2909,12 @@ export function createBoat(scene, ocean, world) {
           st.plane += (want - st.plane) * Math.min(1, dt * (want > st.plane ? 1.8 : 0.4)); if (want === 0 && st.plane < 1e-4) st.plane = 0;
         }
         const over = Math.max(0, Math.abs(v) - HULL_SPEED * TU.hull * (boat.driveMult ?? 1) * (1 + TU.plane * st.plane));   // better sails also raise the speed where drag bites
-        drag = v * (DRAG_LIN + DRAG_QUAD * Math.abs(v) + DRAG_WALL * over * over + 0.12 * Math.abs(st.yawRate) + boat.towLoad) * (v < 0 ? 6 : 1);   // hulls hate going astern
+        drag = v * (DRAG_LIN + DRAG_QUAD * Math.abs(v) + DRAG_WALL * over * over + TU.turnDrag * Math.abs(st.yawRate) + boat.towLoad) * (v < 0 ? 6 : 1);   // hulls hate going astern
         boat.speed += (drive - drag) * TU.acc * dt;
         if (sw > 0) boat.speed += seaPush(sw, v, over, dt) * dt;   // a seaway: surfing down following seas, checked by head seas
         else if (st.surf !== 0 || st.seaA !== 0) st.surf = st.punch = st.seaA = st.dig = 0;
         if (hoist < 1) boat.speed *= Math.exp(-ANCHOR_DRAG * TU.wayK * (1 - hoist) * dt);   // nobody aboard: she drifts to a stop
-        let leeTarget = -windward * sideF * 0.22 * TU.lee - st.yawRate * v * TU.skid;   // (skid: she slides outward in a turn)
+        let leeTarget = -windward * sideF * 0.22 * TU.lee - st.yawRate * v * TU.skid * (1 - OWN.heap * st.heap);   // (skid: she slides outward in a turn, less as the water heaps up on her outer quarter)
         if (st.gale > 0 && hoist < 1 && !pup) {   // in a gale a boat left to herself is blown downwind: anchor her
           const vd = 0.03 * st.gale * (1 - hoist);
           boat.speed += vd * (wx * fx + wz * fz) * ANCHOR_DRAG * dt; leeTarget += vd * (wx * lx + wz * lz);
@@ -2916,8 +2923,9 @@ export function createBoat(scene, ocean, world) {
         st.lee += (leeTarget - st.lee) * Math.min(1, dt * 2);   // the keel resists, a little leeway remains
 
         // Rudder needs water flow; a becalmed bow slowly falls off the wind so nobody gets stuck in irons.
-        const flow = clamp(Math.abs(v) / TU.flow, 0, 1), steer = (0.16 + 0.84 * flow) * (v < -0.2 ? -0.6 : 1);
-        let yawTarget = rudder * TURN_RATE * TU.turn * steer;
+        const off = st.fend > 0 ? Math.min(1, st.fend) : 0;   // (being borne off a quay or a boat she is as handy as she can be)
+        const flow = clamp(Math.abs(v) / (TU.flow * lerp(TU.flowK, Math.min(1, TU.flowK), off)), 0, 1), steer = (0.16 + 0.84 * flow) * (v < -0.2 ? -0.6 : 1);
+        let yawTarget = rudder * TURN_RATE * TU.turn * lerp(TU.rateK, 1, off) * steer;   // (rateK, lagK, flowK, turnDrag, skid, turnLean: how a hull of her size turns, heel.js HELM_TABLE)
         if (Math.abs(twa) < NO_GO_IN + 0.1 - TU.point && Math.abs(v) < 0.7) yawTarget -= (twa >= 0 ? 1 : -1) * 0.07;
         if (st.fend > 0) {   // just off a quay or another boat, with hardly any way on: her bow is borne off the way the helm says, also in irons
           st.fend -= dt; const k = 1 - sstep(0.5 * TOUCH.fendV, TOUCH.fendV, Math.abs(v)), way = Math.abs(rudder) > 0.3 ? Math.sign(rudder) : Math.abs(twa) < NO_GO_OUT - TU.point ? (twa >= 0 ? -1 : 1) : 0;
@@ -2933,7 +2941,8 @@ export function createBoat(scene, ocean, world) {
           st.swing += (load - st.swing) * Math.min(1, dt * 1.5);
           if (st.swing > 1e-4) yawTarget = yawTarget * (1 - 0.35 * st.swing) + up * 0.38 * TU.broachK * st.swing;
         }
-        st.yawRate += (yawTarget - st.yawRate) * Math.min(1, dt * 3.5 * TU.turnLag);
+        st.yawRate += (yawTarget - st.yawRate) * Math.min(1, dt * 3.5 * TU.turnLag * lerp(TU.lagK, 1, off));
+        st.heap += (sstep(0.35, 1.5, Math.abs(st.yawRate) * TU.b1) - st.heap) * Math.min(1, dt * 0.8);   // (as the foam drawn along that side)
         boat.heading += st.yawRate * dt;
         // A paw turns her bow a little to the wind and lets it back as it goes by; a sea on her quarter swings her and swings her back
         // (TU.gripe, TU.quarter). It is a swing about her course, never a turn of its own.
@@ -2995,18 +3004,29 @@ export function createBoat(scene, ocean, world) {
         PR.h = (hB + hS + hP + hR + 2 * hC) / 6; PR.p = Math.atan2(hB - hS, TU.bl) * 1.5;
         PR.r = Math.atan2(TU.ama > 0 ? feel(pos.x + lx * TU.ama, pos.z + lz * TU.ama, t, group) - hC : hP - hR, TU.ama > 0 ? TU.ama : TU.bwid) * 1.3;   // (a float: she lies between her hull and it)
       }
-      ocean.force?.own(group, pos.x + fx * TU.bow, pos.z + fz * TU.bow, fx, fz, Math.abs(boat.speed), maskZ ? maskZ.z1 - maskZ.z0 : 7);
+      ocean.force?.own(group, pos.x + fx * TU.bow, pos.z + fz * TU.bow, fx, fz, Math.abs(boat.speed), maskZ ? maskZ.z1 - maskZ.z0 : 7, t, TU.wakeL > 1 ? TU.longW ?? 1 : TU.wakeW ?? 1, TU.wakeL > 1 ? 1 : TU.wakeL ?? 1);   // (as longWake.update below)
+      // The water she has churned up herself (seaforce.js): exactly 0 on a straight course; in a tight turn, or crossing where she has been,
+      // she rides its ridges, gives a little way to them, and slides down their slopes.
+      const own = !moored && ocean.force?.ownWake && (st.ownA > 0 || Math.abs(boat.speed) > 0.5) ? ocean.force.ownWake(pos.x, pos.z, fx, fz, lx, lz, t, TU.b0, TU.b1, TU.bw, TU.twin > 0) : OWN0;
+      st.ownA = own.amp;
+      const ownP = soft(own.p * OWN.tilt * TU.wavePitch, TU.ownPitch * RAD1), ownR = soft(own.r * OWN.tilt * waveRollOf(seaOf(), TU), TU.ownRoll * RAD1), ownH = soft(own.h, TU.ownHeave);
+      st.ownLost *= Math.exp(-0.12 * dt);   // (what this crossing has cost her so far: soon forgotten, so the next one counts again)
+      if (own.amp > 0 && !pup && !riding) {
+        const e = Math.min(1, dt * OWN.lag), k = OWN.hold * own.amp * Math.max(0, 1 - st.ownLost / TU.ownLoss) * dt;
+        st.ownU += (-OWN.g * ownP - st.ownU) * e; st.ownL += (-OWN.g * ownR - st.ownL) * e; st.ownLost += k;
+        boat.speed = (boat.speed + st.ownU * dt) * Math.exp(-k); st.lee += st.ownL * dt; st.yawRate -= OWN.swing * clamp(own.twist, -0.12, 0.12) * dt * Math.min(1, 7 / (TU.b0 + TU.b1));
+      } else st.ownU = st.ownL = 0;
       // Wind lays the boat over to leeward. In fair weather the heel stops at HEEL_FAIR; a gale pushes her past it.
       const press = sideF * 0.2;
       const heelTarget = windward * (Math.min(st.gust > 0 ? HEEL_FAIR * (1 + GUST_HEEL * st.gust) : HEEL_FAIR, press) + st.gale * Math.min(HEEL_GALE, Math.max(0, press - HEEL_FAIR) * 0.45)) * TU.heel;
       st.press += (heelTarget - st.press) * Math.min(1, dt * 2.2);
       st.heel = drawnHeel(st.press, TU);
-      const lean = st.heel, squat = clamp((drive - drag) * 0.02, -0.03, 0.03) + bowLift(v, TU) - 0.03 * TU.dig * st.dig + 0.1 * TU.plane * st.plane;   // heel.js: drawn, never read back by the sailing
-      const rollIn = lean - st.yawRate * v * 0.02 + st.kick;
-      if (ride > 0) rideSeaway(ride, swRide, squat, rollIn, fx, fz, lx, lz, t, dt);   // a seaway: she rides the real surface
+      const lean = st.heel, squat = clamp((drive - drag) * 0.02, -0.03, 0.03) + bowLift(v, TU) - 0.03 * TU.dig * st.dig + 0.1 * TU.plane * st.plane + ownP;   // heel.js: drawn, never read back by the sailing
+      const rollIn = lean + st.yawRate * v * TU.turnLean + st.kick + ownR;
+      if (ride > 0) rideSeaway(ride, swRide, squat, rollIn, fx, fz, lx, lz, t, dt, ownH);   // a seaway: she rides the real surface
       else {
         const z = TU.calmK;
-        st.heaveV = spring(st.heave, st.heaveV, PR.h, 5.0 * TU.heaveK, 0.55 + z, dt);
+        st.heaveV = spring(st.heave, st.heaveV, PR.h + ownH, 5.0 * TU.heaveK, 0.55 + z, dt);
         st.pitchV = spring(st.pitch, st.pitchV, PR.p * TU.wavePitch + squat, 4.5 * TU.pitchK, 0.5 + z, dt);
         st.rollV = spring(st.roll, st.rollV, PR.r * waveRollOf(seaOf(), TU) + rollIn, 4.0 * TU.rollK, 0.5 + z, dt);
       }
