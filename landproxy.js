@@ -16,6 +16,10 @@ import { frameBudget } from './lod.js';
 import { groundDirtySince } from './terrain.js';
 
 const REACH = 6500;          // build an island's proxy when the focus is this near (m)
+// A big land (I.proxyCell: Longfjord, 8 km of it) is drawn in blocks of BLOCK x BLOCK cells, each culled on its own and, from FAR_BLOCK[0] and [1] m
+// off, over every second and every fourth point of the same grid. In one piece it stood in the mirror of every view at home from 7 to 15 km away, looking
+// at it or not: 118,000 triangles. At 6 km a 50 m cell's bend is under a pixel of the mirror's half-size picture at 3840x2160.
+const BLOCK = 64, FAR_BLOCK = [6000, 10000];
 const FLOOR = -0.7, CUT = 0.05;   // vertices are held at FLOOR; cells wholly under CUT are dropped
 
 // A toon look without three's light system (so the mirrored pass needs no lights of its own): the hemisphere light and
@@ -114,11 +118,42 @@ export function createLandProxies({ world, sun, hemi, look }) {
     g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     if (over()) yield;
     g.computeBoundingSphere(); g.computeBoundingBox();
-    const m = new THREE.Mesh(g, material); m.name = 'land-proxy-' + I.id; m.matrixAutoUpdate = false;
+    const m = I.proxyCell ? yield* inBlocks(g, hs, nx, nz) : new THREE.Mesh(g, material); m.name = 'land-proxy-' + I.id; m.matrixAutoUpdate = false;
     m.layers.set(LAYER.reflect); m.layers.enable(LAYER.farShadow);
     m.raycast = () => {};
     m.userData.tris = idx.length / 3; m.userData.cell = cell;
     return m;
+  }
+  /** The same grid as a group of blocks (BLOCK): one mesh each, its index by step over the shared points. `geometry` stands for the whole (finish, tests). */
+  function* inBlocks(g, hs, nx, nz) {
+    const G = new THREE.Group(), P = g.attributes.position.array, blocks = [];
+    const wet = (i, j, n) => { for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) if (hs[(j + b) * nx + i + a] >= CUT) return false; return true; };
+    for (let j0 = 0; j0 < nz - 1; j0 += BLOCK) for (let i0 = 0; i0 < nx - 1; i0 += BLOCK) {
+      const i1 = Math.min(nx - 1, i0 + BLOCK), j1 = Math.min(nz - 1, j0 + BLOCK), lods = [], box = new THREE.Box3();
+      for (const n of [1, 2, 4]) {
+        const idx = [];
+        for (let j = j0; j < j1; j += n) for (let i = i0; i < i1; i += n) {
+          const w = Math.min(n, i1 - i), h = Math.min(n, j1 - j); if (w === h ? wet(i, j, w) : wet(i, j, 1)) continue;
+          const a = j * nx + i, b = a + w, c = a + h * nx, d = c + w;
+          if ((i / n + j / n) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b);
+        }
+        if (!idx.length && n === 1) break;
+        const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(idx); lods.push(q);
+        if (n === 1) for (const k of idx) box.expandByPoint(pA.fromArray(P, k * 3));
+        q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        if (over()) yield;
+      }
+      if (!lods.length) continue;
+      const b = new THREE.Mesh(lods[0], material); b.name = 'land-block'; b.matrixAutoUpdate = false; b.raycast = () => {}; b.layers.set(LAYER.reflect); b.layers.enable(LAYER.farShadow);
+      blocks.push({ mesh: b, lods, box }); G.add(b);
+    }
+    G.userData.blocks = blocks; G.geometry = { attributes: g.attributes, index: null, dispose() { for (const B of blocks) for (const q of B.lods) q.dispose(); } };
+    let fx = Infinity, fz = Infinity;
+    G.userData.near = (f) => {   // each block's step, by its distance from the focus (looked at again every 100 m)
+      if ((f.x - fx) ** 2 + (f.z - fz) ** 2 < 1e4) return; fx = f.x; fz = f.z;
+      for (const B of blocks) { const d = Math.hypot(Math.max(B.box.min.x - fx, fx - B.box.max.x, 0), Math.max(B.box.min.z - fz, fz - B.box.max.z, 0)); B.mesh.geometry = B.lods[d > FAR_BLOCK[1] ? 2 : d > FAR_BLOCK[0] ? 1 : 0]; }
+    };
+    return G;
   }
   // three's BufferGeometry.computeVertexNormals for an indexed geometry, the same operations in the same order (so the same bits),
   // with a time check every 2048 triangles and every 4096 vertices
@@ -187,6 +222,7 @@ export function createLandProxies({ world, sun, hemi, look }) {
       if (hemi) { uniforms.uHemiSky.value.copy(hemi.color).multiplyScalar(hemi.intensity); uniforms.uHemiGnd.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity); }
       let pending = 0;
       for (const E of list) {
+        if (E.mesh && E.mesh.userData.near) E.mesh.userData.near(focus);
         if (E.state === 'built' || E.state === 'empty') continue;
         if (Math.hypot(focus.x - E.I.x, focus.z - E.I.z) - E.I.r > REACH) continue;
         pending++;
