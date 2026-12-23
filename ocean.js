@@ -987,7 +987,8 @@ const WATER_FRAG = /* glsl */`
     //  12 m cells the near depth map sharpens)
     float sfPh = uT * sfW / 6.2831853 + sqrt(max(depth, 0.0)) * SF_SPACE;
     if (uFldR.w > 0.5) sfPh = (1.75 - (uWaveA[0].z * dot(uWaveA[0].xy, p) - sfW * uT + uWavePh[0] + fldA.x)) / 6.2831853 + (sqrt(max(depth, 0.0)) - sqrt(max(fldC.y, 0.0))) * SF_SPACE * 0.6 * step(fldC.y, 20.0);
-    sfPh += (ft.z - 0.5) * 0.2 + (ft.w - 0.5) * 0.12;                  // (the front bows and frays: it is not ruled along a depth contour)
+    float sfRg = 1.0 - smoothstep(0.35, 1.1, depth);                  // (under a metre the wave field's cells are wider than the shoal they tell of: a front ran straight along the edge of one. There it breaks up)
+    sfPh += ((ft.z - 0.5) * 0.2 + (ft.w - 0.5) * 0.12) * (1.0 + 1.5 * sfRg) + (ft.y - 0.5) * 0.35 * sfRg;   // (the front bows and frays: it is not ruled along a depth contour)
     float sfLw = min(fwidth(sfPh), 0.25);                             // (outside the branch: derivatives need every pixel)
     float zW = twViewZ(gl_FragCoord.z), cosT = sqrt(1.0 - (1.0 - V.y * V.y) / 1.78), toPath = max(V.y, 0.0) / cosT * camDist / zW, thick0 = 1e3;
     vec2 suv = gl_FragCoord.xy * uGrabPx;
@@ -1237,7 +1238,10 @@ const WATER_FRAG = /* glsl */`
       float kelp = uKelp > 0.0 ? smoothstep(0.45, 0.68, 1.0 - seen.b / max(max(seen.r, seen.g), 1e-3)) * smoothstep(1.2, 3.0, dC - th * cosT) * (1.0 - uDive) : 0.0;
       float kelpN = kelp * (1.0 - smoothstep(0.7, 2.6, th * cosT) * smoothstep(12.0, 45.0, camDist));   // (its stalks, deeper down, are lost in the water from a way off: only the blades near the top show there)
       float swim = smoothstep(18.0, 26.0, dC) * (1.0 - smoothstep(5.0, 9.0, th * cosT)); seen *= 1.0 - 0.42 * swim * smoothstep(0.1, 0.8, th) * (1.0 - uDive) * (1.0 - kelp);
-      th = mix(th, max(dC, 0.0) / cosT, 0.9 * smoothstep(4.0, 14.0, abs(th * cosT - dC)) * smoothstep(1.0, 3.0, dC) * (1.0 - uDive) * (1.0 - swim) * (1.0 - kelp));   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
+      // (in a bay the blurred depth is the land's, next to nothing: there the plain one is followed. And looking out over the edge of a shelf the eye
+      //  meets no seabed at all: that counts as 14 m more and not as a mile of water, or the sea is ink there beside turquoise: Gullhaven)
+      float dR = mix(max(depth, dC), dC, smoothstep(1.0, 3.0, dC)), dX = th * cosT - dR;
+      th = mix(th, (max(dR, 0.0) + 0.1 * min(dX, 14.0)) / cosT, smoothstep(4.0, 14.0, abs(dX)) * max(smoothstep(1.0, 3.0, dR), smoothstep(14.0, 40.0, dX)) * (1.0 - uDive) * (1.0 - swim) * (1.0 - kelp));   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
       // The light crosses the water twice: down from the surface to the seabed along the sunbeam (about the depth there),
       // then back up to the eye (th). The seabed's own colour is washed toward its plain brightness by the water between
       // (scattering), and that brightness the water then colours: pale sand turns turquoise, dark reef and grass stay dark.

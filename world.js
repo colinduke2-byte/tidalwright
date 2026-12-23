@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { rockLook } from './coral-look.js';
 import { ledgeRock } from './coral-shapes.js';
-import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
+import { PALETTE, SHARED, makeToonMaterial, tideOn } from './shared.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { rockV2, rockUniforms, PROP_HEAD, PROP_FRAG, wearRock } from './rock-look.js';
 import { planReef, buildReef, REEFZONE } from './reef.js';
@@ -437,7 +437,7 @@ function buildProps(spots) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PROP_HEAD()).replace('#include <color_fragment>', '#include <color_fragment>' + PROP_FRAG('vLf.x', 'vLf.y < -0.5'));
     }
   }), m = fm.mat;
-  m.userData.depth = fm.depth;
+  m.userData.depth = fm.depth; tideOn(m);   // the jetty's piles
   // Frustum-culled on a padded bounding sphere (the sway moves vertices < 1 m), so it is not drawn, nor shadow-cast, from far away.
   g.computeBoundingSphere(); g.boundingSphere.radius += 2;
   const mesh = new THREE.Mesh(g, m); mesh.customDepthMaterial = fm.depth; mesh.castShadow = mesh.receiveShadow = true; return mesh;

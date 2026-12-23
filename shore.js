@@ -9,7 +9,7 @@
 // Shared geometries and materials live for the whole session (they are small); per-island meshes are disposed by the
 // island's dispose().
 import * as THREE from 'three';
-import { SHARED, makeToonMaterial, twinMaterial } from './shared.js';
+import { SHARED, makeToonMaterial, twinMaterial, tideOn } from './shared.js';
 import { LOOK } from './ocean.js';
 import { SEA, TIDE_SEA, TW_SEA_GLSL } from './sealevel.js';   // the tide: the swash goes with it
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
@@ -141,25 +141,23 @@ export function mats() {
   // (shared.js twinMaterial: the very same program and uniforms): its plain meshes (far-land, far-fur, far-props, isle-props)
   // and its coloured instanced sets (finishG, and lodSplit's far sets made from them). Each twin is made right after its
   // material, so the draw order against every other material is kept; other modules' users keep the material itself.
-  twinMaterial(solid, 'plain'); twinMaterial(solid, 'icol');
+  tideOn(twinMaterial(solid, 'plain')); twinMaterial(solid, 'icol');   // (an island's own docks, piles, ladders and rocks stand in the tide: shared.js tideOn)
   const solid2 = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'isle-solid2' });
   // its twin for the traders' hulls and the town's boats and buoys (plain meshes; shared.js twinMaterial: no program switch in the
   // draw list). Made here, right after it, so its id follows solid2's and the draw order against every other material is kept.
-  twinMaterial(solid2, 'plain'); twinMaterial(solid2, 'icol');
-  // Rock: darker and wet below about 0.8 m, a green weed band right at the waterline, lighter dry tops.
+  twinMaterial(solid2, 'plain'); twinMaterial(solid2, 'icol'); tideOn(twinMaterial(solid2, 'tide'));   // 'tide': what stands in the sea and stays put (Gullhaven's quay)
+  // Rock: wet, weed and barnacles where the tide goes (shared.js tideOn), lighter dry tops.
   const rock = makeToonMaterial({ vertexColors: true, key: 'isle-rock', onShader: (sh) => {
     Object.assign(sh.uniforms, rockUniforms());
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PROP_HEAD()).replace('#include <color_fragment>', `#include <color_fragment>${PROP_FRAG()}
       {
         float wy = vTwWorld.y;
-        float wet = 1.0 - smoothstep(0.05, 0.85, wy);
-        diffuseColor.rgb *= mix(1.0, 0.6, wet);
-        float weed = (1.0 - smoothstep(0.15, 0.45, abs(wy - 0.05))) * smoothstep(-0.2, 0.6, sin(vTwWorld.x * 2.1 + vTwWorld.z * 1.7) + sin(vTwWorld.z * 3.3 - vTwWorld.x * 0.9));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.33, 0.14), weed * 0.7);
+        diffuseColor.rgb *= mix(1.0, 0.6, 1.0 - smoothstep(-0.65, -0.35, wy));   // under the band: the dark of rock that never dries
         float lichen = smoothstep(0.55, 0.9, sin(vTwWorld.x * 1.3 + vTwWorld.y * 2.1) * sin(vTwWorld.z * 1.1 - vTwWorld.y * 1.7)) * smoothstep(1.5, 3.0, wy);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.72, 0.38), lichen * 0.35);
       }`);
   } });
+  tideOn(rock);
   const sway = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'isle-sway', onShader: (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS);
   } });

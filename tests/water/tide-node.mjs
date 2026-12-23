@@ -61,4 +61,12 @@ ok('rock pools: full after high water, never dry', Math.abs(poolTide(0.5) - 1) <
   const { atTide } = await import('../../birds.js'), E = { g: (x) => x / 12 }, p = { x: -2.4, z: 0, h: -0.2 }; let off = 0;
   for (const y of [-0.5, -0.27, 0, 0.27, 0.5]) { SEA.set(y); const q = atTide(p, E); off = Math.max(off, Math.abs(E.g(q.x) - y + 0.2)); } ok('waders stand in the same depth at every tide', off < 0.05, off.toFixed(3));
 }
+{ // the tide's band (wet, weed, barnacles) is on what stands in the sea, and never on what floats
+  const { mats } = await import('../../shore.js'), { twinMaterial, makeToonMaterial } = await import('../../shared.js'), M = mats();
+  const on = (m) => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.toon.vertexShader, fragmentShader: THREE.ShaderLib.toon.fragmentShader }; m.onBeforeCompile(sh); return { on: sh.uniforms.uTwTide?.value ?? 0, text: sh.fragmentShader.includes('uTwTide > 0.5'), high: sh.uniforms.uTwHigh }; };
+  const quay = on(twinMaterial(M.solid2, 'tide')), dock = on(twinMaterial(M.solid, 'plain')), rock = on(M.rock);
+  ok('a quay, a dock and a shore rock have it', [quay, dock, rock].every((q) => q.on === 1 && q.text && q.high === SEA.high));
+  ok('a hull, a buoy, driftwood and the kit\'s other things have not', [M.solid2, twinMaterial(M.solid2, 'plain'), twinMaterial(M.solid2, 'icol'), M.solid, twinMaterial(M.solid, 'icol'), makeToonMaterial({ key: 'ship-hull' }), makeToonMaterial({ key: 'player' })].every((m) => on(m).on === 0));
+  ok('one program for the band and for none', twinMaterial(M.solid2, 'tide').customProgramCacheKey() === M.solid2.customProgramCacheKey());
+}
 console.log(bad ? `${bad} FAILED` : 'ALL PASS'); process.exit(bad ? 1 : 0);

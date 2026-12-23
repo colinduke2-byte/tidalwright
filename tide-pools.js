@@ -6,8 +6,8 @@
 // updateTidePools(tides) is called once a frame from index.html with isle.tides. It allocates nothing.
 import { WET } from './terrain.js';
 import { POOL } from './shore.js';
-import { wetAt, poolFill, poolTide } from './tide-wet.js';
-import { TIDE_SEA } from './sealevel.js';
+import { wetAt, poolFill, poolTide, WET_LOOK } from './tide-wet.js';
+import { SEA, TIDE_SEA } from './sealevel.js';
 
 export { wetAt, poolFill, poolTide };
 
@@ -15,6 +15,7 @@ export function updateTidePools(tides) {
   if (!tides) return;
   const T = tides.now(), R = tides.range(T);
   WET.value.set(R, tides.phase(T), 1, 0);
+  SEA.high.value = Math.max(R, 0.3) * WET_LOOK.reach;   // the wet and weedy band on quays, piles and rocks (tide-wet.js BAND)
   POOL.fill.value = TIDE_SEA.on ? poolTide(tides.phase(T)) : poolFill(tides.height(T) / R);
 }
 

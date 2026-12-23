@@ -3,6 +3,7 @@
 // Headings and directions use forward = (sin(a), 0, cos(a)).
 import * as THREE from 'three';
 import { HAZE, SKY_GLSL, HAZE_GLSL, FlatVector4, FlatVector3, FlatColor, flatUniform } from './horizon.js';
+import { BAND_GLSL, bandFrag } from './tide-wet.js';
 import { SEA } from './sealevel.js';   // the tide: heights under the sea are measured from where it stands (uTwSea)
 import { WET, WET_GLSL, WET_APPLY, SHADE, SHADE_GLSL } from './wet.js';
 export { FlatVector4, FlatVector3, FlatColor, flatUniform };
@@ -209,6 +210,9 @@ export function makeToonMaterial(opts = {}) {
 // What the tint adds for some kinds of surface (chosen by the material's key when it is made: no other program pays for it).
 // Coral and reef rock from above and afar: one dark patch, its lit tops as dark as its sides, so it does not break up into outlines.
 const REEF_AFAR = /^(reef-(rock|static|sway|solid|coral)|coral-)/, FISHY = /^(sealife-|reef-swarm)/, SANDY = /^tw-terrain$/;
+// What stands in the sea and stays put: the tide's band on it, wet, weed and barnacles (tide-wet.js BAND), where tideOn(material) was called.
+const TIDAL = /^(isle-(solid2?|rock)|tw-props|lighthouse|cd-deck)$/, TIDE_ON = { value: 1 }, TIDE_OFF = { value: 0 };
+export const tideOn = (m) => { m.userData.twTide = 1; return m; };
 export function applyWaterTint(mat, onShader, key = '') {
   const afar = !REEF_AFAR.test(key) ? '' : `
           if (uDive > 0.0 && cameraPosition.y > uTwSea) {   // reef view: looked down on from the boat, the living rock keeps the light and the colour it has for a diver
@@ -231,8 +235,12 @@ export function applyWaterTint(mat, onShader, key = '') {
               float twG = fract(sin(dot(floor(twQ * 26.0), vec2(12.99, 78.23))) * 43758.5);
               gl_FragColor.rgb *= 1.0 + twSk * (twFw * (0.13 * sin(twPh) + 0.05 * sin(twPh * 2.0 + 1.0)) * (0.55 + 0.45 * sin(twW * 1.4)) + (twG - 0.5) * 0.02 * (1.0 - smoothstep(3.0, 9.0, twSd)));
             } }`;
-  mat.onBeforeCompile = (shader) => {
+  mat.onBeforeCompile = function (shader) {   // (`this`: the material, or its twin)
     if (onShader) onShader(shader);
+    if (TIDAL.test(key)) {
+      shader.uniforms.uTwTide = this.userData.twTide ? TIDE_ON : TIDE_OFF; shader.uniforms.uTwHigh = SEA.high;
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', BAND_GLSL + '\nvoid main() {').replace('#include <alphamap_fragment>', bandFrag(key === 'isle-rock') + '\n#include <alphamap_fragment>');
+    }
     shader.uniforms.uTime = SHARED.time;
     shader.uniforms.uDive = SHARED.diveMix;
     shader.uniforms.uShallow = SHARED.waterShallow;
