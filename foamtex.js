@@ -69,3 +69,38 @@ export const FOAM_GLSL = /* glsl */`
     return mix(s, clamp(k, 0.0, 1.0) * 0.9, smoothstep(0.35, 1.6, fp));
   }
 `;
+
+// Spray the wind tears off a crest: a low, thin, torn sheet that starts along the crest and streams downwind, breaking into
+// threads and gone in about a second. (They were soft round points, and hung over the sea as pale balls, at night as glowing ones.)
+// One draw call, two triangles a wisp, one texture read; light as the foam is by day, and by night hardly there at all.
+//   const w = createWisps(140, { size: 1, name, night: SHARED.night });  the owner moves pos, vel, life (1 new .. 0 gone) and calls w.touch(alive)
+export const WISP = { half: [0.55, 1.35], run: [0.35, 2.6], lift: [0.10, 0.34], alpha: 0.5, dark: 0.82 };   // m: half its length along the crest, how far downwind it reaches young and old, how high its lee edge stands; how white; how much the night takes
+export function createWisps(N, { size = 1, name = '', night = { value: 0 } } = {}) {
+  const pos = new Float32Array(N * 3).fill(-999), vel = new Float32Array(N * 3), life = new Float32Array(N), seed = new Float32Array(N);
+  for (let i = 0; i < N; i++) seed[i] = (i * 0.618034) % 1;
+  const geo = new THREE.InstancedBufferGeometry(), f = (v) => v.toFixed(3);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);
+  const at = (n, a, k) => { const b = new THREE.InstancedBufferAttribute(a, k); b.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, b); return b; };
+  const aP = at('aP', pos, 3), aL = at('aLife', life, 1); at('aSeed', seed, 1);
+  const uniforms = { uCol: { value: new THREE.Color('#f4fbff') }, uDir: { value: new THREE.Vector2(0, 1) }, uNight: night, uFoamTex: { value: foamTexture() } };
+  const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: /* glsl */`attribute vec3 aP; attribute float aLife, aSeed; uniform vec2 uDir; varying vec4 vW; varying float vL;
+      void main() { vL = aLife; float age = 1.0 - aLife, sr = sqrt(age), big = 0.7 + 0.6 * fract(aSeed * 7.7);
+        vec2 q = vec2(position.x * mix(${f(WISP.half[0])}, ${f(WISP.half[1])}, fract(aSeed * 3.3)) * big * (1.0 + 0.4 * age), position.y * mix(${f(WISP.run[0])}, ${f(WISP.run[1])}, sr) * big) * ${f(size)};
+        vec3 p = aP + vec3(uDir.y * q.x + uDir.x * q.y, position.y * mix(${f(WISP.lift[0])}, ${f(WISP.lift[1])}, sr) * ${f(size)}, -uDir.x * q.x + uDir.y * q.y);
+        vW = vec4(position.xy, q.x * 0.55 + aSeed * 31.0, q.y * 0.10 + aSeed * 17.0);   // (the pattern is drawn out five times along the wind: threads)
+        gl_Position = aLife > 0.0 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0); }`,
+    fragmentShader: /* glsl */`uniform vec3 uCol; uniform float uNight; uniform sampler2D uFoamTex; varying vec4 vW; varying float vL;
+      void main() { vec4 n = texture2D(uFoamTex, vW.zw);
+        float x = abs(vW.x), y = vW.y, body = (1.0 - x * x) * smoothstep(0.0, 0.18, y) * (1.0 - smoothstep(0.35, 1.0, y));   // thickest near the crest, thinning downwind, nothing at any border
+        float c = n.r * 0.65 + n.g * 0.35, a = body * smoothstep(0.62 - 0.45 * vL * body, 0.98 - 0.30 * vL, c + 0.22 * body) * smoothstep(0.0, 0.45, vL) * smoothstep(1.0, 0.88, vL);
+        a *= ${f(WISP.alpha)} * (1.0 - ${f(WISP.dark)} * uNight); if (a < 0.004) discard;
+        gl_FragColor = vec4(uCol * (1.0 - 0.45 * uNight), a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.visible = false; mesh.name = name;
+  return { mesh, pos, vel, life, uniforms, touch(alive) { if (alive > 0 || mesh.visible) aP.needsUpdate = aL.needsUpdate = true; mesh.visible = alive > 0; } };
+}

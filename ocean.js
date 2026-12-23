@@ -720,9 +720,9 @@ const WATER_FRAG = /* glsl */`
              + w3 * cos(dot(w3, p) * 1.25 - uT * 1.9 + n1 * 4.0 + uOrgRip.z) * 1.2;
     // Poor light (pk: 0 in fair weather, 1 under a closed sky): with no sun to draw the chop, the three plain ripples showed as one ruled
     // weave out to the horizon. They, and the two short waves of the set, come and go with the gusts there, and give out with distance.
-    float pk = smoothstep(0.03, 0.26, uMurk), pkG = 0.0;
-    if (pk > 0.0) { pkG = smoothstep(0.2, 0.8, gustN * 0.7 + n1 * 0.3); rip *= mix(1.0, (0.10 + 0.4 * pkG * pkG) * (1.0 - smoothstep(25.0, 170.0, camDist)), pk);
-      vec2 off = sS * ((1.0 - (0.25 + 0.6 * pkG) * (1.0 - 0.7 * smoothstep(50.0, 260.0, camDist))) * pk); sS -= off; sx -= off.x; sz -= off.y; }
+    float pk = smoothstep(0.03, 0.26, uMurk), pkG = 0.0, pkB = 1.0;   // (pkB: and in patches some nine metres across, so no train of ripples runs on unbroken)
+    if (pk > 0.0) { pkG = smoothstep(0.2, 0.8, gustN * 0.7 + n1 * 0.3); pkB = 0.35 + 1.3 * smoothstep(0.32, 0.68, n1); rip *= mix(1.0, (0.10 + 0.25 * pkG * pkG) * pkB * (1.0 - smoothstep(25.0, 170.0, camDist)), pk);
+      vec2 off = sS * ((1.0 - (0.18 + 0.36 * pkG) * pkB * (1.0 - 0.7 * smoothstep(50.0, 260.0, camDist))) * pk); sS -= off; sx -= off.x; sz -= off.y; }
     rip *= 0.02 * ruffle;
     // Rain: rings and splashes on the water round the camera. Their slope joins the ripples, so the bands and the
     // reflections wobble with them; they fade out where a ring gets finer than a pixel.
@@ -764,7 +764,7 @@ const WATER_FRAG = /* glsl */`
     if (uDetailK > 0.0) {
       chopK = uDetailK * (1.0 - smoothstep(${SEA_DETAIL.farFade[0].toFixed(1)}, ${SEA_DETAIL.farFade[1].toFixed(1)}, camDist));
       vec4 sdt = twSeaDetail(p + vec2(n1 - 0.5, 0.5 - n1) * (2.6 * pk) + vec2(gustN - 0.5, 0.5 - gustN) * (17.0 * pk), uWindDir, uT);   // (pk: its lines bend and bunch, so the tile's repeat is not told in flat light)
-      chop = sdt.xy * twChopRms(uWind) * clamp(0.15 + 0.95 * ruffle, 0.15, 1.8) * chopK * (1.0 - 0.85 * lane) * mix(1.0, 0.40 + 0.95 * pkG, pk);
+      chop = sdt.xy * twChopRms(uWind) * clamp(0.15 + 0.95 * ruffle, 0.15, 1.8) * chopK * (1.0 - 0.85 * lane) * mix(1.0, (0.34 + 0.52 * pkG) * pkB * (1.0 - 0.45 * smoothstep(60.0, 220.0, camDist)), pk);
       Nd = normalize(Nd + vec3(-chop.x, 0.0, -chop.y));
     }
 
@@ -837,6 +837,7 @@ const WATER_FRAG = /* glsl */`
     vec3 cShB = mix(cShallow, cMid * 1.35, deepK * 0.55);   // in deep water the lit faces are a brighter blue-green, not the shallows' teal
     vec3 hi1 = mix(mix(cShB, uFoam, 0.05), mix(cMid, uGlint, 0.26), lowLight * 0.8);
     vec3 hi2 = mix(mix(cShB * 1.08, uFoam, 0.26), mix(cMid, uGlint, 0.50), lowLight * 0.8);
+    if (pk > 0.0) { const vec3 lm = vec3(0.3, 0.59, 0.11), gy = vec3(0.92, 1.03, 1.02); hi1 = mix(hi1, gy * dot(hi1, lm), 0.75 * pk); hi2 = mix(hi2, gy * dot(hi2, lm), 0.75 * pk); }   // (no rose of the dawn in the lit faces under a closed sky)
     float hN = clamp(h / max(uFldS, 0.25), -1.3, 1.3), crestK = smoothstep(0.1, 1.2, hN + pinch * 0.6), hollow = smoothstep(0.1, -1.1, hN);
     vec3 col = mix(cMid, cShallow, clamp(0.16 + 0.6 * shallow + 0.22 * crestK * uKeyK, 0.0, 1.0));
     col = mix(col, mix(cMid, cDeep, 0.35), deepK * (0.42 - 0.25 * crestK));
@@ -1074,7 +1075,7 @@ const WATER_FRAG = /* glsl */`
     cloudRef.a *= 0.56 * mix(1.0, 0.45, smoothstep(0.18, 0.6, V.y));
     cloudRef.a *= 1.0 - 0.8 * smoothstep(0.55, 1.3, uWind);   // a whitecapped chop mirrors no cloud shapes (they read as pale smeared sheets)
     skyRef = mix(skyRef, cloudRef.rgb, cloudRef.a);
-    skyRef *= mix(vec3(1.0), vec3(0.87, 1.0, 0.925), pk);   // (a grey sky in green water is not lilac)
+    skyRef = mix(skyRef, mix(skyRef, vec3(dot(skyRef, vec3(0.3, 0.59, 0.11))), 0.6) * vec3(0.85, 1.0, 0.94), pk);   // (a grey sky in green water is not lilac)
     float graze = pow(1.0 - ndv, 4.0);
     float skyAmt = clamp(uSkyK * (0.45 + 1.5 * fres) + fres * (1.0 - ndv) * (1.0 - ndv) * 0.6 + glassy * (0.08 + 0.38 * fres) + graze * 0.8, 0.0, 0.92);
     skyAmt *= 1.0 + pk * 0.45 * (0.5 - pkG);   // (smooth water between the gusts takes more of the grey sky)
@@ -1951,6 +1952,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
         float churn = smoothstep(5.0, 7.4, d) * (1.0 - smoothstep(0.30, 0.80, ue)) * left * sqrt(left) * stern;
         float tr = (1.0 - smoothstep(0.10, 0.36 + 0.3 * vData.z, ue)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life);   // the track down the middle outlives them
         float m = clamp(max(max(arms * 0.92, churn * 0.86), tr * 0.5) * vData.z, 0.0, 0.80);
+        m *= smoothstep(0.0, 0.16, 1.0 - u - 0.34 * clamp(ft.x * 0.7 + ft.z * 0.5 - 0.35, 0.0, 1.0));   // always nothing at the strip's own border, by a ragged line (where the patches pushed an arm outward it was cut there, ruler-straight, from her quarter on)
         float soft = 0.13 + 0.20 * age, foamA = twFoam(ft.x, m, soft, fp) * mix(1.0, 0.5, age);
         float milk = m * (1.0 - 0.35 * age) * 0.58 * (1.0 - uBio) * (1.0 - smoothstep(0.42, 0.95, u + (ft.z - 0.5) * 0.7 + (ft.x - 0.5) * 0.25));                         // the air in the water between the patches: one soft wake, not scraps
         float a = max(foamA * 0.92, milk); a = mix(a, a * 0.4, uDive);
