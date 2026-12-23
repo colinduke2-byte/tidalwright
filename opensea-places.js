@@ -178,6 +178,7 @@ export function seaPlaces(env, kit) {
       for (const s of [1, -1]) for (const e of [0, 1.1, 2.2]) if (!(s > 0 && e > 1)) rod(q, s * 3.9, 7, 0.62 * LEN + e, 1.2, 18.5, 0.49 * LEN, 0.035, '#332c28', CONE3);
       // her anchor still hove up in the hawse on one side; on the other the chain runs down to the sea
       { const s = -1, t = 0.9, p = sec(t, 0.72); rod(q, s * (p[0] + 0.25), p[1] + 1, t * LEN, s * (p[0] + 0.3), p[1] - 1.7, t * LEN - 0.2, 0.17, '#3b332f'); rod(q, s * (p[0] + 0.3), p[1] - 1.7, t * LEN - 1.3, s * (p[0] + 0.3), p[1] - 1.7, t * LEN + 0.9, 0.17, '#3b332f'); }
+      if (ctx.clock.over()) yield;
       bake(b, q, M);
       { const h = at(sec(0.9, 0.72)[0] + 0.1, sec(0.9, 0.72)[1], 0.9 * LEN), n = 16; for (let k = 0; k < n; k++) { const y0 = mix(h.y, -2, k / n), y1 = mix(h.y, -2, (k + 1) / n); b.add(P.boxG(), h.x + 0.3, (y0 + y1) / 2, h.z, { ry: (k % 2) * 1.57, sx: 0.26, sy: (h.y + 2) / n * 1.15, sz: 0.09, color: k % 3 ? '#5a4238' : '#7d4630' }); } }
       for (const [s, t, g] of [[1, 0.985, 1.13], [1, 0.8, 1.12], [-1, 0.86, 1.12], [-1, 0.74, 1.13], [1, 0.71, 1.12]]) { const p = at(s * (sec(t, 1)[0] - 0.05), top(t) + 0.98, t * LEN + sec(t, 1)[2]); perchedBird(b, p.x, p.y, p.z, rng() * 6, 1.15, s > 0 ? '#2c3230' : '#8d9296'); }
@@ -273,6 +274,7 @@ export function seaPlaces(env, kit) {
       for (const m of MA) for (const s of [1, -1]) for (const e of [-0.9, 0, 0.9]) rod(q, s * 2.6, WAT - 1, m.z + e, s * 0.12, m.h - 5, m.z - 0.3, 0.035, '#3c362c', CONE3);   // shrouds, with rungs between them
       for (const m of MA) for (const s of [1, -1]) for (let y = WAT + 1; y < 25; y += 1.1) { const u = (y - WAT + 1) / (m.h - 4 - WAT), x = mix(2.6, 0.12, u); rod(q, s * x, y, m.z - 0.9 * (1 - u), s * x, y, m.z + 0.9 * (1 - u), 0.028, '#4a4236', CONE3); }
       for (const [i, j] of [[0, 1], [1, 2]]) rod(q, 0, MA[i].h - 2, MA[i].z, 0, MA[j].h - 7, MA[j].z, 0.03, '#3c362c', CONE3);
+      if (ctx.clock.over()) yield;
       bake(b, q, M);
       for (const [k, u] of [[0, 0.2], [1, 0.8], [2, 0.3], [2, 0.42], [3, 0.9], [4, 0.6]]) { const [a, c] = dressed(k), p = at(mix(a[0], c[0], u), mix(a[1], c[1], u) + 0.12, a[2]); perchedBird(b, p.x, p.y, p.z, rng() * 6, 1.05, '#4a4a4c'); }
       const g = far(b, 2400); const line = (k, u0, u1, dr) => { const [a, c] = dressed(k); return { a: a.map((v, i) => mix(v, c[i], u0)), b: a.map((v, i) => mix(v, c[i], u1)), drops: dr }; };
@@ -403,13 +405,18 @@ export function seaPlaces(env, kit) {
       if (ctx.clock.over()) yield;
       // the mainmast leans but holds; the fore is broken off and hangs in its own rigging; the mizzen is a stump
       spar(q, [0, D - 1, 0], [0.4, 24, -2.6], 0.4, 0.16, '#a08a68'); q.add(P.cylG(), 0.2, 15.6, -1.6, { sx: 2.3, sy: 0.22, sz: 2.3, color: '#7d684c' });
+      if (ctx.clock.over()) yield;
       const Y1 = [[-6, 12.2, -0.9], [6, 14.4, -0.9]], Y2 = [[-4, 19.2, -2], [4.2, 18, -2]]; spar(q, ...Y1, 0.17, 0.1, '#8a7354'); spar(q, ...Y2, 0.13, 0.08, '#8a7354');
       spar(q, [0, D - 1, 10], [0.1, 12.6, 9.6], 0.38, 0.32, '#a08a68'); for (let k = 0; k < 4; k++) q.add(CONE3, 0.1 + Math.sin(k * 1.6) * 0.2, 13, 9.6 + Math.cos(k * 1.6) * 0.2, { sx: 0.24, sy: 1 + k * 0.2, sz: 0.24, color: '#d0b98c' }); spar(q, [0.3, 12.2, 9.4], [6.4, 1.4, 6], 0.3, 0.14, '#97805e');
+      if (ctx.clock.over()) yield;
       spar(q, [0, D - 1, -9.4], [0, 9.6, -9.7], 0.32, 0.26, '#a08a68'); spar(q, [0, D + 1.4, 15.6], [0.3, D + 5.4, 25], 0.34, 0.13, '#97805e');
       for (const s of [1, -1]) for (const e of [-1.2, -0.3, 0.6]) if (!(s > 0 && e < -1)) rod(q, s * 4.1, D + 0.6, e, 0.3, 19, -2, 0.035, '#3c342b', CONE3); for (let y = D + 2; y < 15; y += 1.05) { const u = (y - D - 0.6) / (19 - D - 0.6), x = -mix(4.1, 0.3, u); rod(q, x, y, mix(-1.2, -2, u), x, y, mix(0.6, -2, u), 0.028, '#4a4236', CONE3); }
+      if (ctx.clock.over()) yield;
       rod(q, 0.3, D + 5.2, 24.4, 0.4, 20, -2.2, 0.03, '#3c342b', CONE3); rod(q, 0, 9.4, -9.7, 0.4, 22, -2.4, 0.03, '#3c342b', CONE3);
       { let a = null; for (let i = 0; i <= 15; i++) { const t = 0.05 + i / 15 * 0.92; for (const s of [-1]) { const p = H.pt(t, 1, s), e = [p.x, H.top(t) + 0.8, p.z]; if (i % 6 !== 4) rod(q, p.x, H.top(t) - 0.1, p.z, ...e, 0.06, '#7d684c', P.boxG()); if (a && i % 6 !== 4 && i % 6 !== 5) rod(q, ...a, ...e, 0.06, '#8a7354', P.boxG()); a = e; } } }
+      if (ctx.clock.over()) yield;
       bake(b, q, M);
+      if (ctx.clock.over()) yield;
       for (const [p, y] of [[at(-5.2, 12.5, -0.9), 0], [at(-3, 12.9, -0.9), 1], [at(3.5, 18.3, -2), 2], [at(0.3, D + 5.5, 24.8), 3], [at(-2, D + 2.55, -13), 4]]) perchedBird(b, p.x, p.y, p.z, y * 1.9, 1.1, '#4a4a4c');
       const g = far(b, 3000), ln = (Y, u0, u1, drops) => ({ a: Y[0].map((v, i) => mix(v, Y[1][i], u0)), b: Y[0].map((v, i) => mix(v, Y[1][i], u1)), drops }); g.add(rags([ln(Y1, 0.04, 0.44, [2.4, 4.4, 1.8, 3.6, 0.9]), ln(Y1, 0.6, 0.97, [0.8, 2.6, 3.4, 1.2]), ln(Y2, 0.5, 0.96, [0.7, 2.8, 1.6, 3, 0.8])], M)); return g;
     };
