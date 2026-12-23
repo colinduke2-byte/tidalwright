@@ -419,6 +419,10 @@ export function applyWaterTint(mat, onShader, key = '') {
           // the blue of the water all round fills the sides the sun does not reach, so shapes turn from sunlit to blue, not to grey
           vec3 lit = twBase * att * (1.0 + ${SANDY.test(key) ? '0.02' : '0.22'} * up) + twBase * mix(uTwUwFog[1], vec3(dot(uTwUwFog[1], vec3(0.2126, 0.7152, 0.0722))) * vec3(0.85, 1.0, 1.15), 0.88 * twEye) * (0.75 - 0.6 * up + ${glf(SEA_LOOK.deepFill)} * smoothstep(5.0, 20.0, depth)) * (1.0 - exp(-depth * 0.35)) + uCaustic * caus * 0.6 * att.g;
           vec3 twSp = twSpot(vTwWorld, twNn); lit += diffuseColor.rgb * (twLamp + twSp * (1.9 - 1.25 * min(max(diffuseColor.r, diffuseColor.g), 1.0))); float twLitK = 1.0 - 0.7 * min(twSp.g * 1.6, 1.0);   // (what the torch lights cuts through the dark water)
+          { // Nothing under water is one pure colour: the water between always lends the channels a surface lacks. Past purityK the spread between the strongest and the
+            // weakest channel is eased toward purityMax, so a blue fish, a yellow fin or a red fan by the lens stays rich and never glares (tests/coral/squares.mjs).
+            float twHi = max(lit.r, max(lit.g, lit.b)), twSpr = twHi - min(lit.r, min(lit.g, lit.b));
+            if (twSpr > ${glf(SEA_LOOK.purityK)}) { float twSp2 = ${glf(SEA_LOOK.purityMax)} - ${glf(SEA_LOOK.purityMax - SEA_LOOK.purityK)} * exp((${glf(SEA_LOOK.purityK)} - twSpr) / ${glf(SEA_LOOK.purityMax - SEA_LOOK.purityK)}); lit.rgb = twHi - 0.4 * (twSpr - twSp2) - (twHi - lit.rgb) * (twSp2 / twSpr); } }
           if (uTwSpotFl > 0.0) {   // the blue-glass lamp (divelights.js): saturated colours glow their own hue in its cone, sand and rock stay dark
             float twMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), twSat = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - twMn;
             vec3 twHue = (diffuseColor.rgb - twMn) / max(twSat, 0.001);
@@ -428,10 +432,6 @@ export function applyWaterTint(mat, onShader, key = '') {
           vec3 twFogC = twUp > 0.0 ? mix(uTwUwFog[1], uTwUwFog[0], smoothstep(0.0, 1.0, twUp)) : mix(uTwUwFog[1], uTwUwFog[2], smoothstep(0.0, 1.0, -twUp));
           // with distance the water takes red first, then green: far things go blue-green before they are lost in it
           gl_FragColor.rgb = mix(lit, twFogC, twLitK - twLitK * exp(-twDist * (1.0 + twDist * 0.012) * mix(0.36, 1.0, smoothstep(${/wreck/.test(key) ? '14.0, 64.0' : '8.0, 36.0'}, twDist)) * uTwUw.y * vec3(1.5, 1.0, 0.84)));   // (more than in step with the distance: clear near by, and no edge where the far floor ends)
-          { // Nothing under water is one pure colour: the water between always lends the channels a surface lacks. Past purityK the spread between the strongest and the
-            // weakest channel is eased toward purityMax, so a blue fish, a yellow fin or a red fan by the lens stays rich and never glares (tests/coral/squares.mjs).
-            float twHi = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)), twSpr = twHi - min(gl_FragColor.r, min(gl_FragColor.g, gl_FragColor.b));
-            if (twSpr > ${glf(SEA_LOOK.purityK)}) { float twSp2 = ${glf(SEA_LOOK.purityMax)} - ${glf(SEA_LOOK.purityMax - SEA_LOOK.purityK)} * exp((${glf(SEA_LOOK.purityK)} - twSpr) / ${glf(SEA_LOOK.purityMax - SEA_LOOK.purityK)}); gl_FragColor.rgb = twHi - 0.4 * (twSpr - twSp2) - (twHi - gl_FragColor.rgb) * (twSp2 / twSpr); } }
         } else {
         if (vTwWorld.y < uTwSea) {
           float depth = uTwSea - vTwWorld.y;
