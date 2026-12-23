@@ -85,7 +85,7 @@ export function waterMaterial(look = null) {
           float edge = (1.0 - smoothstep(0.15, 0.95, r2 * (0.5 + 1.5 * vn(p * 1.3 + 3.0)))) * (1.0 - smoothstep(0.8, 1.0, r2));
           vec2 q = p + 0.4 * (vec2(n2, vn(p * 2.0 - 7.0)) - 0.5); float w = max(0.3 - 0.2 * smoothstep(0.0, 0.6, u), min(0.3, 2.5 * fwidth(p.x)));
           float net = 1.0 - smoothstep(w * 0.35, w, min(abs(vn(q * 3.1 + 3.0) - 0.5), 1.25 * abs(vn(q * 6.3 - 8.0) - 0.5)));
-          a = smoothstep(0.26 + 0.1 * u, 0.6 + 0.2 * u, n * edge * 1.5) * mix(1.0, net, smoothstep(0.0, 0.22, u)) * (0.8 + 0.2 * n3) * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.4, 1.0, u)) * 0.8;
+          a = smoothstep(0.26 + 0.1 * u, 0.6 + 0.2 * u, n * edge * 1.5) * mix(1.0, net, 0.35 + 0.65 * smoothstep(0.0, 0.2, u)) * (0.8 + 0.2 * n3) * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.4, 1.0, u)) * 0.8;
           col = mix(uCol, uSea, 0.12 + 0.3 * u);
         } else if (kind < 2.5) { a = (1.0 - smoothstep(0.55, 1.0, r2)) * (1.0 - smoothstep(0.85, 1.0, u)); col = uCol * mix(vec3(0.44, 0.52, 0.6), vec3(1.0), smoothstep(-0.5, 0.4, vUv.x)); }
         else if (kind < 3.5) {
@@ -365,7 +365,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
       }
     }
     if (back >= 0 && U < 0.9) {   // lying there, awash: the swell laps at it and small broken wavelets go out from its sides
-      A[5] += dt * k * 1.6; if (A[5] > 1) { A[5] = rr(-0.5, 0.2); const i = front + Math.floor(r() * (back - front + 1)), sd = r() < 0.5 ? -1 : 1, w = G.w[i] * s + 0.05, a = yaw + sd * (Math.PI / 2 + rr(-0.5, 0.5)); for (let q = 0; q < 2; q++) { const e = w + q * (0.16 + 0.12 * big); crest(x + fxx * G.z[i] * s + Math.sin(a) * e, z + fzz * G.z[i] * s + Math.cos(a) * e, a + Math.PI / 2, Math.sin(a) * 0.3, Math.cos(a) * 0.3, (0.2 + 0.25 * big) * rr(0.8, 1.3), rr(1.3, 2.1), 0.8 - 0.25 * q); } }
+      A[5] += dt * k * 1.6; if (A[5] > 1) { A[5] = rr(-0.5, 0.2); const i = front + Math.floor(r() * (back - front + 1)), sd = r() < 0.5 ? -1 : 1, w = G.w[i] * s + 0.05, a = yaw + sd * (Math.PI / 2 + rr(-0.5, 0.5)); for (let q = 0; q < 2; q++) { const e = w + q * (0.16 + 0.12 * big); crest(x + fxx * G.z[i] * s + Math.sin(a) * e, z + fzz * G.z[i] * s + Math.cos(a) * e, a + Math.PI / 2, Math.sin(a) * 0.3, Math.cos(a) * 0.3, (0.32 + 0.25 * big) * rr(0.8, 1.3), rr(1.3, 2.1), 1.15 - 0.35 * q); } foamAt(x + fxx * G.z[i] * s + Math.sin(a) * w, z + fzz * G.z[i] * s + Math.cos(a) * w, 0.05, 0.12 + 0.2 * big, rr(1.8, 3), 0.8, 0.1); }
     }
     // a whale's footprint: each beat of the fluke close under the sea turns up a round smooth patch, and one more as it goes under
     if (G.print) {
