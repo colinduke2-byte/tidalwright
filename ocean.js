@@ -1365,9 +1365,10 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
     softTex.minFilter = softTex.magFilter = THREE.LinearFilter; softTex.needsUpdate = true;
     uniforms[softKey].value = softTex;
   }
-  const bakeSoft = (src) => {
+  let softRow = 0;   // rows of the soft copy worked out for the map being baked
+  const softRows = (src, done) => {   // the rows of it that the first `done` rows of the map settle (each needs one more row of cells below)
     const N = DEPTH_N;
-    for (let j = 0; j < SN; j++) for (let i = 0; i < SN; i++) {   // 4 x 4 box: mean depth (as encoded), share of cliff cells
+    for (; softRow < SN && (softRow * 4 + 4 < done || done >= N); softRow++) for (let i = 0, j = softRow; i < SN; i++) {   // 4 x 4 box: mean depth (as encoded), share of cliff cells
       let a = 0, c = 0;
       for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) {
         const x = i * 4 + u, y = j * 4 + v, x0 = Math.max(0, x - 1), x1 = Math.min(N - 1, x + 1), y0 = Math.max(0, y - 1), y1 = Math.min(N - 1, y + 1);
@@ -1377,6 +1378,8 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
       }
       softA[j * SN + i] = a / 16; softD[j * SN + i] = c / 16;
     }
+  };
+  const bakeSoft = () => {
     for (let j = 0, o = 0; j < SN; j++) for (let i = 0; i < SN; i++, o += 4) { softB[o] = blur3(softA, i, j); softB[o + 1] = clamp(blur3(softD, i, j), 0, 1) * 255; }
     softTex.needsUpdate = true;
   };
@@ -1405,16 +1408,16 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
     }
   };
   const checkChanges = () => {
-    if (REGION.pkg.atlas !== regionSeen) { regionSeen = REGION.pkg.atlas; forget(); }
+    if (REGION.pkg.atlas !== regionSeen) { regionSeen = REGION.pkg.atlas; forget(); if (row >= 0) countFresh(); }
     const g = groundDirtySince(groundSeen);
     if (g.seq === groundSeen) return;
     if (g.boxes.length < g.seq - groundSeen) forget();   // some boxes already fell off terrain.js's list: trust nothing
     else for (const D of g.boxes) {
       if (!(Number.isFinite(D.x0) && Number.isFinite(D.z0) && Number.isFinite(D.x1) && Number.isFinite(D.z1))) { forget(); break; }
       if (baked) dirtyCells(prevOk, cx, cz, DEPTH_N, D);
-      if (row > 0) dirtyCells(backOk, nx, nz, row, D);
+      if (row >= 0) dirtyCells(backOk, nx, nz, Math.min(DEPTH_N, row + 1), D);
     }
-    groundSeen = g.seq;
+    groundSeen = g.seq; if (row >= 0) countFresh();
   };
   const startBake = () => {   // map the new map's columns and rows onto the published map's (exact float equality of the sample points)
     for (let i = 0; i < DEPTH_N; i++) { colSrc[i] = -1; rowSrc[i] = -1; }
@@ -1425,41 +1428,52 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
       const t = i + dj; if (t >= 0 && t < DEPTH_N && xAt(cz, t) === xAt(nz, i)) rowSrc[i] = t;
     }
   };
-  const bakeRows = (count) => {
-    for (let end = Math.min(DEPTH_N, row + count); row < end; row++) {
+  // A bake takes as many frames as it has always taken (a row count each), but the ground calls, which are what it costs, are shared out
+  // evenly: sailing north or south the new cells lie together in a few rows, and a frame used to take twelve rows of them at once.
+  let col = 0, framesLeft = 0, fresh = 0;   // where the bake stands in its row; frames it has left; ground calls it still needs (counted)
+  const isKept = (i) => rowSrc[row] >= 0 && colSrc[i] >= 0 && prevOk[rowSrc[row] * DEPTH_N + colSrc[i]] === 1;
+  const countFresh = () => {
+    const r = row, c = col; fresh = 0;
+    for (; row < DEPTH_N; row++, col = 0) for (let i = col; i < DEPTH_N; i++) if (!isKept(i)) fresh++;
+    row = r; col = c;
+  };
+  const bakeSome = () => {   // one frame of it
+    let calls = framesLeft > 1 ? Math.ceil(fresh / framesLeft) : Infinity; framesLeft--;
+    for (; row < DEPTH_N; row++, col = 0) {
       const z = nz + (row + 0.5 - DEPTH_N / 2) * DEPTH_CELL, t = rowSrc[row], o = row * DEPTH_N;
-      for (let i = 0; i < DEPTH_N; i++) {
-        const s = colSrc[i];
+      for (; col < DEPTH_N; col++) {
+        const i = col, s = colSrc[i];
         if (t >= 0 && s >= 0 && prevOk[t * DEPTH_N + s]) { back[o + i] = pub[t * DEPTH_N + s]; backOk[o + i] = 1; stats.reused++; continue; }
-        const d = -world.groundAt(nx + (i + 0.5 - DEPTH_N / 2) * DEPTH_CELL, z); stats.groundAt++;
+        if (calls-- <= 0) { if (softTex) softRows(back, row); return; }
+        const d = -world.groundAt(nx + (i + 0.5 - DEPTH_N / 2) * DEPTH_CELL, z); stats.groundAt++; fresh--;
         back[o + i] = Math.sqrt(clamp((d + 2) / DEPTH_RANGE, 0, 1)) * 255;   // sqrt: fine near the shore, reaches 80 m
         backOk[o + i] = 1;
       }
     }
-    if (row >= DEPTH_N) {   // finished: publish
-      tex.image.data.set(back); tex.needsUpdate = true;
-      prevOk.set(backOk);
-      if (softTex) bakeSoft(back);
-      cx = nx; cz = nz; row = -1; baked = true;
-      uniforms['uDepthRect' + key].value.set(cx, cz, DEPTH_SIZE);
-    }
+    if (softTex) softRows(back, row);
+    if (framesLeft > 0) return;   // (all sampled before its last frame: it is still shown in the frame it always was)
+    tex.image.data.set(back); tex.needsUpdate = true;   // finished: publish
+    prevOk.set(backOk);
+    if (softTex) bakeSoft();
+    cx = nx; cz = nz; row = -1; baked = true;
+    uniforms['uDepthRect' + key].value.set(cx, cz, DEPTH_SIZE);
   };
   return {
     attach(w) { if (w !== world) forget(); world = w; },
     // The origin moved (origin.js): the baked map stays where it was in the world, so only its rectangle moves.
     shift(dx, dz) {
       cx -= dx; cz -= dz; nx -= dx; nz -= dz;
-      forget();   // (the lattice moves off the cells: 4096 m is not a whole number of them)
+      forget(); if (row >= 0) countFresh();   // (the lattice moves off the cells: 4096 m is not a whole number of them)
       if (baked) uniforms['uDepthRect' + key].value.set(cx, cz, DEPTH_SIZE);
     },
     update(focus) {
       if (!world || typeof world.groundAt !== 'function') return;
       checkChanges();
-      if (row >= 0) { bakeRows(DEPTH_ROWS); return; }
+      if (row >= 0) { bakeSome(); return; }
       if (!baked || Math.abs(focus.x - cx) > DEPTH_REBAKE || Math.abs(focus.z - cz) > DEPTH_REBAKE) {
-        nx = Math.round(focus.x / DEPTH_CELL) * DEPTH_CELL; nz = Math.round(focus.z / DEPTH_CELL) * DEPTH_CELL; row = 0;
-        startBake();
-        bakeRows(baked ? DEPTH_ROWS : DEPTH_N);   // first bake is done in one go
+        nx = Math.round(focus.x / DEPTH_CELL) * DEPTH_CELL; nz = Math.round(focus.z / DEPTH_CELL) * DEPTH_CELL; row = col = softRow = 0;
+        startBake(); framesLeft = baked ? Math.ceil(DEPTH_N / DEPTH_ROWS) : 1;   // the first bake is done in one go
+        if (baked) countFresh(); bakeSome();
       }
     },
     stats, tex, busy: () => row >= 0,
