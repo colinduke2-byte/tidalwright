@@ -77,7 +77,7 @@ export const REEF_FISH = {
   // A cleaning station (the shrimps on the three biggest heads): every few seconds one fish of the head's school comes down, hangs
   // nose up over the shrimps and holds still for them. wait, stay: s; up: m over the head's top.
   clean: { stations: 3, wait: [6, 16], stay: [7, 12], up: 0.34 },
-  near: { r: 6.5, max: 72 },   // m from the lens, and how many at most, that are drawn in their full shape
+  near: { r: 6, max: 48 },   // m from the lens, and how many at most, that are drawn in their full shape
   rCap: 4,               // heads bigger than this (m) get no more fish (outer sites have heads up to 8 m)
   move: {
     rove: 0.45,          // m/s: a blue tang herd travelling between heads
@@ -1208,7 +1208,7 @@ function createBottom(scene, A, world, rng) {
   for (const h of A.holes.slice(0, 8)) for (let j = 0; j < 2; j++) { const a = rng() * TAU; urch.push({ hx: h.x - h.nx * 0.2 + Math.sin(a) * 0.4, hz: h.z - h.nz * 0.2 + Math.cos(a) * 0.4, ox: h.nx * (1 + rng()), oz: h.nz * (1 + rng()), s: 0.8 + rng() * 0.5 }); }
   for (const l of A.ledges.slice(0, 6)) for (let j = 0; j < 2; j++) { const a = rng() * TAU; urch.push({ hx: l.x + Math.sin(a) * 0.5, hz: l.z + Math.cos(a) * 0.5, ox: Math.sin(a) * 1.1, oz: Math.cos(a) * 1.1, s: 0.8 + rng() * 0.5 }); }
   for (const u of urch) { u.x = u.hx; u.z = u.hz; u.yaw = rng() * TAU; }
-  for (const h of A.heads.slice(0, 10)) for (let j = 0; j < 2; j++) { const [x, z, a] = foot(h, 0.3); urch.push({ x, z, hx: x, hz: z, ox: Math.sin(a) * 1.2, oz: Math.cos(a) * 1.2, s: 0.7 + r2() * 0.5, yaw: r2() * TAU }); }
+  for (const h of A.heads.slice(0, 10)) { const [x, z, a] = foot(h, 0.3); urch.push({ x, z, hx: x, hz: z, ox: Math.sin(a) * 1.2, oz: Math.cos(a) * 1.2, s: 0.7 + r2() * 0.5, yaw: r2() * TAU }); }
   kind('urchin', urchinGeo(), lifeMat('urchin', {
     vert: 'transformed.xz += vec2(sin(uTime * 1.1 + aP.y * 1.7), cos(uTime * 0.9 + aP.y * 2.3)) * 0.035 * aP.x * aP.x;',
   }), urch, 0, (it, i) => (i % 3 === 0 ? C('#6e3488') : i % 3 === 1 ? C('#33293c') : C('#a03a44')), true);

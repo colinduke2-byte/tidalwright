@@ -601,7 +601,7 @@ export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, ne
   const blobs = [];
   function rockBlob(x, y, z, sx, sy, sz, ry = R() * TAU, col = '#857f78', collide = true, detail = 1) {
     const base = C(col);
-    sb.add(blobGeo(Math.max(sx, sz) > 1.3 ? detail + 1 : detail, 0.26, R() * 60), mat(x, y, z, (R() - 0.5) * 0.3, ry, (R() - 0.5) * 0.3, sx, sy, sz), (v) => { const c = rockCol(base)(v); return c.lerp(TURF, sm(y + sy * 0.5, y + sy, v.y) * 0.3); }, { jitter: 0.1 });
+    sb.add(blobGeo(Math.max(sx, sz) > 1.6 ? detail + 1 : detail, 0.26, R() * 60), mat(x, y, z, (R() - 0.5) * 0.3, ry, (R() - 0.5) * 0.3, sx, sy, sz), (v) => { const c = rockCol(base)(v); return c.lerp(TURF, sm(y + sy * 0.5, y + sy, v.y) * 0.3); }, { jitter: 0.1 });
     if (collide) colliders.push({ x, y, z, r: Math.min(sx, sy, sz) * 0.92 });
     blobs.push({ x, y, z, sx, sy, sz });
   }
