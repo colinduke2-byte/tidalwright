@@ -70,7 +70,8 @@ const regions = { coral: (await import('../../regions/coral/region.js')).default
 const CARIB = new Set(Object.keys(F.PLANTS)), COLD = new Set(Object.keys(FC.COLD_PLANTS));
 // the triangle allowance (what the new sets draw from the viewpoint) and the viewpoint: a landing, the town, the village
 const VIEW = {
-  cliffs: { tris: 60000, at: (K) => K.anchors.townSite }, kelprock: { tris: 30000, at: (K) => K.I }, whalebone: { tris: 40000, at: (K) => K.anchors.jetty || K.I },
+  cliffs: { tris: 60000, at: (K) => K.anchors.townSite }, kelprock: { tris: 30000, at: (K) => K.I }, whalebone: { tris: 60000, at: (K) => K.anchors.jetty || K.I },   // (since her hollows were cut, more of the sea grapes stand by the jetty; the island as a whole draws less than it did)
+ 
   volcano: { tris: 110000, at: (K) => K.I }, cays: { tris: Infinity, at: (K) => K.I }, 'coral-ringwater': { tris: 140000, at: (K) => K.anchors.village }, 'coral-shearwater': { tris: 120000, at: (K) => K.anchors.spring },
   'north-longfjord': { tris: 110000, at: (K) => K.anchors.town }, 'north-skerries': { tris: 50000, at: (K) => K.anchors.stack },
 };

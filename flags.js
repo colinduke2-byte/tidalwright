@@ -75,7 +75,7 @@ const BURGEE_AT = { ketch: 'aft', lugger: 'aft', junk: 'fore', brig: 'aft', barq
 // grill. The junk's bow is a flat transom with her eyes on it. The brig's and the barque's bows carry the knee of the head and
 // its trailboards (brig.js), which take the whole bow where the scrolls would run. tests/flags/flags-node.mjs checks every boat that offers a
 // thing really builds it.
-export const NO_ROOM = { yacht: ['carving'], junk: ['scrolls'], brig: ['scrolls'], barque: ['scrolls'] };
+export const NO_ROOM = { yacht: ['carving'], junk: ['carving', 'scrolls'], brig: ['scrolls'], barque: ['scrolls'] };
 export function traitsOf(tier) {
   const G = RIG[tier]; if (!G) return {};
   const small = !!G.small, id = TIERS[tier] && TIERS[tier].id, rig = !!(G.masts && G.masts.length);
