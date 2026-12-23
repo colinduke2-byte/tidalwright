@@ -228,7 +228,9 @@ for (const I of IS) {
   const fr = mod.buildFar(I, ctx), fg = fr && (fr.group || fr);
   if (fg) fg.traverse((o) => { if (o.isMesh || o.isLine) { far++; for (const m of [].concat(o.material)) mats.add(m); } });
   ok(`${I.id}: buildFar() makes a far group (${far} meshes)`, !!fg && far > 0);
-  const own = [...mats].filter((m) => !shared.has(twinBase(m) ?? m) && !warmList.has(m));
+  // (the kit's plume makes a material a plume, all of one program that prewarm.js homeWarm links at the start: known by its text)
+  const PL = shore.plume(0, 0, 0, { count: 1 }).obj.material, plumed = (m) => m.isShaderMaterial && m.vertexShader === PL.vertexShader && m.fragmentShader === PL.fragmentShader;
+  const own = [...mats].filter((m) => !shared.has(twinBase(m) ?? m) && !warmList.has(m) && !plumed(m));
   ok(`${I.id}: every material is one the home islands already draw or one warm() lists`, !own.length, own.map((m) => m.name || m.type).join(', '));
   r.update(0.1, 1, { x: I.x, z: I.z }); r.dispose();
 }
