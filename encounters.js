@@ -43,6 +43,7 @@
 // they roll no number and the open-sea rolls are as they were.
 // The voyage's stores (g.voyage.stores = { water, food } in crew-days, task 3.3) are read and written only through
 // voyageStores() and addStores() below, which tolerate a voyage with no stores yet; with no voyage the trader has nothing to sell.
+import { newSwimmer, swimStep, poseSwim } from './sealswim.js';   // how seals and sea lions live in the water
 import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import * as THREE from 'three';
@@ -64,7 +65,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { bodyFrame } from './fishrig.js'; import { sealGround } from './sealrig.js';
 import { SPECIES, SITES, buildSpeciesMesh, speciesById } from './sealife.js';
 import { sharedDay } from './net.js';           // Phase 13 (2.3): the north's schedules run on the host's day in co-op
-import { BALL_SOURCES } from './birds.js';      // Phase 13 (2.3): a bubble net is a bait ball for the sea birds
+import { BALL_SOURCES, flockOf } from './birds.js';      // Phase 13 (2.3): a bubble net is a bait ball for the sea birds
 import { zoneAt, isHome, home as homeRegion, warmWater } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
 import { BendTracker, turnRef } from './swimbend.js';   // bodies curve into turns
 import { PoseFilter } from './swimpose.js';
@@ -167,9 +168,14 @@ class Herd {
     if (this.pose) for (let i = 0; i < n; i++) this.pose.ph[i] = this.ph[i];
     scene.add(this.mesh);
   }
-  set(i, x, y, z, yaw, pitch, roll, s = 1) {
+  /** A seal or sea lion in the water (sealswim.js): its own mind moved it, smoothly, so nothing is filtered. */
+  swimmer(i, b, dt, s = 1) {
+    this.dt[i] = dt; this.dry[i] = 0; this.archAdd[i] = 0; if (this.pose) { this.pose.reset(i); this.pose.ph[i] = b.ph; this.pose.amp[i] = 1; } this.ph[i] = b.ph; this.amp[i] = b.amp; poseSwim(b, this.land.array, this.gait.array, i * 4);
+    this.set(i, b.x, b.y, b.z, b.yaw, b.pitch, b.roll, s, true); this.archAttr.array[i] += (clamp(b.pr * 0.5, -1, 1) - this.archAttr.array[i]) * Math.min(1, dt * 3); if (b.blow) this.blow(i);
+  }
+  set(i, x, y, z, yaw, pitch, roll, s = 1, own = false) {
     const P = this.pose;
-    if (P && P.step(i, this.dt[i], x, y, z, yaw, pitch, roll)) {
+    if (!own && P && P.step(i, this.dt[i], x, y, z, yaw, pitch, roll)) {
       yaw = P.yaw[i]; pitch = P.pitch[i]; roll = P.roll[i]; this.archAttr.array[i] = P.arch[i];
       // a whale at the surface to breathe glides on slow, gentle strokes
       if (this.autoBeat) P.beat(i, this.dt[i], this.rate[i], P.group === 'whale' && y > -2.4 ? 0.6 : 1, s); else P.ph[i] = this.ph[i];
@@ -178,7 +184,7 @@ class Herd {
     if (this.dry[i]) { this.up[i] = TIDE.y; this.tilt[i] = 0; this.touch[i].on = false; }   // (on land: no wave lifts it)
     else if (WATER) {   // the script knows a flat sea: near the surface the animal rides the real one, in the air it keeps the height it left at
       const dt = this.dt[i], L = this.sp.length * s;
-      if (y < 0.3 || !(dt > 0)) { const w = WATER.lift(x, z, y, L); this.up[i] = dt > 0 && this.pose?.seen[i] ? this.up[i] + (w - this.up[i]) * Math.min(1, dt * (L > 6 ? 1.6 : 5)) : w; }
+      if (y < 0.3 || !(dt > 0)) { const w = WATER.lift(x, z, y, L); this.up[i] = dt > 0 && (own || this.pose?.seen[i]) ? this.up[i] + (w - this.up[i]) * Math.min(1, dt * (L > 6 ? 1.6 : 5)) : w; }
       if (L < 7 && y < 0.1 && y > -1.6 && dt > 0) { const e = L * 0.35, fx = Math.sin(yaw) * e, fz = Math.cos(yaw) * e, w = Math.atan2(WATER.surf(x + fx, z + fz) - WATER.surf(x - fx, z - fz), 2 * e) * (1 + Math.min(0, y) / 1.6); this.tilt[i] += (w - this.tilt[i]) * Math.min(1, dt * 6); } else this.tilt[i] *= Math.exp(-dt * 3);
       pitch += this.tilt[i];   // it lies along the wave's slope
       y += this.up[i]; WATER.touch(this.touch[i], this.shape, x, y, z, yaw, pitch, roll, s, dt);
@@ -1416,12 +1422,9 @@ function makeSeaLions(K, c, forced) {
   // on the rock: a big dark bull, cows, and a pup close by its mother
   spots.forEach((s, j) => { s.home = { x: s.x, z: s.z }; s.r = newRest(s.ph); s.k = j === 0 ? 1.28 : j === 2 ? 0.55 : 0.88 + 0.16 * restHash(s.ph, 9); s.st = 'out'; s.calm = 0; s.w = null; s.shy = (j === 0 ? 0.55 : 1) * (0.75 + 0.5 * restHash(s.ph, 4)); });
   if (NH > 2) { const m = spots[1], p = spots[2], x = m.x + Math.cos(m.yaw) * 1.3, z = m.z - Math.sin(m.yaw) * 1.3, g = K.ground(x, z); if (g > 0.55 && Math.abs(g - m.y) < 0.6 && clearOf(x, z, 0.6)) { p.x = p.home.x = x; p.z = p.home.z = z; p.y = g; p.yaw = m.yaw + 0.5; } }
-  const W = [], swimmer = (i, x, z, yaw) => ({ i, x, z, y: -0.5, yaw, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0, k: 1, ang: rnd(0, TAU), rad: rnd(2.8, 5), dir: rand() < 0.5 ? 1 : -1, act: 'orbit', at: rnd(3, 7), loop: 0, ph: rnd(0, TAU), bub: rnd(1, 4) });
-  for (let i = 0; i < NW; i++) {
-    const a = a0 + rnd(-0.8, 0.8), r = I.r + rnd(10, 30);
-    W.push({ i, k: 0.94 + 0.04 * i, x: I.x + Math.sin(a) * r, z: I.z + Math.cos(a) * r, y: -1.5, yaw: a + Math.PI / 2, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0,
-      ang: rnd(0, TAU), rad: rnd(2.8, 5), dir: rand() < 0.5 ? 1 : -1, act: 'orbit', at: rnd(3, 7), loop: 0, ph: rnd(0, TAU), bub: rnd(1, 4) });
-  }
+  const W = [], swimmer = (i, k, x, z, yaw) => Object.assign(newSwimmer(1 + Math.floor(rand() * 1e6), sp.length * k, 1.9, 6, true), { i, k, x, z, y: -0.5, yaw, ang: rnd(0, TAU), dir: rand() < 0.5 ? 1 : -1, home: null });
+  for (let i = 0; i < NW; i++) { const a = a0 + rnd(-0.8, 0.8), r = I.r + rnd(10, 30), w = swimmer(i, 0.94 + 0.04 * i, I.x + Math.sin(a) * r, I.z + Math.cos(a) * r, a + Math.PI / 2); w.y = -1.5; W.push(w); }
+  const floorY = (x, z) => K.ground(x, z) - TIDE.y, env = { hx: 0, hz: 0, hy: -2, R: 9, floor: floorY, who: null, goal: null, fear: null }, goal = { x: 0, y: -0.5, z: 0, v: 2.4 };
   let barkT = 3, playing = false;
   return {
     species: ['sealion'],
@@ -1444,7 +1447,7 @@ function makeSeaLions(K, c, forced) {
         restStep(s.r, true, L, dt, s.st === 'out' && dP < scare0 * 2.4 ? bearing(s, F) : null, go);
         if (to) {
           const a = Math.atan2(to.x - s.x, to.z - s.z), v = go * sstep(1.5, 0.4, Math.abs(wrapA(a - s.yaw))) * dt; s.yaw = turnTo(s.yaw, a, dt * 2.4); s.x += Math.sin(s.yaw) * v; s.z += Math.cos(s.yaw) * v;
-          if (s.st === 'down' && (K.ground(s.x, s.z) < TIDE.y - 0.6 || Math.hypot(to.x - s.x, to.z - s.z) < 0.5)) { s.st = 'sea'; s.calm = 0; s.goal = null; s.w = swimmer(i, s.x, s.z, s.yaw); s.w.k = s.k; W.push(s.w); K.water.splash(s.x, s.z, 0.34 * s.k, 3.4); K.sound.splash(K.vol(s.x, s.z, 160) * 0.6); continue; }
+          if (s.st === 'down' && (K.ground(s.x, s.z) < TIDE.y - 0.6 || Math.hypot(to.x - s.x, to.z - s.z) < 0.5)) { s.st = 'sea'; s.calm = 0; s.goal = null; s.w = swimmer(i, s.k, s.x, s.z, s.yaw); W.push(s.w); K.water.splash(s.x, s.z, 0.34 * s.k, 3.4); K.sound.splash(K.vol(s.x, s.z, 160) * 0.6); continue; }
           if (s.st === 'climb' && Math.hypot(to.x - s.x, to.z - s.z) < 0.5) { s.st = 'out'; s.goal = null; }
         } else {
           const v = s.r.step * dt; s.yaw = v > 0 && Math.hypot(s.x - s.home.x, s.z - s.home.z) > 0.9 ? turnTo(s.yaw, Math.atan2(s.home.x - s.x, s.home.z - s.z), dt) : s.yaw + s.r.turn * dt; s.x += Math.sin(s.yaw) * v; s.z += Math.cos(s.yaw) * v;
@@ -1457,39 +1460,15 @@ function makeSeaLions(K, c, forced) {
       // in the water: play around a diver who is close, else porpoise along the rock
       const near = inW && Math.hypot(Pp.x - I.x, Pp.z - I.z) < I.r + 160;
       if (near && !playing) playing = true;
-      for (const w of W) {
-        const i = w.i; herd.dry[i] = 0; landPose(herd, i, dt, 0, null);
-        let tx, ty, tz, speed;
-        if (w.home) { tx = w.home.x; tz = w.home.z; ty = -0.5; speed = 2.4; w.act = 'orbit'; }
-        else if (near) {
-          w.at -= dt;
-          if (w.at <= 0) { const r = rand(); w.act = r < 0.35 ? 'dash' : r < 0.6 ? 'loop' : 'orbit'; w.at = w.act === 'loop' ? 3.2 : rnd(3, 7); w.loop = 0; if (w.act === 'dash') w.dir = -w.dir; }
-          w.ang += w.dir * dt * (w.act === 'dash' ? 1.3 : 0.55);
-          const r = w.act === 'dash' ? 1.4 : w.rad;
-          tx = Pp.x + Math.sin(w.ang) * r; tz = Pp.z + Math.cos(w.ang) * r; ty = clamp(Pp.y + 0.8 * Math.sin(t * 0.7 + w.ph), -12, -0.6);
-          speed = w.act === 'dash' ? 5.5 : 3;
-        } else {
-          w.ang += dt * 0.12 * w.dir;
-          const r = I.r + 14 + 6 * Math.sin(w.ph);
-          tx = I.x + Math.sin(w.ang) * r; tz = I.z + Math.cos(w.ang) * r; ty = -1 + 0.9 * Math.sin(t * 1.1 + w.ph); speed = 2.2;
-        }
-        if (w.act === 'loop' && near) {
-          w.loop += dt * 2.1; w.pitch = w.loop; w.y += Math.sin(w.loop) * dt * 2.2;
-          w.x += Math.sin(w.yaw) * Math.cos(w.loop) * 2.6 * dt; w.z += Math.cos(w.yaw) * Math.cos(w.loop) * 2.6 * dt;
-          if (w.loop >= TAU) { w.act = 'orbit'; w.pitch = 0; w.at = rnd(2, 5); }
-        } else {
-          const ex = tx - w.x, ez = tz - w.z, ey = ty - w.y, d = Math.hypot(ex, ez, ey) || 1;
-          const k = damp(2.5, dt); w.vx += (ex / d * speed - w.vx) * k; w.vz += (ez / d * speed - w.vz) * k; w.vy += (ey / d * speed - w.vy) * k;
-          w.x += w.vx * dt; w.y += w.vy * dt; w.z += w.vz * dt;
-          const hs = Math.hypot(w.vx, w.vz);
-          if (hs > 0.2) w.yaw = turnTo(w.yaw, Math.atan2(w.vx, w.vz), dt * 4);
-          w.pitch = lerp(wrapA(w.pitch), Math.atan2(w.vy, Math.max(0.6, hs)), damp(5, dt));
-        }
-        w.roll = lerp(w.roll, near ? 0.9 * Math.sin(t * 0.9 + w.ph) : 0.2 * Math.sin(t + w.ph), damp(2, dt));   // twists as they turn
-        const floor = K.ground(w.x, w.z) - TIDE.y + (w.home ? 0.3 : 0.6); if (w.y < floor) w.y = floor; if (w.y > 0.1) w.y = 0.1;
-        if (near && (w.bub -= dt) <= 0) { w.bub = rnd(2, 6); K.water.bubbles(6, w.x, w.y + 0.2, w.z, 0.14, 0.04, 0.8); }
-        herd.amp[i] = 1; herd.stroke(i, dt, 0.6 + Math.hypot(w.vx, w.vz) / 3);
-        herd.set(i, w.x, w.y, w.z, w.yaw, w.pitch, w.roll, w.k);
+      for (const w of W) {   // each lives its own way (sealswim.js): round a diver who is close, else along the rock
+        const i = w.i; landPose(herd, i, dt, 0, null); env.goal = env.who = null;
+        if (w.home) { goal.x = w.home.x; goal.z = w.home.z; env.goal = goal; }
+        else if (near) { env.who = Pp; env.hx = Pp.x; env.hz = Pp.z; env.hy = clamp(Pp.y, -12, -1.2); env.R = 8; }
+        else { w.ang += dt * 0.05 * w.dir; const r = I.r + 16 + 6 * Math.sin(i * 2.1); env.hx = I.x + Math.sin(w.ang) * r; env.hz = I.z + Math.cos(w.ang) * r; env.hy = -2.2; env.R = 9; }
+        const x0 = w.x, z0 = w.z; swimStep(w, dt, env);
+        for (const o of W) if (o !== w) { const dx = w.x - o.x, dy = w.y - o.y, dz = w.z - o.z, d = Math.hypot(dx, dy, dz); if (d < 1.3 && d > 1e-3) { const f = Math.min(0.9, (1.3 - d) * 2.5) * dt / d; w.x += dx * f; w.z += dz * f; w.y += dy * f * 0.5; } }
+        const least = w.home ? 0.3 : 0.6, floor = floorY(w.x, w.z) + least; if (floor > -0.35 && !w.home) { w.x = x0; w.z = z0; w.v *= Math.exp(-3 * dt); w.tx = I.x + (x0 - I.x) * 1.4; w.tz = I.z + (z0 - I.z) * 1.4; if (w.act === 'circle') { w.act = 'swim'; w.at = 2; } } if (w.y < floor) w.y = Math.min(floor, 0);
+        herd.swimmer(i, w, dt, w.k);
       }
       herd.flush();
       return true;
@@ -1870,28 +1849,24 @@ function makeSquall(K, c, forced) {
 
 // ---- birds pointing to land: a line of land birds flying low and straight past the boat toward the nearest shore ----
 // Said against the bow (wayfinder.js relWords), never as a compass point, so it is a fair sign in Wayfinder mode too.
-const _bird = (() => { const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.18, -0.55, 0.06, -0.08, 0, 0, -0.12, 0, 0, 0.18, 0, 0, -0.12, 0.55, 0.06, -0.08], 3));
-  g.computeVertexNormals(); return g; });
 function makeLandBirds(K, c, forced) {
   const land = K.landAt(c.x, c.z); if (!land) return null;
   const vx = land.x - c.x, vz = land.z - c.z, l = Math.hypot(vx, vz) || 1, ux = vx / l, uz = vz / l, yaw = Math.atan2(ux, uz);
   const brg = bearingOf(ux, uz), n = 6 + Math.floor(rand() * 5);
-  const geo = _bird(), mat = new THREE.MeshBasicMaterial({ color: '#2d2b2a', side: THREE.DoubleSide });
-  const mesh = new THREE.InstancedMesh(geo, mat, n); mesh.name = 'encounter-landbirds'; mesh.frustumCulled = false; K.scene.add(mesh);
+  const F = flockOf(land.cold ? 'puffin' : 'wcpigeon', n), mesh = F.mesh; mesh.name = 'encounter-landbirds'; K.scene.add(mesh);   // (birds.js's own birds: they pass close over the boat)
   const C0 = { x: c.x - ux * 90 + uz * rnd(-30, 30), z: c.z - uz * 90 - ux * rnd(-30, 30) }, v = rnd(11, 14);
-  const B = Array.from({ length: n }, (_, i) => ({ dl: -i * rnd(3, 5), lat: rnd(-6, 6), y: rnd(6, 14), ph: rand() * TAU, f: rnd(5, 7) }));
+  const B = Array.from({ length: n }, (_, i) => ({ dl: -i * rnd(3, 5), lat: rnd(-6, 6), y: rnd(6, 14), ph: rand() * TAU, f: rnd(land.cold ? 5.5 : 4, land.cold ? 7 : 5) * TAU * 0.62 }));
   let said = false;
   const E = {
     species: [], at: C0, outcome: null, bearing: Math.round(brg), land: land.name || null,
     update(dt) {
       C0.x += ux * v * dt; C0.z += uz * v * dt;
-      const a = mesh.instanceMatrix.array;
+      F.begin();
       for (let i = 0; i < n; i++) {
         const b = B[i], x = C0.x + ux * b.dl + uz * b.lat, z = C0.z + uz * b.dl - ux * b.lat, y = b.y + Math.sin(E.t * 0.7 + b.ph) * 0.8;
-        writeTRS(a, i * 16, x, y, z, yaw, 0, 0.5 * Math.sin(E.t * b.f + b.ph), 1.4);
+        F.fly({ x, y, z, yaw, rx: -0.12 * Math.cos(E.t * 0.7 + b.ph), roll: 0.12 * Math.sin(E.t * 0.9 + b.ph), s: F.size, ph: E.t * b.f + b.ph, amp: F.flap });
       }
-      mesh.instanceMatrix.needsUpdate = true;
+      F.end();
       if (!said) {
         said = true; K.witness();
         const rel = relWords(brg, bowBearing(K.boat.heading || 0));
@@ -1901,7 +1876,7 @@ function makeLandBirds(K, c, forced) {
       return fromFocus(K, C0.x, C0.z) < 700 && E.t < 90;
     },
     shift(sx, sz) { C0.x -= sx; C0.z -= sz; },
-    dispose() { K.scene.remove(mesh); geo.dispose(); mat.dispose(); mesh.dispose?.(); if (!E.outcome) E.outcome = 'missed'; },
+    dispose() { K.scene.remove(mesh); F.dispose(); mesh.dispose?.(); if (!E.outcome) E.outcome = 'missed'; },
   };
   return E;
 }
@@ -2476,6 +2451,7 @@ function makeSeals(K, c, forced) {
         yaw: s ? q.heading + Math.PI + rnd(-0.8, 0.8) : rnd(0, TAU), pitch: 0, roll: 0, ph: rnd(0, TAU), tm: rnd(4, 12), calm: 0, path: null });
     });
   }
+  const env = { hx: 0, hz: 0, hy: -2, R: 6, floor: (x, z) => K.ground(x, z) - TIDE.y, who: null, goal: null, fear: null }, goal = { x: 0, y: -0.4, z: 0, v: 1.6 };
   const nH = seals.filter((s) => !s.grey).length, nG = seals.length - nH;
   const herdH = nH ? new Herd(K.scene, hs, nH) : null, herdG = nG ? new Herd(K.scene, gs, nG) : null;
   seals.forEach((s) => { s.herd = s.grey ? herdG : herdH; });
@@ -2507,26 +2483,23 @@ function makeSeals(K, c, forced) {
           s.herd.amp[s.i] = 0.5; s.herd.stroke(s.i, dt, 1.5);
           if (d < 1 || K.ground(s.x, s.z) < TIDE.y - 0.8) { s.st = 'swim'; s.tm = rnd(3, 6); K.water.splash(s.x, s.z, 0.32, 3.6); K.sound.splash(K.vol(s.x, s.z, 160) * 0.6); }
         } else if (s.st === 'swim' || s.st === 'bottle' || s.st === 'home') {
-          const near = inW && dP < 30; s.herd.dry[s.i] = 0; landPose(s.herd, s.i, dt, 0, null); s.roll *= Math.exp(-dt * 3);
-          let tx = s.water.x, tz = s.water.z, ty = -1.2, sp = 1.6;
-          if (s.st === 'home') { const w = toWater({ ...s.home, q: s.q, water: s.water }); tx = w.x; tz = w.z; ty = -0.4; }
-          if (near) { const a = t * 0.35 * (s.i % 2 ? 1 : -1) + s.ph; tx = P.x + Math.sin(a) * 5; tz = P.z + Math.cos(a) * 5; ty = clamp(P.y, -10, -0.8); sp = 2.2; }
-          const ex = tx - s.x, ez = tz - s.z, d = Math.hypot(ex, ez);
-          if (s.st === 'bottle' && !near && d < 3) {   // upright at the surface, head out, turned to whoever it is watching
-            s.y = lerp(s.y, -0.5 + 0.07 * Math.sin(t * 1.3 + s.ph), damp(2, dt)); s.pitch = lerp(s.pitch, 1.3, damp(2, dt)); s.yaw = turnTo(s.yaw, Math.atan2(F.x - s.x, F.z - s.z), dt * 0.8);
-            s.herd.amp[s.i] = 0.2; s.herd.stroke(s.i, dt, 0.3);
-            if (s.tm <= 0) { s.tm = rnd(8, 16); const a = rnd(0, TAU); s.water = { x: s.q.x + Math.sin(a) * (s.q.r + rnd(10, 24)), z: s.q.z + Math.cos(a) * (s.q.r + rnd(10, 24)) }; if (K.ground(s.water.x, s.water.z) > TIDE.y - 1.5) s.water = { x: tx, z: tz }; s.st = 'swim'; }
-          } else {
-            if (d > 0.5) { s.x += ex / d * sp * dt; s.z += ez / d * sp * dt; s.yaw = turnTo(s.yaw, Math.atan2(ex, ez), dt * 2.5); }
-            s.y = lerp(s.y, ty, damp(1.5, dt)); s.pitch = lerp(s.pitch, 0, damp(3, dt));
-            s.herd.amp[s.i] = 1; s.herd.stroke(s.i, dt, 1);
-            if (s.st === 'swim' && d < 3) { s.st = 'bottle'; s.tm = rnd(8, 16); }
-            if (s.st === 'home' && d < 1.5) { s.st = 'climb'; }
-          }
+          // in the water it lives its own way (sealswim.js); off the ledges it mostly hangs upright, head out, watching whoever is about
+          const near = inW && dP < 30; landPose(s.herd, s.i, dt, 0, null); let b = s.b;
+          if (!b) { b = s.b = newSwimmer(1 + Math.floor(s.ph * 1e5) + s.i, s.herd.sp.length * s.z0, 1.3, 4.6, false); b.y = -0.5; b.yaw = s.yaw; b.act = 'swim'; b.at = s.st === 'bottle' ? 0 : 3; } b.x = s.x; b.z = s.z;
+          env.goal = env.who = null; env.hx = near ? P.x : s.water.x; env.hz = near ? P.z : s.water.z; env.hy = near ? clamp(P.y, -10, -1.2) : -2; env.R = near ? 7 : 5;
+          if (s.st === 'home') { const w = s.way ??= toWater({ ...s.home, q: s.q, water: s.water }); goal.x = w.x; goal.z = w.z; env.goal = goal; if (Math.hypot(w.x - s.x, w.z - s.z) < 1.5) { s.st = 'climb'; s.way = null; } }
+          else if (near) { env.who = P; s.watch = 6; if (b.up) { b.up = 0; b.at = 0; } }
+          else if ((s.watch = (s.watch ?? rnd(2, 9)) - dt) <= 0) {   // up it comes, and looks at whoever it is
+            if (s.watch < -14 - 8 * s.z0) { s.watch = rnd(6, 14); const a = rnd(0, TAU), wx = s.q.x + Math.sin(a) * (s.q.r + rnd(10, 24)), wz = s.q.z + Math.cos(a) * (s.q.r + rnd(10, 24)); if (K.ground(wx, wz) < TIDE.y - 2) s.water = { x: wx, z: wz }; }
+            else if (b.act !== 'breath') { if (!b.up || b.act !== 'bottle') { b.act = 'bottle'; b.shy = 1; b.t = 0; b.up = 1; } b.at = 40; b.air = Math.max(b.air, 20); b.see = dP < 160 ? F : null; }
+          } else if (b.up) { b.up = 0; b.see = null; b.at = 0; }
+          const x0 = s.x, z0 = s.z; swimStep(b, dt, env); s.st = s.st === 'home' || s.st === 'climb' ? s.st : b.act === 'bottle' ? 'bottle' : 'swim';
+          { const fl = K.ground(b.x, b.z) - TIDE.y + 0.35; if (fl > -0.5 && s.st !== 'home' && s.st !== 'climb') { b.x = x0; b.z = z0; b.v *= Math.exp(-3 * dt); b.tx = s.water.x; b.tz = s.water.z; if (b.act === 'circle') { b.act = 'swim'; b.at = 2; } } if (b.y < fl) b.y = Math.min(fl, 0); }
+          s.x = b.x; s.y = b.y; s.z = b.z; s.yaw = b.yaw; s.pitch = b.pitch; s.roll = b.roll;
           s.calm = dP > 70 ? s.calm + dt : 0;
           if (s.home && (s.st === 'swim' || s.st === 'bottle') && s.calm > 25 && !near) s.st = 'home';
-          if (s.y > -0.3) s.y = -0.3;
-          const fl = K.ground(s.x, s.z) - TIDE.y + 0.4; if (s.y < fl && s.st !== 'climb') s.y = fl;
+          if (s.st !== 'climb') { s.herd.swimmer(s.i, b, dt, s.z0); continue; }
+          s.b = null;
         } else if (s.st === 'climb') {   // hauling out: up the rock to its own spot
           const ex = s.home.x - s.x, ez = s.home.z - s.z, d = Math.hypot(ex, ez);
           s.yaw = turnTo(s.yaw, Math.atan2(ex, ez), dt * 2.5); s.x += ex / (d || 1) * 0.9 * s.r.push * dt; s.z += ez / (d || 1) * 0.9 * s.r.push * dt;

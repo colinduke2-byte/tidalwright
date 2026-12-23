@@ -36,9 +36,11 @@ import { audio } from './audio.js';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { ZONES, ISLANDS } from './atlas.js';
 import { N, mulberry } from './terrain.js';
-import { SITES } from './sealife.js';
+import { SITES, speciesById } from './sealife.js';
 import { frameBudget } from './lod.js';
-import { SEA } from './sealevel.js';   // the tide (0 while it is off)
+import { SEA } from './sealevel.js';
+import { buildSpeciesMesh } from './fishrig.js';
+import { newSwimmer, swimStep, poseSwim, rnd as srnd } from './sealswim.js';   // how seals and sea lions swim   // the tide (0 while it is off)
 import { touch } from './watertouch.js';   // where her hull opens the mat; the white along it
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
@@ -384,16 +386,6 @@ function otterGeo() {   // a sea otter floating on its back, nose toward +z, bel
   b.quad([-0.06, 0, -0.55], [-0.04, -0.01, -0.95], [0.04, -0.01, -0.95], [0.06, 0, -0.55], fur);   // flat tail
   return b.geometry(false);
 }
-function sealionGeo() {   // nose toward +z
-  const b = new KB(41), coat = C('#6a4a2a').multiplyScalar(1.35), belly = C('#9a7a4a').multiplyScalar(1.3), dark = C('#1a1410');
-  b.add(tube([P3(0, 0, -1.0), P3(0, 0.02, -0.6), P3(0, 0.04, 0), P3(0, 0.05, 0.45), P3(0, 0.07, 0.8), P3(0, 0.06, 1.0)], [0.06, 0.16, 0.26, 0.24, 0.13, 0.05], 8), null, (v) => (v.y < -0.05 ? belly : coat));
-  for (const s of [-1, 1]) {
-    b.quad([s * 0.18, -0.05, 0.38], [s * 0.6, -0.2, 0.18], [s * 0.62, -0.22, 0.02], [s * 0.2, -0.06, 0.12], coat);    // fore flippers
-    b.tri([s * 0.04, 0, -0.95], [s * 0.3, 0.02, -1.3], [s * 0.05, 0.03, -1.25], coat);                                // hind flippers
-    b.add(new THREE.IcosahedronGeometry(1, 0), mat(s * 0.06, 0.12, 0.86, 0, 0, 0, 0.02), dark);
-  }
-  return b.geometry(false);
-}
 function bassGeo() {   // a giant sea bass, 2.2 m, nose toward +z: dark grey with black blotches
   const b = new KB(51), grey = C('#4a4e50').multiplyScalar(1.25), blot = C('#202426'), fin = C('#3a3e40').multiplyScalar(1.2);
   const body = tube([P3(0, 0, -1.0), P3(0, 0.02, -0.7), P3(0, 0.03, -0.1), P3(0, 0.02, 0.5), P3(0, -0.02, 0.95), P3(0, -0.03, 1.1)],
@@ -657,7 +649,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
         transformed.x += sin(oPh * 0.8 - position.z * 3.5) * 0.035 * smoothstep(-0.3, -0.95, position.z);`);
   } });
   mOtter.userData.phase = otterPhase;
-  const mLion = swimMat('kelpforest-sealion', 9, 0.07), mBass = swimMat('kelpforest-bass', 3.2, 0.06);
+  const mBass = swimMat('kelpforest-bass', 3.2, 0.06);
 
   // ---------- plants, rocks, urchins (streamed cells) ----------
   const geoNear = kelpGeo(1101, 0), geoMid = kelpGeo(1102, 1), geoFar = kelpGeo(1103, 2);
@@ -892,54 +884,51 @@ void crabAnim(inout vec3 p, inout vec3 n) {
   }
 
   // ---------- sea lions darting through, and the giant sea bass at the edge of sight ----------
+  /** One or two seals or sea lions of the real kind (fishrig.js, sealswim.js) that come by a diver in the stalks. */
+  function visitors(id, name) {
+    const sp = speciesById(id), im = buildSpeciesMesh(sp, 2); im.name = name; im.visible = false; im.count = 0; const top = id === 'sealion' ? 5.5 : 4.4;
+    return { im, sp, call: id === 'sealion', gap: [30, 40], t: 0, next: 25, active: false, b: [newSwimmer(5, sp.length, 1.7, top, id === 'sealion'), newSwimmer(9, sp.length * 0.9, 1.7, top, id === 'sealion')], E: { hx: 0, hz: 0, hy: -4, R: 6, floor: ground, who: null, goal: null, fear: null }, G: { x: 0, y: 0, z: 0, v: 3 }, W: { x: 0, y: 0, z: 0 }, dur: 20, n: 2 };
+  }
   const lions = (() => {
-    const im = makeInstanced(sealionGeo(), mLion, 2, 'kelp-sealions');
-    root.add(im);
-    return { im, mat: mLion, call: true, gap: [30, 40], t: 0, next: 25, active: false, a: [{ p: new THREE.Vector3(), d: new THREE.Vector3() }, { p: new THREE.Vector3(), d: new THREE.Vector3() }], c: new THREE.Vector3(), side: 1, dur: 5, n: 2 };
+    const L = visitors('sealion', 'kelp-sealions'); root.add(L.im); return L;
   })();
   const bass = (() => {
     const im = makeInstanced(bassGeo(), mBass, 1, 'kelp-bass');
     root.add(im);
     return { im, t: 0, next: 40, active: false, cx: 0, cz: 0, y: 0, R: 18, ang: 0, dir: 1, speed: 0.08, flee: 0, fx: 0, fz: 0, fade: 0, dur: 30 };
   })();
-  const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(1, 1, 1), _up = new THREE.Vector3(0, 1, 0), _f = new THREE.Vector3(), _p = new THREE.Vector3();
+  const E3 = new THREE.Euler(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(1, 1, 1), _up = new THREE.Vector3(0, 1, 0), _f = new THREE.Vector3(), _p = new THREE.Vector3();
   function poseInto(im, i, p, dir, scale = 1, bank = 0) {
     // nose along dir, level-ish, banked
     const yaw = Math.atan2(dir.x, dir.z), pitch = -Math.asin(clamp(dir.y, -0.9, 0.9));
     E.set(pitch, yaw, bank, 'YXZ'); _q.setFromEuler(E); _s.set(scale, scale, scale);
     _m.compose(p, _q, _s); _m.toArray(im.instanceMatrix.array, i * 16);
   }
-  // A fast pass of one or two swimmers through the stalks, across where the diver looks (home: the sea lions; a region's forest:
-  // its seals, section 6). L: { im, mat, call, ... } as `lions` below; go: whether a pass may start now.
+  // One or two come by a diver in the stalks (home: sea lions; a region's forest: its seals, section 6): in from the side, a look and a
+  // round or two, and off again. L: visitors(); go: whether they may come now.
   function stepPass(L, dt, t, go, px, py, pz, camDir) {
     if (!L.active) {
       L.next -= dt;
       if (L.next <= 0 && go) {
-        L.active = true; L.t = 0; L.dur = 4.5 + Math.random() * 1.5; L.n = Math.random() < 0.6 ? 2 : 1; L.side = Math.random() < 0.5 ? -1 : 1;
-        // across the view, from one side of where the diver looks to the other, passing 4 to 6 m in front
-        const fx = camDir.x, fz = camDir.z, fl = Math.hypot(fx, fz) || 1, ax = fx / fl, az = fz / fl;
-        L.c.set(px + ax * (4 + Math.random() * 2), clamp(py + (Math.random() - 0.3) * 2, (L.ground || ground)(px, pz) + 1.2, -1), pz + az * (4 + Math.random() * 2));
-        L.ax = -az * L.side; L.az = ax * L.side;
+        L.active = true; L.t = 0; L.dur = 16 + Math.random() * 14; L.n = Math.random() < 0.6 ? 2 : 1; const side = Math.random() < 0.5 ? -1 : 1, fl = Math.hypot(camDir.x, camDir.z) || 1, ax = camDir.x / fl, az = camDir.z / fl;
+        for (let k = 0; k < L.n; k++) { const b = L.b[k]; b.x = px + ax * (9 + 2 * k) - az * side * 23; b.z = pz + az * (9 + 2 * k) + ax * side * 23; b.y = clamp(py + 0.8 * k, L.E.floor(b.x, b.z) + 1.2, -1.2); b.yaw = Math.atan2(px + ax * 5 - b.x, pz + az * 5 - b.z); b.pitch = b.roll = b.yr = b.pr = 0; b.v = 3; b.air = 30 + 20 * srnd(b); b.act = 'swim'; b.at = 0; }
+        L.ox = az * side; L.oz = -ax * side;   // where they leave: on across
         if (L.call && dive && dive.audio && dive.audio.call && Math.random() < 0.3) dive.audio.call();
       }
       pushes[3].w = 0;
     }
     if (L.active) {
-      L.t += dt;
-      const u = L.t / L.dur;
-      let n = 0;
+      L.t += dt; const A = L.im.geometry.attributes, E = L.E; let gone = L.t > L.dur + 14; E.hx = px; E.hz = pz; E.hy = Math.min(py, -2); L.W.x = px; L.W.y = py; L.W.z = pz;
       for (let k = 0; k < L.n; k++) {
-        const s = (u - k * 0.08) * 2 - 1, sp = 26;   // -1 .. 1 along the pass, about 26 m end to end
-        const A = L.a[k];
-        A.p.set(L.c.x + L.ax * s * sp + Math.sin(L.t * 3 + k) * 0.8 * (1 - s * s) * L.az, L.c.y + Math.sin(L.t * 2.4 + k * 1.3) * 0.9 + k * 0.6, L.c.z + L.az * s * sp - Math.sin(L.t * 3 + k) * 0.8 * (1 - s * s) * L.ax);
-        A.d.set(L.ax + Math.cos(L.t * 3 + k) * 0.25 * L.az, Math.cos(L.t * 2.4 + k * 1.3) * 0.12, L.az - Math.cos(L.t * 3 + k) * 0.25 * L.ax).normalize();
-        poseInto(L.im, n++, A.p, A.d, 1, Math.sin(L.t * 3 + k) * 0.5);
-        if (k === 0) pushes[3].set(A.p.x, A.p.y, A.p.z, 1.3);
-        if (dive && dive.bubbles && Math.random() < dt * 4) dive.bubbles(1, A.p.x - A.d.x, A.p.y, A.p.z - A.d.z, 0.3, 0.6, 0.7);
+        const b = L.b[k], d = Math.hypot(b.x - px, b.z - pz), away = L.t > L.dur; E.who = go ? L.W : null; E.goal = null;
+        if (away) { L.G.x = px + L.ox * 60; L.G.z = pz + L.oz * 60; L.G.y = b.y; E.goal = L.G; gone = gone || (k === 0 && d > 26); } else if (d > 11 && b.act === 'swim') { L.G.x = px + camDir.x * 4; L.G.z = pz + camDir.z * 4; L.G.y = py; E.goal = L.G; }
+        swimStep(b, dt, E); const f = E.floor(b.x, b.z) + 0.4; if (b.y < f) b.y = f;
+        A.aSwim.array[k * 2] = b.ph; A.aSwim.array[k * 2 + 1] = b.amp; A.aBend.array[k] = clamp(b.yr / 2.2, -1, 1); poseSwim(b, A.aLand.array, A.aGait.array, k * 4);
+        E3.set(-b.pitch, b.yaw, b.roll, 'YXZ'); _q.setFromEuler(E3); _s.setScalar(k ? 0.9 : 1); _p.set(b.x, b.y, b.z); _m.compose(_p, _q, _s); _m.toArray(L.im.instanceMatrix.array, k * 16);
+        if (k === 0) pushes[3].set(b.x, b.y, b.z, 1.3);
       }
-      L.im.count = n; L.im.visible = true; L.im.instanceMatrix.needsUpdate = true;
-      L.mat.userData.phase.value = t;
-      if (u > 1.2) { L.active = false; L.im.visible = false; L.next = L.gap[0] + Math.random() * L.gap[1]; pushes[3].w = 0; }
+      A.aSwim.needsUpdate = A.aBend.needsUpdate = A.aLand.needsUpdate = A.aGait.needsUpdate = true; L.im.count = L.n; L.im.visible = true; L.im.instanceMatrix.needsUpdate = true;
+      if (gone) { L.active = false; L.im.visible = false; L.next = L.gap[0] + Math.random() * L.gap[1]; pushes[3].w = 0; }
     }
   }
   function updateLife(dt, t, diving, px, py, pz, inKelp, camDir) {
@@ -1255,8 +1244,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       yield;
       shafts = makeShafts(grp, dens, F.clearK, F.ground);
       if (life.has('seal')) {
-        const im = makeInstanced(sealGeo(look.seal), mLion, 2, 'kelp-region-seals'); grp.add(im);
-        seals = { im, mat: mLion, call: false, gap: [40, 50], ground: F.ground, t: 0, next: 30, active: false, a: [{ p: new THREE.Vector3(), d: new THREE.Vector3() }, { p: new THREE.Vector3(), d: new THREE.Vector3() }], c: new THREE.Vector3(), side: 1, dur: 5, n: 2 };
+        seals = visitors('seal', 'kelp-region-seals'); seals.gap = [40, 50]; seals.next = 30; seals.E.floor = F.ground; grp.add(seals.im);
       }
       cells = new Cells(KELP.cell, K.far, cellBuild, spec.salt ?? 47);
       stats.ready = true;
@@ -1622,7 +1610,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       offRegion(); if (away) { away.dispose(); away = null; } scene.remove(regionRoot);
       for (const P of props) dropProp(P);
       root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-      for (const m of [mKelp, mSolid, mProp, mCrab, mLion, mBass, mOtter, shafts.mesh.material, glint.pts.material]) m.dispose();
+      for (const m of [mKelp, mSolid, mProp, mCrab, mBass, mOtter, shafts.mesh.material, glint.pts.material]) m.dispose();
       scene.remove(root);
       if (ui.el) { ui.el.toast.remove(); ui.el.prompt.remove(); }
     },
@@ -1776,18 +1764,4 @@ function sugarGeo(seed, lod, K) {
     }
   }
   return { geo: b.geometry(), lines: [] };
-}
-// A harbour seal (nose toward +z): spotted grey back, pale belly, short fore flippers, the hind flippers trailing as a fan.
-function sealGeo(pal = {}) {
-  const b = new KB(43), back = C(pal.back || '#7c7d78').multiplyScalar(1.3), belly = C(pal.belly || '#b2ada0').multiplyScalar(1.25), spot = C(pal.spot || '#3c3e3c').multiplyScalar(1.1), dark = C('#141414');
-  b.add(tube([P3(0, 0, -0.75), P3(0, 0.02, -0.5), P3(0, 0.04, -0.05), P3(0, 0.05, 0.35), P3(0, 0.06, 0.62), P3(0, 0.05, 0.8)], [0.07, 0.2, 0.27, 0.25, 0.15, 0.06], 8),
-    null, (v) => (v.y < -0.07 ? belly : N(v.x * 9 + 1, v.z * 7 + v.y * 5) > 0.42 ? spot : back));
-  for (const s of [-1, 1]) {
-    b.quad([s * 0.2, -0.08, 0.38], [s * 0.34, -0.16, 0.27], [s * 0.31, -0.18, 0.16], [s * 0.2, -0.1, 0.22], back);   // fore flippers
-    b.tri([s * 0.03, 0, -0.72], [s * 0.2, 0.01, -1.04], [s * 0.02, 0.02, -1.0], back);                               // hind flippers
-    b.tri([s * 0.03, 0, -0.72], [s * 0.11, -0.02, -1.06], [s * 0.2, 0.01, -1.04], spot);
-    b.add(new THREE.IcosahedronGeometry(1, 0), mat(s * 0.06, 0.1, 0.7, 0, 0, 0, 0.022), dark);   // eyes
-  }
-  b.add(new THREE.IcosahedronGeometry(1, 0), mat(0, 0.06, 0.82, 0, 0, 0, 0.025), dark);   // nose
-  return b.geometry(false);
 }

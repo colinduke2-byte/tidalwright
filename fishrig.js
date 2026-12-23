@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { LURE_IDS } from './tackle.js';   // pure data: every bait and lure on sale
-import { addSealParts, sealUniforms, SEAL_DECL } from './sealrig.js';   // seals and sea lions: their own parts, and how they sit and lie on land
+import { addSealBody, addSealParts, sealUniforms, SEAL_DECL, SEAL_FRAG } from './sealrig.js';   // seals and sea lions: their own parts, and how they sit and lie on land
 import { GLSL_DECL as BEND_DECL, bendUniform, bendAttr, envPow } from './swimbend.js';   // burst and glide, turn bend
 
 // ---------------------------------------------------------------------------------------------
@@ -70,7 +70,7 @@ export function bodyFrame(sp) {
 }
 
 function addBody(m, sp, F) {
-  const det = sp._lo ? [8, 6] : sp.family === 'seal' ? [26, 14] : [[12, 8], [20, 12], [28, 16]][sp.detail ?? 1], N = det[0], M = det[1];
+  const det = sp._lo ? [8, 6] : [[12, 8], [20, 12], [28, 16]][sp.detail ?? 1], N = det[0], M = det[1];
   const white = new THREE.Color(1, 1, 1), rings = [];
   let first, last;
   for (let i = 0; i <= N; i++) {
@@ -124,6 +124,18 @@ function addStrip(m, K, root, edge, place, col, part, piv, sOf, tipOf) {
   }
 }
 
+// Big animals' fins are bodies, not sheets: a lens in section, thick at the root and thin at the edges and the tip. (Under them a camera sees
+// a plate edge-on as a bare line that hangs beside the animal.)
+const solidFins = (sp) => !sp._lo && sp.length >= 1.75 && (sp.family === 'shark' || sp.family === 'cetacean' || sp.family === 'bony');
+function addSolidFin(m, r, h, edge, place, nrm, fat, col, part, piv, sOf) {
+  const at = (v, rear) => { let lo = rear ? 0.5 : 0, hi = rear ? 1 : 0.5; for (let i = 0; i < 14; i++) { const q = (lo + hi) / 2; if ((edge(q)[1] < v * h) !== rear) lo = q; else hi = q; } return edge((lo + hi) / 2)[0]; };
+  const R = h > 0.6 ? 7 : 5, C = h > 0.6 ? 6 : 5, V = [];
+  for (let i = 0; i < R; i++) { const v = 0.985 * (i / (R - 1)) ** 0.85, a0 = i ? at(v, false) : 0, a1 = i ? at(v, true) : r, c = Math.max(a1 - a0, 1e-3);
+    V.push([1, -1].map((s) => Array.from({ length: C + 1 }, (_, j) => { const q = j / C, a = a0 + c * q, p = place(a, v * h), t = s * fat * c * Math.sqrt(q) * (1 - q) * 2.6 * (1 + 0.8 * (1 - v) ** 4); return m.v(p[0] + nrm[0] * t, p[1] + nrm[1] * t, p[2] + nrm[2] * t, col, sOf(a), part, piv[0], piv[1], v, piv[2], 0); }))); }
+  const e = edge(0.5), pt = place(e[0], e[1]), tip = m.v(pt[0], pt[1], pt[2], col, sOf(e[0]), part, piv[0], piv[1], 1, piv[2], 0);
+  for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) { const A = V[i], B = V[i + 1]; if (B) { m.quad(A[0][j], A[0][j + 1], B[0][j + 1], B[0][j]); m.quad(A[1][j + 1], A[1][j], B[1][j], B[1][j + 1]); } else { m.tri(A[0][j], A[0][j + 1], tip); m.tri(A[1][j + 1], A[1][j], tip); } }
+}
+
 function addFin(m, sp, f, F) {
   const L = F.L, K = sp._lo ? 2 : sp.detail === 0 ? 5 : 8, col = new THREE.Color(f.col ?? sp.color.fin);
   if (f.t === 'arms') { addArms(m, sp, f, F, col); return; }
@@ -146,6 +158,7 @@ function addFin(m, sp, f, F) {
     const [rx, ry] = F.ring(S, side > 0 ? ang : Math.PI - ang);
     const ax = rx * 0.88, ay = S.cy + (ry - S.cy) * 0.88;
     const bx = side * Math.cos(elev), by = Math.sin(elev);
+    if (solidFins(sp) && h > 0.09) { addSolidFin(m, r, h, edge, (a, b) => [ax + bx * b, ay + by * b, z0 - a], [-by, bx, 0], sp.family === 'cetacean' ? 0.075 : 0.05, col, part, [ax, ay, z0], (a) => Math.min(1, Math.max(0, s0 + a / L))); continue; }
     addStrip(m, K, (u) => [r * u, 0], edge, (a, b) => [ax + bx * b, ay + by * b, z0 - a], col, part, [ax, ay, z0],
       (a) => Math.min(1, Math.max(0, s0 + a / L)), (a, b) => b / h);
   }
@@ -302,6 +315,13 @@ function addTail(m, sp, F) {
     return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k];
   };
   const z0 = F.zOf(F.bodyEnd), col = new THREE.Color(T.col ?? sp.color.tail ?? sp.color.fin);
+  if (solidFins(sp)) {   // the stock runs on into it and thins out to the edges
+    const K = 24, Q = [0, 0.16, 0.4, 0.7, 1], th = (flat ? (S.dt + S.db) / 2 : S.w) * 0.92, back = 0.05 * Lt, V = [];
+    for (let k = 0; k <= K; k++) { const u = k / K, e = edge(u), b0 = rt * (1 - 2 * u); V.push([1, -1].map((s) => Q.map((q) => { const a = -back * (1 - q) + e[0] * q, b = b0 + (e[1] - b0) * q, mid = 1 - 0.75 * Math.min(1, Math.abs(b) / H), t = s * th * mid * (1 - q) ** 1.6 * Math.sqrt(Math.max(0, 1 - (b0 / rt) ** 2 * (1 - q)));
+      const x = flat ? b : t, y = S.cy + (flat ? t : b); return m.v(x, y, z0 - a, col, Math.min(1, F.bodyEnd + Math.max(a, 0) / L), 1, 0, 0, Math.max(a, 0) / Lt, 0, 0); }))); }
+    for (let k = 0; k < K; k++) for (let j = 0; j + 1 < Q.length; j++) for (const s of [0, 1]) { const A = V[k][s], B = V[k + 1][s]; if (s) m.quad(A[j], B[j], B[j + 1], A[j + 1]); else m.quad(B[j], A[j], A[j + 1], B[j + 1]); }
+    return;
+  }
   addStrip(m, sp._lo ? 6 : sp.detail === 0 ? 14 : 24, (u) => [0, rt * (1 - 2 * u)], edge,
     (a, b) => flat ? [b, S.cy, z0 - a] : [0, S.cy + b, z0 - a], col, 1, [0, 0, 0],
     (a) => Math.min(1, F.bodyEnd + a / L), (a) => a / Lt);
@@ -385,8 +405,8 @@ function bendSpine(m, sp, F) {
 export function buildSpeciesGeometry(sp, lo = false) {
   if (lo) sp = Object.assign(Object.create(sp), { _lo: true });
   const m = new Mesher(), F = bodyFrame(sp);
+  if (sp.family === 'seal') { addSealBody(m, sp, F); addSealParts(m, sp, F, { ellipsoid: addEllipsoid }); return m.geometry(); }
   addBody(m, sp, F);
-  if (sp.family === 'seal') { addSealParts(m, sp, F, { ellipsoid: addEllipsoid, eyeball: addEyeball }); return m.geometry(); }
   for (const f of sp.fins) addFin(m, sp, f, F);
   addTail(m, sp, F);
   addBill(m, sp, F);
@@ -403,7 +423,7 @@ const MODES = { lateral: 0, vertical: 1, ray: 2, flipper: 3, pulse: 4, still: 5 
 const VERT_DECL = /* glsl */`
 attribute vec4 aRig; attribute vec3 aSurf; attribute vec2 aSwim;
 uniform vec4 uSwim; uniform vec4 uFlap; uniform float uHeadAmp; uniform float uLenG; uniform float uSpan; uniform vec2 uTailS; uniform vec4 uMouth; uniform vec2 uGill;
-varying vec3 vSurf; varying vec2 vRig;
+varying vec3 vPos0; varying vec3 vSurf; varying vec2 vRig;
 float slOff(float s, float ph) {   // uSwim.w: the envelope power (swimbend.js envPow, > 2: no hinge where the wave starts)
   float e = mix(uHeadAmp, 1.0, pow(max(clamp((s - uSwim.z) / (1.0 - uSwim.z), 0.0, 1.0), 1e-5), uSwim.w));
   return uSwim.x * uLenG * e * sin(ph - 6.2832 * uSwim.y * s);
@@ -412,10 +432,11 @@ vec2 slRot(vec2 d, float a) { float c = cos(a), s = sin(a); return vec2(d.x * c 
 ${BEND_DECL}`;
 
 const VERT_BODY = /* glsl */`
-vSurf = aSurf; vRig = aRig.xy;
+vSurf = aSurf; vRig = aRig.xy; vPos0 = position;
 float slPh = aSwim.x, slA = aSwim.y;
 #ifdef SL_SEAL
 slA *= 1.0 - aLand.x;   // on land it does not swim
+{ vec3 slN0 = vec3(0.0, 1.0, 0.0); slSealSwim(transformed, slN0, aBend, slPh, slA * slGate(slPh)); }
 #endif
 if (aRig.y < 0.5 && uMouth.y + uMouth.w > 0.0) {
   // breathing (big sharks, rays and groupers): the throat and lower jaw drop as the mouth opens, and the flanks over the
@@ -427,6 +448,7 @@ if (aRig.y < 0.5 && uMouth.y + uMouth.w > 0.0) {
   float jaw = smoothstep(0.0, 0.3 * uMouth.x, s) * (1.0 - smoothstep(0.6 * uMouth.x, 1.4 * uMouth.x, s));   // the lower jaw and throat
   transformed.y -= uMouth.y * uLenG * (0.4 + 0.6 * br) * jaw * smoothstep(0.1, 0.7, -aSurf.z);
 }
+#ifndef SL_SEAL
 if (aRig.y > 1.5 && aRig.y < 3.5) {            // flapping appendage: rotate about its root (along the body axis)
   float side = aRig.z >= 0.0 ? 1.0 : -1.0;
   bool front = aRig.y < 2.5;
@@ -453,6 +475,7 @@ if (aRig.y > 1.5 && aRig.y < 3.5) {            // flapping appendage: rotate abo
   transformed.z = aSurf.y + d.x; transformed.x = aRig.z + d.y;
   #endif
 }
+#endif
 #if SL_MODE == 3
 { // turtle: the whole animal heaves with the stroke (it rises as the flippers sweep down), the head bobs against it
   // and the tail trails; applied after the flippers so they stay attached
@@ -518,6 +541,22 @@ uniform vec4 uPatch; uniform vec3 uPatchC; uniform vec4 uTip;
 uniform vec4 uOcel; uniform vec3 uOcelC; uniform vec3 uOcelR; uniform vec4 uGrad; uniform vec3 uGradC;
 float slAA(float e, float x) { float w = fwidth(x) * 0.7 + 1e-4; return smoothstep(e - w, e + w, x); }
 float slHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+varying vec3 vPos0;
+float slH3b(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float slN3b(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(slH3b(i), slH3b(i + vec3(1, 0, 0)), f.x), mix(slH3b(i + vec3(0, 1, 0)), slH3b(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(slH3b(i + vec3(0, 0, 1)), slH3b(i + vec3(1, 0, 1)), f.x), mix(slH3b(i + vec3(0, 1, 1)), slH3b(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+/** An old whale's hide: clouds of paler and darker skin, scratches and small pale scars, over body, flippers and flukes alike. */
+vec3 slMottle(vec3 c) {
+  vec3 p = vPos0 / uSpotA.x; float px = fwidth(p.x) + fwidth(p.y) + fwidth(p.z), n = slN3b(p) * 0.6 + slN3b(p * 2.7 + 5.0) * 0.4, f = slN3b(p * 7.0), e = 1.0 - uSpotA.y;
+  c *= 0.84 + 0.32 * slN3b(p * 0.45 + 9.0); c = mix(c, uSpotC, smoothstep(e - 0.12, e + 0.1, n) * (0.45 + 0.35 * f));
+  vec3 i = floor(p * 1.6), q = fract(p * 1.6) - 0.5; float k = slH3b(i), d = length(q - (vec3(slH3b(i + 3.0), slH3b(i + 11.0), slH3b(i + 17.0)) - 0.5) * 0.5) + 0.08 * (f - 0.5);
+  return mix(c, mix(uSpotC, vec3(0.86, 0.85, 0.78), 0.6), uSpotB.w * step(0.72, k) * (1.0 - smoothstep(0.1 + 0.12 * k - 0.03, 0.1 + 0.12 * k + 0.03 + px * 0.8, d)) * (1.0 - smoothstep(0.5, 1.6, px)));   // barnacle scars
+}
+/** The body's spots carried out over a fin. */
+vec3 slFinSpots(vec3 c) {
+  vec3 p = vPos0 / uSpotA.x, i = floor(p), q = fract(p) - 0.5; q += (vec3(slH3b(i), slH3b(i + 7.3), slH3b(i + 1.7)) - 0.5) * uSpotB.w; float px = fwidth(p.x) + fwidth(p.y) + fwidth(p.z);
+  return mix(c, uSpotC, 1.0 - smoothstep(uSpotA.y * 0.62 - 0.02, uSpotA.y * 0.62 + 0.02 + px * 0.5, length(q)));
+}
 vec3 slBody(vec3 f, float s) {
   float h = f.z;
   vec3 c = mix(uBelly, uFlank, smoothstep(uLine.x - uLine.z, uLine.x + uLine.z, h));
@@ -531,7 +570,8 @@ vec3 slBody(vec3 f, float s) {
     float m = (1.0 - slAA(uBarA.w * 0.5 * (uBarA.z < 1.5 && uBarH.y > 1.1 ? sqrt(clamp((h - uBarH.x) * 1.8, 0.0, 1.0)) : 1.0), q)) * step(0.0, k) * step(k, 1.0) * slAA(uBarH.x, h) * (1.0 - slAA(uBarH.y, h));
     c = mix(c, uBarC, m);
   }
-  if (uSpotA.x > 0.0) {
+  if (uSpotA.x > 0.0 && uSpotB.z > 1.5) c = slMottle(c);
+  else if (uSpotA.x > 0.0) {
     vec2 p = f.xy / uSpotA.x;
     p.x += 0.5 * mod(floor(p.y), 2.0);
     vec2 id = floor(p), q = fract(p) - 0.5;
@@ -573,10 +613,21 @@ vec3 slBody(vec3 f, float s) {
 }
 `;
 
+// A seal's body is one round, smooth form: the light runs softly round it (the steps drew a hard seam along its belly).
+const SOFT_LIGHT = /* glsl */`
+vec3 getGradientIrradiance(vec3 normal, vec3 lightDirection) { float k = dot(normal, lightDirection) * 0.5 + 0.5; return vec3(mix(0.34, 1.0, smoothstep(0.12, 0.86, k))); }
+`;
 const FRAG_BODY = /* glsl */`
 #include <color_fragment>
+#ifdef SL_SEAL
+if (vRig.y < 0.5) diffuseColor.rgb = slSealSkin(vSurf.z); else if (vRig.y > 3.5 && vRig.y < 4.5) diffuseColor.rgb = slSealEye(vSurf, uDorsal); else if (vRig.y > 1.5) diffuseColor.rgb = slSealFin(diffuseColor.rgb, vRig.y, vSurf);
+#else
 if (vRig.y < 0.5) diffuseColor.rgb = slBody(vSurf, vRig.x);
-else if (vRig.y < 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, uTip.rgb, slAA(uTip.w, vSurf.x));
+else if (vRig.y < 3.5) {
+  if (uSpotB.z > 1.5) diffuseColor.rgb = slMottle(diffuseColor.rgb); else if (uGrad.w > 0.5) diffuseColor.rgb = slFinSpots(diffuseColor.rgb);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uTip.rgb, slAA(uTip.w, vSurf.x));
+}
+#endif
 if (uWetK > 0.0 && vTwWorld.y - uTwSea > -0.25) {   // out of the water: wet skin, darker, with the sky on it at a glancing angle
   float wk = uWetK * smoothstep(-0.25, 0.1, vTwWorld.y - uTwSea), fr = 1.0 - abs(dot(normalize(vTwNormal), normalize(cameraPosition - vTwWorld)));
   float up = 0.5 + 0.5 * normalize(vTwNormal).y;
@@ -623,7 +674,7 @@ function buildMaterial(sp) {
   }
   if (C.spots) {
     const S = C.spots; u.uSpotA.value.set(S.cell * sp.length, S.r, S.h[0], S.h[1]);
-    u.uSpotB.value.set(S.s[0] * be, S.s[1] * be, S.scutes ? 1 : 0, S.jitter ?? 0); u.uSpotC.value = col(S.col);
+    u.uSpotB.value.set(S.s[0] * be, S.s[1] * be, S.mottle ? 2 : S.scutes ? 1 : 0, S.jitter ?? 0); u.uSpotC.value = col(S.col); if (S.fins) u.uGrad.value.w = 1;
   }
   if (C.stripes) {
     const S = C.stripes; u.uStripe.value.set(...[0, 1, 2, 3].map((i) => S.h[i] ?? -9));
@@ -633,14 +684,14 @@ function buildMaterial(sp) {
   if (C.patch) { const P = C.patch; u.uPatch.value.set(P.at * be, P.around * sp.length, P.rs, P.ra * sp.length); u.uPatchC.value = col(P.col); }
   if (C.eyespot) { const E = C.eyespot; u.uOcel.value.set(E.at * be * sp.length, E.around * sp.length, E.r * sp.length, (E.ring ?? 0) * sp.length);
     u.uOcelC.value = col(E.col); u.uOcelR.value = col(E.ringCol ?? E.col); }
-  if (C.grad) { const G = C.grad; u.uGrad.value.set(G.s[0] * be, G.s[1] * be, G.k ?? 1, 0); u.uGradC.value = col(G.col); }
+  if (C.grad) { const G = C.grad; u.uGrad.value.set(G.s[0] * be, G.s[1] * be, G.k ?? 1, u.uGrad.value.w); u.uGradC.value = col(G.col); }
   if (C.tip) { const c = col(C.tip[0]); u.uTip.value.set(c.r, c.g, c.b, C.tip[1]); }
   const mode = MODES[W.mode], seal = sp.family === 'seal'; if (seal) Object.assign(u, sealUniforms(sp, F));
   const inject = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#define SL_MODE ${mode}\n${seal ? '#define SL_SEAL\n' : ''}#include <common>\n${VERT_DECL}${seal ? SEAL_DECL : ''}`)
-      .replace('#include <beginnormal_vertex>', seal ? '#include <beginnormal_vertex>\n{ vec3 slP = position; slSealPose(slP, objectNormal); }' : '#include <beginnormal_vertex>')
+      .replace('#include <beginnormal_vertex>', seal ? '#include <beginnormal_vertex>\n{ vec3 slP = position; slSealSwim(slP, objectNormal, aBend, aSwim.x, aSwim.y * (1.0 - aLand.x)); slSealPose(slP, objectNormal); }' : '#include <beginnormal_vertex>')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_BODY}`);
   };
   // Shadow caster that swims with the body.
@@ -652,8 +703,9 @@ function buildMaterial(sp) {
     onShader: (sh) => {
       inject(sh);
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', `#include <common>\n${FRAG_DECL}`)
+        .replace('#include <common>', `${seal ? '#define SL_SEAL\n' : ''}#include <common>\n${FRAG_DECL}${seal ? SEAL_FRAG : ''}`)
         .replace('#include <color_fragment>', FRAG_BODY);
+      if (seal) sh.fragmentShader = sh.fragmentShader.replace('#include <gradientmap_pars_fragment>', SOFT_LIGHT);
     },
   });
   return { mat, depth };
@@ -852,9 +904,8 @@ export const PLANS = {
     fins: [{ t: 'pectoral', at: 0.27, root: 0.06, h: 0.31, sweep: 0.5, elev: -25, ang: -30, shape: 'falcate', flap: 1 }, { t: 'dorsal', at: 0.63, root: 0.07, h: 0.03, sweep: 0.9 }],
     line: [-0.5, 0.0, 0.12], swim: { mode: 'vertical', freq: 0.22, amp: 0.07, waves: 0.5, head: 0, start: 0.4, pow: 2.0, flap: [0.12, 0, 0, 0.5] }, pace: 0.8 }),
   seal: P({ family: 'seal', note: 'Seals and sea lions: a round head, a plump body and hind flippers.',
-    shape: { at: [0, 0.03, 0.08, 0.14, 0.2, 0.27, 0.4, 0.55, 0.7, 0.84, 0.94, 1], depth: [0.04, 0.066, 0.1, 0.118, 0.12, 0.135, 0.2, 0.225, 0.195, 0.125, 0.068, 0.045],
-      width: [0.05, 0.078, 0.106, 0.122, 0.124, 0.15, 0.215, 0.235, 0.2, 0.125, 0.065, 0.045], centre: [-0.014, -0.01, -0.002, 0.002, 0.001, -0.002, -0.006, -0.008, -0.006, 0, 0.002, 0.004], belly: 0.5 },
-    tail: { kind: 'forked', len: 0.13, span: 0.1 }, dorsal: 'none', pectoral: 'none', pelvic: 'none', anal: 'none', eye: { at: 0.085, r: 0.017, ang: 30 },
+    shape: { at: [0, 0.02, 0.045, 0.07, 0.1, 0.14, 0.19, 0.26, 0.34, 0.45, 0.56, 0.68, 0.8, 0.9, 0.96, 1], depth: [0.042, 0.066, 0.083, 0.106, 0.124, 0.131, 0.128, 0.146, 0.182, 0.214, 0.22, 0.194, 0.138, 0.084, 0.06, 0.048], width: [0.046, 0.076, 0.09, 0.106, 0.121, 0.129, 0.127, 0.15, 0.188, 0.225, 0.233, 0.203, 0.14, 0.081, 0.054, 0.042], centre: [-0.017, -0.013, -0.007, 0.001, 0.005, 0.005, 0.001, -0.003, -0.006, -0.008, -0.008, -0.005, -0.001, 0.002, 0.003, 0.003], belly: 0.5 },
+    tail: { kind: 'forked', len: 0.13, span: 0.1 }, dorsal: 'none', pectoral: 'none', pelvic: 'none', anal: 'none', eye: { at: 0.09, r: 0.0152, ang: 27 },
     fins: [{ t: 'pectoral', at: 0.36, root: 0.06, h: 0.13, sweep: 0.5, elev: -45, ang: -40, shape: 'round', flap: 1 }],   // (the drawn flippers are sealrig.js's)
     line: [-0.45, 0.15, 0.14], swim: { mode: 'lateral', freq: 1.1, amp: 0.1, waves: 0.6, head: 0.02, start: 0.45, pow: 2.0, flap: [0.25, 0, 0, 0.5] }, pace: 1.6 }),
   squid: P({ family: 'squid', note: 'Squid: a long mantle with a fin at the tip, big eyes and trailing arms.',
@@ -1022,6 +1073,7 @@ export const PATTERNS = {
   bars: { slot: 'bars', note: 'Vertical bars: { n, from, to, width (0..1 of the spacing), top, bottom, colour }' },
   saddle: { slot: 'bars', note: 'Dark saddles over the back: bars that stop on the upper flank. { n, from, to, width, bottom, colour }' },
   spots: { slot: 'spots', note: 'Dots: { size (cell, ratio of length), fill (0..1), from, to, top, bottom, jitter, colour }' },
+  mottle: { slot: 'spots', note: 'An old whale\'s hide, over the fins too: { size (clouds, ratio of length), fill (0..1), jitter (how many scars, 0..1), colour }' },
   scutes: { slot: 'spots', note: 'Shell plates (turtles): { size, line, from, to, top, bottom, colour }' },
   bands: { slot: 'bands', note: 'Rings right round the body (clownfish): { at: [s, ...] (up to 4), width, colour, edge, edgeColour, curve }' },
   mask: { slot: 'patch', note: 'A dark bar through the eye: { colour, width, height }' },
@@ -1114,7 +1166,8 @@ export function resolveBody(B, length, who = 'species') {
         case 'stripes': color.stripes = { h: clone(p.at ?? [0.1]), w: p.width ?? 0.05, until: p.to ?? 0.92, col }; break;
         case 'bars': color.bars = { s: [p.from ?? 0.2, p.to ?? 0.85], n: p.n ?? 5, w: p.width ?? 0.35, h: [p.bottom ?? -0.5, p.top ?? 1.2], col }; break;
         case 'saddle': color.bars = { s: [p.from ?? 0.2, p.to ?? 0.85], n: p.n ?? 4, w: p.width ?? 0.4, h: [p.bottom ?? 0.3, p.top ?? 1.2], col }; break;
-        case 'spots': color.spots = { cell: p.size ?? 0.05, r: p.fill ?? 0.4, h: [p.bottom ?? -1.1, p.top ?? 1.1], s: [p.from ?? 0.05, p.to ?? 0.95], col, jitter: p.jitter ?? 0.35 }; break;
+        case 'spots': color.spots = { cell: p.size ?? 0.05, r: p.fill ?? 0.4, h: [p.bottom ?? -1.1, p.top ?? 1.1], s: [p.from ?? 0.05, p.to ?? 0.95], col, jitter: p.jitter ?? 0.35, ...(p.fins ? { fins: true } : {}) }; break;
+        case 'mottle': color.spots = { cell: p.size ?? 0.05, r: p.fill ?? 0.4, h: [-1.1, 1.1], s: [0, 1], col, jitter: p.jitter ?? 0.5, mottle: true }; break;
         case 'scutes': color.spots = { cell: p.size ?? 0.17, r: p.line ?? 0.1, h: [p.bottom ?? -0.05, p.top ?? 1.1], s: [p.from ?? 0.23, p.to ?? 0.84], col, scutes: true }; break;
         case 'bands': color.bands = { at: clone(p.at ?? [0.25]), w: p.width ?? 0.05, edge: p.edge ?? 0, curve: p.curve ?? 0, col, edgeCol: p.edgeColour ?? col }; break;
         case 'mask': {

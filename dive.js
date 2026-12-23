@@ -26,6 +26,7 @@
 // and look.water.colour and absorb for its colour and how fast sunlight goes with depth (shared.js waterAbsorb, waterTint; Phase 13, 1.3).
 import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import { seamless } from './noise.js';
+import { SEALFX } from './sealswim.js';
 import * as THREE from 'three';
 import { SHARED, SEA_LOOK, makeToonMaterial, waterAbsorb, waterTint } from './shared.js';   // waterAbsorb, waterTint: a region's look.water colour and absorb (Phase 13, 1.3)
 import { isAction } from './controls-settings.js';   // the player's chosen keys
@@ -843,7 +844,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
   return {
     update, light, audio, stats, group,
     get under() { return S.under; }, get depth() { return S.depth; },
-    bubbles: bub.emit,
+    bubbles: SEALFX.bubbles = bub.emit,
     debug: { S, U, lens, rays, snow, bub, beam, backdrop, underside, lamp },
   };
 }
