@@ -9,7 +9,7 @@ import { makeToonMaterial, twinMaterial, SHARED } from '../../shared.js';
 import { mulberry, N, sm, TAU } from '../../islands/common.js';
 import * as S from '../../shore.js';
 
-export const FLOOR = { cell: 11, reach: 44, fade: 9, cap: { rock: 105, weed: 130, red: 130, hand: 120, dahlia: 95, urchin: 70, star: 50 }, deep: 70 };
+export const FLOOR = { cell: 11, reach: 44, fade: 9, cap: { rock: 85, weed: 140, red: 95, hand: 170, dahlia: 85, urchin: 45, star: 45 }, deep: 70 };
 const C = S.C, V = THREE.Vector3;
 
 // ---- the shapes (one unit each, foot at the origin, y up), vertex-coloured -------------------------------------------------------
@@ -91,6 +91,13 @@ export function floorPlan(ground, ix, iz, kelp = () => 0) {
   const nG = Math.round(2 + 11 * hard * (0.4 + 0.6 * r()) + 2 * r() + 16 * sm(0.45, 0.9, slope) * (0.6 + 0.8 * r()));   // and on the ground itself: weed and red tufts on hard ground, starfish and urchins on any
   for (let i = 0; i < nG; i++) { const x = (ix + r()) * L, z = (iz + r()) * L, y = ground(x, z); if (!(y < -1.8)) continue; const n = nrm(x, z);
     if (r() < 0.25 + 0.6 * hard) { if (y > -15 && r() < 0.5 * (1 - kf)) put('weed', x, y - 0.03, z, UP, r() * TAU, 0.8 + 0.8 * r()); else animal(x, y - 0.01, z, n); } else put(r() < 0.6 ? 'star' : 'urchin', x, y, z, n, r() * TAU, r() < 0.5 ? 0.2 : 0.14); }
+  // the walls carry colonies: soft corals or anemones in a crowd, big enough to read across the water, and higher up a stand of weed
+  const st = sm(0.4, 0.8, slope), nC = Math.round(st * (0.9 + 2.2 * r()));
+  for (let i = 0; i < nC; i++) {
+    const X = (ix + r()) * L, Z = (iz + r()) * L, Y = ground(X, Z), q = r(), k = Y > -13 && q < 0.4 * (1 - kf) ? 'weed' : q < 0.8 ? 'hand' : 'dahlia', rad = 0.8 + 0.9 * r(), m = 5 + Math.floor(r() * 5), tone = Math.floor(r() * TINTS[k].length);
+    for (let j = 0; j < m; j++) { const a = j * 2.39996 + r(), d = rad * Math.sqrt((j + 0.5) / m), x = X + Math.sin(a) * d, z = Z + Math.cos(a) * d, y = ground(x, z); if (!(y < -1.8)) continue; const n = nrm(x, z), e = 1.15 - 0.45 * d / rad;
+      put(k, x, y - 0.02, z, k === 'weed' ? n.lerp(UP, 0.7).normalize() : n, r() * TAU, k === 'weed' ? (1 + 0.7 * r()) * e : k === 'hand' ? (0.42 + 0.3 * r()) * e : (0.3 + 0.16 * r()) * e); out[out.length - 1].c.set(TINTS[k][tone]); }
+  }
   return out;
 }
 
