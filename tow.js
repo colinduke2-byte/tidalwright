@@ -28,7 +28,7 @@ import { createRide } from './boatride.js';   // the tug on the swell
 import { onShift, shiftXZ, shiftObjects } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 
 const TUG_SPEED = 4;   // m/s the tug itself can move to keep its place ahead of her bow
-export const TOW = { ...BARQUE.tow, rope: 28, turn: 0.06, keel: 1.5, step: 2, side: 1.0, look: 0.5, ahead: 12, swing: 1.4, grace: 10 };   // rope: m of towline; turn: rad/s she is turned at most; keel: m of water under her keel; step: m between the soundings along her way (a spit of land narrower than that could still be missed; 8 m let one through); side: m outside her beam the soundings go on either side; look: s between the soundings ahead while she is towed; ahead: m ahead of her stem they reach at full tow speed; swing: rad off her course beyond which the tug swings her round where she lies before it tows her on; grace: s after the start within which a tow that stops short gives the fee back
+export const TOW = { ...BARQUE.tow, rope: 28, turn: 0.06, keel: 1.5, step: 2, side: 1.0, look: 0.5, ahead: 12, swing: 1.4, grace: 10, stuck: 90 };   // rope: m of towline; turn: rad/s she is turned at most; keel: m of water under her keel; step: m between the soundings along her way (a spit of land narrower than that could still be missed; 8 m let one through); side: m outside her beam the soundings go on either side; look: s between the soundings ahead while she is towed; ahead: m ahead of her stem they reach at full tow speed; swing: rad off her course beyond which the tug swings her round where she lies before it tows her on; grace: s after the start within which a tow that stops short gives the fee back
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const wrapPi = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 // One step of the tow toward (tx, tz): she eases in to the spot, and slows as far off her course as she is turned (well off it,
@@ -162,9 +162,9 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
   }
   function hideTug() { if (tug) { scene.remove(tug.g); scene.remove(tug.line); if (tug.sea) { tug.sea.remove(); tug.sea = null; } } }
   function start(p) {
-    job = { kind: p.kind, tx: p.tx, tz: p.tz, v: 0, name: p.name, sound: 0, t: 0 };
+    job = { kind: p.kind, tx: p.tx, tz: p.tz, v: 0, name: p.name, sound: 0, t: 0, best: Infinity, bestT: 0, touched: -1e9 };
     showTug();
-    boat.puppet = { x: boat.position.x, z: boat.position.z, h: boat.heading, spd: 0, sheet: boat.sheet, hoist: 0, yawRate: 0, anchor: 0 };
+    boat.puppet = { x: boat.position.x, z: boat.position.z, h: boat.heading, spd: 0, sheet: boat.sheet, hoist: 0, yawRate: 0, anchor: 0, towed: tug.sea || true };   // towed: she still meets other boats (damage.js hullTick), but not this one, her own tug close under her bow as she swings
   }
   function stop(anchor) {
     if (!job) return;
@@ -187,11 +187,15 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
   function update(dt, t = 0) {
     if (guestTug(dt, t) || !job) return;
     if (!aboardShip() || !solo() || boat.puppet == null) { stop(false); return; }
-    const P = boat.puppet, d = Math.hypot(job.tx - P.x, job.tz - P.z);
+    const P = boat.puppet, d = Math.hypot(job.tx - P.x, job.tz - P.z); if (P.spd < job.v - 1e-3) job.touched = job.t; job.v = clamp(Math.min(job.v, P.spd), 0, TOW.speed);   // (less than the tug gave her: she met another boat)
+    if (d < job.best - 1 || job.v < 0.01 && job.t < TOW.grace) { job.best = d; job.bestT = job.t; }
     if (d < 3 && job.v < 0.3) {
       const { kind, name } = job; stop(kind === 'in');
       say({ text: kind === 'in' ? `The tug lets go. She is at anchor off the ${name}.` : 'The tug casts off. She is in open water: make sail.' });
       return;
+    }
+    if (job.t - job.bestT > TOW.stuck && job.t - job.touched < 8) {   // a boat lies in her way and she cannot get by: the tug lets go there
+      const { name } = job; stop(true); say({ text: `The tug lets go. She is at anchor off the ${name}.` }); return;
     }
     // sounding ahead as she goes (the plan sounded her way, but the tide falls and a save can move her): land or a bank
     // ahead of her stem, as far ahead as she will run in a few seconds, and the tug stops and lets go, her anchor down where

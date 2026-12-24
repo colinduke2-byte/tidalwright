@@ -1738,7 +1738,7 @@ export function buildBoatModelSteps(LOOK, { wet = HULL_WET } = {}, fine = true) 
   tiller = new THREE.Group(); tiller.position.set(0, 0.9, STERN_Z + 0.1); root.add(tiller);
   if (DUE()) yield;
   TB = makeBatch();
-  TB.rod(V(0, 0.02, 0.0), V(0, 0.1, 1.22), 0.04, 0.026, C.trim, 5, true);
+  TB.rod(V(0, 0.02, 0.0), V(0, 0.103, 1.265), 0.04, 0.026, C.trim, 5, true);
   TB.box(0.08, 0.3, 0.1, C.trim, 0, -0.08, -0.02);
   HULLS.buildRudderBlade(TB, C.bottom, 0.3, -1.68, 0.95, 0.4);   // rudder blade, under the counter (its post comes up through the deck)
   tiller.add(TB.mesh(makeToonMaterial({ vertexColors: true, key: 'ship-rig', onShader: surfShader })));   // (the wood and brass under your hands: surface.js)
@@ -4279,7 +4279,7 @@ function* refitSteps(model, LOOK, spec, fine) {
       TB.box(0.16, 0.2, 0.16, C.trim, 0, -0.1, 0); TB.geo(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 8, 1, false, -0.6, 1.2), C.trim, TB.at(0, -0.12, 0));
       TB.rod(V(0, -0.095, 0), V(0, -0.095, 0.5), 0.035, 0.03, C.metal, 4); TB.box(0.06, 0.07, 0.06, C.metal, 0, -0.07, 0);
     } else {
-    TB.rod(V(0, 0.02, 0.0), V(0, 0.1, 1.22), 0.04, 0.026, C.trim, 5, true);
+    TB.rod(V(0, 0.02, 0.0), V(0, 0.103, 1.265), 0.04, 0.026, C.trim, 5, true);
     TB.box(0.08, 0.3, 0.1, C.trim, 0, -0.08, -0.02); }
     if (G.cat) { model.tiller.position.z += 0.3; }
     else if (G.yacht) { X.rudders = YACHT.buildRudder(G, KIT, M.tiller, add, up.rudder | 0, TB); far += X.rudders.triangles; } else {   // (a rudder on each hull; the helm's tiller is on the after beam)

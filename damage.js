@@ -249,11 +249,11 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   function hullTick(dt) {
     if (thudCd > 0) thudCd -= dt;
     const list = ocean && ocean.hulls ? ocean.hulls.list : null;
-    if (!(dt > 0) || state.paused || boat.puppet || mode() === 'guest' || (boat.moor && boat.moor.on)) return;
-    readMe();
+    const pup = boat.puppet; if (!(dt > 0) || state.paused || (pup && !pup.towed) || mode() === 'guest' || (boat.moor && boat.moor.on)) return;
+    readMe(); const st = boat.debug ? boat.debug.st : noSt, was = pup ? { x: boat.position.x, z: boat.position.z, v: boat.speed, yaw: st.yawRate } : null;
     if (list) for (let i = 0; i < list.length; i++) {
       const h = list[i], ob = h.object;
-      if (!h.on || h.noBow || h.solid === false || !ob || ob === boat.group) continue;
+      if (!h.on || h.noBow || h.solid === false || !ob || ob === boat.group || (pup && pup.towed === h)) continue;
       const e = ob.matrixWorld.elements, x = ob.parent && ob.parent.type !== 'Scene' ? e[12] : ob.position.x, z = ob.parent && ob.parent.type !== 'Scene' ? e[14] : ob.position.z;
       let q = seen.get(h); if (!q) seen.set(h, q = { x, z, vx: 0, vz: 0, half: null, P: null, id: 'hull-' + (++hullN) });
       const vx = (x - q.x) / dt, vz = (z - q.z) / dt, ok = Math.hypot(vx, vz) < 15;   // (a jump: she was placed, or the origin moved)
@@ -270,6 +270,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
       shape.x = o.x; shape.z = o.z; shape.h = o.h; shape.z0 = o.z0; shape.z1 = o.z1; shape.half = o.half;
       boatTouch(dt, o.id, o.name, 0, null);
     }
+    if (was) { pup.x += boat.position.x - was.x; pup.z += boat.position.z - was.z; pup.h += (st.yawRate - was.yaw) * dt; pup.spd += boat.speed - was.v; }   // on the harbour tow (tow.js) she is moved by her puppet: what a touch did to her goes into it
   }
   const weight = (S) => (S.z1 - S.z0) ** 3;   // a boat's weight goes as her length cubed
   const tierShapes = new Map(), circle = { x: 0, z: 0, r: 0, half: null }; let hullN = 0;

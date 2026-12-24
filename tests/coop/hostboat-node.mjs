@@ -37,4 +37,10 @@ for (const [name, o, p99, worst, late] of [
   ['300 ms, 80 either way, 5 in 100 lost', { lag: 300, jit: 80, loss: 0.05 }, 1, 1.5, 600], ['150 ms with gaps of half a second', { lag: 150, jit: 30, loss: 0.02, burst: 0.5 }, 0.8, 2, 600]]) {
   const r = run(o); ok(`${name}: her step changes by under ${p99} cm 99 times in 100, ${worst} cm at worst, never backwards, no more than ${late} ms behind`, r.p99 < p99 && r.worst < worst && r.back === 0 && r.late <= late, r);
 }
+{ // the harbour tug has her (tow.js holds her by boat.puppet): opening the game to friends, and closing it, does not end the tow
+  const B = boatOf(), net = { mode: 'solo', selfPeer: 'me', available: true, stats: {}, on() {}, onRequest() {}, setPresence() {}, request() { return 1; }, peers: () => [], hostPresence: () => null, frame: () => ({ rg: 'home', ox: 0, oz: 0 }), hostFrame: () => null };
+  const c = createCrew({ net, boat: B, player: playerOf('helm'), w: {} }), K = { keys: new Set(), pressed: new Set() }, tow = { x: 0, z: 0, h: 0, spd: 1, towed: true };
+  let t = 0; const go = (m) => { net.mode = m; for (let i = 0; i < 5; i++) c.update(1 / 60, t += 1 / 60, K); };
+  go('solo'); B.puppet = tow; go('host'); const a = B.puppet === tow; go('solo'); ok('a tow under way goes on when the game is opened to friends and when it is closed', a && B.puppet === tow, [a, B.puppet === tow]);
+}
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

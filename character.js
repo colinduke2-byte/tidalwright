@@ -426,7 +426,7 @@ function lookOf(opts) {
     freckle: mixHex(C0.skinShade, '#8a4a2a', 0.45), stubble: mixHex(C0.skin, C0.hair, 0.3),
     shirtShade: mixHex(C0.shirt, '#10131c', 0.22), shortsShade: mixHex(C0.shorts, '#10131c', 0.25), hairLight: mixHex(C0.hair, '#ffffff', 0.03 + 0.2 * col(C0.hair).getHSL({}).l), hairShine: mixHex(C0.hair, pale ? '#ffffff' : '#ffe6cc', pale ? 0.4 : 0.022 + 0.3 * col(C0.hair).getHSL({}).l), hatUnder: mixHex(C0.hatEdge, C0.hat, 0.42), hatUnder2: mixHex(C0.hatEdge, C0.hat, 0.26), hairMid: mixHex(C0.hair, pale ? '#8a7a66' : '#ffffff', pale ? 0.1 : 0.01 + 0.12 * col(C0.hair).getHSL({}).l), sole: mixHex(C0.sandal, '#000000', 0.25),
     irisRim: mixHex(C0.iris ?? '#5b3f2b', '#0c0a10', 0.62), irisLight: mixHex(C0.iris ?? '#5b3f2b', '#ffe2b0', 0.17), eyeShade: mixHex(C0.eyeWhite, '#6a5a66', 0.3),
-    beltLight: mixHex(C0.belt, '#ffffff', 0.14), accentLight: mixHex(C0.accent, '#ffffff', 0.18), ropeShade: mixHex(C0.rope, '#5a4630', 0.3), bootLight: mixHex(C0.boot, '#ffffff', 0.2) };
+    beltLight: mixHex(C0.belt, '#ffffff', 0.14), accentLight: mixHex(C0.accent, '#ffffff', 0.18), ropeShade: mixHex(C0.rope, '#5a4630', 0.3), bootLight: mixHex(C0.boot, '#ffe0b0', 0.22), bootEdge: mixHex(C0.boot, '#170f0a', 0.32) };
   const hairStyle = HAIR_STYLES.includes(opts.hair) ? opts.hair : (HAIR_STYLES.includes(C.hairStyle) ? C.hairStyle : 'tousle');
   const hatOpt = opts.hat ?? C.wearsHat ?? true, hasHat = !!hatOpt, hatKind = !hasHat ? 'none' : HATS.includes(hatOpt) ? hatOpt : 'hat';
   const build = BUILDS[opts.build ?? C0.build] ? (opts.build ?? C0.build) : 'average';
@@ -689,9 +689,10 @@ function makeCharacter(opts, steps) {
     g.loft(LS.map((r) => { const w = (boot && r[0] <= 0.25) || (shoe && r[0] <= 0.1) ? 0.011 : 0; return [r[0], r[1] + w, r[2] + w, r[3], hx]; }), 10, LS.map((r) => ((boot || shoe) && r[0] < shod ? C.boot : C.skin)));
     if (due()) yield;
     g.part(rigid(lg.knee), 50);
-    if (boot && !(cloth && !C.roll)) g.loft([[0.238, 0.073, 0.079, -0.011, hx], [0.262, 0.076, 0.082, -0.011, hx], [0.272, 0.069, 0.075, -0.011, hx]], 10, C.bootLight, { capB: false, capTCol: C.sole });   // the boot's rim
-    if (shoe && !(cloth && !C.roll)) g.loft([[0.094, 0.053, 0.057, -0.004, hx], [0.108, 0.056, 0.06, -0.004, hx], [0.116, 0.051, 0.055, -0.004, hx]], 10, C.bootLight, { capB: false, capTCol: C.sole });   // the shoe's collar
-    g.det(() => { if (!cloth) g.blob(hx, 0.452, 0.052, 0.034, 0.03, 0.02, C.skin, 0, 0, 0, 7, 4); });      // kneecap
+    if (boot && !(cloth && !C.roll)) g.loft([[0.238, 0.073, 0.079, -0.011, hx], [0.262, 0.076, 0.082, -0.011, hx], [0.272, 0.069, 0.075, -0.011, hx]], 10, C.bootEdge, { capB: false, capTCol: C.sole });   // the boot's rim
+    if (shoe && !(cloth && !C.roll)) g.loft([[0.094, 0.053, 0.057, -0.004, hx], [0.108, 0.056, 0.06, -0.004, hx], [0.116, 0.051, 0.055, -0.004, hx]], 10, C.bootEdge, { capB: false, capTCol: C.sole });   // the shoe's collar
+    if (!cloth) g.part((x, y, z, o) => { o[0] = lg.hip.userData.i; o[1] = lg.knee.userData.i; o[2] = 0.5; }, 60);   // (halfway between thigh and shin, so it stays on the point of a bent knee)
+    g.det(() => { if (!cloth) g.blob(hx, 0.452, 0.045, 0.036, 0.034, 0.018, C.skin, 0, 0, 0, 7, 4); });      // kneecap
     if (cloth && C.knees) g.at(TRS(hx, 0.46, slops ? 0.105 : 0.093, -0.05)).add(new THREE.CircleGeometry(0.05, 7), TRS(0, 0, 0, 0, 0, 0, 1, 1.25, 1), C.shortsShade).at(null);   // the knees doubled with a patch (A6)
     // foot: a rounded wedge, on a sandal or in a boot
     if (due()) yield;
@@ -715,7 +716,7 @@ function makeCharacter(opts, steps) {
         // two straps crossed over the forefoot and one round the ankle, lying on the skin
         const strap = (za, zb) => { const n = lo ? 2 : 6, r = (dz) => Array.from({ length: n + 1 }, (_, k) => { const x = lerp(-0.056, 0.056, k / n), z = lerp(za, zb, k / n) + dz, m = clamp((z - 0.02) / 0.13, 0, 1), top = lerp(0.062, 0.036, m), c = lerp(0.03, 0.022, m); return [x, Math.max(0.017, c + (top - c) * Math.sqrt(Math.max(0, 1 - (x / 0.0535) ** 2)) + 0.003), z]; }); g.ribbon([r(0.012), r(-0.012)], C.accent); };
         strap(0.045, 0.125); strap(0.125, 0.045);
-        g.det(() => { g.loft([[0.076, 0.05, 0.052, -0.005], [0.09, 0.049, 0.051, -0.005]], 9, C.accent, { capB: false, capT: false }); g.ribbon([[[0.014, 0.02, -0.062], [-0.014, 0.02, -0.062]], [[0.01, 0.083, -0.058], [-0.01, 0.083, -0.058]]], C.accent); });
+        g.det(() => { g.loft([[0.074, 0.0392, 0.0462, -0.0025], [0.088, 0.0392, 0.0462, -0.0025]], 10, C.accent, { capB: false, capT: false }); g.ribbon([[[0.013, 0.018, -0.0655], [-0.013, 0.018, -0.0655]], [[0.012, 0.05, -0.0635], [-0.012, 0.05, -0.0635]], [[0.01, 0.082, -0.0495], [-0.01, 0.082, -0.0495]]], C.accent); });
       }
     }
     g.setBase(null);
@@ -815,9 +816,10 @@ function makeCharacter(opts, steps) {
     g.det(() => { if (!cw) g.box(0.05, 0.03, 0.01, C.accent, 0.105, 1.3, 0.127, -0.04, 0.3, 0); });           // a little stitched patch
     if (cw) for (const [sk, sx] of [[skirtL, 1], [skirtR, -1]]) {     // the coat's skirts: two panels at the back on their own bones, a button at the top of each
       g.part(rigid(sk), 50);
-      g.at(TRS(sx * 0.085, 1.0, -0.172, -PI / 2 + 0.06, 0, 0));
-      g.prism([[-0.075, 0.0], [0.078, 0.0], [0.094, -0.24], [-0.07, -0.25]].map(([x, z]) => [sx * x, z]), 0, 0.013, C.shirt, C.shirtShade);
-      g.at(null);
+      // (bent round the hips from the vent in the middle to the side, its lower edge flaring out; the lining is the shaded cloth)
+      const m = lo ? 2 : 3, row = (y, k, off) => Array.from({ length: m + 1 }, (_, j) => { const a = lerp(0.03, 1.12, j / m); return [sx * (0.205 * k - off) * Math.sin(a), y + 0.012 * (j / m), 0.004 - (0.16 * k - off) * Math.cos(a)]; });
+      const out = [row(0.75, 1.17, 0), row(0.86, 1.1, 0), row(0.985, 1.005, 0)], inn = [row(0.75, 1.17, 0.01), row(0.86, 1.1, 0.01), row(0.985, 1.005, 0.01)], turn = (R) => R.map((r) => r.slice().reverse());
+      g.ribbon(sx > 0 ? turn(out) : out, C.shirt); g.ribbon(sx > 0 ? inn : turn(inn), C.shirtShade); g.ribbon(sx > 0 ? turn([inn[0], out[0]]) : [inn[0], out[0]], C.shirtShade);
       g.det(() => g.box(0.02, 0.02, 0.01, C.buckle, sx * 0.06, 0.99, -0.188));
       g.part(rigid(chest), 40);
     }
@@ -928,6 +930,7 @@ function makeCharacter(opts, steps) {
       if (C.patch === 'cuff' && s < 0) g.det(() => { for (let k = 0; k < 5; k++) { const a = -0.6 + k * 0.3; g.box(0.004, 0.022, 0.004, '#f2eee2', ax + Math.sin(a) * (0.05 + sw + cuff), 0.9, Math.cos(a) * (0.054 + sw + cuff), 0, a, 0.4); } });   // the cuff mended in white thread
     } else g.loft(FA, 10, C.skin, { capT: false });
     g.det(() => {
+      if (sleeve === 'long') return;      // (under a coat's cuff its edge came out through the cloth)
       g.part(rigid(ar.el), 40);
       if (s > 0) g.loft([[0.848, 0.041, 0.045, 0, ax], [0.866, 0.043, 0.047, 0, ax]], 8, C.accent, { capB: false, capT: false });   // cord bracelet
       else g.loft([[0.846, 0.042, 0.046, 0, ax], [0.874, 0.044, 0.048, 0, ax]], 8, C.strap, { capB: false, capT: false });   // a leather wrist strap (it was a modern dive watch)
@@ -1550,9 +1553,9 @@ function makeCharacter(opts, steps) {
   const gripAmt = { L: -1, R: -1 }, handPose = { L: 'rest', R: 'rest' };
   function fingers(ar, a, ai, th) {
     const s = -ar.side;      // curl toward the palm
-    ar.f1.rotation.z = s * lerp(0.28, 1.25, a); ar.f2.rotation.z = s * lerp(0.32, 1.45, a);
-    ar.i1.rotation.z = s * lerp(0.2, 1.2, ai); ar.i2.rotation.z = s * lerp(0.24, 1.4, ai);
-    ar.th.rotation.set(lerp(0, -0.5, th), s * lerp(0.1, 0.95, th), s * lerp(0, 0.5, th));
+    ar.f1.rotation.z = s * lerp(0.42, 1.25, a); ar.f2.rotation.z = s * lerp(0.55, 1.45, a);     // (a hand that hangs is half curled, the index finger a little less)
+    ar.i1.rotation.z = s * lerp(0.3, 1.2, ai); ar.i2.rotation.z = s * lerp(0.42, 1.4, ai);
+    ar.th.rotation.set(lerp(-0.06, -0.5, th), s * lerp(0.3, 0.95, th), s * lerp(0.1, 0.5, th));
   }
   function setGrip(side, amount) {
     const ar = side === 'L' ? L : R, a = clamp(amount, 0, 1);
@@ -1580,7 +1583,8 @@ function makeCharacter(opts, steps) {
     const back = Math.max(0, LL.hip.rotation.x, RL.hip.rotation.x), fwd = Math.min(0, LL.hip.rotation.x, RL.hip.rotation.x);
     if (top0() === 'coat' || (!C.tuck && !COATS[C.top])) {      // a coat's skirts, or the tail of a shirt worn loose (lighter: it lifts and flutters sooner)
       const lt = top0() === 'coat' ? 1 : 1.5;
-      spring(CL.skX, clamp(back * 0.8 + speed * 0.05 + Math.max(0, wb) * 0.3 * lt + flut * run * 0.06 * lt * lt + accel * 0.01 + (water ? 0.6 + Math.sin(t * 1.3) * 0.15 : 0), -0.1, 1.3), 70, 8, dt);
+      const most = lt === 1 ? 0.62 + (water ? 0.4 : 0) : 1.3;      // (heavy cloth: it streams, it does not stand straight out)
+      spring(CL.skX, clamp(back * 0.8 + speed * 0.05 + Math.max(0, wb) * 0.3 * lt + flut * run * 0.06 * lt * lt + accel * 0.01 + (water ? 0.6 + Math.sin(t * 1.3) * 0.15 : 0), -0.1, most), 70, 8, dt);
       spring(CL.skZ, clamp(yawRate * 0.06, -0.3, 0.3) + ws * 0.12, 50, 7, dt);
       skirtL.rotation.set(CL.skX.x + (LL.hip.rotation.x > 0 ? LL.hip.rotation.x * 0.3 : 0), 0, CL.skZ.x); skirtR.rotation.set(CL.skX.x + (RL.hip.rotation.x > 0 ? RL.hip.rotation.x * 0.3 : 0), 0, CL.skZ.x);
     }
@@ -1953,6 +1957,8 @@ const FID_DUR = { stretch: 2.8, sky: 2.6, shade: 2.8, look: 2.0, hat: 1.7, knife
 const FID_LIST = [];
 export function setCharacterWeather(w) { ENV.weather = w ?? null; }
 
+export const GRASP = { x: 0.025, y: -0.062 };   // a bar held in the fist: its middle line this far in from the wrist's own (x, plus the bar's half thickness) and past it (y)
+const BRIM = { hat: [0.29, 0.03, 0.2], cap: [0.165, 0.03, 0.09], souwester: [0.19, 0.0, 0.1] };   // (a knitted cap and a kerchief sit tight: nobody holds those)
 export function createAnimator(rig) {
   const P = mk({}), cur = mk({}), CR = mk({}), BR = mk({}), XF = mk({}), D = rig.dims;
   const st = { ph: 0, mb: 0, air: 0, wade: 0, accF: 0, lastHs: 0, landT: 9, landAmp: 0, wasGround: true, lastVy: 0, shift: 0, shiftT: 0,
@@ -1965,7 +1971,7 @@ export function createAnimator(rig) {
     sitting: false, sitW: 0, sitSlump: 0, actRaw: null, actName: '', actKind: '', actT: 0, actOff: 0, gestT: 0, gestL: 0, gestR: 0, gL2: 0, gR2: 0, wasClimb: false, breathe: 0, chill: 0, hug: 0, hugR: 0, lieT: 0, lieW: 0, wfx: 0, wfz: 0 };
   const AH = { wL: 0, wR: 0 }, fp = createFootPlant(rig), hold = createHold(rig), HA = { mb: 0, cw: 0, asc: 0, duck: 0, bed: 0, ph: 0, free: true };   // (hold: how a spear or a gun is carried, spearhold.js)
   const tL = new THREE.Vector3(0.16, 0, 0.28), tR = new THREE.Vector3(-0.16, 0, 0.28), gL = new THREE.Vector3(), gR = new THREE.Vector3();
-  const qFK = new THREE.Quaternion(), qIK = new THREE.Quaternion(), qP = new THREE.Quaternion(), mB = new THREE.Matrix4();
+  const qFK = new THREE.Quaternion(), qIK = new THREE.Quaternion(), qP = new THREE.Quaternion(), mB = new THREE.Matrix4(), qH = new THREE.Quaternion(), qI = new THREE.Quaternion(), XAX = new THREE.Vector3(1, 0, 0), YAX = new THREE.Vector3(0, 1, 0), vW = new THREE.Vector3(), vP = new THREE.Vector3();
   const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), vx = new THREE.Vector3(), dirL = new THREE.Vector3();
   const ZAX = new THREE.Vector3(0, 0, 1), eul = new THREE.Euler(0, 0, 0, 'ZXY'), secCtx = { t: 0, speed: 0, mode: 'walk', water: false, indoors: false, yawRate: 0 };
   const rnd = () => { st.seed = (Math.imul(st.seed, 1664525) + 1013904223) >>> 0; return st.seed / 4294967296; };
@@ -2013,6 +2019,7 @@ export function createAnimator(rig) {
     P.aLx = sw * armA - 0.3 * wd * mb; P.aRx = -sw * armA - 0.3 * wd * mb;
     P.eL = -(0.2 + mb * (0.3 * Math.max(0, -sw) + run * 1.25) + 0.65 * wd); P.eR = -(0.2 + mb * (0.3 * Math.max(0, sw) + run * 1.25) + 0.65 * wd);
     P.aLz = 0.15 + 0.5 * wd + 0.012 * br * idle + 0.05 * run * mb; P.aRz = -P.aLz;      // arms out for balance in the water
+    P.gL = P.gR = mb * (0.1 + 0.5 * run) * (1 - wd);      // the hands close loosely as he runs
     // a run leans well into it; starting off leans forward, pulling up leans back
     P.pitch = 0.02 + (0.05 + 0.17 * A + 0.12 * run) * mb + clamp(st.accF * 0.01, -0.14, 0.1) + (S.slope ?? 0) * 0.12 * mb + 0.08 * wd * mb;
     P.chX = 0.03 + 0.07 * A * mb + (0.02 + 0.05 * tired) * br * (idle + 0.6 * run);
@@ -2114,9 +2121,9 @@ export function createAnimator(rig) {
   // the bank: [name, seconds]; which ones are offered depends on the context (see pickFidget)
   function pickFidget(S) {
     const day = st.night < 0.5, list = FID_LIST; list.length = 0;
-    if (st.rain > 0.3) list.push('wipe', 'wipe', rig.hasHat ? 'hat' : 'look', 'sky');
+    if (st.rain > 0.3) list.push('wipe', 'wipe', rig.hasHat && BRIM[rig.hatKind] ? 'hat' : 'look', 'sky');
     else if (st.night > 0.6) list.push('rub', 'sky', 'look', 'neck', 'stretch');
-    else { list.push('stretch', 'sky', 'look', 'neck'); if (!rig.palette?.noKit) list.push('knife'); if (day) list.push('shade'); if (rig.hasHat) list.push('hat'); }
+    else { list.push('stretch', 'sky', 'look', 'neck'); if (!rig.palette?.noKit) list.push('knife'); const brim = rig.hasHat && BRIM[rig.hatKind]; if (day && !brim) list.push('shade'); if (brim) list.push('hat'); }
     return list[Math.floor(rnd() * list.length) % list.length];
   }
   function fidgetPose(t, w) {
@@ -2130,7 +2137,7 @@ export function createAnimator(rig) {
     } else if (k === 'sky') { P.nkX -= 0.62 * e; P.chX -= 0.08 * e; P.nkY += 0.25 * Math.sin(u * 3) * e; }
     else if (k === 'shade' || k === 'look') {      // a hand to the brow, looking out to sea; or a look back over the shoulder
       const side = st.fidSide;
-      if (k === 'shade') { st.fidLW = e; st.fidL.set(0.04, 0.6, 0.16); P.nkY += 0.45 * side * e; P.nkX -= 0.1 * e; P.chY += 0.15 * side * e; }
+      if (k === 'shade') { st.fidLW = e; st.fidL.set(0.08, 0.63, 0.19); st.shade = e; P.nkY += 0.45 * side * e; P.nkX -= 0.1 * e; P.chY += 0.15 * side * e; }
       else { P.nkY += 1.0 * side * e; P.chY += 0.4 * side * e; P.twist += 0.1 * side * e; }
     } else if (k === 'hat') {                       // the hand to the brim, setting the hat straight
       st.fidLW = e; st.fidL.set(0.11, 0.62 + 0.015 * Math.sin(u * 14), 0.15); P.nkX += 0.08 * e; rig.face.tip = Math.max(rig.face.tip, 0.35 * Math.sin(u * PI) * e);
@@ -2357,9 +2364,9 @@ export function createAnimator(rig) {
       P.eL = -0.75 - 0.5 * pull - 0.3 * h * pull; P.eR = -0.75 - 0.5 * pull + 0.3 * h * pull; P.gL = 1; P.gR = 1;
     } else if (pull > 0) {   // Ease the free hand between its resting pose and hauling the sheet.
       const reach = seg(pull, 0, 0.85);
-      P.aLx += (-1.05 + 0.3 * h - P.aLx) * reach;
+      P.aLx += (-0.62 + 0.3 * h - P.aLx) * reach;
       P.aLz += (0.05 - P.aLz) * reach;
-      P.eL += (-1.0 - 0.45 * h - P.eL) * reach;
+      P.eL += (-0.95 - 0.4 * h - P.eL) * reach;   // (hauling in to his belt, clear of his face)
       P.gL += (1 - P.gL) * reach;
     }
     if (!sails && S.tiller) {     // the tiller is low beside the hip: lean over it so the straight arm reaches
@@ -2491,13 +2498,13 @@ export function createAnimator(rig) {
       const s = Math.sin, c = Math.cos;
       if (kd === 'mend') { gL.set(0.13, 0.08 + 0.02 * s(tt * 1.3), 0.36); gR.set(-0.05 + 0.04 * c(tt * 7), 0.1 + 0.04 * s(tt * 7), 0.38); P.gL = 0.6; P.gR = 0.9; P.nkX += 0.3; P.pitch += 0.05 * (standing ? 1 : 0); }
       else if (kd === 'coil') { const q = tt * 1.9; gL.set(0.15, 0.0, 0.3); gR.set(-0.03 + 0.12 * c(q), 0.02 + 0.15 * s(q), 0.34); P.gL = 1; P.gR = 1; P.nkX += 0.25; }
-      else if (kd === 'saw') { gR.set(-0.12, -0.12, 0.3 + 0.17 * s(tt * 5)); gL.set(0.2, -0.24, 0.42); P.gR = 1; P.gL = 0.5; legs(0.35, 0.3, 0.2, 0.2, 0.28, 0.05); P.chX += 0.1; P.nkX += 0.35; P.chY += 0.06 * s(tt * 5); }
+      else if (kd === 'saw') { gR.set(-0.12, -0.12, 0.3 + 0.17 * s(tt * 5)); gL.set(0.2, -0.24, 0.42); P.gR = 1; P.gL = 0.5; legs(0.35, 0.3, 0.05, 0.1, 0.28, 0.05); P.chX += 0.1; P.nkX += 0.35; P.chY += 0.06 * s(tt * 5); }
       else if (kd === 'sweep') { const sx = 0.18 * s(tt * 2.6); gR.set(-0.04 + sx, -0.22, 0.27); gL.set(0.02 + sx * 0.6, 0.12, 0.21); P.gL = P.gR = 1; P.chY += 0.25 * s(tt * 2.6); legs(0.12, 0.15, 0.05, 0.15, 0.18, 0.03); P.nkX += 0.2; }
       else if (kd === 'roll') { const p = 0.05 * s(tt * 3); gL.set(0.16, -0.24, 0.44 + p); gR.set(-0.16, -0.24, 0.44 + p); P.gL = P.gR = 0.3; legs(0.45, 0.55, 0.05, 0.6, 0.45, 0.1); P.nkX -= 0.2; }
       else if (kd === 'hammer') { const h = Math.pow(Math.max(0, s(tt * 3.4)), 0.6); gR.set(-0.1, -0.04 + 0.32 * h, 0.36 - 0.06 * h); gL.set(0.12, -0.13, 0.4); P.gR = 1; P.gL = 0.6; legs(0.15, 0.15, 0.05, 0.12, 0.2, 0.02); P.nkX += 0.35; }
       else if (kd === 'lamp') { const w2 = 0.02 * s(tt * 1.4); gR.set(-0.04, 0.62 + w2, 0.32); gL.set(0.02, 0.38 + w2, 0.32); P.gL = P.gR = 1; P.nkX -= 0.45; P.chX -= 0.08; }
       else if (kd === 'scrub') { const q = tt * 4; gL.set(0.12 + 0.06 * c(q), -0.42, 0.42 + 0.06 * s(q)); gR.set(-0.12 + 0.06 * c(q + 2), -0.42, 0.42 + 0.06 * s(q + 2)); P.gL = P.gR = 0.8; legs(0.5, 0.95, 0.2, 1.1, 0.55, 0.2); P.nkX += 0.1; }
-      else if (kd === 'dig') { const h = Math.max(0, s(tt * 2.2)); gR.set(-0.05, 0.02 + 0.26 * h, 0.3 - 0.05 * h); gL.set(0.04, 0.24 + 0.18 * h, 0.3); P.gL = P.gR = 1; legs(0.3, 0.3, 0.1, 0.25, 0.25 + 0.1 * (1 - h), 0.05); P.nkX += 0.3; }
+      else if (kd === 'dig') { const h = Math.max(0, s(tt * 2.2)); gR.set(-0.05, 0.02 + 0.26 * h, 0.3 - 0.05 * h); gL.set(0.04, 0.24 + 0.18 * h, 0.3); P.gL = P.gR = 1; legs(0.3, 0.3, -0.04, 0.16, 0.25 + 0.1 * (1 - h), 0.05); P.nkX += 0.3; }
       else { gL.set(0.13, -0.16, 0.36); gR.set(-0.04, -0.12 + 0.03 * s(tt * 6), 0.38 + 0.05 * c(tt * 6)); P.gL = 0.9; P.gR = 1; P.pitch += 0.14 * (standing ? 1 : 0); P.nkX += 0.4; }   // 'gut' and any other bench work
       AH.wL = AH.wR = 1;
       return 'work';
@@ -2511,6 +2518,7 @@ export function createAnimator(rig) {
   function onThigh(g, th, x) { const c1 = Math.cos(th), s1 = Math.sin(th), cx = Math.cos(P.chX), sx = Math.sin(P.chX), y = -0.29 * c1 - 0.115 * s1 - DIM.chestY, z = -0.29 * s1 + 0.115 * c1; g.set(x, y * cx + z * sx, z * cx - y * sx); }
   function actions(dt, t, S, base) {
     const tool = S.tool, water = S.mode === 'swim' || S.mode === 'dive', seated = S.mode === 'helm' || S.mode === 'sails';
+    st.knee = 0; st.onHat = 0;
     let wantL = 0, wantR = 0, act = '', brow = 0, lid = 1, world = 0;   // world: bit 1 = gL, bit 2 = gR are world points
     const c = S.charge ?? 0, thr = S.throwT ?? 0;
     if (S.transit) {
@@ -2529,6 +2537,7 @@ export function createAnimator(rig) {
       if (S.wheelL && S.wheelR) { gL.copy(S.wheelL); gR.copy(S.wheelR); wantL = wantR = 1; world = 7; }
     } else if (seated) {
       if (S.mode === 'helm' && S.tiller) { if ((S.tillerSide ?? -1) > 0) { gL.copy(S.tiller); wantL = 1; world = 1; } else { gR.copy(S.tiller); wantR = 1; world = 2; } }
+      if (S.mode === 'helm') { const lf = (S.tillerSide ?? -1) > 0, k = 1 - seg(Math.abs(clamp(S.trim ?? 0, -1, 1)), 0.02, 0.3); if (lf) { onThigh(gR, P.lRx, -0.13); wantR = k; P.gR *= 1 - k; } else { onThigh(gL, P.lLx, 0.135); wantL = k; P.gL *= 1 - k; } st.knee = lf ? 2 : 1; }   // (the other lies on his thigh till there is a sheet to haul)
     } else if (S.act && !water) {              // a named action clip (folk): the arms, and for some the stance
       act = actPose(dt, t, S); wantL = AH.wL; wantR = AH.wR;
     } else if (tool === 'spear' && S.gun) {    // a speargun: always in the hand, held like a gun (see player.js GS)
@@ -2641,7 +2650,7 @@ export function createAnimator(rig) {
     if (base === 'lie' && !S.act) { gL.set(0.05, 0.37, -0.13); gR.set(-0.02, -0.16 + 0.004 * Math.sin(st.breath * 0.7), 0.15); wantL = wantR = 1; world = 0; }
     else if (base === 'sit' && !S.act && wantL + wantR === 0) {      // sitting idle: the palms rest on the thighs, wherever this seat's height puts them
       // (0.29 m along the thigh and 0.115 m off its upper side, turned into the chest's space)
-      onThigh(gL, P.lLx, 0.135); onThigh(gR, P.lRx, -0.13); wantL = wantR = 1; P.gL = P.gR = 0.2;
+      onThigh(gL, P.lLx, 0.135); onThigh(gR, P.lRx, -0.13); wantL = wantR = 1; P.gL = P.gR = 0.1; st.knee = 3;
     }
     else if (st.hug > 0.01 && !seated && !S.transit) {
       if (wantL === 0) { gL.set(-0.15, 0.17 + st.hugR, 0.16); wantL = st.hug; P.gL = 0.45; }
@@ -2649,8 +2658,9 @@ export function createAnimator(rig) {
     }
     // the free left hand: an idle from the bank (to the brim, the knife, the brow), or holding the hat on in a blow
     if (wantL === 0 && !water && !seated && !S.transit) {
-      if (st.fidLW > 0.01) { gL.copy(st.fidL); wantL = st.fidLW; P.gL = 0.3; }
-      else if (st.brim > 0.01) { gL.set(0.11, 0.62, 0.15); wantL = st.brim; P.gL = 0.6; }
+      const hold = BRIM[rig.hatKind];      // where the hand takes the hat, from the hat's own pivot: its brim, or the peak and crown of a cap
+      if (st.fidLW > 0.01 && !(st.fid === 'hat' && hold)) { gL.copy(st.fidL); wantL = st.fidLW; P.gL = 0.3; }
+      else if (hold && (st.brim > 0.01 || st.fidLW > 0.01)) { rig.hat.updateWorldMatrix(true, false); gL.fromArray(hold).applyMatrix4(rig.hat.matrixWorld); world |= 1; wantL = Math.max(st.brim, st.fidLW); P.gL = 0.75; st.onHat = 1; }
     }
     rig.face.brow += (brow - rig.face.brow) * damp(10, dt); rig.face.blink += (lid - rig.face.blink) * damp(10, dt);
     st.wL += (wantL - st.wL) * damp(wantL > st.wL ? 14 : 9, dt); st.wR += (wantR - st.wR) * damp(wantR > st.wR ? 14 : st.airD > 0.01 ? 30 : 9, dt);   // (a header: the reach lets go at once, before the arms are overhead)
@@ -2661,16 +2671,17 @@ export function createAnimator(rig) {
     return act;
   }
 
+  // (BRIM: see actions, the hat held in a blow)
   // two-bone reach: the shoulder (child of the chest) and the elbow put the wrist on target T (chest space), blended by w
-  function reach(ar, T, w) {
+  function reach(ar, T, w, l2 = D.fore + 0.07, wing = 0) {   // (l2: D.fore puts the wrist itself there; wing: the elbow lifted out to the side)
     if (w < 0.004) return;
-    const s = ar.side, l1 = D.upper, l2 = D.fore + 0.07;      // to the grip in the palm
+    const s = ar.side, l1 = D.upper;      // to the grip in the palm
     v0.set(T.x - s * D.shX, T.y - D.shY, T.z);
     let d = v0.length(); if (d < 1e-4) return;
     v0.divideScalar(d); d = clamp(d, 0.1, l1 + l2 - 0.004);
     const cosA = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
     const bend = PI - Math.acos(clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1));
-    v1.set(s * 0.55, -0.8, -0.3);                           // the elbow points down, out and a little back
+    v1.set(s * (0.55 + wing), -0.8 * (1 - 0.7 * wing), -0.3 * (1 - wing));                           // the elbow points down, out and a little back
     v1.addScaledVector(v0, -v1.dot(v0)); if (v1.lengthSq() < 1e-6) v1.set(s, 0, 0); v1.normalize();
     v2.copy(v0).multiplyScalar(cosA).addScaledVector(v1, sinA);          // along the upper arm
     v3.copy(v1).multiplyScalar(-cosA).addScaledVector(v0, sinA);         // the way the elbow folds (bone z)
@@ -2678,6 +2689,39 @@ export function createAnimator(rig) {
     mB.makeBasis(vx, v2.negate(), v3); qIK.setFromRotationMatrix(mB);
     ar.sh.quaternion.slerp(qIK, w);
     ar.el.rotation.x += (-bend - ar.el.rotation.x) * w;
+  }
+  // A hand closed round a bar (the tiller, a wheel's rim, a ladder's rung): the bar lies in the hollow of the palm, across the
+  // fingers, and the arm is set again so that the wrist is where that puts it. p: a point on the bar's middle line, dir: along
+  // it (world); r: its half thickness (the fist closes that far, and no further); ext: how far the hand is laid back over the bar (rad); most: the furthest the wrist turns (rad).
+  function clasp(ar, p, dir, r, ext, w, wing = 0, most = 1.6 - 0.2 * wing, thumb = false) {   // (thumb: dir is the way the thumb points; else whichever way along the bar is nearer)
+    if (w < 0.004) return;
+    const k = rig.root.scale.y || 1, L = ar === rig.L, gx = GRASP.x + r, shut = clamp(1 - (r - 0.013) * 27, 0.35, 1), g0 = L ? cur.gL : cur.gR;
+    rig.setGrip(L ? 'L' : 'R', g0 + (shut - g0) * w);
+    for (let i = 0; i < 3; i++) {
+      ar.el.updateWorldMatrix(true, false); ar.el.getWorldQuaternion(qP); qH.copy(qP).invert();
+      if (i === 0) ext *= sstep((v0.set(0, 1, 0).applyQuaternion(qP).y - 0.25) / 0.5);   // (laid over it only by a hand that comes down on it)
+      v0.copy(dir).applyQuaternion(qH).normalize(); if (v0.z < 0 && !thumb) v0.negate();
+      v1.set(0, 1, 0).addScaledVector(v0, -v0.y); if (v1.lengthSq() < 1e-4) v1.set(-ar.side, 0, 0); v1.normalize().applyAxisAngle(v0, ar.side * ext);
+      vx.crossVectors(v1, v0); mB.makeBasis(vx, v1, v0); qH.setFromRotationMatrix(mB);
+      const ang = 2 * Math.acos(clamp(Math.abs(qH.w), 0, 1)); if (ang > most) qH.slerp(qI, 1 - most / ang);
+      qP.multiply(qH);      // the hand in the world
+      if (i < 2) { v2.set(-ar.side * gx, GRASP.y, 0).multiplyScalar(k).applyQuaternion(qP); rig.chest.worldToLocal(vW.copy(p).sub(v2)); reach(ar, vW, w, D.fore, wing); }
+    }
+    place(ar, p, w, wing, gx, GRASP.y);
+  }
+  // The hand put at a place (world) and turned as qP says (world), the arm behind it: the place lies in the hollow of the fist, or
+  // under the flat palm (inX: how far off the palm's middle plane).
+  function place(ar, p, w, wing = 0, inX = D.gripX, inY = D.gripY) {
+    if (w < 0.004) return;
+    v2.set(-ar.side * inX, inY, 0).multiplyScalar(rig.root.scale.y || 1).applyQuaternion(qP); rig.chest.worldToLocal(vW.copy(p).sub(v2)); reach(ar, vW, w, D.fore, wing);
+    ar.el.updateWorldMatrix(true, false); ar.el.getWorldQuaternion(qH).invert(); ar.hand.quaternion.slerp(qH.multiply(qP), w);
+  }
+  // the flat of the hand on his own thigh, the fingers toward the knee and a little in, the thumb on the inside
+  function onKnee(ar, lg, w) {
+    if (w < 0.004) return;
+    lg.hip.updateWorldMatrix(true, false); lg.hip.getWorldQuaternion(qP); const cloth = rig.palette && rig.palette.legs === 'slops' ? 0.012 : 0;
+    vP.set(ar.side * 0.004, -0.265, 0.111 + cloth).applyMatrix4(lg.hip.matrixWorld);
+    qP.multiply(qH.setFromAxisAngle(YAX, -ar.side * PI / 2)).multiply(qH.setFromAxisAngle(XAX, 0.3)); place(ar, vP, w, 0.25, 0.026);
   }
   // turn the wrist so a shaft along `dir` (world) lies along the hand's z axis
   function aimWrist(ar, dir, w, one = false) {   // one: the thumb is toward the tip and stays there (a rod; a shaft may be held either way round)
@@ -2745,9 +2789,9 @@ export function createAnimator(rig) {
       if (!on && st.fidW < 0.01) { st.fid = ''; st.fidW = 0; st.fidLW = 0; }
     }
     // a blow: a hand on the hat to keep it on (only a free left hand: see actions)
-    const blow = rig.hasHat && rig.hat.visible && rig.hatKind !== 'bandana' && !water && !S.transit && mode !== 'helm' && mode !== 'sails' && mode !== 'wheel' && (st.storm > 0.45 || st.wind > 12);
+    const blow = rig.hasHat && rig.hat.visible && BRIM[rig.hatKind] && !water && !S.transit && mode !== 'helm' && mode !== 'sails' && mode !== 'wheel' && (st.storm > 0.45 || st.wind > 12);
     st.brim += ((blow ? 1 : 0) - st.brim) * damp(4, dt);
-    st.mood = ''; st.breathe = 0; st.fidLW = 0; st.hug = 0; rig.face.tip = 0; rig.face.talkAct = 0;
+    st.mood = ''; st.breathe = 0; st.fidLW = 0; st.shade = 0; st.hug = 0; rig.face.tip = 0; rig.face.talkAct = 0;
     st.shiftT -= dt; if (st.shiftT <= 0) { st.shiftT = 4 + rnd() * 6; st.shiftGoal = (rnd() < 0.5 ? -1 : 1) * (0.6 + 0.4 * rnd()); }
     st.shift += ((st.shiftGoal ?? 0.7) - st.shift) * damp(1.6, dt);
     st.lookAt -= dt;
@@ -2844,6 +2888,16 @@ export function createAnimator(rig) {
     st.aimR += (aimR - st.aimR) * damp(12, dt); st.aimL += (aimL - st.aimL) * damp(12, dt);
     if (dir) { v2.copy(dir); const rodIn = S.tool === 'rod'; aimWrist(rig.R, v2, st.aimR, rodIn); aimWrist(rig.L, v2, st.aimL, rodIn); }
     else { if (st.aimR > 0.004 || rig.R.hand.quaternion.w < 0.9999) rig.R.hand.quaternion.slerp(qFK.identity(), 1 - st.aimR * 0.9); rig.L.hand.quaternion.slerp(qFK.identity(), 1 - st.aimL * 0.9); }
+    if (st.knee & 1) onKnee(rig.L, rig.LL, st.wL); if (st.knee & 2) onKnee(rig.R, rig.RL, st.wR);
+    if (st.onHat && st.wL > 0.004) { v3.set(0.75, 0, -0.66).applyQuaternion(rig.hat.getWorldQuaternion(qP)); vP.copy(gL); clasp(rig.L, vP, v3, 0.013, 0, st.wL, 0.3); }
+    if (st.shade > 0.004 && st.wL > 0.004) {      // the flat of the hand over the brow, level, like the peak of a cap
+      rig.parts.brows.updateWorldMatrix(true, false); vP.set(0.05, 0.03, 0.055).applyMatrix4(rig.parts.brows.matrixWorld);
+      mB.makeBasis(v0.set(0.2, 1, 0).normalize(), v1.set(1, -0.2, 0).normalize(), v2.set(0, 0, -1)); rig.head.getWorldQuaternion(qP).multiply(qH.setFromRotationMatrix(mB)); place(rig.L, vP, st.wL, 0.5, 0);
+    }
+    if (S.transit && S.transit.kind === 'ladder' && st.world === 7) for (const [ar, g, w, up] of [[rig.L, gL, st.wL, S.transit.upL || 0], [rig.R, gR, st.wR, S.transit.upR || 0]]) { v3.set(-ar.side * (1 - up), up, 0).normalize().applyQuaternion(rig.root.getWorldQuaternion(qP)); vP.copy(g); clasp(ar, vP, v3, 0.016, 0, w, 0, 1.6, true); }
+    // the hands close round what they steer with: the bar in the hollow of the palm
+    if (mode === 'helm' && S.tiller && S.tillerDir) { const l = (S.tillerSide ?? -1) > 0; vP.copy(S.tiller); vP.y -= 0.0225; { const ar = l ? rig.L : rig.R; rig.chest.worldToLocal(v0.copy(vP)); v0.x -= ar.side * D.shX; v0.y -= D.shY; clasp(ar, vP, S.tillerDir, S.barR ?? 0.025, 0.55, l ? st.wL : st.wR, 1 - sstep((v0.length() / (D.upper + D.fore) - 0.72) / 0.25)); } }   // (a tiller close beside him, on the small boats: the elbow goes out, so the hand still comes down across it)
+    else if (mode === 'wheel' && S.wheelDL) { clasp(rig.L, S.wheelL, S.wheelDL, S.barR ?? 0.03, 0.3, st.wL); clasp(rig.R, S.wheelR, S.wheelDR, S.barR ?? 0.03, 0.3, st.wR); }
     if (S.hold) {   // the spear or the gun as he carries it (the look only: the shot is worked out from the hand as posed above)
       HA.mb = st.mb; HA.cw = st.cw; HA.asc = mode === 'dive' ? st.asc : 0; HA.duck = mode === 'dive' ? st.duckK : 0; HA.bed = S.mode === 'dive' ? S.bed ?? 0 : 0; HA.ph = st.ph;
       HA.free = !(S.transit && S.transit.kind !== 'hop') && mode !== 'helm' && mode !== 'sails' && mode !== 'wheel';

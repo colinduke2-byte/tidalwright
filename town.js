@@ -1171,6 +1171,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const Sq = L.square, dx = x - Sq.x, dz = z - Sq.z; if (Math.abs(dx * L.ax + dz * L.az) < Sq.hu && Math.abs(dx * L.px + dz * L.pz) < Sq.hv) return true;
     for (const w of L.paving) if (TP.nearestOnLine(w.pts, x, z).d < w.hw) return true; return false;
   };
+  const underFoot = (x, z) => (world.walkHeight ? world.walkHeight(x, z) : world.groundAt(x, z)) + (onPaving(x, z) ? PAVE_H : 0);   // what each foot of a person close to the camera stands on (footplant.js)
   let doorsOf = null, doorList = [];
   function updateFolk(dt, t) {
     const h = hrs(), camX = camera.position.x, camZ = camera.position.z, px = player.position.x, pz = player.position.z;
@@ -1258,10 +1259,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       if (F.inside) continue;
       F.y = world.walkHeight ? world.walkHeight(F.x, F.z) : world.groundAt(F.x, F.z);
       // the doorstep: stone steps rise to the sill, so climb them (the ground under them is the hillside)
+      let step = false;
       for (let i = 0; i < doorList.length; i++) {
         const D = doorList[i], ex = F.x - D.x, ez = F.z - D.z; if (ex * ex + ez * ez > 36) continue;
         const dd = ex * D.nx + ez * D.nz, lat = Math.abs(ex * D.nz - ez * D.nx);
-        if (lat < 1.3 && dd < D.stair && dd > -1.2) { const kk = clamp(1 - dd / D.stair, 0, 1); F.y = Math.max(F.y, F.y + (D.y - F.y) * kk); }
+        if (lat < 1.3 && dd < D.stair && dd > -1.2) { const kk = clamp(1 - dd / D.stair, 0, 1); step = true; F.y = Math.max(F.y, F.y + (D.y - F.y) * kk); }
       }
       if (Math.abs(F.x - (F.px ?? 1e9)) + Math.abs(F.z - (F.pz ?? 1e9)) > 0.4) { F.px = F.x; F.pz = F.z; F.lift = onPaving(F.x, F.z) ? PAVE_H : 0; }   // on the setts, not in them (they stand proud of the ground), and their contact shadow with them
       F.y += F.lift ?? 0;
@@ -1269,7 +1271,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       if (F.it) { F.it.x = F.x; F.it.z = F.z; }
       // animate only near the camera (they hold their pose further off)
       const cd = (camX - F.x) ** 2 + (camZ - F.z) ** 2;
-      if (cd < 90 * 90) { F.S.mode = 'walk'; F.anim.update(dt, t, F.S); }
+      if (cd < 90 * 90) { F.S.mode = 'walk'; F.S.ground = cd < 14 * 14 && !step && F.S.act !== 'sit' ? underFoot : null; F.anim.update(dt, t, F.S); }
       DAY.person(F, dt);         // town-day.js: whom they look at, a greeting, a stir
       FA.town(F, dt, t, FCTX);   // folk-acts.js: the act over the animator, props, contact shadow
     }

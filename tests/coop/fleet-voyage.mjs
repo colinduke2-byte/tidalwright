@@ -5,7 +5,7 @@
 //   host -> guest  the newest boat snapshot the guest holds (crew.js buffer) is where the host's boat was when it sent it, in the
 //                  same global place (guest local + guest ORIGIN = host local + host ORIGIN) within 0.05 m;
 //   guest -> host  the guest's avatar (its pl, converted by net.js on the host) is where the guest stood when it published it,
-//                  within 0.05 m.
+//                  within 0.05 m; and what it publishes is where it stands.
 // Checks: both pages leave home for the open sea, both shift at least twice, their origins differ at some frame, the guest never
 // reads the host as away once both are at sea, and no console errors. Prints ALL PASS.
 import { createRequire } from 'module';
@@ -23,7 +23,11 @@ const open = async (tag) => {
   p.on('pageerror', (e) => errs.push(tag + ' pageerror: ' + e.message));
   await p.goto(`http://127.0.0.1:${port}/index.html?net=local&play=1&hour=12`);
   await p.waitForFunction(() => window.__tw && window.__tw.net && window.__tw.regionLoader, null, { timeout: 180000 });
-  await p.evaluate(async () => { __tw.noRender = true; __tw.freeze = true; window.__O = await import('/origin.js'); window.__R = await import('/region.js'); window.__hist = []; });
+  await p.evaluate(async () => { __tw.noRender = true; __tw.freeze = true; window.__O = await import('/origin.js'); window.__R = await import('/region.js'); window.__hist = []; window.__pub = []; window.__plOff = 0;
+    // what this page says of itself (pl), when, in the one global place; and how far that is from where its player stands at that moment. (The wall
+    // clock after a whole step will not do: a message sent inside the step carries an earlier time, and was held against the step before, 600 m back.)
+    const sp = __tw.net.setPresence.bind(__tw.net);
+    __tw.net.setPresence = (patch) => { if (patch && patch.pl) { const O = __O.ORIGIN, q = __tw.player.position; __pub.push([performance.timeOrigin + performance.now(), patch.pl.x + O.x, patch.pl.z + O.z]); if (__pub.length > 600) __pub.shift(); __plOff = Math.max(__plOff, Math.hypot(patch.pl.x - q.x, patch.pl.z - q.z)); } return sp(patch); }; });
   return p;
 };
 const A = await open('host'), B = await open('guest');
@@ -49,7 +53,7 @@ const hostToGuest = async () => {
 const guestToHost = async () => {
   const hp = await A.evaluate(() => { const i = __tw.net.peers()[0], O = __O.ORIGIN; return i && i.p && i.p.pl ? { sent: i.sent, x: i.p.pl.x + O.x, z: i.p.pl.z + O.z, away: i.away, rg: i.rg } : null; });
   if (!hp) return null;
-  const gg = await B.evaluate((sent) => { let best = null; for (const e of __hist) if (e[0] <= sent) best = e; return best; }, hp.sent);
+  const gg = await B.evaluate((sent) => { let best = null; for (const e of __pub) if (e[0] <= sent) best = e; return best; }, hp.sent);
   return gg ? { d: Math.hypot(hp.x - gg[1], hp.z - gg[2]), away: hp.away, rg: hp.rg } : null;
 };
 
@@ -81,6 +85,7 @@ ok('both pages shifted their origin at least twice', lastH.seq >= 2 && lastG.seq
 ok('the two origins differed at some frames (each page shifts at its own moment)', differ > 0, `${differ} frames`);
 ok('host -> guest: the boat the guest holds is where the host had her (within 0.05 m)', nHG > 50 && worstHG <= 0.05, `worst ${worstHG.toFixed(4)} m over ${nHG} frames`);
 ok('guest -> host: the guest the host holds is where the guest stood (within 0.05 m)', nGH > 50 && worstGH <= 0.05, `worst ${worstGH.toFixed(4)} m over ${nGH} frames`);
+const plOff = await B.evaluate(() => __plOff); ok('and what the guest says of itself is where it stands (within 0.05 m)', plOff <= 0.05, `worst ${plOff.toFixed(4)} m`);
 ok('at sea together the host never reads the guest as away', awayAtSea === 0);
 const fin = await B.evaluate(() => ({ host: __tw.net.hostFrame(), me: __tw.net.frame() }));
 ok('the guest reads the host frame: the open sea, its own origin', fin.host && fin.host.rg === 'sea' && fin.me.rg === 'sea', JSON.stringify(fin));
