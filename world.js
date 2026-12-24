@@ -180,7 +180,7 @@ function paint(x, z, h, ny, out) {
     const g = onKey ? Math.max(sm(gT, gT + 1.3, h), KEY.grassAt(x, z, -KEY.coast(x, z, coastS(x, z)), n1)) * sm(0.6, 1.1, h) : sm(gT, gT + 1.3, h);   // the Key: the sand stops a beach's width from the sea
     const zone = onKey ? KEY.groundZone(x, z, h) : 0;   // Driftwood Key (keyplan.js): darker under scrub, lighter on the open grass
     if (g > 0) { _c.copy(K.grassDark).lerp(K.grass, sm(-0.4, 0.4, n2 + 0.5 * n1 + zone * 0.6)).lerp(K.grassLight, sm(0.3, 0.9, n1 + h * 0.05 + zone * 0.5)); out.lerp(_c, g); }
-    const rk = onKey ? Math.max(sm(0.62, 0.42, ny) * sm(0.6, 2.2, h), KEY.rockAt(x, z, h)) : sm(0.74, 0.5, ny) * sm(0.6, 2.2, h);   // the Key: rock where the plan has it (outcrops, headland, weather shore), not on every terrace bank
+    const rk = onKey ? Math.max(sm(0.62, 0.42, ny) * sm(0.6, 2.2, h) * sm(8, 12, Math.hypot(x - 5, z + 28)), KEY.rockAt(x, z, h)) : sm(0.74, 0.5, ny) * sm(0.6, 2.2, h);   // the Key: rock where the plan has it (outcrops, headland, weather shore), not on every terrace bank
     out.lerp(_o.copy(K.rockWarm).lerp(K.rock, sm(-0.3, 0.5, n2)), rk);
     return;
   }
