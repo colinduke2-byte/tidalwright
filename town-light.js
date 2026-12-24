@@ -74,7 +74,7 @@ function lightIn(near) {
 }
 /** Lay the light of `src` on triangles [t0, t1) of the solid target b; put(three corners: x, y, z, r, g, b, light; the triangle's number) takes each lit piece. */
 function* litTriangles(b, tris, src, put, over, seen, H, grid = gridOf(src), list = null) {
-  for (let t = 0; t < tris; t += 256) { litRun(b, t, Math.min(tris, t + 256), grid, CELL, put, seen, H, list); if (over()) yield 'lamplight'; }
+  for (let t = 0; t < tris; t += 128) { litRun(b, t, Math.min(tris, t + 128), grid, CELL, put, seen, H, list); if (over()) yield 'lamplight'; }
 }
 // the sources by 8 m cells, a triangle's length further than they reach (a first look at one corner is enough to pass most of the town by)
 const CELL = 8, FAR = 11, SMALL = 0.06;   // SMALL: m2

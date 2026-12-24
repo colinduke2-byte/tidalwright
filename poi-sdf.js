@@ -115,7 +115,7 @@ export function* meshSDF({ sdf, x0, y0, z0, x1, y1, z1, h, color, clock, decay =
   // 1. sample
   for (let k = 0; k < nz; k++) {
     const z = z0 + k * h;
-    for (let j = 0; j < ny; j++) { row(sdf, v, id(0, j, k), nx, x0, h, y0 + j * h, z); if ((j & 7) === 7 && clock.over()) yield; }
+    for (let j = 0; j < ny; j++) { row(sdf, v, id(0, j, k), nx, x0, h, y0 + j * h, z); if ((j & 1) === 1 && clock.over()) yield; }
     if (clock.over()) yield;
   }
   // 2. light: open sky straight above, then leak through the hollows
@@ -163,7 +163,7 @@ export function* meshSDF({ sdf, x0, y0, z0, x1, y1, z1, h, color, clock, decay =
   const cv = new Float32Array(8);
   for (let k = 0; k < cnz; k++) {
     for (let j = 0; j < cny; j++) for (let i = 0; i < cnx; i++) {
-      if (i === 0 && (j & 7) === 0 && clock.over()) yield;
+      if (i === 0 && (j & 3) === 0 && clock.over()) yield;
       const neg = corners(v, id(i, j, k), sxy, sxyz, cv);
       if (neg === 0 || neg === 8) continue;
       cellV[cid(i, j, k)] = pos.length / 3; vertex(cv, pos, i, j, k, x0, y0, z0, h);
@@ -183,7 +183,7 @@ export function* meshSDF({ sdf, x0, y0, z0, x1, y1, z1, h, color, clock, decay =
     color(x, y, z, gx, gy, gz, l, out);
     col[n * 3] = out[0]; col[n * 3 + 1] = out[1]; col[n * 3 + 2] = out[2];
     if (glow) glo[n] = glow(x, y, z, l);
-    if ((n & 63) === 63 && clock.over()) yield;
+    if ((n & 15) === 15 && clock.over()) yield;
   }
   // 5. quads: every grid edge with a sign change joins the four cells around it
   const idx = [];
