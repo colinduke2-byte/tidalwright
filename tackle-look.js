@@ -7,6 +7,7 @@
 //   createTackleBox()                     -> the picker (hold T): { open(items, cur), close(), move(d), pick, isOpen }
 //   createBaitGathering({ player, state, world, ocean?, say? })  E on wet sand at the water's edge: dig worms and hermit crabs
 // Nothing here allocates per frame once built.
+import { cutMesh } from './hullcut.js';   // nothing of the sea inside a hull
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { TACKLE, TACKLE_BY, GROUPS, normalizeTackle, tackleOk, addItem, countOf } from './tackle.js';
@@ -286,7 +287,7 @@ export function createChum({ scene, ocean }) {
   const bits = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.06, 0).scale(1, 0.5, 1), makeToonMaterial({ color: 0x9a5a44, key: 'fx-chum' }), N);
   bits.frustumCulled = false; bits.visible = false; bits.instanceMatrix.setUsage(THREE.DynamicDrawUsage); bits.name = 'chum-bits'; scene.add(bits);
   const slick = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x8a6a4a, transparent: true, opacity: 0.0, depthWrite: false }));
-  slick.renderOrder = 2; slick.visible = false; slick.name = 'chum-slick'; scene.add(slick);
+  cutMesh(slick.material); slick.renderOrder = 2; slick.visible = false; slick.name = 'chum-slick'; scene.add(slick);
   const P = new Float32Array(N * 4);   // x, z offsets, depth, phase
   const C = { x: 0, z: 0, t0: -1e9, age: 1e9, onScent: null, thrown: 0 };
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();

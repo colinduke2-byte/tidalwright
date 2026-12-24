@@ -2,6 +2,7 @@
 // opensea-places.js). Nothing here speaks: a cloud of gannets, a blow on the skyline, lamps on the water after dark.
 //   createOpenSea({ scene, world, ocean, camera, boat, player, state, net, encounters, say }) -> { update(dt, t, focus), stats, dispose() }
 // Nothing is built until it is first wanted; what is out of sight is hidden, and the lists are looked over once a second, one kind a frame.
+import { cutFlat, cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import * as THREE from 'three';
 import * as P from './poi-props.js';
 import { craftGeo, stampBatch } from './npcboats.js';
@@ -46,6 +47,7 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
           p.y += A.y + T.x * p.x + T.y * p.z; p.xz += A.xz; vec4 mv = viewMatrix * vec4(p, 1.0); float far = smoothstep(40.0, 260.0, -mv.z); vA *= A.w * (1.0 - far * (aS.w < 0.5 ? 0.5 : 0.8));   // (seen low from far off the patches lie one behind another: they closed up into a solid white lump)
           gl_Position = projectionMatrix * mv; }`,
       fragmentShader: 'varying vec3 vC; varying float vA; void main() { if (vA < 0.02) discard; gl_FragColor = vec4(vC, vA); }' });
+    cutFlat(m, 'p', 'aS.w > 0.5'); cutAir(m, 'p', 'aS.w < 0.5');
     boilMesh = new THREE.Mesh(q, m); boilMesh.frustumCulled = false; boilMesh.renderOrder = 4; boilMesh.name = 'opensea-boils'; root.add(boilMesh);
   }
 

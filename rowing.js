@@ -14,6 +14,7 @@
 // the sailing force model while boat.oars.out is true (input is the helm's { rudder, trim }, null when nobody steers);
 // with boat.oars absent or out = false ocean.js runs exactly as before (tests/ship/trace.mjs checks it bit for bit).
 // The sheet, reef and anchor are left as they were, so stowing the oars gives back the same sail trim.
+import { cutFlat } from './hullcut.js';   // nothing of the sea inside a hull
 import * as THREE from 'three';
 import { sfx } from './sfx.js';
 import { touch } from './watertouch.js';   // the blade's splash, foam and drips
@@ -139,6 +140,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
       }`,
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
   });
+  cutFlat(pudM, '(modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz');
   const pudI = new THREE.InstancedMesh(pudG, pudM, PUD); pudI.frustumCulled = false; pudI.count = 0; pudI.visible = false; pudI.renderOrder = 3;
   if (scene) scene.add(pudI);
   const mk = () => Array.from({ length: MAXO }, () => new THREE.Vector3());

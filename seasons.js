@@ -29,6 +29,7 @@
 // the storm season's signs and rules. Toasts (journal.toast) say when a season turns, a festival is on, a run is near and a
 // storm comes. Saved in state.g.seasons ({ v, off, fest, seen }); old saves start on the first of January.
 // No Math.random, no per-frame allocation; co-op guests see the host's year.
+import { cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { WEATHER_HOOKS } from './weather.js';
@@ -323,6 +324,7 @@ export function createSeasons({ scene, state, world = null, ocean = null, weathe
         void main() { vec2 d = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.15, length(d)) * vA * uK; if (a < 0.01) discard; gl_FragColor = vec4(vC * a, a); }`,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
+    cutAir(mat, '(modelMatrix * vec4(p, 1.0)).xyz');
     const pts = new THREE.Points(G, mat); pts.name = 'tw-seasons-coralspawn'; pts.visible = false; pts.frustumCulled = false; group.add(pts);
     let cx = NaN, cz = NaN, k = 0;
     const A = R.RUN_BY_ID.coralspawn.at[0];
