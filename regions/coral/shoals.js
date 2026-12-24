@@ -3,6 +3,7 @@
 // still, and now and then something large going by. sealife.js keeps the wide sea's animals (it puts them out past 60 m, a few of each kind over some 140 m)
 // and reef-life.js the named dive sites, 800 m apart: this fills what lies between, with kinds the chain already has (species/farcoral.js and the shared ones).
 //   installShoals(ctx) -> { update, hide, dispose, stats }     a region system (systems.js)
+//   down a wall: clouds along the lips of the ledges and fish at home under them (ledges.js), large shapes out in the blue
 //   shoalPlan(ground, ix, iz, clear) -> the groups of one 24 m cell (pure: the same on every visit and for everyone)
 // Every fish's place is worked out from the clock (no neighbour search, nothing kept but how high the ground is under it), so all players see the same
 // school. The small ones share two meshes (reef-life.js reefSwarm), the larger have two each (schools.js FishPool). Fewer are drawn with distance.
@@ -14,9 +15,10 @@ import { speciesById } from '../../sealife.js';
 import { FishPool } from '../../schools.js';
 import { reefSwarm, reefSpear } from '../../reef-life.js';
 import { GARDEN, bommies } from './garden.js';
+import { LEDGES, ledgesAt } from './ledges.js';
 
 export const SHOALS = { cell: 24, reach: 62, fade: 12, big: 96,   // m: how far the small ones are drawn, over how many they fade, and how far the large
-  swarm: 430, near: 20, nearR: 6, poolNear: 13, pools: { unicornfish: 26, bluetang: 26, bigeyetrevally: 44, sweetlips: 10, coraltrout: 6, cleanerwrasse: 18, bumpheadparrot: 14, napoleonwrasse: 3, greyreefshark: 6, blacktipreef: 5, moorishidol: 14, rainbowrunner: 30, manta: 4 } };
+  swarm: 470, near: 20, nearR: 6, poolNear: 13, pools: { unicornfish: 26, bluetang: 26, bigeyetrevally: 44, sweetlips: 10, coraltrout: 6, cleanerwrasse: 18, bumpheadparrot: 14, napoleonwrasse: 3, greyreefshark: 6, blacktipreef: 5, moorishidol: 14, rainbowrunner: 30, manta: 4 } };
 // The swarm's kinds (reef-life.js INDO_KINDS, in its order) and how large each is drawn beside its real length, as sealife.js draws its small fish larger (`show`).
 const CHROMIS = 0, ANTHIAS = 1, SNAPPER = 2, BANNER = 3, TRIGGER = 4, TANG = 5, SOLDIER = 6;
 const SWARM = [{ id: 'greenchromis', L: [0.17, 0.24] }, { id: 'lyretailanthias', L: [0.2, 0.3] }, { id: 'bluestripesnapper', L: [0.34, 0.48] }, { id: 'pennantbanner', L: [0.3, 0.4] }, { id: 'redtoothtrigger', L: [0.36, 0.52] }, { id: 'yellowtang', L: [0.28, 0.36] }, { id: 'soldierfish', L: [0.28, 0.38] }];
@@ -24,7 +26,7 @@ const SWARM = [{ id: 'greenchromis', L: [0.17, 0.24] }, { id: 'lyretailanthias',
 const TN = 512, T = new Float32Array(TN * 4); { const r = mulberry(90210); for (let i = 0; i < TN; i++) { let x, y, z; do { x = r() * 2 - 1; y = r() * 2 - 1; z = r() * 2 - 1; } while (x * x + y * y + z * z > 1); T.set([x, y, z, r() * TAU], i * 4); } }
 
 /** The groups of one cell: { m: 'cloud' | 'ring' | 'clean', k: a swarm kind or a species id, n, x, y, z (its home), ... }.
- *  cloud: r, h (half height), night 1: out only at night. ring: R, e (how round), w (rad/s), wide, tall, len (rad it is strung out over), low: how close over the ground it may go, graze. */
+ *  cloud: r, h (half height), night 1: out only at night, den 1: at home in its hollow at all hours. ring: R, e (how round), w (rad/s), wide, tall, len (rad it is strung out over), low: how close over the ground it may go, graze. */
 export function shoalPlan(ground, ix, iz, clear = null) {
   const out = [], L = SHOALS.cell, r = mulberry((Math.imul(ix, 83492791) ^ Math.imul(iz, 29986577) ^ 0x51f0) >>> 0), cx = (ix + 0.5) * L, cz = (iz + 0.5) * L, g0 = ground(cx, cz);
   if (!Number.isFinite(g0) || g0 > -2.6 || g0 < -92) return out;
@@ -43,6 +45,14 @@ export function shoalPlan(ground, ix, iz, clear = null) {
   if (wall > 0.25) for (let i = 0, n = 1 + Math.round((d < 34 ? 2.4 : 1.2) * wall * (0.6 + 0.8 * r())); i < n; i++) {
     const x = (ix + r()) * L, z = (iz + r()) * L, y = ground(x, z); if (y > -4 || y < -70 || clear && clear(x, z)) continue; const off = 1.3 + r();
     add({ m: 'cloud', k: r() < 0.82 ? ANTHIAS : CHROMIS, n: 20 + ((r() * 18) | 0), x: x + ox * off, y: y + 0.5, z: z + oz * off, r: 2.3 + 1.2 * r(), h: 1.3, y0: y });
+  }
+  // the ledges of a face: anthias pouring over the lip and hanging under it, soldierfish by day in the dark of a cave, a snapper school under a roof, a trout on the watch
+  if (wall > 0.25) for (const l of ledgesAt(ground, Math.floor(cx / LEDGES.cell), Math.floor(cz / LEDGES.cell), clear)) {
+    if (l.y < -85) continue; const q = r(), off = l.D * 1.15, at = (u, o) => [l.x + l.tx * u * l.w + l.ox * o, l.z + l.tz * u * l.w + l.oz * o];
+    if (q < (l.y > -50 ? 0.8 : 0.5)) { const [x, z] = at(-0.4 + 0.8 * r(), off + 0.7); add({ m: 'cloud', k: r() < 0.85 ? ANTHIAS : CHROMIS, n: 24 + ((r() * 18) | 0), x, y: l.y + 0.7, z, r: Math.min(3.8, 1.6 + l.w * 0.25), h: 1.3, y0: l.y }); }
+    if (l.cave) { const [x, z] = at(-0.25 + 0.5 * r(), l.D * 0.72), y = l.y - 0.42 * l.H; add({ m: 'cloud', k: SOLDIER, n: 7 + ((r() * 7) | 0), x, y, z, r: Math.min(1.7, l.w * 0.24), h: 0.45, y0: y, den: 1 }); }
+    else if (r() < 0.3) { const [x, z] = at(0.2, off + 0.6), y = l.y - 0.45 * l.H; add({ m: 'cloud', k: l.y > -45 ? SNAPPER : BANNER, n: 6 + ((r() * 8) | 0), x, y, z, r: 1.6, h: 0.5, y0: y }); }
+    if (r() < 0.22) { const [x, z] = at(-0.5 + r(), off + 0.9); add({ m: 'cloud', k: l.y > -60 ? 'coraltrout' : 'sweetlips', n: 1, x, y: l.y + 0.7, z, r: 0.5, h: 0.2, y0: l.y }); }
   }
   // the cell's school
   const q = r();
@@ -71,8 +81,9 @@ export function shoalPlan(ground, ix, iz, clear = null) {
     else if (w < 0.7) ring('napoleonwrasse', 1, { ...o, R: 15, sp: 0.6, up: 2, len: 1 });
     else ring('greyreefshark', 1 + ((r() * 2) | 0), { ...o, up: 3, len: 10 });
   }
-  // off a wall, two cells in five: something large passing in the open water, out where it stands dark against the blue
-  const m5 = ((ix * 7 + iz * 11) % 5 + 5) % 5; if (wall > 0.4 && d > 18 && (m5 === 2 || m5 === 3)) { const w = r(); if (m5 === 2) ring(w < 0.75 ? 'manta' : 'greyreefshark', w < 0.75 ? 1 : 2 + ((r() * 2) | 0), { R: 15 + 5 * r(), sp: w < 0.75 ? 0.8 : 1.1, up: 7 + 6 * r(), off: 15, wide: 2.5, tall: 1.2, len: 3, low: 2.5 }); else ring('greyreefshark', 1, { R: 13, sp: 1.2, up: 5, off: 12, wide: 2.5, tall: 1, len: 1, low: 2 }); }
+  // off a wall, three cells in five: something large passing in the open water, out where it stands dark against the blue
+  const m5 = ((ix * 7 + iz * 11) % 5 + 5) % 5; if (wall > 0.4 && d > 18 && m5 === 4) ring('bigeyetrevally', 22 + ((r() * 14) | 0), { R: 6 + 3 * r(), sp: 1, up: 8 + 5 * r(), off: 17, wide: 1.6, tall: 2.2, len: 99, low: 3 });
+  if (wall > 0.4 && d > 18 && (m5 === 2 || m5 === 3)) { const w = r(); if (m5 === 2) ring(w < 0.75 ? 'manta' : 'greyreefshark', w < 0.75 ? 1 : 2 + ((r() * 2) | 0), { R: 15 + 5 * r(), sp: w < 0.75 ? 0.8 : 1.1, up: 7 + 6 * r(), off: 15, wide: 2.5, tall: 1.2, len: 3, low: 2.5 }); else ring('greyreefshark', 1, { R: 13, sp: 1.2, up: 5, off: 12, wide: 2.5, tall: 1, len: 1, low: 2 }); }
   return out;
 }
 
@@ -117,7 +128,7 @@ export function installShoals(ctx = {}) {
     const day = 1 - night, big = typeof g.k === 'string', k = 1 - sm(edge - SHOALS.fade, edge, dist); if (k <= 0.02) return;
     let n = g.n; if (!big || n > 8) n = Math.ceil(n * (1 - 0.78 * sm(10, 40, dist)));   // (a cloud far off needs fewer to be one)
     if (g.m === 'cloud') {
-      const out = g.night ? night : g.k === SOLDIER ? night : day; if (out < 0.03) return; const near = D.on ? sm(4.5, 1.5, Math.hypot(g.x - D.x, g.y - D.y, g.z - D.z) - g.r) * Math.min(1, D.sp / 1.6) : 0, tight = (0.35 + 0.65 * out) * (1 - 0.4 * near), cur = 0.6 + 0.9 * Math.sin(t * 0.021 + g.a) + g.a;
+      const out = g.den ? 1 : g.night ? night : g.k === SOLDIER ? night : day; if (out < 0.03) return; const near = D.on ? sm(4.5, 1.5, Math.hypot(g.x - D.x, g.y - D.y, g.z - D.z) - g.r) * Math.min(1, D.sp / 1.6) : 0, tight = (0.35 + 0.65 * out) * (1 - 0.4 * near), cur = 0.6 + 0.9 * Math.sin(t * 0.021 + g.a) + g.a;
       for (let i = 0; i < n; i++) { const o = ((g.s + i) % TN) * 4, ph = T[o + 3], v = ph / TAU, own = Math.min(1, out * 1.6 - v * 0.6); if (own < 0.05) continue;   // (each to its bed at its own time)
         const s = Math.sin(t * 0.55 + ph), c = Math.cos(t * 0.43 + ph * 1.7), dart = Math.max(0, Math.sin(t * 0.31 + ph * 5) - 0.86) * 5, x = g.x + T[o] * g.r * tight + 0.3 * s + dart * 0.4 * c, z = g.z + T[o + 2] * g.r * tight + 0.3 * c + dart * 0.4 * s, y = g.y + T[o + 1] * g.h * tight + 0.12 * Math.sin(t * 0.9 + ph * 1.3) - (1 - own) * (g.y - g.y0) - near * 0.3;
         put(g, i, v, x, y, z, cur + 0.7 * Math.sin(t * 0.3 + ph * 2.3) + dart * 0.6, 0.18 * Math.cos(t * 0.9 + ph * 1.3), 0.6 + dart, k * own); }
