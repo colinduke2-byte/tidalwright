@@ -16,7 +16,7 @@ import { LOOK } from './ocean.js';
 import { SEA, TIDE_SEA, TW_SEA_GLSL } from './sealevel.js';   // the tide: the swash goes with it
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 import { shadowNear, lodSplit, frameBudget } from './lod.js';
-import { SKYLINE } from './skyline.js';   // what the land hides from where you stand
+import { SKYLINE, VIEW } from './skyline.js';   // what the land hides from where you stand
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd, ringOn } from './islands/common.js';
 import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
@@ -866,13 +866,29 @@ export const GULL = { make: null };   // set by birds.js (which cannot be import
  * Seabirds wheeling over a spot: n gulls on tilted circles. Adds an InstancedMesh to group and returns update(dt, t).
  * o: { x, z, y (mean height), r (mean circle radius), spread }
  */
+/** A gull for far off: corners closer together than `cell` m made one, about a quarter of the triangles. At GULL_FAR m she is some five pixels across on a 4K screen (at 220 m her wings were seen to be narrower). */
+const GULL_FAR = 600;
+function plainer(g, cell) {
+  const P = g.attributes.position.array, C = g.attributes.color.array, W = g.attributes.aSway.array, ix = g.index.array, at = new Map(), id = [], pos = [], col = [], sw = [], n = [], idx = [], had = new Set();
+  for (let i = 0; i < P.length / 3; i++) {
+    const k = `${Math.round(P[i * 3] / cell)},${Math.round(P[i * 3 + 1] / cell)},${Math.round(P[i * 3 + 2] / cell)}`; let j = at.get(k);
+    if (j === undefined) { at.set(k, j = n.length); n.push(0); sw.push(0); pos.push(0, 0, 0); col.push(0, 0, 0); }
+    n[j]++; sw[j] += W[i]; for (let c = 0; c < 3; c++) { pos[j * 3 + c] += P[i * 3 + c]; col[j * 3 + c] += C[i * 3 + c]; } id.push(j);
+  }
+  for (let j = 0; j < n.length; j++) { sw[j] /= n[j]; for (let c = 0; c < 3; c++) { pos[j * 3 + c] /= n[j]; col[j * 3 + c] /= n[j]; } }
+  for (let i = 0; i < ix.length; i += 3) { const a = id[ix[i]], b = id[ix[i + 1]], c = id[ix[i + 2]], k = [a, b, c].sort((x, y) => x - y).join(); if (a === b || b === c || a === c || had.has(k)) continue; had.add(k); idx.push(a, b, c); }
+  const f = new THREE.BufferGeometry(), F = THREE.Float32BufferAttribute; f.setAttribute('position', new F(pos, 3)); f.setAttribute('color', new F(col, 3)); f.setAttribute('aSway', new F(sw, 1)); f.setIndex(idx); f.computeVertexNormals(); f.computeBoundingSphere(); return f;
+}
 export function birds(group, n, o, rng = Math.random) {
-  const e = libGeo('gull'), im = new THREE.InstancedMesh(e.geo, mats().flap, n); im.name = 'isle-gulls'; freezeMatrix(im);
+  const e = libGeo('gull'); if (!e.far) e.far = e.geo.attributes.aSway && e.geo.index ? plainer(e.geo, 0.1) : e.geo;
+  const im = new THREE.InstancedMesh(e.far, mats().flap, n); im.name = 'isle-gulls'; freezeMatrix(im);   // (as from far off, until the first frame says how near you are)
   const B = []; for (let i = 0; i < n; i++) B.push({ r: o.r * (0.5 + rng()), y: o.y + (rng() - 0.5) * (o.spread ?? 10), ph: rng() * TAU, w: (0.12 + rng() * 0.12) * (rng() < 0.5 ? -1 : 1), cx: o.x + (rng() - 0.5) * o.r * 0.6, cz: o.z + (rng() - 0.5) * o.r * 0.6, s: 0.9 + rng() * 0.4 });
   if (!e.geo.boundingSphere) e.geo.computeBoundingSphere();
   { const c = new V3(o.x, o.y, o.z); let r = 0; for (const b of B) r = Math.max(r, Math.hypot(Math.hypot(b.cx - c.x, b.cz - c.z) + b.r, Math.abs(b.y - c.y) + 1.5)); im.boundingSphere = new THREE.Sphere(c, r + 3); }   // (a flock behind you is not drawn)
   group.add(im);
+  const ease = () => { const c = im.boundingSphere, M = im.matrixWorld.elements, d = VIEW.on ? (Math.hypot(c.center.x + M[12] - VIEW.x, c.center.y + M[13] - VIEW.y, c.center.z + M[14] - VIEW.z) - c.radius) / VIEW.lens : 0; im.geometry = d > GULL_FAR * (im.geometry === e.far ? 0.97 : 1.03) ? e.far : e.geo; };
   const update = (dt, t) => {
+    if (dt) ease();
     for (let i = 0; i < n; i++) {
       const b = B[i], a = b.ph + t * b.w, x = b.cx + Math.sin(a) * b.r, z = b.cz + Math.cos(a) * b.r, hd = a + (b.w > 0 ? Math.PI / 2 : -Math.PI / 2);
       _e.set(0, hd, (b.w > 0 ? -0.35 : 0.35), 'YXZ'); _q.setFromEuler(_e);
@@ -1193,7 +1209,7 @@ export function farProps(points, kind = 'palm') {
 
 /** Dispose every geometry under root that is not a shared library geometry. */
 export function disposeTree(root) {
-  const shared = new Set(Object.values(LIB).map((e) => e.geo).filter(Boolean));
+  const shared = new Set(Object.values(LIB).flatMap((e) => [e.geo, e.far]).filter(Boolean));
   root.traverse((o) => { if (o.geometry && !shared.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
 }
 
