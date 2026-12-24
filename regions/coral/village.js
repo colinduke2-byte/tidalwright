@@ -864,7 +864,7 @@ export function villageFar(I, H) {
   { const P = loc(M.x, M.z, M.ry), [x, z] = P(0, -(M.dp / 2 - 0.3)); box(b, x, M.floor + 1.4, z, M.w - 0.6, 2.6, 0.1, COL.tapaD, M.ry); box(b, M.x, M.floor - 0.3, M.z, M.w + 1.2, 0.6, M.dp + 1.2, COL.gravel, M.ry); }   // its back panels and its floor, so the roof does not hang in the air
   const D = plan.shed; b.add(GABLE, M4(D.x, D.floor + 2.9, D.z, 0, D.ry, 0, D.w + 1.4, 1.9, D.dp + 1.6), COL.thatch);
   for (const r of [plan.causeway, ...plan.jettyWalk]) box(b, (r.x0 + r.x1) / 2, r.y - 0.4, (r.z0 + r.z1) / 2, r.x1 - r.x0, 0.8, r.z1 - r.z0, COL.gravel);
-  const mesh = new THREE.Mesh(b.geometry(), S.mats().solid); mesh.name = 'far-brightwater'; mesh.castShadow = false; mesh.receiveShadow = false;
+  const mesh = new THREE.Mesh(b.geometry(), S.twinMaterial(S.mats().solid, 'far')); mesh.name = 'far-brightwater'; mesh.castShadow = false; mesh.receiveShadow = false;
   return mesh;
 }
 

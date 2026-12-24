@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { SKYLINE } from './skyline.js';
 import { upTo } from './instup.js';
+import { twinMaterial } from './shared.js';
 
 
 /**
@@ -286,7 +287,7 @@ export function shadowNear(im, o = {}) {
   const reach = new Float32Array(n);
   for (let i = 0; i < n; i++) { const q = i * 16; reach[i] = gr * Math.sqrt(Math.max(src[q] ** 2 + src[q + 1] ** 2 + src[q + 2] ** 2, src[q + 4] ** 2 + src[q + 5] ** 2 + src[q + 6] ** 2, src[q + 8] ** 2 + src[q + 9] ** 2 + src[q + 10] ** 2)); }
   const mesh = new THREE.InstancedMesh(im.geometry, im.material, n);
-  if (im.customDepthMaterial) mesh.customDepthMaterial = im.customDepthMaterial;
+  if (im.customDepthMaterial) mesh.customDepthMaterial = im.instanceColor ? twinMaterial(im.customDepthMaterial, 'inst') : im.customDepthMaterial;   // (these have no colours: a material they share with a set that has is chosen anew at every turn)
   mesh.name = 'shadow-' + im.name; mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false;
   mesh.matrixAutoUpdate = false; mesh.matrix.copy(im.matrix);
   let live = 0;

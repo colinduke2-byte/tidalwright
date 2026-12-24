@@ -10,6 +10,7 @@
 // island's dispose().
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial, twinMaterial, tideOn } from './shared.js';
+export { twinMaterial };
 import { LOOK } from './ocean.js';
 import { SEA, TIDE_SEA, TW_SEA_GLSL } from './sealevel.js';   // the tide: the swash goes with it
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';

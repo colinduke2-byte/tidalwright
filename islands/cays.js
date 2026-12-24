@@ -310,7 +310,7 @@ function* farOnly(I) {
     return { x, z, y: shp.height(x, z), s: 1.6 + 0.5 * ((k * 0.618) % 1) + (c.tall || 0) * (1 - r) }; }); });   // s: the near palms stand 8 to 16 m (farProps draws 6.5 m at 1)
   const site = { x: lx, z: lz, y: shp.height(lx, lz), cottage: { x: lx + 8.5, z: lz + 2 } }, fb = new S.Builder(4);
   for (const [g, col] of farKeeper(site)) fb.add(g, null, col);
-  const cot = new THREE.Mesh(fb.geometry(), S.mats().solid2); cot.name = 'far-keeper';
+  const cot = new THREE.Mesh(fb.geometry(), S.twinMaterial(S.mats().solid2, 'plain')); cot.name = 'far-keeper';
   const fp = S.farProps(palms, 'palm'); fp.userData.trees = palms.length;
   return addFarLand(yield* S.farIsland(I, shp, { lines, fur: false, extra: [fp, cot, ...(hooks.tower ? [] : [farLighthouse(lx, site.y, lz)])] }), I, shp.height, LAND);
 }

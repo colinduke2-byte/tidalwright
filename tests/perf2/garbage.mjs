@@ -1,6 +1,6 @@
 // What the frame loop throws away: bytes allocated per frame once a place has settled, by the function that made them and by the game
 // function they were made for (V8's sampling heap profiler, collected objects included; the whole page in node, tests/hitch/page.mjs).
-//   node --import ./tests/zone/on-index.mjs tests/perf2/garbage.mjs [--places=helm,sail,town,reef,north] [--frames=900] [--top=25] [--hz=120] [--who=name,name]   (who: the callers of those functions)
+//   node --import ./tests/zone/on-index.mjs tests/perf2/garbage.mjs [--places=helm,sail,town,reef,north] [--frames=900] [--warm=900 frames before it measures: the longer, the more of the code runs as the browser will run it] [--top=25] [--hz=120] [--who=name,name]   (who: the callers of those functions)
 import { Session } from 'node:inspector';
 const a = process.argv.slice(2), str = (k, d) => (a.find((q) => q.startsWith(`--${k}=`)) || '').slice(k.length + 3) || d, HZ = +str('hz', 120), N = +str('frames', 900), TOP = +str('top', 25);
 const S = new Session(); S.connect(); const post = (m, p) => new Promise((r, j) => S.post(m, p, (e, v) => (e ? j(e) : r(v))));
@@ -17,7 +17,7 @@ const PLACES = {
 };
 for (const name of str('places', 'helm,sail,town,reef').split(',')) {
   PLACES[name](); tw.cam.reset(0.6); tw.cam.settle();
-  for (let i = 0; i < 900; i++) { run?.(); page.frame(1000 / HZ); if ((i & 3) === 3) await page.settle(); }   // what is built on arrival is not what is meant
+  for (let i = 0; i < +str('warm', 900); i++) { run?.(); page.frame(1000 / HZ); if ((i & 3) === 3) await page.settle(); }   // what is built on arrival is not what is meant
   await post('HeapProfiler.startSampling', { samplingInterval: 2048, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
   for (let i = 0; i < N; i++) { run?.(); page.frame(1000 / HZ); if ((i & 7) === 7) await page.settle(); }
   const { profile } = await post('HeapProfiler.stopSampling'), F = new Map(), W = new Map(), Q = new Map(); let tot = 0, mock = 0; const add = (M, k, v) => M.set(k, (M.get(k) || 0) + v);
