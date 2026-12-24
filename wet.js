@@ -91,15 +91,16 @@ export const SNOW_LAY = (key = '') => (BARE.test(key) ? '' : /* glsl */`
 `);
 // How each surface takes the wet, by its material's key. Decks, roofs, stone and paving are the mirror it was made for. Leaves, grass and
 // earth are not: a leaf is small, rough and turned every way, and turf drinks, so they go darker and deeper in colour and hold only a breath of
-// the sky. (With the full sheen a meadow at eye level turned frost white.) No puddle lies on turf, only on bare ground. soft: how much of that, 0..1.
+// the sky. (With the full sheen a meadow at eye level turned frost white.) No puddle lies on turf, nor on sand (it drains), only on bare earth and stone. soft: how much of that, 0..1.
 const PLANTY = /^(isle-(leaf|sway)|tw-(town-leaves|groundlife)|mangrove-canopy)/, EARTH = /^tw-(terrain|trail)$/;
 const softOf = (key) => (PLANTY.test(key) ? '1.0' : key === 'tw-props' ? 'step(0.5, vLf.z)'
+  : key === 'isle-solid' ? 'smoothstep(0.08, 0.2, (diffuseColor.g - diffuseColor.r) / max(twWmx, 0.001)) * smoothstep(0.3, 0.5, (diffuseColor.g - diffuseColor.b) / max(twWmx, 0.001))'   // (what is green in a village's one mesh is turf, clover and leaves)
   : EARTH.test(key) ? '1.0 - smoothstep(0.30, 0.12, twWsat) * smoothstep(0.93, 0.78, twWu)' : '');   // (bare rock on a slope still shines)
 /** The lines for a material of this key. */
 export const wetApply = (key = '') => { const soft = softOf(key); return !soft ? WET_APPLY : (EARTH.test(key) ? /* glsl */`
         if (uTwWet.w > 0.01 && uTwUw.x < 0.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, dot(gl_FragColor.rgb, vec3(0.25, 0.6, 0.15)) * vec3(0.66, 0.93, 1.3), 0.42 * uTwWet.w * uTwWet.w);   // the ground loses its green by moonlight as the grass on it does (foliage.js)
 ` : '') + WET_APPLY.replace('float twWl = smooth', `float twWmx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), twWsat = 1.0 - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)) / max(twWmx, 0.001);
-            float twWsoft = ${soft}, twWturf = ${EARTH.test(key) ? 'smoothstep(-0.02, 0.10, (diffuseColor.g - diffuseColor.r) / max(twWmx, 0.001))' : 'twWsoft'};
+            float twWsoft = ${soft}, twWturf = ${EARTH.test(key) ? 'max(smoothstep(-0.02, 0.10, (diffuseColor.g - diffuseColor.r) / max(twWmx, 0.001)), smoothstep(0.26, 0.42, twWmx) * smoothstep(0.2, 0.32, twWsat))' : 'twWsoft'};
             float twWl = smooth`)
   .replace('twWpud = twWo ? 0.0 : ', 'twWpud = twWo ? 0.0 : (1.0 - twWturf) * ')
   .replace('float twWfr = 1.0', 'gl_FragColor.rgb = max(mix(vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.6, 0.1))), gl_FragColor.rgb, 1.0 + 0.16 * twWsoft * twWk), 0.0);\n            float twWfr = 1.0')

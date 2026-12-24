@@ -391,10 +391,10 @@ export function applyWaterTint(mat, onShader, key = '') {
         if (uHazeP.z > 0.955) {   // fog over land is not one even grey: it lies deep on the low ground and in the hollows, the tops stand out of it, and paler banks drift through
           float twFy = vTwWorld.y - uTwSea; vec2 twFq = vTwWorld.xz * 0.031 + uTwT * vec2(0.021, 0.013);
           float twFn = twWetN(twFq) * 0.6 + twWetN(twFq * 2.3 + vTwWorld.y * 0.08 - uTwT * 0.017) * 0.4;
-          twHb *= 1.0 + smoothstep(0.955, 0.985, uHazeP.z) * smoothstep(0.2, 2.5, twFy) * (0.95 * exp(-twFy / 9.0) + 0.1 + 1.3 * (twFn - 0.48));
+          twHb *= 1.0 + smoothstep(0.955, 0.985, uHazeP.z) * smoothstep(0.2, 2.5, twFy) * (0.7 * exp(-twFy / 9.0) - 0.12 + 1.3 * (twFn - 0.48));
         }
-        float twHk = smoothstep(uTwHzNear, uTwHzFar, twHb);
-        float twFh = twFarHaze(twHd, -twHr.y / max(twHd, 0.001), smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, 0.0)));   // the melt of the sea at its foot, for land and sails
+        float twHk = twAirK(uTwHzNear, uTwHzFar, twHb);
+        float twFh = twFarHaze(twHd, -twHr.y / max(twHd, 0.001), twAirK(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, 0.0)));   // the melt of the sea at its foot, for land and sails
         twHk = max(twHk * uHazeP.z, twFh);
         vec4 twIa = twIsleAir(vTwWorld, twHd); twHk = 1.0 - (1.0 - twHk) * (1.0 - twIa.a);   // the island's own tint and low mist, from afar (no tint where the foot melts into the sea)
         if (twHk > 0.002) gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(twHazeCol(twHr / max(twHd, 0.001)) * mix(twIa.rgb, vec3(1.0), twFh), 1.0)).rgb, twHk);

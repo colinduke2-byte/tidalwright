@@ -1109,7 +1109,7 @@ function farSurfMat() {
         ${HAZE_GLSL}`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( uFoam * 0.95, opacity );')
         .replace('#include <fog_fragment>', `#include <fog_fragment>
         { vec3 twHr = vSw - cameraPosition; float twHd = length(twHr);
-          float twHk = max(smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, vSw.y)) * uHazeP.z, twFarHaze(twHd, -twHr.y / max(twHd, 0.001), smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, 0.0))));
+          float twHk = max(twAirK(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, vSw.y)) * uHazeP.z, twFarHaze(twHd, -twHr.y / max(twHd, 0.001), twAirK(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, 0.0))));
           if (twHk > 0.002) gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(twHazeCol(twHr / max(twHd, 0.001)), 1.0)).rgb, twHk); }`);
     };
     SURF.customProgramCacheKey = () => 'isle-farsurf4';
@@ -1216,8 +1216,8 @@ const PLUME_VERT = /* glsl */`
     vec3 p = vec3((position.y - 0.5 + wob) * uSpread * (0.3 + f) + uWind.x * uRise * f * f, uRise * f, (position.z - 0.5 - wob) * uSpread * (0.3 + f) + uWind.y * uRise * f * f);
     vec4 wp = modelMatrix * vec4(p, 1.0), mv = viewMatrix * wp; vec3 cr = wp.xyz - cameraPosition;
     float hd = length(cr), d = max(-mv.z, 0.5), rw = mix(uSize.x, uSize.y, f) * (0.85 + 0.3 * position.y) * uPx * projectionMatrix[1][1] / d, r = clamp(rw, 1.5, 900.0);
-    float hk = smoothstep(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z;
-    float foot = twFarHaze(hd, -cr.y / max(hd, 0.001), smoothstep(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, 0.0)));
+    float hk = twAirK(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z;
+    float foot = twFarHaze(hd, -cr.y / max(hd, 0.001), twAirK(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, 0.0)));
     float a = uA * smoothstep(0.0, 0.12, f) * (1.0 - smoothstep(0.35, 1.0, f)) * min(rw / r, 1.0) * smoothstep(1.0, 5.0, d) * (1.0 - foot) * smoothstep(uTwSea - 0.8, uTwSea + 0.1, cameraPosition.y);
     vec3 c = mix(uCol, uHzCol, 0.25) * mix(1.0, 0.1, uNight) * (0.92 + 0.14 * position.z);
     vC = vec4(mix(c, twHazeCol(cr / max(hd, 0.001)), clamp(hk, 0.0, 1.0)), a);
