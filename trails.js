@@ -36,7 +36,7 @@ const V3 = THREE.Vector3, C = S.C;
 
 // ───────────────────────── numbers and words (one table) ─────────────────────────
 /** Trail geometry: half width (m) of the trodden band, how far round it plants are cleared, the steepest grade it climbs before stepping. */
-export const TRAIL = { hw: 0.75, clear: 1.6, step: 0.17, stepRise: 0.2, cell: 2, margin: 60, sample: 1.5, maxGrades: [0.2, 0.26, 0.34, 0.5] };
+export const TRAIL = { hw: 0.75, clear: 1.6, step: 0.17, stepRise: 0.2, stair: 0.24, cell: 2, margin: 60, sample: 1.5, maxGrades: [0.2, 0.26, 0.34, 0.5] };
 /** Walking pace for the times on foot (Naismith's rule). */
 export const PACE = { kmh: 5, minPer10mClimb: 1 };
 /** How near (m) counts as at the start, at the photo spot and at the find. */
@@ -472,13 +472,26 @@ function HEWN() {
   ring(-0.5, 1.02); ring(0.36, 1); ring(0.5, 0.86); for (let r = 0; r < 2; r++) for (let k = 0; k < 8; k++) { const a = r * 8 + k, q = r * 8 + (k + 1) % 8; ix.push(a, a + 8, q, q, a + 8, q + 8); } for (let k = 1; k < 7; k++) ix.push(16, 16 + k + 1, 16 + k);
   _hewn = new THREE.BufferGeometry(); _hewn.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); _hewn.setIndex(ix); return _hewn;
 }
+/** Where timbers belong: in flights. The way must climb in earnest over some 6 m (a dip or a bump under one sample is no stair), and three or more must follow
+ *  one another; one or two by themselves on nearly level ground looked like timbers somebody had dropped. A set of point indices. */
+function flights(T) {
+  const P = T.pts, n = P.length, on = [], hard = new Set(), out = new Set(); let rise = 0, run = [];
+  for (let i = 1; i < n; i++) {
+    const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2); let d = 0; for (let k = a + 1; k <= b; k++) d += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
+    const dy = Math.abs(T.ys[i] - T.ys[i - 1]), gr = dy / (Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) || 1);
+    if (gr < TRAIL.step) { rise = 0; continue; } rise += dy; if (rise < TRAIL.stepRise) continue; rise = 0;   // (the very places cutSteps comes to)
+    if (Math.abs(T.ys[b] - T.ys[a]) / (d || 1) >= TRAIL.stair || gr > 0.45) on.push(i); if (gr > 0.45) hard.add(i);   // (a bump that steep has its step, alone or not)
+  }
+  const close = () => { if (run.length > 2 || run.some((i) => hard.has(i))) for (const i of run) out.add(i); run = []; };
+  for (const i of on) { if (run.length && i - run[run.length - 1] > 2) close(); run.push(i); } close(); return out;
+}
 const STEP_Q = [-1, -0.5, 0, 0.5, 1], STEP_BENT = 0.16;   // where across a timber the ground is measured; m the ground may bend under one
 function* cutSteps(K, T, rng) {
-  const H = K.H, b = K.builder, P = T.pts, laid = K.stepsLaid || (K.stepsLaid = []); let rise = 0;
+  const H = K.H, b = K.builder, P = T.pts, laid = K.stepsLaid || (K.stepsLaid = []), timber = K.I.id !== 'kelprock' ? flights(T) : null; let rise = 0;
   for (let i = 1; i < P.length; i++) {
     const d = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) || 1, dy = T.ys[i] - T.ys[i - 1], gr = Math.abs(dy) / d;
     if (gr < TRAIL.step) { rise = 0; continue; }
-    rise += Math.abs(dy); if (rise < TRAIL.stepRise) continue; rise = 0;
+    rise += Math.abs(dy); if (rise < TRAIL.stepRise) continue; rise = 0; if (timber && !timber.has(i)) continue;
     const [x, z] = P[i], e = P[Math.min(P.length - 1, i + 1)], ry = Math.atan2(e[0] - P[i - 1][0], e[1] - P[i - 1][1]);   // square to the way as it goes on, not to the last metre of it
     if (laid.some((q) => q[2] !== T && Math.hypot(q[0] - x, q[1] - z) < TRAIL.hw * 2)) continue;   // where two ways meet the first one's steps serve both: timbers never cross
     laid.push([x, z, T]); if (K.pace.due()) { yield; K.pace.resume(); }

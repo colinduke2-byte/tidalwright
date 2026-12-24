@@ -1859,6 +1859,7 @@ function ladderPose(P, u, ph) {
 }
 const K_LADDER = mk({});   // (scratch for ladderPose)
 const TREAD_Y = -0.41;      // treading water: the hips this far below the swimmer's root (which rides 0.1 m under the surface), so the chin clears the water (2 cm higher for the bigger head)
+const JUMP_UP = 3.6;   // m/s up at the start of a jump (player.js JUMP_V)
 const DUCK_AUTO = 0.55;     // s: the length of a duck-dive (player.js DUCK_TIME), for other players
 /** Fin rhythm under water at a cruise: kick, kick, glide. 0 while kicking, up to 1 in the middle of the glide (one glide every two kick cycles). */
 export function finRest(ph) { const u = ph / (4 * Math.PI), x = (u - Math.floor(u) - 0.84) / 0.18; return x > -1 && x < 1 ? (1 - x * x) * (1 - x * x) : 0; }
@@ -2007,20 +2008,23 @@ export function createAnimator(rig) {
       P.pelvisY -= 0.05 * e; P.aLx -= 0.55 * e; P.aRx -= 0.45 * e; P.eL -= 0.3 * e; P.eR -= 0.3 * e; P.nkX -= 0.1 * e;
     }
     // in the air. A standing hop: the arms swing up with it, the knees come up under, then the legs reach for the ground with the
-    // arms coming down out to the sides. On the move it is a stride: the leading knee through, the other leg trailing off its
-    // push, the arms against the legs, opening out as the lead leg reaches down.
+    // arms coming down out to the sides. On the move it is a leap in three parts, each clearly its own: off (the leading knee driven
+    // up, the other leg long behind it off its push, the arms thrown against the legs), over (gathered: the trailing heel folds up
+    // under him, the arms open) and down (the leading leg swings out to the ground, toes up, the other comes through, arms wide).
     if (st.air > 0.01) {
-      const a = st.air, up = clamp((S.vy ?? 0) / 3, -1, 1) * 0.5 + 0.5, go = sstep((hs - 0.8) / 2.2), mid = 1 - Math.abs(2 * up - 1), L = (k, v) => towardK(k, v, a);
+      const vy = S.vy ?? 0, a = st.air, up = clamp(vy / 3, -1, 1) * 0.5 + 0.5, go = sstep((hs - 0.8) / 2.2), mid = 1 - Math.abs(2 * up - 1), L = (k, v) => towardK(k, v, a);
       if (!st.airSide) st.airSide = Math.cos(st.ph) > 0 ? 1 : -1;      // the leg that was coming through leads
       const ld = st.airSide > 0, hi = sstep((up - 0.62) / 0.38), ax = lerp(-0.25, -2.3, hi), az = lerp(1.2, 0.45, hi), kn = 0.25 + 1.1 * mid + 0.2 * up;
-      const lead = lerp(-0.45, -1.05, up), trail = lerp(0.12, 0.5, up);
-      const lLx = lerp(-0.12 - 0.68 * mid - 0.1 * up, ld ? lead : trail, go), lRx = lerp(0.02 - 0.6 * mid, ld ? trail : lead, go);
-      L('lLx', lLx); L('lRx', lRx);
-      L('kL', lerp(kn, ld ? lerp(0.3, 1.25, up) : lerp(0.85, 0.35, up), go)); L('kR', lerp(kn * 0.92, ld ? lerp(0.85, 0.35, up) : lerp(0.3, 1.25, up), go));
-      L('fL', lerp(0.3, ld ? 0.05 : 0.6, go * 0.8)); L('fR', lerp(0.4, ld ? 0.6 : 0.05, go * 0.8));
-      L('aLx', lerp(ax, ld ? 0.75 : -1.25, go)); L('aRx', lerp(ax * 0.94, ld ? -1.25 : 0.75, go)); L('aLz', lerp(az, lerp(0.75, 0.25, up), go)); L('aRz', -lerp(az, lerp(0.75, 0.25, up), go));
-      L('eL', lerp(-0.5, ld ? -0.6 : -0.95, go)); L('eR', lerp(-0.5, ld ? -0.95 : -0.6, go));
-      L('pitch', lerp(lerp(0.06, 0.02, up), lerp(0.16, 0.05, up), go)); L('pelvisY', 0.86); L('nkX', lerp(0.15, -0.15, up)); L('chY', go * (ld ? 0.3 : -0.3)); L('twist', go * (ld ? -0.1 : 0.1));
+      const rise = clamp(vy / JUMP_UP, 0, 1), drop = sstep(clamp(-vy / JUMP_UP, 0, 1)), three = (o, m, d) => m + (o - m) * rise * (2 - rise) + (d - m) * drop;   // (off, over, down)
+      const lead = three(-1.2, -1.02, -0.62), leadK = three(1.65, 1.2, 0.18), leadF = three(0.35, 0.2, -0.22), trail = three(0.62, 0.3, -0.16), trailK = three(0.2, 1.5, 0.95), trailF = three(0.85, 0.7, 0.3);
+      const armF = three(-1.75, -1.0, -0.55), armB = three(1.05, 0.55, 0.25), out = three(0.2, 0.62, 1.0), elF = three(-1.15, -0.75, -0.4), elB = three(-0.95, -0.6, -0.4);
+      L('lLx', lerp(-0.12 - 0.68 * mid - 0.1 * up, ld ? lead : trail, go)); L('lRx', lerp(0.02 - 0.6 * mid, ld ? trail : lead, go));
+      L('kL', lerp(kn, ld ? leadK : trailK, go)); L('kR', lerp(kn * 0.92, ld ? trailK : leadK, go));
+      L('fL', lerp(0.3, ld ? leadF : trailF, go)); L('fR', lerp(0.4, ld ? trailF : leadF, go));
+      L('aLx', lerp(ax, ld ? armB : armF, go)); L('aRx', lerp(ax * 0.94, ld ? armF : armB, go)); L('aLz', lerp(az, out, go)); L('aRz', -lerp(az, out, go));
+      L('eL', lerp(-0.5, ld ? elB : elF, go)); L('eR', lerp(-0.5, ld ? elF : elB, go));
+      L('pitch', lerp(lerp(0.06, 0.02, up), three(0.02, 0.2, 0.1), go)); L('chX', lerp(P.chX, three(-0.1, 0.16, 0.06), go)); L('pelvisY', 0.86); L('nkX', lerp(0.15, -0.15, up)); L('chY', go * (ld ? 1 : -1) * three(0.42, 0.22, 0.05)); L('twist', go * (ld ? -1 : 1) * three(0.16, 0.08, 0));
+      if (go > 0.5) st.ph = ld ? PI / 2 : -PI / 2;   // it lands on the leading foot, and the run goes on from there
     } else st.airSide = 0;
     // a header off an edge into deep water (S.airDive, agent F): reach out on the way up, then hands first, legs together
     st.airD += ((S.airDive ? 1 : 0) - st.airD) * damp(S.airDive ? 12 : 20, dt);

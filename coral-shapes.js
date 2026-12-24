@@ -3,6 +3,7 @@
 // the same seed and silhouette. Forms are round (coral-look.js shades each part as one smooth body) and the fine detail, ridges, polyps,
 // pores, a fan's lace, is drawn by the shader from the pattern each part is given.
 import * as THREE from 'three';
+import { ringOn } from './islands/common.js';
 import { GB, PAT } from './coral-look.js';
 
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
@@ -24,10 +25,10 @@ export function coarse(on) { LQ = !!on; }
 /** A tube through pts; its uv in GB.add: { uv: tubeUV } would need the part's own space, so tips are given by `tip` in add() below. */
 export function tubeGeo(pts, radii, sides = 5, cap = true, flat = 1, dome = 0.7) {
   if (LQ) sides = Math.max(3, Math.min(sides, flat < 0.6 ? 4 : 3));
-  const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0);
+  const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0), N0 = new V3(), T0 = new V3();
   for (let i = 0; i < n; i++) {
     T.subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize();
-    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); B1.crossVectors(T, N1);
+    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); if (i) ringOn(N1, T, N0, T0); N0.copy(N1); T0.copy(T); B1.crossVectors(T, N1);
     for (let k = 0; k < sides; k++) { const a = (k / sides) * TAU, c = Math.cos(a) * radii[i], s = Math.sin(a) * radii[i] * flat; pos.push(pts[i].x + N1.x * c + B1.x * s, pts[i].y + N1.y * c + B1.y * s, pts[i].z + N1.z * c + B1.z * s); }
   }
   for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const a = i * sides + k, b = i * sides + (k + 1) % sides, c = a + sides, d = b + sides; idx.push(a, b, c, b, d, c); }

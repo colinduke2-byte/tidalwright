@@ -15,6 +15,7 @@
 //   nets.debug                     test hooks
 // host: { isWater, depthAt, zoneAt, surfaceY, say, note, splash, ring, meshFor, placeFish, species() (every species),
 //         present(catches, summary), wellRoom() }
+import { cutMesh } from './hullcut.js';   // nothing of the sea inside a hull
 import { SEA as TIDE } from './sealevel.js';   // the tide
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
@@ -97,7 +98,7 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
   // the lamp: a small lantern at the rail and its pool of light on the water (no real light: the pool is drawn)
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe2a0 }));
   const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
-  lamp.visible = pool.visible = false; scene.add(lamp, pool);
+  cutMesh(pool.material); lamp.visible = pool.visible = false; scene.add(lamp, pool);
 
   // ---- state
   let state = 'idle', st = 0, power = 0, kind = '';

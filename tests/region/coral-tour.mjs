@@ -127,7 +127,9 @@ const FS = await h.ev(([lg, m]) => {
   for (let k = 0; k <= 60 && !at; k++) { const x = lg.x + (m.x - lg.x) * k / 60, z = lg.z + (m.z - lg.z) * k / 60, d = -tw.world.groundAt(x, z); if (F.zoneAt(x, z) === 'reef' && d > 3 && d < 12) at = { x, z, d }; }
   if (!at) return null;
   B.restoreRig({ reef: 0, anchor: 0 }); B.position.set(at.x, 0, at.z); B.heading = tw.ocean.wind.dir + Math.PI; B.speed = 0; B.restoreRig({ reef: 0, anchor: 1 });
-  tw.player.setMode('helm'); tw.player.tool = 'rod'; tw.advance(1);
+  tw.player.setMode('helm'); tw.advance(1);
+  for (let k = 0, still = 0; k < 180 && still < 6; k++) { tw.advance(0.5); still = Math.abs(B.speed) < 0.5 ? still + 1 : 0; }   // she falls back and lies to her anchor first: with way on her the rod trolls, it does not cast
+  tw.player.tool = 'rod'; tw.advance(0.5);
   F.fastBite = true; F.forceSpecies = 'bluestripesnapper'; F.trueCast = true; F.safeHands = true;
   return at;
 }, [lagoon, S.mantaRock]);

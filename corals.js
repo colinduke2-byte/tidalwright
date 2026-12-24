@@ -1351,7 +1351,7 @@ function regionGeo() {
     const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new V3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).normalize();
-      const k = 1 + 0.22 * N(v.x * 1.7 + seed, v.y * 1.9 + v.z * 1.3) + 0.1 * N(v.x * 4.3 - v.z * 3.1, v.y * 4.1 + seed);
+      const k = 1 + 0.17 * N(v.x * 0.95 + seed, v.y * 1.05 + v.z * 0.8) + 0.035 * N(v.x * 2.6 - v.z * 1.9, v.y * 2.4 + seed);   // (rounded: a knob, not a cut stone)
       p.setXYZ(i, v.x * k, v.y * k, v.z * k);
     }
     return new GB(seed).add(g, null, (q) => gray(0.62 + 0.3 * sm(-0.9, 0.8, q.y) + 0.08 * N(q.x * 3 + q.z, q.y * 3)), { pat: PAT.rock }).geometry();
@@ -1369,7 +1369,7 @@ function regionGeo() {
   };
   const set = (hi, lo, def) => ({ def, geo: { hi: [hi], lo: [lo], tris: [hi.attributes.position.count / 3], loTris: [lo.attributes.position.count / 3] } });
   REGION_GEO = {
-    rock: set(rock(2, 3.7), rock(1, 3.7), { name: 'Reef rock', h: 1, sink: 0, near: 45, far: 1e4 }),
+    rock: set(rock(4, 3.7), rock(2, 3.7), { name: 'Reef rock', h: 1, sink: 0, near: 45, far: 1e4 }),
     lump: set(lump([[20, -0.15, 1], [20, 0.2, 0.92], [10, 0.42, 0.6]], 5.1), lump([[10, -0.15, 1], [5, 0.36, 0.7]], 5.1), { name: 'Coral colour', h: 0.55, sink: 0, near: 22, far: 1e4 }),
   };
   return REGION_GEO;
@@ -1524,12 +1524,12 @@ export function createRegionReef(zone, ctx, plan) {
     const lumpAt = (x, z, g) => {
       bandWeights(P, B, -g, W); W.grass = 0; W.pen = 0;   // (sea grass and pens are no colour patch)
       const key = pickW(W, r()); if (!key) return;
-      const pal = P.pal[key] ?? P.pal.encrust; lumpC.copy(pal[(r() * pal.length) | 0]).lerp(rockC[0], 0.1 + 0.12 * r());   // (mostly the coral's own colour: up close a patch must not read as bare rock)
-      const nn = normal(x, z, g), s = 0.9 + r() * 1.5;
+      const pal = P.pal[key] ?? P.pal.encrust; lumpC.copy(pal[(r() * pal.length) | 0]).lerp(rockC[0], (B.lumpRock ?? 0.1) + 0.12 * r());   // (mostly the coral's own colour: up close a patch must not read as bare rock)
+      const nn = normal(x, z, g); if (B.lumpRock && nn.y < 0.86) lumpC.lerp(rockC[0], 0.7).multiplyScalar(0.55); const s = (0.9 + r() * 1.5) * (B.lumpSize ?? 1);
       F.lump[0].push({ x, y: g - 0.05, z, ux: nn.x, uy: nn.y, uz: nn.z, ry: r() * TAU, s, sx: s, sy: s * (0.6 + r() * 0.5), sz: s * (0.7 + r() * 0.5), sink: 0, c: lumpC.clone() });
     };
     // on a wall the plan area is a fraction of the face's: colour the face points themselves too
-    if (B.faceLumps) for (let k = 0; k < F.face.length; k++) { const f = F.face[k]; if (r() < B.faceLumps && -f.y >= dmin && -f.y <= dmax + 20) lumpAt(f.x + (r() - 0.5) * 2, f.z + (r() - 0.5) * 2, f.y); if ((k & 31) === 31) yield; }
+    if (B.faceLumps) for (let k = 0; k < F.face.length; k++) { const f = F.face[k]; if (r() < B.faceLumps && -f.y >= dmin && -f.y <= dmax + 20) { const x = f.x + (r() - 0.5) * 2, z = f.z + (r() - 0.5) * 2; lumpAt(x, z, groundAt(x, z)); } if ((k & 31) === 31) yield; }
     for (let k = 0; k < n; k++) {
       if ((k & 31) === 31) yield;
       const p = at((r() - 0.5) * c.w, (r() - 0.5) * c.l), g = rockTop(F, p.x, p.z, groundAt(p.x, p.z)), d = -g;

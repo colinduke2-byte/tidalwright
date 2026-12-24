@@ -30,6 +30,19 @@ export const ridged = (x, y) => { const r = 1 - Math.abs(N(x, y)); return r * r;
 /** Periodic noise on a circle: smooth in angle th (radians), seeded by s. */
 export const ringNoise = (th, freq, s) => N(Math.cos(th) * freq + s, Math.sin(th) * freq - s * 0.7);
 
+/**
+ * The way round of a tube's rings (every tubeGeo). Each ring is laid out from a level direction N across the tube, but that direction swings
+ * round where the tube comes near upright, and one ring then stood twisted against the next: the sides between them crossed over and the
+ * tube pinched to a tenth of its width (palm trunks). So: where N has turned more than 20 degrees about the tube since the ring before (its
+ * direction N0 and course T0), the ring before is carried on along the bend instead. N is changed in place; all are { x, y, z }, T and T0 unit.
+ */
+export function ringOn(N, T, N0, T0) {
+  const c = T0.x * T.x + T0.y * T.y + T0.z * T.z; if (c < -0.99) return;   // (doubles back on itself)
+  const vx = T0.y * T.z - T0.z * T.y, vy = T0.z * T.x - T0.x * T.z, vz = T0.x * T.y - T0.y * T.x, q = (vx * N0.x + vy * N0.y + vz * N0.z) / (1 + c);
+  const x = N0.x * c + vy * N0.z - vz * N0.y + vx * q, y = N0.y * c + vz * N0.x - vx * N0.z + vy * q, z = N0.z * c + vx * N0.y - vy * N0.x + vz * q;
+  if (N.x * x + N.y * y + N.z * z < 0.94) { N.x = x; N.y = y; N.z = z; }
+}
+
 /** Monotone cubic through [x, y] knots; clamps beyond the ends. Returns f(x). */
 export function profile(knots) {
   const n = knots.length, xs = knots.map((k) => k[0]), ys = knots.map((k) => k[1]), del = [], d = [];

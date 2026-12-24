@@ -20,6 +20,7 @@
 import * as THREE from 'three';
 import { tierOf } from './shipyard.js';
 import { tableSeat, SIT_LABEL } from './cabins.js';
+import { wallOf } from './bulkheads.js';
 import { lantern as hangLantern, oilskinCoat, loft, mug, piping, rbox, BAG, WOODZ } from './cabinkit.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -67,7 +68,7 @@ export function buildFit(c) {
     else if (id === 'junk') junkHold(c, t);
     else if (id === 'brig' || id === 'barque') { shipHold(c, t, out); if (c.partDoor) crewBunks({ ...c, zf: c.partDoor.z, door: c.partDoor, masts: [] }, t, out); }
   }
-  homely(c, t, id, out);
+  wallOf(id, c); homely(c, t, id, out);
   // E at the forward end of the walk, on the doorway's side: what the second compartment is
   if (F && !S.sit) {
     const text = id === 'junk' ? LOOK.hold.slice(0, LOOK.hold.indexOf('.') + 1) : LOOK[F.name] || '';   // (the junk has no fo'c'sle beyond)
@@ -467,23 +468,12 @@ function sloopCuddy(c, t) {
   c.B.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.07, 12), '#b8893c', c.B.at(-0.12, sole + 0.035, zf - 0.13), K.METAL);   // the primus: a brass tank,
   for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; c.B.rod(V(-0.12, sole + 0.07, zf - 0.13), V(-0.12 + Math.cos(a) * 0.07, sole + 0.14, zf - 0.13 + Math.sin(a) * 0.07), 0.005, 0.005, c.COL.iron, 4); }   // its pot legs
   c.B.geo(new THREE.TorusGeometry(0.03, 0.006, 4, 10), c.COL.iron, c.B.at(-0.12, sole + 0.1, zf - 0.13, Math.PI / 2, 0, 0), K.METAL);
-  t.oilskin(-0.42, sole + 0.85, za + 0.012, 1);
-  coilOn(c, -0.36, sole + 1.2, zf - 0.012, 0.085, '#c8443a');
+  t.oilskin(-0.42, sole + 0.85, za + 0.012, 1, '#b8432f');
 }
 // The pearl lugger: the divers' gear on the forward bulkhead and a shell box under the table end.
 function luggerGear(c, t) {
   const { zf, za, sole, codes: K } = c, y = sole + 0.62;
-  t.blocks.push({ x0: -0.52, x1: 0.52, z0: zf - 0.29, z1: zf + 0.05, eyes: true });
-  {   // forward, over the chart: a shelf with a diver's helmet on it, tins of shell buttons either side, coils of line on their pins under its ends
-    const B = c.B, ys = sole + 1.36, z = zf - 0.11, W = 0.44;
-    B.geo(rbox(2 * W, 0.022, 0.2, 0.006), c.PAL.trim, B.at(0, ys, z), 12); B.geo(rbox(2 * W, 0.04, 0.012, 0.004), c.PAL.trim, B.at(0, ys + 0.03, z - 0.097), 12);
-    for (const k of [-1, 1]) { B.box(0.018, 0.1, 0.14, c.PAL.trim, k * (W - 0.08), ys - 0.06, zf - 0.075, 0, 0, 0, K.PANEL); }
-    coilOn(c, -(W - 0.17), ys - 0.13, zf - 0.012, 0.075, '#c8443a');
-    const cu = '#c07a42', at = (x, y, z2, ...r) => B.at(0.14 + x, ys + 0.012 + y, z + z2, ...r);
-    B.geo(loft([[0, 0.105, 0.085], [0.012, 0.108, 0.088], [0.03, 0.085, 0.076], [0.05, 0.058, 0.058], [0.062, 0.06, 0.06], [0.075, 0.074, 0.074], [0.11, 0.086, 0.086], [0.15, 0.08, 0.08], [0.18, 0.055, 0.055], [0.195, 0.022, 0.022], [0.198, 0.001, 0.001]], 18), cu, at(0, 0, 0), K.METAL);
-    for (const [a, r] of [[Math.PI, 0.036], [Math.PI - 1.35, 0.026], [Math.PI + 1.35, 0.026]]) { const n = V(Math.sin(a), 0, Math.cos(a)), p = n.clone().multiplyScalar(0.088); B.geo(new THREE.TorusGeometry(r, 0.007, 6, 14), c.COL.brass, at(p.x, 0.12, p.z, 0, a, 0), K.METAL); B.geo(new THREE.CircleGeometry(r, 14), '#274049', at(p.x, 0.12, p.z, 0, a, 0), K.PAINT); if (r > 0.03) for (const q of [-1, 0, 1]) B.box(0.003, 2 * r, 0.004, c.COL.brass, 0.14 + p.x + q * 0.016, ys + 0.132, z + p.z - 0.004, 0, 0, 0, K.METAL); }
-    for (const [x, col] of [[-0.34, '#b5483a'], [-0.24, '#e9dfc6'], [-0.13, '#3f6f93'], [0.33, '#d9a441']]) { B.geo(new THREE.CylinderGeometry(0.042, 0.042, 0.11, 14), col, B.at(x, ys + 0.066, z), K.PAINT); B.geo(new THREE.CylinderGeometry(0.044, 0.044, 0.018, 14), c.COL.brass, B.at(x, ys + 0.127, z), K.METAL); }
-  }
+  t.blocks.push({ x0: -0.56, x1: 0.7, z0: zf - 0.3, z1: zf + 0.05, eyes: true });   // (the shelf and the diver's dress on the forward bulkhead: bulkheads.js)
   const gx = -0.5;   // aft to starboard (the fleet's pictures are aft to port)
   c.B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 14), c.COL.brass, c.B.at(gx, y + 0.05, za + 0.03, Math.PI / 2, 0, 0), K.METAL);   // a diver's face glass on the after bulkhead
   c.B.geo(new THREE.CircleGeometry(0.06, 14), '#bfe0e6', c.B.at(gx, y + 0.05, za + 0.047), K.PAINT);

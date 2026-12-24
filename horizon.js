@@ -121,6 +121,12 @@ export const SKY_GLSL = /* glsl */`
     float k = 1.0 - exp(-el * 3.8);                                     // fast rise out of the haze, slow towards the zenith
     vec3 c = mix(uHzCol, uZenCol, pow(k, 1.15));
     if (uStormHz.w > 0.0) c = mix(c, uStormCol, uStormHz.w * exp(-el * 7.0) * smoothstep(uStormHz.z, mix(uStormHz.z, 1.0, 0.75), dot(normalize(d.xz + 1e-5), uStormHz.xy)));   // under a squall the air is dark with rain
+    if (uStormHz.w < 0.0) {   // in fog (w: minus how thick; xy: how far its banks have drifted; z: their slow change): it lies in banks, denser and cooler ones with a soft ragged top, paler gaps between, lighter towards the sun and overhead
+      vec2 q = normalize(d.xz + 1e-5); float a = q.x * 3.1 + uStormHz.x, b = q.y * 3.1 + uStormHz.y;
+      float n = smoothstep(0.12, 0.88, 0.5 + 0.30 * sin(a * 1.3 + 1.7 * sin(b * 1.1 + uStormHz.z)) + 0.20 * sin(b * 2.9 - 1.3 * sin(a * 2.3 - uStormHz.z))), top = 0.03 + 0.13 * n + 0.016 * sin(a * 7.0 + b * 5.0) + 0.008 * sin(a * 17.0 - b * 13.0);
+      float bank = n * (1.0 - smoothstep(top * 0.35, top * 1.5, el)), sunny = 0.5 + 0.5 * dot(q, normalize(uSkySun.xz + 1e-5));
+      c *= 1.0 - uStormHz.w * (0.05 + 0.10 * sunny * sunny + 0.07 * smoothstep(0.05, 0.6, el)); c *= mix(vec3(1.0), mix(vec3(1.05), vec3(0.56, 0.63, 0.69), bank), -uStormHz.w);
+    }
     float sd = max(dot(d, uSkySun), 0.0);
     float az = max(dot(normalize(d.xz + 1e-5), normalize(uSkySun.xz + 1e-5)), 0.0);
     float low = exp(-el * 4.5);                                          // hugs the horizon
@@ -174,6 +180,11 @@ export const MELT_GLSL = /* glsl */`
     float H = uHazeP.y, a = max(h0, 0.0) / H, b = max(h1, 0.0) / H, d = b - a;
     float m = abs(d) < 0.002 ? exp(-0.5 * (a + b)) : (exp(-a) - exp(-b)) / d;
     return m * uHazeP.x;
+  }
+  // How much of a thing the air has taken at d metres (n, f: where the haze begins and where it is whole). On a clear or a rainy day it begins some way
+  // off; fog begins at your feet and takes a little more with every step, so near, middle and far stand one behind another in it.
+  float twAirK(float n, float f, float d) {
+    float s = smoothstep(n, f, d), k = smoothstep(0.955, 0.985, uHazeP.z); return k > 0.0 ? max(s, k * (1.0 - exp(-2.6 * max(d, 0.0) / f))) : s;
   }
   // The horizon band: the sea within a few degrees below the horizon melts into the sky's horizon colour so the two meet
   // without a line. twHorizonBand(s) is how much of that melt applies at a sight line s = sin(angle below the horizon).
