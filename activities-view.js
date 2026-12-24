@@ -10,6 +10,7 @@ import { speciesById, buildSpeciesMesh } from './sealife.js';
 import { RIG } from './ship.js';
 import { potPlace } from './pothaul.js';
 import { SHARED } from './shared.js';
+import { flockOf, perchedGull } from './birds.js';   // the gull that rests on the rail
 import { floatOn } from './boatride.js';
 import { touch } from './watertouch.js';   // the line cutting the sea, the pot breaking it and running off
 const LOG_FLOAT = { half: 1.5, beam: 0.35, sink: 0.12, share: 0.85, lag: 0.25 }, LOG_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);   // (its geometry lies along x)
@@ -151,25 +152,8 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
   // ---- 5. the tired seabird on the rail: the island gull of shore.js flies in and out (raised wings, 0.4 of its size: about half a
   // metre nose to tail), and a folded one stands on the rail. A child of the boat so it rides with her. The rail comes from the
   // boat's deck data (ship.js railTable: boat.deck.rail, or the sloop's), so its feet are on the top wire or the cap rail of every hull.
-  const FLY = 0.4, PERCH = 0.76;   // flying: the gull of shore.js at 0.4; perched: foldedGull below (0.62 m with bill and tail) at 0.76, so 0.47 m, a herring gull
-  let birdMesh = null, perchMesh = null;
-  const foldedGull = () => {   // a perched gull standing on its feet at y = 0, bill to +z, wings folded along the body
-    const b = new S.Builder(62), w = C('#f4f4f0'), g = C('#9aa4ac'), k = C('#2c2c2c'), y = C('#f2b33d'), f = C('#d98a6a');
-    b.add(new THREE.IcosahedronGeometry(1, 1), mat(0, 0.145, -0.01, 0.12, 0, 0, 0.08, 0.075, 0.21), w);
-    b.add(new THREE.IcosahedronGeometry(1, 0), mat(0, 0.215, 0.14, 0, 0, 0, 0.05, 0.055, 0.07), w);
-    b.add(new THREE.IcosahedronGeometry(1, 0), mat(0, 0.255, 0.185, 0, 0, 0, 0.04, 0.04, 0.05), w);
-    b.add(new THREE.ConeGeometry(0.013, 0.07, 4).rotateX(Math.PI / 2), mat(0, 0.25, 0.25), y);
-    const tri = (a, bb, c, col) => b.add(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...bb), new THREE.Vector3(...c)]), null, col, { double: true });
-    tri([-0.05, 0.15, -0.18], [0.05, 0.15, -0.18], [0, 0.14, -0.31], w);   // tail
-    for (const sd of [-1, 1]) {
-      tri([sd * 0.075, 0.2, 0.1], [sd * 0.088, 0.13, 0.04], [sd * 0.07, 0.17, -0.2], g);   // folded wing along the flank
-      tri([sd * 0.088, 0.13, 0.04], [sd * 0.07, 0.12, -0.2], [sd * 0.07, 0.17, -0.2], g);
-      tri([sd * 0.07, 0.17, -0.18], [sd * 0.08, 0.13, -0.2], [sd * 0.035, 0.15, -0.34], k);   // black wing tips crossing over the tail
-      b.add(new THREE.CylinderGeometry(0.007, 0.007, 0.11, 4).translate(0, 0.055, 0), mat(sd * 0.032, 0, 0.0), f);   // legs
-      b.add(new THREE.BoxGeometry(0.03, 0.006, 0.05).translate(0, 0.003, 0.015), mat(sd * 0.032, 0, 0.0), f);   // feet
-    }
-    return b.geometry();
-  };
+  const PERCH = 0.76;   // birds.js's herring gull at 0.76, flying and perched: half a metre from bill to tail
+  let birdMesh = null, perchMesh = null, flier = null;
   const railRows = () => (boat && boat.deck && boat.deck.rail) || RIG[0].deck.rail;   // boat.deck is null for the sloop
   /** Where a gull's feet stand on the rail at side (+1 port, -1 starboard) and z, boat space, written to out. */
   const perchOf = (side, z, out) => {
@@ -183,8 +167,8 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
   view.setBird = (bd) => {
     if (!boat) return;
     if (!birdMesh) {
-      birdMesh = new THREE.Mesh(S.libGeo('gull').geo, S.mats().flap); birdMesh.name = 'activity-bird-flying'; birdMesh.frustumCulled = false; birdMesh.castShadow = false;
-      perchMesh = new THREE.Mesh(foldedGull(), S.mats().solid2); perchMesh.name = 'activity-bird'; perchMesh.frustumCulled = false; perchMesh.castShadow = false;
+      flier = flockOf('gull', 1); birdMesh = flier.mesh; birdMesh.name = 'activity-bird-flying'; birdMesh.frustumCulled = false; birdMesh.castShadow = false;
+      perchMesh = new THREE.Mesh(perchedGull(), S.mats().solid2); perchMesh.name = 'activity-bird'; perchMesh.frustumCulled = false; perchMesh.castShadow = false;
       boat.group.add(birdMesh, perchMesh);
     }
     birdMesh.visible = perchMesh.visible = false; if (!bd.on) return;
@@ -195,7 +179,9 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
       perchMesh.rotation.set(0, (bd.side > 0 ? 0.35 : -0.35) + Math.sin(bd.t * 0.35) * 0.5 * (Math.sin(bd.t * 0.11) > 0.5 ? 1 : 0), 0); perchMesh.scale.setScalar(PERCH);
       return;
     }
-    birdMesh.visible = true; birdMesh.scale.setScalar(FLY);
+    birdMesh.visible = true; birdMesh.scale.setScalar(PERCH);
+    const land = bd.ph === 'arrive' ? ease(Math.max(0, Math.min(1, (bd.t - 1.4) / 1))) : 1 - Math.min(1, bd.t / 0.8), flap = bd.ph === 'arrive' ? (bd.t < 0.9 ? 0.05 : 1) : Math.max(0.5, 1.2 - bd.t * 0.3);   // it glides in, brakes with its feet down, and beats hard to get away
+    flier.begin(); flier.fly({ ph: bd.t * 19, amp: flier.flap * flap, tuck: 1 - land, flare: land, fan: land, rx: -0.55 * land, fold: 0, s: 1 }); flier.end();
     if (bd.ph === 'arrive') { const u = ease(Math.min(1, bd.t / 2.6)); _b.set(_a.x + bd.side * 13, _a.y + 3.2, _a.z - 7); birdMesh.position.lerpVectors(_b, _a, u); birdMesh.position.y += Math.sin(u * 9) * 0.1 * (1 - u) + 0.05 * u; birdMesh.rotation.set(0.25 * (1 - u), (bd.side > 0 ? 1.1 : -1.1) * (1 - u) + (bd.side > 0 ? 0.35 : -0.35) * u, 0); }
     else { const u = ease(Math.min(1, bd.t / 3)); _b.set(_a.x + bd.side * 10, _a.y + 6, _a.z + 16); birdMesh.position.lerpVectors(_a, _b, u); birdMesh.position.y += 0.05 * (1 - u); birdMesh.rotation.set(-0.3 * u, bd.side > 0 ? 0.35 : -0.35, 0); }
   };
