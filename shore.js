@@ -255,7 +255,7 @@ export function mats() {
       #else
         float twF = uTime * 7.5;
       #endif
-      transformed.y += sin(twF) * aSway;`);
+      transformed.y += sin(twF) * aSway * (0.15 + 0.85 * smoothstep(-0.1, 0.5, sin(twF * 0.11)));   // a few beats, then a glide`);
   } });
   const lf = foliageMaterial('isle-leaf'); lf.mat.userData.depth = lf.depth;   // leaf cards and their leafy shadows (foliage.js)
   MATS = { solid, solid2, rock, sway, leaf: lf.mat, swash, water, poolw, glow, flap };
@@ -843,19 +843,9 @@ export function* dressShore(sc, lines, o) {
   }
 }
 
-libAdd('gull', () => { // body, head, tail and two wings whose tips flap (aSway)
-  const b = new Builder(61), w = C('#f4f4f0'), g = C('#9aa4ac'), k = C('#2c2c2c'), y = C('#f2b33d');
-  b.add(blobGeo(0, 0.05, 1), mat(0, 0, 0, 0, 0, 0, 0.13, 0.12, 0.42), w);
-  b.add(blobGeo(0, 0.05, 2), mat(0, 0.06, 0.38, 0, 0, 0, 0.09), w);
-  b.add(new THREE.ConeGeometry(0.03, 0.14, 4).rotateX(Math.PI / 2), mat(0, 0.05, 0.52), y);
-  b.add(new THREE.BufferGeometry().setFromPoints([new V3(-0.08, 0, -0.35), new V3(0.08, 0, -0.35), new V3(0, 0.02, -0.6)]), null, w, { double: true });
-  for (const sd of [-1, 1]) {
-    const P = [new V3(sd * 0.1, 0.03, 0.15), new V3(sd * 0.1, 0.03, -0.12), new V3(sd * 0.55, 0.08, 0.08), new V3(sd * 0.55, 0.08, -0.12), new V3(sd * 0.95, 0.02, -0.08)];
-    const tri = (a, bb, c, col) => b.add(new THREE.BufferGeometry().setFromPoints([P[a], P[bb], P[c]]), null, col, { double: true, sway: (v) => Math.pow(Math.abs(v.x) / 0.95, 1.5) * 0.32 });
-    tri(0, 1, 2, g); tri(1, 3, 2, g); tri(2, 3, 4, k);
-  }
-  return b.geometry(true);
-}, 'flap', false);
+libAdd('gull', () => (GULL.make ? GULL.make() : new Builder(61).add(blobGeo(0, 0.05, 1), mat(0, 0, 0, 0, 0, 0, 0.13, 0.12, 0.42), C('#f4f4f0'), { sway: () => 0 }).geometry(true)), 'flap', false);   // birds.js's herring gull on the wing (aSway: how far its wings move)
+export const GULL = { make: null };   // set by birds.js (which cannot be imported here: it stands on this module)
+
 
 /**
  * Seabirds wheeling over a spot: n gulls on tilted circles. Adds an InstancedMesh to group and returns update(dt, t).

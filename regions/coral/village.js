@@ -46,6 +46,7 @@ import { SHARED } from '../../shared.js';
 import * as SK from './surfaces.js';   // the walls' mats, boards and coral stone, the thatch, windows: what the houses look like close up
 import { ROOMED, FOLK as INDOORS, roomList, openings } from './rooms.js';   // three houses you can walk into
 import { roomsSteps } from '../../town-rooms.js';
+import { hallPlace } from '../../open-rooms.js';                               // the meeting hall's floor, posts and roof from within
 import { createIndoors } from '../../town-indoors.js';
 import { createDays, createNotice, withMeal, ringSpot, severity, newLife, live, actOf, pose, watchFor, LIFE } from './folk-life.js';
 
@@ -652,7 +653,7 @@ function* hallSkin(b, plan, tick) {
   yield* tick();
   SK.underCurve(Q, R.at, R.half, 60);
   yield* tick();
-  const P = loc(M.x, M.z, M.ry), v = -(M.dp / 2 - 0.3); [[0, 0.4, 3.4, 2.4, 0], [-3.9, -0.7, 2.6, 2.0, 0.08], [4.0, -0.5, 2.6, 2.0, -0.06], [-1.9, 2.6, 2.4, 1.3, 0.03], [2.4, 2.7, 2.4, 1.3, -0.04]].forEach(([a, c, w, d, t], i) => { const [x, z] = P(a, c); SK.mat(Q, x, y + 0.035, z, M.ry + t, w, d, i); });
+  const P = loc(M.x, M.z, M.ry), v = -(M.dp / 2 - 0.3);   // (the mats and what else is in the hall: open-rooms.js hallPlace)
   yield* tick();
   { // the floor under them: coral flags, no two alike
     const U = M.w / 2 + 0.55, V = M.dp / 2 + 0.55, nu = 17, nv = 11, g = 0.03; for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const s = (j % 2) * 0.4, a0 = Math.max(-U, -U + (2 * U * (i - s)) / nu), a1 = -U + (2 * U * (i + 1 - s)) / nu, b0 = -V + 2 * V * j / nv, b1 = -V + 2 * V * (j + 1) / nv, c = [SK.TONE.coral, SK.TONE.coralB, SK.TONE.coral, SK.TONE.coralC][Math.floor(SK.rnd(i, j, 3) * 4)].clone().multiplyScalar(0.84 + 0.22 * SK.rnd(i, j)), q = (u, w) => { const [x, z] = P(u, w); return [x, y + 0.012, z]; }; Q.quad(q(a0 + g, b0 + g), q(a1 - g, b0 + g), q(a1 - g, b1 - g), q(a0 + g, b1 - g), [0, 1, 0], c); } } [-0.81, -0.41, 0.41, 0.81].forEach((u, i) => { const [x, z] = P(u * (M.w / 2 - 0.3), v); for (const f of SK.sides(x, z, M.ry, M.w * 0.18, 0.04).slice(0, 2)) { SK.weave(Q, f, y + 0.55, y + 1.85, 330 + i, u > 0 ? {} : { a: COL.tapaD, b: C('#6e3d28') }); SK.painted(Q, f, -f.half, f.half, y + 1.85, y + 2.33, 0.014, i); } });
@@ -714,7 +715,6 @@ function meetingHouse(b, M, H) {
   const P = loc(M.x, M.z, M.ry), y = M.floor;
   box(b, M.x, y - 0.35, M.z, M.w + 1.2, 0.7, M.dp + 1.2, COL.gravel, M.ry, 0, 0, { jitter: 0.05 });   // the raised coral gravel floor
   box(b, M.x, y - KERB.d - 0.25, M.z, M.w + 1.2 + 2 * KERB.w, 0.5, M.dp + 1.2 + 2 * KERB.w, COL.coralStone, M.ry, 0, 0, { jitter: 0.05 });
-  for (const [u, v] of [[-0.3, -0.2], [0.35, 0.15], [0, -0.5]]) { const [x, z] = P(u * M.w * 0.6, v * M.dp * 0.6); box(b, x, y + 0.01, z, 2.6, 0.03, 1.8, COL.mat, M.ry + u, 0, 0, { jitter: 0.1 }); }
   for (const p of M.posts) post(b, p.x, y - 0.3, p.z, y + 2.7, 0.15, COL.postL);
   for (const v of [-1, 1]) { const [x, z] = P(0, v * (M.dp / 2 - 0.3)); box(b, x, y + 2.75, z, M.w, 0.2, 0.2, COL.post, M.ry); }   // the plates on the posts
   meetingRoof(b, M);   // the tall saddle roof (village-green.js): the shape the village is known by from the lagoon
@@ -785,7 +785,7 @@ function causeSteps(b, plan, H) {
   }
 }
 
-const SKIN_AT = 150, BUILT = { rooms: null };   // m from a piece of the skin within which it is drawn; the rooms of the village as it stands now
+const SKIN_AT = 150, BUILT = { rooms: null, hall: null };   // m from a piece of the skin within which it is drawn; the rooms of the village as it stands now
 /** The island build's hook (ringatoll.js build): Brightwater into K (a shore.js beginIsland record). */
 export function* dressVillage(K, I) {
   const H = K.H, plan = villagePlan(I, H); if (!plan) return null;
@@ -829,6 +829,7 @@ export function* dressVillage(K, I) {
     const it = roomsSteps(roomList(plan.houses, lookOf), () => pace.due()); let r; while (!(r = it.next()).done) { yield 'village rooms'; pace.resume(); }
     const rooms = r.value; for (const q of rooms.rooms) { K.boxes.push(...q.solid.slice(q.walls)); K.obstacles.push(...q.round.map((o) => ({ ...o, room: q.key }))); }
     K.group.add(rooms.group); BUILT.rooms = rooms; UNDER.indoors = GARDEN.indoors = () => !!BUILT.rooms?.inside; K.disposers.push(() => { if (BUILT.rooms === rooms) BUILT.rooms = null; rooms.dispose(); }); yield* tick();
+    { const h = hallPlace(plan.meeting, meetingShape(plan.meeting)); K.group.add(h.group); BUILT.hall = h; K.disposers.push(() => { if (BUILT.hall === h) BUILT.hall = null; h.dispose(); }); }
     const M = []; for (const b of skins) { if (!b.pos.length) continue; const m = new THREE.Mesh(yield* SK.skinGeo(b, tick), S.mats().solid); m.name = 'brightwater-skin'; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; m.visible = false; K.group.add(m); M.push(m); yield 'village'; }
     K.updaters.push((dt, t, f) => { for (const m of M) { const c = m.geometry.boundingSphere; m.visible = Math.hypot(f.x - c.center.x, f.z - c.center.z) < SKIN_AT; } });
   }
@@ -1083,7 +1084,7 @@ export function installVillage(ctx = {}) {
     const R = BUILT.rooms;
     if (R !== inRooms) { if (indoors) indoors.dispose(); indoors = null; inRooms = R; if (R && scene && FA) indoors = createIndoors({ parent: scene, rooms: R, player, camera, FA, buildCharacterSteps, createAnimator, hour, who: INDOORS }); }
     if (!R) return;
-    R.update(!hidden && player && player.position ? player.position : null, SHARED.lamp ? SHARED.lamp.value : 0); if (indoors) indoors.update(dt, clockT());
+    R.update(!hidden && player && player.position ? player.position : null, SHARED.lamp ? SHARED.lamp.value : 0); if (BUILT.hall) BUILT.hall.update(!hidden && player && player.position ? player.position : null, SHARED.lamp ? SHARED.lamp.value : 0); if (indoors) indoors.update(dt, clockT());
   }
   function update(dt = 0) {
     if (disposed || !plan) return;

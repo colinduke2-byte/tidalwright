@@ -93,7 +93,7 @@ class Body {
       v.fromBufferAttribute(P, i); if (m) v.applyMatrix4(m);
       this.pos.push(v.x, v.y, v.z);
       const s = typeof o.shade === 'function' ? o.shade(v) : (o.shade ?? 1); this.col.push(s, s, s);
-      this.ap.push(side, typeof k === 'function' ? k(v) : k, role, slot); this.aq.push(pv[0], pv[1], pv[2]);
+      this.ap.push(side, typeof k === 'function' ? k(v) : k, role, typeof slot === 'function' ? slot(v) : slot); this.aq.push(pv[0], pv[1], pv[2]);
     }
     if (geo.index) for (let i = 0; i < geo.index.count; i++) this.idx.push(base + geo.index.getX(i));
     else for (let i = 0; i < P.count; i++) this.idx.push(base + i);

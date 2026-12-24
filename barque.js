@@ -19,7 +19,7 @@
 // to the anchorage off a town or out to open water for a fee. She steers with a wheel, her helmsman standing at it, as the
 // brigantine does (helmseats.js, rig.wheel). She is too big to row.
 import * as THREE from 'three';
-import { buildSprit, buildDoubling, buildCatheads } from './brig.js';
+import { buildSprit, buildDoubling, topPlan, buildCatheads } from './brig.js';
 
 const BDK = 2.7;   // her scale among the hulls (ship.js HL.dk)
 const LIFT = 1.9;   // m her deck stands above a small boat's
@@ -191,18 +191,20 @@ export function buildBarqueGear(B, D, RB, G, K) {
   buildDavits(B, D, G, K);
 }
 
-// Her top on mast i (as brig.js buildTop, at her size, but light): a frame round its rim and open gratings of slats either side of
-// the lubber's hole, the after rail on three stanchions. w: its half width.
+// Her top on mast i (as brig.js buildTop, at her size, but light): a frame round its rim, its fore edge rounded back clear of the
+// topsails (brig.js topPlan), and open gratings of slats either side of the lubber's hole, the after rail on three stanchions. w: its half width.
 function barqueTop(RB, G, K, i, w) {
-  const { C } = K, f = G.masts[i], P = K.gaffPlan(G)[i];
+  const { C, V } = K, P = K.gaffPlan(G)[i], { y, z0, z1, front } = topPlan(P, w);
   RB.xform(P.F); RB.tag('mast' + i);
-  const y = f.hounds + 0.08, z0 = -P.rH - 0.75 * (w / 1.15), z1 = P.zT + 0.55 * (w / 1.15), L = z1 - z0, zc = (z0 + z1) / 2;
+  const xs = [0, 0.42, 0.72, 0.92, 1].map((u) => u * w);
   for (const sx of [1, -1]) {
-    RB.box(0.09, 0.09, L, K.SPRUCE, sx * w, y, zc);                                                   // the rim, outboard
-    RB.box(0.07, 0.07, L, K.SPRUCE, sx * 0.32, y, zc);                                                // the lubber's hole's side
-    for (let k = 0; k < 5; k++) RB.box(w - 0.38, 0.035, 0.09, K.SPRUCE, sx * (0.32 + (w - 0.32) / 2), y + 0.02, lerp(z0 + 0.12, z1 - 0.12, k / 4));   // the gratings' slats
+    RB.box(0.09, 0.09, front(w) - z0, K.SPRUCE, sx * w, y, (z0 + front(w)) / 2);                      // the rim, outboard
+    for (let k = 0; k < 4; k++) RB.rod(V(sx * xs[k], y, front(xs[k]) - 0.045), V(sx * xs[k + 1], y, front(xs[k + 1]) - 0.045), 0.05, 0.05, K.SPRUCE, 4, k === 3);   // and round forward
+    RB.box(0.07, 0.07, z1 - z0 - 0.1, K.SPRUCE, sx * 0.32, y, (z0 + z1) / 2 - 0.05);                  // the lubber's hole's side
+    for (let k = 0; k < 5; k++) { const z = lerp(z0 + 0.12, z1 - 0.2, k / 4); let x1 = w; while (x1 > 0.5 && front(x1) < z + 0.08) x1 -= 0.03;
+      RB.box(x1 - 0.32, 0.035, 0.09, K.SPRUCE, sx * (0.32 + x1) / 2, y + 0.02, z); }                  // the gratings' slats
   }
-  RB.box(2 * w + 0.09, 0.09, 0.09, K.SPRUCE, 0, y, z0); RB.box(2 * w + 0.09, 0.09, 0.09, K.SPRUCE, 0, y, z1);   // the rim fore and aft
+  RB.box(2 * w + 0.09, 0.09, 0.09, K.SPRUCE, 0, y, z0);                                               // the rim aft
   for (const sx of [1, -1, 0]) RB.box(0.05, 0.55, 0.05, C.trim, sx * w * 0.95, y + 0.3, z0 + 0.02);    // the after rail's stanchions
   RB.box(2 * w + 0.06, 0.05, 0.05, C.trim, 0, y + 0.56, z0 + 0.02);
   RB.xform(null);

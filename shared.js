@@ -117,6 +117,7 @@ export const SHARED = {
   // through .vec, .value is the Float32Array three sends (horizon.js flatUniform).
   lampPos: flatUniform(Array.from({ length: 6 }, () => new FlatVector4(0, -999, 0, 0))),
   lampCol: flatUniform(Array.from({ length: 6 }, () => new FlatVector3())),
+  roomLamp: { value: 0 },                                   // 1 while the player is in a lit room (town-rooms.js): the lamps then show a thing's own colour, not the deep red-brown they make of skin and wood out in the night
   lampHold: [],                                             // lampHold[i] true: a module other than sky.js owns slot i right now (activities-view.js: a beach fire takes slot 3) and sky.js leaves it alone
   anchorLamp: null,                                         // the anchored ship's lantern while you row her boat: { pos, k } (shipsboat.js writes it, sky.js lights slot 5 from it)
   lamp: { value: 0 },                                       // how lit the lanterns are, 0 by day to 1 at night (sky.js: the palette's lamp), for modules that drive a slot themselves
@@ -251,7 +252,7 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uCaustic = SHARED.caustic;
     shader.uniforms.uTwClarity = SHARED.clarity;
     shader.uniforms.uTwLampPos = SHARED.lampPos;
-    shader.uniforms.uTwLampCol = SHARED.lampCol;
+    shader.uniforms.uTwLampCol = SHARED.lampCol; shader.uniforms.uTwRoom = SHARED.roomLamp;
     shader.uniforms.uTwUw = SHARED.uw;
     shader.uniforms.uTwT = SHARED.time;
     shader.uniforms.uTwUwFog = SHARED.uwFog;
@@ -300,7 +301,7 @@ export function applyWaterTint(mat, onShader, key = '') {
         uniform vec3 uCaustic;
         uniform float uTwClarity;
         uniform vec4 uTwLampPos[${LAMP_COUNT}];
-        uniform vec3 uTwLampCol[${LAMP_COUNT}];
+        uniform vec3 uTwLampCol[${LAMP_COUNT}]; uniform float uTwRoom;
         uniform vec4 uTwUw;
         uniform vec3 uTwUwFog[3];
         uniform vec3 uTwUwAbs, uTwUwBal; uniform float uTwUwEye;
@@ -475,7 +476,7 @@ export function applyWaterTint(mat, onShader, key = '') {
           // Murky water (night) also dims what is down there, except inside a lamp's pool.
           gl_FragColor.rgb *= 1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6) * (1.0 - twLampK) * smoothstep(0.0, 2.0, depth);
         }
-        gl_FragColor.rgb += diffuseColor.rgb * twLamp;
+        gl_FragColor.rgb += mix(diffuseColor.rgb, sqrt(max(diffuseColor.rgb, vec3(0.0))), uTwRoom) * twLamp;   // (the picture is in screen colours by now, the thing's own colour is not)
         }`);
   };
   mat.customProgramCacheKey = () => 'tw-' + key + '-' + mat.type;

@@ -797,8 +797,11 @@ function makeCharacter(opts, steps) {
   g.part(hinge(chest, pelvis, 1.06, 0.075), 50);
   if (!suitBare && !C.noKit) {
     g.at(TRS(-0.012, 1.218, 0.004, 0, 0, -0.86));
-    { const jw = CUT ? CUT[0] + 0.002 : 0; g.loft([[-0.02, 0.262 + jw, 0.146 + jw, 0.002], [0.02, 0.262 + jw, 0.146 + jw, 0.002]], 14, C.strap, { e: 0.62, capB: false, capT: false, f: (i, a) => [1 - 0.09 * Math.max(0, -Math.cos(a)) ** 6, 0] }); }      // (drawn in where it lies on the slope of the shoulder)
-    g.det(() => { g.box(0.03, 0.052, 0.014, C.buckle, 0.05, 0, 0.147); g.box(0.016, 0.03, 0.016, C.strap, 0.05, 0, 0.149); });   // its buckle on the chest
+    // (laid on the shirt under it: each point is moved in or out, level, to 15 mm off the torso, so it bends with the cloth when he sits, leans or twists)
+    const lay = (p) => { const c = Math.cos(0.86), n = Math.sin(0.86), x = -0.012 + p[0] * c + p[1] * n, y = 1.218 - p[0] * n + p[1] * c, z = p[2] + 0.004, r = torsoAt(y), q = z - r[3];
+      const k = (Math.pow(Math.abs(x) / (r[1] + 0.015), 2 / 0.9) + Math.pow(Math.abs(q) / (r[2] + 0.015), 2 / 0.9)) ** -0.45, dx = x * (k - 1); p[0] += dx * c; p[1] += dx * n; p[2] += q * (k - 1); };
+    { const jw = CUT ? CUT[0] + 0.002 : 0; g.loft([[-0.02, 0.262 + jw, 0.146 + jw, 0.002], [0.02, 0.262 + jw, 0.146 + jw, 0.002]], 28, C.strap, { mv: lay, e: 0.62, capB: false, capT: false, f: (i, a) => [1 - 0.09 * Math.max(0, -Math.cos(a)) ** 6, 0] }); }      // (drawn in where it lies on the slope of the shoulder)
+    g.det(() => { const p = [0.05, 0, 0.15]; lay(p); g.box(0.03, 0.052, 0.014, C.buckle, p[0], 0, p[2] + 0.002); g.box(0.016, 0.03, 0.016, C.strap, p[0], 0, p[2] + 0.004); });   // its buckle on the chest
   }
   g.at(null);
 

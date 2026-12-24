@@ -32,6 +32,7 @@ const SQUARE = {
     { name: 'Fore topgallant', h: 16.25, half: 3.15, r: 0.08, reef: [1, 0, 0, 0] }],
   foot: { h: 0.75, half: 5.0 },   // the course's foot: its clews sheeted to the rail abaft the mast
   fwd: 0.16,                      // m: the yards hang this far forward of the mast's (or the topmast's) fore face
+  top: 1.15,                      // m: her fore top's half width
   brace: 0.74,                    // rad: the yards brace round at most this far from square (the lower shrouds stop them)
 };
 
@@ -180,19 +181,27 @@ export function buildSprit(B, D, G, K) {
 export function buildBrigGear(B, D, RB, G, K) {
   const f = G.masts[1], Q = f.square;
   const tag = (n) => { B.tag('brig' + n); D.tag('brig' + n); };
-  buildTop(RB, G, K, 1, 1.15);
+  buildTop(RB, G, K, 1, Q.top);
   buildDoubling(RB, G, K, 1, Q.yards[1].h + 1.25, f.h - 0.1);
   tag('catheads'); buildCatheads(B, G, K, G.bow - 2.4, 1);
   tag('pinrails'); buildPinRails(B, D, G, K);
 }
+// The outline of the top of mast i (mast frame), as real tops are cut: straight across its after edge, the fore edge rounded back from
+// just ahead of the crosstrees to the rim abreast of the mast, so the topsail hanging before it never lies on a corner. w: its half
+// width; y: its height; z0: the after edge; front(x): the fore edge. The square sails are kept ahead of it (drapeCloth).
+export function topPlan(P, w) {
+  const m = P.m, z0 = -P.rH - 0.75 * (w / 1.15), z1 = P.zT + 0.24, zs = z0 * 0.35;
+  return { w, y: m.hounds + 0.08, z0, z1, front: (x) => { const u = Math.min(1, Math.abs(x) / w); return zs + (z1 - zs) * Math.sqrt(Math.max(0, 1 - u * u * u)); } };
+}
 // The top of mast i: a platform of planks on the trestle trees at the lower masthead (w: its half width), its fore edge
 // rounded, open in the middle (the lubber's hole), with a rail along its after edge. RB: the rig batch (boat frame).
 export function buildTop(RB, G, K, i, w) {
-  const { C } = K, f = G.masts[i], P = K.gaffPlan(G)[i];
+  const { C } = K, P = K.gaffPlan(G)[i], { y, z0, z1, front } = topPlan(P, w);
   RB.xform(P.F); RB.tag('mast' + i);
-  { const y = f.hounds + 0.08, z0 = -P.rH - 0.75 * (w / 1.15), z1 = P.zT + 0.55 * (w / 1.15);
-    for (const sx of [1, -1]) RB.box(w - 0.3, 0.06, z1 - z0, K.SPRUCE, sx * (0.3 + (w - 0.3) / 2), y, (z0 + z1) / 2);   // the two halves either side of the lubber's hole
-    RB.box(0.6, 0.06, 0.4, K.SPRUCE, 0, y, z0 + 0.2); RB.box(0.6, 0.06, 0.25, K.SPRUCE, 0, y, z1 - 0.125);
+  { const N = 4;
+    for (const sx of [1, -1]) for (let k = 0; k < N; k++) {   // the two halves either side of the lubber's hole: planks fore and aft, each cut to the round of the fore edge
+      const x0 = lerp(0.3, w, k / N), x1 = lerp(0.3, w, (k + 1) / N), zf = front(x1 - 0.3 * (x1 - x0)); RB.box(x1 - x0, 0.06, zf - z0, K.SPRUCE, sx * (x0 + x1) / 2, y, (z0 + zf) / 2); }
+    RB.box(0.6, 0.06, 0.4, K.SPRUCE, 0, y, z0 + 0.2); RB.box(0.6, 0.06, 0.12, K.SPRUCE, 0, y, z1 - 0.06);
     RB.box(2 * w + 0.06, 0.1, 0.08, C.trim, 0, y + 0.02, z0 - 0.02);                                                  // its after rail
     for (const sx of [1, -1]) RB.box(0.06, 0.5, 0.06, C.trim, sx * w, y + 0.28, z0 + 0.02);
     RB.box(2 * w + 0.06, 0.05, 0.05, C.trim, 0, y + 0.52, z0 + 0.02);
@@ -269,7 +278,7 @@ function squareState(G, K, i) {
   const m = G.masts[i], Q = m.square, P = K.gaffPlan(G)[i];
   const zOf = (k) => (k === 0 ? P.rH + Q.fwd + Q.yards[0].r : P.zT + m.r * 0.6 * 0.8 + Q.fwd + Q.yards[k].r);
   const bz = m.z - (Q.braceZ ?? 4.6), sz = m.z - (Q.sheetZ ?? 2.6);
-  return { D: grid(G), m, i, main: G.masts[i - 1], Q, P, z: Q.yards.map((q, k) => zOf(k)), set: Q.yards.map(() => 1), fill: Q.yards.map(() => 0), brace: 0, luff: 0,
+  return { D: grid(G), top: Q.top ? topPlan(P, Q.top) : null, guard: new Float64Array(32), clew: [0, 0], m, i, main: G.masts[i - 1], Q, P, z: Q.yards.map((q, k) => zOf(k)), set: Q.yards.map(() => 1), fill: Q.yards.map(() => 0), brace: 0, luff: 0,
     braceTo: [K.deckEdge(bz) + 0.02, K.deckHeight(bz) + K.bul + 0.02, bz], sheetTo: [K.deckEdge(sz) - 0.05, K.deckHeight(sz) + K.bul + 0.02, sz] };
 }
 // The yards of mast S into batch Y, in the yards' own frame (x along them, y up the mast, z forward): each yard a spar
@@ -417,15 +426,15 @@ function shapeCloth(S, A, g0, camber, luff, t) {
     for (let i = 0, o = ((g0 + k) * NV) * 3; i <= R; i++) {
       const s = i / R, y = lerp(yF, yH, s), hw = lerp(hwF, hwH, s), zb = lerp(zf + (k ? 0.1 : 0.25), z0, s);
       const rowFill = (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, (1 - s) * 0.9 + 0.1))) * (1 - Math.pow(s, 5));
-      const chord = 2 * hw;
+      const chord = 2 * hw, soft = k === 0 || S.fill[k] < 0.75 || luff > 0.02, ng = soft ? guardRow(S, y, Math.abs(yH - yF) / R) : 0;   // (well filled, the cloth stands clear of everything by itself, but for the course, braced sharp up: her foot bears on the lee shrouds)
       for (let j = 0; j <= Cc; j++, o += 3) {
         const r = j / Cc, u = 2 * r - 1, fill = Math.sin(Math.PI * r) * rowFill;
         const flap = luff * Math.min(1, chord / 4) * (Math.sin(r * 7 - t * 13 + s * 4 + k) * 0.18 + Math.sin(r * 3 + t * 19 + s * 7 + k) * 0.07) * (1 - s * s);
         let d = belly * chord * fill + flap;
-        if (d < -0.18 - zb + S.P.rH) d = -0.18 - zb + S.P.rH;   // aback, the cloth lies against the mast, not through it
+        if (soft) { const lie = guardAt(S.guard, ng, hw * u, chord / Cc) - zb; if (d < lie) d = lie; }   // aback or shaking, the cloth lies on the mast, the top and the shrouds, not through them
         A[o] = hw * u;
         A[o + 1] = y - sag * Math.sin(Math.PI * r) * (1 - s) - Math.abs(belly) * chord * 0.05 * fill;
-        A[o + 2] = zb + d;
+        A[o + 2] = zb + d; if (k === 0 && i === 0 && (j === 0 || j === Cc)) S.clew[j ? 0 : 1] = zb + d;
         if (fu > 0) {
           const rr = R0 * (0.5 + 0.5 * (1 - u * u)), ph = -Math.PI / 2 + 2 * Math.PI * 0.92 * (1 - s) + 0.35;
           A[o] = lerp(A[o], hwR * u, fu);
@@ -435,6 +444,25 @@ function shapeCloth(S, A, g0, camber, luff, t) {
       }
     }
   }
+}
+// Aback, in stays or shaking, the wind lays the cloth back on the mast: it lies on whatever stands behind it (the mast, the top's rim,
+// the crosstrees, the shrouds) and drapes from one to the next, and nothing comes through it. For a row of cloth at height y, the
+// points it may lie on go into S.guard as [across the yards, how far forward], in the yards' frame; drapeAt lifts the cloth to them.
+const LIE = 0.075;   // m of room between the cloth and what it lies on
+function guardRow(S, y, dy) {
+  const g = S.guard, c = Math.cos(S.brace), s = Math.sin(S.brace), P = S.P, m = S.m, up = y > m.hounds + 0.35, hy = Math.abs(y - m.hounds); let n = 0;
+  const add = (x, z) => { g[n++] = x * c - z * s; g[n++] = x * s + z * c + LIE; };
+  add(0, up ? P.zT + m.r * 0.6 : P.rH + 0.03);
+  if (y < m.hounds) for (let sd = 0; sd < 2; sd++) for (const k of [0, 2]) {   // the foremost and the aftermost lower shroud each side
+    const a = P.feetM[sd][k], b = P.tops[sd][k], u = clamp((y - a.y) / (b.y - a.y), 0, 1); add(a.x + (b.x - a.x) * u, a.z + (b.z - a.z) * u + 0.02); }
+  if (y > m.hounds - 0.7 && y < m.h) { const u = clamp((y - m.hounds) / (m.h - 0.55 - m.hounds), 0, 1); for (const sx of [1, -1]) add(sx * lerp(0.42, m.r * 0.3, u), P.zT + 0.13 * (1 - u) + 0.03); }   // the crosstrees (ship.js CROSS) and the topmast shrouds
+  if (S.top && hy < dy + 0.15) for (const u of [0, -0.4, 0.4, -0.75, 0.75, -0.94, 0.94]) add(u * S.top.w, S.top.front(u * S.top.w) + 0.05);
+  return n;
+}
+// How far forward (yards' frame) the cloth at x along the yards must lie: flat for a cell either side of a point, then falling away.
+function guardAt(g, n, x, cell) {
+  let z = -1e9; for (let k = 0; k < n; k += 2) { const q = g[k + 1] - 0.6 * Math.max(0, Math.abs(x - g[k]) - cell); if (q > z) z = q; }
+  return z;
 }
 // Normals of each sail grid from its neighbours (as ship.js sailNormals, one grid after another).
 function gridNormals(g, n, { R, Cc, W, NV }) {
@@ -471,8 +499,9 @@ export function drawSquare(S, g, st, dt, t, hoist, wxl, wzl, kf, Rp, K) {
 function stepSquare(S, g, st, dt, hoist, wxl, wzl, kf) {
   const Q = S.Q, A = Math.abs(st.awa), windward = st.awa >= 0 ? 1 : -1;
   const sheet = g ? g.sheet : clamp(st.sheet, Math.PI / 2 - Q.brace, Math.PI / 2), reef = g ? g.reef : st.reef | 0, luffT = g ? g.luff : st.luff;
-  // the yards: square to the boat with the sails furled; braced round to leeward (the lee yardarms forward) under sail
-  const target = windward * clamp(Math.PI / 2 - Math.min(sheet, Math.max(A, Math.PI / 2 - Q.brace)), 0, Q.brace) * hoist;
+  // the yards: square to the boat with the sails furled; under sail braced round to the wind, the weather yardarms forward and the
+  // lee ones aft against the lee rigging, so the wind blows into the after side of the cloth (a turn of + about y takes port aft)
+  const target = -windward * clamp(Math.PI / 2 - Math.min(sheet, Math.max(A, Math.PI / 2 - Q.brace)), 0, Q.brace) * hoist;
   S.brace += (target - S.brace) * Math.min(1, kf * 0.6);
   if (S.pivot) S.pivot.rotation.y = S.brace;
   S.luff += (luffT * hoist - S.luff) * kf;
@@ -500,7 +529,7 @@ function squareRopes(S, M, Rp, K) {
   }
   if (S.set[0] > 0.3) for (const sx of [1, -1]) {   // the course's sheets, clew to the rail abaft the mast
     const F = Q.foot, y = lerp(Q.yards[0].h - 0.32, F.h, S.set[0]), hw = lerp((Q.yards[0].half - 0.22) * 0.42, F.half, S.set[0]);
-    _p.set(sx * hw, y, S.z[0] + 0.25).applyMatrix4(M);
+    _p.set(sx * hw, y, S.clew[sx > 0 ? 0 : 1]).applyMatrix4(M);
     Rp.seg(_p.x, _p.y, _p.z, sx * S.sheetTo[0], S.sheetTo[1], S.sheetTo[2], 0.011);
   }
 }

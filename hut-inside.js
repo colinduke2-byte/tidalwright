@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 const TAU = Math.PI * 2, C = (h) => new THREE.Color(h);
 const OIL = C('#d9a62e'), OILD = C('#a97a1c'), GLASS = C('#9cc4b4'), JAR = [C('#c9bda2'), C('#8d5a3a'), C('#6f8a86')], LABEL = C('#efe6cd'), BREAD = C('#c08a4a'), COPPER = C('#b06a3c'), BRASS = C('#c39a45'), EMBER = C('#ffb04a'), SHADE = C('#4b3a2c'), ENAMEL = C('#e9e6dc');
+export const HUT_GOODS = [OIL, OILD, GLASS, ...JAR, LABEL, BREAD, COPPER, BRASS, EMBER, ENAMEL];   // none of it wood (outposts.js outpostPalette)
 export function* hutInside(B, o) {
   const { F, box, W, fy, hw, hd, ridge, seed, COL, SKIP, jit } = o, ends = SKIP.top | SKIP.bottom;
   const lathe = (lx, y, lz, prof, col, n = 14) => { const [x, z] = F(lx, lz); B.round(x, y, z, prof, col, n); };

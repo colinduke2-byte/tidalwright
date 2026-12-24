@@ -28,6 +28,8 @@ import { ISLANDS, ZONES } from './atlas.js';
 import { SHARED, makeToonMaterial, tideOn, LAYER } from './shared.js';
 import * as CAYS from './islands/cays.js';
 import { WRECKS } from './zones.js';
+import { towerPlace, towerRounds } from './open-rooms.js';
+import { lampLit } from './town-rooms.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
@@ -314,20 +316,7 @@ function buildTower() {
     b.cquad(P(a0, r0, bot), P(a0, r1, bot), P(a0, r1, top), P(a0, r0, top), [dim(fr, 0.82), dim(fr, 0.82), fr, fr], [-Math.cos(a0), 0, Math.sin(a0)]);
     if (i) b.quad(P(a0, r0, bot), P(a0, r1, bot), P(a1, r1, bot1), P(a1, r0, bot1), dim(COL.stoneW, 0.8 + 0.06 * k), [0, -1, 0]);
   }
-  // the rope rail up the wall side, through iron eyes
-  { const rr = T.RI - 0.09, at = (i) => [T.TH0 + (i + 0.5) * T.DTH, F + (i + 1) * T.RISE + 0.92], rope = C('#b9a47a');
-    for (let i = 1; i < T.N_ST - 5; i += 2) { const [a0, y0] = at(i), [a1, y1] = at(i + 2);
-      const A = [P(a0, rr - 0.035, y0), P(a0, rr + 0.02, y0 + 0.035), P(a0, rr + 0.02, y0 - 0.035)], B = [P(a1, rr - 0.035, y1), P(a1, rr + 0.02, y1 + 0.035), P(a1, rr + 0.02, y1 - 0.035)], s = Math.sin((a0 + a1) / 2), q = Math.cos((a0 + a1) / 2);
-      b.quad(A[0], B[0], B[1], A[1], rope, [-s, 1, -q]); b.quad(A[0], B[0], B[2], A[2], dim(rope, 0.8), [-s, -1, -q]);
-      if (i % 4 === 1 && !WINS.some((w) => y0 > w.y0 - 0.2 && y0 < w.y1 + 0.2 && Math.abs(wrap(a0 - w.a + Math.PI) - Math.PI) < STEP * 0.7)) b.bx(a0, rr + 0.03, y0, 0.05, 0.12, 0.14, COL.iron, { skip: '+z' }); } }
-  // the store at the foot of the stair, along the wall where the treads are high overhead: a shelf of oil jugs, a coil and an oilskin on pegs, a long chest
-  { const a = T.TH0 + 4.25, sh = F + 1.4; b.bx(a, T.RI - 0.2, sh, 1.0, 0.04, 0.26, COL.wood, { skip: '+z' }); for (const s of [-1, 1]) b.bx(a, T.RI - 0.16, sh - 0.12, 0.05, 0.2, 0.16, COL.woodD, { x: s * 0.36, skip: '+y+z' });
-    for (let k = 0; k < 4; k++) { const x = -0.36 + k * 0.23, cx = X + Math.sin(a) * (T.RI - 0.22) + Math.cos(a) * x, cz = Z + Math.cos(a) * (T.RI - 0.22) - Math.sin(a) * x, y = sh + 0.02, c = [C('#8a5a3a'), COL.brassD, C('#6f7f78'), C('#8a5a3a')][k], h = 0.2 + 0.07 * (k % 2); b.rings(cx, cz, [[0.075, y], [0.085, y + h * 0.6], [0.03, y + h], [0, y + h]], 6, c); }
-    b.bx(a, T.RI - 0.22, F + 0.2, 1.05, 0.38, 0.32, COL.chest, { skip: '+z-y' }); b.bx(a, T.RI - 0.22, F + 0.41, 1.1, 0.05, 0.35, COL.woodD, { skip: '+z' }); for (const s of [-1, 1]) b.bx(a, T.RI - 0.385, F + 0.22, 0.05, 0.36, 0.02, COL.rust, { x: s * 0.36, skip: '+z-y+y' });
-    const c = T.TH0 + 3.45; b.bx(c, T.RI - 0.08, F + 1.75, 0.9, 0.09, 0.05, COL.woodD, { skip: '+z' });   // the peg board
-    b.bx(c, T.RI - 0.13, F + 1.18, 0.34, 1.05, 0.12, C('#a98f3e'), { x: 0.24, skip: '+z', tilt: 0.05 }); b.bx(c, T.RI - 0.14, F + 1.6, 0.2, 0.2, 0.14, C('#96803a'), { x: 0.24, skip: '+z' });   // Ada's oilskin
-    for (let k = 0; k < 9; k++) { const t0 = k * TAU / 9, t1 = t0 + TAU / 9, q = (t, r, d) => { const x = -0.2 + Math.cos(t) * r, y = F + 1.42 + Math.sin(t) * r * 1.15; return [X + Math.sin(c) * (T.RI - d) + Math.cos(c) * x, y, Z + Math.cos(c) * (T.RI - d) - Math.sin(c) * x]; }, inw = [-Math.sin(c), 0, -Math.cos(c)];
-      b.quad(q(t0, 0.27, 0.08), q(t1, 0.27, 0.08), q(t1, 0.22, 0.17), q(t0, 0.22, 0.17), C('#b9a47a'), inw); b.quad(q(t0, 0.22, 0.17), q(t1, 0.22, 0.17), q(t1, 0.15, 0.09), q(t0, 0.15, 0.09), C('#9c8961'), inw); } }
+  // (the rope up the wall side, the lanterns and the keeper's store at the foot are open-rooms.js towerPlace's, with a lining for all this: they are there while somebody is near)
   // the lamp-room floor (with the stairwell hole) and its underside
   const TOP = T.TOP, h0 = T.TH0 + T.N_ST * T.DTH, span = TAU - (T.N_ST - T.HOLE0) * T.DTH, NF = 18;
   for (let k = 0; k < NF; k++) {
@@ -799,13 +788,13 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
   };
   const BX = { closed: ringBoxes(T.RI, T.RC, null, 0), open: ringBoxes(T.RI, T.RC, T.DOOR_A, 2.01), upper: ringBoxes(T.RC - 0.1, T.RC + 0.2, null, 0),
     high: [...ringBoxes(T.RI, T.RI + 0.15, T.GAL_A, 2.01), ...ringBoxes(T.RAIL, T.RAIL + 0.15, null, 0)] };
-  const OB = { low: [{ x: T.X, z: T.Z, r: T.NEWEL + 0.02 }], high: [{ x: T.X, z: T.Z, r: T.PED }] };
+  const OB = { foot: [{ x: T.X, z: T.Z, r: T.NEWEL + 0.02 }, ...towerRounds(T)], low: [{ x: T.X, z: T.Z, r: T.NEWEL + 0.02 }], high: [{ x: T.X, z: T.Z, r: T.PED }] };
   const level = () => { const y = py(); return y >= T.TOP - 1.0 ? 'high' : 'low'; };
   if (world.walkHeight) { const o = world.walkHeight.bind(world); world.walkHeight = (x, z) => { const h = walkH(x, z), g = o(x, z); return h != null && h > g ? h : g; }; }
   else world.walkHeight = (x, z) => { const h = walkH(x, z), g = world.groundAt(x, z); return h != null && h > g ? h : g; };
   const nearTower = (x, z, r) => Math.abs(x - T.X) < T.RG + 1 + r && Math.abs(z - T.Z) < T.RG + 1 + r;
   if (world.boxesNear) { const o = world.boxesNear.bind(world); world.boxesNear = (x, z, r) => { const out = o(x, z, r); if (nearTower(x, z, r)) { const lv = level(), y = py(); const list = lv === 'high' ? BX.high : y > T.FLOOR + 2.6 ? BX.closed : view().d ? BX.open : BX.closed; for (let i = 0; i < list.length; i++) out.push(list[i]); } return out; }; }
-  if (world.obstaclesNear) { const o = world.obstaclesNear.bind(world); world.obstaclesNear = (x, z, r) => { const out = o(x, z, r); if (nearTower(x, z, r)) { const list = OB[level()]; for (let i = 0; i < list.length; i++) out.push(list[i]); } return out; }; }
+  if (world.obstaclesNear) { const o = world.obstaclesNear.bind(world); world.obstaclesNear = (x, z, r) => { const out = o(x, z, r); if (nearTower(x, z, r)) { const list = OB[py() < T.FLOOR + 0.9 ? 'foot' : level()]; for (let i = 0; i < list.length; i++) out.push(list[i]); } return out; }; }
 
   /** Camera boom: walls, lamp-room floor, gallery deck and roof. */
   function solidAt(x, y, z) {
@@ -822,6 +811,9 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
     if (y > T.TOP + T.LANT_H && r < T.RI + 0.2 + (T.TOP + T.LANT_H + 1.3 - y) * 0.9) return true;
     return false;
   }
+
+  // ---- within: the lining, the store at the foot, the lanterns up the stair
+  const inside = lampLit(towerPlace(T, towerWindows(), () => !!view().l)); root.add(inside.group);   // the lanterns on the stair burn once the light does
 
   // ---- map places and compass bearing
   if (!Array.isArray(world.mapPlaces)) world.mapPlaces = [];
@@ -950,7 +942,7 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
       // LOD by camera distance
       const cp = camera ? camera.position : (focus || _cam); const dc = Math.hypot(cp.x - T.X, cp.z - T.Z);
       near.visible = dc < 420; far.visible = !near.visible;
-      pickGroup.visible = true;
+      pickGroup.visible = true; inside.update(player && dc < 420 ? player.position : null, Math.min(1, Math.max(0, (SHARED.night.value - 0.15) / 0.5)));
       // state visuals
       lensWhole.visible = fittedNow('lens'); lensBroken.visible = !lensWhole.visible;
       glassWhole.visible = !!v.l; glassBroken.visible = !v.l;
