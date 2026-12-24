@@ -407,9 +407,9 @@ function* clearCorridor(K, T) {
   for (const [key, l] of K.sc.items) {
     const f = S.footOf(key); if (f.kind === 'tree' && key !== 'pneumato') continue;
     if (f.kind === 'rock' && f.r > 1.2) continue;
-    const keep = [];
-    for (let i = 0; i < l.length; i += 13) { if (i % 208 === 0 && K.pace.due()) { yield; K.pace.resume(); } const x = l[i], z = l[i + 2], r = (f.r || 0.3) * l[i + 4]; if (distToTrail(T, x, z) < TRAIL.clear + r * 0.6) { if (gone) gone.add(x.toFixed(2) + ',' + z.toFixed(2)); continue; } for (let k = 0; k < 13; k++) keep.push(l[i + k]); }
-    if (keep.length !== l.length) { l.length = 0; for (const v of keep) l.push(v); }
+    const keep = new Uint8Array(l.length / 13); let kept = 0;   // (which stay; then closed up in place)
+    for (let i = 0; i < l.length; i += 13) { if (i % 208 === 0 && K.pace.due()) { yield; K.pace.resume(); } const x = l[i], z = l[i + 2], r = (f.r || 0.3) * l[i + 4]; if (distToTrail(T, x, z) < TRAIL.clear + r * 0.6) { if (gone) gone.add(x.toFixed(2) + ',' + z.toFixed(2)); continue; } keep[i / 13] = 1; kept++; }
+    if (kept * 13 !== l.length) { let n = 0; for (let i = 0; i < keep.length; i++) if (keep[i]) { if (n !== i) for (let k = 0; k < 13; k++) l[n * 13 + k] = l[i * 13 + k]; n++; } l.length = n * 13; }
   }
   if (gone && gone.size) K.obstacles = K.obstacles.filter((o) => !gone.has(o.x.toFixed(2) + ',' + o.z.toFixed(2)));
 }

@@ -23,3 +23,14 @@ export function hypot(a, b, c) {
   return own.apply(Math, arguments);
 }
 if (Math.hypot === own) Math.hypot = hypot;
+
+/** The length of three numbers, given in and left in HY: for loops that ask so often that even the numbers of a call are too much. */
+export const HY = new Float64Array(3);
+export function hypot3In() {
+  const a = Math.abs(HY[0]), b = Math.abs(HY[1]), c = Math.abs(HY[2]); let m = a > b ? a : b; if (c > m) m = c;
+  if (m > 0 && m < Infinity) {
+    const p = a / m, q = b / m, r = c / m, s0 = p * p, t1 = q * q, s1 = s0 + t1, t2 = r * r - ((s1 - s0) - t1), s = Math.sqrt(s1 + t2) * m;
+    if (s === s) { HY[0] = s; return; }
+  }
+  HY[0] = own(HY[0], HY[1], HY[2]);
+}

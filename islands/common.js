@@ -1,6 +1,8 @@
 // Tidewright islands: pure maths shared by every island shape (no three.js here, so shape() stays cheap and portable).
 // Noise, smoothstep, monotone profiles, contour tracing and a few polar helpers. World units are metres.
 
+import { NUM } from '../regs.js';   // numbers handed over without garbage
+
 export const TAU = Math.PI * 2;
 export const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 export const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -16,15 +18,19 @@ const PERM = (() => { const r = mulberry(4242), p = [...Array(256).keys()]; for 
 const GX = [1, -1, 1, -1, 0.7071, -0.7071, 0.7071, -0.7071], GY = [1, 1, -1, -1, 0.7071, 0.7071, -0.7071, -0.7071];
 const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 /** 2D gradient noise, roughly -1..1. */
-export function N(x, y) {
-  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, X = xi & 255, Y = yi & 255;
+export const N = (x, y) => { NUM[0] = x; NUM[1] = y; noises(1); return NUM[0]; };
+/** The same at n places (regs.js): x and y of place i come in NUM[2 i] and NUM[2 i + 1], its answer goes out in NUM[i]. */
+export function noises(n) { for (let i = 0; i < n; i++) {
+  const x = NUM[2 * i], y = NUM[2 * i + 1], xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, X = xi & 255, Y = yi & 255;
   const u = fade(xf), v = fade(yf);
   const a = PERM[PERM[X] + Y] & 7, b = PERM[PERM[X] + Y + 1] & 7, c = PERM[PERM[X + 1] + Y] & 7, d = PERM[PERM[X + 1] + Y + 1] & 7;
   const n00 = GX[a] * xf + GY[a] * yf, n10 = GX[c] * (xf - 1) + GY[c] * yf, n01 = GX[b] * xf + GY[b] * (yf - 1), n11 = GX[d] * (xf - 1) + GY[d] * (yf - 1);
   const x0 = n00 + u * (n10 - n00);
-  return (x0 + v * (n01 + u * (n11 - n01) - x0)) * 1.35;
-}
-export function fbm(x, y, oct = 3) { let s = 0, a = 0.5, f = 1; for (let i = 0; i < oct; i++) { s += a * N(x * f + i * 17.3, y * f - i * 9.1); f *= 2.03; a *= 0.5; } return s * 1.15; }
+  NUM[i] = (x0 + v * (n01 + u * (n11 - n01) - x0)) * 1.35;
+} }
+export const fbm = (x, y, oct = 3) => { NUM[0] = x; NUM[1] = y; fbmIn(oct); return NUM[0]; };
+/** fbm with its place in NUM[0] and NUM[1], the answer in NUM[0]. */
+export function fbmIn(oct) { const x = NUM[0], y = NUM[1]; let s = 0, a = 0.5, f = 1; for (let i = 0; i < oct; i++) { NUM[0] = x * f + i * 17.3; NUM[1] = y * f - i * 9.1; noises(1); s += a * NUM[0]; f *= 2.03; a *= 0.5; } NUM[0] = s * 1.15; }
 /** Ridged noise 0..1 (sharp crests at 1). */
 export const ridged = (x, y) => { const r = 1 - Math.abs(N(x, y)); return r * r; };
 /** Periodic noise on a circle: smooth in angle th (radians), seeded by s. */

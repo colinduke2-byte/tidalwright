@@ -41,16 +41,18 @@ function mergeGeos(list) {
 // points all go to its pivot, so it draws nothing. A pivot with a mirror in it (scale.x = -1) gets its triangles' winding
 // turned, as three turns the front face of a mirrored mesh, so the double-sided cloth is lit the same side as before.
 //   fixed: geometry in the parent's frame; parts: [{ g: pivot Group, geo: geometry in the pivot's frame }].
-function swingBatch(fixed, parts, material, name) {
+const drain = (it) => { let r; while (!(r = it.next()).done); return r.value; };
+function* swingBatch(fixed, parts, material, name) {
   const counts = [fixed, ...parts.map((p) => p.geo)].map((g) => [g.attributes.position.count, g.index ? g.index.count : g.attributes.position.count]);
   const geo = mergeGeos([fixed, ...parts.map((p) => p.geo)]);
-  const P = geo.attributes.position.array, N = geo.attributes.normal.array, I = geo.index.array;
+  yield; const P = geo.attributes.position.array, N = geo.attributes.normal.array, I = geo.index.array;
   geo.attributes.position.setUsage(THREE.DynamicDrawUsage); geo.attributes.normal.setUsage(THREE.DynamicDrawUsage);
   let v0 = counts[0][0], i0 = counts[0][1];
   const B = parts.map((p, k) => {
     const [n, ni] = counts[k + 1], q = { g: p.g, v0, n, i0, ni, pos: P.slice(v0 * 3, (v0 + n) * 3), nor: N.slice(v0 * 3, (v0 + n) * 3), idx: I.slice(i0, i0 + ni), key: new Float64Array(16).fill(NaN), on: null, flip: false };
     v0 += n; i0 += ni; return q;
   });
+  yield;
   // a bounding sphere that holds every part however its pivot turns about the vertical or flips across it
   geo.boundingSphere = new THREE.Sphere(); const c = geo.boundingSphere.center; let r = 0;
   { const box = new THREE.Box3().setFromBufferAttribute(new THREE.BufferAttribute(P.subarray(0, counts[0][0] * 3), 3)); box.getCenter(c);
@@ -113,7 +115,7 @@ export function* traderSteps(canvasHex, hullHex, seed = 1, lod = 0) {
   yield;
   // the hull, her fittings and masts, and the three sails with their booms: one mesh (swingBatch). The pivots stay as empty
   // Groups that trimTrader swings (and a rescue hides, then calls swingSync); swingSync copies them in.
-  const hull = swingBatch(hullGeo, parts, craftMaterial(), 'trader-boat'); root.add(hull); swingSync(hull); yield;
+  const hull = yield* swingBatch(hullGeo, parts, craftMaterial(), 'trader-boat'); root.add(hull); yield; swingSync(hull); yield;
   // lanterns: masthead and stern, dark by day and warm at night
   const lampMat = new THREE.MeshBasicMaterial({ color: 0x120d08, toneMapped: false, vertexColors: true });
   const lb = [];
@@ -286,7 +288,7 @@ export function buildFarTrader(G, look = {}, seed = 1) {
   // the hull and the sails in one mesh (swingBatch): sails is the sails' pivot, an empty Group the owner flips (scale.x) and
   // hides as before, then calls swingSync(hull)
   const sails = new THREE.Group(); sails.name = 'trader-far-sails'; root.add(sails);
-  const hull = swingBatch(hullGeo, [{ g: sails, geo: mergeGeos([sg, sb.geometry(false)]) }], S.mats().solid2, 'trader-far-hull'); root.add(hull); swingSync(hull);
+  const hull = drain(swingBatch(hullGeo, [{ g: sails, geo: mergeGeos([sg, sb.geometry(false)]) }], S.mats().solid2, 'trader-far-hull')); root.add(hull); swingSync(hull);
   // running lights: masthead and stern (white), port (red) and starboard (green) on the first house, or at the rail
   const h0 = (G.houses || [])[0], lz = h0 ? h0.z1 - 0.2 : 1, lx = h0 ? h0.w + 0.06 : lerpAt(L.Z, L.B, lz), ly = h0 ? deckY(lz) + h0.h + 0.1 : lerpAt(L.Z, L.S, lz) + 0.1;
   lamp(0, (tall.top ?? 9) + 0.2, tall.topZ ?? tall.z, glow); lamp(0, lerpAt(L.Z, L.S, -3.1) + 0.9, -3.05, glow);

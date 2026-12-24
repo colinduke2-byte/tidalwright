@@ -281,6 +281,8 @@ export const MODULES = {
   'instup.js': ['global', 'instance buffer uploads (perf review 2 P2-05): no world reads'],
   'uploads.js': ['global', 'large geometry sent to the card a piece a frame (perf3): no world reads'],
   'lod.js': ['global'],
+  'regs.js': ['global', 'registers that hand numbers over without garbage, no place in them'],
+  'thrift-uniforms.js': ['global', 'sends uniforms to the card without garbage, no place in it'],
   'looks-char.js': ['global'],
   'mangroves.js': ['global'],
   'menu.js': ['global'],

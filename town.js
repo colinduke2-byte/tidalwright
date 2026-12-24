@@ -1006,8 +1006,13 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       if (!L && atHome() && Math.hypot(x - GULL.x, z - GULL.z) < GULL.r + 300) L = computeLayout();
       return n;
     };
-    if (on) world.obstaclesNear = (x, z, r) => { const out = on(x, z, r); if (near(x, z)) for (const o of built.obstacles) { const rr = r + o.r; if ((o.x - x) ** 2 + (o.z - z) ** 2 <= rr * rr) out.push(o); } return out; };
-    if (bn) world.boxesNear = (x, z, r) => { const out = bn(x, z, r); if (near(x, z)) for (const o of built.boxes) { const rr = r + (o.reach ??= Math.hypot(o.hw, o.hd)); if ((o.x - x) ** 2 + (o.z - z) ** 2 <= rr * rr) out.push(o); } return out; };
+    // Every walker asks both several times a frame, and the list holds many shapes of object, each number of which came out of the look-up as an
+    // object of its own (35 KB a frame): the places and reaches are kept in one array beside the list. (r2: the people indoors, whose r comes and goes, are looked at one by one.)
+    const tab = (list, reach) => { const a = list.tab = new Float64Array(list.length * 3); for (let i = 0; i < list.length; i++) { const o = list[i]; a[i * 3] = o.x; a[i * 3 + 1] = o.z; a[i * 3 + 2] = reach(o); } return a; };
+    const pick = (list, a, x, z, r, out, r2 = null) => { for (let i = 0, k = 0; i < list.length; i++, k += 3) { const rr = r + a[k + 2]; if ((a[k] - x) ** 2 + (a[k + 1] - z) ** 2 <= rr * rr) { const o = list[i]; if (r2 !== null && r2.includes(o)) { const q = r + o.r; if (!((o.x - x) ** 2 + (o.z - z) ** 2 <= q * q)) continue; } out.push(o); } } };
+    const tabOf = (list, reach) => (list.tab && list.tab.length === list.length * 3 ? list.tab : tab(list, reach)), obReach = (o) => (built.indoors.obstacles.includes(o) ? 1e6 : o.r), boxReach = (o) => Math.hypot(o.hw, o.hd);
+    if (on) world.obstaclesNear = (x, z, r) => { const out = on(x, z, r); if (near(x, z)) pick(built.obstacles, tabOf(built.obstacles, obReach), x, z, r, out, built.indoors.obstacles); return out; };
+    if (bn) world.boxesNear = (x, z, r) => { const out = bn(x, z, r); if (near(x, z)) pick(built.boxes, tabOf(built.boxes, boxReach), x, z, r, out); return out; };
   }
 
   // ───────────────────────── townsfolk ─────────────────────────

@@ -21,6 +21,7 @@
 // global place (local + ORIGIN; 4096 is not a whole number of cells), so a shift of the origin moves no paw. At the home
 // origin every + ORIGIN is an exact + 0: the field is what it always was.
 import * as THREE from 'three';
+import { NUM } from './regs.js';   // numbers handed over without garbage
 import { ORIGIN, onShift, nzPeriod, nzWrap } from './origin.js';
 
 export const GUST = {
@@ -41,11 +42,11 @@ export const GUST_N = 16;
 export const GUST_STREAK = [0.07, 0.012];   // cells per metre across and down the paws' wind: the water's streaks inside a paw (ocean.js)
 
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** Integer hash of a cell, a cycle and a channel: a number in [0, 1). */
+/** Integer hash of a cell, a cycle and a channel: a number in [0, 1), left in NUM[0] (1,300 are asked for a frame). */
 function hash(i, j, n, k) {
   let h = Math.imul(i | 0, 0x27d4eb2d) ^ Math.imul(j | 0, 0x165667b1) ^ Math.imul(n | 0, 0x9e3779b1) ^ Math.imul(k, 0x85ebca77);
   h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15;
-  return (h >>> 0) / 4294967296;
+  NUM[0] = (h >>> 0) / 4294967296;
 }
 
 export function createGusts() {
@@ -64,16 +65,16 @@ export function createGusts() {
   };
   // The paw of cell (i, j) at time t, into P (P.a = 0: none now).
   function paw(i, j, t) {
-    const life = GUST.life[0] + (GUST.life[1] - GUST.life[0]) * hash(i, j, 0, 1);
-    const ph = t / life + hash(i, j, 0, 2), n = Math.floor(ph), u = ph - n;
-    if (hash(i, j, n, 3) >= GUST.fill) { P.a = 0; return P; }
+    hash(i, j, 0, 1); const life = GUST.life[0] + (GUST.life[1] - GUST.life[0]) * NUM[0];
+    hash(i, j, 0, 2); const ph = t / life + NUM[0], n = Math.floor(ph), u = ph - n;
+    hash(i, j, n, 3); if (NUM[0] >= GUST.fill) { P.a = 0; return P; }
     const env = sstep(0, 0.22, u) * (1 - sstep(0.62, 1, u));
     const travel = Math.min(GUST.travel * S, GUST.drift * W.speed * life);
     const along = (u - 0.5) * travel;
-    P.x = (i + 0.5 + (hash(i, j, n, 6) - 0.5) * GUST.jitter) * S + W.dx * along;
-    P.z = (j + 0.5 + (hash(i, j, n, 7) - 0.5) * GUST.jitter) * S + W.dz * along;
-    P.r = S * (GUST.radius[0] + (GUST.radius[1] - GUST.radius[0]) * hash(i, j, n, 5));
-    P.a = (0.55 + 0.45 * hash(i, j, n, 4)) * env;
+    hash(i, j, n, 6); P.x = (i + 0.5 + (NUM[0] - 0.5) * GUST.jitter) * S + W.dx * along;
+    hash(i, j, n, 7); P.z = (j + 0.5 + (NUM[0] - 0.5) * GUST.jitter) * S + W.dz * along;
+    hash(i, j, n, 5); P.r = S * (GUST.radius[0] + (GUST.radius[1] - GUST.radius[0]) * NUM[0]);
+    hash(i, j, n, 4); P.a = (0.55 + 0.45 * NUM[0]) * env;
     if (G.land) { const a = i - KW.i, b = j - KW.j; if (a >= 0 && b >= 0 && a < GUST_N && b < GUST_N) P.a *= kLand[b * GUST_N + a]; }
     return P;
   }

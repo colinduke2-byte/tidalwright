@@ -13,6 +13,7 @@
 // Buildings stand on terraces cut into the slope (PADS), so no floor stands more than a metre over its ground.
 //
 // World units are metres; north is -z. Every function here is cheap and pure (it is called for every terrain vertex).
+import { NUM } from './regs.js';
 import { sm, mix, clamp, N, fbm, polyDist, segDist } from './islands/common.js';
 
 const g = (d, w) => Math.exp(-(d * d) / (2 * w * w));
@@ -41,13 +42,15 @@ function weatherAt(x, z, r0) {   // (r0: how far (x, z) is from the middle)
   return f * (1 - g(ang(Math.atan2(x, z), Math.PI), 0.42) * sm(60, 30, r));
 }
 /** Signed distance to the new coast (negative inland), from the old one s0 at (x, z). */
-export function coast(x, z, s0) {
-  const r = Math.hypot(x, z), th = Math.atan2(x, z);
+export function coast(x, z, s0) { NUM[0] = x; NUM[1] = z; NUM[2] = s0; coastIn(); return NUM[0]; }
+/** The same with its numbers in NUM (regs.js). */
+export function coastIn() {
+  const x = NUM[0], z = NUM[1], s0 = NUM[2], r = Math.hypot(x, z), th = Math.atan2(x, z);
   let dR = 0;
   for (let i = 0; i < COAST.length; i++) { const c = COAST[i], d = ang(th, c.th); if (d < 8.5 * c.w && d > -8.5 * c.w) dR += c.add * g(d, c.w); }
   const w = weatherAt(x, z, r);
   if (w > 0) dR += 2.2 * w * N(Math.cos(th) * 6.1 + 3, Math.sin(th) * 6.1 - 1);   // the weather shore is ragged
-  return s0 - dR * sm(3, 16, r);
+  NUM[0] = s0 - dR * sm(3, 16, r);
 }
 
 // ───────────────────────── the land ─────────────────────────
