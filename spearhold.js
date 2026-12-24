@@ -5,7 +5,7 @@
 //   A: what the animator knows { mb, cw, asc, duck, bed, ph, base, land }
 //   S.hold = { on, gear: 0 pole | 1 sling | 2 band gun | 3 pneumatic, aim: bool, dir (world, while aiming), snap: the shot is off,
 //     recoil 0..1, load -1 | 0..1, work: Vector3 (gun space: what the hands pull at) | null, out: Vector3 (world: the shaft while it is
-//     away) | null, haul: bool, tight 0..1, away: bool (both hands are busy: slung), floor: (x, z) => y, sea: y | null }
+//     away) | null, haul: bool, tight 0..1 (room: on foot ashore, its own upright hold), away: bool (both hands are busy: slung), floor: (x, z) => y, sea: y | null }
 // Results: hold.grip and hold.quat (world: the gun's or the shaft's own space, +z to the point, +y up), hold.dir, hold.w 0..1 (0: the
 // hand is where character.js put it), hold.shot (chest space: the hand every shot is worked out from).
 // Poses are in chest space: x to the left, y up the spine, z out of the chest. A swimmer lies along y, so there y is ahead and z down.
@@ -22,6 +22,7 @@ export const HOLD = {
     walk: pose([-0.275, -0.14, 0.2], [0.07, -0.46, 0.88], UP),
     run: pose([-0.27, -0.04, 0.26], [0.12, -0.34, 0.93], UP),
     tight: pose([-0.36, 0.0, 0.3], [-0.06, 0.95, 0.3], BACK),         // beside a cabin or a fitting: muzzle up, clear of the hat
+    room: pose([-0.355, -0.27, 0.12], [-0.05, 0.99, -0.05], BACK),        // under a roof or close to a wall: upright at his side, the arm hanging
     wade: pose([-0.26, 0.06, 0.3], [0.08, 0.02, 1], UP),              // held up out of the water
     tread: pose([-0.27, -0.12, 0.25], [0.1, -0.6, 0.79], UP),         // low in front, long and down under the water
     swim: pose([-0.25, 0.58, 0.3], [0.04, 0.97, 0.12], BACK),         // ahead and under the shoulder
@@ -38,6 +39,7 @@ export const HOLD = {
     walk: pose([-0.34, -0.28, 0.04], [0.07, 0.03, 1], UP),             // at the trail, level at arm's length
     run: pose([-0.36, -0.22, 0.06], [0.09, 0.05, 1], UP),
     tight: pose([-0.36, -0.06, 0.29], [-0.03, 0.99, 0.1], BACK),
+    room: pose([-0.355, -0.2, 0.12], [-0.03, 0.99, -0.05], BACK),
     wade: pose([-0.32, 0.02, 0.24], [0.1, 0.3, 0.95], UP),
     tread: pose([-0.3, -0.12, 0.24], [0.2, -0.36, 0.91], UP),
     swim: pose([-0.27, 0.58, 0.29], [0.1, 0.98, 0.06], BACK),
@@ -53,6 +55,18 @@ export const REACH = { gun: { tip: 1.42, butt: 0.25 }, pole: { tip: 1.42, butt: 
 
 const _A = new THREE.Vector3(), _B = new THREE.Vector3(), _C = new THREE.Vector3(), _E = new THREE.Vector3(), _M = new THREE.Matrix4();
 /** The arm ar of a rig so that its hand is at T (chest space), the elbow down, out and a little back. l2: from the elbow to what is put there (the palm; D.fore: the wrist). */
+/** Is something in the way of a shaft carried by a person at (x, y, z) facing (s, c), as far as `far` ahead: a roof over him, a box or a post of the world, a solid part of a room (solid(x, y, z))? */
+export function shaftBlocked(x, y, z, s, c, far, boxes, posts, solid) {
+  if (solid && (solid(x, y + 6, z) || solid(x, y + 3, z))) return true;
+  const hx = x - 0.27 * c, hz = z + 0.27 * s;
+  for (let k = 0.45; k < far; k += 0.3) {
+    const qx = hx + s * k, qz = hz + c * k, qy = y + 0.85 - 0.3 * k;
+    if (boxes) for (const b of boxes) { if (b.top != null && b.top < qy - 0.05) continue; const bc = Math.cos(b.rot), bs = Math.sin(b.rot), dx = qx - b.x, dz = qz - b.z; if (Math.abs(dx * bc - dz * bs) < b.hw + 0.06 && Math.abs(dx * bs + dz * bc) < b.hd + 0.06) return true; }
+    if (posts) for (const o of posts) if (!o.bush && (qx - o.x) ** 2 + (qz - o.z) ** 2 < (o.r + 0.05) ** 2) return true;
+    if (solid && solid(qx, qy, qz)) return true;
+  }
+  return false;
+}
 export function armTo(rig, ar, T, l2 = rig.dims.fore + 0.07) {
   const D = rig.dims, s = ar.side, l1 = D.upper, a = _A, b = _B, c = _C, e = _E; a.set(T.x - s * D.shX, T.y - D.shY, T.z);
   let r = a.length(); if (r < 1e-4) return; a.divideScalar(r); r = clamp(r, 0.12, l1 + l2 - 0.003);
@@ -115,9 +129,10 @@ export function createHold(rig) {
     if (!water) {
       const mv = sstep((hs - 0.2) / 0.9), rn = sstep((hs - 3.6) / 1.6), tight = O.deck && !gun ? 1 : clamp(O.tight ?? 0, 0, 1), wade = sstep(((S.wade ?? 0) - 0.12) / 0.45);
       tp.set(...T.stand.p); td.set(...T.stand.d); tu.set(...T.stand.u);
-      mix(T.walk, gun ? mv : mv * (1 - tight)); mix(T.run, rn * (gun ? 1 : 1 - tight)); mix(T.wade, wade); mix(T.tight, tight * (gun ? 1 : lerp(0.35, 1, O.tight ?? 0)));
+      mix(T.walk, gun ? mv : mv * (1 - tight)); mix(T.run, rn * (gun ? 1 : 1 - tight)); mix(T.wade, wade); mix(O.room ? T.room : T.tight, tight * (gun ? 1 : lerp(0.35, 1, O.tight ?? 0)));
       bob = Math.sin(A.ph * 2) * 0.012 * A.mb; sway = Math.sin(A.ph) * A.mb;
       tp.z -= sway * lerp(0.055, 0.03, rn) * (1 - tight); tp.y += bob; td.y += sway * 0.025 + Math.sin(ph2) * 0.006;
+      if (O.room && tight > 0) td.lerp(a.set(0, 1, 0).applyQuaternion(qCi).addScaledVector(side, -0.115), tight);   // (plumb, whichever way he leans, the top a little out from the hat)
       if (S.act === 'peer' || S.act === 'tend' || S.act === 'reach') { mix(T.tight, 1); }
     } else {
       const lie = sstep(A.mb), dive = S.mode === 'dive', gl = S.glide ?? 0;

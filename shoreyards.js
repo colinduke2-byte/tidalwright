@@ -10,7 +10,7 @@ import { frameBudget } from './lod.js';
 import { folkActs } from './folk-acts.js';
 import { YARD_SITES, yardFrame, drawYard, yardColliders, yardSpots } from './shoreyards-look.js';
 
-export const YARDS_TUNE = { drawR: 300, shadowR: 70, manR: 90, poseR: 60, talkR: 2.9, walk: 1.05, half: [6.6, 5.8] };
+export const YARDS_TUNE = { drawR: 300, shadowR: 70, manR: 90, poseR: 60, talkR: 2.9, walk: 1.05, slot: 1, lampR: 11, lampK: 1.5, lampFar: [110, 150], half: [6.6, 5.8] };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const pal = (skin, shade, hair, shirt, shorts, accent) => ({ skin, skinShade: shade, hair, shirt, stripe: '#f1e8d6', trim: '#f1e8d6', shorts, shortsTrim: shorts, belt: '#4a3628', accent, hat: '#e2c98a', hatLight: '#f0dda8', hatEdge: '#a8854a' });
 export const WRIGHTS = {
@@ -44,7 +44,7 @@ export function createShoreyards({ scene, world, state, player = null, camera = 
   const group = new THREE.Group(); group.name = 'shoreyards'; scene.add(group);   // (regiongate.js hides it away from the home sea)
   const T = YARDS_TUNE, yards = [], g = (x, z) => world.groundAt(x, z);
   if (stalls) stalls.yards = yards;   // homestead.js keeps new plots off them
-  const mat = makeToonMaterial({ vertexColors: true });
+  const mat = makeToonMaterial({ vertexColors: true }); mat.shadowSide = THREE.DoubleSide;   // (the sun's shadow bias is 0.24 m deep: cast by the far sides alone, a barrel's shadow began a step away from it)
   const lampMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   /** What an old save has built by this landing: circles over each building. */
   function built(id) {
@@ -62,7 +62,7 @@ export function createShoreyards({ scene, world, state, player = null, camera = 
   const placeAll = () => { for (const id in YARD_SITES) if (!trade.counters || trade.counters.some((c) => c.market === id && c.it)) place(id); };
   placeAll(); if (state.on) state.on('load', placeAll);
   function build(q) {
-    const K = makeKit(g); drawYard(K, q.id, q.S);
+    const K = makeKit(g), Y = drawYard(K, q.id, q.S); q.lamp = [0, 1, 2].map((i) => Y.lamps.reduce((s, l) => s + l[i], 0) / Y.lamps.length);
     const mk = (L, col, m, name) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(L.pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); geo.computeBoundingSphere(); const me = new THREE.Mesh(geo, m); me.name = name; me.matrixAutoUpdate = false; me.updateMatrix(); group.add(me); return me; };
     q.mesh = mk(K.solid, K.solid.col, mat, 'tw-yard-' + q.id); q.mesh.castShadow = q.mesh.receiveShadow = true;
     q.lamps = mk(K.glow, K.glow.lit, lampMat, 'tw-yard-lamps-' + q.id); q.lamps.renderOrder = 2; q.lamps.visible = false;
@@ -91,12 +91,22 @@ export function createShoreyards({ scene, world, state, player = null, camera = 
     q.st.speed = v; q.it.x = m.x; q.it.z = m.z; m.y = g(m.x, m.z);
     return m.way.length ? null : act;
   }
+  // The lamp on what stands round it (hull, ribs, posts, shipwright, whoever comes): shared lamp slot 1, the Key's hut lamp, dark away from the Key
+  // (sky.js). One set of numbers, no draw; taken only while it is free and given back at once.
+  const WARM = new THREE.Color('#ffa64a'); let lit = null;
+  function shine(k, t) {
+    let b = null; for (const q of yards) if (q.S && q.lamp && q.d < T.lampFar[1] && (!b || q.d < b.d)) b = q;
+    const hold = SHARED.lampHold || (SHARED.lampHold = []), P = SHARED.lampPos.vec[T.slot], C = SHARED.lampCol.vec[T.slot], a = b && k > 0 && group.visible && !(hold[T.slot] && !lit) ? k * clamp((T.lampFar[1] - b.d) / (T.lampFar[1] - T.lampFar[0]), 0, 1) : 0;
+    if (a <= 0.001) { if (lit) { lit = null; hold[T.slot] = false; P.w = 0; C.set(0, 0, 0); } return; }
+    lit = b; hold[T.slot] = true; const f = T.lampK * a * (0.96 + 0.04 * Math.sin(t * 8.3)); P.set(b.lamp[0], b.lamp[1], b.lamp[2], T.lampR); C.set(WARM.r * f, WARM.g * f, WARM.b * f);
+  }
   let tick = 0;
   function update(dt = 0, t = 0, focus = null) {
     const p = focus || (camera && camera.position) || (player && player.position); if (!p) return;
     const k = Math.round(clamp((SHARED.night.value - 0.15) / 0.5, 0, 1) * 20) / 20; if (lampMat.opacity !== k) lampMat.opacity = k;
     if ((tick -= dt) <= 0) { tick = 0.4;
       for (const q of yards) { if (!q.S) continue; q.d = Math.hypot(p.x - q.S.x, p.z - q.S.z); if (!q.mesh && q.d < T.drawR + 60) frameBudget.run('shoreyards', 3, () => build(q), { d: Math.max(0, q.d - 80) }); if (q.mesh) { q.mesh.visible = q.d < T.drawR; q.mesh.castShadow = q.d < T.shadowR; } if (!q.rig && !q.job && q.d < T.manR + 40) frameBudget.run('shoreyards', 1, () => wright(q), { d: q.d }); } }
+    shine(k, t);
     for (const q of yards) {
       if (q.lamps) q.lamps.visible = !!q.S && k > 0 && q.d < T.drawR;
       if (q.job) frameBudget.run('shoreyards', 1, (ms) => wright(q, ms), { d: q.d });

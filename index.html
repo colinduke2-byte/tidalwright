@@ -160,6 +160,7 @@ import { createOpenSea } from './opensea.js';   // what comes and goes on the op
 import { withLandmarks, createLandmarks } from './landmarks.js';        // J: sea landmarks
 import { createAvoid } from './avoid.js';                              // animals steer round each other, boats and the sea floor
 import { touch } from './watertouch.js';
+import { bodyWater } from './bodywater.js';
 import { createPelagic } from './pelagic.js';                           // J: open-water life
 import { createDanger } from './danger.js';                             // B: health and black-out
 import { createSharks } from './sharks.js';                             // B
@@ -375,7 +376,7 @@ map = createMap({ world, state, boat, player, market, camera, net: { peers: () =
   canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
   onOpen: () => { keys.clear(); pressed.clear(); } });
 const encounters = createEncounters({ scene, world, ocean, camera, player, boat, state, life });
-touch.init({ scene, ocean, camera, ripples: () => pelagic && pelagic.ripples, silt: (x, y, z, n, v, size) => critters.systems.puffs.sand(x, y, z, n, v, size), solid: (x, z) => boatWorld.groundAt(x, z) });   // watertouch.js: what people, gear and small things do to the water
+bodyWater.init({ ocean, camera, ripples: () => pelagic && pelagic.ripples }); touch.init({ scene, ocean, camera, ripples: () => pelagic && pelagic.ripples, silt: (x, y, z, n, v, size) => critters.systems.puffs.sand(x, y, z, n, v, size), solid: (x, z) => boatWorld.groundAt(x, z) });   // watertouch.js: what people, gear and small things do to the water
 journal = createJournal({ state, player, camera, life, menu, inv, map,
   canOpen: () => !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0) && !window.__tw?.lobby?.isOpen });
 window.__twChart = createWorldChart({ state, map, boat, player, journal, cruiseSpeed: () => voyage.cruiseSpeed(), forecast: (v) => weather.forecast(v),
@@ -571,6 +572,7 @@ foundMapPlaces(); seafloor.onFind(foundMapPlaces); isle.onFind(foundMapPlaces); 
   { const A = Object.getOwnPropertyDescriptor(player, 'airAt'), inner = A.get ? A.get : () => A.value, air = (p) => (atHome() ? inner()(p) : false);   // Phase 11 (2.2): every air pocket is in the home sea
     Object.defineProperty(player, 'airAt', { configurable: true, get: () => air, set: (f) => { if (A.set) A.set(f); else A.value = f; } }); }
   const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, tavaren, seafloor, caves, world.reefApi, home, homestead, town].filter((o) => o && o.solidAt);   // world.reefApi: the home reef's arch and cave
+  player.solidAt = remote.solidAt = (x, y, z) => cam.solidAt(x, y, z);   // (the spear held upright indoors)
   cam.solidAt = (x, y, z) => { if (!atHome()) return false; for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; const nt = NOW.w.north > 0 && regionLoader.regions.get('north')?.sys?.parts?.town; if (nt && nt.solidAt(x, y, z)) return true; const cv = NOW.w.coral > 0 && regionLoader.regions.get('coral')?.sys?.parts?.village; return !!cv && cv.solidAt(x, y, z); }; }   // (nt: the rooms of Ravenhithe)
 journal.addPage(ruins.story.journalPage);   // the Lost people section
 // D: the wreck stories, a page at a time as they are found in the wrecks. (The lighthouse and the job boards add their own pages; birds above.)
@@ -1038,7 +1040,7 @@ function step(dt) {
   if (net.mode === 'host') sharedW.enc = encounters.share();                 // co-op: the host's encounters, replayed by guests
   else if (net.mode === 'guest') { const hf = net.hostFrame(); encounters.follow(!hf || hf.rg === net.frame().rg ? net.hostPresence()?.w?.enc : NO_ENC); }   // (4.1: not the host's while in another region)
   encounters.update(dt, t);
-  touch.boat(boat, dt); touch.update(dt, t); touchKeys.update();
+  touch.boat(boat, dt); touch.update(dt, t); touchKeys.update(); bodyWater.step(player.wetBody, player.debug.anim.rig, player.mode, dt, t, player.debug.anim.rig.mesh.material);
   openSea.update(dt, t, focus);
   pelagic.update(dt, t, focus, player.mode);
   islandLife.update(dt, t, focus, player.mode);

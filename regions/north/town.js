@@ -48,6 +48,7 @@ import { ROOMED, FOLK as INDOORS, roomList, createDoors } from './rooms.js';   /
 import { roomsSteps } from '../../town-rooms.js';
 import { createIndoors } from '../../town-indoors.js';
 import { SHARED } from '../../shared.js';
+import { shedWork, shedSolid, shedLamp } from '../../shedworks.js';   // the work going on in the boat shed
 import * as TB from './timber.js';   // the boards, stones, slates and turf over the plain blocks below
 
 export const TUNE = {
@@ -238,6 +239,7 @@ function makePlan(I) {
     plan.shed = { ...B, door, slip: { ...slip, ry } };
     plan.boxes.push({ x: P(0, -L.dp / 2)[0], z: P(0, -L.dp / 2)[1], hw: L.w / 2, hd: 0.2, rot: ry });   // the back wall
     for (const s of [-1, 1]) { const [x, z] = P(s * L.w / 2, 0); plan.boxes.push({ x, z, hw: 0.2, hd: L.dp / 2, rot: ry }); }   // the sides
+    plan.boxes.push(...shedSolid('ravenhithe', plan.shed));
     const sideSpot = pt(L.ds + L.w / 2 + 3, L.c);
     place('shed', sideSpot, ry + Math.PI / 2, { spread: 1.2, ps: L.ds + L.w / 2 + 3, spur: [sideSpot] });
     const s1 = pt(L.ds + L.w / 2 + 3, 6), s2 = pt(L.ds, 6);
@@ -283,8 +285,9 @@ function makePlan(I) {
     plan.lanterns = [{ x: hx, z: hz, on: 'quay', post: true, yaw: Q.ry - Math.PI / 2 }, { x: rx, z: rz, on: 'quay', post: true, yaw: Q.ry + Math.PI / 2 }];
     plan.obstacles.push({ x: rx, z: rz, r: 0.12 });   // the head's post and the derrick stand over deep water, off the island's obstacle list (north-islands pins it)
     { const HP = loc(plan.hall.x, plan.hall.z, plan.hall.ry); for (const s of [-1, 1]) { const [x, z] = HP(s * (plan.hall.gap / 2 + 0.12), LAYOUT.hall.dp / 2 + 0.3); plan.lanterns.push({ x, z, on: 'wall', h: 2.35 }); } }
-    { const sp = pt(LAYOUT.shed.ds + LAYOUT.shed.w / 2 + 1.2, LAYOUT.shed.c - LAYOUT.shed.dp / 2 + 0.6); plan.lanterns.push({ x: sp.x, z: sp.z, post: true, yaw: faceAt(LAYOUT.shed.ds) - Math.PI / 2 }); plan.obstacles.push({ x: sp.x, z: sp.z, r: 0.12 }); }
+    { const sp = pt(LAYOUT.shed.ds + LAYOUT.shed.w / 2 + 1.2, LAYOUT.shed.c - LAYOUT.shed.dp / 2 + 0.6); plan.lanterns.push({ x: sp.x, z: sp.z, post: true, yaw: faceAt(LAYOUT.shed.ds) - Math.PI / 2, k: 0.28 }); plan.obstacles.push({ x: sp.x, z: sp.z, r: 0.12 }); }
     { const SP = loc(plan.stall.x, plan.stall.z, plan.stall.ry), [x, z] = SP(STALL.posts[1][0] - 0.25, STALL.posts[1][1] + 0.05); plan.lanterns.push({ x, z, on: 'stall', h: 1.95 }); }
+    plan.lanterns.push({ ...shedLamp('ravenhithe', plan.shed), on: 'shed' });   // one hung in the boat shed
   }
   // the worn paths: the street, a spur to every door, the quay to the yard and the hall, and out to the shed, the racks, the nets, the tar pot, the lookout
   plan.paths = [];
@@ -632,7 +635,9 @@ function shed(b, D, H) {
   for (const v of [-1, 1]) { const [x, z] = P(0, v * (D.dp / 2 - 0.12)); b.add(PRISM, M4(x, floor + wallH - 0.06, z, 0, D.ry + Math.PI / 2, 0, 0.26, 2.62, D.w), COL.tar); }   // the gables, closed on the inside too
   skinned(b, (Q) => { const F = TB.sides(D.x, D.z, D.ry, D.w + 0.25, D.dp + 0.25); for (const i of [1, 2, 3]) TB.planks(Q, F[i], floor + 0.05, i === 1 ? (a) => floor + wallH + 2.6 * Math.max(0, 1 - Math.abs(a) / (D.w / 2)) : floor + wallH, COL.tar, 90 + i * 5, { every: 1 });
     for (const [i, sd] of [[2, 1], [3, -1]]) for (const [k, v] of [-3.1, 3.2].entries()) TB.windowTrim(Q, { ...F[i], at: (a, y, o = 0) => F[i].at(a, y, o - 0.055) }, v, floor + 2.0, 95 + k + sd); TB.foot(Q, F.slice(1), H, 99); });
-  hull(b, D.x, floor + 0.7, D.z, D.ry, 8.4);
+  { const [x0, z0] = P(0, -D.dp / 2 + 0.15), [x1, z1] = P(0, D.dp / 2 + 0.5); path(b, [{ x: x0, z: z0 }, { x: x1, z: z1 }], D.w - 0.3, H, { step: 1.5, lift: 0.045, edge: COL.mud }); }   // its floor: trodden earth from wall to wall (no grass comes up through it: groundlife.js)
+  later(b, () => shedWork(b.skin || b, 'ravenhithe', D, (x, z) => H(x, z) + 0.03));   // the boat on the stocks, the bench, the boards, the steam box
+  { const l = shedLamp('ravenhithe', D), y = H(l.x, l.z) + l.h; lanternBody(b, l.x, y, l.z); post(b, l.x, y + 0.2, l.z, floor + wallH + 1.1, 0.02, COL.iron); }
   // the slip: timbers laid across the beach from the shed's mouth down into the water
   const s = D.slip, Q = loc(s.x, s.z, s.ry);
   for (let v = -9; v <= 8; v += 1.1) { const [x, z] = Q(0, v); const g = H(x, z); box(b, x, Math.max(g, -1.2) + 0.06, z, 2.6, 0.14, 0.24, COL.woodD, s.ry, 0, 0, { jitter: 0.1 }); }
@@ -967,7 +972,7 @@ export function lightSpec(plan, H) {
       const [a0, a1, hw] = head ? [S.a0, Q.len, Q.w / 2 - S.cut] : [0, S.a0, Q.w / 2], [cx, cz] = QP(0, (a0 + a1) / 2);
       clip = { x: cx, z: cz, ry: Q.ry, hw: hw - 0.05, hd: (a1 - a0) / 2 - 0.05 };
     }
-    lamps.push({ x, y, z, owner: lampO, flat, clip, r: Ln.on === 'wall' ? 3.6 : Ln.on === 'street' ? 5.2 : 4.2, k: 0.75 });
+    lamps.push({ x, y, z, owner: lampO, flat, clip, r: Ln.on === 'wall' ? 3.6 : Ln.on === 'street' ? 5.2 : 4.2, k: Ln.k ?? (Ln.on === 'shed' ? 0.2 : 0.75), ...(Ln.on === 'shed' ? { reach: 11, pull: 0.3 } : {}) });   // (the boat shed's lamp lights the hull and the walls round it: a wider reach, a fainter pool, and it keeps the slot while somebody stands in the shed; the post outside its wall is fainter too, for its pool came through the wall)
     if (Ln.on !== 'wall') far.push({ x, y, z, size: 2.4, owner: lampO, near: 0, col: [0.95, 0.62, 0.3] });   // and from out on the water, all night: the street as a row of lights
   }
   for (const p of hl.lamps) lamps.push({ x: p.x, y: p.y, z: p.z, owner: hallO, flat: hl.floor + 0.1, r: 3.4, k: 0.06 });   // the hall's own lamps
