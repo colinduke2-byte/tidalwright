@@ -54,7 +54,7 @@ export function bommies(ground, ix, iz, clear = null) {
   const hold = sm(-0.35, 0.25, N(cx * 0.031 + 11.3, cz * 0.031 - 4.1) + 0.35 * sm(0.06, 0.25, slope)), n = Math.floor(0.8 + 2.4 * hold + 0.8 * r());
   for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {   // (three tries for a place off the sand)
     const x = (ix + 0.12 + 0.76 * r()) * L, z = (iz + 0.12 + 0.76 * r()) * L, y = ground(x, z), R = 0.95 + 1.5 * r() * r() * (0.55 + 0.45 * hold) + (i ? 0 : 0.35 * r()), h = R * (0.7 + 0.35 * r()), tone = (r() * 6) | 0, seed = (r() * 1e9) | 0;
-    if (channel(x, z) < 0.6 || !(y + h + 0.9 < GARDEN.top) || out.some((b) => Math.hypot(b.x - x, b.z - z) < (b.R + R) * 1.15)) continue; out.push({ x, z, y, R, h, tone, seed }); break;
+    if (channel(x, z) < 0.6 || Math.hypot(ground(x + 1.5, z) - ground(x - 1.5, z), ground(x, z + 1.5) - ground(x, z - 1.5)) > 2.1 || !(y + h + 0.9 < GARDEN.top) || out.some((b) => Math.hypot(b.x - x, b.z - z) < (b.R + R) * 1.15)) continue; out.push({ x, z, y, R, h, tone, seed }); break;
   }
   return out;
 }
@@ -81,8 +81,8 @@ export function gardenPlan(ground, ix, iz, clear = null) {
   const out = [], L = GARDEN.cell, r = mulberry(seedOf(ix, iz)), cx = (ix + 0.5) * L, cz = (iz + 0.5) * L, g0 = ground(cx, cz); if (!Number.isFinite(g0) || clear && clear(cx, cz)) return out;
   const gx = (ground(cx + 3, cz) - ground(cx - 3, cz)) / 6, gz = (ground(cx, cz + 3) - ground(cx, cz - 3)) / 6, slope = Math.hypot(gx, gz), span = slope * L * 0.6;
   if (g0 - span > GARDEN.top - 0.2 || g0 + span < -GARDEN.deep) return out;
-  const d = -g0, out2 = (x, z, y) => y + faceOut(x, z, y, slope) * Math.hypot(1, slope) * 0.9;   // (on the cut face, ledges.js, not behind it)
-  const put = (k, x, z, n, s, tone, sy = 1, ry = r() * TAU, sink = 0.03, yy = null) => { const y = yy ?? (slope > 0.5 && d > 8 ? out2(x, z, ground(x, z)) : ground(x, z)); if (!(y + s * 0.9 < GARDEN.top)) return; _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, ry)); const T = TINTS[k], c = T[tone % T.length].clone().multiplyScalar(0.86 + 0.28 * r()), w = sm(16, 44, -y); c.r *= 1 + 1.9 * w; c.g *= 1 + 0.5 * w;   // (the deep takes the red out: the fans and heads keep some of it)
+  const d = -g0, out2 = (x, z, y) => { const n = nrm(x, z, 0), s = Math.hypot(n.x, n.z) / n.y; return s > 0.5 ? y + faceOut(x, z, y, s) * Math.hypot(1, s) * 0.9 : y; };   // (on the cut face, ledges.js, not behind it; by the lean of the ground there and not the whole cell's, or coral hung in the water beyond the foot of a face)
+  const put = (k, x, z, n, s, tone, sy = 1, ry = r() * TAU, sink = 0.03, yy = null) => { const y = yy ?? (d > 8 ? out2(x, z, ground(x, z)) : ground(x, z)); if (!(y + s * 0.9 < GARDEN.top)) return; _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, ry)); const T = TINTS[k], c = T[tone % T.length].clone().multiplyScalar(0.86 + 0.28 * r()), w = sm(16, 44, -y); c.r *= 1 + 1.9 * w; c.g *= 1 + 0.5 * w;   // (the deep takes the red out: the fans and heads keep some of it)
     out.push({ k, x, y, z, s, m: new THREE.Matrix4().compose(_p.set(x, y - s * sink, z), _q, _s.set(s, s * sy, s)), c }); };
   const Q = L / 4, H = new Float32Array(49); for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) H[i * 7 + j] = ground((ix - 0.25) * L + i * Q, (iz - 0.25) * L + j * Q);   // (how the ground leans, from one grid a cell: asking it four times a coral was most of the cost)
   const nrm = (x, z, k) => { const u = Math.max(0, Math.min(5.99, (x / L - ix + 0.25) * 4)), v = Math.max(0, Math.min(5.99, (z / L - iz + 0.25) * 4)), i = u | 0, j = v | 0, fu = u - i, fv = v - j, A = H[i * 7 + j], Bq = H[i * 7 + 7 + j], Cq = H[i * 7 + j + 1], D = H[i * 7 + 8 + j]; return new V(((A - Bq) * (1 - fv) + (Cq - D) * fv) / Q, 1, ((A - Cq) * (1 - fu) + (Bq - D) * fu) / Q).normalize().lerp(UP, k).normalize(); };

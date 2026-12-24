@@ -19,7 +19,10 @@ export function stoneMaterial() {
   STONE = makeToonMaterial({ vertexColors: true, key: 'sunk-stone', onShader: (sh) => stoneLook(sh) }); STONE.userData.shared = true;   // (shared: landmarks.js leaves it alone when it puts a place away)
   return STONE;
 }
-export const stone = (mesh) => { mesh.material = stoneMaterial(); return mesh; };
+/** The stone takes its pattern from where it lies in its own mesh: that is counted from the place's middle, for thousands of metres from the world's the figures are too coarse and the pattern broke into little squares. */
+export const stone = (mesh) => {
+  const g = mesh.geometry; g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3()).round(); g.translate(-c.x, -c.y, -c.z); g.computeBoundingSphere(); mesh.position.add(c); mesh.updateMatrix(); mesh.material = stoneMaterial(); return mesh;
+};
 
 /** A wall. o: len; y0(s) its foot, top(s) its broken top; ry its heading; thick; h course height; holes [{ s, w, sill, spring, apex }]; cols(y, q) a colour; rough: block shapes for the crown. */
 export function masonry(q, b, { len, y0, top, ry, thick = 0.8, h = 0.6, holes = [], cols, rng, rough }) {

@@ -297,10 +297,10 @@ const STONE_FRAG = `#include <normal_fragment_maps>
       float lum = 0.45 + 1.3 * dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
       c = mix(c, vec3(0.42, 0.24, 0.25) * lum * (0.75 + 0.5 * s.a), p1 * 0.34); c = mix(c, vec3(0.58, 0.32, 0.12) * lum * (0.75 + 0.5 * s.a), p2 * 0.5);
       float turf = up * smoothstep(0.30, 0.55, s.a * 0.5 + b.a * 0.5);
-      c = mix(c, mix(vec3(0.17, 0.17, 0.06), vec3(0.36, 0.33, 0.20), smoothstep(0.40, 0.60, b.g)) * (0.7 + 0.6 * s.a), turf * 0.8);
+      c = mix(c, mix(vec3(0.17, 0.17, 0.06), vec3(0.36, 0.33, 0.20), smoothstep(0.42, 0.62, b.a * 0.6 + s.b * 0.2 + s.a * 0.2)) * (0.7 + 0.6 * s.a), turf * 0.8);
       c *= 1.0 - 0.25 * fine * (p1 * (1.0 - p1) + p2 * (1.0 - p2)) * 4.0;
       diffuseColor.rgb = mix(diffuseColor.rgb, max(c, 0.0), coWet);
-      if (fine > 0.0) normal = coBend(normal, -vViewPosition, fine * coWet * (s.a * 0.035 + b.a * 0.05 + p1 * 0.012 + p2 * 0.022 + turf * 0.02));
+      // (no bend of the light here: a flat dressed face lies close to the edge of a shade step, and a bend of a few degrees broke that edge into little squares)
     }
   }`;
 /** Cut stone, wet and dry: above the water it keeps the look it has, and from above the water what is under it does too. */
