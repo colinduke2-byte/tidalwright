@@ -2,7 +2,8 @@
 // gorse and heath, and one deep sheltered harbour bay facing home with a shingle beach at its head and a broad combe
 // behind it where the town stands (town.js builds the quay and the houses). Gulls wheel over the cliffs.
 import * as THREE from 'three';
-import { TAU, N, fbm, sm, mix, angDiff, profile, edgeBlend, waterline, mulberry } from './common.js';
+import { NUM } from '../regs.js';
+import { TAU, N, noises, fbmIn, sm, mix, angDiff, profile, edgeBlend, waterline, mulberry } from './common.js';
 import * as S from '../shore.js';
 import { KEEP, LANDFORMS, keepWeight, openLand, worn, strata } from './landform.js';   // Phase 8 land rework (landforms)
 
@@ -22,8 +23,8 @@ const baySea = profile([[0, -0.3], [18, -2.6], [60, -6.5], [160, -9.5], [320, -1
 
 function plan(I) {
   const thB = Math.atan2(-I.x, -I.z);                      // the harbour faces home
-  const coast = (c, s, dB) => 430 + 48 * N(c * 1.2 + 5, s * 1.2 - 3) + 18 * N(c * 3.1 - 2, s * 3.1 + 4)
-    - 235 * Math.exp(-(dB * dB) / (2 * 0.2 * 0.2)) + 34 * Math.exp(-(((Math.abs(dB) - 0.42) / 0.12) ** 2));
+  const coast = (c, s, dB) => { NUM[0] = c * 1.2 + 5; NUM[1] = s * 1.2 - 3; NUM[2] = c * 3.1 - 2; NUM[3] = s * 3.1 + 4; noises(2); return 430 + 48 * NUM[0] + 18 * NUM[1]
+    - 235 * Math.exp(-(dB * dB) / (2 * 0.2 * 0.2)) + 34 * Math.exp(-(((Math.abs(dB) - 0.42) / 0.12) ** 2)); };
   const stacks = [[1.25, 46, 9, 30], [1.38, 82, 6.5, 22], [2.55, 52, 10, 34], [3.95, 38, 7, 20], [4.08, 66, 8.5, 27], [5.1, 44, 6, 18]].map(([a, off, r, h]) => {
     const th = thB + a, c = Math.cos(th), s = Math.sin(th), R = coast(c, s, angDiff(th, thB)) + off;
     return { x: I.x + s * R, z: I.z + c * R, r, h, th };
@@ -44,7 +45,7 @@ function plan(I) {
   };
   const bend = (th) => { let v = 0; for (let i = 0; i < bends.length; i++) { const b = bends[i]; if (gap(th, b.th) > 3.01 * b.w) continue; const e = angDiff(th, b.th) / b.w; if (e > -3 && e < 3) v += b.k * Math.exp(-e * e); } return v * pinned(th); };
   // the open cliffs are cut by the sea into buttresses with narrow clefts between them, 25 to 60 m apart
-  const teeth = (c, s) => { const a = Math.abs(N(c * 15 + 3, s * 15 - 8)), b = Math.abs(N(c * 34 - 6, s * 34 + 2)); return 2.6 - 6.4 * Math.max(0, 1 - a * 4) - 1.6 * Math.max(0, 1 - b * 3.4); };
+  const teeth = (c, s) => { NUM[0] = c * 15 + 3; NUM[1] = s * 15 - 8; NUM[2] = c * 34 - 6; NUM[3] = s * 34 + 2; noises(2); const a = Math.abs(NUM[0]), b = Math.abs(NUM[1]); return 2.6 - 6.4 * Math.max(0, 1 - a * 4) - 1.6 * Math.max(0, 1 - b * 3.4); };
   const windward = (th) => Math.max(0, Math.cos(th - W)) * pinned(th);
   return { thB, coast, stacks, bc, bs, Rh: coast(bc, bs, 0), bend, teeth, pinned, windward };   // Rh: the bay head's distance from the centre along the axis
 }
@@ -53,8 +54,9 @@ function plan(I) {
 // up = the downs' height there as if there were no bay. A floor that rises gently and then climbs to the downs about 300 m
 // in, and sides that rise over about 120 m (a slope of 0.3 to 0.4: room for the town to climb the hill).
 function combe(x, z, behind, l, up) {
-  const b = Math.max(0, behind), al = Math.abs(l + 20 * N(x * 0.006 + 4, z * 0.006 - 2));
-  const floor = 0.9 + 0.04 * b + up * 0.94 * sm(40, 300, b) + 1.4 * N(x * 0.017, z * 0.017) * sm(15, 70, b);
+  NUM[0] = x * 0.006 + 4; NUM[1] = z * 0.006 - 2; NUM[2] = x * 0.017; NUM[3] = z * 0.017; noises(2);
+  const n1 = NUM[1], b = Math.max(0, behind), al = Math.abs(l + 20 * NUM[0]);
+  const floor = 0.9 + 0.04 * b + up * 0.94 * sm(40, 300, b) + 1.4 * n1 * sm(15, 70, b);
   const w0 = mix(40, 26, sm(0, 260, b)), w1 = mix(165, 120, sm(0, 260, b));
   return mix(floor, Math.max(floor, up), Math.pow(sm(w0, w1, al), 1.2));
 }
@@ -75,13 +77,15 @@ export function shape(I) {
   const hills = [[2.55, 170, 330, 26], [-2.15, 240, 260, 20], [Math.PI, 40, 300, 10], [1.2, 290, 200, 12]].map(([a, d, r, hh]) => {
     const th = P.thB + a; return { x: I.x + Math.sin(th) * d, z: I.z + Math.cos(th) * d, r, h: hh };
   });
-  function downs(x, z, t) {
-    let h = 22 + 10 * fbm(x * 0.004 + 1, z * 0.004, 3) + 12 * sm(20, 300, t) + 3 * N(x * 0.02, z * 0.02);
-    for (const k of hills) { const e = Math.hypot(x - k.x, z - k.z); if (e < k.r) { const q = 1 - e / k.r; h += k.h * q * q * (3 - 2 * q); } }
-    const th = Math.atan2(x - I.x, z - I.z), wob = 0.5 * N(Math.cos(th) * 2 + 9, Math.sin(th) * 2 - 3);
-    const mea = 2.2 * N(x * 0.005 + 3, z * 0.005 - 8) + 1.2 * N(x * 0.013 - 5, z * 0.013 + 2);   // the valleys wander
+  const downs = (x, z, t) => { NUM[0] = x; NUM[1] = z; NUM[2] = t; downsIn(); return NUM[0]; };   // (regs.js: numbers handed on without garbage)
+  function downsIn() {
+    const x = NUM[0], z = NUM[1], t = NUM[2]; NUM[0] = x * 0.004 + 1; NUM[1] = z * 0.004; fbmIn(3); const f = NUM[0], th = Math.atan2(x - I.x, z - I.z);
+    NUM[0] = x * 0.02; NUM[1] = z * 0.02; NUM[2] = Math.cos(th) * 2 + 9; NUM[3] = Math.sin(th) * 2 - 3; NUM[4] = x * 0.005 + 3; NUM[5] = z * 0.005 - 8; NUM[6] = x * 0.013 - 5; NUM[7] = z * 0.013 + 2; noises(4);
+    const n0 = NUM[0], wob = 0.5 * NUM[1], mea = 2.2 * NUM[2] + 1.2 * NUM[3];   // the valleys wander
+    let h = 22 + 10 * f + 12 * sm(20, 300, t) + 3 * n0;
+    for (let i = 0; i < hills.length; i++) { const k = hills[i]; const e = Math.hypot(x - k.x, z - k.z); if (e < k.r) { const q = 1 - e / k.r; h += k.h * q * q * (3 - 2 * q); } }
     const dry = Math.pow(Math.max(0, Math.sin(th * 9 + wob * 3 + mea)), 3);             // dry valleys, about 9 round the island
-    return h - (14 + 8 * wob) * dry * sm(280 + 80 * wob, 30, t);
+    NUM[0] = h - (14 + 8 * wob) * dry * sm(280 + 80 * wob, 30, t);
   }
   // The land inland of the coast line: t metres in from the waterline; bay and wide are the bay weights (see geo).
   function land(x, z, t, bay, wide, lift = 0) {
