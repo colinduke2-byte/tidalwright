@@ -779,7 +779,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     const out = [];
     if (rec.id === 'home') { for (const p of world.palms || []) out.push({ x: p[0], z: p[1], key: palmKey('home', p[0], p[1]) }); return out; }
     const e = world._islands && world._islands.list && world._islands.list.find((q) => q.I.id === rec.id), grp = e && e.res && e.res.group; if (!grp || !grp.traverse) return out;
-    grp.traverse((o) => { if (!o.isInstancedMesh || !o.name.startsWith('isle-palm')) return; const A = o.instanceMatrix.array, n = Math.min(o.count, 500); for (let k = 0; k < n; k++) out.push({ x: A[k * 16 + 12], z: A[k * 16 + 14], key: palmKey(rec.id, A[k * 16 + 12], A[k * 16 + 14]) }); });
+    grp.traverse((o) => { if (!o.isInstancedMesh || !o.name.startsWith('isle-palm')) return; const A = o.instanceMatrix.array, n = Math.min(o.userData.all ?? o.count, 500); for (let k = 0; k < n; k++) out.push({ x: A[k * 16 + 12], z: A[k * 16 + 14], key: palmKey(rec.id, A[k * 16 + 12], A[k * 16 + 14]) }); });
     return out;
   };
   api.palmsOf = (id) => palms.get(id) || [];

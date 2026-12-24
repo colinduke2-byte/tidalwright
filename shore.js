@@ -14,6 +14,7 @@ import { LOOK } from './ocean.js';
 import { SEA, TIDE_SEA, TW_SEA_GLSL } from './sealevel.js';   // the tide: the swash goes with it
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 import { shadowNear, lodSplit, frameBudget } from './lod.js';
+import { SKYLINE } from './skyline.js';   // what the land hides from where you stand
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
 import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
@@ -854,8 +855,10 @@ export const GULL = { make: null };   // set by birds.js (which cannot be import
  * o: { x, z, y (mean height), r (mean circle radius), spread }
  */
 export function birds(group, n, o, rng = Math.random) {
-  const e = libGeo('gull'), im = new THREE.InstancedMesh(e.geo, mats().flap, n); im.name = 'isle-gulls'; im.frustumCulled = false; freezeMatrix(im);
+  const e = libGeo('gull'), im = new THREE.InstancedMesh(e.geo, mats().flap, n); im.name = 'isle-gulls'; freezeMatrix(im);
   const B = []; for (let i = 0; i < n; i++) B.push({ r: o.r * (0.5 + rng()), y: o.y + (rng() - 0.5) * (o.spread ?? 10), ph: rng() * TAU, w: (0.12 + rng() * 0.12) * (rng() < 0.5 ? -1 : 1), cx: o.x + (rng() - 0.5) * o.r * 0.6, cz: o.z + (rng() - 0.5) * o.r * 0.6, s: 0.9 + rng() * 0.4 });
+  if (!e.geo.boundingSphere) e.geo.computeBoundingSphere();
+  { const c = new V3(o.x, o.y, o.z); let r = 0; for (const b of B) r = Math.max(r, Math.hypot(Math.hypot(b.cx - c.x, b.cz - c.z) + b.r, Math.abs(b.y - c.y) + 1.5)); im.boundingSphere = new THREE.Sphere(c, r + 3); }   // (a flock behind you is not drawn)
   group.add(im);
   const update = (dt, t) => {
     for (let i = 0; i < n; i++) {
@@ -1300,7 +1303,11 @@ export function* finishIsland(K, far) {
   const cover = K.sc.cover; let coverOff = false;
   if (cover.length) ups.push(() => { const uw = SHARED.uw.value.x > 0.5; if (uw !== coverOff) { coverOff = uw; for (let i = 0; i < cover.length; i++) { const sp = cover[i].userData.lodSplit; if (sp) sp.hide(uw); else cover[i].visible = !uw; } } });
   const lods = K.sc.lodSets;
-  if (lods.length) ups.push((dt, t, focus) => { if (focus) for (let i = 0; i < lods.length; i++) lods[i].update(focus); });
+  if (lods.length) {   // a few sets a frame, so walking about never copies and sends them all at once
+    const at = new V3(), PACK = 5; let next = 0;
+    ups.push((dt, t, focus) => { if (!focus) return; at.copy(focus); const L = lods.length; let left = PACK; for (let j = 0, s0 = next; j < L; j++) { const i = (s0 + j) % L; if (lods[i].update(focus, left > 0) && --left === 0) next = (i + 1) % L; } });
+    K.disposers.push(SKYLINE.watch(() => { if (!SKYLINE.ok) for (let i = 0; i < lods.length; i++) lods[i].reveal(at); }));
+  }
   if (OPEN.get(K.I.id) === K.disposers) OPEN.delete(K.I.id);
   const res = {
     group, far, obstacles: K.obstacles, boxes: K.boxes, walk: K.walk, landmarks: K.landmarks, docks: K.docks, anchors: K.anchors,

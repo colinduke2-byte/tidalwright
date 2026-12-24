@@ -6,6 +6,8 @@
 //  - beyond `lodD` a cell draws a cheaper geometry (same look from afar), beyond `farD` it is hidden.
 // update(x, y, z) is cheap (a few float ops per cell, no allocation); call it every frame with the focus.
 import * as THREE from 'three';
+import { SKYLINE } from './skyline.js';
+import { upTo } from './instup.js';
 
 
 /**
@@ -344,30 +346,51 @@ export function lodSplit(im, lodGeo, o = {}) {
   mesh.boundingSphere = im.boundingSphere.clone();   // over every instance: the sets only re-pack, so it still holds both
   mesh.count = 0; mesh.visible = false;
   const nm = im.instanceMatrix.array, nc = srcC ? im.instanceColor.array : null, fm = mesh.instanceMatrix.array, fc = srcC ? mesh.instanceColor.array : null;
-  const stats = { n, near: n, far: 0, refreshes: 0 };
-  let lx = Infinity, lz = Infinity, hidden = false, nNear = n, nFar = 0;
+  const stats = { n, near: n, far: 0, hid: 0, refreshes: 0 };
+  let lx = Infinity, lz = Infinity, hidden = false, nNear = n, nFar = 0, serial = -1;
+  // what the land hides (skyline.js) goes behind the others in each array and is not drawn. Only a set that throws no shadow itself (shadowNear took
+  // that over), or its shadow would go with it. reach: how far a plant or stone goes from its foot, blown by the wind too
+  const land = !im.castShadow, reach = land ? new Float32Array(n) : null, where = new Uint8Array(n);
+  if (land) { if (!im.geometry.boundingSphere) im.geometry.computeBoundingSphere(); const bs = im.geometry.boundingSphere, gr = (bs.radius + bs.center.length()) * 1.05; for (let i = 0; i < n; i++) { const q = i * 16; reach[i] = 0.4 + gr * Math.sqrt(Math.max(srcM[q] ** 2 + srcM[q + 1] ** 2 + srcM[q + 2] ** 2, srcM[q + 4] ** 2 + srcM[q + 5] ** 2 + srcM[q + 6] ** 2, srcM[q + 8] ** 2 + srcM[q + 9] ** 2 + srcM[q + 10] ** 2)); } }
   const show = () => { im.visible = !hidden && nNear > 0; mesh.visible = !hidden && nFar > 0; };
-  function update(focus) {
-    const dx = focus.x - lx, dz = focus.z - lz;
-    if (dx * dx + dz * dz < move * move) return;
-    lx = focus.x; lz = focus.z;
-    let a = 0, b = 0;
+  function write(w, dm, dc, k) {   // those of kind w into the array from k on
+    for (let i = 0; i < n; i++) {
+      if (where[i] !== w) continue;
+      const q = i * 16, d = k * 16; for (let j = 0; j < 16; j++) dm[d + j] = srcM[q + j];
+      if (dc) { const e = k * 3, c = i * 3; dc[e] = srcC[c]; dc[e + 1] = srcC[c + 1]; dc[e + 2] = srcC[c + 2]; }
+      k++;
+    }
+    return k;
+  }
+  function pack(focus) {
+    lx = focus.x; lz = focus.z; serial = SKYLINE.serial;
+    const see = land && SKYLINE.ok; let hid = 0, same = im.userData.all !== undefined;
     for (let i = 0; i < n; i++) {
       const q = i * 16, rx = srcM[q + 12] - lx, rz = srcM[q + 14] - lz, d2 = rx * rx + rz * rz, near = d2 < D2;
-      if (!near && d2 > F2) continue;
-      const dm = near ? nm : fm, d = (near ? a : b) * 16;
-      for (let j = 0; j < 16; j++) dm[d + j] = srcM[q + j];
-      if (srcC) { const dc = near ? nc : fc, e = (near ? a : b) * 3, c = i * 3; dc[e] = srcC[c]; dc[e + 1] = srcC[c + 1]; dc[e + 2] = srcC[c + 2]; }
-      if (near) a++; else b++;
+      if (!near && d2 > F2) { if (where[i] !== 4) { where[i] = 4; same = false; } continue; }
+      const h = see && SKYLINE.hides(srcM[q + 12], srcM[q + 14], reach[i], srcM[q + 13] + reach[i]); if (h) hid++;
+      const w = (near ? 0 : 1) + (h ? 2 : 0); if (where[i] !== w) { where[i] = w; same = false; }
     }
+    if (same) return;   // (the same ones in the same places: nothing to send)
+    const a = write(0, nm, nc, 0), b = write(1, fm, fc, 0);
+    im.userData.all = hid ? write(2, nm, nc, a) : a; mesh.userData.all = hid ? write(3, fm, fc, b) : b;   // (all: with the hidden ones, for who reads where things stand)
     nNear = a; nFar = b; im.count = a; mesh.count = b;
-    im.instanceMatrix.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
-    if (srcC) im.instanceColor.needsUpdate = mesh.instanceColor.needsUpdate = true;
-    stats.near = a; stats.far = b; stats.refreshes++;
+    upTo(im.instanceMatrix, a); upTo(mesh.instanceMatrix, b);
+    if (srcC) { upTo(im.instanceColor, a); upTo(mesh.instanceColor, b); }
+    stats.near = a; stats.far = b; stats.hid = hid; stats.refreshes++;
     show();
   }
+  /** may: false when others packed in this frame already (it then waits, unless it was never packed or has waited for long). Returns whether it packed. */
+  function update(focus, may = true) {
+    const dx = focus.x - lx, dz = focus.z - lz, d2 = dx * dx + dz * dz;
+    if (d2 < move * move && (!land || serial === SKYLINE.serial)) return false;
+    if (!may && d2 < move * move * 2.25) return false;
+    pack(focus); return true;
+  }
+  /** The skyline no longer holds: what it hid is drawn again, now. */
+  function reveal(focus) { if (stats.hid && !SKYLINE.ok) pack(focus); }
   function hide(h) { hidden = !!h; show(); }
-  return { mesh, update, hide, stats };
+  return { mesh, update, reveal, hide, stats };
 }
 
 // ───────────────────────── the frame's one matrix update (perf review 2, P2-01 a) ─────────────────────────

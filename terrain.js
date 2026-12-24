@@ -14,6 +14,7 @@ import { home as homeRegion } from './region.js';
 // list is made per field (zoneFloor, cached per zones array).
 const { islands: ISLANDS, zones: ZONES } = homeRegion().atlas;
 import { shadowOnly, frameBudget } from './lod.js';
+import { SKYLINE } from './skyline.js';   // the ground behind a hill is not drawn
 import { SHARED } from './shared.js';
 import { WET_LOOK } from './tide-wet.js';
 import { SEA as TIDE, TW_SEA_GLSL } from './sealevel.js';
@@ -987,6 +988,14 @@ export function createTerrainTiles({ field, material, parent }) {
     if (n.mesh || n === current) { n.stale = true; n.dirtySeq = D.seq; }
     if (n.children) for (const c of n.children) markStale(c, D);
   }
+  // Tiles wholly behind nearer land (skyline.js). Their stand-in shadow casters stay. A tile that still eases from its parent's shape is always drawn.
+  const offSky = SKYLINE.watch(() => {
+    for (let i = 0; i < lastDrawn.length; i++) {
+      const n = lastDrawn[i]; if (!n.mesh) continue; if (!SKYLINE.ok || n.ease) { n.mesh.visible = true; continue; }
+      if (n.skyAt !== SKYLINE.serial || n.skyOf !== n.mesh) { n.skyAt = SKYLINE.serial; n.skyOf = n.mesh; n.skyHid = SKYLINE.hides(n.x, n.z, n.size * 0.7072, n.maxH + 0.5); }
+      n.mesh.visible = !n.skyHid;
+    }
+  });
   function update(focus, budgetMs = 4, free = false) {
     coldTick();
     if (dirtySeen !== GROUND_SEQ && field.mods !== false) { for (const D of GROUND_DIRTY) if (D.seq > dirtySeen) for (const r of roots) markStale(r, D); dirtySeen = GROUND_SEQ; }   // (a region package's field has no home ground mods)
@@ -1027,7 +1036,7 @@ export function createTerrainTiles({ field, material, parent }) {
     set lowSea(v) { lowSea = !!v; }, get lowSea() { return lowSea; },
     /** true while the camera is under water: tiles further than 240 m (hidden by the water) are drawn at half resolution. */
     set underwater(v) { underwater = !!v; }, get underwater() { return underwater; },
-    dispose() { for (const r of roots) disposeNode(r); parent.remove(group); veil.dispose(); GROUND_WAYS.release(); },
+    dispose() { offSky(); for (const r of roots) disposeNode(r); parent.remove(group); veil.dispose(); GROUND_WAYS.release(); },
     /** The moving origin (Phase 11, 2.1). A tile's buffers hold the local metres of the frame it was built in; a shift moves
      *  every node's place by (-dx, -dz) and every built tile (and shadow stand-in) by its own matrix, so what is drawn stays
      *  where it is in the sea and new tiles build in the new frame. A build under way starts again. Shifts are whole multiples
@@ -1053,7 +1062,7 @@ export function createTerrainTiles({ field, material, parent }) {
     /** Stop drawing now and hand back the disposal in small steps (a root's subtree each, then the group and the veil) for the
      *  region loader's dispose queue (regions/dispose.js). The set must not be updated afterwards. */
     retire() {
-      group.visible = false; current = null;
+      group.visible = false; current = null; offSky();
       const steps = roots.map((r) => () => disposeNode(r));
       steps.push(() => { parent.remove(group); veil.dispose(); });
       return steps;
