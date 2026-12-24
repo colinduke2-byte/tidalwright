@@ -47,7 +47,7 @@ export const bodyWater = {
     if (wet) {
       const e = BODY.step; sea.x = x; sea.z = z; sea.y = H; sea.sx = clamp((D.ocean.heightAt(x + e, z, t) - H) / e, -0.5, 0.5); sea.sz = clamp((D.ocean.heightAt(x, z + e, t) - H) / e, -0.5, 0.5);
       o.rise = (o.rise || 0) + ((o.h == null ? 0 : (H - o.h) / dt) - (o.rise || 0)) * Math.min(1, dt * 4); o.h = H;
-      n = sections(rig, sea, out); const R = D.ripples && D.ripples(); const go = clamp((o.v - 0.25) / 1.6, 0, 1), lap = clamp(0.5 + o.rise * 1.4, 0.2, 1);
+      n = sections(rig, sea, out); const R = D.ripples && D.ripples(); const go = Math.max(clamp((o.v - 0.25) / 1.6, 0, 1), mode === 'swim' ? 0.45 : 0.12), lap = clamp(0.5 + o.rise * 1.4, 0.2, 1);
       if (R && R.collar) for (let i = 0; i < n; i++) { const E = out[i], y = H + (E.x - x) * sea.sx + (E.z - z) * sea.sz; R.collar(E.x, y, E.z, E.yaw, E.hl, E.hw, sea.sx, sea.sz, go, lap, E.bar); }
       // and small waves run out from him: with every step and stroke, slowly from the hands of one who treads water, none from one who stands
       if (R && R.soft && n) { o.run = (o.run || 0) + dt * (Math.min(o.v, 3) * 1.5 + (mode === 'swim' ? 0.75 : 0)); if (o.run > 1) { o.run = 0; o.sd = -(o.sd || 1); const y = rig.root.rotation.y, d = 0.16 * o.sd; R.soft(x + Math.cos(y) * d, z - Math.sin(y) * d, 0.8 + 0.7 * go, 1.5 + 0.4 * go, 0.55 + 0.4 * go); } }

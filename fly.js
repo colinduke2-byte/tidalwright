@@ -374,7 +374,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   // ------------------------------------------------------------------ the rod and the line, built every frame
   const U = new THREE.Vector3(), D = new THREE.Vector3(), B = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
   function placeRod(dt, elevT, w = 9) {
-    const acc = w * w * (elevT - elev) - 2 * w * elevV; elevV += acc * dt; elev += elevV * dt;
+    { const n = Math.max(1, Math.ceil(dt * 120)), hs = dt / n; for (let i = 0; i < n; i++) { elevV += (w * w * (elevT - elev) - 2 * w * elevV) * hs; elev += elevV * hs; } }
     D.set(Math.sin(yaw) * Math.cos(elev), Math.sin(elev), Math.cos(yaw) * Math.cos(elev));
     // the blank flexes against the stroke (casting) or toward the fish (fighting)
     B.set(0, 0, 0);

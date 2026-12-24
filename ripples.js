@@ -57,7 +57,7 @@ function ringMaterial() {
           float men = (1.0 - smoothstep(0.0, 0.075 + 0.03 * n, dE)) * 0.42;                                     // the water is dark where it bends up to the skin
           float w = sin((dE - t * (0.05 + 0.10 * go)) * 58.0 + 2.2 * n) * smoothstep(0.02, 0.06, dE) * (1.0 - smoothstep(0.08 + 0.08 * go, COLLAR * (0.75 + 0.24 * go), dE)) * smoothstep(0.1, 0.6, n + 0.35 * go) * (1.0 - smoothstep(0.012, 0.03, px));
           float lace = go * smoothstep(0.60, 0.78, cN(p * 26.0 + seed - t * 0.6) * 0.6 + cN(p * 11.0 - seed + t * 0.4) * 0.5 - dE * 2.2) * (1.0 - smoothstep(0.03, COLLAR * 0.8, dE)) * 0.55;
-          float lit = max(line * 0.74, max(lace, max(w, 0.0) * (0.20 + 0.22 * go))), dim = max(men, max(-w, 0.0) * (0.17 + 0.14 * go)), a = lit + dim * (1.0 - lit);
+          float lit = max(line * 0.74, max(lace, max(w, 0.0) * (0.20 + 0.22 * go))), dim = max(men, max(-w, 0.0) * (0.14 + 0.13 * go)), a = lit + dim * (1.0 - lit);
           if (a < 0.01) discard;
           gl_FragColor = vec4(uCol * mix(vec3(0.07, 0.17, 0.22), vec3(0.95), lit / max(a, 1e-3)), a);
         } else {
