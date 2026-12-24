@@ -23,7 +23,8 @@ const baySea = profile([[0, -0.3], [18, -2.6], [60, -6.5], [160, -9.5], [320, -1
 
 function plan(I) {
   const thB = Math.atan2(-I.x, -I.z);                      // the harbour faces home
-  const coast = (c, s, dB) => { NUM[0] = c * 1.2 + 5; NUM[1] = s * 1.2 - 3; NUM[2] = c * 3.1 - 2; NUM[3] = s * 3.1 + 4; noises(2); return 430 + 48 * NUM[0] + 18 * NUM[1]
+  const coast = (c, s, dB) => { NUM[0] = c; NUM[1] = s; NUM[2] = dB; coastIn(); return NUM[0]; };
+  const coastIn = () => { const c = NUM[0], s = NUM[1], dB = NUM[2]; NUM[0] = c * 1.2 + 5; NUM[1] = s * 1.2 - 3; NUM[2] = c * 3.1 - 2; NUM[3] = s * 3.1 + 4; noises(2); NUM[0] = 430 + 48 * NUM[0] + 18 * NUM[1]
     - 235 * Math.exp(-(dB * dB) / (2 * 0.2 * 0.2)) + 34 * Math.exp(-(((Math.abs(dB) - 0.42) / 0.12) ** 2)); };
   const stacks = [[1.25, 46, 9, 30], [1.38, 82, 6.5, 22], [2.55, 52, 10, 34], [3.95, 38, 7, 20], [4.08, 66, 8.5, 27], [5.1, 44, 6, 18]].map(([a, off, r, h]) => {
     const th = thB + a, c = Math.cos(th), s = Math.sin(th), R = coast(c, s, angDiff(th, thB)) + off;
@@ -47,18 +48,19 @@ function plan(I) {
   // the open cliffs are cut by the sea into buttresses with narrow clefts between them, 25 to 60 m apart
   const teeth = (c, s) => { NUM[0] = c * 15 + 3; NUM[1] = s * 15 - 8; NUM[2] = c * 34 - 6; NUM[3] = s * 34 + 2; noises(2); const a = Math.abs(NUM[0]), b = Math.abs(NUM[1]); return 2.6 - 6.4 * Math.max(0, 1 - a * 4) - 1.6 * Math.max(0, 1 - b * 3.4); };
   const windward = (th) => Math.max(0, Math.cos(th - W)) * pinned(th);
-  return { thB, coast, stacks, bc, bs, Rh: coast(bc, bs, 0), bend, teeth, pinned, windward };   // Rh: the bay head's distance from the centre along the axis
+  return { thB, coast, coastIn, stacks, bc, bs, Rh: coast(bc, bs, 0), bend, teeth, pinned, windward };   // Rh: the bay head's distance from the centre along the axis
 }
 
 // The combe's surface: behind = metres inland of the bay head (negative: out along the inlet), l = metres across the axis,
 // up = the downs' height there as if there were no bay. A floor that rises gently and then climbs to the downs about 300 m
 // in, and sides that rise over about 120 m (a slope of 0.3 to 0.4: room for the town to climb the hill).
-function combe(x, z, behind, l, up) {
+function combeIn() {   // (x, z, behind, l, up in NUM[0..4], the answer in NUM[0]: regs.js)
+  const x = NUM[0], z = NUM[1], behind = NUM[2], l = NUM[3], up = NUM[4];
   NUM[0] = x * 0.006 + 4; NUM[1] = z * 0.006 - 2; NUM[2] = x * 0.017; NUM[3] = z * 0.017; noises(2);
   const n1 = NUM[1], b = Math.max(0, behind), al = Math.abs(l + 20 * NUM[0]);
   const floor = 0.9 + 0.04 * b + up * 0.94 * sm(40, 300, b) + 1.4 * n1 * sm(15, 70, b);
   const w0 = mix(40, 26, sm(0, 260, b)), w1 = mix(165, 120, sm(0, 260, b));
-  return mix(floor, Math.max(floor, up), Math.pow(sm(w0, w1, al), 1.2));
+  NUM[0] = mix(floor, Math.max(floor, up), Math.pow(sm(w0, w1, al), 1.2));
 }
 
 export function shape(I) {
@@ -70,7 +72,7 @@ export function shape(I) {
     const dB = Math.atan2(s * P.bc - c * P.bs, c * P.bc + s * P.bs);   // angle from the bay axis
     const th = Math.atan2(s, c), kw = LANDFORMS.on ? keepWeight(KEEP.cliffs, x, z) : 0;
     _g.kw = kw; _g.th = th; _g.lift = kw * P.windward(th);
-    _g.d = d; _g.dB = dB; _g.cr = P.coast(c, s, dB) + kw * P.bend(th) + (kw > 0 && d > 250 ? kw * P.pinned(th) * firm(x, z) * P.teeth(c, s) : 0); _g.bay = Math.exp(-(dB * dB) / (2 * 0.26 * 0.26)); _g.wide = Math.exp(-(dB * dB) / (2 * 0.5 * 0.5)); return _g;
+    _g.d = d; _g.dB = dB; NUM[0] = c; NUM[1] = s; NUM[2] = dB; P.coastIn(); const cr = NUM[0]; _g.cr = cr + kw * P.bend(th) + (kw > 0 && d > 250 ? kw * P.pinned(th) * firm(x, z) * P.teeth(c, s) : 0); _g.bay = Math.exp(-(dB * dB) / (2 * 0.26 * 0.26)); _g.wide = Math.exp(-(dB * dB) / (2 * 0.5 * 0.5)); return _g;
   }
   // The downs: rolling chalk upland. A few broad hills, and dry valleys running out to the coast, so the cliff top rises and
   // falls along the shore (a row of 'sisters') instead of standing level like a table.
@@ -88,50 +90,54 @@ export function shape(I) {
     NUM[0] = h - (14 + 8 * wob) * dry * sm(280 + 80 * wob, 30, t);
   }
   // The land inland of the coast line: t metres in from the waterline; bay and wide are the bay weights (see geo).
-  function land(x, z, t, bay, wide, lift = 0) {
-    const plateau = downs(x, z, t) + 12 * lift * sm(0, 25, t) * sm(220, 60, t);   // the windward cliffs stand higher, the downs behind them as they were
+  function landIn() {   // (x, z, t, bay, wide, lift in NUM[0..5], the answer in NUM[0])
+    const x = NUM[0], z = NUM[1], t = NUM[2], bay = NUM[3], wide = NUM[4], lift = NUM[5]; void x; void z; downsIn();
+    const plateau = NUM[0] + 12 * lift * sm(0, 25, t) * sm(220, 60, t);   // the windward cliffs stand higher, the downs behind them as they were
     const cliff = plateau * Math.pow(sm(0, mix(9, 4.5, lift), t), mix(0.55, 0.4, lift));
     const vale = 0.03 * t + plateau * sm(40, 320, t + 120 * (1 - wide)) * 0.95;   // shingle beach, then a broad valley up to the downs
-    return mix(cliff, Math.min(vale, cliff), Math.max(bay, sm(0.25, 0.8, wide) * sm(0, 25, t)));
+    NUM[0] = mix(cliff, Math.min(vale, cliff), Math.max(bay, sm(0.25, 0.8, wide) * sm(0, 25, t)));
   }
   // Rain has worn the downs: narrow gullies running to the cliff edge (each leaves a notch in the white face) and, round the harbour, down the
   // combe's sides to its floor, with broad spurs between. 0 on a spur to 1 in a gully's line; never under a plot, a wall, a yard, a way or a kept place.
-  function wear(x, z, g) {
-    const q = g.kw > 0 ? g.kw * open(x, z) : 0; if (q < 0.01) return 0;
+  const wear = (x, z, g) => { NUM[0] = x; NUM[1] = z; wearIn(g); return NUM[0]; };
+  function wearIn(g) {
+    const x = NUM[0], z = NUM[1], q = g.kw > 0 ? g.kw * open(x, z) : 0; if (q < 0.01) { NUM[0] = 0; return; }
     const dx = x - I.x, dz = z - I.z, l = dx * P.bc - dz * P.bs, behind = P.Rh - dx * P.bs - dz * P.bc, al = Math.abs(l), cb = behind > -160 ? sm(0.12, 0.5, g.wide) * sm(330, 230, al) : 0;
     let w = cb < 1 ? worn(dx, dz, g.d, 11, 3.7) * (1 - cb) * sm(30, 120, g.d) : 0;
     if (cb > 0) { const n = 0.7 * N(x * 0.011 + 6, z * 0.011 - 1), v = Math.max(0, 1 - 2.6 * Math.abs(N(behind * 0.021 + n, l > 0 ? 5.3 : -4.1))); w += cb * v * Math.sqrt(v) * sm(35, 90, al); }
-    return q * w;
+    NUM[0] = q * w;
   }
-  const combeCut = (h, x, z, behind, l, al, up) => {
-    const c = combe(x, z, behind, l, up), k = 6, e = Math.max(k - Math.abs(h - c), 0) / k;
-    return mix(h, Math.min(h, c) - e * e * k * 0.25, sm(-110, -20, behind) * sm(330, 260, al));
+  const combeCut = () => {   // (h, x, z, behind, l, al, up in NUM[0..6], the answer in NUM[0])
+    const h = NUM[0], x = NUM[1], z = NUM[2], behind = NUM[3], l = NUM[4], al = NUM[5], up = NUM[6];
+    NUM[0] = x; NUM[1] = z; NUM[2] = behind; NUM[3] = l; NUM[4] = up; combeIn(); const c = NUM[0], k = 6, e = Math.max(k - Math.abs(h - c), 0) / k;
+    NUM[0] = mix(h, Math.min(h, c) - e * e * k * 0.25, sm(-110, -20, behind) * sm(330, 260, al));
   };
   function height(x, z) {
     const dx = x - I.x, dz = z - I.z; if (dx * dx + dz * dz > R * R) return null;
     const g = geo(x, z), s = g.d - g.cr, bay = sm(0.2, 0.75, g.bay);
     let h;
     if (s < 0) {
-      h = land(x, z, -s, bay, g.wide, g.lift);
+      NUM[0] = x; NUM[1] = z; NUM[2] = -s; NUM[3] = bay; NUM[4] = g.wide; NUM[5] = g.lift; landIn(); h = NUM[0];
       // The combe: the bay head opens into a broad valley that climbs to the downs, laid out in metres along and across the bay
       // axis and cut into the land with a smooth minimum (the old blend was by angle from the island centre, so the valley
       // pinched into a slot canyon behind the town, and the inlet's banks stood like walls round the beach).
       const a = dx * P.bs + dz * P.bc, l = dx * P.bc - dz * P.bs, behind = P.Rh - a, al = Math.abs(l);
       if (behind > -110 && al < 330) {
-        const up = downs(x, z, 430 - g.d);
+        NUM[0] = x; NUM[1] = z; NUM[2] = 430 - g.d; downsIn(); const up = NUM[0];
         if (behind > 0) h = mix(h, up, sm(0, 50, behind) * sm(300, 200, al));   // inland of the head the combe alone shapes the ground
-        h = combeCut(h, x, z, behind, l, al, up);
+        NUM[0] = h; NUM[1] = x; NUM[2] = z; NUM[3] = behind; NUM[4] = l; NUM[5] = al; NUM[6] = up; combeCut(); h = NUM[0];
       }
-      if (h > 5) h -= wear(x, z, g) * Math.min(11, 0.4 * (h - 4)) * sm(5, 16, h);
+      if (h > 5) { NUM[0] = x; NUM[1] = z; wearIn(g); h -= NUM[0] * Math.min(11, 0.4 * (h - 4)) * sm(5, 16, h); }
     } else {
-      h = mix(cliffSea(s) + 0.8 * N(x * 0.04, z * 0.04) * sm(3, 20, s), baySea(s), bay);
+      NUM[0] = x * 0.04; NUM[1] = z * 0.04; noises(1); const n04 = NUM[0];
+      h = mix(cliffSea(s) + 0.8 * n04 * sm(3, 20, s), baySea(s), bay);
       h = waterline(h, s, mix(4, 12, bay), mix(0.12, 0.06, bay));   // no lip at the waterline: the beach runs on under the water
       // the combe's cut runs on under the water and dies out down the slope: where it ended at the coast line it left a wall of sand
       // under water, up to a metre high, round the harbour, that nobody could wade over
       if (s < 18) { const behind = P.Rh - dx * P.bs - dz * P.bc, l = dx * P.bc - dz * P.bs, al = Math.abs(l);
-        if (behind > -110 && al < 330) h = mix(combeCut(h, x, z, behind, l, al, downs(x, z, 430 - g.d)), h, sm(2, 18, s)); }
+        if (behind > -110 && al < 330) { NUM[0] = x; NUM[1] = z; NUM[2] = 430 - g.d; downsIn(); const up = NUM[0]; NUM[0] = h; NUM[1] = x; NUM[2] = z; NUM[3] = behind; NUM[4] = l; NUM[5] = al; NUM[6] = up; combeCut(); h = mix(NUM[0], h, sm(2, 18, s)); } }
       if (g.lift > 0.05 && s < 34) {   // p14 (I-15): a wave-cut platform at the foot of the windward cliffs, awash at low water
-        const lv = -0.35 + 0.25 * N(x * 0.11 + 1, z * 0.11 - 4) + 0.12 * N(x * 0.5, z * 0.5) - 1.6 * sm(16, 34, s + 6 * N(x * 0.04, z * 0.04));
+        NUM[0] = x * 0.11 + 1; NUM[1] = z * 0.11 - 4; NUM[2] = x * 0.5; NUM[3] = z * 0.5; noises(2); const lv = -0.35 + 0.25 * NUM[0] + 0.12 * NUM[1] - 1.6 * sm(16, 34, s + 6 * n04);
         h = Math.max(h, mix(h, lv, sm(0.05, 0.4, g.lift) * sm(34, 22, s)));
       }
     }

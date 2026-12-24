@@ -216,6 +216,7 @@ class Population {
     // Every field there will ever be, for every species in the same order: with a dozen kinds of population each reading of a number in
     // the frame's loops went through a look-up that hands it over in an object of its own.
     this.arcP = this.archAttr = this.cap = this.wasUp = this.slot = this.floorFn = this.hStart = this.hIdx = this.hCell = null; this.hMask = 0; this.owed = 0; this.bigBody = false; this.bigIdx = 0;
+    this.num = Float64Array.of(-(B.minWater ?? 2), sp.length, sp.show ?? 1, B.radius ?? 1, B.turn ?? 1, B.leash ?? 40, B.pull ?? NaN);   // (and the species' own numbers, whose objects come in many shapes: need, length, show, radius, turn, leash, pull)
     // Meshes are built lazily (build()) when the species can turn up near the player and disposed a while after it
     // cannot (createSeaLife streams them), so 260 species cost only what the zones around the player need.
     this.mesh = null; this.far = null; this.swimAttr = null; this.farSwim = null; this.bendAttr = null; this.farBend = null; this.idle = 0; this.queued = false;
@@ -483,8 +484,8 @@ class Population {
   // Move the group's home point (the thing members follow). Vertical moves are rate limited and the
   // home velocity is capped so members never get a sudden kick.
   moveHome(g, dt, t, F) {
-    const B = this.B, sp = this.sp, ox = g.hx, oy = g.hy, oz = g.hz, show = sp.show ?? 1;
-    const need = -(B.minWater ?? 2), vr = this.vr * 0.6;
+    const B = this.B, sp = this.sp, ox = g.hx, oy = g.hy, oz = g.hz, M = this.num, show = M[2], len = M[1], rad = M[3];
+    const need = M[0], vr = this.vr * 0.6;
     let ty;
     if (B.kind === 'reef') {
       g.hx = g.cx + Math.sin(t * 0.07 + g.seed) * 1.5; g.hz = g.cz + Math.cos(t * 0.05 + g.seed) * 1.5;
@@ -506,19 +507,19 @@ class Population {
       }
       if (bow) {   // ride ahead of the bow: the pod's home beyond her stem by part of its spread and half a body (a member that drops back is steered off her)
         let tx, tz, ang = F.ang;
-        if (HULL.on) { const s = HULL.mid + HULL.hl + 0.3 * Math.min(B.radius ?? 1, 6) + 0.5 * sp.length * show + 1; tx = HULL.x + HULL.fx * s; tz = HULL.z + HULL.fz * s; ang = Math.atan2(HULL.fx, HULL.fz); }
+        if (HULL.on) { const s = HULL.mid + HULL.hl + 0.3 * Math.min(rad, 6) + 0.5 * len * show + 1; tx = HULL.x + HULL.fx * s; tz = HULL.z + HULL.fz * s; ang = Math.atan2(HULL.fx, HULL.fz); }
         else { const ride = 7 + Math.max(0, (F.bow ?? 3.5) - 3.5) * 1.4; tx = F.x + F.fx * ride; tz = F.z + F.fz * ride; }
         const dx = tx - g.hx, dz = tz - g.hz, d = Math.hypot(dx, dz);
         const step = Math.min(d, Math.max(sp.speed[0], F.speed + 1.5) * (d > 12 ? 1.6 : 1) * dt);
         if (d > 1e-3) { g.hx += dx / d * step; g.hz += dz / d * step; g.head = Math.atan2(dx, dz); }
         if (d < 4) g.head = ang;
       } else {
-        g.head += dt * (Math.sin(t * 0.11 + g.seed) * 0.25 + Math.sin(t * 0.047 + g.seed * 2) * 0.2) * (B.turn ?? 1);
+        g.head += dt * (Math.sin(t * 0.11 + g.seed) * 0.25 + Math.sin(t * 0.047 + g.seed * 2) * 0.2) * M[4];
         if (g.site) {   // keep near its wreck
           const sx = g.site.x - g.hx, sz = g.site.z - g.hz;
-          if (sx * sx + sz * sz > (B.leash ?? 40) ** 2) g.head += Math.min(1, Math.max(-1, wrap(Math.atan2(sx, sz) - g.head))) * dt * 0.8;
+          if (sx * sx + sz * sz > M[5] ** 2) g.head += Math.min(1, Math.max(-1, wrap(Math.atan2(sx, sz) - g.head))) * dt * 0.8;
         }
-        if (this.sp.length >= BIG_SPAWN_L) this.spaceHome(g, dt, speed);   // big animals' groups steer their paths apart (see spaceHome)
+        if (len >= BIG_SPAWN_L) this.spaceHome(g, dt, speed);   // big animals' groups steer their paths apart (see spaceHome)
         const la = 10 + speed * 3, ax = g.hx + Math.sin(g.head) * la, az = g.hz + Math.cos(g.head) * la;
         NUM[0] = ax; NUM[1] = az; this.grid.qIn(); let shoal = NUM[0] > need; if (!shoal) { NUM[0] = ax; NUM[1] = az; shoal = !this.inZoneIn(); }
         if (shoal) {     // shallows (or the edge of its zone) ahead: turn toward the deeper side
@@ -538,7 +539,7 @@ class Population {
       ty = this.bBot > this.bTop ? this.bTop : Math.min(this.bTop, Math.max(this.bBot, g.ty));
     }
     if (HULL.on && B.kind !== 'reef' && g.hy + this.halfH * show + 1.5 > -HULL.dr) {   // the home of a group at her depth goes round the player's boat, not through her (a school deeper than her keel may still pass under her)
-      const clr = 0.5 * sp.length * show + Math.min(B.radius ?? 1, 6);
+      const clr = 0.5 * len * show + Math.min(rad, 6);
       if (hullPush(g.hx, -0.5, g.hz, clr, 0.5, g.dir) > 0) { g.hx += HP.x; g.hz += HP.z; }
     }
     g.hy += Math.min(vr * dt, Math.max(-vr * dt, (ty - g.hy) * (1 - Math.exp(-0.5 * dt))));
@@ -569,7 +570,7 @@ class Population {
     const climb = (vmax * 0.7 + 0.5) * dt + 0.02, kAg = (1 - Math.exp(-B.agility * dt));
     this.dtw = dt; this.k12 = (1 - Math.exp(-12 * dt)); this.k3 = (1 - Math.exp(-3 * dt)); this.kP = (1 - Math.exp(-(pod ? 6 : 3) * dt));   // per-frame smoothing factors for orient()
     OK[0] = this.yawMax; OK[1] = this.small ? 1.4 : 0.6; OK[2] = this.k12; OK[3] = this.k3; OK[4] = this.kP; OK[5] = Math.min(pod ? 2.5 : 1.2, this.pitchMax); OK[6] = this.archW; OK[7] = sp.length; OK[8] = this.tail ? 0 : sp.swim.freq; OK[9] = this.arcP ? this.arcP.T : 1.6;
-    let present = 0;
+    const pull = this.num[6]; let present = 0;
     const slip = this.slip;
     for (const g of this.groups) {
       // Relocate a group only when every member is well out of view: far away, or left behind a boat.
@@ -619,7 +620,7 @@ class Population {
         if (this.sw) { this.swimSeal(i, g, dt, F, nearHull); const fx = p[k] - F.x, fz = p[k + 2] - F.z, hx = p[k] - g.hx, hz = p[k + 2] - g.hz; minD2 = Math.min(minD2, fx * fx + fz * fz); ext2 = Math.max(ext2, hx * hx + hz * hz); continue; }
         const px = p[k], py = p[k + 1], pz = p[k + 2], sc = this.scale[i];
         // desired velocity = group motion + spring to home + boids + wander + diver avoidance + flee
-        let dx = g.hvx + (g.hx - px) * B.pull, dy = g.hvy + (g.hy - py) * B.pull, dz = g.hvz + (g.hz - pz) * B.pull;
+        let dx = g.hvx + (g.hx - px) * pull, dy = g.hvy + (g.hy - py) * pull, dz = g.hvz + (g.hz - pz) * pull;
         if (multi) {
           let cx = 0, cy = 0, cz = 0, ax = 0, ay = 0, az = 0, sx = 0, sy = 0, sz = 0, nc = 0;
           for (let j = g.i0; j < g.i1; j++) {

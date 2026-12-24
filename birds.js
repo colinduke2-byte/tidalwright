@@ -43,7 +43,7 @@ const turnTo = (a, target, maxStep) => { const d = wrapA(target - a); return a +
 // turn a bird's yaw toward a target at up to `max` rad/s, easing the turn rate in and out (a.yw, at most 30 rad/s^2), so a
 // bird on the ground or the water starts and ends a turn smoothly instead of at full rate at once
 const turnSmooth = (a, target, max, dt) => {
-  const want = clamp(wrapA(target - a.yaw) * 6, -max, max), w = a.yw ?? 0;
+  const want = clamp(wrapA(target - a.yaw) * 6, -max, max), w = a.yw === a.yw ? a.yw : 0;
   a.yw = w + clamp(want - w, -30 * dt, 30 * dt); a.yaw += a.yw * dt;
 };
 const hyp = Math.hypot;
@@ -622,6 +622,11 @@ function makeBird(B, brain, x, y, z, o) {
     span: sh.span ?? 1, beak: sh.beak ?? 1, neck: sh.neck ?? 1, hp: 0, lph: 0, lamp: 0, tail: 0, tuck: 0, flare: 0, fan: 0,
     vis: true, st: 'idle', tm: 0, tx: x, ty: y, tz: z, v: 0, dp: 1e9, d3: 1e9, dc: 1e9, flapT: 0, flapping: false, oa: R() * TAU,
     P: null, F: B.F, always: false, standRx: B.stand ?? -0.1, legsDown: false, flareT: 0, next: null, nextTm: 0, hy: R() * 9, gx: NaN, gz: NaN, gy: NaN, gh: 0,
+    // what a brain sets later, named here so that all birds are one shape of object (with a shape for every history, each number read or written
+    // in fly() was an object of its own); NaN: not yet turned, banked or tipped
+    yw: NaN, bank: NaN, dpt: NaN, u: undefined, orR: undefined, orY: undefined, ow: undefined, flyNeck: undefined, flyHp: undefined, stride: undefined, legAmp: undefined, roostH: undefined, wakeH: undefined, roostI: undefined, noct: undefined,
+    preen: undefined, ht: undefined, perch: undefined, prey: undefined, calm: undefined, beg: undefined, aim: undefined, thz: undefined, thx: undefined, splashed: undefined, rt: undefined, rpz: undefined, rpx: undefined, roosting: undefined,
+    lookYaw: undefined, fl: undefined, feed: undefined, back: undefined, visits: undefined, onWater: undefined, flk: undefined, drying: undefined,
   }, o);
 }
 
@@ -647,7 +652,7 @@ function fly(a, tx, ty, tz, spd, dt, E, flapK = 0, clear = 0) {
     if (d < reach) { const k = (reach - d) / reach * 3 * dh; dx += rx / d * k; dz += rz / d * k; }
   }
   const want = Math.atan2(dx, dz), dyaw = clamp(wrapA(want - a.yaw) * 2.2, -F.turn, F.turn);
-  { const w = a.yw ?? dyaw; a.yw = w + clamp(dyaw - w, -30 * dt, 30 * dt); a.yaw += a.yw * dt; }   // the turn rate eases in and out (as turnSmooth)
+  { const w = a.yw === a.yw ? a.yw : dyaw; a.yw = w + clamp(dyaw - w, -30 * dt, 30 * dt); a.yaw += a.yw * dt; }   // the turn rate eases in and out (as turnSmooth)
   a.pitch += (clamp(Math.atan2(dy, climb ? clamp(dh, 3, 12) : Math.max(dh, 3)), -0.8, 0.6) - a.pitch) * lerpK(3, dt); a.dpt = a.pitch;
   a.v += (spd - a.v) * lerpK(1.2, dt);
   const cp = Math.cos(a.pitch);
@@ -655,7 +660,7 @@ function fly(a, tx, ty, tz, spd, dt, E, flapK = 0, clear = 0) {
   const floor = Math.max(E.g(a.x, a.z), E.sea(a.x, a.z)) + 0.5 * a.s + 0.15;
   if (a.y < floor) a.y = floor;
   // bank into the turn through two lags, so the roll eases in when the turn starts instead of starting at full rate
-  a.bank = (a.bank ?? a.roll) + (clamp(-a.yw * 0.5, -0.95, 0.95) - (a.bank ?? a.roll)) * lerpK(5, dt);
+  { const b = a.bank === a.bank ? a.bank : a.roll; a.bank = b + (clamp(-a.yw * 0.5, -0.95, 0.95) - b) * lerpK(5, dt); }
   a.roll += (a.bank - a.roll) * lerpK(4, dt);
   a.flare += (a.flareT - a.flare) * lerpK(6, dt); a.fan += (a.flareT - a.fan) * lerpK(6, dt);
   a.tuck += ((a.legsDown ? 0 : 1) - a.tuck) * lerpK(4, dt);
@@ -737,7 +742,7 @@ function plunge(a, dt, E) {
       return true;
     case 'dive': {
       // tip over into the plunge through two lags (a.dpt leads), so the nose goes down smoothly instead of at full rate at once
-      a.dpt = (a.dpt ?? a.pitch) + (-1.35 - (a.dpt ?? a.pitch)) * lerpK(5, dt);
+      { const p = a.dpt === a.dpt ? a.dpt : a.pitch; a.dpt = p + (-1.35 - p) * lerpK(5, dt); }
       turnSmooth(a, a.aim ?? a.yaw, 4, dt); a.v += (18 - a.v) * lerpK(2, dt); a.pitch += (a.dpt - a.pitch) * lerpK(6, dt);
       const cp = Math.cos(a.pitch); a.x += Math.sin(a.yaw) * cp * a.v * dt; a.z += Math.cos(a.yaw) * cp * a.v * dt; a.y += Math.sin(a.pitch) * a.v * dt;
       a.rx += (-a.pitch - a.rx) * lerpK(10, dt); a.roll *= 0.9; a.fold += (0.62 - a.fold) * lerpK(6, dt); a.amp *= 0.85; a.sweep = 0; a.hp = 0.1; a.tuck = 1; a.flare = 0; a.fan = 0;
