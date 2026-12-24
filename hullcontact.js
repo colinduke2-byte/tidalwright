@@ -20,7 +20,7 @@ export const TOUCH = {
   turnMax: 0.5,        // rad/s: the most turn one touch may leave her with (less for a ship)
   back: 1.2,           // m/s: the most sternway a touch may leave her with
   sunk: 0.9,           // m: an overlap deeper than this is no touch at a side but one boat in the other
-  give: 1.5,           // m/s: the fastest another boat is pushed
+  give: 1.5,           // m/s: the fastest another boat is pushed, unless I come on faster myself
 };
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const H = { pen: 0, nx: 0, nz: 0, px: 0, pz: 0 };   // the deepest touch: how deep, the way out for me, and where
@@ -109,7 +109,9 @@ export function answer(me, m, T, ov, give, dt, helm = 0) {
   else if (Math.abs(helm) > 0.3 && a > 0 && Math.abs(m.v) < 1.5) {   // her bow lies against it: her helm still turns her, the push off makes the room
     const way = Math.sign(helm), had = Math.min(TOUCH.alongMax * clamp(15 / L, 0.5, 1), yaw0 * way); if (m.yaw * way < had) m.yaw = way * had;
   }
-  const out = Math.min(T.pen, (R.closing + TOUCH.ease * clamp(1 + 2 * (T.pen - 0.6), 1, 3)) * dt), g = Math.min(out * give, TOUCH.give * dt);
+  // (a boat that gives way moves only as I shove her, so her speed is my own work: it does not count as getting out of my way, or a ship would run over her)
+  const shove = give > 0 ? Math.max(0, -((m.v - m.yaw * b) * nf + (m.lee + m.yaw * a) * nl)) : 0;
+  const out = Math.min(T.pen, (Math.max(R.closing, shove) + TOUCH.ease * clamp(1 + 2 * (T.pen - 0.6), 1, 3)) * dt), g = Math.min(out * give, Math.max(TOUCH.give, shove) * dt);
   R.dx = T.nx * (out - g); R.dz = T.nz * (out - g); R.ox = -T.nx * g; R.oz = -T.nz * g;
   return R;
 }

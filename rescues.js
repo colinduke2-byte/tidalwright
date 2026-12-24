@@ -644,16 +644,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
           say(`<b>A boat in trouble</b><span>${sign} to the ${bearingWord(f.x, f.z, inc.x, inc.z)}, about ${kmText(mine)} off. It is marked on your map.</span>`, 8);
         }
       }
-      if (!built) return;
-      // reached
-      if (!inc.near && d < 60) {
-        inc.near = true;
-        const info = incidentInfo(inc.kind, inc.ref);
-        if (mine >= 60) { /* our friend is there and hears it (guestUpdate); we are not */ }
-        else if (inc.kind === 'crew') say(`<b>${esc(info.name)}</b><span>“${esc(info.call)}”</span>`, 7);
-        else say(`<b>${esc(info.name)}</b><span>On arrival: ${esc(info.arrival)} Help: ${esc(info.helpText)}</span>`, 10);
-      }
-      // a sinking boat's clock runs from when she is first seen
+      // a sinking boat's clock runs from when she is first seen, drawn or not: far off, or while she is still being made, it does not stand still
       if (inc.type === 'sinking' && inc.seen && inc.sink > 0 && !(inc.kind === 'ship' && inc.step > 0 && SITES[inc.ref].help[0] === 'pump')) {
         inc.sink -= dt; warnT -= dt;
         if (warnT <= 0) { warnT = inc.sink < 60 ? 15 : 45; const info = incidentInfo(inc.kind, inc.ref); say(`<b>${esc(cap(info.boat))} is going down</b><span>About ${Math.max(1, Math.ceil(inc.sink / 60))} minute${inc.sink > 60 ? 's' : ''} left to take her people off.</span>`, 5); }
@@ -662,6 +653,15 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
           say(`<b>${esc(cap(info.boat))} has gone down</b><span>A boat from Gullhaven picked up her people. They are safe.</span>`, 8);
           endIncident(false); return;
         }
+      }
+      if (!built) return;
+      // reached
+      if (!inc.near && d < 60) {
+        inc.near = true;
+        const info = incidentInfo(inc.kind, inc.ref);
+        if (mine >= 60) { /* our friend is there and hears it (guestUpdate); we are not */ }
+        else if (inc.kind === 'crew') say(`<b>${esc(info.name)}</b><span>“${esc(info.call)}”</span>`, 7);
+        else say(`<b>${esc(info.name)}</b><span>On arrival: ${esc(info.arrival)} Help: ${esc(info.helpText)}</span>`, 10);
       }
       // pumping alongside
       if (inc.pump > 0) {

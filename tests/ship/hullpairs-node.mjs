@@ -30,6 +30,10 @@ for (let tier = 0; tier < TIERS.length; tier++) {
     const one = said.length;
     // a ship comes down on her, stopped, beam on
     boat.position.set(0, 0, -(Me.z0 + Me.z1) / 2); boat.heading = 0; boat.speed = 0; root.position.set(-O.z1 - 12, 0, 0); root.updateMatrixWorld(true); go(0.1, O); const b = go(9, O, 2.5, 0);
+    const worn = wear.hull;
+    // the other gives way (a trader): shoved along, by weight, and never run over
+    hull.push = (x, z) => { root.position.x += x; root.position.z += z; }; root.position.set(-(O.z0 + O.z1) / 2, 0, 0); boat.position.set(0, 0, -Me.z1 - 9); boat.heading = 0; boat.speed = 6; boat.debug.st.yawRate = boat.debug.st.lee = 0; root.updateMatrixWorld(true); const p = go(14, O); hull.push = null; if (!(p.deep < 0.6 && p.jump < 3.2)) { good = false; line.push(`gives way: ${p.deep.toFixed(2)} m deep, ${p.jump.toFixed(1)}`); }
+    boat.speed = 0; wear.hull = worn;
     // right on top of her
     root.position.set(boat.position.x, 0, boat.position.z); root.updateMatrixWorld(true); boat.speed = 0; boat.debug.st.lee = 0; const c = go(20, O);
     const fine = a.deep < 0.6 && !past && a.jump < 3 && one <= 1 && b.deep < 0.9 && b.jump < 3.2 && c.last < 0.15 && c.jump < 3.2 && wear.hull <= 8; if (!fine) good = false;
