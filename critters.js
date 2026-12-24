@@ -352,7 +352,7 @@ function roundNormals(g) {
   return g;
 }
 /** A crevice between two reef rocks under a cap stone, with a back rock closing it: the moray's den. */
-const DEN_POCKET = { at: [0, 0.1, 0.02], r: [0.3, 0.32, 0.48] }, DEN_LIP = new THREE.Color('#2a241c');
+const DEN_POCKET = { at: [0, 0.1, -0.08], r: [0.29, 0.31, 0.42] }, DEN_LIP = new THREE.Color('#2a241c');
 export function denRockGeo() {
   const b = new GeoBuilder(), rng = mulberry(913);
   DEN_LUMPS.forEach((L, i) => lumpInto(b, rng, L, i === 3 ? 1 : 2, (rng() - 0.5) * 0.6));
