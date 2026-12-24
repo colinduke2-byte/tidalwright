@@ -21,13 +21,12 @@ function blade(s, a, y0, len, w, h, end, k0 = 0.55, k1 = 1.1, r0 = 0.02) {
 const SHAPES = {
   pandan() { const s = new Shape(); s.stick([0, 0, 0], [0.05, 0.95, 0.03], 0.075, 0.06, BARK, BARK, 5); for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + 0.4; s.stick([Math.sin(a) * 0.34, -0.05, Math.cos(a) * 0.34], [0.02, 0.42, 0.01], 0.022, 0.026, BARK, BARK); } for (let i = 0; i < 17; i++) blade(s, i * 2.39996, 0.92 + i * 0.022, 0.95 - i * 0.022, 0.045, 0.26 + i * 0.028, -0.3 + i * 0.036, 0.5, 1.12); return s.done(0.5); },
   ti() { const s = new Shape(); s.stick([0, 0, 0], [0.02, 0.5, 0], 0.03, 0.025, BARK, BARK); for (let i = 0; i < 12; i++) blade(s, i * 2.39996, 0.34 + i * 0.03, 0.56 - i * 0.012, 0.085, 0.16 + i * 0.03, -0.06 + i * 0.05, 0.55, 1.18); return s.done(0.5); },
-  /** Nine arching fronds, each a thin rib with nine pairs of narrow leaflets that shorten to the tip (five broad pairs made folded paper stars of them). */
+  /** Eight arching fronds, each a thin rib with nine pairs of narrow leaflets that shorten to the tip (five broad pairs made folded paper stars of them). */
   fern() {
-    const s = new Shape(); for (let i = 0; i < 9; i++) {
+    const s = new Shape(); for (let i = 0; i < 8; i++) {
       const a = i * 2.39996, L = 0.92 - 0.1 * (i % 3), sx = Math.sin(a), cx = Math.cos(a), rise = 1.15 + 0.3 * (i % 2), at = (t) => [sx * L * t, 0.02 + 1.3 * t * (0.98 - 0.86 * t) * rise, cx * L * t], tone = 0.9 + 0.08 * (i % 3);
       s.tri([0.014 * cx, 0, -0.014 * sx], at(0.55), [-0.014 * cx, 0, 0.014 * sx], 0.5, 0.62, 0.5);
-      for (let k = 0; k < 9; k++) { const t = 0.14 + k * 0.092, p = at(t), q = at(t + 0.078), w = 0.215 * Math.pow(Math.sin(Math.PI * (k + 1.3) / 10.6), 0.8), c = (0.56 + 0.055 * k) * tone, f = 0.05 + 0.05 * (k / 8); for (const e of [-1, 1]) s.tri(p, q, [q[0] + cx * e * w + sx * f, q[1] - 0.03 - w * 0.22, q[2] - sx * e * w + cx * f], c * (e < 0 ? 0.88 : 1), c * 1.02, c * 1.32); }
-      s.tri(at(0.93), at(1.03), [at(0.95)[0] + cx * 0.02, at(0.95)[1], at(0.95)[2] - sx * 0.02], 1.05 * tone);
+      for (let k = 0; k < 9; k++) { const t = 0.14 + k * 0.1, p = at(t), q = at(t + 0.082), w = 0.215 * Math.pow(Math.sin(Math.PI * (k + 1.3) / 10.6), 0.8), c = (0.56 + 0.055 * k) * tone, f = 0.05 + 0.05 * (k / 8); for (const e of [-1, 1]) s.tri(p, q, [q[0] + cx * e * w + sx * f, q[1] - 0.03 - w * 0.22, q[2] - sx * e * w + cx * f], c * (e < 0 ? 0.88 : 1), c * 1.02, c * 1.32); }
     } return s.done(0.6);
   },
   taro() { const s = new Shape(); for (let i = 0; i < 7; i++) { const a = i * 2.39996, r = 0.18 + 0.05 * i, h = 0.86 - 0.075 * i, T = [Math.sin(a) * r, h, Math.cos(a) * r]; s.stick([Math.sin(a) * 0.04, 0, Math.cos(a) * 0.04], T, 0.016, 0.012, 0.55, 0.8); const q = (f, l, d) => [T[0] + Math.sin(a + f) * l, T[1] + d, T[2] + Math.cos(a + f) * l], R = [q(2.6, 0.17, 0.03), q(1.5, 0.19, 0.05), q(0.6, 0.27, -0.02), q(0, 0.42, -0.14), q(-0.6, 0.27, -0.02), q(-1.5, 0.19, 0.05), q(-2.6, 0.17, 0.03)]; for (let j = 0; j < 6; j++) s.tri(T, R[j], R[j + 1], 1.2, j % 2 ? 0.86 : 0.74, 0.8); } return s.done(0.6); },
