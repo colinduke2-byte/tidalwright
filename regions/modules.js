@@ -28,6 +28,8 @@ export const MODULES = {
   'stormtex.js': ['global', 'the storm clouds\' texture, made at load'],
   'wet.js': ['global'],
   'runwater.js': ['global', 'the material of running water, and where the falls are heard'],
+  'bodywater.js': ['global', 'the waterline on people'],
+  'friendrod.js': ['global', 'the reel on a friend\'s rod'],
   'watertouch.js': ['global', 'splashes, rings, foam and drips of people, gear and small things'],
   'grounding.js': ['global', 'soft and hard ground under a keel'],
   'footmarks.js': ['global', 'prints on sand, wet prints on a deck'],
