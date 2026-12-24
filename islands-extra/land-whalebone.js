@@ -1,7 +1,8 @@
 // Tidewright: the worked land of island 'whalebone' (plan data for farmland.js; the format is at the top of that file). World metres.
 // A station that nobody keeps any more. Whalers rendered blubber in the round tryworks by the old jetty and salt-rakers filled pans along
 // the top of the beach; their crofts, garden and in-by fields lie behind, on the low shoulder between the dunes and the moor, out of the
-// worst of the wind. The walls have half fallen and the fields have gone back to grass. The well ran dry, so the water path went on round
+// worst of the wind. The walls have half fallen and the fields have gone back to grass: tall, uncut, full of daisies and knapweed (sow: 'meadow'). The goat keeper
+// still takes a few stooks of hay off the summer hut's plot. The well ran dry, so the water path went on round
 // the west side to the head of Spring cut, and a goat keeper from the Lee berth still uses the last roof on the island, with a pen beside
 // it. On the lee of the moor a summer hut stands by the pond. The paths join them all, with a way round by the east cove and Long Face and a spur out
 // on each point of the north beach: the west one looks down on the Cleft and back to the jetty, the east one along the bones' beach.
@@ -10,11 +11,11 @@ export const LAND = {
   stone: ['#8f8a80', '#7d786f', '#a19b8e', '#6f6a63'], worn: '#9a8a68',   // the island's own basalt, weathered and lichened
   fields: [
     // the in-by land: two crofts' fields either side of the way up the moor, one line of wall between neighbours
-    { id: 'croft-garden', pts: [[547, 5469], [590, 5473], [597, 5497], [571, 5499], [552, 5491]], edge: [w, w, w, w, w], gates: [{ e: 0, t: 0.62, w: 3, kind: 'gap' }], ground: G, tumble: 0.35, cover: 0.5 },
-    { id: 'jetty-field', pts: [[600, 5475], [639, 5473], [653, 5500], [607, 5505]], edge: [w, w, w, w], gates: [{ e: 0, t: 0.3, w: 4, kind: 'gap' }], ground: G, strips: 6, rows: 0.12, tumble: 0.45 },
-    { id: 'steep-field', pts: [[607, 5505], [653, 5500], [663, 5533], [640, 5541], [614, 5537]], edge: [null, w, w, w, w], gates: [{ e: 1, t: 0.7, w: 4, kind: 'gap' }], ground: G, strips: 7, rows: 0.3, tumble: 0.6, cover: 0.5 },
-    { id: 'bone-field', pts: [[656, 5467], [704, 5461], [712, 5493], [665, 5501]], edge: [w, w, w, w], gates: [{ e: 0, t: 0.5, w: 3, kind: 'gap' }, { e: 3, t: 0.35, w: 3.5, kind: 'gap' }], ground: G, strips: 5, rows: 0.15, tumble: 0.4 },
-    { id: 'long-field', pts: [[704, 5461], [764, 5465], [770, 5487], [757, 5503], [712, 5493]], edge: [w, w, w, w, null], gates: [{ e: 1, t: 0.5, w: 4, kind: 'gap' }], ground: G, tumble: 0.5, strips: 8, rows: 1.35, cover: 0.55 },
+    { id: 'croft-garden', sow: 'meadow', thin: 0.28, pts: [[547, 5469], [590, 5473], [597, 5497], [571, 5499], [552, 5491]], edge: [w, w, w, w, w], gates: [{ e: 0, t: 0.62, w: 3, kind: 'gap' }], ground: G, tumble: 0.35, cover: 0.5 },
+    { id: 'jetty-field', sow: 'meadow', pts: [[600, 5475], [639, 5473], [653, 5500], [607, 5505]], edge: [w, w, w, w], gates: [{ e: 0, t: 0.3, w: 4, kind: 'gap' }], ground: G, strips: 6, rows: 0.12, tumble: 0.45 },
+    { id: 'steep-field', sow: 'meadow', thin: 0.28, pts: [[607, 5505], [653, 5500], [663, 5533], [640, 5541], [614, 5537]], edge: [null, w, w, w, w], gates: [{ e: 1, t: 0.7, w: 4, kind: 'gap' }], ground: G, strips: 7, rows: 0.3, tumble: 0.6, cover: 0.5 },
+    { id: 'bone-field', sow: 'meadow', pts: [[656, 5467], [704, 5461], [712, 5493], [665, 5501]], edge: [w, w, w, w], gates: [{ e: 0, t: 0.5, w: 3, kind: 'gap' }, { e: 3, t: 0.35, w: 3.5, kind: 'gap' }], ground: G, strips: 5, rows: 0.15, tumble: 0.4 },
+    { id: 'long-field', sow: 'meadow', thin: 0.12, pts: [[704, 5461], [764, 5465], [770, 5487], [757, 5503], [712, 5493]], edge: [w, w, w, w, null], gates: [{ e: 1, t: 0.5, w: 4, kind: 'gap' }], ground: G, tumble: 0.5, strips: 8, rows: 1.35, cover: 0.55 },
     { id: 'heather-field', pts: [[665, 5501], [712, 5493], [724, 5534], [699, 5545], [675, 5537]], edge: [null, w, w, w, w], gates: [{ e: 4, t: 0.4, w: 4, kind: 'gap' }], ground: G, tumble: 0.6, cover: 0.4 },
     // the salt pans on the dry sand above the tide wrack, silted up
     { id: 'salt-pan-w', pts: [[628, 5412], [645, 5413], [645, 5423], [630, 5423]], edge: [w, null, w, w], gates: [{ e: 0, t: 0.5, w: 3, kind: 'gap' }], ground: 'sand', tumble: 0.9 },
@@ -22,7 +23,7 @@ export const LAND = {
     // the goat keeper's pen above the Lee berth, its walls kept up
     { id: 'goat-pen', pts: [[492, 5762], [511, 5759], [517, 5771], [508, 5782], [493, 5778]], edge: [w, 'rail', w, w, w], gates: [{ e: 4, t: 0.5, w: 3 }], ground: 'stubble', tumble: 0.08, cover: 0.6 },
     // the summer hut's hay plot in the hollow behind the south cove
-    { id: 'summer-plot', pts: [[622, 5870], [648, 5871], [653, 5884], [643, 5896], [624, 5891]], edge: [w, w, w, w, w], gates: [{ e: 0, t: 0.8, w: 3, kind: 'gap' }], ground: G, tumble: 0.5 },
+    { id: 'summer-plot', sow: 'hay', thin: 0.3, pts: [[622, 5870], [648, 5871], [653, 5884], [643, 5896], [624, 5891]], edge: [w, w, w, w, w], gates: [{ e: 0, t: 0.8, w: 3, kind: 'gap' }], ground: G, tumble: 0.5 },
     // two low walls on the brow over the jetty: where the watch sat, with the bay and the dark line of the Cleft below
     { id: 'watch', pts: [[622, 5557], [622, 5548], [631, 5547], [632, 5556]], edge: [w, null, w, w], ground: G, tumble: 0.45, cover: 0.3 },
   ],

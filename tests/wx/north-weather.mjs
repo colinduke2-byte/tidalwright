@@ -60,12 +60,12 @@ const skyHash = () => { const a = []; for (let d = 1; d <= 400; d++) a.push(JSON
 // ---- 1. home and the coral chain, as on main -------------------------------------------------------------------------------
 // Pinned on main at d0af4f8, before this task (the first home at() hash is tests/voyage/fronts.mjs's own pin).
 const { ONE, shiftOf } = await import('../../places.js'), { climateAt } = await import('../../oneworld.js'), { storminessAt } = await import('../../weather.js');
-const PIN = {
-  home: [['91b945b282256c03', 'f827bf41ee56988f'], ['7269b383efe51c7c', '0c3c19c884f29226']],
+const PIN = {   // (the four 2400 s outputs pinned anew when the overcast deck became grey, water5: with that one term of `cloud` taken out, all are the old numbers)
+  home: [['a1dd582197a47a5d', 'f827bf41ee56988f'], ['a2d97910f8487807', '0c3c19c884f29226']],
   coral: [['d1290484bf60a9e0', '64950a847c287cb6'], ['48d4d0e07479cd33', '9e705338c8b61c11']],
   sky: 'ea7c5381a4e78c98',
 };
-if (ONE) PIN.coral = [['95f69a29208453fa', '75c3a16b717e1281'], ['c3b664061d9527e3', '8593e708028786a6']];   // the same cells over the same places, in the one sea's metres (and its fog bank)
+if (ONE) PIN.coral = [['47f48848f3b305fa', '75c3a16b717e1281'], ['6f4365d9ea22716e', '8593e708028786a6']];   // the same cells over the same places, in the one sea's metres (and its fog bank)
 const got = { home: [], coral: [] };
 for (const [name, pkg, places] of [['home', HOME, [{ x: 300, z: -600 }, { x: 900, z: 5200 }]], ['coral', CORAL, [{ x: 0, z: 0 }, { x: 5200, z: 300 }].map((p) => ({ x: p.x + shiftOf('coral-ringwater').x, z: p.z + shiftOf('coral-ringwater').z }))]]) {
   Rg.setRegion(pkg);

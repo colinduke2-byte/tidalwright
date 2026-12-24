@@ -224,6 +224,9 @@ const curve = (pts) => (s) => {
   return lerp(a[1], b[1], clamp((s - a[0]) / (b[0] - a[0]), 0, 1));
 };
 const WIND_K = curve([[0, 1], [0.2, 1.36], [0.45, 1.8], [0.8, 2.3], [1, 2.6]]);   // times the fair-weather 7 m/s
+// How much of a storm's sea comes home to the shore it blows on: most is the least share of its growth there (1: all of it, as far out); up are the
+// places upwind that must be open water with this much of the swell (wavefield.js) for it. A lee shore, a harbour, a lagoon behind its reef: none.
+const STORM_SHORE = { most: 0.72, up: [60, 110], open: [0.6, 0.92], berth: [0.1, 0.45] };   // berth: with your boat made fast where this much of the swell gets in, the sea stays as low as it was
 const WAVE_K = curve([[0, 1], [0.2, 1.4], [0.45, 2.0], [0.8, 3.1], [1, 3.7]]);
 
 // ───────────────────────── Voyage fronts and the ocean swell (Phase 11 task 3.2; docs/PHASE11.md section 4) ─────────────────────────
@@ -773,6 +776,13 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
     L.id = (L.id % 99999) + 1; L.T0 = T;
     boltAt(camera.position.x + Math.sin(a) * dist, camera.position.z + Math.cos(a) * dist, Math.floor(rnd() * 1e6), t);   // seed under 1e6: presence carries it
   }
+  /** 0 .. 1: how open the shore at (or near) the focus lies to the sea that runs now (wavefield.js). */
+  function exposed(f) {
+    const F = ocean.force; if (!f || !F || !F.shelterAt) return 0; const d = ocean.wind ? ocean.wind.dir : 0, sx = Math.sin(d), sz = Math.cos(d), O = STORM_SHORE; let k = 1;
+    for (const r of O.up) { k = Math.min(k, sstep(O.open[0], O.open[1], F.shelterAt(f.x - sx * r, f.z - sz * r))); if (k === 0) return 0; }
+    if (boat && boat.moor && boat.moor.on) k *= 1 - sstep(O.berth[0], O.berth[1], F.shelterAt(boat.position.x, boat.position.z));
+    return k;
+  }
   function lightning(dt, t) {
     const rate = sstep(0.5, 0.8, cur.sigma);
     if (rate > 0 && !(isGuest() && guest)) { L.next -= dt * rate; if (L.next <= 0) { L.next = 7 + rnd() * 22; strike(t); } }   // a guest sees the host's
@@ -870,12 +880,13 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       const s = tgt.sigma, f = tgt.fog;
       // Shelter: close in to an island the big seas lie down (docks and beaches are not swamped), the wind does not.
       shelter = s > 0 ? sstep(0, 350, islandNear(fx, fz).dist) : 1;
+      const home = s > 0.3 && shelter < STORM_SHORE.most ? Math.max(shelter, STORM_SHORE.most * exposed(focus) * sstep(0.3, 0.7, s)) : shelter;   // (but the shore the storm blows on gets much of it; rogue waves go by shelter as ever)
       const open = WAVE_K(s);
       const speedK = WIND_K(s) * (1 - 0.5 * f), chop = 1 + 1.6 * s - 0.4 * f;
-      let wave = (1 + (open - 1) * (0.18 + 0.82 * shelter)) * (1 - 0.3 * f);
+      let wave = (1 + (open - 1) * (0.18 + 0.82 * home)) * (1 - 0.3 * f);
       if (voy && !forced) wave = Math.max(wave, swellAt(voy.v, T));   // the ocean swell under way: at least 1.1..1.4 (no voyage: untouched)
       const line = squalls?.guest?.over || 0;   // a squall line met at sea goes over (encounters.js): its cloud and rain, not its wind or sea
-      const cloud = Math.max(sstep(0.04, 0.7, s), 0.55 * f, 0.7 * line), rainT = Math.max(sstep(0.27, 0.6, s), 0.65 * line), cap = 0.03 * sstep(0.1, 0.4, s) - 0.05 * sstep(0.5, 0.9, s);   // early whitecaps in a breeze; storm seas foam plenty on their own
+      const cloud = Math.max(sstep(0.04, 0.7, s), 0.6 * sstep(0.2, 0.262, s), 0.55 * f, 0.7 * line), rainT = Math.max(sstep(0.27, 0.6, s), 0.65 * line), cap = 0.03 * sstep(0.1, 0.4, s) - 0.05 * sstep(0.5, 0.9, s);   // early whitecaps in a breeze; storm seas foam plenty on their own. (The second term of cloud: the deck closes, grey and dry, before the first rain at 0.27; a squall and a storm are past it)
       const snowT = snowShare(air);
       if (first) {
         first = false; sqJump = true; lainNew = true;

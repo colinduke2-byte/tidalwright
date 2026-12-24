@@ -360,14 +360,15 @@ export function applyWaterTint(mat, onShader, key = '') {
           return acc;
         }
         float twCaustic(vec2 p, float t) {
-          vec2 q = p * 0.22;
+          vec2 q = p * 0.5;
+          q += 0.42 * vec2(sin(q.y * 2.9 + t * 0.62), cos(q.x * 2.5 - t * 0.53));   // (a finer sway first: some of the net's lines lay ruler-straight across the sand)
           float c = 0.0;
           for (int i = 0; i < 3; i++) {
             q += vec2(sin(q.y * 1.7 + t * 0.55), cos(q.x * 1.3 - t * 0.45));
             c += 1.0 / (1.0 + 7.0 * abs(sin(q.x) + cos(q.y)));
           }
           c /= 3.0;
-          return pow(c, 2.6) * 2.2;
+          return min(pow(c, 2.6) * 2.2, 0.35 + pow(c, 2.6) * 0.5);   // (the knots were burnt-out white bands)
         }
         // Caustics seen from under water (the view from the boat keeps twCaustic). Two moving nets of bright lines at a
         // diver's scale (cells of one to two metres in the shallows) laid across each other: where they cross the light

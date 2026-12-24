@@ -95,7 +95,7 @@ ok('encounters.js, events.js and contests.js hold their starts on the flag', () 
 ok('wildlife.js (an animal in trouble) and activities.js (frenzies, debris, passing notices) hold on the flag too', () => {
   const src = (f) => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
   assert.match(src('wildlife.js'), /nowDay\(\) >= R\.next && !\(guided\(\) && noteHeld\('animal'\)\)/);
-  assert.match(src('activities.js'), /const notice = \(text\) => \{ if \(guided\(\) && noteHeld\('notice'\)\) return;/);
+  assert.match(src('activities.js'), /const notice = \(text, still = null\) => \{ if \(guided\(\) && noteHeld\('notice'\)\) return;/);
   assert.match(src('activities.js'), /!\(guided\(\) && noteHeld\('debris'\)\) && \(debrisT -= dt\)/);
   assert.match(src('activities.js'), /!\(guided\(\) && noteHeld\('frenzy'\)\) && \(frenzyT -= dt\)/);
 });

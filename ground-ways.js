@@ -191,6 +191,11 @@ function pick(x, z, free = false) {
 export const GROUND_WAYS = {
   on: true, uniforms, stats, pick, place, release,
   fragHead: () => (GROUND_WAYS.on ? HEAD() : ''), frag: () => (GROUND_WAYS.on ? FRAG() : ''),
+  /** Metres outside the nearest way's edge at (x, z), below 0 on a way; at most WAYS_LOOK.hi, and that where no map is up (groundlife.js: no grass on a path). */
+  at(x, z) {
+    const L = WAYS_LOOK; if (!live) return L.hi; const { E, M } = live, i = Math.floor((x + ORIGIN.x - E.ox - M.x0) / M.cell), j = Math.floor((z + ORIGIN.z - E.oz - M.z0) / M.cell);
+    return i < 0 || j < 0 || i >= M.nx || j >= M.nz ? L.hi : L.lo + M.data[j * M.nx + i] / 255 * (L.hi - L.lo);
+  },
   /** What is up now, for tests: { id, tex, M } or null. */
   get live() { return live && { id: live.E.id, tex: live.tex, M: live.M }; }, get registered() { return REG.size; },
 };

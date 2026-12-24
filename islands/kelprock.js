@@ -151,7 +151,9 @@ export function* build(I, ctx) {
   const box = { x0: I.x - 110, x1: I.x + 110, z0: I.z - 110, z1: I.z + 110 };
   yield* S.scatterLand(sc, rng, box, 120, 4000, H, (x, z, h) => {
     if (h < 1.5) return null; const s = 0.6 + Math.pow(rng(), 2.2) * 3.4; if (wayD(x, z) < s * 0.9 + 0.8) return null; if (s > 0.7) obstacles.push({ x, z, r: s * 0.9 });
-    return { key: rng() < 0.6 ? 'rockC' : 'rockA', ry: rng() * TAU, s, sx: 1.1, sy: 0.7 + rng() * 0.3, dy: -s * 0.25, c: S.C(rng() < 0.5 ? '#b8aca4' : '#a39890') };
+    const r = rng(), o = { key: r < 0.6 ? 'rockC' : 'rockA', ry: rng() * TAU, s, sx: 1.1, sy: 0.7 + rng() * 0.3, dy: -s * 0.25, c: S.C(rng() < 0.5 ? '#b8aca4' : '#a39890') };
+    if (s > 1.1) { o.key = 'graniteA'; o.c = S.C(r < 0.5 ? '#f0ebe6' : '#dcd4ce'); }   // the big ones are granite worn round (rock-kit.js): the common rock at this size is a flat-sided block
+    return o;
   }, undefined, { clump: 0.85, clumpR: 7, bias: (x, z) => 0.2 + 0.8 * Math.max(...TORS.map((T) => sm(26, 8, Math.hypot(x - I.x - T[0], z - I.z - T[1])))) });   // Phase 9: boulder fields round the tors
   yield* S.scatterLand(sc, rng, box, 260, 5000, H, (x, z, h) => (h < 3 || S.slopeAt(H, x, z) > 0.6 ? null : { key: rng() < 0.75 ? 'tussock' : 'heath', ry: rng() * TAU, s: 0.6 + rng() * 0.5 }),
     undefined, { bias: (x, z) => 0.2 + 0.8 * sm(0.4, 0.15, S.slopeAt(H, x, z)) });   // Phase 9: turf in the hollows and on the flat tops
@@ -248,7 +250,7 @@ const GR = ['#a09b96', '#a99b93', '#96938f', '#a5a09a', '#a69a91'].map((c) => S.
 const NET = {};
 function net(n, foot) {   // the unit cube's faces in n x n cells, closer together at the edges, where the rounding is; the underside only where it is seen (foot): { p: points -1..1, ix }
   const key = n + (foot ? 'f' : ''); if (NET[key]) return NET[key];
-  const t = n === 3 ? [-1, -0.6, 0.6, 1] : [-1, -0.68, 0, 0.68, 1], p = [], ix = [], at = new Map();
+  const t = n === 3 ? [-1, -0.6, 0.6, 1] : n === 4 ? [-1, -0.68, 0, 0.68, 1] : Array.from({ length: n + 1 }, (_, i) => Math.sin((i / n - 0.5) * Math.PI)), p = [], ix = [], at = new Map();
   const v = (x, y, z) => { const k = x + ',' + y + ',' + z; let i = at.get(k); if (i === undefined) { i = p.length / 3; at.set(k, i); p.push(x, y, z); } return i; };
   for (let f = 0; f < 6; f++) if (f !== 3 || foot) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
     const q = (a, b) => (f === 0 ? v(1, a, -b) : f === 1 ? v(-1, a, b) : f === 2 ? v(b, 1, -a) : f === 3 ? v(b, -1, a) : f === 4 ? v(b, a, 1) : v(-b, a, -1));
@@ -350,7 +352,7 @@ function* granite(K, shp, I, top, seals) {
     const yaw = Math.atan2(-gx, -gz) + (rng() - 0.5) * 0.3, c = Math.cos(yaw), n = Math.sin(yaw), m = rng() < 0.6 ? 3 : 2; let u = -m * 1.55; seats.push([x, z]); out++;
     for (let k = 0; k < m; k++) {
       const w = 1.2 + rng() * 0.75, d = 1.7 + rng() * 0.5, hh = 1.35 + rng() * 0.75, bx = x + (u + w) * c, bz = z - (u + w) * n, y = hc(bx, bz); u += w * 2 + 0.06;
-      seat(bx, y + hh * 0.35, bz, [w, hh, d], yaw + (rng() - 0.5) * 0.12, 0.1 + rng() * 0.12, (rng() - 0.5) * 0.1, { n: 4, e: 3.8 }); ob(bx, bz, w * 1.1);
+      seat(bx, y + hh * 0.35, bz, [w, hh, d], yaw + (rng() - 0.5) * 0.12, 0.1 + rng() * 0.12, (rng() - 0.5) * 0.1, { n: 6, e: 2.7, wear: 0.24 }); ob(bx, bz, w * 1.1);   // (worn round and dented: at 3.8 they were boxes beside the path)
       if (rng() < 0.4) B.add(bx + n * 0.2, y + hh * 1.32, bz + c * 0.2, [w * 0.9, 0.42, d * 0.8], yaw + (rng() - 0.5) * 0.4, 0.12, 0, { foot: true });
     }
     for (let k = 0; k < 2; k++) { const s = 0.5 + rng() * 0.6, a = (rng() - 0.5) * 6, bx = x + a * c + n * (3.4 + rng() * 2), bz = z - a * n + c * (3.4 + rng() * 2); if (free(bx, bz, s)) { put(bx, hc(bx, bz) + s * 0.2, bz, [s * 1.25, s * 0.8, s], rng() * TAU, 0.15, 0.1, { e: 2.8 }); if (s > 0.7) ob(bx, bz, s); } }   // what has broken off, below
@@ -379,7 +381,7 @@ function* granite(K, shp, I, top, seals) {
     const d = Math.max(0.8, (du + dd) / 2 + 0.25), roll = Math.atan2(hc(bx + Math.cos(yaw) * w * 0.8 + ux * tr, bz - Math.sin(yaw) * w * 0.8 + uz * tr) - hc(bx - Math.cos(yaw) * w * 0.8 + ux * tr, bz + Math.sin(yaw) * w * 0.8 + uz * tr), w * 1.6);
     if (Math.abs(roll) > 0.22 || hit(bx, bz, yaw, w, d, yT - rise / 2)) continue;
     const lime = h > 6 && N(x * 0.06 + 3, z * 0.06) > -0.1 ? 0.8 : 0, tY = Math.min(yT, (hA + hB) / 2 + 0.1) + 0.05, two = rise > 2.9, hh = (rise + 0.5) / (two ? 4 : 2);
-    for (let k = 0; k < (two ? 2 : 1); k++) (k === (two ? 1 : 0) ? seat : put)(bx - ux * (0.1 + k * 0.3), tY - hh * (1 + 2 * k), bz - uz * (0.1 + k * 0.3), [w * (k ? 0.9 + rng() * 0.2 : 1), hh * 1.03, d], yaw + (rng() - 0.5) * 0.06, 0.05, roll, { e: 3.8, lime: k ? lime * 0.6 : lime });
+    for (let k = 0; k < (two ? 2 : 1); k++) (k === (two ? 1 : 0) ? seat : put)(bx - ux * (0.1 + k * 0.3), tY - hh * (1 + 2 * k), bz - uz * (0.1 + k * 0.3), [w * (k ? 0.9 + rng() * 0.2 : 1), hh * 1.03, d], yaw + (rng() - 0.5) * 0.06, 0.05, roll, hh > 0.9 ? { n: 6, e: 2.9, wear: 0.2, lime: k ? lime * 0.6 : lime } : { e: 3.8, lime: k ? lime * 0.6 : lime });   // (a tall one stands beside the path as a boulder: worn round, not a box)
     faced++;
   }
   // 4. sheets splitting off the lee and the tops, parallel to the ground: broad and thin, the lower edge standing a little proud
