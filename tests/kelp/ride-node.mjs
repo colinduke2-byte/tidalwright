@@ -57,12 +57,16 @@ const H = 18, up = (h) => (h + sm(0.86, 0.935, h) * (1 - h) * 0.93) * H;
 }
 
 // ---- the ride
+// (the sea over a plant is the sea of its own depth, as the shader's twAm and heightAt both have it: a full storm's long hills are not in the shallows)
+const { hills, broke, FIELD_WAVES } = await import('../../wavefield.js'); let bedY = -60; const F1 = new Float64Array(13).fill(0); F1[3] = F1[7] = F1[8] = 1;
+ocean.field.near = () => true; ocean.field.at = () => { F1[9] = -bedY; return F1; };
+const share = (i) => broke(-bedY, ocean.uniforms.uFldS.value) * (i < FIELD_WAVES ? 1 : hills(-bedY, 1));
 const U = ocean.uniforms, W = U.uWaveA.value, WB = U.uWaveB.value, PH = U.uWavePh.value, fr = (x) => x - Math.floor(x);
 function place(ix, iz, y0, kHt, px, kH, pz, t, out) {   // KELP_VERT without the sway (it moves things sideways only)
   const sea = SEA.y, r = kH < 0 ? 0 : Math.min(1, kH), kUp = sm(0.86, 0.935, r), x = ix + px, z = iz + pz;
   let y = y0 + kH * kHt + sea * (r + (1 - r) * kUp) + kUp * ((1 - r) * kHt * 0.93 + 0.02 + 0.26 * fr(Math.sin(ix * 0.129 + iz * 0.782) * 437.58));
   const ride = sm(0.5, 0.8, r), dp = Math.max(sea - y, 0); let dx = 0, dy = 0, dz = 0;
-  for (let i = 0; i < U.uWaveN.value; i++) { const a = W[i], f = a.z * (a.x * x + a.y * z) - WB[i].x * t + PH[i], k = Math.exp(-a.z * dp); dx += a.x * WB[i].y * Math.cos(f) * k; dz += a.y * WB[i].y * Math.cos(f) * k; dy += a.w * Math.sin(f) * k; }
+  for (let i = 0; i < U.uWaveN.value; i++) { const a = W[i], f = a.z * (a.x * x + a.y * z) - WB[i].x * t + PH[i], k = share(i) * Math.exp(-a.z * dp); dx += a.x * WB[i].y * Math.cos(f) * k; dz += a.y * WB[i].y * Math.cos(f) * k; dy += a.w * Math.sin(f) * k; }
   out.x = x + ride * dx; out.y = y + ride * dy; out.z = z + ride * dz; return out;
 }
 const p = { x: 0, y: 0, z: 0 }; let rnd = 1; const r = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
@@ -71,7 +75,7 @@ for (const [name, wave] of [['a calm', 0.4], ['a fresh breeze', 1.3], ['a storm'
   let stemHi = -9, topHi = -9, topLo = 9, hs = 0;
   for (const lod of ['near', 'mid', 'far']) { const P = G[lod].position.array, L = G[lod].aLeaf.array;
     for (let q = 0; q < 14; q++) {
-      const g = -8 - r() * 14, ix = (r() - 0.5) * 300, iz = (r() - 0.5) * 300, top = -0.15 - r() * 0.3, t = r() * 400;
+      const g = bedY = -8 - r() * 14, ix = (r() - 0.5) * 300, iz = (r() - 0.5) * 300, top = -0.15 - r() * 0.3, t = r() * 400;
       for (let i = 0; i < P.length / 3; i += 1 + ((r() * 5) | 0)) {
         if (P[i * 3 + 1] < 0.55) continue; place(ix, iz, g, top - g, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], t, p);
         const s = ocean.heightAt(p.x, p.z, t), over = p.y - s; hs = Math.max(hs, Math.abs(s - tide));
