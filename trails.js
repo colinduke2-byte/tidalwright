@@ -475,14 +475,14 @@ function HEWN() {
 /** Where timbers belong: in flights. The way must climb in earnest over some 6 m (a dip or a bump under one sample is no stair), and three or more must follow
  *  one another; one or two by themselves on nearly level ground looked like timbers somebody had dropped. A set of point indices. */
 function flights(T) {
-  const P = T.pts, n = P.length, on = [], out = new Set(); let rise = 0, run = [];
+  const P = T.pts, n = P.length, on = [], hard = new Set(), out = new Set(); let rise = 0, run = [];
   for (let i = 1; i < n; i++) {
     const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2); let d = 0; for (let k = a + 1; k <= b; k++) d += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
     const dy = Math.abs(T.ys[i] - T.ys[i - 1]), gr = dy / (Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) || 1);
     if (gr < TRAIL.step) { rise = 0; continue; } rise += dy; if (rise < TRAIL.stepRise) continue; rise = 0;   // (the very places cutSteps comes to)
-    if (Math.abs(T.ys[b] - T.ys[a]) / (d || 1) >= TRAIL.stair) on.push(i);
+    if (Math.abs(T.ys[b] - T.ys[a]) / (d || 1) >= TRAIL.stair || gr > 0.45) on.push(i); if (gr > 0.45) hard.add(i);   // (a bump that steep has its step, alone or not)
   }
-  const close = () => { if (run.length > 2) for (const i of run) out.add(i); run = []; };
+  const close = () => { if (run.length > 2 || run.some((i) => hard.has(i))) for (const i of run) out.add(i); run = []; };
   for (const i of on) { if (run.length && i - run[run.length - 1] > 2) close(); run.push(i); } close(); return out;
 }
 const STEP_Q = [-1, -0.5, 0, 0.5, 1], STEP_BENT = 0.16;   // where across a timber the ground is measured; m the ground may bend under one

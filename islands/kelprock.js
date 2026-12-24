@@ -96,7 +96,7 @@ export function shape(I) {
     grass: '#8aa46a', grassDark: '#6b8a52', grassLight: '#b0c07a', rock: '#a99d95', rockDark: '#8b817a', soil: '#8a7e70', dry: '#a4a26e', wrack: '#4e4a40',
     beach: 6, beachMax: 3, highWater: 0.9, rockSlope: 0.95 });
   const JOINT = S.C('#3f3b38'), RISER = S.C('#6f6a66'), TAR = S.C('#383532'), BARN = S.C('#b3ad9d'), DRIP = S.C('#5a5550');
-  const TURF = S.C('#7f9a56'), lime = S.C('#ecebe2'), lichen = S.C('#d2a24a'), grey = S.C('#9c9a98'), pink = S.C('#b3a39c'), land = landPaint({ ...WORKED, paths: [] });   // its ways are only the trodden band (trails.js), not a painted strip twice as wide
+  const TURF = S.C('#879a5c'), lime = S.C('#ecebe2'), lichen = S.C('#d2a24a'), grey = S.C('#9c9a98'), pink = S.C('#b3a39c'), land = landPaint({ ...WORKED, paths: [] });   // its ways are only the trodden band (trails.js), not a painted strip twice as wide
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     if (h > 0.9) {
@@ -286,8 +286,8 @@ function stone(v, n, c, up, lime) {
   if (up < -0.4) c.multiplyScalar(0.74);   // the joint under it, in shadow
   if (n.y < -0.3) c.multiplyScalar(0.7);
   c.lerp(DRIPS, side * sm(0.05, 0.5, N(along * 1.1 + 3, y * 0.1)) * (0.4 + 0.25 * up));
-  c.lerp(GREYL, sm(0.1, 0.55, N(x * 0.55 + 21, z * 0.55 - y * 0.4)) * sm(3, 8, y) * 0.55);
-  c.lerp(ORANGE, sm(0.28, 0.6, N(x * 0.8 - 5, z * 0.8 + y * 0.6)) * sm(3.5, 9, y) * (0.3 + 0.3 * Math.max(0, up)));
+  c.lerp(GREYL, sm(0.1, 0.55, N(x * 0.55 + 21, z * 0.55 - y * 0.4)) * sm(3, 8, y) * 0.4);
+  c.lerp(ORANGE, sm(0.28, 0.6, N(x * 0.8 - 5, z * 0.8 + y * 0.6)) * sm(3.5, 9, y) * (0.1 + 0.12 * Math.max(0, up)));   // (a breath of lichen: a block has a few vertices a side, so more of it lay on the boulders as soft yellow smears)
   if (lime) c.lerp(LIMED, lime * Math.max(sm(0.5, 0.95, up) * sm(-0.2, 0.4, N(x * 0.5, z * 0.5 + 40)), side * sm(0.1, 0.45, N(along * 1.5 - 9, 6.5))) * 0.85);
   if (y < 2.6) { const e = y + 0.3 * N(x * 0.6, z * 0.6); c.lerp(BARNS, sm(-0.3, 0.1, e) * sm(1.0, 0.7, e) * (0.5 + 0.4 * N(x * 2.1, z * 2.1))).lerp(TARRY, sm(0.75, 1.05, e) * sm(2.2, 1.6, e) * 0.78).lerp(WEEDY, sm(0.05, -0.35, e) * 0.75); }
   return c;

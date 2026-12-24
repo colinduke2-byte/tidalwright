@@ -72,16 +72,17 @@ function drawRound(d, cell, px, py, R, tone) {
     let g = tone * (1.0 - 0.12 * e);
     if (Math.abs(dx) < 1.0 && dy > -R * 0.9) g *= 1.18;                 // mid vein
     else if (Math.abs(Math.abs(dx) * 0.8 - (dy + R * 0.2) * 0.5 - Math.round((Math.abs(dx) * 0.8 - (dy + R * 0.2) * 0.5) / (R * 0.32)) * R * 0.32) < 0.8 && e < 0.85) g *= 1.1;   // side veins
-    if (e > 0.88) g *= 0.72;                                             // dark rim (the toon outline)
+    if (e > 0.9) g *= 0.84;                                             // dark rim (the toon outline)
     const o = (y * AW + x) * 4, v = Math.max(0, Math.min(255, g * 255)) | 0; d[o] = v; d[o + 1] = v; d[o + 2] = v; d[o + 3] = 255;
   }
 }
 function drawPhase8(d, r) {
-  // round: four to five big round leaves on a short stem (sea grape)
+  // round: a spray of a dozen round leaves on a forked twig (sea grape; with five big ones a bush looked like a heap of scales)
   { const c = CELLS.round, [cx, cy, cw, ch] = c;
     drawLine(d, c, cx + cw * 0.5, cy + ch * 0.96, cx + cw * 0.5, cy + ch * 0.5, 1, 0.5);
-    const L = [[0.3, 0.32, 0.25], [0.7, 0.3, 0.24], [0.5, 0.58, 0.27], [0.25, 0.7, 0.2], [0.75, 0.72, 0.2]];
-    for (const [u, v, R] of L) drawRound(d, c, cx + cw * u, cy + ch * v, cw * R * 0.92, 0.78 + r() * 0.3);
+    for (const [u, v] of [[0.2, 0.3], [0.82, 0.28], [0.5, 0.12]]) drawLine(d, c, cx + cw * 0.5, cy + ch * 0.62, cx + cw * u, cy + ch * v, 1, 0.5);
+    const L = [[0.5, 0.13, 0.125], [0.27, 0.17, 0.13], [0.74, 0.16, 0.135], [0.13, 0.36, 0.12], [0.88, 0.37, 0.115], [0.38, 0.33, 0.14], [0.65, 0.35, 0.145], [0.2, 0.58, 0.14], [0.82, 0.6, 0.135], [0.5, 0.54, 0.15], [0.34, 0.76, 0.135], [0.68, 0.79, 0.14], [0.13, 0.8, 0.1]];
+    for (const [u, v, R] of L) drawRound(d, c, cx + cw * u, cy + ch * v, cw * R * 0.96, 0.7 + r() * 0.42);
   }
   // glossy: a twig with alternate elliptic leaves, each with a pale shine along it
   { const c = CELLS.glossy, [cx, cy, cw, ch] = c, bx = cx + cw * 0.5, by = cy + ch * 0.95, tx = cx + cw * 0.48, ty = cy + ch * 0.12;

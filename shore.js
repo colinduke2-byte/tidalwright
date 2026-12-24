@@ -191,10 +191,11 @@ export function mats() {
         float across = vSw.x, along = vSw.y, reach = vSw.z;
         float ph = fract(uTime * 0.085 + along * 0.004 + swN(vec2(along * 0.012, 3.0)) * 0.7);
         float up = ph < 0.25 ? smoothstep(0.0, 0.25, ph) : 1.0 - smoothstep(0.25, 1.0, ph);
-        float front = -0.7 + (reach + 0.7) * up;
+        float front = -0.7 + (reach * (0.5 + 0.5 * swN(vec2(along * 0.11, 9.0))) + 0.7) * up;   // (in tongues: no two metres of a beach are reached alike)
         float n1 = swN(vec2(along * 0.5, across * 1.4 - uTime * 0.15)), n2 = swN(vec2(along * 1.9 + 7.0, across * 2.7));
         float edge = front + (n1 - 0.5) * 0.55;
         float lace = (1.0 - smoothstep(0.0, 0.28 + 0.2 * up, abs(across - edge))) * (0.55 + 0.45 * smoothstep(0.2, 0.42, n2));
+        lace *= mix(1.0, smoothstep(0.42, 0.75, n1 * 0.5 + n2 * 0.5) * 0.7, smoothstep(0.16, 0.5, ph)) * (1.0 - 0.6 * smoothstep(0.5, 1.0, ph));   // bright while it runs up; then the front stops, breaks into flecks and goes, as the water drains back from it
         float behind = 1.0 - smoothstep(edge - 0.15, edge + 0.05, across);
         float web = smoothstep(0.54, 0.72, swN(vec2(along * 2.6 + uTime * 0.05, across * 2.6))) * behind * (0.25 + 0.35 * (1.0 - up));
         float sheet = behind * 0.16;
@@ -489,7 +490,8 @@ for (const k of ['pebbles', 'shell', 'seaweed', 'coconut']) KIND_OF[k] = 'flat';
 for (const [k, d] of [['pebbles', 170], ['shell', 150], ['coconut', 190], ['seaweed', 280], ['flowers', 270], ['fern', 450], ['undergrowthB', 700]]) Object.assign(LIB[k], { makeLod: () => libGeo(k).geo, farD: d, gone: true });
 /** Declare the kind of a new prop key (rock-kit.js and any later prop library call this). opt overrides the kind's defaults (sink, tiltK, dy, share). */
 export function setKind(key, kind, opt = null) { KIND_OF[key] = kind; if (opt) KIND_OVER[key] = opt; if (FOOT[key]) delete FOOT[key]; }
-const KIND_OVER = {}, FOOT = {};
+const FOOT = {}, KIND_OVER = { fern: { tiltK: 0.7 } };   // a fern on a bank leans out with the slope: set level, its rosette stood on the fall line like a table
+
 /** { r, y0, top, kind, tiltK, dy, sink } of a prop key: its footprint radius at scale 1 and how it sits on the ground. */
 export function footOf(key) {
   let f = FOOT[key]; if (f) return f;
@@ -550,7 +552,7 @@ export class Scatter {
       // the base is a flat disc: lay it in the plane of the ground, at the lowest dip, then bury it by a share of the height
       const ys = s * sy, sink = o.sink ?? f.sink;
       y = o.dy !== undefined ? hc + res + o.dy : hc + res + ys * (-sink * (f.top - f.y0) - f.y0);   // an explicit dy keeps the old meaning (origin that far under the plane)
-    } else y = lo + (o.dy ?? f.dy);
+    } else y = (f.kind === 'cover' && k > 0 ? lo + (hc + res - lo) * k : lo) + (o.dy ?? f.dy);   // (a plant that leans with the ground stands on it; one that stands level goes down to the lowest of it)
     if (k > 0 && (gx || gz)) {
       const ny = 1 / Math.hypot(gx, 1, gz), nx0 = -gx * ny, nz0 = -gz * ny;
       let nx = nx0 * k, nz = nz0 * k; const nyy = 1 - k + ny * k, l = Math.hypot(nx, nyy, nz); nx /= l; nz /= l;

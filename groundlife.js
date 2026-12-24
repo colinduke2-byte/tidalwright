@@ -145,13 +145,14 @@ export function createGroundLife({ world, parent, cold = () => false }) {
   function* scan(x, z, list) {
     const next = new Map(), put = (k, y) => { const l = next.get(k); if (!l) next.set(k, [y, 1e9]); else if (y < l[0] - 0.02) { l[1] = l[0]; l[0] = y; } else if (y > l[0] + 0.02 && y < l[1]) l[1] = y; }, p = [0, 0, 0, 0, 0, 0, 0, 0, 0]; let n = 0;
     for (const o of list) {
-      const A = o.geometry.attributes.position, I = o.geometry.index, a = A.array, st = A.isInterleavedBufferAttribute ? 0 : 3, m = o.matrixWorld.elements, plain = m[0] === 1 && m[5] === 1 && m[10] === 1 && !m[12] && !m[13] && !m[14]; if (!st) continue;
+      const A = o.geometry.attributes.position, G = o.geometry.attributes.color, green = G && !G.isInterleavedBufferAttribute && G.itemSize === 3 && G.count === A.count ? G.array : null, I = o.geometry.index, a = A.array, st = A.isInterleavedBufferAttribute ? 0 : 3, m = o.matrixWorld.elements, plain = m[0] === 1 && m[5] === 1 && m[10] === 1 && !m[12] && !m[13] && !m[14]; if (!st) continue;
       const cnt = (I ? I.count : A.count), end = Math.min(cnt, (o.geometry.drawRange.count === Infinity ? cnt : o.geometry.drawRange.start + o.geometry.drawRange.count));
       for (let t = o.geometry.drawRange.start; t + 2 < end; t += 3) {
         if (++n >= 4096) { n = 0; yield; }   // (n: triangles, and eight for each square written)
         let hit = false;
         for (let k = 0; k < 3; k++) { const q = (I ? I.array[t + k] : t + k) * 3, u = a[q], w = a[q + 1], s = a[q + 2]; if (plain) { p[k * 3] = u; p[k * 3 + 1] = w; p[k * 3 + 2] = s; } else { p[k * 3] = m[0] * u + m[4] * w + m[8] * s + m[12]; p[k * 3 + 1] = m[1] * u + m[5] * w + m[9] * s + m[13]; p[k * 3 + 2] = m[2] * u + m[6] * w + m[10] * s + m[14]; } if (Math.abs(p[k * 3] - x) < HALF && Math.abs(p[k * 3 + 2] - z) < HALF) hit = true; }
         if (!hit) continue;
+        if (green) { const q = (I ? I.array[t] : t) * 3, r = green[q], g = green[q + 1], b = green[q + 2]; if (g > r * 1.18 && g > b * 1.7) continue; }   // a verge laid as turf (town-kit.js) is no floor: the grass grows through it
         const ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2], bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2], nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, l = Math.hypot(nx, ny, nz); if (ny < l * 0.6 || l < 1e-5) continue;   // up-facing only
         const x0 = Math.min(p[0], p[3], p[6]), x1 = Math.max(p[0], p[3], p[6]), z0 = Math.min(p[2], p[5], p[8]), z1 = Math.max(p[2], p[5], p[8]); if ((x1 - x0) * (z1 - z0) > 900) continue;
         const i0 = Math.floor(x0 / Q), i1 = Math.floor(x1 / Q), j0 = Math.floor(z0 / Q), j1 = Math.floor(z1 / Q), y = (p[1] + p[4] + p[7]) / 3; n += 8 * (i1 - i0 + 1) * (j1 - j0 + 1);

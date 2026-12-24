@@ -238,13 +238,13 @@ function ribbon(b, p, g, H, rng, lift) {
   }
 }
 const SANDY = C('#cdb888');
-function turfPatch(b, t, g) {   // a low cushion of clover or turf: a thin uneven rim that goes over into the sand, a crown a hand high, blades and clover heads on it
-  const n = t.r > 0.4 ? 8 : 5, k = t.k, c0 = k ? COL.turfD : COL.clover, c1 = k ? COL.turf : COL.cloverL, rng = mulberry((t.a * 1e5) | 0), y1 = 0.035 + t.r * 0.035, top = [t.x, g(t.x, t.z) + y1, t.z], P = [];
-  for (let i = 0; i < 2 * n; i++) { const a = t.a + (i + (rng() - 0.5) * 0.5) / (2 * n) * TAU, q = t.r * (0.84 + 0.17 * Math.sin(a * 2 + t.a * 9) + 0.09 * Math.sin(a * 5 + t.a * 4) + (rng() - 0.5) * 0.12), x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q; P.push([x, g(x, z) + (i % 2 ? 0.012 : -0.015 + rng() * 0.03), z]); }
-  for (let i = 0; i < 2 * n; i++) { const c = c0.clone().lerp(c1, 0.25 + rng() * 0.3).lerp(SANDY, 0.5); tri(b, P[i], P[(i + 1) % (2 * n)], top, c, [0, 1, 0], c, c1); }
-  for (let i = 0; i < Math.round(t.r * 5.6); i++) {
-    const a = rng() * TAU, q = Math.sqrt(rng()) * t.r * 0.85, x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q, y = g(x, z) + y1 * (1 - q / t.r);
-    tuft(b, x, y, z, k ? 0.13 + rng() * 0.08 : 0.09 + rng() * 0.03, 4, rng, k ? COL.blade : COL.clover, k ? COL.tip : COL.cloverL);
+function turfPatch(b, t, g) {   // a patch of clover or turf creeping over the sand: no cushion with an edge, but runners that finger out into it, and blades and clover heads out to their ends
+  const n = t.r > 0.4 ? 8 : 5, k = t.k, c0 = k ? COL.turfD : COL.clover, c1 = k ? COL.turf : COL.cloverL, rng = mulberry((t.a * 1e5) | 0), y1 = 0.02 + t.r * 0.012, top = [t.x, g(t.x, t.z) + y1, t.z], P = [];
+  for (let i = 0; i < 2 * n; i++) { const a = t.a + (i + (rng() - 0.5) * 0.5) / (2 * n) * TAU, q = t.r * (i % 2 ? 0.42 + rng() * 0.2 : 0.95 + rng() * 0.4), x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q; P.push([x, g(x, z) + (i % 2 ? 0.014 : -0.012), z]); }
+  for (let i = 0; i < 2 * n; i++) { const e = (q) => c0.clone().lerp(c1, 0.3).lerp(SANDY, q), j = (i + 1) % (2 * n); tri(b, P[i], P[j], top, e(i % 2 ? 0.5 : 0.92), [0, 1, 0], e(j % 2 ? 0.5 : 0.92), c0.clone().lerp(c1, 0.5 + 0.4 * rng()).lerp(SANDY, 0.12)); }
+  for (let i = 0; i < Math.round(t.r * 6); i++) {
+    const a = rng() * TAU, q = Math.sqrt(rng()) * t.r * 1.08, x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q, y = g(x, z) + y1 * Math.max(0, 1 - q / t.r);
+    tuft(b, x, y, z, k ? 0.12 + rng() * 0.12 : 0.08 + rng() * 0.05, 4, rng, k ? COL.blade : COL.clover, k ? COL.tip : COL.cloverL);
     if (!k && i % 2) { const s = 0.03, u = x + (rng() - 0.5) * 0.25, w = z + (rng() - 0.5) * 0.25; tri(b, [u - s, y + 0.07, w - s], [u + s, y + 0.07, w - s], [u, y + 0.09, w + s], COL.bloom, [0, 1, 0]); }
   }
 }
@@ -261,12 +261,15 @@ export function almond(b, T, far = false) {
   stick(b, [x, y - 0.3, z], [x + 0.12, y + 3.4, z + 0.05], 0.36, COL.bark, 0.24); stick(b, [x + 0.12, y + 3.4, z + 0.05], [x, y + 6.9, z], 0.24, COL.barkL, 0.08);
   for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + 0.3 + rng() * 0.4, L = 0.95 + rng() * 0.3, dx = Math.sin(a), dz = Math.cos(a), p = [x + dx * 0.2, y + 0.95, z + dz * 0.2], q = [x + dx * L, y - 0.05, z + dz * L]; for (const s of [-1, 1]) tri(b, p, q, [x + dx * 0.25 - dz * 0.17 * s, y - 0.05, z + dz * 0.25 + dx * 0.17 * s], COL.bark, [-dz * s, 0.4, dx * s], COL.barkL, COL.bark); }
   // the crown: whorls of near-level boughs spreading wide, one over another with air between; at the end of each and half way along it a
-  // rosette of five broad leaves, light above and dark beneath, drooping at their tips and overlapping the next, one here and there turned red or gold
+  // rosette of nine leaves, light above and dark beneath, the outer ones drooping, one here and there turned red or gold (five that met edge to edge were one big slab)
   const rosette = (px, py, pz, r, out) => {
-    const m = 5, a0 = rng() * TAU, top = [px, py + r * 0.24, pz], dark = COL.leafA.clone().multiplyScalar(0.86), mid = COL.leafA.clone().lerp(COL.leafB, rng() * 0.7), tone = 0.2 + rng() * 0.6, E = [];
-    for (let i = 0; i < 2 * m; i++) { const t = a0 + (i + (rng() - 0.5) * 0.6) / (2 * m) * TAU, q = r * (i % 2 ? 0.62 + rng() * 0.12 : 0.98 + rng() * 0.34), y1 = i % 2 ? 0.0 : -0.1 - 0.16 * rng() - 0.12 * Math.cos(t - out); E.push([px + Math.sin(t) * q, py + y1 * r, pz + Math.cos(t) * q]); }
-    for (let i = 0; i < 2 * m; i += 2) { const tip = E[i], s0 = E[(i + 2 * m - 1) % (2 * m)], s1 = E[i + 1], turn = rng(), c = turn < 0.05 ? COL.leafR : turn < 0.1 ? COL.leafY : COL.leafB.clone().lerp(COL.leafC, Math.min(1, tone + 0.4 * rng())), o = [tip[0] - px, r * 3, tip[2] - pz];
-      tri(b, top, s0, tip, mid, o, mid, c); tri(b, top, tip, s1, c.clone().multiplyScalar(0.86), o, c, mid); tri(b, s0, s1, tip, dark, [0, -1, 0]); }
+    const m = 9, a0 = rng() * TAU, dark = COL.leafA.clone().multiplyScalar(0.86), mid = COL.leafA.clone().lerp(COL.leafB, rng() * 0.7), tone = 0.15 + rng() * 0.6;
+    for (let i = 0; i < m; i++) {   // each leaf by itself: narrow at its stalk, broadest past the middle, pointed, folded a little along its rib; the inner ones stand up, the outer ones hang
+      const t = a0 + (i + (rng() - 0.5) * 0.5) / m * TAU * 1.0, in1 = i % 3 === 0, q = r * (in1 ? 0.72 : 0.98 + rng() * 0.3), w = r * (in1 ? 0.2 : 0.27 + rng() * 0.05), dx = Math.sin(t), dz = Math.cos(t), up = in1 ? 0.3 : 0.12, dr = in1 ? 0.22 : -0.14 - 0.2 * rng() - 0.12 * Math.cos(t - out);
+      const P = (u, v, y) => [px + dx * u + dz * v, py + y * r, pz + dz * u - dx * v], base = P(r * 0.05, 0, 0.12), tip = P(q, 0, dr), L = P(q * 0.62, w, up - 0.06), R1 = P(q * 0.62, -w, up - 0.06), rib = P(q * 0.6, 0, up - 0.13), turn = rng();
+      const c = turn < 0.035 ? COL.leafR : turn < 0.08 ? COL.leafY : COL.leafB.clone().lerp(COL.leafC, Math.min(1, tone + 0.4 * rng())), d = c.clone().multiplyScalar(0.8), o = [dx * 0.4, 1.4, dz * 0.4];
+      tri(b, base, L, tip, mid, [o[0] + dz * 0.4, o[1], o[2] - dx * 0.4], c, c); tri(b, base, tip, R1, mid, [o[0] - dz * 0.4, o[1], o[2] + dx * 0.4], d, d); if (i % 3 === 1) tri(b, L, R1, rib, dark, [0, -1, 0]);
+    }
   };
   for (const [h, n, R, r] of [[3.3, 7, 3.7, 1.05], [4.3, 7, 3.9, 1.05], [5.25, 6, 3.0, 1.0], [6.05, 4, 1.9, 0.95]]) for (let i = 0; i < n; i++) {
     const a = (i + 0.35 * rng()) / n * TAU + h * 1.7, L = R * (0.84 + rng() * 0.26), dx = Math.sin(a), dz = Math.cos(a), rise = 0.3 + rng() * 0.3, Y = (t) => y + h + rise * Math.sin(t * 2.2) - 0.12, s = i % 2 ? 1 : -1;
