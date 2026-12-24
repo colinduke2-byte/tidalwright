@@ -46,6 +46,7 @@ import { keyDirAt } from './sky.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { SHARED, makeToonMaterial } from './shared.js';
 import { floatOn } from './boatride.js';
+import { flockOf } from './birds.js';   // the gulls that work over a run
 const LOG_FLOAT = { half: 0.4, beam: 1.6, sink: 0.1, share: 0.9, lag: 0.3 };
 import { atHome } from './regiongate.js';               // the sky split (task 3.2): away from home the sky part steps alone
 import { look as regionLook, isHome } from './region.js';       // the current region's look.sky (task 3.2)
@@ -509,21 +510,6 @@ const REFL_FRAG = /* glsl */`
 `;
 
 // ------------------------------------------------------------------ small visual helpers
-function gullGeometry() {
-  // nose +z; wings flap through aWing (0 body .. 1 tip)
-  const P = [], W = [];
-  const tri = (a, b, c, wa, wb, wc) => { P.push(...a, ...b, ...c); W.push(wa, wb, wc); };
-  tri([0, 0, 0.34], [0.07, 0, -0.18], [-0.07, 0, -0.18], 0, 0, 0);
-  tri([0.07, 0, -0.18], [0, 0, -0.42], [-0.07, 0, -0.18], 0, 0, 0);
-  for (const s of [1, -1]) {
-    const inF = [0.05 * s, 0, 0.1], inB = [0.05 * s, 0, -0.1], el = [0.36 * s, 0.05, 0.03], tip = [0.72 * s, 0, -0.16];
-    tri(inF, el, inB, 0.07, 0.5, 0.07); tri(el, tip, inB, 0.5, 1, 0.07);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  g.setAttribute('aWing', new THREE.Float32BufferAttribute(W, 1));
-  return g;
-}
 function logGeometry() {
   // a weathered log and a ragged mat of golden weed, merged with vertex colours (one draw call)
   const parts = [];
@@ -627,28 +613,13 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
 
   // birds working (tuna and sardine runs)
   const BIRDS = 28;
-  const birdMat = new THREE.ShaderMaterial({
-    uniforms: { uT: { value: 0 }, uLight: { value: 1 }, uFogCol: { value: new THREE.Color() }, uFogNear: { value: 100 }, uFogFar: { value: 900 } },
-    vertexShader: /* glsl */`attribute float aWing; uniform float uT; varying float vW; varying float vFog; uniform float uFogNear, uFogFar;
-      void main() { float id = float(gl_InstanceID); vW = aWing;
-        float glide = smoothstep(-0.2, 0.4, sin(uT * 0.6 + id * 2.1));
-        vec3 p = position; p.y += aWing * sin(uT * 8.0 + id * 1.7) * 0.42 * (1.0 - 0.8 * glide);
-        vec4 mv = modelViewMatrix * instanceMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
-        vFog = smoothstep(uFogNear, uFogFar, -mv.z); }`,
-    fragmentShader: /* glsl */`uniform vec3 uFogCol; uniform float uLight; varying float vW; varying float vFog;
-      void main() { vec3 c = mix(vec3(0.95, 0.95, 0.92), vec3(0.32, 0.34, 0.36), smoothstep(0.7, 1.0, vW)) * uLight;
-        gl_FragColor = vec4(mix(c, uFogCol, vFog), 1.0);
-        #include <colorspace_fragment>
-      }`,
-    side: THREE.DoubleSide,
-  });
-  const birds = new THREE.InstancedMesh(gullGeometry(), birdMat, BIRDS);
+  const flock = flockOf('laughing', BIRDS), birds = flock.mesh;   // (birds.js's own gulls: who fishes the run sits right under them)
   birds.frustumCulled = false; birds.visible = false; birds.name = 'tw-events-birds'; group.add(birds);
   const spray = makePoints(220, THREE.NormalBlending, 3); spray.mesh.name = 'tw-events-spray'; group.add(spray.mesh);
   const glow = makePoints(150, THREE.AdditiveBlending, 0); glow.mesh.name = 'tw-events-glow'; group.add(glow.mesh);
   const logMesh = new THREE.Mesh(logGeometry(), makeToonMaterial({ vertexColors: true, key: 'tw-event-log', side: THREE.DoubleSide }));
   logMesh.name = 'tw-events-log'; logMesh.visible = false; group.add(logMesh);
-  const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _v = new THREE.Vector3();
+  const _v = new THREE.Vector3();
   const tmpCol = new THREE.Color(), AUR_GREEN = new THREE.Color('#3fe08a'), RUST = { s: new THREE.Color('#9a5a34'), m: new THREE.Color('#6e3e24'), d: new THREE.Color('#3a2418'), uw: new THREE.Color('#5a3a22') };
 
   // ---- spots on the map (world.mapPlaces) and found/heard state
@@ -989,21 +960,17 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
     const birdsOn = !!boilE && KINDS[boilE.kind].birds && h > 5.5 && h < 20 && !under;
     birds.visible = birdsOn;
     if (birdsOn) {
-      const c = centreOf(boilE, G); bc.x = c.x + Math.sin(t * 0.013) * 30; bc.z = c.z + Math.cos(t * 0.011) * 30; birdCentre = bc;
-      birdMat.uniforms.uT.value = t; birdMat.uniforms.uLight.value = light;
-      if (scene.fog) { birdMat.uniforms.uFogCol.value.copy(scene.fog.color); birdMat.uniforms.uFogNear.value = scene.fog.near; birdMat.uniforms.uFogFar.value = scene.fog.far; }
+      const c = centreOf(boilE, G); bc.x = c.x + Math.sin(t * 0.013) * 30; bc.z = c.z + Math.cos(t * 0.011) * 30; birdCentre = bc; flock.begin();
       const dCam = Math.hypot(bc.x - camera.position.x, bc.z - camera.position.z), show = 1 + sstep(150, 900, dCam) * 2.2;   // readable from far off
       for (let i = 0; i < BIRDS; i++) {
         const ph = hash(i, 3) * TAU, R = 12 + hash(i, 4) * 38, w = (0.18 + hash(i, 5) * 0.2) * (i % 2 ? 1 : -1);
         const a = ph + t * w, cyc = (t * 0.09 + hash(i, 6) * 7) % 7;
-        let y = 9 + hash(i, 7) * 14, pitch = 0;
-        if (cyc < 0.9) { const k = cyc / 0.9; y = y * (1 - Math.sin(k * Math.PI) * 0.97); pitch = k < 0.5 ? 1.1 : -0.8; }   // a plunge-dive into the boil
-        _p.set(bc.x + Math.sin(a) * R, y, bc.z + Math.cos(a) * R);
+        let y = 9 + hash(i, 7) * 14, pitch = 0, fold = 0; const beat = sstep(-0.2, 0.4, Math.sin(t * 0.6 + i * 2.1));
+        if (cyc < 0.9) { const k = cyc / 0.9; y = y * (1 - Math.sin(k * Math.PI) * 0.97); pitch = 1.1 - 1.9 * sstep(0.4, 0.62, k); fold = 0.8 * sstep(0.02, 0.2, k) * (1 - sstep(0.46, 0.6, k)); }   // a plunge-dive into the boil
         const yaw = a + (w > 0 ? Math.PI / 2 : -Math.PI / 2);
-        _e.set(pitch, yaw, -Math.sign(w) * 0.35, 'YXZ'); _q.setFromEuler(_e); _s.setScalar(show);
-        _m4.compose(_p, _q, _s); birds.setMatrixAt(i, _m4);
+        flock.fly({ x: bc.x + Math.sin(a) * R, y, z: bc.z + Math.cos(a) * R, yaw, rx: pitch, roll: -Math.sign(w) * 0.35 * (1 - fold), s: show, ph: t * 17 + i * 1.7, amp: flock.flap * (pitch < -0.1 ? 1.1 : 0.05 + 0.85 * (1 - beat)) * (1 - fold), fold });
       }
-      birds.instanceMatrix.needsUpdate = true;
+      flock.end();
     } else birdCentre = null;
     // surface boils: tuna busting, bait flicking, tarpon rolling
     if (boilE && KINDS[boilE.kind].boils && bd < 900 && !under && ocean) {

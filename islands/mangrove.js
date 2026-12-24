@@ -217,6 +217,8 @@ export function shape(I) {
 CLEARINGS.push({ ax: 2368.5, az: 2584, bx: 2391, bz: 2597, r: 4.5 }, { ax: 2368.5, az: 2584, bx: 2372.5, bz: 2580, r: 4 });
 // The Still Pool spur has no width to spare (the sloop needs 6 m): a fringe tree dealt a step inside its banks is taken out too
 CLEARINGS.push({ ax: 2171, az: 2406, bx: 2178, bz: 2420, r: 4.6 });
+// The boatyard by the Root landing (shoreyards-look.js YARD_SITES): no prop roots over the hull, the shed or the saw horses
+CLEARINGS.push({ ax: 2280, az: 2397, bx: 2282, bz: 2395, r: 13 });
 /** In one of the forest's clearings (the hide's, cliffdive.js's Root Bridge), grown by r m. */
 const inClearing = (x, z, r = 0) => CLEARINGS.some((c) => segDist(x, z, c.ax, c.az, c.bx, c.bz, _cl) < c.r + r), _cl = [0, 0];
 

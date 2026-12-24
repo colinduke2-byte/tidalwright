@@ -76,7 +76,7 @@ export default [
         { t: 'pelvic', at: 0.63, root: 0.05, h: 0.05, sweep: 0.8 },
       ],
       eye: { at: 0.05, r: 0.007, ang: -8, col: '#20262c' },
-      color: { dorsal: '#3b5568', flank: '#4d687b', belly: '#eef2f2', line: [-0.3, -0.05, 0.06], fin: '#3d566a', spots: { cell: 0.036, r: 0.34, h: [-0.12, 1.1], s: [0.02, 0.95], col: '#eef3e6', jitter: 0.25 }, stripes: { h: [0.3, 0.62], w: 0.035, until: 0.8, col: '#7f97a6' }, bars: { s: [0.19, 0.27], n: 5, w: 0.2, h: [-0.4, 0.3], col: '#2a3f50' } },
+      color: { dorsal: '#3b5568', flank: '#4d687b', belly: '#eef2f2', line: [-0.3, -0.05, 0.06], fin: '#3d566a', spots: { cell: 0.036, r: 0.34, h: [-0.12, 1.1], s: [0.02, 0.95], col: '#eef3e6', jitter: 0.25, fins: true }, stripes: { h: [0.3, 0.62], w: 0.035, until: 0.8, col: '#7f97a6' }, bars: { s: [0.19, 0.27], n: 5, w: 0.2, h: [-0.4, 0.3], col: '#2a3f50' } },
       swim: { mode: 'lateral', freq: 0.28, amp: 0.08, waves: 0.8, head: 0.02, start: 0.2, pow: 1.5, flap: [0.04, 0, 0, 0.5] },
     },
     family: 'shark', show: 1, detail: 2, speed: [0.9, 1.4],

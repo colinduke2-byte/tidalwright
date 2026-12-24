@@ -1,10 +1,11 @@
 // Nothing of the sea inside a hull (hullcut.js): rings, foam, crests, slicks, rain rings, bubbles and drops are laid all over a boat, and no pixel they
 // change may lie inside her. Your own boat below, in the cockpit and in an open boat, and another boat beside you (a friend's is cut the same way);
 // at her berth, sailing, and in rain. Each picture is drawn three times: without them, with them, and with them and no cut (that one must fail,
-// or the test sees nothing; a deck hides the water inside from above, so a decked boat is looked at from below, or (bare) with her model hidden). Every pixel is followed down to the sea and set against the hull's own stations.
+// or the test sees nothing; 'wake' is a light stern lifted clear, with the water under her keel: set
+// against her footprint, not her sections; a deck hides the water inside from above, so a decked boat is looked at from below, or (bare) with her model hidden). Every pixel is followed down to the sea and set against the hull's own stations.
 //   bash blane.sh timeout 240 node --import ./tests/zone/on-index.mjs tests/water/hullcut.mjs [case,case]     SHOTS=dir: the pictures
 import { open } from '../zone/harness.mjs'; import fs from 'node:fs';
-const CASES = { below: { tier: 10, view: 'below' }, berth: { tier: 10, view: 'below', berth: 1, rain: 1 }, sailing: { tier: 10, view: 'below', v: 4, rain: 1 }, open: { tier: 5, view: 'above', v: 2.5, rain: 1 }, cat: { tier: 8, view: 'above', rain: 1, bare: 1 }, friend: { tier: 0, view: 'friend', rain: 1, bare: 1 } };
+const CASES = { below: { tier: 10, view: 'below' }, berth: { tier: 10, view: 'below', berth: 1, rain: 1 }, sailing: { tier: 10, view: 'below', v: 4, rain: 1 }, open: { tier: 5, view: 'above', v: 2.5, rain: 1 }, cat: { tier: 8, view: 'above', rain: 1, bare: 1 }, wake: { tier: 14, view: 'above', v: 6.5, wake: 1 }, friend: { tier: 0, view: 'friend', rain: 1, bare: 1 } };
 const want = (process.argv[2] || Object.keys(CASES).join(',')).split(','), SH = process.env.SHOTS; if (SH) fs.mkdirSync(SH, { recursive: true });
 const h = await open('index.html', 'play=1&mute=1', { width: 640, height: 400 }); let fails = 0;
 const ok = (c, m) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${m}`); if (!c) fails++; };
@@ -15,7 +16,7 @@ for (const id of want) {
     if (tw.cabins.below) { tw.cabins.goUp(); tw.advance(2); }
     tw.__berth ??= [B.position.x, B.position.z, B.heading];
     tw.yard.preview({ tier: C.tier, owned: [C.tier], up: {}, look: {}, paid: {}, name: '', cloth: 0 }); tw.weather.force(C.rain ? 'squall' : 'calm', { instant: true });
-    tw.state.g.time = 11 * 50; tw.player.setMode('helm'); if (C.berth) { B.position.set(tw.__berth[0], 0, tw.__berth[1]); B.heading = tw.__berth[2]; } else { B.position.set(160, 0, -260); B.heading = 2.2; } B.speed = C.v || 0; tw.advance(1.5); if (C.v) B.speed = C.v;
+    tw.state.g.time = 11 * 50; tw.player.setMode('helm'); if (C.berth) { B.position.set(tw.__berth[0], 0, tw.__berth[1]); B.heading = tw.__berth[2]; } else { B.position.set(160, 0, -260); B.heading = 2.2; } B.speed = C.v || 0; tw.advance(1.5); if (C.wake) for (let i = 0; i < 120; i++) { B.speed = C.v; tw.advance(1 / 30); } if (C.v) B.speed = C.v;
     let F = null; if (C.view === 'friend') {
       const K = await import('./boatkit.js'), kit = K.createBoatKit({ scene: tw.scene, ocean: tw.ocean, LOOK: tw.ocean.look }); F = kit.build('cutter');
       F.root.position.set(B.position.x + 14, 0, B.position.z + 3); F.root.rotation.y = 0.7; if (!F.root.parent) tw.scene.add(F.root); if (F.hull) F.hull.on = true;
@@ -25,7 +26,7 @@ for (const id of want) {
     const at = (x, z) => new THREE.Vector3(x, 0, z).applyMatrix4(O.matrixWorld), t = tw.time ?? tw.state.g.time;
     const lay = () => { for (let z = -6; z <= 6; z += 1.5) for (const x of [-0.8, 0, 0.8]) { const p = at(x, z); touch.ring(p.x, p.z, 1.6, 3, 1); touch.foam(2, p.x, p.z, 0.6, 0.6, 3, 0.9); touch.drops(3, p.x, p.y - 0.1, p.z, 0.4, 0.3, 0.2, 0.05, 0, 0); touch.bubbles(2, p.x, p.y - 0.3, p.z, 0.3);
       const W = AW.SEA; if (W) W.fx.spawn(WK.slick, p.x, p.y + 0.03, p.z, 0, 0, 0, 0.8, 4, 1, 0, 0); } };
-    lay(); for (let i = 0; i < 5; i++) tw.advance(0.05); lay(); tw.advance(0.05); O.updateMatrixWorld(true);
+    if (!C.wake) { lay(); for (let i = 0; i < 5; i++) tw.advance(0.05); lay(); tw.advance(0.05); } O.updateMatrixWorld(true);
     if (F) for (let i = 0; i < 3; i++) tw.ocean.hulls.sync?.(tw.time);
     const L = O.matrixWorld;
     if (C.view !== 'below') { cam.position.copy(new THREE.Vector3(3.2, 8, -4.5).applyMatrix4(L)); cam.up.set(0, 1, 0); cam.fov = 55; cam.updateProjectionMatrix(); cam.lookAt(new THREE.Vector3(0, 0, 0).applyMatrix4(L)); }
@@ -38,7 +39,7 @@ for (const id of want) {
     const raw = draw(); fx.forEach((o, i) => { if (keep[i]) [o.material.uniforms.uHullZ, o.material.uniforms.uHullXN] = keep[i]; });
     // inside: is the point of the sea under a pixel within a hull (0.12 m in from her side: a pixel's own breadth, and the waves)
     const N = HULL.uHull.value.length, X = HULLX.uHullXTex.value.image.data, hf = THREE.DataUtils.fromHalfFloat, v = new THREE.Vector3();
-    const gap = (b, st, Z) => { const hb = st[0] * Math.pow(Math.min(1, Math.max(0, (b.y - st[2]) / Math.max(st[1] - st[2], 1e-3))), st[3]); return Math.max(Math.abs(b.x) - hb, Z.x - b.z, b.z - Z.y); };
+    const gap = (b, st, Z) => { const hb = st[0] * Math.pow(Math.min(1, Math.max(C.wake ? 0.3 : 0, (b.y - st[2]) / Math.max(st[1] - st[2], 1e-3))), st[3]); return Math.max(Math.abs(b.x) - hb, Z.x - b.z, b.z - Z.y); };
     const sta = (get, Z, z) => { const u = Math.min(1, Math.max(0, (z - Z.x) / (Z.y - Z.x))) * (N - 1), i = Math.min(N - 2, Math.floor(u)); return [0, 1, 2, 3].map((k) => get(i, k) * (1 - u + i) + get(i + 1, k) * (u - i)); };
     const inside = (w) => { const Z = HULL.uHullZ.value; if (Z.z > 0.5) { v.copy(w).applyMatrix4(HULL.uHullInv.value); if (gap(v, sta((i, k) => HULL.uHull.value[i].getComponent(k), Z, v.z), Z) < -0.12) return true; }
       for (let q = 0; q < HULLX.uHullXN.value; q++) { const Zx = HULLX.uHullXZ.value[q]; if (Zx.z < 0.5) continue; v.copy(w).applyMatrix4(HULLX.uHullXInv.value[q]); if (gap(v, sta((i, k) => hf(X[(q * N + i) * 4 + k]), Zx, v.z), Zx) < -0.12) return true; } return false; };

@@ -119,7 +119,7 @@ function hidden(B, px, py, pz, qx, qy, qz) {
   return false;
 }
 /**
- * o: { X0, X1, Z0, Z1, fl, h (the ceiling), open (no ceiling at h), lamps [[x, y, z, strength, fire]], wins [[x, y, z, nx, nz, area]], sky (extra light from above) }.
+ * o: { X0, X1, Z0, Z1, fl, h (the ceiling), open (no ceiling at h), lamps [[x, y, z, strength, fire]], wins [[x, y, z, nx, nz, area]], sky (extra light from above), moon (extra light at night) }.
  * Corners that are the same are worked out once. over(): this frame has had enough.
  */
 export function* bakeSteps(P, o, over = () => false) {
@@ -149,7 +149,7 @@ export function* bakeSteps(P, o, over = () => false) {
       // the corners of the room, then the furniture and the goods close by
       const cx = Math.min(x - X0, X1 - x), cz = Math.min(z - Z0, Z1 - z); if (Math.abs(nx) < 0.7) ao *= 0.74 + 0.26 * sm(-0.05, 0.42, cx); if (Math.abs(nz) < 0.7) ao *= 0.74 + 0.26 * sm(-0.05, 0.42, cz); if (ny < 0.7) ao *= 0.7 + 0.3 * sm(-0.05, 0.4, y - fl); if (ny > -0.7 && !o.open) ao *= 0.78 + 0.22 * sm(-0.05, 0.4, h - y);
       const l = G.get(key(x, y, z)); if (l) for (const q of l) { const R = q[6], mx = (q[0] + q[1]) / 2 - x, my = (q[2] + q[3]) / 2 - y, mz = (q[4] + q[5]) / 2 - z, fr = nx * mx + ny * my + nz * mz + Math.abs(nx) * (q[1] - q[0]) / 2 + Math.abs(ny) * (q[3] - q[2]) / 2 + Math.abs(nz) * (q[5] - q[4]) / 2; if (fr < 0.012) continue; const dx = Math.max(q[0] - x, 0, x - q[1]), dy = Math.max(q[2] - y, 0, y - q[3]), dz = Math.max(q[4] - z, 0, z - q[5]), d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= R) continue; const s = 1 - d / R; ao *= 1 - (R > 0.3 ? 0.5 : 0.42) * s * s * Math.min(1, fr / 0.12); }
-      ao = Math.max(0.2, ao); D = 0.2 + 0.05 * ny + (o.sky || 0); N = 0.075 + 0.02 * ny; Wm = 0;
+      ao = Math.max(0.2, ao); D = 0.2 + 0.05 * ny + (o.sky || 0); N = 0.075 + 0.02 * ny + (o.moon || 0); Wm = 0;
       const ox = x + nx * 0.025, oy = y + ny * 0.025, oz = z + nz * 0.025;
       for (let q = 0; q < Ls.length; q++) { const L = Ls[q], dx = L.x - x, dy = L.y - y, dz = L.z - z, l2 = dx * dx + dy * dy + dz * dz, len = Math.sqrt(l2) + 1e-4, dot = (nx * dx + ny * dy + nz * dz) / len;
         if (L.w) { const out2 = -(dx * L.nx + dz * L.nz) / len; let k = L.k * (0.1 + 0.9 * sm(-0.2, 0.75, dot)) * (0.2 + 0.8 * Math.max(0, out2)) * 1.85 / (0.5 + l2 * 0.42); if (k > 0.012) k *= vis ? 0.3 + 0.7 * vis[q] : hidden(big, ox, oy, oz, L.x, L.y, L.z) ? 0.3 : 1; D += k; N += k * 0.05; }
@@ -166,14 +166,17 @@ export function roomGeometry(q, geo = new THREE.BufferGeometry()) {
   geo.setAttribute('aNk', new THREE.BufferAttribute(q.nk, 4, true)); geo.setAttribute('aPat', new THREE.BufferAttribute(q.pat, 4)); return geo;
 }
 
+/** Wood grain along p.x: grain(p, seed, how much of p a pixel covers). (grain.js uses it too) */
+export const GRAIN = /* glsl */`
+float rh(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float rn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(rh(i), rh(i + vec2(1., 0.)), f.x), mix(rh(i + vec2(0., 1.)), rh(i + vec2(1., 1.)), f.x), f.y); }
+float grain(vec2 p, float s, float px) { float a = rn(vec2(p.x * 1.7 + s * 7.3, p.y * 34. + s * 3.1)), b = rn(vec2(p.x * 7. + s, p.y * 150.)), w = sin(p.y * 210. + rn(vec2(p.x * 2.1 + s * 5., p.y * 9.)) * 9.); return 1. + (a - .5) * .34 * (1. - smoothstep(.01, .03, px)) + ((b - .5) * .22 + w * .045) * (1. - smoothstep(.0018, .006, px)); }
+`;
 const VERT = /* glsl */`
 attribute vec3 aNight; attribute vec4 aNk; attribute vec4 aPat; uniform float uDark; varying vec4 vNk; varying vec4 vPat; varying vec3 vEye;
 `, FRAG = /* glsl */`
 uniform float uDark; varying vec4 vNk; varying vec4 vPat; varying vec3 vEye;
-float rh(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float rn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(rh(i), rh(i + vec2(1., 0.)), f.x), mix(rh(i + vec2(0., 1.)), rh(i + vec2(1., 1.)), f.x), f.y); }
-float grain(vec2 p, float s, float px) { float a = rn(vec2(p.x * 1.7 + s * 7.3, p.y * 34. + s * 3.1)), b = rn(vec2(p.x * 7. + s, p.y * 150.)), w = sin(p.y * 210. + rn(vec2(p.x * 2.1 + s * 5., p.y * 9.)) * 9.); return 1. + (a - .5) * .34 * (1. - smoothstep(.01, .03, px)) + ((b - .5) * .22 + w * .045) * (1. - smoothstep(.0018, .006, px)); }
-vec3 roomPat(vec3 c) {
+${GRAIN}vec3 roomPat(vec3 c) {
   float kk = floor(vNk.w * 127. + .5), s = floor(kk / 16.), k = kk - s * 16.; vec2 p = vPat.xy / ${PU}., h = vPat.zw / ${PU}.; if (k > 14.5) return c;
   vec2 w = fwidth(p); float px = max(w.x, w.y) + 1e-5; vec3 N = normalize(vNk.xyz), V = normalize(vEye); if (dot(N, V) < 0.) N = -N; float lum = dot(c, vec3(.3, .55, .15));
   if (k < 1.5) { if (k > .5) c *= grain(p, s, px); }

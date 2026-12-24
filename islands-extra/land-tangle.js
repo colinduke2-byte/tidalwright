@@ -34,11 +34,12 @@ export const LAND = {
   paths: [
     { id: 'tangle-honey', name: 'the honey-gatherer\'s way', threads: true, surface: 'soil', pts: [[2082.4, 2430.1], [2084.4, 2432.2], [2086.6, 2434], [2089.5, 2437.5]] },   // (threads: it goes between the trees; clearing them would move the Root walk, which is routed round them)
     { id: 'tangle-landing', name: 'the way from the Root landing to the crabbers\' camp', surface: 'soil', pts: [[2291, 2382], [2288, 2392], [2290, 2402], [2294, 2410], [2297, 2416], [2300, 2422], [2303, 2428], [2307, 2436], [2311, 2446], [2313.5, 2455]] },
+    { id: 'tangle-boatyard', name: 'across to the boatyard', surface: 'soil', pts: [[2288.8, 2394.6], [2286.3, 2393.6]] },
     { id: 'tangle-crossing', name: 'the crabbers\' way down to the channel', surface: 'soil', pts: [[2313, 2457], [2307, 2456], [2299.5, 2457.5]] },
     { id: 'tangle-creek', name: 'the way down to the creek', surface: 'soil', pts: [[2226, 2582], [2232, 2584], [2238, 2584]] },
     { id: 'tangle-reach', name: 'the way across the garden islet', surface: 'soil', pts: [[2318, 2593], [2327, 2597.5], [2338, 2597.5], [2348, 2595.5], [2357, 2592.5], [2368, 2593.8], [2380, 2592], [2390, 2587]] },
     { id: 'tangle-far', name: 'the way down to the far creek', surface: 'soil', pts: [[2143, 2643.5], [2141, 2649], [2140, 2655]] },
   ],
-  yards: [{ x: 2091, z: 2438, r: 8 }, { x: 2314, z: 2457, r: 9 }, { x: 2226, z: 2582, r: 8 }, { x: 2355, z: 2590, r: 7 }, { x: 2142, z: 2643, r: 7 }],
+  yards: [{ x: 2091, z: 2438, r: 8 }, { x: 2314, z: 2457, r: 9 }, { x: 2226, z: 2582, r: 8 }, { x: 2355, z: 2590, r: 7 }, { x: 2142, z: 2643, r: 7 }, { x: 2281, z: 2396, r: 8.2 }],   // the last: the boatyard by the Root landing (shoreyards-look.js)
   joins: [[2288, 2371, 14], [2297, 2458, 6], [2240, 2584, 6], [2317, 2592, 6], [2392, 2586, 6], [2140, 2657, 6]],   // the Root landing, and the banks where the punts tie up
 };

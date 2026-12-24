@@ -14,11 +14,13 @@
 //   rogue.glassNote()             what a barometer adds about it, or ''
 // The wave's shape lives in ocean.js (ocean.setRogue: the surface every boat and swimmer rides); nothing here touches the
 // sea while no wave is running.
-import { cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import { seamless } from './noise.js';
 import * as THREE from 'three';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { onShift, shiftXZ, shiftArray } from './origin.js';
+import { SHARED } from './shared.js';
+import { cutAir } from './hullcut.js';   // nothing of the sea inside a hull
+import { createWisps } from './foamtex.js';
 import { audio as sharedAudio } from './audio.js';   // Phase 11: the moving origin (places here are local metres)
 
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
@@ -122,34 +124,14 @@ export const rogueGap = (kind, sigma) => { const K = ROGUE[kind] || ROGUE.sea; r
 
 // ───────────────────────── Spume: spray torn off the crest of a wall of water ─────────────────────────
 function createSpume(scene, ocean) {
-  const N = ROGUE.spume.n, pos = new Float32Array(N * 3).fill(-999), vel = new Float32Array(N * 3), life = new Float32Array(N);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('aLife', new THREE.BufferAttribute(life, 1));
-  const uniforms = { uCol: { value: new THREE.Color('#f4fbff') }, uScale: { value: 800 } };
-  const mat = new THREE.ShaderMaterial({
-    uniforms, transparent: true, depthWrite: false,
-    vertexShader: /* glsl */`attribute float aLife; uniform float uScale; varying float vL;
-      void main() { vL = aLife; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
-        gl_PointSize = aLife > 0.0 ? clamp((0.9 + 2.2 * (1.0 - aLife)) * uScale / -mv.z, 1.5, 64.0) : 0.0; }`,
-    fragmentShader: /* glsl */`uniform vec3 uCol; varying float vL;
-      void main() { float d = length(gl_PointCoord - 0.5) * 2.0; if (vL <= 0.0 || d > 1.0) discard;
-        gl_FragColor = vec4(uCol, (1.0 - d) * (1.0 - d) * min(1.0, vL * 2.5) * 0.55);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-  const points = new THREE.Points(geo, mat);
-  points.frustumCulled = false; points.renderOrder = 6; points.visible = false; points.name = 'tw-rogue-spume'; cutAir(mat, '(modelMatrix * vec4(position, 1.0)).xyz');
-  const size = new THREE.Vector2();
-  points.onBeforeRender = (renderer, sc, camera) => { renderer.getDrawingBufferSize(size); uniforms.uScale.value = size.y * 0.5 * camera.projectionMatrix.elements[5]; };
+  const N = ROGUE.spume.n, W = createWisps(N, { size: 1.7, name: 'tw-rogue-spume', night: SHARED.night }), { pos, vel, life, uniforms } = W, points = W.mesh; cutAir(W.mesh.material, 'aP');   // (foamtex.js)
   if (scene) scene.add(points);
   let next = 0, debt = 0, seed = 7331;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   return {
     points,
     /** The origin moved (origin.js): the spume in flight. */
-    shift(dx, dz) { shiftArray(pos, dx, dz); geo.attributes.position.needsUpdate = true; },
+    shift(dx, dz) { shiftArray(pos, dx, dz); W.touch(points.visible ? 1 : 0); },
     /** R: the running wave (null: none); (vx, vz): where the viewer is; k: 0..1 how much spray. */
     update(dt, t, R, vx, vz, k) {
       if (R && k > 0) {
@@ -175,8 +157,7 @@ function createSpume(scene, ocean) {
         vel[i * 3 + 1] -= 6 * dt;
         alive++;
       }
-      if (alive > 0 || points.visible) { geo.attributes.position.needsUpdate = true; geo.attributes.aLife.needsUpdate = true; }
-      points.visible = alive > 0;
+      W.touch(alive); if (R) uniforms.uDir.value.set(R.dx, R.dz);
       if (ocean.look) uniforms.uCol.value.copy(ocean.look.foam.value);
     },
   };

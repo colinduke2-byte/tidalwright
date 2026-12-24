@@ -9,18 +9,7 @@
 // boat's after one distance test. Used inside functions only: ocean.js imports spray.js, which imports this.
 import { HULL, HULLX, HULL_GLSL } from './ocean.js';
 
-const GLSL = () => /* glsl */`
-  ${HULL_GLSL}
-  bool twCut(vec3 w, float top) {
-    if (uHullZ.z > 0.5) { vec3 b = twHullLocal(w); vec2 g = twHullGap(b); if (g.x < -0.015 && b.y < g.y + top) return true; }
-    for (int k = 0; k < NHX; k++) {
-      if (k >= uHullXN) break;
-      vec4 C = uHullXC[k], Z = uHullXZ[k]; vec2 d = w.xz - C.xy; if (Z.z < 0.5 || dot(d, d) > C.z) continue;
-      vec3 b = (uHullXInv[k] * vec4(w, 1.0)).xyz; vec2 g = twGapOf(b, twHullXSt(k, b.z), Z); if (g.x < -0.015 && b.y < g.y + top) return true;
-    }
-    return false;
-  }
-`;
+const GLSL = () => HULL_GLSL;   // (twCut: ocean.js)
 const must = (ok, what) => { if (!ok) throw new Error('hullcut: ' + what); };
 const head = (src, add) => { const i = src.search(/void\s+main\s*\(/); must(i >= 0, 'no main()'); return src.slice(0, i) + add + '\n' + src.slice(i); };
 const first = (src, add) => { let n = 0; const o = src.replace(/void\s+main\s*\(\s*(void)?\s*\)\s*\{/, (m) => { n++; return m + '\n' + add; }); must(n, 'no main()'); return o; };
