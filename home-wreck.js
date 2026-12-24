@@ -147,7 +147,7 @@ let MAT = null;
 export function homeWreckMaterial() {
   return MAT ??= makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'home-wreck', onShader(sh) {
     // the grain first, on the bare wood; what has settled and grown on it (wreckLook) goes over that. Close by only: a few metres off it would shimmer
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `vec3 hwBare = diffuseColor.rgb;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `vec3 hwBare = diffuseColor.rgb, hwN = normal;
     if (vGrn.z > 0.5) {
       float gk = 1.0 - smoothstep(9.0, 22.0, length(vTwWorld - cameraPosition));
       if (gk > 0.0) { vec4 g1 = texture2D(uCoTex, vec2(vGrn.x * 0.12, vGrn.y * 1.7)), g2 = texture2D(uCoTex, vec2(vGrn.x * 0.35 + 0.3, vGrn.y * 5.0));
@@ -155,7 +155,7 @@ export function homeWreckMaterial() {
     }
     #include <normal_fragment_maps>`);
     wreckLook(sh);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'if (vGrn.z < -0.5) diffuseColor.rgb = mix(diffuseColor.rgb, hwBare, 0.78);\n#include <emissivemap_fragment>');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'if (vGrn.z < -0.5) { diffuseColor.rgb = mix(diffuseColor.rgb, hwBare, 0.78); normal = normalize(mix(normal, hwN, 0.85)); }\n#include <emissivemap_fragment>');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aGrn; varying vec3 vGrn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrn = aGrn;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGrn;');
   } });
