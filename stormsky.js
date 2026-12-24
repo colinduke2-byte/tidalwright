@@ -54,17 +54,18 @@ export const STORM_GLSL = /* glsl */`
       // the rain: how much of it the line of sight goes through before it meets the base or comes out behind
       float Rr = E.x, tb = Hb / max(el, 1e-4), pr = perp / E.y, hf = sqrt(max(0.0, Rr * Rr - pr * pr)), t0 = max(dist * c - hf, 0.0), t1 = min(dist * c + hf, tb), rain = C.z * k;
       if (t1 > t0 && hf > 0.0 && rain > 0.01) {
-        float ym = el * dist, lean = C.x * 0.62 * (1.0 - 0.3 * C.w), across = perp - lean * ym;
-        vec2 rn = textureLod(uCloudTex, vec3(across / 5200.0 + E.z * 0.13 + uCloudOff.w * 2.0, ym / 30000.0 + uCloudOff.w * 9.0, 2.0), 0.5).rg;
+        float ym = el * dist, up1 = clamp(ym / Hb, 0.0, 1.0), lean = (C.x * 0.62 + (C.x < 0.0 ? -0.55 : 0.55)) * (1.0 - 0.3 * C.w), across = perp - lean * ym * (1.45 - 0.45 * up1);   // (never quite upright, and trailing more the lower it gets)
+        vec2 rn = textureLod(uCloudTex, vec3(across / 5200.0 + E.z * 0.13 + uCloudOff.w * 2.0, ym / 9000.0 + uCloudOff.w * 9.0, 2.0), 0.5).rg;
         vec2 rw = textureLod(uCloudTex, vec3(across / 21000.0 + E.z * 0.41 + uCloudOff.w, ym / 60000.0, 2.0), 0.0).rg;
-        float shaft = 0.16 + 1.5 * smoothstep(0.34, 0.66, rw.r) + 1.0 * (rn.r - 0.45) * (1.0 - 0.7 * C.w);
+        // (veils, not columns: some rain falls everywhere under the base, thicker towards the cloud. With next to none between the shafts the sky showed there as bright straight bars)
+        float shaft = (0.62 + 0.85 * smoothstep(0.22, 0.78, rw.r) + 0.85 * (rn.r - 0.45) * (1.0 - 0.7 * C.w)) * (0.72 + 0.75 * up1 * up1);
         float tau = max(0.0, (t1 - t0) / Rr * shaft * rain * 1.5) * smoothstep(0.05, 0.95, hf / Rr + (rw.g - 0.5) * 0.7), a = 1.0 - exp(-tau); a = min(a, 0.94);
         vec3 cc = mix(uStormVeil * (0.80 + 0.40 * rn.g), ink * 1.1, 0.45 * smoothstep(0.35, 1.0, ym / Hb)); cc = mix(cc, mix(uHzCol, uCloudLit, 0.3), 0.42 * C.w);
         cc += uGlowCol * (pow(sd, 5.0) * uGlowK * 0.45 * exp(-tau));                                    // the sun behind it shows through where it is thin
-        float foot = (1.0 - smoothstep(4.0, 34.0, el * max(t0, 60.0) - 16.0 * (rn.g - 0.5))) * smoothstep(0.10, 0.55, tau) * smoothstep(200.0, 1400.0, t0);
-        cc = mix(cc, mix(uHzCol, uCloudLit, 0.55), foot * 0.42);                                         // the sea beaten white under it
+        float foot = exp(-max(el * max(t0, 60.0) + 60.0 * (rn.g - 0.5), 0.0) / 70.0) * smoothstep(0.10, 0.9, tau) * smoothstep(200.0, 1400.0, t0);
+        cc = mix(cc, mix(uStormVeil * 1.15, uHzCol, 0.7), foot * 0.75);                                   // it goes into the sea in haze (a paler foot with a top of its own drew a level strip along the horizon)
         cc += vec3(0.18, 0.31, 0.70) * (fl * 0.55 * exp(-pow((s - B.w * 0.03) * dist / R, 2.0)));
-        cc = mix(cc, uHzCol, E.w * (0.55 + 0.35 * exp(-el * 60.0)));
+        cc = mix(cc, uHzCol, E.w * 0.62);
         acc += T * a * cc; T *= 1.0 - a;
       }
       // the bolt, between the base and the sea

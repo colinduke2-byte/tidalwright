@@ -384,7 +384,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
       dome.mesh.visible = !camera || camera.position.y > SEA.y - 0.5;
       // Clouds: colours and cover from the palette, fading out in fog; they drift with the wind.
       dome.clouds.mesh.visible = dome.mesh.visible;
-      cu.uCloudLit.value.copy(P.cLit); cu.uCloudShade.value.copy(P.cShade); cu.uCloudCov.value = P.cCov; cu.uCloudK.value = 1 - 0.92 * wx.fog;
+      cu.uCloudLit.value.copy(P.cLit); cu.uCloudShade.value.copy(P.cShade); cu.uCloudCov.value = P.cCov; cu.uCloudNight.value = night; cu.uCloudK.value = 1 - 0.92 * wx.fog;
       if (wx.flash > 0) { cu.uCloudLit.value.lerp(WX_FLASH, 0.7 * wx.flash); cu.uCloudShade.value.lerp(WX_FLASH, 0.4 * wx.flash); }
       { const w = ocean?.wind, sp = (w ? 2 + w.speed : 6) * 0.00004 * dt, dir = w ? w.dir : 0.8;
 const o = cu.uCloudOff.value;
