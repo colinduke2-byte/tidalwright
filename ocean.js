@@ -1318,8 +1318,8 @@ const WATER_FRAG = /* glsl */`
       // The picture is shifted over the water by the smooth waves' slope alone (bendS), as many metres as the seabed there is deep, up to
       // BEND.max: the depth map's own smooth depth, not the distance to whatever stands in this pixel, which jumps at every edge and cut copies out of it.
       vec3 sh = (viewMatrix * vec4(-bendS.x, 0.0, -bendS.y, 0.0)).xyz * (${glf(BEND.max / 4)} * clamp(dC, 0.0, 4.0) * (1.0 - smoothstep(0.0, 0.4, uDive) * 0.5) / zW);
-      vec2 ruv = suv + sh.xy * vec2(uGrabPx.x / uGrabPx.y, 1.0) * (0.5 * uGrabInfo.w) + (suv - 0.5) * sh.z;
-      ruv = 1.0 - abs(1.0 - abs(ruv));   // (nothing to look up beyond the edge of the picture: there it is folded back. Bringing the shift to nothing at the edge pulled what lay there into long stripes)
+      vec2 dv = sh.xy * vec2(uGrabPx.x / uGrabPx.y, 1.0) * (0.5 * uGrabInfo.w) + (suv - 0.5) * sh.z, eg = mix(suv, 1.0 - suv, step(0.0, dv));
+      vec2 ruv = suv + dv * eg / sqrt(eg * eg + 6.0 * dv * dv + 1e-9);   // (nothing to look up beyond the edge of the picture. The shift comes to nothing there over a way in keeping with its size, so what lies there is drawn at most some 1.7 times as large: over a fixed narrow border it was pulled into long stripes)
       float thick1 = (twViewZ(texture2D(uGrabDepth, ruv).r) - zW) * toPath;
       // What is close under the surface is hardly shifted (a pile runs on unbroken at the waterline), and neither is a look-up that would land on it from beside it (or it is seen twice).
       float shF = clamp(min(thick0, max(thick1, 0.0)) * cosT * 2.8, 0.0, 1.0);
