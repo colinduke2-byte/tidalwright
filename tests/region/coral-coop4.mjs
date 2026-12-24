@@ -2,9 +2,8 @@
 // a shared machine: run it alone, a few minutes on software GL:
 //   node --import ./tests/zone/on-index.mjs tests/region/coral-coop4.mjs
 // The host starts in the chain (?region=coral), three guests at home on saves of their own days (2, 40 and 300; the host's is 9).
-//   1. they join the host's game. The first joins from its own helm: it is put aboard the host's boat and its own loader carries it
-//      into the chain with her (the fleet crossing). The other two are swimming at home: they are told the host made landfall at the
-//      far coral chain and Join the fleet: each crosses into the chain (its own loader, the host's origin) and comes aboard;
+//   1. they join the host's game, each from its own helm: it is put aboard the host's boat, 10 km off in the same sea, and the shore, its
+//      tables and its people come in round it there. Nobody is asked to Join the fleet: there is one sea, and they are in it;
 //   2. under way in the chain: the host's boat each guest holds is where the host had her, and each guest is where it stood, within
 //      0.05 m (the same measure as tests/coop/fleet-voyage.mjs);
 //   3. the villagers of Brightwater stand in the same places on every page (village.js whereAt at each page's own hour);
@@ -14,8 +13,11 @@
 //      clock on every page (the host's day, net.js sharedDay);
 //   6. room aboard the reef outrigger (task 1.6; she takes two): the host takes her (the tier with regionYard 'coral') while the
 //      three guests are on deck; every page fits her; the host lets the last two places go, those two are told politely there is no
-//      room and go over the side, and one put on her deck again (as Join the fleet does) is refused again;
+//      room and go over the side, and one put on her deck again is refused again;
 //   7. no console errors on any page. Prints ALL PASS.
+// What had a meaning only while the chain was a sea of its own (Phase 12): two guests swimming at home, left behind there, are offered Join the
+// fleet, cross on it and are told so. In the one sea it is never offered (voyage.js joinable: host and guest are in the same world); the open sea
+// outside it still has it: tests/coop/fleet-voyage.mjs.
 import { createRequire } from 'module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const port = process.argv[2] || '8753';
@@ -51,29 +53,21 @@ const G = [B, C, D], ALL = [A, ...G];
 console.log(`four pages open (${secs()} s)`);
 const adv = async (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) { for (const p of ALL) await p.evaluate((x) => __tw.advance(x), dt); await A.waitForTimeout(20); } };
 
-// ---- 1. join, and Join the fleet into the chain ----
+// ---- 1. join: aboard the host's boat, at the chain ----
 await A.evaluate(() => { __tw.weather.force('calm', { instant: true }); });
 const h = await A.evaluate(() => __tw.net.host({ name: 'Ana', pal: 'islander' }));
-// guest 1 joins from the helm of its own boat (it is put aboard the host's boat and its loader carries it across with her: the fleet
-// crossing); guests 2 and 3 are swimming at home, so they are left behind and Join the fleet
-for (const p of [C, D]) await p.evaluate(() => { const b = __tw.boat.position; __tw.player.setMode('swim', { x: b.x + 6, z: b.z }); });
 const js = [];
 for (const [k, p] of G.entries()) js.push(await p.evaluate(([c, n]) => __tw.net.join(c, { name: n, pal: 'coral' }), [h.code, ['Ben', 'Cai', 'Dee'][k]]));
 ok('four players in one game', h.ok && js.every((j) => j.ok), js.map((j) => j.reason || 'in'));
 await adv(60);
-// (the notice's words are checked in tests/region/coral-coop-node.mjs: on these new saves the guided first hour may hold it, as it holds
-// other notes, hour-flag.js; the pause menu offers Join the fleet either way)
-const told = await Promise.all([C, D].map((p) => p.evaluate(() => ({ can: __twVoyage.joinable(), menu: __tw.menu.extras.some((e) => /join the fleet/i.test(String(e.label || e.text || e.name || ''))) }))));
-ok('the two left at home can join the fleet into the chain (the pause menu offers it)', told.every((t) => t.can === 'coral' && t.menu), told);
-const g1 = await B.evaluate(() => ({ rg: __R.REGION.id, mode: __tw.player.mode, can: __twVoyage.joinable() }));
-ok('the guest who joined at the helm crossed into the chain with the host\'s boat (nothing to join)', g1.rg === 'coral' && g1.mode === 'crew' && g1.can === null, g1);
-const joined = [];
-for (const p of [C, D]) { joined.push(await p.evaluate(async () => { const j = await __twVoyage.join(); return { ok: j.ok, text: j.text }; })); await adv(5); }
 await adv(30);
-const where = await Promise.all(ALL.map((p) => p.evaluate(() => ({ rg: __R.REGION.id, ox: __O.ORIGIN.x, oz: __O.ORIGIN.z, mode: __tw.player.mode, loader: __tw.regionLoader.state }))));
-ok('each of the two joins the fleet: the chain, aboard', joined.every((j) => j.ok && /^You join the fleet at the far coral chain, aboard your host's boat\./.test(j.text)), joined.map((j) => j.text));
-ok('all four are in the chain on the same origin', where.every((w) => w.rg === 'coral' && w.loader === 'coral' && w.ox === where[0].ox && w.oz === where[0].oz), where);
-ok('the three guests stand on the host\'s deck', where.slice(1).every((w) => w.mode === 'crew'), where.map((w) => w.mode));
+for (let i = 0; i < 60; i++) { if ((await Promise.all(G.map((p) => p.evaluate(() => __tw.regionLoader.state === 'coral' && __tw.player.mode === 'crew')))).every(Boolean)) break; await adv(10); }
+const where = await Promise.all(ALL.map((p) => p.evaluate(() => { const b = __tw.boat.position, q = __tw.player.position, N = __tw.regionLoader.near && __tw.regionLoader.near.get('coral');
+  return { rg: __R.REGION.id, world: __R.worldId(), ox: __O.ORIGIN.x, oz: __O.ORIGIN.z, mode: __tw.player.mode, loader: __tw.regionLoader.state, people: !!(N && N.shown), join: __twVoyage.joinable(), menu: __tw.menu.extras.some((e) => /join the fleet/i.test(String(e.label || ''))), boat: [b.x, b.z], off: Math.hypot(q.x - b.x, q.z - b.z) }; })));
+ok('all four are at the chain, in the one sea, on the same origin', where.every((w) => w.rg === 'coral' && w.world === 'home' && w.loader === 'coral' && w.ox === where[0].ox && w.oz === where[0].oz), where.map((w) => [w.rg, w.world, w.loader, w.ox, w.oz]));
+ok('the chain\'s people and life are in on every page', where.every((w) => w.people), where.map((w) => w.people));
+ok('the three guests stand on the host\'s deck, and all four pages have her in one place', where.slice(1).every((w) => w.mode === 'crew' && w.off < 12 && Math.hypot(w.boat[0] - where[0].boat[0], w.boat[1] - where[0].boat[1]) < 2), where.map((w) => [w.mode, +w.off.toFixed(1), w.boat.map(Math.round)]));
+ok('nobody is asked to join a fleet they are already with', where.every((w) => w.join === null && !w.menu), where.map((w) => w.join));
 console.log(`joined (${secs()} s)`);
 
 // ---- 2. under way: no desync over 0.05 m ----
@@ -146,7 +140,7 @@ await adv(40);
 const lim = await Promise.all(ALL.map((p) => p.evaluate(() => ({ tier: __tw.yard.shown.tier, carries: __tw.boat.carries }))));
 ok('every page sails the host\'s reef outrigger and knows she takes two', reefTier >= 0 && lim.every((c) => c.tier === reefTier && c.carries && c.carries.n === 2 && c.carries.name === 'Reef outrigger'), lim);
 await adv(90);   // the host lets the last two places go; those two ask again, are refused and go over the side
-await D.evaluate(() => { __said.push('(put aboard again)'); __tw.crew.standAt(0, 0.5); });   // one of them is put on her deck again (as Join the fleet does)
+await D.evaluate(() => { __said.push('(put aboard again)'); __tw.crew.standAt(0, 0.5); });   // one of them is put on her deck again 
 await adv(60);
 const room = await Promise.all(G.map((p) => p.evaluate(() => ({ mode: __tw.player.mode, seat: __tw.crew.mySeat, said: __said.slice() }))));
 const NO_ROOM = 'The reef outrigger takes two, and both places are taken. There is no room aboard for you.';
