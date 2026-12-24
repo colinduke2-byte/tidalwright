@@ -58,7 +58,7 @@ export const STORM_GLSL = /* glsl */`
         vec2 rn = textureLod(uCloudTex, vec3(across / 5200.0 + E.z * 0.13 + uCloudOff.w * 2.0, ym / 9000.0 + uCloudOff.w * 9.0, 2.0), 0.5).rg;
         vec2 rw = textureLod(uCloudTex, vec3(across / 21000.0 + E.z * 0.41 + uCloudOff.w, ym / 60000.0, 2.0), 0.0).rg;
         // (veils, not columns: some rain falls everywhere under the base, thicker towards the cloud. With next to none between the shafts the sky showed there as bright straight bars)
-        float shaft = (0.62 + 0.85 * smoothstep(0.22, 0.78, rw.r) + 0.85 * (rn.r - 0.45) * (1.0 - 0.7 * C.w)) * (0.72 + 0.75 * up1 * up1);
+        float shaft = (0.50 + 1.05 * smoothstep(0.22, 0.78, rw.r) + 1.0 * (rn.r - 0.45) * (1.0 - 0.7 * C.w)) * (0.72 + 0.75 * up1 * up1);
         float tau = max(0.0, (t1 - t0) / Rr * shaft * rain * 1.5) * smoothstep(0.05, 0.95, hf / Rr + (rw.g - 0.5) * 0.7), a = 1.0 - exp(-tau); a = min(a, 0.94);
         vec3 cc = mix(uStormVeil * (0.80 + 0.40 * rn.g), ink * 1.1, 0.45 * smoothstep(0.35, 1.0, ym / Hb)); cc = mix(cc, mix(uHzCol, uCloudLit, 0.3), 0.42 * C.w);
         cc += uGlowCol * (pow(sd, 5.0) * uGlowK * 0.45 * exp(-tau));                                    // the sun behind it shows through where it is thin

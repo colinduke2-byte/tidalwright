@@ -1166,7 +1166,7 @@ const WATER_FRAG = /* glsl */`
         // (close by, each small ripple covers many pixels: bent by it in full the picture was folded over and over, and drew thin contour loops.
         //  There it is bent by the broad waves and only stirred by the small ones: whole, with a wobbling edge)
         float whole = 1.0 - smoothstep(10.0, 45.0, camDist);
-        float own = (1.0 - smoothstep(1.5, 7.0, hullG)) * smoothstep(6.0, 16.0, camDist) * uHullZ.z * (1.0 - uDive);   // (the water close beside her own side)
+        float own = (1.0 - smoothstep(2.0, 13.0, hullG)) * smoothstep(6.0, 16.0, camDist) * uHullZ.z * (1.0 - uDive);   // (the water close beside her own side)
         vec3 Nr = normalize(mix(N, Nd, 0.5 - 0.36 * whole));
         vec3 Rw = reflect(-V, Nr);
         vec4 rd = uReflMat * vec4(Rw, 0.0);
@@ -1190,6 +1190,7 @@ const WATER_FRAG = /* glsl */`
         rough *= 1.0 - 0.75 * own;   // (beside her own side the picture is short and strong whatever the sea: her red, her sails, joined to her at the waterline)
         float rfres = 1.0 - mix(max(V.y, 0.0), ndv, 0.5);
         float ramt = clamp(0.18 + 0.78 * rfres * rfres * rfres + 0.2 * glassy, 0.0, 0.94) * (1.0 - 0.72 * rough) * (1.0 - 0.8 * uDive);
+        ramt = mix(ramt, max(ramt, 0.74 * (1.0 - smoothstep(0.35, 0.75, V.y))), own);   // (seen slantwise, that is)
         // and the far end of a long reflection gives out in patches (a facet turned away from the object shows sky, not it)
         float rbreak = smoothstep(0.30, 0.62, d1.g * 0.5 + rn.r * 0.3 + rn.b * 0.2);
         // In a chop, where the ripples squeeze the picture many times over, only a hair of it shows: threads, not patches. Those are left out
@@ -1202,7 +1203,7 @@ const WATER_FRAG = /* glsl */`
         occl *= mix(1.0, mix(1.0, 1.0 - smoothstep(3.0, 16.0, dBoat), chopK), (1.0 - smoothstep(30.0, 60.0, dBoat)) * step(0.0, uBioPts[0].w));
         reflCol = twToLin(rf.rgb) * 0.86;   // (water gives back a little less than it is shown)
         col = mix(col, reflCol, occl * ramt);
-        alpha = max(alpha, occl * ramt * 0.95);
+        alpha = max(alpha, occl * ramt * 0.95); alpha = max(alpha, occl * own * 0.92);
         occl *= 1.0 - 0.72 * rough;
       }
     }
