@@ -692,7 +692,7 @@ function makeCharacter(opts, steps) {
     if (boot && !(cloth && !C.roll)) g.loft([[0.238, 0.073, 0.079, -0.011, hx], [0.262, 0.076, 0.082, -0.011, hx], [0.272, 0.069, 0.075, -0.011, hx]], 10, C.bootLight, { capB: false, capTCol: C.sole });   // the boot's rim
     if (shoe && !(cloth && !C.roll)) g.loft([[0.094, 0.053, 0.057, -0.004, hx], [0.108, 0.056, 0.06, -0.004, hx], [0.116, 0.051, 0.055, -0.004, hx]], 10, C.bootLight, { capB: false, capTCol: C.sole });   // the shoe's collar
     if (!cloth) g.part((x, y, z, o) => { o[0] = lg.hip.userData.i; o[1] = lg.knee.userData.i; o[2] = 0.5; }, 60);   // (halfway between thigh and shin, so it stays on the point of a bent knee)
-    g.det(() => { if (!cloth) g.blob(hx, 0.452, 0.052, 0.034, 0.03, 0.02, C.skin, 0, 0, 0, 7, 4); });      // kneecap
+    g.det(() => { if (!cloth) g.blob(hx, 0.452, 0.045, 0.036, 0.034, 0.018, C.skin, 0, 0, 0, 7, 4); });      // kneecap
     if (cloth && C.knees) g.at(TRS(hx, 0.46, slops ? 0.105 : 0.093, -0.05)).add(new THREE.CircleGeometry(0.05, 7), TRS(0, 0, 0, 0, 0, 0, 1, 1.25, 1), C.shortsShade).at(null);   // the knees doubled with a patch (A6)
     // foot: a rounded wedge, on a sandal or in a boot
     if (due()) yield;
@@ -1957,6 +1957,7 @@ const FID_DUR = { stretch: 2.8, sky: 2.6, shade: 2.8, look: 2.0, hat: 1.7, knife
 const FID_LIST = [];
 export function setCharacterWeather(w) { ENV.weather = w ?? null; }
 
+export const GRASP = { x: 0.025, y: -0.062 };   // a bar held in the fist: its middle line this far in from the wrist's own (x, plus the bar's half thickness) and past it (y)
 const BRIM = { hat: [0.29, 0.03, 0.2], cap: [0.165, 0.03, 0.09], souwester: [0.19, 0.0, 0.1] };   // (a knitted cap and a kerchief sit tight: nobody holds those)
 export function createAnimator(rig) {
   const P = mk({}), cur = mk({}), CR = mk({}), BR = mk({}), XF = mk({}), D = rig.dims;
@@ -2691,10 +2692,11 @@ export function createAnimator(rig) {
   }
   // A hand closed round a bar (the tiller, a wheel's rim, a ladder's rung): the bar lies in the hollow of the palm, across the
   // fingers, and the arm is set again so that the wrist is where that puts it. p: a point on the bar's middle line, dir: along
-  // it (world); ext: how far the hand is laid back over the bar (rad); most: the furthest the wrist turns (rad).
-  function clasp(ar, p, dir, ext, w, wing = 0, most = 1.6 - 0.2 * wing, thumb = false) {   // (thumb: dir is the way the thumb points; else whichever way along the bar is nearer)
+  // it (world); r: its half thickness (the fist closes that far, and no further); ext: how far the hand is laid back over the bar (rad); most: the furthest the wrist turns (rad).
+  function clasp(ar, p, dir, r, ext, w, wing = 0, most = 1.6 - 0.2 * wing, thumb = false) {   // (thumb: dir is the way the thumb points; else whichever way along the bar is nearer)
     if (w < 0.004) return;
-    const k = rig.root.scale.y || 1;
+    const k = rig.root.scale.y || 1, L = ar === rig.L, gx = GRASP.x + r, shut = clamp(1 - (r - 0.013) * 27, 0.35, 1), g0 = L ? cur.gL : cur.gR;
+    rig.setGrip(L ? 'L' : 'R', g0 + (shut - g0) * w);
     for (let i = 0; i < 3; i++) {
       ar.el.updateWorldMatrix(true, false); ar.el.getWorldQuaternion(qP); qH.copy(qP).invert();
       if (i === 0) ext *= sstep((v0.set(0, 1, 0).applyQuaternion(qP).y - 0.25) / 0.5);   // (laid over it only by a hand that comes down on it)
@@ -2703,15 +2705,15 @@ export function createAnimator(rig) {
       vx.crossVectors(v1, v0); mB.makeBasis(vx, v1, v0); qH.setFromRotationMatrix(mB);
       const ang = 2 * Math.acos(clamp(Math.abs(qH.w), 0, 1)); if (ang > most) qH.slerp(qI, 1 - most / ang);
       qP.multiply(qH);      // the hand in the world
-      if (i < 2) { v2.set(-ar.side * D.gripX, D.gripY, 0).multiplyScalar(k).applyQuaternion(qP); rig.chest.worldToLocal(vW.copy(p).sub(v2)); reach(ar, vW, w, D.fore, wing); }
+      if (i < 2) { v2.set(-ar.side * gx, GRASP.y, 0).multiplyScalar(k).applyQuaternion(qP); rig.chest.worldToLocal(vW.copy(p).sub(v2)); reach(ar, vW, w, D.fore, wing); }
     }
-    place(ar, p, w, wing);
+    place(ar, p, w, wing, gx, GRASP.y);
   }
   // The hand put at a place (world) and turned as qP says (world), the arm behind it: the place lies in the hollow of the fist, or
   // under the flat palm (inX: how far off the palm's middle plane).
-  function place(ar, p, w, wing = 0, inX = D.gripX) {
+  function place(ar, p, w, wing = 0, inX = D.gripX, inY = D.gripY) {
     if (w < 0.004) return;
-    v2.set(-ar.side * inX, D.gripY, 0).multiplyScalar(rig.root.scale.y || 1).applyQuaternion(qP); rig.chest.worldToLocal(vW.copy(p).sub(v2)); reach(ar, vW, w, D.fore, wing);
+    v2.set(-ar.side * inX, inY, 0).multiplyScalar(rig.root.scale.y || 1).applyQuaternion(qP); rig.chest.worldToLocal(vW.copy(p).sub(v2)); reach(ar, vW, w, D.fore, wing);
     ar.el.updateWorldMatrix(true, false); ar.el.getWorldQuaternion(qH).invert(); ar.hand.quaternion.slerp(qH.multiply(qP), w);
   }
   // the flat of the hand on his own thigh, the fingers toward the knee and a little in, the thumb on the inside
@@ -2887,15 +2889,15 @@ export function createAnimator(rig) {
     if (dir) { v2.copy(dir); const rodIn = S.tool === 'rod'; aimWrist(rig.R, v2, st.aimR, rodIn); aimWrist(rig.L, v2, st.aimL, rodIn); }
     else { if (st.aimR > 0.004 || rig.R.hand.quaternion.w < 0.9999) rig.R.hand.quaternion.slerp(qFK.identity(), 1 - st.aimR * 0.9); rig.L.hand.quaternion.slerp(qFK.identity(), 1 - st.aimL * 0.9); }
     if (st.knee & 1) onKnee(rig.L, rig.LL, st.wL); if (st.knee & 2) onKnee(rig.R, rig.RL, st.wR);
-    if (st.onHat && st.wL > 0.004) { v3.set(0.75, 0, -0.66).applyQuaternion(rig.hat.getWorldQuaternion(qP)); vP.copy(gL); clasp(rig.L, vP, v3, 0, st.wL, 0.3); }
+    if (st.onHat && st.wL > 0.004) { v3.set(0.75, 0, -0.66).applyQuaternion(rig.hat.getWorldQuaternion(qP)); vP.copy(gL); clasp(rig.L, vP, v3, 0.013, 0, st.wL, 0.3); }
     if (st.shade > 0.004 && st.wL > 0.004) {      // the flat of the hand over the brow, level, like the peak of a cap
       rig.parts.brows.updateWorldMatrix(true, false); vP.set(0.05, 0.03, 0.055).applyMatrix4(rig.parts.brows.matrixWorld);
       mB.makeBasis(v0.set(0.2, 1, 0).normalize(), v1.set(1, -0.2, 0).normalize(), v2.set(0, 0, -1)); rig.head.getWorldQuaternion(qP).multiply(qH.setFromRotationMatrix(mB)); place(rig.L, vP, st.wL, 0.5, 0);
     }
-    if (S.transit && S.transit.kind === 'ladder' && st.world === 7) for (const [ar, g, w] of [[rig.L, gL, st.wL], [rig.R, gR, st.wR]]) { v3.set(-ar.side, 0, 0).applyQuaternion(rig.root.getWorldQuaternion(qP)); vP.copy(g); clasp(ar, vP, v3, 0, w, 0, 1.6, true); }
+    if (S.transit && S.transit.kind === 'ladder' && st.world === 7) for (const [ar, g, w, up] of [[rig.L, gL, st.wL, S.transit.upL || 0], [rig.R, gR, st.wR, S.transit.upR || 0]]) { v3.set(-ar.side * (1 - up), up, 0).normalize().applyQuaternion(rig.root.getWorldQuaternion(qP)); vP.copy(g); clasp(ar, vP, v3, 0.016, 0, w, 0, 1.6, true); }
     // the hands close round what they steer with: the bar in the hollow of the palm
-    if (mode === 'helm' && S.tiller && S.tillerDir) { const l = (S.tillerSide ?? -1) > 0; vP.copy(S.tiller); vP.y -= 0.02; { const ar = l ? rig.L : rig.R; rig.chest.worldToLocal(v0.copy(vP)); v0.x -= ar.side * D.shX; v0.y -= D.shY; clasp(ar, vP, S.tillerDir, 0.55, l ? st.wL : st.wR, 1 - sstep((v0.length() / (D.upper + D.fore) - 0.72) / 0.25)); } }   // (a tiller close beside him, on the small boats: the elbow goes out, so the hand still comes down across it)
-    else if (mode === 'wheel' && S.wheelDL) { clasp(rig.L, S.wheelL, S.wheelDL, 0.3, st.wL); clasp(rig.R, S.wheelR, S.wheelDR, 0.3, st.wR); }
+    if (mode === 'helm' && S.tiller && S.tillerDir) { const l = (S.tillerSide ?? -1) > 0; vP.copy(S.tiller); vP.y -= 0.0225; { const ar = l ? rig.L : rig.R; rig.chest.worldToLocal(v0.copy(vP)); v0.x -= ar.side * D.shX; v0.y -= D.shY; clasp(ar, vP, S.tillerDir, S.barR ?? 0.025, 0.55, l ? st.wL : st.wR, 1 - sstep((v0.length() / (D.upper + D.fore) - 0.72) / 0.25)); } }   // (a tiller close beside him, on the small boats: the elbow goes out, so the hand still comes down across it)
+    else if (mode === 'wheel' && S.wheelDL) { clasp(rig.L, S.wheelL, S.wheelDL, S.barR ?? 0.03, 0.3, st.wL); clasp(rig.R, S.wheelR, S.wheelDR, S.barR ?? 0.03, 0.3, st.wR); }
     if (S.hold) {   // the spear or the gun as he carries it (the look only: the shot is worked out from the hand as posed above)
       HA.mb = st.mb; HA.cw = st.cw; HA.asc = mode === 'dive' ? st.asc : 0; HA.duck = mode === 'dive' ? st.duckK : 0; HA.bed = S.mode === 'dive' ? S.bed ?? 0 : 0; HA.ph = st.ph;
       HA.free = !(S.transit && S.transit.kind !== 'hop') && mode !== 'helm' && mode !== 'sails' && mode !== 'wheel';

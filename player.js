@@ -29,6 +29,7 @@ import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's dock de
 import { createSpearKit, SHAFT_TAIL } from './spear.js';
 import { ensureBoarding, boardRoute, descendRoute, jumpRoute, onSwimDeck, nearestPoint, nearestHead, BOARD } from './ladders.js';   // boarding ladders: the way aboard each boat without passing through her
 import { constrain, deckY as deckTop } from './crew.js';
+import { helmSheet } from './crew-stations.js';
 import { touch } from './watertouch.js';   // splashes, rings, foam, drips: what everything small does to the water
 import { createFootmarks } from './footmarks.js';
 import { onShift, shiftXZ, shiftObjects, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
@@ -220,6 +221,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const GD = GS.dir, fireDir = new THREE.Vector3(0, 0, 1), _gw = new THREE.Vector3();   // where the gun points (smoothed), and the shot's line
   const AT = { kind: 'hop', u: 0, fromSeat: false, toSeat: false, edge: null, edgeR: null, down: false };
   const _deckN = new THREE.Vector3(0, 1, 0), groundUnder = (x, z) => surfaceAt(x, z, position.y + 0.45);   // for the foot planting
+  const helmLine = {};
   const HS = { mode: 'helm', rudder: 0, trim: 0, tiller: null, tillerSide: -1, wheelL: new THREE.Vector3(), wheelR: new THREE.Vector3(), tillerDir: new THREE.Vector3(), wheelDL: new THREE.Vector3(), wheelDR: new THREE.Vector3() };
   const _edge = new THREE.Vector3(), _edgeR = new THREE.Vector3(), _hl = new THREE.Vector3(), _hr = new THREE.Vector3(), _tool = new THREE.Vector3(), _till = new THREE.Vector3();
   const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _bq = new THREE.Quaternion(), _yq = new THREE.Quaternion(), _ye = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -579,6 +581,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       hand(2 * Math.floor((n + 1) / 2), 1, gL, _hl); hand(2 * Math.floor(n / 2) + 1, -1, gR, _hr);
       const kf = T.hands ? damp(9, dt) : 1; T.hands = T.hands || { l: _hl.clone(), r: _hr.clone() };
       for (const [h, to] of [[T.hands.l, _hl], [T.hands.r, _hr]]) { const d = h.distanceTo(to); if (d > 1e-5) h.lerp(to, Math.min(kf, dt * HAND_V / d)); }   // (never flung to the next hold)
+      { const up = gL[1] - R[R.length - 1][1] > 0.35, near = (h, g) => (up ? clamp(1.25 - Math.hypot(h.x - g[0], h.y - g[1], h.z - g[2]) * 5, 0, 1) : 0); T.upL = near(T.hands.l, gL); T.upR = near(T.hands.r, gR); }   // (her upright hand-holds are held like a post, not like a rung)
       toWorld(T.hands.l, _edge, t); toWorld(T.hands.r, _edgeR, t);
     } else if (P && T.kind === 'climb') {
       const L = P.line, top = L[L.length - 1];
@@ -1716,7 +1719,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (T) {
       AT.kind = T.kind; AT.u = T.kind === 'climb' ? (T.path ? rollU(T.ua) : T.ua) : (T.path && T.kind !== 'hop' && T.kind !== 'dive') ? T.ua : T.pu ?? clamp(T.t / T.dur, 0, 1); AT.fromSeat = T.fromSeat; AT.toSeat = T.toSeat;
       AT.edge = T.path ? (T.kind === 'climb' || T.kind === 'ladder' ? _edge : null) : T.kind === 'climb' ? _edge.set(T.x + T.ex, T.y + T.ey, T.z + T.ez) : null;
-      AT.edgeR = T.path && T.kind === 'ladder' ? _edgeR : null; AT.down = !!T.down; AT.rungPh = T.path && T.kind === 'ladder' ? T.rungPh ?? null : null;
+      AT.edgeR = T.path && T.kind === 'ladder' ? _edgeR : null; AT.upL = T.upL || 0; AT.upR = T.upR || 0; AT.down = !!T.down; AT.rungPh = T.path && T.kind === 'ladder' ? T.rungPh ?? null : null;
       AS.transit = AT;
     } else {
       AS.transit = null;
@@ -1800,9 +1803,11 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       { const dx = boat.debug.model.tiller.position.x - captain.position.x; HS.tillerSide = dx > 0.06 ? 1 : dx < -0.06 ? -1 : HS.tillerSide; }    // the tiller to port of him: the left hand steers (the fjord boat's is on her starboard quarter: always the right)
       HS.tiller = tillerHold(boat.debug.model, _till, HS.tillerDir);     // on top of the tiller, beside the hip, ahead of the seat (helmseats.js)
     }
+    HS.barR = boat.debug?.model?.helmR;
     HS.duck = boat.duck ?? 0;   // ocean.js: he ducks while the boom comes across in a tack or a gybe
     HS.heel = helmLean(boat); HS.tillerLean = tillerLean(boat.debug?.model);   // he sits on the seat as she heels, leans his back against it and over to the tiller
     helmAnim.update(dt, t, HS);
+    helmSheet(helmLine, helmRig, HS.tillerSide < 0, HS.mode === 'helm' && Math.abs(HS.trim) > 0.4);   // the sheet itself, while he hauls on it or pays it out
   }
 
   // ---------------- per frame ----------------

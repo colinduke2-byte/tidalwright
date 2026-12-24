@@ -215,7 +215,7 @@ const _gp = { x: 0, y: 0 };
 export function wheelGrip(model, side, out) {
   const H = model.helmWheel, a = (H.turn > WHEEL.slide ? WHEEL.slide : H.turn < -WHEEL.slide ? -WHEEL.slide : H.turn) - side * WHEEL.grip;
   _gp.x = -(H.r - 0.01) * Math.sin(a); _gp.y = (H.r - 0.01) * Math.cos(a);   // (rotation.z = turn: the top goes to -x, to starboard)
-  return out.set(H.x + _gp.x, H.y + _gp.y, H.z - (H.near ?? 0.02));   // (the middle of the fist, not of the rim: a ship's rim is thicker than a hand closes round)
+  return out.set(H.x + _gp.x, H.y + _gp.y, H.z - (H.near ?? 0.012));   // (the middle of the fist: a ship's rim is square, and its far corners stay outside the fingers)
 }
 /** The steering hand's point on the tiller (just over its middle line) and the tiller's run there, both in the world (player.js, crew.js: the animator's S.tiller and S.tillerDir). */
 const TILLER_RUN = { keel: [0, 0.066, 1], small: [0, 0.012, 1], outrigger: [0.475, -0.055, 0.87] };
@@ -242,8 +242,8 @@ export function fitHelm(model, G) {
   if (sailor) sailor.position.set(0, wheel ? WHEEL_ROOT_Y : -0.42, 0);   // standing at the wheel, his feet on the grating; else seated (ship.js)
   if (wheel) {   // ship.js adds the wheel (model.helmWheel.obj: the rudder's skinned mesh) and turns it; ocean.js leaves him in the middle and upright
     const y = 0.78 + (G.lift || 0) - HELM.footDown + WHEEL.hub;
-    model.helmWheel = { x: 0, y, z: HELM.capZ + WHEEL.ahead, r: G.wheel.r, near: G.cat ? 0.004 : 0.02, turn: 0, obj: model.helmWheel && model.helmWheel.obj || null, bone: model.helmWheel && model.helmWheel.bone || null };
-    model.capMax = 0; model.capDuck = false; model.helmGrip = HELM.grip;
+    model.helmWheel = { x: 0, y, z: HELM.capZ + WHEEL.ahead, r: G.wheel.r, near: G.cat ? 0 : 0.012, turn: 0, obj: model.helmWheel && model.helmWheel.obj || null, bone: model.helmWheel && model.helmWheel.bone || null };
+    model.capMax = 0; model.capDuck = false; model.helmGrip = HELM.grip; model.helmR = G.cat ? 0.021 : WHEEL.rimW;
     return model;
   }
   model.helmWheel = null;
@@ -253,7 +253,8 @@ export function fitHelm(model, G) {
     if (model.capFoot && !model.capFoot.lifted) { model.capFoot[2] += S.lift; model.captain.position.y = model.capFoot[2]; model.capFoot.lifted = true; }
   }
   model.helmAt = G && G.small === 'fjordboat' ? -HELM.sideAt : 0; if (sailor) sailor.position.x = model.helmAt;   // (crew.js seats a friend there too)
-  model.helmGrip = G && G.cat ? HELM.gripCat : G && G.small ? 0.95 : HELM.grip;
+  model.helmGrip = G && G.cat ? HELM.gripCat : G && G.small ? 0.92 : HELM.grip;
+  model.helmR = G && G.small ? 0.02 : 0.028;   // the bar's half thickness there: how far the fist closes
   model.helmRun = G && G.small === 'fjordboat' ? [0.31, -0.1, 0.95] : G && G.small ? TILLER_RUN[G.small] || TILLER_RUN.small : TILLER_RUN.keel;
   return model;
 }

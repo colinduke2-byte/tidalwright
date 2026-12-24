@@ -645,7 +645,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
           { const dx = boat.debug.model.tiller.position.x - cap.position.x; e.side = dx > 0.06 ? 1 : dx < -0.06 ? -1 : e.side; }   // (as player.js animateHelm)
           o.tiller = tillerHold(model, _till, o.tillerDir ||= new THREE.Vector3());
         } else o.tiller = null;
-        o.tillerSide = e.side; o.tillerLean = tillerLean(model);
+        o.tillerSide = e.side; o.tillerLean = tillerLean(model); o.barR = model && model.helmR;
       }
     } else {
       const K = deckBox(), b = c && Array.isArray(c.b) ? c.b : null;   // b: they are below in the cabin

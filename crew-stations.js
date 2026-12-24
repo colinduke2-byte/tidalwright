@@ -107,9 +107,9 @@ export function createStationDriver(rig, anim = null) {
     if (kind === 'sails') { S.mode = 'sails'; S.trim = o.trim || 0; S.heel = o.seatHeel || 0; }
     else if (kind === 'helm') {
       S.mode = 'helm'; S.rudder = o.rudder || 0; S.trim = 0; S.heel = o.seatHeel || 0;
-      S.tiller = o.tiller || null; S.tillerDir = o.tillerDir || null; S.tillerSide = o.tillerSide ?? -1; S.tillerLean = o.tillerLean ?? 0.26;
+      S.tiller = o.tiller || null; S.tillerDir = o.tillerDir || null; S.barR = o.barR; S.tillerSide = o.tillerSide ?? -1; S.tillerLean = o.tillerLean ?? 0.26;
     } else if (kind === 'wheel') {
-      S.mode = 'wheel'; S.rudder = o.rudder || 0; S.heel = o.seatHeel || 0; S.wheelL = o.wheelL || null; S.wheelR = o.wheelR || null; S.wheelDL = o.wheelDL || null; S.wheelDR = o.wheelDR || null;
+      S.mode = 'wheel'; S.rudder = o.rudder || 0; S.heel = o.seatHeel || 0; S.wheelL = o.wheelL || null; S.wheelR = o.wheelR || null; S.barR = o.barR; S.wheelDL = o.wheelDL || null; S.wheelDR = o.wheelDR || null;
     } else {
       S.mode = 'walk'; S.speed = o.speed || 0; S.lie = kind === 'stand' && o.lie != null ? o.lie : null; S.lieProp = o.lieProp || 0; S.chill = o.chill || 0; S.seat = kind === 'stand' ? o.seat || 0 : 0;   // (sat on the catamaran's stern bench: crew.js)
       if (kind === 'rod') { S.tool = 'rod'; S.rod = o.rs | 0; S.rodPower = o.rodPower || 0; S.rodT = o.rodT || 0; S.rodRun = o.rodRun | 0; S.reel = (S.rod === 6 || S.rod === 8) ? 9 : 0; }
@@ -193,6 +193,13 @@ function sheetLine(d, rig, on) {
   _p0.fromArray(LINE.block); _p3.fromArray(LINE.tail);
   seg(d.line, 0, _p0, _p1); seg(d.line, 1, _p1, _p2); seg(d.line, 2, _p2, _p3);
   d.line.instanceMatrix.needsUpdate = true;
+}
+// The mainsheet in the helmsman's free fist while he trims it: from a block on the sole ahead of him to the fist, its end hanging down beside him.
+export function helmSheet(d, rig, left, on) {
+  if (!on) { if (d.line) d.line.visible = false; return; }
+  sheetLine(d, rig, true);
+  const s = left ? 1 : -1; _p1.setFromMatrixPosition((left ? rig.handL : rig.hand).matrixWorld).applyMatrix4(_lm); _p0.set(-0.1 * s, 0.37, 1.05); _p2.set(_p1.x * 0.5 + 0.12 * s, 0.6, 0.5); _p3.set(0.17 * s, 0.36, 0.66);
+  seg(d.line, 0, _p0, _p1); seg(d.line, 1, _p1, _p2); seg(d.line, 2, _p2, _p3); d.line.instanceMatrix.needsUpdate = true;
 }
 function seg(im, i, a, b) { const l = Math.max(1e-4, _d.subVectors(b, a).length()); im.setMatrixAt(i, _lm.compose(a, _lq.setFromUnitVectors(_up, _d.divideScalar(l)), _ls.set(1, l, 1))); }
 

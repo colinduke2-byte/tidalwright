@@ -21,16 +21,16 @@ const { SHARED } = await import('../../shared.js');
 const { createOcean, createBoat } = await import('../../ocean.js');
 const Y = await import('../../shipyard.js');
 const { refitBoatModel, RIG, drawExtraRig } = await import('../../ship.js');
-const { buildCharacter, poseSeated, createAnimator } = await import('../../character.js');
+const { buildCharacter, poseSeated, createAnimator, GRASP } = await import('../../character.js');
 const { helmLean, tillerLean, poseRemoteHelm, seatBox, HELM, WHEEL, wheelGrips, tillerHold, WHEEL_ROOT_Y } = await import('../../helmseats.js');
 const { createStationDriver } = await import('../../crew-stations.js');
 
 const LIM = { gap: 0.03, clip: 0.003, hand: 0.08, palm: 0.02, turn: 30 };
-// The hold itself: the bar's middle line through the hollow of the palm (rig.hand, rig.handL), and the bar lying across the
+// The hold itself: the bar's middle line through the hollow of the palm (character.js GRASP, for a bar of model.helmR), and the bar lying across the
 // fingers (the hand's own z along it). p: a point on the bar, dir: along it, drop: how far its middle line is under p.
 const _q = new THREE.Quaternion(), _g = new THREE.Vector3(), _z = new THREE.Vector3();
 function holdOf(rig, left, p, dir, drop) {
-  const h = left ? rig.handL : rig.hand; h.updateWorldMatrix(true, false); h.getWorldPosition(_g); h.getWorldQuaternion(_q); _z.set(0, 0, 1).applyQuaternion(_q);
+  const h = (left ? rig.L : rig.R).hand; h.updateWorldMatrix(true, false); h.localToWorld(_g.set((left ? -1 : 1) * (GRASP.x + model.helmR), GRASP.y, 0)); h.getWorldQuaternion(_q); _z.set(0, 0, 1).applyQuaternion(_q);
   _g.sub(p); _g.y += drop; const d = _g.addScaledVector(dir, -_g.dot(dir)).length();
   return [d, Math.acos(Math.min(1, Math.abs(_z.dot(dir)))) * 57.3];
 }
@@ -51,11 +51,11 @@ const friendDrv = createStationDriver(friend), FO = { kind: 'wheel', rudder: 0, 
 let friendStood = false;   // (crew.js seats a friend again with poseSeated when he leaves a ship's wheel)
 const atWheel = () => !!(model.helmWheel && model.helmWheel.obj);
 function poseLocal(dt) {   // player.js animateHelm, without the keys
-  if (atWheel()) { HS.mode = 'wheel'; HS.tiller = null; wheelGrips(model, HS.wheelL, HS.wheelR, HS.wheelDL, HS.wheelDR); HS.heel = helmLean(boat); anim.update(dt, t, HS); return; }
+  if (atWheel()) { HS.mode = 'wheel'; HS.tiller = null; HS.barR = FO.barR = model.helmR; wheelGrips(model, HS.wheelL, HS.wheelR, HS.wheelDL, HS.wheelDR); HS.heel = helmLean(boat); anim.update(dt, t, HS); return; }
   HS.mode = 'helm';
   { const dx = model.tiller.position.x - cap.position.x; HS.tillerSide = dx > 0.06 ? 1 : dx < -0.06 ? -1 : HS.tillerSide; }   // (player.js animateHelm)
   HS.tiller = tillerHold(model, _till, HS.tillerDir);
-  HS.heel = helmLean(boat); HS.tillerLean = tillerLean(model);
+  HS.barR = model.helmR; HS.heel = helmLean(boat); HS.tillerLean = tillerLean(model);
   anim.update(dt, t, HS);
 }
 
@@ -199,7 +199,7 @@ for (const run of runs) {
       const ar = HS.tillerSide > 0 ? local.L : local.R, D = local.dims;   // the grip in the palm, as character.js reach() aims it
       const d = ar.hand.localToWorld(new THREE.Vector3(0, -0.07, 0)).distanceTo(HS.tiller);   // (the middle of the hand 7 cm past the wrist, as before, but along the hand itself: the wrist bends now)
       const settled = Math.abs(cap.position.x) > 0.8 * (model.capMin ?? 0.25) * (model.capMax ?? 0.38);   // (not while he slides across after a tack: the hands change over then)
-      if (settled) { const [pm, tn] = holdOf(local, HS.tillerSide > 0, HS.tiller, HS.tillerDir, 0.02); if (pm > worst.palm) worst.palm = pm; if (tn > worst.turn) worst.turn = tn;
+      if (settled) { const [pm, tn] = holdOf(local, HS.tillerSide > 0, HS.tiller, HS.tillerDir, 0.0225); if (pm > worst.palm) worst.palm = pm; if (tn > worst.turn) worst.turn = tn;
         if (pm > LIM.palm || tn > LIM.turn) fails.push(`palm ${(pm * 100).toFixed(1)} cm off the tiller, turned ${tn.toFixed(0)} deg from it at twa ${twa}`); }
       if (settled && d > worst.hand) worst.hand = d;
       if (settled && d > LIM.hand) fails.push(`hand ${(d * 100).toFixed(1)} cm off the tiller at twa ${twa}`);
