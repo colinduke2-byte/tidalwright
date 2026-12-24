@@ -258,16 +258,27 @@ function net(n, foot) {   // the unit cube's faces in n x n cells, closer togeth
   }
   return NET[key] = { p, ix };
 }
+// Where a joint once split a boulder it keeps a flat side, its edges long since worn round: without them the round ones by the path were balls.
+const CUTN = new THREE.Vector3(), LP = new THREE.Vector3();
+const cutsOf = (s, n) => Array.from({ length: n }, (_, k) => { const f = (j) => { const u = Math.sin(s * 12.99 + k * 78.2 + j * 37.7) * 43758.5; return u - Math.floor(u); }, a = (k + f(0) * 0.7) * TAU / (n - 1), up = k === n - 1 ? 1 : f(1) * 0.7 - 0.05, c = Math.sqrt(Math.max(0, 1 - Math.min(1, up) ** 2)); return k === n - 1 ? [(f(1) - 0.5) * 0.7, 0.92, (f(3) - 0.5) * 0.7, 0.62 + 0.16 * f(2)] : [Math.cos(a) * c, up, Math.sin(a) * c, 0.6 + 0.24 * f(2)]; });
+/** Press the point v (world) and its normal q (block) back to the flat sides: x, y, z is the point in the block's own axes before its small skew. */
+function facet(v, q, x, y, z, cuts, m, h) {
+  LP.set(0, 0, 0); let ux = x / h[0], uy = y / h[1], uz = z / h[2];
+  for (const [a, b, c, d] of cuts) { const over = ux * a + uy * b + uz * c - d; if (over <= 0) continue; const w = over * 0.86; ux -= a * w; uy -= b * w; uz -= c * w; CUTN.set(a / h[0], b / h[1], c / h[2]).normalize(); q.normalize().lerp(CUTN, Math.min(0.85, over * 5)); }
+  LP.set(ux * h[0] - x, uy * h[1] - y, uz * h[2] - z); const E = m.elements; v.x += E[0] * LP.x + E[4] * LP.y + E[8] * LP.z; v.y += E[1] * LP.x + E[5] * LP.y + E[9] * LP.z; v.z += E[2] * LP.x + E[6] * LP.y + E[10] * LP.z;
+}
 class Blocks {
   constructor(seed) { this.pos = []; this.nor = []; this.col = []; this.ix = []; this.rng = mulberry(seed); this.n = 0; this.c = new THREE.Color(); this.v = new THREE.Vector3(); this.q = new THREE.Vector3(); }
   /** One block: middle (x, y, z), half sizes [hx, hy, hz], yaw, pitch (its +z end down), roll. o: n (cells a side), e (roundness: 2.7, as given, a boulder; 6 a slab), lime 0..1. */
   add(x, y, z, [hx, hy, hz], yaw = 0, pitch = 0, roll = 0, o = {}) {
     const M = net(o.n ?? 3, o.foot), e = o.e ?? 2.7, m = S.mat(x, y, z, pitch, yaw, roll), base = this.pos.length / 3, r = this.rng, v = this.v, q = this.q, c = this.c, s0 = r() * 90;
-    const tone = GR[(r() * GR.length) | 0], shade = 0.92 + r() * 0.16, tx = (r() - 0.5) * 0.18, tz = (r() - 0.5) * 0.18, wear = o.wear ?? 0.15, skew = (r() - 0.5) * 0.5;
+    const tone = GR[(r() * GR.length) | 0], shade = 0.92 + r() * 0.16, tx = (r() - 0.5) * 0.18, tz = (r() - 0.5) * 0.18, wear = o.wear ?? 0.15, skew = (r() - 0.5) * 0.5, cuts = o.cuts ? cutsOf(s0, o.cuts) : null;
     for (let i = 0; i < M.p.length; i += 3) {
       const a = M.p[i], b = M.p[i + 1], d = M.p[i + 2], l = Math.pow(Math.abs(a) ** e + Math.abs(b) ** e + Math.abs(d) ** e, -1 / e), k = l * (1 + wear * 2 * N(a * 1.3 + s0, b * 1.3 + d * 1.7)), px = a * k, py = b * k, pz = d * k;
       v.set(px * hx * (1 + tx * py) + skew * pz * Math.min(hx, hz), py * hy, pz * hz * (1 + tz * py)).applyMatrix4(m);
-      const g = (w) => Math.sign(w) * Math.pow(Math.abs(w), e - 1); q.set(g(px) / hx, g(py) / hy, g(pz) / hz).transformDirection(m);
+      const g = (w) => Math.sign(w) * Math.pow(Math.abs(w), e - 1); q.set(g(px) / hx, g(py) / hy, g(pz) / hz);
+      if (cuts) facet(v, q, px * hx, py * hy, pz * hz, cuts, m, [hx, hy, hz]);
+      q.transformDirection(m);
       this.pos.push(v.x, v.y, v.z); this.nor.push(q.x, q.y, q.z);
       stone(v, q, c.copy(tone).multiplyScalar(shade), py, o.lime ?? 0); this.col.push(c.r, c.g, c.b);
     }
@@ -352,7 +363,7 @@ function* granite(K, shp, I, top, seals) {
     const yaw = Math.atan2(-gx, -gz) + (rng() - 0.5) * 0.3, c = Math.cos(yaw), n = Math.sin(yaw), m = rng() < 0.6 ? 3 : 2; let u = -m * 1.55; seats.push([x, z]); out++;
     for (let k = 0; k < m; k++) {
       const w = 1.2 + rng() * 0.75, d = 1.7 + rng() * 0.5, hh = 1.35 + rng() * 0.75, bx = x + (u + w) * c, bz = z - (u + w) * n, y = hc(bx, bz); u += w * 2 + 0.06;
-      seat(bx, y + hh * 0.35, bz, [w, hh, d], yaw + (rng() - 0.5) * 0.12, 0.1 + rng() * 0.12, (rng() - 0.5) * 0.1, { n: 6, e: 2.5, wear: 0.08 }); ob(bx, bz, w * 1.1);   // (worn round and dented: at 3.8 they were boxes beside the path)
+      seat(bx, y + hh * 0.35, bz, [w, hh, d], yaw + (rng() - 0.5) * 0.12, 0.1 + rng() * 0.12, (rng() - 0.5) * 0.1, { n: 6, e: 2.7, wear: 0.1, cuts: 5 }); ob(bx, bz, w * 1.1);   // (worn round and dented: at 3.8 they were boxes beside the path)
       if (rng() < 0.4) B.add(bx + n * 0.2, y + hh * 1.32, bz + c * 0.2, [w * 0.9, 0.42, d * 0.8], yaw + (rng() - 0.5) * 0.4, 0.12, 0, { foot: true });
     }
     for (let k = 0; k < 2; k++) { const s = 0.5 + rng() * 0.6, a = (rng() - 0.5) * 6, bx = x + a * c + n * (3.4 + rng() * 2), bz = z - a * n + c * (3.4 + rng() * 2); if (free(bx, bz, s)) { put(bx, hc(bx, bz) + s * 0.2, bz, [s * 1.25, s * 0.8, s], rng() * TAU, 0.15, 0.1, { e: 2.8 }); if (s > 0.7) ob(bx, bz, s); } }   // what has broken off, below
@@ -381,7 +392,7 @@ function* granite(K, shp, I, top, seals) {
     const d = Math.max(0.8, (du + dd) / 2 + 0.25), roll = Math.atan2(hc(bx + Math.cos(yaw) * w * 0.8 + ux * tr, bz - Math.sin(yaw) * w * 0.8 + uz * tr) - hc(bx - Math.cos(yaw) * w * 0.8 + ux * tr, bz + Math.sin(yaw) * w * 0.8 + uz * tr), w * 1.6);
     if (Math.abs(roll) > 0.22 || hit(bx, bz, yaw, w, d, yT - rise / 2)) continue;
     const lime = h > 6 && N(x * 0.06 + 3, z * 0.06) > -0.1 ? 0.8 : 0, tY = Math.min(yT, (hA + hB) / 2 + 0.1) + 0.05, two = rise > 2.9, hh = (rise + 0.5) / (two ? 4 : 2);
-    for (let k = 0; k < (two ? 2 : 1); k++) (k === (two ? 1 : 0) ? seat : put)(bx - ux * (0.1 + k * 0.3), tY - hh * (1 + 2 * k), bz - uz * (0.1 + k * 0.3), [w * (k ? 0.9 + rng() * 0.2 : 1), hh * 1.03, d], yaw + (rng() - 0.5) * 0.06, 0.05, roll, hh > 0.9 ? { n: 6, e: 2.6, wear: 0.07, lime: k ? lime * 0.6 : lime } : { e: 3.8, lime: k ? lime * 0.6 : lime });   // (a tall one stands beside the path as a boulder: worn round, not a box)
+    for (let k = 0; k < (two ? 2 : 1); k++) (k === (two ? 1 : 0) ? seat : put)(bx - ux * (0.1 + k * 0.3), tY - hh * (1 + 2 * k), bz - uz * (0.1 + k * 0.3), [w * (k ? 0.9 + rng() * 0.2 : 1), hh * 1.03, d], yaw + (rng() - 0.5) * 0.06, 0.05, roll, hh > 0.9 ? { n: 6, e: 2.7, wear: 0.1, cuts: 5, lime: k ? lime * 0.6 : lime } : { e: 3.8, lime: k ? lime * 0.6 : lime });   // (a tall one stands beside the path as a boulder: worn round, not a box)
     faced++;
   }
   // 4. sheets splitting off the lee and the tops, parallel to the ground: broad and thin, the lower edge standing a little proud
