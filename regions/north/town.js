@@ -285,7 +285,7 @@ function makePlan(I) {
     plan.lanterns = [{ x: hx, z: hz, on: 'quay', post: true, yaw: Q.ry - Math.PI / 2 }, { x: rx, z: rz, on: 'quay', post: true, yaw: Q.ry + Math.PI / 2 }];
     plan.obstacles.push({ x: rx, z: rz, r: 0.12 });   // the head's post and the derrick stand over deep water, off the island's obstacle list (north-islands pins it)
     { const HP = loc(plan.hall.x, plan.hall.z, plan.hall.ry); for (const s of [-1, 1]) { const [x, z] = HP(s * (plan.hall.gap / 2 + 0.12), LAYOUT.hall.dp / 2 + 0.3); plan.lanterns.push({ x, z, on: 'wall', h: 2.35 }); } }
-    { const sp = pt(LAYOUT.shed.ds + LAYOUT.shed.w / 2 + 1.2, LAYOUT.shed.c - LAYOUT.shed.dp / 2 + 0.6); plan.lanterns.push({ x: sp.x, z: sp.z, post: true, yaw: faceAt(LAYOUT.shed.ds) - Math.PI / 2 }); plan.obstacles.push({ x: sp.x, z: sp.z, r: 0.12 }); }
+    { const sp = pt(LAYOUT.shed.ds + LAYOUT.shed.w / 2 + 1.2, LAYOUT.shed.c - LAYOUT.shed.dp / 2 + 0.6); plan.lanterns.push({ x: sp.x, z: sp.z, post: true, yaw: faceAt(LAYOUT.shed.ds) - Math.PI / 2, k: 0.28 }); plan.obstacles.push({ x: sp.x, z: sp.z, r: 0.12 }); }
     { const SP = loc(plan.stall.x, plan.stall.z, plan.stall.ry), [x, z] = SP(STALL.posts[1][0] - 0.25, STALL.posts[1][1] + 0.05); plan.lanterns.push({ x, z, on: 'stall', h: 1.95 }); }
     plan.lanterns.push({ ...shedLamp('ravenhithe', plan.shed), on: 'shed' });   // one hung in the boat shed
   }
@@ -972,7 +972,7 @@ export function lightSpec(plan, H) {
       const [a0, a1, hw] = head ? [S.a0, Q.len, Q.w / 2 - S.cut] : [0, S.a0, Q.w / 2], [cx, cz] = QP(0, (a0 + a1) / 2);
       clip = { x: cx, z: cz, ry: Q.ry, hw: hw - 0.05, hd: (a1 - a0) / 2 - 0.05 };
     }
-    lamps.push({ x, y, z, owner: lampO, flat, clip, r: Ln.on === 'wall' ? 3.6 : Ln.on === 'street' ? 5.2 : 4.2, k: Ln.on === 'shed' ? 0.2 : 0.75, ...(Ln.on === 'shed' ? { reach: 11, pull: 0.3 } : {}) });   // (the boat shed's lamp lights the hull and the walls round it: a wider reach, a fainter pool, and it keeps the slot while somebody stands in the shed)
+    lamps.push({ x, y, z, owner: lampO, flat, clip, r: Ln.on === 'wall' ? 3.6 : Ln.on === 'street' ? 5.2 : 4.2, k: Ln.k ?? (Ln.on === 'shed' ? 0.2 : 0.75), ...(Ln.on === 'shed' ? { reach: 11, pull: 0.3 } : {}) });   // (the boat shed's lamp lights the hull and the walls round it: a wider reach, a fainter pool, and it keeps the slot while somebody stands in the shed; the post outside its wall is fainter too, for its pool came through the wall)
     if (Ln.on !== 'wall') far.push({ x, y, z, size: 2.4, owner: lampO, near: 0, col: [0.95, 0.62, 0.3] });   // and from out on the water, all night: the street as a row of lights
   }
   for (const p of hl.lamps) lamps.push({ x: p.x, y: p.y, z: p.z, owner: hallO, flat: hl.floor + 0.1, r: 3.4, k: 0.06 });   // the hall's own lamps
