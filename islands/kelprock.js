@@ -151,7 +151,9 @@ export function* build(I, ctx) {
   const box = { x0: I.x - 110, x1: I.x + 110, z0: I.z - 110, z1: I.z + 110 };
   yield* S.scatterLand(sc, rng, box, 120, 4000, H, (x, z, h) => {
     if (h < 1.5) return null; const s = 0.6 + Math.pow(rng(), 2.2) * 3.4; if (wayD(x, z) < s * 0.9 + 0.8) return null; if (s > 0.7) obstacles.push({ x, z, r: s * 0.9 });
-    return { key: rng() < 0.6 ? 'rockC' : 'rockA', ry: rng() * TAU, s, sx: 1.1, sy: 0.7 + rng() * 0.3, dy: -s * 0.25, c: S.C(rng() < 0.5 ? '#b8aca4' : '#a39890') };
+    const r = rng(), o = { key: r < 0.6 ? 'rockC' : 'rockA', ry: rng() * TAU, s, sx: 1.1, sy: 0.7 + rng() * 0.3, dy: -s * 0.25, c: S.C(rng() < 0.5 ? '#b8aca4' : '#a39890') };
+    if (s > 1.1) { o.key = 'graniteA'; o.c = S.C(r < 0.5 ? '#f0ebe6' : '#dcd4ce'); }   // the big ones are granite worn round (rock-kit.js): the common rock at this size is a flat-sided block
+    return o;
   }, undefined, { clump: 0.85, clumpR: 7, bias: (x, z) => 0.2 + 0.8 * Math.max(...TORS.map((T) => sm(26, 8, Math.hypot(x - I.x - T[0], z - I.z - T[1])))) });   // Phase 9: boulder fields round the tors
   yield* S.scatterLand(sc, rng, box, 260, 5000, H, (x, z, h) => (h < 3 || S.slopeAt(H, x, z) > 0.6 ? null : { key: rng() < 0.75 ? 'tussock' : 'heath', ry: rng() * TAU, s: 0.6 + rng() * 0.5 }),
     undefined, { bias: (x, z) => 0.2 + 0.8 * sm(0.4, 0.15, S.slopeAt(H, x, z)) });   // Phase 9: turf in the hollows and on the flat tops
