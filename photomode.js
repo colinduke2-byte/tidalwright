@@ -37,6 +37,7 @@ import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: ta
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
 import { isAction, keyLabel } from './controls-settings.js';
+import { UI_SCALE_CSS, scalePx } from './ui-style.js';
 import { DAY_SECONDS } from './state.js';
 import {
   PHOTOMODE, FILTERS, FILTER_ORDER, policyFor, simDt, clampLook, wrapYaw, moveCam, clampCam, fovFromSlider, sliderFromFov,
@@ -54,16 +55,24 @@ if (hasWindow) {
 let openKey = null;   // the closed photo mode's F2 (set by createPhotoMode)
 
 const CSS = `body.tw-pm > :not(canvas):not(script):not(style):not(#err):not(.twpm){visibility:hidden!important}
-.twpm{position:fixed;top:12px;right:12px;width:268px;max-height:calc(100vh - 24px);overflow:auto;z-index:40;display:none;
-font:13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:#eef6f8;background:rgba(10,24,32,.86);border:1px solid rgba(255,255,255,.14);
-border-radius:10px;padding:10px 12px;box-shadow:0 6px 22px rgba(0,0,0,.35)}
+.twpm{position:fixed;top:16PX;right:16PX;width:288px;max-height:calc(100vh - 32PX);box-sizing:border-box;overflow:auto;z-index:40;display:none;
+font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#eaf7ff;background:rgba(8,28,42,.86);backdrop-filter:blur(4px);
+border-radius:10px;padding:12px 16px 14px}
 .twpm.on{display:block}.twpm.hide{display:none}
-.twpm h2{font-size:15px;margin:0 0 6px}.twpm .row{margin:7px 0}.twpm label{display:flex;justify-content:space-between;gap:8px}
-.twpm input[type=range]{width:100%;margin:2px 0 0}.twpm select{width:100%;margin-top:2px;font:inherit}
-.twpm .note{color:#a9c3cb;font-size:12px}.twpm .st{min-height:1.3em;color:#ffe7a6;font-size:12px}
-.twpm .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.twpm button{font:inherit;padding:5px 9px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:#1d4150;color:#fff;cursor:pointer}
-.twpm button.main{background:#2f7a5c}.twpm .dis{opacity:.5}
-.twpm-tip{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;font:13px system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:5px 10px;border-radius:6px;display:none}
+.twpm h2{font-size:14px;font-weight:600;margin:0 0 4px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.14)}
+.twpm .row{margin:9px 0 0}.twpm label{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.twpm label b{font-weight:400;color:#ffd27a;font-variant-numeric:tabular-nums}
+.twpm input[type=range]{width:100%;accent-color:#ffd27a;margin:4px 0 0}.twpm input[type=checkbox]{accent-color:#ffd27a;width:16px;height:16px;margin:0}
+.twpm select{display:block;width:100%;margin-top:4px;font:inherit;background:rgba(255,255,255,.1);color:#eaf7ff;border:1px solid rgba(255,255,255,.22);border-radius:6px;padding:3px 6px}
+.twpm select option{color:#07202f;background:#eaf7ff}
+.twpm .note{color:#a9cbe0;font-size:11.5px;margin-top:8px}.twpm .note:empty,.twpm .st:empty{display:none}.twpm .st{margin-top:8px;color:#ffd27a;font-size:11.5px}
+.twpm .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.twpm button{font:inherit;padding:4px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#eaf7ff;cursor:pointer}
+.twpm button:hover{background:rgba(255,255,255,.18)}
+.twpm button.main{background:#ffd27a;border-color:#ffd27a;color:#07202f}.twpm button.main:hover{background:#ffdf9e}
+.twpm :focus-visible{outline:2px solid #ffd27a;outline-offset:2px}
+.twpm .dis{opacity:.45}
+.twpm-tip{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;font:13px system-ui,sans-serif;color:#eaf7ff;background:rgba(8,28,42,.86);padding:6px 12px;border-radius:10px;display:none}
 .twpm-tip.on{display:block}`;
 
 // the last pass: depth of field (a gather that keeps sharp things in front of a blurred background), then the filter
@@ -181,7 +190,7 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
   }
 
   // ---- the panel
-  const css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);
+  const css = document.createElement('style'); css.textContent = UI_SCALE_CSS + scalePx(CSS, /^\.twpm-tip/); document.head.appendChild(css);   // the shared size rule (ui-style.js), as the settings panel
   const panel = document.createElement('div'); panel.className = 'twpm';
   const tip = document.createElement('div'); tip.className = 'twpm-tip';
   document.body.appendChild(panel); document.body.appendChild(tip);
