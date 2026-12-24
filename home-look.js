@@ -1536,7 +1536,7 @@ function houseVeranda(K, f) {
     const x = dx + s * 1.1, X = (o) => x + s * o, z1 = foot.z1 + 0.05, ya = 0.12, yb = foot.y + 0.2, c = mulc(PAL.stone, 0.86);
     for (const o of [-0.15, 0.15]) P.quad([X(o), low, wz], [X(o), low, z1], [X(o), yb, z1], [X(o), ya, wz], c); P.quad([X(-0.15), low, z1], [X(0.15), low, z1], [X(0.15), yb, z1], [X(-0.15), yb, z1], c); P.beam([x, ya + 0.02, wz + 0.1], [x, yb + 0.02, z1 + 0.04], 0.36, PAL.stoneL, 0.08);
     P.box(x, (0.16 + low) / 2, wz, 0.44, 0.16 - low, 0.44, mulc(PAL.stone, 0.95), { skip: '-y' }); P.push(x, 0.15, wz);
-    P.lathe(0, 0, 0, [[0.15, 0], [0.22, 0.3], [0.17, 0.32]], 6, PAL.brick); if (P.leaves) { P.lathe(0, 0.3, 0, [[0.2, 0], [0, 0.01]], 6, SOIL); mass(P, 0, 0.5, 0, 0.27, 0.22, 11, mulc(HOUSE_LEAF[1], 0.72), { size: [0.22, 0.34], cells: ['bushy', 'glossy'], core: 0.45, sway: 0.01, belly: 0.4, small: true }); for (let k = 0; k < 9; k++) houseBloom(P, Math.cos(k * 2.4) * 0.07 * Math.sqrt(k), 0.72 - 0.014 * k, Math.sin(k * 2.4) * 0.07 * Math.sqrt(k), 0.055, HOUSE_BLOOM[k % 4 === 1 ? 0 : 2]); P.pop(); continue; }
+    withPlant(P, () => { P.lathe(0, 0, 0, [[0.15, 0], [0.22, 0.3], [0.17, 0.32]], 6, PAL.brick); if (P.leaves) P.lathe(0, 0.3, 0, [[0.2, 0], [0, 0.01]], 6, SOIL); }); if (P.leaves) { mass(P, 0, 0.5, 0, 0.27, 0.22, 11, mulc(HOUSE_LEAF[1], 0.72), { size: [0.22, 0.34], cells: ['bushy', 'glossy'], core: 0.45, sway: 0.01, belly: 0.4, small: true }); for (let k = 0; k < 9; k++) houseBloom(P, Math.cos(k * 2.4) * 0.07 * Math.sqrt(k), 0.72 - 0.014 * k, Math.sin(k * 2.4) * 0.07 * Math.sqrt(k), 0.055, HOUSE_BLOOM[k % 4 === 1 ? 0 : 2]); P.pop(); continue; }
     P.lathe(0, 0.27, 0, [[0.22, 0], [0.27, 0.18], [0, 0.44]], 6, HOUSE_LEAF[1]); for (let k = 0; k < 4; k++) houseBloom(P, Math.cos(k * 1.57) * 0.19, 0.44 + 0.05 * (k % 2), Math.sin(k * 1.57) * 0.19, 0.07, HOUSE_BLOOM[k % 2 ? 0 : 2]); P.pop();
   }
   houseFlags(K, f, dx, foot.z1 + 0.1, foot.z1 + 1.0, seed, 1.2);
@@ -2648,6 +2648,12 @@ function gdBlob(P, x, y, z, r, sy, seed, cols, rows = 4, n = 7) {
     if (i === 0) P.tri(at(0, 0), at(1, k + 1), at(1, k), c); else if (i === rows - 1) P.tri(at(i, k), at(i, k + 1), at(rows, 0), c); else P.quad(at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k), c);
   }
 }
+/** What a small plant stands in, drawn into the plant's own mesh: the small parts of a building go out at 21-35 m (home.js DETAIL), the leaves later, and
+ *  a seedling must not hang in the air without its pot. */
+function withPlant(P, draw) {
+  if (!P.leaves) return draw(); const L = P.L, b = P.leaves.small[0], pad = () => { for (const k of ['lf', 'nrm']) while (b[k].length < b.pos.length) b[k].push(0); };
+  pad(); P.L = b; draw(); P.L = L; pad();
+}
 /** Leaves: a crown or a clump of cards where the pen has them, else gdBlob's lump. */
 function gdLeaves(P, x, y, z, r, sy, seed, cols, rows, n, o = {}) {
   if (!P.leaves) return gdBlob(P, x, y, z, r, sy, seed, cols, rows, n);
@@ -2734,7 +2740,11 @@ function gdTree(K, x, z, s, kind, seed, n = 5) {
   for (let k = 0; k < n; k++) {
     const a = k / n * Math.PI * 2 + h(k, 3) * 0.5, d = (0.62 + 0.18 * h(k, 4)) * s, y = (1.95 + 0.4 * h(k, 5)) * s, r = (0.58 + 0.14 * h(k, 6)) * s, c = [Math.sin(a) * d, y, Math.cos(a) * d];
     gdLimb(P, k1, [c[0] * 0.8, c[1] - r * 0.25, c[2] * 0.8], 0.075 * s, 0.035 * s, bark, 3); gdLeaves(P, c[0], c[1], c[2], r, 0.78, seed + k * 7, leaf, 4, n + 2);
-    for (let q = 0; q < 2; q++) { const b = a + (q - 0.7) * 0.75, rr = d + r * 0.7, fy = y - r * (0.42 + 0.16 * h(k, q + 9)); gdGem(P, Math.sin(b) * rr, fy, Math.cos(b) * rr, (kind === 'lime' ? 0.075 : kind === 'mango' ? 0.1 : 0.13) * s, mulc(fr, 0.9 + 0.2 * h(q, k))); }
+    for (let q = 0; q < 2; q++) { const b = a + (q - 0.7) * 0.75, rr = d + r * 0.7, fy = y - r * (0.42 + 0.16 * h(k, q + 9)); const R = (kind === 'lime' ? 0.075 : kind === 'mango' ? 0.1 : 0.13) * s, c = mulc(fr, 0.9 + 0.2 * h(q, k));
+      if (!P.leaves) { gdGem(P, Math.sin(b) * rr, fy, Math.cos(b) * rr, R, c); continue; }
+      const X = Math.sin(b) * rr * 0.92, Z = Math.cos(b) * rr * 0.92, T = kind === 'mango' ? 1.25 : 1, f0 = fy + 0.05 * s;   // round, on a stalk up into the leaves
+      P.lathe(X, f0 - R * T, Z, [[0, 0], [R * 0.75, R * 0.4 * T], [R * 0.95, R * 1.05 * T], [R * 0.62, R * 1.7 * T], [0, R * 1.95 * T]], 6, c);
+      P.beam([X, f0 + R * 0.85 * T, Z], [X * 0.94, f0 + R * T + 0.24 * s, Z * 0.94], 0.018 * s, bark); }
   }
   gdLeaves(P, 0.05, 2.75 * s, 0, 0.74 * s, 0.75, seed + 77, leaf, 4, n + 2);
   P.pop();
@@ -2754,8 +2764,8 @@ function gdPotting(K, seed) {
   P.push(0, 0, -3.2, Math.PI); Kit.leanTo(P, 2 * w + 0.1, 1.5, 2.52, 1.98, roofFn(ROOFC.shingle, seed, 0.35), PAL.trim); P.pop();
   // the bench: trays and pots of seedlings, more pots stacked under it, a hanging lamp
   P.box(0, 0.8, -4.33, 2.96, 0.06, 0.6, WOOD_L); P.box(0, 0.3, -4.33, 2.8, 0.05, 0.5, WOOD); for (const sx of [-1.38, 0, 1.38]) for (const sz of [-4.08, -4.58]) P.box(sx, 0.36, sz, 0.08, 0.88, 0.08, WOOD_D, { skip: '-y+y' });
-  for (let i = 0; i < 7; i++) { const x = -1.26 + i * 0.42; if (i === 2 || i === 5) { P.box(x, 0.88, -4.34, 0.38, 0.1, 0.46, WOOD_D, { skip: '-y' }); for (let q = 0; q < 4; q++) gdLeaves(P, x - 0.09 + (q % 2) * 0.18, 0.99, -4.45 + (q >> 1) * 0.22, 0.07, 1.1, seed + q, [lin('#5a9a3a'), lin('#a8d468')], 2, 5); continue; }
-    P.lathe(x, 0.83, -4.3 - (i % 2) * 0.12, [[0.075, 0], [0.11, 0.17], [0, 0.16]], 6, mulc(pot, 0.85 + 0.3 * hash(i, seed))); gdLeaves(P, x, 1.09, -4.3 - (i % 2) * 0.12, 0.11 + 0.04 * hash(i, seed, 2), 1.15, seed + i, [lin('#3f7a34'), lin('#8fc45a')], 3, 5); }
+  for (let i = 0; i < 7; i++) { const x = -1.26 + i * 0.42; if (i === 2 || i === 5) { withPlant(P, () => P.box(x, 0.88, -4.34, 0.38, 0.1, 0.46, WOOD_D, { skip: '-y' })); for (let q = 0; q < 4; q++) gdLeaves(P, x - 0.09 + (q % 2) * 0.18, 0.99, -4.45 + (q >> 1) * 0.22, 0.07, 1.1, seed + q, [lin('#5a9a3a'), lin('#a8d468')], 2, 5); continue; }
+    withPlant(P, () => P.lathe(x, 0.83, -4.3 - (i % 2) * 0.12, [[0.075, 0], [0.11, 0.17], [0, 0.16]], 6, mulc(pot, 0.85 + 0.3 * hash(i, seed)))); gdLeaves(P, x, 1.09, -4.3 - (i % 2) * 0.12, 0.11 + 0.04 * hash(i, seed, 2), 1.15, seed + i, [lin('#3f7a34'), lin('#8fc45a')], 3, 5); }
   for (let i = 0; i < 4; i++) for (let q = 0; q < 2; q++) P.lathe(-1.0 + i * 0.62, 0.33 + q * 0.1, -4.3, [[0.1, 0], [0.13, 0.18], [0, 0.17]], 6, mulc(pot, 0.75 + 0.35 * hash(i, q, seed)));
   spar(P, [0, 2.36, -3.75], [0, 1.98, -3.75], 0.02, PAL.iron); gdLamp(K, 0, 1.68, -3.75, 1.1);
 }
