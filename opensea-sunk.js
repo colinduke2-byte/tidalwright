@@ -67,7 +67,7 @@ export function dressing(env, items, standIn = null) {
 }
 
 let WEED = null;
-function weedMaterial() { return WEED || (WEED = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'sunk-weed', onShader(sh) {
+export function weedMaterial() { return WEED || (WEED = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'sunk-weed', onShader(sh) {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += vec3(0.5, 0.0, 0.32) * aSway * sin(uTwT * 0.8 + position.x * 0.21 + position.z * 0.17 + aSway * 1.6);');
 } }), WEED.userData.shared = true, WEED); }
 /** Kelp and wrack: [x, y, z, height, width]. Each strand is one ribbon with a frilled edge, dark at its foot and golden toward its tip. */
