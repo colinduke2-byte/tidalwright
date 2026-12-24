@@ -362,7 +362,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   }
   // How much steeper than pitch the view must be to see the player's chest over her houses: the steepest line from it to the near edge of a roof
   // that the view crosses (plan, boat space). Masts (narrow) see through already and what stands low on deck hides only the legs.
-  let seeTilt = 0;
+  let climbing = false, seeTilt = 0;
   function tiltOver(pitch, yaw, dist) {
     const D = deckD, q = player.position; dL.set(q.x - dP.x, q.y + SEE_CHEST - dP.y, q.z - dP.z).applyQuaternion(dQ);
     const x0 = dL.x, y0 = dL.y, z0 = dL.z, l = Math.cos(pitch) * dist; dL.set(Math.sin(yaw) * l, 0, Math.cos(yaw) * l).applyQuaternion(dQ);
@@ -700,7 +700,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
 
     // boom, shortened where the ground is in the way
     const yaw = camYaw + Math.PI;
-    { const to = u === 0 && mode === 'crew' && deckFrame() ? tiltOver(pitch, yaw, dist) : u === 0 && mode === 'walk' && !under ? tiltClear(pitch, yaw, dist) : 0; seeTilt = first ? to : seeTilt + (to - seeTilt) * Math.min(1, dt * 3.5); if (seeTilt < 1e-4) seeTilt = 0; }
+    { const to = u === 0 && mode === 'crew' && deckFrame() ? tiltOver(pitch, yaw, dist) : u === 0 && mode === 'walk' && !under ? tiltClear(pitch, yaw, dist) : 0; climbing = mode === 'walk' && to - seeTilt > 0.06; seeTilt = first ? to : seeTilt + (to - seeTilt) * Math.min(1, dt * (climbing ? 7 : 3.5)); if (seeTilt < 1e-4) seeTilt = 0; }
     const tilted = pitch + (u > 0 ? 0 : seeTilt), cp = Math.cos(tilted), sp = Math.sin(tilted);
     if (u > 0) {   // looking up: the boom's end is kept above the sea, the ground and the deck before the collision test
       camPos.set(pivotS.x + Math.sin(yaw) * cp * boom, pivotS.y + sp * boom, pivotS.z + Math.cos(yaw) * cp * boom);
@@ -718,7 +718,9 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       deckBoom = true; const cd = clearFraction(pivotS, camPos, 24); deckBoom = false;
       if (cd < 1) { deckCap = Math.max(cd, Math.min(1, DECK_MIN / boom)); clear = Math.min(clear, deckCap); }
     }
-    if (first) pull = clear; else { const d = (clear - pull) * Math.min(1, dt * (clear < pull ? 14 : 2.5)); pullT0 = d < -1e-4 ? 0 : pullT0 + dt; pull += mode !== 'walk' ? d : d < 0 ? Math.max(d, -dt * 30 / boom) : pullT0 > 0.6 ? d : 0; }   // (on foot no faster than 30 m a second: at the first frame of a long way in it leapt 2 m; and out again only when it has been clear for a while, so a row of posts or stones does not pump it)
+    if (mode === 'walk' && tiltT > 0 && seeTilt > 0 && !first) clear = Math.max(clear, Math.min(1, 2.6 / boom));   // (on its way up over a rock the lens does not first run in against him: it is over the top a moment later)
+    const risen = mode === 'walk' && seeTilt > 0.12 && pull * dist < 3;   // (looking over what is behind him there is room again: out at once, or for a second one sees nothing but his hat)
+    if (first) pull = clear; else { const d = (clear - pull) * Math.min(1, dt * (clear < pull ? 14 : risen ? 6 : 2.5)); pullT0 = d < -1e-4 ? 0 : pullT0 + dt; pull += mode !== 'walk' ? d : d < 0 ? Math.max(d, -dt * 30 / boom) : pullT0 > 0.6 || risen ? d : 0; }   // (on foot no faster than 30 m a second: at the first frame of a long way in it leapt 2 m; and out again only when it has been clear for a while, so a row of posts or stones does not pump it)
     if (pull > deckCap) pull = deckCap;
     if (u > 0) { if (pull < 0.999) camPos.sub(pivotS).multiplyScalar(pull).add(pivotS); }
     else if (pull < 0.999) camPos.set(pivotS.x + Math.sin(yaw) * cp * dist * pull, pivotS.y + sp * dist * pull, pivotS.z + Math.cos(yaw) * cp * dist * pull);
