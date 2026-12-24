@@ -47,9 +47,9 @@ export function waterMaterial(look = null) {
     uniforms: { uCol: { value: (look || LOOKS).col }, uSea: { value: (look || LOOKS).sea }, ...LIGHT.uniforms },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
-      attribute vec4 aA, aB, aC; varying vec2 vUv; varying vec4 vK; varying vec2 vFar; ${LIGHT.vert}
+      attribute vec4 aA, aB, aC; varying vec2 vUv; varying vec4 vK; varying vec3 vFar; ${LIGHT.vert}
       void main() {
-        vSun = vLamp = vec3(0.0); float kind = aC.x, u = aB.w; vec4 c; vFar = vec2(1.0, 0.0);
+        vSun = vLamp = vec3(0.0); float kind = aC.x, u = aB.w; vec4 c; vFar = vec3(1.0, 0.0, 1.0);
         if ((kind > 0.5 && kind < 1.5) || kind > 4.5 && kind < 6.5) {       // lying on the water: foam, slick, crest
           float a = kind > 5.5 ? aC.w : aC.y * 6.2832, cs = cos(a), sn = sin(a), r = aA.w * (kind > 5.5 ? 1.0 : 0.5 + 0.5 * sqrt(u));
           vec2 e = kind > 5.5 ? vec2(0.24 + 0.2 * u, 1.0) * r : kind < 1.5 ? vec2(1.25, 0.82) * r : vec2(r), p = position.xy * e;
@@ -59,10 +59,10 @@ export function waterMaterial(look = null) {
         } else if (kind > 7.5) {                              // spray: it swells as its drops fly apart, drawn out along its path while it is fast
           c = viewMatrix * vec4(aA.xyz, 1.0); float far = smoothstep(30.0, 130.0, -c.z), sw = 1.0 + 1.7 * u * sqrt(u), r = min(aA.w * sw * (1.0 + 0.4 * far), 0.02 - 0.06 * c.z);
           vec3 vv = (viewMatrix * vec4(aB.xyz, 0.0)).xyz; float sp = length(vv.xy); vec2 dir = sp > 1e-3 ? vv.xy / sp : vec2(0.0, 1.0); float st = min(sp * 0.03 * (1.0 - 0.6 * u), r * 1.6);
-          c.xy += dir * (position.y * (r + st)) + vec2(dir.y, -dir.x) * (position.x * r); vFar = vec2(sw, 1.0 / (1.0 + min(sp * 0.42 * (1.0 - 0.7 * u), 2.4) * (1.0 - 0.6 * far))); sprayLight(aA.xyz, c.xyz, dir);
+          c.xy += dir * (position.y * (r + st)) + vec2(dir.y, -dir.x) * (position.x * r); vFar.xy = vec2(sw, 1.0 / (1.0 + min(sp * 0.42 * (1.0 - 0.7 * u), 2.4) * (1.0 - 0.6 * far))); sprayLight(aA.xyz, c.xyz, dir);
         } else if (kind > 6.5) {                              // a sheet stands on the sea, turned to the eye about its own upright
           float q = 0.14 + 0.86 * u, hh = aA.w * 4.0 * q * (1.0 - q);
-          c = viewMatrix * vec4(aA.xyz, 1.0); c.xyz += (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * (position.y * 0.5 + 0.5) * hh; c.x += position.x * aA.w * aC.w * (0.65 + 0.6 * u); vFar = vec2(aC.w, 4.0 * q * (1.0 - q)); sprayLight(aA.xyz, c.xyz, vec2(0.0, 1.0));
+          c = viewMatrix * vec4(aA.xyz, 1.0); c.xyz += (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * (position.y * 0.5 + 0.5) * hh; c.x += position.x * aA.w * aC.w * (0.65 + 0.6 * u); vFar = vec3(aC.w, 4.0 * q * (1.0 - q), clamp(sqrt(aA.w / 0.5), 0.8, 2.6)); sprayLight(aA.xyz, c.xyz, vec2(0.0, 1.0));
         } else {                                              // the rest face the camera
           c = viewMatrix * vec4(aA.xyz, 1.0);
           float far = smoothstep(25.0, 170.0, -c.z), r = aA.w * (1.0 + 1.5 * far);
@@ -71,13 +71,13 @@ export function waterMaterial(look = null) {
           vec2 dir = sp > 1e-3 ? vv.xy / sp : vec2(0.0, 1.0);
           float st = kind < 0.5 ? min(sp * 0.014, r * 2.0) : (kind > 1.5 && kind < 2.5 ? r * 1.5 : 0.0);
           c.xy += dir * (position.y * (r + st)) + vec2(dir.y, -dir.x) * (position.x * r);
-          vFar = vec2(kind > 3.5 ? exp(0.035 * c.z) : 1.0, far);
+          vFar.xy = vec2(kind > 3.5 ? exp(0.035 * c.z) : 1.0, far);
         }
         vUv = position.xy; vK = vec4(u, kind, aC.z, aC.y);
         gl_Position = projectionMatrix * c;
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uCol, uSea; varying vec2 vUv; varying vec4 vK; varying vec2 vFar; ${LIGHT.frag}
+      uniform vec3 uCol, uSea; varying vec2 vUv; varying vec4 vK; varying vec3 vFar; ${LIGHT.frag}
       float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       vec2 h22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
       float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -89,10 +89,10 @@ export function waterMaterial(look = null) {
         else if (kind < 1.5) {
           // white water that opens into lace as it ages: a torn outline, then holes in it, then a net of threads that thins away
           vec2 p = vUv * 1.9 + vK.w * 37.0; float n1 = vn(p), n2 = vn(p * 2.7 + 11.0), n3 = vn(p * 6.5 + 5.0), n = n1 * 0.5 + n2 * 0.32 + n3 * 0.18;
-          float edge = (1.0 - smoothstep(0.15, 0.95, r2 * (0.5 + 1.5 * vn(p * 1.3 + 3.0)))) * (1.0 - smoothstep(0.8, 1.0, r2));
+          float edge = (1.0 - smoothstep(0.15, 0.95, r2 * (0.4 + 1.1 * vn(p * 1.3 + 3.0) + 1.3 * vn(p * 4.3 - 9.0)))) * (1.0 - smoothstep(0.8, 1.0, r2));
           vec2 q = p + 0.4 * (vec2(n2, vn(p * 2.0 - 7.0)) - 0.5); float w = max(0.3 - 0.2 * smoothstep(0.0, 0.6, u), min(0.3, 2.5 * fwidth(p.x)));
           float net = 1.0 - smoothstep(w * 0.35, w, min(abs(vn(q * 3.1 + 3.0) - 0.5), 1.25 * abs(vn(q * 6.3 - 8.0) - 0.5)));
-          a = smoothstep(0.26 + 0.1 * u, 0.6 + 0.2 * u, n * edge * 1.5) * mix(1.0, net, 0.35 + 0.65 * smoothstep(0.0, 0.2, u)) * (0.8 + 0.2 * n3) * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.4, 1.0, u)) * 0.8;
+          a = smoothstep(0.20 + 0.14 * u, 0.74 + 0.22 * u, n * edge * 1.5) * mix(1.0, net, 0.35 + 0.65 * smoothstep(0.0, 0.2, u)) * (0.8 + 0.2 * n3) * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.4, 1.0, u)) * 0.8;
           col = mix(uCol, uSea, 0.12 + 0.3 * u);
         } else if (kind < 2.5) { a = (1.0 - smoothstep(0.55, 1.0, r2)) * (1.0 - smoothstep(0.85, 1.0, u)); col = uCol * mix(vec3(0.44, 0.52, 0.6), vec3(1.0), smoothstep(-0.5, 0.4, vUv.x)); }
         else if (kind < 3.5) {
@@ -128,9 +128,9 @@ export function waterMaterial(look = null) {
           float af = film * (0.16 + 0.34 * smoothstep(0.45, 0.75, web)) + lip * 0.30;
           float drops = 0.0; vec3 lt = vec3(1.0, 0.0, 0.0); vec2 qn = vec2(0.0);
           for (int k = 0; k < 2; k++) {   // two sizes of drop, in the wall's own measure from its top down: they come down with it
-            float n = k == 0 ? 7.0 : 13.0; vec2 cs = vec2(n, n * 0.62), g = vec2(fan * 0.8 + sd, Y - H * 1.05 + float(k) * 3.7) * cs, id = floor(g), h = h22(id); float b = fract(h.x * 7.3 + h.y); b *= b;
-            float rad = (0.10 + 0.26 * b) * (1.15 - 0.55 * u) / n, re = max(rad, fwidth(px) * 1.1); vec2 q = (fract(g) - 0.5 - (h - 0.5) * vec2(0.6, 0.4)) / cs; q.x *= 0.55 + 0.6 * y; q.y *= mix(0.45, 0.75, u); float l = length(q);
-            float d = (1.0 - smoothstep(re * 0.35, re, l)) * rad * rad / (re * re) * step(0.32, fract(h.x * 3.7 + h.y * 5.1)); if (d > drops) { drops = d; qn = q / re; }
+            float n = (k == 0 ? 7.0 : 13.0) * vFar.z; vec2 cs = vec2(n, n * 0.62), g = vec2(fan * 0.8 + sd, Y - H * 1.05 + float(k) * 3.7) * cs; g.y += 0.9 * vn(vec2(g.x * 0.8, sd)); g.x += 5.3 * h21(vec2(floor(g.y), sd)); vec2 id = floor(g), h = h22(id); float b = fract(h.x * 7.3 + h.y); b *= b;
+            float rad = (0.09 + 0.24 * b) * (1.15 - 0.7 * u) / n, re = max(rad, fwidth(px) * 1.1); vec2 q = (fract(g) - 0.5 - (h - 0.5) * vec2(0.72, 0.55)) / cs; q.x *= 0.55 + 0.6 * y; q.y *= mix(0.45, 0.75, u); float l = length(q);
+            float d = (1.0 - smoothstep(re * 0.35, re, l)) * rad * rad / (re * re) * step(0.30 + 0.42 * u, fract(h.x * 3.7 + h.y * 5.1)); if (d > drops) { drops = d; qn = q / re; }
           }
           float cloud = smoothstep(low - 0.22, low + 0.02, y) * (1.0 - smoothstep(rim * 0.8, rim + 0.16, y)) * smoothstep(0.02, 0.30, side) * (0.35 + 0.65 * smoothstep(0.05, 0.3, u));
           lt = sprayLit(qn, drops); float ad = drops * cloud * 0.95;
@@ -274,7 +274,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
     const m = Math.min(90 + 130 * big, Math.round(k * (8 + 6 * V * Math.min(q, 2.2) * (0.95 + 1.1 * flat)) * (1 + 0.8 * big))), up1 = Math.sqrt(2 * 9.8 * h);   // its rim breaks into drops of all sizes
     for (let i = 0; i < m; i++) {
       const a = r() * TAU, e = flat * rr(-0.5, 0.5) * L, o = V * rr(0.06, 0.2 + 0.3 * flat), up = lerp(V * rr(0.22, 0.62) * (1 - 0.3 * flat), up1 * rr(0.45, 1.12), big), g = r();
-      drop(x + Math.sin(a) * w * 0.9 + ux * e, sea + 0.05, z + Math.cos(a) * w * 0.9 + uz * e, Math.sin(a) * o + vx * (0.1 + 0.3 * flat), up, Math.cos(a) * o + vz * (0.1 + 0.3 * flat), ds * (0.55 + 1.7 * g * g * g), sea);
+      drop(x + Math.sin(a) * w * 0.9 + ux * e, sea + 0.05, z + Math.cos(a) * w * 0.9 + uz * e, Math.sin(a) * o + vx * (0.1 + 0.3 * flat), up, Math.cos(a) * o + vz * (0.1 + 0.3 * flat), ds * (0.55 + 1.0 * g * g * g), sea);
     }
     if (V > 3) mist(2 + Math.round(2 * big), x, sea + 0.1 + 0.3 * h * big, z, w, V * 0.25, h * 0.6, 1.3 + 0.6 * big, 0.16 + 0.06 * big);
     const cx = x + vx * 0.12, cz = z + vz * 0.12;
@@ -303,7 +303,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
         const R = Math.min(7, 0.5 + 1.5 * s * Math.sqrt(w * 4)), m = Math.min(22, Math.round((6 + 5 * s) * Math.min(1, k + 0.3))); for (let i = 0; i < m; i++) foamAt(x + q.vx * r(), z + q.vz * r(), R, (0.5 + 0.26 * s) * (0.7 + 0.7 * r()), rr(5.5, 10), 0.95, 0.45);
         for (let i = Math.round(k * 14 * s); i > 0; i--) { const a = r() * TAU, d = R * Math.sqrt(r()); drop(x + Math.sin(a) * d, sea + rr(0.2, 0.5 + 0.7 * s), z + Math.cos(a) * d, rr(-0.4, 0.4), rr(-1.5, 0.5), rr(-0.4, 0.4), ds * rr(0.7, 1.6), sea); }
       } else {   // the white water that is left: several torn patches along the way it went, thinning over some seconds
-        const m = Math.min(9, Math.round(3 + 0.35 * v * Math.min(s, 2.5))); for (let i = 0; i < m; i++) { const e = r() * 0.22; foamAt(x + q.vx * e, z + q.vz * e, w * 1.4 + 0.1 + 0.03 * v, (0.24 + 0.03 * v) * Math.sqrt(s), rr(3.2, 6.5), 0.85, 0.35); }
+        const m = Math.min(16, Math.round(5 + 0.6 * v * Math.min(s, 2.5))); for (let i = 0; i < m; i++) { const e = r() * 0.22, g = r(); foamAt(x + q.vx * e, z + q.vz * e, w * 1.3 + 0.1 + 0.05 * v * g, (0.27 + 0.03 * v) * Math.sqrt(s) * (1.1 - 0.7 * g), rr(3.2, 6.5), 0.85, 0.35); }   // (one broken patch, big pieces in the middle and crumbs about them)
       }
     }
   }

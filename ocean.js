@@ -1957,16 +1957,16 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aData', new THREE.BufferAttribute(dat, 4));   // across (-1..1), age (0..1), strength, distance from bow
-  g.setAttribute('aRim', new THREE.BufferAttribute(Float32Array.from({ length: WAKE_MAX * 2 }, (_, i) => (i % 2 ? -1 : 1)), 1));   // the strip's own two borders (on the inside of a turn it ends before `across` gets to 1)
-  g.setIndex(idx);
+  g.setAttribute('aRim', new THREE.BufferAttribute(Float32Array.from({ length: WAKE_MAX * 4 }, (_, i) => (i % 2 ? 0 : i % 4 ? -1 : 1)), 2));   // the strip's own two borders (on the inside of a turn it ends before `across` gets to 1), and how much of the foam is cut short there, + on the port side
+  g.setIndex(idx); const rm = g.attributes.aRim.array;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, uRim: { value: rim }, uNzO: NZ_O, uFoamTex: { value: foamTexture() }, uGrain: { value: 1 }, uShallow: ocean.uniforms?.uShallow ?? { value: new THREE.Color('#4fc3cf') }, ...HULL, ...HULLX },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       ${HULL_GLSL}
-      attribute vec4 aData; attribute float aRim; varying vec4 vData; varying vec2 vW; varying vec3 vP; varying float vRim;${WAKE_LAY}
+      attribute vec4 aData; attribute vec2 aRim; varying vec4 vData; varying vec2 vW; varying vec3 vP; varying vec2 vRimC;${WAKE_LAY}
       void main() {   // (it rides her own bow wave too: left at the sea's height it showed through that wave as a hard white wedge at her stem)
-        vData = aData; vRim = aRim; vW = position.xz; vP = position;
+        vData = aData; vRimC = aRim; vW = position.xz; vP = position;
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vP.y += twHullWave(b, max(twHullGap(b).x, 0.0)); }
         gl_Position = twLay(vP);
       }`,
@@ -1974,7 +1974,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
       ${NOISE_GLSL}
       ${HULL_GLSL}
       ${FOAM_GLSL}
-      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK, uRim, uGrain; varying vec4 vData; varying vec2 vW; varying vec3 vP; varying float vRim;
+      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK, uRim, uGrain; varying vec4 vData; varying vec2 vW; varying vec3 vP; varying vec2 vRimC;
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
         if (twInHullX(vP)) discard;                                                         // nor inside another boat
@@ -1993,7 +1993,9 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
         float churn = smoothstep(5.0, 7.4, d) * (1.0 - smoothstep(0.30, 0.80, ue)) * left * sqrt(left) * stern;
         float tr = (1.0 - smoothstep(0.10, 0.36 + 0.3 * vData.z, ue)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life);   // the track down the middle outlives them
         float m = clamp(max(max(arms * 0.92, churn * 0.86), tr * 0.5) * vData.z, 0.0, 0.80);
+        float vRim = vRimC.x, cut = max(vRimC.y * sign(vRim), 0.0);
         m *= smoothstep(0.0, 0.16, 1.0 - abs(vRim) - 0.34 * clamp(ft.x * 0.7 + ft.z * 0.5 - 0.35, 0.0, 1.0));   // always nothing at the strip's own border, by a ragged line (where the patches pushed an arm outward it was cut there, ruler-straight, from her quarter on)
+        m *= mix(1.0, smoothstep(0.0, 0.75, 1.0 - abs(vRim) - 0.55 * clamp(ft.x * 0.7 + ft.z * 0.5 - 0.35, 0.0, 1.0)), cut);   // cut short on the inside of a turn, the churn thins out over most of that side, in tufts, never along a line
         float soft = 0.13 + 0.20 * age, foamA = twFoam(ft.x, m, soft, fp) * mix(1.0, 0.5, age);
         float milk = m * (1.0 - 0.35 * age) * 0.58 * (1.0 - uBio) * (1.0 - smoothstep(0.42, 0.95, u + (ft.z - 0.5) * 0.7 + (ft.x - 0.5) * 0.25));                         // the air in the water between the patches: one soft wake, not scraps
         float a = max(foamA * 0.92, milk) * smoothstep(0.15, 1.6, d); a = mix(a, a * 0.4, uDive);   // (nothing of it at the very stem: her bow wave is there)
@@ -2024,6 +2026,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
     const hard = sstep(0.018, 0.085, Math.abs(k) * Math.max(1, wl));   // hard over, her quarter skids: she churns a broader, whiter road, whitest outside, and it lasts
     const w = (1 + 0.35 * hard) * (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.15 * s);   // a little wider at speed
     const tail = sstep(0, 12 * wl, D - d);   // it thins out to nothing at its end, wherever that is: a young wake (she has just appeared under way) was cut straight across the sea
+    const ci = innerWidth(w * WAKE_PAD, k, k < 0 ? -1 : 1) / Math.max(w, 1e-6), cut = (k < 0 ? -1 : 1) * (1 - sstep(0.62, 1.12, ci)); rm[n * 4 + 1] = rm[n * 4 + 3] = cut;
     for (let side = 1; side >= -1; side -= 2) {
       const o = n * 2 + (side > 0 ? 0 : 1), wi = innerWidth(w * WAKE_PAD, k, side), vx = x + kx * wi * side, vz = z + kz * wi * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
@@ -2057,7 +2060,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
       n = 0; d = 0; aft = 0; px = bx; pz = bz;
       put(t, bx, bz, lx, lz, 0, strength, trail[0]?.k);   // live head pinned to the bow
       for (let i = 0; i < trail.length; i++) { const s = trail[i]; put(t, s.x, s.z, s.lx, s.lz, clamp((t - s.t) / life, 0, 1), s.s, s.k); }
-      g.attributes.position.needsUpdate = g.attributes.aData.needsUpdate = true;
+      g.attributes.position.needsUpdate = g.attributes.aData.needsUpdate = g.attributes.aRim.needsUpdate = true;
       g.setDrawRange(0, Math.max(0, n - 1) * 6);
     },
   };
