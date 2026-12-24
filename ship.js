@@ -3538,7 +3538,7 @@ function* buildSkiffSteps(B, D, R, up, glass, G) {
   if (DUE()) yield;
   D.tag('hatch'); D.box(0.46, 0.02, 0.4, C.trim, 0, dy(1.72) + 0.01, 1.72); D.box(0.38, 0.012, 0.32, C.cabin, 0, dy(1.72) + 0.026, 1.72); D.box(0.08, 0.016, 0.025, C.brass, 0, dy(1.72) + 0.04, 1.58);
   if (DUE()) yield;
-  D.tag('coils'); D.geo(new THREE.TorusGeometry(0.12, 0.028, 5, 11), C.rope, D.at(0, dy(2.53) + 0.028, 2.53, Math.PI / 2, 0, 0)); D.geo(new THREE.TorusGeometry(0.075, 0.024, 5, 9), C.rope, D.at(0, dy(2.53) + 0.07, 2.53, Math.PI / 2, 0, 0));
+  D.tag('coils'); D.geo(new THREE.TorusGeometry(0.08, 0.022, 5, 11), C.rope, D.at(0, dy(2.47) + 0.024, 2.47, Math.PI / 2, 0, 0)); D.geo(new THREE.TorusGeometry(0.045, 0.018, 5, 9), C.rope, D.at(0, dy(2.47) + 0.062, 2.47, Math.PI / 2, 0, 0));
   if (DUE()) yield;
   D.tag('bucket'); D.geo(new THREE.CylinderGeometry(0.1, 0.075, 0.18, 8, 1, true), C.stripe, D.at(-0.57, sole + 0.09, -1.55)); D.geo(new THREE.CylinderGeometry(0.073, 0.073, 0.01, 8), '#8a3526', D.at(-0.57, sole + 0.008, -1.55));   // against the well's side, outboard of the helm's foot
   // The mast: unstayed, stepped on the sole against the foredeck, with a partner at deck height; the pennant staff.
