@@ -352,13 +352,13 @@ function roundNormals(g) {
   return g;
 }
 /** A crevice between two reef rocks under a cap stone, with a back rock closing it: the moray's den. */
-function denRockGeo() {
+const DEN_POCKET = { at: [0, 0.1, 0.02], r: [0.3, 0.32, 0.48] }, DEN_LIP = new THREE.Color('#2a241c');
+export function denRockGeo() {
   const b = new GeoBuilder(), rng = mulberry(913);
   DEN_LUMPS.forEach((L, i) => lumpInto(b, rng, L, i === 3 ? 1 : 2, (rng() - 0.5) * 0.6));
-  // the dark inside of the crevice: a backing sheet and the shadowed floor under the cap
-  b.add(new THREE.PlaneGeometry(0.42, 0.56), M(0, 0.12, -0.42), C('#0b0907'), ZERO4);
-  b.add(new THREE.PlaneGeometry(0.4, 0.5), M(0, 0.012, -0.2, -Math.PI / 2, 0, 0), C('#2a241c'), ZERO4);
-  for (const s of [1, -1]) b.add(new THREE.PlaneGeometry(0.5, 0.5), M(s * 0.2, 0.12, -0.18, 0, s * -Math.PI / 2, 0), C('#100d0a'), ZERO4);   // the crevice's side walls in shadow
+  // the dark inside of the crevice: a pocket, its walls run back into the stones on every side (flat sheets left gaps: seen aslant they were a black window with the sea behind it)
+  const g = new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; }
+  b.add(g, new THREE.Matrix4().makeRotationX(-Math.PI / 2).premultiply(new THREE.Matrix4().makeScale(...DEN_POCKET.r)).setPosition(...DEN_POCKET.at), (v, c) => c.set('#0b0907').lerp(DEN_LIP, clamp((v.z + 0.22) * 2.6, 0, 0.8)), ZERO4);
   return roundNormals(b.build(1.8));
 }
 /** A broken piece of hull side lying in the sand, leaning back, with a hole low in it where two planks are stove in. */
