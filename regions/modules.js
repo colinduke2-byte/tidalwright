@@ -321,6 +321,7 @@ export const MODULES = {
   'recordings.js': ['global'],
   'reflect.js': ['global'],
   'remote-players.js': ['global'],
+  'rigfade.js': ['global', 'what hangs on her masts, see-through with the rig'],
   'rigging.js': ['global'],
   'animalwater.js': ['global', 'no atlas read'],
   'ripples.js': ['global'],

@@ -84,6 +84,9 @@ const UP_FRAME = 0.6, UP_O_END = 0.21, UP_O_LO = -0.07, UP_DECK_H = 1, UP_HEAD_F
 // boom stops DECK_PAD m short of them (boat.deckSolid: ship.js's deck boxes with their tops, and her rail), never nearer the look
 // point than DECK_MIN m. A box with no top of its own (a tender on chocks, a basket) stands DECK_LOW m over the deck.
 const DECK_PAD = 0.15, DECK_MIN = 0.5, DECK_LOW = 0.6;
+// Aboard and looking level or down: a deckhouse between the lens and you (the barque's is taller than you are) hid you whole. The view tilts
+// over its roof until your chest is in sight, by SEE_MAX rad at most and never steeper than SEE_PITCH.
+const SEE_CHEST = 1.05, SEE_MAX = 0.62, SEE_PITCH = 0.95, SEE_OVER = 0.12;
 const ESC_GUARD = 300;                // ms after the mouse is released by Esc during which that same Esc is still swallowed
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -356,6 +359,21 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       if ((ax > railX - DECK_PAD || lz < D.Z[0] + DECK_PAD || lz > D.Z[D.Z.length - 1] - DECK_PAD) && ly < railY + DECK_PAD) return true;
     }
     return false;
+  }
+  // How much steeper than pitch the view must be to see the player's chest over her houses: the steepest line from it to the near edge of a roof
+  // that the view crosses (plan, boat space). Masts (narrow) see through already and what stands low on deck hides only the legs.
+  let seeTilt = 0;
+  function tiltOver(pitch, yaw, dist) {
+    const D = deckD, q = player.position; dL.set(q.x - dP.x, q.y + SEE_CHEST - dP.y, q.z - dP.z).applyQuaternion(dQ);
+    const x0 = dL.x, y0 = dL.y, z0 = dL.z, l = Math.cos(pitch) * dist; dL.set(Math.sin(yaw) * l, 0, Math.cos(yaw) * l).applyQuaternion(dQ);
+    const dx = dL.x, dz = dL.z; let need = 0;
+    for (const b of D.boxes) {
+      if (!(b.top > y0) || b.hx !== undefined || b.x < 0.5) continue;
+      let a = 0, e = 1; const cut = (p, d, lo, hi) => { if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) e = -1; return; } const u = (lo - p) / d, v = (hi - p) / d; a = Math.max(a, Math.min(u, v)); e = Math.min(e, Math.max(u, v)); };
+      cut(x0, dx, -b.x, b.x); cut(z0, dz, b.z0, b.z1);
+      if (e > a && a > 0.02) need = Math.max(need, Math.atan2(b.top + SEE_OVER - y0, a * l));
+    }
+    return need > pitch ? Math.min(SEE_MAX, Math.max(0, Math.min(need, SEE_PITCH) - pitch)) : 0;
   }
   // (the boom on foot is walked twice along the same points, bare and with the walls: the ground under the last ones is kept)
   const gX = new Float64Array(16).fill(NaN), gZ = new Float64Array(16), gH = new Float64Array(16); let gI = 0;
@@ -649,7 +667,9 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     else { const k = Math.min(1, dt * 10); pivotS.x += (pivot.x - pivotS.x) * k; pivotS.z += (pivot.z - pivotS.z) * k; pivotS.y = pivot.y; }
 
     // boom, shortened where the ground is in the way
-    const yaw = camYaw + Math.PI, cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const yaw = camYaw + Math.PI;
+    { const to = u === 0 && mode === 'crew' && deckFrame() ? tiltOver(pitch, yaw, dist) : 0; seeTilt = first ? to : seeTilt + (to - seeTilt) * Math.min(1, dt * 3.5); if (seeTilt < 1e-4) seeTilt = 0; }
+    const tilted = pitch + (u > 0 ? 0 : seeTilt), cp = Math.cos(tilted), sp = Math.sin(tilted);
     if (u > 0) {   // looking up: the boom's end is kept above the sea, the ground and the deck before the collision test
       camPos.set(pivotS.x + Math.sin(yaw) * cp * boom, pivotS.y + sp * boom, pivotS.z + Math.cos(yaw) * cp * boom);
       camPos.y = Math.max(camPos.y, world.groundAt(camPos.x, camPos.z) + GROUND_CLEAR + 0.05, ocean.heightAt(camPos.x, camPos.z, SHARED.time.value) + WATER_CLEAR, deckY);

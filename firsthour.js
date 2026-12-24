@@ -38,6 +38,7 @@ export const TUNING = {
   gullR: 950,             // m from Gullhaven's centre: a waypoint this close marks it
   nudgeS: 150,            // s of play on one step before its one extra line (a long sail); a step with a nudgeS of its own says it sooner
   tackS: 75,              // s of trying to tack before the guide lets it go (she has steered and made her 3 knots already)
+  anchorHintM: 14,        // m of water or less under her before the extra line about the pale sand is said
   offerS: 1.2,            // s of play after New game before the offer card shows (after the character maker closes)...
   offerMaxS: 9,           // ...and after the opening messages at the top have gone (the sailor's line, "Click to look around"), at most this long
   hintBottomPx: 24,       // the hint sits this far above the bottom edge...
@@ -316,7 +317,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     f.said[id] = 1;
     const tier = state.g.yard ? state.g.yard.tier | 0 : 0;
     const text = s.gift === 'store' ? giftLine(tier, f.said.work ? 'store' : 'all', f.rods === 'stored') : id === 'work' ? (f.rods ? giftLine(tier, 'rods', f.rods === 'stored') : '') : s.late && f.seen.tackLater && !f.seen.tack ? s.late : s.say;
-    say(s.who, text);
+    if (!hintEl) say(s.who, text);   // (on the page the card alone says it: the passing notice at the top said the same words at the same time)
     if (text) { line = `<span class="twfh-say"><b>${esc(s.who)}</b> ${esc(text)}</span> `; lineT = Math.min(TUNING.lineMaxS, TUNING.lineS + TUNING.lineWordS * text.split(/\s+/).length); }
   }
   function choose(how) {
@@ -326,6 +327,11 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
       const was = f.at; advance(state.g); if (f.done) finish(); else { enterStep(f.at); if (was !== f.at) stepT = 0; }
     } else { skipFirstHour(state.g); say('Piran', `Fair winds, then. ${giftLine(state.g.yard ? state.g.yard.tier | 0 : 0, 'all', fh().rods === 'stored')}`); }
     state.emit('change'); raiseFlag(); sync(true);
+  }
+  /** Water she could lie in over sand near a beach: the anchor's extra line waits for it (it came 55 m deep, far out). */
+  function inShallows(T) {
+    const W = T.world, p = boat && boat.position; if (!W || !W.groundAt || !p) return true;
+    const d = -W.groundAt(p.x, p.z); return d <= TUNING.anchorHintM;
   }
   function finish() { const f = fh(); grantGifts(state.g); if (!f.said.__end) { f.said.__end = 1; say(FINISH_LINE.who, FINISH_LINE.say); } }
   /** The Settings switch: off gives the gifts (the same end as skipping or finishing); on picks the guide up where it was. */
@@ -421,7 +427,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     if (f.off || hold) { show(''); return; }
     stepT += dt;
     const s = STEP_BY[f.at];
-    if (stepT >= (s.nudgeS || TUNING.nudgeS) && !f.nudged[s.id]) { f.nudged[s.id] = 1; say(s.who, promptOf({ prompt: s.nudge })); }
+    if (stepT >= (s.nudgeS || TUNING.nudgeS) && !f.nudged[s.id] && (s.id !== 'anchor' || inShallows(T))) { f.nudged[s.id] = 1; say(s.who, promptOf({ prompt: s.nudge })); }
     if (lineT > 0 && (lineT -= dt) <= 0) line = '';
     if (T.fishing && T.fishing.state === 'fight') { show(''); return; }   // (the fight has its own words, and they change with the fish)
     show(`${line}<small>${STEP_IDS.indexOf(s.id) + 1} of ${STEPS.length}</small> ${promptOf(s, { html: true, where: whereOf(player, T.rowing) })}`);

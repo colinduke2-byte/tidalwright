@@ -39,10 +39,10 @@ const TH = { px: 52, k: 2 };   // the small hair pictures on the swatches (CSS p
 // add its choices to LOOK_TABLE in looks-char.js and, if it is not listed here yet, one line below. A group whose `table` is
 // missing from LOOK_TABLE is skipped, so these hooks cost nothing until the table has them.
 //   kind 'text'   buttons with the names;  'swatch'  round colour chips (colour(entry) -> css colour; the click act is the field name);
-//   'thumb'  a small picture of the head with that choice (hair styles).   title: null joins the group above it.
+//   'thumb'  a small picture of the head with that choice (hair styles);  'figure'  a picture of the whole sailor with it (build, height).   title: null joins the group above it.
 const GROUPS = [
-  { tab: 'body', title: 'Build', field: 'build', table: 'builds', kind: 'text' },
-  { tab: 'body', title: 'Height', field: 'height', table: 'heights', kind: 'text' },                 // LOOK_TABLE.heights (looks-char.js)
+  { tab: 'body', title: 'Build', field: 'build', table: 'builds', kind: 'figure' },
+  { tab: 'body', title: 'Height', field: 'height', table: 'heights', kind: 'figure' },                 // LOOK_TABLE.heights (looks-char.js)
   { tab: 'body', title: 'Skin tone', field: 'skin', table: 'skins', kind: 'swatch', colour: (e) => e[0], label: (e, i) => 'Skin tone ' + (i + 1) },
   { tab: 'face', title: 'Hair', field: 'hair', table: 'hairStyles', kind: 'thumb' },
   { tab: 'face', title: 'Hair colour', field: 'hairCol', table: 'hairColours', kind: 'swatch', colour: (e) => e[0], label: (e) => e[1] },
@@ -52,6 +52,7 @@ const GROUPS = [
   { tab: 'face', title: 'Nose', field: 'nose', table: 'noses', kind: 'text' },
   { tab: 'face', title: 'Beard', field: 'beard', table: 'beards', kind: 'text' },
 ];
+const FIG = { w: 98, h: 160, k: 2 }, BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';   // the build and height pictures, css px and how much finer they are drawn; an empty picture
 const FLAGS = [['freckles', 'Freckles'], ['lashes', 'Long lashes']];   // on/off details under the face tab
 
 export function createCharLooks({ scene, state, player, renderer, menu = null, net = null, world, town = null, activities = null, wrecks = null, palette = 'islander' } = {}) {
@@ -269,6 +270,30 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
     blit(th.cv, th.buf, th.W, th.W, null); u = th.cv.toDataURL('image/png'); thumbCache.set(key, u);
     return u;
   }
+  // The pictures of the builds and heights: the whole sailor as chosen so far with that one choice, all from the same place, so they can be
+  // compared. One is drawn at a time after the panel is up; until a new one is there the last picture stays.
+  const figCache = new Map(), figLast = new Map(); let fg = null, figTimer = 0;
+  function figOf(field, v) {
+    const o0 = { ...draft, [field]: v }, key = encodeLook(o0); let u = figCache.get(key); if (u) return u;
+    if (!renderer) return '';
+    if (!fg) {
+      const s = new THREE.Scene(); lights(s);
+      const W = FIG.w * FIG.k, H = FIG.h * FIG.k, rt = new THREE.WebGLRenderTarget(W, H, { samples: PV.samples }); rt.texture.colorSpace = THREE.SRGBColorSpace;
+      fg = { s, rt, W, H, buf: new Uint8Array(W * H * 4), cam: new THREE.PerspectiveCamera(22.5, W / H, 0.1, 30), rig: null, cv: document.createElement('canvas') };
+      fg.cv.width = W; fg.cv.height = H; fg.cam.position.set(0, 1.1, 5.4); fg.cam.lookAt(0, 0.99, 0);
+    }
+    const o = pvOpts(o0); if (!fg.rig) { fg.rig = buildCharacter(o); fg.rig.autoLOD = false; fg.rig.autoWet = false; fg.s.add(fg.rig.root); } else fg.rig.restyle(o);
+    poseRig(fg.rig); fg.rig.root.rotation.y = 0.35; fg.rig.root.updateMatrixWorld(true);
+    renderTo(fg.s, fg.cam, fg.rt, fg.buf); blit(fg.cv, fg.buf, fg.W, fg.H, null); u = fg.cv.toDataURL('image/png');
+    if (figCache.size > 60) figCache.clear(); figCache.set(key, u);
+    return u;
+  }
+  function figures() {   // the next picture still to draw
+    clearTimeout(figTimer); if (!isOpen || !root) return;
+    const im = root.querySelector('img[data-todo]'); if (!im) return;
+    const [f, v] = im.dataset.todo.split('|'), g = GROUPS.find((x) => x.field === f), e = tableOf(g).find((x) => String(x[0]) === v);
+    im.removeAttribute('data-todo'); im.src = figOf(f, e[0]); figLast.set(f + '|' + v, im.src); figTimer = setTimeout(figures, 0);
+  }
   // The idle: 4 frames a second while the panel is open and the page is visible; cleared the moment it closes.
   function idleStart() { idleStop(); idleTimer = setInterval(idleTick, IDLE_MS); }
   function idleStop() { if (idleTimer) { clearInterval(idleTimer); idleTimer = 0; } }
@@ -302,7 +327,7 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
   function close(keep = false) {
     if (!isOpen) return;
     if (keep) wear();
-    isOpen = false; idleStop(); if (root) root.remove(); root = null; pauseRelease(state, 'char-ui');
+    isOpen = false; idleStop(); clearTimeout(figTimer); if (root) root.remove(); root = null; pauseRelease(state, 'char-ui');
   }
   // Put the chosen look on: what you own of it (a try-on you did not buy goes back to what you wore).
   function wear() {
@@ -336,6 +361,8 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
     const list = tableOf(g), head = g.title ? `<h3>${esc(g.title)}</h3>` : '';
     if (g.kind === 'swatch') return `${head}<div class="twk-opts">${list.map((e, i) => sw(g.field, g.colour(e), draft[g.field] === i, i, g.label(e, i))).join('')}</div>`;
     if (g.kind === 'thumb') return `${head}<div class="twk-opts">${list.map(([v, n]) => `<button class="twk-th${draft[g.field] === v ? ' on' : ''}" data-act="set" data-f="${g.field}" data-v="${v}" title="${esc(n)}" aria-label="${esc(n)}"><img alt="" width="${TH.px}" height="${TH.px}" src="${thumbOf(v)}"><span>${esc(n)}</span></button>`).join('')}</div>`;
+    if (g.kind === 'figure') return `${head}<div class="twk-figs">${list.map(([v, n]) => { const id = g.field + '|' + v, u = figCache.get(encodeLook({ ...draft, [g.field]: v }));
+      return `<button class="twk-th${draft[g.field] === v ? ' on' : ''}" data-act="set" data-f="${g.field}" data-v="${v}"><img alt="" src="${u || figLast.get(id) || BLANK}"${u ? '' : ` data-todo="${esc(id)}"`}><span>${esc(n)}</span></button>`; }).join('')}</div>`;
     return head + opts(g.field, list);
   }
   function body() {
@@ -378,7 +405,7 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
         <div class="twk-turn">${btn('cam', pv && pv.face ? 'Whole figure' : 'Face close-up')}${btn('water', pv && pv.water ? 'On deck' : 'In the water')}${mode === 'shop' ? '' : btn('random', 'Randomise')}</div></div>
       <div class="twk-side"><div class="twk-tabs" role="tablist">${tabs}</div><div class="twk-list">${body()}</div>
       <footer><span class="twk-note${noteBad ? ' bad' : ''}">${esc(note)}</span>${foot}</footer></div></div></div>`;
-    drawPreview(root.querySelector('canvas'));
+    drawPreview(root.querySelector('canvas')); figTimer = setTimeout(figures, 0);
     if (first) { const b = root.querySelector('footer .ui-btn.on'); if (b) b.focus(); }
   }
   // Drag the picture to turn the sailor (drawn straight away, at most about 30 times a second).
@@ -445,6 +472,9 @@ function css() {
 .twk-th { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 74px; padding: 4px 2px 5px; border: 0; border-radius: var(--ui-radius-s); background: var(--ui-fill); color: inherit; font: inherit; font-size: 11.5px; line-height: 1.2; text-align: center; cursor: pointer; }
 .twk-th img { display: block; border-radius: 6px; background: radial-gradient(ellipse at 50% 40%, rgba(140,190,215,0.35), rgba(20,50,70,0.4)); }
 .twk-th.on { background: var(--ui-on); box-shadow: inset 0 0 0 1px var(--ui-on-line); }
+.twk-figs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.twk-figs .twk-th { width: auto; min-width: 0; padding: 4px 4px 5px; }
+.twk-figs img { width: 100%; height: clamp(84px, calc((100vh - 380px) / 2), 160px); object-fit: contain; }
 .twk-side { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .twk-tabs { display: flex; gap: 4px; margin-bottom: 6px; }
 .twk-list { flex: 1; min-height: 0; overflow: auto; padding-right: 4px; }
