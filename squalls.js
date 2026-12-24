@@ -6,6 +6,8 @@
 //     list(out) -> how many: fills out[i] = { id, x, z, r, sigma, long, snow } with the wet weather about: its middle, its radius (along
 //     its drift; long: how much longer it is across), how hard it blows at the middle (weather.js reads that from the same field you will
 //     feel when it arrives), the share of its rain that falls as snow     drift: the way they go (rad)     cloud 0..1: the cloud over you
+//   Q.guest   { id, x, z, r, sigma, long, snow } or null: one more, that is not in the weather's own field (encounters.js: the squall line
+//             that runs down on you); over 0..1 while it is on you: weather.js closes the sky and lets it rain
 //   Q.slots   what is being shown (tests)
 // Its cloud reaches as far as the sky closes over in weather.js, and its rain as far as rain falls there, so what you see come over is
 // what you get. Where it stands is a pure function of the weather clock, so two players see the same squall in the same place.
@@ -52,9 +54,10 @@ export function createSqualls(cu) {
   const N = CLOUDS.cells, slots = Array.from({ length: N }, () => ({ id: -1, k: 0, to: 0, x: 0, z: 1, px: 0, pz: 0, half: 0.3, top: 0.3, R: 1000, Rr: 700, H: 1500, long: 1, snow: 0, sigma: 0, d: 1e9, flash: 0 }));
   const cand = Array.from({ length: 40 }, () => ({ id: -1, x: 0, z: 0, r: 1, sigma: 0, long: 1, snow: 0, size: 0 })), L = {}, order = slots.slice();
   return {
-    slots,
+    slots, guest: null,
     update(dt, x, z, T, list, veil = 0, drift = 0, cloud = veil) {
-      const n = Math.min(cand.length, list(cand)), clear = 1 - 0.92 * sstep(0.4, 0.95, veil), jump = dt >= 1e8;
+      let n = Math.min(cand.length, list(cand)); if (this.guest && n < cand.length) Object.assign(cand[n++], this.guest);
+      const clear = 1 - 0.92 * sstep(0.4, 0.95, veil), jump = dt >= 1e8;
       for (const s of slots) { s.to = 0; if (jump) { s.k = 0; s.id = -1; } }   // (a jump in time or place: start afresh, every slot free)
       for (let i = 0; i < n; i++) { const c = cand[i]; squallLook(Math.hypot(c.x - x, c.z - z), c.r, c.sigma, L); c.size = L.k * L.half; }
       for (let q = 0; q < N; q++) {   // the most striking first; one that is showing keeps its slot

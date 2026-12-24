@@ -21,13 +21,21 @@ const start = await h.ev(() => {
   const a = F.at(s0, K.leadU(s0)), b = F.at(s0 + 30, K.leadU(s0 + 30)), yaw = Math.atan2(b.x - a.x, b.z - a.z);
   __twTeleport(a.x, a.z, 'helm', null, yaw, 0.1); tw.boat.position.set(a.x, 0, a.z); tw.boat.heading = yaw; tw.boat.speed = 0; tw.advance(0.5);
   tw.boat.position.set(a.x, 0, a.z); tw.boat.heading = yaw; tw.boat.speed = 0;
-  return { s0, x: a.x, z: a.z, tier: tw.boat.tune && tw.boat.tune.tier, mode: tw.player.mode, wind: tw.ocean.windAt ? +tw.ocean.windAt(0).speed.toFixed(1) : null };
+  return { s0, x: a.x, z: a.z, yaw, tier: tw.boat.tune && tw.boat.tune.tier, mode: tw.player.mode, wind: tw.ocean.windAt ? +tw.ocean.windAt(0).speed.toFixed(1) : null };
 });
 console.log('start', JSON.stringify(start));
 // which way A turns her
 const turn = await h.ev(() => { const tw = window.__tw, h0 = tw.boat.heading; tw.boat.speed = 1.5; tw.keys.add('KeyA'); tw.advance(1.5); tw.keys.delete('KeyA'); const d = Math.atan2(Math.sin(tw.boat.heading - h0), Math.cos(tw.boat.heading - h0)); return d; });
 console.log('A turns her by', turn.toFixed(3), 'rad');
-if (ROW) console.log('oars', await h.ev(() => { const tw = window.__tw; tw.pressed.add('KeyO'); tw.advance(0.1); tw.pressed.delete('KeyO'); tw.advance(3); tw.keys.add('KeyW'); tw.advance(3); return { out: !!(tw.boat.oars && tw.boat.oars.out), kn: +(tw.boat.speed * 1.944).toFixed(2) }; }));
+if (ROW) {
+  // Back to the start and stopped before O: oars cannot be shipped with way on, and left to herself after the turn probe she is
+  // soon sailing too fast for it (she then sailed the whole lead with the run still calling it rowing).
+  const oars = await h.ev((q) => { const tw = window.__tw, yaw = q.yaw;
+    __twTeleport(q.x, q.z, 'helm', null, yaw, 0.1); tw.boat.position.set(q.x, 0, q.z); tw.boat.heading = yaw; tw.boat.speed = 0;
+    tw.pressed.add('KeyO'); tw.advance(0.1); tw.pressed.delete('KeyO'); tw.advance(3); tw.keys.add('KeyW'); tw.advance(3);
+    return { out: !!(tw.boat.oars && tw.boat.oars.out), kn: +(tw.boat.speed * 1.944).toFixed(2) }; }, start);
+  ok('the oars went out and she is under way on them', oars.out && oars.kn > 0.5, JSON.stringify(oars));
+}
 const R = await h.ev(async ([turnSign, row]) => {
   const tw = window.__tw, I = tw.regionLoader.regions.get('north').sys.ice, K = I.pack.plan, F = K.F, b = tw.boat;
   const said = []; const say0 = tw.player.say; tw.player.say = function (t, ...a) { said.push(t); return say0.call(this, t, ...a); };
@@ -54,12 +62,13 @@ const R = await h.ev(async ([turnSign, row]) => {
   const avg = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
   const wear1 = tw.yard ? tw.yard.wear(tw.yard.record.tier) : null;
   const fr = K.frame(b.position.x, b.position.z, (tw.state.g.day - 1) * 1200 + tw.state.g.time);
-  return { done: out.done, gameS: Math.round(clk() - c0), steps: out.steps, openKn: +(avg(out.open.slice(20)) * 1.944).toFixed(2), leadKn: +(avg(out.lead) * 1.944).toFixed(2), maxDrag: +out.maxDrag.toFixed(2), maxGap: +out.maxGap.toFixed(1),
+  return { done: out.done, oarsOut: !!(b.oars && b.oars.out), gameS: Math.round(clk() - c0), steps: out.steps, openKn: +(avg(out.open.slice(20)) * 1.944).toFixed(2), leadKn: +(avg(out.lead) * 1.944).toFixed(2), maxDrag: +out.maxDrag.toFixed(2), maxGap: +out.maxGap.toFixed(1),
     packSteps: out.pack, bumps: out.bumps.size, wear: wear0 && wear1 ? [wear0.hull, wear1.hull] : null, said, end: { s: Math.round(fr.s), face: Math.round(K.faceS(fr.u)) }, track: out.track, hasDamage: !!tw.damage };
 }, [turn, ROW]);
 console.log(JSON.stringify(R));
 ok(`she came up the lead to ${R.end.face - R.end.s} m off the Ice Wall's face in ${R.gameS} s of game time (${ROW ? 'rowed' : 'sailed'})`, R.done);
 ok(`the ice slowed her: ${R.openKn} knots in open water before the field, ${R.leadKn} in the lead (most ice met ${R.maxDrag})`, R.leadKn > 0.4 && R.leadKn < R.openKn * 0.85);
+if (ROW) ok('she was rowed the whole way (the oars stayed out)', R.oarsOut);
 ok(`she kept to the lead: never more than 6 m outside its edge in the field (${R.maxGap} m), ${R.packSteps} quarter-seconds in thick pack`, R.maxGap < 6 && R.packSteps < 20);
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
 await h.close();

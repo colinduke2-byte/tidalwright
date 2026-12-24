@@ -29,6 +29,7 @@ import { createDisposeQueue, treeSteps } from './regions/dispose.js';
 import { createGroundLife } from './groundlife.js';   // grass, weeds, flowers and stones round a walker
 import { watchSceneAdds } from './regions/home-hide.js';
 import { sendSteps, NEXT_FRAME } from './uploads.js';
+import { clearing } from './home-ground.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
 // Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
@@ -352,7 +353,7 @@ function addCampfire(b, x, y, z) {
 function buildProps(spots) {
   const stones = CARVINGS.filter((c) => c.from === 'home').map((c) => c.site);   // (3.4 m: a big bush's 1.1 m plus the stone's 2.2 m of clear ground, tests/layout/fixes-node.mjs)
   const rng = mulberry(77), b = new Builder(5), ok = (x, z) => spots.every((s) => Math.hypot(x - s.x, z - s.z) > s.r) && stones.every((s) => Math.hypot(x - s.x, z - s.z) > 3.4);
-  const obs = spots.obstacles = [], boxes = spots.boxes = [];
+  const obs = spots.obstacles = [], boxes = spots.boxes = [], loose = [], grew = (x, z, r, i0) => loose.push({ x, z, r, i0, i1: b.pos.length / 3 });   // loose: which corners are which plant or stone (home-ground.js takes those under a building away)
   spots.deck = addDock(b, rng, spots.dock.x, spots.dock.zroot, spots.dock.len, obs, boxes);
   const hut = addHut(b, rng, spots.hut.x, spots.hut.z, spots.hut.ry, boxes); spots.hutFront = hut.front;
   addRowboat(b, spots.boat.x, spots.boat.z, spots.boat.ry, groundAt);
@@ -370,7 +371,7 @@ function buildProps(spots) {
   const palmAt = (x, z, h, lean) => {
     const q = offShorePlots(x, z, 1.2); if (q) { [x, z] = q; h = groundAt(x, z); }   // (one stood in the aquarium's hall)
     const gx = groundAt(x + 1.5, z) - groundAt(x - 1.5, z), gz = groundAt(x, z + 1.5) - groundAt(x, z - 1.5);
-    trees.push([x, z]); obs.push({ x, z, r: 0.5 }); addPalm(b, rng, x, h, z, Math.atan2(-gx, -gz) + (rng() - 0.5) * 0.6, lean);
+    trees.push([x, z]); obs.push({ x, z, r: 0.5 }); const i0 = b.pos.length / 3; addPalm(b, rng, x, h, z, Math.atan2(-gx, -gz) + (rng() - 0.5) * 0.6, lean); grew(x, z, 0.35, i0);
   };
   while (trees.length < 17 && tries++ < 6000) {   // the strand: groups of two to four
     const a = rng() * TAU, r = 30 + rng() * 34, x = Math.sin(a) * r * 1.1, z = Math.cos(a) * r, h = groundAt(x, z);
@@ -397,22 +398,23 @@ function buildProps(spots) {
     const a = rng() * TAU, r = rng() * 58, x = Math.sin(a) * r * 1.1, z = Math.cos(a) * r, h = groundAt(x, z);
     if (h < 1.6 || !free(x, z, 2.4) || trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 2.2)) continue;
     const zn = KEY.zoneAt(x, z, h); if (zn === 'grove' || (zn !== 'scrub' && rng() > 0.18)) continue;
-    n++; const bs = 0.8 + rng() * 0.7; addBush(b, rng, x, h, z, bs); obs.push({ x, z, r: 0.75 * bs, bush: true });
+    n++; const bs = 0.8 + rng() * 0.7, i0 = b.pos.length / 3; addBush(b, rng, x, h, z, bs); grew(x, z, 1.7 * bs, i0); obs.push({ x, z, r: 0.75 * bs, bush: true });
   }
   for (const o of KEY.OUTCROPS) for (let i = 0, n = 0; i < 60 && n < o.n; i++) {   // boulders in clusters on the outcrops and points
     const a = rng() * TAU, r = Math.sqrt(rng()) * o.r, x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r, h = groundAt(x, z);
     if (h < -0.6 || !ok(x, z) || KEY.pathDist(x, z) < 1.8) continue;
-    n++; addBoulder(b, rng, x, h - 0.2, z, o.big * (0.6 + rng() * (n < 3 ? 2.2 : 1.2)), obs);
+    n++; const i0 = b.pos.length / 3, m = obs.length; addBoulder(b, rng, x, h - 0.2, z, o.big * (0.6 + rng() * (n < 3 ? 2.2 : 1.2)), obs); grew(x, z, obs[m]?.r ?? 0.5, i0);
   }
   for (let i = 0, n = 0; i < 6000 && n < 130; i++) { // grass tufts and flowers
     const a = rng() * TAU, r = rng() * 56, x = Math.sin(a) * r * 1.1, z = Math.cos(a) * r, h = groundAt(x, z);
     if (h < 1.5 || !ok(x, z) || KEY.pathDist(x, z) < 1.2) continue; n++;
-    const flower = rng() < 0.28;
+    const flower = rng() < 0.28, i0 = b.pos.length / 3;
     if (flower) b.add(unitIco, mat(x, h + 0.35, z, 0, 0, 0, 0.1), [C('#fff4e0'), C('#ffd166'), C('#ff8fa3')][(rng() * 3) | 0]), cyl(b, x, h - 0.05, z, 0.025, 0.42, C('#4d9a58'));
     else for (let k = 0; k < 4; k++) {   // blades, each from the ground where it stands (they were four round sticks, and hung in the air on a slope)
       const px = x + (rng() - 0.5) * 0.3, pz = z + (rng() - 0.5) * 0.3, rx = (rng() - 0.5) * 0.7, rz = (rng() - 0.5) * 0.7, L = 0.45 + rng() * 0.3, c = rng() < 0.5 ? C('#8fd26a') : C('#5aae58');
       for (const [o, m] of [[0, 1], [0.09, 0.78]]) { const bx = px + o * (k & 1 ? 1 : -1), bz = pz + o * (k & 2 ? 1 : -1), g = Math.min(h, groundAt(bx, bz)); b.add(BLADE, mat(bx, g - 0.06, bz, rx * (1 + o * 5), k * 1.7 + o * 9, rz * (1 + o * 5), 0.038, L * m + 0.06, 0.012), o ? c.clone().multiplyScalar(0.86) : c); }
     }
+    grew(x, z, 0.3, i0);
   }
   const g = b.geometry(true); b.free(); const fm = foliageMaterial('tw-props', (sh) => {   // leaf cards (foliage.js) and the push of a walker through a bush
     sh.uniforms.uPush = BUSH_PUSH;
@@ -428,7 +430,7 @@ function buildProps(spots) {
   m.userData.depth = fm.depth; tideOn(m);   // the jetty's piles
   // Frustum-culled on a padded bounding sphere (the sway moves vertices < 1 m), so it is not drawn, nor shadow-cast, from far away.
   g.computeBoundingSphere(); g.boundingSphere.radius += 2;
-  const mesh = new THREE.Mesh(g, m); mesh.customDepthMaterial = fm.depth; mesh.castShadow = mesh.receiveShadow = true; return mesh;
+  const mesh = new THREE.Mesh(g, m); mesh.customDepthMaterial = fm.depth; mesh.castShadow = mesh.receiveShadow = true; spots.clearFor = clearing(g, loose); return mesh;
 }
 
 // ---------- underwater scenery geometry ----------
@@ -701,7 +703,7 @@ export function createWorld(scene, opts = {}) {
     // boxes: oriented rectangles {x,z,hw,hd,rot} (hut body + porch, crates, rowboat); rot is the rotation about +Y in three.js
     // convention, so local x = (cos rot, -sin rot) and local z = (sin rot, cos rot) in world (x,z). hw is the half extent along local x.
     // These two arrays hold the HOME island only; obstaclesNear / boxesNear cover every loaded island.
-    obstacles: spots.obstacles, boxes: spots.boxes,
+    obstacles: spots.obstacles, boxes: spots.boxes, keyClear: spots.clearFor,   // keyClear(plots): the Key's plants and stones under what is built are away (home-ground.js)
     // Exact dock deck top height and extents; `segments` lists the exact rectangles (narrow walkway + wider head).
     dockDeck: { x0: deck.x0, x1: deck.x1, z0: deck.z0, z1: deck.z1, y: deck.y, segments: deck.segments },
     // Reef (reef.js): anchors for reef life, 3D rock the height field cannot hold (arch, cave, ledges, overhangs) and stats.

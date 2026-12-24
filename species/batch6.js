@@ -19,7 +19,7 @@ export default [
       shape: { at: [0, 0.03, 0.075, 0.12, 0.17, 0.25, 0.36, 0.48, 0.64, 0.8, 0.93, 1], depth: [0.034, 0.052, 0.07, 0.092, 0.108, 0.144, 0.186, 0.176, 0.148, 0.112, 0.07, 0.044],
         width: [0.038, 0.056, 0.071, 0.09, 0.102, 0.136, 0.17, 0.168, 0.15, 0.116, 0.07, 0.046], centre: [-0.01, -0.007, -0.003, 0.004, 0.003, 0, -0.004, -0.003, 0, 0.002, 0.003, 0.003], belly: 0.5 },
       fins: [{ t: 'pectoral', at: 0.4, root: 0.08, h: 0.25, sweep: 0.45, elev: -40, ang: -35, shape: 'round', flap: 1 }],   // (drawn by sealrig.js)
-      tail: { kind: 'forked', len: 0.13, span: 0.12 }, eye: { at: 0.1, r: 0.0125, ang: 24, col: '#15110e' },
+      tail: { kind: 'forked', len: 0.13, span: 0.12 }, eye: { at: 0.1, r: 0.0095, ang: 26, col: '#15110e' },
       color: { dorsal: '#5a4230', flank: '#77583f', belly: '#8d6d4e', fin: '#3b2d22', muzzle: '#8a6c50', chin: '#7d6047', line: [-0.45, 0.15, 0.2] },
       swim: { mode: 'lateral', freq: 1.3, amp: 0.035, waves: 0.6, head: 0.03, start: 0.4, pow: 2, flap: [0.7, 0, 0, 0.5] },
     },
@@ -109,7 +109,7 @@ export default [
         { t: 'dorsal', at: 0.76, root: 0.03, h: 0.013, sweep: 0.9 },
       ],
       eye: { at: 0.17, r: 0.0034, ang: -14, col: '#1a1c20' },
-      color: { dorsal: '#4d6374', flank: '#5f7687', belly: '#8398a4', line: [-0.55, 0.1, 0.25], fin: '#4b6072', stripes: { h: [-0.6, -0.72, -0.84, -0.94], w: 0.014, until: 0.52, col: '#6d828f' }, spots: { cell: 0.02, r: 0.42, h: [-0.5, 0.95], s: [0.2, 0.92], col: '#677e8d', jitter: 1 } },   // (mottled all over, no two alike)
+      color: { dorsal: '#4d6374', flank: '#5f7687', belly: '#8398a4', line: [-0.55, 0.1, 0.25], fin: '#4b6072', stripes: { h: [-0.6, -0.72, -0.84, -0.94], w: 0.014, until: 0.52, col: '#6d828f' }, spots: { cell: 0.016, r: 0.44, h: [-1.1, 1.1], s: [0, 1], mottle: true, col: '#7d94a2', jitter: 0.15 } },   // (mottled all over, no two alike)
     },
     speed: [2.4, 4],
     beh: { bow: false, agility: 0.35, turn: 0.15, near: [60, 90], arc: { T: 13, base: -4.6, every: [8, 24] } },   // (a great whale: slow to turn, no bow rider)
@@ -124,9 +124,17 @@ export default [
       'They roll onto one side to scoop up mud and filter out the small animals living in it.',
     ],
     body: {
-      plan: 'whale', deep: 0.85, wide: 0.95, dorsal: 'none',
-      colors: { dorsal: '#5a6068', flank: '#7c8288', belly: '#a8acac', fin: '#50565c' },
-      pattern: [{ type: 'spots', size: 0.04, fill: 0.45, jitter: 0.9, bottom: -0.5, colour: '#c8c8c0' }],
+      plan: 'whale',   // a small head, narrow from above and bent down, short broad paddles, no back fin but a hump and a row of knuckles down to the flukes
+      shape: { at: [0, 0.025, 0.06, 0.11, 0.17, 0.25, 0.36, 0.48, 0.6, 0.72, 0.84, 0.93, 1], depth: [0.034, 0.06, 0.082, 0.11, 0.14, 0.172, 0.192, 0.188, 0.163, 0.122, 0.077, 0.05, 0.038],
+        width: [0.03, 0.052, 0.07, 0.092, 0.122, 0.16, 0.188, 0.184, 0.152, 0.104, 0.058, 0.034, 0.026], centre: [-0.03, -0.024, -0.016, -0.008, -0.003, 0, 0, 0, 0.003, 0.006, 0.008, 0.008, 0.008], belly: 0.53 },
+      tail: { kind: 'fluke', len: 0.085, span: 0.25, col: '#5b6166' },
+      fins: [
+        { t: 'pectoral', at: 0.27, root: 0.066, h: 0.15, sweep: 0.62, elev: -34, ang: -38, shape: 'round', flap: 1 },
+        ...[0, 1, 2, 3, 4, 5, 6].map((i) => ({ t: 'dorsal', at: 0.655 + 0.042 * i, root: 0.04 - 0.003 * i, h: (i ? 0.0085 : 0.015) - 0.0006 * i, sweep: 1.2, shape: 'round' })),
+      ],
+      eye: { at: 0.155, r: 0.0036, ang: -20, col: '#1a1c20' },
+      colors: { dorsal: '#565d63', flank: '#697076', belly: '#7e8485', fin: '#5b6166' },
+      pattern: [{ type: 'mottle', size: 0.032, fill: 0.42, jitter: 0.9, colour: '#a9aca6' }],
     },
     speed: [1.3, 2.6],
     beh: { bow: false, agility: 0.35, turn: 0.15, near: [60, 90], arc: { T: 9, base: -3.2, every: [8, 22] } },   // (a great whale: slow to turn, no bow rider)

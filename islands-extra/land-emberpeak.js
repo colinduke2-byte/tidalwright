@@ -57,6 +57,6 @@ export const LAND = {
     { id: 'scar-way', name: 'the canes up the scar to the high garden', surface: 'soil', pts: [[-2848, 1717], [-2845, 1711], [-2836, 1708], [-2833, 1700], [-2819, 1699], [-2825, 1680], [-2819, 1671], [-2800, 1665], [-2790, 1648], [-2769, 1634], [-2764, 1626], [-2764, 1611]] },
     { id: 'headwall', name: 'the high garden to the foot of the headwall', surface: 'soil', pts: [[-2764, 1611], [-2735, 1591], [-2720, 1586], [-2712, 1588]] },
   ],
-  yards: [{ x: -2794, z: 1742, r: 11 }, { x: -2507, z: 1470, r: 6 }, { x: -2770, z: 1605, r: 4 }],
+  yards: [{ x: -2794, z: 1742, r: 11 }, { x: -2507, z: 1470, r: 6 }, { x: -2770, z: 1605, r: 4 }, { x: -2912.5, z: 1690.5, r: 8.5 }],   // the last: the boatyard by the shelter (shoreyards-look.js)
   joins: [[-2712, 1588, 4], [-2795, 1789, 4]],
 };

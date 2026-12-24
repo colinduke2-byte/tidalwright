@@ -3,7 +3,7 @@
 // Everything lies inside the walls and on the floor, nothing stands in the way from the door, it stays inside its triangle limit, and the
 // game adds it to the site's own mesh only when you come near, in small steps and without another draw.
 import * as THREE from 'three';
-const { W, ISLANDS } = await import('../layout/world-node.mjs'), O = await import('../../outposts.js'), { SHARED } = await import('../../shared.js'), { frameBudget } = await import('../../lod.js');
+const { W, ISLANDS } = await import('../layout/world-node.mjs'), O = await import('../../outposts.js'), { SHARED } = await import('../../shared.js'), { frameBudget } = await import('../../lod.js'), { grainOf } = await import('../../grain.js');
 let bad = 0; const V = process.argv.includes('--verbose'), ok = (c, m, why = '') => { if (!c) bad++; if (!c || V) console.log(`${c ? 'PASS' : 'FAIL'}  ${m}${c || !why ? '' : '  ' + why}`); };
 const G = (x, z) => W.groundAt(x, z), B = ['jetty', 'hut']; let most = 0;
 for (const S of O.SITES) {
@@ -12,6 +12,9 @@ for (const S of O.SITES) {
   const key = (a, i) => { let k = ''; for (let q = 0; q < 9; q++) k += a[i + q].toFixed(3) + ','; return k; }, had = new Set(), b = bare.attributes.position.array, a = full.attributes.position.array; for (let i = 0; i < b.length; i += 9) had.add(key(b, i));
   let n = 0, out = 0, way = 0; for (let i = 0; i < a.length; i += 9) { if (had.has(key(a, i))) continue; n++; for (let q = 0; q < 9; q += 3) { const dx = a[i + q] - r.x, dz = a[i + q + 2] - r.z, y = a[i + q + 1] - fy, x = dx * c - dz * s, z = dx * s + dz * c; if (Math.abs(x) > 1.8 || Math.abs(z) > 1.5 || y < -0.02) out++; if (Math.abs(x) < 0.55 && z < 0.4 && y > 0.05 && y < 1.9) way++; } }
   most = Math.max(most, n); ok(n > 3000 && n < 9500, `${S.id}: ${n} triangles of goods`); ok(out === 0, `${S.id}: all of it inside the walls and over the floor`, `${out} corners`); ok(way === 0, `${S.id}: the way in from the door is clear`, `${way} corners`); ok(a.every(Number.isFinite) && full.attributes.normal.array.every(Number.isFinite), `${S.id}: sound numbers`);
+  { // the grain: on the site's boards and posts, and on nothing that is iron, cloth or an oilskin
+    const st = O.outpostStyle(S), one = (c) => { const p = new Float32Array([0, 0, 0, 1, 0, 0, 1, 0.1, 0]), q = grainOf(p, 0, 0, Float32Array.from([1, 2, 3].flatMap(() => [c.r, c.g, c.b])), O.outpostPalette(S)); return q[1] !== 32767; };
+    ok(['wood', 'woodL', 'dark', 'deck'].every((k) => one(st[k])) && !['cloth', 'iron', 'stripe', 'rope'].some((k) => one(st[k])) && !one(new THREE.Color('#d9a62e')), `${S.id}: grain on what is wood, and on that alone`); }
   bare.dispose(); full.dispose();
 }
 { // the game: bare from further off, furnished near by, one draw all the way

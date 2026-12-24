@@ -2,6 +2,7 @@
 //   1. species data  2. mesh generator (lofted body, fins, tail, eyes)  3. swim + pattern shaders
 //   4. behaviour (seeded boids, patrols, pods)  5. createSeaLife()
 // Local model space: nose toward +z, y up, x to the animal's left. Spine coordinate s: 0 nose -> 1 tail tip.
+import { newSwimmer, swimStep, poseSwim } from './sealswim.js';   // how seals and sea lions live in the water
 import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
@@ -139,6 +140,7 @@ function hullPush(x, y, z, r, m, sg = 1, ahead = false) {   // (ahead: only the 
   HP.x = px * HULL.fz + pz * HULL.fx; HP.z = -px * HULL.fx + pz * HULL.fz; HP.d = dl <= da ? dl : da;
   return HP.d;
 }
+const SWIMMERS = new Set(['seal', 'greyseal', 'sealion', 'monkseal', 'elephantseal']), SF = { x: 0, z: 0 }, SG = { x: 0, y: 0, z: 0 }, SE = { hx: 0, hz: 0, hy: 0, R: 6, floor: null, who: null, goal: null, fear: null };   // swimSeal()'s surroundings
 const BIG_SEP = [0, 0, 0, 0, 0, 0, 0];   // spaceBody(): push x y z, the near bodies' mean velocity x y z, their total weight
 const RELOC_MIN = 78;     // m: a relocated group lands at least this far from the focus
 const FLEE_DECAY = 1.6;   // 1/s: a scare() push fades over ~1.5 s
@@ -226,6 +228,7 @@ class Population {
       this.arcP = { T: A?.T ?? 1.6 * k * (L > 4 ? 1.25 : 1), top: A?.top ?? (L > 4 ? 0.06 * L - this.halfH : 0.12), base: A?.base ?? (L > 4 ? -0.32 * L : -2.4), every: A?.every ?? [2 * k, 7 * k] };
     }
     this.wet = B.kind === 'pod' || sp.length > 1.2 ? { G: shapeOf(sp), b: Array.from({ length: n }, () => ({})), up: new Float32Array(n), air: new Uint8Array(n) } : null;   // moves the water at the surface (animalwater.js)
+    this.sw = SWIMMERS.has(sp.id) ? Array.from({ length: n }, (_, i) => newSwimmer(seed + i * 101, sp.length * (sp.show ?? 1), sp.speed[0], sp.speed[1], sp.id === 'sealion')) : null;   // seals and sea lions: a mind and body of their own (sealswim.js)
     this.tail = tailDriven(sp); this.archW = this.tail && sp.swim.mode === 'vertical' ? bendParams(sp)[3] : 0; this.dtw = 0;
     this.halfW = Math.max(...sp.body.width) * sp.length * 0.5;
     this.yawMax = clamp(4.5 / Math.sqrt(sp.length * (sp.show ?? 1)), 0.6, 7);   // rad/s: big animals turn slowly
@@ -482,7 +485,7 @@ class Population {
       if (B.kind === 'pod') {
         g.modeT -= dt;
         if (g.modeT < 0) { g.mode = g.mode === 'bow' ? 'roam' : 'bow'; const q = this.r(); g.modeT = g.mode === 'bow' ? 25 + q * 15 : 20 + q * 25; const e = q * 13.7 % 1; g.cut = 32 * e * e; }   // (cut: they may lose interest this many seconds early: sometimes a short look, sometimes a long ride)
-        bow = g.mode === 'bow' && g.modeT > (g.cut ?? 0) && F.speed > 2 && B.bow !== false;   // only a boat under way has a bow wave to ride
+        bow = g.mode === 'bow' && g.modeT > (g.cut ?? 0) && F.speed > 2 && B.bow !== false && !this.sw;   // only a boat under way has a bow wave to ride
       }
       if (bow) {   // ride ahead of the bow: the pod's home beyond her stem by part of its spread and half a body (a member that drops back is steered off her)
         let tx, tz, ang = F.ang;
@@ -594,6 +597,7 @@ class Population {
           if (this.gone[i] > 0) continue;
         }
         present++;
+        if (this.sw) { this.swimSeal(i, g, dt, F, nearHull); const fx = p[k] - F.x, fz = p[k + 2] - F.z, hx = p[k] - g.hx, hz = p[k + 2] - g.hz; minD2 = Math.min(minD2, fx * fx + fz * fz); ext2 = Math.max(ext2, hx * hx + hz * hz); continue; }
         const px = p[k], py = p[k + 1], pz = p[k + 2], sc = this.scale[i];
         // desired velocity = group motion + spring to home + boids + wander + diver avoidance + flee
         let dx = g.hvx + (g.hx - px) * B.pull, dy = g.hvy + (g.hy - py) * B.pull, dz = g.hvz + (g.hz - pz) * B.pull;
@@ -770,6 +774,35 @@ class Population {
     this.write();
   }
 
+  /** A seal's or sea lion's frame (sealswim.js), kept in water deep enough, off the others of its pod and off the player's hull. */
+  swimSeal(i, g, dt, F, nearHull) {
+    const k = i * 3, p = this.p, v = this.v, b = this.sw[i], L = this.sp.length * this.scale[i], fl = this.fl;
+    if (!b.on || Math.abs(b.x - p[k]) + Math.abs(b.z - p[k + 2]) > 0.5) { b.on = true; b.L = L; b.yaw = this.yaw[i]; b.pitch = b.roll = b.yr = b.pr = 0; b.v = b.cruise; b.act = 'swim'; b.at = 0; b.y = p[k + 1]; }   // (it was just put here)
+    b.x = p[k]; b.y = p[k + 1]; b.z = p[k + 2];
+    SE.hx = g.hx; SE.hz = g.hz; SE.hy = g.hy; SE.R = 4 + (this.B.radius ?? 2); SE.who = F.y < -0.25 && Math.abs(F.x - b.x) < 22 && Math.abs(F.z - b.z) < 22 ? F : null; SE.goal = SE.fear = null;
+    const fm = Math.hypot(fl[k], fl[k + 2]); if (fm > 0.35) { SF.x = fl[k] / fm; SF.z = fl[k + 2] / fm; SE.fear = SF; fl[k] = fl[k + 1] = fl[k + 2] = 0; }   // scare(): away from it
+    if (this.hT[i] > 0) { this.hT[i] -= dt; SG.x = this.hd[k]; SG.y = this.hd[k + 1]; SG.z = this.hd[k + 2]; SE.goal = SG; }
+    SE.floor = this.floorFn ??= (x, z) => this.floor(x, z);
+    const x0 = b.x, y0 = b.y, z0 = b.z; swimStep(b, dt, SE);
+    for (let j = g.i0; j < g.i1; j++) {   // not through one another
+      if (j === i || this.gone[j] > 0) continue; const q = j * 3, dx = b.x - p[q], dy = b.y - p[q + 1], dz = b.z - p[q + 2], d = Math.hypot(dx, dy, dz), need = 0.62 * L;
+      if (d < need && d > 1e-3) { const f = Math.min(0.9, (need - d) * 2.5) * dt / d; b.x += dx * f; b.z += dz * f; b.y += dy * f * 0.5; b.yr += Math.sign(dx * Math.cos(b.yaw) - dz * Math.sin(b.yaw)) * 1.6 * dt; }
+    }
+    const gH = this.floor(x0, z0); let gN = this.floorNear(b.x, b.z, b.y);
+    if (gN > -1.1 && gN > gH - 0.005 || gN + 0.2 * L > b.y + 0.12) {   // too shallow, or a wall of rock: it does not go there, and turns down the slope
+      const gx = this.floor(b.x + 1, b.z) - this.floor(b.x - 1, b.z), gz = this.floor(b.x, b.z + 1) - this.floor(b.x, b.z - 1), gl = Math.hypot(gx, gz) || 1;
+      b.x = x0; b.z = z0; gN = gH; b.v *= Math.exp(-3 * dt); b.tx = x0 - gx / gl * 9; b.tz = z0 - gz / gl * 9; if (b.act !== 'swim' && b.act !== 'breath') { b.act = 'swim'; b.at = 2.5; } b.yr += clamp(wrap(Math.atan2(-gx, -gz) - b.yaw) * 3, -2, 2) * dt * 4;
+    }
+    b.y = Math.max(b.y, Math.min(gN + 0.2 * L + 0.08, -0.2));
+    p[k] = b.x; p[k + 1] = b.y; p[k + 2] = b.z; v[k] = (b.x - x0) / dt; v[k + 1] = (b.y - y0) / dt; v[k + 2] = (b.z - z0) / dt; this.gy[i] = gN;
+    this.yaw[i] = b.yaw; this.pitch[i] = b.pitch; this.roll[i] = b.roll; this.yr[i] = b.yr; this.phase[i] = b.ph; this.amp[i] = b.amp;
+    this.bend[i] = clamp(b.yr / 2.2, -1, 1); this.arch[i] += (clamp(b.pr * 0.5, -1, 1) - this.arch[i]) * this.k3;
+    if (b.blow && this.wet) this.wet.air[i] = 1;
+    if (nearHull && this.slideOut(i)) { b.x = p[k]; b.z = p[k + 2]; this.gy[i] = this.floorNear(b.x, b.z, b.y); }
+    b.x = p[k]; b.z = p[k + 2];
+    const A = this.mesh?.geometry.attributes; if (A?.aLand) poseSwim(b, A.aLand.array, A.aGait.array, i * 4), A.aLand.needsUpdate = A.aGait.needsUpdate = true;
+  }
+
   // Dolphins: cruise at a shallow depth, then arc up so the back and fin break the surface, then dive.
   // The arc is base + h * sin^2(pi u): it leaves and rejoins the cruise depth with zero vertical speed.
   porpoise(i, dt, y, bottom, hold = false) {   // hold: touching another big body, so no new arc starts (it would rise or dive through it)
@@ -920,7 +953,7 @@ class Population {
     y += Q.up[i];
     if (this.gy[i] === this.gy[i]) y = Math.max(y, Math.min(this.gy[i] + this.halfH * this.scale[i], this.p[i * 3 + 1]));   // a trough never sets it on the bottom
     SEA.touch(b, Q.G, x, y, z, this.yaw[i], this.pitch[i], this.roll[i], this.scale[i], dt);
-    if (Q.air[i] === 1) { Q.air[i] = 2; SEA.blow(b, Q.G, x, y, z, this.yaw[i], this.pitch[i], this.scale[i]); }
+    if (Q.air[i] === 1) { Q.air[i] = this.sw ? 0 : 2; SEA.blow(b, Q.G, x, y, z, this.yaw[i], this.pitch[i], this.scale[i]); }
     return y;
   }
 

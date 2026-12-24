@@ -188,7 +188,14 @@ export function coldLight(P, k) {
   cool(P.hemiSky, 0.55 * low, 0.8, 1.03, 1.16); cool(P.hemiGround, 0.6 * low, 0.84, 1.0, 1.16);
   P.hemiI *= (1 + 0.24 * k) * (1 + 0.9 * low); P.gGain.lerp(WX_COOL, 0.35 * k); P.gSat *= 1 - 0.05 * k;
 }
-function applyWeather(P, W) {
+// Under a closed sky nothing is violet: the dusk's and dawn's own rose and lilac, greyed, turned the storm sea (and the haze over it) purple.
+// Green is brought up to slate where the colour is cool, to a warm grey where it is warm, at the same brightness. Day and night hardly move.
+const WX_SLATE = ['bg', 'sky', 'zenith', 'hemiSky', 'hemiGround', 'shallow', 'mid', 'deep', 'foam', 'glint', 'glow', 'key', 'cLit', 'cShade', 'gLift', 'gGain'];
+function slate(c, k) {
+  const t = c.b > c.r ? (c.r + c.b) / 2 : c.b + 0.35 * (c.r - c.b); if (c.g >= t) return;
+  const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; c.g += (t - c.g) * k; c.multiplyScalar(l / Math.max(1e-6, c.r * 0.3 + c.g * 0.59 + c.b * 0.11));
+}
+export function applyWeather(P, W) {
   const c = W.cloud, f = W.fog, r = W.rain;
   if (c > 0) {
     for (const k of WX_SKY) overcast(P[k], 0.85 * c, 0.4 * c);
@@ -204,6 +211,7 @@ function applyWeather(P, W) {
     // clouds: the cover closes to a heavy grey deck, lit only on its tops
     P.cCov = lerp(P.cCov, 1.08, sstep(0.05, 0.9, c)); P.cLit.lerp(P.bg, 0.8 * c).multiplyScalar(1 + 0.08 * c); overcast(P.cShade, 0.75 * c, 0.62 * c);   // (bg is already overcast here)
   }
+  if (c > 0.12) { const k = 0.9 * sstep(0.12, 0.55, c); for (const n of WX_SLATE) slate(P[n], k); }
   if (f > 0 || r > 0) {
     const l = P.bg.r * 0.3 + P.bg.g * 0.59 + P.bg.b * 0.11, m = 0.55 * f, v = Math.min(1, l * 1.12 + 0.05);   // fog is a paler, flatter grey
     P.bg.r += (v - P.bg.r) * m; P.bg.g += (v * 1.02 - P.bg.g) * m; P.bg.b += (v * 1.05 - P.bg.b) * m;
