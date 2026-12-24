@@ -61,8 +61,8 @@ const CSS = `
 .twb-msg.bad { background: rgba(255,170,150,0.14); color: #ffd3c8; }
 .twb-msg:empty { display: none; }
 .twb-note { margin: 0; color: #a9cbe0; font-size: .85em; text-align: center; }
-.tw-betatag { position: fixed; left: 50%; bottom: max(3px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; pointer-events: none;
-  font: 500 11px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: rgba(234,247,255,0.5); text-shadow: 0 1px 3px rgba(0,0,0,0.6); white-space: nowrap; }
+.tw-betatag { position: fixed; left: 50%; bottom: max(calc(3px * var(--hud-z, 1)), env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; pointer-events: none;
+  font: 500 calc(11px * var(--hud-z, 1))/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: rgba(234,247,255,0.5); text-shadow: 0 1px 3px rgba(0,0,0,0.6); white-space: nowrap; }
 body.tw-pm .tw-betatag { display: none; }
 `;
 

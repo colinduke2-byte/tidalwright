@@ -24,6 +24,7 @@
 // Co-op: everything here is drawn from shared state (clock, weather, the boat, friends' swimmers), so each player sees the same
 // kind of glow; the anchor rule runs on the host (the host's boat.setAnchor) and each player keeps to the fringe rule.
 // Nothing allocates per frame: one ring buffer of points (one draw call), reused vectors, typed arrays for the fish.
+import { cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { ISLANDS } from './atlas.js';
@@ -151,27 +152,24 @@ export function createGlowBays({ scene, state, player, boat, ocean, world, weath
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
   const U = {
     uTime: { value: 0 }, uScale: { value: 400 }, uK: { value: 1 }, uSea: { value: 0 },
-    uHull: { value: new THREE.Vector4(0, 0, 0.001, 0.001) }, uHullF: { value: new THREE.Vector2(0, 1) },
     uCore: { value: new THREE.Color(GLOW.look.core) }, uEdge: { value: new THREE.Color(GLOW.look.edge) }, uGain: { value: GLOW.look.gain },
     uFar: { value: new THREE.Vector2(GLOW.look.far[0], GLOW.look.far[1]) },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms: U,
     vertexShader: `attribute vec4 aA; attribute vec3 aV;
-      uniform float uTime, uScale, uK, uSea; uniform vec4 uHull; uniform vec2 uHullF, uFar;
+      uniform float uTime, uScale, uK, uSea; uniform vec2 uFar;
       varying float vA; varying float vT;
       void main() {
         float age = uTime - aA.x, life = aA.y;
         if (age < 0.0 || age > life || uK <= 0.0) { vA = 0.0; vT = 0.0; gl_PointSize = 0.0; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
         float u = age / life;
         vec3 p = position + aV * (1.0 - exp(-2.2 * age)) / 2.2;
-        // never inside the hull (the boat sails over points she left at her bow)
-        vec2 d = p.xz - uHull.xy; float lu = dot(d, uHullF), lv = dot(d, vec2(uHullF.y, -uHullF.x));
-        float inHull = step(lu * lu / (uHull.z * uHull.z) + lv * lv / (uHull.w * uHull.w), 1.0) * step(uSea - 0.9, p.y);
+        // never inside the hull (the boat sails over points she left at her bow): cutAir below
         float fl = smoothstep(0.0, 0.05, age) * exp(-2.6 * u) * (1.0 - u);   // a quick flash that dies away
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float px = aA.z * uScale / max(0.1, -mv.z);
-        float a = aA.w * fl * uK * (1.0 - inHull) * smoothstep(uFar.y, uFar.x, -mv.z);
+        float a = aA.w * fl * uK * smoothstep(uFar.y, uFar.x, -mv.z);
         if (px < 2.0) { a *= (px / 2.0) * (px / 2.0); px = 2.0; }   // too small to draw: keep its light, spread over a pixel or two
         vA = a; vT = u;
         gl_PointSize = min(px * 2.6, 64.0);   // the soft halo round the point
@@ -187,6 +185,7 @@ export function createGlowBays({ scene, state, player, boat, ocean, world, weath
       }`,
     transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
   });
+  cutAir(mat, 'p');
   const points = new THREE.Points(geo, mat); points.frustumCulled = false; points.renderOrder = 2; points.name = 'glow-bays'; points.visible = false;
   scene.add(points);
   const ATTRS = [pAttr, aAttr, vAttr];
@@ -502,8 +501,7 @@ export function createGlowBays({ scene, state, player, boat, ocean, world, weath
     if (curK > 0.005) {
       // the camera's scale: pixels per metre at 1 m
       if (camera && renderer) U.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
-      const H = boat.hullShape, a = H ? H.a : 3.55, b = H ? H.b : 1.25, c = H ? H.c : 0.1, hx = Math.sin(boat.heading), hz = Math.cos(boat.heading);
-      U.uHull.value.set(boat.position.x + hx * c, boat.position.z + hz * c, a * 1.02, b * 0.98); U.uHullF.value.set(hx, hz); U.uSea.value = boat.position.y;
+      U.uSea.value = boat.position.y;
       const fishing = getFishing();
       hullEmit(B, dt);
       oarEmit(B, dt);

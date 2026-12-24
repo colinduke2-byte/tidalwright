@@ -6,7 +6,7 @@ import { HAZE, SKY_GLSL, HAZE_GLSL, FlatVector4, FlatVector3, FlatColor, flatUni
 import { BAND_GLSL, bandFrag } from './tide-wet.js';
 import { SEA } from './sealevel.js';   // the tide: heights under the sea are measured from where it stands (uTwSea)
 import { BODY_WET } from './bodywater.js';   // how high a person is wet
-import { WET, WET_GLSL, WET_APPLY, SHADE, SHADE_GLSL, SNOW, SNOW_LAY } from './wet.js';
+import { WET, WET_GLSL, WET_APPLY, WET_CLOTH, SHADE, SHADE_GLSL, SNOW, SNOW_LAY } from './wet.js';
 export { FlatVector4, FlatVector3, FlatColor, flatUniform };
 
 // A region's water under the surface (Phase 13, task 1.3). A region package's `look.water` may set:
@@ -393,7 +393,7 @@ export function applyWaterTint(mat, onShader, key = '') {
       .replace('#include <lights_toon_fragment>', SNOW_LAY(key) + '#include <lights_toon_fragment>')
       .replace('#include <lights_fragment_begin>', 'float twFarSh = twFarShadow(vTwWorld, inverseTransformDirection(normal, viewMatrix));\n'
         + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= twFarSh * twCloudShade(vTwWorld.xz);'))
-      .replace('#include <fog_fragment>', (key === 'character' ? BODY_FRAG : '') + WET_APPLY + `if (uTwUw.x < 0.5) {
+      .replace('#include <fog_fragment>', (key === 'character' ? BODY_FRAG : '') + (/^ship-sails?$/.test(key) ? WET_CLOTH : WET_APPLY) + `if (uTwUw.x < 0.5) {
         #ifdef USE_FOG
         // Distance haze (replaces three's linear fog): thicker low over the water and thinner up a hill, in the colour of the
         // sky at the horizon that way (so it takes the sun's glow, the dusk, the moon), never quite total so a far island

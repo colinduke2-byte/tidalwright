@@ -13,6 +13,7 @@
 //   surf.strengthAt(l, i, t) tests: the break strength the shader gives station i of line l (CPU copy of the shader's rule)
 // Look only: nothing here touches heightAt, the boat or the sailing. Nothing is updated per frame on the CPU: the time
 // and the swell come from the ocean's own uniforms.
+import { cutMesh } from './hullcut.js';   // nothing of the sea inside a hull
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
 import { WAVEFIELD_GLSL } from './wavefield.js';
@@ -246,7 +247,7 @@ ${FOAM_GLSL}`)
   };
   mat.customProgramCacheKey = () => 'tw-surf';
   mat.userData.uniforms = { uSurfA, uSurfB, uSurfC, uSurfD };
-  return mat;
+  return cutMesh(mat);
 }
 
 /** The surf: breaker ribbons on every known reef crest. */

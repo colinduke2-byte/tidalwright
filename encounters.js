@@ -1064,6 +1064,7 @@ function sounding(o, t, from, top, tail) {
 // ---- dolphins: ride the bow wave, leap ahead of the boat; circle a still boat; then peel away ----
 function makeDolphins(K, c, forced) {
   const sp = specOf('dolphin'); if (!sp) return null;
+  if (!forced) for (let k = 0; k < 20; k++) { const a = k / 10 * TAU, r = k < 10 ? 20 : 45; if (K.ground(c.x + Math.sin(a) * r, c.z + Math.cos(a) * r) > -3) return null; }   // (none come in beside a quay or a beach)
   // no two meetings alike: how many come, how long they stay and what they are in the mood for. Playful ones leap often and high, some
   // spin; steady ones sit on the bow wave and hardly leave it; ones passing by take a look, a short ride, and lose interest.
   const N = 3 + Math.floor(rand() * 4), mq = rand(), M = mq < 0.45 ? { leap: [4, 12], high: [1.2, 2.1], spin: 0.4, side: 0.35, ride: [48, 72] } : mq < 0.75 ? { leap: [9, 18], high: [0.9, 1.5], spin: 0.15, side: 0.2, ride: [58, 85] } : { leap: [6, 13], high: [1.0, 1.7], spin: 0.25, side: 0.5, ride: [28, 42] };
@@ -1073,12 +1074,17 @@ function makeDolphins(K, c, forced) {
     D.push({ x: B.position.x + Math.sin(a) * 45, z: B.position.z + Math.cos(a) * 45, y: -3, yaw: 0, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0,
       ahead: 5.2 + (i >> 1) * 1.7 + rnd(-0.4, 0.4), lat: side * (0.9 + (i >> 1) * 0.8), depth: rnd(0.7, 1.4), leap: null, next: rnd(...M.leap), out: 0, turn: rnd(6, 20), sd: side, go: rnd(0, 5), way: from + Math.PI + rnd(-0.5, 0.5), ang: i / N * TAU, ph: rnd(0, TAU) });
   }
+  // Open water is theirs: near a shore or a quay (water under 3 m within 45 m of the boat) they turn back to sea, by the deepest way out, and none ever swims into a hull.
+  const deepWay = (x, z) => { let best = 0, g0 = 1e9; for (let k = 0; k < 12; k++) { const a = k / 12 * TAU, g = Math.max(K.ground(x + Math.sin(a) * 15, z + Math.cos(a) * 15), K.ground(x + Math.sin(a) * 35, z + Math.cos(a) * 35), K.ground(x + Math.sin(a) * 60, z + Math.cos(a) * 60)); if (g < g0 - 0.5) { g0 = g; best = a; } } return best; };
+  const shoreBy = (r, top) => { for (let k = 0; k < 10; k++) { const a = k / 10 * TAU; if (K.ground(B.position.x + Math.sin(a) * r, B.position.z + Math.cos(a) * r) > top) return true; } return false; };
+  const inHull = (x, z, m) => { const H = B.hullShape, a = (H ? H.a : 3.55) + m, b = (H ? H.b : 1.25) + m, c = H ? H.c : 0.1, s = Math.sin(B.heading), k = Math.cos(B.heading), u = (x - B.position.x) * s + (z - B.position.z) * k - c, v = (x - B.position.x) * k - (z - B.position.z) * s, w = b * Math.sqrt(Math.max(0, 1 - (u / a) ** 2)); return Math.abs(u) < a && Math.abs(v) < w ? { out: (w - Math.abs(v)) * (v < 0 ? -1 : 1), s, k } : null; };
+  let shoreT = 0, shore = shoreBy(20, -3) || shoreBy(45, -3); if (shore) { const w = deepWay(B.position.x, B.position.z); for (const d of D) { const a = w + rnd(-0.4, 0.4); d.x = B.position.x + Math.sin(a) * 45; d.z = B.position.z + Math.cos(a) * 45; d.way = w; } }
   const RIDE = rnd(...M.ride); let bored = 0;   // (bored: seconds the boat has lain still: they lose interest in one that does nothing)
   let whistleT = 2;
   return {
     species: ['dolphin'],
     update(dt, t) {
-      const E = this, h = B.heading, bfx = Math.sin(h), bfz = Math.cos(h), bs = Math.abs(B.speed || 0), still = bs < 1.2, Dv = K.player.position, inW = still && (K.player.mode === 'swim' || K.player.mode === 'dive') && Math.hypot(Dv.x - B.position.x, Dv.z - B.position.z) < 45; bored = still ? bored + (inW ? 0.35 : 1) * dt : Math.max(0, bored - dt); const leaving = E.t > RIDE || bored > 26; if (leaving && E.left === undefined) E.left = E.t;
+      const E = this, h = B.heading, bfx = Math.sin(h), bfz = Math.cos(h), bs = Math.abs(B.speed || 0), still = bs < 1.2, Dv = K.player.position, inW = still && (K.player.mode === 'swim' || K.player.mode === 'dive') && Math.hypot(Dv.x - B.position.x, Dv.z - B.position.z) < 45; bored = still ? bored + (inW ? 0.35 : 1) * dt : Math.max(0, bored - dt); if ((shoreT -= dt) <= 0) { shoreT = 0.5; shore = shore || shoreBy(20, -3) || shoreBy(45, -3); if (shore && !E.sea) { E.sea = true; for (const d of D) { d.way = deepWay(d.x, d.z); d.go = Math.min(d.go, 1.2); } } } const leaving = E.t > RIDE || bored > 26 || shore; if (leaving && E.left === undefined) E.left = E.t;
       if ((whistleT -= dt) <= 0) { whistleT = vrnd(2.5, 6); if (!leaving) K.sound.whistle(K.vol(B.position.x, B.position.z, 80)); }
       let anyNear = false;
       for (let i = 0; i < N; i++) {
@@ -1122,13 +1128,14 @@ function makeDolphins(K, c, forced) {
           d.pitch = lerp(d.pitch, Math.atan2(d.vy, Math.max(1, hs)), damp(4, dt));
           // a leap now and then, from close to the surface
           d.next -= dt;
-          if (d.next <= 0 && (gone ? ty > -2 : dist < (off ? 9 : 4)) && d.y > -2.2) {
+          if (d.next <= 0 && (gone ? ty > -2 : dist < (off ? 9 : 4)) && d.y > -2.2 && [0.4, 0.8, 1.2].every((q) => { const s = (Math.max(hs, 4) + 1.5) * q, x = d.x + Math.sin(d.yaw) * s, z = d.z + Math.cos(d.yaw) * s; return K.ground(x, z) < -2.5 && !inHull(x - bfx * bs * q, z - bfz * bs * q, 1); })) {   // (never over a hull or on to a shoal)
             d.next = gone ? rnd(1.6, 3.2) : rnd(...M.leap); const s = Math.max(hs, 4) + 1.5;
             d.leap = { t: 0, out: false, spin: ((q) => (gone ? 0 : q < M.spin / 2 ? 1 : q < M.spin ? -1 : 0))(rand()) }; d.vy = Math.sqrt(2 * 9.8 * ((gone ? rnd(0.35, 0.7) : rnd(...M.high)) - d.y)); d.vx = Math.sin(d.yaw) * s; d.vz = Math.cos(d.yaw) * s;
             if (!E.witnessed) K.witness();
             if (!gone && rand() < 0.35) { const m = D[(i + 2) % N]; if (m !== d && !m.leap && m.y > -2) m.next = Math.min(m.next, rnd(0.12, 0.4)); }   // often a second one goes up with it
           }
         }
+        if (!d.leap) { const q = inHull(d.x, d.z, 0.7); if (q) { const o = clamp(q.out, -4 * dt, 4 * dt); d.x += q.k * o; d.z -= q.s * o; } }   // (out at her side, never through her)
         const floor = K.ground(d.x, d.z) + 1; if (!d.leap && d.y < floor) d.y = floor;
         if (!d.leap && d.breath <= 0 && d.y > -0.6) {   // the blow, then a few more seconds under water
           d.breath = rnd(5, 12); herd.blow(i);

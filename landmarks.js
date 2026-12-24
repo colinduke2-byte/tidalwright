@@ -18,6 +18,7 @@
 // rumoured: on charts bought at the market (charts.js `rumours`) or in notes found at other landmarks. Found places and
 // pickups are saved in state.g.found ('lm:<id>' and the pickup ids), like discoveries.js.
 // Cost: one or two draw calls per built place (P.Batch merges every prop), one per far version; nothing per frame allocates.
+import { cutFlat, cutMesh } from './hullcut.js';   // nothing of the sea inside a hull
 import * as THREE from 'three';
 import { audio } from './audio.js';
 import { SHARED, makeToonMaterial } from './shared.js';
@@ -713,7 +714,7 @@ function foamRibbon(lines, w, y, opacity) {
   }
   if (!idx.length) return null;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeBoundingSphere();
-  const m = new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });   // (one pass: it lies flat and all one colour, so nothing of it is behind anything of it)
+  const m = new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); cutMesh(m);   // (one pass: it lies flat and all one colour, so nothing of it is behind anything of it)
   const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 3; mesh.name = 'lm-foam';
   const day = m.color.clone();   // (unlit: at night foam is grey by the moon, not white: it shone round the arches and the cave mouths)
   mesh.userData.tick = (t) => { if (mesh.userData.sea) mesh.position.y = SEA.y; const n = SHARED.night.value; m.color.copy(day).multiplyScalar(1 - 0.72 * n); m.opacity = opacity * (0.75 + 0.25 * Math.sin(t * 0.9)) * (1 - 0.2 * n); };
@@ -815,7 +816,7 @@ function steam(L, env) {
 // ---- The Turning: a slow whirlpool over a funnel in a bank; it pulls at boats and swimmers; lost things at the bottom
 const WHIRL_R = 52;
 function whirlMaterial() {
-  return new THREE.ShaderMaterial({
+  return cutFlat(new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 }, uNight: SHARED.night },
     vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform float uTime; uniform float uNight; varying vec2 vP;
@@ -828,7 +829,7 @@ function whirlMaterial() {
         float alpha = (ring * (0.28 + 0.6 * streak) + eye * 0.7) * (1.0 - 0.4 * uNight);
         if (alpha < 0.01) discard; gl_FragColor = vec4(col, alpha); }`,
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-  });
+  }), '(modelMatrix * vec4(position, 1.0)).xyz');
 }
 function whirlpool(L, env) {
   const def = { L, R: 55, yMin: -38, yMax: 2, solid: null };

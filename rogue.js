@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { onShift, shiftXZ, shiftArray } from './origin.js';
 import { SHARED } from './shared.js';
+import { cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import { createWisps } from './foamtex.js';
 import { audio as sharedAudio } from './audio.js';   // Phase 11: the moving origin (places here are local metres)
 
@@ -123,7 +124,7 @@ export const rogueGap = (kind, sigma) => { const K = ROGUE[kind] || ROGUE.sea; r
 
 // ───────────────────────── Spume: spray torn off the crest of a wall of water ─────────────────────────
 function createSpume(scene, ocean) {
-  const N = ROGUE.spume.n, W = createWisps(N, { size: 1.7, name: 'tw-rogue-spume', night: SHARED.night }), { pos, vel, life, uniforms } = W, points = W.mesh;   // (foamtex.js)
+  const N = ROGUE.spume.n, W = createWisps(N, { size: 1.7, name: 'tw-rogue-spume', night: SHARED.night }), { pos, vel, life, uniforms } = W, points = W.mesh; cutAir(W.mesh.material, 'aP');   // (foamtex.js)
   if (scene) scene.add(points);
   let next = 0, debt = 0, seed = 7331;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
