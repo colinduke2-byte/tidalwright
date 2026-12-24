@@ -60,6 +60,12 @@ export function* ketchHullSteps(hull, lod = 0) {   // lod 1: as she is drawn far
   for (const s of [1, -1]) { const x = s * F.half(0.63) * 0.86, y = dk(0.5) + 0.05 + 1.25; B.box(0.02, 0.24, 0.5, s > 0 ? '#a83226' : '#2a7a4c', x - s * 0.13, y, 1.72); B.box(0.2, 0.02, 0.34, W.oak, x - s * 0.03, y - 0.13, 1.72); }
   const g = B.mesh(null).geometry; return g;
 }
+/** The middle, outward side and half size of each light in her deckhouse, for the lamp behind it after dark (trader-boat.js): the numbers of the house in ketchHullSteps. */
+export function ketchLights() {
+  const F = FORMS.ketch, y0 = F.sheer(uOf(F, -0.8)) - F.deck - 0.03, y = lerp(y0, y0 + 0.74, 0.58), x = lerp(0.84, 0.78, 0.58), out = [];
+  for (const s of [1, -1]) { for (const z of [-1.72, -0.88, -0.04]) out.push({ x: s * (x + 0.02), y, z, nx: s, w: 0.23, h: 0.115 }); out.push({ x: s * 0.4, y, z: 0.42, nx: 0, w: 0.2, h: 0.115 }); }
+  return out;
+}
 /** The same ketch for a distance: her lines, her colours, her house, masts and shrouds. */
 function plainKetch(B, F, C, dk) {
   const U = loft(B, F, C, 1), Y = (z) => dk(uOf(F, z)), y0 = Y(-0.8), y = dk(0.5), tip = V(0, F.sheer(1) + 0.53, 7.6); band(B, F, U, (u) => F.sheer(u) - (F.sheer(u) - F.boot) / F.strakes, 0.12, 0.05, W.varnish); capRail(B, F, U, 0.17, 0.045, W.varnish); floorAt(B, F, U, 0, 0.98, dk, W.deck, 0.9); inside(B, F, U, dk, '#d8cba6', 0, W.oak, 1, 0.08);
