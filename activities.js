@@ -437,10 +437,18 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   api.addUpdater = (f) => updaters.push(f);   // every activity adds its per-frame work and its reset here
   // Announcements that arrive on their own (a frenzy, floating debris, a bird, a storm gone by) queue, so one never hides another.
   // Nor does one overwrite a message someone else just put up (a lookout's call, a fish landed): it waits until that has been read.
-  const heldBack = () => turns.busy() || noticeT > 0 || (!!player && !!player.message && (player._t ?? 0) - (player.messageAt ?? -1e9) < 3.3);
+  // Each takes its place in the one line for news (reward-turns.js), so a run of other people's news cannot keep it waiting for ever.
+  let claimed = false;
+  const reading = () => noticeT > 0 || (!!player && !!player.message && (player._t ?? 0) - (player.messageAt ?? -1e9) < 3.3);
+  const heldBack = () => turns.busy() || reading();
   const notice = (text) => { if (guided() && noteHeld('notice')) return; if (!heldBack() && !noticeQ.length) { say(text); } else if (noticeQ.length < 8) noticeQ.push(text); };
-  updaters.push((dt) => { if (noticeT > 0) noticeT -= dt; if (!heldBack() && noticeQ.length) { say(noticeQ.shift()); } });
+  updaters.push((dt) => {
+    if (noticeT > 0) noticeT -= dt;
+    if (claimed || !noticeQ.length || reading()) return;
+    claimed = true; turns.take(() => { claimed = false; if (noticeQ.length) say(noticeQ.shift()); }, 3300, 'activities');
+  });
   api.onReload = (f) => loaders.push(f);
+  api.onReload(() => { turns.drop('activities'); claimed = false; noticeQ.length = 0; noticeT = 0; });   // news of the game before is not told in the next
   let T = 0;                                  // seconds since the module started (animation only; never game logic)
 
   // Boat-local position of a world point (boat frame as player.js: +x port, +z bow).
