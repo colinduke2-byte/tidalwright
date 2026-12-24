@@ -98,7 +98,7 @@ export function* lightSteps(plan) {
   for (const L of plan.lights) {
     const o = L.owner ? houseIx.get(L.owner) ?? -1 : L.kind === 'fire' ? -2 : -1;
     if (L.kind === 'lantern') { halo(L.x, L.y, L.z, LIGHTS.halo, col(warm, LIGHTS.haloK), o); spill(L.x, L.fy, L.z, LIGHTS.spill, col(warm, LIGHTS.spillK), o); }
-    else if (L.kind === 'lamp') { halo(L.x, L.y, L.z, LIGHTS.halo * 0.9, col(warm, LIGHTS.haloK), o); spill(L.x, L.fy, L.z, LIGHTS.path, col(warm, LIGHTS.spillK), o, 5, 12); }   // a path lantern: the same light, its pool in fewer pieces
+    else if (L.kind === 'lamp') { halo(L.x, L.y, L.z, LIGHTS.halo * 0.9, col(warm, LIGHTS.haloK), o); spill(L.x, L.fy, L.z, LIGHTS.path, col(warm, LIGHTS.spillK * (L.k ?? 1)), o, 5, 12); }   // a path lantern: the same light, its pool in fewer pieces
     else if (L.kind === 'fire') spill(L.x, L.fy, L.z, LIGHTS.fireSpill, col(fire, LIGHTS.fireK), o);
     else spill(L.x, L.fy, L.z, 1.6, col(fire, 0.35), o);
     yield;
@@ -242,7 +242,7 @@ function makeLights(ctx, plan, G, stats) {
     if (far.visible) { far.material.opacity = farK; far.material.size = Math.max(F.min, dV * F.px); }
     // the pools of light: the two lights nearest the camera, in shared lamp slots 1 and 2 while they are free
     if (hidden || !any || !cam || dV > LIGHTS.pool.reach + 200) { if (mine.size) release(); return; }
-    for (let i = 0; i < order.length; i++) { const L = order[i]; _d[i] = (L.x - cam.x) ** 2 + (L.z - cam.z) ** 2; }
+    for (let i = 0; i < order.length; i++) { const L = order[i]; _d[i] = ((L.x - cam.x) ** 2 + (L.z - cam.z) ** 2) * (L.pull ?? 1); }   // (pull: the canoe shed's lamp counts as nearer than it is, so the hull under it is lit)
     _ix.sort((p, q) => _d[p] - _d[q]);
     const H0 = hold(), P = LIGHTS.pool; let used = 0;
     for (let s = 0; s < P.slots.length; s++) {
@@ -251,7 +251,7 @@ function makeLights(ctx, plan, G, stats) {
       if (!L || _d[_ix[s]] > P.reach * P.reach || q <= 0.01) { if (mine.has(slot)) { H0[slot] = false; mine.delete(slot); SHARED.lampPos.vec[slot].w = 0; SHARED.lampCol.vec[slot].set(0, 0, 0); } continue; }
       const c = L.kind === 'fire' ? fireC : warm, fl = L.kind === 'fire' ? 0.85 + 0.1 * Math.sin(t * 13) + 0.05 * Math.sin(t * 7.3) : 0.95 + 0.05 * Math.sin(t * 9.1 + s);
       H0[slot] = true; mine.add(slot); used++;
-      SHARED.lampPos.vec[slot].set(L.x, L.y + (L.kind === 'fire' ? 0.9 : 0), L.z, L.kind === 'fire' ? P.fire : P.lantern);
+      SHARED.lampPos.vec[slot].set(L.x, L.y + (L.kind === 'fire' ? 0.9 : 0), L.z, L.kind === 'fire' ? P.fire : L.reach ?? P.lantern);
       const w = SHARED.roomLamp.value;   // in the meeting hall: the paler lamp of the rooms, warm on skin and wood and not red
       SHARED.lampCol.vec[slot].set(c.r * P.k * q * fl, (c.g + (c.r * 0.77 - c.g) * w) * P.k * q * fl, (c.b + (c.r * 0.52 - c.b) * w) * P.k * q * fl);
     }

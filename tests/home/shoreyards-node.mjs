@@ -12,19 +12,34 @@ ok('every home island with boat work has its yard', Object.keys(IY.ISLAND_YARDS)
   ok('every market of the home sea has a shipyard', without.length === 0, without.join(' ') || Object.values(E.MARKET_NAMES).join(', ')); ok('the coral and the north town each have theirs', CT.TRADE.yard.repairs === true && NT.TRADE.yard.repairs === true, `${CT.TRADE.yard.name}; ${NT.TRADE.yard.name}`); }
 const local = (b, x, z) => { const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x - b.x, dz = z - b.z; return [dx * c - dz * s, dx * s + dz * c]; }, gap = (b, x, z) => { const [u, v] = local(b, x, z); return Math.hypot(Math.max(0, Math.abs(u) - b.hw), Math.max(0, Math.abs(v) - b.hd)); };
 const ring = (b) => { const c = Math.cos(b.rot), s = Math.sin(b.rot), out = []; for (let i = -1; i <= 1; i += 0.25) for (let j = -1; j <= 1; j += 0.25) out.push([b.x + i * b.hw * c + j * b.hd * s, b.z - i * b.hw * s + j * b.hd * c]); return out; };
+/** Nothing floats, nothing is buried: pieces that touch are one thing, and each thing reaches the ground (or the sea bed). */
+function loose(id, P, S, G, held = () => false) {   // held(u, v, lo): what the town's own shed carries
+  { const T = []; for (let i = 0; i < P.length; i += 9) { const b = [9e9, 9e9, 9e9, -9e9, -9e9, -9e9]; for (let k = 0; k < 9; k++) { b[k % 3] = Math.min(b[k % 3], P[i + k]); b[3 + k % 3] = Math.max(b[3 + k % 3], P[i + k]); } T.push(b); }
+    const par = T.map((_, i) => i), find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; }, order = T.map((_, i) => i).sort((a, b) => T[a][0] - T[b][0]), e = 0.07;
+    for (let a = 0; a < order.length; a++) for (let b = a + 1; b < order.length && T[order[b]][0] <= T[order[a]][3] + e; b++) { const p = T[order[a]], q = T[order[b]]; if (p[1] <= q[4] + e && q[1] <= p[4] + e && p[2] <= q[5] + e && q[2] <= p[5] + e) par[find(order[a])] = find(order[b]); }
+    const grp = new Map(); for (let i = 0; i < T.length; i++) { const r = find(i), g = grp.get(r) || { lo: 9e9, hi: -9e9, x: 0, z: 0 }; for (let k = 0; k < 9; k += 3) { const h = P[i * 9 + k + 1] - G(P[i * 9 + k], P[i * 9 + k + 2]); if (h < g.lo) { g.lo = h; g.x = P[i * 9 + k]; g.z = P[i * 9 + k + 2]; } g.hi = Math.max(g.hi, h); } grp.set(r, g); }
+    const up = [...grp.values()].filter((g) => g.lo > 0.05 && !held(...local({ x: S.x, z: S.z, rot: S.ry }, g.x, g.z), g.lo)), down = [...grp.values()].filter((g) => g.hi < 0.01), say = (g) => { const [u, v] = local({ x: S.x, z: S.z, rot: S.ry }, g.x, g.z); return `${u.toFixed(1)},${v.toFixed(1)} ${g.lo.toFixed(2)}..${g.hi.toFixed(2)}`; };
+    ok(`${id}: nothing floats`, up.length === 0, up.length ? up.slice(0, 5).map(say).join(' | ') : `${grp.size} separate things, all on the ground`); ok(`${id}: nothing is buried`, down.length === 0, down.slice(0, 5).map(say).join(' | ')); }
+}
+// ---- the two region towns' sheds: the work in them (shedworks.js) stands on the ground, inside what is solid of it, under its lamp
+if (!only) {
+  await import('../../regions/coral/islands/ringatoll.js'); const SW = await import('../../shedworks.js'), V = await import('../../regions/coral/village.js'), N = await import('../../regions/north/town.js'), LY = await import('../../regions/north/layout.js'), FL = await import('../../regions/north/islands/fjordland.js');
+  const B = V.brightwater(), R = N.ravenhithe();
+  for (const [id, D, H, near, held] of [['brightwater', B.shed, B.H, B, (u, v, lo) => (Math.abs(u - 2.4) < 0.3 && lo < 0.56) || v < -2.3], ['ravenhithe', R.shed, FL.shape(LY.ISLANDS.find((i) => i.kind === 'fjordland')).height, R, (u) => u > 3.6]]) {   // (the canoe lies on the town's two chocks, 0.57 m high; the tools hang on its walls)
+    const b = { pos: [], col: [], sway: [] }, n = SW.shedWork(b, id, D, H), box = [...SW.shedSolid(id, D), ...near.boxes, ...near.obstacles.map((o) => ({ x: o.x, z: o.z, hw: o.r * 0.8, hd: o.r * 0.8, rot: 0 }))], l = SW.shedLamp(id, D);
+    ok(`${id}: the work in its shed is whole`, n > 3000 && n < 9000 && b.pos.length === b.col.length && b.sway.length * 3 === b.pos.length && b.pos.every(Number.isFinite) && b.col.every(Number.isFinite), `${n} triangles`);
+    loose(id, b.pos, { x: D.x, z: D.z, ry: D.ry }, H, held);
+    let out = 0, eg = []; for (let i = 0; i < b.pos.length; i += 3) { const y = b.pos[i + 1] - H(b.pos[i], b.pos[i + 2]); if (y > 0.35 && y < 1.7 && !box.some((q) => gap(q, b.pos[i], b.pos[i + 2]) < 0.6) && ++out % 40 === 1) eg.push(local({ x: D.x, z: D.z, rot: D.ry }, b.pos[i], b.pos[i + 2]).map((v) => v.toFixed(1)) + ' ' + y.toFixed(1)); } ok(`${id}: what stands knee-high or more in it is solid`, out < 60, `${out} points outside ${eg.slice(0, 8).join(' | ')}`);
+    ok(`${id}: its lamp hangs over a walker's head and by the hull`, l.h > 1.9 && Math.hypot(l.x - D.x, l.z - D.z) < 4, l.h);
+  }
+}
 for (const id of ids) {
   const s0 = O.SITES.find((q) => q.island === id), s = { ...s0, ...O.placeSite(G, ISLANDS.find((q) => q.id === id), s0) }, rec = W.islands.find((q) => q.id === id);
   for (let k = 0; k < 9000 && !rec.loaded; k++) W.update(k * 0.016, { x: s.hut.x, y: 0, z: s.hut.z }); ok(`${id}: the island is loaded`, !!rec.loaded);
   const S = L.yardFrame(L.YARD_SITES[id], G), boxes = L.yardColliders(id, S), spots = L.yardSpots(id, S), K = Kit.makeKit(G), Q = L.drawYard(K, id, S), P = K.solid.pos, n = P.length / 9;
   ok(`${id}: by the landing`, Math.hypot(S.x - s.x, S.z - s.z) < 45, `${Math.hypot(S.x - s.x, S.z - s.z).toFixed(1)} m from the head of the jetty`);
   ok(`${id}: under 12,000 triangles, no broken ones, a lamp`, n < 12000 && P.every(Number.isFinite) && K.solid.col.every(Number.isFinite) && Q.lamps.length > 0, `${n} by day, ${K.glow.pos.length / 9} more at night`);
-  // ---- nothing floats, nothing is buried: pieces that touch are one thing, and each thing reaches the ground (or the sea bed)
-  { const T = []; for (let i = 0; i < P.length; i += 9) { const b = [9e9, 9e9, 9e9, -9e9, -9e9, -9e9]; for (let k = 0; k < 9; k++) { b[k % 3] = Math.min(b[k % 3], P[i + k]); b[3 + k % 3] = Math.max(b[3 + k % 3], P[i + k]); } T.push(b); }
-    const par = T.map((_, i) => i), find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; }, order = T.map((_, i) => i).sort((a, b) => T[a][0] - T[b][0]), e = 0.07;
-    for (let a = 0; a < order.length; a++) for (let b = a + 1; b < order.length && T[order[b]][0] <= T[order[a]][3] + e; b++) { const p = T[order[a]], q = T[order[b]]; if (p[1] <= q[4] + e && q[1] <= p[4] + e && p[2] <= q[5] + e && q[2] <= p[5] + e) par[find(order[a])] = find(order[b]); }
-    const grp = new Map(); for (let i = 0; i < T.length; i++) { const r = find(i), g = grp.get(r) || { lo: 9e9, hi: -9e9, x: 0, z: 0 }; for (let k = 0; k < 9; k += 3) { const h = P[i * 9 + k + 1] - G(P[i * 9 + k], P[i * 9 + k + 2]); if (h < g.lo) { g.lo = h; g.x = P[i * 9 + k]; g.z = P[i * 9 + k + 2]; } g.hi = Math.max(g.hi, h); } grp.set(r, g); }
-    const up = [...grp.values()].filter((g) => g.lo > 0.05), down = [...grp.values()].filter((g) => g.hi < 0.01), say = (g) => { const [u, v] = local({ x: S.x, z: S.z, rot: S.ry }, g.x, g.z); return `${u.toFixed(1)},${v.toFixed(1)} ${g.lo.toFixed(2)}..${g.hi.toFixed(2)}`; };
-    ok(`${id}: nothing floats`, up.length === 0, up.length ? up.slice(0, 5).map(say).join(' | ') : `${grp.size} separate things, all on the ground`); ok(`${id}: nothing is buried`, down.length === 0, down.slice(0, 5).map(say).join(' | ')); }
+  loose(id, P, S, G);
   // ---- clear of what is there: trees and rocks, farm buildings, the finished outpost, the stall, the homestead's plots, the paths
   const near = [S.x, S.z, 16], obs = W.obstaclesNear(...near), old = W.boxesNear(...near), C2 = O.outpostColliders(s, O.OUTPOST_STEPS.map((x) => x.id), G);
   const hits = (list, r) => list.filter((o) => boxes.some((b) => gap(b, o.x, o.z) < (o.r ?? 0) + r)); ok(`${id}: clear of trees and rocks`, hits(obs, 0.05).length === 0, hits(obs, 0.05).map((o) => local({ x: S.x, z: S.z, rot: S.ry }, o.x, o.z).map((v) => v.toFixed(1)).join(',') + ' r' + o.r.toFixed(2)).join(' | ') || `${obs.length} near`);
