@@ -22,7 +22,7 @@ const mulc = (a, k) => [a[0] * k, a[1] * k, a[2] * k], mixc = (a, b, t) => [a[0]
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const GRASS = lin('#6f8a3c'), GRASS2 = lin('#5d7a34'), EARTH = lin('#5f4c38'), EARTH2 = lin('#6d5a42'), TROD = lin('#8f7f63'), SLAB = lin('#a39c8c'), LIME = lin('#e4dfd0');
 const LEAF = ['#4f7a34', '#5d8a3a', '#43692c', '#6a9440'].map(lin), CROP = ['#6f9a48', '#4f7f3a', '#8aa84e', '#5b8a6a', '#7a9a3a'].map(lin), FUCHSIA = lin('#3f6430'), PRIVET = lin('#4a6a34'), BARK = lin('#5a4a3c');
-const BLOOM = ['#e86f8f', '#f2c14e', '#f4f0e6', '#a98be0', '#e8553d', '#c23a6a'].map(lin), FCH = lin('#c4304f'), GORSE = lin('#f0c030'), APPLE = lin('#c2402c'), PEAR = lin('#c9b84a');
+const BLOOM = ['#e86f8f', '#f2c14e', '#f4f0e6', '#a98be0', '#e8553d', '#c23a6a'].map(lin), FCH = lin('#c4304f'), FCH_SKIRT = lin('#7a4aa8'), GORSE = lin('#f0c030'), APPLE = lin('#c2402c'), PEAR = lin('#c9b84a');
 
 // ───────────────────────── the data ─────────────────────────
 // Each cottage's garden, in the cottage's own frame (+x along its front, to the right as you stand in the street facing it; -z behind).
@@ -315,8 +315,24 @@ function ends(P, hw, y0, y1, zb, zt, col, cap = [1, 1]) { if (cap[1]) P.quad([hw
 const stoneOf = (q) => mixc(PAL.stone, PAL.granite, hash(q.x, q.z, 53));
 /** A small leafy or flowering plant, standing at (x, y, z) in the frame: a cone or a low dome, a handful of triangles. */
 function sprig(P, x, y, z, r, h, col, sides = 4) { if (P.leaves) return herb(P, x, y, z, r * 1.15, h, mulc(col, 0.95), { cells: ['bushy'] }); P.lathe(x, y, z, [[r * 0.55, 0], [r, h * 0.45], [0, h]], sides, col); }
-/** A bloom, a berry or an apple: three triangles, enough at the size it is seen. */
+/** A bloom, a berry or an apple seen from far off: three triangles. */
 function dot(P, x, y, z, r, col) { P.lathe(x, y, z, [[r, 0], [0, r * 1.05]], 3, col); }
+const EYE = lin('#f3c545'), EYE_D = lin('#7a4a1e');
+/** An open flower: five blunt petals in a shallow cup round a small eye, turned up and out (toward the angle a). Seven triangles; from far off a dot. */
+function bloom(P, x, y, z, r, col, a, out = 0.55) {
+  if (!P.leaves) return dot(P, x, y, z, r, col);
+  const ca = Math.cos(a), sa = Math.sin(a), c = Math.cos(out), s = Math.sin(out), n = [ca * s, c, sa * s], w = [c * ca, -s, c * sa];   // the flower's own axes: t = (-sa, 0, ca), w and n
+  const at = (u, v, h) => [x + (-sa * u + w[0] * v + n[0] * h) * r, y + (w[1] * v + n[1] * h) * r, z + (ca * u + w[2] * v + n[2] * h) * r], hub = at(0, 0, 0);
+  for (let i = 0; i < 5; i++) { const e = i * Math.PI * 0.4 + a * 3, q = 0.56, k = 1.02 + 0.14 * hash(i, Math.round(x * 50), 88), lift = 0.26 + 0.16 * hash(i, Math.round(z * 50), 89); P.tri(hub, at(Math.cos(e - q) * k, Math.sin(e - q) * k, lift), at(Math.cos(e + q) * k, Math.sin(e + q) * k, lift * 0.8), mulc(col, 0.86 + 0.2 * hash(i, Math.round(y * 50), 90))); }
+  const E = col[2] < 0.12 && col[1] > 0.3 ? EYE_D : EYE, o = 0.27, h = 0.2; P.quad(at(o, 0, h), at(0, o, h), at(-o, 0, h), at(0, -o, h), E);
+}
+/** An apple or a pear among the leaves: round, paler where the sun has not coloured it. From far off a dot. */
+function fruit(P, x, y, z, r, col, pear = 0) {
+  if (!P.leaves) return dot(P, x, y, z, r, col);
+  P.lathe(x, y, z, pear ? [[0, -r], [r * 0.95, -r * 0.35], [r * 0.45, r * 0.7], [0, r * 1.15]] : [[0, -r * 0.85], [r, -r * 0.1], [r * 0.72, r * 0.68], [0, r * 0.56]], 5, (px, py) => mulc(col, 0.8 + 0.4 * hash(Math.round(px * 40), Math.round(py * 40), 91)));
+}
+/** A fuchsia's hanging bell: crimson above, its violet skirt flared below. */
+function bell(P, x, y, z, r) { if (!P.leaves) return dot(P, x, y, z, r, FCH); P.lathe(x, y - r, z, [[r * 0.62, 0], [r * 0.3, r * 0.75], [0, r * 1.9]], 4, (px, py) => (py < P.m.elements[13] + y - r * 0.6 ? FCH_SKIRT : FCH)); }
 function crown(P, x, y, z, r, h, col, sides = 6) { if (P.leaves) return mass(P, x, y + h * 0.46, z, r * 1.02, h * 0.54, r > 0.8 ? 9 : 6, mulc(col, 0.95), { cells: ['bushy', 'twig'] }); P.lathe(x, y, z, [[r * 0.45, 0], [r, h * 0.35], [r * 0.8, h * 0.72], [0, h]], sides, (px, py, pz) => mulc(col, 0.78 + 0.34 * clamp((py - P.m.elements[13] - y) / h, 0, 1) + 0.12 * (hash(Math.floor(px * 3), Math.floor(pz * 3), 9) - 0.5))); }
 const DRAW = {
   wall(P, q) {
@@ -349,13 +365,13 @@ const DRAW = {
   beans(P, q) { const n = Math.max(3, Math.round(q.hw * 2 / 0.86)), y = q.y - 0.05; for (let i = 0; i < n; i++) { const x = -q.hw + 0.1 + i * (q.hw * 2 - 0.2) / (n - 1); for (const s of [-1, 1]) P.beam([x, y, s * 0.34], [x + 0.03, y + 1.95, -s * 0.05], 0.035, PAL.woodL); for (const s of [-1, 1]) sprig(P, x, y + 0.1, s * 0.27, 0.17, 1.2 + 0.4 * hash(i, s, q.seed), LEAF[(i + (s > 0 ? 1 : 0)) % 4]); if (i % 2) P.box(x, y + 1.0, 0.24, 0.07, 0.07, 0.07, BLOOM[4], { skip: '-y' }); } P.beam([-q.hw, y + 1.86, 0], [q.hw, y + 1.86, 0], 0.035, PAL.woodL); },
   frame(P, q) { const y = q.y - 0.15, a = q.yh + 0.28, b = q.yh + 0.5, W = q.hw, D = q.hd, c = mulc(PAL.wood, 1.1); P.quad([-W, y, D], [W, y, D], [W, a, D], [-W, a, D], c); P.quad([W, y, -D], [-W, y, -D], [-W, b, -D], [W, b, -D], mulc(c, 0.8)); P.quad([W, y, D], [W, y, -D], [W, b, -D], [W, a, D], mulc(c, 0.9)); P.quad([-W, y, -D], [-W, y, D], [-W, a, D], [-W, b, -D], mulc(c, 0.9)); P.quad([-W, a, D], [W, a, D], [W, b, -D], [-W, b, -D], [0.42, 0.55, 0.55]); for (const s of [-1, 0, 1]) P.beam([s * (W - 0.03), a + 0.02, D], [s * (W - 0.03), b + 0.02, -D], 0.06, PAL.trim, 0.04); },
   rhubarb(P, q) { for (let i = 0; i < 6; i++) { const a = i * 1.05 + q.seed, r = 0.34 + 0.1 * hash(i, q.seed), y = q.yh + 0.34 + 0.12 * hash(i, 2, q.seed), cx = Math.cos(a), sz = Math.sin(a); P.tri([0.02 * cx, q.y, 0.02 * sz], [cx * r * 0.7 - sz * 0.02, y - 0.05, sz * r * 0.7 + cx * 0.02], [cx * r * 0.7 + sz * 0.03, y - 0.05, sz * r * 0.7 - cx * 0.03], [0.55, 0.12, 0.14]); P.quad([cx * r * 0.4, y, sz * r * 0.4], [cx * r + sz * 0.24, y - 0.02, sz * r - cx * 0.24], [cx * r * 1.75, y - 0.14, sz * r * 1.75], [cx * r - sz * 0.24, y - 0.02, sz * r + cx * 0.24], mulc(LEAF[1], 0.9 + 0.3 * hash(i, 3, q.seed))); } },
-  bush(P, q) { const g = q.style === 'gorse'; crown(P, 0, q.y - 0.05, 0, q.r * 1.15, q.h, g ? LEAF[2] : LEAF[0], 6); for (let i = 0; i < 6; i++) { const a = i * 2.4 + q.seed, y = q.y + q.h * (0.35 + 0.09 * i); dot(P, Math.cos(a) * q.r * 0.98, y, Math.sin(a) * q.r * 0.98, 0.09, g ? GORSE : FCH); } },
+  bush(P, q) { const g = q.style === 'gorse'; crown(P, 0, q.y - 0.05, 0, q.r * 1.15, q.h, g ? LEAF[2] : LEAF[0], 6); for (let i = 0; i < 6; i++) { const a = i * 2.4 + q.seed, y = q.y + q.h * (0.35 + 0.09 * i); const bx = Math.cos(a) * q.r * 0.98, bz = Math.sin(a) * q.r * 0.98; if (!g) { bell(P, bx, y, bz, 0.09); continue; } bloom(P, bx, y, bz, 0.075, GORSE, a, 0.9); if (P.leaves) bloom(P, Math.cos(a + 0.35) * q.r * 0.96, y + 0.1, Math.sin(a + 0.35) * q.r * 0.96, 0.06, GORSE, a, 0.7); } },
   tree(P, q) {   // bent away from the south-west wind: the trunk leans down the wind and the crown is drawn out that way
     const y = q.y - 0.15, h = q.h * (0.85 + 0.25 * hash(q.seed, 71)), k = q.style === 'thorn' ? 0.95 : 0.55, dx = WIND[0], dz = WIND[1]; P.push(0, 0, 0, -q.rot);
     P.beam([0, y, 0], [dx * k * 0.35, y + h * 0.36, dz * k * 0.35], 0.2, BARK); P.beam([dx * k * 0.35, y + h * 0.33, dz * k * 0.35], [dx * k * 0.95, y + h * 0.66, dz * k * 0.95], 0.14, BARK); P.beam([dx * k * 0.35, y + h * 0.34, dz * k * 0.35], [dx * k * 0.3 - dz * 0.5, y + h * 0.6, dz * k * 0.3 + dx * 0.5], 0.1, BARK);
     const c = q.style === 'thorn' ? LEAF[2] : LEAF[Math.floor(hash(q.seed, 72) * 4)], r = (q.style === 'pear' ? 0.75 : 0.98) * (q.h > 4 ? 1.4 : 1);
     for (const [a, b, yy, s] of [[1.0, 0, 0.52, 1], [0.2, 0.55, 0.45, 0.78], [0.35, -0.5, 0.48, 0.74], ...(q.on ? [] : [[1.75, 0.1, 0.58, 0.62]])]) crown(P, dx * a * k - dz * b, y + h * yy, dz * a * k + dx * b, r * s, h * (q.style === 'pear' ? 0.6 : 0.44) * (0.7 + 0.3 * s), mulc(c, 0.92 + 0.16 * hash(q.seed, a, 73)), 5);
-    if (q.style !== 'thorn') for (let i = 0; i < 5; i++) { const a = i * 2.4 + q.seed; dot(P, dx * k * 0.9 + Math.cos(a) * r * 0.92, y + h * (0.55 + 0.05 * (i % 4)), dz * k * 0.9 + Math.sin(a) * r * 0.92, 0.09, q.style === 'pear' ? PEAR : APPLE); }
+    if (q.style !== 'thorn') for (let i = 0; i < 5; i++) { const a = i * 2.4 + q.seed; fruit(P, dx * k * 0.9 + Math.cos(a) * r * 0.92, y + h * (0.55 + 0.05 * (i % 4)), dz * k * 0.9 + Math.sin(a) * r * 0.92, 0.085, q.style === 'pear' ? PEAR : APPLE, q.style === 'pear'); }
     P.pop();
   },
   hens(P, q) { const y = q.y, W = q.hw - 0.05, D = q.hd - 0.05, yb = q.yh + 0.22, c = mulc(PAL.wood, 1.05); for (const a of [-1, 1]) for (const b of [-1, 1]) P.box(a * (W - 0.06), (y - 0.1 + yb) / 2, b * (D - 0.06), 0.08, yb - y + 0.1, 0.08, PAL.woodD, { skip: '-y+y' }); P.box(0, yb + 0.3, 0, W * 2, 0.6, D * 2, (x, yy) => mulc(c, 0.82 + 0.3 * hash(Math.floor(yy * 7), q.seed)), { skip: '-y' }); P.box(W + 0.01, yb + 0.22, 0.12, 0.02, 0.32, 0.26, PAL.soot);
@@ -365,15 +381,17 @@ const DRAW = {
   bench(P, q) { const y = q.y, c = mulc(PAL.wood, 1.15); P.box(0, q.yh + 0.44, 0, q.hw * 2, 0.07, 0.4, c); for (const s of [-1, 1]) P.box(s * (q.hw - 0.22), (y - 0.1 + q.yh + 0.42) / 2, 0, 0.26, q.yh - y + 0.52, 0.32, mossy(PAL.stone, 2, y), { skip: '-y+y' }); },
   trough(P, q) { const y = q.y - 0.2, t = q.yh + 0.5, c = mossy(PAL.granite, 6, q.y); P.box(0, (y + t) / 2, 0, q.hw * 2, t - y, q.hd * 2, c, { skip: '-y' }); P.box(0, t + 0.004, 0, q.hw * 2 - 0.2, 0.01, q.hd * 2 - 0.2, [0.16, 0.26, 0.28], { skip: '-y-x+x-z+z' }); },
   butt(P, q) { const y = q.y - 0.1, h = q.yh - y + 0.9; P.lathe(0, y, 0, [[0.28, 0], [0.34, h * 0.5], [0.29, h], [0.25, h], [0.25, h - 0.07], [0, h - 0.07]], 6, (x, yy) => (yy > y + h - 0.075 && yy < y + h - 0.065 ? [0.2, 0.3, 0.32] : mulc(PAL.wood, 0.85 + 0.25 * hash(Math.floor(x * 9), q.seed)))); for (const f of [0.22, 0.75]) P.lathe(0, y + h * f, 0, [[0.345, 0], [0.345, 0.05]], 6, PAL.iron); },
-  tub(P, q) { P.lathe(0, q.y - 0.1, 0, [[0.27, 0], [0.35, 0.5], [0, 0.5]], 7, mulc(PAL.wood, 1.05)); for (let i = 0; i < 5; i++) { const a = i * 1.26 + q.seed; sprig(P, Math.cos(a) * 0.17, q.y + 0.38, Math.sin(a) * 0.17, 0.12, 0.3, LEAF[i % 4]); P.box(Math.cos(a) * 0.19, q.y + 0.66, Math.sin(a) * 0.19, 0.11, 0.09, 0.11, BLOOM[(q.seed + (i >> 1)) % 6], { skip: '-y' }); } },
+  tub(P, q) { P.lathe(0, q.y - 0.1, 0, [[0.27, 0], [0.35, 0.5], [0, 0.5]], 7, mulc(PAL.wood, 1.05)); for (let i = 0; i < 5; i++) { const a = i * 1.26 + q.seed; sprig(P, Math.cos(a) * 0.17, q.y + 0.38, Math.sin(a) * 0.17, 0.12, 0.3, LEAF[i % 4]); }
+    for (let i = 0; i < (P.leaves ? 9 : 5); i++) { const a = i * 2.4 + q.seed, d = i ? 0.13 + 0.15 * hash(i, q.seed, 87) : 0.03; bloom(P, Math.cos(a) * d, q.y + 0.71 - d * 0.6 + 0.07 * hash(i, q.seed, 86), Math.sin(a) * d, 0.062 + 0.02 * hash(i, q.seed, 85), BLOOM[(q.seed + (i % 3 ? 0 : 1)) % 6], a, 0.25 + d * 2.6); } },
   flowers(P, q) {   // low clumps, each with three blooms standing over the leaves
     const n = Math.max(1, Math.round(q.hw * 2 / 1.05)); for (let i = 0; i < n; i++) {
       const x = -q.hw + (i + 0.5) * q.hw * 2 / n, z = (hash(i, q.seed, 81) - 0.5) * q.hd * 0.8, h = 0.2 + 0.14 * hash(i, q.seed, 82), y = q.y, r = 0.27 + 0.08 * hash(i, q.seed, 86); if (P.leaves) herb(P, x, y - 0.03, z, r * 1.1, h * 1.15, LEAF[(i + q.seed) % 4], { cells: ['bushy'], n: 4 }); else P.lathe(x, y, z, [[r, 0], [r * 0.72, h * 0.75], [0, h]], 5, LEAF[(i + q.seed) % 4]);
-      for (let k = 0; k < 3; k++) { const a = k * 2.1 + i + q.seed; dot(P, x + Math.cos(a) * r * 0.62, y + h * (0.72 + 0.3 * hash(k, i, 87)), z + Math.sin(a) * r * 0.62, 0.075, BLOOM[((q.style ?? q.seed) + (k === 2 ? 1 : 0)) % 6]); }
+      for (let k = 0; k < 3; k++) { const a = k * 2.1 + i + q.seed; bloom(P, x + Math.cos(a) * r * 0.62, y + h * (0.86 + 0.3 * hash(k, i, 87)), z + Math.sin(a) * r * 0.62, 0.07, BLOOM[((q.style ?? q.seed) + (k === 2 ? 1 : 0)) % 6], a, 0.5);
+        if (P.leaves) bloom(P, x + Math.cos(a + 1) * r * 0.36, y + h * (1.02 + 0.2 * hash(k, i, 88)), z + Math.sin(a + 1) * r * 0.36, 0.055, BLOOM[(q.style ?? q.seed) % 6], a + 1, 0.3); }
     }
   },
-  rose(P, q) { const y = q.y; P.beam([0, y, 0.05], [0.1, y + 0.8, 0.02], 0.05, BARK); for (let i = 0; i < 6; i++) { const x = -q.hw + (i + 0.5) * q.hw / 3, h = y + 0.5 + 0.55 * hash(i, q.seed, 83); if (P.leaves) herb(P, x, h - 0.24, 0.04, 0.27, 0.46, LEAF[i % 4], { cells: ['bushy', 'glossy'] }); else P.lathe(x, h - 0.22, 0.02, [[0.12, 0], [0.28, 0.2], [0, 0.45]], 5, LEAF[i % 4], { sz: 0.6 }); for (const e of [0, 1]) dot(P, x + (hash(i, e, 84) - 0.5) * 0.4, h + (hash(i, e, 85) - 0.4) * 0.35, 0.14, 0.1, BLOOM[q.seed % 2 ? 0 : 5]); } },
-  espalier(P, q) { const y = q.y; P.box(0, y + 0.75, 0.03, 0.09, 1.6, 0.07, BARK, { skip: '-y' }); for (const [r, h] of [0.55, 0.95, 1.35].entries()) { P.box(0, y + h, 0.04, q.hw * 2, 0.05, 0.05, BARK); for (let i = 0; i < 5; i++) { const x = -q.hw + (i + 0.5) * q.hw * 0.4; if (P.leaves) herb(P, x, y + h - 0.12, 0.08, 0.22, 0.32, LEAF[(i + r) % 4], { cells: ['glossy'], n: 2 }); else P.lathe(x, y + h - 0.1, 0.06, [[0.1, 0], [0.21, 0.12], [0, 0.3]], 4, LEAF[(i + r) % 4], { sz: 0.6 }); if ((i + r) % 3 === 0) dot(P, x + 0.1, y + h, 0.16, 0.08, APPLE); } } },
+  rose(P, q) { const y = q.y; P.beam([0, y, 0.05], [0.1, y + 0.8, 0.02], 0.05, BARK); for (let i = 0; i < 6; i++) { const x = -q.hw + (i + 0.5) * q.hw / 3, h = y + 0.5 + 0.55 * hash(i, q.seed, 83); if (P.leaves) herb(P, x, h - 0.24, 0.04, 0.27, 0.46, LEAF[i % 4], { cells: ['bushy', 'glossy'] }); else P.lathe(x, h - 0.22, 0.02, [[0.12, 0], [0.28, 0.2], [0, 0.45]], 5, LEAF[i % 4], { sz: 0.6 }); for (const e of [0, 1]) bloom(P, x + (hash(i, e, 84) - 0.5) * 0.4, h + (hash(i, e, 85) - 0.4) * 0.35, 0.2, 0.085, BLOOM[q.seed % 2 ? 0 : 5], Math.PI / 2, 1.1); } },
+  espalier(P, q) { const y = q.y; P.box(0, y + 0.75, 0.03, 0.09, 1.6, 0.07, BARK, { skip: '-y' }); for (const [r, h] of [0.55, 0.95, 1.35].entries()) { P.box(0, y + h, 0.04, q.hw * 2, 0.05, 0.05, BARK); for (let i = 0; i < 5; i++) { const x = -q.hw + (i + 0.5) * q.hw * 0.4; if (P.leaves) herb(P, x, y + h - 0.12, 0.08, 0.22, 0.32, LEAF[(i + r) % 4], { cells: ['glossy'], n: 2 }); else P.lathe(x, y + h - 0.1, 0.06, [[0.1, 0], [0.21, 0.12], [0, 0.3]], 4, LEAF[(i + r) % 4], { sz: 0.6 }); if ((i + r) % 3 === 0) fruit(P, x + 0.1, y + h, 0.18, 0.07, APPLE); } } },
   shed(P, q) { const y = q.y - 0.2, t = q.yh + 1.7, W = q.hw, D = q.hd, c = (x, yy, z) => mulc(PAL.wood, 0.8 + 0.35 * hash(Math.floor((x + z) * 6), q.seed)); P.box(0, (y + t) / 2, 0, W * 2, t - y, D * 2, c, { skip: '-y' }); P.box(0, t + 0.12, 0, W * 2 + 0.24, 0.06, D * 2 + 0.3, mulc(PAL.tar, 1.4), { rx: 0.16 }); P.box(-0.1, q.yh + 0.78, D + 0.015, 0.66, 1.5, 0.03, mulc(PAL.woodD, 1.3), { skip: '-z' }); },
 };
 const GATEC = ['#5f8a86', '#7a8f6a', '#c9c2b0', '#8a5a44', '#4d6f8c'].map(lin), WIND = [0.83, -0.56];   // the prevailing wind is from the south-west: everything leans north-east
@@ -382,7 +400,7 @@ function plant(P, x, y, z, kind, seed) {
   if (P.leaves && kind < 5) { const [r, h, cell] = [[0.27, 0.24, 'rosette'], [0.16, 0.5, 'spoon'], [0.2, 0.22, 'bushy'], [0.21, 0.34, 'spoon'], [0.3, 0.42, 'bushy']][kind]; return herb(P, x, y - 0.03, z, r, h, c, { cells: [cell] }); }
   if (kind === 0) P.lathe(x, y - 0.02, z, [[0.15, 0], [0.24, 0.12], [0, 0.27]], 4, c); else if (kind === 1) { P.lathe(x, y - 0.02, z, [[0.07, 0], [0.15, 0.42]], 3, c); P.lathe(x + 0.05, y - 0.02, z, [[0.1, 0.0], [0, 0.5]], 3, mulc(c, 1.12)); }
   else if (kind === 2) sprig(P, x, y - 0.02, z, 0.17, 0.2, c); else if (kind === 3) P.lathe(x, y - 0.02, z, [[0.05, 0], [0.18, 0.26], [0, 0.32]], 4, c); else if (kind === 4) P.lathe(x, y - 0.03, z, [[0.18, 0], [0.27, 0.2], [0, 0.4]], 4, c);
-  else { sprig(P, x, y - 0.02, z, 0.15, 0.34, LEAF[0]); dot(P, x, y + 0.27, z, 0.12, BLOOM[seed % 3 ? 1 : 2]); }
+  else { sprig(P, x, y - 0.02, z, 0.15, 0.34, LEAF[0]); for (let k = 0; k < (P.leaves ? 3 : 1); k++) { const a = k * 2.1 + seed; bloom(P, x + Math.cos(a) * 0.07 * k, y + 0.33 - 0.03 * k, z + Math.sin(a) * 0.07 * k, 0.07, BLOOM[seed % 3 ? 1 : 2], a, 0.4); } }
 }
 /** A length of hedge on a low bank: a rounded, uneven body whose ends meet the next length's (the wobble is taken from where the joint stands). */
 function hedge(P, q) {
@@ -391,7 +409,7 @@ function hedge(P, q) {
   const cf = (x, y, z) => mulc(col, 0.72 + 0.42 * clamp((y - q.y) / h, 0, 1) + 0.22 * (hash(Math.floor(x * 2.5), Math.floor(y * 3), Math.floor(z * 2.5)) - 0.5));
   let A = ring(-q.hw); const first = A; for (let i = 1; i <= ns; i++) { const B = ring(-q.hw + 2 * q.hw * i / ns); for (let k = 0; k + 1 < A.length; k++) P.quad(A[k], B[k], B[k + 1], A[k + 1], cf); A = B; }
   for (const [R, e] of [[first, q.cap[0]], [A, q.cap[1]]]) if (e) for (let k = 1; k + 1 < R.length; k++) (R === A ? P.tri(R[0], R[k + 1], R[k], cf) : P.tri(R[0], R[k], R[k + 1], cf), 0);
-  if (f) for (let i = 0; i < 6; i++) { const e = i % 2 ? 1 : -1, u = -q.hw + (i + 0.5) * q.hw / 3; dot(P, u, q.y + h * (0.35 + 0.42 * hash(i, q.seed, 94)), e * hd * 1.06, 0.1, FCH); }
+  if (f) for (let i = 0; i < 6; i++) { const e = i % 2 ? 1 : -1, u = -q.hw + (i + 0.5) * q.hw / 3; bell(P, u, q.y + h * (0.35 + 0.42 * hash(i, q.seed, 94)), e * hd * 1.06, 0.09); }
 }
 const lay3 = { grass: (x, z, s) => mulc(mixc(GRASS, GRASS2, vnoise(x * 0.7, z * 0.7, 12)), 0.86 + 0.26 * hash(x, z, s)), soil: (x, z, s) => mulc(EARTH, 0.86 + 0.24 * hash(x, z, s)), trod: (x, z, s) => mixc(mulc(TROD, 0.86 + 0.2 * hash(x, z, s)), GRASS2, 0.35 * vnoise(x * 1.1, z * 1.1, 13)) };
 /** Ground laid on the slope: cells that follow it at their corners, left out where a house, a street or its verge already covers it. */

@@ -1406,13 +1406,43 @@ export function drawBoat(P, kind, hullCol, seed = 1, opt = {}) {   // opt.bare: 
 }
 
 // ───────────────────────── the fish stall, washing lines ─────────────────────────
+const ICE = lin('#dcecf2'), LEMON = lin('#f2cf4a');
+/** Crushed ice filling a box's top: a three by three sheet of little hills. */
+function icebed(P, seed) { const y = (i, k) => 0.075 + 0.03 * hash(i, k, seed + 40), p = (i, k) => [-0.19 + i * 0.19, y(i, k), -0.27 + k * 0.27]; for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) P.quad(p(i, k + 1), p(i + 1, k + 1), p(i + 1, k), p(i, k), mulc(ICE, 0.84 + 0.18 * hash(i, k, seed + 41))); }
+/** A fish lying on its side, head toward -x of its own turn ry: a dark back, a pale belly, a forked tail and an eye. Ten triangles. */
+function fishOn(P, x, y, z, ry, len, deep, back, belly) {
+  P.push(x, y, z, ry); const L = len, D = deep, h = D * 0.34, nose = [-L * 0.5, h * 0.4, 0], top = [-L * 0.12, h * 0.25, -D * 0.5], bot = [-L * 0.14, h * 0.2, D * 0.5], mid = [-L * 0.16, h, 0], end = [L * 0.33, h * 0.5, 0], fin = [L * 0.14, h * 0.15, -D * 0.62], lite = mulc(back, 1.45);
+  P.tri(nose, mid, top, lite); P.tri(mid, end, top, back); P.tri(nose, bot, mid, belly); P.tri(mid, bot, end, mulc(belly, 0.9)); P.tri(top, end, fin, mulc(back, 0.8));
+  P.tri(end, [L * 0.36, h * 0.2, D * 0.02], [L * 0.52, h * 0.7, -D * 0.5], mulc(back, 1.1)); P.tri(end, [L * 0.5, h * 0.5, D * 0.46], [L * 0.37, h * 0.4, -D * 0.02], lite);
+  P.quad([-L * 0.37, h * 0.95, -D * 0.04], [-L * 0.33, h * 1.05, D * 0.06], [-L * 0.29, h * 1.08, -D * 0.04], [-L * 0.33, h * 1.0, -D * 0.14], PAL.soot); P.tri([-L * 0.2, h * 1.02, D * 0.3], [-L * 0.13, h * 1.06, D * 0.02], [-L * 0.2, h * 1.06, -D * 0.22], mulc(back, 0.6));
+  P.pop();
+}
+function crabOn(P, x, y, z, ry, r, col) {
+  P.push(x, y, z, ry); P.lathe(0, 0, 0, [[r, 0], [r * 0.86, r * 0.34], [0, r * 0.5]], 6, (px, py) => mulc(col, 0.8 + 3 * (py - P.m.elements[13])), { sz: 0.72 });
+  for (const e of [-1, 1]) { for (let k = 0; k < 3; k++) { const a = (k - 1) * 0.5; P.tri([e * r * 0.8, r * 0.16, (k - 1) * r * 0.34 + r * 0.08], [e * r * 0.8, r * 0.2, (k - 1) * r * 0.34 - r * 0.08], [e * r * (1.65 - Math.abs(a) * 0.3), 0.01, a * r * 1.7], mulc(col, 0.8)); P.tri([e * r * 0.8, r * 0.2, (k - 1) * r * 0.34 - r * 0.08], [e * r * 0.8, r * 0.16, (k - 1) * r * 0.34 + r * 0.08], [e * r * (1.65 - Math.abs(a) * 0.3), 0.01, a * r * 1.7], mulc(col, 0.8)); }
+    P.lathe(e * r * 0.82, r * 0.12, r * 0.95, [[r * 0.3, 0], [r * 0.24, r * 0.24], [0, r * 0.3]], 4, mulc(col, 1.15), { sz: 1.5 }); }
+  P.pop();
+}
+/** What box i of the stall holds: mackerel in a row, crabs, two red snappers with lemons, a heap of mussels, flatfish. */
+function catchOf(P, i, seed) {
+  const y = 0.105, H = (k, j) => hash(k, j, seed);
+  if (i === 0) for (let k = 0; k < 6; k++) fishOn(P, (H(k, 1) - 0.5) * 0.04, y + 0.004 * k, -0.22 + k * 0.088, (H(k, 2) - 0.5) * 0.22, 0.35, 0.085, lin(k % 2 ? '#2f6f86' : '#3a7f7a'), lin('#dfe6e4'));
+  else if (i === 1) for (const [x, z] of [[-0.09, -0.17], [0.09, -0.03], [-0.07, 0.14]]) crabOn(P, x, y - 0.01, z, (H(x * 9, z * 9) - 0.5) * 1.2, 0.082, lin('#d9622e'));
+  else if (i === 2) { for (let k = 0; k < 3; k++) fishOn(P, 0, y, -0.19 + k * 0.17, 0.12 - k * 0.1, 0.37, 0.15, lin('#cf4a3c'), lin('#f0b8a4')); for (const [x, z] of [[0.13, -0.09], [-0.14, 0.09], [0.14, 0.23]]) P.lathe(x, y - 0.01, z, [[0.034, 0], [0.034, 0.018], [0.0, 0.02]], 6, LEMON); }
+  else if (i === 3) for (let k = 0; k < 17; k++) { const a = k * 2.4, d = 0.055 * Math.sqrt(k), c = lin(k % 4 ? '#2c3550' : '#46527a'); P.push(Math.cos(a) * d * 0.75, y + 0.05 - d * 0.18, Math.sin(a) * d, a * 1.7, 0.3); P.lathe(0, 0, 0, [[0.036, 0], [0, 0.03]], 4, c, { sz: 1.7 }); P.pop(); }
+  else for (let k = 0; k < 4; k++) fishOn(P, k % 2 ? 0.05 : -0.05, y + 0.012 * k, -0.18 + k * 0.12, k % 2 ? Math.PI - 0.25 : 0.2, 0.29, 0.2, lin(k % 2 ? '#8a6a44' : '#9c7a4e'), lin('#c9a878'));
+}
 /** A market stall on the quay: counter with fish boxes on ice, four posts, a striped awning, a scale. Faces +z in the current frame. */
 export function stall(P, G, seed = 0) {
   const red = lin('#b8402f'), cream = lin('#efe9da');
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(sx * 1.15, 1.2, sz * 0.62, 0.09, 2.4, 0.09, PAL.woodD);
   P.box(0, 0.88, 0.5, 2.4, 0.08, 0.7, PAL.woodL); P.box(0, 0.44, 0.5, 2.3, 0.8, 0.62, PAL.wood); P.box(0, 0.44, 0.82, 2.2, 0.7, 0.03, mulc(PAL.wood, 0.7));
   P.box(0, 0.5, -0.5, 2.3, 0.1, 0.5, PAL.woodD); P.box(0, 0.95, -0.6, 2.3, 0.04, 0.4, PAL.woodL);
-  for (let i = 0; i < 5; i++) { P.box(-0.95 + i * 0.47, 0.96, 0.5, 0.42, 0.08, 0.55, i % 2 ? FISHBOX[1] : FISHBOX[0]); for (let k = 0; k < 3; k++) P.box(-0.95 + i * 0.47 + (k - 1) * 0.12, 1.02, 0.5 + (hash(i, k, seed) - 0.5) * 0.2, 0.16, 0.04, 0.07, mulc([0.75, 0.8, 0.85], 0.8 + 0.4 * hash(k, i, seed)), { ry: hash(k, i, 3) }); }
+  for (let i = 0; i < 5; i++) {   // five shallow boxes tipped toward the buyer, each full of ice, the catch laid out on it
+    P.push(-0.95 + i * 0.47, 0.97, 0.5, 0, 0.2); const c = FISHBOX[(i + seed) % 4]; P.box(0, 0.02, 0, 0.44, 0.14, 0.6, c, { skip: '-y+y' });
+    for (const e of [-1, 1]) { P.box(e * 0.205, 0.09, 0, 0.03, 0.03, 0.6, mulc(c, 1.12), { skip: '-y' }); P.box(0, 0.09, e * 0.285, 0.39, 0.03, 0.03, mulc(c, 1.12), { skip: '-y-x+x' }); }
+    icebed(P, seed + i); catchOf(P, i, seed + i * 7); P.pop();
+  }
   for (let i = 0; i < 6; i++) {   // awning stripes pitched toward the front
     const u0 = -1.35 + i * 0.45, u1 = u0 + 0.45, c = i % 2 ? cream : red;
     P.quad([u0, 2.05, 1.1], [u1, 2.05, 1.1], [u1, 2.45, -0.35], [u0, 2.45, -0.35], c); P.quad([u0, 2.45, -0.35], [u1, 2.45, -0.35], [u1, 2.25, -0.75], [u0, 2.25, -0.75], c);
