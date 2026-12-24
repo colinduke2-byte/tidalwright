@@ -245,6 +245,19 @@ export const sunShadowHalf = shadowHalf;
 // calls it) they stay on layer 0 and hide themselves in the main pass with a count of zero, as before.
 export const SHADOW_ONLY_LAYER = 30;
 let _shadowHooked = false;
+// Every caster without a depth material of its own shares the one inside three's shadow pass, and three chooses that one's program anew each time
+// an instanced caster follows a plain one, or a skinned one either (6 to 10 times a frame, 45 kB of garbage). While the pass runs, such a mesh
+// answers with a depth material for its own kind instead: the same settings, so the same programs and the same shadow. A cut-out leaf (alpha
+// test), a cut or a displaced surface still gets the copy three makes for it.
+let _depthOn = false; const _depths = [];
+function depthOfKind(o) {
+  const m = o.material; if (Array.isArray(m) ? m.some(ownDepth) : ownDepth(m)) return undefined;
+  const g = o.geometry.morphAttributes, k = (o.isInstancedMesh ? 1 : 0) + (o.instanceColor ? 2 : 0) + (o.isSkinnedMesh ? 4 : 0) + (g.position || g.normal || g.color ? 8 : 0);
+  return _depths[k] ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+}
+const ownDepth = (m) => !m || (m.alphaTest > 0 && !!(m.map || m.alphaMap)) || !!m.displacementMap || (m.clipShadows === true && m.clippingPlanes?.length > 0);
+Object.defineProperty(THREE.Mesh.prototype, 'customDepthMaterial', { configurable: true, get() { return _depthOn ? depthOfKind(this) : undefined; },
+  set(v) { Object.defineProperty(this, 'customDepthMaterial', { value: v, writable: true, enumerable: true, configurable: true }); } });
 /** Once, with the game's renderer, before anything builds a stand-in (index.html). */
 export function hookShadowPass(renderer) {
   const sm = renderer && renderer.shadowMap;
@@ -253,8 +266,8 @@ export function hookShadowPass(renderer) {
   sm.render = function (lights, scene, camera) {
     if (!camera || !camera.layers) return render.call(this, lights, scene, camera);
     const mask = camera.layers.mask;
-    camera.layers.enable(SHADOW_ONLY_LAYER);
-    try { return render.call(this, lights, scene, camera); } finally { camera.layers.mask = mask; }
+    camera.layers.enable(SHADOW_ONLY_LAYER); _depthOn = true;
+    try { return render.call(this, lights, scene, camera); } finally { camera.layers.mask = mask; _depthOn = false; }
   };
   sm.twShadowOnlyHook = true; _shadowHooked = true;
 }
