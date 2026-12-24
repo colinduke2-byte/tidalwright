@@ -15,7 +15,7 @@ import { SEA, TIDE_SEA, TW_SEA_GLSL } from './sealevel.js';   // the tide: the s
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 import { shadowNear, lodSplit, frameBudget } from './lod.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
-import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
+import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd, ringOn } from './islands/common.js';
 import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
 import { rockDefs } from './rock-kit.js';
 import { COLD_UNI, COLD_HEAD, COLD_DEEP } from './cold-rock.js';   // what grows on rock under the north's water
@@ -76,10 +76,10 @@ export class Builder { // accumulates flat-shaded, vertex-coloured triangles (op
   }
 }
 export function tubeGeo(pts, radii, sides = 5, cap = true) {
-  const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0);
+  const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0), N0 = new V3(), T0 = new V3();
   for (let i = 0; i < n; i++) {
     T.subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize();
-    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); B1.crossVectors(T, N1);
+    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); if (i) ringOn(N1, T, N0, T0); N0.copy(N1); T0.copy(T); B1.crossVectors(T, N1);
     for (let k = 0; k < sides; k++) { const a = (k / sides) * TAU, c = Math.cos(a) * radii[i], s = Math.sin(a) * radii[i]; pos.push(pts[i].x + N1.x * c + B1.x * s, pts[i].y + N1.y * c + B1.y * s, pts[i].z + N1.z * c + B1.z * s); }
   }
   for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const a = i * sides + k, b = i * sides + (k + 1) % sides, c = a + sides, d = b + sides; idx.push(a, b, c, b, d, c); }
@@ -318,6 +318,12 @@ libAdd('coconut', () => { // a husk: longer than it is wide, a little three-corn
   return new Builder(4).add(g, mat(0, 0.14, 0, 0, 0, 0, 0.15), (q) => c.copy(low).lerp(top, sm(0.02, 0.24, q.y)).lerp(end, 0.75 * sm(0.1, 0.18, q.z)).multiplyScalar(1 + 0.12 * Math.sin(Math.atan2(q.y - 0.14, q.x) * 9))).geometry();
 }, 'solid', false);
 
+/** The green shaft a palm's fronds come out of (their sheaths, wrapped round the bud): it closes the trunk, which was an open pipe with the crown afloat a
+ *  hand's breadth over it. below: a point of the trunk under its top; r: the trunk's radius there. Eighteen faces, 40 cm. */
+export function crownShaft(b, top, below, r) {
+  const d = new V3().subVectors(top, below).normalize(), at = (h) => top.clone().addScaledVector(d, h), lo = C('#8a7a4a'), hi = C('#7fae58'), tc = new THREE.Color();
+  b.add(tubeGeo([at(-0.12), at(0.1), at(0.34)], [r * 0.96, r * 1.28, r * 0.5], 6, true), null, (v) => lerpC(lo, hi, (v.y - top.y + 0.1) / 0.22, tc), { sway: () => 0.16 });
+}
 function palmGeo(seed, H, lean, nf, bend = 0.12) { // a coconut palm: an S-curved trunk with a flared base, ringed bark, a crown of fronds, a few dead ones hanging, nuts
   const b = new Builder(seed), rng = b.rng, WOOD = C('#a2704a'), WOOD_D = C('#7d5236'), WOOD_L = C('#c89868'), tc = new THREE.Color();
   const pts = [], rad = [], wig = rng() * 6, bd = (rng() < 0.5 ? -1 : 1) * bend;
@@ -327,12 +333,13 @@ function palmGeo(seed, H, lean, nf, bend = 0.12) { // a coconut palm: an S-curve
   }
   const top = pts[10], ring = 0.36 / (0.6 + H / 14);
   b.add(tubeGeo(pts, rad, 6, false), null, (v) => lerpC((Math.floor(v.y / ring) & 1) ? WOOD_D : WOOD, WOOD_L, v.y / H * 0.5, tc), { sway: (v) => Math.pow(Math.max(0, v.y / H), 2) * 0.16 });
+  crownShaft(b, top, pts[9], rad[10]);
   const gA = C('#4fa05a'), gB = C('#a6dc72'), gC = C('#6dc06a'), gD = C('#3f8a52'), dead = C('#9a7a45'), deadT = C('#6f5632'), FL = 2.7 + 0.2 * H;
   const fr = (a, L, droop, young, col0, col1, wide = 1) => {
     const dx = Math.sin(a), dz = Math.cos(a), cen = [], sd = [], hw = [];
     for (let j = 0; j <= 7; j++) {
       const s = j / 7;
-      cen.push(new V3(top.x + dx * L * s * (young ? 0.45 : 1), top.y + 0.3 + L * ((young ? 0.95 : 0.5) * s - droop * 0.62 * s * s), top.z + dz * L * s * (young ? 0.45 : 1)));
+      cen.push(new V3(top.x + dx * L * s * (young ? 0.45 : 1), top.y + (young ? 0.34 : 0.2) + L * ((young ? 0.95 : 0.5) * s - droop * 0.62 * s * s), top.z + dz * L * s * (young ? 0.45 : 1)));
       sd.push(new V3(dz, 0, -dx)); hw.push(0.15 * L * wide * (young ? 0.8 : 1) * (1 - 0.25 * s * s));
     }
     frond(b, { cen, side: sd, hw, cell: 'frond', col: (v, s) => lerpC(col0, col1, s * 0.8 + (young ? 0 : 0.1), tc), sway: (v) => 0.16 + 0.45 * v.distanceTo(top) / L });

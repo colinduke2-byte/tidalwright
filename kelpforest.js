@@ -32,6 +32,7 @@
 // are dropped when far; props build over frames when within 160 m and are disposed beyond 260 m. Nothing is allocated
 // per frame once built.
 import * as THREE from 'three';
+import { ringOn } from './islands/common.js';
 import { audio } from './audio.js';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { ZONES, ISLANDS } from './atlas.js';
@@ -275,10 +276,10 @@ function blob(detail, rough, seed, flatBottom) {
   return g;
 }
 function tube(pts, radii, sides = 5) {
-  const pos = [], idx = [], n = pts.length, T = new THREE.Vector3(), N1 = new THREE.Vector3(), B1 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), alt = new THREE.Vector3(1, 0, 0);
+  const pos = [], idx = [], n = pts.length, T = new THREE.Vector3(), N1 = new THREE.Vector3(), B1 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), alt = new THREE.Vector3(1, 0, 0), N0 = new THREE.Vector3(), T0 = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
     T.subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize();
-    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); B1.crossVectors(T, N1);
+    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); if (i) ringOn(N1, T, N0, T0); N0.copy(N1); T0.copy(T); B1.crossVectors(T, N1);
     const R = radii[i];
     for (let k = 0; k < sides; k++) { const a = (k / sides) * TAU, c = Math.cos(a) * (R.x ?? R), s = Math.sin(a) * (R.y ?? R); pos.push(pts[i].x + N1.x * c + B1.x * s, pts[i].y + N1.y * c + B1.y * s, pts[i].z + N1.z * c + B1.z * s); }
   }

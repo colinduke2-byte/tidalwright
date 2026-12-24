@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { HAZE, SKY_GLSL, HAZE_GLSL, FlatVector4, FlatVector3, FlatColor, flatUniform } from './horizon.js';
 import { BAND_GLSL, bandFrag } from './tide-wet.js';
 import { SEA } from './sealevel.js';   // the tide: heights under the sea are measured from where it stands (uTwSea)
-import { WET, WET_GLSL, WET_APPLY, SHADE, SHADE_GLSL, SNOW, SNOW_LAY } from './wet.js';
+import { WET, WET_GLSL, wetApply, SHADE, SHADE_GLSL, SNOW, SNOW_LAY } from './wet.js';
 export { FlatVector4, FlatVector3, FlatColor, flatUniform };
 
 // A region's water under the surface (Phase 13, task 1.3). A region package's `look.water` may set:
@@ -381,13 +381,19 @@ export function applyWaterTint(mat, onShader, key = '') {
       .replace('#include <lights_toon_fragment>', SNOW_LAY(key) + '#include <lights_toon_fragment>')
       .replace('#include <lights_fragment_begin>', 'float twFarSh = twFarShadow(vTwWorld, inverseTransformDirection(normal, viewMatrix));\n'
         + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= twFarSh * twCloudShade(vTwWorld.xz);'))
-      .replace('#include <fog_fragment>', WET_APPLY + `if (uTwUw.x < 0.5) {
+      .replace('#include <fog_fragment>', wetApply(key) + `if (uTwUw.x < 0.5) {
         #ifdef USE_FOG
         // Distance haze (replaces three's linear fog): thicker low over the water and thinner up a hill, in the colour of the
         // sky at the horizon that way (so it takes the sun's glow, the dusk, the moon), never quite total so a far island
         // keeps a faint shape of its own. The same terms as the water's (ocean.js), so sea, land and sky agree.
         vec3 twHr = vTwWorld - cameraPosition; float twHd = length(twHr);
-        float twHk = smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, vTwWorld.y));
+        float twHb = twHd * twHazeScale(cameraPosition.y, vTwWorld.y);
+        if (uHazeP.z > 0.955) {   // fog over land is not one even grey: it lies deep on the low ground and in the hollows, the tops stand out of it, and paler banks drift through
+          float twFy = vTwWorld.y - uTwSea; vec2 twFq = vTwWorld.xz * 0.031 + uTwT * vec2(0.021, 0.013);
+          float twFn = twWetN(twFq) * 0.6 + twWetN(twFq * 2.3 + vTwWorld.y * 0.08 - uTwT * 0.017) * 0.4;
+          twHb *= 1.0 + smoothstep(0.955, 0.985, uHazeP.z) * smoothstep(0.2, 2.5, twFy) * (0.55 * exp(-twFy / 7.0) - 0.42 + 1.5 * (twFn - 0.48));
+        }
+        float twHk = smoothstep(uTwHzNear, uTwHzFar, twHb);
         float twFh = twFarHaze(twHd, -twHr.y / max(twHd, 0.001), smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, 0.0)));   // the melt of the sea at its foot, for land and sails
         twHk = max(twHk * uHazeP.z, twFh);
         vec4 twIa = twIsleAir(vTwWorld, twHd); twHk = 1.0 - (1.0 - twHk) * (1.0 - twIa.a);   // the island's own tint and low mist, from afar (no tint where the foot melts into the sea)
