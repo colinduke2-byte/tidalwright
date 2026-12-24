@@ -184,7 +184,9 @@ const KELP_VERT = /* glsl */`
     kWo += kRide * vec3(d.x * (1.0 - kHull), d.y, d.z * (1.0 - kHull));
   }
   #endif
+  if (aLeaf.y > 9.0) kWo.y -= uKRide * 0.32 * smoothstep(0.3, -0.5, cameraPosition.y - uTwSea);   // (as the eye goes under, the mats sink just enough to be seen from below, not cut by the surface)
   // seen from above: the canopy draws in where the forest ends for the eye; and stems farther off are lost in the water they hang in, not drawn as pale threads
+  if (aLeaf.y > 9.0 && uKUw.x > 0.5) transformed += aAxis * smoothstep(100.0, 128.0, length(kIp.xz - cameraPosition.xz));
   if (uKUw.x < 0.5) { float kD = length(kIp.xz - cameraPosition.xz); transformed += aAxis * (aLeaf.y > 9.0 ? smoothstep(205.0, 255.0, kD) : uKRide * smoothstep(26.0, 62.0, kD) * smoothstep(0.935, 0.86, kH)); }
   vec3 kc0 = instanceMatrix[0].xyz, kc1 = instanceMatrix[1].xyz, kc2 = instanceMatrix[2].xyz;
   transformed += vec3(dot(kc0, kWo) / dot(kc0, kc0), dot(kc1, kWo) / dot(kc1, kc1), dot(kc2, kWo) / dot(kc2, kc2));`;
@@ -193,14 +195,25 @@ const KELP_VERT = /* glsl */`
 // 2. Geometry: flat-shaded triangles with colours and a flex weight (0 at the stipe, 1 at a blade tip)
 // =====================================================================================================
 // A kelp blade: a long leaf, widest near its foot, with a rippled edge, wrinkles that slant out from the middle and light in its rim.
-// A frond of the floating canopy (matGeo; vLeaf.y from 10 at its foot to 11 at its tip): blades slant out from its stem on both sides, no two the same length.
-// Far off, where a blade is thinner than a pixel, it closes to the ragged outline they have together.
-const LEAF_FRAG = `
+// A strand of the floating canopy (matGeo; vLeaf.x -1 to 1 across it, vLeaf.y 10 + metres from its foot): a thin stipe, a gas float every hand or so
+// along either side of it, and from each float one long narrow blade that swings round and trails along with the stream, wavy, no two of a length.
+// A point lies under the blades that started in the last metre and a half before it: the nearest start is on top. Far off, where a blade is
+// thinner than a pixel, they widen till they close.
+const MAT_L = 5.2, LEAF_FRAG = `
   if (vLeaf.y > 9.0) {
-    float mU = abs(vLeaf.x), mV = vLeaf.y - 10.0, mS = mV * 12.5 - mU * 2.4 + vLeaf.z * 1.7 + (vLeaf.x > 0.0 ? 0.5 : 0.0), mI = floor(mS) + (vLeaf.x > 0.0 ? 37.0 : 0.0), mH = fract(sin(mI * 12.9898 + vLeaf.z) * 43758.5453);
-    float mE = smoothstep(-0.1, 0.22, mV) * (1.0 - 0.75 * smoothstep(0.55, 1.0, mV)), mQ = mU / max((0.42 + 0.58 * mH) * mE, 0.02), mF = smoothstep(0.3, 0.8, fwidth(mS)), mB = abs(fract(mS) - 0.5);
-    if (mQ > 1.0 || (mB > mix(0.44 * (1.0 - mQ * mQ * mQ), 0.6, mF) && mU > 0.035)) discard;
-    diffuseColor.rgb *= mix((0.72 + 0.5 * mH) * mix(1.12, 0.74, smoothstep(0.1, 0.42, mB)), 0.92, mF) * (0.84 + 0.3 * mQ);
+    float mA = abs(vLeaf.x) * 0.8, mS = vLeaf.y - 10.0, mSd = vLeaf.x > 0.0 ? 1.0 : 0.0, mPx = fwidth(vLeaf.x) * 0.8, mF = smoothstep(0.02, 0.09, max(mPx, fwidth(mS) * 0.25)), mI0 = floor(mS * 3.7 - 0.5 * mSd), mC = 0.0, mN = smoothstep(0.35, 1.5, length(vViewPosition)), mZ = floor(vLeaf.z * 4.0 + 0.5) * 0.25;   // (whole steps: the last digits of an interpolated value would give every pixel its own blade; mN: they part round the lens as it goes through them)
+    for (int k = 0; k < 7; k++) {
+      float mI = mI0 - float(k); if (mI < 0.0) break;
+      float mH = fract(sin(mI * 12.9898 + mSd * 4.7 + mZ) * 43758.5453), mG = fract(mH * 57.31), mT = mS - (mI + 0.5 * mSd) / 3.7, mL = min(1.0 + 0.85 * mH, 5.2 - mS + mT), mQ = mT / mL;
+      vec2 mB = vec2((mA - 0.03 - 0.07 * mG) / 0.034, (mT - 0.075 - 0.05 * mH) / 0.066); float mD = dot(mB, mB);
+      if (mD < mN && mF < 0.6) { mC = 1.15 + 0.5 * sqrt(1.0 - mD); break; }
+      if (mQ > 1.0) continue;
+      float mW = 0.062 * pow(sin(3.1416 * pow(clamp(mQ * 0.97 + 0.02, 0.0, 1.0), 0.6)), 0.7) * (1.0 + 0.14 * sin(mT * 34.0 + mH * 20.0) * (1.0 - mF)) * (1.0 + 0.35 * mF) * mN;
+      float mE = abs(mA - 0.03 - 0.07 * mG - 0.6 * mG * (1.0 - exp(-2.4 * mT)) - 0.045 * mQ * sin(mT * 6.5 + mH * 40.0)) / max(mW, 0.001);
+      if (mE < 1.0) { mC = (0.70 + 0.46 * mH) * (1.0 - 0.05 * float(k)) * mix((0.90 + 0.12 * sin(mT * 52.0 - mE * 2.0)) * (0.86 + 0.34 * mE * mE), 0.94, mF); break; }
+    }
+    if (mC == 0.0) { if (mA > max(0.018, mPx) || mS > 4.6) discard; mC = 0.62; }
+    diffuseColor.rgb *= mC;
   } else if (vLeaf.y > -0.5) {
     float lfX = abs(vLeaf.x), lfV = vLeaf.y, lfN = 1.0 - smoothstep(0.25, 0.9, fwidth(lfV * 13.0));
     float lfW = pow(max(sin(3.1416 * pow(clamp(lfV * 0.96 + 0.015, 0.0, 1.0), 0.72)), 0.0), 0.62) * (0.90 + lfN * (0.07 * sin(lfV * 31.0 + vLeaf.z + sign(vLeaf.x)) + 0.03 * sin(lfV * 73.0 + vLeaf.z)));
@@ -390,33 +403,29 @@ function kelpGeo(seed, lod) {
         b.float([px - bx, y0, pz - bz], [px + bx, y0, pz + bz], [px + ex * 0.13 + bx, y1, pz + ez * 0.13 + bz], [px + ex * 0.13 - bx, y1, pz + ez * 0.13 - bz], tc2);
       }
     }
-    // canopy blades: lying flat on the surface either side of the floating top
-    const nc = lod === 0 ? 12 : 4;
-    for (let i = 0; i < nc; i++) {
-      const u = (i + 0.5) / nc, fj = TOP - NB * 0.3 + u * (NC + NB * 0.3), j = Math.min(pts.length - 2, Math.floor(fj)), f = fj - j;
-      const p0 = pts[j], p1 = pts[j + 1], px = mix(p0[0], p1[0], f), py = mix(p0[1], p1[1], f), pz = mix(p0[2], p1[2], f);
-      b.ax = [px, py, pz];
-      const ba = dir + (i & 1 ? 1 : -1) * (0.5 + r() * 0.9), L = 0.7 + r() * 0.5, W = 0.14 + r() * 0.06;
-      const ex = Math.sin(ba), ez = Math.cos(ba), wx = Math.cos(ba) * W, wz = -Math.sin(ba) * W, y = py - 0.004;
-      tc.copy(KCOL.canopy2).lerp(KCOL.canopy, r());
-      { const k = 0.62; b.leaf([px - wx * k, y, pz - wz * k], [px + wx * k, y, pz + wz * k], [px + ex * L + wx * k, y, pz + ez * L + wz * k], [px + ex * L - wx * k, y, pz + ez * L - wz * k], tc, 0.2, 1); }
+    // its floating top: strands of the canopy (LEAF_FRAG), lying along the stem's own end and beyond it
+    for (let i = 0; i < 3 - lod; i++) {
+      const e = (i - 0.5) * (1 - lod), a = dir + e * 0.5, bow = (r() - 0.5) * 1.3, L = canopyL + 0.6 + r() * 0.8, w = 0.5 + r() * 0.2, c = tc.copy(KCOL.canopy2).lerp(KCOL.canopy, r());
+      const P = (s, q) => { const h = a + bow * s, sx = Math.sin(h), sz = Math.cos(h), x = flat[0] + sx * L * s, y = mix(flat[1], 0.99, Math.min(1, s * 2)), z = flat[2] + sz * L * s; return [x + sz * w * q, y, z - sx * w * q, 0, 0, 0, [x, y, z]]; };
+      for (let j = 0; j < 2; j++) { const s0 = j / 2, s1 = s0 + 0.5, k = b.u.length, v0 = 10 + s0 * MAT_L, v1 = 10 + s1 * MAT_L;
+        b.tri(P(s0, -1), P(s0, 1), P(s1, 1), c, 0.2, 0.2, 0.5); b.tri(P(s0, -1), P(s1, 1), P(s1, -1), c, 0.2, 0.5, 0.5); [-1, v0, 1, v0, 1, v1, -1, v0, 1, v1, -1, v1].forEach((v, q) => { b.u[k + q] = v; }); }
     }
     b.ax = null;
   }
   return { geo: b.geometry(), lines };
 }
-/** The floating canopy of one plant, as it is seen from above the water at any distance: fronds streaming one way (+z) from where its stems come
- *  up, lying on the surface, and under them darker ones that hang down a few metres. The same mesh near and far, so nothing changes shape. */
+/** The floating canopy of one plant, from above and from below, at any distance: strands lying on the surface, all trailing one way (+z) with the stream
+ *  from where its stems come up, and under them darker ones that hang down a few metres. The same mesh near and far, so nothing changes shape. */
 function matGeo(seed) {
   const b = new KB(seed), r = b.rng, c = new THREE.Color();
-  const frond = (x, z, a, L, w, y0, y1, col, segs, bow, hang = 0) => {   // from (x, z), heading a, L long, w to each side; hang: metres down it reaches instead
+  const strand = (x, z, a, L, w, y0, y1, col, bow, hang = 0) => {   // from (x, z), heading a, L long, w to each side; hang: it reaches down from y0 to y1 instead
     const at = (s) => { const q = a + bow * s; return hang ? [x + Math.sin(a) * bow * s, y0 - (y0 - y1) * s, z + Math.cos(a) * bow * s] : [x + Math.sin(q) * L * s, mix(y0, y1, s), z + Math.cos(q) * L * s]; }, sx = Math.cos(a), sz = -Math.sin(a);
-    for (let j = 0; j < segs; j++) { const p = at(j / segs), q = at((j + 1) / segs), k = b.u.length, P = (o, e) => [o[0] + sx * w * e, o[1], o[2] + sz * w * e, 0, 0, 0, o];
+    for (let j = 0; j < 2; j++) { const p = at(j / 2), q = at((j + 1) / 2), k = b.u.length, P = (o, e) => [o[0] + sx * w * e, o[1], o[2] + sz * w * e, 0, 0, 0, o];
       b.tri(P(p, -1), P(p, 1), P(q, 1), col, 0.2, 0.2, 0.5); b.tri(P(p, -1), P(q, 1), P(q, -1), col, 0.2, 0.5, 0.5);
-      const v0 = 10 + j / segs, v1 = 10 + (j + 1) / segs; [-1, v0, 1, v0, 1, v1, -1, v0, 1, v1, -1, v1].forEach((v, i) => { b.u[k + i] = v; }); }
+      const v0 = 10 + j / 2 * MAT_L, v1 = 10 + (j + 1) / 2 * MAT_L; [-1, v0, 1, v0, 1, v1, -1, v0, 1, v1, -1, v1].forEach((v, i) => { b.u[k + i] = v; }); }
   };
-  for (let k = 0; k < 6; k++) { const e = k / 5 - 0.5, a = e * 1.5 + (r() - 0.5) * 0.5; c.copy(KCOL.canopy2).lerp(KCOL.canopy, r()).multiplyScalar(0.8 + 0.3 * r()); frond(e * 1.8 + (r() - 0.5) * 0.8, (r() - 0.5) * 2.4 - 1.2, a, 3.4 + r() * 2.2, 0.6 + r() * 0.26, 0.985, 0.994, c, 2, (r() - 0.5) * 0.9); }
-  for (let k = 0; k < 3; k++) { c.copy(KCOL.stipeLo).lerp(KCOL.bladeLo, r()).multiplyScalar(1.15); frond((r() - 0.5) * 2.6, (r() - 0.5) * 3, k * 0.8 + r() * 0.5, 0, 0.62 + r() * 0.25, 0.975, 0.80 + r() * 0.05, c, 2, (r() - 0.5) * 1.2, 1); }
+  for (let k = 0; k < 6; k++) { c.copy(KCOL.canopy2).lerp(KCOL.canopy, r()).multiplyScalar(0.8 + 0.3 * r()); strand((k / 5 - 0.5) * 3.4 + (r() - 0.5) * 0.7, (r() - 0.5) * 3.6 - 1.8, (r() - 0.5) * 0.5, MAT_L * (0.85 + r() * 0.3), 0.72 + r() * 0.22, 0.985, 0.994, c, (r() - 0.5) * 0.7); }
+  for (let k = 0; k < 3; k++) { c.copy(KCOL.stipeLo).lerp(KCOL.bladeHi, 0.25 + 0.3 * r()); strand((r() - 0.5) * 3.2, (r() - 0.5) * 3.6, k * 1.1 + r() * 0.5, 0, 0.26 + r() * 0.12, 0.975, 0.76 + r() * 0.12, c, 0.8 + r() * 1.4, 1); }
   return b.geometry();
 }
 const GREY = (k) => (v) => C('#8e8880').multiplyScalar(k * (0.8 + 0.3 * clamp(v.y + 0.5, 0, 1)));
@@ -676,7 +685,7 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
     const NWK = W ? W.uWaveA.value.length : 0, sea = W ? `${WAVEFIELD_GLSL}\n#define KELP_WAVES ${NWK}\nuniform vec4 uWaveA[${NWK}]; uniform vec2 uWaveB[${NWK}]; uniform float uWavePh[${NWK}]; uniform int uWaveN; uniform float uT; uniform vec3 uFocus;\n` : 'uniform float uTwSea;\n';
     // (seen from above water the gold is held down to brown and olive, awash or dry alike, and a low sun's orange partly taken back out, or the blades burn neon: the reefs do the same in ocean.js)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + sea + 'uniform float uTime, uKRide; uniform vec2 uKRun;\nuniform vec4 uKPush[4];\nuniform vec4 uKBoat[3];\nuniform vec4 uKSurge;\nuniform vec4 uKUw; uniform vec3 uKSun;\nattribute float aFlex; attribute vec3 aAxis;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0);\nif (uKUw.x < 0.5) vColor.rgb *= mix(vec3(0.20, 0.66, 2.6), vec3(0.50, 0.64, 1.6), smoothstep(0.40, 0.72, uKSun.y));\n' + KELP_VERT)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0 + (aLeaf.y > 9.0 ? fract(instanceMatrix[3].x * 0.37) * 50.0 : 0.0));\nif (aLeaf.y > 9.0 && uKUw.x * uKRide > 0.5) vColor.rgb *= vec3(0.40, 0.42, 0.34);   // (the canopy from below: dark against the light in its gaps)\nif (uKUw.x < 0.5) vColor.rgb *= mix(vec3(0.20, 0.66, 2.6), vec3(0.50, 0.64, 1.6), smoothstep(0.40, 0.72, uKSun.y));\n' + KELP_VERT)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nif (aLeaf.y < -6.0) vTwNormal = normalize(vec3(vTwNormal.x, min(vTwNormal.y, 0.0) - 0.35, vTwNormal.z));');   // (the dancing light ran along the thin stems as white glitter: it plays on the blades only)
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;').replace('#include <color_fragment>', '#include <color_fragment>\n' + LEAF_FRAG);
   } });
@@ -760,7 +769,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       pl.push(x, g, z, yaw, s, top - g + 0.05);
       // its canopy: gathered in rafts with lanes of open water between, all streaming much the same way
       const raft = sm(0.36, 0.60, 0.5 + 0.42 * N(x * 0.042 + 11, z * 0.042 - 7) + 0.16 * N(x * 0.13 - 5, z * 0.13)), m = 0.6 + 0.75 * raft + 0.25 * rm();
-      if (raft > 0.04) mats.push(x, g - 0.05, z, 0.8 + 1.4 * N(x * 0.005, z * 0.005) + (rm() - 0.5) * 1.1, m, top - g + 0.05, m, _c.copy(PLANT_COL[(rm() * 4) | 0]).multiplyScalar(0.74 + 0.22 * raft + 0.16 * rm()));
+      if (raft > 0.04) mats.push(x, g - 0.05, z, 0.8 + 1.4 * N(x * 0.005, z * 0.005) + (rm() - 0.5) * 0.6, m, top - g + 0.05, m, _c.copy(PLANT_COL[(rm() * 4) | 0]).multiplyScalar(0.74 + 0.22 * raft + 0.16 * rm()));
     }
     const nr = 3 + ((r() * 4) | 0);
     for (let k = 0; k < nr; k++) {
@@ -781,7 +790,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
     stats.plants.near = fillRing(kNear, cells.cells, 'plants', fx, fz, -1, KELP.near);
     stats.plants.mid = fillRing(kMid, cells.cells, 'plants', fx, fz, KELP.near, KELP.mid);
     stats.plants.far = fillRing(kFar, cells.cells, 'plants', fx, fz, KELP.mid, farR < KELP.far ? farR : -1);   // (from above the canopy is all there is to see of them)
-    fillRing(kMat, cells.cells, 'mats', fx, fz, -1, farR < KELP.far ? -1 : KELP.far);
+    fillRing(kMat, cells.cells, 'mats', fx, fz, -1, farR);   // (over the diver too: from below they are the roof)
     fillRing(rocksIM, cells.cells, 'rocks', fx, fz, -1, ROCK_R);
     fillRing(urchIM, cells.cells, 'urch', fx, fz, -1, URCH_R);
     stats.cells = cells.cells.size;
@@ -1013,7 +1022,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       L.t += dt; const A = L.im.geometry.attributes, E = L.E; let gone = L.t > L.dur + 14; E.hx = px; E.hz = pz; E.hy = Math.min(py, -2); L.W.x = px; L.W.y = py; L.W.z = pz;
       for (let k = 0; k < L.n; k++) {
         const b = L.b[k], d = Math.hypot(b.x - px, b.z - pz), away = L.t > L.dur; E.who = go ? L.W : null; E.goal = null;
-        if (away) { L.G.x = px + L.ox * 60; L.G.z = pz + L.oz * 60; L.G.y = b.y; E.goal = L.G; gone = gone || (k === 0 && d > 26); } else if (d > 11 && b.act === 'swim') { L.G.x = px + camDir.x * 4; L.G.z = pz + camDir.z * 4; L.G.y = py; E.goal = L.G; }
+        if (away) { L.G.x = px + L.ox * 60; L.G.z = pz + L.oz * 60; L.G.y = b.y; E.goal = L.G; gone = gone || (k === 0 && d > 26); } else if (d > 11 && (b.act === 'swim' || b.act === 'go')) { L.G.x = px + camDir.x * 4; L.G.z = pz + camDir.z * 4; L.G.y = py; E.goal = L.G; }
         swimStep(b, dt, E); const f = E.floor(b.x, b.z) + 0.4; if (b.y < f) b.y = f;
         A.aSwim.array[k * 2] = b.ph; A.aSwim.array[k * 2 + 1] = b.amp; A.aBend.array[k] = clamp(b.yr / 2.2, -1, 1); poseSwim(b, A.aLand.array, A.aGait.array, k * 4);
         E3.set(-b.pitch, b.yaw, b.roll, 'YXZ'); _q.setFromEuler(E3); _s.setScalar(k ? 0.9 : 1); _p.set(b.x, b.y, b.z); _m.compose(_p, _q, _s); _m.toArray(L.im.instanceMatrix.array, k * 16);

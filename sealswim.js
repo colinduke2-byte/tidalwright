@@ -44,7 +44,7 @@ export function swimStep(b, dt, E) {
   }
   if (E.goal && b.act !== 'bolt') { if (b.act !== 'go') begin(b, 'go', 0); } else if (b.act === 'go') b.at = 0;
   else if (b.air <= 0 && b.act !== 'breath' && b.act !== 'bolt' && b.act !== 'loop') begin(b, 'breath', 30);
-  if (b.at <= 0 && b.act !== 'go') {   // what next
+  if (b.at <= 0 && !(b.act === 'go' && E.goal)) {   // what next (also when the goal it was going to is gone)
     const r = rnd(b), curious = W && who < 14 && b.cool <= 0;
     if (b.act === 'bolt') begin(b, 'swim', 2 + 2 * rnd(b));
     else if (curious) {
