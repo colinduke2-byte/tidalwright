@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { foliageMaterial, frond } from './foliage.js';
 import { frameBudget } from './lod.js';
 import { onShift } from './origin.js';
+import { GROUND_WAYS } from './ground-ways.js';
 import { LIVE, FOOTPATHS, distToTrail, TRAIL } from './trails.js';
 import { mulberry, sm, clamp, N } from './islands/common.js';
 
@@ -200,6 +201,7 @@ export function createGroundLife({ world, parent, cold = () => false }) {
       if (t < pq) kind = 'flower'; else if (t < pq + pw) kind = 'weed'; else if (t < pq + pw + ps) kind = 'stone'; else if (t < pq + pw + ps + gk * (1 - pq - pw - ps)) kind = 'tuft'; else continue;
       // what is in the way
       let stop = false; for (const T of ways) if (distToTrail(T, x, z) < TRAIL.hw + (kind === 'stone' ? -0.1 : 0.12 + r4 * 0.35)) { stop = true; break; } if (stop) continue;
+      if (GROUND_WAYS.at(x, z) < (kind === 'stone' ? -0.2 : 0.1 + r4 * 0.3)) continue;   // (a way that is in no trail list: Brightwater's)
       for (const q2 of obs) if (!q2.bush && (q2.x - x) ** 2 + (q2.z - z) ** 2 < (q2.r + 0.08) ** 2) { stop = true; break; } if (stop) continue;
       for (const q2 of box) { const dx = x - q2.x, dz = z - q2.z, c = Math.cos(q2.rot || 0), s = Math.sin(q2.rot || 0); if (Math.abs(dx * c - dz * s) < q2.hw + 0.1 && Math.abs(dx * s + dz * c) < q2.hd + 0.1) { stop = true; break; } } if (stop) continue;
       if (laid(x, z, y) || laid(x + 0.2, z, y) || laid(x, z + 0.2, y) || laid(x - 0.2, z, y) || laid(x, z - 0.2, y)) continue;

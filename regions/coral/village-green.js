@@ -248,12 +248,12 @@ function ribbon(b, p, g, H, rng, lift) {
 /** A patch of clover or turf creeping over the sand: no cushion and no edge. Its rim takes the colour the ground has there (paint), so it
  *  runs out into the sand; round in the middle, uneven outside, with blades and clover heads out to its ends. b: the ground's solid mesh, gb: the leaves'. */
 function turfPatch(b, gb, t, g, paint) {
-  const n = t.r > 0.4 ? 9 : 6, k = t.k, c0 = k ? COL.turfD : COL.clover, c1 = k ? COL.turf : COL.cloverL, rng = mulberry((t.a * 1e5) | 0), y1 = 0.02 + t.r * 0.012, top = [t.x, g(t.x, t.z) + y1, t.z], In = [], Out = [], ci = [], co = [];
+  const n = t.r > 0.4 ? 13 : 8, k = t.k, c0 = k ? COL.turfD : COL.clover, c1 = k ? COL.turf : COL.cloverL, rng = mulberry((t.a * 1e5) | 0), y1 = 0.02 + t.r * 0.012, top = [t.x, g(t.x, t.z) + y1, t.z], In = [], Out = [], ci = [], co = [];
   for (let i = 0; i < n; i++) {
-    const a = t.a + (i + (rng() - 0.5) * 0.5) / n * TAU, q = t.r * (0.5 + rng() * 0.24), q1 = q + t.r * (0.34 + rng() * 0.36), at = (d, h) => { const x = t.x + Math.sin(a) * d, z = t.z + Math.cos(a) * d; return [x, g(x, z) + h, z]; };
-    In.push(at(q, 0.017)); Out.push(at(q1, -0.004)); const o = Out[i]; co.push(paint(o[0], o[2])); ci.push(c0.clone().lerp(c1, 0.25 + 0.35 * rng()).lerp(co[i], 0.16 + 0.2 * rng()));
+    const a = t.a + (i + (rng() - 0.5) * 0.5) / n * TAU, q = t.r * (0.52 + rng() * 0.46), q1 = q + 0.05 + t.r * (0.07 + rng() * 0.12), at = (d, h) => { const x = t.x + Math.sin(a) * d, z = t.z + Math.cos(a) * d; return [x, g(x, z) + h, z]; };
+    In.push(at(q, 0.017)); Out.push(at(q1, -0.004)); const o = Out[i]; co.push(paint(o[0], o[2])); ci.push(c0.clone().lerp(c1, 0.2 + 0.5 * rng()).lerp(co[i], 0.3 + 0.22 * rng()));
   }
-  const mid = c0.clone().lerp(c1, 0.5 + 0.4 * rng());
+  const mid = c0.clone().lerp(c1, 0.4 + 0.5 * rng()).lerp(paint(t.x, t.z), 0.22);
   for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(b, In[i], In[j], top, ci[i], [0, 1, 0], ci[j], mid); tri(b, Out[i], Out[j], In[j], co[i], [0, 1, 0], co[j], ci[j]); tri(b, Out[i], In[j], In[i], co[i], [0, 1, 0], ci[j], ci[i]); }
   for (let i = 0; i < Math.round(t.r * 6); i++) {
     const a = rng() * TAU, q = Math.sqrt(rng()) * t.r * 1.0, x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q, y = g(x, z) + y1 * Math.max(0, 1 - q / t.r);
@@ -394,7 +394,7 @@ export function* dressGrounds(b, plan, tick, K = null) {
   const G = plan.grounds, g = G.ground, H = plan.H, rng = mulberry(5309), gb = new S.Builder(5310), _p = new THREE.Color(); gb.leafy = true;   // gb: the leaves, one mesh in the leaf material (seen from both sides, so each is drawn once)
   const paint = (x, z) => { const y = H(x, z), nx = H(x - 0.5, z) - H(x + 0.5, z), nz = H(x, z - 0.5) - H(x, z + 0.5); return (K ? K.shape.color(x, z, y, 1 / Math.hypot(nx, 1, nz), _p.copy(COL.path)) || _p : _p.copy(COL.pathE)).clone(); };
   // the paths: the ground's own shader draws them (ground-ways.js), with a soft uneven edge the grass grows into; the old ribbon where that is off
-  if (K && GROUND_WAYS.on) K.disposers.push(registerWays(K.I.id, { ways: G.paths.map((p) => ({ pts: p.pts.map((q) => [q.x, q.z]), hw: p.w / 2 * 0.94 })), colours: ['#f1e2bb', '#dcc794'] }));
+  if (K && GROUND_WAYS.on) K.disposers.push(registerWays(K.I.id, { ways: G.paths.map((p) => ({ pts: p.pts.map((q) => [q.x, q.z]), hw: p.w / 2 * 0.94 })), colours: ['#f7ebcb', '#c9b07c'] }));
   else for (let i = 0; i < G.paths.length; i++) { ribbon(b, G.paths[i], g, H, rng, i ? 0.03 : 0.042); yield* tick(); }
   for (const t of G.turf) { turfPatch(b, gb, t, g, paint); } yield* tick();
   for (let i = 0; i < G.tufts.length; i++) { const t = G.tufts[i]; tuft(gb, t.x, t.y, t.z, t.h, t.n, rng, t.dry ? COL.pandD : COL.blade, t.dry ? COL.dry : COL.tip); if ((i & 63) === 63) yield* tick(); }
