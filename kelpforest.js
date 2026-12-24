@@ -184,6 +184,8 @@ const KELP_VERT = /* glsl */`
     kWo += kRide * vec3(d.x * (1.0 - kHull), d.y, d.z * (1.0 - kHull));
   }
   #endif
+  // seen from above: the canopy draws in where the forest ends for the eye; and stems farther off are lost in the water they hang in, not drawn as pale threads
+  if (uKUw.x < 0.5) { float kD = length(kIp.xz - cameraPosition.xz); transformed += aAxis * (aLeaf.y > 9.0 ? smoothstep(205.0, 255.0, kD) : uKRide * smoothstep(26.0, 62.0, kD) * smoothstep(0.935, 0.86, kH)); }
   vec3 kc0 = instanceMatrix[0].xyz, kc1 = instanceMatrix[1].xyz, kc2 = instanceMatrix[2].xyz;
   transformed += vec3(dot(kc0, kWo) / dot(kc0, kc0), dot(kc1, kWo) / dot(kc1, kc1), dot(kc2, kWo) / dot(kc2, kc2));`;
 
@@ -191,8 +193,15 @@ const KELP_VERT = /* glsl */`
 // 2. Geometry: flat-shaded triangles with colours and a flex weight (0 at the stipe, 1 at a blade tip)
 // =====================================================================================================
 // A kelp blade: a long leaf, widest near its foot, with a rippled edge, wrinkles that slant out from the middle and light in its rim.
+// A frond of the floating canopy (matGeo; vLeaf.y from 10 at its foot to 11 at its tip): blades slant out from its stem on both sides, no two the same length.
+// Far off, where a blade is thinner than a pixel, it closes to the ragged outline they have together.
 const LEAF_FRAG = `
-  if (vLeaf.y > -0.5) {
+  if (vLeaf.y > 9.0) {
+    float mU = abs(vLeaf.x), mV = vLeaf.y - 10.0, mS = mV * 12.5 - mU * 2.4 + vLeaf.z * 1.7 + (vLeaf.x > 0.0 ? 0.5 : 0.0), mI = floor(mS) + (vLeaf.x > 0.0 ? 37.0 : 0.0), mH = fract(sin(mI * 12.9898 + vLeaf.z) * 43758.5453);
+    float mE = smoothstep(-0.1, 0.22, mV) * (1.0 - 0.75 * smoothstep(0.55, 1.0, mV)), mQ = mU / max((0.42 + 0.58 * mH) * mE, 0.02), mF = smoothstep(0.3, 0.8, fwidth(mS)), mB = abs(fract(mS) - 0.5);
+    if (mQ > 1.0 || (mB > mix(0.44 * (1.0 - mQ * mQ * mQ), 0.6, mF) && mU > 0.035)) discard;
+    diffuseColor.rgb *= mix((0.72 + 0.5 * mH) * mix(1.12, 0.74, smoothstep(0.1, 0.42, mB)), 0.92, mF) * (0.84 + 0.3 * mQ);
+  } else if (vLeaf.y > -0.5) {
     float lfX = abs(vLeaf.x), lfV = vLeaf.y, lfN = 1.0 - smoothstep(0.25, 0.9, fwidth(lfV * 13.0));
     float lfW = pow(max(sin(3.1416 * pow(clamp(lfV * 0.96 + 0.015, 0.0, 1.0), 0.72)), 0.0), 0.62) * (0.90 + lfN * (0.07 * sin(lfV * 31.0 + vLeaf.z + sign(vLeaf.x)) + 0.03 * sin(lfV * 73.0 + vLeaf.z)));
     if (lfX > lfW) discard;
@@ -396,6 +405,20 @@ function kelpGeo(seed, lod) {
   }
   return { geo: b.geometry(), lines };
 }
+/** The floating canopy of one plant, as it is seen from above the water at any distance: fronds streaming one way (+z) from where its stems come
+ *  up, lying on the surface, and under them darker ones that hang down a few metres. The same mesh near and far, so nothing changes shape. */
+function matGeo(seed) {
+  const b = new KB(seed), r = b.rng, c = new THREE.Color();
+  const frond = (x, z, a, L, w, y0, y1, col, segs, bow, hang = 0) => {   // from (x, z), heading a, L long, w to each side; hang: metres down it reaches instead
+    const at = (s) => { const q = a + bow * s; return hang ? [x + Math.sin(a) * bow * s, y0 - (y0 - y1) * s, z + Math.cos(a) * bow * s] : [x + Math.sin(q) * L * s, mix(y0, y1, s), z + Math.cos(q) * L * s]; }, sx = Math.cos(a), sz = -Math.sin(a);
+    for (let j = 0; j < segs; j++) { const p = at(j / segs), q = at((j + 1) / segs), k = b.u.length, P = (o, e) => [o[0] + sx * w * e, o[1], o[2] + sz * w * e, 0, 0, 0, o];
+      b.tri(P(p, -1), P(p, 1), P(q, 1), col, 0.2, 0.2, 0.5); b.tri(P(p, -1), P(q, 1), P(q, -1), col, 0.2, 0.5, 0.5);
+      const v0 = 10 + j / segs, v1 = 10 + (j + 1) / segs; [-1, v0, 1, v0, 1, v1, -1, v0, 1, v1, -1, v1].forEach((v, i) => { b.u[k + i] = v; }); }
+  };
+  for (let k = 0; k < 6; k++) { const e = k / 5 - 0.5, a = e * 1.5 + (r() - 0.5) * 0.5; c.copy(KCOL.canopy2).lerp(KCOL.canopy, r()).multiplyScalar(0.8 + 0.3 * r()); frond(e * 1.8 + (r() - 0.5) * 0.8, (r() - 0.5) * 2.4 - 1.2, a, 3.4 + r() * 2.2, 0.6 + r() * 0.26, 0.985, 0.994, c, 2, (r() - 0.5) * 0.9); }
+  for (let k = 0; k < 3; k++) { c.copy(KCOL.stipeLo).lerp(KCOL.bladeLo, r()).multiplyScalar(1.15); frond((r() - 0.5) * 2.6, (r() - 0.5) * 3, k * 0.8 + r() * 0.5, 0, 0.62 + r() * 0.25, 0.975, 0.80 + r() * 0.05, c, 2, (r() - 0.5) * 1.2, 1); }
+  return b.geometry();
+}
 const GREY = (k) => (v) => C('#8e8880').multiplyScalar(k * (0.8 + 0.3 * clamp(v.y + 0.5, 0, 1)));
 function rockGeo(seed) { return new KB(seed).add(blob(1, 0.32, seed, -0.35), mat(0, 0, 0, 0, 0, 0, 1.3, 0.55, 1.0), GREY(1)).geometry(false); }
 function urchinGeo(pal = null) {   // purple urchins: a ball and spines (pal: a region's, { body, tip })
@@ -591,6 +614,7 @@ const HALF_DIAG = KELP.cell * 0.7072;
 /** Fill an InstancedMesh from the cells' baked lists `key`, taking items at a distance in (r0, r1] from (fx, fz). */
 function fillRing(im, cells, key, fx, fz, r0, r1) {
   const a = im.instanceMatrix.array, cap = im.instanceMatrix.count, col = im.instanceColor ? im.instanceColor.array : null;
+  if (r1 < 0) { im.count = 0; im.visible = false; return 0; }
   const r0s = r0 < 0 ? -1 : r0 * r0, r1s = r1 * r1;
   let n = 0;
   for (const c of cells.values()) {
@@ -716,16 +740,16 @@ void crabAnim(inout vec3 p, inout vec3 n) {
   const mBass = swimMat('kelpforest-bass', 3.2, 0.06);
 
   // ---------- plants, rocks, urchins (streamed cells) ----------
-  const geoNear = kelpGeo(1101, 0), geoMid = kelpGeo(1102, 1), geoFar = kelpGeo(1103, 2);
+  const geoNear = kelpGeo(1101, 0), geoMid = kelpGeo(1102, 1), geoFar = kelpGeo(1103, 2), geoMat = matGeo(1104);
   const LINES = geoNear.lines;   // stipe centre lines of the near plant (for the crabs)
-  const kNear = makeInstanced(geoNear.geo, mKelp, 700, 'kelp-near', true), kMid = makeInstanced(geoMid.geo, mKelp, 3200, 'kelp-mid', true), kFar = makeInstanced(geoFar.geo, mKelp, 9000, 'kelp-far', true);
+  const kNear = makeInstanced(geoNear.geo, mKelp, 700, 'kelp-near', true), kMid = makeInstanced(geoMid.geo, mKelp, 3200, 'kelp-mid', true), kFar = makeInstanced(geoFar.geo, mKelp, 9000, 'kelp-far', true), kMat = makeInstanced(geoMat, mKelp, 9000, 'kelp-mat', true);
   const rocksIM = makeInstanced(rockGeo(17), mSolid, 900, 'kelp-rocks', true), urchIM = makeInstanced(urchinGeo(), mProp, 900, 'kelp-urchins');
-  root.add(kNear, kMid, kFar, rocksIM, urchIM);
+  root.add(kNear, kMid, kFar, kMat, rocksIM, urchIM);
   const PLANT_COL = [C('#ffffff'), C('#f0e0c0'), C('#e0f0c8'), C('#fff0d8')];
   const ROCK_R = 130, URCH_R = 34;
   const cells = new Cells(KELP.cell, KELP.far, (i, j, cx, cz, r) => {
     if (Math.hypot(cx - KZ.x, cz - KZ.z) - KZ.r > 40) return null;
-    const plants = new List(), pl = [], rocks = new List(), urch = new List(), cols = [];
+    const plants = new List(), mats = new List(), rm = mulberry(cellSeed(i, j, 47)), pl = [], rocks = new List(), urch = new List(), cols = [];
     const S = KELP.slot, n = KELP.cell / S;
     for (let gx = 0; gx < n; gx++) for (let gz = 0; gz < n; gz++) {
       const x = cx - KELP.cell / 2 + (gx + 0.15 + r() * 0.7) * S, z = cz - KELP.cell / 2 + (gz + 0.15 + r() * 0.7) * S, g = ground(x, z);
@@ -734,6 +758,9 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       const top = -0.15 - r() * 0.3, yaw = r() * TAU, s = 0.85 + r() * 0.45;
       plants.push(x, g - 0.05, z, yaw, s, top - g + 0.05, s, _c.copy(PLANT_COL[(r() * 4) | 0]).multiplyScalar(0.92 + r() * 0.16));
       pl.push(x, g, z, yaw, s, top - g + 0.05);
+      // its canopy: gathered in rafts with lanes of open water between, all streaming much the same way
+      const raft = sm(0.36, 0.60, 0.5 + 0.42 * N(x * 0.042 + 11, z * 0.042 - 7) + 0.16 * N(x * 0.13 - 5, z * 0.13)), m = 0.6 + 0.75 * raft + 0.25 * rm();
+      if (raft > 0.04) mats.push(x, g - 0.05, z, 0.8 + 1.4 * N(x * 0.005, z * 0.005) + (rm() - 0.5) * 1.1, m, top - g + 0.05, m, _c.copy(PLANT_COL[(rm() * 4) | 0]).multiplyScalar(0.74 + 0.22 * raft + 0.16 * rm()));
     }
     const nr = 3 + ((r() * 4) | 0);
     for (let k = 0; k < nr; k++) {
@@ -746,14 +773,15 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       for (let u = 0; u < nu; u++) { const a = r() * TAU, d = s * (0.4 + r() * 0.6); urch.push(x + Math.sin(a) * d, ground(x + Math.sin(a) * d, z + Math.cos(a) * d) + 0.02, z + Math.cos(a) * d, r() * TAU, 0.8 + r() * 0.6, 0.8 + r() * 0.6, 0.8 + r() * 0.6); }
     }
     if (!plants.n && !rocks.n) return null;
-    return { plants: plants.bake(), pl, rocks: rocks.bake(), urch: urch.bake(), cols };
+    return { plants: plants.bake(), mats: mats.bake(), pl, rocks: rocks.bake(), urch: urch.bake(), cols };
   }, 31);
   let fillVer = -1, fillX = 1e9, fillZ = 1e9, farR = KELP.far, fillFarR = 0;   // under water the far ring stops at 130 m (lost in the water past that)
   function refill(fx, fz) {
     fillVer = cells.version; fillX = fx; fillZ = fz; fillFarR = farR;
     stats.plants.near = fillRing(kNear, cells.cells, 'plants', fx, fz, -1, KELP.near);
     stats.plants.mid = fillRing(kMid, cells.cells, 'plants', fx, fz, KELP.near, KELP.mid);
-    stats.plants.far = fillRing(kFar, cells.cells, 'plants', fx, fz, KELP.mid, farR);
+    stats.plants.far = fillRing(kFar, cells.cells, 'plants', fx, fz, KELP.mid, farR < KELP.far ? farR : -1);   // (from above the canopy is all there is to see of them)
+    fillRing(kMat, cells.cells, 'mats', fx, fz, -1, farR < KELP.far ? -1 : KELP.far);
     fillRing(rocksIM, cells.cells, 'rocks', fx, fz, -1, ROCK_R);
     fillRing(urchIM, cells.cells, 'urch', fx, fz, -1, URCH_R);
     stats.cells = cells.cells.size;
