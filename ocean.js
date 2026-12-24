@@ -26,7 +26,7 @@ import { STREAM } from './tidestream.js';
 import { createSeaForce, FORCE } from './seaforce.js';   // shelter, surf, currents and wakes at a place
 import { foamTexture, FOAM_GLSL } from './foamtex.js';   // what everything white on the water is made of
 import { NUM } from './regs.js';   // numbers handed over without garbage
-import { createWaveField, broke, brokeIn, breaking, WAVEFIELD_GLSL } from './wavefield.js';   // what depth and shelter do to the waves near land (read by the water and by heightAt alike)
+import { createWaveField, broke, brokeIn, breaking, hills, FIELD_WAVES, WAVEFIELD_GLSL } from './wavefield.js';   // what depth and shelter do to the waves near land (read by the water and by heightAt alike)
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
@@ -97,17 +97,26 @@ const STORM_WAVES = [[150, 1.5, 0.18], [96, 1.0, -0.4], [70, 0.6, 0.62]].map(([L
   const k = TAU / L, a = WIND_DIR + off;
   return { dx: Math.sin(a), dz: Math.cos(a), k, A: 0, w: Math.sqrt(9.81 * k), Ah: 0, A0: A, storm: true, ph: 0 };
 });
-const ALL_WAVES = [...WAVES, ...STORM_WAVES];
+// The hills of a full storm: two swells about three times as long as the ship, that join in above wave HILL_AT[0] (a storm that has had
+// time to build) and are all there at HILL_AT[1]. So long that their own slopes stay under four degrees: she climbs and sinks, and the sea
+// gets hardly steeper. They live in deep open water alone (wavefield.js hills): over a shoal, in a lee or a harbour there is nothing of them, so SWELL,
+// which says what breaks on the shores, does not count them.
+const HILL_AT = [2.4, 3.2];
+const HILL_WAVES = [[178, 1.6, 0.04], [139, 1.45, 0.16]].map(([L, A, off]) => {
+  const k = TAU / L, a = WIND_DIR + off;
+  return { dx: Math.sin(a), dz: Math.cos(a), k, A: 0, w: Math.sqrt(9.81 * k), Ah: 0, A0: A, hill: true, ph: 0 };
+});
+const ROUGH_WAVES = [...WAVES, ...STORM_WAVES], ALL_WAVES = [...ROUGH_WAVES, ...HILL_WAVES];
 // The north's seas run with its own steady wind (oneworld.js TURN, about 60 degrees round from home's). On the way in the waves change
 // over one after the other, the short wind sea first and the long swell last: each dies away, takes its new direction and rises again
 // (TURN_AT: at what share of the way), so half way there are cross seas, as where two winds meet. The share of the way is a function of
 // the place alone, so two boats side by side ride the same sea. At share 0 (home, the coral chain) every number is what it was.
-const TURN_AT = [0.66, 0.54, 0.42, 0.3, 0.2, 0.8, 0.74, 0.6], TURN_W = 0.07;
+const TURN_AT = [0.66, 0.54, 0.42, 0.3, 0.2, 0.8, 0.74, 0.6, 0.87, 0.48], TURN_W = 0.07;
 let TURNED = 0;
 ALL_WAVES.forEach((w) => { const a = Math.atan2(w.dx, w.dz) + TURN; w.home = [w.dx, w.dz]; w.north = [Math.sin(a), Math.cos(a)]; });
-/** The eight waves as they run at a place's own shores (the wave field solves each island with its own sea). */
-const NORTH_WAVES = ALL_WAVES.map((w) => ({ ...w, dx: w.north[0], dz: w.north[1] }));
-const HOME_WAVES = ALL_WAVES.map((w) => ({ ...w }));
+/** The first eight waves (FIELD_WAVES) as they run at a place's own shores (the wave field solves each island with its own sea). */
+const NORTH_WAVES = ROUGH_WAVES.map((w) => ({ ...w, dx: w.north[0], dz: w.north[1] }));
+const HOME_WAVES = ROUGH_WAVES.map((w) => ({ ...w }));
 const wavesAt = (I) => (turnAt(I.x, I.z) > TURN / 2 ? NORTH_WAVES : HOME_WAVES);
 function turnSeas() {
   let a = 0, b = 0;
@@ -130,14 +139,14 @@ let SEA = WAVES;
 const SWELL_U = { value: 0 };   // the shader's uFldS
 let SWELL = 0;                   // the swell's amplitude (m) out at sea: the same number
 function applySea() {
-  const s = WX.wave, u = clamp((s - 1.3) / 2.5, 0, 1), sharp = SHARPNESS * (1 - 0.4 * u), small = 1 + 0.25 * (WX.chop - 1);
+  const s = WX.wave, u = clamp((s - 1.3) / 2.5, 0, 1), sharp = SHARPNESS * (1 - 0.4 * u), small = 1 + 0.25 * (WX.chop - 1), hill = sstep(HILL_AT[0], HILL_AT[1], s);
   for (const w of ALL_WAVES) {
-    w.A = w.storm ? w.A0 * u : w.A0 * (s < 1 ? s : 1 + (s - 1) * w.gain) * (w.small ? small : 1);
-    w.Ah = w.A * (w.storm ? 1.1 : sharp);
+    w.A = w.hill ? w.A0 * hill : w.storm ? w.A0 * u : w.A0 * (s < 1 ? s : 1 + (s - 1) * w.gain) * (w.small ? small : 1);
+    w.Ah = w.A * (w.storm || w.hill ? 1.1 : sharp);
   }
   if (TURNED > 0 || WAVES[4].dx !== WAVES[4].home[0]) turnSeas();
-  SEA = u > 0 ? ALL_WAVES : WAVES;
-  let a2 = 0; for (const w of SEA) a2 += w.A * w.A;
+  SEA = hill > 0 ? ALL_WAVES : u > 0 ? ROUGH_WAVES : WAVES;
+  let a2 = 0; for (const w of SEA) if (!w.hill) a2 += w.A * w.A;
   SWELL = SWELL_U.value = 1.4 * Math.sqrt(a2);   // (half the swell's height: 2.8 times the rms amplitude, as surf.js has it)
 }
 applySea();   // (the same fair-weather numbers; it works out SWELL)
@@ -160,11 +169,11 @@ function rogueAt(x, z, t) {
 // The waves near land (wavefield.js): each wave's lead (rad) and strength at a place. FLD is null until an ocean with a world is
 // made; where the field says the sea is open sea, none of it runs and the numbers are what they always were, bit for bit.
 let FLD = null;
-const LEAD = new Float64Array(8), GAIN = new Float64Array(8);
+const LEAD = new Float64Array(ALL_WAVES.length), GAIN = new Float64Array(ALL_WAVES.length);
 function fieldIn() {            // fills LEAD and GAIN for the local (x, z) in NUM[0] and NUM[1]
   const f = FLD.atIn(); NUM[0] = f[9]; NUM[1] = SWELL * f[3]; brokeIn(); const b = NUM[0], L = f[3] * b, S = f[8] * b;
   LEAD[0] = f[0]; LEAD[1] = f[1]; LEAD[2] = f[2]; LEAD[5] = f[4]; LEAD[6] = f[5]; LEAD[7] = f[6];
-  GAIN[0] = GAIN[1] = GAIN[5] = GAIN[6] = GAIN[7] = L; GAIN[2] = f[7] * b; GAIN[3] = GAIN[4] = S;
+  GAIN[0] = GAIN[1] = GAIN[5] = GAIN[6] = GAIN[7] = L; GAIN[2] = f[7] * b; GAIN[3] = GAIN[4] = S; if (SEA === ALL_WAVES) GAIN[FIELD_WAVES] = GAIN[FIELD_WAVES + 1] = L * hills(f[9], f[3]);   // (nobody asks for the hills' strength while there are none)
   return f;
 }
 // Find the undisplaced grid point that ends up above world (x, z). Returns it in _p (and true where the waves are changed by land:
@@ -678,6 +687,7 @@ const WATER_FRAG = /* glsl */`
 
     float jxx = 1.0, jzz = 1.0, jxz = 0.0, sx = 0.0, sz = 0.0, h = 0.0;
     fldA = vFA; fldB = vFB; fldC = vFC;
+    vec3 hillL = vec3(0.0);   // the hills of a full storm alone: their height here (m) and their slope
     vec2 sS = vec2(0.0);   // the slope of the short waves only (21 m and shorter): what the toon bands read
     // bendS: the slope the picture under the water is bent by. Each wave gives its share, held down where it would turn that picture back on
     // itself: how far one wave shifts it from one pixel to the next is its steepness x its wave number x the metres of shift, stretched by the
@@ -692,6 +702,7 @@ const WATER_FRAG = /* glsl */`
       vec2 kv = a.z * a.xy + (i == 1 ? vFG.zw : i == 0 ? vFG.xy : i > 4 ? vFG.xy * (a.z / uWaveA[0].z) : vec2(0.0));
       float sl = a.w * g * c;
       sx += kv.x * sl; sz += kv.y * sl; h += a.w * g * s;
+      if (i >= ${FIELD_WAVES}) hillL += vec3(a.w * g * s, kv * sl);
       bendS += kv * (sl / (${glf(1 / BEND.waves)} + bendQ * a.z * a.z * a.w * g));
       sS += a.xy * (a.z * sl * smoothstep(0.15, 0.45, a.z));
     }
@@ -1256,6 +1267,7 @@ const WATER_FRAG = /* glsl */`
       alpha = max(alpha, clamp(bio, 0.0, 0.9));
     }
 
+    col *= 1.0 + (1.0 - uDive) * clamp(${glf(0.26 / HILL_WAVES.reduce((a, w) => a + w.A0, 0))} * hillL.x - 1.5 * dot(hillL.yz, sunH0), -0.34, 0.34);   // (a storm's hills are wide: from a height only light on their tops and dark in the valleys shows them)
     // Distance haze, matching scene.fog.
     // and a horizon haze band: the flatter the view along the sea, the more the water melts into the horizon colour, so
     // the sea and the sky above it meet with no edge (perspective squeezes the far sea into a few pixels, which a
@@ -1890,6 +1902,7 @@ export function createOcean(scene, world = null) {
   mesh.userData.twOrigin = true;   // re-centred by its own subscriber (tests/region: what is not marked, a test moves by hand)
   return {
     offShift,                                  // unregister this ocean from origin shifts (tests that build many)
+    get hills() { return SEA === ALL_WAVES; },   // the long hills of a full storm are in the sea
     wind, mesh, heightAt, waveAt, normalAt, hulls, sprayFx,   // waveAt: heightAt without the tide's level
     /** No crest is higher than this now (m): the sum of the wave amplitudes the CPU samples, plus a rogue wave's. */
     crestMax: () => { let a = 0; for (const w of SEA) a += Math.abs(w.A); return a + Math.max(0, ROGUE.amp); },

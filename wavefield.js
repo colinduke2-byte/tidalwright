@@ -31,6 +31,7 @@ export const FIELD = {
   deep: [15, 28],            // m: from here down no wave feels the bottom at all (the open sea is what it always was)
   minDepth: 0.35,            // m: the shallowest water waves are timed over
   pass: 1.5,                 // m: a bar this deep lets a fair-weather swell through whole; shallower takes its share
+  hill: [14, 40],            // m: the hills of a full storm (ocean.js) need this much water: none of them in less than the first, all in more than the second
   steep: 0.55,               // a wave is never higher (amplitude, m) than about this share of the depth: it has broken
   wash: 0.6,                 // m: what is left of it at the water's edge runs up the beach as if there were this much more water
   edge: 0.12,
@@ -345,6 +346,11 @@ export function brokeIn() { const h = NUM[0], a = NUM[1], m = FIELD.steep * (Mat
 /** How much of the swell is breaking here, 0..1: half of it where the water is as deep as the swell is high, less a little. */
 export function breaking(h, a) { let r = a / (FIELD.steep * (Math.max(h, 0) + FIELD.edge)); r *= r; r *= r; return r / (1 + r); }
 
+/** What is left of the longest storm swells (ocean.js HILL_WAVES, the waves from number FIELD_WAVES on) h m deep, where the long waves have the strength s:
+ *  all of it at sea, nothing over a shoal, in a lee or in a harbour. (They have no lead: they are gone before the bottom could turn them.) GLSL twHills is the same. */
+export const FIELD_WAVES = 8;
+export function hills(h, s) { return sm(FIELD.hill[0], FIELD.hill[1], h) * sm(0.35, 0.95, s); }
+
 // The shader's side. twField(p) fills the globals: fldA (lead of waves 0..2, long strength), fldB (lead of 5..7, the 21 m
 // wave's strength), fldC (short strength, depth, what is left unbroken, 0..1 how much the swell is breaking here).
 // uFldS: the swell's amplitude now (m; ocean.js), waves TWA(i) and TWP(i) are wave i's strength and lead.
@@ -365,5 +371,6 @@ export const WAVEFIELD_GLSL = /* glsl */`
   }
   #endif
   float twPh(int i) { return i == 0 ? fldA.x : i == 1 ? fldA.y : i == 2 ? fldA.z : i == 5 ? fldB.x : i == 6 ? fldB.y : i == 7 ? fldB.z : 0.0; }
-  float twAm(int i) { return (i == 2 ? fldB.w : (i == 3 || i == 4) ? fldC.x : fldA.w) * fldC.z; }
+  float twHills() { return smoothstep(${FIELD.hill[0].toFixed(1)}, ${FIELD.hill[1].toFixed(1)}, fldC.y) * smoothstep(0.35, 0.95, fldA.w); }
+  float twAm(int i) { return (i == 2 ? fldB.w : (i == 3 || i == 4) ? fldC.x : i < ${FIELD_WAVES} ? fldA.w : fldA.w * twHills()) * fldC.z; }
 `;

@@ -92,7 +92,7 @@ const SPOTS = { deck1: { x: 0, z: 2.5, f: 0 }, deck2: { x: 0.8, z: 0.9, f: Math.
 const SEAT_REACH = 0.75;                 // how close to a seat E takes it, m
 const NET_REST = 6;   // s of standing still on the catamaran's netting before you lie down on it
 const DECK_WALK = 1.7, DECK_ACC = 14;    // walking on deck: m/s, m/s^2
-const INTERP_DELAY = 0.12, EXTRAP_MAX = 0.25, T_WRAP = 600000, NBUF = 32, NOFF = 40;
+const INTERP_DELAY = 0.12, EXTRAP_MAX = 0.4, T_WRAP = 600000, NBUF = 32, NOFF = 40;
 const INPUT_STALE = 1.5, SEAT_STALE = 6, REQ_TIMEOUT = 2.5;
 
 // The deck of the hull in ocean.js (stations, deck height, half width of the deck).
@@ -723,7 +723,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const buf = Array.from({ length: NBUF }, () => ({ T: 0, x: 0, z: 0, h: 0, spd: 0, sheet: 0.5, hoist: 1, yr: 0, rud: 0, rf: -1, aw: NaN, as: NaN,
     gn: 0, go: new Float64Array(NG), gr: new Int8Array(NG) }));
   const offs = new Float64Array(NOFF);
-  const G = { n: 0, head: -1, lastRaw: -1, lastT: 0, offN: 0, offI: 0, off: 0, has: false, held: false, ex: 0, ez: 0, eh: 0, age: 0 };
+  const G = { n: 0, head: -1, lastRaw: -1, lastT: 0, offN: 0, offI: 0, off: 0, has: false, held: false, ex: 0, ez: 0, eh: 0, ux: 0, uz: 0, uh: 0, vx: 0, vz: 0, vh: 0, age: 0 };
   // the puppet ocean.js and shipyard.js draw her from: awa/aws the host's apparent wind (NaN: work it out here), gn/go/gr the
   // sail groups' sheet offsets and reefs (gn 0: the host does not send them; every group follows the main reef)
   const P = { x: 0, z: 0, h: 0, spd: 0, sheet: 0.5, hoist: 1, yawRate: 0, reef: -1, anchor: -1, kick: 0, awa: NaN, aws: NaN,
@@ -736,7 +736,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     shiftXZ(dx, dz, P, ...buf);
     for (const e of rigs.values()) if (e.line) { shiftArray(e.line.geometry.attributes.position.array, dx, dz); e.line.geometry.attributes.position.needsUpdate = true; }
   }, 'crew');
-  function resetGuest() { G.n = 0; G.head = -1; G.lastRaw = -1; G.offN = 0; G.offI = 0; G.has = false; G.held = false; G.ex = G.ez = G.eh = 0; }
+  function resetGuest() { G.n = 0; G.head = -1; G.lastRaw = -1; G.offN = 0; G.offI = 0; G.has = false; G.held = false; easeOff(); }
+  function easeOff() { G.ex = G.ez = G.eh = G.ux = G.uz = G.uh = 0; }
   function readHost() {
     const hp = net.hostPresence ? net.hostPresence() : null, b = hp && hp.w && typeof hp.w === 'object' ? hp.w.boat : null;
     if (!b || typeof b !== 'object') return;
@@ -781,8 +782,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     const rt = clock + G.off - INTERP_DELAY, newest = buf[G.head];
     let x, z, h, held = false;
     if (rt >= newest.T || G.n === 1) {
-      const e = Math.max(0, rt - newest.T), ee = Math.min(e, EXTRAP_MAX);   // run ahead of the newest snapshot, briefly
-      held = e > EXTRAP_MAX;
+      const e = Math.max(0, rt - newest.T), ee = EXTRAP_MAX * (1 - Math.exp(-e / EXTRAP_MAX));   // run ahead of the newest snapshot, less and less: with nothing coming she loses way, she does not stop dead
+      held = e > 0.02;
       h = newest.h + newest.yr * ee;
       x = newest.x + Math.sin(newest.h) * newest.spd * ee; z = newest.z + Math.cos(newest.h) * newest.spd * ee;
       P.spd = newest.spd; P.sheet = newest.sheet; P.hoist = newest.hoist; P.yawRate = newest.yr; cur.rud = newest.rud;
@@ -796,11 +797,21 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       P.yawRate = lerp(a.yr, b.yr, u); cur.rud = lerp(a.rud, b.rud, u);
       sails(a, b, u);
     }
-    if (G.first) { G.first = false; G.ex = G.ez = G.eh = 0; }
-    else if (G.held && !held) { G.ex = P.x - x; G.ez = P.z - z; G.eh = wrapPi(P.h - h); }   // back after a gap: ease onto the track
+    if (G.first) { G.first = false; G.fresh = true; easeOff(); }
+    else if (G.held && G.age <= dt && dt > 0) {   // news after running ahead: she goes on from the place and at the way she was drawn, and comes onto the track without a jerk
+      G.ex = P.x + G.vx * dt - x; G.ez = P.z + G.vz * dt - z; G.eh = wrapPi(P.h + G.vh * dt - h);
+      G.ux = G.vx - Math.sin(h) * P.spd; G.uz = G.vz - Math.cos(h) * P.spd; G.uh = G.vh - P.yawRate;
+      if (Math.hypot(G.ex, G.ez) > 40) easeOff();   // (she was put somewhere else meanwhile)
+    } else if (G.ex || G.ez || G.eh) {   // (critically damped, so neither her place nor her way steps)
+      const w = 4, k = Math.exp(-w * dt), ax = G.ux + w * G.ex, az = G.uz + w * G.ez, ah = G.uh + w * G.eh;
+      G.ex = (G.ex + ax * dt) * k; G.ux = (G.ux - w * ax * dt) * k; G.ez = (G.ez + az * dt) * k; G.uz = (G.uz - w * az * dt) * k; G.eh = (G.eh + ah * dt) * k; G.uh = (G.uh - w * ah * dt) * k;
+      if (Math.abs(G.ex) + Math.abs(G.ez) + Math.abs(G.eh) < 1e-4) easeOff();
+    }
     G.held = held;
-    const k = Math.exp(-dt * 6); G.ex *= k; G.ez *= k; G.eh *= k;
-    P.x = x + G.ex; P.z = z + G.ez;
+    const nx = x + G.ex, nz = z + G.ez, nh = h + G.eh;
+    if (G.fresh) { G.fresh = false; P.x = nx; P.z = nz; P.h = nh; }   // (the first place: she did not sail there from ours)
+    if (dt > 0) { G.vx = (nx - P.x) / dt; G.vz = (nz - P.z) / dt; G.vh = wrapPi(nh - P.h) / dt; }
+    P.x = nx; P.z = nz;
     P.h = boat.heading + wrapPi(h + G.eh - boat.heading);   // stay continuous across the wrap
   }
 
@@ -1157,6 +1168,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     // (player.placed counts these placements: camera.js keeps its plain view blend for them, the STAND_UP ease is for standing up)
     standAt(lx, lz) { const p = constrain({ x: lx, z: lz }); player.placed = (player.placed | 0) + 1; standUp(p.x, p.z); if (mode !== 'solo' && (boat.carries || !(my.seat && my.seat.startsWith('deck')))) { my.seat = 'deck'; ask('deck'); } },   // (task 3.3: a boat with a limit gives a place first; on every boat the helm or station held till now is free for a friend)
     get carries() { return boat.carries || null; },
+    /** What a guest hears when the host's boat has no room for them, or '' (voyage.js Join the fleet). */
+    get noRoom() { return mode === 'guest' && noRoomFor(me()) ? roomText(boat.carries) : ''; },
     debug: { mate(seat, c, dt, pl = null) { ensureExtras(); const e = rigFor('test', 'islander'); showAt(e, seat, c, dt, pl); return e; },   // (tests: a pretend friend aboard, drawn as a real one is)
       my, G, P, buf, snap, rigs, claim, release, aboardCount, noRoomFor, spotOf, label, get headHs() { return headHs; }, get hostCv() { return hostCv; }, get clock() { return clock; } },
   };

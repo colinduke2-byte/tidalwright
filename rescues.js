@@ -442,7 +442,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
   // ───────── what E does here ─────────
   const ACT = { crew: 'E take the crew aboard', swim: 'E help them into the water', tow: 'E pass a towline', pump: 'E pass a pump across', cut: 'E cut the trailing rigging free', dive: 'E free the anchor', waitTide: 'Wait for the flood to lift her' };
   let action = null;   // the action E would do now, or null
-  const hull = () => (boat.hullBow ?? 3.5);
+  const hull = () => (boat.hullBow ?? 3.5), STERN = 3.3;   // (every hull has her stern 3.3 m aft of her origin, ship.js hullMaskProfile; only the bow is further on a longer boat: the towline is made fast at the stern)
   function nowAction() {
     const inc = isGuest() ? gInc : save().inc; if (!inc || !built) return null;
     const step = built.info.help[inc.step]; if (!step) return null;
@@ -495,7 +495,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     if (inc.step >= info.help.length) {
       const pay = TUNE.reward[info.help[info.help.length - 1]] || 0, quest = SITES[inc.ref].quest;   // (a quest pays by itself: quests.js finish)
       if (pay && !quest) state.addMoney(pay);
-      for (const peer of joiners(inc)) coopHub.inst.grant(peer, 'coins', pay, `${cap(info.boat)}: the skipper pays you ${pay} coins.`.slice(0, 64));
+      if (pay && !quest) for (const peer of joiners(inc)) coopHub.inst.grant(peer, 'coins', pay, `${cap(info.boat)}: the skipper pays you ${pay} coins.`.slice(0, 64));
       if (!quest) say(`<b>${esc(info.name)}</b><span>${esc(info.thanks)}${pay ? ` The skipper pays you ${pay} coins.` : ''}</span>`, 8);
       state.emit('rescue', { kind: 'ship', ref: inc.ref, people: info.people, taken: inc.taken | 0, wx: inc.wx || null, tow: info.help.includes('tow'), quest: !!quest });
       endIncident(true);
@@ -602,7 +602,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     built.tow.visible = inc.towing;
     if (inc.towing) {
       const h = boat.heading, pa = built.tow.geometry.attributes.position;
-      pa.setXYZ(0, boat.position.x - Math.sin(h) * (hull() + 0.3), 0.9, boat.position.z - Math.cos(h) * (hull() + 0.3));
+      pa.setXYZ(0, boat.position.x - Math.sin(h) * (STERN + 0.3), 0.9, boat.position.z - Math.cos(h) * (STERN + 0.3));
       pa.setXYZ(1, built.x + Math.sin(built.h) * 3.6, 0.9, built.z + Math.cos(built.h) * 3.6); pa.needsUpdate = true;
     }
     if (built.sw) {   // swimming one of them back to the host's boat
@@ -628,7 +628,8 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       const r = save();
       const hk = Math.floor(hourAbs()); if (hk !== lastHour && !(guided() && noteHeld('rescue'))) { lastHour = hk; hourly(); }   // (the guided first hour holds new incidents, hour-flag.js; the hour's check is then made as soon as it is over)
       const inc = r.inc; if (!inc) { if (built) drop(); return; }
-      const f = focus(), d = Math.hypot(f.x - inc.x, f.z - inc.z);
+      const f = focus(), mine = Math.hypot(f.x - inc.x, f.z - inc.z);
+      const d = net && net.mode === 'host' ? Math.min(mine, Math.hypot(boat.position.x - inc.x, boat.position.z - inc.z)) : mine;   // (co-op: a friend may have our boat there while we are ashore: she is there for the boat too, solid and found)
       if (!built && d < TUNE.buildDist) buildSoon(inc, d);
       else if (built && d > TUNE.dropDist && !inc.towing) drop();
       // first sight
@@ -640,7 +641,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
         if (d < sight) {
           inc.seen = true; mark(inc);
           const sign = night ? 'A flare goes up' : inc.type === 'wreck' ? 'Smoke and a red flag' : 'A red distress flag';
-          say(`<b>A boat in trouble</b><span>${sign} to the ${bearingWord(f.x, f.z, inc.x, inc.z)}, about ${kmText(d)} off. It is marked on your map.</span>`, 8);
+          say(`<b>A boat in trouble</b><span>${sign} to the ${bearingWord(f.x, f.z, inc.x, inc.z)}, about ${kmText(mine)} off. It is marked on your map.</span>`, 8);
         }
       }
       if (!built) return;
@@ -648,7 +649,8 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       if (!inc.near && d < 60) {
         inc.near = true;
         const info = incidentInfo(inc.kind, inc.ref);
-        if (inc.kind === 'crew') say(`<b>${esc(info.name)}</b><span>“${esc(info.call)}”</span>`, 7);
+        if (mine >= 60) { /* our friend is there and hears it (guestUpdate); we are not */ }
+        else if (inc.kind === 'crew') say(`<b>${esc(info.name)}</b><span>“${esc(info.call)}”</span>`, 7);
         else say(`<b>${esc(info.name)}</b><span>On arrival: ${esc(info.arrival)} Help: ${esc(info.helpText)}</span>`, 10);
       }
       // a sinking boat's clock runs from when she is first seen
@@ -669,16 +671,16 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       }
       // towing: she follows on the line
       if (inc.towing) {
-        const h = boat.heading, L = TUNE.towLength + hull() + 3.6;
+        const h = boat.heading, L = TUNE.towLength + STERN + 3.6;
         const tx = boat.position.x - Math.sin(h) * L, tz = boat.position.z - Math.cos(h) * L;
         const dx = tx - built.x, dz = tz - built.z, dd = Math.hypot(dx, dz);
         if (dd > TUNE.towBreak) { inc.towing = false; built.tow.visible = false; say('<b>The towline parted</b><span>Come back alongside and pass another.</span>'); }
         else {
           const k = Math.min(1, dt * 0.8); built.x += dx * k; built.z += dz * k;
           const want = Math.atan2(boat.position.x - built.x, boat.position.z - built.z); built.h += wrapPi(want - built.h) * Math.min(1, dt * 0.9);
-          inc.x = built.x; inc.z = built.z; inc.h = built.h;
+          inc.x = built.x; inc.z = built.z; inc.h = built.h; built.tow.visible = true;   // (also when she was made again under tow, from a save)
           const pa = built.tow.geometry.attributes.position;
-          pa.setXYZ(0, boat.position.x - Math.sin(h) * (hull() + 0.3), 0.9, boat.position.z - Math.cos(h) * (hull() + 0.3));
+          pa.setXYZ(0, boat.position.x - Math.sin(h) * (STERN + 0.3), 0.9, boat.position.z - Math.cos(h) * (STERN + 0.3));
           pa.setXYZ(1, built.x + Math.sin(built.h) * 3.6, 0.9, built.z + Math.cos(built.h) * 3.6); pa.needsUpdate = true;
           const T = built.target || (built.target = towTarget(inc));
           if (Math.hypot(built.x - T.x, built.z - T.z) < T.r) { inc.towing = false; built.tow.visible = false; nextStep(); return; }

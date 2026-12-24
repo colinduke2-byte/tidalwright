@@ -8,6 +8,7 @@
 //   tow.toggle(t) -> bool        O at the helm: true if the tow took the key (she is a ship that takes a tow), else false
 //                                (index.html then hands O to the oars, as before).
 //   tow.on                       true while the tug has her.
+//   co-op: the host's world block carries where the tug lies (w.tg = [ahead, to port of her stem, m; speed]); a guest draws it.
 //   tow.hint(K)                  the helm hint-line's word on it ('' on every other boat).
 //
 // The simplest sensible tow (the lineup leaves the details open): within TOW.near of a dock head or quay end, O calls it for
@@ -60,7 +61,7 @@ function buildTug() {
   return { ...T, line };
 }
 
-export function createTow({ scene, state, boat, player, world, yard, docking = null, net = null, ocean = null }) {
+export function createTow({ scene, state, boat, player, world, yard, docking = null, net = null, ocean = null, w = null }) {
   const ride = createRide('smack', 6.5, 2.2);
   const solo = () => !net || net.mode !== 'guest';   // solo, and the host: she is the host's ship, and guests follow her place as ever
   const tierNow = () => (yard && yard.shown ? yard.shown.tier | 0 : 0);
@@ -155,16 +156,20 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
     return { ok: true, kind: inside ? 'out' : 'in', tx: to.x, tz: to.z, name: h.name };
   }
 
-  function start(p) {
-    job = { kind: p.kind, tx: p.tx, tz: p.tz, v: 0, name: p.name, sound: 0, t: 0 };
+  function showTug() {
     if (!tug) { tug = buildTug(); }
     scene.add(tug.g); scene.add(tug.line); if (ocean && ocean.hulls && !tug.sea) { tug.sea = ocean.hulls.add({ object: tug.g, profile: tugProfile(), wake: true }); tug.sea.name = 'the tug'; }   // solid, with her own bow wave and wake
+  }
+  function hideTug() { if (tug) { scene.remove(tug.g); scene.remove(tug.line); if (tug.sea) { tug.sea.remove(); tug.sea = null; } } }
+  function start(p) {
+    job = { kind: p.kind, tx: p.tx, tz: p.tz, v: 0, name: p.name, sound: 0, t: 0 };
+    showTug();
     boat.puppet = { x: boat.position.x, z: boat.position.z, h: boat.heading, spd: 0, sheet: boat.sheet, hoist: 0, yawRate: 0, anchor: 0 };
   }
   function stop(anchor) {
     if (!job) return;
     job = null; boat.puppet = null; boat.speed = Math.min(boat.speed, 0.5);
-    if (tug) { scene.remove(tug.g); scene.remove(tug.line); if (tug.sea) { tug.sea.remove(); tug.sea = null; } }
+    hideTug(); if (w) delete w.tg;
     if (anchor && boat.setAnchor) boat.setAnchor(true);
   }
 
@@ -178,9 +183,9 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
   }
   const say = (r) => { if (r && r.text) { if (player.say) player.say(r.text); else if (state.emit) state.emit('message', r.text); } return r; };
 
-  const _f = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _s = { x: 0, z: 0, h: 0, v: 0 };
+  const _f = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _s = { x: 0, z: 0, h: 0, v: 0 };
   function update(dt, t = 0) {
-    if (!job) return;
+    if (guestTug(dt, t) || !job) return;
     if (!aboardShip() || !solo() || boat.puppet == null) { stop(false); return; }
     const P = boat.puppet, d = Math.hypot(job.tx - P.x, job.tz - P.z);
     if (d < 3 && job.v < 0.3) {
@@ -219,18 +224,38 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
     if (gd > 1e-6) { T.x += gx / gd * step; T.z += gz / gd * step; }
     const lx = T.x - bx, lz = T.z - bz, ld = Math.hypot(lx, lz) || 1;
     if (ld > reach) { T.x = bx + lx / ld * reach; T.z = bz + lz / ld * reach; }   // the line is taut: she drags it along
+    drawTug(P, bx, bz, reach, job.v, dt, t);
+    // where the tug lies from her bow, ahead and to port, for the friends aboard (w.tg; ten times a second)
+    if (w && (pub -= dt) <= 0) { pub = 0.1; if (net && net.mode === 'host') { const x = T.x - bx, z = T.z - bz; w.tg = [r2(x * _f.x + z * _f.z), r2(x * _f.z - z * _f.x), r2(job.v)]; } else delete w.tg; }
+  }
+  const T0 = { x: 0, z: 0 }, r2 = (v) => Math.round(v * 100) / 100; let pub = 0, seen = null;
+  /** A guest: the host's tug and its towline, ahead of the ship as the guest sees her. True while we are a guest (nothing here is ours). */
+  function guestTug(dt, t) {
+    if (solo()) { if (seen) { seen = null; if (!job) hideTug(); } return false; }
+    const hp = net.hostPresence ? net.hostPresence() : null, a = hp && hp.w && hp.w.tg;
+    if (job) stop(false);
+    if (!Array.isArray(a) || !boat.puppet || !a.every((v) => Number.isFinite(v) && Math.abs(v) < 200) || a.length < 3) { if (seen) { seen = null; hideTug(); } return true; }
+    if (!seen) { seen = { a: a[0], b: a[1] }; showTug(); }
+    const k = 1 - Math.exp(-dt * 5); seen.a += (a[0] - seen.a) * k; seen.b += (a[1] - seen.b) * k;
+    const h = boat.heading, sx = Math.sin(h), cz = Math.cos(h), bow = bowOf() + ((RIG[tierNow()] && RIG[tierNow()].sprit) || 0), bx = boat.position.x + sx * bow, bz = boat.position.z + cz * bow;
+    T0.x = bx + sx * seen.a + cz * seen.b; T0.z = bz + cz * seen.a - sx * seen.b;
+    drawTug({ h }, bx, bz, TOW.rope + 6.5, a[2], dt, t, T0); return true;
+  }
+  function drawTug(P, bx, bz, reach, v, dt, t, T = job.tug) {
+    const ld = Math.hypot(T.x - bx, T.z - bz);
     const th = ld > 0.5 ? Math.atan2(T.x - bx, T.z - bz) : P.h, q = ride.step(dt, ocean, t, T.x, T.z, th, 0);
     tug.g.position.set(T.x, q.y, T.z); tug.g.rotation.set(-q.pitch, th, q.roll, 'YXZ');
-    tug.step(4); tugLights(tug, SHARED.night.value); if (tug.sea) tug.sea.speed = job.v;
+    tug.step(4); tugLights(tug, SHARED.night.value); if (tug.sea) tug.sea.speed = v;
     _a.set(bx, 3, bz); _b.set(bx + (T.x - bx) * (TOW.rope / reach), 1.2 + q.y, bz + (T.z - bz) * (TOW.rope / reach));
     tug.line.position.copy(_a).lerp(_b, 0.5); tug.line.scale.set(1, _a.distanceTo(_b), 1);
-    tug.line.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), _b.clone().sub(_a).normalize());
+    tug.line.quaternion.setFromUnitVectors(_up, _b.sub(_a).normalize());
   }
 
   if (state && state.on) state.on('load', () => stop(false));
   // The origin moved (origin.js, Phase 11): a tow under way (where she is towed to, the tug, her puppet, which is ours while
   // the tug has her) and the tug and its line as drawn.
   const offShift = onShift((dx, dz) => {
+    if (seen && tug) shiftObjects(dx, dz, tug.g, tug.line);
     if (!job) return;
     job.tx -= dx; job.tz -= dz; shiftXZ(dx, dz, job.tug, boat.puppet);
     if (tug) shiftObjects(dx, dz, tug.g, tug.line);

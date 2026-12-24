@@ -4,7 +4,7 @@
 //   node --import ./tests/zone/on-index.mjs tests/water/wavefield-node.mjs
 import * as THREE from 'three';
 const { createOcean } = await import('../../ocean.js');
-const { FIELD, waveNumber, createWaveField, broke, WAVEFIELD_GLSL } = await import('../../wavefield.js');
+const { FIELD, waveNumber, createWaveField, broke, hills, FIELD_WAVES, WAVEFIELD_GLSL } = await import('../../wavefield.js');
 const { FORCE, wakeWave } = await import('../../seaforce.js');
 const { ORIGIN, shift } = await import('../../origin.js');
 let fails = 0;
@@ -53,7 +53,7 @@ function drawn(x, z) {
   const R = U.uFldR.value, S = U.uFldS.value; let A = [0, 0, 0, 1], B = [0, 0, 0, 1], C = [1, 60, 1, 0];
   const u = (x - R.x) * R.z + 0.5, v = (z - R.y) * R.z + 0.5;
   if (R.w >= 0.5 && Math.min(u, v, 1 - u, 1 - v) >= 0.004) { A = tex(U.uFldA.value, u, v); B = tex(U.uFldB.value, u, v); C = tex(U.uFldC.value, u, v); let r = (S * A[3] / (FIELD.steep * (Math.max(C[1], 0) + FIELD.wash))) ** 4; C[2] = 1 / Math.sqrt(Math.sqrt(1 + r)); C[3] = r / (1 + r); }
-  const ph = [A[0], A[1], A[2], 0, 0, B[0], B[1], B[2]], am = [A[3], A[3], B[3], C[0], C[0], A[3], A[3], A[3]].map((q) => q * C[2]);
+  const H = A[3] * hills(C[1], A[3]), ph = [A[0], A[1], A[2], 0, 0, B[0], B[1], B[2], 0, 0], am = [A[3], A[3], B[3], C[0], C[0], A[3], A[3], A[3], H, H].map((q) => q * C[2]);
   let px = x, py = 0, pz = z; const t = U.uT.value, n = U.uWaveN?.value ?? 5;
   for (let i = 0; i < n; i++) { const a = U.uWaveA.value[i], b = U.uWaveB.value[i], f = a.z * (a.x * x + a.y * z) - b.x * t + U.uWavePh.value[i] + ph[i]; px += a.x * b.y * Math.cos(f) * am[i]; pz += a.y * b.y * Math.cos(f) * am[i]; py += a.w * Math.sin(f) * am[i]; }
   return [px, py, pz];
@@ -61,6 +61,14 @@ function drawn(x, z) {
 const check = (what, lim) => { let mx = 0, sum = 0, n = 0; for (let k = 0; k < 6000; k++) { const x = Math.sin(k * 12.9898) * 1300, z = Math.sin(k * 78.233) * 1300; if (ground(x + ORIGIN.x, z + ORIGIN.z) > 0.3) continue; U.uT.value = 40 + k * 0.37; const [px, py, pz] = drawn(x, z), e = Math.abs(ocean.heightAt(px, pz, U.uT.value) - py); mx = Math.max(mx, e); sum += e; n++; } ok(`${what}: the drawn sea and heightAt agree`, sum / n < lim / 6 && mx < lim, `mean ${(1000 * sum / n).toFixed(1)} mm, worst ${(1000 * mx).toFixed(0)} mm of ${n} places`); };
 check('fair weather', 0.08);
 ocean.setWeather({ windSpeed: 20, wave: 2.2 }); check('storm', 0.35);
+{ // the long hills of a full storm: at sea alone, and only once the storm has built
+  const top = (x, z) => { let m = 0; for (let i = 0; i < 500; i++) m = Math.max(m, Math.abs(ocean.heightAt(x, z, i * 0.9))); return m; }, sea = [6000, 6000], bank = along(-330), lee = along(420);
+  ocean.setWeather({ windSpeed: 14, wave: 2.35 }); ok('no hills in rough weather', U.uWaveN.value === FIELD_WAVES && !ocean.hills);
+  ocean.setWeather({ windSpeed: 17.3, wave: 3.25 }); ok('hills in a full storm', U.uWaveN.value === FIELD_WAVES + 2 && ocean.hills); check('full storm', 0.6);
+  const A = U.uWaveA.value, keep = [A[8].w, A[9].w], n = U.uWaveN.value; ok('they are higher than anything the storm had, and long', keep[0] + keep[1] > 2.5 && 2 * Math.PI / A[8].z > 120 && 2 * Math.PI / A[9].z > 120);
+  ok('nothing of them over a shoal, in a lee or a harbour', hills(14, 1) === 0 && hills(60, 0.35) === 0 && hills(60, 1) === 1);
+  const o = top(...sea), b = top(...bank), l = top(...lee); ok('a storm at sea is high, over the shoal and in the lee far lower', o > 5 && b < 0.6 * o && l < 0.4 * o, `${o.toFixed(1)} m at sea, ${b.toFixed(1)} on the shoal, ${l.toFixed(1)} in the lee`);
+}
 ocean.setWeather({ windSpeed: 9, wave: 1.0 });
 { const src = ocean.mesh?.material ?? null; const vs = src?.vertexShader ?? ''; ok('the water shader has the field in it', !src || (vs.includes('twField(p0)') && vs.includes('twPh(i)') && vs.includes('twAm(i)'))); ok('and the shader breaks waves by the same rule', WAVEFIELD_GLSL.includes(FIELD.steep.toFixed(2)) && WAVEFIELD_GLSL.includes('sqrt(sqrt(1.0 + r))')); }
 { // how much the sea moves: open, in the lee, in the harbour depth

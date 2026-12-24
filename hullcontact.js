@@ -19,6 +19,7 @@ export const TOUCH = {
   fend: 8, fendYaw: 0.16, fendV: 1.2,   // s, rad/s, m/s: after a touch, while she has less way than this, her people bear her bow off the way the helm says
   turnMax: 0.5,        // rad/s: the most turn one touch may leave her with (less for a ship)
   back: 1.2,           // m/s: the most sternway a touch may leave her with
+  sunk: 0.9,           // m: an overlap deeper than this is no touch at a side but one boat in the other
   give: 1.5,           // m/s: the fastest another boat is pushed
 };
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -68,6 +69,12 @@ export function touch(me, o) {
   const os = Math.sin(o.h), oc = Math.cos(o.h), oL = o.z1 - o.z0;
   for (let i = 0; i < N; i++) {   // and hers against me
     const u = o.z0 + oL * i / (N - 1), x = o.x + os * u, z = o.z + oc * u; pointInHull(me, x, z, o.half(u), P); take(x, z, -1);
+  }
+  if (H.pen > TOUCH.sunk) {
+    // One lies right in the other (put down there, or run on to in one frame): the deepest place jumps from side to side and she would tremble
+    // there for good. Out, then, by one way that does not change its mind: off the longer one's middle line, on the side my middle is, no turning.
+    const long = oL >= L, ls = long ? os : s, lc = long ? oc : c, mx = me.x + s * (me.z0 + me.z1) / 2, mz = me.z + c * (me.z0 + me.z1) / 2, hx = o.x + os * (o.z0 + o.z1) / 2, hz = o.z + oc * (o.z0 + o.z1) / 2;
+    const side = (mx - hx) * lc - (mz - hz) * ls >= 0 ? 1 : -1; H.nx = lc * side; H.nz = -ls * side; H.px = me.x + s * me.cz; H.pz = me.z + c * me.cz;
   }
   return H.pen > 0 ? H : null;
 }
