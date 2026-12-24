@@ -103,6 +103,7 @@ const STORM_WAVES = [[150, 1.5, 0.18], [96, 1.0, -0.4], [70, 0.6, 0.62]].map(([L
 // gets hardly steeper. They live in deep open water alone (wavefield.js hills): over a shoal, in a lee or a harbour there is nothing of them, so SWELL,
 // which says what breaks on the shores, does not count them.
 const HILL_AT = [2.4, 3.2];
+const GHOST = 0.09;   // how much of the rig is left when it stands between the camera and the player (at 0.16 the sails hung there as a pale veil)
 const HILL_WAVES = [[178, 1.6, 0.04], [139, 1.45, 0.16]].map(([L, A, off]) => {
   const k = TAU / L, a = WIND_DIR + off;
   return { dx: Math.sin(a), dz: Math.cos(a), k, A: 0, w: Math.sqrt(9.81 * k), Ah: 0, A0: A, hill: true, ph: 0 };
@@ -3096,15 +3097,11 @@ export function createBoat(scene, ocean, world) {
         const tx = (target.x - p.x) * c - (target.z - p.z) * s, tz = (target.x - p.x) * s + (target.z - p.z) * c, ty = target.y - p.y;
         if (tx * tx + tz * tz < 18 * 18) {
           const cx = (cam.x - p.x) * c - (cam.z - p.z) * s, cz = (cam.x - p.x) * s + (cam.z - p.z) * c, cy = cam.y - p.y;
-          const head = BOOM_Y + (MAST_TOP - BOOM_Y - 0.3) * st.hoist * (1 - st.reefF);
-          const bx = -BOOM_LEN * Math.sin(st.boom), bz = MAST_Z - BOOM_LEN * Math.cos(st.boom);
-          if (crosses(cx, cy, cz, tx, ty, tz, 0, MAST_Z - 0.6, 0, MAST_Z + 0.6, MAST_TOP + 0.5, MAST_TOP + 0.5)       // the mast
-            || crosses(cx, cy, cz, tx, ty, tz, 0.6, MAST_Z, -0.6, MAST_Z, MAST_TOP + 0.5, MAST_TOP + 0.5)
-            || (st.hoist > 0.2 && crosses(cx, cy, cz, tx, ty, tz, 0, MAST_Z, bx * 1.12, MAST_Z + (bz - MAST_Z) * 1.12, head + 0.4, BOOM_Y + 0.6))   // mainsail
-            || (model.jib.visible && crosses(cx, cy, cz, tx, ty, tz, st.jib * 0.5, BOW_Z + 0.2, 0, MAST_Z, 1.4, 7.6))) want = 0.16;               // jib
+          if (crosses(cx, cy, cz, tx, ty, tz, 0, MAST_Z - 0.45, 0, MAST_Z + 0.45, MAST_TOP + 0.5, MAST_TOP + 0.5)       // the mast
+            || crosses(cx, cy, cz, tx, ty, tz, 0.45, MAST_Z, -0.45, MAST_Z, MAST_TOP + 0.5, MAST_TOP + 0.5)) want = GHOST;
         }
-        // every other sail: tried eight times a second, and held a little so that a luffing edge does not make it flicker
-        if (want === 1 && tz > -18 && tz < ((model.geom && model.geom.bow) || BOW_Z) + 6 && tx * tx < 144) { if ((st.clothT = (st.clothT || 0) - (dt || 0.016)) <= 0) { st.clothT = 0.125; if (clothBetween(model, cam, target)) st.clothOn = 4; else if (st.clothOn) st.clothOn--; } if (st.clothOn) want = 0.16; }
+        // the sails, cloth by cloth: tried eight times a second, and held a little so that a luffing edge does not make it flicker
+        if (want === 1 && tz > -18 && tz < ((model.geom && model.geom.bow) || BOW_Z) + 6 && tx * tx < 144) { if ((st.clothT = (st.clothT || 0) - (dt || 0.016)) <= 0) { st.clothT = 0.125; if (clothBetween(model, cam, target)) st.clothOn = 4; else if (st.clothOn) st.clothOn--; } if (st.clothOn) want = GHOST; }
       }
       st.fade += (want - st.fade) * Math.min(1, (dt || 0.016) * 7);
       if (Math.abs(st.fade - st.fadeSet) > 0.004 || (want === 1 && st.fade > 0.996 && st.fadeSet !== 1)) {

@@ -32,9 +32,10 @@ function hits(mesh, cam, target) {
 }
 const UP = [0, 0.8, 1.5];   // (the camera looks at your knees: your belt, and your eyes, which the foot of a sail may hide alone)
 export function clothBetween(model, cam, target) {
-  const B = model.sailBatch; if (!B) return false;
-  if (!square.has(B)) square.set(B, model.root.getObjectByName('ship-square-sails') || null);
-  const q = square.get(B), see = (t) => hits(B, cam, t) || (!!q && q.visible && hits(q, cam, t));
+  const B = model.sailBatch, M = model.main, J = model.jib;
+  if (B && !square.has(B)) square.set(B, model.root.getObjectByName('ship-square-sails') || null);
+  const q = B ? square.get(B) : null, up1 = (m) => !!m && m.visible && m.parent !== model.hidden;   // (the sloop's two sails are meshes of their own)
+  const see = (t) => (B ? hits(B, cam, t) : (up1(M) && hits(M, cam, t)) || (up1(J) && hits(J, cam, t))) || (!!q && q.visible && hits(q, cam, t));
   for (const up of UP) if (see(head.set(target.x, target.y + up, target.z))) return true;
   return false;
 }
