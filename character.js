@@ -573,15 +573,73 @@ function makeCharacter(opts, steps) {
       c[0] = clamp(c[0], 0, 1); c[1] = clamp(c[1], 0, 1); c[2] = clamp(c[2], 0, 1);
     };
   }
-  if (lo === 2) return yield* crowdGeo(g, due);
+  // Shorts and trousers in one piece, waist to hem: rings round the hips that part at the crotch into the two legs and share
+  // their points there, so there is no seat drawn apart from the legs. Each side is made for the left and mirrored, in final
+  // space (the builds' factors are put in here, since neither leg may cross the middle). The cloth bends at the hip in one
+  // smooth fold: lowest at the outside, and the crotch itself stays with the pelvis.
+  // m: points from the outside to the front seam; inn: points on the inside of a leg; lod 0 near, 1 far, 2 crowd.
+  const legwear = (lod) => {
+    const B = BUILDS[build], T = B.torso, Q = B.limb, m = lod ? 2 : 3, inn = lod === 2 ? 1 : lod ? 3 : 5, n = 2 * m + 1 + inn;
+    const cloth = C.legs !== 'shorts', slops = C.legs === 'slops', warp = g.warp, pi = pelvis.userData.i;
+    const CX = m === 3 ? [1, 0.87, 0.55, 0] : [1, 0.68, 0], CZ = m === 3 ? [0, 0.56, 0.94, 1] : [0, 0.82, 1], AN = m === 3 ? [0, 45, 88, 128] : [0, 68, 128], put = [0, 0, 0], own = [pi, pi, 0];
+    // half a ring round the hips: rx, rz, z, then the depth at the seam and beside it (1 = the plain ellipse), front and back
+    const half = (y, rx, rz, z0, fs = 1, fb = 1, bs = 1, bb = 1, drop = 0) => { const R = []; for (let k = -m; k <= m; k++) { const j = Math.abs(k), e = j === m ? (k > 0 ? fs : bs) : j === m - 1 ? (k > 0 ? fb : bb) : 1; R.push([rx * CX[j], y - (j === m ? drop : 0), z0 + Math.sign(k) * rz * CZ[j] * e]); } return R; };
+    const wide = (p) => { put[0] = p[0] * T; put[1] = p[1]; put[2] = p[2] * T; if (warp) warp(put, own); return [put[0], put[1], put[2]]; };
+    const thigh = DIM.hipX + 0.1 * Q, hip = Math.max(0.168 * T * B.hips, DIM.hipX + 0.09 * Q), fork = Math.max(thigh, lerp(hip, thigh, 0.6));
+    const up = [half(1.02, 0.15, 0.108, 0.004).map(wide)];
+    if (lod < 2) { const R = half(0.945, 0.162, 0.119, 0.002).map(wide), k = Math.max(1, lerp(up[0][m][0], hip, 0.45) / R[m][0]); for (const p of R) p[0] *= k; up.push(R); }
+    up.push(half(0.875, hip, 0.12 * T, 0, 1, 1.03, 0.95, 1));
+    up.push(half(0.805, fork, 0.118 * lerp(T, Q, 0.4), 0.001, 1, 1.04, 0.86, 0.94, 0.012));
+    // the legs: [y, rx, rz, z, how far out from the hip's own line, fold, colour of the band above it]
+    const skin0 = DIM.hipX - 0.071 * Q, gap = cloth ? 0.007 : clamp(skin0 - 0.007, 0.004, 0.017), S = C.shorts, H = C.shortsTrim, LG = [];
+    if (!cloth) LG.push([0.72, 0.092, 0.112, 0.003, 0.01, 0.012, S], [0.64, 0.09, 0.115, 0.002, 0.013, 0.026, S], [0.56, 0.09, 0.118, 0.002, 0.017, 0.03, S], [0.535, 0.09, 0.118, 0.002, 0.017, 0.03, H]);
+    else {
+      const padAt = (y) => (slops ? 0.02 + 0.042 * (1 - clamp((y - 0.1) / 0.5, 0, 1)) : 0.017), cuffY = C.roll ? (slops ? 0.3 : 0.245) : 0.1, wd = padAt(cuffY) - 0.017;
+      LG.push([0.715, 0.092, 0.114, 0.002, 0.009, 0.012, S], [0.6, slops ? 0.094 : 0.088, 0.101, 0, 0.006, 0.026, S]);
+      for (const [y, rx, rz, z] of [[0.52, 0.07, 0.077, 0.002], [0.47, 0.065, 0.07, 0.007], [0.43, 0.061, 0.067, -0.002], [0.35, 0.068, 0.077, -0.016], [0.245, 0.058, 0.064, -0.011]]) if (y > cuffY + 0.049) LG.push([y, rx + padAt(y), rz + padAt(y), z, 0, y > 0.4 && y < 0.5 ? 0.05 : 0.032, S]);
+      LG.push([cuffY + 0.044, 0.076 + wd, 0.082 + wd, -0.012, 0, 0, S], [cuffY + 0.034, 0.084 + wd, 0.09 + wd, -0.012, 0, 0.012, H], [cuffY - 0.002, 0.083 + wd, 0.089 + wd, -0.011, 0, 0.012, H], [cuffY - 0.012, 0.075 + wd, 0.081 + wd, -0.011, 0, 0, H]);      // and the rolled cuff
+    }
+    if (lod) for (let i = LG.length - 1; i >= 0; i--) if (lod === 2 ? (cloth ? i !== LG.length - 1 && LG[i][0] !== 0.47 : i < 3) : LG[i][0] === 0.47 || LG[i][0] === 0.64) LG.splice(i, 1);
+    g.wid = g.warp = null;
+    // the light falls over the hips as over one smooth barrel down to the fork, or its folds would shade as a patch of their own
+    g.proxy({ c: [0, 0.9, 0], r: [fork, 0.5, 0.12 * T], w: (u) => 0.9 * sstep((u + 0.34) / 0.14) });
+    for (const lg of [LL, RL]) {
+      const s = lg.side, hi = lg.hip.userData.i, ki = lg.knee.userData.i, F = up[up.length - 1], f0 = F[2 * m], b0 = F[0];
+      g.flip = false;
+      const quad = (a, b, c, d, hex) => { const v = (p) => [p[0] * s, p[1], p[2]]; if (s > 0) { g.tri(v(a), v(b), v(c), hex); g.tri(v(b), v(d), v(c), hex); } else { g.tri(v(a), v(c), v(b), hex); g.tri(v(b), v(c), v(d), hex); } };
+      const top = F.slice(); for (let j = 1; j <= inn; j++) { const t = j / (inn + 1); top.push([0, lerp(f0[1], b0[1], t) - 0.036 * Math.sin(PI * t), lerp(f0[2], b0[2], t)]); }      // under the crotch, front to back
+      const rings = [top];
+      LG.forEach(([y, rx, rz, z0, off, fold], i) => {
+        const R = [], c = DIM.hipX + off * Q, lim = lerp(gap, 0.006, clamp((y - 0.56) / 0.16, 0, 1));
+        for (let k = 0; k < n; k++) {
+          const a = (k <= 2 * m ? Math.sign(k - m) * AN[Math.abs(k - m)] : lerp(AN[m], 360 - AN[m], (k - 2 * m) / (inn + 1))) * PI / 180, w = Q * (1 + fold * Math.sin((cloth && y < 0.55 ? 3 : 4) * a + s + i * 0.9 + 2.7));
+          let x = rx * w * Math.cos(a); if (x < 0 && c - rx * w < lim) x *= (c - lim) / (rx * w);      // each leg keeps to its own side
+          R.push([c + x, y, z0 + rz * w * Math.sin(a)]);
+        }
+        rings.push(R);
+      });
+      g.part((x, y, z, o) => {
+        if (y < 0.6) { o[0] = hi; o[1] = ki; o[2] = sstep((0.51 - y) / 0.1); return; }
+        const ax = Math.abs(x), u = sstep(ax / 0.11); o[0] = pi; o[1] = hi; o[2] = ax < 1e-4 ? 0 : sstep((lerp(0.8, 0.955, u) - y) / lerp(0.09, 0.17, u));
+      }, 56);
+      if (s < 0) g.g--;      // both sides smooth into one another along the seams
+      for (let i = 0; i < up.length - 1; i++) for (let k = 0; k < 2 * m; k++) quad(up[i + 1][k], up[i][k], up[i + 1][k + 1], up[i][k + 1], S);
+      for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < n; k++) { const q = (k + 1) % n; quad(rings[i + 1][k], rings[i][k], rings[i + 1][q], rings[i][q], lod === 2 ? S : LG[i][6]); }
+      const L = rings[rings.length - 1], mid = [0, 0, 0]; for (const p of L) for (let j = 0; j < 3; j++) mid[j] += p[j] / n;
+      for (let k = 0; k < n; k++) { const a = L[k], b = L[(k + 1) % n], v = (p) => [p[0] * s, p[1], p[2]]; if (s > 0) g.tri(v(mid), v(a), v(b), C.shortsShade); else g.tri(v(mid), v(b), v(a), C.shortsShade); }
+    }
+    g.proxy(null); g.warp = warp; g.wid = wid0;
+  };
+  const wid0 = g.wid;
+  if (lo === 2) return yield* crowdGeo(g, due, legwear);
   const N = 12;   // radial segments of the body tubes
   const tucked = !!C.tuck, top = C.top, legs = C.legs, feet = C.feet;
 
   if (due()) yield;
-  // ---- hips: the seat of the shorts, the belt and what hangs from it ----
+  // ---- hips: the shorts or trousers, the belt and what hangs from it ----
+  legwear(lo ? 1 : 0);
   if (due()) yield;
   g.part(rigid(pelvis));
-  g.loft([[0.772, 0.07, 0.065], [0.8, 0.14, 0.108], [0.86, 0.166, 0.122], [0.94, 0.162, 0.118, 0.002], [1.02, 0.15, 0.108, 0.004]], N, C.shorts, { e: 0.88, capT: false });
   g.loft([[0.99, 0.156, 0.114, 0.004], [0.998, 0.164, 0.121, 0.004], [1.036, 0.164, 0.121, 0.004], [1.044, 0.154, 0.112, 0.004]], N, [C.belt, C.belt, C.beltLight], { e: 0.88, capB: false, capT: false });
   if (tucked) g.box(0.052, 0.04, 0.016, C.buckle, 0, 1.017, 0.125);
   g.det(() => { if (!tucked) return; g.box(0.03, 0.02, 0.018, C.belt, 0, 1.017, 0.126); g.box(0.03, 0.03, 0.012, C.belt, 0.05, 1.017, 0.122, 0, 0.2, 0); });   // the buckle's window, the belt's tail in its keeper
@@ -613,36 +671,28 @@ function makeCharacter(opts, steps) {
     if (due()) yield;
     const s = lg.side, hx = s * DIM.hipX;
     if (due()) yield;
-    g.part(rigid(lg.hip));      // shorts leg: a ball at the hip so it stays sealed when the thigh swings, baggy at the hem
-    // (each leg stays on its own side of the middle below the crotch, or the two run together and the shorts read as a skirt)
-    g.loft([cloth ? [0.535, 0.079, 0.097, 0.002, hx + s * 0.008] : [0.535, 0.09, 0.118, 0.002, hx + s * 0.018], cloth ? [0.58, 0.082, 0.104, 0.002, hx + s * 0.01] : [0.56, 0.09, 0.118, 0.002, hx + s * 0.018], [0.64, 0.087, 0.112, 0, hx + s * 0.015], [0.8, 0.093, 0.108, 0, hx + s * 0.006], [0.88, 0.094, 0.103, 0, hx],
-      [0.925, 0.07, 0.08, 0, hx], [0.95, 0.03, 0.035, 0, hx]], N, [cloth ? C.shorts : C.shortsTrim, C.shorts, C.shorts, C.shorts, C.shorts, C.shorts],
-    { capBCol: C.shortsShade, f: lo ? (i, a) => (i <= 2 ? [1 + (i === 2 ? 0.012 : 0.03) * Math.sin(5 * a + s), 0] : [1, 0]) : (i, a) => (i <= 4 ? [1 + [0.034, 0.034, 0.03, 0.03, 0.012][i] * Math.sin(4 * a + s + i * 0.9), 0] : [1, 0]) });
+    g.part(rigid(lg.hip));
     g.det(() => {       // a cargo pocket with a buttoned flap on the outside of each leg
-      const px = hx + s * 0.099;
+      const px = hx + s * 0.1015;
       g.box(0.014, 0.105, 0.098, C.shortsShade, px, 0.705, 0.004, 0, 0, s * 0.03);
       g.box(0.02, 0.034, 0.106, C.shortsTrim, px + s * 0.002, 0.762, 0.004, 0, 0, s * 0.03);
       g.box(0.012, 0.014, 0.014, C.buckle, px + s * 0.012, 0.752, 0.004);
     });
     if (due()) yield;
     g.part(hinge(lg.hip, lg.knee, 0.46, 0.05), 60);
-    // the leg: ankle, calf, knee, thigh. Trousers are the same tube in cloth, rolled above the ankle; boots take the bottom of it.
+    // the leg: ankle, calf, knee, and up into the hem, where it narrows out of the cloth's way; boots take the bottom of it.
     const boot = feet === 'boot', shoe = feet === 'shoe' || feet === 'moc', shod = shoe ? 0.105 : 0.24;   // shod: the top of the boot or shoe
-    const padAt = (y) => (!cloth ? 0 : slops ? 0.02 + 0.042 * (1 - clamp((y - 0.1) / 0.5, 0, 1)) : 0.017), pad = padAt(0.6);
-    const LS = [[0.06, 0.042, 0.046, -0.004], [0.1, 0.043, 0.047, -0.004], [0.245, 0.058, 0.064, -0.011], [0.35, 0.068, 0.077, -0.016], [0.43, 0.061, 0.067, -0.002], [0.47, 0.065, 0.069, 0.007], [0.52, 0.07, 0.075, 0.002], [0.6, 0.078, 0.084, 0]];   // stronger calves and ankles (A1)
-    const cuffY = C.roll ? (slops ? 0.3 : 0.245) : 0.1;     // rolled above the ankle, or down to it (over the boots)
-    const cp = cloth ? padAt(cuffY) - 0.017 : 0;            // a wide leg's cuff is wider
+    const cuffY = C.roll ? (slops ? 0.3 : 0.245) : 0.1;     // trousers rolled above the ankle, or down to it (over the boots): legwear() draws them
+    const LS = [[0.06, 0.042, 0.046, -0.004], [0.1, 0.043, 0.047, -0.004], [0.245, 0.058, 0.064, -0.011], [0.35, 0.068, 0.077, -0.016], [0.43, 0.061, 0.067, -0.002], [0.47, 0.065, 0.069, 0.007], [0.52, 0.07, 0.075, 0.002], [0.575, 0.05, 0.055, 0]].filter((r) => !cloth || r[0] <= cuffY);   // stronger calves and ankles (A1)
+    if (cloth) LS.push([cuffY + 0.03, 0.045, 0.05, -0.008]);
     if (due()) yield;
-    const legF = lo || !cloth ? undefined : (i, a) => (LS[i][0] < cuffY ? [1, 0] : [1 + (LS[i][0] > 0.4 && LS[i][0] < 0.5 ? 0.05 : 0.032) * Math.sin(3 * a + i * 2.1 + s) + 0.02 * Math.sin(5 * a - i * 1.7), 0]);      // cloth: it bunches at the knee and over the cuff
-    g.loft(LS.map((r, i) => { const w = ((boot && r[0] <= 0.25) || (shoe && r[0] <= 0.1) ? 0.011 : 0) + (cloth && r[0] > cuffY ? padAt(r[0]) : 0); return [r[0], r[1] + w, r[2] + w, r[3], hx]; }), lo || !cloth ? 10 : 12,
-      LS.map((r) => (cloth && r[0] >= cuffY ? C.shorts : (boot || shoe) && r[0] < shod ? C.boot : C.skin)), { f: legF });
+    g.loft(LS.map((r) => { const w = (boot && r[0] <= 0.25) || (shoe && r[0] <= 0.1) ? 0.011 : 0; return [r[0], r[1] + w, r[2] + w, r[3], hx]; }), 10, LS.map((r) => ((boot || shoe) && r[0] < shod ? C.boot : C.skin)));
     if (due()) yield;
     g.part(rigid(lg.knee), 50);
-    if (cloth) g.loft([[cuffY - 0.012, 0.075 + cp, 0.081 + cp, -0.011, hx], [cuffY - 0.002, 0.082 + cp, 0.088 + cp, -0.011, hx], [cuffY + 0.034, 0.083 + cp, 0.089 + cp, -0.012, hx], [cuffY + 0.044, 0.077 + cp, 0.083 + cp, -0.012, hx]], 10, C.shortsTrim, { capBCol: C.shortsShade, capT: false });   // the rolled cuff
     if (boot && !(cloth && !C.roll)) g.loft([[0.238, 0.073, 0.079, -0.011, hx], [0.262, 0.076, 0.082, -0.011, hx], [0.272, 0.069, 0.075, -0.011, hx]], 10, C.bootLight, { capB: false, capTCol: C.sole });   // the boot's rim
     if (shoe && !(cloth && !C.roll)) g.loft([[0.094, 0.053, 0.057, -0.004, hx], [0.108, 0.056, 0.06, -0.004, hx], [0.116, 0.051, 0.055, -0.004, hx]], 10, C.bootLight, { capB: false, capTCol: C.sole });   // the shoe's collar
     g.det(() => { if (!cloth) g.blob(hx, 0.452, 0.052, 0.034, 0.03, 0.02, C.skin, 0, 0, 0, 7, 4); });      // kneecap
-    if (cloth && C.knees) g.at(TRS(hx, 0.46, 0.06 + pad, -0.05)).add(new THREE.CircleGeometry(0.05, 7), TRS(0, 0, 0, 0, 0, 0, 1, 1.25, 1), C.shortsShade).at(null);   // the knees doubled with a patch (A6)
+    if (cloth && C.knees) g.at(TRS(hx, 0.46, slops ? 0.105 : 0.093, -0.05)).add(new THREE.CircleGeometry(0.05, 7), TRS(0, 0, 0, 0, 0, 0, 1, 1.25, 1), C.shortsShade).at(null);   // the knees doubled with a patch (A6)
     // foot: a rounded wedge, on a sandal or in a boot
     if (due()) yield;
     g.part(rigid(lg.foot), 60);
@@ -1377,12 +1427,12 @@ function makeCharacter(opts, steps) {
   }
   // The crowd model (a third level of detail, beyond about 60 m): the same skeleton, build, head and colours in a few
   // simple tubes, about 600 triangles. It keeps the silhouette (hat, hair, coat or shirt, trousers or bare legs).
-  function* crowdGeo(g, due) {
+  function* crowdGeo(g, due, legwear) {
     g.lo = false;
     const coatC = !!COATS[C.top], hemY = coatC ? { jacket: 0.93, coat: 0.92, oilskin: 0.865, smock: 0.855 }[C.top] : C.tuck ? 1.0 : 0.965, cw = coatC ? 0.022 : 0;
     const SC = C.top === 'waistcoat' ? C.stripe : C.shirt, cloth = C.legs !== 'shorts', shod = C.feet === 'boot' || C.feet === 'shoe' || C.feet === 'moc';
     g.part(rigid(pelvis), 60);
-    g.loft([[0.78, 0.09, 0.08], [0.86, 0.165, 0.12], [1.04, 0.155, 0.112]], 6, C.shorts, { e: 0.85 });
+    legwear(2);
     g.part(hinge(chest, pelvis, 1.06, 0.075), 60);
     g.loft([[hemY, 0.185 + cw, 0.14 + cw], [1.15, 0.163 + cw, 0.12 + cw], [1.31, 0.205 + cw, 0.132 + cw], [1.39, 0.17, 0.1], [1.442, 0.084, 0.076]], 6, C.top === 'vest' ? [C.shirt, C.shirt, C.shirt, C.skin] : C.shirt, { e: 0.85, capT: false });
     if (C.apron) g.box(0.27, 0.4, 0.02, typeof C.apron === 'string' ? C.apron : '#d8ccb0', 0, 0.82, 0.16);
@@ -1413,11 +1463,9 @@ function makeCharacter(opts, steps) {
       g.blob(ax, 0.775, 0.004, 0.026, 0.068, 0.05, C.skin, 0, 0, 0, 5, 3);
     }
     for (const lg of [LL, RL]) {
-      const hx = lg.side * DIM.hipX, legC = cloth ? C.shorts : C.skin;
-      g.part(rigid(lg.hip), 60);
-      g.loft([[0.5, 0.1, 0.11, 0, hx], [0.9, 0.1, 0.11, 0, hx]], 5, cloth ? C.shorts : C.shorts, { capT: false });
+      const hx = lg.side * DIM.hipX;
       g.part(hinge(lg.hip, lg.knee, 0.46, 0.05), 60);
-      g.loft([[0.08, C.legs === 'slops' ? 0.09 : 0.05, C.legs === 'slops' ? 0.095 : 0.055, 0, hx], [0.52, 0.074, 0.08, 0, hx]], 5, legC, { capT: false });
+      g.loft([[0.06, 0.048, 0.053, 0, hx], cloth ? [0.32, 0.045, 0.05, 0, hx] : [0.55, 0.068, 0.074, 0, hx]], 5, shod && cloth ? C.boot : C.skin, { capT: false });
       g.part(rigid(lg.foot), 60);
       g.box(0.105, 0.075, 0.25, shod ? C.boot : C.skin, hx, 0.04, 0.05);
     }
