@@ -361,7 +361,7 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
 
   // The tiller's dress: on the tiller's own group (it turns with the rudder). The rod as ship.js builds it (keelboats and the
   // small boats differ), so the sleeve fits it; the helmsman's hand is at 0.95 m along.
-  const ROD = { keel: { a: [0, 0.02, 0], b: [0, 0.1, 1.22], r0: 0.04, r1: 0.026 }, small: { a: [0, 0.085, -0.1], b: [0, 0.097, 1.02], r0: 0.024, r1: 0.018 } };
+  const ROD = { keel: { a: [0, 0.02, 0], b: [0, 0.103, 1.265], r0: 0.04, r1: 0.026 }, small: { a: [0, 0.085, -0.1], b: [0, 0.097, 1.02], r0: 0.024, r1: 0.018 } };
   // A boat steered from a wheel (helmseats.js buildWheel) wears the same three dresses on her wheel, and they turn with it.
   function dressWheel(G, style) {
     const r = G.wheel.r, cat = !!G.cat, w = cat ? 0.021 : WHEEL.rimW, n = cat ? 6 : WHEEL.spokes, h1 = r + (cat ? 0.12 : WHEEL.handle), hr = cat ? 0.019 : 0.017, T = makeBatch(), V = (x, y, z = 0) => new THREE.Vector3(x, y, z);

@@ -46,9 +46,10 @@ export const HELM = {
   capMin: 0.85,           // he always sits at least this part of capMax up to windward: beside the tiller, never astride it
   grip: 1.17,             // m along the tiller where the steering hand goes (ahead of the seat's front edge); 0.95 before
   gripCat: 0.95,          // the catamaran's tiller starts 0.3 m further forward, so her hand point is already ahead of the seat
-  tillerLean: 0.42,      // rad: how far he leans over to the tiller from the seat (character.js seat(); 0.26 before) so the straight arm reaches it
+  tillerLean: 0.48,      // rad: how far he leans over to the tiller from the seat (character.js seat(); 0.26 before) so the straight arm reaches it
   // a tiller that stands out on her quarter (the fjord boat's side rudder), its grip at his chest inside the gunwale: he sits this far toward it on the thwart, and hardly leans
   sideAt: 0.1, sideLean: 0.1,
+  smallLean: 0.3,         // rad: the same on the dinghy and the skiff, whose tiller is as high as his hip: he needs less
   lean: 1.4,              // his back leans against the heel by this times the roll (the animator halves it and stops at 0.2 rad)
   back: { h: 0.3, t: 0.04, z: 0.04 },   // the catamaran's seat back: height above the seat, thickness, gap behind the seat
 };
@@ -65,7 +66,7 @@ export const WHEEL = {
   rimW: 0.035, spokes: 8, handle: 0.16,   // the rim's half thickness, the spokes, how far a spoke's handle stands past the rim
 };
 /** How far the seated helmsman leans over to his tiller (rad). */
-export const tillerLean = (model) => (Math.abs(model?.tiller?.position.x || 0) > 0.3 ? HELM.sideLean - 0.75 * model.tiller.rotation.y : HELM.tillerLean);   // (the side rudder: he goes out with its tiller and back from it as it comes to him)
+export const tillerLean = (model) => (Math.abs(model?.tiller?.position.x || 0) > 0.3 ? HELM.sideLean - 0.75 * model.tiller.rotation.y : model?.helmRun === TILLER_RUN.small ? HELM.smallLean : HELM.tillerLean);   // (the side rudder: he goes out with its tiller and back from it as it comes to him)
 export const isWheelHelm = (G) => !!(G && G.wheel && !G.small);
 export const WHEEL_ROOT_Y = -HELM.footDown + 0.008;   // the standing helmsman's root in the captain group (his soles reach 7 mm under it)
 
@@ -214,12 +215,21 @@ const _gp = { x: 0, y: 0 };
 export function wheelGrip(model, side, out) {
   const H = model.helmWheel, a = (H.turn > WHEEL.slide ? WHEEL.slide : H.turn < -WHEEL.slide ? -WHEEL.slide : H.turn) - side * WHEEL.grip;
   _gp.x = -(H.r - 0.01) * Math.sin(a); _gp.y = (H.r - 0.01) * Math.cos(a);   // (rotation.z = turn: the top goes to -x, to starboard)
-  return out.set(H.x + _gp.x, H.y + _gp.y, H.z - WHEEL.rimW);
+  return out.set(H.x + _gp.x, H.y + _gp.y, H.z - (H.near ?? 0.012));   // (the middle of the fist: a ship's rim is square, and its far corners stay outside the fingers)
 }
-/** Both hands' points on the wheel in the world (player.js, crew.js: the animator's S.wheelL and S.wheelR). */
-export function wheelGrips(model, outL, outR) {
-  const par = model.root;
+/** The steering hand's point on the tiller (just over its middle line) and the tiller's run there, both in the world (player.js, crew.js: the animator's S.tiller and S.tillerDir). */
+const TILLER_RUN = { keel: [0, 0.066, 1], small: [0, 0.012, 1], outrigger: [0.475, -0.055, 0.87] };
+export function tillerHold(model, out, dir) {
+  const T = model.tiller, h = model.helmHand; T.updateWorldMatrix(true, false);
+  if (h) out.fromArray(h); else out.set(0, 0.12, model.helmGrip ?? 0.95);
+  T.localToWorld(out); dir.fromArray(model.helmRun || TILLER_RUN.keel).transformDirection(T.matrixWorld);
+  return out;
+}
+/** Both hands' points on the wheel in the world (player.js, crew.js: the animator's S.wheelL and S.wheelR), and if asked the rim's own run there (dL, dR). */
+export function wheelGrips(model, outL, outR, dL = null, dR = null) {
+  const par = model.root, H = model.helmWheel;
   wheelGrip(model, 1, outL); wheelGrip(model, -1, outR);
+  if (dL) { dL.set(-(outL.y - H.y), outL.x - H.x, 0); dR.set(-(outR.y - H.y), outR.x - H.x, 0); if (par) { par.updateWorldMatrix(true, false); dL.transformDirection(par.matrixWorld); dR.transformDirection(par.matrixWorld); } }
   if (par) { par.updateWorldMatrix(true, false); outL.applyMatrix4(par.matrixWorld); outR.applyMatrix4(par.matrixWorld); }
   return outL;
 }
@@ -232,8 +242,8 @@ export function fitHelm(model, G) {
   if (sailor) sailor.position.set(0, wheel ? WHEEL_ROOT_Y : -0.42, 0);   // standing at the wheel, his feet on the grating; else seated (ship.js)
   if (wheel) {   // ship.js adds the wheel (model.helmWheel.obj: the rudder's skinned mesh) and turns it; ocean.js leaves him in the middle and upright
     const y = 0.78 + (G.lift || 0) - HELM.footDown + WHEEL.hub;
-    model.helmWheel = { x: 0, y, z: HELM.capZ + WHEEL.ahead, r: G.wheel.r, turn: 0, obj: model.helmWheel && model.helmWheel.obj || null, bone: model.helmWheel && model.helmWheel.bone || null };
-    model.capMax = 0; model.capDuck = false; model.helmGrip = HELM.grip;
+    model.helmWheel = { x: 0, y, z: HELM.capZ + WHEEL.ahead, r: G.wheel.r, near: G.cat ? 0 : 0.012, turn: 0, obj: model.helmWheel && model.helmWheel.obj || null, bone: model.helmWheel && model.helmWheel.bone || null };
+    model.capMax = 0; model.capDuck = false; model.helmGrip = HELM.grip; model.helmR = G.cat ? 0.021 : WHEEL.rimW;
     return model;
   }
   model.helmWheel = null;
@@ -243,7 +253,9 @@ export function fitHelm(model, G) {
     if (model.capFoot && !model.capFoot.lifted) { model.capFoot[2] += S.lift; model.captain.position.y = model.capFoot[2]; model.capFoot.lifted = true; }
   }
   model.helmAt = G && G.small === 'fjordboat' ? -HELM.sideAt : 0; if (sailor) sailor.position.x = model.helmAt;   // (crew.js seats a friend there too)
-  model.helmGrip = G && G.cat ? HELM.gripCat : G && G.small ? 0.95 : HELM.grip;
+  model.helmGrip = G && G.cat ? HELM.gripCat : G && G.small ? 0.92 : HELM.grip;
+  model.helmR = G && G.small ? 0.02 : 0.028;   // the bar's half thickness there: how far the fist closes
+  model.helmRun = G && G.small === 'fjordboat' ? [0.31, -0.1, 0.95] : G && G.small ? TILLER_RUN[G.small] || TILLER_RUN.small : TILLER_RUN.keel;
   return model;
 }
 

@@ -520,8 +520,8 @@ function createSystem(scene) {
     if (!busy) return;     // nothing to add: the animator's pose stands (and whatever the caller set after it)
     const A = p.A, P = p.P;
     for (let i = 0; i < KEYS.length; i++) A[i] = cur[KEYS[i]] ?? REST[KEYS[i]];
-    const act = p.act && ACTS[p.act];
-    if (act && p.w > 0.001 && !(p.native && NATIVE[p.act])) {
+    const act = p.act && ACTS[p.act], own = act && p.w > 0.001 && !(p.native && NATIVE[p.act]), full = own && act.mask === 'full';
+    if (own) {
       rest(P); act.pose(P, p.u, p);
       const w = sstep(p.w);
       for (let i = 0; i < KEYS.length; i++) { const k = KEYS[i]; if (act.mask === 'full' || UPPER.has(k)) A[i] += (P[i] - A[i]) * w; }
@@ -533,20 +533,41 @@ function createSystem(scene) {
       const w = sstep(lw) * (act && p.w > 0.5 ? 0 : 1);
       for (let i = 0; i < KEYS.length; i++) if (set.has(KEYS[i])) A[i] += (P[i] - A[i]) * w;
     }
-    if (p.stoop > 0.001) { const w = p.stoop * (act && act.mask === 'full' ? 0.4 : 1); A[KI.chX] += 0.2 * w; A[KI.pitch] += 0.08 * w; A[KI.nkX] -= 0.2 * w; A[KI.kL] += 0.08 * w; A[KI.kR] += 0.08 * w; A[KI.pelvisY] -= 0.02 * w; }
+    if (p.stoop > 0.001) { const w = p.stoop * (act && act.mask === 'full' ? 0.4 : 1); if (full) { A[KI.chX] += 0.2 * w; A[KI.pitch] += 0.08 * w; } else A[KI.chX] += 0.28 * w; A[KI.nkX] -= 0.2 * w; }
     if (p.hunch > 0.001 && !p.native) { const w = p.hunch; A[KI.chX] += 0.14 * w; A[KI.nkX] += 0.12 * w; A[KI.aLz] -= 0.08 * w; A[KI.aRz] += 0.08 * w; A[KI.eL] -= 0.4 * w; A[KI.eR] -= 0.4 * w; }
-    rig.pelvis.position.set(A[KI.pelvisX], A[KI.pelvisY], 0); rig.pelvis.rotation.set(A[KI.pitch], A[KI.twist], A[KI.roll]);
-    if (A[KI.spin] !== 0) rig.pelvis.rotateY(A[KI.spin]);
+    if (full) {   // (an act of the arms alone leaves the hips and legs as the animator planted them, footplant.js)
+      rig.pelvis.position.set(A[KI.pelvisX], A[KI.pelvisY], 0); rig.pelvis.rotation.set(A[KI.pitch], A[KI.twist], A[KI.roll]);
+      if (A[KI.spin] !== 0) rig.pelvis.rotateY(A[KI.spin]);
+    }
     rig.chest.rotation.set(A[KI.chX], A[KI.chY], A[KI.chZ]);
     rig.neck.rotation.set(A[KI.nkX] * 0.4, A[KI.nkY] * 0.4, A[KI.nkZ] * 0.4); rig.head.rotation.set(A[KI.nkX] * 0.6, A[KI.nkY] * 0.6, A[KI.nkZ] * 0.6);
     rig.L.sh.rotation.set(A[KI.aLx], A[KI.aLy], A[KI.aLz]); rig.R.sh.rotation.set(A[KI.aRx], A[KI.aRy], A[KI.aRz]);
     rig.L.el.rotation.x = A[KI.eL]; rig.R.el.rotation.x = A[KI.eR];
-    rig.LL.hip.rotation.set(A[KI.lLx], 0, A[KI.lLz]); rig.RL.hip.rotation.set(A[KI.lRx], 0, A[KI.lRz]);
-    rig.LL.knee.rotation.x = A[KI.kL]; rig.RL.knee.rotation.x = A[KI.kR];
-    rig.LL.foot.rotation.x = A[KI.fL]; rig.RL.foot.rotation.x = A[KI.fR];
+    if (full) {
+      rig.LL.hip.rotation.set(A[KI.lLx], 0, A[KI.lLz]); rig.RL.hip.rotation.set(A[KI.lRx], 0, A[KI.lRz]);
+      rig.LL.knee.rotation.x = A[KI.kL]; rig.RL.knee.rotation.x = A[KI.kR];
+      rig.LL.foot.rotation.set(A[KI.fL], 0, 0); rig.RL.foot.rotation.set(A[KI.fR], 0, 0);
+      plantLegs(rig, p.S);
+    }
     if (rig.setGrip) { rig.setGrip('L', A[KI.gL]); rig.setGrip('R', A[KI.gR]); }
     if (rig.face) rig.face.talk = p.act === 'talk' ? p.w : 0;     // the talk loop (charanim's B4) reads this when it lands
   }
+
+  // Both soles flat on what is under them (S.ground, or the level of the root), the hips and the feet's places as the act has them.
+  const _f = new THREE.Vector3(), _pq = new THREE.Quaternion(), _pe = new THREE.Euler();
+  function plantLegs(rig, S) {
+    const root = rig.root, k = root.scale.y || 1, D = rig.dims, ground = S && S.ground, base = root.position.y; root.updateWorldMatrix(true, false); rig.pelvis.updateWorldMatrix(false, false);
+    for (let i = 0; i < 2; i++) {
+      const leg = i ? rig.RL : rig.LL; leg.foot.updateWorldMatrix(true, false); _f.setFromMatrixPosition(leg.foot.matrixWorld);
+      const e = root.matrixWorld.elements, fx = e[8] / k, fz = e[10] / k, g = ground ? ground(_f.x, _f.z) : base, sl = ground ? clamp((ground(_f.x + fx * 0.12, _f.z + fz * 0.12) - ground(_f.x - fx * 0.06, _f.z - fz * 0.06)) / 0.18, -0.4, 0.4) : 0;
+      if (Math.abs(g - base) > 0.35) continue;
+      _f.y = g + 0.062 * k; rig.pelvis.worldToLocal(_f).sub(leg.hip.position);
+      const d = clamp(_f.length(), 0.3, D.thigh + D.shin - 0.004), kn = Math.acos(clamp((d * d - D.thigh * D.thigh - D.shin * D.shin) / (2 * D.thigh * D.shin), -1, 1)), a = Math.atan2(-_f.z, Math.hypot(_f.x, _f.y)) - Math.atan2(D.shin * Math.sin(kn), D.thigh + D.shin * Math.cos(kn));
+      leg.hip.rotation.x = a; leg.knee.rotation.x = kn; leg.foot.rotation.set(0, 0, 0); leg.foot.updateWorldMatrix(true, false);
+      _pe.setFromQuaternion(_pq.setFromRotationMatrix(_pm.copy(root.matrixWorld).invert().multiply(leg.foot.matrixWorld)), 'YXZ'); leg.foot.rotation.x = -_pe.x - Math.atan(sl);
+    }
+  }
+  const _pm = new THREE.Matrix4();
 
   // the head (and a little of the neck and chest) turned to somebody, and a nod: added to whatever pose the frame has written
   function turnHead(p) {
