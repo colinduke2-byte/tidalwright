@@ -1,6 +1,7 @@
 // Sail every crossing of the one sea with the real boat (ocean.js createBoat, shipyard.js tune and sail plan), headless in fast time:
 //   node tests/oneworld/crossings-node.mjs [--boats=cutter,sloop,catamaran] [--only=id,...] [--winds=place,fair,foul] [--dt=30] [--out=file.json] [--part=k/n]
-// All boats and winds are 96 runs of 10 to 40 s each: --part=1/20 ... --part=20/20 cuts them into runs of about 3 minutes.
+// All boats and winds are 96 runs, 77 minutes on a heavily loaded machine (median 40 s, longest 231 s): --part=1/32 ... --part=32/32
+// cuts them into parts of about 2 to 3 minutes each.
 // A simple helmsman steers from harbour to harbour over the real ground (oneworld.js, oneworld-land.js), and beats when the mark is
 // too close to the wind. The wind is a steady 7 m/s (a fair day; no gusts, flat-sea waves), from:
 //   place  the prevailing wind of the place she is at (oneworld.js prevailingAt)    fair  120 degrees off the bow of the leg
