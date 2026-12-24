@@ -9,8 +9,29 @@
 // The sea's own shader already draws a fine field of rings and splash points everywhere (RAIN_GLSL in ocean.js); these are
 // the few solid ones near the camera, which stand up and hop. When to spawn and how much is in spray-rules.js (SPRAY table).
 import * as THREE from 'three';
-import { SHARED, PASS } from './shared.js';
+import { SHARED, PASS, LAMP_COUNT } from './shared.js';
 import { SPRAY, sizeK, roughOf, bowRate, wakeRate, sheetCount, throwOut, throwUp, rainRate, rainRadius, rainOpen, rainAngle } from './spray-rules.js';
+
+/** The light on flying water, for both spray materials (this file's and ocean.js createSpray's): the sun on the side of a drop that is turned
+ *  to it, the glow of drops seen against the sun, and the lamps close by. vert: call sprayLight(world, view, dir) (dir: the drop's path on
+ *  the screen); frag: sprayLit(q, drop), q: the place in the drop (-1..1, y along the path) -> x: shade of its own colour, y: sunlight added, z: lamplight. */
+export function sprayLight(look) {
+  return {
+    uniforms: { uSprSun: SHARED.sunDir, uGlint: look.glint, uSprKey: look.keyK, uTwLampPos: SHARED.lampPos, uTwLampCol: SHARED.lampCol },
+    vert: /* glsl */`
+      uniform vec3 uSprSun; uniform float uSprKey; uniform vec4 uTwLampPos[${LAMP_COUNT}]; uniform vec3 uTwLampCol[${LAMP_COUNT}]; varying vec3 vSun, vLamp;
+      void sprayLight(vec3 w, vec3 v, vec2 dir) {
+        vec3 s = (viewMatrix * vec4(uSprSun, 0.0)).xyz; float up = smoothstep(-0.02, 0.12, uSprSun.y) * uSprKey;
+        vSun = vec3(dot(s.xy, vec2(dir.y, -dir.x)), dot(s.xy, dir), 0.0) * up;
+        vSun.z = up * pow(max(dot(normalize(v), s), 0.0), 5.0);                      // against the sun they light up
+        vLamp = vec3(0.0);
+        for (int i = 0; i < ${LAMP_COUNT}; i++) { vec3 d = uTwLampPos[i].xyz - w; float q = max(1.0 - length(d) / max(uTwLampPos[i].w, 0.01), 0.0); vLamp += uTwLampCol[i] * q * q; }
+      }`,
+    frag: /* glsl */`
+      uniform vec3 uGlint; varying vec3 vSun, vLamp;
+      vec3 sprayLit(vec2 q, float drop) { float s = clamp(0.5 + 0.7 * dot(q, vSun.xy), 0.0, 1.0); return vec3(mix(0.92, 0.74 + 0.34 * s, drop), drop * (0.22 * s * s * length(vSun.xy) + 0.5 * vSun.z) + 0.06 * vSun.z, 0.35 + 0.5 * drop); }`,
+  };
+}
 
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -31,31 +52,32 @@ export function createSprayFx(scene, sea, look) {
   const rg = quad(Q), rA = mkAttr(rg, NR, 'aA', 4), rB = mkAttr(rg, NR, 'aB', 4);                  // x y z radius | age, seed, strength
   for (const g of [dg, rg]) { g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); }
 
+  const light = sprayLight(look);
   const dropMat = new THREE.ShaderMaterial({
-    uniforms: { uCol: { value: look.spray }, uWet: look.wetK, uBio: look.bio },
+    uniforms: { uCol: { value: look.spray }, uWet: look.wetK, uBio: look.bio, ...light.uniforms },
     transparent: true, depthWrite: false,
     vertexShader: /* glsl */`
-      attribute vec4 aA, aB; attribute vec2 aC; varying vec2 vUv; varying vec3 vK;
+      attribute vec4 aA, aB; attribute vec2 aC; varying vec2 vUv; varying vec3 vK; ${light.vert}
       void main() {
         float age = aB.w; vec4 c = viewMatrix * vec4(aA.xyz, 1.0);
         float far = smoothstep(25.0, 110.0, -c.z);
-        float r = aA.w * mix(0.55, 1.0, aC.y) * (1.0 + 0.7 * age * age) * (1.0 + 0.8 * far);        // drops spread a little as they fall; far ones are drawn a little bigger (much bigger read as white balls)
+        float r = aA.w * mix(0.30 + 0.85 * aC.x * aC.x * aC.x, 1.0, aC.y) * (1.15 - 0.45 * age) * (1.0 + 0.8 * far);        // drops spread a little as they fall; far ones are drawn a little bigger (much bigger read as white balls)
         r = min(r, 0.012 - 0.045 * c.z);
         vec3 vv = (viewMatrix * vec4(aB.xyz, 0.0)).xyz; float sp = length(vv.xy);
         vec2 dir = sp > 1e-3 ? vv.xy / sp : vec2(0.0, 1.0);
-        float st = min(sp * 0.02 * (1.0 - far), r * 1.6);                      // drawn out along the path while it is fast
+        float st = min(sp * 0.028 * (1.0 - 0.7 * far), r * 3.2);  sprayLight(aA.xyz, c.xyz, dir);                    // drawn out along the path while it is fast
         c.xy += dir * (position.y * (r + st)) + vec2(dir.y, -dir.x) * (position.x * r);
         vUv = position.xy; vK = vec3(age, aC.y, 1.0 - smoothstep(110.0, 260.0, -c.z));
         gl_Position = projectionMatrix * c;
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uCol; uniform float uWet, uBio; varying vec2 vUv; varying vec3 vK;
+      uniform vec3 uCol; uniform float uWet, uBio; varying vec2 vUv; varying vec3 vK; ${light.frag}
       void main() {
         float r2 = dot(vUv, vUv); if (r2 > 1.0) discard;
         float body = (1.0 - smoothstep(0.35, 1.0, r2)) * (0.55 + 0.45 * exp(-r2 * 4.0));   // a soft bright drop
         float a = body * (1.0 - smoothstep(0.55, 1.0, vK.x)) * smoothstep(0.0, 0.05, vK.x + 0.02) * vK.z * 0.5;   // (a fleck of spray, not a white dot on the sea)
         if (a <= 0.01) discard;
-        float wk = uWet * uBio; vec3 sc = uCol * 1.02;
+        float wk = uWet * uBio; vec3 li = sprayLit(vUv, body); vec3 sc = uCol * 1.02 * li.x + uGlint * li.y + vLamp * li.z;
         sc = mix(sc, vec3(dot(sc, vec3(0.3, 0.59, 0.11))) * (1.0 - 0.3 * wk), 0.65 * wk);
         gl_FragColor = vec4(sc, a);
         #include <tonemapping_fragment>
