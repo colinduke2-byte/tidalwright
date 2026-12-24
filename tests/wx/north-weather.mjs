@@ -50,7 +50,7 @@ function runHash(focus, day = 2, time = 300) {
     const S = w.state, o = sets[sets.length - 1], k = skies[skies.length - 1];
     h.update(JSON.stringify([S.wind.dir, S.wind.speed, S.rain, S.fog, S.storm, S.cloud, S.wave, S.chop, S.kind, o.windDir, o.windSpeed, o.wave, o.chop, o.cap, o.murk, o.rain,
       k.cloud, k.rain, k.fog, k.flash, rain.visible, U.uAmount.value, U.uOff.value.toArray().map(r6), U.uStreak.value.toArray().map(r6), U.uAlpha.value]));
-    if (S.snow || S.smoke || S.gust || S.air !== null || U.uSnow.value || smoke.visible) cold++;
+    if (S.snow || S.smoke || S.gust || S.air !== null || U.uSnow.value || (smoke.visible && S.fog < 0.4)) cold++;   // a fog bank (0.45 and up) shows low wisps with the same mesh
   }
   const at = []; for (let T = 0; T < 40 * DAY; T += 37) { const o = w.at(focus.x, focus.z, T); at.push(o.sigma, o.fog, o.veer); if (o.gust || o.snow || o.smoke || o.air !== null) cold++; }
   return [h.digest('hex').slice(0, 16), createHash('sha256').update(JSON.stringify(at)).digest('hex').slice(0, 16), cold];
