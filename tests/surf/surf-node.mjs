@@ -32,7 +32,7 @@ const mat = surf.material;
 ok('one shared material, transparent, no depth write, fog', mat && surf.meshes.every((m) => m.material === mat) && mat.transparent && !mat.depthWrite && mat.fog);
 const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader };
 mat.onBeforeCompile(sh);
-ok('material reads the ocean swell uniforms', sh.uniforms.uWaveA === ocean.uniforms.uWaveA && sh.uniforms.uT === ocean.uniforms.uT && sh.uniforms.uWaveN === ocean.uniforms.uWaveN && mat.customProgramCacheKey() === 'tw-surf');
+ok('material reads the ocean swell uniforms', sh.uniforms.uWaveA === ocean.uniforms.uWaveA && sh.uniforms.uT === ocean.uniforms.uT && sh.uniforms.uWaveN === ocean.uniforms.uWaveN && mat.customProgramCacheKey() === 'tw-surf|hullcut');
 ok('material patch lands in both stages', sh.vertexShader.includes('twSurfCycle(p0') && sh.vertexShader.includes('attribute vec4 aSurf') && sh.fragmentShader.includes('vec4 diffuseColor = vec4(fc,') && !sh.fragmentShader.includes('vec4( diffuse, opacity )'));
 // the CPU copy of the timing reads the same along-the-crest distance the ribbon carries, line by line and mesh by mesh
 let alongBad = 0;
