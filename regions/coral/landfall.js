@@ -127,7 +127,7 @@ export function* landfallSteps(ctx = {}) {
     stats, root, canoes,
     update(dt = 0) {
       T += dt; const p = camera.position, dx = p.x - RW.x, dz = p.z - RW.z, d = Math.hypot(dx, dz), on = !hidden && p.y > SEA.y - 0.3 && d < LANDFALL.seen; root.visible = on; if (!on) return;
-      let hs = 0; if (surfs.length) { const A = ocean.uniforms.uWaveA.value, n = ocean.uniforms.uWaveN.value; for (let i = 0; i < n; i++) hs += A[i].w * A[i].w; hs = Math.max(0.12, 2.8 * Math.sqrt(hs)); }   // (surf.js's own swell height)
+      let hs = 0; if (surfs.length) { const A = ocean.uniforms.uWaveA.value, n = Math.min(8, ocean.uniforms.uWaveN.value); for (let i = 0; i < n; i++) hs += A[i].w * A[i].w; hs = Math.max(0.12, 2.8 * Math.sqrt(hs)); }   // (surf.js's own swell height)
       const lip = Math.max(0.6, 1.7 / hs), spl = Math.max(0.4, 1.3 / hs);   // even on a calm day the ocean's long swell stands up a good metre here before it falls; in a gale no higher than elsewhere
       for (const s of surfs) { s.root.visible = Math.hypot(p.x - s.at.x, p.z - s.at.z) < LANDFALL.surfFar + s.r; const C = s.U.uSurfC.value; C.x = lip; C.y = spl; C.z = 0.3 * spl; }
       const sun = SHARED.sunDir.value.y, day = sm(0.02, 0.35, sun) * (1 - SHARED.night.value); birds.visible = day > 0.05 && Math.hypot(p.x - G.x, p.z - G.z) < 2600;

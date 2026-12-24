@@ -15,7 +15,7 @@
 // and the swell come from the ocean's own uniforms.
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
-import { WAVEFIELD_GLSL } from './wavefield.js';
+import { WAVEFIELD_GLSL, FIELD_WAVES } from './wavefield.js';
 import { FOAM_GLSL, FOAM_U } from './foamtex.js';
 
 const TAU = Math.PI * 2;
@@ -160,7 +160,7 @@ const SURF_GLSL = /* glsl */`
   uniform vec4 uSurfB;   // set periods, setLow, jitter, boreRun
   float twSurfHs() {   // swell height (m) from the waves running: 2.8 x the rms amplitude of the set
     float a2 = 0.0;
-    for (int i = 0; i < NWS; i++) { if (i >= uWaveN) break; a2 += uWaveA[i].w * uWaveA[i].w; }
+    for (int i = 0; i < ${FIELD_WAVES}; i++) { if (i >= uWaveN) break; a2 += uWaveA[i].w * uWaveA[i].w; }
     return 2.8 * sqrt(a2);
   }
   // the break cycle at a station: x (0..1 within the period, 0 = the crest arrives), and its strength
@@ -275,7 +275,7 @@ export function createSurf({ scene, ocean, world, corals } = {}) {
     strengthAt(l, i, t = ocean?.uniforms?.uT?.value ?? 0) {
       const p = lines[l]?.pts?.[i]; if (!p || !ocean) return null;
       const A = ocean.uniforms.uWaveA.value, B = ocean.uniforms.uWaveB.value, N = ocean.uniforms.uWaveN.value ?? A.length;
-      let a2 = 0; for (let w = 0; w < Math.min(N, A.length); w++) a2 += A[w].w * A[w].w;
+      let a2 = 0; for (let w = 0; w < Math.min(N, FIELD_WAVES); w++) a2 += A[w].w * A[w].w;
       const hs = 2.8 * Math.sqrt(a2);
       let along = lines[l].along0 ?? 0;
       for (let r = 1; r <= i; r++) along += Math.hypot(lines[l].pts[r].x - lines[l].pts[r - 1].x, lines[l].pts[r].z - lines[l].pts[r - 1].z);

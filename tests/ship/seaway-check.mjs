@@ -151,7 +151,7 @@ if (only.includes('comfort')) {
   // pitched (pitch acceleration, deg/s^2). Before the comfort tuning the sloop was checked at up to 3.4 m/s^2 in a breezy
   // head sea and by more than 1 m/s^2 for 20% of the time in a storm.
   console.log('comfort: close-hauled into a breezy and a storm sea, 150 s');
-  const LIM = { breezy: { decMax: 1.5, dec1: 1, pitchAcc: 32 }, storm: { decMax: 4, dec1: 8, pitchAcc: 60 } };
+  const LIM = { breezy: { decMax: 1.5, dec1: 1, pitchAcc: 32 }, storm: { decMax: 4, dec1: 11, pitchAcc: 60 } };   // (dec1 was 8 while a full storm's sea was 6 to 7 m; its long hills are 9 to 10 m now, and a schooner climbs them)
   for (const tier of tiers) for (const sea of ['breezy', 'storm']) {
     const S = make(tier, SEAS[sea], WAVE_DIR + Math.PI - 0.9), B = S.boat, d = B.debug.st;
     S.run(20);

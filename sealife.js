@@ -972,7 +972,7 @@ class Population {
     for (let i = 0; i < this.n; i++) {
       const k = i * 3, here = !(this.gone[i] > 0);
       const x = this.p[k], z = this.p[k + 2]; let y = this.p[k + 1];
-      if (this.wet) y = this.onSea(i, here, x, y, z); else if (this.B.leap && here && SEA && y > -5) y = this.overSea(i, x, y, z); else if (TIDE.y < 0) y = Math.min(y, TIDE.y - 0.15 - this.halfH * this.scale[i]);   // (at low water the shallows are shallower: none swims in the air)
+      if (this.wet) y = this.onSea(i, here, x, y, z); else if (this.B.leap && here && SEA && y > -5) y = this.overSea(i, x, y, z); else if (here) { const m = 0.15 + this.halfH * this.scale[i]; if (TIDE.y < 0) y = Math.min(y, TIDE.y - m); if (SEA) y = SEA.under(x, z, y, m); }   // (at low water the shallows are shallower: none swims in the air)
       writePose(arr, i * 16, x, y, z, this.yaw[i], this.pitch[i], this.roll[i], here ? this.scale[i] : 0);
       sw[i * 2] = this.phase[i]; sw[i * 2 + 1] = this.amp[i]; bd[i] = this.bend[i]; if (this.archAttr) this.archAttr.array[i] = this.arch[i];
       if (here) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
@@ -999,7 +999,7 @@ class Population {
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < this.n; i++) {
       if (this.gone[i] > 0) continue;
-      const k = i * 3, x = this.p[k], z = this.p[k + 2]; let y = this.p[k + 1]; if (leap && y > -5) y = this.overSea(i, x, y, z); else if (TIDE.y < 0) y = Math.min(y, TIDE.y - 0.15 - this.halfH * this.scale[i]);
+      const k = i * 3, x = this.p[k], z = this.p[k + 2]; let y = this.p[k + 1]; if (leap && y > -5) y = this.overSea(i, x, y, z); else { const m = 0.15 + this.halfH * this.scale[i]; if (TIDE.y < 0) y = Math.min(y, TIDE.y - m); if (SEA) y = SEA.under(x, z, y, m); }
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
       const dx = x - this.fx, dy = y - this.fy, dz = z - this.fz, isNear = dx * dx + dy * dy + dz * dz < D2;
       writePose(isNear ? na : fa, (isNear ? a : b) * 16, x, y, z, this.yaw[i], this.pitch[i], this.roll[i], this.scale[i]);
