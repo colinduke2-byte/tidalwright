@@ -198,6 +198,7 @@ const CORE = new THREE.IcosahedronGeometry(1, 0), CORE_LO = lowCore(), _cv = new
  * lod.js swaps the models: masses [[x, y, z, rx, ry, rz?], ...]. The colour runs from g at the foot of the crown to hi at its top, and the
  * light falls on it as on one rounded body (every normal is part the mass's own, part the crown's), so it does not read as a heap of balls.
  * o: { g, hi, cells, n: [cards a mass near, far], size: [[min, max] near, [min, max] far], core: [near, far] (radius share), sway, belly,
+ * deep: how much of the light reaches the near core (0.8; less where the leaves are open enough to see it),
  * lo: true (8 faces, not 20, for a far core) }.
  */
 function crownOf(b, lod, masses, o) {
@@ -207,7 +208,7 @@ function crownOf(b, lod, masses, o) {
   c[1] -= (y1 - y0) * 0.25; const up = (y) => clamp((y - y0) / (y1 - y0), 0, 1);
   for (const [x, y, z, rx, ry, rz = rx] of masses) {
     const j0 = b.pos.length / 3;
-    core(b, lod && o.lo ? CORE_LO : CORE, S.mat(x, y - ry * 0.05, z, 0, x * 3 + z, 0, rx * k, ry * k * 1.05, rz * k), (v) => lerpC(o.g, o.hi, up(v.y) * 0.5 - 0.02 + (lod ? 0.08 : 0), tc).multiplyScalar(lod ? 0.9 : 0.8), { jitter: 0.08, sway: o.sway });
+    core(b, lod && o.lo ? CORE_LO : CORE, S.mat(x, y - ry * 0.05, z, 0, x * 3 + z, 0, rx * k, ry * k * 1.05, rz * k), (v) => lerpC(o.g, o.hi, up(v.y) * 0.5 - 0.02 + (lod ? 0.08 : 0), tc).multiplyScalar(lod ? 0.9 : o.deep ?? 0.8), { jitter: 0.08, sway: o.sway });
     for (let i = j0; i < b.pos.length / 3; i++) { _cv.set((b.pos[i * 3] - x) / rx ** 2, (b.pos[i * 3 + 1] - y) / ry ** 2, (b.pos[i * 3 + 2] - z) / rz ** 2).normalize(); b.nrm[i * 3] = _cv.x; b.nrm[i * 3 + 1] = _cv.y; b.nrm[i * 3 + 2] = _cv.z; }
     cluster(b, { c: new V3(x, y, z), rx, ry, rz, n: o.n[q], size: o.size[q], cells: o.cells, belly: o.belly ?? 0.7, hole: 0, rng: evenly(b.rng, o.n[q]), sway: o.sway, col: (p, t) => lerpC(o.g, o.hi, clamp(up(p.y) * 0.7 + t * 0.35 - 0.08, 0, 1), tc) });
   }
@@ -226,7 +227,7 @@ function seagrapeGeo(lod) {
     if (!lod) b.add(S.tubeGeo([new V3(dx * 0.1, -0.1, dz * 0.1), new V3(dx * L * 0.45, up * 0.55, dz * L * 0.45 + 0.1), new V3(dx * L, up, dz * L)], [0.1, 0.07, 0.04], 4, false), null, (v) => lerpC(bark, barkL, v.y / 3, tc), { sway: swayUp(1, 0.02) });
     M.push([dx * L, up + 0.15, dz * L, r * 1.15, r * (low ? 0.78 : 0.85)]);
   }
-  crownOf(b, lod, M, { g: col('#4a7a3a'), hi: col('#a8c86c'), cells: ['round'], n: [14, 5], size: [[0.65, 1.0], [1.1, 1.6]], belly: 0.45, sway: swayUp(0.8, 0.03), lo: true });
+  crownOf(b, lod, M, { g: col('#4a7a3a'), hi: col('#a8c86c'), cells: ['round'], n: [14, 5], size: [[0.65, 1.0], [1.1, 1.6]], belly: 0.45, core: [0.38, 0.62], deep: 0.5, sway: swayUp(0.8, 0.03), lo: true });
   if (!lod) {   // a few old leaves gone red, and grapes in hanging bunches (green, some ripening purple)
     const red = col('#a5583c');
     cluster(b, { c: new V3(0, 1.6, 0), rx: 1.9, ry: 0.9, rz: 1.9, n: 5, size: [0.5, 0.7], cells: ['round'], col: () => red, sway: swayUp(0.8, 0.03), hole: 0.2 });

@@ -265,7 +265,7 @@ export function almond(b, T, far = false) {
   const rosette = (px, py, pz, r, out) => {
     const m = 7, a0 = rng() * TAU, dark = COL.leafA.clone().multiplyScalar(0.8), under = COL.leafA.clone().lerp(COL.leafB, 0.25 + rng() * 0.4), mid = COL.leafA.clone().lerp(COL.leafB, rng() * 0.7), tone = 0.15 + rng() * 0.6;
     for (let i = 0; i < m; i++) {   // each leaf by itself: narrow at its stalk, broadest past the middle, folded a little along its rib, every third stands up, the others hang and have a face beneath too (she is mostly seen from the seat)
-      const t = a0 + (i + (rng() - 0.5) * 0.4) / m * TAU, in1 = i % 3 === 0, q = r * (in1 ? 0.8 : 1.0 + rng() * 0.25), w = r * (in1 ? 0.32 : 0.4 + rng() * 0.07), dx = Math.sin(t), dz = Math.cos(t), up = in1 ? 0.3 : 0.12, dr = in1 ? 0.22 : -0.14 - 0.2 * rng() - 0.12 * Math.cos(t - out);
+      const t = a0 + (i + (rng() - 0.5) * 0.4) / m * TAU, in1 = i % 3 === 0, q = r * (in1 ? 0.8 : 1.0 + rng() * 0.25), w = r * (in1 ? 0.27 : 0.3 + rng() * 0.06), dx = Math.sin(t), dz = Math.cos(t), up = in1 ? 0.3 : 0.12, dr = in1 ? 0.22 : -0.14 - 0.2 * rng() - 0.12 * Math.cos(t - out);
       const P = (u, v, y) => [px + dx * u + dz * v, py + y * r, pz + dz * u - dx * v], base = P(r * 0.05, 0, 0.12), tip = P(q, 0, dr), L = P(q * 0.64, w, up - 0.06), R1 = P(q * 0.64, -w, up - 0.06), turn = rng();
       const c = turn < 0.035 ? COL.leafR : turn < 0.08 ? COL.leafY : COL.leafB.clone().lerp(COL.leafC, Math.min(1, tone + 0.4 * rng())), d = c.clone().multiplyScalar(0.8), o = [dx * 0.4, 1.4, dz * 0.4], e = turn < 0.08 ? d : under;
       tri(b, base, L, tip, mid, [o[0] + dz * 0.4, o[1], o[2] - dx * 0.4], c, c); tri(b, base, tip, R1, mid, [o[0] - dz * 0.4, o[1], o[2] + dx * 0.4], d, d);
