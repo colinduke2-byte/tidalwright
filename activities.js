@@ -29,6 +29,7 @@ import { rumble } from './rumble.js';
 import { held } from './controls-settings.js';
 import { ORIGIN, onShift } from './origin.js';     // the moving origin (PHASE11.md): debris is hashed by global place
 import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
+import { goodPic } from './shop-pics.js';   // a small picture for each thing on sale
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -578,7 +579,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     const a = G(), n = a.potsOwned, down = a.pots.length;
     return `<section class="twd-shop"><h3>Crab and lobster pots</h3>
       <p class="q">A pot sits on the bottom with a buoy on a line. Stand on deck, away from the helm, and press E to set one over the side, in ${TUNE.potDepth[0]} to ${TUNE.potDepth[1]} m of water on the flats, the reef or the kelp. Check it the next game day. Pots fish best on broken ground, close under a ledge.</p>
-      <div class="twd-row"><div><b>Pot</b><span>You own ${n} of ${potMaxOf(state.g)}; ${down} ${down === 1 ? 'is' : 'are'} down.</span></div>
+      <div class="twd-row twm-row">${goodPic('pot')}<div class="twm-name"><b>Pot</b><span>You own ${n} of ${potMaxOf(state.g)}; ${down} ${down === 1 ? 'is' : 'are'} down.</span></div>
       <button class="${n < potMaxOf(state.g) && state.g.money >= TUNE.potPrice ? 'go' : ''}" data-act="shore-buypot" data-key="sh-pot">Buy <small>${TUNE.potPrice}</small></button></div></section>`;
   });
   function shoreAct(a, d) {

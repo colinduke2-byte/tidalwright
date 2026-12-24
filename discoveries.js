@@ -25,6 +25,7 @@ import { meshSDF, pushOut, noise3, fbm3, sdSphere, sdCapsule, sdBox, sdEllipsoid
 import * as P from './poi-props.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
+import { toolPic } from './shop-pics.js';   // a small picture for each thing on sale
 
 const ISL = Object.fromEntries(ISLANDS.map((I) => [I.id, I]));
 const TAU = Math.PI * 2;
@@ -939,7 +940,7 @@ export function createDiscoveries({ scene, world, state, player = null, ocean = 
       const lv = lvl(k), next = lv + 1 < levels.length ? lv + 1 : null, can = next != null && state.g.money >= price[next];
       const needs = k !== 'fins' && GEAR[k].needs, blocked = next != null && needs && Object.entries(needs).some(([nk, nv]) => lvl(nk) < nv);
       const nmsg = blocked ? `Needs ${GEAR.lungs.levels[needs.lungs]} first.` : '';
-      h += `<div class="twm-row"><div class="twm-name"><b>${esc(name)}</b> <small>${lv ? esc(levels[lv]) : 'not owned'}</small><span>${esc(what)}${extraLine}${next != null ? `<br>Next: ${esc(levels[next])}` : ''}${nmsg ? `<br>${esc(nmsg)}` : ''}</span></div>`
+      h += `<div class="twm-row">${toolPic(k === 'diveLight' ? 'divelight' : k) || toolPic('tank')}<div class="twm-name"><b>${esc(name)}</b> <small>${lv ? esc(levels[lv]) : 'not owned'}</small><span>${esc(what)}${extraLine}${next != null ? `<br>Next: ${esc(levels[next])}` : ''}${nmsg ? `<br>${esc(nmsg)}` : ''}</span></div>`
         + (next != null ? `<div class="twm-val${can && !blocked ? '' : ' dim'}">${price[next]}<small> coins</small></div><button class="${can && !blocked ? 'go' : ''}" data-act="gear" data-key="g-${k}" data-gear="${k}">Buy</button>` : '<div class="twm-val dim">Owned</div>') + '</div>';
     };
     const U = state.UPGRADES.fins;

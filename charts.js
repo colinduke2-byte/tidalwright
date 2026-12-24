@@ -8,6 +8,7 @@
 import { ISLANDS, ZONES } from './atlas.js';
 import { ONE, PART_AREA } from './places.js';
 import { KNOWN } from './regions/loader.js';   // Phase 12 (3.1): where a far region lies
+import { toolPic } from './shop-pics.js';   // a small picture for each thing on sale
 
 // area: a circle (metres, world coordinates) that is cleared on the map. islands and zones: ids from atlas.js that the chart names.
 // Prices (coins) sit between the first and second upgrades for the near charts and above them for the remote trench.
@@ -83,7 +84,7 @@ export function addChartsTab(market, state) {
       let h = '<p class="twm-hint top">A chart clears the fog on your map over one region and names its islands and sea areas. Open the map with M to see it.</p><div class="twm-rows">';
       for (const c of CHARTS) {
         const own = chartOwned(state, c.id), can = state.g.money >= c.price;
-        h += `<div class="twm-row"><div class="twm-name"><b>${esc(c.name)}</b><span>${own ? (c.region ? 'On your world chart (M, then World).' : `On your map: ${esc(chartContents(c).join(', ') || 'sea areas')}.`) : esc(chartBlurb(c))}</span></div>`
+        h += `<div class="twm-row">${toolPic('chart')}<div class="twm-name"><b>${esc(c.name)}</b><span>${own ? (c.region ? 'On your world chart (M, then World).' : `On your map: ${esc(chartContents(c).join(', ') || 'sea areas')}.`) : esc(chartBlurb(c))}</span></div>`
           + (own ? '<div class="twm-val dim">Owned</div>'
             : `<div class="twm-val${can ? '' : ' dim'}">${c.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="buy-chart" data-chart="${c.id}" data-key="c-${c.id}">Buy</button>`) + '</div>';
       }

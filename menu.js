@@ -39,7 +39,11 @@ const CSS = `
 .twm-rest .twm-btn { min-height: max(38px, 2.45em); font-size: 1em; background: rgba(255,255,255,0.055); }
 .twm-rest .twm-btn:hover { background: rgba(255,255,255,0.15); }
 .twm-rest > .twm-btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.twm-desc { margin: 0; min-height: 1.45em; padding: .1em .5em .2em; color: #a9cbe0; font-size: .88em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (below the panel, not in it: inside, its empty line was a blank strip along the bottom. On the title it shares the hint's line.) */
+.twm-desc { margin: 0; min-height: 1.45em; padding: .1em .5em .2em; color: #c4dcec; font-size: .88em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 10px rgba(0,0,0,0.8); }
+.twm-under { display: grid; grid-template-columns: minmax(0, 1fr); }
+.twm-under > * { grid-area: 1 / 1; }
+.twm-under .twm-desc:not(:empty) + .twm-menu-hint { visibility: hidden; }
 @media (hover: hover) { .twm-rest .twm-btn small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .twm-rest .twm-btn { position: relative; } }   /* (still part of the button's name for a screen reader) */
 @media (hover: none) { .twm-desc { display: none; } }
 @media (max-width: 460px) { .twm-rest .twm-btn { padding: .35em .5em; } .twm-desc { white-space: normal; } }
@@ -292,11 +296,10 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
           ${listBackups(store()).length ? btn('restore', 'Restore a backup') : ''}
           ${DESKTOP ? btn('exit', 'Quit to desktop') : ''}
           </div>
-          <p class="twm-desc" aria-hidden="true"></p>
           <p class="twm-msg" role="alert">${esc(status)}</p>
           ${prob ? `<p class="twm-menu-note">Saving is unavailable because ${esc(prob)}. You can still play.</p>` : ''}
         </div>
-        <p class="twm-menu-hint">Press Esc or P in the game to pause.</p>`;
+        <div class="twm-under"><p class="twm-desc" aria-hidden="true"></p><p class="twm-menu-hint">Press Esc or P in the game to pause.</p></div>`;
     }
     if (view === 'pause') {
       const prob = storageProblem();
@@ -310,10 +313,10 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
           ${extraBtns()}
           ${btn('quit', 'Quit to title')}
           </div>
-          <p class="twm-desc" aria-hidden="true"></p>
           <p class="twm-msg" role="alert">${esc(status)}</p>
           ${prob && !status ? `<p class="twm-menu-note">Saving will fail because ${esc(prob)}.</p>` : ''}
-        </div>`;
+        </div>
+        <p class="twm-desc" aria-hidden="true"></p>`;
     }
     if (view === 'controls') {
       return `<div class="twm-bar"><h1 id="twmH">Controls</h1>${btn('back', 'Back', { primary: true }).replace('class="twm-btn', 'class="twm-btn slim')}</div>
