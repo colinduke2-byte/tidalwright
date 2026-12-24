@@ -177,9 +177,9 @@ function fieldIn() {            // fills LEAD and GAIN for the local (x, z) in N
   GAIN[0] = GAIN[1] = GAIN[5] = GAIN[6] = GAIN[7] = L; GAIN[2] = f[7] * b; GAIN[3] = GAIN[4] = S; if (SEA === ALL_WAVES) GAIN[FIELD_WAVES] = GAIN[FIELD_WAVES + 1] = L * hills(f[9], f[3]);   // (nobody asks for the hills' strength while there are none)
   return f;
 }
-// Find the undisplaced grid point that ends up above world (x, z). Returns it in _p (and true where the waves are changed by land:
+// Find the undisplaced grid point that ends up above world (x, z). Returns it in SRC (and true where the waves are changed by land:
 // LEAD and GAIN then hold their numbers at that point).
-const _p = { x: 0, z: 0 };
+const SRC = new Float64Array(2);
 function solveSource(x, z, t) { NUM[0] = x; NUM[1] = z; NUM[2] = t; return solveIn(); }
 function solveIn() {
   const x = NUM[0], z = NUM[1], t = NUM[2];
@@ -198,17 +198,19 @@ function solveIn() {
     }
     px = x - ox; pz = z - oz;
   }
-  _p.x = px; _p.z = pz;
+  SRC[0] = px; SRC[1] = pz;
   if (near) { NUM[0] = px; NUM[1] = pz; fieldIn(); }
   return near;
 }
 function heightAt(x, z, t) { return waveAt(x, z, t) + TIDE.y; }   // the sea as it is: the tide's level and the waves on it
-function waveAt(x, z, t) {
-  const near = solveSource(x, z, t);
+function waveAt(x, z, t) { NUM[0] = x; NUM[1] = z; NUM[2] = t; waveIn(); return NUM[0]; }
+function heightIn() { waveIn(); NUM[0] += TIDE.y; }   // heightAt with its numbers in NUM (regs.js)
+function waveIn() {
+  const x = NUM[0], z = NUM[1], t = NUM[2], near = solveIn();
   let y = 0;
-  if (near) for (let i = 0; i < SEA.length; i++) { const w = SEA[i]; y += w.A * GAIN[i] * Math.sin(w.k * (w.dx * _p.x + w.dz * _p.z) - w.w * t + w.ph + LEAD[i]); }
-  else for (const w of SEA) y += w.A * Math.sin(w.k * (w.dx * _p.x + w.dz * _p.z) - w.w * t + w.ph);
-  return ROGUE.amp > 0 ? y + rogueAt(x, z, t) : y;
+  if (near) for (let i = 0; i < SEA.length; i++) { const w = SEA[i]; y += w.A * GAIN[i] * Math.sin(w.k * (w.dx * SRC[0] + w.dz * SRC[1]) - w.w * t + w.ph + LEAD[i]); }
+  else for (const w of SEA) y += w.A * Math.sin(w.k * (w.dx * SRC[0] + w.dz * SRC[1]) - w.w * t + w.ph);
+  NUM[0] = ROGUE.amp > 0 ? y + rogueAt(x, z, t) : y;
 }
 function normalAt(x, z, t, out = new THREE.Vector3()) {
   if (FLD !== null && FLD.near(x, z)) {   // near land: the slope of the water that is there (its waves turn, so no one formula has it)
@@ -218,7 +220,7 @@ function normalAt(x, z, t, out = new THREE.Vector3()) {
   solveSource(x, z, t);
   let jxx = 1, jzz = 1, jxz = 0, sx = 0, sz = 0;
   for (const w of SEA) {
-    const f = w.k * (w.dx * _p.x + w.dz * _p.z) - w.w * t + w.ph, s = Math.sin(f), c = Math.cos(f), q = w.k * w.Ah * s;
+    const f = w.k * (w.dx * SRC[0] + w.dz * SRC[1]) - w.w * t + w.ph, s = Math.sin(f), c = Math.cos(f), q = w.k * w.Ah * s;
     jxx -= w.dx * w.dx * q; jzz -= w.dz * w.dz * q; jxz -= w.dx * w.dz * q;
     sx += w.dx * w.k * w.A * c; sz += w.dz * w.k * w.A * c;
   }
@@ -1938,7 +1940,7 @@ export function createOcean(scene, world = null) {
   return {
     offShift,                                  // unregister this ocean from origin shifts (tests that build many)
     get hills() { return SEA === ALL_WAVES; },   // the long hills of a full storm are in the sea
-    wind, mesh, heightAt, waveAt, normalAt, hulls, sprayFx,   // waveAt: heightAt without the tide's level
+    wind, mesh, heightAt, heightIn, waveAt, normalAt, hulls, sprayFx,   // waveAt: heightAt without the tide's level
     /** No crest is higher than this now (m): the sum of the wave amplitudes the CPU samples, plus a rogue wave's. */
     crestMax: () => { let a = 0; for (const w of SEA) a += Math.abs(w.A); return a + Math.max(0, ROGUE.amp); },
     // gustAt(x, z, t): the cat's-paw field (gusts.js) as the boat feels it, the relative extra wind there (0 = none, 0.3 =

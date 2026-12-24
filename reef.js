@@ -17,6 +17,7 @@
 // cannot describe; reef.solidAt(x, y, z) says whether a point is inside it (the camera boom).
 // reef.anchors lists places for reef life (see the schema at the end of buildReef).
 import * as THREE from 'three';
+import { HY, hypot2In } from './hypot.js';
 import { NUM } from './regs.js';   // numbers handed over without garbage
 import { makeToonMaterial, SHARED } from './shared.js';
 import { GB, PAT, coralLook, rockLook, gridNormals, REEF_SCHEMES } from './coral-look.js';
@@ -65,16 +66,16 @@ function noise() {
 export function planReef({ REEF, wreck, baseHeight, reefMask }) {
   const cx = REEF.x, cz = REEF.z, RX = REEF.rx, RZ = REEF.rz;
   const BB = { x0: cx - RX * 2.4, x1: cx + RX * 1.9, z0: cz - RZ * 3.0, z1: cz + RZ * 1.2 };   // covers all of weightAt > 0, so no terrain step at the box edge
-  const F = { s: 0, u: 0, phi: 0, w: 0, sw: 0, sp: 0 };
+  const F = { s: -0, u: -0, phi: -0, w: -0, sw: -0, sp: -0 };   // (-0: a double from the start; a field that begins as a whole number made an object at each write)
   const edgeAt = (phi) => 1.0 + 0.06 * N(phi * 2.1 + 5.3, 1.7) + 0.025 * N(phi * 7.3 + 1.1, 4.2);
   const RmAt = (phi) => Math.hypot(RX * Math.sin(phi), RZ * Math.cos(phi));
   const sectorW = (phi) => sm(2.6, 2.95, phi) * (1 - sm(3.95, 4.3, phi));
-  function frame(x, z) {
-    const ex = (x - cx) / RX, ez = (z - cz) / RZ, rho = Math.hypot(ex, ez);
+  function frame(x, z) { HY[0] = x; HY[1] = z; frameIn(); return F; }
+  function frameIn() {   // (the place in HY)
+    const ex = (HY[0] - cx) / RX, ez = (HY[1] - cz) / RZ; HY[0] = ex; HY[1] = ez; hypot2In(); const rho = HY[0];
     let phi = Math.atan2(ex, ez); if (phi < 0) phi += TAU;
     F.phi = phi; F.s = (rho - edgeAt(phi)) * RmAt(phi); F.u = phi * 50; F.w = sectorW(phi);
     F.sw = F.s - 1.6 * N(F.u * 0.11 + 13, 2.7);
-    return F;
   }
   function pointAt(phi, s, out) { const rho = edgeAt(phi) + s / RmAt(phi); out.x = cx + RX * rho * Math.sin(phi); out.z = cz + RZ * rho * Math.cos(phi); return out; }
   const spurP = (u, s) => 0.5 + 0.5 * Math.cos(TAU * (u + 3.5 * N(u * 0.035 + 2.2, s * 0.04 + 6.1)) / 9.5);
@@ -142,12 +143,12 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
       let r = h;
       const ex = (x - cx) / RX, ez = (z - cz) / RZ;
       if (ez < -0.25 && ez * ez + ex * ex > 0.09) {   // only the southern fore reef is shaped
-        frame(x, z);
-        const w = weightAt(x, z);
+        HY[0] = x; HY[1] = z; frameIn();
+        let w = F.w * sm(-30, -22, F.s) * (1 - sm(60, 80, F.s)); if (w > 0) w *= wreckFade(x, z);   // (weightAt)
         if (w > 0) r = Math.min(mix(h, foreReef(x, z, h), w), -1.15);
       }
-      const da = Math.hypot(x - arch.x, z - arch.z);
-      if (da < arch.r + 1) r = Math.min(r, mix(arch.floor + 0.25 * N(x * 0.3, z * 0.3), r, sm(5, arch.r, da)));
+      const ux = x - arch.x, uz = z - arch.z, ar = arch.r + 1, da = ux > ar || ux < -ar || uz > ar || uz < -ar ? 1e9 : (HY[0] = ux, HY[1] = uz, hypot2In(), HY[0]);
+      if (da < ar) r = Math.min(r, mix(arch.floor + 0.25 * N(x * 0.3, z * 0.3), r, sm(5, arch.r, da)));
       NUM[0] = r;
     },
     // terrain colour tweaks (called before world.js fades colour with depth)
