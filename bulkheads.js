@@ -246,7 +246,7 @@ const DRAW = {
   },
 };
 /** Where the brigantine's carving hangs (x to port, y over the sole) and how big it is (half its breadth). */
-const BRIG_BOARD = { x: 1.36, y: 1.14, s: 0.5 };
+const BRIG_BOARD = { x: 1.53, y: 1.14, s: 0.5 };
 const fix = (g, t) => { if (t > 0) return g; const i = g.index; for (let k = 0; k < i.count; k += 3) { const a = i.getX(k + 1); i.setX(k + 1, i.getX(k + 2)); i.setX(k + 2, a); } g.computeVertexNormals(); return g; };   // (a mirrored piece turned right way out)
 /** Builds boat id's wall into her cabin's batch (tag 'cabin-wall'). */
 export function wallOf(id, c, out) { const f = DRAW[id]; if (!f) return false; c.B.tag('cabin-wall'); f(c, wall(c), out); return true; }
