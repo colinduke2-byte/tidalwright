@@ -510,6 +510,19 @@ function garden(b, G, H) {
   for (const [a, c] of [[[-W, -D], [W, -D]], [[-W, -D], [-W, D]], [[W, -D], [W, D]], [[-W, D], [-g, D]], [[g, D], [W, D]]]) { rail(a[0], a[1], c[0], c[1]); posts(a[0], a[1], c[0], c[1]); }
   for (let v = -D + 0.9; v < D - 0.6; v += 0.95) { const [x, z] = P(0, v); box(b, x, y + 0.08, z, G.w - 1.4, 0.26, 0.5, (q) => (q.y > y + 0.2 ? COL.turf : COL.ash), G.ry, 0, 0, { jitter: 0.2 }); }
 }
+const FLAG_H = 0.085, FLAGS = (plan) => [[plan.pt(LAYOUT.yard.ds, LAYOUT.yard.c), plan.hall.ry, 6.4, 5.2], [plan.pt(6, 19), plan.faceAt(6), 12, 5]];   // the slabs' tops over the ground (over the paths', 0.07, that run in under them), and where they lie: the yard, the quay's root
+/** What the town's worn ways and slabs add to the ground under a walker (world.js walkAt `over`): each way lies so high over the soil, and feet go on it, not in it.
+ *  -> { x0, x1, z0, z1, over(x, z) -> m }; the ways' pieces are kept by 4 m cells, so one step looks at two or three of them. */
+export function pavedOver(plan) {
+  const cells = new Map(), C = 4, key = (i, j) => i * 100003 + j, B = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
+  const put = (x0, x1, z0, z1, f) => { B.x0 = Math.min(B.x0, x0); B.x1 = Math.max(B.x1, x1); B.z0 = Math.min(B.z0, z0); B.z1 = Math.max(B.z1, z1); for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) { const k = key(i, j); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(f); } };
+  for (const p of plan.paths) for (let i = 1; i < p.pts.length; i++) {
+    const a = p.pts[i - 1], c = p.pts[i], dx = c.x - a.x, dz = c.z - a.z, L2 = dx * dx + dz * dz, h = p.w / 2, lift = p.look?.lift ?? 0.07; if (L2 < 0.0025) continue;
+    const L = Math.sqrt(L2); put(Math.min(a.x, c.x) - h, Math.max(a.x, c.x) + h, Math.min(a.z, c.z) - h, Math.max(a.z, c.z) + h, (x, z) => { const u = (x - a.x) * dx + (z - a.z) * dz; return u >= 0 && u <= L2 && Math.abs((x - a.x) * dz - (z - a.z) * dx) <= h * L ? lift : 0; });
+  }
+  for (const [c, ry, hu, hv] of FLAGS(plan)) { const s = Math.sin(ry), k = Math.cos(ry), r = Math.hypot(hu, hv); put(c.x - r, c.x + r, c.z - r, c.z + r, (x, z) => { const dx = x - c.x, dz = z - c.z; return Math.abs(dx * k - dz * s) < hu && Math.abs(dx * s + dz * k) < hv ? FLAG_H : 0; }); }
+  return { ...B, over: (x, z) => { let m = 0; const q = cells.get(key(Math.floor(x / C), Math.floor(z / C))); if (q) for (let i = 0; i < q.length; i++) m = Math.max(m, q[i](x, z)); return m; } };
+}
 /** A flat patch of flagstones on the ground: rows of slabs, each its own shade (the quay's root and the stall's ground). */
 function flags(b, cx, cz, ry, hu, hv, H, rng) {
   const P = loc(cx, cz, ry), pos = [], cols = [], own = mulberry(Math.round(cx * 11 + cz * 17)), j = () => (own() - 0.5) * 0.16, tc = new THREE.Color();
@@ -518,7 +531,7 @@ function flags(b, cx, cz, ry, hu, hv, H, rng) {
     // worn ground, not a tiled floor: corners knocked about, turf in the joints, a stone cracked in two here and there, the edge gone ragged into the grass
     const ex = Math.min(hu - Math.abs(u + 0.6), hv - Math.abs(v + 0.5)); if (ex < 0.9 ? own() < 0.42 : own() < 0.03) continue;
     tc.copy(c).lerp(COL.moss, Math.max(0, 0.5 - ex * 0.16) * own()).lerp(COL.gravel, 0.22 * own()).multiplyScalar(1.06 + 0.16 * own()); c.copy(tc);
-    const q = [[u + o + j(), v + j()], [u + o + 1.16 + j(), v + j()], [u + o + 1.16 + j(), v + 0.96 + j()], [u + o + j(), v + 0.96 + j()]].map(([a, d]) => { const [x, z] = P(a, d); return [x, H(x, z) + 0.12, z]; });
+    const q = [[u + o + j(), v + j()], [u + o + 1.16 + j(), v + j()], [u + o + 1.16 + j(), v + 0.96 + j()], [u + o + j(), v + 0.96 + j()]].map(([a, d]) => { const [x, z] = P(a, d); return [x, H(x, z) + FLAG_H, z]; });
     const up = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]) > 0;   // the normal's y of 0 1 2
     for (const i of up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { pos.push(...q[i]); cols.push(c); }
   }
@@ -896,8 +909,7 @@ export function* dressTown(K, I) {
   LAST_H = { plan, H };   // the lights (installTown) stand on the same ground
   // the worn ground first: the paths, the yard in front of the hall, the flagstones at the quay's root round the stall
   for (const p of plan.paths) { path(b, p.pts, p.w, H, p.look); yield* tick(); }
-  { const c = plan.pt(LAYOUT.yard.ds, LAYOUT.yard.c); flags(b, c.x, c.z, plan.hall.ry, 6.4, 5.2, H, rng); }
-  { const c = plan.pt(6, 19); flags(b, c.x, c.z, plan.faceAt(6), 12, 5, H, rng); }
+  for (const [c, ry, hu, hv] of FLAGS(plan)) flags(b, c.x, c.z, ry, hu, hv, H, rng);
   yield* tick();
   for (const h of plan.houses) { house(b, h, H); yield* tick(); }
   hall(b, plan.hall, H); yield* tick();
@@ -919,7 +931,7 @@ export function* dressTown(K, I) {
   K.anchors.graze = yield* graze(b, plan, H, (I.seed || 1) * 1471 + 19, tick);
   // the walk, the walls, the posts, the quay as a dock (docking.js shoreDockSpec reads the berth)
   const Q = plan.quay;
-  K.walk.push(...plan.walk, ...hallWalk(plan.hall, H), ...plan.houses.filter((h) => ROOMED[h.id]).flatMap((h) => roomWalk(h, H))); K.boxes.push(...plan.boxes, ...plan.stallBoxes); K.obstacles.push(...plan.obstacles, ...plan.stallObstacles);
+  K.walk.push(...plan.walk, ...hallWalk(plan.hall, H), ...plan.houses.filter((h) => ROOMED[h.id]).flatMap((h) => roomWalk(h, H)), pavedOver(plan)); K.boxes.push(...plan.boxes, ...plan.stallBoxes); K.obstacles.push(...plan.obstacles, ...plan.stallObstacles);
   K.docks.push({ x: Q.end.x - Q.dx * Q.head / 2, z: Q.end.z - Q.dz * Q.head / 2, y: Q.y, heading: Q.ry, berth: { x0: Q.root.x, z0: Q.root.z, dx: Q.dx, dz: Q.dz, len: Q.len, w: Q.w, head: Q.head, headW: Q.w, y: Q.y - 0.06 } });
   K.anchors.ravenhithe = { centre: plan.centre, quay: { ...Q.end }, hall: { x: plan.hall.x, z: plan.hall.z }, shed: { ...plan.shed.door }, stall: { ...plan.stall } };
   if (K.group) {   // the rooms, their light baked in slices; the furniture stands in the way as the walls do

@@ -997,7 +997,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     world.walkHeight = (x, z) => {
       if (built && inTown(x, z)) { const y = built.rooms.walkAt(x, z); if (y != null) return y; }   // the floors, doorsteps and steps of the rooms (town-rooms.js)
       if (inTown(x, z)) for (const s of built ? built.walk : layoutWalk()) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y;   // (the layout's quay until the town is built)
-      return wh(x, z);
+      return wh(x, z) + (inTown(x, z) && onPaving(x, z) ? PAVE_H : 0);   // on the setts, not in them: they stand proud of the ground
     };
     // a save loading on the quay (save-place.js): the layout now, in one go (about 0.4 s), so the quay is there to stand on
     const ens = world.ensureWalkAt;
@@ -1166,7 +1166,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const Sq = L.square, dx = x - Sq.x, dz = z - Sq.z; if (Math.abs(dx * L.ax + dz * L.az) < Sq.hu && Math.abs(dx * L.px + dz * L.pz) < Sq.hv) return true;
     for (const w of L.paving) if (TP.nearestOnLine(w.pts, x, z).d < w.hw) return true; return false;
   };
-  const underFoot = (x, z) => (world.walkHeight ? world.walkHeight(x, z) : world.groundAt(x, z)) + (onPaving(x, z) ? PAVE_H : 0);   // what each foot of a person close to the camera stands on (footplant.js)
+  const underFoot = (x, z) => (world.walkHeight ? world.walkHeight(x, z) : world.groundAt(x, z));   // what each foot of a person close to the camera stands on (footplant.js)
   let doorsOf = null, doorList = [];
   function updateFolk(dt, t) {
     const h = hrs(), camX = camera.position.x, camZ = camera.position.z, px = player.position.x, pz = player.position.z;
@@ -1260,8 +1260,6 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         const dd = ex * D.nx + ez * D.nz, lat = Math.abs(ex * D.nz - ez * D.nx);
         if (lat < 1.3 && dd < D.stair && dd > -1.2) { const kk = clamp(1 - dd / D.stair, 0, 1); step = true; F.y = Math.max(F.y, F.y + (D.y - F.y) * kk); }
       }
-      if (Math.abs(F.x - (F.px ?? 1e9)) + Math.abs(F.z - (F.pz ?? 1e9)) > 0.4) { F.px = F.x; F.pz = F.z; F.lift = onPaving(F.x, F.z) ? PAVE_H : 0; }   // on the setts, not in them (they stand proud of the ground), and their contact shadow with them
-      F.y += F.lift ?? 0;
       F.rig.root.position.set(F.x, F.y, F.z); F.rig.root.rotation.y = F.yaw;
       if (F.it) { F.it.x = F.x; F.it.z = F.z; }
       // animate only near the camera (they hold their pose further off)
