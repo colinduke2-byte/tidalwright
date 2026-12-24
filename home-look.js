@@ -2660,7 +2660,9 @@ function gdLeaves(P, x, y, z, r, sy, seed, cols, rows, n, o = {}) {
   const c = mixc(cols[0], cols[1], 0.35 + 0.2 * hash(seed, 71)); if (r > 0.4) return mass(P, x, y, z, r * 1.06, r * sy * 1.04, 15, mulc(c, 0.8), { cells: o.cells ?? ['bushy', 'glossy'], size: [r * 0.62, r * 0.95], sway: 0.03, core: 0.36 });
   herb(P, x, y - r * sy, z, r * 1.1, r * sy * 2.1, mulc(c, 0.85), { cells: o.cells ?? ['bushy'], n: o.n ?? 4 });
 }
-function gdGem(P, x, y, z, r, col) { const T = [x, y + r, z], B = [x, y - r, z], q = [0, 1, 2].map((k) => [x + r * 1.1 * Math.cos(k * 2.094), y, z + r * 1.1 * Math.sin(k * 2.094)]); for (let k = 0; k < 3; k++) { const a = q[k], b = q[(k + 1) % 3]; P.tri(b, a, T, mulc(col, 1.1)); P.tri(a, b, B, mulc(col, 0.8)); } }
+function gdGem(P, x, y, z, r, col) {
+  if (P.leaves) return P.lathe(x, y - r, z, [[0, 0], [r * 0.85, r * 0.5], [r * 0.8, r * 1.4], [0, r * 1.9]], 5, col);   // round, where the plants are leaves
+  const T = [x, y + r, z], B = [x, y - r, z], q = [0, 1, 2].map((k) => [x + r * 1.1 * Math.cos(k * 2.094), y, z + r * 1.1 * Math.sin(k * 2.094)]); for (let k = 0; k < 3; k++) { const a = q[k], b = q[(k + 1) % 3]; P.tri(b, a, T, mulc(col, 1.1)); P.tri(a, b, B, mulc(col, 0.8)); } }
 /** A small hanging lantern (0.3 m): cage, cap and four lit panes. */
 function gdLamp(K, x, y, z, s = 1) {
   lampSpot(K, x, y + 0.12 * s, z); const P = K.P, G = K.G, r = 0.1 * s, h = 0.24 * s, off = [0.42, 0.4, 0.32], lit = [1.0, 0.82, 0.5]; G.tag = 1;
