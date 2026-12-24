@@ -450,23 +450,24 @@ function house(b, h, H) {
 // the boards, stones and turf over a building: made at once, or (dressTown sets b.late) kept for a step of their own
 const later = (b, fn) => { if (b.late) b.late.push(fn); else { const r = fn(); if (r && r.next) while (!r.next().done); } };   // (fn may be a generator: a long one, in steps)
 const skinned = (b, fn) => later(b, () => { const Q = new Quads(); fn(Q); Q.flush(b.skin || b); });
-function houseSkin(b, h, H, { floor, wallH, rise }) {
+function* houseSkin(b, h, H, { floor, wallH, rise }) {
   const open = !!ROOMED[h.id], round = (f, i, y0, fn) => { if (!open || i) { fn(f, y0); return; } for (const [a, c, y] of [[-f.half, h.doorU - 0.52, y0], [h.doorU + 0.52, f.half, y0], [h.doorU - 0.52, h.doorU + 0.52, Math.max(y0, floor + 1.95)]]) fn({ half: (c - a) / 2, n: f.n, at: (u, yy, o) => f.at(u + (a + c) / 2, yy, o) }, y); };   // (round the doorway of a house with a room)
   const Q = new Quads(), seed = Number(h.id.slice(1)) * 13.7, low = h.kind === 'two' ? 2.3 : h.lift || 0, [wc] = PAINT[h.paint], F = TB.sides(h.x, h.z, h.ry, h.w, h.dp), P = loc(h.x, h.z, h.ry);
   for (const [i, f] of F.entries()) {
+    if (i) yield;
     const end = h.kind === 'gable' ? i < 2 : i > 1, top = end ? (a) => floor + wallH + rise * (1 - Math.abs(a) / f.half) : floor + wallH, y0 = floor + low + (low ? 0.08 : 0);
     if (low) (h.paint === 'tar' ? TB.planks : TB.laps)(Q, f, y0, top, wc, seed + i * 5); else round(f, i, y0, (g, y) => (h.paint === 'tar' ? TB.planks : TB.laps)(Q, g, y, top, wc, seed + i * 5));
   }
-  { let g = Infinity; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [x, z] = P(u * h.w / 2, v * h.dp / 2); g = Math.min(g, H(x, z)); }
+  yield; { let g = Infinity; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [x, z] = P(u * h.w / 2, v * h.dp / 2); g = Math.min(g, H(x, z)); }
     const S0 = TB.sides(h.x, h.z, h.ry, h.w + (low ? 0.12 : 0.3), h.dp + (low ? 0.12 : 0.3)); for (const [i, f] of (low ? TB.sides(h.x, h.z, h.ry, h.w + 0.3, h.dp + 0.3) : S0).entries()) TB.stones(Q, f, g - 0.15, floor + 0.0, seed + i, { h: 0.3 });
     if (low) for (const [i, f] of S0.entries()) {
       const st = (g, y) => TB.stones(Q, g, y, floor + low - 0.05, seed + 20 + i); if (h.kind !== 'two' || i) { round(f, i, floor, st); continue; }
       const cut = (a, c, y) => st({ half: (c - a) / 2, n: f.n, at: (u, yy, o) => f.at(u + (a + c) / 2, yy, o) }, y), d0 = h.doorU - 0.52, d1 = h.doorU + 0.52; cut(-f.half, -2.56, floor); cut(-2.56, -0.64, floor + 2.13); cut(-0.64, d0, floor); cut(d0, d1, floor + 1.95); cut(d1, f.half, floor);   // (round the store's double doors and the house door)
     } }
-  for (const [k, [u, v, off, wy = 1.35]] of houseWindows(h).entries()) { const i = off === 0 ? 0 : off === Math.PI ? 1 : off > 0 ? 2 : 3; TB.windowTrim(Q, F[i], i < 2 ? u : v, floor + wy, seed + k * 3.3); }
+  yield; for (const [k, [u, v, off, wy = 1.35]] of houseWindows(h).entries()) { const i = off === 0 ? 0 : off === Math.PI ? 1 : off > 0 ? 2 : 3; TB.windowTrim(Q, F[i], i < 2 ? u : v, floor + wy, seed + k * 3.3); }
   if (!open) TB.door(Q, F[0], h.doorU, floor + 0.04, floor + 1.9, 0.98, seed, COL.wood, h.lift || h.kind === 'two' ? 0.17 : 0.115);
   TB.foot(Q, TB.sides(h.x, h.z, h.ry, h.w + 0.3, h.dp + 0.3), H, seed, (a, i) => i === 0 && Math.abs(a - h.doorU) < 1.0);
-  Q.flush(b.skin || b);
+  yield; Q.flush(b.skin || b);
 }
 /** The same for a plain building of tarred boards (a store, the smokehouse): walls y0 to y1, ends up to a gable of `rise`. */
 function boardSkin(b, o, y0, y1, rise, H, seed, dr = null) {

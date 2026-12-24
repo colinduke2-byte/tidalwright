@@ -3389,7 +3389,7 @@ function* buildShipsBoatSteps(G, base, mat) {
         }
       }
       for (let i = 0; i < P.count; i++) if (Math.abs(P.getZ(i) - k.z) < 0.075 && Math.abs(P.getX(i)) < k.w + 0.05) lo = Math.min(lo, P.getY(i));
-      k.top = lo - 0.004;
+      k.top = lo - 0.004; yield;
     } }
   probe.geometry.dispose();
   if (DUE()) yield;

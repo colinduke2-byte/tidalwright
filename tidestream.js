@@ -19,6 +19,13 @@ export const streamBite = (v) => 1 - 0.2 * sm(0.12, 0.34, v);
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** The stream function of the open sea at (x, z): it grows across the stream, and along a streamline it stays the same. */
 export const psiOpen = (x, z) => STREAM.open * (STREAM.H[0] + STREAM.H[1]) * (Math.sin(STREAM.set) * z - Math.cos(STREAM.set) * x);
+/** One sweep over the grid (a plain function: the engine makes it fast, which it does not a loop inside a generator). */
+function relax(P, K, n, m, s, sor) {
+  for (let j = 1; j < m - 1; j++) for (let i = 1 + ((j + s) & 1); i < n - 1; i += 1) {
+    const o = j * n + i, k = K[o], a = k + K[o - 1], b = k + K[o + 1], c = k + K[o - n], d = k + K[o + n];
+    P[o] += sor * ((a * P[o - 1] + b * P[o + 1] + c * P[o - n] + d * P[o + n]) / (a + b + c + d) - P[o]);
+  }
+}
 /** D: depths (m, > 0 water), nx * nz cells of C m, the first at (X0, Z0). Yields now and then; returns Float32Array [x, z, psi] a cell. */
 export function* solveStream(D, nx, nz, C, X0 = 0, Z0 = 0) {
   const fx = Math.sin(STREAM.set), fz = Math.cos(STREAM.set), out = new Float32Array(nx * nz * 3), Q = STREAM.open * (STREAM.H[0] + STREAM.H[1]);
@@ -37,10 +44,7 @@ export function* solveStream(D, nx, nz, C, X0 = 0, Z0 = 0) {
     } }
     yield;
     for (let s = 0; s < sweeps; s++) {
-      for (let j = 1; j < m - 1; j++) for (let i = 1 + ((j + s) & 1); i < n - 1; i += 1) {
-        const o = j * n + i, k = K[o], a = k + K[o - 1], b = k + K[o + 1], c = k + K[o - n], d = k + K[o + n];
-        P[o] += STREAM.sor * ((a * P[o - 1] + b * P[o + 1] + c * P[o - n] + d * P[o + n]) / (a + b + c + d) - P[o]);
-      }
+      relax(P, K, n, m, s, STREAM.sor);
       if (n * m > 8000 || (s & 7) === 7) yield;
     }
     psi = P; pn = n; pm = m; pq = q;

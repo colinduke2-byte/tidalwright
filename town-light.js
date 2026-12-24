@@ -11,6 +11,7 @@
 // The lamplight is baked: a street lamp never moves, so its light on a wall is a copy of the wall's own triangles, coloured by
 // albedo x light, drawn additively exactly on the surface and dimmed as a whole by one material colour with the dusk. The shared
 // shader has six lamp slots for the whole game; they are left to what moves (people, the player, boats) and to the water.
+import { NUM } from './regs.js';
 import { HAZE } from './horizon.js';
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
@@ -35,8 +36,9 @@ export const LAMPLIGHT = {
 
 // ───────────────────────── the light on the town's own surfaces ─────────────────────────
 /** Is the straight line from the lamp to p cut by the box? In the box's own frame, up to its top. */
-function cutBy(B, lx, ly, lz, px, py, pz) {
-  const ax = lx - B.x, az = lz - B.z, bx = px - B.x, bz = pz - B.z;
+const cutBy = (B, l, px, py, pz) => { CB[0] = px; CB[1] = py; CB[2] = pz; return cutIn(B, l); }, CB = new Float64Array(3);
+function cutIn(B, l) {
+  const lx = l.x, ly = l.y, lz = l.z, px = CB[0], py = CB[1], pz = CB[2], ax = lx - B.x, az = lz - B.z, bx = px - B.x, bz = pz - B.z;
   const x0 = ax * B.c - az * B.s, z0 = ax * B.s + az * B.c, dx = bx * B.c - bz * B.s - x0, dz = bx * B.s + bz * B.c - z0;
   let t0 = 0, t1 = 1;
   if (Math.abs(dx) < 1e-6) { if (Math.abs(x0) > B.hw) return false; } else { const a = (-B.hw - x0) / dx, b = (B.hw - x0) / dx; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); }
@@ -57,17 +59,18 @@ function sources(posts, boxes) {
   });
 }
 /** Lamplight (a number: the light has one colour) on a point with normal n, from the sources in `near`. */
-function lightAt(near, x, y, z, nx, ny, nz) {
-  let sum = 0; const px = x + nx * 0.06, py = y + ny * 0.06, pz = z + nz * 0.06, w = LAMPLIGHT.wrap;
+const lightAt = (near, x, y, z, nx, ny, nz) => { NUM[0] = x; NUM[1] = y; NUM[2] = z; NUM[3] = nx; NUM[4] = ny; NUM[5] = nz; lightIn(near); return NUM[0]; };   // (regs.js: numbers handed on without garbage)
+function lightIn(near) {
+  const x = NUM[0], y = NUM[1], z = NUM[2], nx = NUM[3], ny = NUM[4], nz = NUM[5]; let sum = 0; const px = x + nx * 0.06, py = y + ny * 0.06, pz = z + nz * 0.06, w = LAMPLIGHT.wrap;
   for (const l of near) {
     const dx = l.x - x, dy = l.y - y, dz = l.z - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= l.reach) continue;
     const nl = ((nx * dx + ny * dy + nz * dz) / Math.max(d, 0.05) + w) / (1 + w); if (nl <= 0) continue;
     const f = 1 - d / l.reach, v = l.k * f * f * (1.5 - 0.5 * f) * (nl < 0.25 ? nl * 2.2 : 0.4 + 0.6 * nl); if (v < 0.004) continue;
-    let cut = l.last !== null && cutBy(l.last, l.x, l.y, l.z, px, py, pz);   // (the house that was in the way last is most often in the way again)
-    if (!cut) for (let i = 0; i < l.near.length; i++) if (l.near[i] !== l.last && cutBy(l.near[i], l.x, l.y, l.z, px, py, pz)) { cut = true; l.last = l.near[i]; break; }
+    let cut = l.last !== null && cutBy(l.last, l, px, py, pz);   // (the house that was in the way last is most often in the way again)
+    if (!cut) for (let i = 0; i < l.near.length; i++) if (l.near[i] !== l.last && cutBy(l.near[i], l, px, py, pz)) { cut = true; l.last = l.near[i]; break; }
     if (!cut) sum += v;
   }
-  const f = ny > 0.7, kn = f ? 0.5 : 0.24; return sum > kn ? kn + (sum - kn) * (f ? 0.25 : 0.14) : sum;   // a wall right beside a lamp, or between two, does not burn out
+  const f = ny > 0.7, kn = f ? 0.5 : 0.24; NUM[0] = sum > kn ? kn + (sum - kn) * (f ? 0.25 : 0.14) : sum;   // a wall right beside a lamp, or between two, does not burn out
 }
 /** Lay the light of `src` on triangles [t0, t1) of the solid target b; put(three corners: x, y, z, r, g, b, light; the triangle's number) takes each lit piece. */
 function* litTriangles(b, tris, src, put, over, seen, H, grid = gridOf(src), list = null) {

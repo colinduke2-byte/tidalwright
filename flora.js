@@ -577,14 +577,25 @@ function waterIndex(K) {
     return false;
   };
 }
+/** The island's colliders so far as rows of plain numbers (rounds: x, z, r; boxes: x, z, the turn's cosine and sine, half sizes): thousands of plants ask
+ *  for every one of them, and a record's numbers, read from records of many shapes, are a garbage object each. A list only grows, or loses some and
+ *  closes up: then the last one is not where it was, and it is read anew. */
+const ROUNDS = new WeakMap(), BOXES = new WeakMap();
+const roundRow = (A, i, o) => { A[i] = o.x; A[i + 1] = o.z; A[i + 2] = o.r || 0; }, boxRow = (A, i, b) => { A[i] = b.x; A[i + 1] = b.z; A[i + 2] = Math.cos(b.rot || 0); A[i + 3] = Math.sin(b.rot || 0); A[i + 4] = b.hw; A[i + 5] = b.hd; };
+function tableOf(M, K, O, w, put) {
+  let T = M.get(K); if (!T) M.set(K, T = { of: null, last: null, m: 0, n: 0, a: new Float64Array(64 * w) });
+  if (T.of !== O || T.m > O.length || (T.m > 0 && O[T.m - 1] !== T.last)) { T.of = O; T.m = 0; }
+  if (T.m < O.length) {
+    if (T.a.length < O.length * w) { const b = new Float64Array(O.length * 2 * w); b.set(T.a); T.a = b; }
+    for (let i = T.m; i < O.length; i++) put(T.a, i * w, O[i]); T.m = O.length; T.last = O[T.m - 1];
+  }
+  T.n = T.m * w; return T;
+}
 /** Is (x, z) clear of the island's colliders, walks, docks and (Driftwood Key) the building plots? r: the plant's own radius. */
 export function clearOf(K, x, z, r) {
-  for (const o of K.obstacles) { const rr = (o.r || 0) + r + 0.4; if (Math.abs(o.x - x) < rr && Math.abs(o.z - z) < rr && (o.x - x) ** 2 + (o.z - z) ** 2 < rr * rr) return false; }
+  { const T = tableOf(ROUNDS, K, K.obstacles, 3, roundRow), A = T.a; for (let i = 0; i < T.n; i += 3) { const rr = A[i + 2] + r + 0.4, dx = A[i] - x, dz = A[i + 1] - z; if (Math.abs(dx) < rr && Math.abs(dz) < rr && dx ** 2 + dz ** 2 < rr * rr) return false; } }
   for (const o of K.ctx?.obstacles || []) { const rr = (o.r || 0) + r + 0.4; if ((o.x - x) ** 2 + (o.z - z) ** 2 < rr * rr) return false; }   // Driftwood Key: world.js's own palms, boulders, hut
-  for (const b of K.boxes) {
-    const dx = x - b.x, dz = z - b.z, c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0), lx = dx * c - dz * s, lz = dx * s + dz * c;
-    if (Math.abs(lx) < b.hw + r + 0.5 && Math.abs(lz) < b.hd + r + 0.5) return false;
-  }
+  { const T = tableOf(BOXES, K, K.boxes, 6, boxRow), A = T.a; for (let i = 0; i < T.n; i += 6) { const dx = x - A[i], dz = z - A[i + 1], c = A[i + 2], s = A[i + 3], lx = dx * c - dz * s, lz = dx * s + dz * c; if (Math.abs(lx) < A[i + 4] + r + 0.5 && Math.abs(lz) < A[i + 5] + r + 0.5) return false; } }
   for (const w of K.walk) if (x > w.x0 - r - 1 && x < w.x1 + r + 1 && z > w.z0 - r - 1 && z < w.z1 + r + 1) return false;
   for (const d of K.docks) if (Math.hypot(d.x - x, d.z - z) < 14 + r) return false;
   if (K.I.kind === 'home') for (const [px, pz, pr] of HOME_CLEAR) if (Math.hypot(px - x, pz - z) < pr + r) return false;

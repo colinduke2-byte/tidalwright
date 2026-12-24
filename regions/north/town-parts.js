@@ -11,7 +11,7 @@
 //   COL, loc, P2, post, path, hungFish, cords, Quads   shared with town.js
 import * as THREE from 'three';
 import * as S from '../../shore.js';
-import { craftIn } from '../../npcboats.js';   // the town's rowing boats
+import { craftInSteps } from '../../npcboats.js';   // the town's rowing boats
 
 const C = S.C;
 export const COL = {
@@ -200,9 +200,10 @@ function drain(b, plan, run, H, rng) {
   Q.flush(b);
 }
 /** One of the town's rowing boats, 4.6 m (npcboats.js): clinker, sharp at both ends, a light sheer strake over tarred planks. Keel up, or upright on chocks with her oars. */
-function faering(b, B, H, rng) {
+const craftParts = function* (tick, ...o) { const g = craftInSteps(...o); while (!g.next().done) yield* tick(); };
+function* faering(b, B, H, rng, tick) {
   const P = loc(B.x, B.z, B.ry), L = 4.6, tar = rng() < 0.5, g0 = H(...P(0, -L / 2)), g1 = H(...P(0, L / 2)), y = (g0 + g1) / 2, slope = -Math.atan2(g1 - g0, L);   // (a boat lies along the beach's slope)
-  craftIn(b, 'faering', { hull: tar ? '#4a3d33' : '#7a5a3c', trim: tar ? '#b35a3a' : '#5f7f78', seed: Math.round(B.x), bare: !B.up }, 1, B.x, y + (B.up ? 0.27 : 0.84), B.z, B.ry, slope, B.up ? 0 : Math.PI);
+  yield* craftParts(tick, b, 'faering', { hull: tar ? '#4a3d33' : '#7a5a3c', trim: tar ? '#b35a3a' : '#5f7f78', seed: Math.round(B.x), bare: !B.up }, 1, B.x, y + (B.up ? 0.27 : 0.84), B.z, B.ry, slope, B.up ? 0 : Math.PI);
   if (B.up) for (const v of [-1.1, 1.1]) for (const s of [-1, 1]) { const [x, z] = P(s * 0.4, v); box(b, x, H(x, z) + 0.12, z, 0.2, 0.34, 0.3, COL.woodD, B.ry, 0, -s * 0.4); }   // chocks
   else for (const v of [-1.5, 1.5]) { const [x, z] = P(0, v); box(b, x, H(x, z) + 0.05, z, 1.7, 0.16, 0.16, COL.woodD, B.ry); }
 }
@@ -311,7 +312,7 @@ export function* dressStreet(b, plan, H, rng, tick) {
   for (const R of plan.hay) hayRack(b, R, H, rng);
   yield* tick();
   drystone(b, plan.fold.pts, 1.05, STREET.thick, H, rng); yield* tick();
-  for (const B of plan.boats) faering(b, B, H, rng);
+  for (const B of plan.boats) { yield* faering(b, B, H, rng, tick); yield* tick(); }
   yield* tick();
   for (const q of plan.clutter) clutter(b, q, H, rng);
   yield* tick();
