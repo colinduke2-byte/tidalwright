@@ -531,13 +531,13 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       if (my.netT > NET_REST) { if (!player.lie) player.lie = my.lie = { h: 0.02, prop: 0, yaw: boat.heading }; my.lie.yaw = boat.heading; } else if (my.lie) { if (player.lie === my.lie) player.lie = null; my.lie = null; }
     }
     if (my.ex || my.ez) { const k = Math.exp(-dt * 9); my.ex *= k; my.ez *= k; if (Math.abs(my.ex) + Math.abs(my.ez) < 0.004) my.ex = my.ez = 0; }
-    // A seat (seatAt): stand still at it with nothing in hand and you sit down on it; a step and you are up again
+    // A seat (seatAt): stand still at it with nothing in hand and you sit down on it; a step and you are up again. With a rod you sit if you fish the way the seat faces, and get up to cast
     let sx = 0, sz = 0, B = DECK && DECK.seats ? seatAt(DECK, my.lx, my.lz) || (my.sit > 0 ? my.seatB : null) : null; if (B !== my.seatB && dt > 0) { my.seatB = B; my.rest = 0; if (!B) my.sit = 0; }
     if (B && dt > 0) {
-      const near = !has && seatAt(DECK, my.lx, my.lz) === B && player.tool !== 'rod' && !player.aiming && !player.using?.act && !my.pend;
+      const rod = player.tool === 'rod', near = !has && seatAt(DECK, my.lx, my.lz) === B && (!rod || (Math.abs(wrapPi(player.facing - h - B.f)) < (my.sit > 0 ? 0.9 : 0.6) && !(player.fishing?.debug?.state === 'charge'))) && !player.aiming && !player.using?.act && !my.pend;
       my.rest = near ? (my.rest || 0) + dt : 0;
       const to = my.rest > B.wait ? 1 : 0; my.sit = (my.sit || 0) + clamp(to - (my.sit || 0), -dt * 3.2, dt * 1.7);
-      if (my.rest > B.wait - 0.3) player.using = { x: my.lx + 6 * Math.sin(B.f), z: my.lz + 6 * Math.cos(B.f), act: null, t: 0.5 };   // facing the seat's way
+      if (my.rest > B.wait - 0.3 && !rod) player.using = { x: my.lx + 6 * Math.sin(B.f), z: my.lz + 6 * Math.cos(B.f), act: null, t: 0.5 };   // facing the seat's way
     }
     const k = B ? (my.sit || 0) : 0, floor = deckY(my.lz, my.lx);
     if (k > 0) { const e = k * k * (3 - 2 * k); seatSpot(DECK, B, my.lx, my.lz, _seat); sx = (_seat.x - my.lx) * e; up += (_seat.y - floor - up) * e; sz = (_seat.z - my.lz) * e; }
