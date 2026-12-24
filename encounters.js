@@ -1064,6 +1064,7 @@ function sounding(o, t, from, top, tail) {
 // ---- dolphins: ride the bow wave, leap ahead of the boat; circle a still boat; then peel away ----
 function makeDolphins(K, c, forced) {
   const sp = specOf('dolphin'); if (!sp) return null;
+  if (!forced) for (let k = 0; k < 20; k++) { const a = k / 10 * TAU, r = k < 10 ? 20 : 45; if (K.ground(c.x + Math.sin(a) * r, c.z + Math.cos(a) * r) > -3) return null; }   // (none come in beside a quay or a beach)
   // no two meetings alike: how many come, how long they stay and what they are in the mood for. Playful ones leap often and high, some
   // spin; steady ones sit on the bow wave and hardly leave it; ones passing by take a look, a short ride, and lose interest.
   const N = 3 + Math.floor(rand() * 4), mq = rand(), M = mq < 0.45 ? { leap: [4, 12], high: [1.2, 2.1], spin: 0.4, side: 0.35, ride: [48, 72] } : mq < 0.75 ? { leap: [9, 18], high: [0.9, 1.5], spin: 0.15, side: 0.2, ride: [58, 85] } : { leap: [6, 13], high: [1.0, 1.7], spin: 0.25, side: 0.5, ride: [28, 42] };
