@@ -15,6 +15,7 @@
 //                                  also turns veer toward its run; wind m/s before the eased gusts; air (degrees C, or null where the
 //                                  climate sets none), snow (0..1, the share of rain falling as snow) and smoke (0..1, sea smoke))
 //   weather.setVoyage(v) / .voyage the open-sea voyage (Phase 11 task 3.2): v = { seed, from: {x, z}, to: {x, z} (global metres),
+import { HAZE } from './horizon.js';
 //                                  day, time?, prevailingDir? } or null. While set, routeFronts(v) crosses the route and the swell
 //                                  holds state.wave at 1.1..1.4; with none set nothing here changes. weather.forecast() for the planner.
 //   routeFronts(v), routeForecast(v)   pure: the voyage's fronts (global metres, weather time) and the planner's forecast of them
@@ -687,6 +688,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   group.add(rain.mesh, spindrift.mesh, bolt.mesh, smoke.mesh); scene.add(group);
 
   // Eased local values. They start at fair weather and stay bit-exact there until a cell arrives.
+  const fogOff = new THREE.Vector3();
   const cur = { sigma: 0, fog: 0, veer: 0, speedK: 1, wave: 1, chop: 1, cloud: 0, rain: 0, cap: 0, fall: 0, snow: 0, smoke: 0 };
   const tgt = { sigma: 0, fog: 0, veer: 0, fall: 0, fallDir: 0, smoke: 0 };
   let fallDir = 0, air = null;
@@ -904,6 +906,9 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       if (squalls) { sqX = focus ? focus.x : 0; sqZ = focus ? focus.z : 0; squalls.update(sqJump ? 1e9 : dt, sqX, sqZ, T, wetAbout, Math.max(cur.cloud, cur.fog), PREVAILING_TOWARD, cur.cloud); sqJump = false;
         // The lightning in a squall some way off: its thunder comes after it, low and faint, when it is near enough to hear at all.
         for (const s of squalls.slots) { const f = s.k > 0.3 && s.id >= 0 ? s.flash : 0; if (f > 0.35 && !s.lit && s.d < 6500) audio.thunder(s.d / 340, 0, 0.45 * (1 - s.d / 7500) * s.k); s.lit = f > 0.05; } }
+      // The banks a fog lies in (horizon.js twSky) drift with the wind across the line of sight and change slowly; a squall's dark is gone by then.
+      { const H = HAZE.storm.value, f = cur.fog * (1 - cur.rain), o = fogOff, k = 0.0035 * (0.6 + 0.25 * speed) * dt; o.x = (o.x + Math.cos(dir) * k) % 1000; o.y = (o.y - Math.sin(dir) * k) % 1000; o.z = (o.z + 0.02 * dt) % (2 * Math.PI);
+        if (f > 0.3) H.set(o.x, o.y, o.z, -sstep(0.3, 0.9, f)); else H.w = H.w > 0 ? H.w * (1 - f / 0.3) : 0; }
       // A snow shower shuts the view in as fog does, white, and more than rain of the same strength.
       const thick = cur.snow > 0 && cur.rain > 0 ? Math.max(cur.fog, 0.86 * cur.snow * sstep(0, 0.7, cur.rain)) : cur.fog;
       sky?.setWeather?.({ cloud: cur.cloud, rain: cur.rain, fog: thick, flash: L.flash });
@@ -916,7 +921,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
 
       const under = camera.position.y < SEA.y + 0.1 || SHARED.diveMix.value > 0.5 || SHARED.indoors.value > 0.5;   // (below deck: no rain in the cabin)
       rain.update(dt, camera, under ? 0 : cur.rain, wind.dir, wind.speed, cur.snow);
-      smoke.update(dt, camera, under ? 0 : cur.smoke, wind.dir, wind.speed);
+      smoke.update(dt, camera, under ? 0 : Math.max(cur.smoke, 0.7 * sstep(0.45, 0.95, cur.fog) * (1 - cur.rain)), wind.dir, wind.speed);
       // Rain on things (wet.js). By the weather clock, so a night slept through dries the deck; not in the cabin; snow does not soak.
       { const step = clamp(T - wetT, 0, DAY_SECONDS), wetRain = cur.rain * (1 - cur.snow); wetT = T; wet = stepWet(wet, step, wetRain, 1 - SHARED.night.value - 0.6 * cur.cloud, wind.speed);
         // Snow lies where it falls and thaws after (wet.js stepSnow); the thaw leaves things damp. A load finds it as the weather would have left it.

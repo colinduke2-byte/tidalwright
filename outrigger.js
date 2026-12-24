@@ -35,7 +35,7 @@ export const OUTRIGGER = {
   mastZ: 1.3, mastTop: 4.15, boomY: 1.2, tillerY: 0.6,   // tillerY: the steering paddle's frame (ship.js model.tiller) over STERN_Z
   // The sprit sail, in the boom pivot's frame (on the mast's axis at the boom's height): [y, z]. x: the cloth hangs this far to
   // port of the mast's axis. The boom runs aft from the tack to the clew; snotter: where the sprit's heel is held on the mast.
-  sail: { x: 0.06, tack: [0.03, 0.05], throat: [2.62, 0.03], peak: [3.2, -2.75], clew: [0.04, -2.95], snotter: [0.5, 0.03] },
+  sail: { x: 0.06, tack: [0.03, 0.05], throat: [2.3, 0.03], peak: [3.28, -2.42], clew: [0.04, -2.95], snotter: [0.5, 0.03] },
   // The float: its axis at x, from z0 (aft) to z1, radius r, its middle's centre y (half under water); its fore end lifts by lift.
   float: { x: 2.45, z0: -1.5, z1: 2.9, r: 0.16, y: 0.05, lift: 0.14 },
   booms: [-0.3, 2.4],         // the two booms' z (between them: the platform; aft of the aft one: the paddles' station)
@@ -202,7 +202,8 @@ export function buildSprit(material, K) {
   const boom = BB.mesh(material), sprit = SB.mesh(material);
   const snotter = V(0.03, L.snotter[0], L.snotter[1]);
   const quad = { tack, throat, peak, clew, stowThroat: V(L.x, L.tack[0] + 0.1, L.tack[1] + 0.03), stowPeak: V(L.x, L.clew[0] + 0.1, L.clew[1] + 0.3), yard: null, yardUp: 0,
-    full: K.MAST_TOP - K.BOOM_Y - 0.3 - 0.12, keep: { side: 1, r: L.x - 0.002, z0: 0.38, fall: 0.6, top: O.mastTop - O.boomY } };
+    full: K.MAST_TOP - K.BOOM_Y - 0.3 - 0.12, keep: { side: 1, r: L.x - 0.002, z0: 0.12, fall: 0.5, top: O.mastTop - O.boomY },
+    belly: 1.6, free: 0.8, roach: 0.05 };   // (loose cloth: a full belly, and a head that no spar holds straight)
   const lug = { boom, yard: sprit, quad, triangles: BB.triangles + SB.triangles, sheetBoom: V(L.x, by(-2.3) - 0.085, -2.3), sprit, snotter,
     sheetTo: V(0, O.seat + 0.1, -0.72), ensignAt: V(O.staff.x, O.staff.top - 0.2 * 0.32, O.staff.z - 0.04) };
   layDown(lug, peak);
