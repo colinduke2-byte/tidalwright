@@ -219,6 +219,7 @@ const CORAL_VERT = `#include <begin_vertex>
   vCoK = aK; vCoN = objectNormal; vCoO = position; vCoS = 0.0;
   #ifdef USE_INSTANCING
     vCoO *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+    if (aK.x > 11.5 && aK.x < 12.5) vCoN /= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));   // (a stretched slab of rock: the pattern is laid on by how it leans once stretched)
     if (aK.x > 12.5 && uTwUw.x < 0.5) transformed.xz *= mix(1.0, ${CANOPY.spread.toFixed(2)}, aK.z);   // (from above the water a patch is a loose thicket, its last colonies scattered on the sand)
     if (aK.x > 12.5 && uTwUw.x > 0.5) transformed *= smoothstep(26.0, 42.0, length(instanceMatrix[3].xyz - cameraPosition));   // (to a diver a patch is colour in the distance: near by, where the corals themselves stand, it draws in to nothing)
     vCoS = fract(instanceMatrix[0].x * 3.1 + instanceMatrix[0].z * 1.7 + vCoO.x * 0.0);
