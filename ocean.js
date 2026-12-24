@@ -1276,8 +1276,9 @@ const WATER_FRAG = /* glsl */`
       // (the smoothed rim of a pile or a hull above the water is a pixel wide and has the depth of what is behind it: it drew a dotted ghost of that edge. Close by, a pixel either side is looked at too)
       if (camDist < 40.0) {
         vec2 e = vec2(1.5 * uGrabPx.x, 0.0);
-        float nb = (min(twViewZ(texture2D(uGrabDepth, ruv - e).r), twViewZ(texture2D(uGrabDepth, ruv + e).r)) - zW) * toPath;
-        if (nb < 0.0 || (nb * cosT < 0.36 && thick1 - nb > 0.4)) thick1 = min(thick1, 0.0);   // (in the air, or so close under the surface that it is not shifted itself)
+        float zl = twViewZ(texture2D(uGrabDepth, ruv - e).r), zr = twViewZ(texture2D(uGrabDepth, ruv + e).r), nb = (min(zl, zr) - zW) * toPath;
+        if (thick1 - nb > 0.4) { if (nb * cosT < 0.36) ruv += (zl < zr ? 1.4 : -1.4) * e; }   // (that edge is in the air, or so close under the surface that it is not shifted itself: a step aside, onto what is behind it)
+        else if (nb < 0.0) thick1 = min(thick1, 0.0);
       }
       float ok = smoothstep(0.0, 0.05, thick1);                                            // behind the water there: usable
       vec4 seen4 = texture2D(uGrabTex, ruv); if (ok < 1.0) seen4 = mix(texture2D(uGrabTex, suv), seen4, ok);   // (the straight one is only read where it is used)
@@ -1307,6 +1308,13 @@ const WATER_FRAG = /* glsl */`
       // The light crosses the water twice: down from the surface to the seabed along the sunbeam (about the depth there),
       // then back up to the eye (th). The seabed's own colour is washed toward its plain brightness by the water between
       // (scattering), and that brightness the water then colours: pale sand turns turquoise, dark reef and grass stay dark.
+      // Looking far along shallow water the eye does not see down into it: what stands on the bottom (piles, boulders, coral) dissolves into the
+      // colour the water has over plain sand there. Not near the boat, nor from a masthead or a hill, and a living reef keeps some of itself.
+      float gz = (1.0 - smoothstep(0.035, 0.13, V.y)) * smoothstep(30.0, 110.0, camDist) * (1.0 - uDive) * (1.0 - kelp) * (1.0 - 0.45 * reef * smoothstep(0.03, 0.08, V.y));
+      if (gz > 0.0) {
+        float gd = max(depth, 0.0) / cosT;
+        th = mix(th, max(th, min(gd, th + 12.0)), gz); seen = mix(seen, vec3(0.62, 0.56, 0.44) * uSeaKey, 0.93 * gz * smoothstep(0.3, 1.2, gd));
+      }
       float seenL = dot(seen, vec3(0.2126, 0.7152, 0.0722)), pale = smoothstep(${glf(SEA_LOOK.reefLo)}, ${glf(SEA_LOOK.reefHi)}, seenL / max(uSeaKey, 0.03));
       // reefK: what is dark near by under clear water and is no living reef: a shadow on the sand, bare rock, grass. It keeps its own light (sand in
       // a boat's shadow is dark enough), cooled a little: the blue of the sky and the water is all that still reaches it.
