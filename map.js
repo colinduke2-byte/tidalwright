@@ -19,6 +19,7 @@
 // Waypoint: state.g.waypoint = { x, z } or null at home; away it carries its region and an origin mark (worldchart-rules.js
 // markWaypoint, Phase 12 3.1), so one set on the open sea marks the same water after the origin shifts. Charts bought at the market
 // (charts.js, state.g.charts) are re-applied on load; a far region's chart when you first come into that region.
+import { turns } from './reward-turns.js';
 import { PALETTES } from './character.js';
 import { createEdgeMarker } from './boat-marker.js';
 import { islands as regionIslands, zones as regionZones, zoneAt, inShape, REGION, worldId, onWorldChange } from './region.js';   // Phase 11 (2.5): the current region's chart
@@ -899,7 +900,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
         if (scanT <= 0) { scanT = 0.5; if (time > 2) scan(); }
         if (changed || dirtySave) mark();
         toastT -= dt;
-        if (toasts.length && toastT <= 0 && time > 2.5) { state.emit('message', toasts.shift()); toastT = 3.4; }
+        if (toasts.length && toastT <= 0 && time > 2.5 && !turns.busy()) { state.emit('message', toasts.shift()); toastT = 3.4; }
       }
       buildSome(isOpen ? 20 : 3, dt, isOpen);
       lastSigCheck += dt;

@@ -369,7 +369,7 @@ export const MODULES = {
   'chandlery-ui.js': ['global', 'the table row of the chandlery and the bench supplies (Phase 14 shops, group C)'],
   'shop-text.js': ['global', 'data only: the shop helper, market and bag words'],
   'trade-words.js': ['global', 'data only: the fish buyers\' words (Phase 14 shops, group B)'],
-  'reward-turns.js': ['global', 'reward notices, one after another'],
+  'reward-turns.js': ['global', 'notices one after another; asks the page whether one is up'],
   'quests-more.js': ['global', 'the later side quests, each with its own switch'],
   'quest-parts.js': ['home-bound', 'ISL by id: the step kinds those quests share'],
   'surface.js': ['global', 'grain, rope lay and boards in the boats\' own shading'],

@@ -17,6 +17,8 @@ const adv = (s) => ev((s) => { for (let i = 0; i < s * 10; i++) window.__tw.adva
 
 // ---- 5 the morning card (first, it is the first thing a new day shows)
 {
+  // (no card on the first day, and a lesson waits until it can be used: a second morning, a sailed route, some practice)
+  await ev(() => { const tw = window.__tw, s = tw.state; s.g.day = 2; (s.g.travel ||= { v: 1, routes: {} }).routes['a~b'] = { km: 1, sec: 60, n: 1 }; s.g.skills.p.sailing = 1; });
   await adv(10);
   const r = await ev(() => ({ el: document.querySelector('.tw-tip-card')?.textContent, on: document.querySelector('.tw-tip-card')?.classList.contains('show'), t: JSON.stringify(__tw.state.g.tips) }));
   ok('morning: the first tip is a pause menu tip and shows as a card', r.on && /Travel and crew/.test(r.el), r.el);

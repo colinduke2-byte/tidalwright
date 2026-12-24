@@ -19,6 +19,7 @@ import { islands as regionIslands, zoneAt, islandNear, warmWater, life as region
 import { DAY_SECONDS } from './state.js';
 import { potMaxOf } from './home-perks.js';   // the net loft on the Key: more pots than TUNE.potMax
 import { FX as SKILL_FX } from './skills.js';   // agent char: the spotting skill sees debris and frenzies from further off
+import { turns } from './reward-turns.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { coopHub } from './coophome.js';           // coophome: the sleep vote
 import { potPlace } from './one-save.js';
@@ -435,8 +436,8 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   api.addUpdater = (f) => updaters.push(f);   // every activity adds its per-frame work and its reset here
   // Announcements that arrive on their own (a frenzy, floating debris, a bird, a storm gone by) queue, so one never hides another.
   // Nor does one overwrite a message someone else just put up (a lookout's call, a fish landed): it waits until that has been read.
-  const heldBack = () => noticeT > 0 || (!!player && !!player.message && (player._t ?? 0) - (player.messageAt ?? -1e9) < 3.3);
-  const notice = (text) => { if (guided() && noteHeld('notice')) return; if (!heldBack() && !noticeQ.length) { say(text); } else if (noticeQ.length < 4) noticeQ.push(text); };
+  const heldBack = () => turns.busy() || noticeT > 0 || (!!player && !!player.message && (player._t ?? 0) - (player.messageAt ?? -1e9) < 3.3);
+  const notice = (text) => { if (guided() && noteHeld('notice')) return; if (!heldBack() && !noticeQ.length) { say(text); } else if (noticeQ.length < 8) noticeQ.push(text); };
   updaters.push((dt) => { if (noticeT > 0) noticeT -= dt; if (!heldBack() && noticeQ.length) { say(noticeQ.shift()); } });
   api.onReload = (f) => loaders.push(f);
   let T = 0;                                  // seconds since the module started (animation only; never game logic)
