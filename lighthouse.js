@@ -34,6 +34,7 @@ import { kbd } from './controls-settings.js';   // hints show the player's chose
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
 import { lightsLayer, lightPoint, LIGHTS, hash, vnoise } from './town-kit.js';   // the soft light points (the lamp and the stair windows at night, near and far)
+import { goodPic } from './shop-pics.js';   // a small picture for each thing on sale
 
 CAYS.hooks.tower = true;   // this module draws the tower (see the header)
 
@@ -857,7 +858,7 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
   if (market && market.addTab) market.addTab({ id: 'lamp-oil', label: 'Lamp oil',
     render() {
       const own = has('oil'), can = state.g.money >= OIL_PRICE;
-      return `<p class="twm-hint top">Lamp oil for lanterns and lighthouse lamps. One can fills the Lantern Cays lamp.</p><div class="twm-rows"><div class="twm-row"><div class="twm-name"><b>Can of lamp oil</b><span>${own ? 'You have a can.' : 'About ten litres, sealed.'}</span></div>`
+      return `<p class="twm-hint top">Lamp oil for lanterns and lighthouse lamps. One can fills the Lantern Cays lamp.</p><div class="twm-rows"><div class="twm-row">${goodPic('lampoil')}<div class="twm-name"><b>Can of lamp oil</b><span>${own ? 'You have a can.' : 'About ten litres, sealed.'}</span></div>`
         + (own ? '<div class="twm-val dim">Owned</div>' : `<div class="twm-val${can ? '' : ' dim'}">${OIL_PRICE}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="buy-oil" data-key="oil">Buy</button>`) + '</div></div>';
     },
     act(a) { if (a !== 'buy-oil') return undefined; const r = buyOil(); return r.ok ? { note: 'You bought a can of lamp oil. Take it to the lamp room at Lantern Cays.' } : { note: r.reason, bad: true }; } });

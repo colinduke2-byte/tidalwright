@@ -377,7 +377,7 @@ export const MODULES = {
   'chandlery-ui.js': ['global', 'the table row of the chandlery and the bench supplies (Phase 14 shops, group C)'],
   'shop-text.js': ['global', 'data only: the shop helper, market and bag words'],
   'trade-words.js': ['global', 'data only: the fish buyers\' words (Phase 14 shops, group B)'],
-  'reward-turns.js': ['global', 'reward notices, one after another'],
+  'reward-turns.js': ['global', 'notices one after another; asks the page whether one is up'],
   'quests-more.js': ['global', 'the later side quests, each with its own switch'],
   'quest-parts.js': ['home-bound', 'ISL by id: the step kinds those quests share'],
   'surface.js': ['global', 'grain, rope lay and boards in the boats\' own shading'],
@@ -435,6 +435,7 @@ export const MODULES = {
   'regions/coral/growth.js': ['global', 'the shapes and surfaces of the corals, fans and whips garden.js plants'],
   'regions/coral/ledges.js': ['global', 'ledges and caves standing out of the coral chain\'s great walls, drawn under water only'],
   'regions/coral/shoals.js': ['global', 'the fish close round a diver on the coral chain\'s reefs: clouds, schools, grazers, cleaning stations; drawn under water only'],
+  'regions/coral/wallgrowth.js': ['global', 'what grows on the coral chain\'s great walls: fans, whips, plates in tiers, sponges and crusts, in crowds along the ledges; drawn under water only'],
   'regions/coral/landfall.js': ['global', 'Ringwater as it is raised from the open sea: the cloud over the lagoon, breakers on the outer reef, terns over the pass, two canoes outside it'],
   'regions/coral/grove.js': ['global', 'the undergrowth close round whoever walks on the coral islands: pandanus, ti, ferns, taro, naupaka, fallen fronds'],
   'regions/coral/folk-life.js': ['global', 'how the people of Brightwater and Ravenhithe live their day: spots, meals, the way in out of a storm (from the shared weather clock), noticing you; village.js and regions/north/town.js run on it'],
@@ -496,6 +497,7 @@ export const MODULES = {
   'regions/north/islands/fjordland.js': ['global', 'Longfjord\'s generator (task 1.2): the fjord walls, snow, the glacier and the Ice Wall, Ravenhithe\'s shelf, the far model'],
   'regions/north/islands/skerries.js': ['global', 'the Skerries\' generator (task 1.2): the low rocks, Puffin Stack, the seal ledges'],
 
+  'skyline.js': ['global', 'what the land hides round the player: tiles, plants, stones and the sea behind a hill are not drawn; reads only the ground and the current region\'s islands'],
   // Phase 13 task 1.6
   'coldwater.js': ['generic', 'cold water and the drysuit: the meter fills only where the current region\'s look.water.temp is set (none at home, the open sea or the coral chain); region fires from the package\'s town.fires and ctx.cold.addWarmth'],
   'coldwear.js': ['global', 'warm clothes in the cold north: what a sailor puts on over the chosen look while the north\'s climate rules, and the queue that dresses a rig in slices (pure)'],

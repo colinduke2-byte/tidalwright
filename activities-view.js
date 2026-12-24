@@ -74,7 +74,7 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
   const findMeshes = {};
   const findMesh = (kind) => {
     if (findMeshes[kind]) return findMeshes[kind];
-    const geo = kind === 'lump' ? lump() : S.libGeo(kind).geo, im = new THREE.InstancedMesh(geo, S.mats().solid2, FINDS_MAX);
+    const geo = kind === 'lump' ? lump() : S.libGeo(kind).geo, im = new THREE.InstancedMesh(geo, S.twinMaterial(S.mats().solid2, 'icol'), FINDS_MAX);
     im.name = 'activity-finds-' + kind; im.count = 0; im.visible = false; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true; root.add(im); return (findMeshes[kind] = im);
   };
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();

@@ -646,14 +646,14 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
 
   // ---- instanced bits: plot stakes, gather heaps, scaffolding, garden crops
   const stakeGeo = (() => { const b = new S.Builder(5), P = new Kit.Poly(b); P.at(0, 0, 0, 0); P.box(0, 0.55, 0, 0.09, 1.3, 0.09, Kit.PAL.woodL); P.box(0.02, 1.12, 0.06, 0.05, 0.22, 0.14, Kit.lin('#d8492e')); return b.geometry(); })();
-  const stakes = new THREE.InstancedMesh(stakeGeo, S.mats().solid, IDS.length * 4 + 1); stakes.name = 'home-stakes'; stakes.castShadow = false; stakes.frustumCulled = false; group.add(stakes);
+  const stakes = new THREE.InstancedMesh(stakeGeo, S.twinMaterial(S.mats().solid, 'inst'), IDS.length * 4 + 1); stakes.name = 'home-stakes'; stakes.castShadow = false; stakes.frustumCulled = false; group.add(stakes);
   const heapGeo = {
     driftwood: (() => { const b = new S.Builder(6), P = new Kit.Poly(b); P.at(0, 0, 0, 0); for (let i = 0; i < 4; i++) P.box(0, 0.09 + (i % 2) * 0.12, (i - 1.5) * 0.18, 1.5 - i * 0.15, 0.14, 0.14, Kit.lin(['#b9ad98', '#a89a84', '#c9bea8', '#9a8c78'][i]), { ry: i * 0.3 - 0.4 }); return b.geometry(); })(),
     stone: (() => { const b = new S.Builder(7), P = new Kit.Poly(b); P.at(0, 0, 0, 0); for (let i = 0; i < 5; i++) P.lathe((i % 3 - 1) * 0.35, 0, (i - 2) * 0.18, [[0.2, 0], [0.24, 0.1], [0.16, 0.2], [0, 0.24]], 5, Kit.lin(['#a39b8e', '#8c919b', '#b8b2a6'][i % 3])); return b.geometry(); })(),
     thatch: (() => { const b = new S.Builder(8), P = new Kit.Poly(b); P.at(0, 0, 0, 0); for (let i = 0; i < 4; i++) { P.push(0, 0.03 + i * 0.03, 0, i * 0.8); P.quad([-0.1, 0, -0.9], [0.1, 0, -0.9], [0.35, 0, 0.9], [-0.35, 0, 0.9], Kit.lin(i % 2 ? '#a98a4a' : '#8f7a3e')); P.pop(); } return b.geometry(); })(),
   };
   const heaps = {}, spots = [];
-  for (const k of ['driftwood', 'stone', 'thatch']) { const m = new THREE.InstancedMesh(heapGeo[k], S.mats().solid2, GATHER[k].spots); m.name = 'home-heaps-' + k; m.castShadow = false; m.frustumCulled = false; heaps[k] = m; group.add(m); }
+  for (const k of ['driftwood', 'stone', 'thatch']) { const m = new THREE.InstancedMesh(heapGeo[k], S.twinMaterial(S.mats().solid2, 'inst'), GATHER[k].spots); m.name = 'home-heaps-' + k; m.castShadow = false; m.frustumCulled = false; heaps[k] = m; group.add(m); }
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
   const setI = (im, i, x, y, z, ry, s, sy = s) => { _q.setFromEuler(_e.set(0, ry, 0)); im.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q, _s.set(s, sy, s))); };
   function placeStakes() {

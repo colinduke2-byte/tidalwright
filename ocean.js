@@ -1,5 +1,6 @@
 // Tidewright: ocean surface, wind and the sailing boat.
 // Conventions (shared.js): y up, sea level y = 0, metres, direction angle a = (sin a, 0, cos a).
+import { SKYLINE } from './skyline.js';
 import * as THREE from 'three';
 import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial, FAR_SHADOW_GLSL, SEA_LOOK, glf } from './shared.js';
 import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.js';
@@ -1847,6 +1848,7 @@ export function createOcean(scene, world = null) {
   // itself (layer 31); it is drawn as an always-on middle square plus 36 pieces that frustum culling can skip.
   for (const t of splitWater(mesh.geometry)) { const m = new THREE.Mesh(t, mesh.material); m.renderOrder = 1; m.name = 'tw-water-part'; mesh.add(m); }
   mesh.layers.set(31);
+  const waterParts = mesh.children.slice(); SKYLINE.watch(() => { for (let i = 0; i < waterParts.length; i++) { const m = waterParts[i], q = m.geometry.boundingSphere; m.visible = !SKYLINE.hides(mesh.position.x + q.center.x, mesh.position.z + q.center.z, q.radius - 26, mesh.position.y + 12); } });   // (the sea behind a hill; 12 m: over any wave, a rogue one too; q has 30 m to spare)
   { const skirt = new THREE.Mesh(buildWaterSkirt(), mesh.material); skirt.frustumCulled = false; skirt.renderOrder = 1; skirt.name = 'tw-water-far'; mesh.add(skirt); }
   // (post.js copies the scene under the water just before the first piece of the sea is drawn: SHARED.grab)
   const grabFirst = (r) => { if (r) field.checkCard(r); if (SHARED.grab.fn && SHARED.uw.value.x < 0.5) SHARED.grab.fn(); };

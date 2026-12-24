@@ -33,6 +33,7 @@ import { spearEase } from './fight.js';   // easier fights helper (assist.js)
 import { held } from './controls-settings.js';   // the player's chosen keys
 import { shiftXZ, shiftArray, shiftObjects, shiftInstances } from './origin.js';   // Phase 11: the moving origin (player.shift calls kit.shift)
 import { touch } from './watertouch.js';   // splashes, rings, drips, sand: one look for all of them
+import { toolPic } from './shop-pics.js';   // a small picture for each thing on sale
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -845,17 +846,17 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     let h = '<p class="twm-hint top">A clean shot from the side, behind the gill plate, holds. A shot from straight behind goes in at the tail and can tear free. Lie still on the bottom and fish come to you; G scratches the bottom to make them curious.</p><div class="twm-rows">';
     for (let i = 0; i < GEAR.length; i++) {
       const g = GEAR[i], price = state.UPGRADES.spear.price[i], next = i === lv + 1, can = next && money >= price;
-      h += `<div class="twm-row${i === lv ? ' best' : ''}"><div class="twm-name"><b>${esc(g.name)}</b> ${i === lv ? '<em>In use</em>' : i < lv ? '<small>owned</small>' : ''}<span>${esc(g.text)}<br>${gearStats(i)}</span></div>
+      h += `<div class="twm-row${i === lv ? ' best' : ''}">${toolPic('speargun')}<div class="twm-name"><b>${esc(g.name)}</b> ${i === lv ? '<em>In use</em>' : i < lv ? '<small>owned</small>' : ''}<span>${esc(g.text)}<br>${gearStats(i)}</span></div>
         ${i <= lv ? '<div class="twm-val dim">Owned</div>' : `<div class="twm-val${can ? '' : ' dim'}">${price}<small> coins</small></div>${next ? `<button class="${can ? 'go' : ''}" data-act="gun" data-key="sg-${i}">Buy</button>` : ''}`}</div>`;
     }
     for (const id of Object.keys(TIPS)) {
       const T = TIPS[id], own = !!d.tips[id], on = d.tip === id, can = money >= T.price;
-      h += `<div class="twm-row${on ? ' best' : ''}"><div class="twm-name"><b>${esc(T.name)}</b> ${on ? '<em>Fitted</em>' : '<small>spear point</small>'}<span>${esc(T.text)}</span></div>
+      h += `<div class="twm-row${on ? ' best' : ''}">${toolPic('spearpoint')}<div class="twm-name"><b>${esc(T.name)}</b> ${on ? '<em>Fitted</em>' : '<small>spear point</small>'}<span>${esc(T.text)}</span></div>
         ${own ? (on ? '<div class="twm-val dim">Fitted</div>' : `<div class="twm-val dim">Owned</div><button class="go" data-act="fit" data-tip="${id}" data-key="st-${id}">Fit</button>`)
         : `<div class="twm-val${can ? '' : ' dim'}">${T.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="tip" data-tip="${id}" data-key="st-${id}">Buy</button>`}</div>`;
     }
     const canF = money >= FLOAT_PRICE;
-    h += `<div class="twm-row"><div class="twm-name"><b>Float line</b> <small>for big fish</small><span>A long line to a float on the surface. A big fish runs with the float instead of towing you, tires against it and rarely tears free. Without one, a very big fish can rip the spear from your hand.</span></div>
+    h += `<div class="twm-row">${toolPic('float')}<div class="twm-name"><b>Float line</b> <small>for big fish</small><span>A long line to a float on the surface. A big fish runs with the float instead of towing you, tires against it and rarely tears free. Without one, a very big fish can rip the spear from your hand.</span></div>
       ${d.float ? '<div class="twm-val dim">Owned</div>' : `<div class="twm-val${canF ? '' : ' dim'}">${FLOAT_PRICE}<small> coins</small></div><button class="${canF ? 'go' : ''}" data-act="float" data-key="sf">Buy</button>`}</div>`;
     return h + '</div>';
   }

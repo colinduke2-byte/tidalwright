@@ -1179,7 +1179,7 @@ function* survey(I, world, res, rng, pace) {
       res.group.traverse((o) => {
         if (!o.isInstancedMesh || !o.name.startsWith('isle-' + key)) return;
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-        const bb = o.geometry.boundingBox, A = o.instanceMatrix.array, n = o.count, step = Math.max(1, Math.ceil(n / cap));
+        const bb = o.geometry.boundingBox, A = o.instanceMatrix.array, n = o.userData.all ?? o.count, step = Math.max(1, Math.ceil(n / cap));
         for (let k = 0; k < n; k += step) {
           const q = k * 16, sx = Math.hypot(A[q], A[q + 1], A[q + 2]), sy = Math.hypot(A[q + 4], A[q + 5], A[q + 6]);
           const it = { x: A[q + 12], y: A[q + 13], z: A[q + 14], top: A[q + 13] + bb.max.y * sy, r: Math.max(bb.max.x, bb.max.z) * sx, key: o.name };
@@ -1398,7 +1398,7 @@ export function* farmPerches(farm, res, g, pace) {
   group.traverse((o) => {
     const m = o.isInstancedMesh && /^isle-(field-wall|field-wallc|scarecrow)(-far)?$/.exec(o.name); if (!m) return;   // (near and far sets together hold every section, wherever the player is; the rails do not, they are not drawn far off)
     const h = m[1] === 'scarecrow' ? 1.42 : 1.07, A = o.instanceMatrix.array;
-    for (let k = 0; k < o.count; k++) { const q = k * 16, y = A[q + 13] + h * hyp(A[q + 4], A[q + 5], A[q + 6]); if (m[1] === 'scarecrow') for (const s of [-0.45, 0.45]) out.push({ x: A[q + 12] + A[q] * s, y: y + s * 0.03, z: A[q + 14] + A[q + 2] * s, yaw: Math.atan2(A[q + 8], A[q + 10]), occ: null, on: 'scarecrow' }); else tops.push({ x: A[q + 12], y, z: A[q + 14], yaw: Math.atan2(A[q], A[q + 2]), occ: null, on: 'wall' }); }
+    for (let k = 0, n = o.userData.all ?? o.count; k < n; k++) { const q = k * 16, y = A[q + 13] + h * hyp(A[q + 4], A[q + 5], A[q + 6]); if (m[1] === 'scarecrow') for (const s of [-0.45, 0.45]) out.push({ x: A[q + 12] + A[q] * s, y: y + s * 0.03, z: A[q + 14] + A[q + 2] * s, yaw: Math.atan2(A[q + 8], A[q + 10]), occ: null, on: 'scarecrow' }); else tops.push({ x: A[q + 12], y, z: A[q + 14], yaw: Math.atan2(A[q], A[q + 2]), occ: null, on: 'wall' }); }
   });
   tops.sort((a, b) => a.x - b.x || a.z - b.z); for (let i = 0, st = Math.max(1, tops.length / PERCH_MAX); i < tops.length; i += st) out.push(tops[Math.floor(i)]);
   yield 'farm-walls';

@@ -19,6 +19,7 @@ import { islands as regionIslands, zoneAt, islandNear, warmWater, life as region
 import { DAY_SECONDS } from './state.js';
 import { potMaxOf } from './home-perks.js';   // the net loft on the Key: more pots than TUNE.potMax
 import { FX as SKILL_FX } from './skills.js';   // agent char: the spotting skill sees debris and frenzies from further off
+import { turns } from './reward-turns.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { coopHub } from './coophome.js';           // coophome: the sleep vote
 import { potPlace } from './one-save.js';
@@ -28,6 +29,7 @@ import { rumble } from './rumble.js';
 import { held } from './controls-settings.js';
 import { ORIGIN, onShift } from './origin.js';     // the moving origin (PHASE11.md): debris is hashed by global place
 import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
+import { goodPic } from './shop-pics.js';   // a small picture for each thing on sale
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -435,10 +437,18 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   api.addUpdater = (f) => updaters.push(f);   // every activity adds its per-frame work and its reset here
   // Announcements that arrive on their own (a frenzy, floating debris, a bird, a storm gone by) queue, so one never hides another.
   // Nor does one overwrite a message someone else just put up (a lookout's call, a fish landed): it waits until that has been read.
-  const heldBack = () => noticeT > 0 || (!!player && !!player.message && (player._t ?? 0) - (player.messageAt ?? -1e9) < 3.3);
-  const notice = (text) => { if (guided() && noteHeld('notice')) return; if (!heldBack() && !noticeQ.length) { say(text); } else if (noticeQ.length < 4) noticeQ.push(text); };
-  updaters.push((dt) => { if (noticeT > 0) noticeT -= dt; if (!heldBack() && noticeQ.length) { say(noticeQ.shift()); } });
+  // Each takes its place in the one line for news (reward-turns.js), so a run of other people's news cannot keep it waiting for ever.
+  let claimed = false;
+  const reading = () => noticeT > 0 || (!!player && !!player.message && (player._t ?? 0) - (player.messageAt ?? -1e9) < 3.3);
+  const heldBack = () => turns.busy() || reading();
+  const notice = (text) => { if (guided() && noteHeld('notice')) return; if (!heldBack() && !noticeQ.length) { say(text); } else if (noticeQ.length < 8) noticeQ.push(text); };
+  updaters.push((dt) => {
+    if (noticeT > 0) noticeT -= dt;
+    if (claimed || !noticeQ.length || reading()) return;
+    claimed = true; turns.take(() => { claimed = false; if (noticeQ.length) say(noticeQ.shift()); }, 3300, 'activities');
+  });
   api.onReload = (f) => loaders.push(f);
+  api.onReload(() => { turns.drop('activities'); claimed = false; noticeQ.length = 0; noticeT = 0; });   // news of the game before is not told in the next
   let T = 0;                                  // seconds since the module started (animation only; never game logic)
 
   // Boat-local position of a world point (boat frame as player.js: +x port, +z bow).
@@ -577,7 +587,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     const a = G(), n = a.potsOwned, down = a.pots.length;
     return `<section class="twd-shop"><h3>Crab and lobster pots</h3>
       <p class="q">A pot sits on the bottom with a buoy on a line. Stand on deck, away from the helm, and press E to set one over the side, in ${TUNE.potDepth[0]} to ${TUNE.potDepth[1]} m of water on the flats, the reef or the kelp. Check it the next game day. Pots fish best on broken ground, close under a ledge.</p>
-      <div class="twd-row"><div><b>Pot</b><span>You own ${n} of ${potMaxOf(state.g)}; ${down} ${down === 1 ? 'is' : 'are'} down.</span></div>
+      <div class="twd-row twm-row">${goodPic('pot')}<div class="twm-name"><b>Pot</b><span>You own ${n} of ${potMaxOf(state.g)}; ${down} ${down === 1 ? 'is' : 'are'} down.</span></div>
       <button class="${n < potMaxOf(state.g) && state.g.money >= TUNE.potPrice ? 'go' : ''}" data-act="shore-buypot" data-key="sh-pot">Buy <small>${TUNE.potPrice}</small></button></div></section>`;
   });
   function shoreAct(a, d) {
@@ -779,7 +789,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     const out = [];
     if (rec.id === 'home') { for (const p of world.palms || []) out.push({ x: p[0], z: p[1], key: palmKey('home', p[0], p[1]) }); return out; }
     const e = world._islands && world._islands.list && world._islands.list.find((q) => q.I.id === rec.id), grp = e && e.res && e.res.group; if (!grp || !grp.traverse) return out;
-    grp.traverse((o) => { if (!o.isInstancedMesh || !o.name.startsWith('isle-palm')) return; const A = o.instanceMatrix.array, n = Math.min(o.count, 500); for (let k = 0; k < n; k++) out.push({ x: A[k * 16 + 12], z: A[k * 16 + 14], key: palmKey(rec.id, A[k * 16 + 12], A[k * 16 + 14]) }); });
+    grp.traverse((o) => { if (!o.isInstancedMesh || !o.name.startsWith('isle-palm')) return; const A = o.instanceMatrix.array, n = Math.min(o.userData.all ?? o.count, 500); for (let k = 0; k < n; k++) out.push({ x: A[k * 16 + 12], z: A[k * 16 + 14], key: palmKey(rec.id, A[k * 16 + 12], A[k * 16 + 14]) }); });
     return out;
   };
   api.palmsOf = (id) => palms.get(id) || [];

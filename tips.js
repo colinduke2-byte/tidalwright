@@ -8,6 +8,7 @@
 // of the player's mode tips have been seen, and a toast waits while a menu is open. The pure parts (tipsOf, cardTips, nextCardTip)
 // run in node (tests/discover/rules.mjs). The map mark for outpost sites is drawn by outposts.js from tips.outposts.
 import { MODES } from './modes.js';
+import { turns } from './reward-turns.js';   // one notice at a time
 import { keyText } from './controls-settings.js';
 import { MOMENT_TOASTS } from './tips-text.js';   // Phase 14 (teach): the boat tips' words, kept apart so they are reviewed as text
 export { MOMENT_TOASTS };   // "press E" in a tip reads the player's own key
@@ -36,10 +37,10 @@ export function cardTips(modeId) {
   const m = MODES[modeId] || MODES.normal;
   return [...MENU_TIPS, ...(m.tips || []).map((text, i) => ({ id: `${m.id}:${i}`, text }))];
 }
-/** The next tip not yet seen, or null when all have been. */
-export function nextCardTip(modeId, seen) {
+/** The next tip not yet seen (and, with `ready`, one that matters by now), or null. */
+export function nextCardTip(modeId, seen, ready = () => true) {
   const s = seen || {};
-  return cardTips(modeId).find((t) => !s[t.id]) || null;
+  return cardTips(modeId).find((t) => !s[t.id] && ready(t.id)) || null;
 }
 
 /** True while the guided first hour (firsthour.js, state.g.firstHour) is running: its one line at a time is the only
@@ -137,7 +138,7 @@ export function createTips({ state, player, boat, travel = null, outposts = null
   const seeIt = (flag) => { tipsOf(state).seen[flag] = 1; };
 
   // one thing at a time: a tip waits while a fish is on or the guided first hour is being offered
-  const wait = () => busy() || !!(doc && doc.querySelector && doc.querySelector('.twfh-offer.on')) || globalThis.__tw?.fishing?.state === 'fight';
+  const wait = () => turns.busy() || busy() || !!(doc && doc.querySelector && doc.querySelector('.twfh-offer.on')) || globalThis.__tw?.fishing?.state === 'fight';
   function pump(dt) {
     if (toastT > 0) { toastT -= dt; if (toastT <= 0 && toastEl) { toastEl.classList.remove('show'); gapT = TIPS.gap; } }
     if (cardT > 0) { cardT -= dt; if (cardT <= 0 && cardEl) cardEl.classList.remove('show'); }
@@ -149,10 +150,14 @@ export function createTips({ state, player, boat, travel = null, outposts = null
     }
   }
 
+  // a lesson is held until it matters: nothing is marked as seen before it is shown
+  const ready = (id) => (id === 'crew' ? !!travel?.routes?.().length : id === 'skills' ? Object.values(state.g.skills?.p || {}).some((v) => v > 0) : true);
+
   function morning() {
     const T = tipsOf(state);
     if (T.cardDay === state.g.day || state.hour() < TIPS.cardFrom || state.hour() > 12 || wait() || guiding(state) || toastT > 0 || queue.length) return;
-    const mode = state.g.mode && state.g.mode.id || 'normal', tip = nextCardTip(mode, T.card);
+    if ((state.g.day | 0) < 2 && !state.g.firstHour?.done) return;   // the first day is for looking round: no card until the next morning (or the guide is done)
+    const mode = state.g.mode && state.g.mode.id || 'normal', tip = nextCardTip(mode, T.card, ready);
     T.cardDay = state.g.day;                      // one look per morning, found or not
     if (!tip) return;
     T.card[tip.id] = 1;
@@ -186,6 +191,7 @@ export function createTips({ state, player, boat, travel = null, outposts = null
     },
     once, seen: (flag) => !!tipsOf(state).seen[flag],
     reset() {
+      toastEl?.classList.remove('show'); cardEl?.classList.remove('show'); toastT = cardT = 0;   // (nor is a tip still up from the game before)
       play = 0; queue.length = 0; run.oars = false; run.sail.reset(); const g = state.g, T = tipsOf(state); if (!g) return;
       if ((g.yard && g.yard.tier | 0) > 0) T.seen.dock = 1;            // a save with a bigger boat in it: she has been brought in before
       const old = !g.firstHour && !!(g.world || g.savedAt);            // a save from before the guide; a new game has neither yet (this runs on its 'load', before the guide is made)
