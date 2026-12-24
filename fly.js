@@ -38,7 +38,7 @@ const fmtKg = (kg) => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(kg 
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const ROD_N = 12, LINE_N = 72, SLOTS = FLY.spawn.max + 1;
+const ROD_N = 12, LINE_N = 72, HAND_N = 16, SLOTS = FLY.spawn.max + 1;
 const ARM_STATE = { off: 'idle', idle: 'idle', false: 'charge', shoot: 'whip', lay: 'flight', fishing: 'wait', take: 'bite', fight: 'fight', landed: 'landed', retract: 'retract' };
 
 const CSS = `
@@ -103,11 +103,11 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   const cache = { text: null, sub: null, tone: null, rows: '', chip: '', panel: false, chipOn: false, tcls: '' };
 
   // ------------------------------------------------------------------ the rod, line and fly: one ribbon mesh (rod then line), a grip and reel, the fly
-  const RIB_N = ROD_N + LINE_N;
+  const RIB_N = ROD_N + LINE_N + HAND_N;   // (the last of it: the line between the reel, his free hand and the first guide)
   const ribPos = new Float32Array(RIB_N * 6), ribCol = new Float32Array(RIB_N * 6), ribGeo = new THREE.BufferGeometry();
   ribGeo.setAttribute('position', new THREE.BufferAttribute(ribPos, 3).setUsage(THREE.DynamicDrawUsage));
   ribGeo.setAttribute('color', new THREE.BufferAttribute(ribCol, 3).setUsage(THREE.DynamicDrawUsage));
-  { const idx = []; for (let i = 0; i < RIB_N - 1; i++) { if (i === ROD_N - 1) continue; const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } ribGeo.setIndex(idx); }
+  { const idx = []; for (let i = 0; i < RIB_N - 1; i++) { if (i === ROD_N - 1 || i === ROD_N + LINE_N - 1) continue; const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } ribGeo.setIndex(idx); }
   const ribbon = new THREE.Mesh(ribGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   ribbon.frustumCulled = false; ribbon.visible = false; ribbon.name = 'fly-rod-line'; scene.add(ribbon);
   const P = new Float32Array(RIB_N * 3), W = new Float32Array(RIB_N), C = new Float32Array(RIB_N * 3);   // centre line, half widths, colours
@@ -163,7 +163,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   const dbg = { events: [], lastEnd: '', aimAt: null, trueCast: false, noSpawn: false, fixedFish: false, safeHands: false };
   function note(e) { dbg.events.push(e); if (dbg.events.length > 60) dbg.events.shift(); }
   const hand = new THREE.Vector3(), tip = new THREE.Vector3(), butt = new THREE.Vector3(), look = new THREE.Vector3();
-  const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand, butt, reelHandle: new THREE.Vector3(), reelAxis: new THREE.Vector3(1, 0, 0), fore: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), gaffAt: null, get shown() { return kitMesh.visible; }, get face() { return api.on && raw !== 'idle' && raw !== 'landed' ? wrap(castYaw + (raw === 'fight' ? (F.side || 0) * 1.05 : 0)) : null; }, pitch: 0.6, side: 0, lift: 0, tension: 0, lineOut: 0 };
+  const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand, butt, reelHandle: new THREE.Vector3(), reelAxis: new THREE.Vector3(1, 0, 0), fore: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), gaffAt: null, linePull: null, onLine: null, get shown() { return kitMesh.visible; }, get face() { return api.on && raw !== 'idle' && raw !== 'landed' ? wrap(castYaw + (raw === 'fight' ? (F.side || 0) * 1.05 : 0)) : null; }, pitch: 0.6, side: 0, lift: 0, tension: 0, lineOut: 0 };
   api.rodState = rodState;
   let yaw = 0, castYaw = 0, elev = FLY.rod.rest, elevV = 0, bendAmt = 0;
   // casting
@@ -226,7 +226,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     api.on = false; api.active = false; setRaw('off');
     ribbon.visible = false; kitMesh.visible = false; flyMesh.visible = false; card.style.display = 'none';
     setShow(panel, 'panel', false); setShow(chip, 'chipOn', false);
-    rodState.phase = 'idle'; rodState.tension = 0; rodState.lineOut = 0; rodState.reel = 0;
+    rodState.phase = 'idle'; rodState.tension = 0; rodState.lineOut = 0; rodState.reel = 0; rodState.linePull = null;
     note('leave' + (why ? ':' + why : ''));
   }
   function showPanelNow() { panelHold = 3.5; }
@@ -374,7 +374,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   // ------------------------------------------------------------------ the rod and the line, built every frame
   const U = new THREE.Vector3(), D = new THREE.Vector3(), B = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
   function placeRod(dt, elevT, w = 9) {
-    const acc = w * w * (elevT - elev) - 2 * w * elevV; elevV += acc * dt; elev += elevV * dt;
+    { const n = Math.max(1, Math.ceil(dt * 120)), hs = dt / n; for (let i = 0; i < n; i++) { elevV += (w * w * (elevT - elev) - 2 * w * elevV) * hs; elev += elevV * hs; } }
     D.set(Math.sin(yaw) * Math.cos(elev), Math.sin(elev), Math.cos(yaw) * Math.cos(elev));
     // the blank flexes against the stroke (casting) or toward the fish (fighting)
     B.set(0, 0, 0);
@@ -463,9 +463,11 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   }
   const camP = new THREE.Vector3();
   function writeRibbon() {
-    camP.copy(camera.position);
-    for (let i = 0; i < RIB_N; i++) {
-      const lo = i < ROD_N ? 0 : ROD_N, hi = i < ROD_N ? ROD_N - 1 : RIB_N - 1;
+    camP.copy(camera.position); writeStrip(0, ROD_N); writeStrip(ROD_N, LINE_N); ribbon.visible = true;
+  }
+  function writeStrip(lo, n) {
+    const hi = lo + n - 1;
+    for (let i = lo; i <= hi; i++) {
       const a = Math.max(lo, i - 1) * 3, b = Math.min(hi, i + 1) * 3, k = i * 3;
       _a.set(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]);
       _b.set(P[k] - camP.x, P[k + 1] - camP.y, P[k + 2] - camP.z);
@@ -475,8 +477,30 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
       ribPos[o + 3] = P[k] - _c.x; ribPos[o + 4] = P[k + 1] - _c.y; ribPos[o + 5] = P[k + 2] - _c.z;
       ribCol[o] = ribCol[o + 3] = C[k]; ribCol[o + 1] = ribCol[o + 4] = C[k + 1]; ribCol[o + 2] = ribCol[o + 5] = C[k + 2];
     }
-    ribGeo.attributes.position.needsUpdate = true; ribGeo.attributes.color.needsUpdate = true; ribbon.visible = true;
+    ribGeo.attributes.position.needsUpdate = true; ribGeo.attributes.color.needsUpdate = true;
   }
+
+  // ------------------------------------------------------------------ the free hand has the line (rodhold.js): it hauls on the power strokes, pulls at each strip and holds on when a fish eats
+  let pull = 0, coil = 0;
+  const _g = new THREE.Vector3(), _r = new THREE.Vector3();
+  function lineHand(dt, held) {
+    const has = raw === 'false' || raw === 'shoot' || raw === 'lay' || raw === 'fishing' || raw === 'take';
+    const want = raw === 'false' ? clamp(Math.abs(elevV) * 0.22 - 0.1, 0, 0.8) : raw === 'fishing' ? (held && heldT > 0.45 ? ((heldT * 2.4) % 1 < 0.45 ? 1 : 0) : fl.sinceStrip < 0.2 ? 1 : 0) : raw === 'take' ? (held ? 1 : 0.15) : 0;
+    pull += clamp(want - pull, -dt / 0.24, dt / 0.13); if (!has) pull = 0;
+    coil += clamp((raw === 'fishing' || raw === 'take' ? Math.min(0.5, 0.12 + fl.strips * 0.06 + fl.fast * 0.2) : has ? 0.1 : 0) - coil, -dt * 1.2, dt * 0.8);   // what he has stripped in hangs in a loop under his hand
+    rodState.linePull = has ? pull : null; handLine(null, 0);
+  }
+  /** The line from the reel to the first guide, through the hand that has it (at: world; k: how far it has it, 0..1). */
+  function handLine(at, k) {
+    const o = ROD_N + LINE_N, c = COL.line, vis = W[ROD_N], N = 10; _g.copy(hand).addScaledVector(D, 0.62).addScaledVector(kitUp, -0.03); _r.set(0, -0.012, 0.062).applyMatrix4(kitMesh.matrixWorld);
+    for (let j = 0; j < HAND_N; j++) {
+      const q = (o + j) * 3, s = j < N ? j / (N - 1) : (j - N + 1) / (HAND_N - N); _a.lerpVectors(_r, _g, j / (HAND_N - 1));
+      if (at && k > 0) { if (j < N) { _b.lerpVectors(_r, at, s); _b.y -= coil * 4 * s * (1 - s); } else _b.lerpVectors(at, _g, s); _a.lerp(_b, k); }
+      P[q] = _a.x; P[q + 1] = _a.y; P[q + 2] = _a.z; C[q] = c.r; C[q + 1] = c.g; C[q + 2] = c.b; W[o + j] = Math.min(vis, 0.0065 * 1.6) * 0.7;
+    }
+    writeStrip(o, HAND_N);
+  }
+  const kitUp = new THREE.Vector3(); rodState.onLine = handLine;
 
   // ------------------------------------------------------------------ the cast
   const _hit = new THREE.Vector3();
@@ -788,7 +812,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
         api.active = true; break;
       }
     }
-    writeRibbon(); flushMeshes();
+    writeRibbon(); kitUp.set(0, 1, 0).applyQuaternion(kitMesh.quaternion); lineHand(dt, held); flushMeshes();
     // the public face (fishing.js names)
     api.state = ARM_STATE[raw] ?? 'idle';
     rodState.phase = raw === 'false' ? 'windup' : raw === 'shoot' ? 'cast' : raw === 'fight' ? 'fight' : raw === 'fishing' ? 'wait' : 'idle';

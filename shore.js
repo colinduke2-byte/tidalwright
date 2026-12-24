@@ -740,7 +740,8 @@ export function* swashMesh(lines, H, opts = {}) {
  * Cliff faces: a hand-cut rock wall laid just in front of a steep height-field shore so cliffs read as rock with
  * strata and overhangs instead of a smeared slope. Points come from walkCoast on a contour near the cliff foot.
  * opts: { ds, bands: [colours bottom..top], lip (top colour), minTop (only where the top is at least this high),
- *         skip(x, z), jag (outward roughness, m), seed }. Returns { mesh, tris }.
+ *         skip(x, z), jag (outward roughness, m), tuck (m the top edge goes in under the ground, which then grows to the brink; without
+ *         it the top row is a flat green cap over the edge), ground (x, z, h, ny, out): the ground's own colour, for that edge; seed }. Returns { mesh, tris }.
  */
 export function* cliffMesh(lines, H, opts = {}) {
   const pace = opts.pace ?? NOPACE;
@@ -766,6 +767,7 @@ export function* cliffMesh(lines, H, opts = {}) {
         const f = r / rows, y = mix(-2.5, top + 0.25, f);
         let s = 0; for (let q = 0; q <= dTop; q += 0.5) { if (H(x + n[0] * q, z + n[1] * q) >= y) { s = q; break; } s = q; }
         const out = 0.9 + jag * (0.5 + 0.5 * N(x * 0.11 + r * 0.9 + seed, z * 0.11 - r * 0.7)) + (r === rows ? -0.6 : 0) + (r % 2) * 0.35 * N(x * 0.3, z * 0.3 + r);
+        if (opts.tuck && r === rows) { const tx = x + n[0] * (s + 0.5), tz = z + n[1] * (s + 0.5), v = new V3(tx, H(tx, tz) - opts.tuck, tz); if (opts.ground) { const gx = tx + n[0], gz = tz + n[1]; v.tone = opts.ground(gx, gz, H(gx, gz), 1 / Math.hypot(1, slopeAt(H, gx, gz)), new THREE.Color()) || lip; } col.push(v); continue; }   // the top edge goes in under the turf
         col.push(new V3(x + n[0] * (s - out), y + 0.25 * N(x * 0.2 + r, z * 0.2), z + n[1] * (s - out)));
       }
       if (prevCol) {
@@ -773,7 +775,7 @@ export function* cliffMesh(lines, H, opts = {}) {
           const a = prevCol[r], bq = col[r], c = prevCol[r + 1], d = col[r + 1];
           // colour per vertex, not a tone per quad (that read as a chequerboard): a large-scale wash and the lip on the top row; the strata
           // and the wet foot are drawn per pixel at true heights by cliff-kit.js strataMaterial, as on Gullhaven
-          const colAt = r === rows - 1 ? lip : (v) => tc.copy(bands[0]).lerp(bands[1], 0.5 + 0.5 * N(v.x * 0.03, v.z * 0.03)).multiplyScalar(0.96 + 0.06 * N(v.x * 0.07 + 3, v.z * 0.07 + v.y * 0.05));
+          const colAt = r === rows - 1 && !opts.tuck ? lip : (v) => opts.tuck && r === rows - 1 && (v.distanceToSquared(c) < 1e-6 || v.distanceToSquared(d) < 1e-6) ? tc.copy((v.distanceToSquared(c) < 1e-6 ? c : d).tone || lip) : tc.copy(bands[0]).lerp(bands[1], 0.5 + 0.5 * N(v.x * 0.03, v.z * 0.03)).multiplyScalar(0.96 + 0.06 * N(v.x * 0.07 + 3, v.z * 0.07 + v.y * 0.05));
           const g = new THREE.BufferGeometry().setFromPoints([a, c, bq, bq, c, d]);
           b.add(g, null, colAt); g.dispose();
         }

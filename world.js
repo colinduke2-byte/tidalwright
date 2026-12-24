@@ -10,6 +10,7 @@ import { PALETTE, SHARED, makeToonMaterial, tideOn } from './shared.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { rockV2, rockUniforms, PROP_HEAD, PROP_FRAG, wearRock } from './rock-look.js';
 import { planReef, buildReef, REEFZONE } from './reef.js';
+import { homeWreckGeometry, homeWreckMaterial, HOME_WRECK_GROWTH } from './home-wreck.js';   // the first wreck a player finds
 import { createField, createTerrainTiles, seabed as homeSeabed } from './terrain.js';
 import { offShorePlots } from './veg-kit.js';   // Driftwood Key's buildings that stand on the beach: no palm inside them
 import { nearestAir, HAZE, seaGone } from './horizon.js';
@@ -310,7 +311,10 @@ function addDock(b, rng, x0, zroot, len, obs, boxes) {
   }
   const g = Math.min(groundAt(x0 + 2.2, zend), 0.4) - 0.25; // end posts, mooring cleat, rope coil
   cyl(b, x0 + 2.35, g, zend - 0.1, 0.16, y + 0.9 - g, WOOD_D); cyl(b, x0 - 1.1, Math.min(groundAt(x0 - 1.1, zend), 0.4) - 0.25, zend - 0.1, 0.16, y + 0.9 - Math.min(groundAt(x0 - 1.1, zend), 0.4) + 0.25, WOOD_D);
-  b.add(new THREE.TorusGeometry(0.34, 0.09, 4, 8).rotateX(Math.PI / 2), mat(x0 + 1.4, y + 0.13, zend + 1.0), ROPE);
+  {   // the coil: turns of one rope, lying on the planks (it was a single four-sided ring that hung over them on its lower edge), its end trailing off
+    const cx = x0 + 1.4, cz = zend + 1.0, deck = y + 0.06, r = 0.036, pts = []; for (let i = 0; i <= 84; i++) { const a = i / 14 * TAU, k = i / 14, up = k > 3.4 ? Math.min(1, (k - 3.4) * 4) : 0; pts.push(new V3(cx + Math.cos(a) * (up ? 0.33 - (k - 3.4) * 0.05 : 0.14 + 0.066 * k), deck + r + up * 1.7 * r, cz + Math.sin(a) * (up ? 0.33 - (k - 3.4) * 0.05 : 0.14 + 0.066 * k))); }
+    b.add(tubeGeo(pts, pts.map(() => r), 5), null, (v) => lerpC(ROPE, WOOD_D, 0.16 + 0.16 * Math.sin((v.x + v.z) * 60), _o)); const e = [[0.35, 0.05], [0.44, -0.12], [0.62, -0.2], [0.7, -0.08]].map(([x, z]) => new V3(cx + x, deck + r, cz + z)); b.add(tubeGeo(e, e.map(() => r), 5), null, ROPE);
+  }
   // crates and a red barrel stand in a row along the west edge, so the walkway east of them (1.5 m) is clear to the beach
   box(b, x0 - 0.72, y + 0.3, zroot - 3, 0.7, 0.5, 0.6, WOOD_L, 0.08); box(b, x0 - 0.78, y + 0.25, zroot - 3.7, 0.55, 0.4, 0.5, WOOD, -0.05); // crates
   cyl(b, x0 - 0.75, y + 0.06, zroot - 2.0, 0.32, 0.8, C('#c2553d')); cyl(b, x0 - 0.75, y + 0.86, zroot - 2.0, 0.33, 0.06, C('#7d2f24'));
@@ -476,51 +480,6 @@ function starGeo() {
   return new Builder(3).add(new THREE.BufferGeometry().setFromPoints(pts), null, (v) => gray(1.1 - Math.hypot(v.x, v.z) * 0.4), { jitter: 0.1 }).geometry();
 }
 
-// ---------- the wreck ----------
-function buildWreck() {
-  const b = new Builder(9), r = b.rng, L = 17, B = 5.0, HD = 2.6;
-  const woodA = C('#ffe0a8').multiplyScalar(1.5), woodB = C('#f0c07a').multiplyScalar(1.3), moss = C('#9ed87a').multiplyScalar(1.3), tc = new THREE.Color();
-  const wcol = (v) => lerpC(woodB, woodA, 0.5 + 0.5 * Math.sin(v.x * 3 + v.z * 1.7 + v.y), tc).lerp(moss, sm(1.2, 3.4, v.y) * 0.25);
-  const hw = (z) => 0.5 * B * Math.pow(Math.max(0, 1 - Math.pow(z / (L / 2), 2)), 0.5);
-  const arc = (z, side, phi) => new V3(side * hw(z) * Math.sin(phi), 0.3 + HD * (1 - Math.cos(phi)), z);
-  box(b, 0, 0.25, 0, 0.34, 0.36, L * 0.96, woodB, 0);
-  b.add(tubeGeo([new V3(0, 0.3, L / 2 - 0.5), new V3(0, 1.2, L / 2 + 0.1), new V3(0, 2.4, L / 2 + 0.7), new V3(0, 3.2, L / 2 + 1.5)], [0.2, 0.18, 0.15, 0.12], 5, true), null, wcol);
-  b.add(tubeGeo([new V3(0, 0.3, -L / 2 + 0.4), new V3(0, 1.6, -L / 2 - 0.1)], [0.2, 0.15], 5, true), null, wcol);
-  const zs = []; for (let i = 0; i < 13; i++) zs.push(-7.6 + i * 1.27);
-  for (const z of zs) for (const side of [-1, 1]) {
-    const hf = side > 0 ? 0.55 + 0.45 * r() : 0.2 + 0.55 * r(), phiMax = hf * Math.PI / 2 * 0.98, pts = [], rad = [];
-    for (let j = 0; j <= 7; j++) { pts.push(arc(z, side, phiMax * j / 7)); rad.push(0.15 - 0.04 * j / 7); }
-    b.add(tubeGeo(pts, rad, 4, true), null, wcol);
-  }
-  for (let i = 2; i < 12; i++) for (let lv = 0; lv < 5; lv++) {
-    if (r() < 0.28 + (i < 5 ? 0.25 : 0)) continue;
-    const z = zs[i] + 0.635, side = 1, phi = (lv + 0.5) / 5 * (Math.PI / 2 * 0.93), p = arc(z, side, phi), w = hw(z);
-    const th = Math.atan2(-(w * Math.cos(phi)), HD * Math.sin(phi));
-    b.add(unitBox, mat(p.x, p.y, p.z, 0, 0, th, 0.07, 0.62, 1.15), wcol, { jitter: 0.12 });
-  }
-  for (let i = 0; i < 13; i += 2) { const z = zs[i], w = hw(z) * 0.98, y = 0.3 + HD * 0.82; if (r() < 0.35) continue; box(b, 0, y, z, w * 1.5, 0.14, 0.2, woodA, 0, 0, (r() - 0.5) * 0.3); }
-  // mast leaning on the sand, with yard and a rag of sail
-  const md = new V3(0.72, 0.55, 0.15).normalize(), mb = new V3(0.2, 0.6, 1.5), mt = mb.clone().addScaledVector(md, 6.6);
-  b.add(tubeGeo([mb, mb.clone().addScaledVector(md, 3.3), mt], [0.26, 0.2, 0.15], 6, true), null, wcol);
-  const ym = mb.clone().addScaledVector(md, 4.4), yd = new V3(-0.15, 0.2, 1).normalize();
-  b.add(tubeGeo([ym.clone().addScaledVector(yd, -2.6), ym, ym.clone().addScaledVector(yd, 2.3)], [0.1, 0.12, 0.08], 5, true), null, wcol);
-  { const c = [], sd = [], hws = []; for (let j = 0; j <= 4; j++) { const s = j / 4; c.push(ym.clone().add(new V3(0.2 * Math.sin(s * 5), -s * 2.6, 0))); sd.push(new V3(0, 0, 1)); hws.push(2.1 - 0.4 * s - (j & 1) * 0.25); }
-    b.add(ribbonGeo(c, sd, hws, 0.1), null, (v) => lerpC(C('#fff3d8').multiplyScalar(1.6), C('#e8d3a0').multiplyScalar(1.4), (ym.y - v.y) / 2.6, tc), { double: true }); }
-  b.add(tubeGeo([new V3(0, 0.3, 4.6), new V3(0.1, 1.0, 4.6), new V3(0.15, 1.7, 4.55)], [0.24, 0.2, 0.15], 5, true), null, wcol);
-  // barrels, cannons, anchor, planks, chest
-  for (const [x, z, lay] of [[4.1, -2.4, 0], [-3.9, 3.8, 0], [3.3, 5.8, 1]]) {
-    if (lay) { b.add(unitCyl, mat(x, 0.45, z, 0, 0.7, Math.PI / 2, 0.42, 0.95, 0.42), woodB); }
-    else { cyl(b, x, 0, z, 0.42, 0.95, C('#ff8a55').multiplyScalar(1.3)); cyl(b, x, 0.2, z, 0.44, 0.07, C('#5a4a3c')); cyl(b, x, 0.7, z, 0.44, 0.07, C('#5a4a3c')); }
-  }
-  for (const [x, z, a] of [[-3.3, -4.3, 0.5], [3.7, 1.4, 2.4]]) { b.add(unitCyl, mat(x, 0.25, z, 0, a, Math.PI / 2, 0.24, 1.7, 0.24), C('#aab8c2').multiplyScalar(1.4)); for (let k = 0; k < 3; k++) b.add(unitIco, mat(x + 0.5 * k, 0.15, z + 0.9, 0, 0, 0, 0.13), C('#59646c')); }
-  { const x = -5.2, z = -3.2; box(b, x, 0.14, z, 0.14, 0.14, 1.9, C('#9a6a4c'), 0.4); box(b, x + 0.35, 0.14, z - 0.15, 1.0, 0.1, 0.1, C('#9a6a4c'), 0.4);
-    b.add(tubeGeo([new V3(x - 0.5, 0.15, z - 1.0), new V3(x - 0.2, 0.15, z - 1.1), new V3(x + 0.2, 0.15, z - 1.0)], [0.07, 0.07, 0.07], 4, true), null, C('#9a6a4c')); }
-  for (let i = 0; i < 9; i++) box(b, (r() - 0.5) * 12, 0.06, (r() - 0.5) * 14, 0.2, 0.06, 1.2 + r() * 1.6, r() < 0.5 ? woodA : woodB, r() * 3, 0, (r() - 0.5) * 0.2);
-  { const x = 1.7, z = 7.4; box(b, x, 0.25, z, 0.9, 0.5, 0.6, C('#8a5a3a'), 0.3); b.add(unitBox, mat(x - 0.2, 0.62, z - 0.1, 0.9, 0.3, 0, 0.9, 0.12, 0.62), C('#8a5a3a'));
-    for (let k = 0; k < 7; k++) b.add(unitIco, mat(x + (r() - 0.5) * 0.6, 0.55 + r() * 0.1, z + (r() - 0.5) * 0.4, 0, 0, 0, 0.1), C('#ffd35a')); }
-  return b.geometry();
-}
-
 // ---------- placement ----------
 function slopeAt(x, z, d = 1.5) { return Math.hypot(groundAt(x + d, z) - groundAt(x - d, z), groundAt(x, z + d) - groundAt(x, z - d)) / (2 * d); }
 function bestSpot(cx, cz, rad, score) {
@@ -600,14 +559,14 @@ export function createWorld(scene, opts = {}) {
   { flame.add(flameMesh()); flame.position.set(fire.x, groundAt(fire.x, fire.z) + 0.12, fire.z); root.add(flame); }
 
   // underwater instanced scenery
-  const solid = makeToonMaterial({ vertexColors: true, key: 'tw-solid' }), solid2 = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'tw-solid2' });
+  const solid = makeToonMaterial({ vertexColors: true, key: 'tw-solid' });
   const nearDock = (x, z) => Math.abs(x - dock.x) < 5 && z < dock.zroot + 2 && z > dock.zend - 4;
   const wide = { x: 0, z: -20, rx: 300, rz: 290 };
   const wr = { x: wreck.x, z: wreck.z, rx: 13, rz: 13 };
   const add = (mesh) => { root.add(mesh); return mesh; };
   const scenery = [];   // chunked instanced scenery (lod.js): updated with the focus every frame
   // the reef: rock heads, arch, cave, wall ledges and ~20 kinds of coral and reef dwellers (reef.js)
-  const reef = buildReef(REEF_PLAN, { terrainAt, groundAt, nearDock, wreck, reefMask, channelCx });
+  const reef = buildReef(REEF_PLAN, { terrainAt, groundAt, nearDock, wreck, reefMask, channelCx, growth: HOME_WRECK_GROWTH });
   root.add(freezeTree(reef.group));   // reef.js places its meshes once and never moves them (its update only swaps what is shown)
   const rockCols = ['#8a8f99', '#9a9488', '#767f8c', '#a89c8a', '#6e7a80'].map(C);
   const rocks = scatter(380, rng, wide, (x, z, h) => { const d = -h, m = reefMask(x, z); if (d < 0.4 || d > 24 || nearDock(x, z) || rng() > 0.12 + m * 0.25) return null; return { ry: rng() * 6, s: 0.4 + Math.pow(rng(), 3) * 2.4 * (0.6 + m), sy: 0.6 + rng() * 0.5, c: pick(rng, rockCols), sink: 0.3 }; }, 140)
@@ -632,7 +591,7 @@ export function createWorld(scene, opts = {}) {
   scatter(520, rng, { x: 40, z: -60, rx: 260, rz: 260 }, (x, z, h) => { const d = -h, k = sm(0.05, 0.4, N(x * 0.045 + 40, z * 0.045 + 3)); if (d < 6 || d > 19 || nearDock(x, z) || rng() > k * (0.3 + 0.7 * reefMask(x, z) + 0.2)) return null; return { ry: rng() * 6, s: 0.6 + rng() * 0.8, sink: 0.1, c: lerpC(C('#e8ffd8'), C('#ffffff'), rng()) }; }, 60);
   for (const sc of scenery) add(freezeTree(sc.group));   // lod.js chunks: update changes counts, visibility and geometry, never a place
 
-  const wm = new THREE.Mesh(buildWreck(), solid2); wm.position.set(wreck.x, wreck.h - 0.15, wreck.z); wm.rotation.y = wreck.heading; wm.castShadow = wm.receiveShadow = true; add(freezeMatrix(wm));
+  const wm = new THREE.Mesh(homeWreckGeometry(), homeWreckMaterial()); wm.position.set(wreck.x, wreck.h - 0.15, wreck.z); wm.rotation.y = wreck.heading; wm.castShadow = wm.receiveShadow = true; add(freezeMatrix(wm));
 
   // spawn: ~45 m off the end of the dock, heading along the island (east)
   const spawn = { x: dock.x - 3, z: dock.zend - 45, heading: 1.15 };

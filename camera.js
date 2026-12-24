@@ -20,6 +20,7 @@
 // SHARED.uw.x says whether the camera itself is under water this frame; dive.js builds the underwater look on that.
 // The old top-down dive view is gone on foot; the Space "dive view" at the helm looks steeply down into the water ahead of the bow, the boat low in the picture (HELM_DIVE_*).
 // update(dt) allocates nothing.
+import { coverAt } from './boom-cover.js';   // under a porch roof the boom may not end while the player stands outside it
 import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import { steadyCamera } from './comfort.js';   // less movement, when the system or the player asks for it
 import * as THREE from 'three';
@@ -361,7 +362,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     if (boxBoom) for (let i = 0; i < 16; i++) if (gX[i] === x && gZ[i] === z) return gH[i];
     const g = world.groundAt(x, z); gX[gI] = x; gZ[gI] = z; gH[gI] = g; gI = (gI + 1) & 15; return g;
   };
-  const free = (x, y, z) => y > groundOnBoom(x, z) + GROUND_CLEAR && !(cam.solidAt && cam.solidAt(x, y, z)) && !(boxBoom && inBox(x, y, z)) && !(deckBoom && inDeck(x, y, z));
+  const free = (x, y, z) => y > groundOnBoom(x, z) + GROUND_CLEAR && !(cam.solidAt && cam.solidAt(x, y, z)) && !(boxBoom && (inBox(x, y, z) || coverAt(player.position, x, y, z))) && !(deckBoom && inDeck(x, y, z));
   function clearFraction(p, c, n) {
     let buried = true, lastOk = 0;
     const dx = c.x - p.x, dy = c.y - p.y, dz = c.z - p.z;

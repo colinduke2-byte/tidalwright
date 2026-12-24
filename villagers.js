@@ -36,6 +36,7 @@
 // talk to them (the lines are the guest's own; nothing in the host's save changes). A guest's own crew wait in its own save.
 // Saved in state.g.people.v: { v, q: { crewId: { s, p } }, fav: { folkId: { st, p } }, folk: { folkId: { n, d, f, said: {} } },
 //   ms: { rescue, villager, bigFish, boat, light }, boats, away, hc: [ids], an: [ids], got: [crewId], talks: { crewId: n } }.
+import { goRound, roomAt } from './folk-way.js';   // round you and round each other
 import * as THREE from 'three';
 import { CREW, JOBS, PERSONALITIES, TOWNSFOLK } from './people-data.js';
 import { getRoster, ROSTER_STATIONS } from './roster.js';
@@ -561,9 +562,10 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
   function removeVillager(id, V1) { if (V1.pr.rig.root.parent) V1.pr.rig.root.parent.remove(V1.pr.rig.root); if (V1.rm) V1.rm(); dispose(V1.pr); vill.delete(id); }
   const ground = (x, z) => (world.walkHeight ? world.walkHeight(x, z) : world.groundAt(x, z));
   const focusD = (p) => { const f = focus(); return Math.hypot(p.x - f.x, p.z - f.z); };
+  const crowd = [], room = roomAt(world);
   function updateVillage(dt, t) {
     if (listDirty) relist();
-    const list = villList, h = state.hour(), w = wx(), plan = dayPlan(h, w.storm), obs = world.obstacles || [];
+    const list = villList, h = state.hour(), w = wx(), plan = dayPlan(h, w.storm), obs = world.obstacles || []; crowd.length = 0; for (const q of vill.values()) crowd.push(q);
     for (let i = 0; i < list.length; i++) {
       const m = list[i];
       let V1 = vill.get(m.id);
@@ -583,17 +585,18 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       V1.planT += dt;
       let sp = 0, jumped = false;
       if (d > 60 || V1.stuck > TUNE.stuckS) { V1.x = V1.tx; V1.z = V1.tz; V1.stuck = 0; V1.best = 0; jumped = true; }   // a jump in time, or caught on a palm: they are already there (the goal is clear of obstacles: freeSpot)
-      else if (d < 0.4 || V1.talkT > 0 || d < V1.best - 0.3) { V1.best = d; V1.stuck = 0; } else V1.stuck += dt;
+      else if (d < 0.4 || V1.talkT > 0 || (V1.place0 && d < 1) || d < V1.best - 0.3) { V1.best = d; V1.stuck = 0; } else V1.stuck += dt;
       if (jumped) { /* put on the goal this frame: arrived (it is clear of obstacles, so nothing pushes them off it) */ }
       else if (V1.talkT > 0) { V1.talkT -= dt; V1.yaw += wrap(Math.atan2(player.position.x - V1.x, player.position.z - V1.z) - V1.yaw) * Math.min(1, dt * 4); }
-      else if (d > 0.4) {
+      else if (d > 0.4 && !(V1.place0 && d < 1)) {
         sp = TUNE.walk; const st = Math.min(d, sp * dt); V1.x += dx / d * st; V1.z += dz / d * st;
         V1.yaw += wrap(Math.atan2(dx, dz) - V1.yaw) * Math.min(1, dt * 5);
         for (let k = 0; k < obs.length; k++) { const o = obs[k], ox = V1.x - o.x, oz = V1.z - o.z, rr = o.r + 0.3, q = ox * ox + oz * oz; if (q < rr * rr && q > 1e-8) { const s = Math.sqrt(q); V1.x = o.x + ox / s * rr; V1.z = o.z + oz / s * rr; } }
       } else if (plan === 'fire' && world.fire) V1.yaw += wrap(Math.atan2(world.fire.x - V1.x, world.fire.z - V1.z) - V1.yaw) * Math.min(1, dt * 3);
       const inside = plan === 'inside' && (jumped || d < 2);   // at the door (or put there when caught on the way)
-      V1.pr.rig.root.visible = !inside;
+      V1.pr.rig.root.visible = !inside; V1.on = !inside;
       if (inside) continue;
+      if (!(V1.talkT > 0)) goRound(V1, sp ? Math.atan2(dx, dz) : V1.yaw, sp > 0, crowd, player && player.mode === 'walk' ? player.position : null, dt, room);
       V1.pr.rig.root.position.set(V1.x, ground(V1.x, V1.z), V1.z); V1.pr.rig.root.rotation.y = V1.yaw;
       V1.pr.S.speed += (sp - V1.pr.S.speed) * Math.min(1, dt * 6);
       V1.it.x = V1.x; V1.it.z = V1.z;

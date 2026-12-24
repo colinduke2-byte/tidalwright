@@ -278,9 +278,9 @@ export function* lightSteps(spec) {
     // the nearest lantern lights the ground round it at night (slot 2)
     {
       let best = null, bd = LIGHT.lampR * LIGHT.lampR;
-      if (cam && lampK > 0.05) for (const L of lamps) { const dd = (L.x - cam.x) ** 2 + (L.z - cam.z) ** 2; if (dd < bd) { bd = dd; best = L; } }
+      if (cam && lampK > 0.05) for (const L of lamps) { const dd = ((L.x - cam.x) ** 2 + (L.z - cam.z) ** 2) * (L.pull ?? 1); if (dd < bd) { bd = dd; best = L; } }
       hold(1, !!best);
-      if (best) setSlot(1, best.x, best.y + 0.3, best.z, 8, WARM, 1.5 * lampK * (0.95 + 0.05 * Math.sin(t * 9.1)));
+      if (best) setSlot(1, best.x, best.y + 0.3, best.z, best.reach ?? 8, WARM, 1.5 * lampK * (0.95 + 0.05 * Math.sin(t * 9.1)));
     }
     // smoke
     smoke.visible = nS > 0 && d < LIGHT.smokeR;
