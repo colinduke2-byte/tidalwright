@@ -435,6 +435,7 @@ export const MODULES = {
   'regions/coral/growth.js': ['global', 'the shapes and surfaces of the corals, fans and whips garden.js plants'],
   'regions/coral/ledges.js': ['global', 'ledges and caves standing out of the coral chain\'s great walls, drawn under water only'],
   'regions/coral/shoals.js': ['global', 'the fish close round a diver on the coral chain\'s reefs: clouds, schools, grazers, cleaning stations; drawn under water only'],
+  'regions/coral/wallgrowth.js': ['global', 'what grows on the coral chain\'s great walls: fans, whips, plates in tiers, sponges and crusts, in crowds along the ledges; drawn under water only'],
   'regions/coral/landfall.js': ['global', 'Ringwater as it is raised from the open sea: the cloud over the lagoon, breakers on the outer reef, terns over the pass, two canoes outside it'],
   'regions/coral/grove.js': ['global', 'the undergrowth close round whoever walks on the coral islands: pandanus, ti, ferns, taro, naupaka, fallen fronds'],
   'regions/coral/folk-life.js': ['global', 'how the people of Brightwater and Ravenhithe live their day: spots, meals, the way in out of a storm (from the shared weather clock), noticing you; village.js and regions/north/town.js run on it'],
