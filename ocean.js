@@ -1373,7 +1373,11 @@ const WATER_FRAG = /* glsl */`
       //  meets no seabed at all: that counts as 14 m more and not as a mile of water, or the sea is ink there beside turquoise: Gullhaven)
       float dR = mix(max(depth, dC), dC, smoothstep(1.0, 3.0, dC)), dX = th * cosT - dR;
       // (only where the bottom lies deeper than the blurred depth. What stands above it, a coral head, a wreck, a fish, is seen through its own water, or it fades out)
-      th = mix(th, (max(dR, 0.0) + 0.1 * min(dX, 14.0)) / cosT, smoothstep(4.0, 14.0, dX) * max(smoothstep(1.0, 3.0, dR), smoothstep(14.0, 40.0, dX)) * (1.0 - uDive) * (1.0 - swim) * (1.0 - kelp));   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
+      // (nor does that begin at the shelf's lip, which drew the lip as a straight hard line, pale on one side and dark on the other: the depth under the surface runs on across it,
+      //  so the water takes its colour from that, over the shelf's own pale sand, and goes down to the deep as the depth does)
+      float over = smoothstep(2.5, 9.0, dX) * max(smoothstep(1.0, 3.0, dR), smoothstep(14.0, 40.0, dX)) * (1.0 - uDive) * (1.0 - swim) * (1.0 - kelp);
+      th = mix(th, (max(dR, 0.0) + 0.1 * min(dX, 14.0) * smoothstep(6.0, 16.0, dC)) / cosT, over);   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
+      seen = mix(seen, vec3(0.70, 0.64, 0.54) * uSeaKey, 0.85 * over * (1.0 - reef) * (1.0 - smoothstep(7.0, 17.0, dC)));
       // The light crosses the water twice: down from the surface to the seabed along the sunbeam (about the depth there),
       // then back up to the eye (th). The seabed's own colour is washed toward its plain brightness by the water between
       // (scattering), and that brightness the water then colours: pale sand turns turquoise, dark reef and grass stay dark.
