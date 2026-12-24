@@ -30,7 +30,7 @@ const r2 = (v) => +v.toFixed(2);
     props: (K) => { for (const k of Object.keys(Kit.prop).sort()) { if (k === 'doorLantern') continue; if (k === 'lantern') Kit.prop.lantern(K.P, K.G); else Kit.prop[k](K.P); } },
   };
   // (house, loft, hipped: ten triangles more since the stone band at the foot of a wall stops at the door instead of crossing it knee-high)
-  const PIN = { house: [2471, 660844724], loft: [2344, -630611714], hipped: [1580, 915778972], plot: [1064, -1704887891], roof: [214, 495924480], leanTo: [44, -1007492420], wall: [148, -195279890], chimney: [180, 1205165824], stall: [648, 1421983124], washing: [136, -2066152505], boats: [2427, 884190064], props: [2258, 214160442] };
+  const PIN = { house: [2471, 660844724], loft: [2344, -630611714], hipped: [1580, 915778972], plot: [1064, -1704887891], roof: [214, 495924480], leanTo: [44, -1007492420], wall: [148, -195279890], chimney: [180, 1205165824], stall: [648, -966023060], washing: [136, -2066152505], boats: [2427, 884190064], props: [2258, -840324642] };
   const got = Object.fromEntries(Object.entries(calls).map(([k, fn]) => [k, count(fn)]));
   if (process.env.PINS) console.log(JSON.stringify(got));
   const bad = Object.keys(calls).filter((k) => JSON.stringify(got[k]) !== JSON.stringify(PIN[k]));

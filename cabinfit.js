@@ -68,7 +68,7 @@ export function buildFit(c) {
     else if (id === 'junk') junkHold(c, t);
     else if (id === 'brig' || id === 'barque') { shipHold(c, t, out); if (c.partDoor) crewBunks({ ...c, zf: c.partDoor.z, door: c.partDoor, masts: [] }, t, out); }
   }
-  wallOf(id, c); homely(c, t, id, out);
+  wallOf(id, c, out); homely(c, t, id, out);
   // E at the forward end of the walk, on the doorway's side: what the second compartment is
   if (F && !S.sit) {
     const text = id === 'junk' ? LOOK.hold.slice(0, LOOK.hold.indexOf('.') + 1) : LOOK[F.name] || '';   // (the junk has no fo'c'sle beyond)

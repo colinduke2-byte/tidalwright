@@ -7,6 +7,7 @@ import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.
 import { DUCK } from './character.js';   // the helmsman's duck under the boom (his seated pose)
 import { buildBoatModel, flagGlow, flogBoom, BOOM_HELD, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
+import { createRigFade, clothBetween } from './rigfade.js';   // the lanterns, ladder rungs and coils on her masts, see-through with them
 import { cutAir } from './hullcut.js';   // (imports this file back: used inside functions only)
 import { createSprayFx, sprayLight } from './spray.js';   // Phase 7: spray off the bow and the wake of every boat, and rain rings near the camera
 import { heelTune, drawnHeel, bowLift, waveRollOf } from './heel.js';
@@ -2480,6 +2481,7 @@ function createSpray(scene) {
 const SAIL_K = 0.016;                                  // sail force per (m/s)² of apparent wind
 const DRAG_LIN = 0.04, DRAG_QUAD = 0.008, DRAG_WALL = 0.05, HULL_SPEED = 3.2;   // drag rises steeply past hull speed
 const SHEET_MIN = 0.13, SHEET_MAX = 1.5, SHEET_RATE = 0.7;
+const IRONS = { wait: 5, most: 16, off: 1.0, way: 1.4, rate: 0.36 };   // a missed tack: s before she falls off by herself, s it may last, rad off the wind and m/s of way that end it, share of her full turn
 const TURN_RATE = 0.66, NO_GO_IN = 0.5, NO_GO_OUT = 0.8;   // radians off the true wind: dead below IN, full power above OUT
 const wrapPi = (a) => a - TAU * Math.round(a / TAU);
 const TRIM_SCAN = 14, HOIST_TIME = 1.4, ANCHOR_DRAG = 0.9;
@@ -2727,6 +2729,7 @@ export function createBoat(scene, ocean, world) {
   const seaCur = { x: 0, z: 0 }, surfIn = { k: 0, x: 0, z: 0, r: 0 }, SEA_CARRY = 0.6;   // (seaforce.js: how much of the water's own movement a keel boat takes)
   if (ocean.attachWorld) ocean.attachWorld(world);
   const model = buildBoatModel(LOOK);
+  const rigFade = createRigFade(model);
   // The mainsail and boom are drawn clear of the mast, shrouds and backstay (ship.js buildRig: the backstay runs from the
   // masthead to its split over the stern).
   const mainClear = createMainClearance(rigLines(), MAST_Z, BOOM_Y, { backstay: [new THREE.Vector3(0, MAST_TOP - 0.02, MAST_Z), new THREE.Vector3(0, 2.75, -2.62)] });
@@ -2750,7 +2753,7 @@ export function createBoat(scene, ocean, world) {
   const st = { lee: 0, yawRate: 0, sheet: -1, boom: 0, side: 0, luff: 0, hoist: 1, jib: 0, wing: 0, fillM: 0, fillJ: 0,
     twa: 0, awa: 0, aws: 0, ideal: 0.5, quality: 1, point: 'Beam reach', hint: '', trimHint: 0,
     heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, heel: 0, press: 0, bump: 0, capX: 0,
-    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0, gustT: 0, plane: 0, dig: 0, yo: 0, swing: 0, heap: 0, sit: 0, sitP: 0, list: 0, ownA: 0, ownU: 0, ownL: 0, ownLost: 0 };
+    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, irons: 0, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0, gustT: 0, plane: 0, dig: 0, yo: 0, swing: 0, heap: 0, sit: 0, sitP: 0, list: 0, ownA: 0, ownU: 0, ownL: 0, ownLost: 0 };
   const anc = { state: 'up', x: 0, z: 0, y: 0, depth: 0, bed: 0, rode: 0, scope: 0, t: 0, lie: 0, yaw: 0 };
   const kn = { s: 0, dx: 0, dz: 0 };
   let duck = 0;   // the helmsman ducking under the boom as it comes across (0 to 1; drawing only)
@@ -3073,16 +3076,19 @@ export function createBoat(scene, ocean, world) {
             || (st.hoist > 0.2 && crosses(cx, cy, cz, tx, ty, tz, 0, MAST_Z, bx * 1.12, MAST_Z + (bz - MAST_Z) * 1.12, head + 0.4, BOOM_Y + 0.6))   // mainsail
             || (model.jib.visible && crosses(cx, cy, cz, tx, ty, tz, st.jib * 0.5, BOW_Z + 0.2, 0, MAST_Z, 1.4, 7.6))) want = 0.16;               // jib
         }
+        // every other sail: tried eight times a second, and held a little so that a luffing edge does not make it flicker
+        if (want === 1 && tz > -18 && tz < ((model.geom && model.geom.bow) || BOW_Z) + 6 && tx * tx < 144) { if ((st.clothT = (st.clothT || 0) - (dt || 0.016)) <= 0) { st.clothT = 0.125; if (clothBetween(model, cam, target)) st.clothOn = 4; else if (st.clothOn) st.clothOn--; } if (st.clothOn) want = 0.16; }
       }
       st.fade += (want - st.fade) * Math.min(1, (dt || 0.016) * 7);
       if (Math.abs(st.fade - st.fadeSet) > 0.004 || (want === 1 && st.fade > 0.996 && st.fadeSet !== 1)) {
         st.fadeSet = st.fade > 0.996 ? 1 : st.fade;
         for (let i = 0; i < model.fadeMats.length; i++) model.fadeMats[i].opacity = st.fadeSet;
+        rigFade.set(st.fadeSet);   // what hangs on her masts goes with them (rigfade.js)
         // Faded, they are drawn after the sea and its wakes (renderOrder 1 to 2): drawn before it, as they are while solid, they hid the
         // sea behind them, and the sea bed showed through the sail.
         const over = st.fadeSet !== 1;
         if (over !== !!st.fadeOver) { st.fadeOver = over; const F = new Set(model.fadeMats); group.traverse((o) => { if (o.isMesh && F.has(o.material)) { if (over) { o.userData.solidOrder = o.renderOrder; o.renderOrder = Math.max(2.5, o.renderOrder); } else o.renderOrder = o.userData.solidOrder || 0; } }); }
-      }
+      } else if (st.fadeOver && rigFade.hold()) rigFade.mesh.renderOrder = 2.5;
     },
     get rigFade() { return st.fadeSet; },
     // Triangles of the boat's own meshes with the anchor stowed (the helm sailor is character.js's): far = beyond about
@@ -3231,6 +3237,15 @@ export function createBoat(scene, ocean, world) {
         const flow = clamp(Math.abs(v) / (TU.flow * lerp(TU.flowK, Math.min(1, TU.flowK), off)), 0, 1), steer = (0.16 + 0.84 * flow) * (v < -0.2 ? -0.6 : 1);
         let yawTarget = rudder * TURN_RATE * TU.turn * lerp(TU.rateK, 1, off) * steer;   // (rateK, lagK, flowK, turnDrag, skid, turnLean: how a hull of her size turns, heel.js HELM_TABLE)
         if (Math.abs(twa) < NO_GO_IN + 0.1 - TU.point && Math.abs(v) < 0.7) yawTarget -= (twa >= 0 ? 1 : -1) * 0.07;
+        // A missed tack with the helm still held into the wind: she lay there for good, head to wind and drifting astern, the helm and the falling off
+        // in balance. After IRONS.wait s without way her bow is let go off the way it came, until her sails draw and she has steerage way again.
+        // Letting go of the helm, or putting it the other way, ends it at once. (Not the catamaran: her handling is as it was.)
+        if (!(TU.twin > 0)) {
+          const away = twa >= 0 ? -1 : 1, A = Math.abs(twa), held = rudder * away < -0.3 && hoist > 0.5 && st.fend <= 0 && st.broach <= 0;
+          if (!held || (A > IRONS.off - TU.point && Math.abs(v) > IRONS.way) || st.irons > IRONS.wait + IRONS.most) st.irons = 0;
+          else if (st.irons >= IRONS.wait || (Math.abs(v) < 0.7 && A < NO_GO_OUT - TU.point + 0.08)) st.irons += dt;
+          if (st.irons > IRONS.wait) yawTarget = lerp(yawTarget, away * Math.max(0.07, IRONS.rate * TURN_RATE * TU.turn * TU.rateK) * (1 - sstep(IRONS.off - TU.point - 0.1, IRONS.off - TU.point + 0.15, A)), sstep(0, 1.5, st.irons - IRONS.wait));
+        }
         if (st.fend > 0) {   // just off a quay or another boat, with hardly any way on: her bow is borne off the way the helm says, also in irons
           st.fend -= dt; const k = 1 - sstep(0.5 * TOUCH.fendV, TOUCH.fendV, Math.abs(v)), way = Math.abs(rudder) > 0.3 ? Math.sign(rudder) : Math.abs(twa) < NO_GO_OUT - TU.point ? (twa >= 0 ? -1 : 1) : 0;
           if (k > 0 && way) yawTarget += (way * Math.max(TOUCH.fendYaw * clamp(15 / (maskZ.z1 - maskZ.z0), 0.5, 1), Math.abs(yawTarget)) - yawTarget) * k;
