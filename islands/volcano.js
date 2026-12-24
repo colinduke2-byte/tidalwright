@@ -290,7 +290,8 @@ export function* build(I, ctx) {
   }
   yield 'arches';
   const cl = (yield* S.traceLines(H, I, 330, 2.5, K.pace, 0.8)).lines;
-  const cliffs = yield* S.cliffMesh(cl, H, { pace: K.pace, minTop: 3.5, maxTop: 11, maxRun: 12, ds: 2.8, rows: 6, jag: 1.4, tuck: 0.5, ground: (x, z, h, ny, out) => { shp.color(x, z, h, ny, out); return out; }, seed: 3, bands: ['#454040', '#5e5651', '#363232', '#6b4c3f', '#4a4442', '#7a6d62', '#3d3838'], lip: '#4a7440', foot: '#262324',
+  const brink = S.C('#544a40');   // (green comes to the brink as bare earth: one green point on the edge was a flat green tile)
+  const cliffs = yield* S.cliffMesh(cl, H, { pace: K.pace, minTop: 3.5, maxTop: 11, maxRun: 12, ds: 2.8, rows: 6, jag: 1.4, tuck: 0.5, ground: (x, z, h, ny, out) => { shp.color(x, z, h, ny, out); return out.g > out.r ? out.lerp(brink, 0.8) : out; }, seed: 3, bands: ['#454040', '#5e5651', '#363232', '#6b4c3f', '#4a4442', '#7a6d62', '#3d3838'], lip: '#4a7440', foot: '#262324',
     skip: (x, z) => shp.geo(x, z).beach > 0.3 });
   if (cliffs) K.group.add(cliffs);
   yield 'cliffs';

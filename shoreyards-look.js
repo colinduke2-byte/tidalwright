@@ -299,7 +299,7 @@ function light(K, at, strength, m = 7, n = 14) {
 export function drawYard(K, id, S) {
   const Y = { K, P: K.P, S, gl: S.gl, lamps: [], fires: [], walls: [], hry: 0 }, W = K.Wl; K.P.tag = 0; K.P.at(S.x, S.y, S.z, S.ry); DRAW[id](Y);
   const halo = (x, y, z, r, k) => { for (const q of [0, Math.PI / 2]) { W.at(x, y, z, q); light(K, (u, v) => [u * r, v * r, 0], k, 6, 10); } }, pool = (x, z, r, k) => { W.at(0, 0, 0, 0); light(K, (u, v) => [x + u * r, K.H(x + u * r, z + v * r) + 0.05, z + v * r], k); };
-  for (const [x, y, z] of Y.lamps) { halo(x, y, z, 0.6, 0.6); pool(x, z, 4.8, 0.22); } for (const [x, y, z] of Y.fires) { halo(x, y, z, 0.4, 0.35); pool(x, z, 2, 0.26); }
+  for (const [x, y, z] of Y.lamps) { halo(x, y, z, 0.6, 0.6); pool(x, z, 4.8, 0.12); } for (const [x, y, z] of Y.fires) { halo(x, y, z, 0.4, 0.35); pool(x, z, 2, 0.26); }
   for (const [x0, x1, z0] of Y.walls) { const x = (x0 + x1) / 2, r = (x1 - x0) / 2 + 0.05, y = S.gl(x, z0 + 0.4) + 1.35; W.at(S.x, S.y, S.z, S.ry); light(K, (u, v) => [x + u * r, y + v * 1.15, z0 + 0.3], 0.12); }   // and on the wall behind the bench and its tools
   return Y;
 }

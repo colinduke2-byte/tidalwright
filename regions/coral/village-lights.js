@@ -242,7 +242,7 @@ function makeLights(ctx, plan, G, stats) {
     if (far.visible) { far.material.opacity = farK; far.material.size = Math.max(F.min, dV * F.px); }
     // the pools of light: the two lights nearest the camera, in shared lamp slots 1 and 2 while they are free
     if (hidden || !any || !cam || dV > LIGHTS.pool.reach + 200) { if (mine.size) release(); return; }
-    for (let i = 0; i < order.length; i++) { const L = order[i]; _d[i] = (L.x - cam.x) ** 2 + (L.z - cam.z) ** 2; }
+    for (let i = 0; i < order.length; i++) { const L = order[i]; _d[i] = ((L.x - cam.x) ** 2 + (L.z - cam.z) ** 2) * (L.pull ?? 1); }   // (pull: the canoe shed's lamp counts as nearer than it is, so the hull under it is lit)
     _ix.sort((p, q) => _d[p] - _d[q]);
     const H0 = hold(), P = LIGHTS.pool; let used = 0;
     for (let s = 0; s < P.slots.length; s++) {
@@ -251,7 +251,7 @@ function makeLights(ctx, plan, G, stats) {
       if (!L || _d[_ix[s]] > P.reach * P.reach || q <= 0.01) { if (mine.has(slot)) { H0[slot] = false; mine.delete(slot); SHARED.lampPos.vec[slot].w = 0; SHARED.lampCol.vec[slot].set(0, 0, 0); } continue; }
       const c = L.kind === 'fire' ? fireC : warm, fl = L.kind === 'fire' ? 0.85 + 0.1 * Math.sin(t * 13) + 0.05 * Math.sin(t * 7.3) : 0.95 + 0.05 * Math.sin(t * 9.1 + s);
       H0[slot] = true; mine.add(slot); used++;
-      SHARED.lampPos.vec[slot].set(L.x, L.y + (L.kind === 'fire' ? 0.9 : 0), L.z, L.kind === 'fire' ? P.fire : P.lantern);
+      SHARED.lampPos.vec[slot].set(L.x, L.y + (L.kind === 'fire' ? 0.9 : 0), L.z, L.kind === 'fire' ? P.fire : L.reach ?? P.lantern);
       SHARED.lampCol.vec[slot].set(c.r * P.k * q * fl, c.g * P.k * q * fl, c.b * P.k * q * fl);
     }
     stats.slots = used;
