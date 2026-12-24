@@ -80,6 +80,7 @@ export const MODULES = {
   'firsthour.js': ['home-bound', 'Gullhaven (:46) and the Key'],
   'glowbays.js': ['home-bound', 'two bays on atoll and mangrove (:98)'],
   'guides.js': ['home-bound', 'ISL by id (:40); animal guides lead to home secrets'],
+  'key-hut.js': ['home-bound', 'the hut at the camp on Driftwood Key'],
   'home-look.js': ['home-bound', 'the Key buildings'],
   'open-rooms.js': ['global', 'the lighthouse from its door up and Brightwater\'s meeting hall, lined and furnished while somebody is near; built by lighthouse.js and regions/coral/village.js'],
   'grain.js': ['global', 'wood grain on the toon meshes of the outposts\' huts and the owner\'s Key'],

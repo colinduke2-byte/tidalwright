@@ -95,6 +95,8 @@ export const SEA_LOOK = {
 export const glf = (x) => x.toFixed(3);   // a number written as a GLSL float
 
 // Live uniforms shared by every material. The lead updates them each frame.
+/** What a flame casts on the things round it (its own glow is oranger): added to the night's blue light, a deep orange came out as pink sand. */
+export const FLAMELIGHT = new THREE.Color('#ffc569');
 export const SHARED = {
   time: { value: 0 },
   seaKey: { value: 1 },           // how brightly the sky lights the sea bed, 1 at noon .. about 0.1 on a dark night (sky.js)
@@ -104,6 +106,7 @@ export const SHARED = {
   // on: 1 while the main pass that will refract is drawn (the water then does the colour of the water seen through itself, so the
   // toon surfaces under the sea leave out their own water tint: see applyWaterTint)
   grab: { tex: { value: null }, depth: { value: null }, px: { value: new THREE.Vector2(1, 1) }, info: { value: new THREE.Vector4(0, 0.5, 2000, 0) }, on: { value: 0 }, fn: null },
+  see: { value: new THREE.Vector4(0, -999, 0, 0) },   // the walker's chest (x, y, z), w 0..1: how far the plants between him and the lens stand open (camera.js writes it; foliage.js openSight)
   sunDir: { value: new THREE.Vector3(0.45, 0.8, 0.35).normalize() },   // key light: the sun by day, the moon at night
 
   // Day and night. sky.js drives these every frame; the defaults are the daytime look.
