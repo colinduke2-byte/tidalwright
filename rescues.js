@@ -40,6 +40,7 @@ import { coopHub } from './coophome.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { encodeRescue, decodeRescue, rescueJoiners } from './coophome-rules.js';
 import { QUEST_SITES, QUEST_BOATS, MORE } from './quests-more.js';   // the boats that belong to a side quest (quest-parts.js asks for them)
+import { bodyWater } from './bodywater.js';   // the waterline on a person
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // ───────────────────────── numbers (one table, for the economy agent) ─────────────────────────
@@ -606,7 +607,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     }
     if (built.sw) {   // swimming one of them back to the host's boat
       const pr = built.sw, fx = Math.sin(player.facing), fz = Math.cos(player.facing), tx = player.position.x - fx * 1.3, tz = player.position.z - fz * 1.3;
-      pr.rig.root.position.set(tx, (ocean && ocean.heightAt ? ocean.heightAt(tx, tz, t) : 0) - 1.25, tz); pr.rig.root.rotation.y = player.facing;
+      pr.rig.root.position.set(tx, (ocean && ocean.heightAt ? ocean.heightAt(tx, tz, t) : 0) - 1.25, tz); pr.rig.root.rotation.y = player.facing; bodyWater.step(pr.bw ??= {}, pr.rig, 'swim', dt, t);
       if (Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) < TUNE.swimHome + hull() || player.mode === 'helm' || player.mode === 'crew') {
         if (pr.rig.root.parent) pr.rig.root.parent.remove(pr.rig.root); built.sw = null; C.send('rsc', { a: 'in', r: inc.ref });
         say(`<b>${esc(info.name)}</b><span>You help them up the side and aboard.</span>`);
@@ -687,7 +688,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       if (built.sw) {
         const pr = built.sw, fx = Math.sin(player.facing), fz = Math.cos(player.facing);
         const tx = player.position.x - fx * 1.3, tz = player.position.z - fz * 1.3;
-        pr.rig.root.position.set(tx, (ocean && ocean.heightAt ? ocean.heightAt(tx, tz, t) : 0) - 1.25, tz); pr.rig.root.rotation.y = player.facing;
+        pr.rig.root.position.set(tx, (ocean && ocean.heightAt ? ocean.heightAt(tx, tz, t) : 0) - 1.25, tz); pr.rig.root.rotation.y = player.facing; bodyWater.step(pr.bw ??= {}, pr.rig, 'swim', dt, t);
         if (player.mode !== 'swim' && player.mode !== 'dive' && player.mode !== 'helm' && player.mode !== 'crew') { /* on land: they wade out with you */ }
         if (Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) < TUNE.swimHome + hull() || player.mode === 'helm' || player.mode === 'crew') takeAboard(1);
       }

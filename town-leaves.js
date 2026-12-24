@@ -47,3 +47,18 @@ export function* leafMeshes(B, over = () => false) {
     dispose() { for (const m of meshes) m.geometry.dispose(); },
   };
 }
+/** The leaves of a small place (a homestead, the Key's buildings) as one mesh, made at once from what mass() and herb() wrote on leafTarget()s: the crowns
+ *  first and what is small after them, so that far off only the crowns are drawn. null when nothing grows. { mesh, tris, update(camera), dispose() } */
+export function leavesNow(targets, name) {
+  const b = new S.Builder(4711), put = (q) => {
+    const n = q.pos.length; if (!n) return; for (const k of ['lf', 'nrm']) { while (b[k].length < b.pos.length) b[k].push(0); while (q[k].length < n) q[k].push(0); }
+    for (const k of ['pos', 'col', 'lf', 'nrm', 'sway']) { const A = b[k], Q = q[k]; for (let i = 0; i < Q.length; i++) A.push(Q[i]); }
+  };
+  for (const t of targets) put(t.big); const big = b.pos.length / 3; for (const t of targets) for (const q of t.small) put(q); const all = b.pos.length / 3; if (!all) return null;
+  const g = b.geometry(true); g.computeBoundingSphere(); const mesh = new THREE.Mesh(g, foliageMaterial('tw-town-leaves').mat), p = new THREE.Vector3(); mesh.name = name; mesh.castShadow = mesh.receiveShadow = false; let near = true;
+  return {
+    mesh, tris: all / 3,
+    update(camera) { camera.getWorldPosition(p); const s = g.boundingSphere, d = p.distanceTo(s.center) - s.radius, to = d < SMALL * (near ? 1.03 : 0.97) * Math.tan(19 * Math.PI / 180) / Math.tan(Math.min(38, camera.fov || 38) * Math.PI / 360); if (to !== near) { near = to; g.setDrawRange(0, near ? all : big); } if (!near && !big) mesh.visible = false; },
+    dispose() { g.dispose(); },
+  };
+}

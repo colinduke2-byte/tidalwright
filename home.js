@@ -47,9 +47,11 @@ import * as THREE from 'three';
 import * as Kit from './town-kit.js';
 import * as S from './shore.js';
 import { SHARED } from './shared.js';
-import { drawBuilding, farShell, floorOf, toWorld, roomSolid, BUILDING_IDS, KEEPSAKES } from './home-look.js';
+import { drawBuilding, drawCrops, farShell, floorOf, toWorld, roomSolid, BUILDING_IDS, KEEPSAKES } from './home-look.js';
 import { groundPlots } from './home-ground.js';
 import { grainOf, grainMaterial } from './grain.js';
+import { COVERS, coverOf } from './boom-cover.js';   // porch roofs and lamps, for the camera
+import { leafTarget, leavesNow } from './town-leaves.js';   // garden plants as leaf cards
 import { coopHub } from './coophome.js';
 import { trophyPlace, poolPlace } from './open-rooms.js';
 import { oneRoom } from './town-rooms.js';   // the room in the house: its furniture and its light
@@ -452,9 +454,10 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   function piece(id, lv) {
     const tro = id === 'trophy' ? mountsAt(lv) : null, sig = tro ? tro.map((t) => t.speciesId + Math.round(t.len * 20)).join(',') : id === 'house' && paint ? Object.values(paint).join('') : '', keep = (id === 'house' && lv > 1) || id === 'aquarium' ? view.keep || '' : '';
     const key = `${id}:${lv}:${sig}${keep && ':' + keep}`; let c = cache.get(key); if (c) return c;
-    const K = Kit.makeKit(H), info = drawBuilding(K, plots[id], lv, { trophies: tro || [], keep, paint: id === 'house' ? paint : null });
-    c = { solid: toArrays(K.solid), glass: toArrays(K.glass), glow: toArrays(K.glow), info, floors: floorsOf(id, info.walk) };
+    const K = Kit.makeKit(H), leaves = K.P.leaves = leafTarget(), info = drawBuilding(K, plots[id], lv, { trophies: tro || [], keep, paint: id === 'house' ? paint : null });
+    c = { leaves, solid: toArrays(K.solid), glass: toArrays(K.glass), glow: toArrays(K.glow), info, floors: floorsOf(id, info.walk) };
     c.solid.nrm = flatNormals(c.solid.pos);   // kept with the piece: a rebuild only copies
+    c.cover = coverOf(c.solid.pos, plots[id].y, K.lampAt);
     c.lights = Kit.glassLights(c.glass, { fade: 0.3 });
     boxTops(info.boxes, c.solid.pos);
     c.solid.gr = grainOf(c.solid.pos, plots[id].x, plots[id].z); bigFirst(c.solid, plots[id]); if (id === 'aquarium') bigFirst(c.glass, plots[id]);   // (the fish behind the panes)
@@ -499,6 +502,8 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     return { pos, col, nrm, lit, tag, gr, n: n / 3 };
   }
   function geoOf(A) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(A.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(A.col, 3)); if (A.nrm) g.setAttribute('normal', new THREE.BufferAttribute(A.nrm, 3)); if (A.gr) g.setAttribute('aGr', new THREE.BufferAttribute(A.gr, 2)); return g; }
+  let greens = [];   // the garden plants of the buildings as drawn (town-leaves.js targets)
+  function leafMesh(crops) { if (near.leaves) { group.remove(near.leaves.mesh); near.leaves.dispose(); } near.leaves = leavesNow(crops ? [...greens, crops] : greens, 'home-leaves'); if (near.leaves) { near.leaves.mesh.visible = lodState === 'near'; group.add(near.leaves.mesh); } }
   function dropMesh(m) { if (!m) return; group.remove(m); m.geometry.dispose(); }
   let building = null;   // { id, level, t } while a building goes up
   let rising = null;   // a building whose next step was ordered and is going up over days (homestead.js)
@@ -515,6 +520,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     stale = false; if (building && !work.meshes.length) makeWork();
     rebuild(); placeStakes(); placePlants();
   }
+  const covers = new Set();
   function rebuild() {
     const parts = [], farK = Kit.makeKit(H), used = new Set();
     for (const m of ['solid', 'glass', 'glow']) { dropMesh(near[m]); near[m] = null; }
@@ -529,6 +535,8 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       const c = piece(id, lv); used.add(c); parts.push(c); ids.push(id); farShell(farK, plots[id], lv, id === 'house' ? paint : null);
     }
     for (const [k, c] of cache) if (!used.has(c)) cache.delete(k);   // steps that are gone
+    for (const c of covers) COVERS.delete(c); covers.clear(); for (const c of parts) if (c.cover) { covers.add(c.cover); COVERS.add(c.cover); }
+    greens = parts.map((c) => c.leaves);   // (placePlants makes the mesh, with the crops in it)
     if (parts.length) {
       const sA = concat(parts, 'solid', 'big'), dA = concat(parts, 'solid', 'small'), fish = ids.indexOf('aquarium'), gA = concat(fish < 0 ? parts : [...parts.filter((c, i) => i !== fish), parts[fish]], 'glass'), wA = concat(parts, 'glow');
       const s = new THREE.Mesh(geoOf(sA), solidMat); s.name = 'home-buildings'; s.castShadow = false; s.receiveShadow = true; near.solid = s; group.add(s);
@@ -646,8 +654,6 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   };
   const heaps = {}, spots = [];
   for (const k of ['driftwood', 'stone', 'thatch']) { const m = new THREE.InstancedMesh(heapGeo[k], S.mats().solid2, GATHER[k].spots); m.name = 'home-heaps-' + k; m.castShadow = false; m.frustumCulled = false; heaps[k] = m; group.add(m); }
-  const plantGeo = (() => { const b = new S.Builder(9), P = new Kit.Poly(b); P.at(0, 0, 0, 0); P.lathe(0, 0, 0, [[0.05, 0], [0.2, 0.12], [0.22, 0.25], [0.12, 0.36], [0, 0.4]], 5, [1, 1, 1]); return b.geometry(); })();
-  const plants = new THREE.InstancedMesh(plantGeo, S.mats().solid, 96); plants.name = 'home-crops'; plants.castShadow = false; plants.count = 0; group.add(plants);
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
   const setI = (im, i, x, y, z, ry, s, sy = s) => { _q.setFromEuler(_e.set(0, ry, 0)); im.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q, _s.set(s, sy, s))); };
   function placeStakes() {
@@ -660,19 +666,12 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     stakes.count = n; stakes.instanceMatrix.needsUpdate = true;
   }
   function placePlants() {
-    const lv = lvOf('garden'), I = placed.info.garden; let n = 0;
-    if (lv && I && I.beds && !(building && building.id === 'garden')) {
-      const crops = cropsAt(lv), h = G();
-      I.beds.forEach((b, bi) => {
-        for (let k = 0; k < 18 && n < 96; k++) {
-          const c = crops[(bi * 3 + Math.floor(k / 6)) % crops.length]; if (!c || c.level === 3) continue;   // the fruit grows on the trees
-          const u = ((k % 6) + 0.5) / 6 - 0.5, v = (Math.floor(k / 6) + 0.5) / 3 - 0.5, lx = u * b.w, lz = v * b.d, cs = Math.cos(b.ry), sn = Math.sin(b.ry);
-          const x = b.x + lx * cs + lz * sn, z = b.z - lx * sn + lz * cs, full = guest() ? 1 : 0.55 + 0.45 * Math.min(1, (h.crops[c.id] | 0) / c.cap);
-          setI(plants, n, x, b.y, z, hash2(k, bi) * 6, 0.9 * full, (0.7 + 0.6 * hash2(bi, k)) * full); plants.setColorAt(n, _c.set(c.col)); n++;
-        }
-      });
-    }
-    plants.count = n; plants.instanceMatrix.needsUpdate = true; if (plants.instanceColor) plants.instanceColor.needsUpdate = true;
+    const lv = lvOf('garden'), I = placed.info.garden; 
+    if (!lv || !I || !I.beds || (building && building.id === 'garden')) { leafMesh(null); return; }
+    const h = G(), K = Kit.makeKit(H), B = K.P.leaves = leafTarget(), of = Object.fromEntries(CROPS.map((c) => [c.id, c]));
+    drawCrops(K, I.beds, cropsAt(lv).map((c) => (c.level === 3 ? null : c.id)), (id) => (guest() ? 1 : 0.25 + 0.75 * Math.min(1, (h.crops[id] | 0) / of[id].cap)));   // (the fruit of level 3 grows on the trees)
+    { const b = B.small[0], n = K.solid.pos.length; for (const k of ['lf', 'nrm']) while (b[k].length < b.pos.length) b[k].push(0); for (let i = 0; i < n; i++) { b.pos.push(K.solid.pos[i]); b.col.push(K.solid.col[i]); b.lf.push(0); b.nrm.push(0); if (i % 3 === 0) b.sway.push(0); } }   // their stakes and fruit in the same mesh
+    leafMesh(B);
   }
   // gather spots: driftwood on the upper beach, stone on the beach, fronds under the palms (found on the real ground, avoiding the plots)
   function nearPlot(x, z, pad) {
@@ -887,6 +886,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     const d = Math.hypot(focus.x, focus.z), st = d > FAR_D ? 'off' : d > (lodState === 'near' ? NEAR_D + 40 : NEAR_D) ? 'far' : 'near';
     if (st !== lodState) { lodState = st; layers(st); }
     details(focus, st === 'near');
+    if (near.leaves) { near.leaves.mesh.visible = st === 'near'; if (st === 'near' && camera && camera.getWorldPosition) near.leaves.update(camera); }
     if (near.pools) near.pools.update(st === 'near' ? (player && player.position) || focus : null, Math.min(1, Math.max(0, (SHARED.night.value - 0.15) / 0.5)));
     if (near.trophy) near.trophy.update(st === 'near' ? (player && player.position) || focus : null, Math.min(1, Math.max(0, (SHARED.night.value - 0.15) / 0.5)));
     if (near.room) { const P = st === 'near' ? (player && player.position) || focus : null, inn = near.room.update(P, Math.min(1, Math.max(0, (SHARED.night.value - 0.15) / 0.5))); if (near.lights) near.lights.mesh.visible = st !== 'off' && !inn; }   // (the points of light are for afar: from in here none shows)
@@ -907,7 +907,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     D.mesh.visible = D.mesh.geometry.drawRange.count > 0;
   }
   function layers(st) {
-    for (const m of [near.solid, near.glass, near.glow, stakes, plants, heaps.driftwood, heaps.stone, heaps.thatch, shadowMesh, ...work.meshes]) if (m) m.visible = st === 'near';
+    for (const m of [near.solid, near.glass, near.glow, stakes, heaps.driftwood, heaps.stone, heaps.thatch, shadowMesh, ...work.meshes]) if (m) m.visible = st === 'near';
     if (farMesh) farMesh.visible = st === 'far';
     if (near.lights) near.lights.mesh.visible = st !== 'off';   // the window lights show over the far shells too
   }

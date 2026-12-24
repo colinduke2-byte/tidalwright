@@ -133,7 +133,7 @@ export function createGroundLife({ world, parent, cold = () => false }) {
   function meshes(x, z) {
     const out = []; let root = parent; while (root.parent) root = root.parent;
     const c = new V3(), walk = (o) => {
-      if (!o.visible || o === group || /^(terrain|life-|far-|sky|ocean|isle-far|isle-cliffs|isle-swash|town-leaves|isle-sway)/.test(o.name)) return;
+      if (!o.visible || o === group || /^(terrain|life-|far-|sky|ocean|isle-far|isle-cliffs|isle-swash|town-leaves|home-leaves|homestead-leaves|isle-sway)/.test(o.name)) return;
       if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.geometry?.attributes.position && !o.material.transparent && o.userData.life !== false) {
         if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const s = o.geometry.boundingSphere; c.copy(s.center).applyMatrix4(o.matrixWorld);
         if (s.radius < 2500 && Math.hypot(c.x - x, c.z - z) < s.radius + HALF && Math.abs(c.y) < s.radius + 400) out.push(o);
