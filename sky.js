@@ -6,7 +6,7 @@
 import { cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
-import { SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
+import { SHARED, FLAMELIGHT, LAMP_COUNT, makeToonMaterial } from './shared.js';
 import { createSkyDome, HAZE } from './horizon.js';
 import { SHADE, WET } from './wet.js';
 import { onShift, shiftXZ, shiftArray, shiftObjects } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
@@ -431,11 +431,11 @@ const o = cu.uCloudOff.value;
       if (keyProps.length && keyProps[0].visible !== keyOn) for (const o of keyProps) o.visible = keyOn;
       for (const m of lanternMats) m.color.copy(GLASS_OFF).lerp(GLASS_ON, L);
       for (const s of sprites) s.material.opacity = L * 0.85;
-      if (lamps.hut) setLamp(SLOT.hut, lamps.hut.pos, lamps.hut.reach, WARM, lamps.hut.k * KL * flick), lamps.hut.glow.position.copy(lamps.hut.pos);
-      if (lamps.dock) setLamp(SLOT.dock, lamps.dock.pos, lamps.dock.reach, WARM, lamps.dock.k * KL * flick), lamps.dock.glow.position.copy(lamps.dock.pos);
+      if (lamps.hut) setLamp(SLOT.hut, lamps.hut.pos, lamps.hut.reach, FLAMELIGHT, lamps.hut.k * KL * flick), lamps.hut.glow.position.copy(lamps.hut.pos);
+      if (lamps.dock) setLamp(SLOT.dock, lamps.dock.pos, lamps.dock.reach, FLAMELIGHT, lamps.dock.k * KL * flick), lamps.dock.glow.position.copy(lamps.dock.pos);
       if (lamps.fire) {
         const ff = 0.8 + 0.12 * Math.sin(t * 13) + 0.08 * Math.sin(t * 7.3 + 1.0);
-        setLamp(SLOT.fire, lamps.fire.pos, lamps.fire.reach, FIRE, lamps.fire.k * KL * ff);
+        setLamp(SLOT.fire, lamps.fire.pos, lamps.fire.reach, FLAMELIGHT, lamps.fire.k * KL * ff);
         lamps.fire.glow.position.copy(lamps.fire.pos); lamps.fire.glow.material.opacity = KL * 0.7 * ff;
       }
       if (boat?.lantern) {

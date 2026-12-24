@@ -215,6 +215,12 @@ export function* planSteps(plan, H) {
   for (const [s, d] of [[13.4, 13.9], [-13.2, 24.6], [5.6, 25.0]]) { const p = pt(s, d); if (free(p.x, p.z, 0.7, 0.4)) { G.fronds.push({ ...flat(p.x, p.z), a: s, L: 2.0 }); take(p.x, p.z, 0.9); } }
   return G;
 }
+/** The paths as a walk surface: { x0, x1, z0, z1, over(x, z) -> how high the path's sand lies over the ground there, 0 off it } (world.js walkAt): soles on it, not in it. */
+export function pathsOver(plan) {
+  const S = []; for (const p of plan.grounds.paths) for (let i = 1; i < p.pts.length; i++) { const a = p.pts[i - 1], c = p.pts[i], w = p.w / 2; S.push([a, c, w * 0.9, Math.min(a.x, c.x) - w, Math.max(a.x, c.x) + w, Math.min(a.z, c.z) - w, Math.max(a.z, c.z) + w]); }
+  const lim = (k, f) => S.reduce((m, q) => f(m, q[k]), S[0][k]);
+  return { x0: lim(3, Math.min), x1: lim(4, Math.max), z0: lim(5, Math.min), z1: lim(6, Math.max), over: (x, z) => { for (const q of S) if (x > q[3] && x < q[4] && z > q[5] && z < q[6] && segD(x, z, q[0], q[1]) < q[2]) return 0.036; return 0; } };
+}
 /** (x, z) -> true on or right beside a path (half its width and 0.45 m), or by a lantern or the far beach's seat: the motu's grass and scrub come off it. */
 export function ribbonClear(plan) {
   const segs = []; for (const p of plan.grounds.paths) for (let i = 1; i < p.pts.length; i++) segs.push([p.pts[i - 1], p.pts[i], p.w / 2 + 0.45]);

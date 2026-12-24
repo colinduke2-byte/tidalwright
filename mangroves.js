@@ -23,7 +23,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { Builder, tubeGeo, blobGeo, C, lerpC, mat as M4, coastPointsG } from './shore.js';
 import { TAU, N, sm, clamp, mulberry } from './islands/common.js';
 import { clumpField } from './veg-kit.js';
-import { foliageMaterial, cluster, core } from './foliage.js';
+import { foliageMaterial, openSight, cluster, core } from './foliage.js';
 import { ROW_TIERS } from './rowing.js';
 import { JUNK_CANAL, onJunkTier } from './junk.js';
 import { BRIG, onBrigTier } from './brig.js';   // the brigantine: wider than any canal
@@ -121,6 +121,7 @@ function mats() {
   canopyFar.customProgramCacheKey = () => 'mangrove-canopy-far';
   // bark: streaked and ringed, with pale lichen above the tide, and a little light off the mud and the water so the shaded side is not black
   const bark = makeToonMaterial({ vertexColors: true, key: 'mangrove-bark', onShader: (sh) => {
+    openSight(sh, [0.7, 2.0, 1]);   // the arching roots too
     sh.uniforms.uNight = SHARED.night;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -132,7 +133,7 @@ function mats() {
       .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * vec3(0.30, 0.29, 0.21) * (1.0 - uNight);
         #include <opaque_fragment>`);
   } });
-  bark.customProgramCacheKey = () => 'mangrove-bark-2';
+  bark.customProgramCacheKey = () => 'mangrove-bark-3';
   const crab = makeToonMaterial({ vertexColors: true, key: 'mangrove-crab' });
   const fish = makeToonMaterial({ vertexColors: true, key: 'mangrove-fish' });
   const fly = new THREE.ShaderMaterial({

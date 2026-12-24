@@ -17,7 +17,7 @@ import { SEA, TIDE_SEA, TW_SEA_GLSL } from './sealevel.js';   // the tide: the s
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 import { shadowNear, lodSplit, frameBudget } from './lod.js';
 import { SKYLINE, VIEW } from './skyline.js';   // what the land hides from where you stand
-import { foliageMaterial, frond, leafBlob } from './foliage.js';
+import { foliageMaterial, openSight, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd, ringOn } from './islands/common.js';
 import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
 import { rockDefs } from './rock-kit.js';
@@ -178,7 +178,7 @@ export function mats() {
   } });
   tideOn(rock);
   const sway = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'isle-sway', onShader: (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS); openSight(sh);
   } });
   // Swash: foam lace riding up the beach and sliding back, a thin sheen of water behind it, leftover lace.
   const swash = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -232,19 +232,20 @@ export function mats() {
         return mix(mix(plH(i), plH(i + vec2(1, 0)), f.x), mix(plH(i + vec2(0, 1)), plH(i + vec2(1, 1)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float plSheen = 0.0;
-        if (vPl.y > -0.01) {
-          float pr = length(vPl.xz), fr = 0.52 + 0.48 * uPoolFill;
-          if (pr > fr) discard;
+        float pr = length(vPl.xz), fr = (0.52 + 0.48 * uPoolFill) * (1.0 - 0.34 * plN(vTwWorld.xz * 1.5) - 0.1 * plN(vTwWorld.xz * 6.0));   // (the water's edge follows the bumps of the rock: it was a polygon)
+        vec3 plC = clamp(vColor * 2.2, 0.22, 1.0);   // the stone it lies in: a pool in black lava is dark
+        if (pr > fr) { diffuseColor.rgb = vec3(0.2, 0.18, 0.14) * plC; diffuseColor.a = 0.62 * (1.0 - smoothstep(fr, fr + 0.2, pr)); }   // wet stone round it
+        else {
           vec3 plV = normalize(cameraPosition - vTwWorld);
           float deep = (0.15 + 0.3 * uPoolFill) * (1.0 - 0.55 * pr * pr);
           vec2 fp = vTwWorld.xz - plV.xz / max(plV.y, 0.22) * deep;
           float stones = plN(fp * 2.4), grain = plN(fp * 9.0), weed = smoothstep(0.52, 0.78, plN(fp * 3.3 + 7.0));
           vec3 floorC = mix(vec3(0.62, 0.54, 0.40), vec3(0.34, 0.36, 0.30), smoothstep(0.45, 0.7, stones));
-          floorC = mix(floorC, vec3(0.18, 0.34, 0.16), weed * 0.8) * (0.8 + 0.4 * grain);
+          floorC = mix(floorC, vec3(0.18, 0.34, 0.16), weed * 0.8) * (0.8 + 0.4 * grain) * plC;
           floorC += vec3(0.5, 0.7, 0.6) * twCaustic(fp * 2.0, uTime * 1.3) * 0.22;
           float tint = clamp(0.12 + deep * 1.2, 0.0, 0.6);
-          diffuseColor.rgb = mix(floorC, vec3(0.1, 0.46, 0.5), tint) * (0.78 + 0.22 * uPoolFill);
-          diffuseColor.a = smoothstep(fr, fr - 0.16, pr) * (0.9 + 0.1 * (1.0 - uPoolFill));
+          diffuseColor.rgb = mix(floorC, vec3(0.1, 0.46, 0.5) * (0.35 + 0.65 * plC), tint) * (0.78 + 0.22 * uPoolFill);
+          diffuseColor.a = mix(0.62, 1.0, smoothstep(fr, fr - 0.13, pr)) * (0.9 + 0.1 * (1.0 - uPoolFill));
           plSheen = 1.0;
         }`)
       .replace('#include <opaque_fragment>', `
@@ -922,22 +923,26 @@ export function flattestSite(H, x, z, r) {
 }
 /** A tide pool: a ring of low weedy rocks around a still, clear pool (anemones and a starfish inside). */
 export function tidePool(sc, rng, x, y, z, r, rockCols, H = null) {
-  let yw = y;   // the water lies flat at the mean ground height around the rim (flattestSite picked a level bench)
-  if (H) { yw = y; for (let i = 0; i < 8; i++) yw += H(x + Math.sin(i * 0.785) * r * 0.9, z + Math.cos(i * 0.785) * r * 0.9); yw /= 9; }
+  // the water lies in the plane of the bench (flattestSite picked a level one: a few degrees, not seen), just over its highest bump: dead level at the
+  // mean height, the ground cut it off along the straight edges of its triangles
+  let yw = y, gx = 0, gz = 0, tilt = 0, tz = 0;
+  if (H) {
+    const at = (a, d) => H(x + Math.sin(a) * r * d, z + Math.cos(a) * r * d); let m = y;
+    for (let i = 0; i < 8; i++) { const a = i * 0.785, h = at(a, 0.9); m += h; gx += (h - y) * Math.sin(a); gz += (h - y) * Math.cos(a); } m /= 9; gx = clamp(gx / (3.6 * r), -0.16, 0.16); gz = clamp(gz / (3.6 * r), -0.16, 0.16);
+    let up = -9; for (const d of [0, 0.35, 0.65, 0.9]) for (let i = 0; i < 12; i++) { const a = i * TAU / 12; up = Math.max(up, at(a, d) - gx * Math.sin(a) * r * d - gz * Math.cos(a) * r * d); } yw = Math.min(up, m + 0.16);
+  }
   const k = 7 + ((rng() * 4) | 0);
   for (let i = 0; i < k; i++) {
     const a = (i / k) * TAU + rng() * 0.4, d = r * (0.95 + rng() * 0.25), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
     const key = rng() < 0.5 ? 'slab' : 'rockB', ro = { ry: rng() * TAU, s: 0.35 + rng() * 0.3, sy: 0.6, c: rockCols[(rng() * rockCols.length) | 0] };
     if (H) sc.addOn(H, key, px, pz, { ...ro, dy: -0.12 }); else sc.add(key, px, y - 0.12, pz, ro);
   }
-  sc.add('pool', x, yw + 0.03, z, { s: r, ry: rng() * TAU });
-  for (let i = 0; i < 3; i++) { const a = rng() * TAU, d = rng() * r * 0.6; sc.add('anemone', x + Math.sin(a) * d, yw - 0.08, z + Math.cos(a) * d, { s: 0.5 + rng() * 0.5, ry: rng() * 6, c: [C('#ff7a9c'), C('#ffb347'), C('#7ad1c9')][i] }); }
+  { const a = rng() * TAU, l = Math.hypot(gx, 1, gz), nx = -gx / l, nz = -gz / l, c = Math.cos(a), sn = Math.sin(a); tz = -Math.asin(c * nx - sn * nz); tilt = Math.atan2(sn * nx + c * nz, 1 / l);
+    sc.add('pool', x, yw + 0.03, z, { s: r, ry: a, tilt, tz, c: rockCols[0] }); }
+  for (let i = 0; i < 3; i++) { const a = rng() * TAU, d = rng() * r * 0.6; sc.add('anemone', x + Math.sin(a) * d, yw - 0.08 + (gx * Math.sin(a) + gz * Math.cos(a)) * d, z + Math.cos(a) * d, { s: 0.5 + rng() * 0.5, ry: rng() * 6, c: [C('#ff7a9c'), C('#ffb347'), C('#7ad1c9')][i] }); }
 }
-libAdd('pool', () => { // flat water disk with a dark rim (the rocks around it come from the scatter)
-  const b = new Builder(51), tc = new THREE.Color();
-  b.add(new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2), null, (v) => lerpC(C('#2f8f92'), C('#7fd8cf'), 1 - Math.hypot(v.x, v.z), tc));
-  b.add(new THREE.RingGeometry(0.9, 1.15, 12).rotateX(-Math.PI / 2), mat(0, -0.02, 0), C('#5a5a4a'));
-  return b.geometry();
+libAdd('pool', () => {   // a flat disc: the shader draws the water, its ragged edge and the wet stone round it (the rocks come from the scatter)
+  const b = new Builder(51); b.add(new THREE.CircleGeometry(1.2, 20).rotateX(-Math.PI / 2), null, C('#ffffff')); return b.geometry();
 }, 'poolw', false);
 libAdd('anemone', () => {
   const b = new Builder(52), rng = b.rng;

@@ -717,7 +717,8 @@ function foamRibbon(lines, w, y, opacity) {
   const m = new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); cutMesh(m);   // (one pass: it lies flat and all one colour, so nothing of it is behind anything of it)
   const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 3; mesh.name = 'lm-foam';
   const day = m.color.clone();   // (unlit: at night foam is grey by the moon, not white: it shone round the arches and the cave mouths)
-  mesh.userData.tick = (t) => { if (mesh.userData.sea) mesh.position.y = SEA.y; const n = SHARED.night.value; m.color.copy(day).multiplyScalar(1 - 0.72 * n); m.opacity = opacity * (0.75 + 0.25 * Math.sin(t * 0.9)) * (1 - 0.2 * n); };
+  // (one plain sheet, meant for above: from under the water it was a pale window hung in the sea)
+  mesh.userData.tick = (t) => { if (mesh.userData.sea) mesh.position.y = SEA.y; m.visible = SHARED.uw.value.x < 0.5; const n = SHARED.night.value; m.color.copy(day).multiplyScalar(1 - 0.72 * n); m.opacity = opacity * (0.75 + 0.25 * Math.sin(t * 0.9)) * (1 - 0.2 * n); };
   return mesh;
 }
 let LINES_CACHE = {};
@@ -1340,7 +1341,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   const ui = makeUI(), audio = makeBell();
   let clockT = 0;
   const _sand = new THREE.Color('#b9b196'), field = world.field;
-  const env = { G, ocean, time: () => clockT,
+  const env = { G, ocean, camera, time: () => clockT,
     /** the colour of the sea bed at a point, into out: silt drifted against things is the same sand */
     sand(x, z, out) { if (field && field.paint) field.paint(x, z, G(x, z), 1, _sand); out[0] = _sand.r; out[1] = _sand.g; out[2] = _sand.b; },
     gameTime: () => (state.g.day || 1) * 1200 + (state.g.time || 0),
@@ -1384,6 +1385,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   function dispose(r) {
     if (r.state === 'building') { r.gen = null; building = null; r.state = 'far'; return; }
     if (r.state !== 'live') return;
+    if (r.res.drop) r.res.drop();   // (corals of the reef's own kit go back first: their shapes are everybody's)
     root.remove(r.res.group); disposeObj(r.res.group);
     r.res = null; r.glints = null; r.pickMeshes.clear(); r.state = 'far'; stats.live--;
   }

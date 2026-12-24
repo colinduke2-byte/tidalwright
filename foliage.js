@@ -216,6 +216,22 @@ const SWAY_VS = `#include <begin_vertex>
   transformed.z += cos(twPh * 0.9) * aSway * 0.5 * twAmp;
   // leaf flutter: the cards (not the solid core) shiver a little, each at its own pace
   transformed += vec3(sin(uTime * 3.1 + transformed.z * 5.0 + transformed.y * 2.0), cos(uTime * 2.6 + transformed.x * 4.0), sin(uTime * 2.9 + transformed.y * 3.0 + transformed.x * 2.0)) * (aLf.z * (0.012 + aSway * 0.35));`;
+/**
+ * Plants between the lens and the walker open up: a round window about him, narrower toward the lens, that moves with the two of them (so nothing
+ * pops, and a thicket closes again behind him). Worked out at the corners of the leaves, not at each pixel; the shadows keep the whole plant.
+ * near [a, b]: what is within a metres of the lens is gone as well, and thins out up to b (cards and cores only: aLf; a third entry: everything). solids: open the wood too; sight false: only the lens's own room (the grass).
+ */
+export function openSight(sh, near = null, solids = true, sight = true) {
+  sh.uniforms.uSee = SHARED.see;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uSee;\nvarying float vSee;').replace('#include <fog_vertex>', `#include <fog_vertex>
+    { vec3 sv = vTwWorld - cameraPosition; float sl = dot(sv, sv); vSee = ${near ? `${near[2] ? '' : 'aLf.z > 0.5 ? '}smoothstep(${near[0].toFixed(2)}, ${near[1].toFixed(2)}, sqrt(sl))${near[2] ? '' : ' : 1.0'}` : '1.0'};
+      ${!sight ? '' : `if (uSee.w > 0.0${solids ? '' : ' && aLf.z > 0.5'}) { vec3 sx = uSee.xyz - cameraPosition; float sd = length(sx), su = dot(sv, sx) / max(sd, 0.01), sk = clamp(su / max(sd, 0.01), 0.0, 1.0);
+        float so = smoothstep(mix(0.5, 1.15, sk), mix(1.2, 1.95, sk), sqrt(max(0.0, sl - su * su)));
+        vSee = min(vSee, max(max(so, smoothstep(sd - 0.9, sd - 0.1, su)), 1.0 - uSee.w)); }`} }`);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSee;')
+    .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    if (vSee < 0.99 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) > vSee * 1.25 - 0.2) discard;`);
+}
 const VS_DECL = '#include <common>\nattribute float aSway;\nattribute vec3 aLf;\nuniform float uTime;\nuniform vec3 uLfWind;\nvarying vec3 vLf;';
 
 /** The shadow-pass twin of a leaf material: the same cut-out and sway, so crowns throw leafy shadows, not card shaped ones. */
@@ -247,9 +263,6 @@ export function foliageMaterial(key, onShader, nearFade = [1.0, 3.0]) {
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
         float lfLeaf = step(0.5, vLf.z) * step(vLf.z, 1.5);   // 1: a leaf card; 2: the solid core of a leaf mass; 0: any other solid
-        // foliage right at the camera dissolves (dithered), so a branch passing the lens is not a screen-filling leaf or slab
-        if (vLf.z > 0.5) { float lfN = length(vTwWorld - cameraPosition);
-          if (lfN < NF_B && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > smoothstep(NF_A, NF_B, lfN)) discard; }
         if (lfLeaf > 0.5) {
           vec4 lt = texture2D(uLeafTex, vLf.xy);
           float lfD = length(vTwWorld - cameraPosition);
@@ -277,10 +290,10 @@ export function foliageMaterial(key, onShader, nearFade = [1.0, 3.0]) {
         #include <opaque_fragment>`.replace('SHARED_SUN', 'uLfSun'));
     sh.uniforms.uLfSun = SHARED.sunDir;
     sh.fragmentShader = sh.fragmentShader.replace('uniform float uNight;', 'uniform float uNight;\nuniform vec3 uLfSun;');
+    openSight(sh, nearFade, key !== 'tw-props', key !== 'tw-groundlife');   // (tw-props: its solids are the jetty, the boulders and the hut)
     if (onShader) onShader(sh);
-    sh.fragmentShader = sh.fragmentShader.replace('NF_A', nearFade[0].toFixed(2)).replace('NF_B', nearFade[1].toFixed(2)).replace('NF_A', nearFade[0].toFixed(2)).replace('NF_B', nearFade[1].toFixed(2));
   } });
-  mat.customProgramCacheKey = () => 'tw-leaf2-' + key;
+  mat.customProgramCacheKey = () => 'tw-leaf3-' + key;
   const depth = depthTwin();
   MATS.set(key, m = { mat, depth });
   return m;

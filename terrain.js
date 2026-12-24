@@ -779,6 +779,9 @@ export function createTerrainTiles({ field, material, parent }) {
         nor[p] = -gx * il; nor[p + 1] = ny; nor[p + 2] = -gz * il;
         field.paint(pos[p], pos[p + 2], h, ny, color);
         col[p] = color.r; col[p + 1] = color.g; col[p + 2] = color.b;
+        // loose sand never lies steeper than about 31 degrees: a sand bank that drops a metre or two inside one cell (the landing on the Key) is lit as if it lay at
+        // that slope, or the light on it changes from one triangle to the next and draws a row of sharp points. Shading only: the ground stays where it is
+        if (ny < 0.857 && h > -0.3 && h < 4 && cell <= 2 && color.r > 0.42 && color.b < color.r * 0.56 && color.g < color.r) { const q = 0.6 / Math.sqrt(gx * gx + gz * gz); nor[p] = -gx * q * 0.857; nor[p + 1] = 0.857; nor[p + 2] = -gz * q * 0.857; }
         if (wantShore && h > -40) shoreAt(field, pos[p], pos[p + 2], h, gx, gz, Math.sqrt(gx * gx + gz * gz), cell, shr, v * 4);
         if (h < lo) lo = h; if (h > hi) hi = h;
       }
