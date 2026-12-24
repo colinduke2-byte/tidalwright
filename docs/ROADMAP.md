@@ -4,7 +4,7 @@ The player sends ideas as they come; the lead files each one here under a phase 
 **running** (an agent is on it), **queued** (brief written, waits for a free agent slot), **later** (planned for a
 later phase), **done** (in a demo). Anything marked **CHECK:** is not certain and needs a look.
 
-## Where things stand (draft of 23 December 2026)
+## Where things stand (24 December 2026)
 The game today:
 - **One connected sea.** The home islands, the far coral chain (about 9 km east) and the cold north (about 11 km north)
   are on one sea and one map. There are no separate region maps to load between.
@@ -17,25 +17,27 @@ parts are numbered 1 to 10. Those numbers are not the phase numbers of this road
 | Part of that plan | State |
 |---|---|
 | 1. Baseline | done |
-| 2. One connected world | being finished now (CHECK: which demo first holds it) |
-| 3. Water and sailing physics | being finished now |
-| 4. Boats | being finished now |
-| 5. Land and layout | being finished now |
-| 6. Towns, shops and homesteads | being finished now |
-| 7. Reefs, fish, wildlife and open water | being finished now |
-| 8. Character, fishing and progress | being finished now |
-| 9. Weather, light and sound | being finished now |
-| 10. Co-op, screens, controls and final pass | being finished now |
+| 2. One connected world | done |
+| 3. Water and sailing physics | done |
+| 4. Boats | done |
+| 5. Land and layout | done |
+| 6. Towns, shops and homesteads | done |
+| 7. Reefs, fish, wildlife and open water | done |
+| 8. Character, fishing and progress | done |
+| 9. Weather, light and sound | done |
+| 10. Co-op, screens, controls and final pass | done |
 
-Also being finished now, inside that plan: the cold north brought up to the standard of the rest of the world (then the
-same check on the coral chain), the final performance review, the full old-save and test runs, and the last demo.
+Demo version 74 is the version that ends that plan. Inside it: the cold north and the coral chain brought up to the
+standard of the rest of the world, tides and tidal streams, storms with swell to match, homesteads, a shipyard in every
+town and on the larger islands, quests 11 to 36, finds in the open sea, a final performance round, and full old-save and
+test runs. What only the player can judge is still open: frame rate, sounds, controller, and co-op between two people.
 
 The plan left these out on purpose: the Steam release, a move to another graphics engine, and new boats, islands,
 species, wrecks, caves and town interiors. The open-water finds, homesteads and home sea fill-ins were its only additions.
 
 ## What is left to the end of development, in order
 Details, dependencies and what only the player can do are in docs/PHASES.md.
-1. Finish the ten-phase plan (being finished now).
+1. The improvements the player picks from the list made at the end of the ten-phase plan, if any.
 2. Phase 10: early access on Steam for Windows.
 3. The first updates after launch (docs/EARLY-ACCESS.md).
 4. Phase 15: the mangrove delta.

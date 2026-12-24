@@ -3,7 +3,7 @@
 Written 15 December 2026. This expands docs/ROADMAP.md (Phase 11 and on) and docs/VISION.md. The region list is the
 player's pick. The order and contents below are a proposal, to change as early access teaches us.
 
-Updated in draft on 23 December 2026. Anything marked **CHECK:** is not certain and needs a look.
+Updated on 24 December 2026, at the end of the ten-phase plan. Anything marked **CHECK:** is not certain and needs a look.
 
 ## Where the plan stands
 | Phase | State |
@@ -11,31 +11,30 @@ Updated in draft on 23 December 2026. Anything marked **CHECK:** is not certain 
 | 10: early access on Steam | partly built, not released: the next phase |
 | 11: technology for regions | done, then partly replaced by one connected sea |
 | 12: the far coral chain | done, since moved close to home |
-| 13: the cold north | done, since moved close to home; its standard is being raised now |
+| 13: the cold north | done, since moved close to home and brought up to the standard of the rest |
 | 14: feel and systems | done, some leftovers |
 | 15 to 18 | not started |
 | Version 1.0 | not started |
 
-Before any of these, the ten-phase plan "one sea, better everywhere" (docs/ROADMAP.md) is **being finished now**. It
-improves what is built and adds homesteads and open-water finds. It does not replace any phase from 15 on, and it left
+Before any of these, the ten-phase plan "one sea, better everywhere" (docs/ROADMAP.md) is **done** (demo version 74).
+It improved what was built and added homesteads and open-water finds. It replaced no phase from 15 on, and it left
 the Steam release out on purpose. Phases 11 to 14 were built ahead of the Phase 10 release, so early access starts with
 more in it than first planned.
 
 ## What is left, in order
-1. Finish the ten-phase plan.
+1. The improvements you pick from the list made at the end of the ten-phase plan, if any.
 2. Phase 10: early access on Steam.
 3. The first updates after launch.
 4. Phase 15, then 16, 17 and 18.
 5. Version 1.0.
 
-### Now: finishing the ten-phase plan
-- **Delivers:** one connected sea with old saves moved across; better water, boats, land, towns, sea life, character,
+### The ten-phase plan (done)
+- **Delivered:** one connected sea with old saves moved across; better water, boats, land, towns, sea life, character,
   fishing, weather, light, sound, screens and co-op; the cold north and coral chain brought up to the home standard; a
   final performance review; full old-save and test runs; the last demo.
-- **Depends on:** nothing outside the work itself.
-- **Only you can do:** play the demos and send notes; judge frame rate, sounds and controller on your own machines; try
+- **Still only you can do:** play the demos and send notes; judge frame rate, sounds and controller on your own machines; try
   co-op with a second player; approve any new wording.
-- CHECK: words not yet approved (the second set of homestead lines about drying, and the next "What's new" entry).
+- A list of new wording waits for your approval, the next "What's new" entry among it.
 
 ## Phase 10: early access on Steam (Windows)
 **State: partly built, not released.** Achievements, rich presence, safer saves, first launch, the "What's new" panel, the
@@ -50,7 +49,7 @@ trailer camera mode and draft store text are built. No Steam app id is set in th
 - the minimum system requirements, from a test on a weak PC;
 - beta testing, if wanted, and then the release.
 
-**Depends on:** the ten-phase plan being finished.
+**Depends on:** nothing more in the game; the ten-phase plan is done.
 
 **Only you can do:**
 - the Steamworks account and fee, the app id, the Steam Cloud settings and entering the achievements;
@@ -94,16 +93,16 @@ Every region after this depends on it, so it comes first.
 - **Gear ladder for far voyages:** water and food stores, a sea anchor, navigation instruments, and a hold for long trips.
 
 ## Phase 12: the far coral chain (first new region)
-**State: done** (docs/PHASE12.md). It now lies about 9 km east of home on the same sea. The ten-phase plan is raising its
-reefs, and then checking it against the home standard.
+**State: done** (docs/PHASE12.md). It now lies about 9 km east of home on the same sea. The ten-phase plan raised its
+reefs and its village to the home standard.
 Remote atolls and the clearest water in the game:
 - giant reefs and drop-offs, manta cleaning stations, whale sharks, a lagoon village with its own boats and trades;
 - new species, recipes, music discs, a wreck and a story thread;
 - the first region reached by a real voyage.
 
 ## Phase 13: the cold north
-**State: done** (docs/PHASE13.md). It now lies about 11 km north of home on the same sea. Bringing it up to the standard
-of the rest of the world is **being finished now**.
+**State: done** (docs/PHASE13.md). It now lies about 11 km north of home on the same sea. The ten-phase plan brought it up
+to the standard of the rest of the world.
 - Fjords, icebergs and kelp, with orcas, humpbacks and puffins.
 - Drysuit diving with cold limits, and northern lights.
 - A fishing town with northern boat types (a lapstrake boat).
@@ -111,8 +110,7 @@ of the rest of the world is **being finished now**.
 
 ## Phase 14: feel and systems (added 19 December 2026)
 **State: done.** The ten-phase plan has since gone over the same ground again.
-CHECK: leftovers recorded after this phase: a rougher Longfjord coast held back for its cost, a few short hitches, game
-fish prices, and whether the Key market should pause the clock. Some may now be settled.
+Its leftovers were taken up in that plan. A few loading steps of 5 to 11 ms remain.
 
 Before more regions, make what is already there feel right and work every time. The regions move back one phase each.
 - **Systems audit:** every system checked against the player guide, with one list of findings fixed in order of harm:
@@ -133,9 +131,9 @@ hitch you notice.
 
 ## Phase 15: the mangrove delta
 **State: not started.** The mangroves at Tangle Isles are not this region. The fish behaviour item below is partly covered
-ahead of time by the ten-phase plan (CHECK: what is still missing).
+ahead of time by the ten-phase plan: schools, hunting, whales, seals and dolphins were reworked. Look at it again when the phase starts.
 - **Depends on:** Phase 10 released (proposed order); a decision on how it joins the connected sea; a tide that can rule
-  the channels (CHECK: whether the sea now rises and falls after the water work).
+  the channels (the sea now rises and falls, with streams in the straits, so the base for it is there).
 - **Only you can do:** choose where it sits and how hard it is, approve names and wording, test on your PC and with a
   second player.
 
