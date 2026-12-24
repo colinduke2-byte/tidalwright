@@ -173,6 +173,7 @@ export const MODULES = {
   'brig.js': ['global'],
   'cabinfit.js': ['global'],
   'cabinkit.js': ['global'],
+  'bulkheads.js': ['global', 'the forward bulkheads of six cabins'],
   'cabins.js': ['global'],
   'camera-model.js': ['global'],
   'camera.js': ['global'],
