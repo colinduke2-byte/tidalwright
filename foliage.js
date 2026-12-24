@@ -313,7 +313,7 @@ function cellUV(cell, s, t) { const [x, y, w, h] = cell; return [(x + 2 + s * (w
  * col(p, t) -> Color (p: vertex position, t: 0..1 per card), sway(p) -> weight, belly (0..1: how much of the underside is left bare, default 0.5),
  * hole (0..1: share of cards placed deeper inside, default 0.3), reach (default 1; less keeps the outer cards rooted in the mass, none hanging in the air beside it), rng (the builder's).
  */
-export function cluster(b, o) {
+export function cluster(b, o) {   // at(i) -> [dx, dy, dz, nz]: where card i lies on the unit envelope (nz: how far it faces along z), instead of anywhere (a clipped hedge)
   pad(b);
   const rng = o.rng || b.rng, cells = (o.cells || ['twig', 'rosette']).map((k) => CELLS[k]), belly = o.belly ?? 0.5, deep = o.hole ?? 0.3;
   const { c, rx, ry, rz } = o;
@@ -322,9 +322,10 @@ export function cluster(b, o) {
     if (dy < 0) dy *= 1 - belly;                                         // few cards under the mass
     const dx = Math.cos(ph) * rr0, dz = Math.sin(ph) * rr0, depth = rng() < deep ? 0.35 + 0.35 * rng() : (0.75 + 0.3 * rng()) * (o.reach ?? 1);
     _p.set(c.x + dx * rx * depth, c.y + dy * ry * depth, c.z + dz * rz * depth);
+    if (o.at) { const q = o.at(i); _p.set(c.x + q[0] * rx, c.y + q[1] * ry, c.z + q[2] * rz); _n.set(q[0] / rx, q[1] / ry, q[3] || 0).normalize(); } else
     _n.set(dx / rx, dy / ry, dz / rz).normalize();                        // the envelope's normal
     // the card faces mostly outward, with a random tilt
-    _a.set(rng() - 0.5, rng() - 0.5, rng() - 0.5).multiplyScalar(1.7).add(_n).normalize();
+    _a.set(rng() - 0.5, rng() - 0.5, rng() - 0.5).multiplyScalar(o.tilt ?? 1.7).add(_n).normalize();
     _u.crossVectors(Math.abs(_a.y) > 0.9 ? _w.set(1, 0, 0) : _w.set(0, 1, 0), _a).normalize(); _b.crossVectors(_a, _u);
     const roll = rng() * Math.PI * 2, cr = Math.cos(roll), sr = Math.sin(roll), ux = _u.x * cr + _b.x * sr, uy = _u.y * cr + _b.y * sr, uz = _u.z * cr + _b.z * sr;
     const vx = -_u.x * sr + _b.x * cr, vy = -_u.y * sr + _b.y * cr, vz = -_u.z * sr + _b.z * cr;

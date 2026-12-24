@@ -13,7 +13,7 @@ const NEAR = {
   fields: [
     // ── the allotments above the back lane: three narrow terraces on the shelf over the cottages, sheltered by the flank behind them
     { id: 'lane-greens', pts: [[-1600.5, -3104], [-1593.5, -3089], [-1605.5, -3083], [-1613, -3099.5]], edge: ['hedge', 'rail', 'wall', 'rail'], gates: [{ e: 0, t: 0.7, w: 1.6, kind: 'gap' }], crop: 'greens', rows: 0.44, row: 1.7, step: 1.9 },
-    { id: 'lane-dug', pts: [[-1593.5, -3089], [-1586, -3073.5], [-1598.5, -3067], [-1605.5, -3083]], edge: ['hedge', 'rail', 'wall', null], gates: [{ e: 0, t: 0.35, w: 1.6, kind: 'gap' }], crop: null, ground: 'soil', strips: 1.7, rows: 0.44 },
+    { id: 'lane-dug', pts: [[-1593.5, -3089], [-1586, -3073.5], [-1598.5, -3067], [-1605.5, -3083]], edge: ['hedge', 'rail', 'wall', null], gates: [{ e: 0, t: 0.35, w: 1.6, kind: 'gap' }], crop: null, ground: 'soil', strips: 1.7, rows: 0.44, sow: 'sown', even: 1, thin: 0, row: 1.7 },
     { id: 'lane-top', pts: [[-1586, -3073.5], [-1580, -3061], [-1589.5, -3055.5], [-1598.5, -3067]], edge: ['hedge', 'hedge', 'wall', null], gates: [{ e: 0, t: 0.6, w: 1.6, kind: 'gap' }], crop: 'greens', rows: 0.5, row: 1.8, step: 2 },
     // ── the good flat soil by the wood, behind the tavern
     { id: 'wood-garden', pts: [[-1601, -3152], [-1599.5, -3134], [-1592, -3134.5], [-1577, -3142], [-1579, -3152]], edge: ['wall', 'hedge', 'hedge', 'rail', null], gates: [], crop: 'greens', rows: 1.6, row: 1.9, step: 2.1 },
@@ -24,7 +24,7 @@ const NEAR = {
     { id: 'ring-end', pts: [[-1581, -3246], [-1552, -3259], [-1554.5, -3267], [-1586, -3258.5]], edge: ['hedge', 'hedge', 'hedge', null], gates: [{ e: 1, t: 0.5, w: 2, kind: 'gap' }], crop: 'maize', rows: 1.99, row: 2.2, step: 2.1 },
     // ── the east foot of the combe: an orchard and two narrow closes that follow the hill round to the east bank
     { id: 'east-orchard', pts: [[-1507, -3238], [-1483, -3216], [-1473, -3228], [-1498, -3247]], edge: ['hedge', 'wall', null, 'wall'], gates: [{ e: 0, t: 0.55, w: 2.4, kind: 'bars' }], crop: 'orchard', rows: 0.83, row: 5, step: 4.8 },
-    { id: 'east-close', pts: [[-1483, -3216], [-1464, -3198.5], [-1453, -3208], [-1473, -3228]], edge: ['hedge', 'rail', null, null], gates: [], crop: null, ground: 'soil', strips: 2.2, rows: 0.83 },
+    { id: 'east-close', pts: [[-1483, -3216], [-1464, -3198.5], [-1453, -3208], [-1473, -3228]], edge: ['hedge', 'rail', null, null], gates: [], crop: null, ground: 'soil', strips: 2.2, rows: 0.83, sow: 'sown', even: 1, thin: 0, row: 1.8 },
     { id: 'east-plot', pts: [[-1464, -3198.5], [-1447, -3177], [-1435, -3183], [-1453, -3208]], edge: ['hedge', 'wall', null, null], gates: [{ e: 0, t: 0.5, w: 2, kind: 'gap' }], crop: 'maize', rows: 0.67, row: 2.1, step: 2 },
     // ── the brow west of the town: hill pasture and strips of hay, their lower wall the line a boat sees
     { id: 'brow-north', pts: [[-1651, -3188], [-1675, -3193], [-1698, -3185], [-1708, -3152], [-1676, -3141], [-1643, -3147], [-1642, -3166]], edge: ['rail', 'rail', 'rail', 'rail', 'rail', 'wall', 'wall'], gates: [{ e: 1, t: 0.5, w: 3, kind: 'bars' }], crop: null, ground: 'pasture' },
@@ -34,7 +34,7 @@ const NEAR = {
     { id: 'head-down', pts: [[-1630, -3014], [-1664, -3006], [-1704, -3010], [-1690, -2968], [-1660, -2958], [-1638, -2966]], edge: null, gates: [], crop: null, ground: 'pasture' },
     // ── the low shelf inside the harbour mouth: the first worked ground a boat passes, tilled in strips behind a hedge against the salt wind
     { id: 'cove-greens', pts: [[-1577, -2967], [-1598, -2962], [-1605, -2941], [-1580, -2942]], edge: ['wall', 'wall', null, 'hedge'], gates: [{ e: 3, t: 0.45, w: 2.4, kind: 'bars' }], crop: 'greens', rows: 3.02, row: 2.1, step: 2.1 },
-    { id: 'cove-strips', pts: [[-1580, -2942], [-1605, -2941], [-1614, -2917], [-1588, -2915]], edge: [null, 'wall', null, 'hedge'], gates: [], crop: null, ground: 'soil', strips: 2.6, rows: 1.7 },
+    { id: 'cove-strips', pts: [[-1580, -2942], [-1605, -2941], [-1614, -2917], [-1588, -2915]], edge: [null, 'wall', null, 'hedge'], gates: [], crop: null, ground: 'soil', strips: 2.6, rows: 1.7, sow: 'sown', even: 1, thin: 0, row: 1.8 },
     { id: 'cove-close', pts: [[-1588, -2915], [-1614, -2917], [-1624, -2896], [-1612, -2888], [-1595, -2890]], edge: ['wall', 'rail', 'rail', 'rail', 'hedge'], gates: [{ e: 4, t: 0.5, w: 2.6, kind: 'bars' }], crop: null, ground: 'pasture' },
     { id: 'farm-fold', pts: [[-1694, -3220], [-1678, -3218], [-1679, -3228], [-1695, -3230.5]], edge: 'wall', gates: [{ e: 0, t: 0.35, w: 3, kind: 'bars' }], crop: null, ground: 'fallow', tumble: 0.12 },
     // ── the high hay ground over the combe
