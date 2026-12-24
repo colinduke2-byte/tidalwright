@@ -27,10 +27,10 @@ for (const id of want) {
     const at = (x, z) => new THREE.Vector3(x, 0, z).applyMatrix4(O.matrixWorld), t = tw.time ?? tw.state.g.time;
     const lay = () => { for (let z = -6; z <= 6; z += 1.5) for (const x of [-0.8, 0, 0.8]) { const p = at(x, z); touch.ring(p.x, p.z, 1.6, 3, 1); touch.foam(2, p.x, p.z, 0.6, 0.6, 3, 0.9); touch.drops(3, p.x, p.y - 0.1, p.z, 0.4, 0.3, 0.2, 0.05, 0, 0); touch.bubbles(2, p.x, p.y - 0.3, p.z, 0.3);
       const W = AW.SEA; if (W) W.fx.spawn(WK.slick, p.x, p.y + 0.03, p.z, 0, 0, 0, 0.8, 4, 1, 0, 0); } };
-    if (!C.wake) { lay(); for (let i = 0; i < 5; i++) tw.advance(0.05); lay(); tw.advance(0.05); } O.updateMatrixWorld(true);
+    if (!C.wake) { lay(); for (let i = 0; i < 5; i++) tw.advance(0.05); lay(); tw.advance(0.05); } if (C.wake) O.position.y += 0.28; O.updateMatrixWorld(true); if (C.wake) HULL.uHullInv.value.copy(O.matrixWorld).invert();   // (her light stern lifts clear at speed: here all of her, every time)
     if (F) for (let i = 0; i < 3; i++) tw.ocean.hulls.sync?.(tw.time);
     const L = O.matrixWorld;
-    if (C.view !== 'below') { cam.position.copy(new THREE.Vector3(3.2, 8, -4.5).applyMatrix4(L)); cam.up.set(0, 1, 0); cam.fov = 55; cam.updateProjectionMatrix(); cam.lookAt(new THREE.Vector3(0, 0, 0).applyMatrix4(L)); }
+    if (C.view !== 'below') { cam.position.copy((C.wake ? new THREE.Vector3(0.05, 7, -2.6) : new THREE.Vector3(3.2, 8, -4.5)).applyMatrix4(L)); cam.up.set(0, 1, 0); cam.fov = 55; cam.updateProjectionMatrix(); cam.lookAt(new THREE.Vector3(0, 0, C.wake ? -2.5 : 0).applyMatrix4(L)); }
     else { const P = tw.cabins.plan.walk; tw.cabins.standAt(0, P.z0 + 0.1); tw.cabins.debug.roomCam.fp = 1; tw.cabins.debug.roomCam.first = true; for (let i = 0; i < 4; i++) { (tw.cam || tw.camCtl || {}).reset?.(B.heading, 0.8); tw.advance(0.05); } }
     cam.updateMatrixWorld(); const p0 = cam.position.clone(), q0 = cam.quaternion.clone(); if (C.view !== 'below') B.viewFade?.(cam.position, null, false, 0.016);
     const W = 640, H = 400, rt = new THREE.WebGLRenderTarget(W, H), fx = []; rt.texture.colorSpace = THREE.SRGBColorSpace; tw.scene.traverse((o) => { if (o.material && o.material.userData?.hullCut && o.visible) fx.push(o); });
@@ -42,13 +42,16 @@ for (const id of want) {
     const N = HULL.uHull.value.length, X = HULLX.uHullXTex.value.image.data, hf = THREE.DataUtils.fromHalfFloat, v = new THREE.Vector3();
     const gap = (b, st, Z) => { const hb = st[0] * Math.pow(Math.min(1, Math.max(C.wake ? 0.3 : 0, (b.y - st[2]) / Math.max(st[1] - st[2], 1e-3))), st[3]); return Math.max(Math.abs(b.x) - hb, Z.x - b.z, b.z - Z.y); };
     const sta = (get, Z, z) => { const u = Math.min(1, Math.max(0, (z - Z.x) / (Z.y - Z.x))) * (N - 1), i = Math.min(N - 2, Math.floor(u)); return [0, 1, 2, 3].map((k) => get(i, k) * (1 - u + i) + get(i + 1, k) * (u - i)); };
-    const inside = (w) => { const Z = HULL.uHullZ.value; if (Z.z > 0.5) { v.copy(w).applyMatrix4(HULL.uHullInv.value); if (gap(v, sta((i, k) => HULL.uHull.value[i].getComponent(k), Z, v.z), Z) < -0.12) return true; }
-      for (let q = 0; q < HULLX.uHullXN.value; q++) { const Zx = HULLX.uHullXZ.value[q]; if (Zx.z < 0.5) continue; v.copy(w).applyMatrix4(HULLX.uHullXInv.value[q]); if (gap(v, sta((i, k) => hf(X[(q * N + i) * 4 + k]), Zx, v.z), Zx) < -0.12) return true; } return false; };
-    const count = (a) => { let n = 0, all = 0; const d = new THREE.Vector3(), y = tw.ocean.heightAt(O.position.x, O.position.z, tw.clock?.t ?? t);   // (the sea as it stands at her: the tide and the swell)
+    const IN = -0.12;
+    const inside = (w) => { const Z = HULL.uHullZ.value; if (Z.z > 0.5) { v.copy(w).applyMatrix4(HULL.uHullInv.value); if (gap(v, sta((i, k) => HULL.uHull.value[i].getComponent(k), Z, v.z), Z) < IN) return true; }
+      for (let q = 0; q < HULLX.uHullXN.value; q++) { const Zx = HULLX.uHullXZ.value[q]; if (Zx.z < 0.5) continue; v.copy(w).applyMatrix4(HULLX.uHullXInv.value[q]); if (gap(v, sta((i, k) => hf(X[(q * N + i) * 4 + k]), Zx, v.z), Zx) < IN) return true; } return false; };
+    const count = (a, mark = null) => { let n = 0, all = 0; const d = new THREE.Vector3(), y = tw.ocean.heightAt(O.position.x, O.position.z, tw.clock?.t ?? t);   // (the sea as it stands at her: the tide and the swell)
       for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const o = (j * W + i) * 4; if (Math.abs(a[o] - none[o]) + Math.abs(a[o + 1] - none[o + 1]) + Math.abs(a[o + 2] - none[o + 2]) < 12) continue; all++;
-      d.set((i + 0.5) / W * 2 - 1, (j + 0.5) / H * 2 - 1, 0.5).unproject(cam).sub(cam.position); if (d.y >= -1e-4) continue; const k = (y - cam.position.y) / d.y; d.multiplyScalar(k).add(cam.position); if (inside(d)) n++; } return [n, all]; };
+      d.set((i + 0.5) / W * 2 - 1, (j + 0.5) / H * 2 - 1, 0.5).unproject(cam).sub(cam.position); if (d.y >= -1e-4) continue; const D = d.clone(); let Y = y; for (let q = 0; q < 3; q++) { d.copy(D).multiplyScalar((Y - cam.position.y) / D.y).add(cam.position); Y = tw.ocean.heightAt(d.x, d.z, tw.clock?.t ?? t); }   // (to the wave under that pixel)
+      if (inside(d)) { n++; if (mark) { mark[o] = 255; mark[o + 1] = 0; mark[o + 2] = 255; } } } return [n, all]; };
+    // (the pictures show what is still inside her in magenta)
     const pic = (b) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const s = ((H - 1 - j) * W + i) * 4, o = (j * W + i) * 4; for (let k = 0; k < 3; k++) im.data[o + k] = b[s + k]; im.data[o + 3] = 255; } g.putImageData(im, 0, 0); return c.toDataURL('image/jpeg', 0.85); };
-    const out = { on: count(on), flat: count(flat), raw: count(raw), fx: fx.map((o) => o.name), slots: HULLX.uHullXN.value, own: HULL.uHullZ.value.z, pics: { on: pic(on), raw: pic(raw) } };
+    const out = { on: count(on), flat: count(flat, on), raw: count(raw), fx: fx.map((o) => o.name), slots: HULLX.uHullXN.value, own: HULL.uHullZ.value.z, pics: { on: pic(on), raw: pic(raw) } };
     O.visible = true; rt.dispose(); if (F) { F.hull?.remove?.(); F.root.removeFromParent(); if (F.hull) F.hull.on = false; } return out;
   }, CASES[id]);
   if (SH) for (const k of ['on', 'raw']) fs.writeFileSync(`${SH}/${id}-${k}.jpg`, Buffer.from(r.pics[k].split(',')[1], 'base64'));
