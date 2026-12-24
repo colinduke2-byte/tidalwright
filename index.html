@@ -486,7 +486,7 @@ const cliffdive = createCliffDive({ scene, state, player, ocean, world, weather,
 const nests = createNestClimb({ scene, state, player, world, birding, wildlife, camera });   // nights: E at a nest's path; birding.js judges its pictures
 const glow = createGlowBays({ scene, state, player, boat, ocean, world, weather, rowing, remote, journal, camera, renderer, getFishing: () => fishing });   // glow: Oar bay and Sand bowl (anchoring only at their mooring rings)
 const shipsBoat = createShipsBoat({ scene, state, boat, player, ocean, yard, rowing, net });
-const tow = createTow({ scene, state, boat, player, world, yard, docking, net, ocean });   // O at a ship's helm calls the harbour tow (tow.js)   // E by the boat on deck at anchor lowers it; E alongside hoists it (inside the cabins' hook)
+const tow = createTow({ scene, state, boat, player, world, yard, docking, net, ocean, w: sharedW });   // O at a ship's helm calls the harbour tow (tow.js)   // E by the boat on deck at anchor lowers it; E alongside hoists it (inside the cabins' hook)
 // Walk-in cabins: E at the companionway goes below. Last of the E / prompt hooks, so the cabin's own E comes first below deck.
 const cabins = createCabins({ scene, boat, player, crew, cam, yard, state, map, camera, net, journal, inv });
 // Phase 6 travel. After shipyard and cabins: travel wraps boat.update outermost and fills yard.pilot.steer and yard.sleepHook.

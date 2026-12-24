@@ -1,6 +1,8 @@
 // Tidewright: what comes and goes on the open water between the islands (when and where: opensea-rules.js; what stands there for good:
 // opensea-places.js). Nothing here speaks: a cloud of gannets, a blow on the skyline, lamps on the water after dark.
 //   createOpenSea({ scene, world, ocean, camera, boat, player, state, net, encounters, say }) -> { update(dt, t, focus), stats, dispose() }
+// In co-op everyone sees the same wreckage (it goes by the shared clock), and a sea chest is each player's own find, once, as every other find in
+// the sea is (landmarks.js, wrecks, discs.js): nothing about it is sent.
 // Nothing is built until it is first wanted; what is out of sight is hidden, and the lists are looked over once a second, one kind a frame.
 import { cutFlat, cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import * as THREE from 'three';

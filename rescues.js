@@ -442,7 +442,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
   // ───────── what E does here ─────────
   const ACT = { crew: 'E take the crew aboard', swim: 'E help them into the water', tow: 'E pass a towline', pump: 'E pass a pump across', cut: 'E cut the trailing rigging free', dive: 'E free the anchor', waitTide: 'Wait for the flood to lift her' };
   let action = null;   // the action E would do now, or null
-  const hull = () => (boat.hullBow ?? 3.5);
+  const hull = () => (boat.hullBow ?? 3.5), STERN = 3.3;   // (every hull has her stern 3.3 m aft of her origin, ship.js hullMaskProfile; only the bow is further on a longer boat: the towline is made fast at the stern)
   function nowAction() {
     const inc = isGuest() ? gInc : save().inc; if (!inc || !built) return null;
     const step = built.info.help[inc.step]; if (!step) return null;
@@ -602,7 +602,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     built.tow.visible = inc.towing;
     if (inc.towing) {
       const h = boat.heading, pa = built.tow.geometry.attributes.position;
-      pa.setXYZ(0, boat.position.x - Math.sin(h) * (hull() + 0.3), 0.9, boat.position.z - Math.cos(h) * (hull() + 0.3));
+      pa.setXYZ(0, boat.position.x - Math.sin(h) * (STERN + 0.3), 0.9, boat.position.z - Math.cos(h) * (STERN + 0.3));
       pa.setXYZ(1, built.x + Math.sin(built.h) * 3.6, 0.9, built.z + Math.cos(built.h) * 3.6); pa.needsUpdate = true;
     }
     if (built.sw) {   // swimming one of them back to the host's boat
@@ -671,16 +671,16 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       }
       // towing: she follows on the line
       if (inc.towing) {
-        const h = boat.heading, L = TUNE.towLength + hull() + 3.6;
+        const h = boat.heading, L = TUNE.towLength + STERN + 3.6;
         const tx = boat.position.x - Math.sin(h) * L, tz = boat.position.z - Math.cos(h) * L;
         const dx = tx - built.x, dz = tz - built.z, dd = Math.hypot(dx, dz);
         if (dd > TUNE.towBreak) { inc.towing = false; built.tow.visible = false; say('<b>The towline parted</b><span>Come back alongside and pass another.</span>'); }
         else {
           const k = Math.min(1, dt * 0.8); built.x += dx * k; built.z += dz * k;
           const want = Math.atan2(boat.position.x - built.x, boat.position.z - built.z); built.h += wrapPi(want - built.h) * Math.min(1, dt * 0.9);
-          inc.x = built.x; inc.z = built.z; inc.h = built.h;
+          inc.x = built.x; inc.z = built.z; inc.h = built.h; built.tow.visible = true;   // (also when she was made again under tow, from a save)
           const pa = built.tow.geometry.attributes.position;
-          pa.setXYZ(0, boat.position.x - Math.sin(h) * (hull() + 0.3), 0.9, boat.position.z - Math.cos(h) * (hull() + 0.3));
+          pa.setXYZ(0, boat.position.x - Math.sin(h) * (STERN + 0.3), 0.9, boat.position.z - Math.cos(h) * (STERN + 0.3));
           pa.setXYZ(1, built.x + Math.sin(built.h) * 3.6, 0.9, built.z + Math.cos(built.h) * 3.6); pa.needsUpdate = true;
           const T = built.target || (built.target = towTarget(inc));
           if (Math.hypot(built.x - T.x, built.z - T.z) < T.r) { inc.towing = false; built.tow.visible = false; nextStep(); return; }

@@ -136,5 +136,18 @@ check(/\[O\] harbour tow/.test(tow.hint(KK)) && tow.toggle(t) && tow.on && state
 n = 0; while (tow.on && n < 30 * 900) { step(30); n += 30; }
 check(!tow.on && Math.hypot(boat.position.x, boat.position.z - (40 + TOW.inOff)) < 4, 'and she is brought in to the anchorage');
 
+// co-op: the host's world block says where the tug lies, and a friend aboard sees it there, on its line; it goes when the tug does
+{
+  const w = {}, hostNet = { mode: 'host' }, T1 = createTow({ scene, state, boat, player, world, yard, docking, net: hostNet, ocean, w });
+  boat.setAnchor && boat.setAnchor(false); boat.position.set(30, boat.position.y, 420); boat.heading = 2.5; state.g.money = 1000; step(2);
+  const S2 = new THREE.Scene(), boat2 = { position: new THREE.Vector3(), heading: 0, puppet: {}, sheet: 0.5 }, gNet = { mode: 'guest', hostPresence: () => ({ w: JSON.parse(JSON.stringify(w)) }) };
+  const T2 = createTow({ scene: S2, state: { g: { money: 0 }, on() {} }, boat: boat2, player, world, yard, docking, net: gNet, ocean });
+  T1.toggle(t); let far = 0, frames = 0;
+  for (let i = 0; i < 30 * 60 && T1.on; i++) { t += 1 / 30; boat.update(1 / 30, t, null); T1.update(1 / 30, t); boat2.position.copy(boat.position); boat2.heading = boat.heading; T2.update(1 / 30, t);
+    if (i > 60 && T1.on) { frames++; far = Math.max(far, T2.tug ? Math.hypot(T2.tug.position.x - T1.tug.position.x, T2.tug.position.z - T1.tug.position.z) : 99); } }
+  check(frames > 300 && far < 0.6 && S2.children.includes(T2.tug), `a friend aboard sees the tug where the host does (${far.toFixed(2)} m apart at most in ${frames} frames)`);
+  if (T1.on) T1.call(); T2.update(1 / 30, t); check(!w.tg && !S2.children.includes(T2.tug), 'and it is gone when the tug lets go');
+  boat2.puppet = {}; w.tg = ['x', null, 1e9]; T2.update(1 / 30, t); check(!S2.children.includes(T2.tug), 'nonsense from the line draws no tug');
+}
 console.log(fails ? `${fails} FAILED` : 'all harbour tow checks pass');
 process.exit(fails ? 1 : 0);
