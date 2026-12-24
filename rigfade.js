@@ -17,9 +17,9 @@ const pane = new THREE.Color('#27475a'), offC = new THREE.Color('#5a4a32'), tmp 
 // Is there cloth between the camera and you? ocean.js knows where the first mast, its sail and the jib are; a second headsail, the sails of the
 // other masts and square sails hung solid in front of you as you looked aft from the foredeck. Here the line of sight is tried against the sails
 // themselves (ship.js makeSailBatch: every fore-and-aft sail in one mesh; brig.js: the square ones in another).
-const inv = new THREE.Matrix4(), A = new THREE.Vector3(), D = new THREE.Vector3(), square = new WeakMap();
+const inv = new THREE.Matrix4(), A = new THREE.Vector3(), D = new THREE.Vector3(), head = new THREE.Vector3(), square = new WeakMap();
 function hits(mesh, cam, target) {
-  inv.copy(mesh.matrixWorld).invert(); A.copy(cam).applyMatrix4(inv); D.copy(target).applyMatrix4(inv).sub(A);
+  mesh.updateWorldMatrix(true, false); inv.copy(mesh.matrixWorld).invert(); A.copy(cam).applyMatrix4(inv); D.copy(target).applyMatrix4(inv).sub(A);
   const g = mesh.geometry, P = g.attributes.position.array, I = g.index.array, r = g.drawRange, i0 = r.start, i1 = Math.min(I.length, r.start + r.count), dx = D.x, dy = D.y, dz = D.z;
   for (let i = i0; i < i1; i += 3) {
     const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, ax = P[a], ay = P[a + 1], az = P[a + 2], ux = P[b] - ax, uy = P[b + 1] - ay, uz = P[b + 2] - az, vx = P[c] - ax, vy = P[c + 1] - ay, vz = P[c + 2] - az;
@@ -30,10 +30,13 @@ function hits(mesh, cam, target) {
   }
   return false;
 }
+const UP = [0, 0.8, 1.5];   // (the camera looks at your knees: your belt, and your eyes, which the foot of a sail may hide alone)
 export function clothBetween(model, cam, target) {
   const B = model.sailBatch; if (!B) return false;
   if (!square.has(B)) square.set(B, model.root.getObjectByName('ship-square-sails') || null);
-  const q = square.get(B); return hits(B, cam, target) || (!!q && q.visible && hits(q, cam, target));
+  const q = square.get(B), see = (t) => hits(B, cam, t) || (!!q && q.visible && hits(q, cam, t));
+  for (const up of UP) if (see(head.set(target.x, target.y + up, target.z))) return true;
+  return false;
 }
 
 /** The triangles (first vertex of each) of her hull, detail and glass meshes that are on a mast: [[mesh, Uint32Array], ...]. */
