@@ -916,7 +916,8 @@ const WATER_FRAG = /* glsl */`
     if (lane > 0.0) col = mix(col, mix(cMid, cShallow, 0.45 + 0.4 * shallow), lane * 0.28 * lit);   // and pale, with the sky in it
     if (riplA > 0.0) {   // the finest ripples, painted: a thin light stroke on the side toward the sun, a thin dark one behind it
       float rl = -dot(ripl, sunH0) * 0.8;
-      col = mix(col, hi1, smoothstep(0.15, 1.7, rl) * 0.42 * riplA * lit); col = mix(col, mix(cDeep, cMid, 0.25), smoothstep(0.15, 1.8, -rl) * 0.34 * riplA);
+      float lens = 1.0 - smoothstep(2.5, 8.0, camDist);   // (right at the lens, seen from the water itself, the strokes have firmer edges)
+      col = mix(col, hi1, smoothstep(0.15 + 0.25 * lens, 1.7 - 0.35 * lens, rl) * 0.42 * riplA * lit); col = mix(col, mix(cDeep, cMid, 0.25), smoothstep(0.15 + 0.25 * lens, 1.8 - 0.4 * lens, -rl) * 0.34 * riplA);
     }
     col *= 1.0 - 0.42 * shade;
     float alpha = 0.40 + b1 * 0.05 + b2 * 0.07 + bd * 0.08 - shallow * 0.12 + smoothstep(3.0, 30.0, dC) * 0.22   // the seabed fades out gradually with depth
