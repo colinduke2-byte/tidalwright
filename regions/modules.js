@@ -114,6 +114,7 @@ export const MODULES = {
   'seacaves.js': ['home-bound', 'caves by isle id (:75)'],
   'seafloor.js': ['home-bound', 'POIs with WHALE and EMBER constants (:44)'],
   'sealrig.js': ['global', 'how seals and sea lions are built and carry themselves on land; no atlas read'],
+  'sealswim.js': ['global', 'how seals and sea lions swim and play, from sim state only; no atlas read'],
   'seasons-rules.js': ['home-bound', 'festival places by island id'],
   'seasons.js': ['home-bound', 'festivals at Gullhaven and the Key'],
   'settlers.js': ['home-bound', 'settlers on the Key'],
