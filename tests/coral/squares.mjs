@@ -1,4 +1,4 @@
-// No bright squares under water: node --import ./tests/zone/on-index.mjs tests/coral/squares.mjs [home|region]
+// No bright squares under water: node --import ./tests/zone/on-index.mjs tests/coral/squares.mjs [home|region|atoll-deep|cays-pinnacles]   (the last two: one of the two home views)
 // With antialiasing on, a sample just off the edge of a thin coral triangle gets a vertex colour carried past the
 // triangle, sometimes below zero. The underwater wash in shared.js once turned that into a colour of several hundred;
 // the bloom's bright pass overflowed its half float buffer and the blur spread it into a solid green or blue square
@@ -11,7 +11,8 @@ import { crestX } from '../../regions/coral/layout.js';
 import { mkdirSync } from 'fs';
 const ROOT = new URL('../../', import.meta.url).pathname, OUT = ROOT + 'p4shots/coral/';
 mkdirSync(OUT, { recursive: true });
-const only = process.argv[2] || '', FRAMES = 4, LIMIT = 4;   // the scene buffer holds display values: about 0 to 1 under water
+const HOME = ['atoll-deep', 'cays-pinnacles'], only = process.argv[2] || '', FRAMES = 4, LIMIT = 4;   // the scene buffer holds display values: about 0 to 1 under water
+if (only && !['home', 'region', ...HOME].includes(only)) { console.log('no view ' + only); process.exit(1); }
 let fails = 0;
 
 // the scene buffer: how many texels are not finite or beyond the limit, and the largest finite value
@@ -53,12 +54,12 @@ async function view(h, name, x, y, z, yaw, pitch) {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}: under water ${!!at.under}, camera at ${at.cam.join(' ')}, ${coral} corals drawn, over ${FRAMES} frames ${bad} runaway scene texels (largest value ${max}, limit ${LIMIT}), ${sat} saturated pixels`);
 }
 
-if (!only || only === 'home') {
+if (!only || only === 'home' || HOME.includes(only)) {
   const h = await open('index.html', 'play=1&hour=11&mute=1', { width: 960, height: 540 });
   const aa = await h.ev(() => [__tw.renderer.getContext().getContextAttributes().antialias, __tw.post.enabled, __tw.post.sceneTarget.samples]);
   console.log(`antialias ${aa[0]}, post ${aa[1]}, scene samples ${aa[2]}`);
   if (!aa[0] || !aa[1] || !aa[2]) { fails++; console.log('FAIL setup: the squares only show with antialiasing and the post pass on'); }
-  for (const id of ['atoll-deep', 'cays-pinnacles']) {
+  for (const id of HOME.includes(only) ? [only] : HOME) {
     const s = await h.ev((id) => { const all = typeof __tw.corals.sites === 'function' ? __tw.corals.sites() : __tw.corals.sites, s = all.find((q) => q.id === id); return s && { x: s.x, z: s.z, y: s.y }; }, id);
     if (!s) { fails++; console.log('FAIL home ' + id + ': no such reef site'); continue; }
     await view(h, 'home-' + id, s.x + 10, s.y + 3, s.z, -Math.PI / 2, 0.2);
