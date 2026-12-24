@@ -37,6 +37,7 @@ export const MODULES = {
   'hypot.js': ['global'],
   'noise.js': ['global'],
   'squalls.js': ['global', 'takes the wet weather about from weather.js, in local metres'],
+  'opensea-sunk.js': ['global', 'the drowned church and temple under water; opensea-places.js says where'],
   'coral-look.js': ['global'],
   'coral-shapes.js': ['global'],
   'groundlife.js': ['global', 'the ground, paint and colliders of the world it is handed; region id for the cold flowers; cleared on a shift'],

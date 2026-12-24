@@ -1340,7 +1340,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   const ui = makeUI(), audio = makeBell();
   let clockT = 0;
   const _sand = new THREE.Color('#b9b196'), field = world.field;
-  const env = { G, ocean, time: () => clockT,
+  const env = { G, ocean, camera, time: () => clockT,
     /** the colour of the sea bed at a point, into out: silt drifted against things is the same sand */
     sand(x, z, out) { if (field && field.paint) field.paint(x, z, G(x, z), 1, _sand); out[0] = _sand.r; out[1] = _sand.g; out[2] = _sand.b; },
     gameTime: () => (state.g.day || 1) * 1200 + (state.g.time || 0),
@@ -1384,6 +1384,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   function dispose(r) {
     if (r.state === 'building') { r.gen = null; building = null; r.state = 'far'; return; }
     if (r.state !== 'live') return;
+    if (r.res.drop) r.res.drop();   // (corals of the reef's own kit go back first: their shapes are everybody's)
     root.remove(r.res.group); disposeObj(r.res.group);
     r.res = null; r.glints = null; r.pickMeshes.clear(); r.state = 'far'; stats.live--;
   }

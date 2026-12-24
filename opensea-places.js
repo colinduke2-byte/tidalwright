@@ -9,6 +9,7 @@ import * as P from './poi-props.js';
 import { meshSDF, noise3, fbm3, sdBox, sdCapsule, sdCylY, sdEllipsoid, smin, ssub, rockMaterial } from './poi-sdf.js';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { PLACES, PLACE } from './opensea-rules.js';
+import { stone, church, temple as templeSteps, dressing, weeds, asReef } from './opensea-sunk.js';   // the church and the temple under water
 
 const TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t, sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const V3 = THREE.Vector3;
@@ -65,7 +66,7 @@ export function seaPlaces(env, kit) {
   const chestAt = (id, x, z, amount, loot, ry = 0.6, up = 0) => { const y = env.G(x, z) + up - 0.05; return { id, x, y: y + 0.3, z, kind: 'chest', amount, loot, label: 'open the chest', draw: (q) => P.chest(q, x, y, z, ry, 1.1) }; };
   const coinsAt = (id, x, z, amount, up = 0) => { const y = env.G(x, z) + up; return { id, x, y, z, kind: 'money', amount, label: 'pick up the coins', draw: (q) => P.coins(q, x, y, z, 14, 0.45, mulberry(5)) }; };
   /** far (always there) + lamps, as landmarks.js wants it */
-  const far = (b, farR, lamps = null) => { const g = group(b.mesh()); let L = null; if (lamps) { L = lampPoints(lamps); g.add(L); } g.userData.farR = farR; g.userData.always = true; if (L) g.userData.tick = (t) => L.userData.tick(t); return g; };
+  const far = (b, farR, lamps = null, cut = false) => { const g = group(cut ? stone(b.mesh()) : b.mesh()); let L = null; if (lamps) { L = lampPoints(lamps); g.add(L); } g.userData.farR = farR; g.userData.always = true; if (L) g.userData.tick = (t) => L.userData.tick(t); return g; };
   const wetCol = (y, dry, rng) => (y < 0.5 ? (rng() < 0.5 ? '#46503c' : '#3b4438') : y < 1.5 ? '#6b6a52' : dry);   // weed at the tide, a stained band above it
 
   // ================================================================ the drowned church: its tower still stands
@@ -112,31 +113,21 @@ export function seaPlaces(env, kit) {
       { const p = W(0, 24, -8); b.add(P.boxG(), p.x, 3.9, p.z, { ry: yaw, sx: 0.2, sy: 1.3, sz: 0.2, color: '#b5ae9b' }); b.add(P.boxG(), p.x, 4.1, p.z, { ry: yaw, sx: 0.75, sy: 0.2, sz: 0.2, color: '#b5ae9b' }); }
       for (const [u, v, y] of [[hw, 0.6, H + 1.2], [-2.1, hw, H + 1.2], [1.2, -hw, 8.2]]) { const p = W(u, v, y); perchedBird(b, p.x, y, p.z, rng() * 6, 1, '#8d9296'); }
       for (let k = 0; k < 14; k++) { const a = rng() * TAU, p = W(clamp(Math.sin(a) * 5, -hw - 0.05, hw + 0.05), clamp(Math.cos(a) * 5, -hw - 0.05, hw + 0.05), 8); b.add(P.boxG(), p.x, H - 0.6 - rng() * 0.5, p.z, { ry: yaw, sx: 0.3, sy: 0.7 + rng(), sz: 0.3, color: '#dcd8c8' }); }   // where the gulls sit
-      const lp = W(0, 0, 10); return far(b, 3000, [{ x: lp.x, y: 10.2, z: lp.z, size: 5, color: '#ffa94a' }]);
+      const lp = W(0, 0, 10); return far(b, 3000, [{ x: lp.x, y: 10.2, z: lp.z, size: 5, color: '#ffa94a' }], true);
     };
     d.build = function* (ctx) {
       const b = new P.Batch(), rng = mulberry(812), G = env.G;
-      yield* walls(b, rng, T0 - 0.4, -1.6, (s, u, y) => s === 2 && Math.abs(u) < 0.9 && y < -5.4, ctx.clock); if (ctx.clock.over()) yield;
+      yield* walls(b, rng, T0 - 0.4, -1.6, (s, u, y) => s === 2 && Math.abs(u) < 0.9 && y < -4.6, ctx.clock); if (ctx.clock.over()) yield;
       // the bell on its beam
       { const p = W(0, 0, 10); b.add(P.boxG(), p.x, 11.9, p.z, { ry: yaw, sx: 5.4, sy: 0.35, sz: 0.35, color: '#5b4a38' }); b.add(P.coneG(), p.x, 10.95, p.z, { sx: 1.7, sy: 1.6, sz: 1.7, color: '#6f7a4c', jitter: 0.05 }); b.add(P.cylG(), p.x, 10.1, p.z, { sx: 1.9, sy: 0.18, sz: 1.9, color: '#7d8a58' }); b.add(P.sphG(), p.x, 9.95, p.z, { sx: 0.3, sy: 0.4, sz: 0.3, color: '#3c3a38' }); }
-      // the nave: its walls to the height of the window sills, piers inside, the altar, the roof beams fallen in
-      for (const s of [-1, 1]) for (let v = 4; v < 24; v += 1.35) for (let c = 0; c < 7; c++) { const y = T0 + 0.6 + c * 0.8; if (c > 5 - (rng() * 2.4 | 0) || ((v % 5) > 1.7 && (v % 5) < 3.4 && c > 2)) continue; const p = W(s * 5.4, v + 0.6, -8), gy = G(p.x, p.z); if (y < gy - 0.4) continue; b.add(P.boxG(), p.x, y, p.z, { ry: yaw + Math.PI / 2, sx: 1.3, sy: 0.77, sz: 0.7, color: rng() < 0.4 ? '#6d7561' : STONE[(rng() * 5) | 0], jitter: 0.12 }); }
-      if (ctx.clock.over()) yield;
-      for (let r = 0; r < 9; r++) { const y = T0 + 0.2 + r * 0.8; for (let u = -5.4; u < 5.3; u += 1.15) { if (Math.abs(u + 0.55) < 0.95 && y < -5) continue; const p = W(u + 0.57, 24, -8); if (y > -1.7) continue; b.add(P.boxG(), p.x, y, p.z, { ry: yaw, sx: 1.1, sy: 0.76, sz: 0.7, color: rng() < 0.45 ? '#67705c' : STONE[(rng() * 5) | 0], jitter: 0.12 }); } }
-      for (const s of [-1, 1]) for (const v of [8, 13, 18]) { const p = W(s * 2.7, v, -8), g = G(p.x, p.z); P.column(b, p.x, g - 0.2, p.z, yaw, 0.42, 2 + rng() * 2.6, { broken: true, color: '#aaa48f' }); }
-      for (let k = 0; k < 7; k++) { const p = W(-4.5 + rng() * 3, 6 + k * 2.4, -8), q = W(3 + rng() * 2, 6 + k * 2.4 + rng() * 2, -8), up = rng() < 0.4 ? 3.4 : 0.6; rod(b, p.x, G(p.x, p.z) + 0.2, p.z, q.x, G(q.x, q.z) + up, q.z, 0.16, '#4f4334', P.boxG()); }
-      { const p = W(0, 21, -8), g = G(p.x, p.z); b.add(P.boxG(), p.x, g + 0.5, p.z, { ry: yaw, sx: 2.6, sy: 1.1, sz: 1.2, color: '#c6bea8' }); }
-      // the churchyard: stones leaning in rows, one tall cross, a low wall
-      for (let r = 0; r < 4; r++) for (let k = 0; k < 6; k++) { if (rng() < 0.2) continue; const p = W(9.5 + r * 3 + rng() * 0.8, 2 + k * 3 + rng(), -8), g = G(p.x, p.z), h = 0.9 + rng() * 0.6; b.add(P.boxG(), p.x, g + h * 0.4, p.z, { ry: yaw + (rng() - 0.5) * 0.4, rx: (rng() - 0.5) * 0.5, rz: (rng() - 0.5) * 0.3, sx: 0.8, sy: h, sz: 0.2, color: rng() < 0.5 ? '#7f8672' : '#a19c8a', jitter: 0.12 }); }
-      for (let k = 0; k < 26; k++) { const a = k / 26 * TAU, p = W(7 + Math.sin(a) * 19, 11 + Math.cos(a) * 20, -8), g = G(p.x, p.z); if (rng() < 0.25) continue; b.add(BLOCKS[k % 3], p.x, g + 0.3, p.z, { ry: yaw + a, sx: 3.6, sy: 1, sz: 0.8, color: '#7b7f6c', jitter: 0.12 }); }
-      rubble(b, env, L.x, L.z, 12, 26, 1.1, rng, ['#8f8a7c', '#7b7f6c', '#a9a493'], 0.35);
-      for (let k = 0; k < 60; k++) { const a = rng() * TAU, r = 6 + rng() * 34, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, g = G(x, z), h = 1.2 + rng() * 2.6; for (let q = 0; q < 3; q++) rod(b, x + q * 0.25, g - 0.1, z, x + q * 0.25 + (rng() - 0.5), g + h, z + (rng() - 0.5), 0.07, ['#5d5a2c', '#6d6832', '#4b5230'][q], CONE3); }
-      if (ctx.clock.over()) yield;
+      // the nave, the arcade, the churchyard and all that grows there: opensea-sunk.js
+      const sunk = yield* church({ b, env, rng, W: (u, v) => W(u, v, T0), yaw, T0: G(L.x, L.z) - 0.1, hw, clock: ctx.clock, BLOCKS, rod, rubble });
+      if (ctx.clock.over()) yield; const kelp = weeds(sunk.strands, rng); if (ctx.clock.over()) yield; const grow = dressing(env, sunk.items);
       const c0 = W(0, 0, -8), c1 = W(0, 0, H), ring = washes([[W(0, 0, 0).x, W(0, 0, 0).z, [3.7, 3.7, yaw]], [W(0, 24, -8).x, W(0, 24, -8).z, [5.2, 0.8, yaw]]], 0.8);
-      const g = group(b.mesh(), ring), boxes = [{ x: (c0.x + c1.x) / 2, y: 3.5, z: (c0.z + c1.z) / 2, hx: hw, hy: 11.8, hz: hw, ry: yaw }, { ...W(0, 24, -8), y: -4, hx: 5.4, hy: 5, hz: 0.35, ry: yaw }];
+      const g = group(stone(b.mesh()), kelp, grow, ring), boxes = [...sunk.boxes, { x: (c0.x + c1.x) / 2, y: 3.5, z: (c0.z + c1.z) / 2, hx: hw, hy: 11.8, hz: hw, ry: yaw }, { ...W(0, 24, -8), y: -4, hx: 5.4, hy: 5, hz: 0.35, ry: yaw }];
       const cp = W(1.4, 19.4, -8), k2 = W(-1.8, 8.5, -8); let tT = 3;
       const tick = (dt) => { if ((tT -= dt) <= 0) { tT = 7 + 6 * rng(); env.bell(L.x, L.z, 0.75); } };   // the swell under the tower stirs the bell
-      return { group: g, solid: shapesSolid([], [], boxes), lightAt: null, tris: b.tris, pickups: [chestAt('os-steeple-chest', cp.x, cp.z, 140, 'goblet', yaw), coinsAt('os-steeple-coins', k2.x, k2.z, 45)], tick, ticks: [ring].filter(Boolean) };
+      return { group: g, solid: shapesSolid([], [], boxes), lightAt: null, tris: b.tris, pickups: [chestAt('os-steeple-chest', cp.x, cp.z, 140, 'goblet', yaw), coinsAt('os-steeple-coins', k2.x, k2.z, 45)], tick, ticks: [ring, grow].filter(Boolean), drop: grow.userData.drop };
     };
     d.boatGround = (x, z) => { const dx = x - L.x, dz = z - L.z, u = dx * cy - dz * sy, v = dx * sy + dz * cy; return (Math.abs(u) < 4.4 && Math.abs(v) < 4.4) || (Math.abs(u) < 5.8 && Math.abs(v - 24) < 1.4) ? 3 : null; };
     return d;
@@ -365,7 +356,7 @@ export function seaPlaces(env, kit) {
       // the doorway at the head of the steps, a sun cut in its lintel
       for (const s of [-1, 1]) for (let k = 0; k < 4; k++) { const p = W(s * 2, 10.4); b.add(P.boxG(), p.x, FL + 0.7 + k * 1.25, p.z, { ry: yaw + (rng() - 0.5) * 0.05, sx: 1.25 - k * 0.05, sy: 1.22, sz: 1.3, color: k ? PALE[k] : WET[1], jitter: 0.08 }); } { const p = W(0, 10.4); b.add(P.boxG(), p.x, FL + 5.55, p.z, { ry: yaw, sx: 6, sy: 1.1, sz: 1.5, color: PALE[0] }); for (const s of [-1, 1]) { const q = W(0, 10.4 + s * 0.78); b.add(P.cylG(), q.x, FL + 5.6, q.z, { ry: yaw, rx: Math.PI / 2, order: 'YXZ', sx: 0.95, sy: 0.12, sz: 0.95, color: '#c9983e' }); } }
       { const p = W(-12.5, -8.5); perchedBird(b, p.x, y + 0.9, p.z, 1, 1, '#4a4a4c'); const q = W(-3, -8.5); perchedBird(b, q.x, y + 0.86, q.z, 2.4, 1, '#4a4a4c'); }
-      return far(b, 2000);
+      return far(b, 2000, null, true);
     };
     const glow = [];
     d.build = function* (ctx) {
@@ -373,19 +364,20 @@ export function seaPlaces(env, kit) {
       // the floor, slab by slab, and three wide steps down to the sand all round it
       for (let u = -HU; u < HU; u += 2) for (let v = -HV; v < HV; v += 2) { const mid = Math.hypot(u + 1, v + 1) < 2.6; if (mid || rng() < 0.05) continue; const p = W(u + 1, v + 1); b.add(P.boxG(), p.x, FL - 0.3 + (rng() - 0.5) * 0.12, p.z, { ry: yaw + (rng() - 0.5) * 0.02, rx: (rng() - 0.5) * 0.03, sx: 1.96, sy: 0.6, sz: 1.96, color: rng() < 0.7 ? WET[(rng() * 3) | 0] : PALE[2], jitter: 0.08 }); }
       if (ctx.clock.over()) yield;
-      for (let s = 0; s < 4; s++) { const o = s * 1.15, y = FL - 0.75 - s * 0.95, a = HU + 0.5 + o, c = HV + 0.5 + o; for (let u = -a; u < a; u += 2.3) for (const e of [-1, 1]) { const p = W(u + 1.15, e * c); if (G(p.x, p.z) < y + 0.7) b.add(P.boxG(), p.x, y, p.z, { ry: yaw, sx: 2.26, sy: 0.95, sz: 1.5, color: WET[(rng() * 3) | 0], jitter: 0.1 }); } for (let v = -c; v < c; v += 2.3) for (const e of [-1, 1]) { const p = W(e * a, v + 1.15); if (G(p.x, p.z) < y + 0.7) b.add(P.boxG(), p.x, y, p.z, { ry: yaw, sx: 1.5, sy: 0.95, sz: 2.26, color: WET[(rng() * 3) | 0], jitter: 0.1 }); } if (ctx.clock.over()) yield; }
+      const low = new P.Batch(), { items } = yield* templeSteps({ b, env, rng: mulberry(864), W, yaw, FL, HU, HV, clock: ctx.clock, WET, BLOCKS, rubble });
       b.add(P.boxG(), L.x, FL - 2.6, L.z, { ry: yaw, sx: HU * 2, sy: 4, sz: HV * 2, color: '#8f9478' });
       // the round basin in the middle, and in it the stone that shines after dark
       for (let k = 0; k < 14; k++) { const a = k / 14 * TAU, p = W(Math.sin(a) * 2.8, Math.cos(a) * 2.8); b.add(P.boxG(), p.x, FL + 0.18, p.z, { ry: yaw + a, sx: 1.3, sy: 0.75, sz: 0.7, color: PALE[k % 4], jitter: 0.07 }); } b.add(P.cylG(), L.x, FL - 0.2, L.z, { sx: 5, sy: 0.3, sz: 5, color: '#6d8f86' }); g2.add(P.cylG(), L.x, FL + 0.35, L.z, { sx: 1.5, sy: 1.5, sz: 1.5, color: '#7fb0a4' }); g2.add(kit.OCT, L.x, FL + 1.55, L.z, { sx: 1, sy: 1.7, sz: 1, color: '#a8d8ca' });
       // fallen drums down the steps and out over the sand; corals on everything that has lain still
       for (let k = 0; k < 6; k++) { const s = k % 2 ? 1 : -1, p = W(-8 + k * 4, s * (15 + rng() * 5)), a = yaw + rng() * 1.2; P.column(b, p.x, G(p.x, p.z) - 0.1, p.z, a, 0.7, 4 + rng() * 4, { fallen: true, color: WET[k % 3] }); }
-      for (let k = 0; k < 90; k++) { const a = rng() * TAU, r = 19 + rng() * 26, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, g = G(x, z), s = 0.5 + rng() * 0.9, c = ['#e08268', '#a875d8', '#e8a24e', '#d878a8', '#7fc2a8', '#e8d468'][(rng() * 6) | 0]; if (g > -1.2) continue; const q = k % 4; if (q === 0) boulderCoral(b, x, g, z, s, rng, c, '#5a5a48'); else if (q === 1) branchCoral(b, x, g, z, s, rng, c, '#6a5a50', '#f4e4d0'); else if (q === 2) plateCoral(b, x, g, z, s, rng, c, '#5a5a48'); else tubeSponge(b, x, g, z, s, rng, c, '#5a4a58'); if ((k & 15) === 15 && ctx.clock.over()) yield; }
+      for (let k = 0; k < 90; k++) { const a = rng() * TAU, r = 19 + rng() * 26, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, g = G(x, z), s = 0.5 + rng() * 0.9, c = ['#e08268', '#a875d8', '#e8a24e', '#d878a8', '#7fc2a8', '#e8d468'][(rng() * 6) | 0]; if (g > -1.2) continue; const q = k % 4; items.push(asReef(q, x, g, z, s, c, k)); if (q === 0) boulderCoral(low, x, g, z, s, rng, c, '#5a5a48'); else if (q === 1) branchCoral(low, x, g, z, s, rng, c, '#6a5a50', '#f4e4d0'); else if (q === 2) plateCoral(low, x, g, z, s, rng, c, '#5a5a48'); else tubeSponge(low, x, g, z, s, rng, c, '#5a4a58'); if ((k & 15) === 15 && ctx.clock.over()) yield; }
       for (let k = 0; k < 70; k++) { const e = rng() * TAU, r = 16 + rng() * 9, p = W(Math.sin(e) * r * 1.05, Math.cos(e) * r * 0.8); glow.push(p.x, Math.max(G(p.x, p.z), -3.4 - rng()) + 0.3, p.z); } for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; glow.push(L.x + Math.sin(a) * 2, FL + 0.5, L.z + Math.cos(a) * 2); }
       const gl = P.glowPoints(glow, '#58f0d8', 0.55, 1), gm = g2.mesh(), t0 = gl.userData.tick; let last = -1;
       gl.userData.tick = (t) => { t0(t); const n = SHARED.night.value; gl.visible = n > 0.05; gl.material.uniforms.uSize.value = 0.55 * n; if (Math.abs(n - last) > 0.03) { last = n; kit.setGlow(gm, n * 1.1); } };
       const sw = washes([[L.x, L.z, [HU + 0.6, HV + 0.6, yaw]]], 1.1, 0.42), cp = W(-10.2, -5.6), cc = W(7, 16.5);
       const caps = COLS.map((c) => { const p = W(c.u, c.v); return { ax: p.x, ay: FL, az: p.z, bx: p.x, by: FL + c.h, bz: p.z, r: 0.78 }; });
-      return { group: group(b.mesh(), gm, gl, sw), solid: shapesSolid(caps, [], [{ x: L.x, y: FL - 2.5, z: L.z, hx: HU, hy: 2.5, hz: HV, ry: yaw }]), lightAt: null, tris: b.tris, pickups: [{ id: 'os-temple-chest', x: cp.x, y: FL + 0.4, z: cp.z, kind: 'chest', amount: 150, loot: 'blackpearl', label: 'open the chest', draw: (q) => P.chest(q, cp.x, FL, cp.z, yaw + 0.5, 1.1) }, coinsAt('os-temple-coins', cc.x, cc.z, 60)], ticks: [gl, sw].filter(Boolean) };
+      const lowM = low.mesh(), grow = dressing(env, items, lowM);
+      return { group: group(stone(b.mesh()), lowM, grow, gm, gl, sw), drop: grow.userData.drop, solid: shapesSolid(caps, [], [{ x: L.x, y: FL - 2.5, z: L.z, hx: HU, hy: 2.5, hz: HV, ry: yaw }]), lightAt: null, tris: b.tris + low.tris, pickups: [{ id: 'os-temple-chest', x: cp.x, y: FL + 0.4, z: cp.z, kind: 'chest', amount: 150, loot: 'blackpearl', label: 'open the chest', draw: (q) => P.chest(q, cp.x, FL, cp.z, yaw + 0.5, 1.1) }, coinsAt('os-temple-coins', cc.x, cc.z, 60)], ticks: [gl, sw, grow].filter(Boolean) };
     };
     d.boatGround = (x, z) => { const dx = x - L.x, dz = z - L.z, u = dx * cy - dz * sy, v = dx * sy + dz * cy; return Math.abs(u) < HU + 1 && Math.abs(v) < HV + 1.4 ? 0.2 : null; };
     return d;
