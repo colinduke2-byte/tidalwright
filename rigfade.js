@@ -114,7 +114,7 @@ export function createRigFade(model) {
   return {
     set(k) { const f = k !== 1; lines(k < OFF); if (f === on) return; on = f; if (f) show(); else solid(); },
     /** She was refitted while the rig was faded: her new meshes. True when there is a new one to draw over the sea. */
-    hold() { if (on && cur && cur.hull !== model.hull) { show(); return true; } return false; },
+    hold() { if (on && cur && cur.hull !== model.hull) { show(); return !!cur.mesh; } return false; },   // (a rowing boat has nothing aloft)
     get mesh() { return on && cur ? cur.mesh : null; },
   };
 }
