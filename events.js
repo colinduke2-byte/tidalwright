@@ -42,6 +42,7 @@ import * as THREE from 'three';
 import { ISLANDS, islandNear, zoneAt } from './atlas.js';
 import { moonPhase, MOON_DAYS, SPAWN_HOOKS } from './rarity.js';
 import { keyDirAt } from './sky.js';
+import { turns } from './reward-turns.js';   // one notice at a time
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { SHARED, makeToonMaterial } from './shared.js';
 import { floatOn } from './boatride.js';
@@ -586,7 +587,8 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
   function toast(title, sub = '') { if (queue.length < 6 && !queue.some((q) => q.title === title)) queue.push({ title, sub }); }
   function stepToast(dt) {
     if (toastT > 0) { toastT -= dt; if (toastT <= 0.4 && toastEl.classList.contains('show')) toastEl.classList.remove('show'); if (toastT > 0) return; }
-    const q = queue.shift(); if (!q) return;
+    if (!queue.length || turns.busy()) return;
+    const q = queue.shift();
     toastEl.innerHTML = `<b>${esc(q.title)}</b>${q.sub ? `<span>${esc(q.sub)}</span>` : ''}`; toastEl.classList.add('show'); toastT = 6.5;
   }
 

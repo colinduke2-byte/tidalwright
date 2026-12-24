@@ -9,6 +9,16 @@
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden;
     font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   canvas { display: block; }
+  /* No control on any screen in the browser's own colours: the settings panel's gold and dark. :where() gives these no weight,
+     so a screen's own rules always win. color-scheme: dark covers the pop-up lists and the scroll bars. */
+  :root { color-scheme: dark; accent-color: var(--accent); scrollbar-color: rgba(234,247,255,0.24) transparent; }
+  :where(button, select, textarea, input:is([type=text], [type=number], [type=search], :not([type]))) { font: inherit; color: var(--ink);
+    background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.22); border-radius: 6px; padding: 3px 8px; }
+  :where(button, select) { cursor: pointer; }
+  :where(button:disabled) { opacity: 0.45; cursor: default; }
+  :where(option) { background: #0c2738; color: var(--ink); }
+  :where(input[type=checkbox], input[type=radio]) { width: 16px; height: 16px; margin: 0 4px 0 0; vertical-align: -3px; }
+  :where(input[type=range]) { margin: 0; }
   .hud { position: fixed; left: 16px; top: 16px; padding: 12px 14px; background: var(--panel); border-radius: 10px;
     max-width: min(300px, calc(100vw - 64px)); backdrop-filter: blur(4px); }
   .hud h1 { margin: 0 0 4px; font-size: 16px; }

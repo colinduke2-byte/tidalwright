@@ -18,6 +18,7 @@
 import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import { SHARED } from './shared.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
+import { toolPic } from './shop-pics.js';   // a small picture for each thing on sale
 
 // ═════════════════════════════ numbers (one place, for the economy agent) ═════════════════════════════
 // price: coins in the market's Dive lamps tab (the draft's prices). Beam shape for the hand lamps: reach (m the light carries on
@@ -160,11 +161,11 @@ export function createDiveLights({ state, dive, player, market = null, world = n
     const g = state.g, L = G(); let h = '<p class="twm-hint top">Sealed lamps for night dives, wrecks and caves: each burner sits in a brass case behind thick glass and burns on the air in a leather bladder packed round it, enough for one dive. Press L under water to light the one you carry, Shift and L to change it. The head lamp is for the deck, the beach and wading. The fitting workshop on Driftwood Key can make them too.</p><div class="twm-rows">';
     for (const l of LAMPS) {
       const own = !!L.own[l.id], on = l.hand && L.cur === l.id, can = g.money >= l.price;
-      h += `<div class="twm-row"><div class="twm-name"><b>${esc(l.name)}</b><span>${esc(l.works)} ${esc(l.better)} ${esc(l.drawback)}</span></div>`
+      h += `<div class="twm-row">${toolPic('lamp')}<div class="twm-name"><b>${esc(l.name)}</b><span>${esc(l.works)} ${esc(l.better)} ${esc(l.drawback)}</span></div>`
         + (own ? (l.hand ? (on ? '<div class="twm-val dim">Carried</div>' : `<div class="twm-val dim">Owned</div><button class="go" data-act="lamp-carry" data-id="${l.id}" data-key="dl-${l.id}">Carry</button>`) : '<div class="twm-val dim">Owned</div>')
           : `<div class="twm-val${can ? '' : ' dim'}">${l.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="lamp-buy" data-id="${l.id}" data-key="dl-${l.id}">Buy</button>`) + '</div>';
     }
-    if (stdOwned() && handOwned()) h += `<div class="twm-row"><div class="twm-name"><b>Dive light</b><span>The plain dive light you already have.</span></div>${L.cur !== 'std' ? '<div class="twm-val dim">Owned</div><button class="go" data-act="lamp-carry" data-id="std" data-key="dl-std">Carry</button>' : '<div class="twm-val dim">Carried</div>'}</div>`;
+    if (stdOwned() && handOwned()) h += `<div class="twm-row">${toolPic('divelight')}<div class="twm-name"><b>Dive light</b><span>The plain dive light you already have.</span></div>${L.cur !== 'std' ? '<div class="twm-val dim">Owned</div><button class="go" data-act="lamp-carry" data-id="std" data-key="dl-std">Carry</button>' : '<div class="twm-val dim">Carried</div>'}</div>`;
     return h + '</div>';
   }
   function actTab(a, d) {

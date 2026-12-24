@@ -1077,7 +1077,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   }
   if (market && market.addTab) market.addTab({ id: 'yard', label: 'Shipyard',
     render: () => `<p class="twm-hint top">The shipwright works from the bench on the dock: bigger boats, boat upgrades, paint and flags.</p>
-      <div class="twm-row"><div class="twm-name"><b>${esc(TIERS[Y.tier].name)}${Y.name ? ` "${esc(Y.name)}"` : ''}</b><span>${Object.keys(Y.up).length} of ${UP_KEYS.length} boat upgrades fitted. Hold ${state.stat('holdKg')} kg.</span></div>
+      <div class="twm-row">${slotPic('hull')}<div class="twm-name"><b>${esc(TIERS[Y.tier].name)}${Y.name ? ` "${esc(Y.name)}"` : ''}</b><span>${Object.keys(Y.up).length} of ${UP_KEYS.length} boat upgrades fitted. Hold ${state.stat('holdKg')} kg.</span></div>
       <button class="go" data-act="yard-open" data-key="yard-open">Open the shipyard</button></div>`,
     act: (a) => { if (a === 'yard-open') { market.close(); open(); } } });
 

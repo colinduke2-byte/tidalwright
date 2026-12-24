@@ -33,6 +33,7 @@ import { normalizeTackle, tackleOk, addItem as addTackle } from './tackle.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { sellRow, keepScroll, ensureShopCss } from './shop-ui.js';   // Phase 14 (SH-02): the shared sell row
 import { FX as SKILL_FX } from './skills.js';   // agent char: the cooking skill starts the bar's mark further along
+import { pantryPic } from './shop-pics.js';   // a small picture for each thing on sale
 
 // ═════════════════════════════ THE TABLE (every number the economy agent may tune) ═════════════════════════════
 export const COOK = {
@@ -1018,7 +1019,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     if (html !== shown) { const same = shown && tab === shownTab; shown = html; shownTab = tab; keepScroll(panel, '.twm-body', () => { panel.innerHTML = html; }, same); }   // (SH-08: a redraw keeps the list where it was)   // the state says 'change' often: rebuild only when something shows differently
   }
   let shown = '', shownTab = '';
-  const row = (name, sub, val, btns) => `<div class="twm-row"><div class="twm-name"><b>${name}</b><span>${sub}</span></div>${val != null ? `<div class="twm-val">${val}</div>` : ''}${btns || ''}</div>`;
+  const row = (name, sub, val, btns, pic = '') => `<div class="twm-row">${pic}<div class="twm-name"><b>${name}</b><span>${sub}</span></div>${val != null ? `<div class="twm-val">${val}</div>` : ''}${btns || ''}</div>`;
   const pantryLine = (c) => { const have = PANTRY.filter((p) => c.pantry[p.id] > 0); return `<p class="twm-hint top">${have.length ? 'In the pantry: ' + have.map((p) => `${lowerName(p.name)} ${c.pantry[p.id]}`).join(', ') + '.' : 'The pantry is empty. The markets sell limes, onions, salt and the rest.'}</p>`; };
   function renderBar() {
     const T = COOK.timing;
@@ -1136,7 +1137,7 @@ export function createCooking({ state, player, world, market, town, danger, home
   }
   function renderBuy(c, at) {
     let h = pantryLine(c) + '<div class="twm-rows">';
-    for (const p of PANTRY) if (p.at === at || p.at === 'both') h += row(esc(p.name), p.id === 'ice' ? 'From the ice house. Keeps fish fresh for about a day.' : p.at === 'home' ? 'Grown and gathered on the islands.' : 'From the town and the traders.', `${COOK.pantry[p.id]}<small> coins</small>`, `<button data-act="buy" data-id="${p.id}">Buy one</button><button data-act="buy" data-id="${p.id}" data-n="5">Buy five</button>`);
+    for (const p of PANTRY) if (p.at === at || p.at === 'both') h += row(esc(p.name), p.id === 'ice' ? 'From the ice house. Keeps fish fresh for about a day.' : p.at === 'home' ? 'Grown and gathered on the islands.' : 'From the town and the traders.', `${COOK.pantry[p.id]}<small> coins</small>`, `<button data-act="buy" data-id="${p.id}">Buy one</button><button data-act="buy" data-id="${p.id}" data-n="5">Buy five</button>`, pantryPic(p.id));
     return h + '</div>';
   }
   function renderOrders(c) {

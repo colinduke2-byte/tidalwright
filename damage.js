@@ -36,6 +36,7 @@ import { touch as WATER } from './watertouch.js';   // the water squeezed out be
 import { touch, answer, halfOf, TOUCH } from './hullcontact.js';   // hulls against hulls
 import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
 import { isAction } from './controls-settings.js';   // the player's chosen keys
+import { toolPic } from './shop-pics.js';   // a small picture for each thing on sale
 import { KITS, KIT_IDS, KIT_CAP, MEND_SECONDS, BOAT_COOLDOWN, PUMP_RATE, BUMP_MIN,
   groundHit, stormHit, draftOf, squat, SAND_GIVE, shallowWarning, boatHit, jettyTouch, waterSpeedK, frayTrimK, cleanSave, cleanBoatDmg, applyHit, bilgeStep, useKit, pickKit, hitText } from './damage-rules.js';
 
@@ -309,7 +310,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     if (kind === 'market') {   // the market's own row classes, so it lays out like the Charts tab
       return `<p class="twm-hint top">The chandler's shelf: kits for the knocks a boat takes at sea. Press Shift+Q on deck to fit one (about ${Math.round(MEND_SECONDS)} seconds) and hold Q to work the bilge pump. The shipwright does a full repair for coins, and the shipyard's own wear kits take wear off the hull and sails.</p><div class="twm-rows">`
         + KIT_IDS.map((id) => { const K = KITS[id], can = state.g.money >= K.price;
-          return `<div class="twm-row"><div class="twm-name"><b>${esc(K.name)}</b><span>${esc(K.text)} You have ${save().kits[id]}.</span></div><div class="twm-val${can ? '' : ' dim'}">${K.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="dmgkit" data-kit="${id}" data-key="dk-${id}">Buy</button></div>`; }).join('') + '</div>';
+          return `<div class="twm-row">${toolPic('kit')}<div class="twm-name"><b>${esc(K.name)}</b><span>${esc(K.text)} You have ${save().kits[id]}.</span></div><div class="twm-val${can ? '' : ' dim'}">${K.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="dmgkit" data-kit="${id}" data-key="dk-${id}">Buy</button></div>`; }).join('') + '</div>';
     }
     const rows = KIT_IDS.map((id) => { const K = KITS[id], have = save().kits[id];
       return chandRow({ name: K.name, text: K.text, have: `You have ${have}`, price: K.price, money: state.g.money, key: `dk-${id}`, data: { act: 'dmgkit', kit: id }, off: have >= KIT_CAP }, ui); }).join('');

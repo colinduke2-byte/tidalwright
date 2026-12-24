@@ -65,6 +65,7 @@ import { partOf } from './oneworld.js';
 import { homeLayer, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 import { LOOT_PRICES } from './catch.js';   // Phase 12 (1.7): a region wreck's own loot gets its price there
 import { upTo } from './instup.js';   // perf review 2 (P2-05): only the drawn instances are sent
+import { toolPic } from './shop-pics.js';   // a small picture for each thing on sale
 
 const TAU = Math.PI * 2, BIG = 1e9;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -1391,9 +1392,9 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
   function renderSalvage() {
     const w = W(), can = state.g.money >= LIFT_BAG.price && (w.bags | 0) < LIFT_BAG.max, tow = salv.filter((q) => q.state === 'tow'), atDock = boatAtDock();
     let h = '<p class="twm-hint top">Cannon and statues are too heavy to carry. Fix a lift bag to one with E, and it rises to the surface. Sail up to it to take it in tow, then bring it here.</p><div class="twm-rows">';
-    h += `<div class="twm-row"><div class="twm-name"><b>Lift bag</b> <small>you have ${w.bags | 0} of ${LIFT_BAG.max}</small><span>Raises one heavy piece of salvage from the seabed.</span></div><div class="twm-val${can ? '' : ' dim'}">${LIFT_BAG.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="liftbag" data-key="wk-bag">Buy</button></div>`;
+    h += `<div class="twm-row">${toolPic('liftbag')}<div class="twm-name"><b>Lift bag</b> <small>you have ${w.bags | 0} of ${LIFT_BAG.max}</small><span>Raises one heavy piece of salvage from the seabed.</span></div><div class="twm-val${can ? '' : ' dim'}">${LIFT_BAG.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="liftbag" data-key="wk-bag">Buy</button></div>`;
     const total = tow.reduce((a, q) => a + SALVAGE[q.kind].price, 0);
-    h += `<div class="twm-row"><div class="twm-name"><b>In tow</b> <small>${tow.length ? tow.map((q) => SALVAGE[q.kind].name).join(', ') : 'nothing'}</small><span>${tow.length ? (atDock ? 'The boat is at the dock.' : 'Bring the boat to the dock to sell it.') : 'Raised salvage you tow home appears here.'}</span></div>`
+    h += `<div class="twm-row">${toolPic('tow')}<div class="twm-name"><b>In tow</b> <small>${tow.length ? tow.map((q) => SALVAGE[q.kind].name).join(', ') : 'nothing'}</small><span>${tow.length ? (atDock ? 'The boat is at the dock.' : 'Bring the boat to the dock to sell it.') : 'Raised salvage you tow home appears here.'}</span></div>`
       + (tow.length ? `<div class="twm-val${atDock ? '' : ' dim'}">${total}<small> coins</small></div><button class="${atDock ? 'go' : ''}" data-act="selltow" data-key="wk-sell">Sell</button>` : '<div class="twm-val dim">-</div>') + '</div>';
     return h + '</div>';
   }
