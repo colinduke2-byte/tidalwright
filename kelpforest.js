@@ -681,7 +681,7 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
   const mKelp = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'kelpforest-kelp', onShader: (sh) => {
     sh.uniforms.uKPush = U.push; sh.uniforms.uKBoat = U.boat; sh.uniforms.uKRide = U.ride; sh.uniforms.uKSurge = U.surge; sh.uniforms.uKUw = SHARED.uw; sh.uniforms.uKSun = SHARED.sunDir; sh.uniforms.uTwSea = SEA.u; sh.uniforms.uKRun = { value: RUN };
     const W = ocean && ocean.uniforms && ocean.uniforms.uWaveA ? ocean.uniforms : null;   // the sea's waves, as surf.js takes them
-    if (W) for (const k of ['uWaveA', 'uWaveB', 'uWavePh', 'uWaveN', 'uT', 'uFocus', 'uFldA', 'uFldB', 'uFldC', 'uFldR', 'uFldS', 'uTwFlow']) sh.uniforms[k] = W[k];
+    if (W) for (const k of ['uWaveA', 'uWaveB', 'uWavePh', 'uWaveN', 'uT', 'uFocus', 'uFldA', 'uFldB', 'uFldC', 'uFldR', 'uFldS', 'uTwFlow', 'uFldLee']) sh.uniforms[k] = W[k];
     const NWK = W ? W.uWaveA.value.length : 0, sea = W ? `${WAVEFIELD_GLSL}\n#define KELP_WAVES ${NWK}\nuniform vec4 uWaveA[${NWK}]; uniform vec2 uWaveB[${NWK}]; uniform float uWavePh[${NWK}]; uniform int uWaveN; uniform float uT; uniform vec3 uFocus;\n` : 'uniform float uTwSea;\n';
     // (seen from above water the gold is held down to brown and olive, awash or dry alike, and a low sun's orange partly taken back out, or the blades burn neon: the reefs do the same in ocean.js)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + sea + 'uniform float uTime, uKRide; uniform vec2 uKRun;\nuniform vec4 uKPush[4];\nuniform vec4 uKBoat[3];\nuniform vec4 uKSurge;\nuniform vec4 uKUw; uniform vec3 uKSun;\nattribute float aFlex; attribute vec3 aAxis;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
