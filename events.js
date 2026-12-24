@@ -585,9 +585,10 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
   const toastEl = document.createElement('div'); toastEl.className = 'twev'; toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl);
   const queue = []; let toastT = 0;
   const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  function toast(title, sub = '') { if (queue.length < 6 && !queue.some((q) => q.title === title)) queue.push({ title, sub }); }
+  function toast(title, sub = '', still = null) { if (queue.length < 6 && !queue.some((q) => q.title === title)) queue.push({ title, sub, still }); }   // still(): how a place is just now is not told once you have left it
   function stepToast(dt) {
     if (toastT > 0) { toastT -= dt; if (toastT <= 0.4 && toastEl.classList.contains('show')) toastEl.classList.remove('show'); if (toastT > 0) return; }
+    while (queue.length && queue[0].still && !queue[0].still()) queue.shift();
     if (!queue.length || turns.busy()) return;
     const q = queue.shift();
     toastEl.innerHTML = `<b>${esc(q.title)}</b>${q.sub ? `<span>${esc(q.sub)}</span>` : ''}`; toastEl.classList.add('show'); toastT = 6.5;
@@ -1115,7 +1116,7 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
         if (G - last > 3) {
           visit.set(inS.id, G);
           const t = tideNow(G), ts = tideState(t);
-          toast(`${inS.name}: ${qualityWord(q) === 'on' ? 'the fish are on' : qualityWord(q) === 'fair' ? 'fair fishing' : 'slow just now'}`, `${ts === 'high' ? 'High tide' : ts === 'low' ? 'Low tide' : `The tide is ${ts}`}. ${bestText(inS)}`);
+          toast(`${inS.name}: ${qualityWord(q) === 'on' ? 'the fish are on' : qualityWord(q) === 'fair' ? 'fair fishing' : 'slow just now'}`, `${ts === 'high' ? 'High tide' : ts === 'low' ? 'Low tide' : `The tide is ${ts}`}. ${bestText(inS)}`, () => spotIn === inS || (visit.delete(inS.id), false));
         }
       }
     }

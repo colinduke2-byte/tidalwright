@@ -441,11 +441,13 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   let claimed = false;
   const reading = () => noticeT > 0 || (!!player && !!player.message && (player._t ?? 0) - (player.messageAt ?? -1e9) < 3.3);
   const heldBack = () => turns.busy() || reading();
-  const notice = (text) => { if (guided() && noteHeld('notice')) return; if (!heldBack() && !noticeQ.length) { say(text); } else if (noticeQ.length < 8) noticeQ.push(text); };
+  // `still` says whether news about a place is worth telling yet: a frenzy that is over or far astern by its turn is let go.
+  const notice = (text, still = null) => { if (guided() && noteHeld('notice')) return; if (!heldBack() && !noticeQ.length) { say(text); } else if (noticeQ.length < 8) noticeQ.push({ text, still }); };
+  const fresh = () => { while (noticeQ.length && noticeQ[0].still && !noticeQ[0].still()) noticeQ.shift(); return noticeQ.length > 0; };
   updaters.push((dt) => {
     if (noticeT > 0) noticeT -= dt;
-    if (claimed || !noticeQ.length || reading()) return;
-    claimed = true; turns.take(() => { claimed = false; if (noticeQ.length) say(noticeQ.shift()); }, 3300, 'activities');
+    if (claimed || reading() || !fresh()) return;
+    claimed = true; turns.take(() => { claimed = false; if (fresh()) say(noticeQ.shift().text); }, 3300, 'activities');
   });
   api.onReload = (f) => loaders.push(f);
   api.onReload(() => { turns.drop('activities'); claimed = false; noticeQ.length = 0; noticeT = 0; });   // news of the game before is not told in the next
@@ -732,7 +734,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   const aboard = () => player && (player.mode === 'helm' || player.mode === 'crew');
   api.landBird = (side = 1, z = -0.8, stay = null) => {
     Object.assign(bird, { on: true, side, z, ph: 'arrive', t: 0, until: stay ?? birdStay(0.5) }); G().stats.birds++;
-    notice('A tired seabird flaps in and lands on the rail. Keep still and it will rest a while.');
+    notice('A tired seabird flaps in and lands on the rail. Keep still and it will rest a while.', () => bird.on && bird.ph !== 'leave');
   };
   api.birdLeaves = (why) => { if (!bird.on || bird.ph === 'leave') return; bird.ph = 'leave'; bird.t = 0; if (why) say(why); };
   api.addUpdater((dt, t, focus) => {
@@ -743,7 +745,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
       view && view.setDebris && view.setDebris(debris);
       for (const d of debris) if (!seenNow.has(d.id) && hyp(d.x - focus.x, d.z - focus.z) < TUNE.debrisSee * SKILL_FX.spot && d.fade > 0.9) {
         seenNow.add(d.id); const A = G(); if (!A.seen.debris[d.id]) { A.seen.debris[d.id] = 1; const ks = Object.keys(A.seen.debris); if (ks.length > 40) delete A.seen.debris[ks[0]]; A.stats.debris++; }
-        notice(DEBRIS_TEXT[d.kind]);
+        notice(DEBRIS_TEXT[d.kind], () => debris.some((e) => e.id === d.id));
       }
       if (seenNow.size > 200) seenNow = new Set([...seenNow].slice(-60));
     }
@@ -754,11 +756,11 @@ export function createActivities({ state, world, weather = null, boat = null, pl
       frenzy = best ? { id: best.id, x: best.x, z: best.z, boil: best.boil } : null;
       if (frenzy) {
         const d = hyp(frenzy.x - focus.x, frenzy.z - focus.z);
-        if (!frenzyAt.has(frenzy.id)) { frenzyAt.set(frenzy.id, { t: abs, d }); if (d > TUNE.frenzyJoin) notice(frenzyText(focus.x, focus.z, frenzy)); }
+        if (!frenzyAt.has(frenzy.id)) { frenzyAt.set(frenzy.id, { t: abs, d }); if (d > TUNE.frenzyJoin) { const id = frenzy.id; notice(frenzyText(focus.x, focus.z, frenzy), () => frenzy?.id === id && !joined.has(id)); } }
         if (d <= TUNE.frenzyJoin && !joined.has(frenzy.id)) {
           joined.add(frenzy.id); const A = G(), t0 = frenzyAt.get(frenzy.id); A.stats.frenzies++;
           const secs = t0 && t0.d > TUNE.frenzyJoin ? abs - t0.t : 0; if (secs > 0 && (!A.stats.frenzyBest || secs < A.stats.frenzyBest)) A.stats.frenzyBest = Math.round(secs);
-          notice(secs > 0 ? `You are in the frenzy, ${gameMinutes(secs)} after you saw it. Fish bite fast here.` : 'You are in the frenzy. Fish bite fast here.');
+          const id = frenzy.id; notice(secs > 0 ? `You are in the frenzy, ${gameMinutes(secs)} after you saw it. Fish bite fast here.` : 'You are in the frenzy. Fish bite fast here.', () => frenzy?.id === id && hyp(frenzy.x - focusX, frenzy.z - focusZ) <= TUNE.frenzyJoin * 1.4);
         }
       }
       if (frenzyAt.size > 60) frenzyAt.clear();
