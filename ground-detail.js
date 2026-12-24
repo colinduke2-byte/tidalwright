@@ -40,7 +40,7 @@ export const GROUND_LOOK = {
   mottleTint: [0.26, 0.17, 0.12], // the large blotches: warm where light, cool where dark
   mottleSand: 0.5,                // and how much of that on sand
   edge: 1.1, edgeWander: 0.7, edgeSoft: 0.1,     // how far the tufts push the grass's edge about, how far it wanders between them, and how soft it is up close
-  edgeGrass: [0.82, 0.99, 0.84], edgeSand: [1.15, 1.05, 1.04],   // either side of the edge the blurred colour is drawn towards grass and towards sand
+  edgeGrass: [0.89, 0.975, 0.84], edgeSand: [1.15, 1.05, 1.04],   // either side of the edge the blurred colour is drawn towards grass and towards sand
 };
 const f = (v) => { const s = String(+(+v).toFixed(7)); return /[.e]/.test(s) ? s : s + '.0'; };
 const v3 = (a) => `vec3(${a.map(f).join(', ')})`;

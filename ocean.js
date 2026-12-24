@@ -1258,12 +1258,12 @@ const WATER_FRAG = /* glsl */`
     // distance-only haze leaves as a dark strip).
     // (thicker or thinner with the weather and the washed air, and thinner when the camera is up a hill: twHazeScale)
     float hzDist = camDist * mix(twHazeScale(cameraPosition.y, vWorld.y), 1.0, uDive);
-    float fogK = smoothstep(uFogNear, uFogFar, hzDist);
+    float fogK = twAirK(uFogNear, uFogFar, hzDist);
     float hz = twSeaBand(camDist, V.y) * (1.0 - uDive);   // (horizon.js: the band comes in with range, so far shores keep their water)
     fogK = 1.0 - (1.0 - fogK) * (1.0 - 0.97 * hz);
     // (far haze is the sky's own horizon colour, glow included; but the horizon band is the far sea mirroring what stands
     //  beyond it, so where an island or a sail is mirrored the band takes that instead of the sky, under the distance haze)
-    col = mix(col, mix(mix(uFogCol, twHorizon(V), fogK), reflCol, occl * 0.9 * (1.0 - smoothstep(uFogNear, uFogFar, hzDist))), fogK);
+    col = mix(col, mix(mix(uFogCol, twHorizon(V), fogK), reflCol, occl * 0.9 * (1.0 - twAirK(uFogNear, uFogFar, hzDist))), fogK);
     alpha = mix(alpha, 1.0, fogK);
     // Looking into the water (refraction): what lies under it, from the copy of the scene made just before the sea was
     // drawn, looked up a little way along the waves' slope (more through deeper water, none at the waterline) and tinted by

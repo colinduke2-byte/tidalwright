@@ -217,7 +217,7 @@ export function applyWeather(P, W) {
     const l = P.bg.r * 0.3 + P.bg.g * 0.59 + P.bg.b * 0.11, m = 0.55 * f, v = Math.min(1, l * 1.12 + 0.05);   // fog is a paler, flatter grey
     P.bg.r += (v - P.bg.r) * m; P.bg.g += (v * 1.02 - P.bg.g) * m; P.bg.b += (v * 1.05 - P.bg.b) * m;
     const k = Math.max(f, 0.8 * r);
-    P.zenith.lerp(P.bg, 0.8 * f); P.glowK *= 1 - 0.85 * f; P.discK *= 1 - f; P.bandK *= 1 - 0.5 * f;
+    P.zenith.lerp(P.bg, 0.62 * f); P.glowK *= 1 - 0.55 * f; P.discK *= 1 - 0.8 * f; P.bandK *= 1 - 0.5 * f;
     P.fogNear = lerp(P.fogNear, 4, k); P.fogRange = lerp(P.fogRange, lerp(230, 75, f), k);
     // grade: fog lifts the blacks and flattens contrast a little; rain cools it
     P.gLift.lerp(WX_FOGLIFT, 0.7 * f); P.gCon = lerp(P.gCon, 0.98, f); P.gSat *= 1 - 0.12 * f - 0.06 * r; P.gVig *= 1 - 0.4 * f;

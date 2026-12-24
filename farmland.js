@@ -90,9 +90,9 @@ function wallGeo(seed, broken) {
     }
   }
   if (broken) for (let i = 0; i < 3; i++) { const sd = i % 2 ? 1 : -1; stone(b, S.mat(sd * (0.42 + rng() * 0.3), 0.06, (i - 1) * 0.4 + (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.4, rng() * 3, (rng() - 0.5) * 0.4, 0.3 + rng() * 0.16, 0.22, 0.24 + rng() * 0.12), tone(rng, 0.74, 1.0, 0.03)); }
-  for (let z = -L + 0.17; z < L; z += 0.38 + rng() * 0.05) {
+  for (let z = -L + 0.17; z < L; z += 0.385 + rng() * 0.03) {   // the cope: stones set on edge, shoulder to shoulder, each leaning a little on the next (thin ones far apart looked like toppling dominoes)
     if (broken ? Math.abs(z) < 0.66 : rng() < 0.05) continue;
-    stone(b, S.mat((rng() - 0.5) * 0.05, H + 0.1, z, 0.26 + rng() * 0.28, (rng() - 0.5) * 0.16, 0, 0.52 + rng() * 0.12, 0.32 + rng() * 0.1, 0.2 + rng() * 0.08), tone(rng, 0.8, 1.06, 0.03), 0.16);
+    stone(b, S.mat((rng() - 0.5) * 0.05, H + 0.07 + rng() * 0.03, z, 0.05 + rng() * 0.13, (rng() - 0.5) * 0.14, 0, 0.5 + rng() * 0.13, 0.25 + rng() * 0.1, 0.35 + rng() * 0.07), tone(rng, 0.8, 1.06, 0.03), 0.2);
   }
   for (const sd of [-1, 1]) footGrass(b, sd * (WALL.half - 0.02), sd, L, 4);
   return b.geometry();
