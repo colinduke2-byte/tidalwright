@@ -301,8 +301,14 @@ function buildProps(S, G) {
     for (const s of [-1.5, 0, 1.5]) box(V.x + fx * 1.2 + sx * s, vy + 0.5, V.z + fz * 1.2 + sz * s, 0.09, 1.0, 0.09, face, '#5a4128');
   } else {   // a screen of boards with a slit at eye height; the hide has a roof and sides too
     const H = 2.1, W = 3.0, cx = V.x + fx * 0.9, cz = V.z + fz * 0.9;
-    box(cx, vy + 0.7, cz, W, 1.4, 0.08, face, '#7a6040');                        // below the slit
-    box(cx, vy + 1.85, cz, W, 0.5, 0.08, face, '#7a6040');                       // above it
+    // boards on rails (they were two blank panels that read as an empty notice board): ends that do not line up, a gap here and there, every board its own shade
+    const TONE = ['#7a6040', '#846a48', '#6e5638', '#8a7254', '#75603f'], n = 15, bw = W / n, at = (u, w) => [cx + sx * u + fx * w, cz + sz * u + fz * w];
+    for (let i = 0; i < n; i++) {
+      const u = -W / 2 + (i + 0.5) * bw, h = (k) => { const q = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return q - Math.floor(q); }, [px, pz] = at(u, 0), lo = 0.05 + 0.09 * h(1), hi = 2.06 + 0.12 * h(2), c = TONE[Math.floor(h(3) * 5)];
+      box(px, vy + (lo + 1.4) / 2, pz, bw - 0.012 - 0.012 * h(4), 1.4 - lo, 0.03, face, c); box(px, vy + (1.6 + hi) / 2, pz, bw - 0.012 - 0.012 * h(5), hi - 1.6, 0.03, face, c);
+    }
+    for (const w of [-0.035, 0.035]) for (const y of [0.32, 1.3, 1.68, 1.96]) { const [px, pz] = at(0, w); box(px, vy + y, pz, W, 0.08, 0.04, face, '#5f4a2f'); }
+    { const [px, pz] = at(0, -0.12); box(px, vy + 1.38, pz, W - 0.14, 0.035, 0.2, face, '#8a7254'); }   // a ledge under the slit to rest the elbows on
     for (const s of [-W / 2, W / 2]) box(cx + sx * s, vy + H / 2, cz + sz * s, 0.12, H, 0.12, face, '#5a4128');
     if (S.look === 'hide') {
       box(V.x - fx * 0.3, vy + H + 0.05, V.z - fz * 0.3, W + 0.3, 0.08, 2.6, face, '#6a5a3a');

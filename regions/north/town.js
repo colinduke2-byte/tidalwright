@@ -35,6 +35,7 @@ import { buildCharacterSteps, createAnimator } from '../../character.js';
 import { folkActs, ACTS } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
 import { frameBudget } from '../../lod.js';
+import { stepRound, roomAt } from '../../folk-way.js';   // round you and round each other
 import { createDays, createNotice, withMeal, severity, newLife, live, actOf, pose, watchFor, LIFE } from '../coral/folk-life.js';
 import { kitWarm } from '../../boatkit.js';
 import { fjordPlan } from './islands/plan.js';
@@ -1137,6 +1138,7 @@ export function installTown(ctx = {}) {
   const days = plan ? townDays(plan, world && world.groundAt ? (x, z) => world.groundAt(x, z) : null) : null, notice = createNotice({ seed: 51307 }), seen = watchFor(ctx);   // folk-life.js: the day as it is lived, storms, noticing you
   if (days) days.reset();   // (another region's weather may have been read since)
   const sev = weather && weather.at && plan ? severity(weather, plan.centre.x, plan.centre.z) : null, standsAt = (a) => !!(ACTS[a] && ACTS[a].ground);
+  const room = roomAt(world);   // where one of them may step
   const groundY = (x, z) => (world && world.walkHeight ? world.walkHeight(x, z) : world && world.groundAt ? world.groundAt(x, z) : 0);
   const steps = [];
 
@@ -1256,8 +1258,9 @@ export function installTown(ctx = {}) {
     const t = clockT(), T = sev && Number.isFinite(weather.time) ? weather.time : null;
     if (T !== null) days.sense(T, sev);
     notice.step(dt, tNow, people, seen.read(tNow));
+    const onFoot = player && player.position && player.mode === 'walk' ? player.position : null;
     for (const V of people) {
-      const w = days.at(V.i, h, T, V.w); live(V, w, dt, player);
+      const w = days.at(V.i, h, T, V.w); live(V, w, dt, player); stepRound(V, w, people, onFoot, dt, room);
       if (!V.moving) V.quay = BY_WATER.has(w.place);
       if (!V.built) continue;
       const cd = cam ? Math.hypot(cam.x - V.x, cam.z - V.z) : 0;

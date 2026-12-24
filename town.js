@@ -14,6 +14,7 @@
 //
 // Streaming: the town builds over a few frames when the focus comes within 1.6 km of Gullhaven and is disposed beyond 2 km.
 // The trading sails and the home board are always there (a few hundred triangles).
+import { passing, makeRoom, roomAt } from './folk-way.js';   // the townsfolk go round you and round each other
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { frameBudget } from './lod.js';
@@ -603,8 +604,9 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const f = h.f, cs = h.cs, sn = h.sn;
       // tables with benches that stand on legs, one past the corner of the house and two over the street by the water (the street and the way
       // to the door stay open), a barrel by the bay and the pump at the corner
+      L.tavernTables = [];
       for (const [lx, lz] of [[7.4, 0.75], [-1.2, 6.7], [3.9, 6.7]]) {
-        const tx = f.front.x + lx * cs + (lz - 1.8) * sn, tz = f.front.z - lx * sn + (lz - 1.8) * cs;
+        const tx = f.front.x + lx * cs + (lz - 1.8) * sn, tz = f.front.z - lx * sn + (lz - 1.8) * cs; L.tavernTables.push({ x: tx, z: tz });   // (discs.js puts the record on the first)
         Kit.onGround(Kt, tx, tz, f.ry, 0.9, 0.7); Kit.prop.table(P, lx);
         for (const sd of [-1, 1]) { const bx = tx + sd * 0.82 * sn, bz = tz + sd * 0.82 * cs, gb = Kit.onGround(Kt, bx, bz, f.ry, 0.8, 0.7); Kit.prop.bench(P, 1.3, lx + sd, false); benches.push({ x: bx, z: bz, y: gb.y }); }
         obstacles.push({ x: tx, z: tz, r: 0.75 }); for (const sd of [-1, 1]) { obstacles.push({ x: tx + sd * 0.7 * sn, z: tz + sd * 0.7 * cs, r: 0.4 }); for (const e of [-0.42, 0.42]) obstacles.push({ x: tx + sd * 0.86 * sn + e * cs, z: tz + sd * 0.86 * cs - e * sn, r: 0.28 }); }   // (and the two ends of each bench: people walked through them)
@@ -1112,6 +1114,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     return { ...s, x, z };
   }
   // walkers slide round props and each other like the player does (the street polyline cuts across the slip, the tavern tables, lamp posts)
+  const room = roomAt(world);
   function slideFolk(F) {
     for (let k = 0, hit = true; k < 3 && hit; k++) {   // again where one prop has pushed them into the next (the hulls, the slip)
       hit = false;
@@ -1203,6 +1206,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       }
       // ---- where to next
       if (!F.path.length) {
+        F.moving = false;
         if (F.st === 'leaving') { F.st = 'out'; F.door = null; F.slot = -1; F.planT = 0; F.kind = 'idle'; }
         else if (F.st === 'toDoor') { F.st = 'in'; F.inside = true; F.rig.root.visible = false; HD.inside++; continue; }
         if (F.talkT > 0) { F.talkT -= dt; F.yaw = turnTo(F.yaw, Math.atan2(px - F.x, pz - F.z), dt * 4); }
@@ -1219,18 +1223,23 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
             else { const q = DAY.target(F, h); if (!q.here && Math.hypot(q.x - F.x, q.z - F.z) > 0.7) routeTo(F, q); F.wait = 12 + (F.seed * 7 % 9) * 1.5; }
           } else if ((F.wait -= dt) <= 0) F.wait = 16 + ((F.seed * 7 + state.g.day) % 9) * 2.5;   // a breather, then on with it (F.rest: folk-acts.js)
         }
+        if (F.S.act !== 'sit' && !F.re.on) makeRoom(F, player.mode === 'walk' && !(F.talkT > 0) ? player.position : null, dt, room);
         F.S.speed += (0 - F.S.speed) * Math.min(1, dt * 6);
       } else {
+        F.place0 = null; F.moving = true;
         const p = F.path[0], dx = p.x - F.x, dz = p.z - F.z, d = Math.hypot(dx, dz);
         // politely stop when the player is in the way (not in a doorway)
         // (for three seconds: somebody standing in the middle of the street must not keep a person from going home)
-        const near = !p.tight && Math.hypot(px - F.x, pz - F.z) < 1.3;
+        // (since 24 December they go round: folk-way.js; they only wait where there is no room beside you)
+        const you = player.mode === 'walk' ? player.position : null, face = Math.atan2(dx, dz); let by = p.tight || d < 0.3 ? 0 : passing(F, F.x, F.z, face, folk, you);
+        if (by) { const s = by < 0 ? -1 : 1, bx = -Math.cos(face) * s * 0.5, bz = Math.sin(face) * s * 0.5; if (!room(F.x + bx, F.z + bz, F.x, F.z)) { by = 0; if (room(F.x - bx, F.z - bz, F.x, F.z)) { by = Math.max(-0.95, Math.min(0.95, F.wayOther)); F.waySide = -s; } } }
+        const near = !by && you && (px - F.x) ** 2 + (pz - F.z) ** 2 < (p.tight ? 0.85 : 1.1) ** 2 && (px - F.x) * dx + (pz - F.z) * dz > 0 && Math.abs(-(px - F.x) * dz + (pz - F.z) * dx) < 0.5 * d;
         F.blockT = near ? (F.blockT ?? 0) + dt : 0;
         const queue = p.tight && F.st === 'toDoor' && queued(F, HD), blocked = queue || (near && F.blockT < 3);
         if (F.st === 'toDoor' && p.tight && F.path.length > 1) apart(F);   // round a doorstep they still keep off each other
         const sp = blocked ? 0 : (1.25 + (F.seed % 3) * 0.12) * (F.fa.look.pace ?? 1) * (F.d.scale ? 1.2 : 1) * (blow && F.st === 'toDoor' ? DAY_TUNE.stormHurry : 1);
         if (d < (p.tight ? 0.1 : p.exact ? 0.22 : 0.6)) F.path.shift();
-        else { const x0 = F.x, z0 = F.z; F.x += dx / d * Math.min(sp * dt, d) ; F.z += dz / d * Math.min(sp * dt, d); F.yaw = turnTo(F.yaw, Math.atan2(dx, dz), dt * (p.tight ? 9 : 5)); if (!p.tight) slideFolk(F);
+        else { const x0 = F.x, z0 = F.z; F.x += dx / d * Math.min(sp * dt, d) ; F.z += dz / d * Math.min(sp * dt, d); if (by && sp) { const v = Math.max(-0.9, Math.min(0.9, by * 3)) * dt; F.x -= Math.cos(face) * v; F.z += Math.sin(face) * v; } F.yaw = turnTo(F.yaw, face - (sp ? by * 0.35 : 0), dt * (p.tight ? 9 : 5)); if (!p.tight) slideFolk(F);
           { const m = Math.hypot(F.x - x0, F.z - z0), top = sp * dt * 1.05; if (m > top && top > 0) { F.x = x0 + (F.x - x0) * top / m; F.z = z0 + (F.z - z0) * top / m; } }   // eased off a prop at a walk, never flung
           // folk-acts.js lanes: pinned in a pocket between props (the hulls on the slip), they give up this waypoint for the next
           F.stallT = sp > 0 && Math.hypot(F.x - x0, F.z - z0) < sp * dt * 0.1 ? (F.stallT ?? 0) + dt : 0; if (F.stallT > (F.path.length > 1 ? 1.5 : 4)) { F.path.shift(); F.stallT = 0; } }

@@ -19,6 +19,7 @@
 //   h: { plotId: { style, size, addon, who } }, keep: [gift names] }.
 // Co-op: the host owns the village. The host publishes w.stl = { h: [[plot, style, size, addon, who]], s: [[id, st, mood]] };
 // a guest draws the host's houses and settlers and can talk to them, but only the host builds, offers homes and runs the days.
+import { goRound, roomAt } from './folk-way.js';   // round you and round each other
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
@@ -449,10 +450,11 @@ export function createSettlers({ scene, world, state, player, camera = null, net
     return q;
   }
   let making = null;   // the settler being made { id, job }: one at a time, in slices of the frame's build ledger (four at once took a quarter of a second)
+  const crowd = [], room = roomAt(world);
   function updateWalkers(dt, t) {
     const v = view(), h = state.hour(), plan = dayPlan(h, storm()), cp = camera ? camera.position : player.position;
     const pp = player.position, near = Math.hypot(cp.x, cp.z) < TUNE.drawR || Math.hypot(pp.x, pp.z) < TUNE.drawR;
-    let i = 0;
+    let i = 0; crowd.length = 0; for (const W of walkers.values()) crowd.push(W);
     for (const S of SETTLERS) {
       const rec = v.s[S.id], on = near && rec && (rec.st === 'home' || rec.st === 'waiting');
       let W = walkers.get(S.id);
@@ -478,13 +480,13 @@ export function createSettlers({ scene, world, state, player, camera = null, net
       let sp = 0;
       if (d > 60 || W.stuck > 3) { W.x = W.tx; W.z = W.tz; W.stuck = 0; }
       else if (W.talkT > 0) { W.talkT -= dt; W.yaw += wrap(Math.atan2(player.position.x - W.x, player.position.z - W.z) - W.yaw) * Math.min(1, dt * 4); }
-      else if (d > 0.4) {
+      else if (d > 0.4 && !(W.place0 && d < 1)) {
         if (d < W.best - 0.3) { W.best = d; W.stuck = 0; } else W.stuck += dt;
         sp = TUNE.walk; const st = Math.min(d, sp * dt); W.x += dx / d * st; W.z += dz / d * st; W.yaw += wrap(Math.atan2(dx, dz) - W.yaw) * Math.min(1, dt * 5);
         const obs = world.obstacles || [];
         for (let k = 0; k < obs.length; k++) { const o = obs[k], ox = W.x - o.x, oz = W.z - o.z, rr = o.r + 0.3, q = ox * ox + oz * oz; if (q < rr * rr && q > 1e-8) { const s = Math.sqrt(q); W.x = o.x + ox / s * rr; W.z = o.z + oz / s * rr; } }
       }
-      const inside = plan === 'inside' && d < 2;
+      const inside = plan === 'inside' && d < 2; W.on = !inside; if (!inside && !(W.talkT > 0)) goRound(W, sp ? Math.atan2(dx, dz) : W.yaw, sp > 0, crowd, player.mode === 'walk' ? pp : null, dt, room);
       W.pr.rig.root.visible = !inside;
       if (inside) continue;
       W.pr.rig.root.position.set(W.x, ground(W.x, W.z), W.z); W.pr.rig.root.rotation.y = W.yaw;
