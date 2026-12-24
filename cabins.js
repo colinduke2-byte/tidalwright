@@ -1115,7 +1115,7 @@ export function buildInterior(tier, up = {}) {
     }
     // a rug down the middle
     B.tag('cabin-rug');
-    { const z0 = zs0 + 0.12, z1 = (S.walkZ1 ?? zf) + 0.02; B.box(0.62, 0.008, z1 - z0, COL.rug, 0, sole + 0.004, (z0 + z1) / 2, 0, 0, 0, RUG); }
+    if (!S.carpet) { const z0 = zs0 + 0.12, z1 = (S.walkZ1 ?? zf) + 0.02; B.box(0.62, 0.008, z1 - z0, COL.rug, 0, sole + 0.004, (z0 + z1) / 2, 0, 0, 0, RUG); }
     // grab rails along the ceiling
     B.tag('cabin-grabrails');
     for (const sx of [1, -1]) {

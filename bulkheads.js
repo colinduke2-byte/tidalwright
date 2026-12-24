@@ -1,4 +1,4 @@
-// Tidewright: the forward bulkhead of six cabins, the wall you look at as you come below, each with one thing to remember her by (cabins.js SPECS,
+// Tidewright: the forward bulkhead of nine cabins, the wall you look at as you come below, each with one thing to remember her by (cabins.js SPECS,
 // cabinfit.js buildFit calls wallOf; built into the cabin's own batch, so none costs a draw call):
 //   sloop     a harbour at sunrise painted right across the boards by whoever had her first
 //   schooner  the chart room: pigeonholes full of rolled charts, drawers with ring pulls, a sextant on its peg
@@ -6,6 +6,9 @@
 //   smack     a wall of blue and white tiles behind her stove's pipe, with mugs on their hooks over it
 //   lugger    a hard-hat diver's dress hung up to dry: copper helmet and corselet, canvas and red cuffs; pearl shells on the shelf
 //   junk      a round lattice window of paper in red lacquer that glows when the lamps are lit
+//   cutter    her crew's ropework: white cable laid round the doorway with a Turk's head at each corner, a framed board of knots over the bunk
+//   brig      the carving off an older ship's stern: two gilded dolphins and a sun on deep blue
+//   barque    the saloon's cottage piano with its brass candle arms, and a great carpet over the bare sole
 // A wall is in two parts where the roof steps down (c.chartZ < zf): the step at the height of your eyes, and below it the bulkhead with its doorway.
 import * as THREE from 'three';
 import { loft, mug, rbox, WOODX, WOODY } from './cabinkit.js';
@@ -20,6 +23,16 @@ export const WALLS = {
   lugger: { chartAt: { x: -0.06, y: 0.98, w: 0.36 }, dials: [[-0.33, 0.09], [-0.33, -0.09]] },
   junk: { chartX: 0.76, chartW: 0.46, dials: [[-0.78, 0.1], [-0.78, -0.1]] },
 };
+/** A tube through these points ([x, y, forward of the plane]), r thick: rope, scrollwork. */
+const tube = (B, m, pts, r, col, code, n = 30, closed = false, seg = 6) => B.geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => V(x, y, -z)), closed), n, r, seg, closed), col, m, code);
+/** Carved work: a swelling body along [x, y, half its breadth] in the plane of the wall, k of its breadth proud of it. */
+function carved(pts, k = 0.6, n = 5, seg = 10) {
+  const c = new THREE.CatmullRomCurve3(pts.map(([x, y, r]) => V(x, y, r))), N = (pts.length - 1) * n, pos = [], ix = [];
+  for (let i = 0; i <= N; i++) { const a = c.getPoint(i / N), t = c.getPoint(Math.min(1, i / N + 0.01)).sub(c.getPoint(Math.max(0, i / N - 0.01))), l = Math.hypot(t.x, t.y) || 1, nx = -t.y / l, ny = t.x / l, r = Math.max(0.0005, a.z);
+    for (let j = 0; j <= seg; j++) { const q = j / seg * Math.PI; pos.push(a.x + nx * Math.cos(q) * r, a.y + ny * Math.cos(q) * r, -Math.sin(q) * r * k); }
+    if (i < N) for (let j = 0; j < seg; j++) { const p = i * (seg + 1) + j, q = p + seg + 1; ix.push(p, p + 1, q, q, p + 1, q + 1); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(ix); g.computeVertexNormals(); return g;
+}
 
 function wall(c) {
   const { B, codes: K } = c, n = V(0, 0, -1);
@@ -165,6 +178,75 @@ const DRAW = {
       const y1 = Math.min(yd(zf) - 0.11, sole + 1.05), y0 = y1 - 0.34; for (const [a, b] of [[door.x1 + 0.1, door.x1 + 0.5], [door.x1 + 0.54, door.x1 + 0.94], [door.x0 - 0.5, door.x0 - 0.1]]) if (Math.max(Math.abs(a), Math.abs(b)) < c.xh(zf, y0) - 0.02) fret(a, b, y0, y1); }
     void COL;
   },
+
+  cutter(c, W) {
+    const { B, COL, codes: K, zf, xh, door, sole } = c, z = zf - 0.004, rope = '#efe6cf', R = 0.0165;
+    // cable round the doorway: the lay of its strands in beads set aslant, a Turk's head at each corner
+    const cable = (ax, ay, bx, by, r = R) => { const l = Math.hypot(bx - ax, by - ay), n = Math.round(l / (r * 1.3)), a = Math.atan2(by - ay, bx - ax), g = new THREE.SphereGeometry(1, 6, 4); for (let i = 0; i < n; i++) { const u = (i + 0.5) / n; B.geo(g.clone(), rope, B.at(lerp(ax, bx, u), lerp(ay, by, u), z - r * 0.7, 0, 0, a + 0.62, r * 1.32, r * 0.72, r), K.CLOTH); } };
+    const turk = (x, y, r, tr, z0 = z) => { const p = []; for (let i = 0; i < 30; i++) { const a = i / 30 * 3 * TAU, q = r * (1 + 0.3 * Math.cos(a * 4 / 3)); p.push([Math.sin(a) * q, Math.cos(a) * q, tr * (1 + 0.8 * Math.sin(a * 8 / 3))]); } tube(B, B.at(x, y, z0), p, tr, rope, K.CLOTH, 84, true, 5); };
+    if (door) { const x0 = door.x0 - 0.028, x1 = door.x1 + 0.028, y0 = Math.max(door.y0, sole + 0.05), y1 = door.y1 + 0.03; cable(x0, y0, x0, y1 - 0.045); cable(x1, y0, x1, y1 - 0.045); cable(x0 + 0.045, y1, x1 - 0.045, y1); for (const x of [x0, x1]) { turk(x, y1, 0.034, 0.0075); W.disc(z, 0.004, x, y1, 0.022, '#22405c', { seg: 12 }); } }
+    // the board of knots over the head of the bunk: blue baize in a varnished frame, six knots in white line
+    const x0 = (door ? door.x1 : 0.4) + 0.1, y0 = 0.2, y1 = 0.575, x1 = Math.min(xh(zf, y0), xh(zf, y1)) - 0.05, xm = (x0 + x1) / 2, ym = (y0 + y1) / 2, w = x1 - x0, h = y1 - y0, oak = '#c08a4e';
+    B.box(w, h, 0.01, '#22405c', xm, ym, z - 0.004, 0, 0, 0, K.CLOTH); for (const s of [-1, 1]) { B.geo(rbox(w + 0.03, 0.03, 0.026, 0.008), oak, B.at(xm, ym + s * h / 2, z - 0.012), WOODX); B.geo(rbox(0.03, h + 0.03, 0.026, 0.008), oak, B.at(xm + s * w / 2, ym, z - 0.012), WOODY); }
+    const s = Math.min(w / 6.6, h / 4.6), zb = z - 0.0095, r = s * 0.115, at = (i, j) => B.at(xm + (1 - i) * w * 0.315, ym + (0.5 - j) * h * 0.47, zb), kn = (i, j, p, o = {}) => tube(B, at(i, j), p.map(([x, y, q = 0]) => [x * s * 0.86, y * s * 0.86, r * (1 + q)]), o.r || r, o.col || rope, K.CLOTH, o.n || 44, o.closed || false, 6);
+    kn(0, 0, [[-1.05, 0], [-0.45, -0.08, 0], [0.05, -0.02, -0.2], [0.55, 0.42], [0.88, 0], [0.55, -0.42], [0, 0, 1.6], [-0.5, 0.42], [-0.8, 0.06, 0.2], [-0.52, -0.38, 1], [0.02, -0.24, 0.2], [0.5, -0.02, -0.1], [1.05, 0.04, 1.6]]);   // figure of eight
+    kn(1, 0, [[-1.05, 0.2], [-0.3, 0.22, 1.7], [0.25, 0.24, -0.1], [0.5, 0], [0.25, -0.24, 1.7], [-0.3, -0.22, -0.1], [-1.05, -0.2]]); kn(1, 0, [[1.05, 0.2], [0.3, 0.32, 1.6], [-0.25, 0.34, 0], [-0.5, 0, 0.6], [-0.25, -0.34, 1.6], [0.3, -0.32, 0], [1.05, -0.2]], { col: '#d8c49a' });   // reef knot
+    kn(2, 0, [[0, 1], [0, 0.3, 1.6], [-0.32, -0.25], [-0.36, -0.8], [0, -1], [0.36, -0.8], [0.32, -0.25], [0.06, 0.12, -0.1], [-0.24, 0.36, 0.4], [0, 0.6, -0.1], [0.24, 0.36, 0.6], [0.06, 0.04, 1.7], [-0.04, -0.45, 0.2]]);   // bowline
+    { const m = at(0, 1).clone(); B.geo(new THREE.CylinderGeometry(s * 0.17, s * 0.17, s * 1.9, 12).rotateZ(Math.PI / 2).translate(0, 0, -s * 0.2), COL.brass, m, K.METAL); const q = (x, y, d) => [x, y, d]; kn(0, 1, [q(0.2, -0.95, 0.4), q(0.2, -0.2, 2.6), q(0.16, 0.12, 3.6), q(0.12, 0.36, 1), q(-0.2, 0, -0.6), q(-0.46, -0.34, 1), q(0, 0, 5.4), q(0.46, 0.34, 1), q(0.1, 0, -0.6), q(-0.16, -0.36, 1), q(-0.18, -0.1, 3.4), q(-0.2, 0.2, 2.8), q(-0.2, 0.95, 0.4)], { n: 60 }); }   // clove hitch on a brass bar
+    { const m = at(1, 1).clone(), v = new THREE.Vector3().setFromMatrixPosition(m); turk(v.x, v.y, s * 0.56, r, zb); }   // Turk's head
+    { const m = at(2, 1).clone(); for (const [a, b] of [[0, 0], [Math.PI / 2, 0], [0, Math.PI / 2]]) for (const o of [-1, 0, 1]) B.geo(new THREE.TorusGeometry(s * (0.4 - 0.04 * Math.abs(o)), r * 0.95, 5, 18).translate(0, 0, o * r * 1.8).rotateX(a).rotateY(b).translate(0, -s * 0.12, -s * 0.36), rope, m, K.CLOTH); B.geo(new THREE.SphereGeometry(s * 0.36, 10, 8).translate(0, -s * 0.12, -s * 0.36), '#b9a981', m, K.CLOTH); kn(2, 1, [[0, 0.3, 2], [0.04, 0.6, 1], [-0.03, 1, 0]]); }   // monkey's fist
+  },
+
+  brig(c, W) {
+    const { B, codes: K, zf, xh, door, sole } = c, gilt = '#dcae4c', deep = '#1d3a5c', z = zf - 0.004;
+    const k = BRIG_BOARD, x = k.x, y = sole + k.y, s = k.s, m = B.at(x, y, z - 0.024, 0, 0, 0, s, s, s), P = (l) => l.map(([a, b]) => [x + a * s, y + b * s]), zp = z - 0.024;
+    // the board: deep blue, its top edge rising to the middle, a gilt bead all round and a scroll at each end
+    const edge = []; for (let i = 0; i <= 20; i++) { const u = i / 10 - 1; edge.push([u, 0.3 + 0.13 * Math.cos(u * Math.PI / 2) ** 2]); } for (let i = 0; i <= 20; i++) { const u = 1 - i / 10; edge.push([u, -0.27 - 0.05 * Math.cos(u * Math.PI / 2) ** 2]); }
+    { const sh = new THREE.Shape(edge.map(([a, b]) => new THREE.Vector2(a, b))), g = new THREE.ExtrudeGeometry(sh, { depth: 0.022 / s, bevelEnabled: false }); B.geo(g, deep, m, K.PAINT); tube(B, m, edge.map(([a, b]) => [a, b, 0.004]), 0.017, gilt, K.METAL, 90, true, 6); }
+    for (const t of [-1, 1]) { const p = []; for (let i = 0; i <= 16; i++) { const a = i / 16 * TAU * 1.35, r = 0.125 * (1 - i / 16 * 0.8); p.push([t * (1.02 + Math.sin(a) * r * 0.8), 0.02 - Math.cos(a) * r * 1.5 + 0, 0.012]); } tube(B, m, p, 0.024, gilt, K.METAL, 44, false, 6); }
+    // the sun: a round face with a rim, sixteen rays, straight and flaming by turns
+    for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, big = i % 2 === 0, r = big ? 0.27 : 0.215, q = (u, l) => [Math.sin(u) * l, 0.045 + Math.cos(u) * l], w = 0.15; if (big) B.geo(carved([[...q(a, 0.12), 0.02], [...q(a, 0.19), 0.018], [...q(a, r), 0.001]], 1, 3, 4), gilt, m, K.METAL); else B.geo(carved([[...q(a, 0.12), 0.018], [...q(a + w * 0.5, 0.165), 0.014], [...q(a - w * 0.35, 0.19), 0.01], [...q(a + 0.05, r), 0.001]], 1, 3, 4), '#c9963c', m, K.METAL); }
+    B.geo(new THREE.SphereGeometry(0.118, 20, 12).scale(1, 1, 0.42).translate(0, 0.045, 0), '#e6bd62', m, K.METAL); B.geo(new THREE.TorusGeometry(0.122, 0.012, 6, 28).translate(0, 0.045, -0.008), gilt, m, K.METAL);
+    { const f = (a, b, r, rx = 1) => B.geo(new THREE.SphereGeometry(r, 8, 6).scale(rx, 1, 0.6).translate(a, 0.045 + b, -0.047 + 0.12 * (a * a + b * b) * 10), '#6d4718', m, K.PAINT); f(0.04, 0.024, 0.0085); f(-0.04, 0.024, 0.0085); for (const t of [-1, 1]) tube(B, m, [[t * 0.018, 0.092, 0.05], [t * 0.042, 0.1, 0.045], [t * 0.066, 0.09, 0.036]], 0.0055, '#c9963c', K.METAL, 8); B.geo(carved([[0, 0.08, 0.004], [0, 0.05, 0.009], [0, 0.034, 0.013], [0, 0.026, 0.004]], 1.2, 3, 6).translate(0, 0, -0.046), '#e6bd62', m, K.METAL); tube(B, m, [[-0.036, 0.004, 0.046], [0, -0.012, 0.05], [0.036, 0.004, 0.046]], 0.005, '#6d4718', K.PAINT, 10); }
+    // the dolphins, one either side, heads down to the sun and tails thrown up behind, in the old carvers' way: scales of light on the back, a leafy tail
+    for (const t of [-1, 1]) { const T = (l) => l.map(([a, b, r]) => [t * a, b, r]), g = (l, col, kk = 0.62) => B.geo(fix(carved(T(l), kk), t), col, m, K.METAL);
+      g([[0.27, -0.17, 0.012], [0.33, -0.15, 0.03], [0.4, -0.1, 0.068], [0.49, 0, 0.082], [0.58, 0.1, 0.07], [0.69, 0.14, 0.052], [0.78, 0.09, 0.036], [0.82, 0, 0.024], [0.86, -0.07, 0.018]], gilt);
+      g([[0.27, -0.2, 0.008], [0.33, -0.19, 0.016], [0.39, -0.165, 0.02], [0.44, -0.12, 0.006]], '#c9963c', 0.8);   // the lower jaw
+      g([[0.47, 0.06, 0.02], [0.5, 0.14, 0.018], [0.56, 0.21, 0.012], [0.64, 0.24, 0.002]], '#c9963c', 0.8); g([[0.5, -0.07, 0.022], [0.56, -0.13, 0.02], [0.64, -0.16, 0.002]], '#c9963c', 0.8);   // fins
+      g([[0.85, -0.05, 0.016], [0.9, -0.13, 0.026], [0.86, -0.2, 0.016], [0.78, -0.21, 0.002]], gilt, 0.8); g([[0.86, -0.05, 0.016], [0.93, -0.08, 0.026], [0.95, 0.02, 0.016], [0.91, 0.1, 0.002]], gilt, 0.8);   // the tail in two leaves
+      B.geo(new THREE.SphereGeometry(0.013, 8, 6).translate(t * 0.405, -0.075, -0.043), '#3a2410', m, K.PAINT); tube(B, m, T([[0.38, -0.055, 0.044], [0.4, -0.05, 0.05], [0.43, -0.063, 0.052]]), 0.006, '#e6bd62', K.METAL, 8);
+      for (let i = 0; i < 3; i++) tube(B, m, T([[0.3 + i * 0.2, -0.235, 0], [0.35 + i * 0.2, -0.215, 0.004], [0.4 + i * 0.2, -0.24, 0]]), 0.011, '#dfe7e4', K.PAINT, 8, false, 5); }   // the sea under them
+    void W; void P; void zp; void xh; void door;
+  },
+
+  barque(c, W, out) {
+    const { B, COL, codes: K, zf, sole, door } = c, rose = '#4b2116', dark = '#32150e', x = Math.max(1.5, door ? door.x1 + 0.6 : 1.5), hw = 0.47, zb = zf - 0.02, zc = zb - 0.17, zk = zb - 0.34;
+    // the cottage piano: case, lid, key bed on two turned trusses, keys, a front of pleated silk behind fretwork, music on the desk, candle arms, pedals
+    B.geo(rbox(2 * hw, 0.09, 0.36, 0.01), dark, B.at(x, sole + 0.055, zc), WOODX); B.geo(rbox(2 * hw - 0.02, 1.02, 0.32, 0.008), rose, B.at(x, sole + 0.6, zc), WOODY); B.geo(rbox(2 * hw + 0.05, 0.03, 0.4, 0.008), dark, B.at(x, sole + 1.125, zc - 0.01), WOODX);
+    for (const s of [-1, 1]) { B.box(0.035, 1.0, 0.03, dark, x + s * (hw - 0.03), sole + 0.6, zk + 0.008, 0, 0, 0, WOODY); B.geo(loft([[0.1, 0.034, 0.034], [0.14, 0.022, 0.022], [0.3, 0.036, 0.036], [0.45, 0.026, 0.026], [0.6, 0.042, 0.042], [0.65, 0.046, 0.046]], 10), dark, B.at(x + s * (hw - 0.05), sole, zk - 0.15), K.PANEL); B.geo(rbox(0.09, 0.09, 0.2, 0.01), dark, B.at(x + s * (hw - 0.045), sole + 0.055, zk - 0.09), K.PANEL); B.geo(rbox(0.05, 0.1, 0.23, 0.016), rose, B.at(x + s * (hw - 0.025), sole + 0.735, zk - 0.11), K.PANEL); }
+    B.geo(rbox(2 * hw, 0.045, 0.24, 0.008), rose, B.at(x, sole + 0.668, zk - 0.11), WOODX);
+    { const w = 2 * hw - 0.1, n = 38, yk = sole + 0.7, z0 = zk - 0.2; B.geo(rbox(w, 0.022, 0.16, 0.003), '#f1ead8', B.at(x, yk, z0 + 0.08), K.PAINT); const up = V(0, 1, 0); for (let i = 1; i < n; i++) { const a = x - w / 2 + w * i / n; B.quad(V(a - 0.0011, yk + 0.0118, z0), V(a - 0.0011, yk + 0.0118, z0 + 0.16), V(a + 0.0011, yk + 0.0118, z0 + 0.16), V(a + 0.0011, yk + 0.0118, z0), '#8d8674', up, up, up, up, K.PAINT); if ([0, 1, 3, 4, 5].includes((n - i) % 7)) B.box(0.012, 0.014, 0.095, '#191513', a, yk + 0.018, z0 + 0.11, 0, 0, 0, K.PAINT); } B.box(w, 0.012, 0.004, '#8f2a26', x, yk + 0.018, zk - 0.006, 0, 0, 0, K.CLOTH); }
+    const pan = (y0, y1, x0, x1, silk) => { const xm = (x0 + x1) / 2, ym = (y0 + y1) / 2, w = x1 - x0, h = y1 - y0, zf2 = zb - 0.33; for (const s of [-1, 1]) { B.geo(rbox(w, 0.028, 0.014, 0.004), dark, B.at(xm, ym + s * (h / 2 - 0.014), zf2 - 0.004), WOODX); B.geo(rbox(0.028, h, 0.014, 0.004), dark, B.at(xm + s * (w / 2 - 0.014), ym, zf2 - 0.004), WOODY); } if (!silk) return; const n = 22; for (let i = 0; i < n; i++) { const a = x0 + 0.028 + (w - 0.056) * i / n, b = x0 + 0.028 + (w - 0.056) * (i + 1) / n, nn = V(i % 2 ? 0.45 : -0.45, 0, -1).normalize(); B.quad(V(a, y0 + 0.028, zf2 - (i % 2 ? 0.006 : 0.001)), V(b, y0 + 0.028, zf2 - (i % 2 ? 0.001 : 0.006)), V(b, y1 - 0.028, zf2 - (i % 2 ? 0.001 : 0.006)), V(a, y1 - 0.028, zf2 - (i % 2 ? 0.006 : 0.001)), silk, nn, nn, nn, nn, K.CLOTH); }
+      for (let i = 0; i < 5; i++) { const q = x0 + w * (i + 0.5) / 5, g = new THREE.TorusGeometry(Math.min(h * 0.27, w * 0.085), 0.0055, 5, 18); B.geo(g, '#b98a3c', B.at(q, ym, zf2 - 0.01), K.METAL); } };
+    pan(sole + 0.79, sole + 1.1, x - hw + 0.05, x + hw - 0.05, '#a83a30'); pan(sole + 0.13, sole + 0.62, x - hw + 0.05, x + hw - 0.05, null);
+    { const y = sole + 0.93, zz = zk - 0.032, d = V(0, 0.12, -1).normalize(); B.box(0.42, 0.014, 0.045, dark, x, sole + 0.8, zz + 0.008, 0, 0, 0, WOODX); for (const s of [-1, 1]) { const at = (u, v, o) => V(x + s * (0.004 + u * 0.165), y - 0.115 + v * 0.235, zz + v * 0.025 - 0.006 * Math.sin(u * Math.PI) - o); B.quad(at(0, 0, 0), at(1, 0, 0), at(1, 1, 0), at(0, 1, 0), '#f4ecd6', d, d, d, d, K.CLOTH); for (let r = 0; r < 5; r++) for (let l = 0; l < 3; l++) { const v = 0.14 + r * 0.17 + l * 0.026; B.quad(at(0.1, v, 0.009), at(0.92, v, 0.009), at(0.92, v + 0.008, 0.009), at(0.1, v + 0.008, 0.009), '#5a5348', d, d, d, d, K.PAINT); } for (let q = 0; q < 14; q++) { const v = 0.145 + (q % 5) * 0.17 + ((q * 7) % 4) * 0.013, u = 0.18 + ((q * 5) % 14) / 14 * 0.7; B.quad(at(u, v, 0.01), at(u + 0.035, v, 0.01), at(u + 0.035, v + 0.025, 0.01), at(u, v + 0.025, 0.01), '#2a2622', d, d, d, d, K.PAINT); } } }
+    for (const s of [-1, 1]) { const m = B.at(x + s * (hw - 0.11), sole + 0.93, zk + 0.004); B.geo(new THREE.CylinderGeometry(0.026, 0.03, 0.012, 12).rotateX(Math.PI / 2), COL.brass, m, K.METAL); tube(B, m, [[0, 0, 0.004], [s * 0.012, -0.034, 0.05], [s * 0.03, -0.03, 0.1], [s * 0.034, 0.012, 0.118]], 0.0055, COL.brass, K.METAL, 14); B.geo(loft([[0.012, 0.008, 0.008], [0.02, 0.034, 0.034], [0.026, 0.036, 0.036], [0.027, 0.012, 0.012], [0.05, 0.013, 0.013]], 12).translate(s * 0.034, 0, -0.118), COL.brass, m, K.METAL); B.geo(new THREE.CylinderGeometry(0.0095, 0.0105, 0.095, 10).translate(s * 0.034, 0.092, -0.118), '#f3ead2', m, K.PAINT); B.geo(new THREE.CylinderGeometry(0.0015, 0.0015, 0.012, 4).translate(s * 0.034, 0.145, -0.118), '#2a2420', m, K.PAINT); }
+    for (const s of [-1, 1]) B.geo(rbox(0.035, 0.012, 0.09, 0.005), COL.brass, B.at(x + s * 0.045, sole + 0.05, zk - 0.05), K.METAL);
+    { const m = B.at(x + 0.3, sole + 1.14, zc); B.geo(new THREE.CylinderGeometry(0.018, 0.052, 0.17, 4, 1).rotateY(Math.PI / 4).translate(0, 0.085, 0), '#7a4022', m, K.PANEL); B.box(0.004, 0.13, 0.002, COL.brass, x + 0.3, sole + 1.225, zc - 0.036, 0.2, 0, 0.16, K.METAL); }   // a metronome
+    // her stool, its round seat in red plush
+    { const zs = zk - 0.5, m = B.at(x, sole + 0.012, zs); B.geo(loft([[0.44, 0.15, 0.15], [0.455, 0.168, 0.168], [0.49, 0.168, 0.168], [0.515, 0.14, 0.14], [0.522, 0.001, 0.001]], 18), '#a83a30', m, K.CLOTH); B.geo(new THREE.CylinderGeometry(0.172, 0.165, 0.03, 18).translate(0, 0.435, 0), dark, m, K.PANEL); B.geo(loft([[0.16, 0.03, 0.03], [0.22, 0.045, 0.045], [0.32, 0.026, 0.026], [0.42, 0.04, 0.04]], 10), dark, m, K.PANEL); for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 0.5; tube(B, m, [[0, 0.2, 0], [Math.sin(a) * 0.09, 0.19, Math.cos(a) * 0.09], [Math.sin(a) * 0.15, 0.08, Math.cos(a) * 0.15], [Math.sin(a) * 0.2, 0.012, Math.cos(a) * 0.2]], 0.017, dark, K.PANEL, 10); } out && out.blocks.push({ x0: x - 0.22, x1: x + 0.22, z0: zs - 0.22, z1: zs + 0.22 }); }
+    // the carpet: madder field, a wide blue border between cream guards, a stepped medallion and corners, a fringe at each end; laid flat, piece on piece
+    { const X = 1.52, z0 = 0.82, z1 = 4.42, zm = (z0 + z1) / 2, H = (z1 - z0) / 2, up = V(0, 1, 0), red = '#93312a', navy = '#27405e', cream = '#e6d5ab', gold = '#c8923f', sage = '#6f8a72', lay = (n, pts, col) => { const y = sole + 0.006 + n * 0.0014, q = pts.map(([a, b]) => V(a, y, zm + b)); for (let i = 1; i < q.length - 1; i++) { const f = (q[i].z - q[0].z) * (q[i + 1].x - q[0].x) - (q[i].x - q[0].x) * (q[i + 1].z - q[0].z) > 0; B.tri(q[0], f ? q[i] : q[i + 1], f ? q[i + 1] : q[i], col, up, up, up, K.CLOTH); } }, sq = (n, a, b, col, cx = 0, cz = 0) => lay(n, [[cx - a, cz - b], [cx + a, cz - b], [cx + a, cz + b], [cx - a, cz + b]], col), dia = (n, a, b, col, cx = 0, cz = 0) => lay(n, [[cx - a, cz], [cx, cz - b], [cx + a, cz], [cx, cz + b]], col);
+      sq(0, X, H, red); sq(1, X - 0.05, H - 0.05, cream); sq(2, X - 0.08, H - 0.08, navy); sq(3, X - 0.34, H - 0.34, cream); sq(4, X - 0.37, H - 0.37, red);
+      const fx = X - 0.21, fz = H - 0.21, nx = 9, nz = 13; for (let i = 0; i < nx; i++) for (const s of [-1, 1]) { const q = (i / (nx - 1) * 2 - 1) * fx, a = i % 2; dia(3, 0.1, 0.085, a ? red : gold, q, s * fz); dia(4, 0.05, 0.042, cream, q, s * fz); } for (let i = 1; i < nz - 1; i++) for (const s of [-1, 1]) { const q = (i / (nz - 1) * 2 - 1) * fz, a = i % 2; dia(3, 0.085, 0.1, a ? red : gold, s * fx, q); dia(4, 0.042, 0.05, cream, s * fx, q); }
+      const step = (n, a, b, col) => { for (let i = 0; i < 6; i++) { const u = (i + 1) / 6; sq(n + i * 0.02, a * (1.12 - u), b * u, col); } }; step(5, 0.72, 0.98, cream); step(6, 0.67, 0.92, navy); step(7, 0.47, 0.64, gold); step(8, 0.42, 0.58, red); dia(9, 0.25, 0.36, cream); dia(10, 0.2, 0.29, sage); dia(11, 0.09, 0.13, gold); for (const s of [-1, 1]) { dia(5, 0.1, 0.13, gold, 0, s * 1.19); dia(6, 0.055, 0.075, navy, 0, s * 1.19); dia(7, 0.08, 0.11, cream, 0, s * 0.72); }
+      for (const a of [-1, 1]) for (const b of [-1, 1]) { for (let i = 0; i < 4; i++) { const u = (4 - i) / 4 * 0.42, v = (i + 1) / 4 * 0.52; sq(5 + i * 0.02, u / 2, v / 2, sage, a * (X - 0.37 - u / 2), b * (H - 0.37 - v / 2)); } dia(6, 0.07, 0.09, cream, a * (X - 0.49), b * (H - 0.52)); }
+      for (const s of [-1, 1]) for (let i = 0; i < 52; i++) { const q = (i + 0.5) / 52 * 2 * X - X, j = 0.012 * Math.sin(i * 2.4); lay(0, [[q - 0.012, s * H], [q + 0.012, s * H], [q + 0.006 + j, s * (H + 0.075)], [q - 0.006 + j, s * (H + 0.075)]], '#e9ddbd'); } }
+    void W;
+  },
 };
+/** Where the brigantine's carving hangs (x to port, y over the sole) and how big it is (half its breadth). */
+const BRIG_BOARD = { x: 1.36, y: 1.14, s: 0.5 };
+const fix = (g, t) => { if (t > 0) return g; const i = g.index; for (let k = 0; k < i.count; k += 3) { const a = i.getX(k + 1); i.setX(k + 1, i.getX(k + 2)); i.setX(k + 2, a); } g.computeVertexNormals(); return g; };   // (a mirrored piece turned right way out)
 /** Builds boat id's wall into her cabin's batch (tag 'cabin-wall'). */
-export function wallOf(id, c) { const f = DRAW[id]; if (!f) return false; c.B.tag('cabin-wall'); f(c, wall(c)); return true; }
+export function wallOf(id, c, out) { const f = DRAW[id]; if (!f) return false; c.B.tag('cabin-wall'); f(c, wall(c), out); return true; }
