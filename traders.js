@@ -848,7 +848,7 @@ ${rows ? `<div class="twm-rows">${rows}</div>` : '<p class="q">Nothing she carri
       _e.set(pitch, S.h, roll, 'YXZ'); v.root.quaternion.setFromEuler(_e);
       v.root.position.set(S.x - fx * v.cz, y + v.cz * Math.sin(pitch), S.z - fz * v.cz);
       v.y = y;
-      if (v.hull) { v.hull.on = v.d < LOD.hull; v.hull.speed = S.v; v.hull.heel = roll; }
+      if (v.hull) { v.hull.on = v.d < LOD.hull || !!boat && Math.hypot(boat.position.x - S.x, boat.position.z - S.z) < 120; v.hull.speed = S.v; v.hull.heel = roll; }   // (and by our own boat, wherever we look from: a friend may be sailing her)
       const awa = Math.atan2(ws * Math.sin(twa), ws * Math.cos(twa) + S.v);
       if (want) driveNear(v, clamp(dt, 0, 0.05), t, awa, Math.hypot(ws * Math.sin(twa), ws * Math.cos(twa) + S.v), lampL);
       else { const sx = twa >= 0 ? 1 : -1; if (v.far.sails.scale.x !== sx) v.far.sails.scale.x = sx; const up = S.mode !== 'port'; if (v.far.sails.visible !== up) v.far.sails.visible = up; FARM.swingSync(v.far.hull); }   // (her hull and sails are one mesh: trader-boat.js)
