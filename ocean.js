@@ -25,7 +25,8 @@ import { createWindField } from './windfield.js';   // lee, funnels and bends of
 import { STREAM } from './tidestream.js';
 import { createSeaForce, FORCE } from './seaforce.js';   // shelter, surf, currents and wakes at a place
 import { foamTexture, FOAM_GLSL } from './foamtex.js';   // what everything white on the water is made of
-import { createWaveField, broke, breaking, WAVEFIELD_GLSL } from './wavefield.js';   // what depth and shelter do to the waves near land (read by the water and by heightAt alike)
+import { NUM } from './regs.js';   // numbers handed over without garbage
+import { createWaveField, broke, brokeIn, breaking, WAVEFIELD_GLSL } from './wavefield.js';   // what depth and shelter do to the waves near land (read by the water and by heightAt alike)
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
@@ -160,8 +161,8 @@ function rogueAt(x, z, t) {
 // made; where the field says the sea is open sea, none of it runs and the numbers are what they always were, bit for bit.
 let FLD = null;
 const LEAD = new Float64Array(8), GAIN = new Float64Array(8);
-function fieldAt(x, z) {            // fills LEAD and GAIN for local (x, z)
-  const f = FLD.at(x, z), b = broke(f[9], SWELL * f[3]), L = f[3] * b, S = f[8] * b;
+function fieldIn() {            // fills LEAD and GAIN for the local (x, z) in NUM[0] and NUM[1]
+  const f = FLD.atIn(); NUM[0] = f[9]; NUM[1] = SWELL * f[3]; brokeIn(); const b = NUM[0], L = f[3] * b, S = f[8] * b;
   LEAD[0] = f[0]; LEAD[1] = f[1]; LEAD[2] = f[2]; LEAD[5] = f[4]; LEAD[6] = f[5]; LEAD[7] = f[6];
   GAIN[0] = GAIN[1] = GAIN[5] = GAIN[6] = GAIN[7] = L; GAIN[2] = f[7] * b; GAIN[3] = GAIN[4] = S;
   return f;
@@ -169,12 +170,14 @@ function fieldAt(x, z) {            // fills LEAD and GAIN for local (x, z)
 // Find the undisplaced grid point that ends up above world (x, z). Returns it in _p (and true where the waves are changed by land:
 // LEAD and GAIN then hold their numbers at that point).
 const _p = { x: 0, z: 0 };
-function solveSource(x, z, t) {
-  let px = x, pz = z; const near = FLD !== null && FLD.near(x, z), n = SEA.length;
+function solveSource(x, z, t) { NUM[0] = x; NUM[1] = z; NUM[2] = t; return solveIn(); }
+function solveIn() {
+  const x = NUM[0], z = NUM[1], t = NUM[2];
+  let px = x, pz = z; const near = FLD !== null && FLD.nearIn(), n = SEA.length;
   for (let it = 0; it < 3; it++) {
     let ox = 0, oz = 0;
     if (near) {
-      fieldAt(px, pz);
+      NUM[0] = px; NUM[1] = pz; fieldIn();
       for (let i = 0; i < n; i++) {
         const w = SEA[i], c = Math.cos(w.k * (w.dx * px + w.dz * pz) - w.w * t + w.ph + LEAD[i]) * w.Ah * GAIN[i];
         ox += w.dx * c; oz += w.dz * c;
@@ -186,7 +189,7 @@ function solveSource(x, z, t) {
     px = x - ox; pz = z - oz;
   }
   _p.x = px; _p.z = pz;
-  if (near) fieldAt(px, pz);
+  if (near) { NUM[0] = px; NUM[1] = pz; fieldIn(); }
   return near;
 }
 function heightAt(x, z, t) { return waveAt(x, z, t) + TIDE.y; }   // the sea as it is: the tide's level and the waves on it
