@@ -1266,7 +1266,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       if (F.it) { F.it.x = F.x; F.it.z = F.z; }
       // animate only near the camera (they hold their pose further off)
       const cd = (camX - F.x) ** 2 + (camZ - F.z) ** 2;
-      if (cd < 90 * 90) { F.S.mode = 'walk'; F.S.ground = cd < 14 * 14 && !step && F.S.act !== 'sit' ? underFoot : null; F.anim.update(dt, t, F.S); }
+      if (cd < 90 * 90) { F.S.mode = 'walk'; F.S.ground = cd < 14 * 14 && !step && F.S.act !== 'sit' ? underFoot : null; F.S.sole = F.S.act === 'sit' && cd < 14 * 14 ? underFoot : null; F.anim.update(dt, t, F.S); }
       DAY.person(F, dt);         // town-day.js: whom they look at, a greeting, a stir
       FA.town(F, dt, t, FCTX);   // folk-acts.js: the act over the animator, props, contact shadow
     }
