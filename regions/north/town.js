@@ -29,7 +29,7 @@
 //                        coldwater.js reads TOWN.fires: the hall's fire and the smokehouse door are warm-up places.
 import * as THREE from 'three';
 import * as S from '../../shore.js';
-import { craftIn } from '../../npcboats.js';
+import { craftInSteps } from '../../npcboats.js';
 import { mulberry, N } from '../../islands/common.js';
 import { buildCharacterSteps, createAnimator } from '../../character.js';
 import { folkActs, ACTS } from '../../folk-acts.js';
@@ -483,7 +483,7 @@ function outhouse(b, o, H) {
   later(b, () => boardSkin(b, o, floor + 0.1, floor + wallH, 1.15, H, o.ds ?? 5, [0.3, floor, floor + 1.6, 0.83]));
 }
 /** A naust: a boathouse of dry stone sides on the beach, a turf roof down nearly to the ground, open to the water, a boat inside. */
-function naust(b, N, H) {
+function* naust(b, N, H) {
   const P = loc(N.x, N.z, N.ry), wallH = 1.45, top = Math.max(H(...P(0, -N.dp / 2)), H(...P(0, N.dp / 2))) + wallH;
   for (const s of [-1, 1]) for (let k = 0; k < 4; k++) {   // each side in four lengths, stepped down the beach
     const v = -N.dp / 2 + (k + 0.5) * N.dp / 4, [x, z] = P(s * (N.w / 2 - 0.3), v), g = H(x, z);
@@ -492,7 +492,7 @@ function naust(b, N, H) {
   { const [x, z] = P(0, -N.dp / 2 + 0.3), g = H(x, z); box(b, x, (g - 0.3 + top) / 2, z, N.w, top - g + 0.3, 0.6, COL.stoneD, N.ry, 0, 0, { jitter: 0.2 }); }
   pitched(b, N.x, top, N.z, N.ry + Math.PI / 2, N.dp, N.w, 1.6, 'turf', COL.tar, { eave: 0.5 });
   { const [x, z] = P(0, N.dp / 2 + 0.05); box(b, x, top + 0.12, z, N.w + 0.2, 0.22, 0.14, COL.board, N.ry); }   // the lintel over the mouth
-  const [bx, bz] = P(0, 0.4); hull(b, bx, H(bx, bz) + 0.55, bz, N.ry, Math.min(5.6, N.dp - 1.4), 0.62);
+  const [bx, bz] = P(0, 0.4); yield* hull(b, bx, H(bx, bz) + 0.55, bz, N.ry, Math.min(5.6, N.dp - 1.4), 0.62);
 }
 /** A woodpile against a house's side: split birch stacked on two rails under a board roof. */
 function woodpile(b, Wp, H) {
@@ -618,8 +618,8 @@ function smokehouse(b, Sm, H) {
   { const [x, z] = P(0, 0); box(b, x, floor + wallH + 1.35, z, 0.8, 0.5, 0.5, COL.board, Sm.ry); }   // the smoke vent on the ridge
   { const [x, z] = P(-Sm.w / 2 - 0.8, 0.6); for (let i = 0; i < 3; i++) box(b, x, H(x, z) + 0.18 + i * 0.32, z + (i % 2) * 0.15, 1.1, 0.3, 0.6, COL.woodL, Sm.ry + i * 0.2, 0, 0, { jitter: 0.2 }); }   // split alder in a stack
 }
-function hull(b, x, y, z, ry, len, k0 = 1) {   // a fjord boat on the stocks, bow to the water (npcboats.js): new wood, not yet painted (k0 scales her depth and beam)
-  const P = loc(x, z, ry), k = len / 4.6, h = 2.3 * k0; craftIn(b, 'faering', { hull: '#a87c4c', trim: '#c39a62', seed: 7, bare: true }, k0 < 1 ? 1 : 0, x, y + 0.2 * h, z, ry, 0, 0, 1.75 * k0, h, k);
+function* hull(b, x, y, z, ry, len, k0 = 1) {   // a fjord boat on the stocks, bow to the water (npcboats.js): new wood, not yet painted (k0 scales her depth and beam)
+  const P = loc(x, z, ry), k = len / 4.6, h = 2.3 * k0; yield* craftInSteps(b, 'faering', { hull: '#a87c4c', trim: '#c39a62', seed: 7, bare: true }, k0 < 1 ? 1 : 0, x, y + 0.2 * h, z, ry, 0, 0, 1.75 * k0, h, k);
   for (const a of [-0.3, 0, 0.3]) { const [cx, cz] = P(0, a * len); box(b, cx, y - 0.32 * k0, cz, 1.4 * k0, 0.6 * k0, 0.25, COL.woodD, ry); for (const s of [-1, 1]) { const [px, pz] = P(s * 0.95 * k0, a * len); box(b, px, y + 0.15 * k0, pz, 0.12, 1.5 * k0, 0.12, COL.woodL, ry, 0, s * 0.35); } }   // the stocks and the shores
 }
 function shed(b, D, H) {
@@ -906,7 +906,7 @@ export function* dressTown(K, I) {
   for (const R of plan.racks) { rack(b, R, H); yield* tick(); }
   netYard(b, plan.nets, H); tarPot(b, plan.tar, H); cairn(b, plan.lookout, H, rng); yield* tick(); stall(b, plan.stall, H, rng); yield* tick();
   for (const o of plan.sheds) { outhouse(b, o, H); yield* tick(); }
-  for (const N of plan.nausts) { naust(b, N, H); yield* tick(); }
+  for (const N of plan.nausts) { const g = naust(b, N, H); while (!g.next().done) yield* tick(); yield* tick(); }
   yield* tick();
   for (const G of plan.gardens) { garden(b, G, H); yield* tick(); }
   for (const W of plan.woodpiles) woodpile(b, W, H);

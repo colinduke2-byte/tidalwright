@@ -330,7 +330,8 @@ export function stampBuilder(b, geo, m) { const p = geo.attributes.position.arra
 /** The same into a poi-props.js Batch (position, normal, colour and index lists), k times her size. */
 export function stampBatch(b, geo, y = 0, k = 1) { const p = geo.attributes.position.array, n = geo.attributes.normal.array, c = geo.attributes.color.array; faces(geo, (...T) => { for (const i of T) { b.idx.push(b.pos.length / 3); b.pos.push(p[i] * k, p[i + 1] * k + y, p[i + 2] * k); b.nor.push(n[i], n[i + 1], n[i + 2]); b.col.push(c[T[0]], c[T[0] + 1], c[T[0] + 2]); } }); }
 /** A boat in a Builder at (x, y, z) heading ry, pitched and rolled: craftIn(b, kind, look, lod, x, y, z, ry, pitch, roll, sx, sy, sz). */
-export function craftIn(b, kind, look, lod, x, y, z, ry, pitch = 0, roll = 0, sx = 1, sy = 1, sz = 1) { stampBuilder(b, craftGeo(kind, { ashore: true, ...look }, lod).geo, new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, ry, roll, 'YXZ')), V(sx, sy, sz))); }
+export function craftIn(...o) { const g = craftInSteps(...o); while (!g.next().done); }
+export function* craftInSteps(b, kind, look, lod, x, y, z, ry, pitch = 0, roll = 0, sx = 1, sy = 1, sz = 1) { const made = yield* craftSteps(kind, { ashore: true, ...look }, lod); yield; stampBuilder(b, made.geo, new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, ry, roll, 'YXZ')), V(sx, sy, sz))); }
 // ───────────────────────── drawn up ashore ─────────────────────────
 /** A boat ashore at the Poly P's frame. Where the kit keeps a list for them (P.craft) she is noted there and drawn with the others in the hull's own material
  *  (ashoreSteps); elsewhere she goes into the kit's one colour mesh. hull: '#rrggbb', or the kit's own linear colour. */
