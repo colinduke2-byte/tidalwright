@@ -1093,16 +1093,20 @@ export const prop = {
   /** A slatted crate: dark inside, three boards round it with gaps, posts at the corners, four boards on top (36 faces, as many as six plain boxes). */
   crate(P, s = 1, seed = 0) {
     const c = mulc(CRATE, 0.95 + 0.3 * hash(seed, 1)), dk = mulc(c, 0.3), tone = (k) => mulc(c, 0.86 + 0.3 * hash(seed, k, 9));
-    P.box(0, 0.35 * s, 0, 0.7 * s, 0.68 * s, 0.7 * s, dk, { skip: '-y' });
-    for (let k = 0; k < 3; k++) P.box(0, (0.13 + 0.23 * k) * s, 0, 0.75 * s, 0.185 * s, 0.75 * s, tone(k), { skip: k ? '-y' : '-y+y' });
+    P.box(0, 0.35 * s, 0, 0.7 * s, 0.68 * s, 0.7 * s, dk, { skip: '-y+y' });
+    for (let k = 0; k < 3; k++) P.box(0, (0.13 + 0.23 * k) * s, 0, 0.75 * s, 0.185 * s, 0.75 * s, tone(k), { skip: k === 1 ? '-y' : '-y+y' });
     for (const a of [-1, 1]) for (const b of [-1, 1]) P.box(a * 0.345 * s, 0.35 * s, b * 0.345 * s, 0.1 * s, 0.7 * s, 0.1 * s, mulc(c, 0.74), { skip: (a > 0 ? '-x' : '+x') + (b > 0 ? '-z' : '+z') + '-y' });
     P.quad([-0.35 * s, 0.7 * s, 0.35 * s], [0.35 * s, 0.7 * s, 0.35 * s], [0.35 * s, 0.7 * s, -0.35 * s], [-0.35 * s, 0.7 * s, -0.35 * s], dk);
     for (let k = 0; k < 4; k++) { const x0 = (-0.375 + 0.19 * k) * s, x1 = x0 + 0.178 * s, z = 0.38 * s, y = 0.718 * s; P.quad([x0, y, z], [x1, y, z], [x1, y, -z], [x0, y, -z], tone(k + 4)); }
   },
   barrel(P, seed = 0, h = 0.92) {
     const c = mulc(BARREL, 0.8 + 0.4 * hash(seed, 2));
-    P.lathe(0, 0, 0, [[0.28, 0], [0.34, 0.2 * h], [0.37, 0.5 * h], [0.34, 0.8 * h], [0.28, h], [0.0, h]], 8, (x, y) => mulc(c, 0.9 + 0.2 * Math.sin(Math.atan2(y, x) * 10)));
-    for (const y of [0.18, 0.5, 0.8]) P.lathe(0, y * h - 0.02, 0, [[0.355 - Math.abs(y - 0.5) * 0.2, 0], [0.37 - Math.abs(y - 0.5) * 0.2, 0.05], [0.355 - Math.abs(y - 0.5) * 0.2, 0.05]], 8, PAL.iron);
+    const m = P.m.elements, stave = (x, y, z) => mulc(c, 0.84 + 0.3 * hash(Math.round(Math.atan2(z - m[14], x - m[12]) * 1.27 + 9), seed, 3));   // no two staves the same brown
+    P.lathe(0, 0, 0, [[0.28, 0], [0.34, 0.2 * h], [0.37, 0.5 * h], [0.34, 0.8 * h], [0.28, h]], 8, stave);
+    P.lathe(0, 0, 0, [[0.28, h], [0.24, h - 0.006]], 8, mulc(c, 1.25)); P.lathe(0, 0, 0, [[0.24, h - 0.006], [0, h - 0.045]], 8, mulc(c, 0.62));   // the pale rim, and the dark head falling away inside it
+    // iron hoops round the outside, two at each end and none at the bulge (they were drawn inside the staves). R: the barrel's own radius at that share of its height
+    const R = (t) => (t < 0.2 ? 0.28 + 0.3 * t : t < 0.5 ? 0.34 + 0.1 * (t - 0.2) : t < 0.8 ? 0.37 - 0.1 * (t - 0.5) : 0.34 - 0.3 * (t - 0.8)) + 0.009, hoop = mulc(PAL.iron, 1.5);
+    for (const [t, w] of [[0.06, 0.055], [0.26, 0.045], [0.69, 0.045], [0.88, 0.055]]) P.lathe(0, 0, 0, [[R(t), t * h], [R(t + w), (t + w) * h]], 8, hoop);
   },
   pot(P, seed = 0) {   // lobster pot: a domed trap of laths with a netting entrance
     const c = mixc(PAL.woodL, [0.3, 0.3, 0.25], 0.3 * hash(seed, 3)), n = mixc(PAL.rope, PAL.moss, 0.3);
@@ -1116,7 +1120,19 @@ export const prop = {
     P.lathe(0, 0, 0, [[0.62, 0], [0.7, 0.14], [0.5, 0.34], [0.26, 0.46], [0, 0.5]], 7, (x, y, z) => mulc(nc, 0.7 + 0.5 * hash(Math.floor(x * 5), Math.floor(z * 5), seed)));
     for (let i = 0; i < 4; i++) { const a = i * 1.6 + seed; P.box(Math.cos(a) * 0.55, 0.2 + 0.1 * (i % 2), Math.sin(a) * 0.55, 0.14, 0.1, 0.1, i % 2 ? lin('#e8553d') : lin('#f2c14e'), { ry: a }); }
   },
-  fishBox(P, seed = 0) { const c = FISHBOX[Math.floor(hash(seed, 7) * FISHBOX.length)]; P.box(0, 0.11, 0, 0.56, 0.22, 0.38, c); P.box(0, 0.23, 0, 0.5, 0.02, 0.32, mulc(c, 0.7)); },
+  /** A painted fish box: a board a side over a dark inside, a thicker rim, ice up to it. load: what lies on the ice (-1 another box stands on it, 0 nothing, 1 mackerel, 2 crabs, 3 flatfish). */
+  fishBox(P, seed = 0, load = 0) {
+    const c = mulc(FISHBOX[Math.floor(hash(seed, 7) * FISHBOX.length)], 0.9 + 0.2 * hash(seed, 8)), rim = mulc(c, 1.18), dk = mulc(c, 0.3), y = 0.195;
+    P.box(0, 0.11, 0, 0.51, 0.17, 0.33, dk, { skip: '-y+y' }); P.box(0, 0.086, 0, 0.55, 0.1, 0.37, c, { skip: '-y+y' });
+    P.box(0, 0.193, 0, 0.58, 0.054, 0.4, rim, { skip: '+y-y' });
+    if (load < 0) return;
+    for (const s of [-1, 1]) { P.quad([-0.29, 0.22, s > 0 ? 0.2 : -0.165], [0.29, 0.22, s > 0 ? 0.2 : -0.165], [0.29, 0.22, s > 0 ? 0.165 : -0.2], [-0.29, 0.22, s > 0 ? 0.165 : -0.2], rim); P.quad([s > 0 ? 0.255 : -0.29, 0.22, 0.165], [s > 0 ? 0.29 : -0.255, 0.22, 0.165], [s > 0 ? 0.29 : -0.255, 0.22, -0.165], [s > 0 ? 0.255 : -0.29, 0.22, -0.165], rim); }
+    if (load) P.quad([-0.26, y, 0.17], [0.26, y + 0.012, 0.17], [0.26, y, -0.17], [-0.26, y + 0.014, -0.17], mulc(ICE, 0.86 + 0.1 * hash(seed, 9)));
+    else { const q = [[-0.26, y, 0.17], [0.26, y + 0.01, 0.17], [0.26, y, -0.17], [-0.26, y + 0.012, -0.17]], top = [0.07 * (hash(seed, 9) - 0.3), y + 0.055, 0.03]; for (let k = 0; k < 4; k++) P.tri(q[k], q[(k + 1) % 4], top, mulc(ICE, [1, 0.88, 0.74, 0.93][k])); }   // a heap of ice, waiting for a catch
+    if (load === 1) for (let k = 0; k < 4; k++) fishOn(P, -0.18 + k * 0.12, y + 0.018 + 0.003 * k, (hash(k, seed, 1) - 0.5) * 0.03, Math.PI / 2 + (hash(k, seed, 2) - 0.5) * 0.25, 0.31, 0.085, lin(k % 2 ? '#2f6f86' : '#3a7f7a'), lin('#dfe6e4'));
+    else if (load === 2) for (let k = 0; k < 3; k++) crabOn(P, -0.16 + k * 0.16, y + 0.012, (k % 2 ? 1 : -1) * 0.04, (hash(k, seed, 1) - 0.5) * 1.3, 0.066, lin('#d9622e'));
+    else if (load === 3) for (let k = 0; k < 2; k++) fishOn(P, -0.11 + k * 0.21, y + 0.016 + 0.008 * k, 0, Math.PI / 2 + (k % 2 ? 2.9 : 0.15), 0.31, 0.2, lin(k % 2 ? '#8a6a44' : '#9c7a4e'), lin('#c9a878'));
+  },
   tub(P, seed = 0) {
     P.lathe(0, 0, 0, [[0.26, 0], [0.34, 0.36], [0.32, 0.4], [0.0, 0.4]], 8, mulc(BARREL, 0.9)); if (P.leaves) herb(P, 0, 0.34, 0, 0.3, 0.26, lin('#4f7a34'), { cells: ['bushy'], n: 5 }); else P.lathe(0, 0.38, 0, [[0.3, 0], [0.0, 0.05]], 8, lin('#3d5a28'));
     for (let i = 0; i < 10; i++) { const a = i * 2.4 + seed, d = i ? 0.1 + 0.17 * hash(i, seed, 11) : 0.02; bloom(P, Math.cos(a) * d, 0.66 - d * 0.55 + 0.07 * hash(i, seed), Math.sin(a) * d, 0.056 + 0.022 * hash(i, seed, 12), FLOWER[Math.abs(Math.floor(seed + (i % 3 ? 0 : 1 + (i % 2)))) % FLOWER.length], a, 0.2 + d * 2.8); }
@@ -1189,7 +1205,7 @@ prop.cart = function (P) {
   P.box(0, 0.82, -0.85, 1.0, 0.34, 0.06, PAL.woodD);
   for (const sd of [-1, 1]) { P.push(sd * 0.62, 0.42, 0.1, 0, 0, Math.PI / 2); P.lathe(0, -0.04, 0, [[0.42, 0], [0.42, 0.08], [0.1, 0.08]], 10, PAL.woodD); P.lathe(0, -0.04, 0, [[0.1, 0], [0.1, 0.1]], 6, PAL.iron); P.pop(); }
   P.beam([-0.35, 0.62, 0.85], [-0.4, 0.5, 2.3], 0.07, PAL.woodD); P.beam([0.35, 0.62, 0.85], [0.4, 0.5, 2.3], 0.07, PAL.woodD);
-  for (let i = 0; i < 2; i++) { P.push(0, 0.67 + i * 0.22, -0.3 + 0.0, 0); prop.fishBox(P, i); P.pop(); }
+  for (let i = 0; i < 2; i++) { P.push(0, 0.67 + i * 0.22, -0.3 + 0.0, 0); prop.fishBox(P, i, i || -1); P.pop(); }
 };
 /** A soft bulb of light round a lantern: two crossed quads, bright in the middle and fading to nothing at the rim (a vertex-colour radial gradient). */
 export function lampHalo(K, x, y, z, r = 0.9, strength = 0.9) {

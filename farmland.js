@@ -26,7 +26,7 @@
 // Wall ends, corners and posts go in the merged mesh too: piers and plumb posts, no draw call of their own.
 import * as THREE from 'three';
 import * as S from './shore.js';
-import { leafBlob, frond } from './foliage.js';
+import { leafBlob, frond, core, cluster } from './foliage.js';
 import { TAU, mulberry, clamp, sm, fbm, N, segDist } from './islands/common.js';
 import { shadowOnly } from './lod.js';
 import { LAND_PATHS, distToTrail, TRAIL, smoothPath, soupSteps, drawNear } from './trails.js';
@@ -49,6 +49,7 @@ export const CROPS = {
   cane: { key: 'crop-cane', row: 1.7, step: 1.6, ground: 'cane', size: [0.85, 1.2] },
   greens: { key: 'crop-greens', row: 1.2, step: 1.7, ground: 'soil', size: [0.8, 1.2] },
   yams: { key: 'crop-yams', row: 1.6, step: 1.8, ground: 'soil', size: [0.8, 1.15] },
+  sown: { key: 'crop-sown', row: 1.45, step: 2.5, ground: 'soil', size: [0.95, 1.05], jit: 0.05 },   // (for a field's `sow`) ridges with seedlings just through
   beans: { key: 'crop-beans', row: 1.8, step: 1.5, ground: 'soil', size: [0.85, 1.1] },
   bananas: { key: 'crop-banana', row: 4, step: 3.6, ground: 'green', size: [0.75, 1.2], r: 0.25, jit: 0.6 },
   orchard: { key: 'crop-fruit', row: 5.5, step: 5.5, ground: 'pasture', size: [0.8, 1.2], r: 0.25, jit: 0.35 },
@@ -111,9 +112,19 @@ function railGeo(lod) {
   for (const [i, y] of [0.38, 0.68, 0.98].entries()) S.box(b, (i % 2 ? 0.05 : -0.05), y + (rng() - 0.5) * 0.05, 0, 0.055, 0.11, L * 1.05, i === 1 ? WL : WM, 0, (rng() - 0.5) * 0.045);
   return b.geometry();
 }
+/** A length of clipped hedge: one closed body whose ends are the same from piece to piece, so a row of them is one hedge, under a coat of leaf
+ *  sprays that lap over the joints. (It was two dark lumps to a piece, each with a few cards: a row of gems.) lod: the same body, fewer and larger sprays. */
 function hedgeGeo(lod) {
-  const b = new S.Builder(43), rng = b.rng, hi = C('#a9c878'), gs = [C('#4c7a42'), C('#5b8a4a'), C('#436e3e')];
-  for (let i = 0; i < 2; i++) leafBlob(b, new V3((rng() - 0.5) * 0.15, 0.6 + rng() * 0.12, i - 0.5), 0.5, 0.74, 0.8, lod ? 4 : 14, gs[i], hi, { size: lod ? [0.9, 1.25] : [0.45, 0.75], cells: ['bushy', 'twig'], sway: (v) => Math.max(0, v.y) * 0.012, coreK: 0.76, belly: 0.2 });
+  const b = new S.Builder(43), rng = b.rng, hi = C('#acd765'), g = C('#56913f'), prof = [[0.42, -0.2], [0.5, 0.42], [0.37, 0.98], [0, 1.14], [-0.37, 0.98], [-0.5, 0.42], [-0.42, -0.2]], tc = new THREE.Color(), k01 = (y) => clamp((y + 0.1) / 1.4, 0, 1);
+  const pos = [], put = (...v) => { for (const q of v) pos.push(...q); }, at = (k, z) => [...prof[k], z];
+  for (let k = 0; k < 6; k++) put(at(k, -1), at(k + 1, -1), at(k + 1, 1), at(k, -1), at(k + 1, 1), at(k, 1));
+  for (const s of [-1, 1]) for (let k = 1; k < 5; k++) (s < 0 ? put(at(k + 1, -1), at(k, -1), [0, 0.45, -1.16]) : put(at(k, 1), at(k + 1, 1), [0, 0.45, 1.16]));
+  const body = new THREE.BufferGeometry(); body.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const sway = (v) => Math.max(0, v.y) * 0.012;
+  core(b, body, null, (v) => tc.copy(g).multiplyScalar(0.58 + 0.3 * k01(v.y)), { jitter: 0.12, sway });
+  // the sprays: two rows up each face and one along the top, evenly spread, so leaves cover the body from end to end
+  const N1 = lod ? 2 : 5, rows = lod ? [0.42, 1.57, 2.72] : [0.02, 0.72, 1.57, 2.42, 3.12], n = N1 * rows.length + (lod ? 0 : 4);
+  cluster(b, { c: new V3(0, 0.46, 0), rx: 0.54, ry: 0.68, rz: 1, n, size: lod ? [1.15, 1.35] : [0.56, 0.78], cells: ['bushy', 'twig', 'bushy'], tilt: 0.75, sway, at: (i) => { if (i >= N1 * rows.length) return [i & 1 ? 0.35 : -0.35, i & 2 ? 0.3 : -0.25, i % 4 === 0 || i % 4 === 3 ? 1.06 : -1.06, i % 4 === 0 || i % 4 === 3 ? 6 : -6]; const r = i % rows.length, a = rows[r] + (rng() - 0.5) * 0.3, k = Math.floor(i / rows.length); return [Math.cos(a), Math.sin(a), ((k + 0.5 + (r & 1 ? 0.5 : 0) + (rng() - 0.5) * 0.5) / N1) * 2 - 1 - (r & 1 ? 0.25 / N1 * 2 : 0)]; },
+    col: (p, t) => tc.copy(g).lerp(hi, clamp(k01(p.y) * 0.62 + t * 0.3 - 0.1, 0, 1)) });
   return b.geometry(true);
 }
 /** A five-bar gate leaf 2.7 m long along +z from its hinge at the origin (its posts, plumb, are landPost's). */
@@ -208,8 +219,18 @@ function caneGeo(lod) {
   }
   return b.geometry(true);
 }
+/** A length of ridged earth, two metres and a bit along z: a lit side and a shaded one, sunk at both feet. */
+function ridge(b, L, w, h, c) { const d = c.clone().multiplyScalar(0.84), p = (x, y, z) => [x, y, z]; for (const s of [-1, 1]) { const a = p(s * w, -0.1, -L), e = p(s * w, -0.1, L), t = p(0, h, L), u = p(0, h * 0.86, -L); s > 0 ? quad(b, e, a, u, t, c) : quad(b, a, e, t, u, d); } }
+const EARTH = C('#7e6b48');
+/** A drill of seedlings just through on its ridge: what grows in a plot that has been dug and sown. */
+function sownGeo(lod) {
+  const b = new S.Builder(71), rng = b.rng, g = [C('#7fbf58'), C('#a2d26a'), C('#6cab4e')]; ridge(b, 1.32, 0.52, 0.18, EARTH);
+  if (!lod) for (let i = 0; i < 7; i++) { const z = -1.14 + i * 0.38 + (rng() - 0.5) * 0.12, a = rng() * TAU, s = 0.13 + rng() * 0.09, sx = Math.sin(a) * s, sz = Math.cos(a) * s; for (const k of [-1, 1]) tri3(b, [-sz * 0.35 * k, 0.12, z + sx * 0.35 * k], [sz * 0.35 * k, 0.12, z - sx * 0.35 * k], [sx * k, 0.14 + s * 1.1, z + sz * k], g[(i + (k > 0)) % 3], (v) => Math.max(0, v[1] - 0.12) * 0.05); }
+  return b.geometry(true);
+}
 function greensGeo(lod) {   // three plants to a length: a cabbage with its outer leaves laid open, chard with upright leaves, a looser head
   const b = new S.Builder(53), rng = b.rng, g = [C('#3f8f4e'), C('#4d8f3c'), C('#4c9c62')], hi = [C('#a5d68e'), C('#b9d872'), C('#b4e0a0')];
+  ridge(b, 0.98, 0.5, 0.12, EARTH);
   for (const [i, z] of [-0.58, -0.02, 0.57].entries()) {
     const x = (rng() - 0.5) * 0.12, a0 = i * 1.3 + 0.4;
     if (lod) { broad(b, x, 0, z, 4, 0.36, 0.17, 0.34, 0.28, 'paddle', g[i], hi[i], { a0, seg: 1, wob: 0.2, sw: 0.01 }); continue; }
@@ -338,7 +359,7 @@ const PROPS = {   // key: [make, material, casts, far look-alike, kind, farD]
   'field-rail': [() => railGeo(false), 'solid', true, () => railGeo(true), 'none', 700], 'field-hedge': [() => hedgeGeo(false), 'leaf', true, () => hedgeGeo(true), 'none'],
   'field-gate': [gateGeo, 'solid', true, null, 'none'], 'field-stile': [stileGeo, 'solid', true, null, 'none'],
   'crop-maize': [() => maizeGeo(false), 'sway', false, () => maizeGeo(true), 'cover', 450], 'crop-cane': [() => caneGeo(false), 'sway', false, () => caneGeo(true), 'cover', 600],
-  'crop-greens': [() => greensGeo(false), 'leaf', false, () => greensGeo(true), 'cover', 320], 'crop-yams': [() => yamsGeo(false), 'leaf', false, () => yamsGeo(true), 'cover', 320],
+  'crop-greens': [() => greensGeo(false), 'leaf', false, () => greensGeo(true), 'cover', 320], 'crop-sown': [() => sownGeo(false), 'leaf', false, () => sownGeo(true), 'cover', 320], 'crop-yams': [() => yamsGeo(false), 'leaf', false, () => yamsGeo(true), 'cover', 320],
   'crop-beans': [() => beansGeo(false), 'leaf', false, () => beansGeo(true), 'cover', 400],
   'crop-banana': [() => bananaGeo(false), 'leaf', true, () => bananaGeo(true), 'tree'], 'crop-fruit': [() => fruitGeo(false), 'leaf', true, () => fruitGeo(true), 'tree'],
   'crop-meadow': [() => meadowGeo(false), 'sway', false, () => meadowGeo(true), 'cover', 420],
@@ -721,7 +742,7 @@ function* buildField(K, plan, f, trails, rng) {
     } else if (ks.includes('hedge')) { if (postAt(K, p, 'h')) K.sc.add('field-hedge', p[0], (H(p[0], p[1]) ?? 0) - 0.1, p[1], { ry: ry + 0.8, sz: 0.55, sx: 1.05, sy: 1.02, c: new THREE.Color().setScalar(0.95 + rng() * 0.1) }); } else if (postAt(K, p)) landPost(K, p[0], p[1], ry, 1.22, 0.15);
   }
   const cr = CROPS[f.crop || f.sow]; if (!cr) return;
-  const B = boxOfPts(f.pts, 0), a = f.rows ?? 0, dx = Math.sin(a), dz = Math.cos(a), cx = (B[0] + B[1]) / 2, cz = (B[2] + B[3]) / 2, R = Math.hypot(B[1] - B[0], B[3] - B[2]) / 2, row = f.row || cr.row, step = f.step || cr.step, jit = cr.jit ?? 0.12, margin = f.margin ?? (cr.r ? 2.2 : 1.6), even = f.even ?? 0, low = f.crop === 'greens' || f.crop === 'yams', half = cr.r ? 0.3 : 0.7;
+  const B = boxOfPts(f.pts, 0), a = f.rows ?? 0, dx = Math.sin(a), dz = Math.cos(a), cx = (B[0] + B[1]) / 2, cz = (B[2] + B[3]) / 2, R = Math.hypot(B[1] - B[0], B[3] - B[2]) / 2, row = f.row || cr.row, step = f.step || cr.step, jit = cr.jit ?? 0.12, margin = f.margin ?? (cr.r ? 2.2 : 1.6), even = f.even ?? 0, low = f.crop === 'greens' || f.crop === 'yams' || f.sow === 'sown', half = cr.r ? 0.3 : 0.7;
   const mids = gates.map((g) => { const p = f.pts[g.e], q = f.pts[(g.e + 1) % n]; return [p[0] + (q[0] - p[0]) * g.t, p[1] + (q[1] - p[1]) * g.t]; }), near = trails.filter((T) => T.x1 > B[0] - 2 && T.x0 < B[1] + 2 && T.z1 > B[2] - 2 && T.z0 < B[3] + 2), blds = (plan.buildings || []).filter((b) => b.x > B[0] - 6 && b.x < B[1] + 6 && b.z > B[2] - 6 && b.z < B[3] + 6), prs = (plan.props || []).filter((b) => b.x > B[0] - 2 && b.x < B[1] + 2 && b.z > B[2] - 2 && b.z < B[3] + 2);
   for (let u = -R; u <= R; u += row) for (let v = -R; v <= R; v += step) {
     const uu = u + (rng() - 0.5) * jit, vv = v + (rng() - 0.5) * jit * 1.6, x = cx + dz * uu + dx * vv, z = cz - dx * uu + dz * vv;
