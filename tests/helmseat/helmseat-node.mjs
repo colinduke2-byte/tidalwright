@@ -8,6 +8,7 @@
 //   feet  each foot's lowest point over the surface under it: fails above 3 cm
 //   clip  any vertex of hips, thighs or feet inside the boat (under a top face, more than 3 mm): fails (an open boat's helmsman is
 //         measured once he has slid across after a tack: on the dinghy and the skiff he crosses over the tiller)
+//   palm  the bar (tiller or rim) through the hollow of the closed palm: fails above 2 cm, or 30 degrees across it
 //   hand  the steering hand to its point on the tiller, once he has slid up to windward after a tack: fails above 8 cm
 //   tiller the tiller swung hard over both ways stays 2 cm under the seat board (room for a dressed tiller's grip)
 // Both the local helmsman (player.js: the animator with the tiller hand) and a friend at the helm (crew.js: poseSeated and
@@ -20,11 +21,19 @@ const { SHARED } = await import('../../shared.js');
 const { createOcean, createBoat } = await import('../../ocean.js');
 const Y = await import('../../shipyard.js');
 const { refitBoatModel, RIG, drawExtraRig } = await import('../../ship.js');
-const { buildCharacter, poseSeated, createAnimator } = await import('../../character.js');
-const { helmLean, tillerLean, poseRemoteHelm, seatBox, HELM, WHEEL, wheelGrips, WHEEL_ROOT_Y } = await import('../../helmseats.js');
+const { buildCharacter, poseSeated, createAnimator, GRASP } = await import('../../character.js');
+const { helmLean, tillerLean, poseRemoteHelm, seatBox, HELM, WHEEL, wheelGrips, tillerHold, WHEEL_ROOT_Y } = await import('../../helmseats.js');
 const { createStationDriver } = await import('../../crew-stations.js');
 
-const LIM = { gap: 0.03, clip: 0.003, hand: 0.08 };
+const LIM = { gap: 0.03, clip: 0.003, hand: 0.08, palm: 0.02, turn: 30 };
+// The hold itself: the bar's middle line through the hollow of the palm (character.js GRASP, for a bar of model.helmR), and the bar lying across the
+// fingers (the hand's own z along it). p: a point on the bar, dir: along it, drop: how far its middle line is under p.
+const _q = new THREE.Quaternion(), _g = new THREE.Vector3(), _z = new THREE.Vector3();
+function holdOf(rig, left, p, dir, drop) {
+  const h = (left ? rig.L : rig.R).hand; h.updateWorldMatrix(true, false); h.localToWorld(_g.set((left ? -1 : 1) * (GRASP.x + model.helmR), GRASP.y, 0)); h.getWorldQuaternion(_q); _z.set(0, 0, 1).applyQuaternion(_q);
+  _g.sub(p); _g.y += drop; const d = _g.addScaledVector(dir, -_g.dot(dir)).length();
+  return [d, Math.acos(Math.min(1, Math.abs(_z.dot(dir)))) * 57.3];
+}
 const CLEAR = 0.02;   // m the bare tiller keeps under the seat board, for the grips and knots ownership.js dresses it with
 const want = process.argv[2] ? process.argv[2].split(',') : null;
 const scene = new THREE.Scene(), ocean = createOcean(scene);
@@ -37,17 +46,16 @@ function step(rudder = 0) { t += h; SHARED.time.value = t; ocean.update(t, boat.
 // the two sailors: the boat's own (player.js animates it) and a friend's (crew.js), both children of the captain group
 const local = cap.children[0].userData.rig, anim = createAnimator(local);
 const friend = poseSeated(buildCharacter()); friend.root.position.set(0, -0.42, 0);
-const HS = { mode: 'helm', rudder: 0, trim: 0, tiller: null, tillerSide: -1, wheelL: new THREE.Vector3(), wheelR: new THREE.Vector3() }, _till = new THREE.Vector3();
-const friendDrv = createStationDriver(friend), FO = { kind: 'wheel', rudder: 0, seatHeel: 0, wheelL: new THREE.Vector3(), wheelR: new THREE.Vector3() };
+const HS = { mode: 'helm', rudder: 0, trim: 0, tiller: null, tillerSide: -1, wheelL: new THREE.Vector3(), wheelR: new THREE.Vector3(), tillerDir: new THREE.Vector3(), wheelDL: new THREE.Vector3(), wheelDR: new THREE.Vector3() }, _till = new THREE.Vector3();
+const friendDrv = createStationDriver(friend), FO = { kind: 'wheel', rudder: 0, seatHeel: 0, wheelL: new THREE.Vector3(), wheelR: new THREE.Vector3(), wheelDL: new THREE.Vector3(), wheelDR: new THREE.Vector3() };
 let friendStood = false;   // (crew.js seats a friend again with poseSeated when he leaves a ship's wheel)
 const atWheel = () => !!(model.helmWheel && model.helmWheel.obj);
 function poseLocal(dt) {   // player.js animateHelm, without the keys
-  if (atWheel()) { HS.mode = 'wheel'; HS.tiller = null; wheelGrips(model, HS.wheelL, HS.wheelR); HS.heel = helmLean(boat); anim.update(dt, t, HS); return; }
+  if (atWheel()) { HS.mode = 'wheel'; HS.tiller = null; HS.barR = FO.barR = model.helmR; wheelGrips(model, HS.wheelL, HS.wheelR, HS.wheelDL, HS.wheelDR); HS.heel = helmLean(boat); anim.update(dt, t, HS); return; }
   HS.mode = 'helm';
   { const dx = model.tiller.position.x - cap.position.x; HS.tillerSide = dx > 0.06 ? 1 : dx < -0.06 ? -1 : HS.tillerSide; }   // (player.js animateHelm)
-  model.tiller.updateWorldMatrix(true, false);
-  HS.tiller = model.tiller.localToWorld(model.helmHand ? _till.fromArray(model.helmHand) : _till.set(0, 0.12, model.helmGrip ?? 0.95));
-  HS.heel = helmLean(boat); HS.tillerLean = tillerLean(model);
+  HS.tiller = tillerHold(model, _till, HS.tillerDir);
+  HS.barR = model.helmR; HS.heel = helmLean(boat); HS.tillerLean = tillerLean(model);
   anim.update(dt, t, HS);
 }
 
@@ -138,7 +146,7 @@ for (const run of runs) {
   const capY = cap.position.y;
   // a strong breeze (heel), on six headings
   ocean.wind.speed = 9; const wd = ocean.wind.dir ?? 0;
-  const worst = { hips: 0, foot: 0, clip: 0, hand: 0, heel: 0, clipAt: null, who: '' };
+  const worst = { hips: 0, foot: 0, clip: 0, hand: 0, palm: 0, turn: 0, heel: 0, clipAt: null, who: '' };
   const fails = [];
   const headings = [0.8, -0.8, 1.6, -1.6, 2.4, -2.4];   // true wind angle, both tacks
   boat.position.set(0, 0, 0); boat.speed = 3; st.capX = 0;
@@ -156,7 +164,7 @@ for (const run of runs) {
       const wheel = atWheel(), small = !!RIG[run.tier].small, across = Math.abs(cap.position.x) > 0.8 * (model.capMin ?? 0.25) * (model.capMax ?? 0.38);
       if (small && !across) { cap.remove(friend.root); continue; }
       for (const [who, rig, R] of surfaceSet) {
-        if (who === 'friend' && wheel) { friend.root.position.set(0, WHEEL_ROOT_Y, 0); wheelGrips(model, FO.wheelL, FO.wheelR); FO.seatHeel = helmLean(boat); friendDrv.update(0.5, t, FO); friendStood = true; }
+        if (who === 'friend' && wheel) { friend.root.position.set(0, WHEEL_ROOT_Y, 0); wheelGrips(model, FO.wheelL, FO.wheelR, FO.wheelDL, FO.wheelDR); FO.seatHeel = helmLean(boat); friendDrv.update(0.5, t, FO); friendStood = true; }
         else if (who === 'friend') { if (friendStood) { poseSeated(friend); friendStood = false; } friend.root.position.set(model.helmAt || 0, -0.42, 0); poseRemoteHelm(friend, boat); }
         const M = measure(rig, R, tris), heel = Math.abs(st.roll) * 57.3;
         worst.heel = Math.max(worst.heel, heel);
@@ -178,6 +186,9 @@ for (const run of runs) {
           for (const [ar, g] of [[rig.L, GL], [rig.R, GR]]) {
             const el = ar.el.getWorldPosition(new THREE.Vector3()), wr = ar.hand.getWorldPosition(new THREE.Vector3());
             const d = el.lerp(wr, (D.fore + 0.07) / D.fore).distanceTo(g);
+            const W = who === 'local' ? HS : FO, lf = ar === rig.L, [pm, tn] = holdOf(rig, lf, g, lf ? W.wheelDL : W.wheelDR, 0);
+            if (pm > worst.palm) worst.palm = pm; if (tn > worst.turn) worst.turn = tn;
+            if (pm > LIM.palm || tn > LIM.turn) fails.push(`${who} ${lf ? 'left' : 'right'} palm ${(pm * 100).toFixed(1)} cm off the rim, turned ${tn.toFixed(0)} deg from it at twa ${twa}`);
             if (d > worst.hand) worst.hand = d;
             if (d > LIM.hand) fails.push(`${who} hand ${(d * 100).toFixed(1)} cm off the wheel at twa ${twa}`);
           }
@@ -186,9 +197,10 @@ for (const run of runs) {
         continue;
       }
       const ar = HS.tillerSide > 0 ? local.L : local.R, D = local.dims;   // the grip in the palm, as character.js reach() aims it
-      const el = ar.el.getWorldPosition(new THREE.Vector3()), wr = ar.hand.getWorldPosition(new THREE.Vector3());
-      const d = el.lerp(wr, (D.fore + 0.07) / D.fore).distanceTo(HS.tiller);
+      const d = ar.hand.localToWorld(new THREE.Vector3(0, -0.07, 0)).distanceTo(HS.tiller);   // (the middle of the hand 7 cm past the wrist, as before, but along the hand itself: the wrist bends now)
       const settled = Math.abs(cap.position.x) > 0.8 * (model.capMin ?? 0.25) * (model.capMax ?? 0.38);   // (not while he slides across after a tack: the hands change over then)
+      if (settled) { const [pm, tn] = holdOf(local, HS.tillerSide > 0, HS.tiller, HS.tillerDir, 0.0225); if (pm > worst.palm) worst.palm = pm; if (tn > worst.turn) worst.turn = tn;
+        if (pm > LIM.palm || tn > LIM.turn) fails.push(`palm ${(pm * 100).toFixed(1)} cm off the tiller, turned ${tn.toFixed(0)} deg from it at twa ${twa}`); }
       if (settled && d > worst.hand) worst.hand = d;
       if (settled && d > LIM.hand) fails.push(`hand ${(d * 100).toFixed(1)} cm off the tiller at twa ${twa}`);
     }
@@ -218,7 +230,7 @@ for (const run of runs) {
   }
   if (fails.length) bad++;
   const r = (x) => +(x * 100).toFixed(1);
-  console.log(`${fails.length ? 'FAIL' : 'ok  '} ${run.id.padEnd(17)} heel to ${worst.heel.toFixed(1)} deg: hips ${r(worst.hips)} cm, feet ${r(worst.foot)} cm, clip ${r(worst.clip)} cm${worst.clipAt ? ` (${worst.who} ${worst.clipAt[0]} at ${worst.clipAt[1]})` : ''}, hand ${r(worst.hand)} cm, tiller too close under the seat ${r(tillerHit)} cm`);
+  console.log(`${fails.length ? 'FAIL' : 'ok  '} ${run.id.padEnd(17)} heel to ${worst.heel.toFixed(1)} deg: hips ${r(worst.hips)} cm, feet ${r(worst.foot)} cm, palm ${r(worst.palm)} cm and ${worst.turn.toFixed(0)} deg off the bar, clip ${r(worst.clip)} cm${worst.clipAt ? ` (${worst.who} ${worst.clipAt[0]} at ${worst.clipAt[1]})` : ''}, hand ${r(worst.hand)} cm, tiller too close under the seat ${r(tillerHit)} cm`);
   for (const f of fails.slice(0, 4)) console.log('       ' + f);
   if (fails.length > 4) console.log(`       ... ${fails.length - 4} more`);
   rows.push({ id: run.id, fails: fails.length });
