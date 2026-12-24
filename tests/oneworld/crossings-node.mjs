@@ -1,5 +1,7 @@
 // Sail every crossing of the one sea with the real boat (ocean.js createBoat, shipyard.js tune and sail plan), headless in fast time:
-//   node tests/oneworld/crossings-node.mjs [--boats=cutter,sloop,catamaran] [--only=id,...] [--winds=place,fair,foul] [--dt=30] [--out=file.json]
+//   node tests/oneworld/crossings-node.mjs [--boats=cutter,sloop,catamaran] [--only=id,...] [--winds=place,fair,foul] [--dt=30] [--out=file.json] [--part=k/n]
+// All boats and winds are 96 runs, 77 minutes on a heavily loaded machine (median 40 s, longest 231 s): --part=1/32 ... --part=32/32
+// cuts them into parts of about 2 to 3 minutes each.
 // A simple helmsman steers from harbour to harbour over the real ground (oneworld.js, oneworld-land.js), and beats when the mark is
 // too close to the wind. The wind is a steady 7 m/s (a fair day; no gusts, flat-sea waves), from:
 //   place  the prevailing wind of the place she is at (oneworld.js prevailingAt)    fair  120 degrees off the bow of the leg
@@ -65,9 +67,15 @@ export function sail(leg, tierId, wind, back = false, h = 1 / 30, max = 5400) {
 }
 if (process.argv[1].endsWith('crossings-node.mjs')) {
   const boats = arg('boats', 'cutter,sloop,catamaran').split(','), winds = arg('winds', 'place,fair,foul').split(','), only = arg('only', ''), dt = 1 / Number(arg('dt', 30)), out = [];
+  const jobs = [];
   for (const L of LEGS) { if (only && !only.split(',').includes(L.id)) continue; if (!only && L.long && winds.length > 1) continue;
-    for (const b of boats) for (const w of winds) for (const back of (w === 'place' ? [false, true] : [false])) {
-      const T0 = Date.now(), r = sail(L, b, w, back, dt); out.push({ leg: L.id, name: L.name, boat: b, wind: w, back, ...r });
-      console.log(`${(back ? L.name + ' (back)' : L.name).padEnd(44)} ${b.padEnd(10)} ${w.padEnd(6)} ${r.ok ? r.min.toFixed(1) : 'NOT IN'} min, open ${r.open.toFixed(1)}, ${r.km.toFixed(2)} km, ${r.kn.toFixed(2)} m/s, ${r.tacks} tacks${r.aground > 0.05 ? `, stopped ${r.aground.toFixed(1)} min` : ''}${r.ok ? '' : ' ' + r.end}  [${((Date.now() - T0) / 1000).toFixed(1)} s]`); } }
+    for (const b of boats) for (const w of winds) for (const back of (w === 'place' ? [false, true] : [false])) jobs.push({ L, b, w, back }); }
+  // --part=k/n: every n-th run of the same list, so that the n parts together sail all of it once
+  const [k, n] = arg('part', '1/1').split('/').map(Number);
+  if (!(n >= 1 && k >= 1 && k <= n)) throw new Error('--part=k/n with 1 <= k <= n');
+  for (const { L, b, w, back } of jobs.filter((_, i) => i % n === k - 1)) {
+    const T0 = Date.now(), r = sail(L, b, w, back, dt); out.push({ leg: L.id, name: L.name, boat: b, wind: w, back, ...r });
+    console.log(`${(back ? L.name + ' (back)' : L.name).padEnd(44)} ${b.padEnd(10)} ${w.padEnd(6)} ${r.ok ? r.min.toFixed(1) : 'NOT IN'} min, open ${r.open.toFixed(1)}, ${r.km.toFixed(2)} km, ${r.kn.toFixed(2)} m/s, ${r.tacks} tacks${r.aground > 0.05 ? `, stopped ${r.aground.toFixed(1)} min` : ''}${r.ok ? '' : ' ' + r.end}  [${((Date.now() - T0) / 1000).toFixed(1)} s]`); }
+  console.log(`part ${k} of ${n}: ${out.length} of ${jobs.length} runs, ${out.filter((q) => !q.ok).length} not in`);
   const f = arg('out', ''); if (f) writeFileSync(f, JSON.stringify(out));
 }
