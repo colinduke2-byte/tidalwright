@@ -627,7 +627,7 @@ const DEAD_SWAP = { finger: 1, pillar: 1, lettuce: 1, plate: 1 };
 // older table or another module is swapped in put(), so it can never fail on a missing kind)
 const CARIB_SWAP = { table: 'star', leather: 'whip', tree: 'whip', bubble: 'brain', mushroom: 'rubble' };
 /** Placement context shared by the reef builders, the dressing of other reefs and the wall kit. */
-function placer({ rng, R, top, items, anchors, big, patches, bleach = [], colour = null }) {   // colour(key, depth): a region's palette
+function placer({ rng, R, top, items, anchors, big, patches, bleach = [], colour = null, seat = false }) {   // colour(key, depth): a region's palette
   const r = () => rng(), ri = (a, b) => a + ((rng() * (b - a + 1)) | 0);
   const occ = new Map(), OC = 2;
   const occFree = (x, z, rad) => { const gx = Math.floor(x / OC), gz = Math.floor(z / OC); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const l = occ.get((gx + i) * 73856 + (gz + j)); if (l) for (let k = 0; k < l.length; k += 3) { const dx = l[k] - x, dz = l[k + 1] - z, rr = (l[k + 2] + rad) * 0.72; if (dx * dx + dz * dz < rr * rr) return false; } } return true; };
@@ -639,13 +639,17 @@ function placer({ rng, R, top, items, anchors, big, patches, bleach = [], colour
   function put(key, x, z, o = {}) {
     let v = o.v;
     if (!CORAL_KINDS[key]) { key = CARIB_SWAP[key]; v = null; if (!key) return null; }
+    let y = o.y ?? top(x, z);
     if (bleach.length && o.bleach !== false && inBleach(x, z)) {
       if (BLEACH_SWAP[key] != null && r() < 0.8) { v = BLEACH_SWAP[key]; key = 'bleached'; }
       else if (DEAD_SWAP[key] && r() < 0.7) { key = 'dead'; v = 0; }
     }
-    const k = CORAL_KINDS[key], y = o.y ?? top(x, z), s0 = o.s ?? mix(k.s[0], k.s[1], r());
+    const k = CORAL_KINDS[key], s0 = o.s ?? mix(k.s[0], k.s[1], r());
     const s = o.free ? s0 : Math.min(s0, (-0.5 - y) / k.h, o.big ? k.bigCap : k.sCap); if (s < Math.min(0.15, k.s[0] * 0.5) || !Number.isFinite(y)) return null;
     const foot = (k.foot ?? 0.5) * s;
+    if (seat && foot > 0.45 && o.y == null && !o.up) {   // a broad one sits down on what falls away under it, and does not grow over a brink: it hung in the water there
+      let lo = y; for (let q = 0; q < 6; q++) lo = Math.min(lo, top(x + Math.sin(q * 1.0472) * foot * 0.8, z + Math.cos(q * 1.0472) * foot * 0.8)); if (y - lo > foot * 1.25) return null; y -= 0.5 * Math.max(0, y - lo - foot * 0.2);
+    }
     if (o.occ !== false && k.occ !== false) { if (!occFree(x, z, foot)) return null; occAdd(x, z, foot); }
     if (o.up) _u.copy(o.up); else { normalAt(x, z, y); _u.copy(UPV).lerp(_n, o.align ?? k.align ?? 0.4).normalize(); }
     const c = o.c ?? (colour ? colour(key, -y) : recipeColour(key, R, rng, -y));
@@ -1547,7 +1551,7 @@ export function createRegionReef(zone, ctx, plan) {
     const t0 = performance.now(), c = cells[i], B = P.bands[c.band], F = S(i).far, rng = mulberry(c.seed * 13 + 2), r = () => rng();
     const top = (x, z) => rockTop(F, x, z, groundAt(x, z)), items = {}, big = [], A = { heads: F.heads.map(({ x, y, z, r: rr }) => ({ x, y, z, r: rr })), holes: F.holes.slice(), anemones: [], sand: [], ledges: F.ledges.map(({ x, y, z, r: rr }) => ({ x, y, z, r: rr })), caves: F.caves.slice() };
     const colour = (key, depth) => { const pal = P.pal[key] ?? PAL[CORAL_KINDS[key].pal], col = pal[(r() * pal.length) | 0].clone(); col.getHSL(_hsl); col.setHSL((_hsl.h + (r() - 0.5) * 0.03 + 1) % 1, _hsl.s, clamp01(_hsl.l + (r() - 0.5) * 0.06 - (depth > 40 ? 0.03 : 0))); return col; };
-    const Pl = placer({ rng, R: reefRecipe('patch', c.seed), top, items, anchors: A, big, patches: null, colour });
+    const Pl = placer({ rng, R: reefRecipe('patch', c.seed), top, items, anchors: A, big, patches: null, colour, seat: true });
     const W = {}, dmin = B.depth[0], dmax = B.depth[1];
     const at = (a, s) => ({ x: c.x + c.tx * a + c.nx * s, z: c.z + c.tz * a + c.nz * s });
     const n = Math.round(B.cover * c.w * c.l / 100);

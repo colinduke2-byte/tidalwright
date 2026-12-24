@@ -10,7 +10,7 @@ import { twinMaterial } from '../../shared.js';
 import { mulberry, N, sm, TAU } from '../../islands/common.js';
 import * as S from '../../shore.js';
 import { SHAPES as GROWN, materialOf } from './growth.js';
-import { LEDGES, ledgesAt, onLedge, faceOut } from './ledges.js';
+import { LEDGES, ledgesAt, onLedge, faceCell } from './ledges.js';
 
 export const GARDEN = { cell: 12, reach: 50, fade: 10, cap: { head: 260, table: 120, stag: 210, leaf: 170, fan: 100, whip: 50, grass: 150, star: 14 }, top: -0.85, deep: 95,
   lod: { head: [18, 15], table: [14, 15], stag: [14, 13], leaf: [12, 12] },   // the full shape for the nearest [how many, within m]; plainer ones (…Far) beyond
@@ -54,11 +54,11 @@ export function bommies(ground, ix, iz, clear = null) {
   const hold = sm(-0.35, 0.25, N(cx * 0.031 + 11.3, cz * 0.031 - 4.1) + 0.35 * sm(0.06, 0.25, slope)), n = Math.floor(0.8 + 2.4 * hold + 0.8 * r());
   for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {   // (three tries for a place off the sand)
     const x = (ix + 0.12 + 0.76 * r()) * L, z = (iz + 0.12 + 0.76 * r()) * L, y = ground(x, z), R = 0.95 + 1.5 * r() * r() * (0.55 + 0.45 * hold) + (i ? 0 : 0.35 * r()), h = R * (0.7 + 0.35 * r()), tone = (r() * 6) | 0, seed = (r() * 1e9) | 0;
-    if (channel(x, z) < 0.6 || !(y + h + 0.9 < GARDEN.top) || out.some((b) => Math.hypot(b.x - x, b.z - z) < (b.R + R) * 1.15)) continue; out.push({ x, z, y, R, h, tone, seed }); break;
+    if (channel(x, z) < 0.6 || Math.hypot(ground(x + 1.5, z) - ground(x - 1.5, z), ground(x, z + 1.5) - ground(x, z - 1.5)) > 1.5 || !(y + h + 0.9 < GARDEN.top) || out.some((b) => Math.hypot(b.x - x, b.z - z) < (b.R + R) * 1.15)) continue; out.push({ x, z, y, R, h, tone, seed }); break;
   }
   return out;
 }
-const _n = new V();
+const _n = new V(), _spot = {};
 /** Growth on growth: a mound of three or four massive heads, tables and plates standing out of its sides as ledges, its crown crowded, a thicket round its foot. */
 function growBommie(B, { put, nrm, ground, d }) {
   const r = mulberry(B.seed), { x: X, z: Z, y: Y, R, h, tone } = B, deep = d > 22, big = [[0, 0, R, h]];
@@ -81,8 +81,8 @@ export function gardenPlan(ground, ix, iz, clear = null) {
   const out = [], L = GARDEN.cell, r = mulberry(seedOf(ix, iz)), cx = (ix + 0.5) * L, cz = (iz + 0.5) * L, g0 = ground(cx, cz); if (!Number.isFinite(g0) || clear && clear(cx, cz)) return out;
   const gx = (ground(cx + 3, cz) - ground(cx - 3, cz)) / 6, gz = (ground(cx, cz + 3) - ground(cx, cz - 3)) / 6, slope = Math.hypot(gx, gz), span = slope * L * 0.6;
   if (g0 - span > GARDEN.top - 0.2 || g0 + span < -GARDEN.deep) return out;
-  const d = -g0, out2 = (x, z, y) => y + faceOut(x, z, y, slope) * Math.hypot(1, slope) * 0.9;   // (on the cut face, ledges.js, not behind it)
-  const put = (k, x, z, n, s, tone, sy = 1, ry = r() * TAU, sink = 0.03, yy = null) => { const y = yy ?? (slope > 0.5 && d > 8 ? out2(x, z, ground(x, z)) : ground(x, z)); if (!(y + s * 0.9 < GARDEN.top)) return; _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, ry)); const T = TINTS[k], c = T[tone % T.length].clone().multiplyScalar(0.86 + 0.28 * r()), w = sm(16, 44, -y); c.r *= 1 + 1.9 * w; c.g *= 1 + 0.5 * w;   // (the deep takes the red out: the fans and heads keep some of it)
+  const d = -g0, onFace = (x, z) => { const F = faceCell(ground, Math.floor(x / LEDGES.cell), Math.floor(z / LEDGES.cell), clear); if (!F) return null; F.spot(x, z, _spot); return _spot.k > 0 && _spot.out > 0 ? _spot : null; };   // (on the cut face, ledges.js, where the face really is over that place: lifted straight up by its thickness, coral hung in the water beside it)
+  const put = (k, x, z, n, s, tone, sy = 1, ry = r() * TAU, sink = 0.03, yy = null) => { const f = yy === null && d > 8 ? onFace(x, z) : null; if (f) { x = f.x; z = f.z; } const y = f ? f.y : yy ?? ground(x, z); if (!(y + s * 0.9 < GARDEN.top)) return; _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, ry)); const T = TINTS[k], c = T[tone % T.length].clone().multiplyScalar(0.86 + 0.28 * r()), w = sm(16, 44, -y); c.r *= 1 + 1.9 * w; c.g *= 1 + 0.5 * w;   // (the deep takes the red out: the fans and heads keep some of it)
     out.push({ k, x, y, z, s, m: new THREE.Matrix4().compose(_p.set(x, y - s * sink, z), _q, _s.set(s, s * sy, s)), c }); };
   const Q = L / 4, H = new Float32Array(49); for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) H[i * 7 + j] = ground((ix - 0.25) * L + i * Q, (iz - 0.25) * L + j * Q);   // (how the ground leans, from one grid a cell: asking it four times a coral was most of the cost)
   const nrm = (x, z, k) => { const u = Math.max(0, Math.min(5.99, (x / L - ix + 0.25) * 4)), v = Math.max(0, Math.min(5.99, (z / L - iz + 0.25) * 4)), i = u | 0, j = v | 0, fu = u - i, fv = v - j, A = H[i * 7 + j], Bq = H[i * 7 + 7 + j], Cq = H[i * 7 + j + 1], D = H[i * 7 + 8 + j]; return new V(((A - Bq) * (1 - fv) + (Cq - D) * fv) / Q, 1, ((A - Cq) * (1 - fu) + (Bq - D) * fu) / Q).normalize().lerp(UP, k).normalize(); };
