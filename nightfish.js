@@ -19,6 +19,7 @@
 //   3. The oil lamp blows out in a strong wind or rain; the storm lantern and the reflector lamp stay lit. A bigger lamp lights a wider
 //      pool and draws faster, for the rod and for the dip net alike.
 // Nothing allocates per frame: one instanced mesh for the bait, one for the swirls, reused vectors.
+import { cutMesh } from './hullcut.js';   // nothing of the sea inside a hull
 import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
@@ -131,7 +132,7 @@ export function createNightFish({ scene, state, player, boat = null, ocean = nul
   lantern.add(glass, cap, base, refl); root.add(lantern, arm);
   const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }));
-  root.add(pool);
+  cutMesh(pool.material); root.add(pool);
   const baitGeo = new THREE.ConeGeometry(0.025, 0.14, 4).rotateX(Math.PI / 2);
   const baitMesh = new THREE.InstancedMesh(baitGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false }), NIGHT.baitN);
   baitMesh.frustumCulled = false; baitMesh.count = 0; root.add(baitMesh);

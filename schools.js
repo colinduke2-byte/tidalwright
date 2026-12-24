@@ -16,6 +16,7 @@
 // at most about nine draw calls. Fish motion is analytic (ring orbits in a ball or a funnel, pushed out of holes around
 // the diver and each predator): no neighbour search, a few hundred multiply-adds per fish. Only schools within about
 // 130 m of the camera and inside the view are simulated; farther balls only make spray. No allocation per frame.
+import { cutMesh } from './hullcut.js';   // nothing of the sea inside a hull
 import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { FOAM_GLSL, FOAM_U } from './foamtex.js'; import { SEA, waterMaterial } from './animalwater.js';   // the splash and the spray's colour at this hour
@@ -162,7 +163,7 @@ function createFoam(scene, ocean) {
         float ff = twFoam(clamp(fa.x * 0.68 + fb.x * 0.32 + (fb.y - 0.5) * 0.12, 0.0, 1.0), fk * 0.72, 0.07, fp); if (ff < 0.01) discard;
         vec4 diffuseColor = vec4(diffuse * (0.86 + 0.14 * fb.y), ff * 0.9);`);
   };
-  mat.customProgramCacheKey = () => 'schools-foam';
+  mat.customProgramCacheKey = () => 'schools-foam'; cutMesh(mat);
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.visible = false; mesh.name = 'schools-foam'; mesh.renderOrder = 2;
   scene.add(mesh);
   const pos = geo.attributes.position, base = Float32Array.from(pos.array);

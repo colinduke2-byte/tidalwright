@@ -87,17 +87,15 @@ function cloudMaterial(U) {
       void main() { vUv = uv; vec3 r = normalize(vec3(uCam.y, 0.0, -uCam.x)); vN = r; vec3 w = uAt + r * (position.x * uSize.x) + vec3(0.0, position.y * uSize.y, 0.0); gl_Position = (projectionMatrix * viewMatrix * vec4(w, 1.0)).xyww; }`,
     fragmentShader: /* glsl */`uniform highp sampler2DArray uTex; uniform vec4 uBox; uniform float uRank, uDay, uK, uBaseAt; uniform vec3 uSun, uLagoon; ${LIT} varying vec2 vUv; varying vec3 vN;
       void main() {
-        float y = (vUv.y - uBaseAt) / (1.0 - uBaseAt), x = vUv.x * 2.0 - 1.0; vec4 o = vec4(0.0);
+        float y = (vUv.y - uBaseAt) / (1.0 - uBaseAt); vec4 o = vec4(0.0);
         if (y > 0.0) {
           vec4 q = textureLod(uTex, vec3(mix(uBox.x, uBox.z, vUv.x), mix(uBox.y, uBox.w, y), 0.0), 0.6);
           float a = smoothstep(0.2, 0.42, q.r) * step(abs(q.a - uRank), 0.012); vec3 n = vec3(q.gb * 2.0 - 1.0, 0.0); n.z = sqrt(max(0.0, 1.0 - dot(n.xy, n.xy)));
           vec3 l = normalize(vec3(dot(uSun, vN), uSun.y + 0.4, 0.25)); float k = dot(n, l), t = (0.5 * smoothstep(-0.30, 0.18, k) + 0.5 * smoothstep(0.28, 0.62, k)) * (0.62 + 0.38 * smoothstep(-0.55, 0.15, n.y));
           float under = (1.0 - smoothstep(0.0, 0.42, y)) * (0.45 + 0.55 * smoothstep(0.35, -0.75, n.y)); vec3 c = mix(uShade, uLit, t);
-          c = mix(c, uLagoon * dot(mix(uShade, uLit, 0.6), vec3(0.34)), 0.78 * under * uDay);                       // the lagoon shines up under it
+          c = mix(c, uLagoon * dot(mix(uShade, uLit, 0.6), vec3(0.34)), 0.26 * under * uDay);                       // the lagoon shines up under it, faintly
           o = vec4(mix(c, uHaze, 0.16 + 0.2 * (1.0 - smoothstep(0.0, 0.5, y))), a);
         }
-        float g = exp(-x * x * 5.0) * smoothstep(0.0, 0.10, vUv.y) * (1.0 - smoothstep(uBaseAt * 0.55, uBaseAt * 1.9, vUv.y)) * 0.34 * uDay;   // and in the haze between the sea and the cloud
-        vec3 gc = uLagoon * dot(uHaze, vec3(0.42)); o.rgb = mix(gc, o.rgb, o.a / max(o.a + g * (1.0 - o.a), 1e-4)); o.a = o.a + g * (1.0 - o.a);
         if (o.a < 0.004) discard; gl_FragColor = vec4(o.rgb, o.a * uK);
         #include <colorspace_fragment>
       }` });
@@ -119,7 +117,7 @@ export function* landfallSteps(ctx = {}) {
   const birds = new THREE.Mesh(terns(LANDFALL.birds), ternMaterial({ uT, uLit, uShade, uHaze })); birds.name = 'coral-landfall-terns'; birds.position.set(G.x, 0, G.z); birds.updateMatrix(); root.add(birds); stats.birds = LANDFALL.birds; yield;
   let cloud = null, CU = null; const bank = cl && cl.uCloudTex && cl.uCloudTex.value && cl.uCloudTex.value.image ? tallBank(cl.uCloudTex.value.image) : null; yield;
   if (bank) {
-    CU = { uTex: cl.uCloudTex, uBox: { value: new THREE.Vector4(bank.u0, bank.v0, bank.u1, bank.v1) }, uRank: { value: bank.rank }, uDay: { value: 1 }, uK: { value: 1 }, uBaseAt: { value: LANDFALL.cloudBase / (LANDFALL.cloudBase + LANDFALL.cloudTop) }, uSun: SHARED.sunDir, uLagoon: { value: new THREE.Color('#5fe6d2').multiplyScalar(1.35) }, uLit, uShade, uHaze, uCam: { value: new THREE.Vector4(0, 1, 0, 0) }, uAt: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector2(LANDFALL.cloudWide * 2, LANDFALL.cloudBase + LANDFALL.cloudTop) } };
+    CU = { uTex: cl.uCloudTex, uBox: { value: new THREE.Vector4(bank.u0, bank.v0, bank.u1, bank.v1) }, uRank: { value: bank.rank }, uDay: { value: 1 }, uK: { value: 1 }, uBaseAt: { value: LANDFALL.cloudBase / (LANDFALL.cloudBase + LANDFALL.cloudTop) }, uSun: SHARED.sunDir, uLagoon: { value: new THREE.Color('#62bfea').multiplyScalar(1.25) }, uLit, uShade, uHaze, uCam: { value: new THREE.Vector4(0, 1, 0, 0) }, uAt: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector2(LANDFALL.cloudWide * 2, LANDFALL.cloudBase + LANDFALL.cloudTop) } };
     const g = new THREE.PlaneGeometry(1, 1); g.translate(0, 0.5, 0); cloud = new THREE.Mesh(g, cloudMaterial(CU)); cloud.name = 'coral-landfall-cloud'; cloud.frustumCulled = false; cloud.renderOrder = -90; root.add(cloud); stats.cloud = true; yield;
   }
   const canoes = []; for (let i = 0; i < CANOES.length; i++) { const m = buildFarOutrigger(CANOES[i].look, true); m.name = 'coral-landfall-canoe-' + i; root.add(m); canoes.push({ m, ride: createRide('outrigger', 3.7, 1.2), w: {} }); yield; }
@@ -134,8 +132,8 @@ export function* landfallSteps(ctx = {}) {
       for (const s of surfs) { s.root.visible = Math.hypot(p.x - s.at.x, p.z - s.at.z) < LANDFALL.surfFar + s.r; const C = s.U.uSurfC.value; C.x = lip; C.y = spl; C.z = 0.3 * spl; }
       const sun = SHARED.sunDir.value.y, day = sm(0.02, 0.35, sun) * (1 - SHARED.night.value); birds.visible = day > 0.05 && Math.hypot(p.x - G.x, p.z - G.z) < 2600;
       if (cloud) {   // it stands beyond the far side of the lagoon from wherever she looks, so its foot lies on the lagoon's far rim; ashore and over the lagoon it is gone overhead
-        const k = sm(P.R0 * 0.8, P.R0 * 1.12, d) * sm(LANDFALL.seen, LANDFALL.seen - 2500, d) * cl.uCloudK.value * (1 - sm(0.75, 1, cl.uCloudCov.value)); cloud.visible = k > 0.01;
-        if (cloud.visible) { const ux = dx / d, uz = dz / d, c = CU.uCam.value; c.x = ux; c.y = uz; CU.uAt.value.set(RW.x - ux * LANDFALL.behind, 0, RW.z - uz * LANDFALL.behind); CU.uK.value = 0.96 * k; CU.uDay.value = day; }
+        const k = sm(P.R0 * 0.8, P.R0 * 1.12, d) * sm(LANDFALL.seen, LANDFALL.seen - 2500, d) * cl.uCloudK.value * (1 - sm(0.75, 1, cl.uCloudCov.value)); cloud.visible = k > 0.01;   // (uDay: the lagoon's light on it, none by a low sun or under a closed sky)
+        if (cloud.visible) { const ux = dx / d, uz = dz / d, c = CU.uCam.value; c.x = ux; c.y = uz; CU.uAt.value.set(RW.x - ux * LANDFALL.behind, 0, RW.z - uz * LANDFALL.behind); CU.uK.value = 0.96 * k; CU.uDay.value = sm(0.22, 0.6, sun) * (1 - sm(0.45, 0.85, cl.uCloudCov.value)) * (1 - SHARED.night.value); }
       }
       const t = clockT(); for (let i = 0; i < canoes.length; i++) { const V = canoes[i], w = canoeAt(i, t, V.w), far = Math.hypot(p.x - w.x, p.z - w.z); V.m.visible = far < 6000 && w.moving; if (!V.m.visible) { V.ride.reset(); continue; }   // (by night they lie drawn up with the others)
         const q = V.ride.step(dt, ocean, ctx.clock && Number.isFinite(ctx.clock.t) ? ctx.clock.t : t, w.x, w.z, w.yaw, 0.06 * (i ? -1 : 1), null); V.m.position.set(w.x, q.y - 0.05, w.z); V.m.rotation.set(-q.pitch, w.yaw, q.roll, 'YXZ'); }

@@ -162,11 +162,17 @@ export const CABIN_SHADE = `
   vec3 cabinOut(vec3 base, float cd, vec3 p, vec3 n) {
     float code = floor(cd + 0.5);
     if (code > 8.5 && code < 9.5) return base * mix(0.35, 3.0, uLampOn);
-    if (code > 9.5 && code < 10.5) return base * (uDayCol * 1.7 + 0.02);
+    if (code > 9.5 && code < 10.5) return base * (uDayCol * mix(0.9, 1.7, smoothstep(0.08, 0.4, uDayCol.g)) + 0.01);
     vec3 v = normalize(uEye - p), sp = vec3(0.0); float nv = abs(dot(n, v));
+    if (code > 14.5) {   // a deck prism: the day comes down through it; at night it is dark glass with a little of the moon in its facets
+      float dk = smoothstep(0.08, 0.45, uDayCol.g), f = 0.55 + 0.45 * cH(floor(n.xz * 3.1 + 7.0));
+      return base * mix(vec3(0.028, 0.034, 0.036) * f + vec3(0.05, 0.055, 0.06) * pow(1.0 - nv, 3.0), uDayCol * 1.7 * (0.72 + 0.4 * f), dk);
+    }
     float metal = step(7.5, code) * step(code, 8.5), wood = code > 11.5 ? 1.0 : code > 0.5 && code < 2.5 ? 1.0 : 0.0, cloth = code > 2.5 && code < 3.5 ? 1.0 : 0.0;
     vec3 L = cabinLight(p, n, v, metal > 0.5 ? 22.0 : wood > 0.5 ? 34.0 : 0.0, sp);
-    if (code > 10.5 && code < 11.5) return base * (L + 1.7 * uLampOn);
+    if (code > 10.5 && code < 11.5) {   // paper and opal glass with a flame behind: its own colour, warm, deeper toward the edges, never white
+      return mix(base * min(L, 0.95), base * vec3(0.98, 0.83, 0.62) * (0.62 + 0.38 * nv), uLampOn);
+    }
     base *= cabinPattern(code, cd, p, n);
     if (metal > 0.5) {   // polish: the pale deckhead above and the dark sole below, in the curve of it
       vec3 r = reflect(-v, dot(n, v) < 0.0 ? -n : n);

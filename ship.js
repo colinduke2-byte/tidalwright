@@ -435,6 +435,11 @@ function* buildBigHullSteps(B) {
   for (let r = 0; r < NR - 1; r++) B.quad(pt[0][r], pt[0][r + 1], mir(pt[0][r + 1]), mir(pt[0][r]), r < 6 && !HL.ctr ? band[r] : r === NR - 2 ? C.margin : tPaint ? C.hull : C.trim, back, back, back, back);
   if (DUE()) yield;
   for (let r = HL.ctr ? 0 : 6; r < NR - 1; r++) for (const sx of [1, -1]) { const a = pt[0][r], b = pt[0][r + 1]; B.rod(V(sx * a.x, a.y, a.z - 0.01), V(sx * b.x, b.y, b.z - 0.01), 0.025 * dk, 0.025 * dk, C.margin, 4); }
+  if (tPaint && !HL.paintedStern) {   // seen from her deck a painted transom was the back of its black topsides, a hole across her stern: planked inside like the bulwark it joins, with its timbers
+    B.tag('bulwark'); const z = zs[0] + 0.03 * dk, y0 = deckHeight(zs[0]), y1 = sheerAt(zs[0]) - 0.03 * dk, x0 = Math.max(0, deckEdge(zs[0]) - 0.02 * dk), x1 = Math.max(0, beamAt(zs[0]) - 0.075 * dk), fwd = V(0, 0.15, 1).normalize();
+    B.quad(V(-x0, y0, z), V(-x1, y1, z), V(x1, y1, z), V(x0, y0, z), C.bul || C.cabin, fwd, fwd, fwd, fwd, SURF.boards);
+    for (const q of [-0.62, 0, 0.62]) B.box(0.09 * dk, y1 - y0, 0.05 * dk, C.margin, q * Math.min(x0, x1), (y0 + y1) / 2, z + 0.025 * dk);
+  }
   // Deck, its covering board, and the cap rail (planks in proportion: the flag is the plank scale).
   const upN = V(0, 1, 0);
   if (DUE()) yield;
@@ -931,7 +936,8 @@ export function shapeSail(mesh, A, B, Cw, belly, luff, t, phase, twist = 0, reef
 // three-cornered sail (rows foot to head, columns luff to leech); the lower rows lie parallel to the foot, so the reef
 // bands (REEF_LUFF, all below 0.45) run true and a reefed sail sits on its boom with the head lowered square; above them
 // the rows fan round to the head. The head has no belly: it is laced to its spar.
-function shapeFour(mesh, A, B, Cw, D, belly, luff, t, phase, twist, reef, roach) {
+// free (0..1): how much belly the head keeps where no spar holds it (the outrigger's sprit holds the peak alone).
+function shapeFour(mesh, A, B, Cw, D, belly, luff, t, phase, twist, reef, roach, free = 0) {
   const pos = mesh.geometry.attributes.position, arr = pos.array;
   const ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, fx = Cw.x - A.x, fy = Cw.y - A.y, fz = Cw.z - A.z, ex = D.x - Cw.x, ey = D.y - Cw.y, ez = D.z - Cw.z;
   let nx = uy * fz - uz * fy, ny = uz * fx - ux * fz, nz = ux * fy - uy * fx;
@@ -946,7 +952,7 @@ function shapeFour(mesh, A, B, Cw, D, belly, luff, t, phase, twist, reef, roach)
     const px = A.x + ux * (s - reef), py = A.y + uy * (s - reef), pz = A.z + uz * (s - reef);
     const c0x = fx + ex * sc - ux * s, cy = fy + ey * sc - uy * s, c0z = fz + ez * sc - uz * s;
     const a = twist * sl, ca = Math.cos(a), sa = Math.sin(a), cx = c0x * ca + c0z * sa, cz = -c0x * sa + c0z * ca;
-    const chord = Math.hypot(cx, cy, cz), hq = Math.max(0, sl - 0.68) / 0.32, head = 1 - hq * hq;      // 1 below, 0 on the gaff
+    const chord = Math.hypot(cx, cy, cz), hq = Math.max(0, sl - 0.68) / 0.32, head = 1 - (1 - free) * hq * hq;      // 1 below, 0 on the gaff
     const rowFill = (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, sl * 0.9 + 0.1))) * head;
     const flapAmp = luff * gustiness * Math.max(chord, 1) * head;
     const flog = 1 + luff * head * lashed(sl) * (0.1 * Math.sin(sl * 9 - t * 17 + phase) + 0.05 * Math.sin(sl * 15 + t * 11 + phase));
@@ -3637,7 +3643,7 @@ export function shapeQuadSail(mesh, B, belly, luff, t, phase, twist = 0, reef = 
     if (side(twist) < 0 && side(0) >= 0) { let lo = 0, hi = twist; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; if (side(mid) >= 0) lo = mid; else hi = mid; } twist = lo; }
   }
   const defer = mesh.userData.deferNormals; mesh.userData.deferNormals = true;
-  shapeFour(mesh, qA, qT, qC, qP, belly, luff, t, phase, twist, reef, Q.roach || 0);
+  shapeFour(mesh, qA, qT, qC, qP, belly * (Q.belly || 1), luff, t, phase, twist, reef, Q.roach || 0, Q.free || 0);
   mesh.userData.deferNormals = defer;
   // The head is laced to the yard: the top row runs from the throat to the peak (shapeFour gives the head no belly).
   { const o = SAIL_ROWS * (SAIL_COLS + 1) * 3, e = o + SAIL_COLS * 3;

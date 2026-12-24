@@ -11,6 +11,7 @@
 //   ripples.update(dt, t)                        once a frame (t: the clock the sea's heightAt uses; without it, its own)
 //   ripples.stats                                { live, added, dropped }
 //   ripples.shift(dx, dz)                        the origin moved (origin.js; registered with onShift on creation)
+import { cutFlat } from './hullcut.js';   // nothing of the sea inside a hull
 import * as THREE from 'three';
 import { SURFACE } from './surfacelife-rules.js';
 import { onShift, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
@@ -80,7 +81,7 @@ export function createRipples({ scene, ocean = null, camera = null } = {}) {
   const geo = new THREE.PlaneGeometry(2, 2);   // in x, y; the shader lays it flat
   const ring = new THREE.InstancedBufferAttribute(new Float32Array((cap + NC) * 4), 4); ring.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aRing', ring);
-  const mat = ringMaterial();
+  const mat = cutFlat(ringMaterial(), '(modelMatrix * instanceMatrix * vec4(p, 1.0)).xyz');
   const lit = ocean && ocean.sprayFx && ocean.sprayFx.drops && ocean.sprayFx.drops.material.uniforms.uCol; if (lit) mat.uniforms.uCol.value = lit.value;   // white water takes the light of the hour (sky.js tints it)
   const mesh = new THREE.InstancedMesh(geo, mat, cap + NC);
   mesh.name = 'surface-ripples'; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false;

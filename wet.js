@@ -156,3 +156,6 @@ export const WET_APPLY = /* glsl */`
           }
         }
 `;
+// Sailcloth soaks the water up: wet, it goes a shade darker and hardly shines. (With the sheen of planks and paint a wet tanned sail stood grey-pink,
+// the colour of the sky it mirrored, with orange blots where it had dried first.)
+export const WET_CLOTH = WET_APPLY.replace('float twWg = twWk', 'float twWg = 0.12 * twWk');
