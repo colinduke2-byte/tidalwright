@@ -261,14 +261,15 @@ export function almond(b, T, far = false) {
   stick(b, [x, y - 0.3, z], [x + 0.12, y + 3.4, z + 0.05], 0.36, COL.bark, 0.24); stick(b, [x + 0.12, y + 3.4, z + 0.05], [x, y + 6.9, z], 0.24, COL.barkL, 0.08);
   for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + 0.3 + rng() * 0.4, L = 0.95 + rng() * 0.3, dx = Math.sin(a), dz = Math.cos(a), p = [x + dx * 0.2, y + 0.95, z + dz * 0.2], q = [x + dx * L, y - 0.05, z + dz * L]; for (const s of [-1, 1]) tri(b, p, q, [x + dx * 0.25 - dz * 0.17 * s, y - 0.05, z + dz * 0.25 + dx * 0.17 * s], COL.bark, [-dz * s, 0.4, dx * s], COL.barkL, COL.bark); }
   // the crown: whorls of near-level boughs spreading wide, one over another with air between; at the end of each and half way along it a
-  // rosette of nine leaves, light above and dark beneath, the outer ones drooping, one here and there turned red or gold (five that met edge to edge were one big slab)
+  // rosette of seven leaves, light above and dark beneath, the outer ones drooping, one here and there turned red or gold (five that met edge to edge were one big slab)
   const rosette = (px, py, pz, r, out) => {
-    const m = 9, a0 = rng() * TAU, dark = COL.leafA.clone().multiplyScalar(0.86), mid = COL.leafA.clone().lerp(COL.leafB, rng() * 0.7), tone = 0.15 + rng() * 0.6;
-    for (let i = 0; i < m; i++) {   // each leaf by itself: narrow at its stalk, broadest past the middle, pointed, folded a little along its rib; the inner ones stand up, the outer ones hang
-      const t = a0 + (i + (rng() - 0.5) * 0.5) / m * TAU * 1.0, in1 = i % 3 === 0, q = r * (in1 ? 0.72 : 0.98 + rng() * 0.3), w = r * (in1 ? 0.3 : 0.37 + rng() * 0.07), dx = Math.sin(t), dz = Math.cos(t), up = in1 ? 0.3 : 0.12, dr = in1 ? 0.22 : -0.14 - 0.2 * rng() - 0.12 * Math.cos(t - out);
-      const P = (u, v, y) => [px + dx * u + dz * v, py + y * r, pz + dz * u - dx * v], base = P(r * 0.05, 0, 0.12), tip = P(q, 0, dr), L = P(q * 0.62, w, up - 0.06), R1 = P(q * 0.62, -w, up - 0.06), rib = P(q * 0.6, 0, up - 0.13), turn = rng();
-      const c = turn < 0.035 ? COL.leafR : turn < 0.08 ? COL.leafY : COL.leafB.clone().lerp(COL.leafC, Math.min(1, tone + 0.4 * rng())), d = c.clone().multiplyScalar(0.8), o = [dx * 0.4, 1.4, dz * 0.4];
-      tri(b, base, L, tip, mid, [o[0] + dz * 0.4, o[1], o[2] - dx * 0.4], c, c); tri(b, base, tip, R1, mid, [o[0] - dz * 0.4, o[1], o[2] + dx * 0.4], d, d); if (i % 3 === 1) tri(b, L, R1, rib, dark, [0, -1, 0]);
+    const m = 7, a0 = rng() * TAU, dark = COL.leafA.clone().multiplyScalar(0.8), under = COL.leafA.clone().lerp(COL.leafB, 0.25 + rng() * 0.4), mid = COL.leafA.clone().lerp(COL.leafB, rng() * 0.7), tone = 0.15 + rng() * 0.6;
+    for (let i = 0; i < m; i++) {   // each leaf by itself: narrow at its stalk, broadest past the middle, folded a little along its rib, every third stands up, the others hang and have a face beneath too (she is mostly seen from the seat)
+      const t = a0 + (i + (rng() - 0.5) * 0.4) / m * TAU, in1 = i % 3 === 0, q = r * (in1 ? 0.8 : 1.0 + rng() * 0.25), w = r * (in1 ? 0.32 : 0.4 + rng() * 0.07), dx = Math.sin(t), dz = Math.cos(t), up = in1 ? 0.3 : 0.12, dr = in1 ? 0.22 : -0.14 - 0.2 * rng() - 0.12 * Math.cos(t - out);
+      const P = (u, v, y) => [px + dx * u + dz * v, py + y * r, pz + dz * u - dx * v], base = P(r * 0.05, 0, 0.12), tip = P(q, 0, dr), L = P(q * 0.64, w, up - 0.06), R1 = P(q * 0.64, -w, up - 0.06), turn = rng();
+      const c = turn < 0.035 ? COL.leafR : turn < 0.08 ? COL.leafY : COL.leafB.clone().lerp(COL.leafC, Math.min(1, tone + 0.4 * rng())), d = c.clone().multiplyScalar(0.8), o = [dx * 0.4, 1.4, dz * 0.4], e = turn < 0.08 ? d : under;
+      tri(b, base, L, tip, mid, [o[0] + dz * 0.4, o[1], o[2] - dx * 0.4], c, c); tri(b, base, tip, R1, mid, [o[0] - dz * 0.4, o[1], o[2] + dx * 0.4], d, d);
+      if (!in1) tri(b, base, L, tip, dark, [-o[0] - dz * 0.4, -o[1], -o[2] + dx * 0.4], e, e); if (!in1) tri(b, base, tip, R1, dark, [-o[0] + dz * 0.4, -o[1], -o[2] - dx * 0.4], dark, dark);
     }
   };
   for (const [h, n, R, r] of [[3.3, 7, 3.7, 1.05], [4.3, 7, 3.9, 1.05], [5.25, 6, 3.0, 1.0], [6.05, 4, 1.9, 0.95]]) for (let i = 0; i < n; i++) {
@@ -276,8 +277,9 @@ export function almond(b, T, far = false) {
     stick(b, [x + dx * 0.1, y + h - 0.4, z + dz * 0.1], [x + dx * L * 0.85, Y(0.85), z + dz * L * 0.85], 0.085, COL.bark, 0.03);
     rosette(x + dx * L, Y(1), z + dz * L, r * (0.85 + rng() * 0.3), a);
     rosette(x + dx * L * 0.62 + dz * s * r * 0.6, Y(0.62) + 0.16, z + dz * L * 0.62 - dx * s * r * 0.6, r * (0.85 + rng() * 0.25), a + s);
+    if (h < 4) rosette(x + dx * L * 0.4 - dz * s * r * 0.5, Y(0.4) + 0.1, z + dz * L * 0.4 + dx * s * r * 0.5, r * 0.85, a - s);
   }
-  rosette(x, y + 6.95, z, 1.0, 0); rosette(x - 0.5, y + 6.65, z + 0.6, 0.9, 2);
+  rosette(x - 0.1, y + 6.9, z + 0.1, 1.15, 0);
   const N = 8, r0 = T.seat - 0.42, r1 = T.seat, sy = y + 0.44;   // the seat: a ring of planks on short legs
   for (let k = 0; k < N; k++) { const a = k / N * TAU, c = (k + 1) / N * TAU, m = (a + c) / 2, P = (t, r, yy) => [x + Math.sin(t) * r, yy, z + Math.cos(t) * r], col = k % 2 ? COL.plank : COL.postL, o = [Math.sin(m), 0, Math.cos(m)];
     quad(b, P(a, r1, sy), P(c, r1, sy), P(c, r0, sy), P(a, r0, sy), col, [0, 1, 0]); quad(b, P(a, r1, sy), P(c, r1, sy), P(c, r1, sy - 0.09), P(a, r1, sy - 0.09), COL.post, o); if (k % 2) pole(b, x + Math.sin(a) * (r1 - 0.12), y - 0.35, z + Math.cos(a) * (r1 - 0.12), sy - 0.02, 0.07, COL.post, false); }
