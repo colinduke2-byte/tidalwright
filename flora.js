@@ -233,7 +233,8 @@ function seagrapeGeo(lod) {
     cluster(b, { c: new V3(0, 1.6, 0), rx: 1.9, ry: 0.9, rz: 1.9, n: 5, size: [0.5, 0.7], cells: ['round'], col: () => red, sway: swayUp(0.8, 0.03), hole: 0.2 });
     for (let k = 0; k < 4; k++) {
       const m = M[k], x = m[0] * 1.35, z = m[2] * 1.35, y = Math.max(0.75, m[1] - 0.25), ripe = rng() < 0.4;
-      b.add(S.tubeGeo([new V3(x, y, z), new V3(x, y - 0.35, z)], [0.03, 0.025], 3, true), null, ripe ? col('#5a2f4a') : col('#8fae4a'), { sway: () => 0.04 });
+      const g = ripe ? col('#6a3a5c') : col('#9cba50');   // (a bunch is three small cards of the round leaves: it was one straight bar)
+      cluster(b, { c: new V3(x, y - 0.14, z), rx: 0.05, ry: 0.1, rz: 0.05, n: 3, size: [0.28, 0.34], cells: ['round'], col: () => g, sway: () => 0.04, hole: 0 });
     }
   }
   return b.geometry(true);

@@ -1,4 +1,4 @@
-// No bright squares under water: node --import ./tests/zone/on-index.mjs tests/coral/squares.mjs [home|region]
+// No bright squares under water: node --import ./tests/zone/on-index.mjs tests/coral/squares.mjs [home|region|atoll-deep|cays-pinnacles]   (the last two: one of the two home views)
 // With antialiasing on, a sample just off the edge of a thin coral triangle gets a vertex colour carried past the
 // triangle, sometimes below zero. The underwater wash in shared.js once turned that into a colour of several hundred;
 // the bloom's bright pass overflowed its half float buffer and the blur spread it into a solid green or blue square
@@ -9,9 +9,11 @@
 import { open } from '../dive/harness.mjs';
 import { crestX } from '../../regions/coral/layout.js';
 import { mkdirSync } from 'fs';
+import { hold, draw, picture } from '../water/still.mjs';
 const ROOT = new URL('../../', import.meta.url).pathname, OUT = ROOT + 'p4shots/coral/';
 mkdirSync(OUT, { recursive: true });
-const only = process.argv[2] || '', FRAMES = 4, LIMIT = 4;   // the scene buffer holds display values: about 0 to 1 under water
+const HOME = ['atoll-deep', 'cays-pinnacles'], only = process.argv[2] || '', FRAMES = 4, LIMIT = 4;   // the scene buffer holds display values: about 0 to 1 under water
+if (only && !['home', 'region', ...HOME].includes(only)) { console.log('no view ' + only); process.exit(1); }
 let fails = 0;
 
 // the scene buffer: how many texels are not finite or beyond the limit, and the largest finite value
@@ -24,18 +26,13 @@ const scanScene = (lim) => {
   return { bad, max: +max.toFixed(3) };
 };
 // the picture: pixels where one channel is bright and another is nearly off
-const saturated = async (page, path) => {
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  const b64 = (await page.screenshot(path ? { path } : {})).toString('base64');
-  return page.evaluate(async (b64) => {
-    const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
-    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
-    const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0;
-    for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); if (mx - mn > 170 && mx > 200) n++; }
-    return n;
-  }, b64);
+const saturated = async (h, path) => {
+  const { rgba: d } = await picture(h, { path, times: 1 }); let n = 0;
+  for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); if (mx - mn > 170 && mx > 200) n++; }
+  return n;
 };
 async function view(h, name, x, y, z, yaw, pitch) {
+  await hold(h);
   await h.go(x, y, z, yaw, pitch, 1);
   for (let i = 0; i < 20; i++) await h.adv(0.5);   // let the reef stream in
   const at = await h.go(x, y, z, yaw, pitch, 1);
@@ -43,9 +40,9 @@ async function view(h, name, x, y, z, yaw, pitch) {
   const coral = await h.ev(() => { let n = 0; __tw.scene.traverseVisible((m) => { if (m.isInstancedMesh && /^tw-coral-/.test(m.material?.customProgramCacheKey?.() ?? '')) n += m.count; }); return n; });
   let bad = 0, sat = 0, max = 0;
   for (let k = 0; k < FRAMES; k++) {
-    await h.adv(0.2);
+    await h.adv(0.2); await draw(h);
     const s = await h.ev(scanScene, LIMIT); bad += s.bad; max = Math.max(max, s.max);
-    sat += await saturated(h.page, k === 0 ? OUT + 'squares-' + name + '.png' : null);
+    sat += await saturated(h, k === 0 ? OUT + 'squares-' + name + '.png' : null);
   }
   await h.ev(() => { for (const e of document.querySelectorAll('body > *:not(canvas)')) e.style.visibility = ''; });
   const ok = at.under && coral > 0 && bad === 0 && sat === 0;
@@ -53,12 +50,12 @@ async function view(h, name, x, y, z, yaw, pitch) {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}: under water ${!!at.under}, camera at ${at.cam.join(' ')}, ${coral} corals drawn, over ${FRAMES} frames ${bad} runaway scene texels (largest value ${max}, limit ${LIMIT}), ${sat} saturated pixels`);
 }
 
-if (!only || only === 'home') {
+if (!only || only === 'home' || HOME.includes(only)) {
   const h = await open('index.html', 'play=1&hour=11&mute=1', { width: 960, height: 540 });
   const aa = await h.ev(() => [__tw.renderer.getContext().getContextAttributes().antialias, __tw.post.enabled, __tw.post.sceneTarget.samples]);
   console.log(`antialias ${aa[0]}, post ${aa[1]}, scene samples ${aa[2]}`);
   if (!aa[0] || !aa[1] || !aa[2]) { fails++; console.log('FAIL setup: the squares only show with antialiasing and the post pass on'); }
-  for (const id of ['atoll-deep', 'cays-pinnacles']) {
+  for (const id of HOME.includes(only) ? [only] : HOME) {
     const s = await h.ev((id) => { const all = typeof __tw.corals.sites === 'function' ? __tw.corals.sites() : __tw.corals.sites, s = all.find((q) => q.id === id); return s && { x: s.x, z: s.z, y: s.y }; }, id);
     if (!s) { fails++; console.log('FAIL home ' + id + ': no such reef site'); continue; }
     await view(h, 'home-' + id, s.x + 10, s.y + 3, s.z, -Math.PI / 2, 0.2);

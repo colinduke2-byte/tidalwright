@@ -308,13 +308,15 @@ export function* build(I, ctx) {
   }
   // the backs underfoot: thin beds of the rock breaking out along the grain, each a flat plate with a sharp lee edge, split by frost, with chips
   // lying off it. They lie in the ground's own slope and stand at most a hand high, so nobody trips; in the merged props mesh
-  { const r = mulberry(((I.seed || 1) * 389 + 7) | 0), tc = new THREE.Color(), tone = ['#8f9192', '#7f8283', '#9a9b98', '#74777a'].map(S.C), lich = S.C('#b78a48');
+  { const r = mulberry(((I.seed || 1) * 389 + 7) | 0), r2 = mulberry(((I.seed || 1) * 397 + 11) | 0), tc = new THREE.Color(), tone = ['#7a7770', '#6c6d6b', '#837f76', '#666866'].map(S.C), lich = S.C('#b78a48'), crust = S.C('#a9ab98'), moss = S.C('#6c7a4c');
     const plate = (x, z, l, w, ry, up, c) => {
       const cs = Math.cos(ry), sn = Math.sin(ry), n = 6, top = [], foot = [], e = 0.7, gx = (H(x + e, z) - H(x - e, z)) / (2 * e), gz = (H(x, z + e) - H(x, z - e)) / (2 * e), y0 = H(x, z), p = [];
       for (let i = 0; i < n; i++) { const a = -(i + 0.5 + (r() - 0.5) * 0.7) / n * TAU, k = 0.85 + r() * 0.25, u = Math.cos(a) * l * k, v = Math.sin(a) * w * k, px = x + cs * u + sn * v, pz = z - sn * u + cs * v, y = y0 + gx * (px - x) + gz * (pz - z); top.push([px + (x - px) * 0.05, Math.min(y + up, H(px, pz) + 0.17), pz + (z - pz) * 0.05]); foot.push([px, Math.min(y, H(px, pz)) - 0.12, pz]); }
-      for (let i = 0; i < n; i++) { const j = (i + 1) % n; p.push(...foot[i], ...foot[j], ...top[j], ...foot[i], ...top[j], ...top[i]); } for (let i = 1; i < n - 1; i++) p.push(...top[0], ...top[i], ...top[i + 1]);
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); const hi = c.clone().multiplyScalar(1.08), lo = c.clone().multiplyScalar(0.62), o = r() < 0.2 ? lich : null; let q = 0;
-      K.builder.add(g, null, () => (q++ < n * 6 ? lo : o ? tc.copy(hi).lerp(o, 0.4) : hi), { jitter: 0.06 }); g.dispose();
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; p.push(...foot[i], ...foot[j], ...top[j], ...foot[i], ...top[j], ...top[i]); } // the top: a worn rim and a middle a little lower, so the light and the lichen break it up (it was one flat grey sheet)
+      const mid = top.map((t) => { const k = 0.4 + r2() * 0.36; return [x + (t[0] - x) * k, 0, z + (t[2] - z) * k]; }); for (const m of mid) m[1] = y0 + gx * (m[0] - x) + gz * (m[2] - z) + up * (0.45 + r2() * 0.75);
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; p.push(...top[i], ...top[j], ...mid[j], ...top[i], ...mid[j], ...mid[i]); } for (let i = 1; i < n - 1; i++) p.push(...mid[0], ...mid[i], ...mid[i + 1]);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); const hi = c.clone().multiplyScalar(1.08), lo = c.clone().multiplyScalar(0.62), o = r() < 0.2 ? lich : r2() < 0.5 ? moss : crust, tn = Array.from({ length: n * 3 }, () => [0.82 + r2() * 0.34, r2() < 0.4 ? 0.25 + r2() * 0.35 : 0]); let q = 0;
+      K.builder.add(g, null, () => { const k = q++ - n * 6; if (k < 0) return lo; const f = tn[k < n * 6 ? (k / 6) | 0 : n + ((k - n * 6) / 3 | 0)]; return tc.copy(hi).multiplyScalar(f[0]).lerp(o, f[1]); }, { jitter: 0.07 }); g.dispose();
     };
     for (const q of P.islets) if (!q.stack && !q.seals) {
       const ry = Math.atan2(q.gc, q.gs) - Math.PI / 2, want = Math.round(q.rad * 0.12);

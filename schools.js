@@ -106,25 +106,25 @@ export class FishPool {   // (also regions/coral/shoals.js)
   dispose() { for (const m of [this.near, this.far]) if (m) { m.removeFromParent(); m.geometry.dispose(); } this.near.material.dispose(); }
 }
 
-// Spray thrown up by boils, seen from a way off (one instanced mesh): thin upright spurts in the light of the hour. (They were white balls up to
-// 1.5 m through, unlit: a white lump on the skyline that shone at dusk.) Close by, the splash is animalwater.js's own.
+// Spray thrown up by boils, seen from a way off (one instanced mesh): low round splashes that swell, sink and spread, in the light of the hour. (They
+// were white balls up to 1.5 m through, unlit, and then thin upright spurts: a comb of pale strokes standing on the sea.) Close by, the splash is animalwater.js's own.
 function createSpray(scene, cap = 160) {
-  const geo = new THREE.IcosahedronGeometry(1, 0); geo.scale(0.22, 0.95, 0.22);
+  const geo = new THREE.SphereGeometry(1, 6, 3, 0, TAU, 0, Math.PI / 2);   // (a dome, 30 triangles)
   const mat = new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0.5, depthWrite: false }); mat.color = waterMaterial().uniforms.uCol.value;
   const mesh = new THREE.InstancedMesh(geo, mat, cap);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false;
   mesh.name = 'schools-spray'; mesh.renderOrder = 3; scene.add(mesh);
-  const P = new Float32Array(cap * 8);   // x y z vx vy vz life size
+  const P = new Float32Array(cap * 8);   // x y z, how high it leaps (m), its whole life, 0, life left, size
   let n = 0;
   const rnd = mulberry(77);
   return {
     mesh,
     burst(x, y, z, count, power, size = 0.35) {
       for (let k = 0; k < count && n < cap; k++, n++) {
-        const o = n * 8, a = rnd() * TAU, h = rnd() * power * 0.45;
-        P[o] = x + Math.sin(a) * rnd() * 1.2; P[o + 1] = y; P[o + 2] = z + Math.cos(a) * rnd() * 1.2;
-        P[o + 3] = Math.sin(a) * h; P[o + 4] = power * (0.5 + 0.6 * rnd()); P[o + 5] = Math.cos(a) * h;
-        P[o + 6] = 0.7 + rnd() * 0.6; P[o + 7] = size * (0.6 + 0.8 * rnd());
+        const o = n * 8, a = rnd() * TAU, r = 0.3 + 2.1 * rnd();
+        P[o] = x + Math.sin(a) * r; P[o + 1] = y - 0.06; P[o + 2] = z + Math.cos(a) * r;
+        P[o + 3] = 0.05 * power * (0.5 + 0.9 * rnd()); P[o + 5] = 0; P[o + 7] = size * (0.55 + 0.9 * rnd());
+        P[o + 4] = P[o + 6] = 0.5 + rnd() * 0.6;
       }
     },
     update(dt) {
@@ -133,10 +133,9 @@ function createSpray(scene, cap = 160) {
         const o = i * 8;
         P[o + 6] -= dt;
         if (P[o + 6] <= 0) { n--; if (i !== n) P.copyWithin(o, n * 8, n * 8 + 8); continue; }
-        P[o + 4] -= 9.8 * dt;
-        P[o] += P[o + 3] * dt; P[o + 1] += P[o + 4] * dt; P[o + 2] += P[o + 5] * dt;
-        const s = P[o + 7] * Math.min(1, P[o + 6] * 2.5);
-        writeFish(A, i * 16, P[o], P[o + 1], P[o + 2], 0, 0, s);
+        const u = 1 - P[o + 6] / P[o + 4], q = i * 16;   // 0 .. 1: up in a moment, then it falls back and runs out
+        writeFish(A, q, P[o], P[o + 1], P[o + 2], P[o + 7] * 40, 0, P[o + 7] * (0.45 + 0.75 * Math.sqrt(u)));
+        const h = Math.max(P[o + 3] * 6.75 * u * (1 - u) * (1 - u), 0.02) / Math.max(P[o + 7] * (0.45 + 0.75 * Math.sqrt(u)), 1e-3); A[q + 4] *= h; A[q + 5] *= h; A[q + 6] *= h;
         i++;
       }
       mesh.count = n; mesh.visible = n > 0;

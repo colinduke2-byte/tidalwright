@@ -99,26 +99,30 @@ export function cloudTexture() {
 /** The clouds' uniforms (sky.js drives them). ocean.js keeps one set in LOOK.cloud so the water and the sky share it. */
 export function cloudUniforms() {
   return { uCloudTex: { value: null }, uCloudOff: { value: new THREE.Vector4() },   // the patches' drift (x, y), the banks' turn, the streaks' drift
-    uCloudCov: { value: 0.4 }, uCloudK: { value: 1 }, uCloudHigh: { value: 0.3 },     // cover, strength (0 in thick fog), high streaks 0..1
+    uCloudCov: { value: 0.4 }, uCloudK: { value: 1 }, uCloudHigh: { value: 0.3 }, uCloudNight: { value: 0 },     // cover, strength (0 in thick fog), high streaks 0..1, night 0..1 (softer edges and folds, a moonlit rim)
     uCloudLit: { value: new THREE.Color('#ffffff') }, uCloudShade: { value: new THREE.Color('#a9c4dc') },
     ...stormUniforms() };   // squalls and storms (stormsky.js, driven by squalls.js)
 }
 
 export const CLOUD_GLSL = /* glsl */`
-  uniform highp sampler2DArray uCloudTex; uniform vec4 uCloudOff, uCloudCell[${CLOUDS.cells}]; uniform vec3 uCloudLit, uCloudShade; uniform float uCloudCov, uCloudK, uCloudHigh;
+  uniform highp sampler2DArray uCloudTex; uniform vec4 uCloudOff, uCloudCell[${CLOUDS.cells}]; uniform vec3 uCloudLit, uCloudShade; uniform float uCloudCov, uCloudK, uCloudHigh, uCloudNight;
   // Light on a face of cloud: three soft steps, as a brush would lay them.
   float twCloudTone(vec3 n, vec3 l) { float k = dot(n, l); return 0.5 * smoothstep(-0.30, 0.18, k) + 0.5 * smoothstep(0.28, 0.62, k); }
+  // By night the light on a cloud has no steps in it: hard folds in two near blues read as a heap of pebbles. The body is one soft dark
+  // mass, a little lighter above, and the moon lies on its thin edges and its top.
+  float twCloudMoon(float t, float up, float inside, float to) { return mix(t, clamp(0.12 + 0.10 * t + 0.16 * up + (0.35 + 0.45 * to) * (1.0 - smoothstep(0.30, 0.62, inside)), 0.0, 1.0), uCloudNight); }
   // The banks that stand on the horizon, seen from the side. sc: 1 the near ones, more for smaller ones farther off.
   vec4 twCloudBank(vec3 d, float sc, float turn, float lod, float rag, float thr) {
     vec2 uv = vec2(atan(d.x, d.z) * 0.31830989 * sc + turn, d.y * 1.45 * sc);
     if (uv.y > 0.97) return vec4(0.0);
-    vec4 q = textureLod(uCloudTex, vec3(uv, 0.0), lod);
-    float w = 0.10 + 0.10 * lod, a = smoothstep(0.30 - w, 0.30 + w, q.r + rag) * smoothstep(thr - 0.02, thr + 0.02, q.a);
+    vec4 q = textureLod(uCloudTex, vec3(uv, 0.0), max(lod, 2.6 * uCloudNight));
+    float w = 0.10 + 0.10 * lod + 0.13 * uCloudNight, a = smoothstep(0.30 - w, 0.30 + w, q.r + rag * (1.0 + 0.7 * uCloudNight)) * smoothstep(thr - 0.02, thr + 0.02, q.a);
     if (a < 0.004) return vec4(0.0);
     vec2 h = normalize(d.xz + 1e-5); vec3 n = vec3(q.gb * 2.0 - 1.0, 0.0); n.z = sqrt(max(0.0, 1.0 - dot(n.xy, n.xy)));
     // (the sun in the bank's own frame: along the horizon to the right, up, toward the eye)
     vec3 l = vec3(dot(uSkySun.xz, vec2(h.y, -h.x)), uSkySun.y, -0.7 * dot(uSkySun.xz, h));
     float t = twCloudTone(n, normalize(l + vec3(0.0, 0.40, 0.10))) * (0.62 + 0.38 * smoothstep(-0.55, 0.15, n.y));
+    if (uCloudNight > 0.0) t = twCloudMoon(t, n.y, q.r + rag, clamp(0.5 + 0.8 * dot(n, normalize(l)), 0.0, 1.0));
     return vec4(t, q.r, n.y, a);
   }
   vec3 twCloudPaint(float t, vec3 d, float edge) {
@@ -144,11 +148,11 @@ export const CLOUD_GLSL = /* glsl */`
     // the patches overhead (and, in bad weather, the closed deck they grow into)
     float dk = smoothstep(0.17, 0.36, d.y);
     if (dk > 0.0) {
-      vec4 q = textureLod(uCloudTex, vec3(p * vec2(0.111, 0.222) + uCloudOff.xy, 1.0), lodP);
-      float w = 0.09 + 0.08 * lodP, thr = 1.0 - uCloudCov * 0.92, a = smoothstep(0.28 - w, 0.28 + w, q.r + rag) * smoothstep(thr - 0.02, thr + 0.02, q.a) * dk;
+      vec4 q = textureLod(uCloudTex, vec3(p * vec2(0.111, 0.222) + uCloudOff.xy, 1.0), max(lodP, 2.4 * uCloudNight));
+      float w = 0.09 + 0.08 * lodP + 0.12 * uCloudNight, thr = 1.0 - uCloudCov * 0.92, a = smoothstep(0.28 - w, 0.28 + w, q.r + rag) * smoothstep(thr - 0.02, thr + 0.02, q.a) * dk;
       if (a > 0.004) {
         vec3 n = vec3(q.g * 2.0 - 1.0, 0.0, q.b * 2.0 - 1.0); float t = clamp(0.50 + 0.75 * dot(n.xz, normalize(uSkySun.xz + 1e-4)) + (0.42 - q.r) * 0.55 + 0.25 * uSkySun.y, 0.0, 1.0);   // from below: light at the thin edges and the side to the sun
-        t = mix(t, 0.5 * smoothstep(0.22, 0.42, t) + 0.5 * smoothstep(0.58, 0.80, t), 0.75);
+        t = mix(t, 0.5 * smoothstep(0.22, 0.42, t) + 0.5 * smoothstep(0.58, 0.80, t), 0.75 * (1.0 - uCloudNight)); t = twCloudMoon(t, 0.0, q.r + rag, t);
         vec3 c = twCloudPaint(t, d, q.r); o.rgb = mix(o.rgb, c, a / max(a + o.a * (1.0 - a), 1e-4)); o.a = a + o.a * (1.0 - a);
       }
     }

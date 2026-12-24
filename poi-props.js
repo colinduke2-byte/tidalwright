@@ -272,9 +272,9 @@ export function lightShaft(x, yTop, z, yBottom, rTop, rBottom, color = '#dff6ff'
   const h = yTop - yBottom;
   const g = new THREE.CylinderGeometry(rTop, rBottom, h, 16, 1, true);
   const m = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uCol: { value: new THREE.Color(color) }, uK: { value: strength } },
-    vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-    fragmentShader: 'uniform float uTime; uniform vec3 uCol; uniform float uK; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ float rim = pow(abs(dot(vN, vV)), 1.5); float fall = smoothstep(0.0, 0.35, vUv.y) * (0.55 + 0.45 * vUv.y); float flick = 0.8 + 0.2 * sin(uTime * 1.3 + vUv.x * 18.0) * sin(uTime * 0.7 - vUv.x * 11.0); gl_FragColor = vec4(uCol * uK * rim * fall * flick, 1.0); }',
+    uniforms: { uTime: { value: 0 }, uCol: { value: new THREE.Color(color) }, uK: { value: strength }, uDry: { value: yTop > -0.2 ? 1 : 0 } },   // (a shaft that ends under water is seen from under water only: drawn over the sea, it was a white piece of glass on the waves)
+    vertexShader: 'uniform float uDry; varying float vSee; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vSee = max(uDry, 1.0 - smoothstep(-0.2, 0.3, cameraPosition.y)); vUv = uv; vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform float uTime; uniform vec3 uCol; uniform float uK; varying float vSee; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ float rim = pow(abs(dot(vN, vV)), 1.5); float fall = smoothstep(0.0, 0.35, vUv.y) * (0.55 + 0.45 * vUv.y); float flick = 0.8 + 0.2 * sin(uTime * 1.3 + vUv.x * 18.0) * sin(uTime * 0.7 - vUv.x * 11.0); gl_FragColor = vec4(uCol * uK * rim * fall * flick * vSee, 1.0); }',
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
   });
   const mesh = new THREE.Mesh(g, m); mesh.position.set(x, yBottom + h / 2, z); mesh.renderOrder = 5;

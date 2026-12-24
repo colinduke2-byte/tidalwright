@@ -1,5 +1,5 @@
 // Shallow/deep seam test: the bright rim of a shelf must not meet the deep floor behind it in a hard line.
-//   node --import ./tests/zone/on-index.mjs tests/water/seam.mjs
+//   node --import ./tests/zone/on-index.mjs tests/water/seam.mjs [noon|dusk|above|deep|map]   (no word: all of them; one part each on a slow machine)
 // From the helm at the home reef wall (noon and dusk) the sea is drawn with the drop-off veil off (the seabed shaded
 // exactly as before the fix) and on. For 40 px wide strips across the wall the test takes the largest change in
 // luminance over 6 rows (means over the strip, so sparkle does not count; foam pixels, bright and pale, are left out of
@@ -22,8 +22,12 @@
 // surface pass's foam and the dusk sky's reflection above the wall now swamp a measure over the whole band of rows.)
 import { open } from '../zone/harness.mjs';
 import { place } from './seam-shots.mjs';
+import { hold, picture } from './still.mjs';
+const PARTS = ['noon', 'dusk', 'above', 'deep', 'map'], part = process.argv[2] || '', want = (p) => !part || part === p;
+if (part && !PARTS.includes(part)) { console.log(`no part "${part}": ${PARTS.join(', ')}`); process.exit(1); }
 const h = await open('index.html', 'play=1&hour=12', { width: 1280, height: 720 });
 await h.ev(() => { const s = document.createElement('style'); s.textContent = 'body > *:not(canvas) { visibility: hidden !important; }'; document.head.appendChild(s); window.__tw.freeze = true; });
+await hold(h);
 let fails = 0;
 const ok = (name, cond, detail = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (detail ? '  ' + detail : '')); if (!cond) fails++; };
 const set = (veil, water, refract = true) => h.ev(async ([veil, water, refract]) => {
@@ -31,13 +35,8 @@ const set = (veil, water, refract = true) => h.ev(async ([veil, water, refract])
   const { SHARED } = await import('/shared.js'); if (window.__vz === undefined || SHARED.veilRect.value.z > 0) window.__vz = SHARED.veilRect.value.z;
   SHARED.veilRect.value.z = veil ? window.__vz : 0;
   window.__tw.scene.traverse((o) => { if (o.material && o.material.uniforms && o.material.uniforms.uDepthRect) o.visible = water; });
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
 }, [veil, water, refract]);
-const pixels = async () => { const buf = await h.page.screenshot(); return h.ev(async (b64) => {
-  const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
-  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
-  return Array.from(g.getImageData(0, 0, 1280, 720).data);
-}, buf.toString('base64')); };
+const pixels = async () => (await picture(h)).rgba;
 const lum = (p, x, y) => { const k = (y * 1280 + x) * 4; return 0.2126 * p[k] + 0.7152 * p[k + 1] + 0.0722 * p[k + 2]; };
 const foam = (p, x, y) => { const k = (y * 1280 + x) * 4, mn = Math.min(p[k], p[k + 1], p[k + 2]), mx = Math.max(p[k], p[k + 1], p[k + 2]); return mn > 150 && (mx - mn) / mx < 0.35; };
 // Per 40 px wide strip (x from 40 to 560), for rows 360 to 620: the change in luminance over 6 rows, each value a mean over
@@ -53,6 +52,7 @@ const jumps = (p, wall) => steps(p, true).map((d, s) => Math.max(...d.slice(Math
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 const meanDiff = (p0, p1) => { let d = 0; for (let k = 0; k < p0.length; k += 4) d += Math.abs(p0[k] - p1[k]) + Math.abs(p0[k + 1] - p1[k + 1]) + Math.abs(p0[k + 2] - p1[k + 2]); return d / (p0.length / 4 * 3); };
 for (const [tn, hour] of [['noon', 12], ['dusk', 19.4]]) {
+  if (!want(tn)) continue;
   await place(h, { x: 14, z: -88, h: 2.3 }, hour);
   await set(false, false, false); const bedOff = await pixels(), wall = wallRows(bedOff);
   const seeThroughOff = {};
@@ -73,12 +73,14 @@ for (const [tn, hour] of [['noon', 12], ['dusk', 19.4]]) {
   }
 }
 for (const [name, a] of [['from straight above the wall (170 m)', { x: 60, z: -130, h: 2.3, cam: [170, 1, 0, 1] }], ['from the deep side, looking at the island', { x: 110, z: -190, h: 2.3 + Math.PI }]]) {
+  if (!want(name.startsWith('from straight') ? 'above' : 'deep')) continue;
   await place(h, a, 12);
   await set(false, true, false); const p0 = await pixels(); await set(true, true, false); const p1 = await pixels();   // (see-through water: the veil is drawn there)
   const d = meanDiff(p0, p1);
   ok(`look kept ${name}, see-through water: veil on and off differ by ${d.toFixed(3)} of 255 on average (limit 1)`, d < 1);
 }
 // the map: ready, centred near the focus, and re-baked inside its budget when the boat moves on
+if (want('map')) {
 const bake = await h.ev(async () => {
   const tw = window.__tw, V = tw.world.stats.tiles.veil, B = tw.boat, { SHARED } = await import('/shared.js');
   V.maxMs = 0; V.steps = 0; V.slowSteps = 0; V.stepMs = 0; const b0 = V.bakes;
@@ -88,7 +90,8 @@ const bake = await h.ev(async () => {
 });
 ok('the veil map re-centres on the boat after a move, a few rows per frame', bake.bakes >= 1 && Math.abs(bake.cx - 900) <= 6 && Math.abs(bake.cz - 900) <= 6 && bake.rect[2] > 0 && bake.frames > 10, JSON.stringify(bake));
 ok('baking runs in small steps (mean under 1 ms, under 3% over 2 ms)', bake.meanStepMs < 1 && bake.slowSteps <= bake.steps * 0.03, `${bake.steps} steps, mean ${bake.meanStepMs} ms, ${bake.slowSteps} over 2 ms, longest ${bake.maxStepMs} ms`);
+}
 console.log(h.errors.length ? h.errors.join('\n') : 'no console errors');
 await h.close();
 if (fails || h.errors.length) { console.log(`${fails} check(s) failed`); process.exit(1); }
-console.log('seam: all checks pass');
+console.log(part ? `seam, ${part} only: pass` : 'seam: all checks pass');

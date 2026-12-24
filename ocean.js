@@ -103,6 +103,7 @@ const STORM_WAVES = [[150, 1.5, 0.18], [96, 1.0, -0.4], [70, 0.6, 0.62]].map(([L
 // gets hardly steeper. They live in deep open water alone (wavefield.js hills): over a shoal, in a lee or a harbour there is nothing of them, so SWELL,
 // which says what breaks on the shores, does not count them.
 const HILL_AT = [2.4, 3.2];
+const GHOST = 0.09;   // how much of the rig is left when it stands between the camera and the player (at 0.16 the sails hung there as a pale veil)
 const HILL_WAVES = [[178, 1.6, 0.04], [139, 1.45, 0.16]].map(([L, A, off]) => {
   const k = TAU / L, a = WIND_DIR + off;
   return { dx: Math.sin(a), dz: Math.cos(a), k, A: 0, w: Math.sqrt(9.81 * k), Ah: 0, A0: A, hill: true, ph: 0 };
@@ -177,9 +178,9 @@ function fieldIn() {            // fills LEAD and GAIN for the local (x, z) in N
   GAIN[0] = GAIN[1] = GAIN[5] = GAIN[6] = GAIN[7] = L; GAIN[2] = f[7] * b; GAIN[3] = GAIN[4] = S; if (SEA === ALL_WAVES) GAIN[FIELD_WAVES] = GAIN[FIELD_WAVES + 1] = L * hills(f[9], f[3]);   // (nobody asks for the hills' strength while there are none)
   return f;
 }
-// Find the undisplaced grid point that ends up above world (x, z). Returns it in _p (and true where the waves are changed by land:
+// Find the undisplaced grid point that ends up above world (x, z). Returns it in SRC (and true where the waves are changed by land:
 // LEAD and GAIN then hold their numbers at that point).
-const _p = { x: 0, z: 0 };
+const SRC = new Float64Array(2);
 function solveSource(x, z, t) { NUM[0] = x; NUM[1] = z; NUM[2] = t; return solveIn(); }
 function solveIn() {
   const x = NUM[0], z = NUM[1], t = NUM[2];
@@ -198,17 +199,19 @@ function solveIn() {
     }
     px = x - ox; pz = z - oz;
   }
-  _p.x = px; _p.z = pz;
+  SRC[0] = px; SRC[1] = pz;
   if (near) { NUM[0] = px; NUM[1] = pz; fieldIn(); }
   return near;
 }
 function heightAt(x, z, t) { return waveAt(x, z, t) + TIDE.y; }   // the sea as it is: the tide's level and the waves on it
-function waveAt(x, z, t) {
-  const near = solveSource(x, z, t);
+function waveAt(x, z, t) { NUM[0] = x; NUM[1] = z; NUM[2] = t; waveIn(); return NUM[0]; }
+function heightIn() { waveIn(); NUM[0] += TIDE.y; }   // heightAt with its numbers in NUM (regs.js)
+function waveIn() {
+  const x = NUM[0], z = NUM[1], t = NUM[2], near = solveIn();
   let y = 0;
-  if (near) for (let i = 0; i < SEA.length; i++) { const w = SEA[i]; y += w.A * GAIN[i] * Math.sin(w.k * (w.dx * _p.x + w.dz * _p.z) - w.w * t + w.ph + LEAD[i]); }
-  else for (const w of SEA) y += w.A * Math.sin(w.k * (w.dx * _p.x + w.dz * _p.z) - w.w * t + w.ph);
-  return ROGUE.amp > 0 ? y + rogueAt(x, z, t) : y;
+  if (near) for (let i = 0; i < SEA.length; i++) { const w = SEA[i]; y += w.A * GAIN[i] * Math.sin(w.k * (w.dx * SRC[0] + w.dz * SRC[1]) - w.w * t + w.ph + LEAD[i]); }
+  else for (const w of SEA) y += w.A * Math.sin(w.k * (w.dx * SRC[0] + w.dz * SRC[1]) - w.w * t + w.ph);
+  NUM[0] = ROGUE.amp > 0 ? y + rogueAt(x, z, t) : y;
 }
 function normalAt(x, z, t, out = new THREE.Vector3()) {
   if (FLD !== null && FLD.near(x, z)) {   // near land: the slope of the water that is there (its waves turn, so no one formula has it)
@@ -218,7 +221,7 @@ function normalAt(x, z, t, out = new THREE.Vector3()) {
   solveSource(x, z, t);
   let jxx = 1, jzz = 1, jxz = 0, sx = 0, sz = 0;
   for (const w of SEA) {
-    const f = w.k * (w.dx * _p.x + w.dz * _p.z) - w.w * t + w.ph, s = Math.sin(f), c = Math.cos(f), q = w.k * w.Ah * s;
+    const f = w.k * (w.dx * SRC[0] + w.dz * SRC[1]) - w.w * t + w.ph, s = Math.sin(f), c = Math.cos(f), q = w.k * w.Ah * s;
     jxx -= w.dx * w.dx * q; jzz -= w.dz * w.dz * q; jxz -= w.dx * w.dz * q;
     sx += w.dx * w.k * w.A * c; sz += w.dz * w.k * w.A * c;
   }
@@ -916,7 +919,8 @@ const WATER_FRAG = /* glsl */`
     if (lane > 0.0) col = mix(col, mix(cMid, cShallow, 0.45 + 0.4 * shallow), lane * 0.28 * lit);   // and pale, with the sky in it
     if (riplA > 0.0) {   // the finest ripples, painted: a thin light stroke on the side toward the sun, a thin dark one behind it
       float rl = -dot(ripl, sunH0) * 0.8;
-      col = mix(col, hi1, smoothstep(0.15, 1.7, rl) * 0.42 * riplA * lit); col = mix(col, mix(cDeep, cMid, 0.25), smoothstep(0.15, 1.8, -rl) * 0.34 * riplA);
+      float lens = 1.0 - smoothstep(2.5, 8.0, camDist);   // (right at the lens, seen from the water itself, the strokes have firmer edges)
+      col = mix(col, hi1, smoothstep(0.15 + 0.25 * lens, 1.7 - 0.35 * lens, rl) * 0.42 * riplA * lit); col = mix(col, mix(cDeep, cMid, 0.25), smoothstep(0.15 + 0.25 * lens, 1.8 - 0.4 * lens, -rl) * 0.34 * riplA);
     }
     col *= 1.0 - 0.42 * shade;
     float alpha = 0.40 + b1 * 0.05 + b2 * 0.07 + bd * 0.08 - shallow * 0.12 + smoothstep(3.0, 30.0, dC) * 0.22   // the seabed fades out gradually with depth
@@ -1166,6 +1170,7 @@ const WATER_FRAG = /* glsl */`
         // (close by, each small ripple covers many pixels: bent by it in full the picture was folded over and over, and drew thin contour loops.
         //  There it is bent by the broad waves and only stirred by the small ones: whole, with a wobbling edge)
         float whole = 1.0 - smoothstep(10.0, 45.0, camDist);
+        float own = (1.0 - smoothstep(2.0, 13.0, hullG)) * smoothstep(6.0, 16.0, camDist) * uHullZ.z * (1.0 - uDive);   // (the water close beside her own side)
         vec3 Nr = normalize(mix(N, Nd, 0.5 - 0.36 * whole));
         vec3 Rw = reflect(-V, Nr);
         vec4 rd = uReflMat * vec4(Rw, 0.0);
@@ -1173,7 +1178,7 @@ const WATER_FRAG = /* glsl */`
           // (far water bends the picture less: what it mirrors stands close behind it, and with a full bend the sea beyond
           // an island would pick up that island's picture from this side of it)
           float bendFar = 1.0 - 0.88 * smoothstep(160.0, 620.0, camDist);
-          vec2 duv = (rd.xy / rd.w - ruv) * (0.30 + 0.40 * smoothstep(8.0, 140.0, camDist)) * bendFar;
+          vec2 duv = (rd.xy / rd.w - ruv) * (0.30 + 0.40 * smoothstep(8.0, 140.0, camDist)) * bendFar * (1.0 - 0.6 * own);
           ruv += clamp(duv, vec2(-0.045, -0.10 * bendFar), vec2(0.045, 0.10));
         }
         // The ripples tear the picture: a thin tall shape (a red jib) would otherwise stretch into one long clean streak.
@@ -1186,20 +1191,23 @@ const WATER_FRAG = /* glsl */`
         vec4 rf = texture2D(uReflTex, clamp(ruv, 0.002, 0.998));
         float rough = clamp((uChop - 1.0) * 0.45 + max(uWind - 1.15, 0.0) * 0.5 + uRain * 0.7, 0.0, 1.0);
         rough = max(rough, chopK * 0.85);
+        rough *= 1.0 - 0.75 * own;   // (beside her own side the picture is short and strong whatever the sea: her red, her sails, joined to her at the waterline)
         float rfres = 1.0 - mix(max(V.y, 0.0), ndv, 0.5);
         float ramt = clamp(0.18 + 0.78 * rfres * rfres * rfres + 0.2 * glassy, 0.0, 0.94) * (1.0 - 0.72 * rough) * (1.0 - 0.8 * uDive);
+        ramt = mix(ramt, max(ramt, 0.74 * (1.0 - smoothstep(0.35, 0.75, V.y))), own);   // (seen slantwise, that is)
         // and the far end of a long reflection gives out in patches (a facet turned away from the object shows sky, not it)
         float rbreak = smoothstep(0.30, 0.62, d1.g * 0.5 + rn.r * 0.3 + rn.b * 0.2);
         // In a chop, where the ripples squeeze the picture many times over, only a hair of it shows: threads, not patches. Those are left out
         // near the camera (a ratio, so the same at every screen size). Calm water and far water keep the picture whole.
         float rthin = 1.0 - smoothstep(2.0, 7.0, length(fwidth(ruv)) / max(length(rsm), 1e-4)) * max(chopK, whole) * (1.0 - smoothstep(50.0, 120.0, camDist));
-        occl = rf.a * rthin * smoothstep(0.0, 0.035, min(ed.x, ed.y)) * uReflK * mix(1.0, 0.2 + 0.8 * rbreak, 0.9 * (1.0 - uDive));
+        rthin = mix(rthin, 1.0, 0.7 * own);
+        occl = rf.a * rthin * smoothstep(0.0, 0.035, min(ed.x, ed.y)) * uReflK * mix(1.0, 0.2 + 0.8 * rbreak, 0.9 * (1.0 - uDive) * (1.0 - 0.6 * own));
         // In a chop a boat's reflection is short: it gives out within about a hull length of her.
         float dBoat = length(vWorld.xz - uBioPts[0].xy);
         occl *= mix(1.0, mix(1.0, 1.0 - smoothstep(3.0, 16.0, dBoat), chopK), (1.0 - smoothstep(30.0, 60.0, dBoat)) * step(0.0, uBioPts[0].w));
         reflCol = twToLin(rf.rgb) * 0.86;   // (water gives back a little less than it is shown)
         col = mix(col, reflCol, occl * ramt);
-        alpha = max(alpha, occl * ramt * 0.95);
+        alpha = max(alpha, occl * ramt * 0.95); alpha = max(alpha, occl * own * 0.92);
         occl *= 1.0 - 0.72 * rough;
       }
     }
@@ -1239,6 +1247,10 @@ const WATER_FRAG = /* glsl */`
     }
     float white = max(foam, lace);
     vec3 foamC = uFoam * (1.0 - 0.6 * uNight);
+    if (uNight > 0.0 && white > 0.0) {   // by night a sheet of foam is not one even grey: its bubbles hold the moon in places and lie dark in others, thin foam is hardly seen, and it is torn at its edges
+      float nt = uNight * uDetailK, mo = clamp(0.55 * ft.y + 0.45 * ft.z + 0.9 * (dot(Nd, uSun) - uSun.y), 0.0, 1.0);
+      white *= mix(1.0, smoothstep(0.05, 0.62, white + (ft.y - 0.5) * 0.55), 0.8 * nt); foamC *= mix(1.0, 0.42 + 1.05 * smoothstep(0.25, 0.75, mo), nt);
+    }
     if (uDetailK > 0.0) {
       // Foam is lit like anything else: brighter on the faces turned to the light, greyer in shade, and it takes some of the
       // sky over it (warm at sunset, blue-grey under cloud), so it is never one flat white.
@@ -1365,7 +1377,11 @@ const WATER_FRAG = /* glsl */`
       //  meets no seabed at all: that counts as 14 m more and not as a mile of water, or the sea is ink there beside turquoise: Gullhaven)
       float dR = mix(max(depth, dC), dC, smoothstep(1.0, 3.0, dC)), dX = th * cosT - dR;
       // (only where the bottom lies deeper than the blurred depth. What stands above it, a coral head, a wreck, a fish, is seen through its own water, or it fades out)
-      th = mix(th, (max(dR, 0.0) + 0.1 * min(dX, 14.0)) / cosT, smoothstep(4.0, 14.0, dX) * max(smoothstep(1.0, 3.0, dR), smoothstep(14.0, 40.0, dX)) * (1.0 - uDive) * (1.0 - swim) * (1.0 - kelp));   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
+      // (nor does that begin at the shelf's lip, which drew the lip as a straight hard line, pale on one side and dark on the other: the depth under the surface runs on across it,
+      //  so the water takes its colour from that, over the shelf's own pale sand, and goes down to the deep as the depth does)
+      float over = smoothstep(2.5, 9.0, dX) * max(smoothstep(1.0, 3.0, dR), smoothstep(14.0, 40.0, dX)) * (1.0 - uDive) * (1.0 - swim) * (1.0 - kelp);
+      th = mix(th, (max(dR, 0.0) + 0.1 * min(dX, 14.0) * smoothstep(6.0, 16.0, dC)) / cosT, over);   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
+      seen = mix(seen, vec3(0.70, 0.64, 0.54) * uSeaKey, 0.85 * over * (1.0 - reef) * (1.0 - smoothstep(7.0, 17.0, dC)));
       // The light crosses the water twice: down from the surface to the seabed along the sunbeam (about the depth there),
       // then back up to the eye (th). The seabed's own colour is washed toward its plain brightness by the water between
       // (scattering), and that brightness the water then colours: pale sand turns turquoise, dark reef and grass stay dark.
@@ -1386,10 +1402,14 @@ const WATER_FRAG = /* glsl */`
       float face = (1.0 - smoothstep(0.06, 0.22, abs(sN.y) / max(length(sN), 1e-9))) * smoothstep(1.5, 4.0, th) * (1.0 - uDive) * (1.0 - kelp) * (1.0 - reef) * (1.0 - hueK / max(reefK, 1e-3)); reefK *= 1.0 - face;
       // The living reef, drawn as a canopy of colonies: its own light, dark and colour are kept as they are (no darkening, hardly any wash), and the
       // water takes them slowly close by and at its full rate far off and deep down, so a reef dissolves into the blue instead of ending at a line.
-      float reefN = reef * (1.0 - 0.5 * smoothstep(80.0, 500.0, camDist)) * (1.0 - 0.7 * smoothstep(4.0, 16.0, th * cosT)) * (1.0 - 0.8 * uMurk);
+      float reefN = reef * (1.0 - 0.9 * gz) * (1.0 - 0.5 * smoothstep(80.0, 500.0, camDist)) * (1.0 - 0.7 * smoothstep(4.0, 16.0, th * cosT)) * (1.0 - 0.8 * uMurk);
       kelp *= 1.0 - reef; kelpN *= 1.0 - reef; sigma *= mix(vec3(1.0), vec3(${SEA_LOOK.canopyKeep.map(glf).join(', ')}), reefN);
       sigma *= mix(vec3(1.0), vec3(0.2, 0.6, 0.7), hueK) * mix(1.0, ${glf(SEA_LOOK.kelpKeep)}, kelpN);
       sigma = mix(sigma, max(sigma, vec3(0.34, 0.11, 0.06)), swim);
+      // Her own keel, seen slantwise from off her side: a deep fin was a flat grey-green patch under her, taken for a reflection that did not fit her. At that angle the water gives back
+      // the light above it more than it shows what is under it: only the top of it is left, going down into the blue. (Not looking down at her, nor from close by)
+      float fin = swim * smoothstep(9.0, 18.0, camDist) * (1.0 - smoothstep(0.42, 0.75, V.y)) * (1.0 - smoothstep(4.0, 9.0, hullG)) * uHullZ.z;
+      cover *= mix(1.0, 0.34 * exp(-0.55 * th * cosT), clamp(fin, 0.0, 1.0));
       vec3 T = exp(-sigma * (th + 1.1 * th * cosT)) * cover;
       // Reefs to steer by: under a metre or more of water the dark of coral, rock and grass goes darker and pale sand paler, so
       // a reef is a dark patch on the turquoise from far off and not a thing of thin outlines.
@@ -1938,7 +1958,7 @@ export function createOcean(scene, world = null) {
   return {
     offShift,                                  // unregister this ocean from origin shifts (tests that build many)
     get hills() { return SEA === ALL_WAVES; },   // the long hills of a full storm are in the sea
-    wind, mesh, heightAt, waveAt, normalAt, hulls, sprayFx,   // waveAt: heightAt without the tide's level
+    wind, mesh, heightAt, heightIn, waveAt, normalAt, hulls, sprayFx,   // waveAt: heightAt without the tide's level
     /** No crest is higher than this now (m): the sum of the wave amplitudes the CPU samples, plus a rogue wave's. */
     crestMax: () => { let a = 0; for (const w of SEA) a += Math.abs(w.A); return a + Math.max(0, ROGUE.amp); },
     // gustAt(x, z, t): the cat's-paw field (gusts.js) as the boat feels it, the relative extra wind there (0 = none, 0.3 =
@@ -2054,6 +2074,8 @@ function trailLength(trail, x, z) { let D = 0; for (let i = 0; i < trail.length;
 function bendOf(trail, x, z, lx, lz) { let i = 0; while (i < trail.length - 1 && i < 7 && Math.hypot(trail[i].x - x, trail[i].z - z) < 2.8) i++; const b = trail[i]; if (!b) return 0; const d = Math.hypot(b.x - x, b.z - z); return d < 0.4 ? b.k || 0 : clamp(Math.asin(clamp(lx * b.lz - lz * b.lx, -1, 1)) / d, -0.3, 0.3); }
 /** The inner side of a tight turn: a wake is no wider there than the circle she makes. (The strip crossed over itself at the middle of the turn: a star of pale spokes.) */
 const innerWidth = (w, k, side) => (k * side > 0.004 ? Math.min(w, 0.88 / Math.abs(k)) : w);
+// (the ribbons' samples are handed over as numbers in an array: as arguments they were eight objects each, some 200 samples a frame)
+const PT = new Float64Array(8), seaIn = (ocean) => ocean.heightIn ?? (() => { NUM[0] = ocean.heightAt(NUM[0], NUM[1], NUM[2]); });
 export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_MAX: samples kept; another boat's wake keeps fewer. rim 1: one of a catamaran's two, whose arms fade outward: each stood alone as a thin line beside her)
   const pos = new Float32Array(WAKE_MAX * 6), dat = new Float32Array(WAKE_MAX * 8), idx = [];
   for (let i = 0; i < WAKE_MAX - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
@@ -2123,21 +2145,25 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
   const trail = [];   // newest first: { x, z, lx, lz, t, s }
   const pool = [];    // recycled samples, so a moving boat allocates nothing
   const width = (d) => 1.05 * (1 - Math.exp(-d / 1.4)) + 0.13 * Math.max(0, d - 4);
-  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0, aft = 0;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
-  function put(t, x, z, kx, kz, age, s, k = 0) {   // (cut short on the inside of a turn, it fades out there: no straight edge)
-    d += Math.hypot(x - px, z - pz); px = x; pz = z;
-    if (d <= 6 * wl) aft = age; age = Math.max(0, age - aft * (1 - 1 / Math.max(1, wl)));   // a long ship's foam is young at her stern, not where her bow cut that water (at 2 m/s a brig's had faded before it was clear of her)
+  const S = new Float64Array(5), heightIn = seaIn(ocean);   // the ribbon as it is laid: d (m from the bow), px, pz (the sample before), aft (the age at her stern), D (the trail's length)
+  let n = 0, wk = 1, wl = 1;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
+  function put() {   // (PT: t, x, z, kx, kz, age, s, k)
+    const t = PT[0], x = PT[1], z = PT[2], kx = PT[3], kz = PT[4], s = PT[6], k = PT[7]; let age = PT[5];
+      // (cut short on the inside of a turn, it fades out there: no straight edge)
+    const d = S[0] += Math.hypot(x - S[1], z - S[2]); S[1] = x; S[2] = z;
+    if (d <= 6 * wl) S[3] = age; age = Math.max(0, age - S[3] * (1 - 1 / Math.max(1, wl)));   // a long ship's foam is young at her stern, not where her bow cut that water (at 2 m/s a brig's had faded before it was clear of her)
     const hard = sstep(0.018, 0.085, Math.abs(k) * Math.max(1, wl));   // hard over, her quarter skids: she churns a broader, whiter road, whitest outside, and it lasts
     const w = (1 + 0.35 * hard) * (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.15 * s);   // a little wider at speed
-    const tail = sstep(0, 12 * wl, D - d);   // it thins out to nothing at its end, wherever that is: a young wake (she has just appeared under way) was cut straight across the sea
+    const tail = sstep(0, 12 * wl, S[4] - d);   // it thins out to nothing at its end, wherever that is: a young wake (she has just appeared under way) was cut straight across the sea
     const ci = innerWidth(w * WAKE_PAD, k, k < 0 ? -1 : 1) / Math.max(w, 1e-6), cut = (k < 0 ? -1 : 1) * Math.max(1 - sstep(0.62, 1.12, ci), 0.85 * hard); rm[n * 4 + 1] = rm[n * 4 + 3] = cut;
     for (let side = 1; side >= -1; side -= 2) {
       const o = n * 2 + (side > 0 ? 0 : 1), wi = innerWidth(w * WAKE_PAD, k, side), vx = x + kx * wi * side, vz = z + kz * wi * side;
-      pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
+      pos[o * 3] = vx; NUM[0] = vx; NUM[1] = vz; NUM[2] = t; heightIn(); pos[o * 3 + 1] = NUM[0] + 0.05; pos[o * 3 + 2] = vz;
       dat[o * 4] = w > 0 ? side * wi / w : side * WAKE_PAD; dat[o * 4 + 1] = age * (1 - 0.3 * hard); dat[o * 4 + 2] = s * tail * (1 + (k * side < 0 ? 0.6 : -0.2) * hard) * (wi < w ? sstep(0.55, 1, wi / w) : 1); dat[o * 4 + 3] = wl === 1 ? d : d / wl;
     }
     n++;
   }
+  function putAll(t, life) { for (let i = 0; i < trail.length; i++) { const s = trail[i], a = (t - s.t) / life; PT[0] = t; PT[1] = s.x; PT[2] = s.z; PT[3] = s.lx; PT[4] = s.lz; PT[5] = a < 0 ? 0 : a > 1 ? 1 : a; PT[6] = s.s; PT[7] = s.k; put(); } }
   mesh.name = mesh.name || 'tw-wake'; mesh.userData.twOrigin = true; mesh.material.userData.hullCut = true;   // (tests/water/hullcut.mjs)
   return {
     mesh,
@@ -2145,7 +2171,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
     shift(dx, dz) {   // the origin moved (origin.js): the trail and the ribbon drawn from it
       for (const s of trail) { s.x -= dx; s.z -= dz; }
       for (let i = 0; i < pos.length; i += 3) { pos[i] -= dx; pos[i + 2] -= dz; }
-      px -= dx; pz -= dz; g.attributes.position.needsUpdate = true;
+      S[1] -= dx; S[2] -= dz; g.attributes.position.needsUpdate = true;
     },
     // (bx, bz): bow; (lx, lz): unit vector to port; strength 0..1 from boat speed.
     update(t, bx, bz, lx, lz, strength, widthK = 1, lengthK = 1) {
@@ -2160,10 +2186,10 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
         trail.unshift(s);
       }
       while (trail.length && (t - trail[trail.length - 1].t > life || trail.length > WAKE_MAX - 1)) pool.push(trail.pop());
-      D = trailLength(trail, bx, bz);
-      n = 0; d = 0; aft = 0; px = bx; pz = bz;
-      put(t, bx, bz, lx, lz, 0, strength, trail[0]?.k);   // live head pinned to the bow
-      for (let i = 0; i < trail.length; i++) { const s = trail[i]; put(t, s.x, s.z, s.lx, s.lz, clamp((t - s.t) / life, 0, 1), s.s, s.k); }
+      S[4] = trailLength(trail, bx, bz);
+      n = 0; S[0] = 0; S[3] = 0; S[1] = bx; S[2] = bz;
+      PT[0] = t; PT[1] = bx; PT[2] = bz; PT[3] = lx; PT[4] = lz; PT[5] = 0; PT[6] = strength; PT[7] = trail[0]?.k ?? 0; put();   // live head pinned to the bow
+      putAll(t, life);
       g.attributes.position.needsUpdate = g.attributes.aData.needsUpdate = g.attributes.aRim.needsUpdate = true;
       g.setDrawRange(0, Math.max(0, n - 1) * 6);
     },
@@ -2254,17 +2280,19 @@ export function createLongWake(scene, ocean) {
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 1.5; mesh.name = 'tw-long-wake'; scene.add(mesh);   // after the water (1), under the white wake (2)
   const trail = [], pool = [];   // newest first: { x, z, lx, lz, t, s }
-  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0;
-  function put(t, x, z, kx, kz, age, s, k = 0) {
-    d += Math.hypot(x - px, z - pz); px = x; pz = z;
-    const w = kelvinWidth(d / wl, wk), tail = sstep(0, 30 * wl, D - d);
+  const S = new Float64Array(5), heightIn = seaIn(ocean); let n = 0, wk = 1, wl = 1;   // (S: d, px, pz, -, D, as in createWake)
+  function put() {   // (PT: t, x, z, kx, kz, age, s, k)
+    const t = PT[0], x = PT[1], z = PT[2], kx = PT[3], kz = PT[4], age = PT[5], s = PT[6], k = PT[7];
+    const d = S[0] += Math.hypot(x - S[1], z - S[2]); S[1] = x; S[2] = z;
+    const w = kelvinWidth(d / wl, wk), tail = sstep(0, 30 * wl, S[4] - d);
     for (let j = 0; j < 3; j++) {
       const side = j - 1, o = n * 3 + j, wi = innerWidth(w, k, side), vx = x + kx * wi * side, vz = z + kz * wi * side;
-      pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.03; pos[o * 3 + 2] = vz;
+      pos[o * 3] = vx; NUM[0] = vx; NUM[1] = vz; NUM[2] = t; heightIn(); pos[o * 3 + 1] = NUM[0] + 0.03; pos[o * 3 + 2] = vz;
       dat[o * 4] = w > 0 ? side * wi / w : side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s * tail * (wi < w ? sstep(0.55, 1, wi / w) : 1); dat[o * 4 + 3] = d / wl;
     }
     n++;
   }
+  function putAll(t) { for (let i = 0; i < trail.length; i++) { const e = trail[i], a = (t - e.t) / W.life; PT[0] = t; PT[1] = e.x; PT[2] = e.z; PT[3] = e.lx; PT[4] = e.lz; PT[5] = a < 0 ? 0 : a > 1 ? 1 : a; PT[6] = e.s; PT[7] = e.k; put(); } }
   mesh.userData.twOrigin = true;
   return {
     mesh, uniforms,
@@ -2273,7 +2301,7 @@ export function createLongWake(scene, ocean) {
     shift(dx, dz) {   // the origin moved (origin.js)
       for (const e of trail) { e.x -= dx; e.z -= dz; }
       for (let i = 0; i < pos.length; i += 3) { pos[i] -= dx; pos[i + 2] -= dz; }
-      px -= dx; pz -= dz; g.attributes.position.needsUpdate = true;
+      S[1] -= dx; S[2] -= dz; g.attributes.position.needsUpdate = true;
     },
     // (bx, bz): her bow; (lx, lz): unit vector to port; speed in m/s; widthK, lengthK as createWake's (the small boats).
     update(t, bx, bz, lx, lz, speed, widthK = 1, lengthK = 1) {
@@ -2290,10 +2318,10 @@ export function createLongWake(scene, ocean) {
         trail.unshift(e);
       }
       while (trail.length && (t - trail[trail.length - 1].t > W.life || trail.length > M - 1)) pool.push(trail.pop());
-      D = trailLength(trail, bx, bz);
-      n = 0; d = 0; px = bx; pz = bz;
-      put(t, bx, bz, lx, lz, 0, s, trail[0]?.k);
-      for (let i = 0; i < trail.length; i++) { const e = trail[i]; put(t, e.x, e.z, e.lx, e.lz, clamp((t - e.t) / W.life, 0, 1), e.s, e.k); }
+      S[4] = trailLength(trail, bx, bz);
+      n = 0; S[0] = 0; S[1] = bx; S[2] = bz;
+      PT[0] = t; PT[1] = bx; PT[2] = bz; PT[3] = lx; PT[4] = lz; PT[5] = 0; PT[6] = s; PT[7] = trail[0]?.k ?? 0; put();
+      putAll(t);
       g.attributes.position.needsUpdate = g.attributes.aData.needsUpdate = true;
       g.setDrawRange(0, Math.max(0, n - 1) * 12);
     },
@@ -3069,15 +3097,11 @@ export function createBoat(scene, ocean, world) {
         const tx = (target.x - p.x) * c - (target.z - p.z) * s, tz = (target.x - p.x) * s + (target.z - p.z) * c, ty = target.y - p.y;
         if (tx * tx + tz * tz < 18 * 18) {
           const cx = (cam.x - p.x) * c - (cam.z - p.z) * s, cz = (cam.x - p.x) * s + (cam.z - p.z) * c, cy = cam.y - p.y;
-          const head = BOOM_Y + (MAST_TOP - BOOM_Y - 0.3) * st.hoist * (1 - st.reefF);
-          const bx = -BOOM_LEN * Math.sin(st.boom), bz = MAST_Z - BOOM_LEN * Math.cos(st.boom);
-          if (crosses(cx, cy, cz, tx, ty, tz, 0, MAST_Z - 0.6, 0, MAST_Z + 0.6, MAST_TOP + 0.5, MAST_TOP + 0.5)       // the mast
-            || crosses(cx, cy, cz, tx, ty, tz, 0.6, MAST_Z, -0.6, MAST_Z, MAST_TOP + 0.5, MAST_TOP + 0.5)
-            || (st.hoist > 0.2 && crosses(cx, cy, cz, tx, ty, tz, 0, MAST_Z, bx * 1.12, MAST_Z + (bz - MAST_Z) * 1.12, head + 0.4, BOOM_Y + 0.6))   // mainsail
-            || (model.jib.visible && crosses(cx, cy, cz, tx, ty, tz, st.jib * 0.5, BOW_Z + 0.2, 0, MAST_Z, 1.4, 7.6))) want = 0.16;               // jib
+          if (crosses(cx, cy, cz, tx, ty, tz, 0, MAST_Z - 0.45, 0, MAST_Z + 0.45, MAST_TOP + 0.5, MAST_TOP + 0.5)       // the mast
+            || crosses(cx, cy, cz, tx, ty, tz, 0.45, MAST_Z, -0.45, MAST_Z, MAST_TOP + 0.5, MAST_TOP + 0.5)) want = GHOST;
         }
-        // every other sail: tried eight times a second, and held a little so that a luffing edge does not make it flicker
-        if (want === 1 && tz > -18 && tz < ((model.geom && model.geom.bow) || BOW_Z) + 6 && tx * tx < 144) { if ((st.clothT = (st.clothT || 0) - (dt || 0.016)) <= 0) { st.clothT = 0.125; if (clothBetween(model, cam, target)) st.clothOn = 4; else if (st.clothOn) st.clothOn--; } if (st.clothOn) want = 0.16; }
+        // the sails, cloth by cloth: tried eight times a second, and held a little so that a luffing edge does not make it flicker
+        if (want === 1 && tz > -18 && tz < ((model.geom && model.geom.bow) || BOW_Z) + 6 && tx * tx < 144) { if ((st.clothT = (st.clothT || 0) - (dt || 0.016)) <= 0) { st.clothT = 0.125; if (clothBetween(model, cam, target)) st.clothOn = 4; else if (st.clothOn) st.clothOn--; } if (st.clothOn) want = GHOST; }
       }
       st.fade += (want - st.fade) * Math.min(1, (dt || 0.016) * 7);
       if (Math.abs(st.fade - st.fadeSet) > 0.004 || (want === 1 && st.fade > 0.996 && st.fadeSet !== 1)) {

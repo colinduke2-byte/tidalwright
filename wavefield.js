@@ -36,6 +36,7 @@ export const FIELD = {
   wash: 0.6,                 // m: what is left of it at the water's edge runs up the beach as if there were this much more water
   surge: [0.85, 1.2, 2.0],   // m: and a storm's swell (amplitude from .. to, m) runs up as if there were this much more yet; only in water a wader stands in
   edge: 0.12,
+  berth: [22, 75],            // m: round your own boat made fast on an open shore in a storm the sea keeps what it was (weather.js setLee): whole within the first, gone at the second
   shoalMax: 1.35,
   budget: 1.1,               // ms a frame
   title: 4,                 // and while the title shows, for the saved place (expect)
@@ -124,8 +125,9 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
   const texP = new THREE.DataTexture(new Float32Array(N * N), N, N, THREE.RedFormat, THREE.FloatType); texP.minFilter = texP.magFilter = THREE.LinearFilter; texP.generateMipmaps = false; texP.name = 'tw-wavefield-psi';   // the stream function: which streamline a place lies on (ocean.js draws the smooth lanes along them)
   let front = new Float32Array(N * N * CH), back = new Float32Array(N * N * CH);
   const B = 16, BN = N / B; let live = new Uint8Array(BN * BN), liveB = new Uint8Array(BN * BN);
-  const uniforms = { uFldA: { value: tex[0] }, uFldB: { value: tex[1] }, uFldC: { value: tex[2] }, uFldP: { value: texP }, uFldR: { value: new THREE.Vector4(0, 0, 1 / (N * C), 0) }, uTwSea: SEA.u, uTwFlow: { value: new THREE.Vector4(0, 0, 0, 0) } };   // uTwFlow: how hard the stream runs now (-1 .. 1, + the flood), the wind's way (x, z) times its share in wind against stream
-  const FLOW = uniforms.uTwFlow.value;
+  const uniforms = { uFldA: { value: tex[0] }, uFldB: { value: tex[1] }, uFldC: { value: tex[2] }, uFldP: { value: texP }, uFldR: { value: new THREE.Vector4(0, 0, 1 / (N * C), 0) }, uTwSea: SEA.u, uTwFlow: { value: new THREE.Vector4(0, 0, 0, 0) }, uFldLee: { value: new THREE.Vector4(0, 0, 0, 0) } };   // uTwFlow: how hard the stream runs now (-1 .. 1, + the flood), the wind's way (x, z) times its share in wind against stream
+  const FLOW = uniforms.uTwFlow.value, LEE = uniforms.uFldLee.value;   // LEE: where (x, z), how much of the waves' height is taken there
+  const leeAt = (x, z) => (LEE.z > 0 ? 1 - LEE.z * (1 - sm(FIELD.berth[0], FIELD.berth[1], Math.hypot(x - LEE.x, z - LEE.y))) : 1);
   let world = null, wx = 0, wz = 0, on = false, nx = 0, nz = 0, row = -1, stale = false, lastF = null, sig = '', lastIsles = null, hope = null;
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const neutral = (a, o) => { a[o] = a[o + 1] = a[o + 2] = a[o + 4] = a[o + 5] = a[o + 6] = a[o + 10] = a[o + 11] = 0; a[o + 3] = a[o + 7] = a[o + 8] = 1; a[o + 9] = 60; };
@@ -288,7 +290,8 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
   const S = new Float64Array(CH);
   function nearIn() {
     if (!uniforms.uFldR.value.w) return false;
-    const x = NUM[0], z = NUM[1], i = Math.floor((x + ORIGIN.x) / C + 0.5) - wx + N / 2, j = Math.floor((z + ORIGIN.z) / C + 0.5) - wz + N / 2;
+    const x = NUM[0], z = NUM[1]; if (LEE.z > 0 && (x - LEE.x) * (x - LEE.x) + (z - LEE.y) * (z - LEE.y) < FIELD.berth[1] * FIELD.berth[1]) return true;
+    const i = Math.floor((x + ORIGIN.x) / C + 0.5) - wx + N / 2, j = Math.floor((z + ORIGIN.z) / C + 0.5) - wz + N / 2;
     return i > 0 && j > 0 && i < N - 1 && j < N - 1 && live[(j >> 4) * BN + (i >> 4)] === 1;
   }
   function atIn() {
@@ -298,12 +301,15 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
     for (let c = 0; c < 12; c++) S[c] = front[o + c] * w00 + front[o + CH + c] * w10 + front[o + r + c] * w01 + front[o + r + CH + c] * w11;
     S[9] += SEA.y;
     if (FLOW.x !== 0 && (S[10] !== 0 || S[11] !== 0)) { const q = clamp(-(S[10] * FLOW.y + S[11] * FLOW.z) * FLOW.x, -1, 1); S[8] *= 1 + STREAM.chop * q; S[7] *= 1 + STREAM.chop21 * q; }   // (as twField has it; 10 and 11 stay the full flood's)
+    if (LEE.z > 0) { const q = leeAt(x, z); S[3] *= q; S[7] *= q; S[8] *= q; }
     return S;
   }
   const nearOwn = (x, z) => { NUM[0] = x; NUM[1] = z; return nearIn(); }, atOwn = (x, z) => { NUM[0] = x; NUM[1] = z; return atIn(); };
   let nearFn = nearOwn, atFn = atOwn;
   const F = {
     quiet: null,   // { x, z, r, at(x, z) -> 0..1 } in local metres: where something on the water stills it (setQuiet)
+    /** Round (x, z) (local metres) the waves are k (0..1) lower than the field has them; k 0: nothing. leeAt: what is left of them at a place. */
+    setLee(x, z, k) { LEE.set(x, z, k > 0.001 ? k : 0, 0); }, leeAt,
     setQuiet(q) { F.quiet = q || null; stale = true; },
     uniforms, patches, any: false, enabled: true, busy: () => queue.length > 0 || row >= 0 || stale,
     attach(w) { if (w === world) return; world = w; patches.clear(); sig = ''; },
@@ -360,7 +366,7 @@ export function hills(h, s) { return sm(FIELD.hill[0], FIELD.hill[1], h) * sm(0.
 // wave's strength), fldC (short strength, depth, what is left unbroken, 0..1 how much the swell is breaking here).
 // uFldS: the swell's amplitude now (m; ocean.js), waves TWA(i) and TWP(i) are wave i's strength and lead.
 export const WAVEFIELD_GLSL = /* glsl */`
-  ${TW_SEA_GLSL}uniform vec4 uFldR; uniform float uFldS; uniform vec4 uTwFlow; vec2 fldW = vec2(0.0);   // fldW: the stream now (m/s), for a vertex shader
+  ${TW_SEA_GLSL}uniform vec4 uFldR; uniform float uFldS; uniform vec4 uTwFlow, uFldLee; vec2 fldW = vec2(0.0);   // fldW: the stream now (m/s), for a vertex shader
   vec4 fldA = vec4(0.0, 0.0, 0.0, 1.0), fldB = vec4(0.0, 0.0, 0.0, 1.0), fldC = vec4(1.0, 60.0, 1.0, 0.0);
   #ifndef TW_FIELD_VARYING   // (a fragment shader takes the numbers from the vertices, and keeps its texture units)
   uniform sampler2D uFldA, uFldB, uFldC;
@@ -369,7 +375,8 @@ export const WAVEFIELD_GLSL = /* glsl */`
     vec2 uv = (p - uFldR.xy) * uFldR.z + 0.5;
     if (min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) < 0.004) return;
     fldA = texture2D(uFldA, uv); fldB = texture2D(uFldB, uv); fldC = texture2D(uFldC, uv); fldC.y += uTwSea; fldW = fldC.zw * uTwFlow.x;
-    float o = clamp(-dot(fldW, uTwFlow.yz), -1.0, 1.0); fldC.x *= 1.0 + ${STREAM.chop.toFixed(2)} * o; fldB.w *= 1.0 + ${STREAM.chop21.toFixed(2)} * o;   // wind against stream: short and steep; with it: laid flat
+    float o = clamp(-dot(fldW, uTwFlow.yz), -1.0, 1.0); fldC.x *= 1.0 + ${STREAM.chop.toFixed(2)} * o; fldB.w *= 1.0 + ${STREAM.chop21.toFixed(2)} * o;
+    if (uFldLee.z > 0.0) { o = 1.0 - uFldLee.z * (1.0 - smoothstep(${FIELD.berth[0].toFixed(1)}, ${FIELD.berth[1].toFixed(1)}, distance(p, uFldLee.xy))); fldA.w *= o; fldB.w *= o; fldC.x *= o; }   // wind against stream: short and steep; with it: laid flat
     float r = uFldS * fldA.w; r /= ${FIELD.steep.toFixed(2)} * (max(fldC.y, 0.0) + ${FIELD.wash.toFixed(2)} + ${FIELD.surge[0].toFixed(2)} * smoothstep(${FIELD.surge[1].toFixed(2)}, ${FIELD.surge[2].toFixed(2)}, r) * (1.0 - smoothstep(0.4, 1.6, fldC.y))); r *= r; r *= r;
     fldC.z = 1.0 / sqrt(sqrt(1.0 + r));
     r = uFldS * fldA.w / (${FIELD.steep.toFixed(2)} * (max(fldC.y, 0.0) + ${FIELD.edge.toFixed(2)})); r *= r; r *= r; fldC.w = r / (1.0 + r);

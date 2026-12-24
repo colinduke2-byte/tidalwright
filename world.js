@@ -3,6 +3,7 @@
 // (centre REEF), sunken wreck on the reef drop-off, channel running south from the cove.
 import { boomSolids } from './boom-cover.js';
 import * as THREE from 'three';
+import { HY, hypot2In } from './hypot.js';
 import { NUM } from './regs.js';   // numbers handed over without garbage
 import { ringOn } from './islands/common.js';
 import { crownShaft } from './shore.js';
@@ -104,7 +105,7 @@ const RM = new Float64Array([NaN, NaN, 0]);
 function maskIn() {   // RM[2] at AT's place
   const x = AT[0], z = AT[1]; if (RM[0] === x && RM[1] === z) return;
   NUM[0] = x * 0.02 + 7; NUM[1] = z * 0.02 + 1; noises(1);
-  const q = 1 - Math.hypot((x - REEF.x) / REEF.rx, (z - REEF.z) / REEF.rz) + 0.22 * NUM[0];
+  HY[0] = (x - REEF.x) / REEF.rx; HY[1] = (z - REEF.z) / REEF.rz; hypot2In(); const q = 1 - HY[0] + 0.22 * NUM[0];
   RM[0] = x; RM[1] = z; RM[2] = sm(0.0, 0.42, q);
 }
 function reefMask(x, z) { AT[0] = x; AT[1] = z; maskIn(); return RM[2]; }
@@ -129,7 +130,7 @@ function oldSea() {   // AT[3] at AT's place and coast distance: the shelf, the 
 }
 function seaShelf() {
   const x = AT[0], z = AT[1], s = AT[2];
-  const se = (x * 0.82 - z * 0.57) / (Math.hypot(x, z) + 1e-3); // pull the drop-off in towards the south-east
+  HY[0] = x; HY[1] = z; hypot2In(); const se = (x * 0.82 - z * 0.57) / (HY[0] + 1e-3); // pull the drop-off in towards the south-east
   const u = x * 0.04, v = z * 0.04, f2 = 2.03 * 2.03;
   NUM[0] = x * 0.012 + 5; NUM[1] = z * 0.012; NUM[2] = x * 0.05 + 2; NUM[3] = z * 0.05 + 8; NUM[4] = x * 0.01 + 20; NUM[5] = z * 0.01;
   NUM[6] = u; NUM[7] = v; NUM[8] = u * 2.03 + 17.3; NUM[9] = v * 2.03 - 9.1; NUM[10] = u * f2 + 2 * 17.3; NUM[11] = v * f2 - 2 * 9.1; noises(6);   // (the last three: fbm at (u, v), three octaves)
@@ -149,20 +150,20 @@ function seaChannel() { // channel from the cove out to deep water
   const x = AT[0], z = AT[1], h = AT[3], d = Math.abs(x - channelCx(z)), w = Math.exp(-(d / 17) * (d / 17)) * sm(-26, -66, z);
   NUM[0] = x * 0.1; NUM[1] = z * 0.1; noises(1); AT[3] = mix(h, Math.min(h, -4.4 - 0.03 * (-z - 40) - 0.4 * NUM[0]), w);
 }
-function rippleIn(h) { // AT[4] at AT's place: sand ripples, -1..1, strongest on the open shallows
-  AT[4] = 0; const x = AT[0], z = AT[1], d = -h; if (d < 0.3) return;
+function rippleIn() { // AT[4] at AT's place and height (AT[3]): sand ripples, -1..1, strongest on the open shallows
+  AT[4] = 0; const x = AT[0], z = AT[1], d = -AT[3]; if (d < 0.3) return;
   maskIn(); NUM[0] = x * 0.04 + 1; NUM[1] = z * 0.04 + 6; NUM[2] = x * 0.02; NUM[3] = z * 0.02; NUM[4] = x * 0.1; NUM[5] = z * 0.1; noises(3);
   const A = sm(0.3, 1.5, d) * (1 - sm(6, 13, d)) * (1 - 0.9 * RM[2]) * sm(-0.6, 0.05, NUM[0]);
   if (A <= 0.001) return;
   AT[4] = Math.sin((x * 0.82 + z * 0.57) * (TAU / 5.2) + 3.5 * NUM[1] + 1.4 * NUM[2]) * A;
 }
-function ripple(x, z, h) { AT[0] = x; AT[1] = z; rippleIn(h); return AT[4]; }
+function ripple(x, z, h) { AT[0] = x; AT[1] = z; AT[3] = h; rippleIn(); return AT[4]; }
 function padIn() {
   const dx = AT[0] - wreck.x, dz = AT[1] - wreck.z, R = wreck.padR + 9; if (dx > R || dx < -R || dz > R || dz < -R) return;
   const d = Math.hypot(dx, dz); if (d > wreck.padR + 8) return;
   AT[3] = mix(wreck.h, AT[3], sm(wreck.padR - 6, wreck.padR + 8, d) * 0.98 + 0.0);
 }
-function terrainAt(x, z) { AT[0] = x; AT[1] = z; baseIn(); padIn(); const h = AT[3]; rippleIn(h); return h + 0.15 * AT[4]; }
+function terrainAt(x, z) { AT[0] = x; AT[1] = z; baseIn(); padIn(); const h = AT[3]; rippleIn(); return h + 0.15 * AT[4]; }
 function groundAt(x, z) { const h = terrainAt(x, z); return REEF_PLAN ? REEF_PLAN.solidTop(x, z, h) : h; }   // terrain plus the reef's rock heads
 
 // ---------- terrain colours ----------

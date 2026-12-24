@@ -393,7 +393,7 @@ function shrubGeo(seed, gs, hi, big = 1, flowers, lod = false) {
   return b.geometry(true);
 }
 libAdd('shrubA', () => shrubGeo(21, [C('#4f9e55'), C('#68b562'), C('#3f8a4a')], C('#b4e68a')), 'leaf', true, () => shrubGeo(21, [C('#4f9e55'), C('#68b562'), C('#3f8a4a')], C('#b4e68a'), 1, null, true));
-libAdd('shrubB', () => shrubGeo(22, [C('#5a9a48'), C('#7cb85a')], C('#c8e88c'), 0.8, C('#ff8fa3')), 'leaf', true, () => shrubGeo(22, [C('#5a9a48'), C('#7cb85a')], C('#c8e88c'), 0.8, C('#ff8fa3'), true));
+libAdd('shrubB', () => shrubGeo(22, [C('#5a9a48'), C('#7cb85a')], C('#c8e88c'), 0.8, C('#ff8fa3')), 'leaf', true, () => shrubGeo(22, [C('#5a9a48'), C('#7cb85a')], C('#86b85e'), 0.8, C('#ff8fa3'), true));   // (from far off the pale tips are all one sees of it: at the near colour a stand of them shone on Emberpeak's dark slope)
 libAdd('gorse', () => shrubGeo(23, [C('#4f6e3a'), C('#5e7d40')], C('#9fb466'), 0.85, C('#ffd23d')), 'leaf', true, () => shrubGeo(23, [C('#4f6e3a'), C('#5e7d40')], C('#9fb466'), 0.85, C('#ffd23d'), true));
 libAdd('heath', () => shrubGeo(24, [C('#6d6a44'), C('#7f7a4c'), C('#5c5e3c')], C('#a8a070'), 0.7, C('#b58ad0')), 'leaf', true, () => shrubGeo(24, [C('#6d6a44'), C('#7f7a4c'), C('#5c5e3c')], C('#a8a070'), 0.7, C('#b58ad0'), true));
 libAdd('saltbush', () => shrubGeo(25, [C('#7f9a86'), C('#94ad98')], C('#c9dccb'), 0.7), 'leaf', true, () => shrubGeo(25, [C('#7f9a86'), C('#94ad98')], C('#c9dccb'), 0.7, null, true));
@@ -403,7 +403,7 @@ function tuftGeo(seed, n, h, w, c0, c1, spread = 0.25, lod = false) {
   const b = new Builder(seed), rng = b.rng, tc = new THREE.Color();
   for (let i = 0; i < n; i++) {
     const a = rng() * TAU, lean = 0.25 + rng() * 0.5, H = h * (0.5 + rng() * 0.7), ox = (rng() - 0.5) * spread, oz = (rng() - 0.5) * spread, W = w * (0.75 + rng() * 0.5) * (lod ? 2.7 : 1), sh = 0.88 + rng() * 0.24;
-    if (lod && i % 3) continue;
+    if (lod && i % 3 !== 2) continue;   // (these keep the tuft's outline)
     const c = [0, 0.55, 1].map((s) => new V3(ox + Math.sin(a) * lean * H * s * s, H * s * (1 - 0.12 * s * lean), oz + Math.cos(a) * lean * H * s * s));
     b.add(tipGeo(c, [new V3(Math.cos(a), 0, -Math.sin(a))], [W, W * 0.85, 0]), null, (v) => lerpC(c0, c1, v.y / h, tc).multiplyScalar(sh), { sway: (v) => Math.max(0, v.y) * 0.12 });
   }

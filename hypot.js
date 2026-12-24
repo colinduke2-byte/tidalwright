@@ -34,3 +34,9 @@ export function hypot3In() {
   }
   HY[0] = own(HY[0], HY[1], HY[2]);
 }
+/** The same for two numbers: in HY[0] and HY[1], the length in HY[0]. */
+export function hypot2In() {
+  const a = Math.abs(HY[0]), b = Math.abs(HY[1]), m = a > b ? a : b;
+  if (m > 0 && m < Infinity) { const p = a / m, q = b / m, s = Math.sqrt(p * p + q * q) * m; if (s === s) { HY[0] = s; return; } }
+  HY[0] = own(HY[0], HY[1]);
+}

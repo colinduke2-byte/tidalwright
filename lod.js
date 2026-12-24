@@ -103,17 +103,19 @@ export function instancesOf(im) {
 // - world.js (terrain tiles, then the island being built) runs first and keeps its own rule (the tiles get 2 ms while an
 //   island builds): it takes as a free taker, booked but not cut, so it builds exactly as fast as before and everyone after
 //   it shares what it left, as with the old FRAME_WORK. A teleport or a loading screen takes free too.
-// - Turns: two takers with long steps (4 ms and more) do not land in one frame: the later one waits, and the next frame is its own
-//   (the island being built takes part: { free, turns }). Neither waits two frames running.
+// - Turns: a taker costs its grant and what its steps lately ran past it (extra). A near one whose steps run a millisecond or more past their grant
+//   waits when that does not fit in what is left of the frame, or when another has waited longer; so two of them do not land in one frame, they go round
+//   in turn, and none waits more than queueMax frames. One that keeps to its grant never waits. (The island being built takes part: { free, turns };
+//   it waits one frame at most.)
 // - Generators with their own clocks (shore.js makePace, island-life.js newPace, guides.js clockFor) also stop at their
 //   next yield once frameBudget.over() says the running taker used its grant (never for a free taker: world.js island
 //   builds keep their own 3 ms chunks, so an island loads exactly as on main).
 // - A taker that takes twice with no begin() between (a test calling update() in a loop) starts a new frame itself.
 /** Distance (m) a taker counts as when it gives none: what it builds is usually that far from the player. */
-export const REACH = { terrain: 0, islands: 0, town: 0, 'island-life': 0, guides: 300, reef: 300, 'reef-life': 300, wrecks: 400, 'kelp-props': 400,
+export const REACH = { terrain: 0, islands: 0, town: 0, refit: 0, 'island-life': 0, guides: 300, reef: 300, 'reef-life': 300, wrecks: 400, 'kelp-props': 400,
   corals: 300, 'coral-life': 300, zones: 1000, kelp: 1000, critters: 1000, 'guides-site': 1500, landproxy: 2000, veil: 3000, map: 5000 };
 export const NEAR_M = 400;
-export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refeed = 3, nearM = NEAR_M, capMs = frameMs, reach = REACH, now = () => performance.now() } = {}) {
+export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refeed = 3, nearM = NEAR_M, capMs = frameMs, overMs = 1, queueMax = 4, reach = REACH, now = () => performance.now() } = {}) {
   const takers = new Map(), stack = [];
   let frame = 1, spent = 0, budget = frameMs;
   const stats = { frame: 1, spent: 0, budget: frameMs, frames: 0, over: 0, worst: 0, takers: {} };
@@ -121,7 +123,7 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
     let T = takers.get(name);
     if (!T) {
       const base = name.split(':')[0];
-      T = { name, base: reach[base] ?? 1000, key: 0, near: false, free: false, frame: 0, own: 0, grant: 0, hungry: 0, spent: 0, total: 0, max: 0, granted: 0, refused: 0, firsts: 0, peak: 0, waited: false };
+      T = { name, base: reach[base] ?? 1000, key: 0, near: false, free: false, frame: 0, own: 0, grant: 0, hungry: 0, spent: 0, total: 0, max: 0, granted: 0, refused: 0, firsts: 0, peak: 0, last: 0, extra: 0, waited: 0 };
       takers.set(name, T); stats.takers[name] = T;
     }
     return T;
@@ -143,8 +145,12 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
     for (const U of takers.values()) if (U !== T && U.near && !U.free && U.frame >= frame - 1 && U.key < T.key) return false;   // free ones are not capped
     return true;
   }
-  // another long-stepping near taker that was made to wait last frame and has not taken yet in this one
-  function turnOf(T) { for (const U of takers.values()) if (U !== T && U.waited && U.frame === frame - 1 && U.peak + T.peak > budget + 2) return true; return false; }
+  // another taker that has waited longer than this one and has not taken yet in this frame: the frame is its, unless both fit
+  function turnOf(T) { for (const U of takers.values()) if (U !== T && U.waited > T.waited && U.frame === frame - 1 && U.extra >= 1 && U.peak + T.peak > budget + overMs) return true; return false; }
+  // the island being built leaves a frame only to a taker whose steps are long just now (last: a peak that is soon forgotten): every frame it gives away it is complete later
+  function islandWaits(T) { if (T.last >= 2) for (const U of takers.values()) if (U !== T && U.waited > 0 && U.frame === frame - 1 && U.last >= 4 && U.last + T.last > budget + 2) return true; return false; }
+  /** Must T leave this frame to others? What was built already and its next step do not fit in one, or somebody has waited longer. */
+  const leaves = (T, g) => T.waited < queueMax && T.extra >= 1 && ((spent >= 1 && spent + g + T.extra > budget + overMs) || turnOf(T));
   const L = {
     stats, nearM,
     /** Start a frame: `ms` of building for every taker together. */
@@ -160,28 +166,26 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
     take(name, own, opt = false) {
       const T = get(name), o = typeof opt === 'object' && opt ? opt : { free: !!opt };
       if (T.frame === frame) L.begin(budget);   // a second take in one frame: there was no begin(), so this is a new frame
-      if (T.frame < frame - 1) { T.hungry = 0; T.waited = false; }    // it had no work for a while: a fresh start
+      if (T.frame < frame - 1) { T.hungry = 0; T.waited = 0; }    // it had no work for a while: a fresh start
       T.frame = frame; T.own = own; T.free = !!o.free;
       T.key = (Number.isFinite(o.d) ? Math.max(0, o.d) : T.base) * (o.seen ? 0.5 : 1); T.near = T.key <= nearM;
       let g;
       if (o.free) {   // a free taker that asks for turns (the island being built) leaves this frame to a long-stepping near one that waited for it
-        const waits = !!o.turns && !T.waited && T.peak >= 2 && turnOf(T);
-        g = waits ? 0 : own; T.waited = waits;
+        const waits = !!o.turns && !T.waited && islandWaits(T);
+        g = waits ? 0 : own; T.waited = waits ? 1 : 0;
       }
       else {
         const least = Math.min(floorMs, own), first = T.hungry >= starve;
         // over-spend cap: once the frame is `capMs` past its budget, only the nearest near taker (and a starved one) still
         // starts; the other near takers wait for the next frame, so near work spreads over frames instead of piling up
         const capped = T.near && !first && spent - budget >= capMs && !nearest(T);
-        // one long step a frame: a near taker whose steps have lately run long (peak: 4 ms or more, whatever its grant) waits when others have built
-        // already and its next step would take the frame 2 ms past the budget; and one that built last frame leaves this one to another that
-        // waited then. So two of them take turns, and neither waits two frames running
-        const waits = T.near && !first && !T.waited && T.peak >= 4 && ((spent >= 1 && spent + T.peak > budget + 2) || turnOf(T));
+        // one long step a frame (Turns, above)
         g = Math.min(own, budget - spent - (first ? 0 : reserved(T)));
+        const waits = !first && leaves(T, Math.max(least, g));
         if (capped || waits) g = 0;
         else if (T.near || first) g = Math.max(least, g);
         else if (g < least) g = 0;
-        T.waited = g > 0 ? false : waits;
+        T.waited = g > 0 ? 0 : waits ? T.waited + 1 : T.waited;
         if (first) T.firsts++;
         // fed: hunger resets, except after going first, when it drops back only REFEED frames: a far taker shut out by a
         // long run of busy frames then builds every REFEED + 1 frames, not every 31
@@ -199,7 +203,7 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
       if (!(ms > 0)) ms = 0;
       for (const e of stack) e.inner += ms;   // takers this one ran inside do not count it twice
       spent += ms; stats.spent = spent;
-      T.spent = ms; T.total += ms; if (ms > T.max) T.max = ms; if (T.grant > 0) T.peak = Math.max(ms, T.peak * 0.9);
+      T.spent = ms; T.total += ms; if (ms > T.max) T.max = ms; if (T.grant > 0) { T.peak = Math.max(ms, T.peak * 0.97); T.last = Math.max(ms, T.last * 0.9); T.extra = Math.max(ms - T.grant, T.extra * 0.97); }
       return ms;
     },
     /** take, fn(ms) when there is a grant, spend. Returns the grant. */

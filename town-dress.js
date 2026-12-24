@@ -331,16 +331,16 @@ export function* dressHouseSteps(K, f, sp, box, obstacles, over = () => false) {
 function crane(P) {
   P.lathe(0, 0, 0, [[0.36, 0], [0.34, 0.16], [0.2, 0.2], [0.13, 0.26], [0.11, 2.9], [0.15, 2.92], [0.15, 3.02], [0, 3.1]], 8, (x, y, z) => mul(PAL.iron, 0.9 + 0.4 * vnoise(x * 6, z * 6 + y * 2, 3)));
   P.beam([0, 0.85, 0.08], [0, 3.05, 2.05], 0.13, lin('#44576a'), 0.15); P.beam([0, 2.95, 0.05], [0, 3.1, 2.05], 0.035, PAL.iron); P.beam([0, 1.7, 0.1], [0, 1.95, 1.05], 0.07, lin('#44576a'));
-  P.push(0, 3.06, 2.08, 0, 0, Math.PI / 2); P.lathe(0, -0.05, 0, [[0, 0], [0.13, 0], [0.1, 0.05], [0.13, 0.1], [0, 0.1]], 8, PAL.iron); P.pop();
+  P.push(0, 3.06, 2.08, 0, 0, Math.PI / 2); P.lathe(0, -0.05, 0, [[0, 0], [0.13, 0], [0.1, 0.05], [0.13, 0.1], [0, 0.1]], 6, PAL.iron); P.pop();
   // the crab on the post: drum, a toothed wheel, two crank handles
-  P.push(0, 1.05, -0.2, 0, 0, Math.PI / 2); P.lathe(0, -0.22, 0, [[0.05, -0.12], [0.05, 0], [0.13, 0], [0.13, 0.36], [0.27, 0.36], [0.27, 0.41], [0.05, 0.41], [0.05, 0.56]], 8, (x, y, z) => mul(mix(PAL.iron, PAL.rope, 0.3), 0.8 + 0.4 * hash(Math.floor(x * 9), Math.floor(z * 9)))); P.pop();
+  P.push(0, 1.05, -0.2, 0, 0, Math.PI / 2); P.lathe(0, -0.22, 0, [[0.05, -0.12], [0.05, 0], [0.13, 0], [0.13, 0.36], [0.27, 0.36], [0.27, 0.41], [0.05, 0.41], [0.05, 0.56]], 6, (x, y, z) => mul(mix(PAL.iron, PAL.rope, 0.3), 0.8 + 0.4 * hash(Math.floor(x * 9), Math.floor(z * 9)))); P.pop();
   for (const s of [-1, 1]) { P.beam([s * 0.34, 1.05, -0.2], [s * 0.34, 1.05 + s * 0.3, -0.3], 0.035, PAL.iron); P.beam([s * 0.34, 1.05 + s * 0.3, -0.3], [s * 0.52, 1.05 + s * 0.3, -0.3], 0.045, PAL.woodL); P.box(s * 0.17, 1.0, -0.1, 0.05, 0.34, 0.3, PAL.iron); }
   P.beam([0, 1.18, -0.2], [0, 3.16, 2.02], 0.022, PAL.rope); P.beam([0, 3.0, 2.2], [0, 1.62, 2.2], 0.022, PAL.rope); P.box(0, 1.58, 2.2, 0.09, 0.16, 0.07, PAL.iron);
 }
 /** Two or three turns of rope round a bollard at the frame's origin, and the tail lying on the stones. */
 function ropeTurns(P, seed) {
   const n = 2 + (hash(seed, 81) < 0.5 ? 1 : 0), prof = []; for (let i = 0; i < n; i++) prof.push([0.155, 0.13 + i * 0.075], [0.205, 0.165 + i * 0.075]); prof.push([0.15, 0.14 + n * 0.075]);
-  P.lathe(0, 0, 0, prof, 8, (x, y) => mul(PAL.rope, 0.78 + 0.4 * hash(Math.floor(y * 27), seed)));
+  P.lathe(0, 0, 0, prof, 7, (x, y) => mul(PAL.rope, 0.78 + 0.4 * hash(Math.floor(y * 27), seed)));
 }
 /** A beam scale on a tripod, a brass dial and a pan with a box of fish in it. */
 function tripodScale(P) {
@@ -349,20 +349,20 @@ function tripodScale(P) {
   P.push(0, 1.6, -0.03, 0, Math.PI / 2, 0); P.lathe(0, 0, 0, [[0, 0], [0.16, 0], [0.16, 0.07], [0.13, 0.08], [0, 0.08]], 10, PAL.brass); P.pop();
   P.box(0, 1.6, 0.055, 0.2, 0.2, 0.008, lin('#f4efe0')); P.box(0.02, 1.63, 0.062, 0.016, 0.12, 0.006, PAL.iron, { rz: -0.5 });
   for (const [x, z] of [[-0.22, -0.16], [0.22, -0.16], [0, 0.22]]) P.beam([0, 1.43, 0], [x, 0.84, z], 0.014, PAL.iron);
-  P.lathe(0, 0.78, 0, [[0, 0], [0.24, 0.01], [0.32, 0.08], [0.3, 0.08], [0, 0.03]], 8, mul(PAL.brass, 0.7));
+  P.lathe(0, 0.78, 0, [[0, 0], [0.24, 0.01], [0.32, 0.08], [0.3, 0.08], [0, 0.03]], 7, mul(PAL.brass, 0.7));
   P.push(0, 0.84, 0, 0.3); P.box(0, 0.05, 0, 0.36, 0.1, 0.24, lin('#c9d3cf')); for (let i = 0; i < 4; i++) P.box((i - 1.5) * 0.08, 0.115, 0, 0.055, 0.04, 0.21, mul(lin('#9fb0bc'), 0.8 + 0.4 * hash(i, 83)), { ry: 0.15 * (i - 1.5) }); P.pop();
 }
 /** A sack barrow standing on its toe with boxes on it. */
 function sackBarrow(P, seed) {
   for (const s of [-1, 1]) {
     P.beam([s * 0.2, 0.05, 0], [s * 0.24, 1.25, -0.16], 0.05, PAL.woodD); P.beam([s * 0.24, 1.25, -0.16], [s * 0.25, 1.36, -0.32], 0.045, PAL.woodL);
-    P.push(s * 0.29, 0.13, -0.08, 0, 0, Math.PI / 2); P.lathe(0, -0.03, 0, [[0, 0], [0.13, 0], [0.13, 0.06], [0, 0.06]], 8, PAL.iron); P.pop();
+    P.push(s * 0.29, 0.13, -0.08, 0, 0, Math.PI / 2); P.lathe(0, -0.03, 0, [[0, 0], [0.13, 0], [0.13, 0.06], [0, 0.06]], 7, PAL.iron); P.pop();
   }
   for (let i = 0; i < 4; i++) P.box(0, 0.25 + i * 0.27, -0.02 - i * 0.035, 0.42, 0.05, 0.035, PAL.woodD);
   P.box(0, 0.03, 0.14, 0.42, 0.025, 0.28, PAL.iron);
-  for (let i = 0; i < 3; i++) { P.push(0, 0.045 + i * 0.22, 0.2 - i * 0.02, (hash(i, seed) - 0.5) * 0.12); prop.fishBox(P, i + seed); P.pop(); }
+  for (let i = 0; i < 3; i++) { P.push(0, 0.045 + i * 0.22, 0.2 - i * 0.02, (hash(i, seed) - 0.5) * 0.12); prop.fishBox(P, i + seed, i === 2 ? 1 + seed % 2 * 2 : -1); P.pop(); }
 }
-const stack = (P, n, seed, yaw = 0.16) => { for (let i = 0; i < n; i++) { P.push((hash(i, seed, 84) - 0.5) * 0.06, i * 0.22, 0, (hash(i, seed, 85) - 0.5) * yaw * 2); prop.fishBox(P, i + seed); P.pop(); } };
+const stack = (P, n, seed, yaw = 0.16) => { for (let i = 0; i < n; i++) { P.push((hash(i, seed, 84) - 0.5) * 0.06, i * 0.22, 0, (hash(i, seed, 85) - 0.5) * yaw * 2); prop.fishBox(P, i + seed, i === n - 1 ? [3, 0, 1, 1, 0, 3, 0][seed * 3 % 7] : -1); P.pop(); } };
 /** Nets (or a tan sail) hung to dry between poles. pts: the poles' feet in the frame, [x, y, z], in a line; top: the rail's height. */
 function dryingRail(P, pts, top, kind, seed) {
   const n = pts.length, A = pts[0], B = pts[n - 1], at = (t, y, o = 0) => [A[0] + (B[0] - A[0]) * t + o, y, A[2] + (B[2] - A[2]) * t];
@@ -374,7 +374,7 @@ function dryingRail(P, pts, top, kind, seed) {
     for (let i = 0; i < cols; i++) { const p = q(i, 3); P.beam(p, [p[0] + 0.05, p[1] - 0.24, p[2]], 0.02, PAL.rope); }
     return;
   }
-  const cols = 10, c = NETS[Math.floor(hash(seed, 86) * 2)], low = (i) => 1.25 + 0.4 * Math.abs(Math.sin(i * 0.9 + seed));
+  const cols = 8, c = NETS[Math.floor(hash(seed, 86) * 2)], low = (i) => 1.25 + 0.4 * Math.abs(Math.sin(i * 0.9 + seed));
   const q = (i, r) => { const t = 0.03 + 0.94 * i / cols; return at(t, top - 0.02 - low(i) * r / 3, 0.05 + 0.1 * Math.sin(i * 1.7 + r)); };
   for (let i = 0; i < cols; i++) for (let r = 0; r < 3; r++) { if (r === 2 && hash(i, seed, 87) < 0.3) continue; P.quad(q(i, r + 1), q(i + 1, r + 1), q(i + 1, r), q(i, r), mul(c, 0.72 + 0.5 * hash(i, r, seed))); }
   for (let i = 0; i < 7; i++) { const p = at(0.08 + i * 0.14, top + 0.02, 0); P.lathe(p[0], p[1], p[2], [[0, 0], [0.075, 0.05], [0.075, 0.1], [0, 0.15]], 5, FLOATS[i % 2 ? 0 : 1]); }
@@ -447,9 +447,12 @@ const FRONT = [
   [7, 7.3, 2.95, 'trestles', 2.0], [14, 6.2, 2.95, 'spars', 2.4], [15, 6.6, 2.8, 'barrow', 0.9], [16, 6.2, 2.85, 'net', 1.9], [17, 6.3, 2.8, 'pots', 1.2],
 ];
 /** Dress the water side of the quay street (L: town.js layout). Everything here stands on its own ground and brings its circles. */
-export function dressFront(K, L, obstacles) {
+export function dressFront(K, L, obstacles) { const g = dressFrontSteps(K, L, obstacles); while (!g.next().done); }
+/** The same a place at a time: a yield once over() says the step's time is up. */
+export function* dressFrontSteps(K, L, obstacles, over = () => false) {
   const { P, H } = K, S0 = L.streets.quay.pts;
   for (const [n, [i, s, off, what, room]] of FRONT.entries()) {
+    if (n && over()) yield 'front';
     const a = S0[i], c = S0[i + 1]; if (!c) continue;
     const len = Math.hypot(c.x - a.x, c.z - a.z), ux = (c.x - a.x) / len, uz = (c.z - a.z) / len, side = L.toUV(a.x, a.z)[1] < 0 ? 1 : -1, k = (-uz * L.px + ux * L.pz) * side > 0 ? 1 : -1, nx = -uz * k, nz = ux * k;
     const x = a.x + ux * s + nx * off, z = a.z + uz * s + nz * off, yaw = Math.atan2(ux, uz), at = (l, o = 0) => [x + ux * l + nx * o, z + uz * l + nz * o];
@@ -471,13 +474,13 @@ export function dressFront(K, L, obstacles) {
     } else if (what === 'spars') {   // masts and spars seasoning on bearers for the shipwright
       P.at(x, y, z, yaw); const top = Math.max(g(-1.6, 0), g(0, 0), g(1.6, 0)) + 0.16;
       for (const l of [-1.6, 0, 1.6]) { const b0 = Math.min(g(l, -0.4), g(l, 0.4)) - 0.08; P.box(0, (top + b0) / 2, l, 1.05, top - b0, 0.16, PAL.woodD, { skip: '-y' }); }
-      for (let q = 0; q < 6; q++) { const r = 0.075 + 0.03 * hash(q, 96), low = q < 4, lx = low ? (q - 1.5) * 0.24 : (q - 4.5) * 0.24; P.push(lx, top + (low ? r : 0.27), (hash(q, 97) - 0.5) * 0.4, 0, Math.PI / 2); P.lathe(0, -2.2, 0, [[0, 0], [r * 0.7, 0], [r, 0.8], [r, 3.0], [r * 0.65, 4.4], [0, 4.4]], 6, mul(lin('#b8935f'), 0.75 + 0.35 * hash(q, 98))); P.pop(); }
+      for (let q = 0; q < 6; q++) { const r = 0.075 + 0.03 * hash(q, 96), low = q < 4, lx = low ? (q - 1.5) * 0.24 : (q - 4.5) * 0.24; P.push(lx, top + (low ? r : 0.27), (hash(q, 97) - 0.5) * 0.4, 0, Math.PI / 2); P.lathe(0, -2.2, 0, [[0, 0], [r * 0.7, 0], [r, 0.8], [r, 3.0], [r * 0.65, 4.4], [0, 4.4]], 5, mul(lin('#b8935f'), 0.75 + 0.35 * hash(q, 98))); P.pop(); }
       for (const l of [-1.8, -1.1, -0.37, 0.37, 1.1, 1.8]) block(l, 0.55);
     } else if (what === 'dans') {   // dan buoys for the pot lines: cane, cork and a flag, stood in a rack
       P.at(x, y, z, yaw); for (const l of [-0.75, 0.75]) P.lathe(0, g(l, 0) - 0.3, l, [[0.05, 0], [0.045, 1.35], [0, 1.4]], 5, PAL.woodD); P.beam([0, 0.95, -0.8], [0, 0.95, 0.8], 0.06, PAL.woodL);
       for (let q = 0; q < 6; q++) {
         const l = -0.6 + q * 0.24, b0 = g(l, 0.45), hgt = 2.35 + 0.3 * hash(q, 99), foot = [0.42 * ox, b0, l], tip = [-0.18 * ox, hgt, l + (hash(q, 100) - 0.5) * 0.2], m = (t) => foot.map((v, j) => v + (tip[j] - v) * t), f0 = m(0.98), f1 = m(0.86);
-        P.beam(foot, tip, 0.032, mul(PAL.woodL, 1.1)); const p = m(0.3); P.lathe(p[0], p[1] - 0.12, p[2], [[0.04, 0], [0.12, 0.05], [0.12, 0.2], [0.04, 0.26]], 6, FLOATS[q % 4]);
+        P.beam(foot, tip, 0.032, mul(PAL.woodL, 1.1)); const p = m(0.3); P.lathe(p[0], p[1] - 0.12, p[2], [[0.04, 0], [0.12, 0.05], [0.12, 0.2], [0.04, 0.26]], 5, FLOATS[q % 4]);
         P.tri(f0, f1, [f1[0], (f0[1] + f1[1]) / 2 - 0.08, f1[2] + 0.36], q % 2 ? PAL.tar : FLOATS[0]);
       }
       block(-0.55, 0.45, 0.1); block(0, 0.5, 0.1); block(0.55, 0.45, 0.1);

@@ -562,7 +562,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       put(7, -berth, 1.45, 0, 0.5, (p) => Kit.prop.coil(p, 1));
       put(9.5, -berth, 1.35, 0.4, 0.6, (p) => { Kit.prop.pot(p, 1); p.push(0.8, 0, 0.1, 0.5); Kit.prop.pot(p, 2); p.pop(); p.push(0.3, 0.38, 0.0, 0.8); Kit.prop.pot(p, 3); p.pop(); });
       put(11.9, berth, 1.3, 1.0, 0.7, (p) => Kit.prop.netHeap(p, 2));
-      put(14.4, berth, 1.5, 0.4, 0.5, (p) => { for (let i = 0; i < 3; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i); p.pop(); } });
+      put(14.4, berth, 1.5, 0.4, 0.5, (p) => { for (let i = 0; i < 3; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i, i === 2 ? 1 : -1); p.pop(); } });
       if (Q.len > 20) { const [x, z] = at(17.5, -berth, 1.0); const dx = -sa[0] * -berth, dz = -sa[1] * -berth; P.at(x, Q.y, z, Math.atan2(sa[0] * berth, sa[1] * berth)); Kit.stall(P, Kt.G, 5); { const p = P.W([1.15, 1.72, 0.66]); hangLantern(p[0], p[1], p[2], Math.atan2(sa[0] * berth, sa[1] * berth), 4.5, 0.95); } for (const da of [-1, 0, 1]) { const [ox, oz] = at(17.5 + da, -berth, 1.0); obstacles.push({ x: ox, z: oz, r: 0.75 }); } void dx; void dz; }
       L.stallAt = Q.len > 20 ? { x: at(17.5, -berth, 0.4)[0], z: at(17.5, -berth, 0.4)[1] } : null;
     }
@@ -661,19 +661,19 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const f = h.f; P.at(f.x, f.y, f.z, f.ry); Kit.chimney(P, f.w / 2 - 1.1, -f.d / 2 + 0.95, 4.2, 10.6, { w: 1.05, d: 1.05, pots: 0, seed: 7 });
       putAt(f, -3.4 - 1.9, f.d / 2 + 1.0, 0.2, 0.55, (p) => { Kit.prop.crate(p, 1, 3); p.push(0.05, 0.72, 0, 0.4); Kit.prop.crate(p, 0.85, 4); p.pop(); });
       putAt(f, -3.4 + 1.8, f.d / 2 + 1.0, 0, 0.4, (p) => Kit.prop.barrel(p, 21));
-      putAt(f, f.w / 2 - 1.2, f.d / 2 + 0.9, 0.6, 0.45, (p) => { for (let i = 0; i < 4; i++) { p.push(0, i * 0.22, 0, i * 0.2); Kit.prop.fishBox(p, i + 5); p.pop(); } });
+      putAt(f, f.w / 2 - 1.2, f.d / 2 + 0.9, 0.6, 0.45, (p) => { for (let i = 0; i < 4; i++) { p.push(0, i * 0.22, 0, i * 0.2); Kit.prop.fishBox(p, i + 5, i === 3 ? 3 : -1); p.pop(); } });
       own(h);
     }
     yield 'cannery';
     if ((h = yield* house('market'))) {
       const f = h.f; putAt(f, -f.w / 2 - 0.9, f.d / 2 - 0.6, 0.3, 0.4, (p) => Kit.prop.barrel(p, 22));
-      putAt(f, f.w / 2 + 0.9, f.d / 2 - 0.4, 0.8, 0.5, (p) => { for (let i = 0; i < 3; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i + 2); p.pop(); } });
+      putAt(f, f.w / 2 + 0.9, f.d / 2 - 0.4, 0.8, 0.5, (p) => { for (let i = 0; i < 3; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i + 2, i === 2 ? 2 : -1); p.pop(); } });
       own(h);
     }
     yield 'civic';
     if ((h = yield* house('icehouse'))) {   // fish boxes waiting for ice (the other side is the way to the cottage's gate)
       const f = h.f;
-      putAt(f, -f.w / 2 - 1.6, f.d / 2 + 0.4, 0.2, 0.45, (p) => { for (let i = 0; i < 2; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i + 9); p.pop(); } });
+      putAt(f, -f.w / 2 - 1.6, f.d / 2 + 0.4, 0.2, 0.45, (p) => { for (let i = 0; i < 2; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i + 9, i || -1); p.pop(); } });
       own(h);
     }
     yield 'icehouse';
@@ -728,7 +728,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         }
       }
     }
-    yield 'square'; Dress.dressFront(Kt, L, obstacles); yield 'front';
+    yield 'square'; yield* Dress.dressFrontSteps(Kt, L, obstacles, over); yield 'front';
     // ── the shipyard: the slip ramp into the water, a cradle with a half-planked hull, the shed
     if (L.slip && L.B.slipShed) {
       // the ramp lies on the shore as it falls, from the street's kerb into the water: planks across, a rail down each side
@@ -909,7 +909,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const specs = houseSpecs(), hs = yield* Kit.buildFarSteps(Kt, L, specs, over), yards = yield* yardsOf(L, H, over);
     yield 'yards:far';
     const green = yield* greenOf(L, H, yards, over); yield 'green:far';
-    buildYardsFar(Kt, yards); buildGreenFar(Kt, green);
+    buildYardsFar(Kt, yards); yield 'yards:built'; buildGreenFar(Kt, green);
     yield 'built';
     const solid = new THREE.Mesh(Kt.solid.geometry(), solid2Tide()); solid.name = 'town-far-shell'; solid.castShadow = false; solid.receiveShadow = false;
     // the lights: soft points (windows, doorways, lamps and the dim lift over each lit house), and under the lights low enough to

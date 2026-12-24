@@ -333,7 +333,7 @@ export function createSeaCaves({ scene, world, state, player = null, boat = null
   const swellNow = () => (dbg.swell != null ? dbg.swell : swellOf(weather));
   const tierNow = () => { const y = yard && yard.shown ? yard.shown.tier : state.g.yard ? state.g.yard.tier : 0; return Number.isFinite(y) ? y : 0; };
   const dbg = { tide: null, swell: null };
-  const clock = { t0: 0, ms: 4, over() { return performance.now() - this.t0 > this.ms; } };
+  const clock = { t0: 0, ms: 3, over() { return performance.now() - this.t0 > this.ms; } };
   const L = CAVES.map((C) => ({ C, B: boxOf(C), st: 'far', gen: null, group: null, life: [], drips: null, lightAt: null, findMesh: null, said: {}, inside: false }));
 
   // ---- building one cave (streamed over frames)
@@ -472,7 +472,7 @@ export function createSeaCaves({ scene, world, state, player = null, boat = null
     /** Tests: the tide and swell the gates read (null: the real ones). */
     force(tide = null, swell = null) { dbg.tide = tide; dbg.swell = swell; },
     isLive: (id) => L.some((E) => E.C.id === id && E.st === 'live'),
-    buildNow(id) { for (const E of L) if (!id || E.C.id === id) { if (E.st === 'live') continue; const g = build(E); clock.ms = 1e9; clock.t0 = performance.now(); let s; do { s = g.next(); } while (!s.done); clock.ms = 4; finish(E, s.value); } },
+    buildNow(id) { for (const E of L) if (!id || E.C.id === id) { if (E.st === 'live') continue; const g = build(E); clock.ms = 1e9; clock.t0 = performance.now(); let s; do { s = g.next(); } while (!s.done); clock.ms = 3; finish(E, s.value); } },
     boatGround(x, z) {
       for (let i = 0; i < L.length; i++) {
         const E = L[i], B = E.B; if (x < B.x0 || x > B.x1 || z < B.z0 || z > B.z1) continue;
@@ -526,12 +526,13 @@ export function createSeaCaves({ scene, world, state, player = null, boat = null
     update(dt, t, focus) {
       const atHelm = !player || player.mode === 'helm' || player.mode === 'crew';
       const fp = atHelm && boat ? boat.position : (player ? player.position : focus);
-      echoOn = null;
+      echoOn = null; let step = false;   // (one cave a frame takes a step)
       for (const E of L) {
         const C = E.C, d = Math.hypot(focus.x - C.x, focus.z - C.z);
         if (E.st === 'far' && d < K.show) { E.st = 'building'; E.gen = build(E); }
         else if (E.st !== 'far' && d > K.drop) dispose(E);
-        if (E.st === 'building') {
+        if (E.st === 'building' && !step) {
+          step = true;
           clock.t0 = performance.now(); let s;
           try { s = E.gen.next(); } catch (e) { console.error(`${C.name}: the cave could not be built:`, e); E.st = 'failed'; continue; }
           if (s.done) finish(E, s.value);
