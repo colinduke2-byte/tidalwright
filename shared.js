@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { HAZE, SKY_GLSL, HAZE_GLSL, FlatVector4, FlatVector3, FlatColor, flatUniform } from './horizon.js';
 import { BAND_GLSL, bandFrag } from './tide-wet.js';
 import { SEA } from './sealevel.js';   // the tide: heights under the sea are measured from where it stands (uTwSea)
+import { BODY_WET } from './bodywater.js';   // how high a person is wet
 import { WET, WET_GLSL, WET_APPLY, SHADE, SHADE_GLSL, SNOW, SNOW_LAY } from './wet.js';
 export { FlatVector4, FlatVector3, FlatColor, flatUniform };
 
@@ -215,6 +216,14 @@ const REEF_AFAR = /^(reef-(rock|static|sway|solid|coral)|coral-)/, FISHY = /^(se
 // What stands in the sea and stays put: the tide's band on it, wet, weed and barnacles (tide-wet.js BAND), where tideOn(material) was called.
 const TIDAL = /^(isle-(solid2?|rock)|tw-props|lighthouse|cd-deck)$/, TIDE_ON = { value: 1 }, TIDE_OFF = { value: 0 };
 export const tideOn = (m) => { m.userData.twTide = 1; return m; };
+// Who stands in the sea is wet up to it and a little over: darker, fuller in colour, with the sky on it at a glancing angle (bodywater.js).
+const BODY_FRAG = `if (uTwBodyS.w > 0.5 && uTwUw.x < 0.5) { vec2 twBs = vTwWorld.xz - uTwBody.xy; float twBq = uTwBodyS.x + dot(twBs, uTwBodyS.yz) - vTwWorld.y;   // the part of him under water, seen from above: the red goes first
+          if (twBq > 0.0 && dot(twBs, twBs) < 4.0) gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.78, 0.86), smoothstep(0.0, 0.025, twBq) * (0.34 + 0.46 * (1.0 - exp(-2.0 * twBq)))); }
+        if (uTwBody.w > 0.004 && uTwUw.x < 0.5) { vec2 twBd = vTwWorld.xz - uTwBody.xy; if (dot(twBd, twBd) < 1.4) {
+          float twBn = twWetN(vTwWorld.xz * 17.0 + vTwWorld.y * 9.0) - 0.5, twBh = uTwBody.z - vTwWorld.y + twBn * 0.07, twBk = smoothstep(-0.035, 0.03, twBh) * smoothstep(0.0, 0.35, uTwBody.w - 0.25 * (twBn + 0.5));
+          if (twBk > 0.0) { vec3 twBv = normalize(cameraPosition - vTwWorld); float twBf = 1.0 - abs(dot(normalize(vTwNormal), twBv)), twBl = dot(gl_FragColor.rgb, vec3(0.3, 0.6, 0.1));
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, max(mix(vec3(twBl), gl_FragColor.rgb, 1.12), 0.0) * 0.74 + twBl * vec3(0.16, 0.2, 0.22) * twBf * twBf, twBk); } } }
+        `;
 export function applyWaterTint(mat, onShader, key = '') {
   const afar = !REEF_AFAR.test(key) ? '' : `
           if (uDive > 0.0 && cameraPosition.y > uTwSea) {   // reef view: looked down on from the boat, the living rock keeps the light and the colour it has for a diver
@@ -263,6 +272,7 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uTwVeilRect = SHARED.veilRect;
     shader.uniforms.uTwRefl = SHARED.reflPass; shader.uniforms.uTwSea = SEA.u;
     shader.uniforms.uTwWet = WET.k; shader.uniforms.uTwWash = WET.wash; shader.uniforms.uTwFoam = WET.foam; shader.uniforms.uTwWetB = WET.inv; shader.uniforms.uTwWetH = WET.hull; shader.uniforms.uTwShade = SHADE; shader.uniforms.uTwSnow = SNOW;   // rain on things (wet.js)
+    if (key === 'character') { const b = this.userData.body || BODY_WET; shader.uniforms.uTwBody = b; shader.uniforms.uTwBodyS = b.sea; }
     shader.uniforms.uTwRefr = SHARED.grab.on;
     shader.uniforms.uTwFarTex = SHARED.farTex;
     shader.uniforms.uTwFarMat = SHARED.farMat;
@@ -319,7 +329,7 @@ export function applyWaterTint(mat, onShader, key = '') {
         ${SKY_GLSL}
         ${HAZE_GLSL}
         ${FAR_SHADOW_GLSL}
-        ${WET_GLSL}${SHADE_GLSL}
+        ${key === 'character' ? 'uniform vec4 uTwBody, uTwBodyS;' : ''}${WET_GLSL}${SHADE_GLSL}
         vec3 twSpot(vec3 p, vec3 n) {
           if (uTwSpotPos.w <= 0.0) return vec3(0.0);
           vec3 d = p - uTwSpotPos.xyz; float dist = length(d); d /= max(dist, 0.001);
@@ -381,7 +391,7 @@ export function applyWaterTint(mat, onShader, key = '') {
       .replace('#include <lights_toon_fragment>', SNOW_LAY(key) + '#include <lights_toon_fragment>')
       .replace('#include <lights_fragment_begin>', 'float twFarSh = twFarShadow(vTwWorld, inverseTransformDirection(normal, viewMatrix));\n'
         + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= twFarSh * twCloudShade(vTwWorld.xz);'))
-      .replace('#include <fog_fragment>', WET_APPLY + `if (uTwUw.x < 0.5) {
+      .replace('#include <fog_fragment>', (key === 'character' ? BODY_FRAG : '') + WET_APPLY + `if (uTwUw.x < 0.5) {
         #ifdef USE_FOG
         // Distance haze (replaces three's linear fog): thicker low over the water and thinner up a hill, in the colour of the
         // sky at the horizon that way (so it takes the sun's glow, the dusk, the moon), never quite total so a far island
