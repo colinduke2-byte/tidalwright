@@ -1090,11 +1090,14 @@ export function fruit(P, x, y, z, r, col, pear = 0) {
 }
 const CRATE = lin('#8a6a46'), BARREL = lin('#8a6440'), FISHBOX = ['#3f7fa6', '#e8e4d8', '#d9822b', '#4f9a6a'].map(lin);
 export const prop = {
+  /** A slatted crate: dark inside, three boards round it with gaps, posts at the corners, four boards on top (36 faces, as many as six plain boxes). */
   crate(P, s = 1, seed = 0) {
-    const c = mulc(CRATE, 0.85 + 0.3 * hash(seed, 1)), bl = mulc(c, 0.65);
-    P.box(0, 0.35 * s, 0, 0.74 * s, 0.7 * s, 0.74 * s, c);
-    for (const sd of [-1, 1]) { P.box(sd * 0.33 * s, 0.35 * s, 0.0, 0.08 * s, 0.72 * s, 0.76 * s, bl); P.box(0.0, 0.35 * s, sd * 0.33 * s, 0.76 * s, 0.72 * s, 0.08 * s, bl); }
-    P.box(0, 0.71 * s, 0, 0.7 * s, 0.03 * s, 0.7 * s, mulc(c, 1.15));
+    const c = mulc(CRATE, 0.95 + 0.3 * hash(seed, 1)), dk = mulc(c, 0.3), tone = (k) => mulc(c, 0.86 + 0.3 * hash(seed, k, 9));
+    P.box(0, 0.35 * s, 0, 0.7 * s, 0.68 * s, 0.7 * s, dk, { skip: '-y' });
+    for (let k = 0; k < 3; k++) P.box(0, (0.13 + 0.23 * k) * s, 0, 0.75 * s, 0.185 * s, 0.75 * s, tone(k), { skip: k ? '-y' : '-y+y' });
+    for (const a of [-1, 1]) for (const b of [-1, 1]) P.box(a * 0.345 * s, 0.35 * s, b * 0.345 * s, 0.1 * s, 0.7 * s, 0.1 * s, mulc(c, 0.74), { skip: (a > 0 ? '-x' : '+x') + (b > 0 ? '-z' : '+z') + '-y' });
+    P.quad([-0.35 * s, 0.7 * s, 0.35 * s], [0.35 * s, 0.7 * s, 0.35 * s], [0.35 * s, 0.7 * s, -0.35 * s], [-0.35 * s, 0.7 * s, -0.35 * s], dk);
+    for (let k = 0; k < 4; k++) { const x0 = (-0.375 + 0.19 * k) * s, x1 = x0 + 0.178 * s, z = 0.38 * s, y = 0.718 * s; P.quad([x0, y, z], [x1, y, z], [x1, y, -z], [x0, y, -z], tone(k + 4)); }
   },
   barrel(P, seed = 0, h = 0.92) {
     const c = mulc(BARREL, 0.8 + 0.4 * hash(seed, 2));

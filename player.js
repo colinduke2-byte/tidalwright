@@ -27,7 +27,7 @@ import { held, toggleOn } from './controls-settings.js';   // the player's chose
 import { helmLean, tillerHold, tillerLean, wheelGrips } from './helmseats.js';   // the helmsman's seat: the lean of his back
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
 import { createSpearKit, SHAFT_TAIL } from './spear.js';
-import { ensureBoarding, boardRoute, descendRoute, jumpRoute, onSwimDeck, nearestPoint, nearestHead, BOARD } from './ladders.js';   // boarding ladders: the way aboard each boat without passing through her
+import { ensureBoarding, boardRoute, quayStep, descendRoute, jumpRoute, onSwimDeck, nearestPoint, nearestHead, BOARD } from './ladders.js';   // boarding ladders: the way aboard each boat without passing through her
 import { constrain, deckY as deckTop } from './crew.js';
 import { helmSheet } from './crew-stations.js';
 import { touch } from './watertouch.js';   // splashes, rings, foam, drips: what everything small does to the water
@@ -516,6 +516,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const ROLL_U = [[0, 0], [0.2, 0.17], [0.8, 0.44], [0.86, 0.6], [0.92, 0.79], [1, 1]];
   const rollU = (u) => { let i = 1; while (i < ROLL_U.length - 1 && u > ROLL_U[i][0]) i++; const a = ROLL_U[i - 1], b = ROLL_U[i]; return lerp(a[1], b[1], clamp((u - a[0]) / (b[0] - a[0]), 0, 1)); };
   const HAND_V = 2.6, TURN_V = 6;   // m/s a hand moves to its next hold, rad/s the body turns on the way
+  const BRISK = 2.6;   // m/s: on foot from a quay to the helm
   const ALONG = 3;   // m/s: hand over hand along her side to the ladder (the plain climb's swim in is 4)
   function startPath(toMode, R, kind, opts = {}) {
     const pts = R.pts, U = BOARD.U, ts = [0], ladderSpeed = 0.55;
@@ -523,11 +524,13 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       const a = pts[i - 1], b = pts[i], d = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), lo = Math.min(a.u, b.u), hi = Math.max(a.u, b.u);
       let dt;
       if (kind === 'dive' && b.k !== undefined) dt = b.walk ? d / 2.1 : b.w ? Math.max(0.7, 0.35 + Math.sqrt(Math.max(0, a.y - b.y) / 4.9)) : Math.max(0.16, d / 2.2);   // over the side: along the deck, up on the rail, out
+      else if (R.P?.quay && lo >= U.top - 1e-6 && !b.arc && hi <= U.top + 1e-6) dt = 0.1 + d / Math.min(4.4, BRISK + 0.2 * d);   // (a jog when it is far) along the quay to where he steps over
       else if (a.w && b.w) dt = Math.max(0.12, d / ALONG);                            // swimming to the ladder (hand over hand along her)
       else if (a.w !== b.w) dt = kind === 'dive' ? 0.75 : 0.6;                    // onto the ladder (or off it, or into the water)
+      else if (i === 1 && b.arc && !a.w) dt = Math.max(0.6, 0.35 + d / Math.min(4.4, BRISK + 0.2 * d));      // from a quay or a beach onto her ladder: a walk and a hop, not at the pace of a climb
       else if (hi <= U.top + 1e-6) dt = Math.max(kind === 'climb' ? 0.6 : 0.2, d / ladderSpeed);           // up (or down) the ladder
       else if (lo < U.over - 1e-6) dt = Math.max(0.3, d / 0.8) + (b.arc || a.arc ? 0.2 : 0);   // over her rail
-      else dt = 0.1 + d / 1.4;                                                    // along the deck
+      else dt = 0.1 + d / (R.P?.quay ? BRISK : 1.4);                                                    // along the deck
       ts.push(ts[i - 1] + dt);
     }
     const m = player.mode;
@@ -549,6 +552,11 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const a = pts[i - 1], b = pts[i], span = ts[i] - ts[i - 1], f = span > 0 ? clamp((tt - ts[i - 1]) / span, 0, 1) : 1;
     const over = b.k !== undefined && T.kind === 'dive', g = clamp((a.y - b.y - 1) * 0.3, 0.12, 0.45), ef = (a.w && b.w) || (over && b.walk) ? f : over && b.w ? f * f * g + f * (1 - g) : smooth(f), arc = b.arc || 0;
     if (over) { T.pu = lerp(a.k || 0, b.k, f); T.walk = b.walk && T.t < T.dur ? Math.hypot(b.x - a.x, b.z - a.z) / Math.max(span, 1e-3) * Math.max(0.05, pace) : 0; }   // (how far through the jump's poses; how fast he walks to the rail)
+    if (T.P?.quay && T.kind === 'hop') {   // from a quay: on his feet along it and along her deck, and one hop over her rail
+      const flat = (q) => q.u <= BOARD.U.top + 1e-6 || q.u > BOARD.U.over + 1e-6, d = Math.hypot(b.x - a.x, b.z - a.z);
+      if (T.hop0 === undefined) { T.hop0 = 0; T.hop1 = T.dur; pts.forEach((q, k) => { if (q.u <= BOARD.U.top + 1e-6) T.hop0 = ts[k]; else if (q.u <= BOARD.U.over + 1e-6) T.hop1 = ts[k]; }); }
+      T.pu = clamp((T.t - T.hop0) / Math.max(0.1, T.hop1 - T.hop0), 0, 1); T.walk = flat(b) && T.t < T.dur && d > 0.3 ? d / Math.max(span, 1e-3) : 0;
+    }
     if (i === 1) _pa.set(T.fx, T.fy, T.fz); else toWorld(a, _pa, t);   // (the first leg from exactly where we were)
     toWorld(b, _pb, t, i === pts.length - 1 ? T.wOff : -0.1);
     position.lerpVectors(_pa, _pb, ef); position.y += 4 * ef * (1 - ef) * arc;
@@ -642,7 +650,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // ---------------- interaction (E) ----------------
   // Boat actions first (step ashore, jump overboard, board), then the dock climb, then anything registered with state.
   function interact(t) {
-    const m = player.mode, N = player.near;
+    const m = player.mode, N = player.near; let qs = null;
     if (player.onInteract && player.onInteract(t)) return;
     if (m === 'helm' || m === 'crew') {
       if (m === 'helm') { seatWorld(_b); position.set(_b.x, boat.position.y + (boat.helmY ?? 0.8), _b.z); }
@@ -652,7 +660,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         startTransit('walk', _land.x, _land.y, _land.z, m === 'helm' ? 0.75 : 0.6, 0.8);
       } else if (N.ladderDown && climbDown(t)) { /* down her ladder into the water */ }
       else if (N.railJump !== false) overTheSide(t, m);
-    } else if (N.boat && N.ladderUp && (N.ladderUp.landOnDeck || Math.hypot(N.ladderUp.head[0] - seatLocalX(), N.ladderUp.head[2] - player.seat.z) > BOARD.LONG_WALK)) {
+    } else if (N.boat && m === 'walk' && (qs = boat.boarding && quayStep(boat.boarding, toBoat(position.x, position.y, position.z, _pa), boat.boarding.helm)) && Math.hypot(qs.head[0] - seatLocalX(), qs.head[2] - player.seat.z) > BOARD.QUAY_FAR
+      && boardPath('crew', st.boardAt.x = qs.head[0], st.boardAt.y = qs.head[1], st.boardAt.z = qs.head[2])) {
+      // (from a quay far forward of the helm: aboard where he stood, and the deck is his to walk)
+    } else if (N.boat && N.ladderUp && (N.ladderUp.landOnDeck || m === 'walk' || Math.hypot(N.ladderUp.head[0] - seatLocalX(), N.ladderUp.head[2] - player.seat.z) > BOARD.LONG_WALK)) {
       // Finish at the ladder on walkable landings or when the helm is far away. Crew reads st.boardAt.
       const q = N.ladderUp.head; st.boardAt.x = q[0]; st.boardAt.y = q[1]; st.boardAt.z = q[2];
       if (!boardPath('crew', q[0], q[1], q[2])) { st.boardAt.x = 0; st.boardAt.y = 0.8; st.boardAt.z = -2.15; }
@@ -782,6 +793,13 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     }
     N.shore = N.shoreFast = false;
     N.boat = boatDist(position.x, position.z) < (boat.boardReach ?? 3.5) && position.y > SEA.y - 1.6 && m !== 'dive' && !(m === 'walk' && position.y > SEA.y + 2.6);
+    if (plan && m === 'walk' && (!N.boat || plan.kind === 'pilot') && position.y > SEA.y - 1.6 && position.y < SEA.y + 2.6) {   // on foot beside a beamy ship: how far off her side he stands, not off her middle
+      toBoat(position.x, position.y, position.z, _pa); const PR = plan.prof;
+      if (_pa.z > PR.zAft && _pa.z < PR.zFwd && Math.abs(_pa.x) - PR.at(PR.side, _pa.z, 0.4) < 1.6) {
+        const q = quayStep(plan, _pa, plan.helm); if (q) N.boat = true;
+        else for (const P of plan.points) if (P.kind === 'pilot' && P.side * _pa.x > 0 && Math.abs(P.line[0][2] - _pa.z) < 1.5 * BOARD.REACH) { N.boat = true; N.ladderUp = P; }   // (a ship's high side: up her ladder, onto her deck)
+      }
+    }
     if (plan && m === 'swim') {   // her ladder (or her low gunwale) within a short swim: the prompt, and the hint over the ladder
       toBoat(position.x, position.y, position.z, _pa);
       const n = nearestPoint(plan, _pa.x, _pa.z);

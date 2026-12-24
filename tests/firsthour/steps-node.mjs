@@ -91,4 +91,29 @@ ok('no other step\'s line was said twice', STEPS.every((s) => !s.say || said.fil
   b.speed = 2; b.twa = -1.2; b.anchorState = 'set'; f.update(0.1);
   ok('the tack, then the anchor and rod already done, land on the cast', f.step === 'cast', String(f.step));
 }
+// the extra line about the pale sand waits until she is in water shallow enough for it, and is said once
+{
+  const S = createGameState(); S.newGame(); S.g.yard = emptyYard(); S.g.firstHour = freshFirstHour();
+  const heard = []; S.on('message', (m) => heard.push(m));
+  const b = { pointOfSail: 'Beam reach', speed: 2, twa: 1.4, anchorState: 'up', position: { x: 0, z: 0 } }; let deep = 55;
+  const f = createFirstHour({ state: S, boat: b, player: { tool: 'spear', mode: 'helm' }, get: () => ({ world: { groundAt: () => -deep } }) });
+  f.choose('guided'); for (let i = 0; i < 12; i++) f.update(0.5); b.twa = -1.2; f.update(0.1);
+  const n = () => heard.filter((m) => m.includes(STEPS.find((s) => s.id === 'anchor').nudge)).length;
+  for (let i = 0; i < 200; i++) f.update(1);
+  ok('over 55 m of water the pale sand is not named', f.step === 'anchor' && n() === 0, String(f.step));
+  deep = 6; for (let i = 0; i < 30; i++) f.update(1);
+  ok('in 6 m it is, once', n() === 1);
+}
+// on the page a step's line is on the card at the bottom only, not in the passing notice as well
+{
+  const node = () => { const c = new Set(); return { style: {}, className: '', innerHTML: '', offsetWidth: 300, append() {}, appendChild() {}, setAttribute() {}, addEventListener() {}, get textContent() { return this.innerHTML; }, set textContent(v) { this.innerHTML = v; },
+    classList: { add: (k) => c.add(k), remove: (k) => c.delete(k), contains: (k) => c.has(k), toggle: (k, on) => (on ? c.add(k) : c.delete(k)) }, getClientRects: () => [], querySelectorAll: () => [] }; };
+  globalThis.document = { createElement: node, head: node(), body: node(), getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] };
+  const S = createGameState(); S.newGame(); S.g.yard = emptyYard(); S.g.firstHour = freshFirstHour();
+  const heard = []; S.on('message', (m) => heard.push(m));
+  const f = createFirstHour({ state: S, boat: { pointOfSail: 'Close hauled', speed: 1, twa: 0.5, anchorState: 'up' }, player: { tool: 'spear', mode: 'helm' }, get: () => ({}) });
+  f.choose('guided'); f.update(0.1);
+  ok('the card says the line and the notice does not', f.hint.includes(STEPS[0].say) && !heard.some((m) => m.includes(STEPS[0].say)), f.hint);
+  delete globalThis.document;
+}
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

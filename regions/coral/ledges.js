@@ -77,13 +77,15 @@ export function ledgesAt(ground, ix, iz, clear = null) {
 export function onLedge(l, u, v) { const o = (-0.1 + 1.1 * lip(u) * v) * l.D; return [l.x + l.tx * u * l.w + l.ox * o, l.y + 0.08 * l.H, l.z + l.tz * u * l.w + l.oz * o]; }
 
 // ---- the cut face of one cell: the ground's height on a coarse grid, read smoothly between, and the relief laid out from it. The skin and what grows on it stand on this one surface.
-const FACES = new WeakMap(), GA = 20, GB = 10, GW = GB + 3;
+const SOUND = new Float64Array(25), FACES = new WeakMap(), GA = 20, GB = 10, GW = GB + 3;
 const cubic = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 export function faceCell(ground, ix, iz, clear = null) {
   let M = FACES.get(ground); if (!M) FACES.set(ground, M = new Map()); const key = ix * 100003 + iz; let F = M.get(key); if (F !== undefined) return F; if (M.size > 300) M.clear();
   M.set(key, F = null); const L = LEDGES.cell, x0 = ix * L, z0 = iz * L, g0 = ground(x0 + L / 2, z0 + L / 2); if (!Number.isFinite(g0) || g0 > LEDGES.top + 14 || g0 < -LEDGES.deep || clear && clear(x0 + L / 2, z0 + L / 2)) return null;
-  const sx = (ground(x0 + L, z0 + L / 2) - ground(x0, z0 + L / 2)) / L, sz = (ground(x0 + L / 2, z0 + L) - ground(x0 + L / 2, z0)) / L; if (Math.hypot(sx, sz) < 0.4) return null;
-  const alongZ = Math.abs(sx) > Math.abs(sz), H = new Float32Array((GA + 3) * GW);
+  // (is any part of it a face? Asked by its mean slope, a cell half on the wall and half on the sand had no rock at all: the skin of the next one
+  // ended there in a straight line 24 m long, and the corals of the round Manta Rock stood on rock that was not there)
+  let sx = 0, sz = 0, steep = 0; const h = SOUND; for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { const g = h[i * 5 + j] = ground(x0 + i / 4 * L, z0 + j / 4 * L), a = i ? Math.abs(g - h[i * 5 + j - 5]) * 4 / L : 0, b = j ? Math.abs(g - h[i * 5 + j - 1]) * 4 / L : 0; sx += a; sz += b; steep = Math.max(steep, a, b, Math.hypot(a, b) * 0.95); } if (steep < 0.5) return null;
+  const alongZ = sx > sz, H = new Float32Array((GA + 3) * GW);
   for (let i = -1; i <= GA + 1; i++) for (let j = -1; j <= GB + 1; j++) H[(i + 1) * GW + j + 1] = alongZ ? ground(x0 + i / GA * L, z0 + j / GB * L) : ground(x0 + j / GB * L, z0 + i / GA * L);
   const row = (i, j, t) => { const o = i * GW + j; return cubic(H[o - 1 + (j < 1)], H[o], H[o + 1], H[o + 2 - (j + 2 >= GW)], t); };
   /** The ground's own height and lean at a place in the cell. */
@@ -92,7 +94,7 @@ export function faceCell(ground, ix, iz, clear = null) {
     const a = row(i, j + 1, t), b = row(i + 1, j + 1, t), c = row(i + 2, j + 1, t), d = row(Math.min(GA + 2, i + 3), j + 1, t), e = (i + 1) * GW + j + 1, gu = (0.5 * (c - a) * (1 - s) + 0.5 * (d - b) * s) * GA / L, gv = ((H[e + 1] - H[e]) * (1 - s) + (H[e + GW + 1] - H[e + GW]) * s) * GB / L;
     o.y0 = cubic(a, b, c, d, s); o.gx = alongZ ? gu : gv; o.gz = alongZ ? gv : gu; o.sl = Math.hypot(o.gx, o.gz); return o; };
   /** The rock's surface over (x, z) of the plain face: its place (x, y, z), which way the plain face looks (nx, ny, nz), how far it stands out, shade, grow, k (0: not a face). */
-  const spot = (x, z, o, fine = true) => { base(x, z, o); const k = o.k = wallK(o.sl, o.y0), w = Math.hypot(1, o.sl), r = fine ? relief(x, z, o.y0) : null, c = fine ? null : cut(x, z, o.y0); o.out = k > 0 ? k * (fine ? r[0] : c[0] + 0.7) : -0.6; o.shade = 0.95 + ((fine ? r[1] : c[1]) - 0.95) * k; o.grow = fine ? 0.5 + (r[2] - 0.5) * k : 0.5 + (c[1] - 0.6) * 0.5 * k; o.nx = -o.gx / w; o.ny = 1 / w; o.nz = -o.gz / w; o.x0 = x; o.z0 = z; o.x = x + o.nx * o.out; o.y = o.y0 + o.ny * o.out; o.z = z + o.nz * o.out; return o; };
+  const spot = (x, z, o, fine = true) => { base(x, z, o); const k = o.k = wallK(o.sl, o.y0), w = Math.hypot(1, o.sl), r = fine ? relief(x, z, o.y0) : null, c = fine ? null : cut(x, z, o.y0); let e = 1; o.out = k > 0 ? (e = sm(0, 0.35, k + 0.16 * N(x * 0.33 + 7, z * 0.33) + 0.1 * N(x * 1.1, z * 1.1 - 4)), e * k * (fine ? r[0] : c[0] + 0.7) - 0.6 * (1 - e)) : -0.6; o.shade = 0.95 + ((fine ? r[1] : c[1]) - 0.95) * k; o.grow = fine ? 0.5 + (r[2] - 0.5) * k : 0.5 + (c[1] - 0.6) * 0.5 * k; o.nx = -o.gx / w; o.ny = 1 / w; o.nz = -o.gz / w; o.x0 = x; o.z0 = z; o.x = x + o.nx * o.out; o.y = o.y0 + o.ny * o.out; o.z = z + o.nz * o.out; return o; };
   M.set(key, F = { ix, iz, x0, z0, alongZ, base, spot }); return F;
 }
 /** One patch of the cut face, a grid closer down the fall than along it, with a hem turned in behind its edges (so that a fine patch may lie beside a plain one). In slices: a generator of a geometry, or of null. */
@@ -117,8 +119,8 @@ function skins(scene, ground, clear) {
   const run = (F, d) => { const j = skinOf(F, d); for (;;) { const r = j.next(); if (r.done) return r.value; } };
   return { root, stats,
     update(p) {
-      const n = Math.ceil(LEDGES.skin / L), ix = Math.floor(p.x / L), iz = Math.floor(p.z / L), t0 = performance.now(); let made = false; stats.patches = stats.fine = stats.tris = 0;
-      for (let r = 0; r <= n && !made; r++) for (let a = -r; a <= r && !made; a++) for (let b = -r; b <= r && !made; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const k = (ix + a) * 100003 + iz + b; if (cells.has(k)) continue; const F = faceCell(ground, ix + a, iz + b, clear), g = F && run(F, PLAIN); cells.set(k, g ? { F, plain: mesh(g), fine: null, d: 0 } : null); if (F) made = true; }
+      const n = Math.ceil(LEDGES.skin / L), ix = Math.floor(p.x / L), iz = Math.floor(p.z / L), t0 = performance.now(); let made = false, looked = 0; stats.patches = stats.fine = stats.tris = 0;
+      for (let r = 0; r <= n && !made; r++) for (let a = -r; a <= r && !made; a++) for (let b = -r; b <= r && !made; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const k = (ix + a) * 100003 + iz + b; if (cells.has(k)) continue; if (looked++ > 11) { made = true; break; } const F = faceCell(ground, ix + a, iz + b, clear), g = F && run(F, PLAIN); cells.set(k, g ? { F, plain: mesh(g), fine: null, d: 0 } : null); if (F) made = true; }
       if (cells.size > 260) for (const [k, c] of cells) { if (!c) { cells.delete(k); continue; } if (Math.abs(c.F.ix - ix) > n + 1 || Math.abs(c.F.iz - iz) > n + 1) { if (job?.c === c) job = null; drop(c, 'plain'); drop(c, 'fine'); cells.delete(k); } }
       let want = null;
       for (const c of cells.values()) if (c) { const S = c.plain.geometry.boundingSphere; c.d = S.center.distanceTo(p) - S.radius; if (c.d > LEDGES.near[1] - S.radius * 0.5) drop(c, 'fine'); else if (!c.fine && c.d < LEDGES.near[0] - S.radius * 0.5 && !(want && want.d < c.d)) want = c;

@@ -3,6 +3,7 @@
 // Boat space: +z bow, +x port, y up, waterline y = 0. Nothing here changes how she sails.
 import * as THREE from 'three';
 import { PALETTE, makeToonMaterial, LAYER } from './shared.js';
+import { HAZE } from './horizon.js';
 import { buildCharacter, buildCharacterSteps, poseSeated, poseAtWheel } from './character.js';
 import { audio } from './audio.js';
 import { HY, hypot3In } from './hypot.js';
@@ -1541,15 +1542,30 @@ const CUT_GLSL = `uniform float uCutOn; uniform vec4 uCutP[6]; uniform vec4 uCut
     return false;
   }`;
 function cutUniforms(sh) { sh.uniforms.uCutOn = SHIP_CUT.uCutOn; sh.uniforms.uCutP = SHIP_CUT.uCutP; sh.uniforms.uCutB = SHIP_CUT.uCutB; }
+// A pane by day: the dark room behind it, darkest low down and to the far side, and over it the sky it mirrors, faint face on and strong at a
+// slant, with two soft slanting streaks of light that slide across as you walk past. Flat panes: the normal comes from the pixels themselves.
+const GLASS_GLSL = `
+  varying vec3 vGlW; uniform vec3 uGlHz, uGlZen;
+  vec3 glassDay() {
+    vec3 v = normalize(vGlW), n = normalize(cross(dFdx(vGlW), dFdy(vGlW))); if (dot(n, v) > 0.0) n = -n;   // (as the camera has it: far out at sea the world's own numbers are too coarse to tell a pane's slope by)
+    vec3 r = (vec4(reflect(v, n), 0.0) * viewMatrix).xyz; float up = r.y + 0.34, c = 1.0 - clamp(-dot(n, v), 0.0, 1.0);
+    vec3 sky = mix(uPane * 1.5, mix(uGlHz, uGlZen, smoothstep(0.05, 0.75, up)), smoothstep(-0.12, 0.1, up));
+    float s = dot(r.xz, vec2(2.3, 1.9)) + r.y * 3.0 + dot(vCutP, vec3(5.0, 8.0, 5.0)), k = clamp(1.4 - fwidth(s) * 1.5, 0.0, 1.0);
+    float band = (smoothstep(0.35, 0.6, sin(s)) * 0.65 + smoothstep(0.86, 0.95, sin(s + 1.45)) * 0.5) * k + 0.25 * (1.0 - k);
+    return mix(uPane * (0.42 + 0.3 * smoothstep(-0.5, 0.5, up)), sky, min(0.1 + 0.5 * c * c * c + 0.36 * band, 0.85));
+  }
+`;
 // The lit glass (MeshBasicMaterial): the same openings.
 function cutBasic(mat) {
   mat.onBeforeCompile = (sh) => {
     cutUniforms(sh);
-    // Unlit glass (panes, portholes, lanterns, screens) is dark sea-blue by day, on every boat; lit, it takes the lanterns' colour.
+    // Unlit glass (panes, portholes, lanterns, screens) is dark sea-blue by day, on every boat, with the sky in it (GLASS_GLSL: the sky's own colours of
+    // the hour, HAZE); lit, it takes the lanterns' colour, as before.
+    sh.uniforms.uGlHz = HAZE.hz; sh.uniforms.uGlZen = HAZE.zen;
     sh.uniforms.uPane = { value: new THREE.Color('#27475a') }; sh.uniforms.uLampR = { value: new THREE.Vector2(new THREE.Color(C.glassOff).r, new THREE.Color(C.glassOn).r) };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCutP = position;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(uPane, diffuse, clamp((diffuse.r - uLampR.x) / (uLampR.y - uLampR.x), 0.0, 1.0));');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP; uniform vec3 uPane; uniform vec2 uLampR;\n' + CUT_GLSL).replace('void main() {', 'void main() {\n  if (shipCut(vCutP)) discard;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP; varying vec3 vGlW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCutP = position; vGlW = (modelViewMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(glassDay(), diffuse, clamp((diffuse.r - uLampR.x) / (uLampR.y - uLampR.x), 0.0, 1.0));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP; uniform vec3 uPane; uniform vec2 uLampR;\n' + GLASS_GLSL + CUT_GLSL).replace('void main() {', 'void main() {\n  if (shipCut(vCutP)) discard;');
   };
   return mat;
 }
@@ -3610,7 +3626,7 @@ function buildLug(material) {
   for (let k = 0; k < 6; k++) YB.geo(new THREE.TorusGeometry(0.032, 0.005, 4, 8), C.rope, YB.at(0, -0.01, -yl * (k + 0.5) / 6));   // the head laced to the yard
   const boom = BB.mesh(material), yard = YB.mesh(material);
   const quad = { tack, throat, peak, clew, stowThroat: V(L.x, L.tack[0] + 0.1, L.tack[1] + 0.03), stowPeak: V(L.x, L.clew[0] + 0.1, L.clew[1] + 0.3), yard, yardUp: 0.04, full: MAST_TOP - BOOM_Y - 0.3 - 0.12,
-    keep: { side: 1, r: L.x - 0.002, z0: 0.38, fall: 0.6, top: S.mastTop - S.boomY } };
+    keep: { side: 1, soft: true, r: L.x - 0.002, z0: 0.38, fall: 0.6, top: S.mastTop - S.boomY } };
   quad.flag = pk.clone().addScaledVector(yu, 0.36);   // the pennant's luff (0.1 m each way at the dinghy's scale) on the staff's upper part
   return { boom, yard, quad, triangles: BB.triangles + YB.triangles, pennantAt: quad.flag.clone(), sheetBoom: V(L.x, by(-1.25) - 0.085, -1.25) };
 }
@@ -3656,15 +3672,21 @@ export function shapeQuadSail(mesh, B, belly, luff, t, phase, twist = 0, reef = 
       if (Q.flag) Q.flagAt.copy(Q.flag).applyQuaternion(Q.yard.quaternion).add(Q.yard.position);
     } }
   // The mast stands on the frame's y axis, on one side of the cloth: where the cloth would pass through it, it lies against it.
-  if (K) for (let o = 0; o < arr.length; o += 3) {
-    const x = arr[o], y = arr[o + 1], az = Math.abs(arr[o + 2]);
-    if (y >= K.top + 0.15 || az >= K.z0 + K.fall) continue;
-    const lim = az < K.z0 ? K.r : lerp(K.r, -0.6, (az - K.z0) / K.fall), f = y > K.top ? 1 - (y - K.top) / 0.15 : 1;
-    if (K.side * x < lim) arr[o] = lerp(x, K.side * lim, f);
-  }
+  // The dinghy's (K.soft) comes back to its own belly in one long soft curve (KEEP_EASE times fall): over a short straight slope the cloth folded
+  // so sharply beside the mast that the stripes jumped there and the sail looked torn in a breeze. (Not the outrigger's: her sprit lies along it.)
+  if (K) { const soft = !!K.soft, z0 = soft ? Math.min(K.z0, 0.26) : K.z0, F = K.fall * (soft ? KEEP_EASE : 1);
+    for (let o = 0; o < arr.length; o += 3) {
+      const x = arr[o], y = arr[o + 1], az = Math.abs(arr[o + 2]);
+      if (y >= K.top + 0.15 || az >= z0 + F) continue;
+      const u = az < z0 ? 0 : (az - z0) / F, lim = soft ? K.r - KEEP_DROP * u * u * (3 - 2 * u) : lerp(K.r, -0.6, u), f = y > K.top ? 1 - (y - K.top) / 0.15 : 1;
+      if (!soft) { if (K.side * x < lim) arr[o] = lerp(x, K.side * lim, f); continue; }
+      const sx = K.side * x, g = Math.max(0, 1 - Math.abs(sx - lim) / 0.1) * (1 - u), to = Math.max(sx, lim) + (u > 0 ? g * g * 0.025 * Math.min(1, u * 6) : 0);
+      arr[o] = K.side * lerp(sx, to, f);
+    } }
   pos.needsUpdate = true;
   if (!mesh.userData.deferNormals) sailNormals(mesh);
 }
+const KEEP_EASE = 2.6, KEEP_DROP = 0.75;
 const qT = new THREE.Vector3(), qP = new THREE.Vector3();
 const qD = new THREE.Vector3(), qZ = new THREE.Vector3(0, 0, -1), qV = new THREE.Vector3();
 
