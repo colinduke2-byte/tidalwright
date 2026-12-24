@@ -103,6 +103,8 @@ export function instancesOf(im) {
 // - world.js (terrain tiles, then the island being built) runs first and keeps its own rule (the tiles get 2 ms while an
 //   island builds): it takes as a free taker, booked but not cut, so it builds exactly as fast as before and everyone after
 //   it shares what it left, as with the old FRAME_WORK. A teleport or a loading screen takes free too.
+// - Turns: two takers with long steps (4 ms and more) do not land in one frame: the later one waits, and the next frame is its own
+//   (the island being built takes part: { free, turns }). Neither waits two frames running.
 // - Generators with their own clocks (shore.js makePace, island-life.js newPace, guides.js clockFor) also stop at their
 //   next yield once frameBudget.over() says the running taker used its grant (never for a free taker: world.js island
 //   builds keep their own 3 ms chunks, so an island loads exactly as on main).
@@ -119,7 +121,7 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
     let T = takers.get(name);
     if (!T) {
       const base = name.split(':')[0];
-      T = { name, base: reach[base] ?? 1000, key: 0, near: false, free: false, frame: 0, own: 0, grant: 0, hungry: 0, spent: 0, total: 0, max: 0, granted: 0, refused: 0, firsts: 0 };
+      T = { name, base: reach[base] ?? 1000, key: 0, near: false, free: false, frame: 0, own: 0, grant: 0, hungry: 0, spent: 0, total: 0, max: 0, granted: 0, refused: 0, firsts: 0, peak: 0, waited: false };
       takers.set(name, T); stats.takers[name] = T;
     }
     return T;
@@ -141,6 +143,8 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
     for (const U of takers.values()) if (U !== T && U.near && !U.free && U.frame >= frame - 1 && U.key < T.key) return false;   // free ones are not capped
     return true;
   }
+  // another long-stepping near taker that was made to wait last frame and has not taken yet in this one
+  function turnOf(T) { for (const U of takers.values()) if (U !== T && U.waited && U.frame === frame - 1 && U.peak + T.peak > budget + 2) return true; return false; }
   const L = {
     stats, nearM,
     /** Start a frame: `ms` of building for every taker together. */
@@ -156,20 +160,28 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
     take(name, own, opt = false) {
       const T = get(name), o = typeof opt === 'object' && opt ? opt : { free: !!opt };
       if (T.frame === frame) L.begin(budget);   // a second take in one frame: there was no begin(), so this is a new frame
-      if (T.frame < frame - 1) T.hungry = 0;    // it had no work for a while: a fresh start
+      if (T.frame < frame - 1) { T.hungry = 0; T.waited = false; }    // it had no work for a while: a fresh start
       T.frame = frame; T.own = own; T.free = !!o.free;
       T.key = (Number.isFinite(o.d) ? Math.max(0, o.d) : T.base) * (o.seen ? 0.5 : 1); T.near = T.key <= nearM;
       let g;
-      if (o.free) g = own;
+      if (o.free) {   // a free taker that asks for turns (the island being built) leaves this frame to a long-stepping near one that waited for it
+        const waits = !!o.turns && !T.waited && T.peak >= 2 && turnOf(T);
+        g = waits ? 0 : own; T.waited = waits;
+      }
       else {
         const least = Math.min(floorMs, own), first = T.hungry >= starve;
         // over-spend cap: once the frame is `capMs` past its budget, only the nearest near taker (and a starved one) still
         // starts; the other near takers wait for the next frame, so near work spreads over frames instead of piling up
         const capped = T.near && !first && spent - budget >= capMs && !nearest(T);
+        // one long step a frame: a near taker whose steps have lately run long (peak: 4 ms or more, whatever its grant) waits when others have built
+        // already and its next step would take the frame 2 ms past the budget; and one that built last frame leaves this one to another that
+        // waited then. So two of them take turns, and neither waits two frames running
+        const waits = T.near && !first && !T.waited && T.peak >= 4 && ((spent >= 1 && spent + T.peak > budget + 2) || turnOf(T));
         g = Math.min(own, budget - spent - (first ? 0 : reserved(T)));
-        if (capped) g = 0;
+        if (capped || waits) g = 0;
         else if (T.near || first) g = Math.max(least, g);
         else if (g < least) g = 0;
+        T.waited = g > 0 ? false : waits;
         if (first) T.firsts++;
         // fed: hunger resets, except after going first, when it drops back only REFEED frames: a far taker shut out by a
         // long run of busy frames then builds every REFEED + 1 frames, not every 31
@@ -187,7 +199,7 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
       if (!(ms > 0)) ms = 0;
       for (const e of stack) e.inner += ms;   // takers this one ran inside do not count it twice
       spent += ms; stats.spent = spent;
-      T.spent = ms; T.total += ms; if (ms > T.max) T.max = ms;
+      T.spent = ms; T.total += ms; if (ms > T.max) T.max = ms; if (T.grant > 0) T.peak = Math.max(ms, T.peak * 0.9);
       return ms;
     },
     /** take, fn(ms) when there is a grant, spend. Returns the grant. */
@@ -245,6 +257,19 @@ export const sunShadowHalf = shadowHalf;
 // calls it) they stay on layer 0 and hide themselves in the main pass with a count of zero, as before.
 export const SHADOW_ONLY_LAYER = 30;
 let _shadowHooked = false;
+// Every caster without a depth material of its own shares the one inside three's shadow pass, and three chooses that one's program anew each time
+// an instanced caster follows a plain one, or a skinned one either (6 to 10 times a frame, 45 kB of garbage). While the pass runs, such a mesh
+// answers with a depth material for its own kind instead: the same settings, so the same programs and the same shadow. A cut-out leaf (alpha
+// test), a cut or a displaced surface still gets the copy three makes for it.
+let _depthOn = false; const _depths = [];
+function depthOfKind(o) {
+  const m = o.material; if (Array.isArray(m) ? m.some(ownDepth) : ownDepth(m)) return undefined;
+  const g = o.geometry.morphAttributes, k = (o.isInstancedMesh ? 1 : 0) + (o.instanceColor ? 2 : 0) + (o.isSkinnedMesh ? 4 : 0) + (g.position || g.normal || g.color ? 8 : 0);
+  return _depths[k] ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+}
+const ownDepth = (m) => !m || (m.alphaTest > 0 && !!(m.map || m.alphaMap)) || !!m.displacementMap || (m.clipShadows === true && m.clippingPlanes?.length > 0);
+Object.defineProperty(THREE.Mesh.prototype, 'customDepthMaterial', { configurable: true, get() { return _depthOn ? depthOfKind(this) : undefined; },
+  set(v) { Object.defineProperty(this, 'customDepthMaterial', { value: v, writable: true, enumerable: true, configurable: true }); } });
 /** Once, with the game's renderer, before anything builds a stand-in (index.html). */
 export function hookShadowPass(renderer) {
   const sm = renderer && renderer.shadowMap;
@@ -253,8 +278,8 @@ export function hookShadowPass(renderer) {
   sm.render = function (lights, scene, camera) {
     if (!camera || !camera.layers) return render.call(this, lights, scene, camera);
     const mask = camera.layers.mask;
-    camera.layers.enable(SHADOW_ONLY_LAYER);
-    try { return render.call(this, lights, scene, camera); } finally { camera.layers.mask = mask; }
+    camera.layers.enable(SHADOW_ONLY_LAYER); _depthOn = true;
+    try { return render.call(this, lights, scene, camera); } finally { camera.layers.mask = mask; _depthOn = false; }
   };
   sm.twShadowOnlyHook = true; _shadowHooked = true;
 }

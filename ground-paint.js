@@ -14,7 +14,8 @@
 // grassDark, grassLight, rock, rockDark, shallow, reef, deep) plus soil, dry, wrack (colours) and beach (m, typical beach
 // width from the waterline), highWater (m, the wrack line; below it is always beach), beachMax (m above the sea where sand always gives way), rockSlope (normal y where rock starts).
 import * as THREE from 'three';
-import { N, fbm, sm } from './islands/common.js';
+import { sm, noises, fbmIn } from './islands/common.js';
+import { NUM } from './regs.js';
 
 const C = (c) => new THREE.Color(c);
 
@@ -32,10 +33,10 @@ export function makeGroundPainter(P = {}) {
   const { x: AX, z: AZ } = P.at || { x: 0, z: 0 };   // at: metres to take off before the noise is read (a far island moved to its place in the one sea)
   const fn = (X, Z, h, ny, out) => {
     const x = X - AX, z = Z - AZ;
-    const nS = N(x * 0.21 + 9, z * 0.21 + 2), nF = N(x * 0.6 + 3, z * 0.6 - 7);
+    NUM[0] = x * 0.21 + 9; NUM[1] = z * 0.21 + 2; NUM[2] = x * 0.6 + 3; NUM[3] = z * 0.6 - 7; noises(2); const nS = NUM[0], nF = NUM[1];   // (regs.js: numbers handed on without garbage)
     if (h >= -0.05) {
-      const nL = fbm(x * 0.007 + 3.1, z * 0.007 - 1.7, 2);              // large patches (about 150 m)
-      const nM = fbm(x * 0.03, z * 0.03, 3);
+      NUM[0] = x * 0.007 + 3.1; NUM[1] = z * 0.007 - 1.7; fbmIn(2); const nL = NUM[0];              // large patches (about 150 m)
+      NUM[0] = x * 0.03; NUM[1] = z * 0.03; fbmIn(3); const nM = NUM[0];
       const t = Math.sqrt(Math.max(0, 1 - ny * ny)) / Math.max(ny, 0.05);   // slope, rise over run
       // how far to the sea, and so how much of a beach this is
       const d = Math.max(h, 0) / Math.max(t, 0.012);

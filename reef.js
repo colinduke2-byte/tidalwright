@@ -17,6 +17,7 @@
 // cannot describe; reef.solidAt(x, y, z) says whether a point is inside it (the camera boom).
 // reef.anchors lists places for reef life (see the schema at the end of buildReef).
 import * as THREE from 'three';
+import { NUM } from './regs.js';   // numbers handed over without garbage
 import { makeToonMaterial, SHARED } from './shared.js';
 import { GB, PAT, coralLook, rockLook, gridNormals, REEF_SCHEMES } from './coral-look.js';
 import { coarse, tubeGeo, blobGeo, ico0, staghorn, elkhorn, pillar, brain, starBoulder, seaWhips, seaFan, barrelSponge, tubeSponge, encrusting, grassTuft, rubble, rockShape, featherDuster, anemone, carpetAnemone, finger, fireCoral } from './coral-shapes.js';
@@ -45,12 +46,14 @@ function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5
 const PERM = (() => { const r = mulberry(4242), p = [...Array(256).keys()]; for (let i = 255; i > 0; i--) { const j = (r() * (i + 1)) | 0; [p[i], p[j]] = [p[j], p[i]]; } return Uint8Array.from([...p, ...p]); })();
 const GX = [1, -1, 1, -1, 0.7071, -0.7071, 0.7071, -0.7071], GY = [1, 1, -1, -1, 0.7071, 0.7071, -0.7071, -0.7071];
 const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
-function N(x, y) {
+const N = (x, y) => { NUM[0] = x; NUM[1] = y; noise(); return NUM[0]; };
+function noise() {
+  const x = NUM[0], y = NUM[1];
   const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, X = xi & 255, Y = yi & 255;
   const u = fade(xf), v = fade(yf);
   const a = PERM[PERM[X] + Y] & 7, b = PERM[PERM[X] + Y + 1] & 7, c = PERM[PERM[X + 1] + Y] & 7, d = PERM[PERM[X + 1] + Y + 1] & 7;
   const n00 = GX[a] * xf + GY[a] * yf, n10 = GX[c] * (xf - 1) + GY[c] * yf, n01 = GX[b] * xf + GY[b] * (yf - 1), n11 = GX[d] * (xf - 1) + GY[d] * (yf - 1);
-  return (n00 + u * (n10 - n00) + v * (n01 + u * (n11 - n01) - (n00 + u * (n10 - n00)))) * 1.35;
+  NUM[0] = (n00 + u * (n10 - n00) + v * (n01 + u * (n11 - n01) - (n00 + u * (n10 - n00)))) * 1.35;
 }
 
 // =====================================================================================================
@@ -128,8 +131,10 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
     unrounded: (fn) => (x, z) => { raw = true; const y = fn(x, z); raw = false; return y; },
     REEF, arch, cave, frame, pointAt, spurP, wallBase, sectorW, weightAt, edgeAt, RmAt,
     // terrain height with the fore reef and the arch bowl folded in (h = the natural height)
-    relief(x, z, h) {
-      if (x < BB.x0 || x > BB.x1 || z < BB.z0 || z > BB.z1) return h;
+    relief(x, z, h) { NUM[0] = x; NUM[1] = z; NUM[2] = h; plan.reliefIn(); return NUM[0]; },
+    /** relief with its numbers in NUM (regs.js). */
+    reliefIn() {
+      const x = NUM[0], z = NUM[1]; let h = NUM[2]; NUM[0] = h; if (x < BB.x0 || x > BB.x1 || z < BB.z0 || z > BB.z1) return;
       // The reef's own ridges come to a knife edge just under the surface, and from a boat each edge was one thin dark wavering line.
       // Their tops are rounded off instead: broad pale backs with dark sides.
       const rm = !raw && h > -4.4 && h < -1 ? reefMask(x, z) : 0;
@@ -143,7 +148,7 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
       }
       const da = Math.hypot(x - arch.x, z - arch.z);
       if (da < arch.r + 1) r = Math.min(r, mix(arch.floor + 0.25 * N(x * 0.3, z * 0.3), r, sm(5, arch.r, da)));
-      return r;
+      NUM[0] = r;
     },
     // terrain colour tweaks (called before world.js fades colour with depth)
     paint(x, z, h, ny, out) {

@@ -17,6 +17,7 @@ import { shadowOnly, frameBudget } from './lod.js';
 import { SKYLINE } from './skyline.js';   // the ground behind a hill is not drawn
 import { SHARED } from './shared.js';
 import { WET_LOOK } from './tide-wet.js';
+import { NUM } from './regs.js';   // numbers handed over without garbage
 import { SEA as TIDE, TW_SEA_GLSL } from './sealevel.js';
 import { wetFrag2, wetSheen2 } from './tide-wet.js';   // the shore up close: wet sand, the high-water mark, rock at the tide line
 import { GROUND_DETAIL } from './ground-detail.js';   // grass, sand and stone per pixel, close to the camera
@@ -35,15 +36,19 @@ export const mix = (a, b, t) => a + (b - a) * t;
 export function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const PERM = (() => { const r = mulberry(90210), p = [...Array(256).keys()]; for (let i = 255; i > 0; i--) { const j = (r() * (i + 1)) | 0; [p[i], p[j]] = [p[j], p[i]]; } return Uint8Array.from([...p, ...p]); })();
 const GX = [1, -1, 1, -1, 0.7071, -0.7071, 0.7071, -0.7071], GY = [1, 1, -1, -1, 0.7071, 0.7071, -0.7071, -0.7071];
-export function N(x, y) { // 2D Perlin noise, roughly -1..1
+// 2D Perlin noise, roughly -1..1
+export const N = (x, y) => { NUM[0] = x; NUM[1] = y; noise(); return NUM[0]; };
+function noise() {
+  const x = NUM[0], y = NUM[1];
   const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, X = xi & 255, Y = yi & 255;
   const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10), v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
   const a = PERM[PERM[X] + Y] & 7, b = PERM[PERM[X] + Y + 1] & 7, c = PERM[PERM[X + 1] + Y] & 7, d = PERM[PERM[X + 1] + Y + 1] & 7;
   const n00 = GX[a] * xf + GY[a] * yf, n10 = GX[c] * (xf - 1) + GY[c] * yf, n01 = GX[b] * xf + GY[b] * (yf - 1), n11 = GX[d] * (xf - 1) + GY[d] * (yf - 1);
   const nx0 = n00 + u * (n10 - n00);
-  return (nx0 + v * (n01 + u * (n11 - n01) - nx0)) * 1.35;
+  NUM[0] = (nx0 + v * (n01 + u * (n11 - n01) - nx0)) * 1.35;
 }
-export function fbm(x, y, oct = 3) { let s = 0, a = 0.5, f = 1; for (let i = 0; i < oct; i++) { s += a * N(x * f + i * 17.3, y * f - i * 9.1); f *= 2.03; a *= 0.5; } return s * 1.15; }
+export const fbm = (x, y, oct = 3) => { NUM[0] = x; NUM[1] = y; octaves(oct); return NUM[0]; };
+function octaves(oct) { const x = NUM[0], y = NUM[1]; let s = 0, a = 0.5, f = 1; for (let i = 0; i < oct; i++) { s += a * N(x * f + i * 17.3, y * f - i * 9.1); f *= 2.03; a *= 0.5; } NUM[0] = s * 1.15; }
 
 // ---------- sea floor: open ocean plus the atlas zones ----------
 // Each zone kind pulls the floor towards its own depth inside the zone (normalised radius q < inner) and blends out by q = outer.
