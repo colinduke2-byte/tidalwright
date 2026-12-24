@@ -454,36 +454,36 @@ function drawn(H, x, z) {
 }
 /** Timber steps across the path where it climbs faster than TRAIL.step: one every TRAIL.stepRise of rise, sunk into the slope. */
 /**
- * One step on Stillwater Rock: two or three rough slabs side by side, each lying on its own bit of ground (across a slope they go down it with the
- * ground, one below the other), level the way you walk, their foot in the rock and rubble packed against the low side. dn: which way along ry is down hill.
+ * One step on Stillwater Rock: three or four rough slabs side by side, each lying on its own bit of ground (across a slope they go down it with the
+ * ground, one below the other), a little out of level the way you walk, their foot in the rock and rubble packed against the low side. dn: which way along ry is down hill.
  */
 function rockStep(K, x, z, ry, dn, rng) {
-  const H = K.H, b = K.builder, c = Math.cos(ry), sn = Math.sin(ry), n = rng() < 0.4 ? 3 : 2, W = TRAIL.hw * 2.1, at = (u, v) => drawn(H, x + c * u + sn * v, z - sn * u + c * v); let u = -W / 2;   // (u across the way, v along it)
+  const H = K.H, b = K.builder, c = Math.cos(ry), sn = Math.sin(ry), n = rng() < 0.35 ? 3 : 4, W = TRAIL.hw * 2.1, at = (u, v) => drawn(H, x + c * u + sn * v, z - sn * u + c * v); let u = -W / 2;   // (u across the way, v along it)
   const cross = (at(0.8, 0) - at(-0.8, 0)) / 1.6;
   for (let k = 0; k < n; k++) {
-    const w = (W / n) * (0.84 + rng() * 0.3), q = u + W / n / 2, d = 0.5 + rng() * 0.16, dv = (rng() - 0.5) * 0.1; u += W / n;
-    const kx = clamp((at(q + w * 0.45, dv) - at(q - w * 0.45, dv)) / (w * 0.9), -0.32, 0.32), f = dn * d * 0.5;   // it leans with the cross fall, as far as a foot still likes it
-    let g = -9; for (const i of [-0.4, 0, 0.4]) g = Math.max(g, at(q + i * w, dv) - kx * i * w); const top = g + 0.03 + rng() * 0.03;
+    const w = (W / n) * (0.84 + rng() * 0.3), q = u + W / n / 2, d = 0.44 + rng() * 0.16, dv = (rng() - 0.5) * 0.16; u += W / n;
+    const kx = clamp((at(q + w * 0.45, dv) - at(q - w * 0.45, dv)) / (w * 0.9), -0.5, 0.5), kv = clamp((at(q, dv + 0.3) - at(q, dv - 0.3)) / 0.6, -0.3, 0.3), f = dn * d * 0.5;   // it leans with the cross fall, as far as a foot still likes it
+    let g = -9; for (const i of [-0.4, 0, 0.4]) g = Math.max(g, at(q + i * w, dv) - kx * i * w); const top = g + 0.035 + rng() * 0.035;
     const V = [], N = 8, col = ROCKS[(rng() * 3) | 0]; let foot = 9; const lo = [];
     for (let i = 0; i < N; i++) {   // the outline: a rough rectangle with its corners off
-      const a = (i + 0.5) / N * TAU, m = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), r = Math.min(m, 1.2) * (0.92 + 0.14 * rng()), du = Math.cos(a) * r * w * 0.5, v = Math.sin(a) * r * d * 0.5; V.push([du, v]); lo.push(Math.min(at(q + du * 1.05, dv + v * 1.05), top + kx * du - 0.02) - 0.12);
+      const a = (i + 0.5) / N * TAU, m = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), r = Math.min(m, 1.2) * (0.92 + 0.14 * rng()), du = Math.cos(a) * r * w * 0.5, v = Math.sin(a) * r * d * 0.5; V.push([du, v]); lo.push(Math.min(at(q + du * 1.05, dv + v * 1.05), top + kx * du + kv * v - 0.02) - 0.12);
     }
-    stone(b, x + c * q + sn * dv, z - sn * q + c * dv, c, sn, V, (du) => top + kx * du, lo, col, rng);
+    stone(b, x + c * q + sn * dv, z - sn * q + c * dv, c, sn, V, (du, v) => top + kx * du + kv * v, lo, col, rng);
     // rubble in the angle under the low edge, where the riser shows
-    for (let j = 0, m = 1 + ((rng() * 2) | 0); j < m; j++) { const pu = q + (rng() - 0.5) * w * 0.9, pv = dv + f * (1.05 + rng() * 0.35), h = at(pu, pv), s = 0.09 + rng() * 0.1; if (top + kx * (pu - q) - h < 0.09) continue;
+    for (let j = 0, m = 1 + ((rng() * 2) | 0); j < m; j++) { const pu = q + (rng() - 0.5) * w * 0.9, pv = dv + f * (1.05 + rng() * 0.35), h = at(pu, pv), s = 0.09 + rng() * 0.1; if (top + kx * (pu - q) + kv * (pv - dv) - h < 0.09) continue;
       const R = [], L = []; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + rng() * 0.5, r = s * (0.8 + rng() * 0.5); R.push([Math.cos(a) * r, Math.sin(a) * r]); L.push(h - 0.1); }
       stone(b, x + c * pu + sn * pv, z - sn * pu + c * pv, c, sn, R, () => h + s * (0.5 + 0.3 * rng()), L, ROCKS[(rng() * 3) | 0], rng); }
   }
   if (Math.abs(cross) > 0.25) { const s = cross > 0 ? -1 : 1, pu = s * (W / 2 + 0.12), h = at(pu, 0), L = [], R = []; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + rng() * 0.4, r = 0.17 * (0.8 + rng() * 0.5); R.push([Math.cos(a) * r, Math.sin(a) * r * 1.3]); L.push(h - 0.2); } stone(b, x + c * pu, z - sn * pu, c, sn, R, () => h + 0.08, L, ROCKS[0], rng); }   // a chock below it on a cross slope
 }
-const ROCKS = ['#b0a69e', '#a59b94', '#b9aea4'].map((c) => C(c)), ROCK_LO = C('#6f6862');
-/** A rough stone standing in the ground: outline V ([across, along] from its middle, going round), topY(across) its upper face, lo[i] where each side goes down to; the edges worn off. */
+const ROCKS = ['#bdb2a6', '#b0a699', '#c6bbad'].map((c) => C(c)), ROCK_LO = C('#8d847a');
+/** A rough stone standing in the ground: outline V ([across, along] from its middle, going round), topY(across, along) its upper face, lo[i] where each side goes down to; the edges worn off. */
 function stone(b, x, z, c, sn, V, topY, lo, col, rng) {
   const n = V.length, p = [], ix = [], put = (u, y, v) => p.push(x + c * u + sn * v, y, z - sn * u + c * v), dip = V.map(() => (rng() - 0.5) * 0.02);
-  V.forEach(([u, v], i) => put(u * 1.05, lo[i], v * 1.05)); V.forEach(([u, v]) => put(u, topY(u) - 0.045, v)); V.forEach(([u, v], i) => put(u * 0.88, topY(u * 0.88) + dip[i], v * 0.88));
+  V.forEach(([u, v], i) => put(u * 1.05, lo[i], v * 1.05)); V.forEach(([u, v]) => put(u, topY(u, v) - 0.045, v)); V.forEach(([u, v], i) => put(u * 0.88, topY(u * 0.88, v * 0.88) + dip[i], v * 0.88));
   for (let r = 0; r < 2; r++) for (let k = 0; k < n; k++) { const a = r * n + k, q = r * n + (k + 1) % n; ix.push(a, a + n, q, q, a + n, q + n); } for (let k = 1; k < n - 1; k++) ix.push(2 * n, 2 * n + k + 1, 2 * n + k);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); const t = topY(0);
-  b.add(g, null, (v) => S.lerpC(ROCK_LO, col, (v.y - t + 0.3) / 0.3, new THREE.Color()), { jitter: 0.07 }); g.dispose();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); const t = topY(0, 0);
+  b.add(g, null, (v) => S.lerpC(ROCK_LO, col, (v.y - t + 0.4) / 0.36, new THREE.Color()), { jitter: 0.07 }); g.dispose();
 }
 /** Where timbers belong: in flights. The way must climb in earnest over some 6 m (a dip or a bump under one sample is no stair), and three or more must follow
  *  one another; one or two by themselves on nearly level ground looked like timbers somebody had dropped. A set of point indices. */

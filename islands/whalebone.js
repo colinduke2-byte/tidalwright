@@ -153,12 +153,15 @@ export function shape(I) {
   const paint = makeGroundPainter({ sand: '#ddcfab', sandHi: '#e9dfc4', wet: '#998b70', shallow: '#b2a383', reef: '#8a856c', deep: '#5c625c',
     grass: '#87934f', grassDark: '#7c884b', grassLight: '#98a05c', dry: '#9c9b5b', soil: '#7f7350', rock: '#5f5a54', rockDark: '#47433f', beach: 12, beachMax: 3, rockSlope: 0.8, grassVar: 0.6 });
   const land = landPaint(WORKED), moorland = moorPaint(I, height, valleys);   // the old station's fields and paths
+  const BANK = S.C('#d8c594');
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     if (h < -3.5) return out;
     const G = geo(x, z);
     if (LANDFORMS.on) STRATA(x, z, h, ny, out, G.bluff * keepWeight(keep, x, z));
     moorland(x, z, h, ny, out, G);
+    // the bank under the boatyard is sand all over: pale sand and the bluff's grey half and half read as stone on a slope (rock-look.js), and that drew sharp triangles over it
+    { const d = (x - 428.5) ** 2 + (z - 5765) ** 2; if (d < 169 && h > 0.4) { const w = sm(13, 9, Math.sqrt(d)) * sm(0.4, 1.1, h) * sm(0.58, 0.5, (out.r - out.b) / Math.max(out.r, 0.001)); if (w > 0) out.lerp(BANK, w * 0.88); } }
     return land(x, z, h, ny, out);
   }
   return streamShape(I, { height, color, coast, geo, plan: P, valleys });
