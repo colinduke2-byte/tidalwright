@@ -815,9 +815,9 @@ const WATER_FRAG = /* glsl */`
     // light airs) and fades out with distance, where its mipmaps already calm it. Off (uDetailK 0) on Low quality.
     vec2 chop = vec2(0.0); float chopK = 0.0;
     vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));                // across, along the wind
-    // Within a dozen metres or so of the eye the sea has its finest ripples too, a hand's breadth and less: the same slope field read
+    // Close to the eye (whole within a dozen metres, gone at thirty: past the foot of the helm's picture) the sea has its finest ripples too, a hand's breadth and less: the same slope field read
     // small, twice. (Without them the water next to the boat was a soft blur beside her crisp planks.)
-    float closeK = uDetailK * (1.0 - smoothstep(8.0, 16.0, camDist)), riplA = 0.0; vec2 ripl = vec2(0.0);
+    float closeK = uDetailK * (1.0 - smoothstep(11.0, 34.0, camDist)), riplA = 0.0; vec2 ripl = vec2(0.0);
     if (uDetailK > 0.0) {
       chopK = uDetailK * (1.0 - smoothstep(${SEA_DETAIL.farFade[0].toFixed(1)}, ${SEA_DETAIL.farFade[1].toFixed(1)}, camDist));
       vec4 sdt = twSeaDetail(p + vec2(n1 - 0.5, 0.5 - n1) * (2.6 * pk) + vec2(gustN - 0.5, 0.5 - gustN) * (17.0 * pk), uWindDir, uT);   // (pk: its lines bend and bunch, so the tile's repeat is not told in flat light)
