@@ -2,7 +2,8 @@
 // change may lie inside her. Your own boat below, in the cockpit and in an open boat, and another boat beside you (a friend's is cut the same way);
 // at her berth, sailing, and in rain. Each picture is drawn three times: without them, with them, and with them and no cut (that one must fail,
 // or the test sees nothing; 'wake' is a light stern lifted clear, with the water under her keel: set
-// against her footprint, not her sections; a deck hides the water inside from above, so a decked boat is looked at from below, or (bare) with her model hidden). Every pixel is followed down to the sea and set against the hull's own stations.
+// against her footprint, not her sections; a deck hides the water inside from above, so a decked boat is looked at from below, or (bare) with her model hidden).
+// Drops and mist are cut below her sheer only: over her deck they fly on, so from above only what lies on the water must be gone, and below decks both. Every pixel is followed down to the sea and set against the hull's own stations.
 //   bash blane.sh timeout 240 node --import ./tests/zone/on-index.mjs tests/water/hullcut.mjs [case,case]     SHOTS=dir: the pictures
 import { open } from '../zone/harness.mjs'; import fs from 'node:fs';
 const CASES = { below: { tier: 10, view: 'below' }, berth: { tier: 10, view: 'below', berth: 1, rain: 1 }, sailing: { tier: 10, view: 'below', v: 4, rain: 1 }, open: { tier: 5, view: 'above', v: 2.5, rain: 1 }, cat: { tier: 8, view: 'above', rain: 1, bare: 1 }, wake: { tier: 14, view: 'above', v: 6.5, wake: 1 }, friend: { tier: 0, view: 'friend', rain: 1, bare: 1 } };
@@ -34,7 +35,7 @@ for (const id of want) {
     cam.updateMatrixWorld(); const p0 = cam.position.clone(), q0 = cam.quaternion.clone(); if (C.view !== 'below') B.viewFade?.(cam.position, null, false, 0.016);
     const W = 640, H = 400, rt = new THREE.WebGLRenderTarget(W, H), fx = []; rt.texture.colorSpace = THREE.SRGBColorSpace; tw.scene.traverse((o) => { if (o.material && o.material.userData?.hullCut && o.visible) fx.push(o); });
     const draw = () => { const b = new Uint8Array(W * H * 4); cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); R.setRenderTarget(rt); R.render(tw.scene, cam); R.readRenderTargetPixels(rt, 0, 0, W, H, b); R.setRenderTarget(null); return b; };
-    tw.fx.prepass(); if (C.bare) O.visible = false; draw(); const vis = fx.map((o) => o.visible); fx.forEach((o) => { o.visible = false; }); const none = draw(); fx.forEach((o, i) => { o.visible = vis[i]; }); const on = draw();
+    tw.fx.prepass(); if (C.bare) O.visible = false; draw(); const vis = fx.map((o) => o.visible); fx.forEach((o) => { o.visible = false; }); const none = draw(); fx.forEach((o, i) => { o.visible = vis[i]; }); const on = draw(); fx.forEach((o, i) => { o.visible = vis[i] && o.material.userData.hullCut !== 'air'; }); const flat = draw(); fx.forEach((o, i) => { o.visible = vis[i]; });
     const off = { value: new THREE.Vector4(0, 1, 0, 0) }, zero = { value: 0 }, keep = fx.map((o) => { const u = o.material.uniforms; return u && [u.uHullZ, u.uHullXN]; }); fx.forEach((o) => { const u = o.material.uniforms; if (u) { u.uHullZ = off; u.uHullXN = zero; } });
     const raw = draw(); fx.forEach((o, i) => { if (keep[i]) [o.material.uniforms.uHullZ, o.material.uniforms.uHullXN] = keep[i]; });
     // inside: is the point of the sea under a pixel within a hull (0.12 m in from her side: a pixel's own breadth, and the waves)
@@ -43,15 +44,17 @@ for (const id of want) {
     const sta = (get, Z, z) => { const u = Math.min(1, Math.max(0, (z - Z.x) / (Z.y - Z.x))) * (N - 1), i = Math.min(N - 2, Math.floor(u)); return [0, 1, 2, 3].map((k) => get(i, k) * (1 - u + i) + get(i + 1, k) * (u - i)); };
     const inside = (w) => { const Z = HULL.uHullZ.value; if (Z.z > 0.5) { v.copy(w).applyMatrix4(HULL.uHullInv.value); if (gap(v, sta((i, k) => HULL.uHull.value[i].getComponent(k), Z, v.z), Z) < -0.12) return true; }
       for (let q = 0; q < HULLX.uHullXN.value; q++) { const Zx = HULLX.uHullXZ.value[q]; if (Zx.z < 0.5) continue; v.copy(w).applyMatrix4(HULLX.uHullXInv.value[q]); if (gap(v, sta((i, k) => hf(X[(q * N + i) * 4 + k]), Zx, v.z), Zx) < -0.12) return true; } return false; };
-    const count = (a) => { let n = 0, all = 0; const d = new THREE.Vector3(), y = O.position.y * 0; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const o = (j * W + i) * 4; if (Math.abs(a[o] - none[o]) + Math.abs(a[o + 1] - none[o + 1]) + Math.abs(a[o + 2] - none[o + 2]) < 12) continue; all++;
+    const count = (a) => { let n = 0, all = 0; const d = new THREE.Vector3(), y = tw.ocean.heightAt(O.position.x, O.position.z, tw.clock?.t ?? t);   // (the sea as it stands at her: the tide and the swell)
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const o = (j * W + i) * 4; if (Math.abs(a[o] - none[o]) + Math.abs(a[o + 1] - none[o + 1]) + Math.abs(a[o + 2] - none[o + 2]) < 12) continue; all++;
       d.set((i + 0.5) / W * 2 - 1, (j + 0.5) / H * 2 - 1, 0.5).unproject(cam).sub(cam.position); if (d.y >= -1e-4) continue; const k = (y - cam.position.y) / d.y; d.multiplyScalar(k).add(cam.position); if (inside(d)) n++; } return [n, all]; };
     const pic = (b) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const s = ((H - 1 - j) * W + i) * 4, o = (j * W + i) * 4; for (let k = 0; k < 3; k++) im.data[o + k] = b[s + k]; im.data[o + 3] = 255; } g.putImageData(im, 0, 0); return c.toDataURL('image/jpeg', 0.85); };
-    const out = { on: count(on), raw: count(raw), fx: fx.map((o) => o.name), slots: HULLX.uHullXN.value, own: HULL.uHullZ.value.z, pics: { on: pic(on), raw: pic(raw) } };
+    const out = { on: count(on), flat: count(flat), raw: count(raw), fx: fx.map((o) => o.name), slots: HULLX.uHullXN.value, own: HULL.uHullZ.value.z, pics: { on: pic(on), raw: pic(raw) } };
     O.visible = true; rt.dispose(); if (F) { F.hull?.remove?.(); F.root.removeFromParent(); if (F.hull) F.hull.on = false; } return out;
   }, CASES[id]);
   if (SH) for (const k of ['on', 'raw']) fs.writeFileSync(`${SH}/${id}-${k}.jpg`, Buffer.from(r.pics[k].split(',')[1], 'base64'));
   console.log(`     ${id}: ${r.fx.join(', ')}; own ${r.own}, others ${r.slots}; changed ${r.on[1]}, without the cut ${r.raw[1]}`);
-  ok(r.raw[0] > 40, `${id}: without the cut the water shows inside her (${r.raw[0]} pixels)`); ok(r.on[0] <= 3, `${id}: with it nothing does (${r.on[0]} pixels)`);
+  ok(r.raw[0] > 40, `${id}: without the cut the water shows inside her (${r.raw[0]} pixels)`); ok(r.flat[0] <= 3, `${id}: with it nothing on the water does (${r.flat[0]} pixels)`);
+  if (CASES[id].view === 'below') ok(r.on[0] <= 3, `${id}: nor a drop (${r.on[0]} pixels)`); else console.log(`     ${id}: with the drops flying over her ${r.on[0]} (above her rail they may)`);
 }
 const bad = h.errors.filter((e) => !/404|Failed to load/.test(e)); ok(!bad.length, `no page errors ${bad.slice(0, 3).join(' | ').slice(0, 1500)}`);
 await h.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

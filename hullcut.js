@@ -25,7 +25,7 @@ export function cutFlat(mat, at, when = null) {
 export function cutAir(mat, at, when = null) {
   Object.assign(mat.uniforms, HULL, HULLX);
   mat.vertexShader = last(head(mat.vertexShader, GLSL()), `if (${when ? `(${when}) && ` : ''}twCut(${at}, 0.0)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; }`);
-  mat.userData.hullCut = true; return mat;
+  mat.userData.hullCut = 'air'; return mat;
 }
 export function cutMesh(mat) {
   const f = mat.onBeforeCompile, key = mat.customProgramCacheKey();
