@@ -1995,7 +1995,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
         float m = clamp(max(max(arms * 0.92, churn * 0.86), tr * 0.5) * vData.z, 0.0, 0.80);
         float vRim = vRimC.x, cut = max(vRimC.y * sign(vRim), 0.0);
         m *= smoothstep(0.0, 0.16, 1.0 - abs(vRim) - 0.34 * clamp(ft.x * 0.7 + ft.z * 0.5 - 0.35, 0.0, 1.0));   // always nothing at the strip's own border, by a ragged line (where the patches pushed an arm outward it was cut there, ruler-straight, from her quarter on)
-        m *= mix(1.0, smoothstep(0.0, 0.75, 1.0 - abs(vRim) - 0.55 * clamp(ft.x * 0.7 + ft.z * 0.5 - 0.35, 0.0, 1.0)), cut);   // cut short on the inside of a turn, the churn thins out over most of that side, in tufts, never along a line
+        m *= mix(1.0, smoothstep(0.0, 0.75, 1.0 - abs(vRim) - 0.55 * clamp(ft.x * 0.7 + ft.z * 0.5 - 0.35, 0.0, 1.0)), cut);   // on the inside of a turn the churn thins out over most of that side, in tufts: no straight edge across her quarter
         float soft = 0.13 + 0.20 * age, foamA = twFoam(ft.x, m, soft, fp) * mix(1.0, 0.5, age);
         float milk = m * (1.0 - 0.35 * age) * 0.58 * (1.0 - uBio) * (1.0 - smoothstep(0.42, 0.95, u + (ft.z - 0.5) * 0.7 + (ft.x - 0.5) * 0.25));                         // the air in the water between the patches: one soft wake, not scraps
         float a = max(foamA * 0.92, milk) * smoothstep(0.15, 1.6, d); a = mix(a, a * 0.4, uDive);   // (nothing of it at the very stem: her bow wave is there)
@@ -2026,11 +2026,11 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
     const hard = sstep(0.018, 0.085, Math.abs(k) * Math.max(1, wl));   // hard over, her quarter skids: she churns a broader, whiter road, whitest outside, and it lasts
     const w = (1 + 0.35 * hard) * (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.15 * s);   // a little wider at speed
     const tail = sstep(0, 12 * wl, D - d);   // it thins out to nothing at its end, wherever that is: a young wake (she has just appeared under way) was cut straight across the sea
-    const ci = innerWidth(w * WAKE_PAD, k, k < 0 ? -1 : 1) / Math.max(w, 1e-6), cut = (k < 0 ? -1 : 1) * (1 - sstep(0.62, 1.12, ci)); rm[n * 4 + 1] = rm[n * 4 + 3] = cut;
+    const ci = innerWidth(w * WAKE_PAD, k, k < 0 ? -1 : 1) / Math.max(w, 1e-6), cut = (k < 0 ? -1 : 1) * Math.max(1 - sstep(0.62, 1.12, ci), 0.85 * hard); rm[n * 4 + 1] = rm[n * 4 + 3] = cut;
     for (let side = 1; side >= -1; side -= 2) {
       const o = n * 2 + (side > 0 ? 0 : 1), wi = innerWidth(w * WAKE_PAD, k, side), vx = x + kx * wi * side, vz = z + kz * wi * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
-      dat[o * 4] = w > 0 ? side * wi / w : side * WAKE_PAD; dat[o * 4 + 1] = age * (1 - 0.3 * hard); dat[o * 4 + 2] = s * tail * (1 + (k * side < 0 ? 0.6 : 0.15) * hard) * (wi < w ? sstep(0.55, 1, wi / w) : 1); dat[o * 4 + 3] = wl === 1 ? d : d / wl;
+      dat[o * 4] = w > 0 ? side * wi / w : side * WAKE_PAD; dat[o * 4 + 1] = age * (1 - 0.3 * hard); dat[o * 4 + 2] = s * tail * (1 + (k * side < 0 ? 0.6 : -0.2) * hard) * (wi < w ? sstep(0.55, 1, wi / w) : 1); dat[o * 4 + 3] = wl === 1 ? d : d / wl;
     }
     n++;
   }
