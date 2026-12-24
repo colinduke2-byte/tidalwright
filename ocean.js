@@ -1987,6 +1987,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
         vec4 ft = twFoamTex(vW); vec2 fdx = dFdx(vW), fdy = dFdy(vW); float fp = sqrt(length(fdx) * length(fdy));
         ft.x = clamp(0.5 + (texture2D(uFoamTex, vW * 0.25 * uGrain).r - 0.5) * 0.50 + (texture2D(uFoamTex, vec2(vW.y, -vW.x) * 0.61 * uGrain).r - 0.5) * 0.46 + (ft.x - 0.5) * 0.16, 0.0, 1.0);   // much smaller holes than the open sea's: fine broken foam, never scraps as wide as the wake
         float ue = u + (ft.z - 0.5) * (0.24 + 0.42 * smoothstep(1.0, 4.0, d) * exp(-0.1 * d)) + 0.16 * exp(-0.14 * d);   // ragged, not ruled, edges (most of all beside her, where the strip is narrow and its rim runs dead straight from the bow)
+        ue += 0.26 * smoothstep(3.0, 9.0, d) * smoothstep(0.40, 0.68, texture2D(uFoamTex, vec2(vW.y, -vW.x) * 0.055 * uGrain).g);   // (and bitten into, a boat's length apart: seen from the side after she has turned off, the border ran straight)
         float edge = smoothstep(0.28, 0.72, ue) * (1.0 - smoothstep(0.76, 1.0, ue));      // the two arms of the V
         if (uRim > 0.5) edge = smoothstep(0.02, 0.45, ue) * (1.0 - smoothstep(0.30, 0.95, ue)) * (0.45 + 0.75 * smoothstep(0.30, 0.70, texture2D(uFoamTex, vW * 0.07).r));   // (wider inward, thinning outward, and in tufts along her: no ruled rim)
         float rw = smoothstep(1.0, 1.6, uWindK);                                          // a rough sea tears the wake up sooner
