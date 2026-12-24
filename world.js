@@ -660,7 +660,7 @@ export function createWorld(scene, opts = {}) {
     walkHeight(x, z) {
       for (let i = 0; i < homeWalk.length; i++) { const s = homeWalk[i]; if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y; }
       const y = islands.walkAt(x, z);
-      return y != null ? y : field.groundAt(x, z);
+      return y != null ? y : field.groundAt(x, z) + islands.paveAt(x, z);
     },
     // Phase 3: every atlas island ({ id, name, kind, x, z, r, loaded, landmarks, docks }) and the streaming hooks.
     islands: records,
@@ -740,7 +740,7 @@ export function createWorld(scene, opts = {}) {
   const NONE = [];
   return gateWorld(api, {
     groundAt: (x, z) => curField.groundAt(x, z),   // away: the current region's field (2.1)
-    walkHeight: (x, z) => { const y = islands.walkAt(x, z); return y != null ? y : api.groundAt(x, z); },
+    walkHeight: (x, z) => { const y = islands.walkAt(x, z); return y != null ? y : api.groundAt(x, z) + islands.paveAt(x, z); },
     obstaclesNear: (x, z, r) => islands.near('obstacles', x, z, r, NONE),
     boxesNear: (x, z, r) => islands.near('boxes', x, z, r, NONE),
   });
@@ -900,11 +900,15 @@ class Islands {
     try { while (E.gen) { const s = E.gen.next(); if (s.done) { E.gen = null; this.finish(E, s.value); } } }
     catch (e) { console.warn(`Island ${E.I.id}: build failed (${e.message})`); E.gen = null; E.state = 'failed'; this.stats.loading = null; }
   }
+  /** How high a town's paving or paths (anchors.paves) lie over the ground at (x, z), so that feet go on them; 0: none here. */
+  paveAt(x, z) {
+    for (const E of this.list) { const V = E.res?.anchors?.paves; if (V && here(E)) for (const s of V) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) { const d = s.over(x, z); if (d) return d; } }
+    return 0;
+  }
   walkAt(x, z) {
     for (const E of this.list) {
       if (!E.walk || !E.walk.length || !here(E)) continue;
       for (let i = 0; i < E.walk.length; i++) { const s = E.walk[i]; if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y; }
-      const pv = E.res?.anchors?.paves; if (pv) for (const s of pv) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) { const d = s.over(x, z); if (d) return groundAt(x, z) + d; }   // a town's paving and paths, so high over the sloping ground (0: none here)
     }
     return null;
   }
