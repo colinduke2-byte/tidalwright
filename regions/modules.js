@@ -318,6 +318,7 @@ export const MODULES = {
   'rock-kit.js': ['global'],
   'boom-cover.js': ['home-bound', 'porch roofs and lamps the walking camera stays out of: homesteads, the Key, the shore yards'],
   'home-wreck.js': ['home-bound', 'the wreck on the home reef and what grows on her'],
+  'folk-way.js': ['generic', 'villagers go round the player and round each other, in every town'],
   'rock-look.js': ['global', 'the stone drawn on steep ground and cliff faces'],
   'rogue.js': ['global'],
   'roster.js': ['global'],

@@ -48,6 +48,7 @@ import { ROOMED, FOLK as INDOORS, roomList, openings } from './rooms.js';   // t
 import { roomsSteps } from '../../town-rooms.js';
 import { hallPlace } from '../../open-rooms.js';                               // the meeting hall's floor, posts and roof from within
 import { createIndoors } from '../../town-indoors.js';
+import { stepRound, roomAt } from '../../folk-way.js';   // round you and round each other
 import { createDays, createNotice, withMeal, ringSpot, severity, newLife, live, actOf, pose, watchFor, LIFE } from './folk-life.js';
 
 export const TUNE = {
@@ -999,6 +1000,7 @@ export function installVillage(ctx = {}) {
   const days = plan ? villageDays(plan) : null, notice = createNotice({ seed: 20230 }), seen = watchFor(ctx);   // folk-life.js: the day as it is lived, storms, noticing you
   if (days) days.reset();   // (another region's weather may have been read since)
   const sev = weather && weather.at && plan ? severity(weather, plan.centre.x, plan.centre.z) : null, standsAt = (a) => !!(ACTS[a] && ACTS[a].ground);
+  const room = roomAt(world);   // where one of them may step
   const groundY = (x, z) => (world && world.walkHeight ? world.walkHeight(x, z) : world && world.groundAt ? world.groundAt(x, z) : 0);
 
   // ---- bubbles: one element each, made the first time a person speaks
@@ -1101,8 +1103,9 @@ export function installVillage(ctx = {}) {
     const t = clockT(), T = sev && Number.isFinite(weather.time) ? weather.time : null;
     if (T !== null) days.sense(T, sev);
     notice.step(dt, tNow, people, seen.read(tNow));
+    const onFoot = player && player.position && player.mode === 'walk' ? player.position : null;
     for (const V of people) {
-      const w = days.at(V.i, h, T, V.w); live(V, w, dt, player);
+      const w = days.at(V.i, h, T, V.w); live(V, w, dt, player); stepRound(V, w, people, onFoot, dt, room);
       if (!V.moving) V.quay = BY_WATER.has(w.place);
       if (!V.built) continue;
       const cd = cam ? Math.hypot(cam.x - V.x, cam.z - V.z) : 0;

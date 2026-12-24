@@ -308,7 +308,10 @@ function addDock(b, rng, x0, zroot, len, obs, boxes) {
   }
   const g = Math.min(groundAt(x0 + 2.2, zend), 0.4) - 0.25; // end posts, mooring cleat, rope coil
   cyl(b, x0 + 2.35, g, zend - 0.1, 0.16, y + 0.9 - g, WOOD_D); cyl(b, x0 - 1.1, Math.min(groundAt(x0 - 1.1, zend), 0.4) - 0.25, zend - 0.1, 0.16, y + 0.9 - Math.min(groundAt(x0 - 1.1, zend), 0.4) + 0.25, WOOD_D);
-  b.add(new THREE.TorusGeometry(0.34, 0.09, 4, 8).rotateX(Math.PI / 2), mat(x0 + 1.4, y + 0.13, zend + 1.0), ROPE);
+  {   // the coil: turns of one rope, lying on the planks (it was a single four-sided ring that hung over them on its lower edge), its end trailing off
+    const cx = x0 + 1.4, cz = zend + 1.0, deck = y + 0.06, r = 0.036, pts = []; for (let i = 0; i <= 84; i++) { const a = i / 14 * TAU, k = i / 14, up = k > 3.4 ? Math.min(1, (k - 3.4) * 4) : 0; pts.push(new V3(cx + Math.cos(a) * (up ? 0.33 - (k - 3.4) * 0.05 : 0.14 + 0.066 * k), deck + r + up * 1.7 * r, cz + Math.sin(a) * (up ? 0.33 - (k - 3.4) * 0.05 : 0.14 + 0.066 * k))); }
+    b.add(tubeGeo(pts, pts.map(() => r), 5), null, (v) => lerpC(ROPE, WOOD_D, 0.16 + 0.16 * Math.sin((v.x + v.z) * 60), _o)); const e = [[0.35, 0.05], [0.44, -0.12], [0.62, -0.2], [0.7, -0.08]].map(([x, z]) => new V3(cx + x, deck + r, cz + z)); b.add(tubeGeo(e, e.map(() => r), 5), null, ROPE);
+  }
   // crates and a red barrel stand in a row along the west edge, so the walkway east of them (1.5 m) is clear to the beach
   box(b, x0 - 0.72, y + 0.3, zroot - 3, 0.7, 0.5, 0.6, WOOD_L, 0.08); box(b, x0 - 0.78, y + 0.25, zroot - 3.7, 0.55, 0.4, 0.5, WOOD, -0.05); // crates
   cyl(b, x0 - 0.75, y + 0.06, zroot - 2.0, 0.32, 0.8, C('#c2553d')); cyl(b, x0 - 0.75, y + 0.86, zroot - 2.0, 0.33, 0.06, C('#7d2f24'));
