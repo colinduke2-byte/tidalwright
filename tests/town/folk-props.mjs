@@ -11,7 +11,7 @@ const r = await h.ev(async () => {
   const boxes = W.boxesNear(c.x, c.z, 400), obs = W.obstaclesNear(c.x, c.z, 400).filter((o) => !o.bush);
   const out = { steps: 0, seated: 0, inBox: {}, inObs: {}, pair: {}, ydiff: {}, states: {}, atBoard: {}, names: F.map((f) => f.d.id) };
   const inBox = (x, z, m) => { for (const b of boxes) { const cs = Math.cos(b.rot), sn = Math.sin(b.rot), dx = x - b.x, dz = z - b.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs; if (Math.abs(lx) < b.hw - m && Math.abs(lz) < b.hd - m) return true; } return false; };
-  const P = T.player;
+  const P = T.player, near = {};
   for (let s = 0; s < 1200 * 2; s++) {
     // keep player parked so streaming holds
     T.advance(0.5); out.steps++;
@@ -24,7 +24,10 @@ const r = await h.ev(async () => {
       if (f.st !== 'toDoor' && f.st !== 'leaving' && inBox(f.x, f.z, 0.3)) out.inBox[f.d.id + ':' + f.st] = (out.inBox[f.d.id + ':' + f.st] || 0) + 1;
       // somebody sitting on a bench is meant to be where the bench is (its circle is at most 0.75; a table, barrel or hull is not a seat)
       const seated = !f.path.length && (f.fa?.want === 'sit' || f.fa?.want === 'eat'); if (seated) out.seated++;
-      for (const o of obs) if (!(seated && o.r <= 0.75) && Math.hypot(f.x - o.x, f.z - o.z) < o.r - 0.05) { const k = f.d.id + '@' + o.x.toFixed(0) + ',' + o.z.toFixed(0) + ' r' + o.r; out.inObs[k] = (out.inObs[k] || 0) + 1; break; }
+      // sitting down and getting up take a second: a sample inside a bench counts unless he sits within two samples of it
+      const w = (near[f.d.id] ??= { sat: -9, hits: [] }); if (seated) { w.sat = s; w.hits = w.hits.filter((q) => q.s < s - 2); }
+      while (w.hits.length && w.hits[0].s < s - 2) { const q = w.hits.shift(); out.inObs[q.k] = (out.inObs[q.k] || 0) + 1; }
+      for (const o of obs) if (!(seated && o.r <= 0.75) && Math.hypot(f.x - o.x, f.z - o.z) < o.r - 0.05) { const k = f.d.id + '@' + o.x.toFixed(0) + ',' + o.z.toFixed(0) + ' r' + o.r; if (o.r > 0.75 || s - w.sat > 2) { if (o.r > 0.75) out.inObs[k] = (out.inObs[k] || 0) + 1; else w.hits.push({ s, k }); } break; }
       const gh = W.walkHeight(f.x, f.z), d = f.y - gh; if (Math.abs(d) > 0.3) { const k = f.d.id + ':' + f.st; out.ydiff[k] = Math.max(out.ydiff[k] || 0, Math.abs(d)); }
     }
     for (let i = 0; i < F.length; i++) for (let j = i + 1; j < F.length; j++) { const a = F[i], b = F[j]; if (a.inside || b.inside || !a.rig.root.visible || !b.rig.root.visible) continue; if (Math.hypot(a.x - b.x, a.z - b.z) < 0.35) { const k = a.d.id + '+' + b.d.id; out.pair[k] = (out.pair[k] || 0) + 1; } }
