@@ -96,7 +96,9 @@ const PLANTY = /^(isle-(leaf|sway)|tw-(town-leaves|groundlife)|mangrove-canopy)/
 const softOf = (key) => (PLANTY.test(key) ? '1.0' : key === 'tw-props' ? 'step(0.5, vLf.z)'
   : EARTH.test(key) ? '1.0 - smoothstep(0.30, 0.12, twWsat) * smoothstep(0.93, 0.78, twWu)' : '');   // (bare rock on a slope still shines)
 /** The lines for a material of this key. */
-export const wetApply = (key = '') => { const soft = softOf(key); return !soft ? WET_APPLY : WET_APPLY.replace('float twWl = smooth', `float twWmx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), twWsat = 1.0 - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)) / max(twWmx, 0.001);
+export const wetApply = (key = '') => { const soft = softOf(key); return !soft ? WET_APPLY : (EARTH.test(key) ? /* glsl */`
+        if (uTwWet.w > 0.01 && uTwUw.x < 0.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, dot(gl_FragColor.rgb, vec3(0.25, 0.6, 0.15)) * vec3(0.66, 0.93, 1.3), 0.42 * uTwWet.w * uTwWet.w);   // the ground loses its green by moonlight as the grass on it does (foliage.js)
+` : '') + WET_APPLY.replace('float twWl = smooth', `float twWmx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), twWsat = 1.0 - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)) / max(twWmx, 0.001);
             float twWsoft = ${soft}, twWturf = ${EARTH.test(key) ? 'smoothstep(-0.02, 0.10, (diffuseColor.g - diffuseColor.r) / max(twWmx, 0.001))' : 'twWsoft'};
             float twWl = smooth`)
   .replace('twWpud = twWo ? 0.0 : ', 'twWpud = twWo ? 0.0 : (1.0 - twWturf) * ')

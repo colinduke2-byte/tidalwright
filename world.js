@@ -3,6 +3,7 @@
 // (centre REEF), sunken wreck on the reef drop-off, channel running south from the cove.
 import * as THREE from 'three';
 import { ringOn } from './islands/common.js';
+import { crownShaft } from './shore.js';
 import { rockLook } from './coral-look.js';
 import { ledgeRock } from './coral-shapes.js';
 import { PALETTE, SHARED, makeToonMaterial, tideOn } from './shared.js';
@@ -259,8 +260,7 @@ function addPalm(b, rng, x, y0, z, leanAng, leanAmt) {
   }
   const top = pts[9], tc = new THREE.Color();
   b.add(tubeGeo(pts, rad, 6, false), null, (v) => lerpC(((Math.floor((v.y - y0) * 2.4) & 1) ? WOOD_D : WOOD), WOOD_L, (v.y - y0) / H * 0.5, tc), { sway: (v) => Math.pow(Math.max(0, (v.y - y0) / H), 2) * 0.16 });
-  { const d = new V3().subVectors(top, pts[8]).normalize(), at = (h) => top.clone().addScaledVector(d, h), lo = C('#8a7a4a'), hi = C('#7fae58');   // the green shaft the fronds come out of (shore.js crownShaft)
-    b.add(tubeGeo([at(-0.12), at(0.1), at(0.34)], [0.163, 0.218, 0.085], 6, true), null, (v) => lerpC(lo, hi, (v.y - top.y + 0.1) / 0.22, tc), { sway: () => 0.16 }); }
+  crownShaft(b, top, pts[8], rad[9]);
   const nf = 9 + ((rng() * 3) | 0), gA = C('#4fa05a'), gB = C('#a6dc72'), gC = C('#6dc06a'), gD = C('#3f8a52');
   for (let k = 0; k < nf + 4; k++) {   // fronds: strips of leaf cards (foliage.js), then a few young upright ones
     const young = k >= nf, a = young ? rng() * TAU : (k / nf) * TAU + (rng() - 0.5) * 0.35, dx = Math.sin(a), dz = Math.cos(a), L = young ? 2.0 + rng() * 0.7 : 3.0 + rng() * 1.3, droop = young ? 0.2 : 0.85 + rng() * 0.5, cen = [], sd = [], hw = [];

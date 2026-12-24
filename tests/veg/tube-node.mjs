@@ -14,7 +14,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const thin = [];
 for (const k of ['palm0', 'palm1', 'palm2', 'palm3']) {
   const p = S.libGeo(k).geo.attributes.position, get = (n) => V().fromBufferAttribute(p, n); let lo = 9;
-  for (let s = 0; s < 10; s++) {   // the trunk comes first: ten lengths of six sides, two triangles each
+  for (let s = 0; s < 8; s++) {   // the trunk comes first: eight lengths of six sides, two triangles each
     const A = [], B = []; for (let q = 0; q < 6; q++) { const o = (s * 6 + q) * 6; A.push(get(o)); B.push(get(o + 2)); }
     const mid = (P) => P.reduce((t, v) => t.add(v), V()).divideScalar(6), a = mid(A), b = mid(B), c = a.clone().add(b).multiplyScalar(0.5);
     for (let q = 0; q < 6; q++) lo = Math.min(lo, A[q].clone().add(B[q]).multiplyScalar(0.5).distanceTo(c) / ((A[q].distanceTo(a) + B[q].distanceTo(b)) / 2));

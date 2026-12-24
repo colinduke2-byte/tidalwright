@@ -320,21 +320,22 @@ libAdd('coconut', () => { // a husk: longer than it is wide, a little three-corn
 }, 'solid', false);
 
 /** The green shaft a palm's fronds come out of (their sheaths, wrapped round the bud): it closes the trunk, which was an open pipe with the crown afloat a
- *  hand's breadth over it. below: a point of the trunk under its top; r: the trunk's radius there. Eighteen faces, 40 cm. */
+ *  hand's breadth over it. below: a point of the trunk under its top; r: the trunk's radius there. Fifteen faces, 45 cm. */
 export function crownShaft(b, top, below, r) {
-  const d = new V3().subVectors(top, below).normalize(), at = (h) => top.clone().addScaledVector(d, h), lo = C('#8a7a4a'), hi = C('#7fae58'), tc = new THREE.Color();
-  b.add(tubeGeo([at(-0.12), at(0.1), at(0.34)], [r * 0.96, r * 1.28, r * 0.5], 6, true), null, (v) => lerpC(lo, hi, (v.y - top.y + 0.1) / 0.22, tc), { sway: () => 0.16 });
+  const d = new V3().subVectors(top, below).normalize(), lo = C('#8a7a4a'), hi = C('#7fae58'), tc = new THREE.Color(), q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d);
+  const put = (g, h) => b.add(g, new THREE.Matrix4().compose(top.clone().addScaledVector(d, h), q, new V3(1, 1, 1)), (v) => lerpC(lo, hi, (v.y - top.y + 0.1) / 0.22, tc), { sway: () => 0.16 });
+  put(new THREE.CylinderGeometry(r * 1.32, r * 1.02, 0.22, 5, 1, true), 0); put(new THREE.ConeGeometry(r * 1.32, 0.32, 5, 1, true), 0.27);
 }
 function palmGeo(seed, H, lean, nf, bend = 0.12) { // a coconut palm: an S-curved trunk with a flared base, ringed bark, a crown of fronds, a few dead ones hanging, nuts
   const b = new Builder(seed), rng = b.rng, WOOD = C('#a2704a'), WOOD_D = C('#7d5236'), WOOD_L = C('#c89868'), tc = new THREE.Color();
   const pts = [], rad = [], wig = rng() * 6, bd = (rng() < 0.5 ? -1 : 1) * bend;
-  for (let i = 0; i <= 10; i++) {
-    const t = i / 10, o = lean * Math.pow(t, 1.5) * H * 0.55 + Math.sin(t * 3.4 + wig) * bd * H * 0.5 * t, w = Math.sin(t * 2.3 + wig * 1.7) * bend * H * 0.35 * t;
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8, o = lean * Math.pow(t, 1.5) * H * 0.55 + Math.sin(t * 3.4 + wig) * bd * H * 0.5 * t, w = Math.sin(t * 2.3 + wig * 1.7) * bend * H * 0.35 * t;
     pts.push(new V3(o, -0.5 + t * (H + 0.5), w)); rad.push(0.27 - 0.1 * t + (i === 0 ? 0.16 : i === 1 ? 0.05 : 0) + 0.015 * Math.sin(i * 1.7 + wig));
   }
-  const top = pts[10], ring = 0.36 / (0.6 + H / 14);
+  const top = pts[8], ring = 0.36 / (0.6 + H / 14);
   b.add(tubeGeo(pts, rad, 6, false), null, (v) => lerpC((Math.floor(v.y / ring) & 1) ? WOOD_D : WOOD, WOOD_L, v.y / H * 0.5, tc), { sway: (v) => Math.pow(Math.max(0, v.y / H), 2) * 0.16 });
-  crownShaft(b, top, pts[9], rad[10]);
+  crownShaft(b, top, pts[7], rad[8]);
   const gA = C('#4fa05a'), gB = C('#a6dc72'), gC = C('#6dc06a'), gD = C('#3f8a52'), dead = C('#9a7a45'), deadT = C('#6f5632'), FL = 2.7 + 0.2 * H;
   const fr = (a, L, droop, young, col0, col1, wide = 1) => {
     const dx = Math.sin(a), dz = Math.cos(a), cen = [], sd = [], hw = [];

@@ -428,22 +428,22 @@ function buttonwoodGeo(lod) {
 }
 /** Turk's cap cactus (Melocactus intortus): a squat ribbed green barrel on bare rock, crowned with a woolly red cap. */
 function turkscapGeo(lod) {
-  const b = new S.Builder(815), ribs = lod ? 6 : 12, cols = ribs * 2, body = new THREE.SphereGeometry(1, cols, lod ? 4 : 6, 0, TAU, 0, Math.PI * 0.66);
+  const b = new S.Builder(815), ribs = lod ? 6 : 11, cols = ribs * 2, body = new THREE.SphereGeometry(1, cols, lod ? 4 : 5, 0, TAU, 0, Math.PI * 0.66);
   const p = body.attributes.position, rad = (y) => 0.31 * Math.sqrt(Math.max(0, 1 - y * y)) ** 0.85, wave = (a) => 0.5 + 0.5 * Math.cos(a * ribs), Y = (y) => y * 0.33 + 0.1;
   for (let i = 0; i < p.count; i++) {   // deep pleats: every other column of the sphere drawn in
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(x, z), r = rad(y) * (0.8 + 0.26 * wave(a)); p.setXYZ(i, Math.sin(a) * r, Y(y), Math.cos(a) * r);
   }
   const g0 = col('#3f6440'), g1 = col('#8fae78'), sp = col('#e6dcc0'), spD = col('#b98f6a'), tc = new THREE.Color();
   b.add(body, null, (v) => lerpC(g0, g1, 0.15 + 0.55 * wave(Math.atan2(v.x, v.z)) + 0.3 * v.y / 0.42, tc));
-  if (!lod) for (let k = 0; k < ribs; k++) for (let j = 0; j < 3; j++) {   // the spines: a small pale star on the crest of each rib, three to a rib
+  if (!lod) for (let k = 0; k < ribs; k++) for (let j = 0; j < 2 + (k % 2); j++) {   // the spines: a small pale star on the crest of each rib, two or three to a rib
     const a = k / ribs * TAU, y = 0.7 - j * 0.4, r = rad(y) * 1.07, o = new V3(Math.sin(a), 0.25 + y * 0.7, Math.cos(a)).normalize(), t = new V3(Math.cos(a), 0, -Math.sin(a)), c = new V3(Math.sin(a) * r, Y(y), Math.cos(a) * r), up = new V3().crossVectors(o, t), P = (u, v, w) => c.clone().addScaledVector(t, u).addScaledVector(up, v).addScaledVector(o, w);
     const s = 0.05, V = [P(-s, 0.012, 0.03), P(0.006, -0.008, 0), P(s, 0.014, 0.03), P(-0.008, -s, 0.02), P(0.008, -0.004, 0), P(0.005, s, 0.045)], g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(V.flatMap((v) => [v.x, v.y, v.z]), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(V.flatMap(() => [o.x, o.y, o.z]), 3)); b.add(g, null, j & 1 ? sp : spD);
   }
   const wool = col('#d9cdb2'), red = col('#b8564a'), redD = col('#8f3a36');   // the cephalium: a rounded cap of pale wool with red bristles over it, narrower than the plant (it was a plain red cylinder, a hat)
-  const cap = new THREE.SphereGeometry(1, lod ? 6 : 12, lod ? 2 : 3, 0, TAU, 0, Math.PI * 0.5), q = cap.attributes.position;
-  for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), k = 0.108 * (1 + (lod ? 0 : 0.07 * Math.cos(Math.atan2(x, z) * 6))); q.setXYZ(i, x * k, y * 0.13 + 0.385, z * k); }
-  b.add(cap, null, (v) => { const h = (v.y - 0.385) / 0.13; return h < 0.2 ? wool : lerpC(redD, red, ((Math.round(Math.atan2(v.x, v.z) / TAU * 12) + 12) & 1) * 0.6 + h * 0.4, tc); });
+  const cap = new THREE.SphereGeometry(1, lod ? 6 : 8, lod ? 2 : 3, 0, TAU, 0, Math.PI * 0.5), q = cap.attributes.position;
+  for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), k = 0.108 * (1 + (lod ? 0 : 0.07 * Math.cos(Math.atan2(x, z) * 4))); q.setXYZ(i, x * k, y * 0.13 + 0.385, z * k); }
+  b.add(cap, null, (v) => { const h = (v.y - 0.385) / 0.13; return h < 0.2 ? wool : lerpC(redD, red, ((Math.round(Math.atan2(v.x, v.z) / TAU * 8) + 8) & 1) * 0.6 + h * 0.4, tc); });
   return b.geometry();
 }
 /** A coconut sprouting where it fell: the brown nut half sunk in the sand, three to five young fronds standing up out of it. */

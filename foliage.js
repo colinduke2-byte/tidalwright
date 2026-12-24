@@ -270,7 +270,7 @@ export function foliageMaterial(key, onShader, nearFade = [1.0, 3.0]) {
           outgoingLight += diffuseColor.rgb * vec3(0.08, 0.11, 0.13) * (${key === 'tw-groundlife' ? '0.0' : '0.8'} * uNight * (0.35 + 0.65 * lfUp) * (0.55 + 0.45 * lfLeaf)); }
         // by moonlight the eye loses colour, green first: leaves and grass go towards a grey blue (lamps, added after this, give it back), and the grass, whose
         // every blade is lit as if it lay flat, keeps to the light of the ground it grows from (it shone mint, brighter than the man standing in it)
-        outgoingLight = mix(outgoingLight, dot(outgoingLight, vec3(0.25, 0.6, 0.15)) * vec3(0.66, 0.93, 1.3), 0.5 * uNight)${key === 'tw-groundlife' ? ' * (1.0 - 0.38 * uNight)' : ''};
+        outgoingLight = mix(outgoingLight, dot(outgoingLight, vec3(0.25, 0.6, 0.15)) * vec3(0.66, 0.93, 1.3), 0.42 * uNight)${key === 'tw-groundlife' ? ' * (1.0 - 0.38 * uNight)' : ''};
         // by day: sunlight coming through the leaves when you look toward the sun
         { vec3 lfV = normalize(vTwWorld - cameraPosition); float lfB = pow(clamp(dot(lfV, SHARED_SUN), 0.0, 1.0), 4.0) * (1.0 - uNight);
           outgoingLight += diffuseColor.rgb * vec3(0.55, 0.5, 0.12) * lfB * 0.5 * lfLeaf; }
