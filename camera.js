@@ -509,7 +509,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     // Mouse look still turns camYaw / pitchFoot; leaving the room snaps back to the on-foot view.
     if (cam.room && onFoot) {
       const r = cam.room(dt, camYaw, pitchFoot, camera);
-      diveView = false; diveMix = 0; SHARED.diveMix.value = 0; footMix = standK = 1; uw = 0; dFov = 0; under = false; SHARED.uw.value.x = 0;
+      diveView = false; diveMix = 0; SHARED.diveMix.value = 0; footMix = standK = 1; uw = 0; dFov = 0; under = false; SHARED.uw.value.x = SHARED.see.value.w = 0;
       first = true; wasFoot = true; wasDive = false; pitchNow = pitchFoot; distNow = r.dist; pull = 1;
       const key = -1e6 - Math.round(r.fov * 100);
       if (key !== projKey) { projKey = key; camera.fov = r.fov; camera.near = r.near; camera.updateProjectionMatrix(); }
@@ -728,6 +728,9 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     const key = Math.round(fov * 100) * (under ? -1 : 1);
     if (key !== projKey) { projKey = key; camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); }
     if (boat.viewFade) boat.viewFade(p, focus, onFoot || gm > 0.6, dt);   // the rig goes see-through when it hides the player (ocean.js), or the water under her in the dive view
+
+    // the plants between the lens and the walker stand open (foliage.js openSight)
+    { const S = SHARED.see.value, q = player.position, on = onFoot && uw < 0.5 ? 1 : 0; S.set(q.x, q.y + (mode === 'swim' ? 0.3 : 1), q.z, S.w + clamp(on - S.w, -dt * 3, dt * 3)); }
 
     aim.origin.copy(p);
     camera.getWorldDirection(aim.direction);

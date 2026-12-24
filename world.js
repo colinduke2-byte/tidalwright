@@ -2,6 +2,7 @@
 // Layout (world metres): island at the origin, cove + dock on its south side, reef to the south-east
 // (centre REEF), sunken wreck on the reef drop-off, channel running south from the cove.
 import * as THREE from 'three';
+import { NUM } from './regs.js';   // numbers handed over without garbage
 import { ringOn } from './islands/common.js';
 import { crownShaft } from './shore.js';
 import { rockLook } from './coral-look.js';
@@ -33,6 +34,7 @@ import { createGroundLife } from './groundlife.js';   // grass, weeds, flowers a
 import { watchSceneAdds } from './regions/home-hide.js';
 import { sendSteps, NEXT_FRAME } from './uploads.js';
 import { clearing } from './home-ground.js';
+import { keyHut, jettyGoods } from './key-hut.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
 // Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
@@ -47,15 +49,18 @@ const mix = (a, b, t) => a + (b - a) * t;
 function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const PERM = (() => { const r = mulberry(1337), p = [...Array(256).keys()]; for (let i = 255; i > 0; i--) { const j = (r() * (i + 1)) | 0; [p[i], p[j]] = [p[j], p[i]]; } return Uint8Array.from([...p, ...p]); })();
 const GX = [1, -1, 1, -1, 0.7071, -0.7071, 0.7071, -0.7071], GY = [1, 1, -1, -1, 0.7071, 0.7071, -0.7071, -0.7071];
-const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
-function N(x, y) { // 2D Perlin noise, roughly -1..1
-  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, X = xi & 255, Y = yi & 255;
-  const u = fade(xf), v = fade(yf);
-  const a = PERM[PERM[X] + Y] & 7, b = PERM[PERM[X] + Y + 1] & 7, c = PERM[PERM[X + 1] + Y] & 7, d = PERM[PERM[X + 1] + Y + 1] & 7;
-  const n00 = GX[a] * xf + GY[a] * yf, n10 = GX[c] * (xf - 1) + GY[c] * yf, n01 = GX[b] * xf + GY[b] * (yf - 1), n11 = GX[d] * (xf - 1) + GY[d] * (yf - 1);
-  return (n00 + u * (n10 - n00) + v * (n01 + u * (n11 - n01) - (n00 + u * (n10 - n00)))) * 1.35;
+/** 2D Perlin noise, roughly -1..1, at n places: x and y of place i come in NUM[2 i] and NUM[2 i + 1], its answer goes out in NUM[i]. */
+function noises(n) {
+  for (let i = 0; i < n; i++) {
+    const x = NUM[2 * i], y = NUM[2 * i + 1], xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, X = xi & 255, Y = yi & 255;
+    const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10), v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
+    const a = PERM[PERM[X] + Y] & 7, b = PERM[PERM[X] + Y + 1] & 7, c = PERM[PERM[X + 1] + Y] & 7, d = PERM[PERM[X + 1] + Y + 1] & 7;
+    const n00 = GX[a] * xf + GY[a] * yf, n10 = GX[c] * (xf - 1) + GY[c] * yf, n01 = GX[b] * xf + GY[b] * (yf - 1), n11 = GX[d] * (xf - 1) + GY[d] * (yf - 1);
+    NUM[i] = (n00 + u * (n10 - n00) + v * (n01 + u * (n11 - n01) - (n00 + u * (n10 - n00)))) * 1.35;
+  }
 }
-function fbm(x, y, oct = 3) { let s = 0, a = 0.5, f = 1; for (let i = 0; i < oct; i++) { s += a * N(x * f + i * 17.3, y * f - i * 9.1); f *= 2.03; a *= 0.5; } return s * 1.15; }
+const N = (x, y) => { NUM[0] = x; NUM[1] = y; noises(1); return NUM[0]; };
+function fbm(x, y, oct = 3) { let s = 0, a = 0.5, f = 1; for (let i = 0; i < oct; i++) { NUM[0] = x * f + i * 17.3; NUM[1] = y * f - i * 9.1; noises(1); s += a * NUM[0]; f *= 2.03; a *= 0.5; } return s * 1.15; }
 
 // ---------- layout constants ----------
 const HALF = 600, GRID = 500, WARP = 0.34;     // 1200 m square, dense near the centre
@@ -65,74 +70,98 @@ const wreck = { x: 0, z: 0, h: -13.5, heading: 0, padR: 15 };
 let REEF_PLAN = null;   // reef.js: fore-reef shaping (crest, spurs and grooves, wall) and solid rock heads; set in createWorld
 
 // ---------- terrain height function ----------
-function coastS(x, z) { // signed distance to coast (negative inland), irregular with a cove to the south
-  const dx = x / 1.12, r = Math.hypot(dx, z), th = Math.atan2(dx, z), cs = Math.sin(th), cc = Math.cos(th);
-  let R = 49 + 8.5 * N(cs * 1.4 + 4, cc * 1.4 + 9) + 3.5 * N(cs * 3.3 + 1, cc * 3.3 + 5);
+// The height of the ground at a place is put together by the functions from here to terrainAt. They are asked a few hundred times a frame, so they
+// hand their numbers on in AT (regs.js says why): 0 and 1 the place (x, z), 2 the distance to the old coast, 3 the height so far.
+const AT = new Float64Array(5);
+function coastIn() { // AT[2]: signed distance to the coast (negative inland), irregular with a cove to the south
+  const x = AT[0], z = AT[1], dx = x / 1.12, r = Math.hypot(dx, z), th = Math.atan2(dx, z), cs = Math.sin(th), cc = Math.cos(th);
+  NUM[0] = cs * 1.4 + 4; NUM[1] = cc * 1.4 + 9; NUM[2] = cs * 3.3 + 1; NUM[3] = cc * 3.3 + 5; noises(2);
+  let R = 49 + 8.5 * NUM[0] + 3.5 * NUM[1];
   const dth = Math.atan2(Math.sin(th - Math.PI), Math.cos(th - Math.PI));
   R -= 26 * Math.exp(-(dth * dth) / (2 * 0.28 * 0.28)) * sm(3, 14, r);   // the cove (faded out near the centre, where its angle would cut a narrow gully)
   R += 5 * Math.exp(-Math.pow((Math.abs(dth) - 0.62) / 0.22, 2));
-  return r - R;
+  AT[2] = r - R;
 }
+function coastS(x, z) { AT[0] = x; AT[1] = z; coastIn(); return AT[2]; }
 function profile(knots) { // monotone cubic through (distance from coast, depth) knots
   const n = knots.length, xs = knots.map((k) => k[0]), ys = knots.map((k) => k[1]), del = [], d = [];
   for (let i = 0; i < n - 1; i++) del[i] = (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]);
   d[0] = del[0]; d[n - 1] = del[n - 2];
   for (let i = 1; i < n - 1; i++) d[i] = del[i - 1] * del[i] <= 0 ? 0 : 2 / (1 / del[i - 1] + 1 / del[i]);
-  return (s) => {
-    if (s <= xs[0]) return ys[0] + d[0] * (s - xs[0]);
-    if (s >= xs[n - 1]) return ys[n - 1];
+  return () => {   // NUM[0]: how far out in, the depth back
+    const s = NUM[0];
+    if (s <= xs[0]) { NUM[0] = ys[0] + d[0] * (s - xs[0]); return; }
+    if (s >= xs[n - 1]) { NUM[0] = ys[n - 1]; return; }
     let i = 0; while (s > xs[i + 1]) i++;
     const h = xs[i + 1] - xs[i], t = (s - xs[i]) / h, t2 = t * t, t3 = t2 * t;
-    return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * d[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * d[i + 1];
+    NUM[0] = (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * d[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * d[i + 1];
   };
 }
 const seaProfile = profile([[0, 0], [7, -0.9], [22, -2.0], [55, -3.2], [95, -4.6], [125, -6.5], [152, -11], [185, -17], [235, -22], [330, -26], [500, -32], [800, -38]]);
-const ridge = (x, z) => { const r = 1 - Math.abs(N(x * 0.05 + 3, z * 0.05 + 9)); return r * r; };
 // (one height asks for the mask at its place up to four times: the last answer is kept)
 const RM = new Float64Array([NaN, NaN, 0]);
-function reefMask(x, z) {
-  if (RM[0] === x && RM[1] === z) return RM[2];
-  const q = 1 - Math.hypot((x - REEF.x) / REEF.rx, (z - REEF.z) / REEF.rz) + 0.22 * N(x * 0.02 + 7, z * 0.02 + 1), m = sm(0.0, 0.42, q);
-  RM[0] = x; RM[1] = z; RM[2] = m; return m;
+function maskIn() {   // RM[2] at AT's place
+  const x = AT[0], z = AT[1]; if (RM[0] === x && RM[1] === z) return;
+  NUM[0] = x * 0.02 + 7; NUM[1] = z * 0.02 + 1; noises(1);
+  const q = 1 - Math.hypot((x - REEF.x) / REEF.rx, (z - REEF.z) / REEF.rz) + 0.22 * NUM[0];
+  RM[0] = x; RM[1] = z; RM[2] = sm(0.0, 0.42, q);
 }
+function reefMask(x, z) { AT[0] = x; AT[1] = z; maskIn(); return RM[2]; }
 const seagrassMask = (x, z) => sm(0.08, 0.28, fbm(x * 0.03 + 10, z * 0.03 - 4, 2)) * (1 - 0.8 * reefMask(x, z));
 function channelCx(z) { return 2 + 0.2 * (z + 26) + 7 * Math.sin(0.05 * z); }
 
 const knoll = (x, z) => 3 * Math.exp(-((x + 14) * (x + 14) + (z - 12) * (z - 12)) / 700);   // broad rise west of the centre; it still lifts the land at the coast
 const keyRaw = (x, z) => KEY.landRaw(x, z, Math.max(0, -KEY.coast(x, z, coastS(x, z))));
-function baseHeight(x, z) { // terrain without sand ripples and without the wreck pad
-  const s0 = coastS(x, z), sk = KEY.coast(x, z, s0);
-  if (sk < 0) return KEY.land(x, z, -sk, keyRaw);   // land: the Key's own shape (keyplan.js)
-  if (sk > s0) return s0 <= 0 ? seaProfile(sk) : mix(seaProfile(sk), oldSea(x, z, s0), sm(0, 8, s0));   // where the coast was cut back (the weather bight)
-  const old = oldSea(x, z, s0);                      // further out the sea floor is as it was (reef, channel, wreck, the jetty's water)
-  return sk >= 6 ? old : mix(seaProfile(sk), old, sm(0, 6, sk));
+function baseIn() { // AT[3]: terrain without sand ripples and without the wreck pad
+  const x = AT[0], z = AT[1]; coastIn();
+  const s0 = AT[2]; NUM[0] = x; NUM[1] = z; NUM[2] = s0; KEY.coastIn(); const sk = NUM[0];
+  if (sk < 0) { AT[3] = KEY.land(x, z, -sk, keyRaw); AT[0] = x; AT[1] = z; return; }   // land: the Key's own shape (keyplan.js)
+  if (sk > s0 && s0 <= 0) { NUM[0] = sk; seaProfile(); AT[3] = NUM[0]; return; }
+  oldSea();                                          // further out the sea floor is as it was (reef, channel, wreck, the jetty's water)
+  if (sk > s0) { NUM[0] = sk; seaProfile(); AT[3] = mix(NUM[0], AT[3], sm(0, 8, s0)); }   // where the coast was cut back (the weather bight)
+  else if (sk < 6) { NUM[0] = sk; seaProfile(); AT[3] = mix(NUM[0], AT[3], sm(0, 6, sk)); }
 }
-function oldSea(x, z, s) {
+function baseHeight(x, z) { AT[0] = x; AT[1] = z; baseIn(); return AT[3]; }
+function oldSea() {   // AT[3] at AT's place and coast distance: the shelf, the reef on it, the channel through it
+  seaShelf(); maskIn(); if (RM[2] > 0) seaReef(RM[2]); if (AT[1] < -26) seaChannel();
+  if (REEF_PLAN) { NUM[0] = AT[0]; NUM[1] = AT[1]; NUM[2] = AT[3]; REEF_PLAN.reliefIn(); AT[3] = NUM[0]; }
+}
+function seaShelf() {
+  const x = AT[0], z = AT[1], s = AT[2];
   const se = (x * 0.82 - z * 0.57) / (Math.hypot(x, z) + 1e-3); // pull the drop-off in towards the south-east
-  const sw = s + sm(40, 100, s) * sm(0.2, 0.9, se) * 55 + sm(0, 40, s) * (14 * N(x * 0.012 + 5, z * 0.012) + 5 * N(x * 0.05 + 2, z * 0.05 + 8));
-  let h = seaProfile(Math.max(sw, 0)) + 0.5 * fbm(x * 0.04, z * 0.04, 3) * sm(5, 40, s) + 1.2 * N(x * 0.01 + 20, z * 0.01) * sm(60, 160, s);
-  h += knoll(x, z) * sm(7, 0, s);   // the beach runs on from the land's own height at the coast and slopes under the water (no lip at the waterline)
-  const rm = reefMask(x, z);
-  if (rm > 0) { const rg = ridge(x, z); h = mix(h, -6.6 + 5.0 * Math.pow(rg, 1.4) + 0.7 * fbm(x * 0.12, z * 0.12, 2) - 1.6 * sm(0.55, 0.0, rg), rm); }
-  if (z < -26) { // channel from the cove out to deep water
-    const d = Math.abs(x - channelCx(z)), w = Math.exp(-(d / 17) * (d / 17)) * sm(-26, -66, z);
-    h = mix(h, Math.min(h, -4.4 - 0.03 * (-z - 40) - 0.4 * N(x * 0.1, z * 0.1)), w);
-  }
-  return REEF_PLAN ? REEF_PLAN.relief(x, z, h) : h;
+  const u = x * 0.04, v = z * 0.04, f2 = 2.03 * 2.03;
+  NUM[0] = x * 0.012 + 5; NUM[1] = z * 0.012; NUM[2] = x * 0.05 + 2; NUM[3] = z * 0.05 + 8; NUM[4] = x * 0.01 + 20; NUM[5] = z * 0.01;
+  NUM[6] = u; NUM[7] = v; NUM[8] = u * 2.03 + 17.3; NUM[9] = v * 2.03 - 9.1; NUM[10] = u * f2 + 2 * 17.3; NUM[11] = v * f2 - 2 * 9.1; noises(6);   // (the last three: fbm at (u, v), three octaves)
+  const n0 = NUM[0], n1 = NUM[1], n2 = NUM[2], f = (0.5 * NUM[3] + 0.25 * NUM[4] + 0.125 * NUM[5]) * 1.15;
+  const sw = s + sm(40, 100, s) * sm(0.2, 0.9, se) * 55 + sm(0, 40, s) * (14 * n0 + 5 * n1);
+  NUM[0] = Math.max(sw, 0); seaProfile();
+  // (last: the beach runs on from the land's own height at the coast and slopes under the water, no lip at the waterline)
+  AT[3] = NUM[0] + 0.5 * f * sm(5, 40, s) + 1.2 * n2 * sm(60, 160, s) + knoll(x, z) * sm(7, 0, s);
 }
-function ripple(x, z, h) { // sand ripples, -1..1, strongest on the open shallows
-  const d = -h; if (d < 0.3) return 0;
-  const A = sm(0.3, 1.5, d) * (1 - sm(6, 13, d)) * (1 - 0.9 * reefMask(x, z)) * sm(-0.6, 0.05, N(x * 0.04 + 1, z * 0.04 + 6));
-  if (A <= 0.001) return 0;
-  const ph = (x * 0.82 + z * 0.57) * (TAU / 5.2) + 3.5 * N(x * 0.02, z * 0.02) + 1.4 * N(x * 0.1, z * 0.1);
-  return Math.sin(ph) * A;
+function seaReef(rm) {
+  const x = AT[0], z = AT[1], u = x * 0.12, v = z * 0.12;
+  NUM[0] = x * 0.05 + 3; NUM[1] = z * 0.05 + 9; NUM[2] = u; NUM[3] = v; NUM[4] = u * 2.03 + 17.3; NUM[5] = v * 2.03 - 9.1; noises(3);
+  const r = 1 - Math.abs(NUM[0]), rg = r * r;   // the reef's ridges
+  AT[3] = mix(AT[3], -6.6 + 5.0 * Math.pow(rg, 1.4) + 0.7 * ((0.5 * NUM[1] + 0.25 * NUM[2]) * 1.15) - 1.6 * sm(0.55, 0.0, rg), rm);
 }
-function padBlend(x, z, h) {
-  const dx = x - wreck.x, dz = z - wreck.z, R = wreck.padR + 9; if (dx > R || dx < -R || dz > R || dz < -R) return h;
-  const d = Math.hypot(dx, dz); if (d > wreck.padR + 8) return h;
-  return mix(wreck.h, h, sm(wreck.padR - 6, wreck.padR + 8, d) * 0.98 + 0.0);
+function seaChannel() { // channel from the cove out to deep water
+  const x = AT[0], z = AT[1], h = AT[3], d = Math.abs(x - channelCx(z)), w = Math.exp(-(d / 17) * (d / 17)) * sm(-26, -66, z);
+  NUM[0] = x * 0.1; NUM[1] = z * 0.1; noises(1); AT[3] = mix(h, Math.min(h, -4.4 - 0.03 * (-z - 40) - 0.4 * NUM[0]), w);
 }
-function terrainAt(x, z) { const h = padBlend(x, z, baseHeight(x, z)); return h + 0.15 * ripple(x, z, h); }
+function rippleIn(h) { // AT[4] at AT's place: sand ripples, -1..1, strongest on the open shallows
+  AT[4] = 0; const x = AT[0], z = AT[1], d = -h; if (d < 0.3) return;
+  maskIn(); NUM[0] = x * 0.04 + 1; NUM[1] = z * 0.04 + 6; NUM[2] = x * 0.02; NUM[3] = z * 0.02; NUM[4] = x * 0.1; NUM[5] = z * 0.1; noises(3);
+  const A = sm(0.3, 1.5, d) * (1 - sm(6, 13, d)) * (1 - 0.9 * RM[2]) * sm(-0.6, 0.05, NUM[0]);
+  if (A <= 0.001) return;
+  AT[4] = Math.sin((x * 0.82 + z * 0.57) * (TAU / 5.2) + 3.5 * NUM[1] + 1.4 * NUM[2]) * A;
+}
+function ripple(x, z, h) { AT[0] = x; AT[1] = z; rippleIn(h); return AT[4]; }
+function padIn() {
+  const dx = AT[0] - wreck.x, dz = AT[1] - wreck.z, R = wreck.padR + 9; if (dx > R || dx < -R || dz > R || dz < -R) return;
+  const d = Math.hypot(dx, dz); if (d > wreck.padR + 8) return;
+  AT[3] = mix(wreck.h, AT[3], sm(wreck.padR - 6, wreck.padR + 8, d) * 0.98 + 0.0);
+}
+function terrainAt(x, z) { AT[0] = x; AT[1] = z; baseIn(); padIn(); const h = AT[3]; rippleIn(h); return h + 0.15 * AT[4]; }
 function groundAt(x, z) { const h = terrainAt(x, z); return REEF_PLAN ? REEF_PLAN.solidTop(x, z, h) : h; }   // terrain plus the reef's rock heads
 
 // ---------- terrain colours ----------
@@ -316,8 +345,7 @@ function addDock(b, rng, x0, zroot, len, obs, boxes) {
     b.add(tubeGeo(pts, pts.map(() => r), 5), null, (v) => lerpC(ROPE, WOOD_D, 0.16 + 0.16 * Math.sin((v.x + v.z) * 60), _o)); const e = [[0.35, 0.05], [0.44, -0.12], [0.62, -0.2], [0.7, -0.08]].map(([x, z]) => new V3(cx + x, deck + r, cz + z)); b.add(tubeGeo(e, e.map(() => r), 5), null, ROPE);
   }
   // crates and a red barrel stand in a row along the west edge, so the walkway east of them (1.5 m) is clear to the beach
-  box(b, x0 - 0.72, y + 0.3, zroot - 3, 0.7, 0.5, 0.6, WOOD_L, 0.08); box(b, x0 - 0.78, y + 0.25, zroot - 3.7, 0.55, 0.4, 0.5, WOOD, -0.05); // crates
-  cyl(b, x0 - 0.75, y + 0.06, zroot - 2.0, 0.32, 0.8, C('#c2553d')); cyl(b, x0 - 0.75, y + 0.86, zroot - 2.0, 0.33, 0.06, C('#7d2f24'));
+  jettyGoods(b, x0, y + 0.06, zroot);   // (key-hut.js)
   obs.push({ x: x0 - 0.75, z: zroot - 2.0, r: 0.4 }, { x: x0 + 2.35, z: zend - 0.1, r: 0.24 }, { x: x0 - 1.1, z: zend - 0.1, r: 0.24 });
   boxes.push({ x: x0 - 0.72, z: zroot - 3, hw: 0.35, hd: 0.3, rot: 0.08 }, { x: x0 - 0.78, z: zroot - 3.7, hw: 0.28, hd: 0.25, rot: -0.05 });
   // exact deck: the walkway, then the wider head at the far end. Top surface = box centre y plus half its 0.12 thickness.
@@ -327,21 +355,7 @@ function addDock(b, rng, x0, zroot, len, obs, boxes) {
 function addHut(b, rng, hx, hz, ry, boxes) {
   const fl = Math.max(groundAt(hx, hz), groundAt(hx + 2, hz), groundAt(hx - 2, hz), groundAt(hx, hz + 2), groundAt(hx, hz - 2)) + 1.5;
   const R = (lx, lz) => [hx + lx * Math.cos(ry) + lz * Math.sin(ry), hz - lx * Math.sin(ry) + lz * Math.cos(ry)];
-  const P = (lx, ly, lz, sx, sy, sz, col, rot = 0, rx = 0, rz = 0, o) => { const [x, z] = R(lx, lz); box(b, x, ly, z, sx, sy, sz, col, ry + rot, rx, rz, o); };
-  for (const [px, pz] of [[-1.5, -1.2], [1.5, -1.2], [-1.5, 1.2], [1.5, 1.2], [0, -1.2], [0, 1.2]]) { const [x, z] = R(px, pz); const g = groundAt(x, z) - 0.4; cyl(b, x, g, z, 0.13, fl - g, WOOD_D, 0, 0, { jitter: 0.1 }); }
-  P(0, fl, 0, 4.0, 0.2, 3.4, WOOD);
-  P(0, fl + 1.2, -1.55, 3.6, 2.2, 0.16, WOOD_L, 0, 0, 0, { jitter: 0.1 }); P(-1.75, fl + 1.2, 0, 0.16, 2.2, 3.1, WOOD_L, 0, 0, 0, { jitter: 0.1 }); P(1.75, fl + 1.2, 0, 0.16, 2.2, 3.1, WOOD_L, 0, 0, 0, { jitter: 0.1 });
-  P(-1.1, fl + 1.2, 1.55, 1.4, 2.2, 0.16, WOOD_L); P(1.1, fl + 1.2, 1.55, 1.4, 2.2, 0.16, WOOD_L); P(0, fl + 2.05, 1.55, 0.9, 0.5, 0.16, WOOD_L);
-  P(0, fl + 1.1, 1.62, 0.04, 0.04, 0.04, WOOD); P(-0.1, fl + 1.1, 1.6, 0.7, 1.8, 0.05, WOOD_D);                       // door
-  P(-1.8, fl + 1.4, 0, 0.05, 0.7, 0.8, C('#9fd6e6')); P(1.8, fl + 1.4, 0, 0.05, 0.7, 0.8, C('#9fd6e6'));              // windows
-  for (const sgn of [-1, 1]) { const [x, z] = R(sgn * 1.0, 0); b.add(unitBox, mat(x, fl + 2.85, z, 0, ry, sgn * 0.62, 0.16, 1, 4.2), THATCH, { jitter: 0.12 }); }
-  { const [x, z] = R(0, 0); b.add(unitBox, mat(x, fl + 3.0, z, 0, ry, 0, 0.2, 0.2, 4.4), C('#b88a46')); }
-  P(0, fl + 0.05, 2.4, 3.0, 0.14, 1.4, WOOD_L); for (const s of [-1.4, 1.4]) P(s, fl + 0.55, 3.0, 0.1, 1.0, 0.1, WOOD_D);
-  P(0, fl + 0.95, 3.05, 3.0, 0.08, 0.08, WOOD_D);
-  // ladder
-  for (const s of [-0.35, 0.35]) { const [x, z] = R(s, 3.3); b.add(unitBox, mat(x, fl - 0.1, z, -0.45, ry, 0, 0.08, 2.3, 0.08), WOOD_D); }
-  for (let i = 0; i < 4; i++) { P(0, fl - 0.15 - i * 0.4 + 0.5, 3.0 + i * 0.35, 0.8, 0.07, 0.07, WOOD); }
-  for (const [i, c] of ['#ff7a59', '#fff4e0', '#ff7a59'].entries()) { const [x, z] = R(-1.9 + i * 0.2, -1.2 + i * 0.5); b.add(unitIco1, mat(x - 0.1, fl + 0.55, z, 0, 0, 0, 0.26), C(c)); }
+  keyHut(b, hx, hz, fl, ry, groundAt);   // (key-hut.js)
   // solid body (floor + walls) and the porch rail area; the ladder at the front stays free
   { const [x, z] = R(0, 0); boxes.push({ x, z, hw: 2.0, hd: 1.75, rot: ry, hut: true }); }
   { const [x, z] = R(0, 2.5); boxes.push({ x, z, hw: 1.5, hd: 0.75, rot: ry, hut: true }); }
@@ -674,7 +688,7 @@ export function createWorld(scene, opts = {}) {
     walkHeight(x, z) {
       for (let i = 0; i < homeWalk.length; i++) { const s = homeWalk[i]; if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y; }
       const y = islands.walkAt(x, z);
-      return y != null ? y : field.groundAt(x, z);
+      return y != null ? y : field.groundAt(x, z) + islands.paveAt(x, z);
     },
     // Phase 3: every atlas island ({ id, name, kind, x, z, r, loaded, landmarks, docks }) and the streaming hooks.
     islands: records,
@@ -754,7 +768,7 @@ export function createWorld(scene, opts = {}) {
   const NONE = [];
   return gateWorld(api, {
     groundAt: (x, z) => curField.groundAt(x, z),   // away: the current region's field (2.1)
-    walkHeight: (x, z) => { const y = islands.walkAt(x, z); return y != null ? y : api.groundAt(x, z); },
+    walkHeight: (x, z) => { const y = islands.walkAt(x, z); return y != null ? y : api.groundAt(x, z) + islands.paveAt(x, z); },
     obstaclesNear: (x, z, r) => islands.near('obstacles', x, z, r, NONE),
     boxesNear: (x, z, r) => islands.near('boxes', x, z, r, NONE),
   });
@@ -780,6 +794,7 @@ function extendView(scene, camera, look, k) {
 const LOAD_AT = 1200, UNLOAD_AT = 1500, CELL = 16;
 /** An island's build, then its big arrays sent to the card a piece a frame, before it is put in the scene (its far version stands till then). */
 function* sent(gen) { const res = yield* gen; if (res && res.group) yield* sendSteps(res.group); return res; }
+const TURNS = { free: true, turns: true };
 class Islands {
   constructor({ root, records, kinds, field, shore, queue = null }) {
     this.root = root; this.kinds = kinds; this.field = field; this.shore = shore; this.queue = queue;
@@ -821,7 +836,7 @@ class Islands {
     }
     const L = this.list.find((E) => E.state === 'loading');
     this.stats.stepMs = 0;
-    if (L) { const ms = frameBudget.take('islands', budget, true); if (ms > 0) this.step(L, ms); this.stats.stepMs = frameBudget.spend('islands'); }   // lod.js: the frame's one build ledger
+    if (L) { const ms = frameBudget.take('islands', budget, TURNS); if (ms > 0) this.step(L, ms); this.stats.stepMs = frameBudget.spend('islands'); }   // lod.js: the frame's one build ledger
   }
   /** Driftwood Key past the range its own props are drawn at (made the first time; farmarks.js). */
   showKeyFar(on, palms) {
@@ -913,6 +928,11 @@ class Islands {
   drain(E) {
     try { while (E.gen) { const s = E.gen.next(); if (s.done) { E.gen = null; this.finish(E, s.value); } } }
     catch (e) { console.warn(`Island ${E.I.id}: build failed (${e.message})`); E.gen = null; E.state = 'failed'; this.stats.loading = null; }
+  }
+  /** How high a town's paving or paths (anchors.paves) lie over the ground at (x, z), so that feet go on them; 0: none here. */
+  paveAt(x, z) {
+    for (const E of this.list) { const V = E.res?.anchors?.paves; if (V && here(E)) for (const s of V) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) { const d = s.over(x, z); if (d) return d; } }
+    return 0;
   }
   walkAt(x, z) {
     for (const E of this.list) {
