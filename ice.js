@@ -514,7 +514,7 @@ export function createPack(ice) {
     const seeds = [], SC = 40, SG = new Map(), skey = (a, b) => a * 65536 + b;
     for (let n = 0; n < FL.tries[0]; n++) {
       const s = mix(sLo - 40, sTop + 40, r()), u = (r() * 2 - 1) * (F.halfW(clamp(s, 0, F.len)) + 40), sp = spAt(s, u);
-      if ((n & 255) === 255) yield* step();
+      if ((n & 31) === 31) yield* step();
       let ok = true;
       for (let a = Math.floor(s / SC) - 2; a <= Math.floor(s / SC) + 2 && ok; a++) for (let b = Math.floor(u / SC) - 2; b <= Math.floor(u / SC) + 2 && ok; b++) for (const q of SG.get(skey(a, b)) || []) if (Math.hypot(q.s - s, q.u - u) < (q.sp + sp) * 0.42) { ok = false; break; }
       if (!ok) continue;
@@ -535,7 +535,7 @@ export function createPack(ice) {
     const cells = [];
     for (let i = 0; i < seeds.length; i++) {
       const q = seeds[i], D = dens(q.s, q.u);
-      if ((i & 31) === 31) yield* step();
+      if ((i & 7) === 7) yield* step();
       if (D <= 0 || leadGap(q.s, q.u, 30) < 3) continue;
       const crack = mix(FL.gap[0], FL.gap[1], r()), keep = r(), split = r(), splitA = r() * Math.PI;
       let poly = []; for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; poly.push([q.s + Math.cos(a) * q.sp * 1.1, q.u + Math.sin(a) * q.sp * 1.1]); }
@@ -833,20 +833,22 @@ export function installIce(ctx = {}) {
     const r = pack.job.next();
     if (r.done) { pack.job = null; setPlan(r.value); }
   }
+  const fill = (A, L, a, b) => { for (let i = a; i < b; i++) A[i] = L[i]; };
   /** A tile's model as a generator: near (every floe in full, the brash) or far (the pans' and medium floes' tops). */
   function* tileGen(t, nearM) {
     const P = [], C = [], ranges = new Int32Array(t.floes.length * 2).fill(-1);
     for (let i = 0; i < t.floes.length; i++) {
       const f = t.floes[i]; if (!nearM && f.kind === CAKE) continue;
       const v0 = P.length / 3, n = floeTris(f, nearM ? 2 : 0, P, C, t.ox, t.oz); ranges[i * 2] = v0; ranges[i * 2 + 1] = n;
-      if ((nearM || (i & 15) === 15) && ppace.due()) { yield; ppace.resume(); }
+      if (ppace.due()) { yield; ppace.resume(); }
     }
     if (nearM) for (let i = 0; i < t.brash.length; i++) { brashTris(t.brash[i], P, C, t.ox, t.oz); if ((i & 255) === 255 && ppace.due()) { yield; ppace.resume(); } }
     if (ppace.due()) { yield; ppace.resume(); }
     // (the arrays one by one, and the flat normals, three's own sum, in parts: together 10 to 17 ms for a near tile)
     const g = new THREE.BufferGeometry(), rest = function* () { yield; ppace.resume(); }, N = new Float32Array(P.length);
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); yield* rest();
-    g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); yield* rest();
+    const packed = function* (L) { const A = new Float32Array(L.length); for (let i = 0; i < L.length; i += 16384) { fill(A, L, i, Math.min(L.length, i + 16384)); if (ppace.due()) yield* rest(); } return A; };
+    g.setAttribute('position', new THREE.BufferAttribute(yield* packed(P), 3)); yield* rest();
+    g.setAttribute('color', new THREE.BufferAttribute(yield* packed(C), 3)); yield* rest();
     const a = g.attributes.position.array, base = a.slice();
     for (let i = 0; i < a.length; i += 9) {
       const cx = a[i + 6] - a[i + 3], cy = a[i + 7] - a[i + 4], cz = a[i + 8] - a[i + 5], ax = a[i] - a[i + 3], ay = a[i + 1] - a[i + 4], az = a[i + 2] - a[i + 5];
@@ -982,7 +984,7 @@ export function installIce(ctx = {}) {
       if (t - pack.pushT > 0.3 || t < pack.pushT) { pack.pushT = t; pushFloes(t); }
       giveWay(dt);
     }
-    if (job) frameBudget.run('north-pack', 4, (ms) => { ppace.ms = Math.min(8, Math.max(2, ms)); job.fn(); }, { d: Math.max(0, job.d - 100) });
+    if (job) frameBudget.run('north-pack', 4, (ms) => { ppace.ms = Math.min(3, Math.max(1, ms)); job.fn(); }, { d: Math.max(0, job.d - 100) });
   }
 
   const _w = {};

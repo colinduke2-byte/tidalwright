@@ -621,7 +621,7 @@ function propSite(id, name, kind, S, R, findR, buildFn, listed = true) {
   const def = { id, name, kind, x: S.x, z: S.z, y: S.gy, R, yMin: S.gy - 2, yMax: S.gy + 6, findR, listed, bx0: S.x - R, bx1: S.x + R, bz0: S.z - R, bz1: S.z + R };
   def.build = function* (ctx) {
     const b = new P.Batch(), caps = [], spheres = [], boxes = [];
-    const out = buildFn(b, caps, spheres, boxes, ctx) || {};
+    const made = buildFn(b, caps, spheres, boxes, ctx), out = (made && made.next ? yield* made : made) || {};   // (a site of many pieces builds them in steps)
     if (ctx.clock.over()) yield;
     const group = new THREE.Group(); if (b.tris) group.add(b.mesh());   // the scattered finds have no props of their own
     const solid = (caps.length || spheres.length || boxes.length) ? (x, y, z) => {
@@ -704,7 +704,7 @@ export function createDiscoveries({ scene, world, state, player = null, ocean = 
   // Anchor field: where old ships rode out storms at the mouth of Gullhaven's harbour
   {
     const I = ISL.cliffs, bay = Math.atan2(-I.x, -I.z), c = mG(bay, I.x, I.z, 100, 1500, (h) => h < -15) || { x: I.x + Math.sin(bay) * 550, z: I.z + Math.cos(bay) * 550 };
-    defs.push(propSite('anchors', 'Anchor field', 'wreck', { x: c.x, z: c.z, gy: G(c.x, c.z) }, 30, 22, (b2) => {
+    defs.push(propSite('anchors', 'Anchor field', 'wreck', { x: c.x, z: c.z, gy: G(c.x, c.z) }, 30, 22, function* (b2, _caps, _sph, _boxes, ctx) {
       const rng = mulberry(606); const spots = [];
       // (lost a century ago: the iron is grown over and dusted with sand, so from the boat the field hardly shows through the
       //  water; it was near-black rust, and 15 m down it read from the helm as dark arrows and a dotted line on the sea)
@@ -713,9 +713,9 @@ export function createDiscoveries({ scene, world, state, player = null, ocean = 
         const a = rng() * TAU, r = 3 + rng() * 22, x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r, gy = G(x, z);
         P.anchor(b2, x, gy - 0.12, z, rng() * TAU, 0.8 + rng() * 0.9, k % 4 === 3 ? 'stone' : 'iron', (rng() - 0.5) * 0.6, CRUST);
         if (rng() < 0.5) P.coral(b2, x + 0.6, gy - 0.1, z, 0.5, rng);
-        spots.push({ x, z, gy });
+        spots.push({ x, z, gy }); if (ctx.clock.over()) yield;
       }
-      for (let k = 0; k + 1 < spots.length; k += 3) P.chain(b2, spots[k].x, spots[k].gy + 0.12, spots[k].z, mix(spots[k].x, spots[k + 1].x, 0.6), mix(spots[k].gy, spots[k + 1].gy, 0.6) + 0.12, mix(spots[k].z, spots[k + 1].z, 0.6), 0.5, CHAIN);
+      for (let k = 0; k + 1 < spots.length; k += 3) { if (ctx.clock.over()) yield; P.chain(b2, spots[k].x, spots[k].gy + 0.12, spots[k].z, mix(spots[k].x, spots[k + 1].x, 0.6), mix(spots[k].gy, spots[k + 1].gy, 0.6) + 0.12, mix(spots[k].z, spots[k + 1].z, 0.6), 0.5, CHAIN); }
       for (let k = 0; k < 5; k++) { const a = rng() * TAU, r = rng() * 20, x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r; P.amphora(b2, x, G(x, z) - 0.1, z, rng() * 6, true, 0.8, '#94603f'); }
       const am = { x: c.x + 4, z: c.z - 6 }, amY = G(am.x, am.z), cn = { x: c.x - 7, z: c.z + 3 }, cnY = G(cn.x, cn.z);
       return { pickups: [
@@ -727,13 +727,14 @@ export function createDiscoveries({ scene, world, state, player = null, ocean = 
   // Giant clam garden on Palm Ring's outer reef
   {
     const I = ISL.atoll, b = 4.4, c = mG(b, I.x, I.z, 200, 700, (h) => h < -11) || { x: I.x + Math.sin(b) * 330, z: I.z + Math.cos(b) * 330 };
-    defs.push(propSite('clams', 'Giant clam garden', 'reef', { x: c.x, z: c.z, gy: G(c.x, c.z) }, 20, 16, (b2, caps, sph) => {
+    defs.push(propSite('clams', 'Giant clam garden', 'reef', { x: c.x, z: c.z, gy: G(c.x, c.z) }, 20, 16, function* (b2, caps, sph, _boxes, ctx) {
       const rng = mulberry(808);
       for (let k = 0; k < 18; k++) {
         const a = rng() * TAU, r = 2.5 + rng() * 15, x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r, gy = G(x, z), s = 0.7 + rng() * 0.9;
         P.clam(b2, x, gy - 0.08, z, rng() * TAU, s, rng, 0.3 + rng() * 0.5);
         if (s > 0.9) sph.push({ x, y: gy + 0.15 * s, z, r: 0.42 * s });
         if (rng() < 0.6) P.coral(b2, x + 1, gy - 0.1, z - 0.6, 0.7, rng);
+        if (ctx.clock.over()) yield;
       }
       const gy = G(c.x, c.z);
       P.clam(b2, c.x, gy - 0.1, c.z, 0.5, 1.7, rng, 0.9); sph.push({ x: c.x, y: gy + 0.45, z: c.z, r: 0.85 });

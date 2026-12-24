@@ -30,6 +30,7 @@ export const BOX = {
   lost: 0.6,      // m2: the most of the walked deck a box may cut off (slivers between boxes, a dead end beside a house)
 };
 
+const NEVER = () => false, drain = (g) => { let q; do q = g.next(); while (!q.done); return q.value; };
 export const tab = (Z, A, z) => { if (z <= Z[0]) return A[0]; for (let i = 1; i < Z.length; i++) if (z <= Z[i]) return A[i - 1] + (A[i] - A[i - 1]) * (z - Z[i - 1]) / (Z[i] - Z[i - 1]); return A[A.length - 1]; };
 /** The walked deck's height at (x, z): the deck table, or a catamaran's hull deck outboard of its inner edge (deck.hulls). */
 export function hullRampWidth(H, z) {
@@ -79,12 +80,14 @@ function riseAt(R, x, z) {
   const k = j * R.nx + i, A = R.a, f = u - i, g = v - j; return (A[k] * (1 - f) + A[k + 1] * f) * (1 - g) + (A[k + R.nx] * (1 - f) + A[k + R.nx + 1] * f) * g;
 }
 /** The drawn floor under root over deck record D's table: { x0, z0, c, nx, nz, a } or null where they agree. */
-export function floorRise(root, D) {
+export const floorRise = (root, D) => drain(floorRiseSteps(root, D));
+function* floorRiseSteps(root, D, due = NEVER) {
   const c = D.zmax - D.zmin > RISE.long ? RISE.coarse : RISE.cell, w = Math.ceil(Math.max(...D.W) / c), x0 = -w * c, nx = 2 * w + 1, z0 = D.zmin - 2 * c, nz = Math.ceil((D.zmax - D.zmin) / c) + 5, a = new Float32Array(nx * nz).fill(-9);
   const T = new Float32Array(nz); if (!D.hulls) for (let j = 0; j < nz; j++) T[j] = tab(D.Z, D.Y, z0 + j * c);
-  const pts = partPoints(root, FLOORS);
+  const pts = yield* partPointsSteps(root, FLOORS, due);
   for (const t of Object.keys(pts)) { const P = pts[t];
-    for (let q = 0; q + 8 < P.length; q += 9) {
+    for (let q = 0, m0 = 0; q + 8 < P.length; q += 9) {
+      if (++m0 % 32 === 0 && due()) yield;
       const ax = P[q], ay = P[q + 1], az = P[q + 2], bx = P[q + 3] - ax, by = P[q + 4] - ay, bz = P[q + 5] - az, ex = P[q + 6] - ax, ey = P[q + 7] - ay, ez = P[q + 8] - az;
       const n = bz * ex - bx * ez; if (Math.abs(n) < 1e-7 || Math.abs(n) < 0.8 * Math.hypot(by * ez - bz * ey, n, bx * ey - by * ex)) continue;   // (a wall, or a sliver)
       const j1 = Math.min(nz - 1, Math.floor((az + Math.max(0, bz, ez) - z0) / c + 1e-4)), i1 = Math.min(nx - 1, Math.floor((ax + Math.max(0, bx, ex) - x0) / c + 1e-4));
@@ -95,39 +98,46 @@ export function floorRise(root, D) {
     } }
   for (let k = 0; k < a.length; k++) if (a[k] < (D.hulls ? 0 : -8) || Math.abs(a[k]) < RISE.min) a[k] = 0;   // (the catamaran's table has her ramps up onto the hulls: only what lies on it is added)
   // Only a floor broad enough for a foot counts (a coaming, a cleat's bed, a batten does not lift you): what is narrower than 2 r + 1 cells goes.
+  if (due()) yield;
   const r = c < 0.07 ? 2 : 1, tmp = new Float32Array(a.length), run = (src, dst, step, f) => { for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, p = step === 1 ? i : j, n = step === 1 ? nx : nz; let v = src[k]; for (let d = -r; d <= r; d++) if (p + d >= 0 && p + d < n) v = f(v, src[k + d * step]); dst[k] = v; } };
-  const up = a.map((v) => Math.max(0, v)); run(up, tmp, 1, Math.min); run(tmp, up, nx, Math.min); run(up, tmp, 1, Math.max); run(tmp, up, nx, Math.max);
+  const up = a.map((v) => Math.max(0, v)); run(up, tmp, 1, Math.min); if (due()) yield; run(tmp, up, nx, Math.min); if (due()) yield; run(up, tmp, 1, Math.max); if (due()) yield; run(tmp, up, nx, Math.max); if (due()) yield;
   let any = false; for (let k = 0; k < a.length; k++) { if (a[k] > 0) a[k] = Math.min(a[k], up[k]); if (Math.abs(a[k]) >= RISE.min) any = true; }
   return any ? { x0, z0, c, nx, nz, a } : null;
 }
 const walkW = (D, z) => Math.max(0.05, tab(D.Z, D.W, z) - 0.1);   // crew.js constrain's rail
 
+function takePoints(P, k, e, M, a) { for (; k < e; k++) { _pv.fromBufferAttribute(P, k).applyMatrix4(M); a.push(_pv.x, _pv.y, _pv.z); } }
+const _pv = new THREE.Vector3();
 /** Every triangle of the tagged parts under root, in root's space: { tag: [x, y, z, x, y, z, x, y, z, ...] } (the meshes are not indexed). */
-export function partPoints(root, tags = TAGS) {
+export const partPoints = (root, tags = TAGS) => drain(partPointsSteps(root, tags));
+function* partPointsSteps(root, tags, due = NEVER) {
   root.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), M = new THREE.Matrix4(), v = new THREE.Vector3(), out = {};
-  root.traverse((o) => {
-    const ps = o.isMesh && o.geometry && o.userData.parts; if (!ps || !ps.length) return;
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), out = {};
+  const all = []; root.traverse((o) => { if (o.isMesh && o.geometry && o.userData.parts && o.userData.parts.length) all.push([o, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)]); });   // (where each is, now: the boat moves on while this waits)
+  for (const [o, M] of all) {
+    const ps = o.userData.parts;
     let any = false; for (let i = 0; i < ps.length; i++) if (tags.has(ps[i][0])) { any = true; break; }
-    if (!any) return;
-    M.multiplyMatrices(inv, o.matrixWorld);
+    if (!any) continue;
     const P = o.geometry.attributes.position;
     for (let i = 0; i < ps.length; i++) {
       const n = ps[i][0]; if (!tags.has(n)) continue;
       const e = i + 1 < ps.length ? ps[i + 1][1] : P.count, a = out[n] || (out[n] = []);
-      for (let k = ps[i][1]; k < e; k++) { v.fromBufferAttribute(P, k).applyMatrix4(M); a.push(v.x, v.y, v.z); }
+      for (let k = ps[i][1]; k < e; k += 2000) { takePoints(P, k, Math.min(e, k + 2000), M, a); if (due()) yield; }
     }
-  });
+  }
   return out;
 }
 
 /** The walk boxes of the parts on the model under root, measured against deck record D: [{ cx, hx, z0, z1, top, part }]. */
-export function partBoxes(root, D, tags = TAGS) {
+export const partBoxes = (root, D, tags = TAGS) => drain(partBoxesSteps(root, D, tags));
+export function* partBoxesSteps(root, D, tags = TAGS, due = NEVER) {
   if (root.userData.stow) stowRest(root.userData.stow);
-  const pts = partPoints(root, tags), out = [], C = BOX.cell;
+  const pts = yield* partPointsSteps(root, tags, due), out = [], C = BOX.cell;
   for (const tag of Object.keys(pts).sort()) {
     const a = pts[tag], cells = new Map();
-    for (let i = 0; i + 8 < a.length; i += 9) {   // the footprint on a grid, triangle by triangle: each cell keeps its extent and its lowest point over the deck
+    for (let i = 0; i + 8 < a.length; i += 9) {
+      if (i % 576 === 0 && due()) yield;
+      // the footprint on a grid, triangle by triangle: each cell keeps its extent and its lowest point over the deck
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, lo = Infinity, top = -Infinity;
       for (let k = i; k < i + 9; k += 3) {
         const x = a[k], y = a[k + 1], z = a[k + 2], rel = y - deckAt(D, x, z);
@@ -143,6 +153,7 @@ export function partBoxes(root, D, tags = TAGS) {
     }
     for (const c0 of cells.values()) {   // the clusters: cells within two of each other (a tank and its lid, two casks side by side)
       if (c0.seen) continue;
+      if (due()) yield;
       c0.seen = true; const q = [c0], g = { x0: c0.x0, x1: c0.x1, z0: c0.z0, z1: c0.z1, lo: c0.lo, top: c0.top };
       while (q.length) {
         const c = q.pop();
@@ -204,11 +215,13 @@ function keepsWay(R0, D2) {
 }
 
 /** The deck to walk with the parts on the model under root: { deck, boxes, dropped }. deck is D itself when nothing is added. */
-export function fitDeck(D, root, tags = TAGS) {
+export const fitDeck = (D, root, tags = TAGS) => drain(fitDeckSteps(D, root, tags));
+// The same a little at a time (shipyard.js, while her next parts are built beside the boat): yields wherever due() says the time is up.
+export function* fitDeckSteps(D, root, tags = TAGS, due = NEVER) {
   if (!D || !root) return { deck: D, boxes: [], dropped: [] };
   if (D.swim && !D.swimOn) { let on = false; root.traverse((o) => { if (!on && o.isMesh && o.userData.parts) on = o.userData.parts.some((p) => p[0] === 'platform'); }); if (on) D = { ...D, swimOn: true }; }   // (a boarding platform she is fitted with: walked onto)
-  const boxes = partBoxes(root, D, D.gear ? new Set([...tags, ...D.gear]) : tags);   // (gear: what else this hull has the room to walk round)
-  const fit = fitBoxes(D, boxes), rise = floorRise(root, D);
+  const boxes = yield* partBoxesSteps(root, D, D.gear ? new Set([...tags, ...D.gear]) : tags, due);   // (gear: what else this hull has the room to walk round)
+  const fit = yield* fitBoxesSteps(D, boxes, due); if (due()) yield; const rise = yield* floorRiseSteps(root, D, due);
   return rise ? { ...fit, deck: { ...fit.deck, rise } } : fit;
 }
 // Box b as measured, then drawn in step by step: its ends and the side(s) you pass it on. A box run out past the rail keeps that side.
@@ -223,7 +236,8 @@ function squeezes(b) {
   return out;
 }
 /** The same from boxes already measured (tests: every legal fit-out from each part's own boxes). */
-export function fitBoxes(D, boxes) {
+export const fitBoxes = (D, boxes) => drain(fitBoxesSteps(D, boxes));
+function* fitBoxesSteps(D, boxes, due = NEVER) {
   if (!boxes.length) return { deck: D, boxes: [], dropped: [] };
   const R0 = reach(D);
   if (keepsWay(R0, withBoxes(D, boxes))) return { deck: withBoxes(D, boxes), boxes, dropped: [] };
@@ -232,7 +246,7 @@ export function fitBoxes(D, boxes) {
   const kept = [], dropped = [];
   for (const b of boxes.slice().sort((p, q) => q.hx * (q.z1 - q.z0) - p.hx * (p.z1 - p.z0))) {
     let fit = null;
-    for (const s of squeezes(b)) if (keepsWay(R0, withBoxes(D, kept.concat(s)))) { fit = s; break; }
+    for (const s of squeezes(b)) { if (due()) yield; if (keepsWay(R0, withBoxes(D, kept.concat(s)))) { fit = s; break; } }
     if (fit) kept.push(fit); else dropped.push(b);
   }
   return { deck: withBoxes(D, kept), boxes: kept, dropped };
