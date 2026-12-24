@@ -12,7 +12,7 @@ for (const k of Object.keys(N.MAKE)) for (const l of k === 'tug' ? [0] : [0, 1, 
 for (const l of [0, 1]) { const v = end(T.ketchHullSteps('#2b3236', l)), n = (v.geo || v).attributes.position.count; ok(n === HAVE[`ketch ${l}`], `ketch at detail ${l}: ${n} corners, ${HAVE[`ketch ${l}`]} wanted`); }
 // every call of a stepped builder is either handed on (yield*) or kept to be run (const g = ..., () => ...)
 const NAMES = 'loftSteps|codPole|cutFish|shapeSteps|shedWorkSteps|buildSquareSteps|inBlocks|splitSolid|bakeSteps', loose = [];
-for (const f of execSync('git ls-files "*.js"', { encoding: 'utf8' }).trim().split('\n')) { if (f.startsWith('tests/')) continue; readFileSync(f, 'utf8').split('\n').forEach((l, i) => {
+for (const f of execSync('git ls-files "*.js"', { encoding: 'utf8' }).trim().split('\n')) { if (f.startsWith('tests/')) continue; readFileSync(f, 'utf8').split('\n').forEach((l, i) => { if (/^\s*(\/\/|\*|\/\*)/.test(l)) return;
   for (const m of l.matchAll(new RegExp(`(?<![\\w.])(?:Kit\\.)?(?:${NAMES})\\(`, 'g'))) { const pre = l.slice(0, m.index); if (!/(yield\* |function ?\* ?|const \w+ = |=> |\/\*\* ?)$/.test(pre)) loose.push(`${f}:${i + 1}`); } }); }
 ok(!loose.length, `no stepped builder is called and dropped ${loose.join(' ')}`);
 console.log(bad ? `${bad} FAIL` : 'ALL PASS'); process.exit(bad ? 1 : 0);
