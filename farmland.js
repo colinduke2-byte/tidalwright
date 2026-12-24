@@ -82,6 +82,7 @@ function wallGeo(seed, broken) {
     quad(b, [x0, foot, e], [x0, foot, a], [x1, h, a], [x1, h, e], dark); quad(b, [-x0, foot, a], [-x0, foot, e], [-x1, h, e], [-x1, h, a], dark); const xt = x1 + 0.075; quad(b, [-xt, h, a], [-xt, h, e], [xt, h, e], [xt, h, a], tc);
     const xr = x1 + 0.035; if (g > h) quad(b, [-xr, h, e], [-xr, g, e], [xr, g, e], [xr, h, e], tc); else if (g < h) quad(b, [xr, g, e], [xr, h, e], [-xr, h, e], [-xr, g, e], tc);
     // (no end faces: a joint hides them and every free end has a pier, landPier)
+    if (broken && i === 0) quad(b, [x0, foot, a], [-x0, foot, a], [-x1, h, a], [x1, h, a], dark); if (broken && i + 2 === cuts.length) quad(b, [-x0, foot, e], [x0, foot, e], [x1, h, e], [-x1, h, e], dark);   // (a fallen wall may stand on its own)
   }
   for (const sd of [-1, 1]) for (let j = 0; j < rows; j++) {
     const y0 = j ? H * Y[j] + 0.008 : foot, y1 = H * Y[j + 1] + (j === rows - 1 ? 0.012 : -0.008); let z = -L;
@@ -93,9 +94,9 @@ function wallGeo(seed, broken) {
   }
   if (broken) for (let i = 0; i < 3; i++) { const sd = i % 2 ? 1 : -1; stone(b, S.mat(sd * (0.42 + rng() * 0.3), 0.06, (i - 1) * 0.4 + (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.4, rng() * 3, (rng() - 0.5) * 0.4, 0.3 + rng() * 0.16, 0.22, 0.24 + rng() * 0.12), tone(rng, 0.74, 1.0, 0.03)); }
   // the cope: broad flat stones laid along the wall end to end, a thumb past each face, their tops in one line (set on edge they looked like a row of toppling dominoes)
-  for (let z = -L; z < L - 1e-3;) {
-    const w = 0.42 + rng() * 0.4, z1 = L - z - w < 0.36 ? L : z + w, m = (z + z1) / 2, t = 0.13 + rng() * 0.05;
-    if (!broken || (Math.abs(z) > 0.6 && Math.abs(z1) > 0.6 && z * z1 > 0)) stone(b, S.mat((rng() - 0.5) * 0.05, H + 0.005 + t / 2, m, 0, (rng() - 0.5) * 0.05, (rng() - 0.5) * 0.03, 0.52 + rng() * 0.07, t, z1 - z - 0.012), tone(rng, 0.84, 1.06, 0.03), 0.09);
+  for (const [z0, end] of broken ? [[-L, cuts[1] + 0.05], [cuts[2] - 0.05, L]] : [[-L, L]]) for (let z = z0; z < end - 1e-3;) {
+    const w = 0.42 + rng() * 0.4, z1 = end - z - w < 0.36 ? end : z + w, m = (z + z1) / 2, t = 0.13 + rng() * 0.05;
+    stone(b, S.mat((rng() - 0.5) * 0.05, H + 0.005 + t / 2, m, 0, (rng() - 0.5) * 0.05, (rng() - 0.5) * 0.03, 0.52 + rng() * 0.07, t, z1 - z - 0.012), tone(rng, 0.84, 1.06, 0.03), 0.09);
     z = z1;
   }
   for (const sd of [-1, 1]) footGrass(b, sd * (WALL.half - 0.02), sd, L, 4);
@@ -176,7 +177,7 @@ function meadowGeo(lod) {
     const M = [m[0] + sx * 0.8, m[1], m[2] + sz * 0.8], N = [m[0] - sx * 0.8, m[1], m[2] - sz * 0.8], mid = c0.clone().lerp(c1, 0.55); f(P, Q, M, c0, c0, mid); f(P, M, N, c0, mid, mid); f(N, M, top, mid, mid, c1); return top; };
   if (lod) { for (let i = 0; i < 9; i++) { const [x, z] = spot(i, 9); blade(x, z, 0.5 + rng() * 0.3, 0.075, 0.3, g0, i % 3 ? g1 : seed); } for (let i = 0; i < 3; i++) { const [x, z] = spot(i * 2 + 1, 9), y = 0.55; tri3(b, [x - 0.08, y, z - 0.05], [x + 0.08, y, z - 0.05], [x, y + 0.05, z + 0.1], i ? white : knap, sw); } return b.geometry(true); }
   for (let i = 0; i < 9; i++) { const [x, z] = spot(i, 9); blade(x, z, 0.3 + rng() * 0.28, 0.014, 0.45, g0, g1); }
-  for (let i = 0; i < 8; i++) { const [x, z] = spot(i + 0.4, 8), h = 0.55 + rng() * 0.32, [tx, ty, tz] = blade(x, z, h, 0.009, 0.25, stem, seed), a = rng() * TAU, w = 0.026, sx = Math.sin(a) * w, sz = Math.cos(a) * w, c = i % 4 === 1 ? sorrel : seed; tri3(b, [tx - sx, ty + 0.02, tz - sz], [tx - 0.02, ty - 0.13, tz], [tx + sx, ty + 0.02, tz + sz], c, sw); tri3(b, [tx - sx, ty + 0.02, tz - sz], [tx + sx, ty + 0.02, tz + sz], [tx + 0.05, ty + 0.1, tz + 0.04], c.clone().multiplyScalar(1.1), sw); }
+  for (let i = 0; i < 8; i++) { const [x, z] = spot(i + 0.4, 8), h = 0.55 + rng() * 0.32, [tx, ty, tz] = blade(x, z, h, 0.009, 0.25, stem, seed), a = rng() * TAU, w = 0.017, sx = Math.sin(a) * w, sz = Math.cos(a) * w, c = i % 4 === 1 ? sorrel : seed; tri3(b, [tx - sx, ty + 0.02, tz - sz], [tx - 0.02, ty - 0.13, tz], [tx + sx, ty + 0.02, tz + sz], c, sw); tri3(b, [tx - sx, ty + 0.02, tz - sz], [tx + sx, ty + 0.02, tz + sz], [tx + 0.05, ty + 0.1, tz + 0.04], c.clone().multiplyScalar(1.1), sw); }
   for (let i = 0; i < 6; i++) {
     const [x, z] = spot(i * 1.5 + 0.8, 9), h = 0.34 + rng() * 0.22, k = i % 3 === 2, r1 = k ? 0.045 : 0.062, a0 = rng() * TAU, tilt = 0.25 + rng() * 0.3, ta = rng() * TAU, hub = [x, h, z], at = (a, r2, up) => { const u = Math.sin(a) * r2, v = Math.cos(a) * r2; return [x + u, h + up + (u * Math.sin(ta) + v * Math.cos(ta)) * tilt, z + v]; };
     tri3(b, [x - 0.008, -0.1, z], [x + 0.008, -0.1, z], hub, stem, sw);

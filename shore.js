@@ -164,10 +164,11 @@ export function mats() {
       {
         float wy = vTwWorld.y;
         diffuseColor.rgb *= mix(1.0, 0.6, 1.0 - smoothstep(-0.65, -0.35, wy));   // under the band: the dark of rock that never dries
-        // lichen: crusts a hand across, gathered in some places, their edges ragged (as one smooth swell a metre long it was a yellow smear)
-        float lichen = sin(vTwWorld.x * 1.3 + vTwWorld.y * 2.1) * sin(vTwWorld.z * 1.1 - vTwWorld.y * 1.7) + 0.55 * sin(vTwWorld.x * 7.3 + 2.1 * sin(vTwWorld.z * 5.7 + vTwWorld.y * 4.0)) * sin(vTwWorld.z * 8.1 + vTwWorld.y * 6.7 + 1.7 * sin(vTwWorld.x * 6.1));
-        lichen = smoothstep(0.74, 0.8 + 0.5 * fwidth(lichen), lichen) * smoothstep(1.5, 3.0, wy);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.76, 0.52) * (0.35 + dot(diffuseColor.rgb, vec3(0.4, 0.5, 0.1))), lichen * 0.45);
+        // lichen: round crusts up to a hand across, gathered in some places and none in others (as one smooth swell a metre long it was a yellow smear)
+        vec3 lp = vTwWorld * 4.2 + 0.18 * sin(vTwWorld.zxy * 21.0), li = floor(lp), lh = fract(sin(vec3(dot(li, vec3(127.1, 311.7, 74.7)), dot(li, vec3(269.5, 183.3, 246.1)), dot(li, vec3(113.5, 271.9, 124.6)))) * 43758.5453);
+        float lr = 0.4 * lh.x * smoothstep(0.1, 0.75, sin(vTwWorld.x * 1.3 + vTwWorld.y * 2.1) * sin(vTwWorld.z * 1.1 - vTwWorld.y * 1.7)), ld = length(lp - li - 0.4 - 0.2 * lh), lw = max(0.03, fwidth(vTwWorld.x + vTwWorld.y + vTwWorld.z) * 3.0);
+        float lichen = smoothstep(lr, lr - lw, ld) * smoothstep(0.05, 0.12, lr) * smoothstep(0.35, 0.1, lw) * smoothstep(1.5, 3.0, wy);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.80, 0.77, 0.58), vec3(0.72, 0.76, 0.68), lh.y) * (0.35 + dot(diffuseColor.rgb, vec3(0.4, 0.5, 0.1))), lichen * 0.42);
       }${rockV2() ? `
       { vec3 twDx = dFdx(vTwWorld), twDy = dFdy(vTwWorld), twNu = normalize(vTwNormal);${COLD_DEEP('1.0')} }` : ''}`);
   } });
