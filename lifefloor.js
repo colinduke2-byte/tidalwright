@@ -35,15 +35,16 @@ export function floorGrid(world) {
     q(x, z) { NUM[0] = x; NUM[1] = z; qIn(); return NUM[0]; }, qIn,   // (qIn: the place, and the answer, in NUM: regs.js)
     /** How deep the capsule q (its two ends a and b) of radius r is in the kept floor, at ns + 1 places along it (m, below 0: clear of it by that much); beside
      *  a rock's edge the rock's top counts (the exact floor was never more than 0.08 m over it in 80,000 such places on the home reef). (The looks at the floor are written out here: each call from outside made three number objects, 2,800 times a frame.) */
-    pen(q, b, ns) {
+    penIn(q, b, ns) {   // (the answer in NUM[0])
       const r = b.r; let p = -1e9;
       for (let s = 0; s <= ns; s++) {
         const w = s / ns, X = (q.ax + (q.bx - q.ax) * w) * CELL, Z = (q.az + (q.bz - q.az) * w) * CELL, ix = Math.floor(X), iz = Math.floor(Z), u = X - ix, v = Z - iz;
         const a = h[slot(ix, iz)], b1 = h[slot(ix + 1, iz)], c = h[slot(ix, iz + 1)], d = h[slot(ix + 1, iz + 1)], top = Math.max(a, b1, c, d);
         p = Math.max(p, (top - Math.min(a, b1, c, d) > 0.22 ? top : (a + (b1 - a) * u) * (1 - v) + (c + (d - c) * u) * v) - (q.ay + (q.by - q.ay) * w - r));
       }
-      return p;
+      NUM[0] = p;
     },
+    pen(q, b, ns) { G.penIn(q, b, ns); return NUM[0]; },
     clear() { kx.fill(0x7fffffff); },
     tick() {
       const g = groundDirtySince(seq).seq;
