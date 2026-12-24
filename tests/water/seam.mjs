@@ -22,10 +22,12 @@
 // surface pass's foam and the dusk sky's reflection above the wall now swamp a measure over the whole band of rows.)
 import { open } from '../zone/harness.mjs';
 import { place } from './seam-shots.mjs';
+import { hold, picture } from './still.mjs';
 const PARTS = ['noon', 'dusk', 'above', 'deep', 'map'], part = process.argv[2] || '', want = (p) => !part || part === p;
 if (part && !PARTS.includes(part)) { console.log(`no part "${part}": ${PARTS.join(', ')}`); process.exit(1); }
 const h = await open('index.html', 'play=1&hour=12', { width: 1280, height: 720 });
 await h.ev(() => { const s = document.createElement('style'); s.textContent = 'body > *:not(canvas) { visibility: hidden !important; }'; document.head.appendChild(s); window.__tw.freeze = true; });
+await hold(h);
 let fails = 0;
 const ok = (name, cond, detail = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (detail ? '  ' + detail : '')); if (!cond) fails++; };
 const set = (veil, water, refract = true) => h.ev(async ([veil, water, refract]) => {
@@ -33,13 +35,8 @@ const set = (veil, water, refract = true) => h.ev(async ([veil, water, refract])
   const { SHARED } = await import('/shared.js'); if (window.__vz === undefined || SHARED.veilRect.value.z > 0) window.__vz = SHARED.veilRect.value.z;
   SHARED.veilRect.value.z = veil ? window.__vz : 0;
   window.__tw.scene.traverse((o) => { if (o.material && o.material.uniforms && o.material.uniforms.uDepthRect) o.visible = water; });
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
 }, [veil, water, refract]);
-const pixels = async () => { const buf = await h.page.screenshot(); return h.ev(async (b64) => {
-  const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
-  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
-  return Array.from(g.getImageData(0, 0, 1280, 720).data);
-}, buf.toString('base64')); };
+const pixels = async () => (await picture(h)).rgba;
 const lum = (p, x, y) => { const k = (y * 1280 + x) * 4; return 0.2126 * p[k] + 0.7152 * p[k + 1] + 0.0722 * p[k + 2]; };
 const foam = (p, x, y) => { const k = (y * 1280 + x) * 4, mn = Math.min(p[k], p[k + 1], p[k + 2]), mx = Math.max(p[k], p[k + 1], p[k + 2]); return mn > 150 && (mx - mn) / mx < 0.35; };
 // Per 40 px wide strip (x from 40 to 560), for rows 360 to 620: the change in luminance over 6 rows, each value a mean over

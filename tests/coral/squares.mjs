@@ -9,6 +9,7 @@
 import { open } from '../dive/harness.mjs';
 import { crestX } from '../../regions/coral/layout.js';
 import { mkdirSync } from 'fs';
+import { hold, draw, picture } from '../water/still.mjs';
 const ROOT = new URL('../../', import.meta.url).pathname, OUT = ROOT + 'p4shots/coral/';
 mkdirSync(OUT, { recursive: true });
 const HOME = ['atoll-deep', 'cays-pinnacles'], only = process.argv[2] || '', FRAMES = 4, LIMIT = 4;   // the scene buffer holds display values: about 0 to 1 under water
@@ -25,18 +26,13 @@ const scanScene = (lim) => {
   return { bad, max: +max.toFixed(3) };
 };
 // the picture: pixels where one channel is bright and another is nearly off
-const saturated = async (page, path) => {
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  const b64 = (await page.screenshot(path ? { path } : {})).toString('base64');
-  return page.evaluate(async (b64) => {
-    const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
-    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
-    const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0;
-    for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); if (mx - mn > 170 && mx > 200) n++; }
-    return n;
-  }, b64);
+const saturated = async (h, path) => {
+  const { rgba: d } = await picture(h, { path, times: 1 }); let n = 0;
+  for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); if (mx - mn > 170 && mx > 200) n++; }
+  return n;
 };
 async function view(h, name, x, y, z, yaw, pitch) {
+  await hold(h);
   await h.go(x, y, z, yaw, pitch, 1);
   for (let i = 0; i < 20; i++) await h.adv(0.5);   // let the reef stream in
   const at = await h.go(x, y, z, yaw, pitch, 1);
@@ -44,9 +40,9 @@ async function view(h, name, x, y, z, yaw, pitch) {
   const coral = await h.ev(() => { let n = 0; __tw.scene.traverseVisible((m) => { if (m.isInstancedMesh && /^tw-coral-/.test(m.material?.customProgramCacheKey?.() ?? '')) n += m.count; }); return n; });
   let bad = 0, sat = 0, max = 0;
   for (let k = 0; k < FRAMES; k++) {
-    await h.adv(0.2);
+    await h.adv(0.2); await draw(h);
     const s = await h.ev(scanScene, LIMIT); bad += s.bad; max = Math.max(max, s.max);
-    sat += await saturated(h.page, k === 0 ? OUT + 'squares-' + name + '.png' : null);
+    sat += await saturated(h, k === 0 ? OUT + 'squares-' + name + '.png' : null);
   }
   await h.ev(() => { for (const e of document.querySelectorAll('body > *:not(canvas)')) e.style.visibility = ''; });
   const ok = at.under && coral > 0 && bad === 0 && sat === 0;

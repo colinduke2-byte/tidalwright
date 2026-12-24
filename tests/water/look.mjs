@@ -6,6 +6,7 @@
 // Fails on console errors.
 import { open, ROOT } from '../dive/harness.mjs';
 import { mkdirSync, readFileSync } from 'fs';
+import { hold, picture } from './still.mjs';
 const args = process.argv.slice(2), label = args.find((a) => !a.startsWith('--')) || 'now';
 const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7);
 const ovDir = (args.find((a) => a.startsWith('--ov=')) || '').slice(5);
@@ -26,6 +27,7 @@ const list = SCENES.filter((s) => !only || only.split(',').some((o) => s[0].star
 const h = await open('index.html', 'play=1&mute=1&hour=12', { override });
 h.page.setDefaultTimeout(300000);
 await h.ev(() => { const s = document.createElement('style'); s.textContent = 'body > *:not(canvas) { visibility: hidden !important; }'; document.head.appendChild(s); window.__tw.freeze = true; });
+await hold(h);
 for (const [name, a] of list) {
   const r = await h.ev((a) => {
     const tw = window.__tw, B = tw.boat, P = tw.player, W = tw.world;
@@ -59,8 +61,8 @@ for (const [name, a] of list) {
     }
     return { under: tw.dive?.under, y: +tw.camera.position.y.toFixed(1) };
   }, a);
-  await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
-  await h.page.screenshot({ path: `${ROOT}p4shots/water/look-${name}-${label}.png` });
+  const { rgba } = await picture(h, { path: `${ROOT}p4shots/water/look-${name}-${label}.png` });
+  if (rgba.every((v, i) => (i & 3) === 3 || v === rgba[i & 3])) h.errors.push(`error: ${name} is one flat colour, nothing was drawn`);
   console.log(name.padEnd(12), `camera y ${r.y}${r.under ? ' (under water)' : ''}`);
 }
 console.log(h.errors.length ? 'CONSOLE:\n' + h.errors.join('\n') : 'no console errors');
