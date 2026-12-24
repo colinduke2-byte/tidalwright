@@ -8,8 +8,7 @@ import * as THREE from 'three';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
 import { worldOf } from './oneworld.js';
 import { NUM } from './regs.js';   // numbers handed over without garbage
-import { isHome, zones as regionZones, onRegionChange, life as regionLife } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
-import { inShapeIn } from './atlas.js';
+import { isHome, zones as regionZones, inShapeIn, onRegionChange, life as regionLife } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
 import { buildSpeciesGeometry, buildSpeciesMesh, resolveAll, SEALIFE_BEHAVIOURS } from './fishrig.js';
 import { VIEW } from './skyline.js';   // where the camera is, for the plainer far bodies
 import { bendAttr, bendParams } from './swimbend.js';   // turn bend attribute for the far (cheap) fish geometry
