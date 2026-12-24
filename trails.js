@@ -453,24 +453,37 @@ function drawn(H, x, z) {
   return Math.min((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v, H(x, z) ?? 0);
 }
 /** Timber steps across the path where it climbs faster than TRAIL.step: one every TRAIL.stepRise of rise, sunk into the slope. */
-/** One step on Stillwater Rock: two or three flat stones side by side, level, their feet down to the lowest rock that is drawn under them, chocked on the low side. dn: which way along ry is down hill. */
+/**
+ * One step on Stillwater Rock: two or three rough slabs side by side, each lying on its own bit of ground (across a slope they go down it with the
+ * ground, one below the other), level the way you walk, their foot in the rock and rubble packed against the low side. dn: which way along ry is down hill.
+ */
 function rockStep(K, x, z, ry, dn, rng) {
-  const H = K.H, b = K.builder, c = Math.cos(ry), sn = Math.sin(ry), n = rng() < 0.4 ? 3 : 2, W = TRAIL.hw * 2.3, mid = drawn(H, x, z) + 0.1; let u = -W / 2;   // (one level for the whole step: on a cross slope it goes into the bank on the one side and stands on its foot on the other)
+  const H = K.H, b = K.builder, c = Math.cos(ry), sn = Math.sin(ry), n = rng() < 0.4 ? 3 : 2, W = TRAIL.hw * 2.1, at = (u, v) => drawn(H, x + c * u + sn * v, z - sn * u + c * v); let u = -W / 2;   // (u across the way, v along it)
+  const cross = (at(0.8, 0) - at(-0.8, 0)) / 1.6;
   for (let k = 0; k < n; k++) {
-    const w = (W / n) * (0.97 + rng() * 0.05), q = u + W / n / 2, d = 0.62 + rng() * 0.12; u += W / n;
-    const px = x + c * q + sn * dn * (rng() - 0.5) * 0.06, pz = z - sn * q + c * dn * (rng() - 0.5) * 0.06; let lo = 1e9, hi = -1e9;
-    for (const i of [-0.5, 0, 0.5]) for (const j of [-0.5, 0.5]) { const g = drawn(H, px + c * i * w + sn * j * d, pz - sn * i * w + c * j * d); lo = Math.min(lo, g); hi = Math.max(hi, g); }
-    if (lo > mid - 0.02) continue; const top = mid + (rng() - 0.5) * 0.03, bot = Math.min(lo, mid - 0.2) - 0.1, m = S.mat(px, (top + bot) / 2, pz, dn * -0.02, ry + (rng() - 0.5) * 0.04, (rng() - 0.5) * 0.02, w, top - bot, d), col = ROCKS[(rng() * 3) | 0];
-    b.add(HEWN(), m, (v) => S.lerpC(ROCK_LO, col, (v.y - bot) / (top - bot) * 1.3 + (v.y > top - 0.05 ? 0.2 : 0), new THREE.Color()), { jitter: 0.07 });
+    const w = (W / n) * (0.84 + rng() * 0.3), q = u + W / n / 2, d = 0.5 + rng() * 0.16, dv = (rng() - 0.5) * 0.1; u += W / n;
+    const kx = clamp((at(q + w * 0.45, dv) - at(q - w * 0.45, dv)) / (w * 0.9), -0.32, 0.32), f = dn * d * 0.5;   // it leans with the cross fall, as far as a foot still likes it
+    let g = -9; for (const i of [-0.4, 0, 0.4]) g = Math.max(g, at(q + i * w, dv) - kx * i * w); const top = g + 0.03 + rng() * 0.03;
+    const V = [], N = 8, col = ROCKS[(rng() * 3) | 0]; let foot = 9; const lo = [];
+    for (let i = 0; i < N; i++) {   // the outline: a rough rectangle with its corners off
+      const a = (i + 0.5) / N * TAU, m = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), r = Math.min(m, 1.2) * (0.92 + 0.14 * rng()), du = Math.cos(a) * r * w * 0.5, v = Math.sin(a) * r * d * 0.5; V.push([du, v]); lo.push(Math.min(at(q + du * 1.05, dv + v * 1.05), top + kx * du - 0.02) - 0.12);
+    }
+    stone(b, x + c * q + sn * dv, z - sn * q + c * dv, c, sn, V, (du) => top + kx * du, lo, col, rng);
+    // rubble in the angle under the low edge, where the riser shows
+    for (let j = 0, m = 1 + ((rng() * 2) | 0); j < m; j++) { const pu = q + (rng() - 0.5) * w * 0.9, pv = dv + f * (1.05 + rng() * 0.35), h = at(pu, pv), s = 0.09 + rng() * 0.1; if (top + kx * (pu - q) - h < 0.09) continue;
+      const R = [], L = []; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + rng() * 0.5, r = s * (0.8 + rng() * 0.5); R.push([Math.cos(a) * r, Math.sin(a) * r]); L.push(h - 0.1); }
+      stone(b, x + c * pu + sn * pv, z - sn * pu + c * pv, c, sn, R, () => h + s * (0.5 + 0.3 * rng()), L, ROCKS[(rng() * 3) | 0], rng); }
   }
+  if (Math.abs(cross) > 0.25) { const s = cross > 0 ? -1 : 1, pu = s * (W / 2 + 0.12), h = at(pu, 0), L = [], R = []; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + rng() * 0.4, r = 0.17 * (0.8 + rng() * 0.5); R.push([Math.cos(a) * r, Math.sin(a) * r * 1.3]); L.push(h - 0.2); } stone(b, x + c * pu, z - sn * pu, c, sn, R, () => h + 0.08, L, ROCKS[0], rng); }   // a chock below it on a cross slope
 }
 const ROCKS = ['#b0a69e', '#a59b94', '#b9aea4'].map((c) => C(c)), ROCK_LO = C('#6f6862');
-let _hewn = null;
-/** A hewn block, 1 m each way, its upper edges worn off. */
-function HEWN() {
-  if (_hewn) return _hewn; const p = [], ix = [], ring = (y, r) => { for (const [a, b] of [[-0.5, -0.4], [-0.42, -0.5], [0.4, -0.5], [0.5, -0.42], [0.5, 0.4], [0.42, 0.5], [-0.4, 0.5], [-0.5, 0.42]]) p.push(a * r, y, b * r); };
-  ring(-0.5, 1.02); ring(0.36, 1); ring(0.5, 0.86); for (let r = 0; r < 2; r++) for (let k = 0; k < 8; k++) { const a = r * 8 + k, q = r * 8 + (k + 1) % 8; ix.push(a, a + 8, q, q, a + 8, q + 8); } for (let k = 1; k < 7; k++) ix.push(16, 16 + k + 1, 16 + k);
-  _hewn = new THREE.BufferGeometry(); _hewn.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); _hewn.setIndex(ix); return _hewn;
+/** A rough stone standing in the ground: outline V ([across, along] from its middle, going round), topY(across) its upper face, lo[i] where each side goes down to; the edges worn off. */
+function stone(b, x, z, c, sn, V, topY, lo, col, rng) {
+  const n = V.length, p = [], ix = [], put = (u, y, v) => p.push(x + c * u + sn * v, y, z - sn * u + c * v), dip = V.map(() => (rng() - 0.5) * 0.02);
+  V.forEach(([u, v], i) => put(u * 1.05, lo[i], v * 1.05)); V.forEach(([u, v]) => put(u, topY(u) - 0.045, v)); V.forEach(([u, v], i) => put(u * 0.88, topY(u * 0.88) + dip[i], v * 0.88));
+  for (let r = 0; r < 2; r++) for (let k = 0; k < n; k++) { const a = r * n + k, q = r * n + (k + 1) % n; ix.push(a, a + n, q, q, a + n, q + n); } for (let k = 1; k < n - 1; k++) ix.push(2 * n, 2 * n + k + 1, 2 * n + k);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); const t = topY(0);
+  b.add(g, null, (v) => S.lerpC(ROCK_LO, col, (v.y - t + 0.3) / 0.3, new THREE.Color()), { jitter: 0.07 }); g.dispose();
 }
 /** Where timbers belong: in flights. The way must climb in earnest over some 6 m (a dip or a bump under one sample is no stair), and three or more must follow
  *  one another; one or two by themselves on nearly level ground looked like timbers somebody had dropped. A set of point indices. */
@@ -495,7 +508,7 @@ function* cutSteps(K, T, rng) {
     const [x, z] = P[i], e = P[Math.min(P.length - 1, i + 1)], ry = Math.atan2(e[0] - P[i - 1][0], e[1] - P[i - 1][1]);   // square to the way as it goes on, not to the last metre of it
     if (laid.some((q) => q[2] !== T && Math.hypot(q[0] - x, q[1] - z) < TRAIL.hw * 2)) continue;   // where two ways meet the first one's steps serve both: timbers never cross
     laid.push([x, z, T]); if (K.pace.due()) { yield; K.pace.resume(); }
-    if (K.I.id === 'kelprock') { rockStep(K, x, z, ry, dy > 0 ? -1 : 1, rng); T.steps.push(i); continue; }   // (nobody carries timber to a bare rock: its steps are its own stone)
+    if (K.I.id === 'kelprock') { rockStep(K, x, z, ry, dy > 0 ? -1 : 1, mulberry(Math.round(x * 13 + z * 31))); T.steps.push(i); continue; }   // (nobody carries timber to a bare rock: its steps are its own stone)
     // the timber lies along the ground's own cross fall (the straight line that fits it best over the timber's length), with its top just clear
     // of the ground all along; where the ground is too crooked for one straight timber, or another way comes in, there is none
     const col = rng() < 0.5 ? WOOD : WOOD_D, dn = dy > 0 ? -1 : 1, c = Math.cos(ry), sn = Math.sin(ry), w = TRAIL.hw * 1.05, gs = STEP_Q.map((q) => Math.max(drawn(H, x + c * w * q, z - sn * w * q), H(x + c * w * q, z - sn * w * q) ?? 0));
