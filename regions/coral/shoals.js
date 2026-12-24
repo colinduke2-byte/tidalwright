@@ -106,7 +106,8 @@ export function installShoals(ctx = {}) {
   /** One fish, pushed out round the diver, into its mesh. */
   function put(g, i, v, x, y, z, yaw, pitch, amp, k, bend = 0) {
     if (taken.size) { const q = keyOf(g, i), u = taken.get(q); if (u) { if (clock < u) return; taken.delete(q); } }
-    if (D.on) { const dx = x - D.x, dy = y - D.y, dz = z - D.z, R = 1.5 + 0.5 * Math.min(2, D.sp), d2 = dx * dx + dy * dy + dz * dz, m = g.wide === 2.5 ? 0 : 1; if (m && d2 < R * R) { const d = Math.sqrt(d2) || 0.01, q = (R - d) * (1 - 0.35 * d / R) / d; x += dx * q; y += dy * q * 0.7; z += dz * q; amp *= 1.5; } }
+    if (D.on) { const dx = x - D.x, dy = y - D.y, dz = z - D.z, m = g.wide === 2.5 ? 0 : 1, R = m ? 1.5 + 0.5 * Math.min(2, D.sp) : 9, d2 = dx * dx + dy * dy + dz * dz; if (d2 < R * R) { const d = Math.sqrt(d2) || 0.01, q = (R - d) * (1 - 0.35 * d / R) / d; x += dx * q; y += dy * q * 0.7; z += dz * q; if (m) amp *= 1.5; }   // (the great ones give him, and the camera behind him, a wide berth)
+    }
     const lid = SEA.y - 0.45; if (y > lid) y = lid;
     const ex = x - F.x, ey = y - F.y, ez = z - F.z, d = Math.sqrt(ex * ex + ey * ey + ez * ez); if (d < 0.5) return;
     if (typeof g.k === 'number') swarm.add(g.k, v, x, y, z, yaw, pitch, lenOf(g, v) * k, d < SHOALS.nearR); else { const P = poolOf(g.k); if (P) P.add(x, y, z, yaw, pitch, lenOf(g, v) / P.sp.length * k, g.k === 'manta' ? v * TAU + clock * 1.9 : v * TAU + clock * 5 * (0.7 + 0.5 * amp), g.k === 'manta' ? 0.8 : 0.1 + 0.12 * amp, d < SHOALS.poolNear && P.a < 9, bend); }
