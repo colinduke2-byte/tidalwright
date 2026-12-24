@@ -4,6 +4,7 @@
 // the cloud's bank is found in the sky's own texture; nothing is drawn under water; built in small steps; gone with the region.
 import { register } from 'node:module'; register('../ship/hooks.mjs', import.meta.url);
 let fails = 0; const ok = (n, c, i = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${i ? '  ' + i : ''}`); if (!c) fails++; };
+await import('../../ocean.js');   // the sea first, as in the game: ocean.js, hullcut.js and surf.js import one another
 const THREE = await import('three'), { landfallSteps, crestOf, canoeAt, tallBank, LANDFALL } = await import('../../regions/coral/landfall.js'), { cloudUniforms, cloudTexture } = await import('../../clouds.js');
 const { createField } = await import('../../terrain.js'), { default: P } = await import('../../regions/coral/region.js'), { ringPlan } = await import('../../regions/coral/islands/plan.js');
 const mods = {}; for (const I of P.atlas.islands) mods[I.kind] = await P.kinds[I.kind](); const G = createField({ kinds: mods, islands: P.atlas.islands, seabed: P.seabed, zones: P.atlas.zones, mods: false }).groundAt;

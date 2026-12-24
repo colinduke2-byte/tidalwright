@@ -91,7 +91,7 @@ function grass() { const s = new Form(); s.pat = PAT.blade; for (let i = 0; i < 
 
 export const SHAPES = {
   head: () => head([[18, 0.05, -0.12], [18, 0.12], [18, 0.5], [9, 0.9], [9, 1.25]]), headFar: () => head([[12, 0.05, -0.12], [12, 0.2], [6, 0.8]]),
-  table: () => table([[0.04, 0, 0.5, 1, 16], [-0.42, 0.3, 0.28, 0.55, 10]], 5, true), tableFar: () => table([[0.04, 0, 0.5, 1, 10], [-0.42, 0.3, 0.28, 0.55, 6]], 3, false),
+  table: () => table([[0.04, 0, 0.5, 1, 16], [-0.42, 0.3, 0.28, 0.55, 10]], 5, true), tableFar: () => table([[0.04, 0, 0.5, 1, 15], [-0.42, 0.3, 0.28, 0.55, 8]], 3, false),
   stag, stagFar, leaf: () => leaf(9, 5), leafFar: () => leaf(6, 2), fan, whip, grass };
 
 // ---- the surfaces ----

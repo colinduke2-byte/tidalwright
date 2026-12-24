@@ -1351,7 +1351,7 @@ function regionGeo() {
     const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new V3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).normalize();
-      const k = 1 + 0.22 * N(v.x * 1.7 + seed, v.y * 1.9 + v.z * 1.3) + 0.1 * N(v.x * 4.3 - v.z * 3.1, v.y * 4.1 + seed);
+      const k = 1 + 0.17 * N(v.x * 0.95 + seed, v.y * 1.05 + v.z * 0.8) + 0.035 * N(v.x * 2.6 - v.z * 1.9, v.y * 2.4 + seed);   // (rounded: a knob, not a cut stone)
       p.setXYZ(i, v.x * k, v.y * k, v.z * k);
     }
     return new GB(seed).add(g, null, (q) => gray(0.62 + 0.3 * sm(-0.9, 0.8, q.y) + 0.08 * N(q.x * 3 + q.z, q.y * 3)), { pat: PAT.rock }).geometry();
@@ -1369,7 +1369,7 @@ function regionGeo() {
   };
   const set = (hi, lo, def) => ({ def, geo: { hi: [hi], lo: [lo], tris: [hi.attributes.position.count / 3], loTris: [lo.attributes.position.count / 3] } });
   REGION_GEO = {
-    rock: set(rock(2, 3.7), rock(1, 3.7), { name: 'Reef rock', h: 1, sink: 0, near: 45, far: 1e4 }),
+    rock: set(rock(4, 3.7), rock(2, 3.7), { name: 'Reef rock', h: 1, sink: 0, near: 45, far: 1e4 }),
     lump: set(lump([[20, -0.15, 1], [20, 0.2, 0.92], [10, 0.42, 0.6]], 5.1), lump([[10, -0.15, 1], [5, 0.36, 0.7]], 5.1), { name: 'Coral colour', h: 0.55, sink: 0, near: 22, far: 1e4 }),
   };
   return REGION_GEO;
