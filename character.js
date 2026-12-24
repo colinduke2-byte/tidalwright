@@ -426,7 +426,7 @@ function lookOf(opts) {
     freckle: mixHex(C0.skinShade, '#8a4a2a', 0.45), stubble: mixHex(C0.skin, C0.hair, 0.3),
     shirtShade: mixHex(C0.shirt, '#10131c', 0.22), shortsShade: mixHex(C0.shorts, '#10131c', 0.25), hairLight: mixHex(C0.hair, '#ffffff', 0.03 + 0.2 * col(C0.hair).getHSL({}).l), hairShine: mixHex(C0.hair, pale ? '#ffffff' : '#ffe6cc', pale ? 0.4 : 0.022 + 0.3 * col(C0.hair).getHSL({}).l), hatUnder: mixHex(C0.hatEdge, C0.hat, 0.42), hatUnder2: mixHex(C0.hatEdge, C0.hat, 0.26), hairMid: mixHex(C0.hair, pale ? '#8a7a66' : '#ffffff', pale ? 0.1 : 0.01 + 0.12 * col(C0.hair).getHSL({}).l), sole: mixHex(C0.sandal, '#000000', 0.25),
     irisRim: mixHex(C0.iris ?? '#5b3f2b', '#0c0a10', 0.62), irisLight: mixHex(C0.iris ?? '#5b3f2b', '#ffe2b0', 0.17), eyeShade: mixHex(C0.eyeWhite, '#6a5a66', 0.3),
-    beltLight: mixHex(C0.belt, '#ffffff', 0.14), accentLight: mixHex(C0.accent, '#ffffff', 0.18), ropeShade: mixHex(C0.rope, '#5a4630', 0.3), bootLight: mixHex(C0.boot, '#ffffff', 0.2) };
+    beltLight: mixHex(C0.belt, '#ffffff', 0.14), accentLight: mixHex(C0.accent, '#ffffff', 0.18), ropeShade: mixHex(C0.rope, '#5a4630', 0.3), bootLight: mixHex(C0.boot, '#ffe0b0', 0.22), bootEdge: mixHex(C0.boot, '#170f0a', 0.32) };
   const hairStyle = HAIR_STYLES.includes(opts.hair) ? opts.hair : (HAIR_STYLES.includes(C.hairStyle) ? C.hairStyle : 'tousle');
   const hatOpt = opts.hat ?? C.wearsHat ?? true, hasHat = !!hatOpt, hatKind = !hasHat ? 'none' : HATS.includes(hatOpt) ? hatOpt : 'hat';
   const build = BUILDS[opts.build ?? C0.build] ? (opts.build ?? C0.build) : 'average';
@@ -689,8 +689,8 @@ function makeCharacter(opts, steps) {
     g.loft(LS.map((r) => { const w = (boot && r[0] <= 0.25) || (shoe && r[0] <= 0.1) ? 0.011 : 0; return [r[0], r[1] + w, r[2] + w, r[3], hx]; }), 10, LS.map((r) => ((boot || shoe) && r[0] < shod ? C.boot : C.skin)));
     if (due()) yield;
     g.part(rigid(lg.knee), 50);
-    if (boot && !(cloth && !C.roll)) g.loft([[0.238, 0.073, 0.079, -0.011, hx], [0.262, 0.076, 0.082, -0.011, hx], [0.272, 0.069, 0.075, -0.011, hx]], 10, C.bootLight, { capB: false, capTCol: C.sole });   // the boot's rim
-    if (shoe && !(cloth && !C.roll)) g.loft([[0.094, 0.053, 0.057, -0.004, hx], [0.108, 0.056, 0.06, -0.004, hx], [0.116, 0.051, 0.055, -0.004, hx]], 10, C.bootLight, { capB: false, capTCol: C.sole });   // the shoe's collar
+    if (boot && !(cloth && !C.roll)) g.loft([[0.238, 0.073, 0.079, -0.011, hx], [0.262, 0.076, 0.082, -0.011, hx], [0.272, 0.069, 0.075, -0.011, hx]], 10, C.bootEdge, { capB: false, capTCol: C.sole });   // the boot's rim
+    if (shoe && !(cloth && !C.roll)) g.loft([[0.094, 0.053, 0.057, -0.004, hx], [0.108, 0.056, 0.06, -0.004, hx], [0.116, 0.051, 0.055, -0.004, hx]], 10, C.bootEdge, { capB: false, capTCol: C.sole });   // the shoe's collar
     if (!cloth) g.part((x, y, z, o) => { o[0] = lg.hip.userData.i; o[1] = lg.knee.userData.i; o[2] = 0.5; }, 60);   // (halfway between thigh and shin, so it stays on the point of a bent knee)
     g.det(() => { if (!cloth) g.blob(hx, 0.452, 0.045, 0.036, 0.034, 0.018, C.skin, 0, 0, 0, 7, 4); });      // kneecap
     if (cloth && C.knees) g.at(TRS(hx, 0.46, slops ? 0.105 : 0.093, -0.05)).add(new THREE.CircleGeometry(0.05, 7), TRS(0, 0, 0, 0, 0, 0, 1, 1.25, 1), C.shortsShade).at(null);   // the knees doubled with a patch (A6)
@@ -2364,9 +2364,9 @@ export function createAnimator(rig) {
       P.eL = -0.75 - 0.5 * pull - 0.3 * h * pull; P.eR = -0.75 - 0.5 * pull + 0.3 * h * pull; P.gL = 1; P.gR = 1;
     } else if (pull > 0) {   // Ease the free hand between its resting pose and hauling the sheet.
       const reach = seg(pull, 0, 0.85);
-      P.aLx += (-1.05 + 0.3 * h - P.aLx) * reach;
+      P.aLx += (-0.62 + 0.3 * h - P.aLx) * reach;
       P.aLz += (0.05 - P.aLz) * reach;
-      P.eL += (-1.0 - 0.45 * h - P.eL) * reach;
+      P.eL += (-0.95 - 0.4 * h - P.eL) * reach;   // (hauling in to his belt, clear of his face)
       P.gL += (1 - P.gL) * reach;
     }
     if (!sails && S.tiller) {     // the tiller is low beside the hip: lean over it so the straight arm reaches
@@ -2498,13 +2498,13 @@ export function createAnimator(rig) {
       const s = Math.sin, c = Math.cos;
       if (kd === 'mend') { gL.set(0.13, 0.08 + 0.02 * s(tt * 1.3), 0.36); gR.set(-0.05 + 0.04 * c(tt * 7), 0.1 + 0.04 * s(tt * 7), 0.38); P.gL = 0.6; P.gR = 0.9; P.nkX += 0.3; P.pitch += 0.05 * (standing ? 1 : 0); }
       else if (kd === 'coil') { const q = tt * 1.9; gL.set(0.15, 0.0, 0.3); gR.set(-0.03 + 0.12 * c(q), 0.02 + 0.15 * s(q), 0.34); P.gL = 1; P.gR = 1; P.nkX += 0.25; }
-      else if (kd === 'saw') { gR.set(-0.12, -0.12, 0.3 + 0.17 * s(tt * 5)); gL.set(0.2, -0.24, 0.42); P.gR = 1; P.gL = 0.5; legs(0.35, 0.3, 0.2, 0.2, 0.28, 0.05); P.chX += 0.1; P.nkX += 0.35; P.chY += 0.06 * s(tt * 5); }
+      else if (kd === 'saw') { gR.set(-0.12, -0.12, 0.3 + 0.17 * s(tt * 5)); gL.set(0.2, -0.24, 0.42); P.gR = 1; P.gL = 0.5; legs(0.35, 0.3, 0.05, 0.1, 0.28, 0.05); P.chX += 0.1; P.nkX += 0.35; P.chY += 0.06 * s(tt * 5); }
       else if (kd === 'sweep') { const sx = 0.18 * s(tt * 2.6); gR.set(-0.04 + sx, -0.22, 0.27); gL.set(0.02 + sx * 0.6, 0.12, 0.21); P.gL = P.gR = 1; P.chY += 0.25 * s(tt * 2.6); legs(0.12, 0.15, 0.05, 0.15, 0.18, 0.03); P.nkX += 0.2; }
       else if (kd === 'roll') { const p = 0.05 * s(tt * 3); gL.set(0.16, -0.24, 0.44 + p); gR.set(-0.16, -0.24, 0.44 + p); P.gL = P.gR = 0.3; legs(0.45, 0.55, 0.05, 0.6, 0.45, 0.1); P.nkX -= 0.2; }
       else if (kd === 'hammer') { const h = Math.pow(Math.max(0, s(tt * 3.4)), 0.6); gR.set(-0.1, -0.04 + 0.32 * h, 0.36 - 0.06 * h); gL.set(0.12, -0.13, 0.4); P.gR = 1; P.gL = 0.6; legs(0.15, 0.15, 0.05, 0.12, 0.2, 0.02); P.nkX += 0.35; }
       else if (kd === 'lamp') { const w2 = 0.02 * s(tt * 1.4); gR.set(-0.04, 0.62 + w2, 0.32); gL.set(0.02, 0.38 + w2, 0.32); P.gL = P.gR = 1; P.nkX -= 0.45; P.chX -= 0.08; }
       else if (kd === 'scrub') { const q = tt * 4; gL.set(0.12 + 0.06 * c(q), -0.42, 0.42 + 0.06 * s(q)); gR.set(-0.12 + 0.06 * c(q + 2), -0.42, 0.42 + 0.06 * s(q + 2)); P.gL = P.gR = 0.8; legs(0.5, 0.95, 0.2, 1.1, 0.55, 0.2); P.nkX += 0.1; }
-      else if (kd === 'dig') { const h = Math.max(0, s(tt * 2.2)); gR.set(-0.05, 0.02 + 0.26 * h, 0.3 - 0.05 * h); gL.set(0.04, 0.24 + 0.18 * h, 0.3); P.gL = P.gR = 1; legs(0.3, 0.3, 0.1, 0.25, 0.25 + 0.1 * (1 - h), 0.05); P.nkX += 0.3; }
+      else if (kd === 'dig') { const h = Math.max(0, s(tt * 2.2)); gR.set(-0.05, 0.02 + 0.26 * h, 0.3 - 0.05 * h); gL.set(0.04, 0.24 + 0.18 * h, 0.3); P.gL = P.gR = 1; legs(0.3, 0.3, -0.04, 0.16, 0.25 + 0.1 * (1 - h), 0.05); P.nkX += 0.3; }
       else { gL.set(0.13, -0.16, 0.36); gR.set(-0.04, -0.12 + 0.03 * s(tt * 6), 0.38 + 0.05 * c(tt * 6)); P.gL = 0.9; P.gR = 1; P.pitch += 0.14 * (standing ? 1 : 0); P.nkX += 0.4; }   // 'gut' and any other bench work
       AH.wL = AH.wR = 1;
       return 'work';

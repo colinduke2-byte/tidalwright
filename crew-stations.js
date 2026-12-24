@@ -198,7 +198,7 @@ function sheetLine(d, rig, on) {
 export function helmSheet(d, rig, left, on) {
   if (!on) { if (d.line) d.line.visible = false; return; }
   sheetLine(d, rig, true);
-  const s = left ? 1 : -1; _p1.setFromMatrixPosition((left ? rig.handL : rig.hand).matrixWorld).applyMatrix4(_lm); _p0.set(-0.1 * s, 0.37, 1.05); _p2.set(_p1.x * 0.5 + 0.12 * s, 0.6, 0.5); _p3.set(0.17 * s, 0.36, 0.66);
+  _lm.copy(rig.root.matrixWorld).invert(); const s = left ? 1 : -1; _p1.setFromMatrixPosition((left ? rig.handL : rig.hand).matrixWorld).applyMatrix4(_lm); _p0.set(-0.1 * s, 0.37, 1.05); _p2.set(0.3 * s, 0.62, 0.42); _p3.set(0.31 * s, 0.36, 0.6);
   seg(d.line, 0, _p0, _p1); seg(d.line, 1, _p1, _p2); seg(d.line, 2, _p2, _p3); d.line.instanceMatrix.needsUpdate = true;
 }
 function seg(im, i, a, b) { const l = Math.max(1e-4, _d.subVectors(b, a).length()); im.setMatrixAt(i, _lm.compose(a, _lq.setFromUnitVectors(_up, _d.divideScalar(l)), _ls.set(1, l, 1))); }
