@@ -252,7 +252,8 @@ function makeLights(ctx, plan, G, stats) {
       const c = L.kind === 'fire' ? fireC : warm, fl = L.kind === 'fire' ? 0.85 + 0.1 * Math.sin(t * 13) + 0.05 * Math.sin(t * 7.3) : 0.95 + 0.05 * Math.sin(t * 9.1 + s);
       H0[slot] = true; mine.add(slot); used++;
       SHARED.lampPos.vec[slot].set(L.x, L.y + (L.kind === 'fire' ? 0.9 : 0), L.z, L.kind === 'fire' ? P.fire : P.lantern);
-      SHARED.lampCol.vec[slot].set(c.r * P.k * q * fl, c.g * P.k * q * fl, c.b * P.k * q * fl);
+      const w = SHARED.roomLamp.value;   // in the meeting hall: the paler lamp of the rooms, warm on skin and wood and not red
+      SHARED.lampCol.vec[slot].set(c.r * P.k * q * fl, (c.g + (c.r * 0.77 - c.g) * w) * P.k * q * fl, (c.b + (c.r * 0.52 - c.b) * w) * P.k * q * fl);
     }
     stats.slots = used;
   }

@@ -38,7 +38,9 @@ import { POOLS as MANGROVE_POOLS } from './islands/mangrove.js';      // Phase 9
 import { standNear, clearOf, WALKER } from './home.js';              // where someone can stand among walls: the Key's own check
 import { frameBudget } from './lod.js';
 import { lightsLayer } from './town-kit.js';                         // the lamps and lit windows as soft points, as the towns and the Key show theirs
-import { hutInside } from './hut-inside.js';
+import { hutInside, HUT_GOODS } from './hut-inside.js';
+import { grainOf, grainMaterial } from './grain.js';
+import { indoors, newRooms } from './town-rooms.js';
 import { SITE_TABLE } from './outposts-sites.js';                    // perf review 2 (P2-07): the sites findSite finds, kept as data
 
 const TAU = Math.PI * 2;
@@ -354,6 +356,8 @@ export function outpostStyle(P) {
   for (const [k, v] of Object.entries(col)) S[k] = new THREE.Color(v);
   return (_styles[id] = S);
 }
+/** [colour, is it wood] of all a site is built and furnished with, for the grain of its boards (grain.js). */
+export function outpostPalette(P) { const S = outpostStyle(P); return S.palette || (S.palette = [...Object.keys(COL).map((k) => [S[k], k === 'wood' || k === 'woodL' || k === 'dark' || k === 'deck']), ...HUT_GOODS.map((c) => [c, false])]); }
 const fract = (x) => x - Math.floor(x);
 const hh = (a, b = 0) => fract(Math.sin(a * 127.1 + b * 311.7 + 1.3) * 43758.5453);
 const _jc = new THREE.Color();
@@ -439,7 +443,7 @@ class Builder {
 const frameOf = (Q, ry) => { const c = Math.cos(ry), s = Math.sin(ry); return (lx, lz) => [Q.x + lx * c + lz * s, Q.z - lx * s + lz * c]; };
 // the sizes every building is drawn and made solid with (outpostColliders reads the same)
 const DIM = { hut: { w: 3.6, d: 3.0, wall: 2.25, porch: 1.5, rise: 1.3 }, stall: { w: 2.4, d: 1.6 }, store: { w: 2.6, d: 2.2 }, smoke: { w: 2.4, d: 2.4 } };
-const FILL = { day: [1.5, 1.34, 1.1], night: [2.1, 1.3, 0.68] };   // the hut's own light, linear colour times strength
+const FILL = { day: [1.5, 1.34, 1.1], night: [1.8, 1.3, 0.71] };   // the hut's own light, linear colour times strength
 const GOODS_AT = { d: 20 };   // (how near the build ledger takes the hut's goods to be, m)
 const B_WALL = 0.13;   // half a hut wall's thickness to a walker, m
 // the hut's openings, local (ax: the wall's run, at: where, out: which way is outside, y above the floor)
@@ -1448,16 +1452,16 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   const GOODS_D = 45; let goodsJob = null, goodsNext = null;
   // Inside, the hut is lit by one of the shared lamp slots (SHARED.lampPos; no light source, no draw): by day what comes in at the door and
   // the windows, after dark the lamp on its table, and that one from the porch already. Held only while somebody is there.
-  const SLOT = 2, fill = { s: null, k: 0 };
+  const SLOT = 2, fill = { s: null, k: 0, me: newRooms() };
   function lightHut(dt, P) {
     let s = null, want = 0; const n = SHARED.night.value; if (P && player.mode === 'walk') for (const q of sites) if (q.near && q.key.includes('hut')) { const d = Math.hypot(P.x - q.hut.x, P.z - q.hut.z); if (d < 9) { s = q; want = d < 2.1 ? 1 : n > 0.15 ? 1 - clamp((d - 4) / 5, 0, 1) : 0; } }
     if (s && s !== fill.s) { if (fill.k > 0.01) want = 0; else fill.s = s; }
     if (!s && fill.k <= 0) return;
     const hold = SHARED.lampHold || (SHARED.lampHold = []); if (hold[SLOT] && !fill.on) return;
     fill.k += clamp(want - fill.k, -dt * 3, dt * 3); const V = SHARED.lampPos.vec[SLOT], C = SHARED.lampCol.vec[SLOT];
-    if (fill.k <= 0.001 && want === 0) { fill.k = 0; if (fill.on) { fill.on = hold[SLOT] = false; V.w = 0; C.set(0, 0, 0); } return; }
+    if (fill.k <= 0.001 && want === 0) { fill.k = 0; if (fill.on) { fill.on = hold[SLOT] = false; V.w = 0; C.set(0, 0, 0); indoors(fill.me, 0); } return; }
     const q = fill.s, L = q.lv || (q.lv = hutLevels(q, g)), m = clamp((n - 0.15) / 0.5, 0, 1), [x, z] = q.lampAt || (q.lampAt = L.F(1.42, -0.6)); fill.on = hold[SLOT] = true;
-    V.set(L.Q.x + (x - L.Q.x) * m, L.fy + 1.9 - 0.85 * m, L.Q.z + (z - L.Q.z) * m, 6); C.set(FILL.day[0] + (FILL.night[0] - FILL.day[0]) * m, FILL.day[1] + (FILL.night[1] - FILL.day[1]) * m, FILL.day[2] + (FILL.night[2] - FILL.day[2]) * m).multiplyScalar(fill.k);
+    V.set(L.Q.x + (x - L.Q.x) * m, L.fy + 1.9 - 0.85 * m, L.Q.z + (z - L.Q.z) * m, 6); C.set(FILL.day[0] + (FILL.night[0] - FILL.day[0]) * m, FILL.day[1] + (FILL.night[1] - FILL.day[1]) * m, FILL.day[2] + (FILL.night[2] - FILL.day[2]) * m).multiplyScalar(fill.k); indoors(fill.me, want === 1 ? fill.k * m : 0);
   }
   function furnish(ms) {
     const s = goodsNext, end = performance.now() + ms; if (!s || !s.near || s.goods) return;
@@ -1465,18 +1469,19 @@ export function createOutposts({ scene, world, state, player, boat, market, came
     if (goodsJob.done && !goodsJob.geo) { goodsJob.geo = goodsJob.B.geometry(); return; }
     if (goodsJob.geo) {
       const a = s.near, b = goodsJob.geo, q = new THREE.BufferGeometry(); for (const k of ['position', 'color', 'normal']) { const u = a.attributes[k].array, v = b.attributes[k].array, w = new Float32Array(u.length + v.length); w.set(u); w.set(v, u.length); q.setAttribute(k, new THREE.BufferAttribute(w, 3)); }
-      q.computeBoundingSphere(); s.near = q; s.goods = true; goodsJob = null; if (s.mesh && s.mesh.geometry === a) s.mesh.geometry = q; a.dispose(); b.dispose(); return;
+      q.computeBoundingSphere(); s.near = q; grained(s); s.goods = true; goodsJob = null; if (s.mesh && s.mesh.geometry === a) s.mesh.geometry = q; a.dispose(); b.dispose(); return;
     }
     do goodsJob.done = goodsJob.it.next().done; while (!goodsJob.done && performance.now() < end);
   }
-  function nearGeo(s) { if (!s.near) { const log = paneLog = []; try { s.near = buildOutpostGeometry(s, builtOf(s.id), g, true); s.goods = !builtOf(s.id).includes('hut'); } finally { paneLog = null; } s.panes = log; } return s.near; }
+  function nearGeo(s) { if (!s.near) { const log = paneLog = []; try { s.near = buildOutpostGeometry(s, builtOf(s.id), g, true); s.goods = !builtOf(s.id).includes('hut'); } finally { paneLog = null; } s.panes = log; grained(s); } return s.near; }
+  function grained(s) { s.near.setAttribute('aGr', new THREE.BufferAttribute(grainOf(s.near.attributes.position.array, s.x, s.z, s.near.attributes.color.array, outpostPalette(s)), 2)); }
   // The full mesh or the far one, by how big the site looks: its distance, less when a lens is up (birding.js narrows camera.fov). The
   // swap is well past the sun's near shadow box (lod.js shadowHalf, 90 m), so no shadow changes with it.
   const FOV0 = Math.tan(38 * Math.PI / 360);   // index.html's camera
   function setLod(s) {
     const d = (s.d ?? 0) * (camera && camera.fov ? Math.min(1, Math.tan(camera.fov * Math.PI / 360) / FOV0) : 1);
     const want = d < (s.detail === 'near' ? OUTPOST.lodBack : OUTPOST.lodD) ? 'near' : 'far';
-    if (want !== s.detail) { s.detail = want; s.mesh.geometry = want === 'near' ? nearGeo(s) : s.far; }
+    if (want !== s.detail) { s.detail = want; s.mesh.geometry = want === 'near' ? nearGeo(s) : s.far; s.mesh.material = want === 'near' ? grainMaterial(true) : mat; }
   }
   // the night's lights: made at the first dusk near the site, shown from dusk to dawn
   function makeLights(s) {

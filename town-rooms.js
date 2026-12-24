@@ -20,6 +20,10 @@ export { roomMaterial };
 export const ROOMS = { chandlery: 'shop', tavern: 'inn', cottage1: 'home', cottage7: 'netloft' };
 const MAKE = 48, DROP = 160;   // m from the door: a room is furnished within the one and given back beyond the other
 export const SHOW = 15, T = 0.24, FLOOR = 0.06, GAP = 0.64;   // m: how near a room is drawn; the wall's thickness; the floor over the sill; half the way through the door for the walker's boxes
+const IN = [];   // who says that the player is in a room of theirs (several sets of rooms stand at once), 0 .. 1
+/** For the lamps on people (SHARED.roomLamp): set of rooms `i` has the player in it by k. */
+export function indoors(i, k) { if (IN[i] === k) return; IN[i] = k; let m = 0; for (let j = 0; j < IN.length; j++) if (IN[j] > m) m = IN[j]; SHARED.roomLamp.value = m; }
+export const newRooms = () => { let i = 0; while (IN[i] !== undefined) i++; IN[i] = 0; return i; };
 const pick = (l, i) => l[((i % l.length) + l.length) % l.length];
 /** A counter across a room, its front to +z: a skirting, a front of boards in a frame, a thick worn top with a lip, a rail for the feet. top: its height. */
 function counter(G, x0, x1, z, top, d, c, o = {}) {
@@ -265,19 +269,49 @@ export function* roomSteps(kind, f, box, over = () => false) {
 ROOMER.plan = (kind, f, box) => { const g = lay(kind, f, box, true); let s; while (!(s = g.next()).done); const { R, G } = s.value; return { boxes: G.blocks, obstacles: G.rounds, bed: R.bed }; };   // (home-look.js: the walls and the floor are the house's own)
 /** One house's room by itself (the homesteads): what createRooms gives, for { kind, f, box }. */
 export function oneRoom(o, show = SHOW, mark = 'home-room') { const g = roomsSteps([{ key: mark, ...o, box: { ...o.box, show } }], () => false, mark); let s; while (!(s = g.next()).done); s.value.group.name = mark; return lampLit(s.value); }
+const lampBy = (L, P) => { let b = L[0], d = 1e9; if (P && L.length > 1) for (const l of L) { const q = Math.hypot(l.x - P.x, l.y + 1.4 - P.y, l.z - P.z); if (q < d) { d = q; b = l; } } return b; };
 /** A house on its own (a town's own lamps do this for its rooms): whoever is in it after dark is lit by its lamp, through one of the shared slots
- *  (SHARED.lampPos), held only while somebody is in. */
-function lampLit(api) {
-  const SLOT = 2, up = api.update, end = api.dispose; let k = 0, mine = false; const off = () => { if (!mine) return; mine = SHARED.lampHold[SLOT] = false; k = 0; SHARED.lampPos.vec[SLOT].w = 0; SHARED.lampCol.vec[SLOT].set(0, 0, 0); };
+ *  (SHARED.lampPos), held only while somebody is in: the diver's (sky.js SLOT), which nobody indoors has a use for. The lamp out on the dock keeps its own. */
+export function lampLit(api) {
+  const SLOT = 4, up = api.update, end = api.dispose; let k = 0, mine = false; const off = () => { if (!mine) return; mine = SHARED.lampHold[SLOT] = false; k = 0; SHARED.lampPos.vec[SLOT].w = 0; SHARED.lampCol.vec[SLOT].set(0, 0, 0); };
   api.update = (P, dark) => {
-    const r = up(P, dark), l = (r || api.rooms[0]).lamps[0], want = r && l ? dark : 0; if (want <= 0 && !mine) return r;
+    const r = up(P, dark), l = lampBy((r || api.rooms[0]).lamps, P), want = r && l ? dark : 0; if (want <= 0 && !mine) return r;
     const hold = SHARED.lampHold || (SHARED.lampHold = []); if (hold[SLOT] && !mine) return r;
     k += Math.max(-0.05, Math.min(0.05, want - k)); if (k <= 0.001) { off(); return r; }
-    mine = hold[SLOT] = true; SHARED.lampPos.vec[SLOT].set(l.x, l.y + 2.8, l.z, 8); SHARED.lampCol.vec[SLOT].set(1.7 * k, 1.08 * k, 0.56 * k); return r;
+    mine = hold[SLOT] = true; { const V = SHARED.lampPos.vec[SLOT]; if (!(V.w > 0)) V.set(l.x, l.y + 2.8, l.z, 8); else { V.x += (l.x - V.x) * 0.12; V.y += (l.y + 2.8 - V.y) * 0.12; V.z += (l.z - V.z) * 0.12; } } SHARED.lampCol.vec[SLOT].set(1.55 * k, 1.2 * k, 0.8 * k); return r;
   };
   api.dispose = () => { off(); end(); }; return api;
 }
 
+/**
+ * A place that is no closed room of ours: an open hall, a porch, the foot of a tower, what is seen through a shop's door. Its own mesh keeps the
+ * walls; this lines and furnishes it, lit and drawn as the rooms are, and is there only from near by.
+ * o: { f: { x, y, z, ry } its frame; box: { X0, X1, Z0, Z1, fl, h, open?, sky? }; wins, lamps (room-kit.js bakeSteps); lay(G, R) writes it (a generator);
+ *      lamps may be a function, asked when the place is lit, and key() what that depends on: when it changes, the place is lit again;
+ *      show (m, 22), at: [x, z] of the frame to measure from, inside(x, y, z) (is somebody in it: he is lit by its lamps; local) }.  -> createRooms' group, rooms, update, dispose
+ */
+export function openPlace(o, mark = 'open-place') {
+  const f = o.f, c = Math.cos(f.ry), s = Math.sin(f.ry), group = new THREE.Group(), mesh = new THREE.Mesh(stand(), roomMaterial()); group.name = mark; mesh.name = 'town-room-' + mark; group.add(mesh);
+  mesh.position.set(f.x, f.y, f.z); mesh.rotation.y = f.ry; mesh.updateMatrix(); mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.castShadow = mesh.receiveShadow = false; mesh.userData.life = false;
+  const [ax, az] = o.at || [0, 0], X = f.x + ax * c + az * s, Z = f.z - ax * s + az * c, show = o.show ?? 22, near = Math.max(MAKE, show + 14), me = newRooms(), lampsNow = () => (typeof o.lamps === 'function' ? o.lamps() : o.lamps || []), toWorld = (l) => ({ x: f.x + l[0] * c + l[2] * s, z: f.z - l[0] * s + l[2] * c, y: f.y + l[1] - 2.8, wet: 0, ph: 0 }); let inK = 0, key = o.key && o.key();
+  const steps = function* (over) { const R = { ...o.box, W: o.box.X1 - o.box.X0, D: o.box.Z1 - o.box.Z0, lamps: lampsNow().slice(), wins: (o.wins || []).slice(), ops: [] }, G = kitOf(R, false), g = o.lay(G, R); if (g && g.next) while (!g.next().done) yield 'room:furniture'; const q = yield* bakeSteps(G.P, R, over); q.items = G.P.items; q.boxes = G.P.boxes; return q; };
+  const r = furnished({ key: mark, mesh, lamps: lampsNow().map(toWorld) }, steps), make = (ms) => r.make(ms), was = { x: 0, y: 0, z: 0 };
+  return { group, rooms: [r], steps, get inside() { return inK > 0 ? r : null; },
+    update(P, dark) {
+      const d = P ? Math.hypot(P.x - X, P.z - Z) : 1e9; if (P) { const dx = P.x - f.x, dz = P.z - f.z; was.x = dx * c - dz * s; was.z = dx * s + dz * c; was.y = P.y - f.y; } const here = d < near && !!o.inside && o.inside(was.x, was.y, was.z);
+      if (here ? inK < 1 : inK > 0) indoors(me, inK = Math.max(0, Math.min(1, inK + (here ? 0.08 : -0.08)))); if (d < show + 4) setDark(dark);
+      if (o.key && o.key() !== key) { key = o.key(); r.drop(); r.lamps = lampsNow().map(toWorld); }
+      if (!r.ready) { if (d < 3) r.make(1e9); else if (d < near) frameBudget.run(mark, 1.5, make, { d }); } else if (d > Math.max(DROP, show * 2.5)) r.drop(); mesh.visible = r.ready && d < show; return here ? r : null;
+    },
+    dispose() { indoors(me, undefined); r.drop(); mesh.geometry.dispose(); } };
+}
+/** r with a mesh, able to furnish it (make: for up to ms; true when it stands) and to give it back (drop). steps(over): a generator that ends in bakeSteps' arrays. */
+function furnished(r, steps) {
+  const mesh = r.mesh; let geo = mesh.geometry, job = null, end = 0; r.ready = false;
+  r.make = (ms) => { if (r.ready) return true; job ??= steps(() => performance.now() > end); end = performance.now() + ms; do { const q = job.next(); if (q.done) { roomGeometry(q.value, geo); geo.computeBoundingSphere(); r.count = q.value.n / 3; r.ready = true; job = null; } } while (!r.ready && performance.now() < end); return r.ready; };
+  r.drop = () => { if (r.ready) { geo.dispose(); mesh.geometry = geo = stand(); r.ready = false; } job = null; };
+  Object.defineProperties(r, { geo: { get() { r.make(1e9); return geo; } }, tris: { get() { r.make(1e9); return r.count; } } }); return r;
+}
 /** What a room's mesh holds until it is furnished: one triangle of no size. */
 const stand = () => roomGeometry({ pos: new Float32Array(9), day: new Float32Array(9), night: new Float32Array(9), nk: new Int8Array(12), pat: new Int16Array(12) });
 /** All a town's rooms. list: [{ key, f, box, kind }]; mat: a basic vertex-coloured material. */
@@ -286,18 +320,14 @@ export function* roomsSteps(list, over = () => false, mark = 'town-rooms') {
   const mat = roomMaterial();
   for (const { key, f, box, kind } of list) {
     const r = yield* roomSteps(kind, f, box, over), c = Math.cos(f.ry), s = Math.sin(f.ry), W = (x, z) => ({ x: f.x + x * c + z * s, z: f.z - x * s + z * c });
-    let geo = stand(), job = null, end = 0; const mesh = new THREE.Mesh(geo, mat); mesh.name = 'town-room-' + r.kind; mesh.position.set(f.x, f.y, f.z); mesh.rotation.y = f.ry; mesh.updateMatrix(); mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.castShadow = false; mesh.receiveShadow = false; group.add(mesh);
+    const mesh = new THREE.Mesh(stand(), mat); mesh.name = 'town-room-' + r.kind; mesh.position.set(f.x, f.y, f.z); mesh.rotation.y = f.ry; mesh.updateMatrix(); mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.castShadow = false; mesh.receiveShadow = false; group.add(mesh);
     mesh.userData.room = r; r.key = key; r.f = f; r.c = c; r.s = s; r.mesh = mesh; r.room.p = { x: f.x, y: f.y, z: f.z, ry: f.ry }; r.reach = Math.hypot(f.w, f.d) / 2 + 6;
     r.solid = r.boxes.map((b) => ({ ...W(b.x, b.z), hw: b.hw, hd: b.hd, rot: f.ry, top: f.y + b.top, room: key })); r.round = r.rounds.map(([x, z, q]) => ({ ...W(x, z), r: q, room: key })); r.at = r.counter ? W(...r.counter) : null; r.doorAt = W(r.door, f.d / 2);
     r.lamps = r.lamps.map((l) => ({ ...W(l[0], l[2]), y: f.y + l[1] - 2.8, wet: 0, ph: 0 }));   // (town-light.js slots puts a lamp 2.8 m over its foot)
-    r.boxes = r.rounds = null; r.ready = false;
-    /** Furnish and light it for up to ms; true when it stands. */
-    r.make = (ms) => { if (r.ready) return true; job ??= meshSteps(kind, f, box, () => performance.now() > end); end = performance.now() + ms; do { const q = job.next(); if (q.done) { roomGeometry(q.value, geo); geo.computeBoundingSphere(); r.count = q.value.n / 3; r.ready = true; job = null; } } while (!r.ready && performance.now() < end); return r.ready; };
-    r.drop = () => { if (r.ready) { geo.dispose(); mesh.geometry = geo = stand(); r.ready = false; } job = null; };
-    Object.defineProperties(r, { geo: { get() { r.make(1e9); return geo; } }, tris: { get() { r.make(1e9); return r.count; } } }); rooms.push(r); if (over()) yield 'room:' + key;
+    r.boxes = r.rounds = null; furnished(r, (over) => meshSteps(kind, f, box, over)); rooms.push(r); if (over()) yield 'room:' + key;
   }
   const local = (r, x, z) => { const dx = x - r.f.x, dz = z - r.f.z; return [dx * r.c - dz * r.s, dx * r.s + dz * r.c]; };
-  let last = null, target = null; const make = (ms) => target.make(ms);
+  let last = null, target = null, inK = 0; const me = newRooms(), make = (ms) => target.make(ms);
   const api = {
     group, rooms, mat, get tris() { return rooms.reduce((a, r) => a + (r.ready ? r.count : 0), 0); }, get inside() { return last; },
     /** The floor, the doorstep or a step at (x, z), or null. */
@@ -309,7 +339,7 @@ export function* roomsSteps(list, over = () => false, mark = 'town-rooms') {
     /** Per frame: which rooms are drawn, in which light (dark: 0 by day .. 1 at night). Returns the room the player is in.
      *  A room is furnished when somebody comes within MAKE of its door, a little each frame (the build ledger), and given back beyond DROP. */
     update(P, dark) {
-      last = P ? api.roomAt(P.x, P.y, P.z) : null; setDark(dark); let next = null;
+      last = P ? api.roomAt(P.x, P.y, P.z) : null; setDark(dark); let next = null; if (last ? inK < 1 : inK > 0) indoors(me, inK = Math.max(0, Math.min(1, inK + (last ? 0.08 : -0.08))));
       for (const r of rooms) {
         const d = P ? Math.hypot(P.x - r.doorAt.x, P.z - r.doorAt.z) : 1e9; r.near = d;
         if (!r.ready) { if (d < 2.5 || r === last) r.make(1e9); else if (d < Math.max(MAKE, r.show + 14)) { if (!next || d < next.near) next = r; } } else if (d > DROP && r !== last) r.drop();
@@ -318,7 +348,7 @@ export function* roomsSteps(list, over = () => false, mark = 'town-rooms') {
       if (next) { target = next; frameBudget.run(mark, 1.5, make, { d: next.near }); }
       return last;
     },
-    dispose() { for (const r of rooms) { r.drop(); r.mesh.geometry.dispose(); } },
+    dispose() { indoors(me, undefined); for (const r of rooms) { r.drop(); r.mesh.geometry.dispose(); } },
   };
   return api;
 }

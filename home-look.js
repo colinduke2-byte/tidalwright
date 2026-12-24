@@ -1341,10 +1341,13 @@ function houseHut(K, f) {
   for (let i = 0; i < 6; i++) { const x = -xl + 0.4 + i * (2 * xl - 0.8) / 5; for (const d of [-1, 1]) spar(P, [x + d * 0.13, y1 - 0.42, d * 0.6], [x - d * 0.1, y1 + 0.3, d * -0.02], 0.04, HC.greyL); }
   // coat pegs by the door, a bench, a sea chest under the window, a lamp and floats on a line
   P.box(0.2, 1.72, zf + 0.06, 0.95, 0.1, 0.05, HC.greyL); for (let i = 0; i < 4; i++) P.box(-0.14 + i * 0.23, 1.7, zf + 0.12, 0.035, 0.035, 0.12, HC.greyD);
-  houseCoat(P, -0.12, 1.68, zf + 0.17, HC.oil); houseCoat(P, 0.36, 1.68, zf + 0.17, lin('#4a6a78'), 0.85); P.lathe(0.58, 1.6, zf + 0.15, [[0.2, 0], [0.12, 0.05], [0.1, 0.14], [0, 0.17]], 7, HC.oil);
-  P.box(1.35, 0.32, zf + 0.34, 0.86, 0.42, 0.44, mulc(WOOD, 1.05)); P.box(1.35, 0.57, zf + 0.34, 0.9, 0.09, 0.48, WOOD_L); for (const s of [-0.3, 0.3]) P.box(1.35 + s, 0.36, zf + 0.35, 0.05, 0.5, 0.47, PAL.iron); P.box(1.35, 0.46, zf + 0.58, 0.1, 0.12, 0.03, PAL.brass);
+  houseCoat(P, -0.12, 1.68, zf + 0.17, HC.oil); houseCoat(P, 0.36, 1.68, zf + 0.17, lin('#4a6a78'), 0.85); P.lathe(0.58, 1.6, zf + 0.17, [[0.2, 0], [0.2, 0.012], [0.125, 0.05], [0.118, 0.062], [0.108, 0.14], [0.08, 0.175], [0, 0.185]], 16, (px, py) => mulc(HC.oil, py > 1.645 && py < 1.665 ? 0.6 : 0.95));
+  P.box(1.35, 0.32, zf + 0.34, 0.86, 0.42, 0.44, mulc(WOOD, 1.05)); { const zc = zf + 0.34, n = 6, lid = (r, i) => { const a = i / n * Math.PI; return [0.54 + 0.17 * r * Math.sin(a), zc + 0.24 * r * Math.cos(a)]; };   // the chest's lid, coopered: six staves, two iron straps over it, handles
+    for (let i = 0; i < n; i++) { const [y0, z0] = lid(1, i), [y1, z1] = lid(1, i + 1), c = mulc(WOOD_L, 0.88 + 0.2 * hash(i, seed, 8)); P.quad([0.9, y0, z0], [1.8, y0, z0], [1.8, y1, z1], [0.9, y1, z1], c); for (const s of [-0.3, 0.3]) { const [p0, q0] = lid(1.05, i), [p1, q1] = lid(1.05, i + 1); P.quad([1.35 + s - 0.028, p0, q0], [1.35 + s + 0.028, p0, q0], [1.35 + s + 0.028, p1, q1], [1.35 + s - 0.028, p1, q1], PAL.iron); }
+      for (const e of [-1, 1]) { const x = 1.35 + e * 0.45, a = [x, y0, z0], b = [x, y1, z1], m = [x, 0.54, zc]; P.quad(m, e > 0 ? a : b, e > 0 ? b : a, m, mulc(WOOD, 0.9)); } }
+    for (const s of [-0.3, 0.3]) P.box(1.35 + s, 0.325, zc, 0.056, 0.43, 0.455, PAL.iron); for (const e of [-1, 1]) for (const [a, b] of [[[0.4, -0.07], [0.33, -0.06]], [[0.33, -0.06], [0.33, 0.06]], [[0.33, 0.06], [0.4, 0.07]]]) spar(P, [1.35 + e * 0.455, a[0], zc + a[1]], [1.35 + e * 0.455, b[0], zc + b[1]], 0.022, PAL.rope); } P.box(1.35, 0.46, zf + 0.58, 0.1, 0.12, 0.03, PAL.brass);
   houseLamp(K, -0.35, 1.72, 1.96, 1, 0.34); houseHalo(K, f, -0.35, 1.9, 1.96, 0.5, 0.7);
-  for (let i = 0; i < 5; i++) P.lathe(0.75 + i * 0.29, y - 0.4 - 0.1 * Math.sin((i + 0.5) / 5 * Math.PI), 1.98, [[0, 0], [0.09, 0.06], [0.09, 0.11], [0, 0.17]], 6, [HC.red, HC.canvas, HC.blue][i % 3]); spar(P, [0.45, y - 0.2, 1.98], [2.05, y - 0.2, 1.98], 0.02, PAL.rope);
+  for (let i = 0; i < 5; i++) P.lathe(0.75 + i * 0.29, y - 0.4 - 0.1 * Math.sin((i + 0.5) / 5 * Math.PI), 1.98, [[0.012, 0], [0.055, 0.015], [0.085, 0.05], [0.09, 0.085], [0.085, 0.12], [0.055, 0.155], [0.02, 0.17], [0.02, 0.2]], 12, [HC.red, HC.canvas, HC.blue][i % 3]); spar(P, [0.45, y - 0.2, 1.98], [2.05, y - 0.2, 1.98], 0.02, PAL.rope);
   for (const [i, x] of [-1.98, -1.82].entries()) { spar(P, [x, fl, 1.2 + i * 0.12], [x - 0.08, 2.9, 0.62 + i * 0.1], 0.035, WOOD_L); }   // rods in the corner
   // the hammock, from the corner post to a leaning driftwood trunk
   housePole(K, f, 4.75, 1.75, null, 1.75, 0.13, HC.greyL, 31, 0.2); houseLog(P, [4.74, 1.0, 1.75], [5.05, 1.95, 1.95], 0.06, 0.03, HC.greyL, 5); houseLash(P, 4.75, 1.42, 1.75, 0.125, 0.2); houseLash(P, W / 2 + 0.02, 1.42, 2.0, 0.115, 0.2);
@@ -1358,7 +1361,11 @@ function houseHut(K, f) {
 }
 /** A coat on a peg: its collar at (x, y, z), hanging down. */
 function houseCoat(P, x, y, z, col, s = 1) {
-  P.push(x, y - 0.95 * s, z); P.lathe(0, 0, 0, [[0.21 * s, 0], [0.19 * s, 0.4 * s], [0.17 * s, 0.7 * s], [0.06 * s, 0.9 * s], [0, 0.95 * s]], 7, (px, py) => col, { sz: 0.42 }); for (const d of [-1, 1]) P.beam([d * 0.14 * s, 0.76 * s, 0], [d * 0.24 * s, 0.22 * s, 0.03], 0.09 * s, mulc(col, 0.86)); P.box(0, 0.45 * s, 0.085 * s, 0.03, 0.75 * s, 0.02, mulc(col, 0.6), { skip: '-z' }); P.pop();
+  // hangs from its loop: sloping shoulders, folds that open towards the hem, a turned-down collar, round sleeves with a cuff, a flap with its buttons
+  P.push(x, y - 0.95 * s, z); P.lathe(0, 0, 0, [[0.205 * s, 0], [0.185 * s, 0.35 * s], [0.165 * s, 0.68 * s], [0.13 * s, 0.8 * s], [0.055 * s, 0.88 * s], [0.045 * s, 0.93 * s]], 14, (px, py, pz) => mulc(col, 0.86 + 0.17 * Math.cos(Math.atan2(pz, px) * 7) * Math.max(0.15, 1 - py / (0.8 * s))), { sz: 0.42 });
+  P.lathe(0, 0.84 * s, 0.012 * s, [[0.085 * s, 0], [0.095 * s, 0.02 * s], [0.055 * s, 0.1 * s], [0.03 * s, 0.09 * s]], 12, mulc(col, 0.78), { sz: 0.62 });
+  for (const d of [-1, 1]) { P.push(d * 0.135 * s, 0.77 * s, 0.01 * s, 0, 0, d * 0.19 + Math.PI); P.lathe(0, 0, 0, [[0, -0.05 * s], [0.045 * s, -0.025 * s], [0.055 * s, 0.05 * s], [0.05 * s, 0.3 * s], [0.056 * s, 0.5 * s], [0.06 * s, 0.505 * s], [0.06 * s, 0.56 * s], [0.03 * s, 0.55 * s]], 9, (px, py) => mulc(col, py > 0.5 * s ? 0.74 : 0.88)); P.pop(); }
+  P.beam([0, 0.05 * s, 0.09 * s], [0, 0.8 * s, 0.06 * s], 0.045 * s, mulc(col, 0.72), 0.014 * s); for (let i = 0; i < 4; i++) P.box(0, (0.24 + i * 0.15) * s, (0.0955 - 0.0064 * i) * s, 0.022 * s, 0.022 * s, 0.014, PAL.brass, { skip: '-z' }); P.pop();
 }
 /** A striped canvas hammock slung between two points. */
 function houseHammock(P, A, B) {
@@ -1555,37 +1562,17 @@ function houseVane(P, x, y, z) {
   P.push(x, y + 0.86, z, 0.5, 0, Math.PI / 2); P.lathe(0, -0.42, 0, [[0, 0], [0.13, 0.14], [0.15, 0.34], [0.05, 0.66], [0, 0.68]], 6, PAL.brass, { sz: 0.3 }); P.tri([0, 0.2, 0], [0.17, 0.42, 0], [-0.17, 0.42, 0], PAL.brass); P.pop();
 }
 // ───────────── the trophy wall ─────────────
-const FISH_BACK = ['#3f6f86', '#4a7a5a', '#8a6a3a', '#5a5f8a', '#a8583a', '#4a5a66'].map(lin), FISH_BELLY = ['#e8e4d6', '#f0d9a8', '#dfe8ea', '#e8c9b0'].map(lin), FISH_FIN = ['#e0a33a', '#b8442f', '#38586a', '#7a8a4a'].map(lin);
-/** The near half of a fish's body, head to the left: the other half is against its board. */
-function trophySide(P, x, y, z, L, r, skin) {
-  const R = [[r * 0.22, 0], [r * 0.5, 0.12], [r * 0.9, 0.3], [r, 0.46], [r * 0.82, 0.63], [r * 0.42, 0.77], [0, 0.82]], at = (i, k) => { const a = k / 4 * Math.PI, [q, u] = R[i]; return [x + L * (u - 0.33) * -1, y + Math.cos(a) * q, z + Math.sin(a) * q * 0.42]; };
-  for (let i = 0; i < 6; i++) for (let k = 0; k < 4; k++) if (i < 5) P.quad(at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1), skin); else P.tri(at(i, k), at(6, 0), at(i, k + 1), skin);
-}
 /** A mounted fish on its board with a brass plaque, facing +z: t is a trophy ({ speciesId, len }) or null (an empty board with its hooks). Its look comes from the species. */
 function trophyFish(K, f, x, y, z, len, t, n = 0) {
-  const P = K.P, L = Math.max(0.42, len), bh = Math.max(0.34, L * 0.36), bw = L * 1.14, wood = mulc(WOOD, 0.9 + 0.2 * hash(n, 5)); let h = 7; for (const ch of String(t ? t.speciesId : '')) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+  // (the board and its fish as they are from near by are open-rooms.js trophyPlace's; this is the board there is from further off)
+  (K.mounts ||= []).push({ x, y, z, len: Math.max(0.42, len), id: t ? t.speciesId : null, n }); void f;
+  const P = K.P, L = Math.max(0.42, len) * 0.9, bh = Math.max(0.3, L * 0.34), bw = L * 1.1, wood = mulc(WOOD, 0.9 + 0.2 * hash(n, 5));
   const c = 0.07; for (const [s, k, d] of [[1, 1, 0], [0.93, 0.8, 0.018]]) { const hw = bw / 2 * s, hh = bh / 2 * k, q = [[-hw + c, -hh], [hw - c, -hh], [hw, -hh + c], [hw, hh - c], [hw - c, hh], [-hw + c, hh], [-hw, hh - c], [-hw, -hh + c]]; for (let i = 0; i < 8; i++) { const a = q[i], b = q[(i + 1) % 8]; P.tri([x, y, z + d + 0.04], [x + a[0], y + a[1], z + d + 0.04], [x + b[0], y + b[1], z + d + 0.04], mulc(wood, d ? 1.25 : 0.8)); if (!d) P.quad([x + a[0], y + a[1], z], [x + b[0], y + b[1], z], [x + b[0], y + b[1], z + 0.04], [x + a[0], y + a[1], z + 0.04], mulc(wood, 0.6)); } }
-  P.box(x, y - bh / 2 - 0.075, z + 0.02, Math.min(0.42, L * 0.5), 0.09, 0.03, PAL.brass, { skip: '-z' });
-  if (!t) { for (const s of [-1, 1]) P.box(x + s * L * 0.22, y - 0.03, z + 0.1, 0.03, 0.03, 0.1, PAL.iron); return; }
-  const back = FISH_BACK[h % 6], belly = FISH_BELLY[(h >> 2) % 4], fin = FISH_FIN[(h >> 3) % 4], deep = 0.115 + 0.055 * hash(h, 1), zz = z + 0.1, wy = f.y + y, r = L * deep, side = mixc(back, belly, 0.5), bars = h % 3 === 0;
-  const skin = (px, py, pz) => { const v = (py - wy) / r, k = bars && Math.sin((px + pz) * 26 / L) > 0.3 ? 0.72 : 1; return mulc(v > 0.35 ? back : v < -0.35 ? belly : side, k); };
-  trophySide(P, x, y, zz, L, r, skin);   // head to the left
-  const T = [x + L * 0.32, y], tail = (dy, k) => P.quad([T[0], T[1] - r * 0.2 * k, zz + 0.012], [T[0] + L * 0.09, T[1] + dy * 0.35, zz + 0.02], [T[0] + L * 0.18, T[1] + dy, zz + 0.035], [T[0], T[1] + r * 0.2 * k, zz + 0.012], mulc(fin, k > 0 ? 1 : 0.85)); tail(r * 1.35, 1); tail(-r * 1.25, -1);
-  const fz = zz + 0.008; P.quad([x - L * 0.14, y + r * 0.9, fz], [x + L * 0.14, y + r * 0.72, fz], [x + L * 0.17, y + r * 1.15, fz], [x - L * 0.06, y + r * 1.65, fz], fin); P.tri([x + L * 0.05, y - r * 0.8, fz], [x + L * 0.2, y - r * 0.55, fz], [x + L * 0.17, y - r * 1.3, fz], mulc(fin, 0.85));
-  P.tri([x - L * 0.16, y - r * 0.1, zz + r * 0.42], [x - L * 0.02, y - r * 0.5, zz + r * 0.5], [x - L * 0.03, y - r * 0.05, zz + r * 0.5], mulc(fin, 0.9)); P.box(x - L * 0.36, y + r * 0.18, zz + r * 0.24, L * 0.032, L * 0.032, 0.015, PAL.soot, { skip: '-z' }); P.box(x - L * 0.36, y + r * 0.18, zz + r * 0.24, L * 0.05, L * 0.05, 0.008, PAL.brass, { skip: '-z' });
 }
 /** Things people keep on a shelf, from x0 to x1 at height y: record books, a jar, floats, a shell, a cup. */
 function trophyShelf(P, x0, x1, y, z, seed, d = 0.24) {
   P.box((x0 + x1) / 2, y - 0.02, z, x1 - x0, 0.045, d, WOOD_L, { skip: '-z' }); for (let i = 0, n = Math.max(2, Math.round((x1 - x0) / 1.4)); i < n; i++) { const x = x0 + 0.15 + (x1 - x0 - 0.3) * i / (n - 1); spar(P, [x, y - 0.25, z - d / 2 + 0.02], [x, y - 0.04, z + d * 0.35], 0.04, WOOD_D); }
-  for (let x = x0 + 0.2, i = 0; x < x1 - 0.15; i++) {
-    const k = Math.floor(hash(i, seed) * 5);
-    if (k === 0) { for (let b = 0; b < 4; b++) P.box(x + b * 0.055, y + 0.1 + 0.02 * (b % 2), z, 0.045, 0.2 + 0.04 * (b % 2), 0.15, [HC.red, HC.blue, HC.oil, lin('#4a6a4a')][(b + seed) % 4], { skip: '-y' }); x += 0.24; }
-    else if (k === 1) P.lathe(x, y, z, [[0.07, 0], [0.085, 0.05], [0.085, 0.13], [0.05, 0.17], [0.055, 0.2], [0, 0.2]], 6, lin('#7fa8a0'));
-    else if (k === 2) P.lathe(x, y, z, [[0, 0], [0.09, 0.05], [0.1, 0.1], [0.06, 0.17], [0, 0.19]], 7, i % 2 ? HC.red : lin('#4f9a8a'));
-    else if (k === 3) { P.lathe(x, y, z, [[0.06, 0], [0.02, 0.04], [0.02, 0.09], [0.075, 0.16], [0.085, 0.24], [0, 0.2]], 7, PAL.brass); }
-    else P.lathe(x, y, z, [[0.09, 0], [0.07, 0.07], [0.03, 0.15], [0, 0.2]], 6, lin('#e8d2c0'));
-    x += 0.34 + 0.4 * hash(i, seed, 2);
-  }
+  void seed;   // (what stands on it: open-rooms.js trophyPlace)
 }
 /** Step 1, the catch board: broad driftwood planks between two bent posts, under a little shingled roof, for the one best fish. */
 function trophyBoard(K, f, mounts) {
@@ -1962,7 +1949,7 @@ const B = {
     return { boxes, obstacles, walk, beds: beds.map(([x, z]) => ({ x, z, w: 2.8, d: 1.7, y: 0.27 })), spots: { gate: [0, 0, 3.9], beds: [0, 0.3, 0], door: [0, 0, 3.9] } };
   },
   aquarium(K, f, lv, extra) {
-    const r = this.aquariumAt(K, f, lv); if (extra && extra.keep && extra.keep.includes('f')) { const x = lv === 1 ? 2.68 : 4.42, z = -2.62; keepsakeStand(K, f, x, z, -Math.PI / 2); r.boxes.push({ x, z, hw: 0.14, hd: 0.55 }); }
+    POOL = []; const r = this.aquariumAt(K, f, lv); r.pools = { lv, f: { x: f.x, y: f.y, z: f.z, ry: f.ry }, fish: POOL }; POOL = null; if (extra && extra.keep && extra.keep.includes('f')) { const x = lv === 1 ? 2.68 : 4.42, z = -2.62; keepsakeStand(K, f, x, z, -Math.PI / 2); r.boxes.push({ x, z, hw: 0.14, hd: 0.55 }); }
     return r;
   },
   aquariumAt(K, f, lv) {   // tide-fed pools at the shore; local +z faces the sea, the footpath comes to the landward side
@@ -1973,7 +1960,7 @@ const B = {
       const pts = [[-1.3, 3.1], [1.3, 3.1], [2.5, 2.1], [2.6, 0.2], [1.6, -0.9], [-1.6, -0.9], [-2.6, 0.2], [-2.5, 2.1]];
       aqPool(K, f, pts, { floor: slope, wy, seed, rough: true, bed: lin('#d6c597') });
       for (let i = 0; i < 5; i++) aqRock(P, [-1.7, 1.5, -0.4, 1.9, 0.7][i], slope(0, 0.4 + i * 0.5) - 0.08, [0.5, 0.3, 2.4, 1.9, 1.5][i], 0.26 + 0.2 * hash(i, seed), seed + i, wy);
-      for (let i = 0; i < 7; i++) { const x = -1.3 + i * 0.42, z = 0.3 + 1.9 * hash(i, seed, 3); aqFish(P, x, slope(x, z) + 0.13, z, 1.2 + i * 0.9, 0.36 + 0.1 * hash(i, 4), i % 3); }
+      for (let i = 0; i < 7; i++) { const x = -1.3 + i * 0.42, z = 0.3 + 1.9 * hash(i, seed, 3); aqFish(P, x, slope(x, z) + 0.13, z, 1.2 + i * 0.9, 0.36 + 0.1 * hash(i, 4), i % 3, 0.72, true); }
       aqWeed(P, -0.9, slope(0, 1.9), 1.9, 0.34, seed, 6); aqWeed(P, 1.3, slope(0, 2.4), 2.5, 0.38, seed + 1, 6);
       boxes.push({ x: 0, z: 1.1, hw: 2.95, hd: 1.35 }, { x: 0, z: 1.1, hw: 1.95, hd: 2.4 });
       aqDeck(K, f, -2.9, 2.9, -4.0, -1.25, 0, seed, true); walk.push({ x0: -2.9, x1: 2.9, z0: -4.0, z1: -1.25, y: 0 });
@@ -1989,7 +1976,7 @@ const B = {
     aqPool(K, f, L(-1, 0.98, 4.2), { floor: slope, wy, seed, bed: lin('#bda981'), deep }); aqPool(K, f, L(1, 0.98, 4.2), { floor: slope, wy, seed: seed + 1, bed: lin('#ead9ac'), deep });
     for (let i = 0; i < 7; i++) { const x = -3.7 + 2.3 * hash(i, seed, 1), z = -0.3 + i * 0.47; aqRock(P, x, slope(x, z) - 0.1, z, 0.3 + 0.24 * hash(i, seed, 2), seed + i, wy); }
     for (let i = 0; i < 7; i++) { const x = -3.5 + (i * 0.83) % 2.3, z = -0.1 + i * 0.42; aqCoral(P, x, slope(x, z) + 0.12, z, 0.3 + 0.1 * hash(i, seed, 6), i, seed + i, wy); }
-    for (let i = 0; i < 9; i++) aqFish(P, -3.6 + (i * 0.71) % 2.3, wy - 0.13 - 0.05 * (i % 3), 0.0 + (i * 0.37) % 2.7, i * 1.3, 0.3 + 0.14 * hash(i, 7), i % 5);
+    for (let i = 0; i < 9; i++) aqFish(P, -3.6 + (i * 0.71) % 2.3, wy - 0.13 - 0.05 * (i % 3), 0.0 + (i * 0.37) % 2.7, i * 1.3, 0.3 + 0.14 * hash(i, 7), i % 5, 0.72, true);
     for (let i = 0; i < 3; i++) aqRay(P, 1.7 + i * 0.85, slope(0, 0.4 + i * 0.95) + 0.05, 0.2 + i * 1.05, 0.6 + i * 1.5, 0.52 - i * 0.06, seed + i);
     for (let i = 0; i < 5; i++) aqStar(P, 1.4 + (i * 0.97) % 2.4, slope(0, i * 0.6) + 0.03, 0.1 + i * 0.6, 0.13, i);
     aqWeed(P, 3.7, slope(0, 2.5), 2.6, 0.4, seed + 5, 7); aqRock(P, 3.6, slope(0, -0.3) - 0.08, -0.3, 0.3, seed + 20, wy);
@@ -2050,7 +2037,7 @@ const B = {
     }
     return { boxes, obstacles, walk, spots: { pen: [0, 0, 0], gate: [0, 0, 3.5], tidal: [-0.9, -f.y, 8.6], door: [0, 0, 3.5] }, top: f.y + (lv === 3 ? 4.2 : 2.6) };
   },
-  trophy(K, f, lv, extra) { return [trophyBoard, trophyWall, trophyGallery][lv - 1](K, f, (extra && extra.trophies) || []); },
+  trophy(K, f, lv, extra) { K.mounts = []; const r = [trophyBoard, trophyWall, trophyGallery][lv - 1](K, f, (extra && extra.trophies) || []); r.trophy = { lv, f: { x: f.x, y: f.y, z: f.z, ry: f.ry }, mounts: K.mounts }; return r; },
   lookout(K, f, lv) { return lookoutTower(K, f, lv); },
   icehouse(K, f, lv) { frames(K, f.x, f.y, f.z, f.ry); return [icehouseShed, icehouseBank, icehouseStone][lv - 1](K, f); },
   netloft(K, f, lv) { frames(K, f.x, f.y, f.z, f.ry); return [netloftRack, netloftMending, netloftFull][lv - 1](K, f); },
@@ -2543,7 +2530,7 @@ export function drawBuilding(K, plot, level, extra = {}) {
   const spots = {}; for (const k in r.spots || {}) { const [lx, ly, lz] = r.spots[k], [x, z] = W(lx, lz); spots[k] = { x, y: f.y + ly, z }; }
   const berths = (r.berths || []).map((b) => { const [x, z] = W(b.lx, b.lz); return { x, z, y: f.y, heading: f.ry, side: b.side }; });
   const beds = (r.beds || []).map((b) => { const [x, z] = W(b.x, b.z); return { x, z, y: f.y + b.y, w: b.w, d: b.d, ry: f.ry }; });
-  return { boxes, obstacles, walk, spots, berths, beds, room: r.room ? { ...r.room, p: f } : null, inside: r.inside || null, len: r.len, top: r.top ?? f.y + 4 };
+  return { boxes, obstacles, walk, spots, berths, beds, room: r.room ? { ...r.room, p: f } : null, inside: r.inside || null, trophy: r.trophy || null, pools: r.pools || null, len: r.len, top: r.top ?? f.y + 4 };
 }
 
 /** The far version: one box and a roof per building, in the plot's footprint (also the shadow caster near by). */
@@ -2768,13 +2755,17 @@ function aqCoral(P, x, y, z, s, k, seed, wy = null) {
 }
 function aqWeed(P, x, y, z, h, seed, n) { for (let i = 0; i < n; i++) { const a = i * 2.4, bx = x + Math.sin(a) * 0.12, bz = z + Math.cos(a) * 0.12, k = h * (0.6 + 0.4 * hash(i, seed)), sx = (hash(i, seed, 2) - 0.5) * 0.24, c = mixc(lin('#3f7a34'), lin('#8fae4a'), hash(i, seed, 3)), w = 0.035 + h * 0.03, m = [bx + sx * 0.3, y + k * 0.5, bz + 0.03], t = [bx + sx, y + k, bz]; for (const s of [1, -1]) { const L = [bx - s * w * 0.6, y - 0.04, bz], R = [bx + s * w * 0.6, y - 0.04, bz], ml = [m[0] - s * w, m[1], m[2]], mr = [m[0] + s * w, m[1], m[2]]; P.tri(L, R, mr, mulc(c, 0.7)); P.tri(L, mr, ml, mulc(c, 0.7)); P.tri(ml, mr, t, c); P.tri(ml, t, mr, mulc(c, 0.9)); } } }
 const AQ_FISH = [['#f07a2a', '#f6d9b0', '#fff4e2'], ['#f2c62e', '#f8e48a', '#3a3426'], ['#2f7fd0', '#a8d4ea', '#f2c62e'], ['#c9d6dc', '#f4f6f2', '#5a7a90'], ['#d0486a', '#f3b8b0', '#f8efe2']].map((c) => c.map(lin));
-/** A little reef fish (nose along local +z): a diamond section body with a coloured band, a tail and a back fin. k picks its colours. */
+/** A little reef fish (nose along local +z): a round body shaded from its back to its belly, a coloured band, eyes, a forked tail and fins. k picks its colours; small: fewer faces. */
+let POOL = null; const AQ_BODY = [[0, 0.03], [0.07, 0.42], [0.2, 0.8], [0.38, 1], [0.56, 0.9], [0.74, 0.52], [0.89, 0.21], [1, 0.19]], AQ_SMALL = [0, 2, 3, 5, 7].map((i) => AQ_BODY[i]);
 function aqFish(P, x, y, z, ry, L, k, deep = 0.72, small = false) {
-  const [back, belly, band] = AQ_FISH[k % 5], w = L * 0.15, h = L * 0.5 * deep; P.push(x, y, z, ry);
-  const R = [[0, 0.5, 0], [h * 0.5, 0.2, w], [h * 0.52, -0.04, w * 0.95], [h * 0.12, -0.32, w * 0.25]].map(([hh, u, ww]) => [[0, hh, u * L], [ww, 0, u * L], [0, -hh * 0.9, u * L], [-ww, 0, u * L]]);
-  if (small) R.splice(2, 1);
-  for (let i = 0; i + 1 < R.length; i++) for (let q = 0; q < 4; q++) { const a = R[i][q], b = R[i][(q + 1) % 4], c = R[i + 1][(q + 1) % 4], d = R[i + 1][q], col = i === 1 ? band : q === 0 || q === 3 ? back : belly; if (i === 0) P.tri(a, c, d, col); else P.quad(a, b, c, d, col); }
-  const t = -0.3 * L, e = -0.52 * L; for (const s of [1, -1]) { const V = [[0, 0, t], [0, h * 0.55, e], [0, -h * 0.5, e]], D = [[0, h * 0.48, 0.16 * L], [0, h * 0.8, -0.12 * L], [0, h * 0.3, -0.2 * L]]; for (const T of small ? [V] : [V, D]) P.tri(T[0], s > 0 ? T[1] : T[2], s > 0 ? T[2] : T[1], s > 0 ? back : mulc(back, 0.92)); }
+  if (POOL) { POOL.push({ x, y, z, ry, L, k, deep }); return; }   // (the aquarium's are drawn as the animals they are: open-rooms.js poolPlace)
+  const [back, belly, band] = AQ_FISH[k % 5], w = L * 0.13, h = L * 0.5 * deep * 0.52, S = small ? AQ_SMALL : AQ_BODY, n = small ? 6 : 8, zu = (t) => (0.5 - 0.82 * t) * L; P.push(x, y, z, ry);
+  const pt = (i, q) => { const a = (q + 0.5) / n * Math.PI * 2, r = S[i][1], g = Math.min(1, r * (1.12 - 0.35 * S[i][0])); return [Math.cos(a) * w * g, Math.sin(a) * h * r, zu(S[i][0])]; };
+  for (let i = 0; i + 1 < S.length; i++) for (let q = 0; q < n; q++) { const v = Math.sin((q + 1) / n * Math.PI * 2), m = (S[i][0] + S[i + 1][0]) / 2, t = Math.min(1, Math.max(0, v * 0.62 + 0.5)); let c = mixc(belly, back, t * t * (3 - 2 * t)); if (m > 0.42 && m < 0.6) c = mixc(band, back, 0.15 + 0.2 * t); if (m < 0.05) c = mixc(c, belly, 0.4); P.quad(pt(i, q), pt(i, (q + 1) % n), pt(i + 1, (q + 1) % n), pt(i + 1, q), mulc(c, 0.9 + 0.14 * v)); }
+  const fin = mixc(back, band, 0.35), both = (a, b, c, col) => { P.tri(a, b, c, col); P.tri(a, c, b, mulc(col, 0.92)); }, t = zu(0.97), e = -0.54 * L;
+  both([0, h * 0.18, t], [0, h * 1.05, e], [0, 0, e + 0.07 * L], fin); both([0, -h * 0.18, t], [0, 0, e + 0.07 * L], [0, -h * 0.98, e], fin); both([0, h * 0.18, t], [0, 0, e + 0.07 * L], [0, -h * 0.18, t], fin);
+  both([0, h * 0.86, zu(0.24)], [0, h * 1.42, zu(0.5)], [0, h * 0.8, zu(0.62)], fin); both([0, h * 0.8, zu(0.62)], [0, h * 1.42, zu(0.5)], [0, h * 1.02, zu(0.8)], fin);
+  if (!small) { both([0, -h * 0.8, zu(0.56)], [0, -h * 1.3, zu(0.7)], [0, -h * 0.5, zu(0.78)], fin); for (const s of [-1, 1]) { both([s * w * 0.95, -h * 0.1, zu(0.3)], [s * w * 1.9, -h * 0.42, zu(0.5)], [s * w * 1.05, -h * 0.42, zu(0.34)], fin); const ex = s * w * 0.79, ey = h * 0.24, ez = zu(0.13), r = L * 0.036, disc = (o, rr, c) => { for (let q = 0; q < 6; q++) { const a = q / 6 * Math.PI * 2, b = (q + 1) / 6 * Math.PI * 2, A = [ex + s * o, ey + Math.sin(a) * rr, ez + Math.cos(a) * rr], B = [ex + s * o, ey + Math.sin(b) * rr, ez + Math.cos(b) * rr], O = [ex + s * o, ey, ez]; if (s < 0) P.tri(O, A, B, c); else P.tri(O, B, A, c); } }; disc(0.006 + L * 0.01, r, [0.92, 0.9, 0.8]); disc(0.008 + L * 0.013, r * 0.58, [0.02, 0.025, 0.03]); } }
   P.pop();
 }
 function aqRay(P, x, y, z, ry, s, seed) { const c = aqTint(lin('#8a7452'), 0.25), e = mulc(c, 0.8), u = 0.05; P.push(x, y, z, ry); const N = [0, u, s * 0.5], R = [s * 0.55, 0.0, 0], B = [0, u * 0.6, -s * 0.42], L = [-s * 0.55, 0.0, 0], C = [0, u * 1.8, 0.04]; P.tri(N, R, C, c); P.tri(R, B, C, e); P.tri(B, L, C, c); P.tri(L, N, C, e); spar(P, [0, 0.03, -s * 0.38], [0.04, 0.01, -s * 1.05], 0.022, e); for (const sx of [-1, 1]) P.box(sx * s * 0.08, u * 1.7, s * 0.2, 0.035, 0.035, 0.05, lin('#2c2620')); P.pop(); }
@@ -2872,7 +2863,7 @@ function aqHall(K, f, seed, boxes, obstacles, walk) {
     // a round port in the landward wall, and the sea pipe down the end wall
     P.push(X(2.9), 1.5, z0 - 0.02, Math.PI); G.push(X(2.9), 1.5, z0 - 0.05, Math.PI); P.push(0, 0, 0, 0, Math.PI / 2); P.lathe(0, 0, 0, [[0.52, -0.02], [0.52, 0.09], [0.4, 0.09], [0.4, -0.02]], 12, PAL.brass); P.pop();
     for (let k = 0; k < 12; k += 2) { const q = (i) => [Math.sin(i / 12 * Math.PI * 2) * 0.42, Math.cos(i / 12 * Math.PI * 2) * 0.42, 0], c = (p) => mixc(lo, hi, (p[1] + 0.42) / 0.84), a = q(k + 2), b = q(k + 1), d = q(k), o = [0, 0, 0]; G.gquad(o, a, b, d, c(o), c(a), c(b), c(d), cap(c(o)), cap(c(a)), cap(c(b)), cap(c(d))); }
-    const T2 = aqTankPen(G); T2.push(0, 0, 0.05); aqFish(T2, -0.06, 0.06, 0, Math.PI / 2, 0.34, s < 0 ? 0 : 2); aqFish(T2, 0.12, -0.16, 0, Math.PI / 2, 0.2, 1); T2.pop(); P.pop(); G.pop();
+    const T2 = aqTankPen(G); T2.push(0, 0, 0.05); const pool = POOL; POOL = null; aqFish(T2, -0.06, 0.06, 0, Math.PI / 2, 0.34, s < 0 ? 0 : 2); aqFish(T2, 0.12, -0.16, 0, Math.PI / 2, 0.2, 1); POOL = pool; T2.pop(); P.pop(); G.pop();
     gdLimb(P, [X(4.72), -1.1, -4.6], [X(4.72), 2.25, -4.6], 0.09, 0.09, lin('#5a6a5e'), 6); gdLimb(P, [X(4.72), 2.2, -4.6], [X(4.4), 2.2, -4.6], 0.09, 0.09, lin('#5a6a5e'), 6); for (const y of [0.5, 1.5]) P.lathe(X(4.72), y, -4.6, [[0.13, 0], [0.13, 0.08], [0.09, 0.08]], 6, PAL.brass); obstacles.push([X(4.72), -4.6, 0.12]);
   }
   // the front of the roof stands on white posts along the pools; a glazed lantern on the ridge lets the light in
@@ -2882,7 +2873,7 @@ function aqHall(K, f, seed, boxes, obstacles, walk) {
   const cy = 2.82 + 1.75 - 0.35, cw = 0.85, cd = 0.5; P.box(0, cy + 0.12, -4.5, 2 * cw + 0.1, 0.36, 2 * cd + 0.1, PAL.trim);
   for (const [px, pz, ry, w] of [[0, cd, 0, cw], [0, -cd, Math.PI, cw], [cw, 0, Math.PI / 2, cd], [-cw, 0, -Math.PI / 2, cd]]) { G.push(px, cy, -4.5 + pz, ry); G.tag = 1; const a = [0.35, 0.45, 0.5], b = [0.55, 0.68, 0.72]; G.gquad([-w, 0.3, 0], [w, 0.3, 0], [w, 0.78, 0], [-w, 0.78, 0], a, a, b, b, PAL.glassOn, PAL.glassOn, PAL.glassOnD, PAL.glassOnD); G.pop(); P.push(px, cy, -4.5 + pz, ry); for (let i = 0; i <= (w > 0.6 ? 4 : 2); i++) P.box(-w + 2 * w * i / (w > 0.6 ? 4 : 2), 0.54, 0, 0.06, 0.5, 0.06, PAL.trim, { skip: '-y+y' }); P.pop(); }
   P.push(0, cy + 0.8, -4.5); P.box(0, 0, 0, 2 * cw + 0.3, 0.08, 2 * cd + 0.3, PAL.trim); P.lathe(0, 0.03, 0, [[1.38, 0], [0, 0.62]], 4, roofFn(ROOFC.slate, seed, 0.1), { sx: 1.02, sz: 0.66 });
-  P.pop(); P.box(0, cy + 1.6, -4.5, 0.04, 0.6, 0.04, PAL.iron); aqFish(aqBrass(P), 0, cy + 1.9, -4.5, 1.1, 0.75, 0);   // a brass fish for a weather vane
+  P.pop(); P.box(0, cy + 1.6, -4.5, 0.04, 0.6, 0.04, PAL.iron); { const pool = POOL; POOL = null; aqFish(aqBrass(P), 0, cy + 1.9, -4.5, 1.1, 0.75, 0); POOL = pool; }   // a brass fish for a weather vane
   void R;
   for (const sx of [-1, 1]) { spar(P, [sx * 1.32, 2.15, -7.5], [sx * 1.32, 2.2, -7.85], 0.05, PAL.iron); gdLamp(K, sx * 1.32, 1.82, -7.84, 1.1); spar(P, [sx * 1.32, 2.12, -7.84], [sx * 1.32, 2.22, -7.84], 0.03, PAL.iron); }
   gdSpill(K, f, 0, -8.8, 2.2, 0.5);
