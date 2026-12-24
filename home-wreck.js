@@ -16,12 +16,12 @@ const hw = (z) => 0.5 * B * Math.sqrt(Math.max(0, 1 - (z / (L / 2)) ** 2));
 /** A point of the hull's side: phi 0 at the keel, FULL at the rail; out: metres outside the ribs' own line. */
 const arc = (z, side, phi, out = 0) => new V3(side * (hw(z) * Math.sin(phi) + out * Math.sin(phi)), 0.3 + HD * (1 - Math.cos(phi)) - out * Math.cos(phi), z);
 const RIBS = Array.from({ length: 13 }, (_, i) => -7.6 + i * 1.27);
-const WOOD = ['#8f6f4c', '#7b5c3f', '#9c7f5c', '#6d5139', '#87694a'].map(C), IRON = C('#5b5148'), ROPE = C('#8a7a58'), CANVAS = C('#a9a58c'), STAIN = C('#5f6b4a'), STONE = ['#8b887e', '#77756c', '#9a9486'].map(C);
+const WOOD = ['#8f6f4c', '#7b5c3f', '#9c7f5c', '#6d5139', '#87694a'].map(C), IRON = C('#5b5148'), ROPE = C('#8a7a58'), CANVAS = C('#c2bda2'), STAIN = C('#6a7352'), STONE = ['#8b887e', '#77756c', '#9a9486'].map(C);
 
-/** Triangles with a colour and a grain a corner (g: metres along the grain, metres across it, 1 for wood or 0 for what has none). */
+/** Triangles with a colour and a grain a corner (g: metres along the grain, metres across it, 1 for wood, 0 for what has none, -1 for what keeps clean: the sail's cloth, gold). */
 class Hull {
   constructor() { this.p = []; this.c = []; this.g = []; this.r = rngOf(9); }
-  tri(a, b, c, col, ga, gb, gc, w = 1) { for (const [q, g] of [[a, ga], [b, gb], [c, gc]]) { this.p.push(q.x, q.y, q.z); this.c.push(col.r, col.g, col.b); this.g.push(g ? g[0] : 0, g ? g[1] : 0, g ? w : 0); } }
+  tri(a, b, c, col, ga, gb, gc, w = 1) { for (const [q, g] of [[a, ga], [b, gb], [c, gc]]) { this.p.push(q.x, q.y, q.z); this.c.push(col.r, col.g, col.b); this.g.push(g ? g[0] : 0, g ? g[1] : 0, g ? w : this.clean ? -1 : 0); } }
   quad(a, b, c, d, col, ga, gb, gc, gd) { this.tri(a, b, c, col, ga, gb, gc); this.tri(a, c, d, col, ga, gc, gd); }
   tone(k = 1) { return WOOD[(this.r() * WOOD.length) | 0].clone().multiplyScalar(k * (0.86 + 0.28 * this.r())); }
   /** A timber of four sides along pts; side: the direction its width w runs in, its depth d is across that. torn: the far end is snapped into splinters. */
@@ -125,7 +125,7 @@ export function homeWreckGeometry() {
   // the chest, its lid thrown back
   { const m = M4(1.7, 0.26, 7.4, 0, 0.3, 0), c = C('#7a5236'), bx = (x, y, z, sx, sy, sz, col, w, rx = 0) => H.box(m.clone().multiply(M4(x, y, z, rx)), sx, sy, sz, col, w); for (const s of [-1, 1]) { bx(0, 0, s * 0.28, 0.9, 0.5, 0.05, c, 1); bx(s * 0.43, 0, 0, 0.05, 0.5, 0.52, c, 1); } bx(0, -0.02, 0, 0.84, 0.36, 0.5, C('#3a2c20'), 0); for (const s of [-0.32, 0.32]) bx(s, 0, 0, 0.07, 0.53, 0.64, IRON, 0);
     const lid = m.clone().multiply(M4(0, 0.27, -0.3, -1.15)); for (let k = 0; k < 4; k++) { const a = (k + 0.5) / 4 * Math.PI; H.box(lid.clone().multiply(M4(0, 0.17 * Math.sin(a), 0.3 - 0.29 * Math.cos(a), Math.PI / 2 - a)), 0.92, 0.05, 0.25, c.clone().multiplyScalar(0.92 + 0.06 * k)); }
-    for (let k = 0; k < 14; k++) H.round(new V3((r() - 0.5) * 0.66, 0.17 + 0.05 * r(), (r() - 0.5) * 0.36).applyMatrix4(m), new V3(r() - 0.5, 1.6, r() - 0.5), [[0, 0], [0.062, 0], [0.062, 0.022], [0, 0.022]], 7, C('#e0b04a')); }
+    H.clean = true; for (let k = 0; k < 14; k++) H.round(new V3((r() - 0.5) * 0.66, 0.17 + 0.05 * r(), (r() - 0.5) * 0.36).applyMatrix4(m), new V3(r() - 0.5, 1.6, r() - 0.5), [[0, 0], [0.062, 0], [0.062, 0.022], [0, 0.022]], 7, C('#e0b04a')); H.clean = false; }
   return H.geometry();
 }
 /** The rag of a sail under the yard: cloth on a grid, torn where a slow noise says so, longer in some cloths than in others, streaming a little with the drift. */
@@ -139,7 +139,7 @@ function sail(H, yard) {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const c4 = quad(i, j); if (c4.length < 3 || !held.has(key(i, j))) continue;
     const v = j / ny, edge = c4.length === 3 || !on(i, Math.min(ny, j + 2)) ? 1 : 0, cloth = i % 5 === 0 ? 0.88 : 1, c = CANVAS.clone().multiplyScalar(cloth * (0.92 + 0.12 * r())).lerp(STAIN, Math.min(0.75, 0.12 + 0.4 * v + 0.25 * edge));
-    const q = c4.map(([a, b]) => P(a, b)); H.tri(q[0], q[1], q[2], c); if (q[3]) H.tri(q[0], q[2], q[3], c);
+    const q = c4.map(([a, b]) => P(a, b)); H.clean = true; H.tri(q[0], q[1], q[2], c); if (q[3]) H.tri(q[0], q[2], q[3], c); H.clean = false;
   }
 }
 
@@ -147,13 +147,15 @@ let MAT = null;
 export function homeWreckMaterial() {
   return MAT ??= makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'home-wreck', onShader(sh) {
     // the grain first, on the bare wood; what has settled and grown on it (wreckLook) goes over that. Close by only: a few metres off it would shimmer
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `if (vGrn.z > 0.5) {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `vec3 hwBare = diffuseColor.rgb;
+    if (vGrn.z > 0.5) {
       float gk = 1.0 - smoothstep(9.0, 22.0, length(vTwWorld - cameraPosition));
       if (gk > 0.0) { vec4 g1 = texture2D(uCoTex, vec2(vGrn.x * 0.12, vGrn.y * 1.7)), g2 = texture2D(uCoTex, vec2(vGrn.x * 0.35 + 0.3, vGrn.y * 5.0));
         float ln = smoothstep(0.42, 0.30, g2.b) * 0.5 + smoothstep(0.40, 0.33, g1.a) * 0.6; diffuseColor.rgb *= mix(1.0, (0.80 + 0.42 * g1.b) * (1.0 - 0.45 * min(ln, 1.0)), gk); }
     }
     #include <normal_fragment_maps>`);
     wreckLook(sh);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'if (vGrn.z < -0.5) diffuseColor.rgb = mix(diffuseColor.rgb, hwBare, 0.78);\n#include <emissivemap_fragment>');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aGrn; varying vec3 vGrn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrn = aGrn;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGrn;');
   } });
@@ -162,15 +164,15 @@ export function homeWreckMaterial() {
 /** Growth on her timbers: the wreck stands above the sand in clean moving water, so what it feeds on sits on what sticks up. */
 export const HOME_WRECK_GROWTH = (() => {
   const r = rngOf(404), out = [], add = (kind, v, p, s, up, c, ry) => out.push({ kind, v, x: p.x, y: p.y, z: p.z, s, up: up.clone().normalize(), ry: ry ?? r() * TAU, c }), UP = new V3(0, 1, 0), pick = (a) => a[(r() * a.length) | 0];
-  const FAN = ['#8a4a98', '#c4982e', '#a8588e', '#9c5298'], TUBE = ['#d8b22e', '#8352a0', '#c0643c'], CRUST = ['#c05a48', '#cc7a34', '#a85a84', '#d6982e', '#9a62a4'];
+  const FAN = ['#8a4a98', '#c4982e', '#a8588e', '#9c5298'], TUBE = ['#d8b22e', '#8352a0', '#c0643c'], CRUST = ['#a4604a', '#b07a3c', '#8f5f62', '#a88c46', '#7f8050'];
   for (const [i, z] of RIBS.entries()) for (const side of [-1, 1]) {   // on the broken heads of the ribs, and crusts down their outsides
     const top = RIBTOP[i][side < 0 ? 0 : 1] * FULL * 0.98, head = arc(z, side, top * 0.97, 0.05), k = r();
     if (k < 0.36) add('fan', (r() * 3) | 0, head, 0.3 + 0.28 * r(), new V3(side * 0.35, 1, 0), pick(FAN), 0.4 * (r() - 0.5)); else if (k < 0.6) add('tube', (r() * 2) | 0, head, 0.4 + 0.25 * r(), new V3(side * 0.3, 1, 0), pick(TUBE)); else if (k < 0.72) add('whip', (r() * 2) | 0, head, 0.32 + 0.2 * r(), UP, '#ae8440');
-    for (let q = 0; q < 2; q++) { const phi = top * (0.35 + 0.6 * r()); add('encrust', (r() * 2) | 0, arc(z + 0.02, side, phi, 0.15), 0.32 + 0.3 * r(), new V3(side * Math.sin(phi), -Math.cos(phi), 0), pick(CRUST)); }
+    for (let q = 0; q < 2; q++) { const phi = top * (0.35 + 0.6 * r()); add('encrust', (r() * 2) | 0, arc(z + 0.02, side, phi, 0.15), 0.14 + 0.16 * r(), new V3(side * Math.sin(phi), -Math.cos(phi), 0), pick(CRUST)); }
   }
-  for (let i = 0; i < 46; i++) { const k = (r() * SKIN[1].length) | 0, [a, b] = pick(SKIN[1][k]), z = RIBS[a] + (RIBS[b] - RIBS[a]) * r(), phi = (k + 0.2 + 0.6 * r()) * FULL * 0.12; if (phi < 0.35) continue; add(i % 9 === 4 ? 'fan' : 'encrust', (r() * 2) | 0, arc(z, 1, phi, 0.15), i % 9 === 4 ? 0.3 + 0.2 * r() : 0.35 + 0.65 * r() * r() + 0.1, new V3(Math.sin(phi), i % 9 === 4 ? 0.6 : -Math.cos(phi), 0), i % 9 === 4 ? pick(FAN) : pick(CRUST), i % 9 === 4 ? Math.PI / 2 : undefined); }   // over the planking
-  for (const d of [0.9, 1.7, 2.9, 3.9, 5.0, 6.1]) { add('encrust', (r() * 2) | 0, MAST.at(d).add(new V3(-0.1, 0.2, 0)), 0.3 + 0.25 * r(), new V3(-0.5, 1, 0), pick(CRUST)); if (d > 2) add(d > 5.5 ? 'fan' : 'tube', 0, MAST.at(d + 0.3).add(new V3(-0.08, 0.17, 0)), 0.3 + 0.15 * r(), UP, d > 5.5 ? '#8a4a98' : pick(TUBE)); }
-  add('fan', 1, new V3(0, 2.6, L / 2 + 0.85), 0.62, new V3(0, 1, 0.3), '#8a4a98', 0.2); add('fan', 0, new V3(0, 1.7, L / 2 + 0.45), 0.4, new V3(0.3, 1, 0.6), '#c4982e', 1.0); add('tube', 0, new V3(0, 2.05, -L / 2 - 0.15), 0.55, UP, '#d8b22e'); add('barrel', 0, new V3(-1.1, 0.2, -6.6), 0.55, UP, '#a05840'); add('barrel', 1, new V3(3.1, 0.05, -5.0), 0.6, UP, '#8c4c44');
-  add('whip', 0, new V3(-3.4, 0.05, 6.2), 0.6, UP, '#8f5f4a'); add('whip', 1, new V3(4.4, 0.05, 3.7), 0.55, UP, '#6c5a8a'); add('tube', 1, new V3(3.7, 0.7, 1.4), 0.4, UP, '#8352a0'); add('encrust', 0, new V3(-3.4, 0.46, -4.2), 0.5, UP, '#c05a48');
+  for (let i = 0; i < 40; i++) { const k = (r() * SKIN[1].length) | 0, [a, b] = pick(SKIN[1][k]), z = RIBS[a] + (RIBS[b] - RIBS[a]) * r(), phi = (k + 0.2 + 0.6 * r()) * FULL * 0.12; if (phi < 0.35) continue; add(i % 9 === 4 ? 'fan' : 'encrust', (r() * 2) | 0, arc(z, 1, phi, 0.15), i % 9 === 4 ? 0.3 + 0.2 * r() : 0.16 + 0.34 * r() * r(), new V3(Math.sin(phi), i % 9 === 4 ? 0.6 : -Math.cos(phi), 0), i % 9 === 4 ? pick(FAN) : pick(CRUST), i % 9 === 4 ? Math.PI / 2 : undefined); }   // over the planking
+  for (const d of [0.9, 1.7, 2.9, 3.9, 5.0, 6.1]) { add('encrust', (r() * 2) | 0, MAST.at(d).add(new V3(-0.1, 0.2, 0)), 0.16 + 0.12 * r(), new V3(-0.5, 1, 0), pick(CRUST)); if (d > 2) add(d > 5.5 ? 'fan' : 'tube', 0, MAST.at(d + 0.3).add(new V3(-0.08, 0.17, 0)), 0.3 + 0.15 * r(), UP, d > 5.5 ? '#8a4a98' : pick(TUBE)); }
+  add('fan', 1, new V3(0, 2.6, L / 2 + 0.85), 0.62, new V3(0, 1, 0.3), '#8a4a98', 0.2); add('fan', 0, new V3(0, 1.7, L / 2 + 0.45), 0.4, new V3(0.3, 1, 0.6), '#c4982e', 1.0); add('tube', 0, new V3(0, 2.05, -L / 2 - 0.15), 0.55, UP, '#d8b22e'); add('barrel', 0, new V3(-2.7, 0.04, -6.9), 0.4, UP, '#a05840'); add('barrel', 1, new V3(3.1, 0.05, -5.0), 0.6, UP, '#8c4c44');
+  add('whip', 0, new V3(-3.4, 0.05, 6.2), 0.6, UP, '#8f5f4a'); add('whip', 1, new V3(4.4, 0.05, 3.7), 0.55, UP, '#6c5a8a'); add('tube', 1, new V3(3.7, 0.7, 1.4), 0.4, UP, '#8352a0'); add('encrust', 0, new V3(-3.4, 0.46, -4.2), 0.22, UP, '#a4604a');
   return out;
 })();

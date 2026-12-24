@@ -51,7 +51,7 @@ import { drawBuilding, drawCrops, farShell, floorOf, toWorld, roomSolid, BUILDIN
 import { groundPlots } from './home-ground.js';
 import { grainOf, grainMaterial } from './grain.js';
 import { COVERS, coverOf } from './boom-cover.js';   // porch roofs and lamps, for the camera
-import { leafTarget, addLeaves, leavesNow } from './town-leaves.js';   // garden plants as leaf cards
+import { leafTarget, leavesNow } from './town-leaves.js';   // garden plants as leaf cards
 import { coopHub } from './coophome.js';
 import { trophyPlace, poolPlace } from './open-rooms.js';
 import { oneRoom } from './town-rooms.js';   // the room in the house: its furniture and its light
@@ -502,7 +502,8 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     return { pos, col, nrm, lit, tag, gr, n: n / 3 };
   }
   function geoOf(A) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(A.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(A.col, 3)); if (A.nrm) g.setAttribute('normal', new THREE.BufferAttribute(A.nrm, 3)); if (A.gr) g.setAttribute('aGr', new THREE.BufferAttribute(A.gr, 2)); return g; }
-  function dropLeaves(k) { if (near[k]) { for (const m of near[k].meshes) group.remove(m); near[k].dispose(); near[k] = null; } }
+  let greens = [];   // the garden plants of the buildings as drawn (town-leaves.js targets)
+  function leafMesh(crops) { if (near.leaves) { group.remove(near.leaves.mesh); near.leaves.dispose(); } near.leaves = leavesNow(crops ? [...greens, crops] : greens, 'home-leaves'); if (near.leaves) { near.leaves.mesh.visible = lodState === 'near'; group.add(near.leaves.mesh); } }
   function dropMesh(m) { if (!m) return; group.remove(m); m.geometry.dispose(); }
   let building = null;   // { id, level, t } while a building goes up
   let rising = null;   // a building whose next step was ordered and is going up over days (homestead.js)
@@ -535,7 +536,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     }
     for (const [k, c] of cache) if (!used.has(c)) cache.delete(k);   // steps that are gone
     for (const c of covers) COVERS.delete(c); covers.clear(); for (const c of parts) if (c.cover) { covers.add(c.cover); COVERS.add(c.cover); }
-    dropLeaves('leaves'); { const B = leafTarget(); for (const c of parts) addLeaves(B, c.leaves); near.leaves = leavesNow(B, 'home-leaves'); for (const m of near.leaves.meshes) group.add(m); }
+    greens = parts.map((c) => c.leaves);   // (placePlants makes the mesh, with the crops in it)
     if (parts.length) {
       const sA = concat(parts, 'solid', 'big'), dA = concat(parts, 'solid', 'small'), fish = ids.indexOf('aquarium'), gA = concat(fish < 0 ? parts : [...parts.filter((c, i) => i !== fish), parts[fish]], 'glass'), wA = concat(parts, 'glow');
       const s = new THREE.Mesh(geoOf(sA), solidMat); s.name = 'home-buildings'; s.castShadow = false; s.receiveShadow = true; near.solid = s; group.add(s);
@@ -665,12 +666,12 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     stakes.count = n; stakes.instanceMatrix.needsUpdate = true;
   }
   function placePlants() {
-    const lv = lvOf('garden'), I = placed.info.garden; dropLeaves('cropLeaves'); dropMesh(near.crops); near.crops = null;
-    if (!lv || !I || !I.beds || (building && building.id === 'garden')) return;
+    const lv = lvOf('garden'), I = placed.info.garden; 
+    if (!lv || !I || !I.beds || (building && building.id === 'garden')) { leafMesh(null); return; }
     const h = G(), K = Kit.makeKit(H), B = K.P.leaves = leafTarget(), of = Object.fromEntries(CROPS.map((c) => [c.id, c]));
     drawCrops(K, I.beds, cropsAt(lv).map((c) => (c.level === 3 ? null : c.id)), (id) => (guest() ? 1 : 0.25 + 0.75 * Math.min(1, (h.crops[id] | 0) / of[id].cap)));   // (the fruit of level 3 grows on the trees)
-    if (K.solid.tris) { near.crops = new THREE.Mesh(K.solid.geometry(), S.mats().solid2); near.crops.name = 'home-crops'; near.crops.castShadow = false; near.crops.visible = lodState === 'near'; group.add(near.crops); }
-    near.cropLeaves = leavesNow(B, 'home-crop-leaves'); for (const m of near.cropLeaves.meshes) { m.visible = lodState === 'near'; group.add(m); }
+    { const b = B.small[0], n = K.solid.pos.length; for (const k of ['lf', 'nrm']) while (b[k].length < b.pos.length) b[k].push(0); for (let i = 0; i < n; i++) { b.pos.push(K.solid.pos[i]); b.col.push(K.solid.col[i]); b.lf.push(0); b.nrm.push(0); if (i % 3 === 0) b.sway.push(0); } }   // their stakes and fruit in the same mesh
+    leafMesh(B);
   }
   // gather spots: driftwood on the upper beach, stone on the beach, fronds under the palms (found on the real ground, avoiding the plots)
   function nearPlot(x, z, pad) {
@@ -885,7 +886,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     const d = Math.hypot(focus.x, focus.z), st = d > FAR_D ? 'off' : d > (lodState === 'near' ? NEAR_D + 40 : NEAR_D) ? 'far' : 'near';
     if (st !== lodState) { lodState = st; layers(st); }
     details(focus, st === 'near');
-    for (const L of [near.leaves, near.cropLeaves]) if (L) { for (const m of L.meshes) m.visible = st === 'near'; if (st === 'near' && camera) L.update(camera); }
+    if (near.leaves) { near.leaves.mesh.visible = st === 'near'; if (st === 'near' && camera && camera.getWorldPosition) near.leaves.update(camera); }
     if (near.pools) near.pools.update(st === 'near' ? (player && player.position) || focus : null, Math.min(1, Math.max(0, (SHARED.night.value - 0.15) / 0.5)));
     if (near.trophy) near.trophy.update(st === 'near' ? (player && player.position) || focus : null, Math.min(1, Math.max(0, (SHARED.night.value - 0.15) / 0.5)));
     if (near.room) { const P = st === 'near' ? (player && player.position) || focus : null, inn = near.room.update(P, Math.min(1, Math.max(0, (SHARED.night.value - 0.15) / 0.5))); if (near.lights) near.lights.mesh.visible = st !== 'off' && !inn; }   // (the points of light are for afar: from in here none shows)
@@ -906,7 +907,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     D.mesh.visible = D.mesh.geometry.drawRange.count > 0;
   }
   function layers(st) {
-    for (const m of [near.solid, near.glass, near.glow, near.crops, stakes, heaps.driftwood, heaps.stone, heaps.thatch, shadowMesh, ...work.meshes]) if (m) m.visible = st === 'near';
+    for (const m of [near.solid, near.glass, near.glow, stakes, heaps.driftwood, heaps.stone, heaps.thatch, shadowMesh, ...work.meshes]) if (m) m.visible = st === 'near';
     if (farMesh) farMesh.visible = st === 'far';
     if (near.lights) near.lights.mesh.visible = st !== 'off';   // the window lights show over the far shells too
   }
