@@ -263,8 +263,7 @@ export function createDiscs({ scene, world, state, player = null, journal = null
     },
     tavern() {   // town.js: the first terrace table (1.3 x 0.9 m, its top 0.795 m above its frame), beside the candle jar
       const L = town && town.built ? town.layout : null, f = L && L.B && L.B.tavern; if (!f || !f.front) return null;
-      const cs = Math.cos(f.ry), sn = Math.sin(f.ry), lx = -2.6, lz = 1.6;
-      const tx = f.front.x + lx * cs + (lz - 1.8) * sn, tz = f.front.z - lx * sn + (lz - 1.8) * cs;
+      if (!L.tavernTables || !L.tavernTables.length) return null; const { x: tx, z: tz } = L.tavernTables[0];   // (where town.js has set it: the terrace has been moved about, and once the record stayed behind in the air)
       // the table stands as Kit.onGround(Kt, tx, tz, f.ry, 0.9, 0.7) puts it: sunk and tilted to the slope. Put the disc in that frame.
       const g = groundFrame(G, tx, tz, 0.9), n = g.n.clone().lerp(UP, 0.3).normalize();
       const qn = new THREE.Quaternion().setFromUnitVectors(UP, n), qy = new THREE.Quaternion().setFromAxisAngle(UP, f.ry);

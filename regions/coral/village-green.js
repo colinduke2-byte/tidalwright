@@ -218,7 +218,7 @@ export function* planSteps(plan, H) {
 /** (x, z) -> true on or right beside a path (half its width and 0.45 m), or by a lantern or the far beach's seat: the motu's grass and scrub come off it. */
 export function ribbonClear(plan) {
   const segs = []; for (const p of plan.grounds.paths) for (let i = 1; i < p.pts.length; i++) segs.push([p.pts[i - 1], p.pts[i], p.w / 2 + 0.45]);
-  const discs = [...plan.grounds.lamps.map((l) => [l.x, l.z, 1.1]), [plan.grounds.bench.x, plan.grounds.bench.z, 2.4], [plan.places.lookout.x, plan.places.lookout.z, 2.0]];
+  const discs = [...plan.grounds.lamps.map((l) => [l.x, l.z, 1.1]), [plan.grounds.bench.x, plan.grounds.bench.z, 2.4], [plan.places.lookout.x, plan.places.lookout.z, 2.0], ...(plan.shedGround || [])];
   return (x, z) => discs.some(([a, c, r]) => Math.hypot(x - a, z - c) < r) || segs.some(([a, c, w]) => segD(x, z, a, c) < w);
 }
 

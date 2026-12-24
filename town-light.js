@@ -281,6 +281,7 @@ export function lampWave(m, L) { const o = L.W(0, 0), a = L.W(1, 0), dx = a.x - 
 // Hours run past midnight (25.5 is half past one). The evening of a house, and its morning; each window keeps its own hours inside
 // them: the rooms downstairs first, a window upstairs at bedtime, one or two late, a few not at all.
 const OPEN = { museum: [17, 20.7], aquarium: [17, 21.1], school: [16.5, 20.1], cannery: [17, 20.3], loft2: [19, 21.9], office: [17, 21.3], chandlery: [17, 21.7] };   // the working houses: lit at dusk until they shut
+const OVER = { museum: 23.1, aquarium: 23.4, school: 22.7, loft2: 23.6, office: 23.9, chandlery: 23.8, cannery: 22.6 };   // and who lives over them or works on inside with the door shut: some of their windows, till about this hour (24 Dec: the square stood dark from nine)
 const LATE = { cottage3: 26.6, cottage6: 28.4 };   // somebody who does not sleep: one window
 const hashS = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973; return h; };
 const inSpan = (h, a, b) => (h >= a && h < b) || (h + 24 >= a && h + 24 < b);
@@ -324,8 +325,9 @@ export function createTownLights({ folk = [] } = {}) {
       if (door) { if (inSpan(h, on + 0.1, off - 0.5)) return true; }
       else if (H.cottage) {
         const bed = w.ri === 1 || (!H.two && w.r4 > 0.66);   // a bedroom: a one-storey cottage has one or two of them too
-        if (r3 > 0.1 || w.id === 'f0.0') { if (bed ? inSpan(h, off - 1.5 + w.r1 * 1.0, off + 0.05 + w.r2 * 0.75) : inSpan(h, on + w.r1 * 0.9, off - 1.2 + w.r2 * 1.1)) return true; }
+        if (r3 > 0.1 || w.id === 'f0.0') { if (bed ? inSpan(h, off - 2.4 + w.r1 * 1.7, off + 0.2 + w.r2 * 0.8) : inSpan(h, on + w.r1 * 0.9, off - 0.8 + w.r2 * 1.1)) return true; }
       } else if (r3 > 0.24 && inSpan(h, on + w.r1 * 0.4, off - w.r2 * 0.5)) return true;
+      if (OVER[H.key] && !door && (w.ri === 1 || !H.two ? r3 > 0.42 : r3 > 0.86) && inSpan(h, on + 1 + w.r1 * 1.6, OVER[H.key] - w.r2 * 1.5)) return true;
     }
     return !!H.am && !door && r3 > (H.cottage ? 0.72 : 0.6) && inSpan(h, H.am[0] + w.r1 * 0.6, H.am[1] - w.r2 * 0.3);
   }

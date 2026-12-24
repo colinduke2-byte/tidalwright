@@ -43,11 +43,13 @@ import { folkActs, ACTS } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
 import { frameBudget } from '../../lod.js';
 import { SHARED } from '../../shared.js';
+import { shedWork, shedSolid, shedLamp } from '../../shedworks.js';   // the work going on in the canoe shed
 import * as SK from './surfaces.js';   // the walls' mats, boards and coral stone, the thatch, windows: what the houses look like close up
 import { ROOMED, FOLK as INDOORS, roomList, openings } from './rooms.js';   // three houses you can walk into
 import { roomsSteps } from '../../town-rooms.js';
 import { hallPlace } from '../../open-rooms.js';                               // the meeting hall's floor, posts and roof from within
 import { createIndoors } from '../../town-indoors.js';
+import { stepRound, roomAt } from '../../folk-way.js';   // round you and round each other
 import { createDays, createNotice, withMeal, ringSpot, severity, newLife, live, actOf, pose, watchFor, LIFE } from './folk-life.js';
 
 export const TUNE = {
@@ -256,6 +258,7 @@ function makePlan(I, H) {
     { const S0 = loc(c.x, c.z, ry), S1 = loc(slip.x, slip.z, ry), len = Math.min(D.dp + 1.2, 6.5);
       plan.shed.canoes = [...[-2.2, 2.4].map((u) => { const [x, z] = S0(u, 0.1); return { x, z, ry, len, u }; }), (() => { const [x, z] = S1(3.5, 0.5); return { x, z, ry: ry + 0.15, len: 6.2 }; })()];
       for (const q of plan.shed.canoes) { const [x, z] = loc(q.x, q.z, q.ry)(-1.75, 0.08); plan.boxes.push({ x: q.x, z: q.z, hw: 0.36, hd: q.len / 2 - 0.1, rot: q.ry }, { x, z, hw: 0.14, hd: 1.7, rot: q.ry }); } }
+    plan.boxes.push(...shedSolid('brightwater', plan.shed)); plan.shedGround = shedGround(plan.shed);
     const [wx, wz] = loc(c.x, c.z, ry)(-0.3, D.dp / 2 + 0.95), work = { x: wx, z: wz }, side = [pt(D.s + 6.7, 10), pt(D.s + 6.7, 1.9), pt(D.s + 1.2, 1.7)];   // round the end of the shed (22 Dec: the way in went through its back wall)
     place('shed', work, ry + Math.PI, { spread: 1.2, ps: D.s + 6.7, spur: [...side, work] });   // people work before the bows, between the two hulls
     place('slip', slip, ry, { spread: 1.2, ps: D.s + 6.7, spur: [...side, slip] });
@@ -369,6 +372,7 @@ function lightsOf(plan) {
   // the lanterns along the shore path, at the slip and on the far beach (22 Dec): a light every 18 m or less from end to end, all night
   for (const l of plan.grounds.lamps) out.push({ x: l.x + Math.sin(l.ry) * PLAMP.arm, y: l.y + PLAMP.glass, z: l.z + Math.cos(l.ry) * PLAMP.arm, kind: 'lamp', r: 8, owner: null, fy: l.y });
   out.push({ x: M.x, y: M.floor + 2.35, z: M.z, kind: 'lamp', r: 10, owner: null, fy: M.floor });   // one hung in the middle of the meeting house: the hall glows across the lagoon
+  { const l = shedLamp('brightwater', plan.shed), g = H(l.x, l.z); out.push({ x: l.x, y: g + l.h, z: l.z, kind: 'lamp', r: 8, owner: null, fy: g, pull: 0.3, reach: 11, k: 0.3 }); }   // in the canoe shed
   out.push({ x: plan.fire.x, y: H(plan.fire.x, plan.fire.z), z: plan.fire.z, kind: 'fire', r: 11, owner: null, fy: H(plan.fire.x, plan.fire.z) });
   out.push({ x: plan.oven.x, y: H(plan.oven.x, plan.oven.z), z: plan.oven.z, kind: 'ember', r: 4, owner: null, fy: H(plan.oven.x, plan.oven.z) });
   { const P = loc(M.x, M.z, M.ry); M.glow = [-0.81, -0.41, 0.41, 0.81].map((u) => { const [x, z] = P(u * (M.w / 2 - 0.3), -(M.dp / 2 - 0.3) + 0.05); return { x, y: M.floor + 0.55, z, ry: M.ry, w: M.w * 0.18, h: 1.8 }; }); }
@@ -411,6 +415,8 @@ export function villageClear(I, H) {
   }, { on: true });
 }
 
+/** The canoe shed's floor and the working ground beside it, trodden bare: circles [x, z, r]. */
+const shedGround = (D) => [[-3.4, 0, 3.4], [0, -0.4, 3.4], [3.4, 0, 3.4], [7.6, 3.0, 3.4], [7.6, -2.6, 2.6]].map(([u, v, r]) => [...loc(D.x, D.z, D.ry)(u, v), r]);
 /**
  * The trodden ground of the village (P14 S-04): (x, z) -> 0..1, how worn to bare sand the grass is there, for the island's ground
  * colour (ringatoll.js shape().color; no triangles). The village path along the shore, a track from it to every door, the meeting
@@ -427,7 +433,7 @@ export function villageGround(I, H) {
   }
   for (const h of plan.houses) if (h.kind === 'shore') discs.push([h.foot.x, h.foot.z, 1.6]);
   discs.push([plan.centre.x, plan.centre.z, 6.5], [plan.fire.x, plan.fire.z, 3.6], [plan.oven.x, plan.oven.z, 3.4], [plan.stall.x, plan.stall.z, 3.8],
-    [plan.racks.x, plan.racks.z, 3], [plan.shed.door.x, plan.shed.door.z, 3.5], [plan.jetty.root.x, plan.jetty.root.z, 2.6]);
+    [plan.racks.x, plan.racks.z, 3], [plan.shed.door.x, plan.shed.door.z, 3.5], ...shedGround(plan.shed), [plan.jetty.root.x, plan.jetty.root.z, 2.6]);
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   const grow = (x, z, r) => { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); z0 = Math.min(z0, z - r); z1 = Math.max(z1, z + r); };
   for (const q of segs) { grow(q[0], q[1], q[4] + 1); grow(q[2], q[3], q[4] + 1); }
@@ -736,9 +742,10 @@ function canoeShed(b, D, H) {
   roof(b, GABLE, D.x, y + 2.9, D.z, D.ry, D.w + 1.4, 1.9, D.dp + 1.6);
   // two canoes inside on chocks, bows to the lagoon; a paddle against the wall
   for (const u of [-2.2, 2.4]) { const [x, z] = P(u, 0.1); const len = Math.min(D.dp + 1.2, 6.5), g0 = H(...P(u, 0.1 - len / 2)) + 0.45, g1 = H(...P(u, 0.1 + len / 2)) + 0.45;   // lying to the slope of the beach
-    hullOf(b, { x, z, ry: D.ry, len, side: -1, y0: g0, y1: g1, k: u < 0 ? 0 : 2 });
+    if (u < 0) hullOf(b, { x, z, ry: D.ry, len, side: -1, y0: g0, y1: g1, k: 0 });   // (the other is being built: shedworks.js)
     for (const v of [-0.3, 0.3]) { const [cx, cz] = P(u, 0.1 + v * len), g = H(cx, cz) - 0.1, top = g0 + (g1 - g0) * (v + 0.5) + 0.12; box(b, cx, (top + g) / 2, cz, 0.7, top - g, 0.25, COL.post, D.ry); } }   // chocks
-  { const [x, z] = P(4.6, -D.dp / 2 + 0.3); box(b, x, y + 0.9, z, 0.12, 1.8, 0.05, COL.postL, D.ry, 0.15); }
+  { const [x, z] = P(-4.6, -D.dp / 2 + 0.3); box(b, x, y + 0.9, z, 0.12, 1.8, 0.05, COL.postL, D.ry, 0.15); }
+  { const l = shedLamp('brightwater', D), h = H(l.x, l.z) + l.h; lampHead(b, l.x, h, l.z, D.ry, y + 3.9 - h); }
 }
 function oven(b, O, H) {
   const y = H(O.x, O.z);
@@ -793,7 +800,7 @@ export function* dressVillage(K, I) {
   const tick = function* () { if (pace.due()) { yield 'village'; pace.resume(); } };
   const skins = [new S.Builder(29), new S.Builder(30), new S.Builder(31)], skinOf = (h) => skins[plan.frame.loc(h.x, h.z).s < 0 ? 1 : 2];   // in three pieces, so that what is behind you is not drawn: the hall, shed and stall; the houses to either side
   for (const h of plan.houses) { (h.kind === 'shore' ? shoreHouse : stiltHouse)(b, h, H); yield* tick(); yield* houseSkin(skinOf(h), h, H, tick); yield* tick(); }
-  yield* hallSkin(skins[0], plan, tick); yield* tick(); shedSkin(skins[0], plan); yield* tick();
+  yield* hallSkin(skins[0], plan, tick); yield* tick(); shedSkin(skins[0], plan); shedWork(skins[0], 'brightwater', plan.shed, H); yield* tick();
   for (const h of plan.houses) if (h.kind === 'stilt') walkway(b, h.walkway, h.A, H);
   causeway(b, plan, H);
   yield* tick();
@@ -999,6 +1006,7 @@ export function installVillage(ctx = {}) {
   const days = plan ? villageDays(plan) : null, notice = createNotice({ seed: 20230 }), seen = watchFor(ctx);   // folk-life.js: the day as it is lived, storms, noticing you
   if (days) days.reset();   // (another region's weather may have been read since)
   const sev = weather && weather.at && plan ? severity(weather, plan.centre.x, plan.centre.z) : null, standsAt = (a) => !!(ACTS[a] && ACTS[a].ground);
+  const room = roomAt(world);   // where one of them may step
   const groundY = (x, z) => (world && world.walkHeight ? world.walkHeight(x, z) : world && world.groundAt ? world.groundAt(x, z) : 0);
 
   // ---- bubbles: one element each, made the first time a person speaks
@@ -1101,8 +1109,9 @@ export function installVillage(ctx = {}) {
     const t = clockT(), T = sev && Number.isFinite(weather.time) ? weather.time : null;
     if (T !== null) days.sense(T, sev);
     notice.step(dt, tNow, people, seen.read(tNow));
+    const onFoot = player && player.position && player.mode === 'walk' ? player.position : null;
     for (const V of people) {
-      const w = days.at(V.i, h, T, V.w); live(V, w, dt, player);
+      const w = days.at(V.i, h, T, V.w); live(V, w, dt, player); stepRound(V, w, people, onFoot, dt, room);
       if (!V.moving) V.quay = BY_WATER.has(w.place);
       if (!V.built) continue;
       const cd = cam ? Math.hypot(cam.x - V.x, cam.z - V.z) : 0;

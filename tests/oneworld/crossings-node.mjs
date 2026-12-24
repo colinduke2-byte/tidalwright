@@ -1,5 +1,7 @@
 // Sail every crossing of the one sea with the real boat (ocean.js createBoat, shipyard.js tune and sail plan), headless in fast time:
-//   node tests/oneworld/crossings-node.mjs [--boats=cutter,sloop,catamaran] [--only=id,...] [--winds=place,fair,foul] [--dt=30] [--out=file.json]
+//   node tests/oneworld/crossings-node.mjs [--boats=cutter,sloop,catamaran] [--only=id,...] [--winds=place,fair,foul] [--dt=30] [--out=file.json] [--part=k/n]
+// All boats and winds are 102 runs, over 80 minutes on a heavily loaded machine (median 40 s, longest 231 s): --part=1/32 ... --part=32/32
+// cuts them into parts of about 2 to 3 minutes each.
 // A simple helmsman steers from harbour to harbour over the real ground (oneworld.js, oneworld-land.js), and beats when the mark is
 // too close to the wind. The wind is a steady 7 m/s (a fair day; no gusts, flat-sea waves), from:
 //   place  the prevailing wind of the place she is at (oneworld.js prevailingAt)    fair  120 degrees off the bow of the leg
@@ -51,7 +53,13 @@ export function sail(leg, tierId, wind, back = false, h = 1 / 30, max = 5400) {
       if ((side > 0 ? cross : -cross) > lane || (Math.abs(wrap(b - (F - tack * hi))) < 3 * D && d > 80)) { if (t - slow > 25) { tack = -tack; tacks++; slow = t; } }
       if (n % 15 === 0 && t - slow > 20) { const sh = (k) => Math.max(...[60, 120, 180].map((m) => field.groundAt(p.x + Math.sin(F + k * hi) * m, p.z + Math.cos(F + k * hi) * m))); if (sh(tack) > -5 && sh(-tack) < sh(tack)) { tack = -tack; tacks++; slow = t; } }   // shoal ahead: go about
       want = F + tack * hi;
-    } else tack = Math.sign(off) || 1;
+    } else {
+      tack = Math.sign(off) || 1;
+      // Back to the leg's line when she is well off it (a mark passed wide, leeway): steering straight at the next mark from there
+      // can cut across a headland the leg goes round (the long leg to Ravenhithe ran onto Longfjord's south shore).
+      const cross = ((p.x - P0.x) * lz - (p.z - P0.z) * lx) / ll;
+      if (Math.abs(cross) > 60 && along < ll) { const k = Math.min(ll, Math.max(0, along) + 250) / ll, q = Math.atan2(P0.x + lx * k - p.x, P0.z + lz * k - p.z); want = Math.abs(wrap(q - F)) >= hi ? q : F + tack * hi; }   // (no higher than she can point)
+    }
     if (t > 30 && boat.speed < 0.8 && Math.abs(wrap(boat.heading - F)) < 75 * D) want = F + tack * 85 * D;   // lost way in stays: bear off and gather speed
     t += h; SHARED.time.value = t; if (n % 30 === 0) ocean.update(t, p); if (plan) plan.dt = h;
     boat.update(h, t, { rudder: Math.max(-1, Math.min(1, 3 * wrap(want - boat.heading) - 1.5 * boat.yawRate)), trim: 0, crewed: true });
@@ -65,9 +73,16 @@ export function sail(leg, tierId, wind, back = false, h = 1 / 30, max = 5400) {
 }
 if (process.argv[1].endsWith('crossings-node.mjs')) {
   const boats = arg('boats', 'cutter,sloop,catamaran').split(','), winds = arg('winds', 'place,fair,foul').split(','), only = arg('only', ''), dt = 1 / Number(arg('dt', 30)), out = [];
-  for (const L of LEGS) { if (only && !only.split(',').includes(L.id)) continue; if (!only && L.long && winds.length > 1) continue;
-    for (const b of boats) for (const w of winds) for (const back of (w === 'place' ? [false, true] : [false])) {
-      const T0 = Date.now(), r = sail(L, b, w, back, dt); out.push({ leg: L.id, name: L.name, boat: b, wind: w, back, ...r });
-      console.log(`${(back ? L.name + ' (back)' : L.name).padEnd(44)} ${b.padEnd(10)} ${w.padEnd(6)} ${r.ok ? r.min.toFixed(1) : 'NOT IN'} min, open ${r.open.toFixed(1)}, ${r.km.toFixed(2)} km, ${r.kn.toFixed(2)} m/s, ${r.tacks} tacks${r.aground > 0.05 ? `, stopped ${r.aground.toFixed(1)} min` : ''}${r.ok ? '' : ' ' + r.end}  [${((Date.now() - T0) / 1000).toFixed(1)} s]`); } }
+  const jobs = [];
+  for (const L of LEGS) { if (only && !only.split(',').includes(L.id)) continue; // (the long leg: only in the prevailing wind, unless it is asked for by name)
+    for (const b of boats) for (const w of (!only && L.long && winds.length > 1 ? winds.filter((q) => q === 'place') : winds)) for (const back of (w === 'place' ? [false, true] : [false])) jobs.push({ L, b, w, back }); }
+  // --part=k/n: every n-th run of the same list, so that the n parts together sail all of it once
+  const [k, n] = arg('part', '1/1').split('/').map(Number);
+  if (!(n >= 1 && k >= 1 && k <= n)) throw new Error('--part=k/n with 1 <= k <= n');
+  for (const { L, b, w, back } of jobs.filter((_, i) => i % n === k - 1)) {
+    const T0 = Date.now(), r = sail(L, b, w, back, dt); out.push({ leg: L.id, name: L.name, boat: b, wind: w, back, ...r });
+    console.log(`${(back ? L.name + ' (back)' : L.name).padEnd(44)} ${b.padEnd(10)} ${w.padEnd(6)} ${r.ok ? r.min.toFixed(1) : 'NOT IN'} min, open ${r.open.toFixed(1)}, ${r.km.toFixed(2)} km, ${r.kn.toFixed(2)} m/s, ${r.tacks} tacks${r.aground > 0.05 ? `, stopped ${r.aground.toFixed(1)} min` : ''}${r.ok ? '' : ' ' + r.end}  [${((Date.now() - T0) / 1000).toFixed(1)} s]`); }
+  console.log(`part ${k} of ${n}: ${out.length} of ${jobs.length} runs, ${out.filter((q) => !q.ok).length} not in`);
+  if (out.some((q) => !q.ok)) process.exitCode = 1;   // a crossing she does not finish is a failure
   const f = arg('out', ''); if (f) writeFileSync(f, JSON.stringify(out));
 }

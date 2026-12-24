@@ -83,6 +83,17 @@ for (gear = 0; gear < 4; gear++) {
   prev = null; R.place('swim', q.x, q.z, Math.atan2(R.boat.position.x - q.x, R.boat.position.z - q.z)); run('treading', 0.5); R.press('KeyE'); R.step(DT); prev = null; let n = 0; while (P.debug.st.transit && n++ < 900) { const o = P.back.w >= 1; run(o ? 'slung' : 'slinging', DT * 6, { from: 0 }); if (P.mode === 'helm') break; }
   { prev = null; P.setMode('crew'); run('on deck', 1.5, { from: 0.7 }); keys('KeyW'); run('on deck walking', 0.6, { from: 0.2 }); keys(); } R.hold = null;
 }
+// ---- close quarters: under a roof, and up to a wall
+const { HOLD, REACH } = await import('../../spearhold.js');
+for (gear = 0; gear < 4; gear++) {
+  const K = kit.K; K.gear = GEAR[gear]; K.bands = GEAR[gear].bands ?? 1; K.loading = false; P.tool = 'spear'; const keys = (...k) => R.keysTo(k), H = P.debug.anim.hold, rc = gear >= 2 ? REACH.gun : REACH.pole, ahead = () => Math.hypot(H.dir.x, H.dir.z) * rc.tip;
+  prev = null; P.solidAt = null; R.place('walk', ...spots.land, 0.7); run('standing', 1.2, { from: 0.8 }); keys('KeyW'); run('walking', 0.8); P.solidAt = (x, y) => y > P.position.y + 2.4; run('going in', 0.5, { from: 0 }); run('indoors walking', 0.8); const a1 = ahead(); keys(); run('indoors standing', 0.8); const a2 = ahead(); P.solidAt = null; run('coming out', 0.8, { from: 0 });
+  ok(GEAR[gear].id + ' indoors: upright and out of the way', a1 < 0.35 && a2 < 0.35, `${a1.toFixed(2)} ${a2.toFixed(2)} m ahead`);
+  // a wall 1 m high enough, across his way: walked up to, the point is never in it
+  const was = W.boxesNear, s = Math.sin(0.7), c = Math.cos(0.7); R.place('walk', ...spots.land, 0.7); for (let i = 0; i < 40; i++) R.step(DT); const wx = P.position.x + s * 3.2, wz = P.position.z + c * 3.2; W.boxesNear = () => [{ x: wx, z: wz, hw: 3, hd: 0.1, rot: 0.7, top: 99 }];
+  prev = null; keys('KeyW'); let in_ = 0; for (let i = 0; i < 150; i++) { R.step(DT); if (process.env.WL && i % 6 === 0) console.log(i, (P.debug.st.close||0).toFixed(2), H.dir.y.toFixed(2), (((P.position.x - wx) * s + (P.position.z - wz) * c)).toFixed(2)); const g = H.grip, p = V().copy(g).addScaledVector(H.dir, rc.tip), f = (p.x - wx) * s + (p.z - wz) * c; in_ = Math.max(in_, f + 0.1); } keys(); run('at a wall', 0.6); W.boxesNear = was;
+  ok(GEAR[gear].id + ' at a wall: the point never goes into it', in_ < 0.02, `${in_.toFixed(2)} m`);
+}
 // (hauling on land: the shaft comes out of the sand it was shot into)
 // (reloading: the butt rests on the hip, so it may touch)
 const LIM = { head: 0.01, trunk: 0.008, legs: 0.008 };

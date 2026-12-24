@@ -1239,8 +1239,8 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       case 'retract': pitchT = 0.9; w = 6; break;
     }
     // critically damped pitch spring; its acceleration drives the blank's inertial flex
-    const acc = w * w * (pitchT - pitch) - 2 * w * pitchV;
-    pitchV += acc * dt; pitch += pitchV * dt;
+    const v0 = pitchV, n = Math.max(1, Math.ceil(dt * 120)), hs = dt / n; for (let i = 0; i < n; i++) { pitchV += (w * w * (pitchT - pitch) - 2 * w * pitchV) * hs; pitch += pitchV * hs; }   // (in small steps: at 30 frames a second the rod of a cast sprang back upright)
+    const acc = dt > 0 ? (pitchV - v0) / dt : 0;
     yaw += wrap(yawT - yaw) * Math.min(1, dt * (state === 'whip' ? 20 : 9));
     return acc;
   }
