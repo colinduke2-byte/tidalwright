@@ -2558,7 +2558,7 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
   const rig = lines.filter((l) => l[4] !== 'mast').map(([a, b, r0, r1]) => ({ a, b, r: Math.max(r0, r1) }));
   // The mast itself: the cloth aft of the luff keeps at least this far off its axis (a short row near the head would
   // otherwise have its first points inside it).
-  const ml = lines.find((l) => l[4] === 'mast'), mastR = ml ? (y) => lerp(ml[2], ml[3], clamp((y - ml[0].y) / (ml[1].y - ml[0].y || 1), 0, 1)) + 0.012 : null;
+  const ml = lines.find((l) => l[4] === 'mast'), mastN = ml ? Float64Array.of(ml[2], ml[3], ml[0].y, ml[1].y - ml[0].y || 1) : null;   // (its radius below and above, its foot, its height)
   let y0 = Infinity, y1 = -Infinity;
   for (const l of rig) { y0 = Math.min(y0, l.a.y, l.b.y); y1 = Math.max(y1, l.a.y, l.b.y); }
   const nb = Math.max(1, Math.ceil((y1 - y0) / CLEAR.bin)), lim = [new Float32Array(nb + 1), new Float32Array(nb + 1)];   // [−x side, +x side]
@@ -2591,17 +2591,27 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
   // rad for each metre away from a tighter one (it only ever gets tighter by this, so nothing new comes near a wire).
   for (const L of lim) { const d = CLEAR.up * CLEAR.bin; for (let k = 1; k <= nb; k++) L[k] = Math.min(L[k], L[k - 1] + d); for (let k = nb - 1; k >= 0; k--) L[k] = Math.min(L[k], L[k + 1] + d); }
   const topLim = [lim[0][nb], lim[1][nb]];
-  const limAt = (side, y) => { const k = Math.round((y - y0) / CLEAR.bin); return k < 0 ? CLEAR.open : k > nb ? Math.min(CLEAR.open, topLim[side] + (k - nb) * CLEAR.bin * CLEAR.up) : lim[side][k]; };
+  // (fit asks these for every point of the cloth, every frame: height, and distance off the axis for the last, come in NUM[0] and NUM[1], the answers go back in NUM: regs.js)
+  // lim3In: the tightest limit at a height and within half a row above and below it, for the -x side (NUM[0]) and the +x side (NUM[1]).
+  const lim3In = () => {
+    const y = NUM[0]; let a0 = Infinity, a1 = Infinity;
+    for (let q = 0; q < 3; q++) {
+      const k = Math.round(((q === 0 ? y : q === 1 ? y + CLEAR.row : y - CLEAR.row) - y0) / CLEAR.bin);
+      const v0 = k < 0 ? CLEAR.open : k > nb ? Math.min(CLEAR.open, topLim[0] + (k - nb) * CLEAR.bin * CLEAR.up) : lim[0][k], v1 = k < 0 ? CLEAR.open : k > nb ? Math.min(CLEAR.open, topLim[1] + (k - nb) * CLEAR.bin * CLEAR.up) : lim[1][k];
+      a0 = Math.min(a0, v0); a1 = Math.min(a1, v1);
+    }
+    NUM[0] = a0; NUM[1] = a1;
+  };
   // The widest angle from aft at which a point of cloth rho off the axis at height y keeps clear of every wire point near
   // the axis within a row above or below (measured across, at its own height); 0 (straight aft) where none does.
-  const nearLim = (side, y, rho) => {
-    let best = CLEAR.open; const k0 = Math.max(0, Math.round((y - CLEAR.row - y0) / CLEAR.bin)), k1 = Math.min(nb, Math.round((y + CLEAR.row - y0) / CLEAR.bin));
+  const nearLimIn = (side) => {
+    const y = NUM[0], rho = NUM[1]; let best = CLEAR.open; const k0 = Math.max(0, Math.round((y - CLEAR.row - y0) / CLEAR.bin)), k1 = Math.min(nb, Math.round((y + CLEAR.row - y0) / CLEAR.bin));
     for (let k = k0; k <= k1; k++) { const L = near[side][k];
       for (let q = 0; q < L.length; q += 3) {
         const rw = L[q], D = L[q + 2], c = (rho * rho + rw * rw - D * D) / (2 * rho * rw); if (c >= 1) continue;
         const a = Math.max(0, L[q + 1] - (c <= -1 ? Math.PI : Math.acos(c))); if (a < best) best = a;
       } }
-    return best;
+    NUM[0] = best;
   };
   // The boom stop: the boom (and the luff above it, which turns with it) must clear every wire from the gooseneck up.
   const stop = [CLEAR.open, CLEAR.open];
@@ -2635,14 +2645,14 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
         let X = xa, Y = y0_ * ct - za * stt / k, Z = k * y0_ * stt + za * ct;   // relative to the gooseneck
         const yb = Y + py; let rho = Math.hypot(X, Z);
         if (rho > 1e-4) {
-          if (j > 0 && mastR) rho = Math.max(rho, mastR(yb));
+          if (j > 0 && mastN !== null) { const f = Math.max(0, Math.min(1, (yb - mastN[2]) / mastN[3])); rho = Math.max(rho, (1 - f) * mastN[0] + f * mastN[1] + 0.012); }
           let ang = Math.atan2(-X, -Z);
           // the tightest stop within half a row above and below: an edge of cloth between two rows cannot cut across
           // a wire that ends between them (a lower shroud at its tang, where a deep reef puts the head)
-          const hi = Math.min(limAt(0, yb), limAt(0, yb + CLEAR.row), limAt(0, yb - CLEAR.row)), lo = -Math.min(limAt(1, yb), limAt(1, yb + CLEAR.row), limAt(1, yb - CLEAR.row));
+          NUM[0] = yb; lim3In(); const hi = NUM[0], lo = -NUM[1];
           // pressed on the rig it eases into the stop, so its belly rounds off against the wires and does not crease along a line
           if (ang > hi - CLEAR.press) ang = hi - CLEAR.press + CLEAR.press * Math.tanh((ang - hi + CLEAR.press) / CLEAR.press); else if (ang < lo + CLEAR.press) ang = lo + CLEAR.press - CLEAR.press * Math.tanh((lo + CLEAR.press - ang) / CLEAR.press);
-          if (rho < CLEAR.near + CLEAR.gap + 0.03) { const n = nearLim(ang >= 0 ? 0 : 1, yb, rho); if (ang > n) ang = n; else if (ang < -n) ang = -n; }
+          if (rho < CLEAR.near + CLEAR.gap + 0.03) { NUM[0] = yb; NUM[1] = rho; nearLimIn(ang >= 0 ? 0 : 1); const n = NUM[0]; if (ang > n) ang = n; else if (ang < -n) ang = -n; }
           if (bs && j > 0 && yb < bs.top.y && yb > bs.bot.y) {   // the backstay, straight aft of the mast at this height
             const f = (yb - bs.top.y) / (bs.bot.y - bs.top.y), rb = (mastZ - (bs.top.z + (bs.bot.z - bs.top.z) * f));
             const need = (CLEAR.gap + 0.02) / Math.max(rho, 0.3);

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { PALETTE, makeToonMaterial, LAYER } from './shared.js';
 import { buildCharacter, buildCharacterSteps, poseSeated, poseAtWheel } from './character.js';
 import { audio } from './audio.js';
+import { HY, hypot3In } from './hypot.js';
 import * as GEAR from './boatgear.js';   // rods, outriggers, the davit, the gun, the chests
 import { buildDeckFittings } from './galley.js';   // the grill and the smoker (docs/BOATS.md section 3)
 import * as JUNKS from './junk.js';              // the junk-rigged trader's own builders and her battened sails (docs/BOATS.md, fleet wave 2)
@@ -987,7 +988,7 @@ export function sailNormals(mesh) {
       const d = (i0 + j) * 3, u = (i1 + j) * 3;
       const ax = P[r] - P[l], ay = P[r + 1] - P[l + 1], az = P[r + 2] - P[l + 2], bx = P[u] - P[d], by = P[u + 1] - P[d + 1], bz = P[u + 2] - P[d + 2];
       let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-      const nl = Math.hypot(nx, ny, nz);
+      HY[0] = nx; HY[1] = ny; HY[2] = nz; hypot3In(); const nl = HY[0];
       if (nl > 1e-9) { N[o] = nx / nl; N[o + 1] = ny / nl; N[o + 2] = nz / nl; }
       else if (i > 0) { N[o] = N[o - W * 3]; N[o + 1] = N[o + 1 - W * 3]; N[o + 2] = N[o + 2 - W * 3]; }
       else { N[o] = 1; N[o + 1] = 0; N[o + 2] = 0; }

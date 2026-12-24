@@ -10,7 +10,12 @@ const M = [];
 /** What is in `t` against what was sent; copies it over and says whether anything is new. */
 function fresh(t, c, n) { let d = false; for (let i = 0; i < n; i++) if (t[i] !== c[i]) { c[i] = t[i]; d = true; } return d; }
 function take(v, t, n) {
-  if (v.toArray !== undefined) { v.toArray(t, 0); return; }   // (a vector's own method knows its own shape; reading .x of ten kinds of object here is what makes the garbage)
+  // (each class in a line of its own: a line that meets ten kinds of object, or a toArray that is given ten kinds of array, hands every number over as an object)
+  if (v.isVector3 === true) { t[0] = v.x; t[1] = v.y; t[2] = v.z; return; }
+  if (v.isColor === true) { t[0] = v.r; t[1] = v.g; t[2] = v.b; return; }
+  if (v.isVector4 === true) { t[0] = v.x; t[1] = v.y; t[2] = v.z; t[3] = v.w; return; }
+  if (v.isVector2 === true) { t[0] = v.x; t[1] = v.y; return; }
+  if (v.toArray !== undefined) { v.toArray(t, 0); return; }
   if (v.x !== undefined) { t[0] = v.x; t[1] = v.y; if (n > 2) t[2] = v.z; if (n > 3) t[3] = v.w; } else if (v.r !== undefined) { t[0] = v.r; t[1] = v.g; t[2] = v.b; } else for (let i = 0; i < n; i++) t[i] = v[i];
 }
 function v2(gl, v) { const t = T[2]; take(v, t, 2); if (fresh(t, this.cache, 2)) gl.uniform2fv(this.addr, this.cache); }
@@ -25,7 +30,11 @@ function gather(u, v, n) {
   if (v instanceof Float32Array) return v.length === u.cache.length ? v : null;
   const t = M[u.cache.length] ??= new Float32Array(u.cache.length);
   if (typeof v[0] === 'number') return null;
-  for (let i = 0; i < u.size; i++) v[i].toArray(t, i * n);
+  for (let i = 0, o = 0; i < u.size; i++, o += n) {
+    const q = v[i];
+    if (q.isVector3 === true) { t[o] = q.x; t[o + 1] = q.y; t[o + 2] = q.z; } else if (q.isColor === true) { t[o] = q.r; t[o + 1] = q.g; t[o + 2] = q.b; } else if (q.isVector4 === true) { t[o] = q.x; t[o + 1] = q.y; t[o + 2] = q.z; t[o + 3] = q.w; }
+    else if (q.elements !== undefined) t.set(q.elements, o); else q.toArray(t, o);
+  }
   return t;
 }
 const arr = (n, send, own) => function (gl, v, textures) { const t = gather(this, v, n); if (t === null) { own.call(this, gl, v, textures); this.cache.fill(NaN); } else if (fresh(t, this.cache, t.length)) send(gl, this.addr, this.cache); };

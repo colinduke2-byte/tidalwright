@@ -216,7 +216,7 @@ class Population {
     // Every field there will ever be, for every species in the same order: with a dozen kinds of population each reading of a number in
     // the frame's loops went through a look-up that hands it over in an object of its own.
     this.arcP = this.archAttr = this.cap = this.wasUp = this.slot = this.floorFn = this.hStart = this.hIdx = this.hCell = null; this.hMask = 0; this.owed = 0; this.bigBody = false; this.bigIdx = 0;
-    this.num = Float64Array.of(-(B.minWater ?? 2), sp.length, sp.show ?? 1, B.radius ?? 1, B.turn ?? 1, B.leash ?? 40, B.pull ?? NaN);   // (and the species' own numbers, whose objects come in many shapes: need, length, show, radius, turn, leash, pull)
+    this.num = Float64Array.of(-(B.minWater ?? 2), sp.length, sp.show ?? 1, B.radius ?? 1, B.turn ?? 1, B.leash ?? 40, B.pull ?? NaN, B.above ?? NaN);   // (and the species' own numbers, whose objects come in many shapes: need, length, show, radius, turn, leash, pull, above)
     // Meshes are built lazily (build()) when the species can turn up near the player and disposed a while after it
     // cannot (createSeaLife streams them), so 260 species cost only what the zones around the player need.
     this.mesh = null; this.far = null; this.swimAttr = null; this.farSwim = null; this.bendAttr = null; this.farBend = null; this.idle = 0; this.queued = false;
@@ -353,14 +353,14 @@ class Population {
   // A step onto seabed gy is refused when the water there is too shallow (and no deeper than here),
   // or when the seabed rises faster than the animal can climb this frame.
   blocked(gy, gHere, sc, y, climb) { return (!this.bandAt(gy, sc) && gy > gHere - 0.005) || this.floorAt(gy, sc) > y + climb; }
-  pickDepth(x, z) {
-    const gy = this.floor(x, z);
-    this.bandAt(gy, this.sp.show ?? 1);
+  pickDepth(x, z) { NUM[0] = x; NUM[1] = z; this.pickDepthIn(); return NUM[0]; }
+  pickDepthIn() {   // (the place, and the answer, in NUM: regs.js)
+    this.grid.qIn(); const gy = NUM[0], hh = this.halfH * this.num[2]; this.bTop = -0.6 - hh; this.bBot = gy + 0.4 + hh * 1.6;   // (bandAt)
     const top = this.bTop, bottom = this.bBot;
     let d0 = this.sp.depth[0], d1 = this.sp.depth[1];
     if (this.rises && ENV.night > 0.5) { d0 = Math.max(-1.5, d0 * 0.25); d1 = Math.min(d0 - 1, d1 * 0.35); }   // deep fish come up at night
-    const y = this.B.above != null ? gy + this.B.above * (1 - 0.55 * this.sl) : d0 + (d1 - d0) * this.r();
-    return bottom > top ? top : clamp(y, bottom, top);
+    const above = this.num[7], y = above === above ? gy + above * (1 - 0.55 * this.sl) : d0 + (d1 - d0) * this.r();
+    NUM[0] = bottom > top ? top : Math.min(top, Math.max(bottom, y));
   }
 
   /** True when a big animal (a whale, a large shark) of length L put at (x, z) would sit inside another big one already present. */
@@ -483,13 +483,13 @@ class Population {
 
   // Move the group's home point (the thing members follow). Vertical moves are rate limited and the
   // home velocity is capped so members never get a sudden kick.
-  moveHome(g, dt, t, F) {
-    const B = this.B, sp = this.sp, ox = g.hx, oy = g.hy, oz = g.hz, M = this.num, show = M[2], len = M[1], rad = M[3];
+  moveHome(g, t, F) {   // (dt: this.dtw)
+    const dt = this.dtw, B = this.B, sp = this.sp, ox = g.hx, oy = g.hy, oz = g.hz, M = this.num, show = M[2], len = M[1], rad = M[3];
     const need = M[0], vr = this.vr * 0.6;
     let ty;
     if (B.kind === 'reef') {
       g.hx = g.cx + Math.sin(t * 0.07 + g.seed) * 1.5; g.hz = g.cz + Math.cos(t * 0.05 + g.seed) * 1.5;
-      ty = this.pickDepth(g.hx, g.hz);
+      NUM[0] = g.hx; NUM[1] = g.hz; this.pickDepthIn(); ty = NUM[0];
     } else if (B.kind === 'patrol') {
       g.ang += dt * sp.speed[0] / g.R * g.dir;
       const R = g.R * (1 + 0.3 * Math.sin(g.ang * 2 + g.seed));
@@ -533,8 +533,8 @@ class Population {
         g.hx += Math.sin(g.head) * speed * dt; g.hz += Math.cos(g.head) * speed * dt;
       }
       g.tyT -= dt;
-      if (g.tyT < 0) { g.tyT = 8 + this.r() * 12; g.ty = this.pickDepth(g.hx, g.hz); }
-      if (B.above != null) g.ty = this.pickDepth(g.hx, g.hz);
+      if (g.tyT < 0) { g.tyT = 8 + this.r() * 12; NUM[0] = g.hx; NUM[1] = g.hz; this.pickDepthIn(); g.ty = NUM[0]; }
+      if (B.above != null) { NUM[0] = g.hx; NUM[1] = g.hz; this.pickDepthIn(); g.ty = NUM[0]; }
       NUM[0] = g.hx; NUM[1] = g.hz; this.grid.qIn(); this.bTop = -0.6 - this.halfH * show; this.bBot = NUM[0] + 0.4 + this.halfH * show * 1.6;   // (bandAt)
       ty = this.bBot > this.bTop ? this.bTop : Math.min(this.bTop, Math.max(this.bBot, g.ty));
     }
@@ -587,7 +587,7 @@ class Population {
         // again and the group was searched for a new one every frame (about 10 ms a step on Emberpeak). Look again in 4 s.
         else if ((g.hx - F.x) ** 2 + (g.hz - F.z) ** 2 > 150 * 150) g.retry = 4;
       }
-      this.moveHome(g, dt, t, F);
+      this.moveHome(g, t, F);
       const nearHull = HULL.on && Math.hypot(g.hx - HULL.x, g.hz - HULL.z) < g.ext + this.reach + HULL.hl + Math.abs(HULL.mid) + 6 + HULL.sp * 1.5;   // (bodies of this group can reach her this frame or in the next 1.5 s)
       const hunts = this.small ? huntersNear(g.hx, g.hz, g.ext) : null, hunted = hunts !== null && hunts.length > 0;
       const multi = g.i1 - g.i0 > 1 && !this.big;
