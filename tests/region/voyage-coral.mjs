@@ -1,22 +1,25 @@
-// The first voyage toward the far coral chain in the real page (Phase 12 task 3.1). One headless browser:
-//   node --import ./tests/zone/on-index.mjs tests/region/voyage-coral.mjs            (to 30 km past the home ring, a few minutes)
-//   node --import ./tests/zone/on-index.mjs tests/region/voyage-coral.mjs --full     (on to the chain and landfall off the Gate; long)
-// A new game, on its seventh day, at the tavern: "Buy Tam a drink" (a real click) puts the chain on the world chart as heard of.
-// The map (M), its World button, the Destination list and "Set waypoint" (real clicks) set the waypoint at Ringwater's Gate. The
-// boat is put at the helm inside the home ring on the course keeper, the watch is stood through voyage.start() (the pause menu's
-// call) and she sails the watch's own passage out over the ring and across the open sea, the origin shifting under her.
-// Checks: the rumour and the chart; the waypoint the planner set is the Gate's global place, and the map's waypoint stays on it
-// through every origin shift; the voyage made over the ring is bound for the chain with that destination; a waypoint clicked on
-// the map at sea (map.setWaypoint) keeps its water through a later shift; no console errors. With --full: on to the chain's ring,
-// the region loads, she anchors off the Gate and landfall closes the voyage.
+// The first voyage to the far coral chain in the real page, as a player makes it in the one connected sea. One headless browser, some minutes:
+//   node --import ./tests/zone/on-index.mjs tests/region/voyage-coral.mjs
+// A new game, on its seventh day, at the tavern: "Buy Tam a drink" (a real click) puts the chain on the world chart as heard of, and what he says
+// of its bearing and distance is true. The map (M), its World button, the Destination list and "Set waypoint" (real clicks): the plan gives the true
+// distance and bearing to the Gate, asks for no stores (a day's sail, not a passage) and the waypoint lies on the Gate. She then sails there from the
+// Lantern Cays under her own sails with the course keeper, every step the game's own: the boat is put off the Cays, nothing after that is moved by hand.
+// On the way: a standing watch is refused in plain words (it needs land over 3 km off, and there is none that far off on this crossing), the sea
+// stays one sea (no crossing, no shift of the origin, no voyage record, no stores), a waypoint clicked on the map at sea stays on its water, the
+// chain's people and life are fetched before she is there, its tables rule off the Gate and the chart then says charted. Anchored in the lagoon she
+// has made landfall: once, from home to the coral chain, with no log leg and nothing left open. The save keeps it. No console errors.
+//
+// What the far-off chain of Phase 12 asked for and has no meaning now: a distance over 100 km and the stores for it, the watch that carried her over
+// the home ring, the voyage record bound for the chain, the origin's shifts on the way and the waypoint held through them. The open sea outside the
+// one sea still has them: tests/region/voyage-e2e.mjs, shift-sail.mjs and tests/voyage/ sail there.
 import { open } from '../dive/harness.mjs';
 
-const FULL = process.argv.includes('--full');
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); if (!cond) fails++; };
+const t0 = Date.now(), secs = () => Math.round((Date.now() - t0) / 1000);
 
 const h = await open('index.html', 'play=1&hour=10&mute=1', { width: 960, height: 540 });
-h.page.setDefaultTimeout(240000);
+h.page.setDefaultTimeout(900000);
 await h.ev(() => { window.__tw.freeze = true; window.__tw.noRender = true; });
 const click = async (sel) => { const b = await h.page.$(sel); if (!b) return false; await b.click(); return true; };
 
@@ -24,18 +27,20 @@ const click = async (sel) => { const b = await h.page.$(sel); if (!b) return fal
 await h.ev(() => { const g = window.__tw.state.g; g.day = 7; g.money = 500; window.__tw.town.openPanel('tavern'); });
 const clicked = await click('.twt-panel [data-act="rumour"]');
 const T1 = await h.ev(async () => {
-  const tw = window.__tw, g = tw.state.g, out = {};
-  out.heard = g.chart && g.chart.regions && g.chart.regions.coral ? g.chart.regions.coral.state : null;
-  if (!out.heard) return { ...out, text: (document.querySelector('.twt-panel') || {}).textContent || 'no panel', approaches: [] };
+  const tw = window.__tw, g = tw.state.g, out = {}, panel = document.querySelector('.twt-panel'), { ISLANDS } = await import('/atlas.js'), { PART_AREA, ONE } = await import('/places.js');
+  out.one = ONE; out.heard = g.chart?.regions?.coral?.state ?? null; out.paid = 500 - g.money;
   out.text = (document.querySelector('.twt-panel blockquote') || {}).textContent || '';
-  out.note = document.querySelector('.twt-panel') ? document.querySelector('.twt-panel').textContent.includes('The far sea is on your world chart now') : false;
+  out.note = !!panel && panel.textContent.includes('It is on your world chart now (M, then World).');
+  const T = ISLANDS.find((I) => I.id === 'gullhaven') || ISLANDS.find((I) => /gull/i.test(I.name || '')), A = PART_AREA.coral;
+  out.from = T && { x: T.x, z: T.z }; out.km = T && Math.hypot(A.x - T.x, A.z - T.z) / 1000; out.brg = T && (Math.atan2(A.x - T.x, -(A.z - T.z)) * 180 / Math.PI + 360) % 360;
   tw.town.closePanel();
-  for (let i = 0; i < 100 && !((g.chart.regions.coral || {}).approaches || []).length; i++) await new Promise((r) => setTimeout(r, 50));
-  out.approaches = (g.chart.regions.coral.approaches || []).map((a) => a.id);
-  out.name = g.chart.regions.coral.name;
+  for (let i = 0; i < 200 && !(g.chart?.regions?.coral?.approaches || []).length; i++) await new Promise((r) => setTimeout(r, 50));
+  out.approaches = (g.chart?.regions?.coral?.approaches || []).map((a) => a.id); out.name = g.chart?.regions?.coral?.name;
   return out;
 });
-ok('a real click on "Buy Tam a drink" on day 7 tells of the far coral chain', clicked && /coral islands about \d+ km south-west of here/.test(T1.text), T1.text.slice(0, 90));
+const said = /coral islands about (\d+) km ([a-z-]+) of here/.exec(T1.text), DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+ok('a real click on "Buy Tam a drink" on day 7 tells of the far coral chain, for the price of a drink', clicked && !!said && T1.paid > 0, T1.text.slice(0, 110));
+ok('what he says is true: the distance to the nearest ten kilometres, the bearing to its eighth of the compass', !!said && Math.abs(+said[1] - T1.km) <= 5 && Math.abs(((DIRS.indexOf(said[2]) * 45 - T1.brg + 540) % 360) - 180) <= 23, `${T1.km?.toFixed(1)} km, ${T1.brg?.toFixed(0)} degrees`);
 ok('it puts the chain on the world chart as heard of, and the tavern says so', T1.heard === 'heard' && T1.note);
 ok('its name and approaches come from the package', T1.name === 'The far coral chain' && T1.approaches.length >= 3, T1.approaches.join());
 
@@ -48,102 +53,84 @@ if (gateKey) await h.page.selectOption('.twwc select', gateKey);
 const planText = await h.ev(() => (document.querySelector('.twwc .twwc-plan') || {}).textContent || '');
 await click('.twwc [data-a="wp"]');
 const W1 = await h.ev(async () => {
-  const tw = window.__tw, g = tw.state.g, C = (await import('/regions/coral/region.js')).default;
-  const gate = C.approaches.find((a) => a.id === 'ringwater-gate');
-  const out = { wp: g.waypoint && { ...g.waypoint }, want: { x: C.at.x + gate.x, z: C.at.z + gate.z }, mapWp: tw.map.waypoint };
+  const tw = window.__tw, g = tw.state.g, C = (await import('/regions/coral/region.js')).default, gate = C.approaches.find((a) => a.id === 'ringwater-gate'), B = tw.boat.position;
+  const out = { wp: g.waypoint && { ...g.waypoint }, want: { x: C.at.x + gate.x, z: C.at.z + gate.z }, mapWp: tw.map.waypoint && { x: tw.map.waypoint.x, z: tw.map.waypoint.z } };
+  out.km = Math.hypot(out.want.x - B.x, out.want.z - B.z) / 1000; out.brg = (Math.atan2(out.want.x - B.x, -(out.want.z - B.z)) * 180 / Math.PI + 360) % 360;
   tw.map.close(); if (tw.map.isOpen) tw.map.close();
   return out;
 });
 ok('the World button opens the chart and the Destination list offers the chain\'s approaches', opened && optVals.filter((v) => v.startsWith('coral:')).length === T1.approaches.length && !!gateKey, optVals.join(' '));
-ok('the plan for the Gate gives a distance over 100 km and the stores', /Distance\s*1\d\d km/.test(planText) && planText.includes('Stores needed'), planText.slice(0, 120));
-ok('"Set waypoint" sets the Gate as the planner does: its region and its global place', W1.wp && W1.wp.region === 'coral' && W1.wp.gx === Math.round(W1.want.x) && W1.wp.gz === Math.round(W1.want.z), JSON.stringify(W1.wp));
-ok('the map shows that waypoint from home, at its global place', W1.mapWp && Math.abs(W1.mapWp.x - W1.wp.gx) < 1 && Math.abs(W1.mapWp.z - W1.wp.gz) < 1, JSON.stringify(W1.mapWp));
+const pk = /Distance\s*([\d.]+) km/.exec(planText), pb = /Bearing\s*(\d+)/.exec(planText);
+ok('the plan for the Gate gives the true distance and bearing, and how long she is at sea', !!pk && Math.abs(+pk[1] - W1.km) < 0.2 && !!pb && Math.abs(+pb[1] - W1.brg) <= 1 && /At sea\s*about/.test(planText), planText.replace(/\s+/g, ' ').slice(0, 160));
+ok('and asks for no stores: it is a day\'s sail in the one sea', !!planText && !planText.includes('Stores needed'));
+ok('"Set waypoint" sets the Gate, and the map shows it there', !!W1.wp && Math.hypot(W1.wp.x - W1.want.x, W1.wp.z - W1.want.z) < 1 && !!W1.mapWp && Math.hypot(W1.mapWp.x - W1.want.x, W1.mapWp.z - W1.want.z) < 1, JSON.stringify(W1.wp));
 
-// ---- 3. stand a watch and sail out toward the chain ----
-const S = await h.ev(async () => {
-  const tw = window.__tw, B = tw.boat, V = window.__twVoyage, g = tw.state.g, out = {};
-  const O = await import('/origin.js'), Rg = await import('/region.js'), { ringOf } = await import('/regions/loader.js'), HOME = (await import('/regions/home/region.js')).default;
-  const gl = () => [B.position.x + O.ORIGIN.x, B.position.z + O.ORIGIN.z];
-  const tick = () => new Promise((r) => setTimeout(r, 0));
-  const E = window.__vc = { O, Rg, gl, tick, shifts: [], restarts: 0, whys: [] };
-  E.frame = (dt) => { const seq = O.ORIGIN.seq; tw.advance(dt, dt); if (O.ORIGIN.seq !== seq) { tw.map.update(0); const w = tw.map.waypoint;   // (the page's frame runs map.update after the step; advance() runs the step alone)
- E.shifts.push({ origin: [O.ORIGIN.x, O.ORIGIN.z], wp: w && [w.x + O.ORIGIN.x, w.z + O.ORIGIN.z] }); } };
-  E.ensureWatch = () => { if (V.on) return true; const c = V.canStart(); if (!c.ok) { E.whys.push(c.text); return false; } const r = V.start(); if (r.ok) E.restarts++; return r.ok; };
-  E.sail = async (until, max, h = 1 / 30, batch = 1) => { for (let i = 0; i < max && !until(); i += batch) { E.ensureWatch(); for (let k = 0; k < batch; k++) E.frame(h); await tick(); } return until(); };
-  tw.player.setMode('helm');
-  tw.yard.record.up = { ...(tw.yard.record.up || {}), vane: 2 };   // a course keeper aboard (shipyard.js up('vane') >= 2)
-  if (tw.yard.shown && tw.yard.shown !== tw.yard.record) tw.yard.shown.up = { ...(tw.yard.shown.up || {}), vane: 2 };   // (on the boat that is drawn)
-  tw.weather.force('calm', { instant: true });
-  for (let i = 0; i < 30; i++) E.frame(1 / 30);   // (the yard dresses her again for the new part, which lets go of the vane: set it after)
-  const to = { x: g.waypoint.gx, z: g.waypoint.gz }, d = Math.hypot(to.x, to.z), ux = to.x / d, uz = to.z / d, rr = ringOf(HOME) - 900;
-  B.position.set(ux * rr, 0, uz * rr); B.speed = 3;
-  const hdg = Math.atan2(to.x - B.position.x, to.z - B.position.z), P = tw.yard.pilot; P.on = true; P.compass = true; P.hdg = hdg; B.heading = hdg;
-  tw.cam.reset(hdg); tw.cam.settle();
-  const msgs = []; tw.state.on('message', (m) => msgs.push(m));
-  for (let i = 0; i < 90; i++) E.frame(1 / 30);
-  out.diag = { msgs: msgs.slice(0, 4), keys: tw.keys instanceof Set ? [...tw.keys] : Object.keys(tw.keys || {}).filter((k) => tw.keys[k]),  anchored: !!B.anchored, moor: !!(B.moor && B.moor.on), crewed: B.crewed, mode: tw.player.mode, pilot: { ...P }, paused: tw.state.paused, vane: tw.yard.record.up && tw.yard.record.up.vane, shownVane: tw.yard.shown && tw.yard.shown.up && tw.yard.shown.up.vane, same: tw.yard.shown === tw.yard.record };
-  out.can = V.canStart(); const r = V.start(); out.started = r.ok && V.on; out.startText = r.text;
-  out.left = await E.sail(() => Rg.REGION.id === 'open', 6000);
-  const v = g.voyage; out.voyage = v && { from: v.from, to: v.to, sea: v.sea, dest: v.dest };
-  const x0 = Math.hypot(...gl());
-  out.out30 = await E.sail(() => Math.hypot(...gl()) > x0 + 30000, 12000, 0.1, 10);
-  out.region = Rg.REGION.id; out.origin = [O.ORIGIN.x, O.ORIGIN.z]; out.shifts = E.shifts.slice(); out.restarts = E.restarts; out.whys = E.whys.slice(-3);
-  out.wp = { ...g.waypoint }; out.mapWp = tw.map.waypoint && { ...tw.map.waypoint };
-  out.chartState = g.chart.regions.coral.state;
-  return out;
+// ---- 3. she sails there from the Lantern Cays ----
+const S0 = await h.ev(async () => {
+  const tw = window.__tw, B = tw.boat, g = tw.state.g, O = await import('/origin.js'), Rg = await import('/region.js'), { HARBOURS } = await import('/oneworld.js'), { SITES } = await import('/regions/coral/layout.js');
+  const E = window.__vc = { O, Rg, land: [], seen: new Set(), msgs: [], refused: new Set(), stood: 0, voyage: 0, landfalls: [], seq: O.ORIGIN.seq, far: 0, sys: null, ruled: null };
+  tw.state.on('landfall', (a) => E.landfalls.push({ ...a })); tw.state.on('message', (m) => E.msgs.push(String(m)));
+  const up = { ...(tw.yard.record.up || {}), vane: 2 }; tw.yard.record.up = up; if (tw.yard.shown && tw.yard.shown !== tw.yard.record) tw.yard.shown.up = { ...(tw.yard.shown.up || {}), vane: 2 };   // a course keeper aboard
+  tw.weather.force('calm', { instant: true }); tw.player.setMode('helm');
+  const P0 = HARBOURS.cays, wp = { x: g.waypoint.x, z: g.waypoint.z }, gate = SITES.gate;
+  E.path = [{ x: 5100, z: 700 }, wp, { x: gate.x, z: gate.z }, { x: gate.x + 450, z: gate.z }]; E.leg = 0;   // round the Cays' shoals, the Gate's waypoint, the pass, the lagoon
+  const hd = Math.atan2(E.path[0].x - P0.x, E.path[0].z - P0.z);
+  B.setAnchor(false); B.position.set(P0.x, 0, P0.z); B.speed = 2; B.heading = hd; if (B.restoreRig) B.restoreRig({ reef: 0, anchor: 0 });
+  for (let i = 0; i < 30; i++) tw.advance(1 / 30, 1 / 30);   // (the yard dresses her again for the new part, which lets go of the vane: set it after)
+  const P = tw.yard.pilot; P.on = true; P.compass = true; P.hdg = hd; tw.cam.reset(hd); tw.cam.settle();
+  E.from = { x: B.position.x, z: B.position.z }; E.km = 0; E.jump = 0; E.t = 0;
+  // one second of the game, steered as a player does: the course keeper's heading put on the next mark
+  E.second = async () => {
+    const M = E.path[E.leg], p = B.position; if (!P.on) { P.on = true; P.compass = true; }
+    P.hdg = Math.atan2(M.x - p.x, M.z - p.z); const x = p.x, z = p.z; tw.advance(1, 1 / 30); E.t++;
+    const d = Math.hypot(p.x - x, p.z - z); E.km += d / 1000; E.jump = Math.max(E.jump, d);
+    if (Math.hypot(M.x - p.x, M.z - p.z) < (E.leg === E.path.length - 1 ? 60 : 45)) E.leg++;
+    if (E.t % 10 === 0) { const c = window.__twVoyage.canStart(); if (c.ok) E.stood++; else E.refused.add(c.text.replace(/[\d.]+ km/, 'N km')); }
+    if (g.voyage) E.voyage++; E.seen.add(Rg.REGION.id); if (g.chart.regions.coral.state === 'charted' && !E.ruled) E.ruled = { x: p.x, z: p.z, region: Rg.REGION.id };
+    await new Promise((r) => setTimeout(r, 0));
+  };
+  E.sail = async (until, max) => { for (let i = 0; i < max && E.leg < E.path.length && !until(); i++) await E.second(); return until(); };
+  return { from: E.from, wp, chart: g.chart.regions.coral.state, region: Rg.REGION.id };
 });
-ok('the watch is stood from home toward the Gate', S.can.ok && S.started, S.can.ok && S.started ? '' : `${S.startText || S.can.text} ${JSON.stringify(S.diag)}`);
-ok('she crosses the home ring into the open sea on watch', S.left);
-ok('the voyage made over the ring is bound for the chain, its destination the Gate\'s global place', S.voyage && S.voyage.from === 'home' && S.voyage.to === 'coral' && S.voyage.sea === 1 && S.voyage.dest && S.voyage.dest.x === W1.wp.gx && S.voyage.dest.z === W1.wp.gz, JSON.stringify(S.voyage));
-ok('30 km out on the open sea, the origin shifted under her', S.out30 && S.region === 'open' && S.shifts.length >= 3, `${S.shifts.length} shifts, origin ${S.origin}, restarts ${S.restarts} ${S.whys.join(' | ')}`);
-ok('through every shift the map\'s waypoint stays on the Gate', S.shifts.every((s) => s.wp && Math.abs(s.wp[0] - W1.wp.gx) < 0.5 && Math.abs(s.wp[1] - W1.wp.gz) < 0.5), JSON.stringify(S.shifts.slice(0, 3)));
-ok('the saved waypoint is the planner\'s, untouched', JSON.stringify(S.wp) === JSON.stringify(W1.wp));
+ok('she starts off the Lantern Cays in the home sea, the chain only heard of', S0.chart === 'heard' && S0.region === 'home', JSON.stringify(S0));
 
-// ---- 4. a waypoint clicked on the map at sea keeps its water through a shift ----
+// a waypoint clicked on the map at sea stays on its water while she sails on, and the Gate's can be set again
 const M = await h.ev(async () => {
-  const tw = window.__tw, E = window.__vc, g = tw.state.g, B = tw.boat, out = {};
-  const keep = { ...g.waypoint };
-  const lx = B.position.x + Math.sin(B.heading) * 3000, lz = B.position.z + Math.cos(B.heading) * 3000;
-  tw.map.setWaypoint(lx, lz);
-  out.set = { ...g.waypoint }; const want = [Math.round(lx * 10) / 10 + E.O.ORIGIN.x, Math.round(lz * 10) / 10 + E.O.ORIGIN.z];
-  out.want = want;
-  const seq = E.O.ORIGIN.seq;
-  out.shifted = await E.sail(() => E.O.ORIGIN.seq > seq, 4000, 0.1, 5);
-  tw.map.update(0); const w = tw.map.waypoint; out.after = w && [w.x + E.O.ORIGIN.x, w.z + E.O.ORIGIN.z];
-  out.dest = tw.state.g.voyage && tw.state.g.voyage.dest;
-  g.waypoint = keep;   // back to the Gate for the rest
-  for (let i = 0; i < 3; i++) E.frame(1 / 30);
-  tw.map.update(0);
-  out.back = tw.map.waypoint && [tw.map.waypoint.x + E.O.ORIGIN.x, tw.map.waypoint.z + E.O.ORIGIN.z];
-  return out;
+  const E = window.__vc, tw = window.__tw, g = tw.state.g, B = tw.boat, keep = { ...g.waypoint }, x = B.position.x + 900, z = B.position.z - 700;
+  tw.map.setWaypoint(x, z); const set = { ...g.waypoint }; await E.sail(() => E.t >= 40, 60); tw.map.update(0);
+  const after = tw.map.waypoint && { x: tw.map.waypoint.x, z: tw.map.waypoint.z }; g.waypoint = keep; tw.advance(0.1, 1 / 30); tw.map.update(0);
+  return { want: { x, z }, set, after, back: tw.map.waypoint && { x: tw.map.waypoint.x, z: tw.map.waypoint.z }, moved: Math.hypot(B.position.x - E.from.x, B.position.z - E.from.z) };
 });
-ok('a waypoint set on the map at sea carries the open sea and its origin mark', M.set.region === 'open' && Number.isFinite(M.set.ox) && Number.isFinite(M.set.oz) && Math.abs(M.set.gx - M.want[0]) <= 0.5, JSON.stringify(M.set));
-ok('after the next shift it marks the same water (it drifted by 4096 m before)', M.shifted && M.after && Math.abs(M.after[0] - M.want[0]) < 0.5 && Math.abs(M.after[1] - M.want[1]) < 0.5, `${JSON.stringify(M.after)} vs ${JSON.stringify(M.want)}`);
-ok('a waypoint set back from the save is read again at once (the Gate)', M.back && Math.abs(M.back[0] - W1.wp.gx) < 0.5);
+ok('a waypoint set on the map at sea stays on its water as she sails on', M.moved > 40 && !!M.after && Math.hypot(M.after.x - M.want.x, M.after.z - M.want.z) < 0.5, `${M.moved.toFixed(0)} m sailed`);
+ok('a waypoint set back from the save is read again at once (the Gate)', !!M.back && Math.hypot(M.back.x - W1.want.x, M.back.z - W1.want.z) < 1);
 
-// ---- 5. (--full) on to the chain and landfall ----
-if (FULL) {
-  const F = await h.ev(async () => {
-    const tw = window.__tw, E = window.__vc, g = tw.state.g, B = tw.boat, V = window.__twVoyage, out = {};
-    const to = { x: g.waypoint.gx, z: g.waypoint.gz };
-    const steer = () => { const [x, z] = E.gl(), hdg = Math.atan2(to.x - x, to.z - z), P = tw.yard.pilot; if (Math.abs(hdg - P.hdg) > 0.05) { const was = V.on; if (was) V.stop('key', null); P.hdg = hdg; B.heading = hdg; } };
-    out.arrived = await (async () => { for (let i = 0; i < 40000 && E.Rg.REGION.id !== 'coral'; i += 10) { if (i % 50 === 0) steer(); E.ensureWatch(); for (let k = 0; k < 10; k++) E.frame(E.Rg.REGION.id === 'open' && Math.hypot(E.gl()[0] - to.x, E.gl()[1] - to.z) > 16000 ? 0.1 : 1 / 30); await E.tick(); } return E.Rg.REGION.id === 'coral'; })();
-    out.charted = g.chart.regions.coral.state;
-    if (V.on) V.stop('key', null);
-    // she comes in to the Gate's approach (anchoring depth, the package says) and anchors
-    B.position.set(g.waypoint.x, 0, g.waypoint.z); B.speed = 0; for (let i = 0; i < 5; i++) E.frame(1 / 30);
-    out.depth = Math.round(-tw.world.groundAt(B.position.x, B.position.z));
-    out.anchor = B.setAnchor(true);
-    for (let i = 0; i < 30; i++) { E.frame(1 / 30); if (i % 10 === 0) await E.tick(); }
-    out.closed = g.voyage == null; out.last = g.chart.log.at(-1) && { to: g.chart.log.at(-1).to, open: !!g.chart.log.at(-1).open };
-    return out;
-  });
-  ok('--full: she sails on into the chain and the region loads', F.arrived, JSON.stringify(F));
-  ok('--full: coming into the chain charts it', F.charted === 'charted');
-  ok('--full: anchored off the Gate, landfall closes the voyage', F.closed, JSON.stringify(F));
-}
+const S = await h.ev(async () => {
+  const E = window.__vc, tw = window.__tw, g = tw.state.g, B = tw.boat; await E.sail(() => E.leg >= 2, 2400);
+  const near = tw.regionLoader.near ? tw.regionLoader.near.get('coral') : null, p = B.position, wp = g.waypoint;
+  return { leg: E.leg, off: Math.hypot(p.x - E.path[1].x, p.z - E.path[1].z), t: E.t, km: E.km, jump: E.jump, origin: [E.O.ORIGIN.x, E.O.ORIGIN.z], shifts: E.O.ORIGIN.seq - E.seq, voyage: E.voyage, stood: E.stood, refused: [...E.refused], seen: [...E.seen], region: E.Rg.REGION.id,
+    chart: g.chart.regions.coral.state, ruled: E.ruled, near: near && { status: near.status, shown: near.shown }, loader: tw.regionLoader.state, wp: { ...wp } };
+});
+ok('she sails to the Gate\'s waypoint under her own sails, by the course keeper', S.leg >= 2 && S.off < 60 && S.jump < 12, `${S.km.toFixed(1)} km in ${Math.round(S.t / 60)} minutes, never more than ${S.jump.toFixed(1)} m in a second (${secs()} s)`);
+ok('one sea all the way: no crossing, no shift of the origin, no voyage record', S.shifts === 0 && S.origin[0] === 0 && S.origin[1] === 0 && S.voyage === 0 && !S.seen.includes('open'), S.seen.join(' then '));
+ok('a standing watch is refused on this crossing, and the reason given is the land or the shoal water', S.stood === 0 && S.refused.length > 0 && S.refused.every((t) => /^(Land is N km off\.|Shallow water N km ahead\.)/.test(t)), S.refused.join(' | '));
+ok('off the Gate the chain\'s own tables rule and the world chart says charted', S.region === 'coral' && S.chart === 'charted' && !!S.ruled && S.ruled.region === 'coral', JSON.stringify(S.ruled));
+ok('its people and its life are there before she is', S.loader === 'coral' || (!!S.near && S.near.shown), JSON.stringify([S.loader, S.near]));
+ok('the saved waypoint is the one set at home, untouched', JSON.stringify(S.wp) === JSON.stringify(W1.wp), JSON.stringify(S.wp));
+
+// ---- 4. through the pass, the anchor down in the lagoon: landfall ----
+const F = await h.ev(async () => {
+  const E = window.__vc, tw = window.__tw, g = tw.state.g, B = tw.boat; const before = E.landfalls.length;
+  const inn = await E.sail(() => E.leg >= E.path.length, 900), p = B.position, depth = -tw.world.groundAt(p.x, p.z);
+  tw.yard.pilot.on = false; const logs = g.chart.log.length; let a = null; for (let i = 0; i < 40 && !B.anchored; i++) { B.speed *= 0.5; a = B.setAnchor(true); tw.advance(0.5, 1 / 30); }
+  for (let i = 0; i < 20; i++) { tw.advance(0.5, 1 / 30); await new Promise((r) => setTimeout(r, 0)); }
+  tw.state.save(); const raw = Object.values(localStorage).find((v) => /"port":"coral"/.test(v));
+  return { inn, before, depth, anchored: !!B.anchored, a, land: E.landfalls, port: g.port ?? null, voyage: g.voyage ?? null, logs: [logs, g.chart.log.length], saved: !!raw };
+});
+ok('she sails in through the pass and anchors in the lagoon', F.inn && F.anchored && F.depth > 2, `${F.depth.toFixed(1)} m of water, ${JSON.stringify(F.a)}`);
+ok('that is landfall: once, from home to the coral chain, and not before the anchor was down', F.before === 0 && F.land.length === 1 && F.land[0].from === 'home' && F.land[0].to === 'coral' && F.port === 'coral', JSON.stringify(F.land));
+ok('with no voyage left open and no leg in the log, and the save keeps where she lies', F.voyage === null && F.logs[0] === F.logs[1] && F.saved, JSON.stringify([F.voyage, F.logs, F.saved]));
 
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 4).join(' | '));
 await h.close();
-console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+console.log(`${secs()} s`); console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);
