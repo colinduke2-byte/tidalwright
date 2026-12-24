@@ -226,7 +226,7 @@ export function applyWeather(P, W) {
   // The sun's light itself: scattered by fog, and by a closed deck or rain in part, it comes from the whole sky and no longer from one
   // side. So the key fades (and the hard shadows with it) and a share of it returns as sky light. Inside a storm (cloud near 1) it is as it was.
   const soft = Math.max(0.8 * f, Math.max(0.68 * sstep(0.28, 0.58, c), 0.4 * r) * (1 - sstep(0.62, 0.9, c)));
-  if (soft > 0) { const lost = P.keyI * soft; P.keyI -= lost; P.hemiI += 0.6 * lost; }
+  if (soft > 0) { const lost = P.keyI * soft; P.keyI -= lost; P.hemiI += 0.78 * lost; }
   if (W.flash > 0) { P.bg.lerp(WX_FLASH, 0.55 * W.flash); P.hemiI += 1.6 * W.flash; P.hemiSky.lerp(WX_FLASH, 0.6 * W.flash); P.zenith.lerp(WX_FLASH, 0.5 * W.flash); P.foam.lerp(WX_FLASH, 0.3 * W.flash);
     P.shallow.lerp(WX_FLASH, 0.3 * W.flash); P.mid.lerp(WX_FLASH, 0.3 * W.flash); P.deep.lerp(WX_FLASH, 0.22 * W.flash); }
 }
