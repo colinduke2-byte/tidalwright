@@ -1371,7 +1371,7 @@ function regionGeo() {
   };
   const set = (hi, lo, def) => ({ def, geo: { hi: [hi], lo: [lo], tris: [hi.attributes.position.count / 3], loTris: [lo.attributes.position.count / 3] } });
   REGION_GEO = {
-    rock: set(rock(4, 3.7), rock(2, 3.7), { name: 'Reef rock', h: 1, sink: 0, near: 45, far: 1e4 }),
+    rock: set(rock(6, 3.7), rock(2, 3.7), { name: 'Reef rock', h: 1, sink: 0, near: 34, far: 1e4 }),
     lump: set(lump([[20, -0.15, 1], [20, 0.2, 0.92], [10, 0.42, 0.6]], 5.1), lump([[10, -0.15, 1], [5, 0.36, 0.7]], 5.1), { name: 'Coral colour', h: 0.55, sink: 0, near: 22, far: 1e4 }),
   };
   return REGION_GEO;

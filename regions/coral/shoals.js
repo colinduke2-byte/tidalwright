@@ -18,7 +18,7 @@ import { GARDEN, bommies } from './garden.js';
 import { LEDGES, ledgesAt } from './ledges.js';
 
 export const SHOALS = { cell: 24, reach: 62, fade: 12, big: 96,   // m: how far the small ones are drawn, over how many they fade, and how far the large
-  swarm: 470, near: 20, nearR: 6, poolNear: 13, pools: { unicornfish: 26, bluetang: 26, bigeyetrevally: 44, sweetlips: 10, coraltrout: 6, cleanerwrasse: 18, bumpheadparrot: 14, napoleonwrasse: 3, greyreefshark: 6, blacktipreef: 5, moorishidol: 14, rainbowrunner: 30, manta: 4 } };
+  swarm: 420, near: 20, nearR: 6, poolNear: 13, pools: { unicornfish: 26, bluetang: 26, bigeyetrevally: 44, sweetlips: 10, coraltrout: 6, cleanerwrasse: 18, bumpheadparrot: 14, napoleonwrasse: 3, greyreefshark: 6, blacktipreef: 5, moorishidol: 14, rainbowrunner: 30, manta: 4 } };
 // The swarm's kinds (reef-life.js INDO_KINDS, in its order) and how large each is drawn beside its real length, as sealife.js draws its small fish larger (`show`).
 const CHROMIS = 0, ANTHIAS = 1, SNAPPER = 2, BANNER = 3, TRIGGER = 4, TANG = 5, SOLDIER = 6;
 const SWARM = [{ id: 'greenchromis', L: [0.17, 0.24] }, { id: 'lyretailanthias', L: [0.2, 0.3] }, { id: 'bluestripesnapper', L: [0.34, 0.48] }, { id: 'pennantbanner', L: [0.3, 0.4] }, { id: 'redtoothtrigger', L: [0.36, 0.52] }, { id: 'yellowtang', L: [0.28, 0.36] }, { id: 'soldierfish', L: [0.28, 0.38] }];
@@ -42,26 +42,27 @@ export function shoalPlan(ground, ix, iz, clear = null) {
     if (r() < 0.45) add({ m: 'cloud', k: SOLDIER, n: 5 + ((r() * 5) | 0), x: B.x, y: B.y + B.h * 0.7, z: B.z, r: B.R + 0.8, h: 0.4, y0: top, night: 1 });
   }
   // down a face: ribbons of anthias standing off it, thickest along the lip
-  if (wall > 0.25) for (let i = 0, n = 1 + Math.round((d < 34 ? 2.4 : 1.2) * wall * (0.6 + 0.8 * r())); i < n; i++) {
-    const x = (ix + r()) * L, z = (iz + r()) * L, y = ground(x, z); if (y > -4 || y < -70 || clear && clear(x, z)) continue; const off = 1.3 + r();
-    add({ m: 'cloud', k: r() < 0.82 ? ANTHIAS : CHROMIS, n: 20 + ((r() * 18) | 0), x: x + ox * off, y: y + 0.5, z: z + oz * off, r: 2.3 + 1.2 * r(), h: 1.3, y0: y });
+  if (wall > 0.25) for (let i = 0, n = 2 + Math.round((d < 34 ? 4.2 : 3.4) * wall * (0.6 + 0.8 * r())); i < n; i++) {
+    const x = (ix + r()) * L, z = (iz + r()) * L, y = ground(x, z); if (y > -4 || y < -82 || clear && clear(x, z)) continue; const off = 2.6 + 1.4 * r(), w = r();
+    add({ m: 'cloud', k: w < 0.6 ? ANTHIAS : w < 0.72 ? CHROMIS : w < 0.86 ? BANNER : SNAPPER, n: 20 + ((r() * 18) | 0), x: x + ox * off, y: y + 0.6, z: z + oz * off, r: 2.3 + 1.2 * r(), h: 1.3, y0: y });
   }
   // the ledges of a face: anthias pouring over the lip and hanging under it, soldierfish by day in the dark of a cave, a snapper school under a roof, a trout on the watch
   if (wall > 0.25) for (const l of ledgesAt(ground, Math.floor(cx / LEDGES.cell), Math.floor(cz / LEDGES.cell), clear)) {
     if (l.y < -85) continue; const q = r(), off = l.D * 1.15, at = (u, o) => [l.x + l.tx * u * l.w + l.ox * o, l.z + l.tz * u * l.w + l.oz * o];
     if (q < (l.y > -50 ? 0.8 : 0.5)) { const [x, z] = at(-0.4 + 0.8 * r(), off + 0.7); add({ m: 'cloud', k: r() < 0.85 ? ANTHIAS : CHROMIS, n: 24 + ((r() * 18) | 0), x, y: l.y + 0.7, z, r: Math.min(3.8, 1.6 + l.w * 0.25), h: 1.3, y0: l.y }); }
     if (l.cave) { const [x, z] = at(-0.25 + 0.5 * r(), l.D * 0.72), y = l.y - 0.42 * l.H; add({ m: 'cloud', k: SOLDIER, n: 7 + ((r() * 7) | 0), x, y, z, r: Math.min(1.7, l.w * 0.24), h: 0.45, y0: y, den: 1 }); }
-    else if (r() < 0.3) { const [x, z] = at(0.2, off + 0.6), y = l.y - 0.45 * l.H; add({ m: 'cloud', k: l.y > -45 ? SNAPPER : BANNER, n: 6 + ((r() * 8) | 0), x, y, z, r: 1.6, h: 0.5, y0: y }); }
+    else if (r() < 0.5) { const [x, z] = at(0.2, off + 0.9), y = l.y - 0.4 * l.H; add({ m: 'cloud', k: r() < 0.5 ? SNAPPER : r() < 0.6 ? BANNER : TRIGGER, n: 10 + ((r() * 10) | 0), x, y, z, r: 2, h: 0.7, y0: y }); }
     if (r() < 0.22) { const [x, z] = at(-0.5 + r(), off + 0.9); add({ m: 'cloud', k: l.y > -60 ? 'coraltrout' : 'sweetlips', n: 1, x, y: l.y + 0.7, z, r: 0.5, h: 0.2, y0: l.y }); }
   }
   // the cell's school
   const q = r();
   const ring = (k, n, o) => { const x = cx + (r() - 0.5) * L * 0.6, z = cz + (r() - 0.5) * L * 0.6, y = ground(x, z); if (y > -3 || clear && clear(x, z)) return; add({ m: 'ring', k, n, x: x + ox * (o.off || 0), z: z + oz * (o.off || 0), y: Math.min(-1.6, y + (o.up || 1)), R: o.R, e: 0.6 + 0.4 * r(), w: (r() < 0.5 ? -1 : 1) * o.sp / o.R, wide: o.wide || 1, tall: o.tall || 0.6, len: Math.min(TAU, (o.len || 5) / o.R), low: o.low ?? 0.7, graze: o.graze || 0 }); };
   if (wall > 0.4 || d > 26) {
-    if (q < 0.5) ring(TRIGGER, 18 + ((r() * 14) | 0), { R: 5 + 4 * r(), sp: 0.5, up: 3 + 3 * r(), off: 4 + 3 * r(), wide: 2.6, tall: 1.8, len: 16 });
-    else if (q < 0.62) ring('bigeyetrevally', 26 + ((r() * 14) | 0), { R: 4 + 2 * r(), sp: 0.9, up: 6 + 3 * r(), off: 8, wide: 1.4, tall: 2.6, len: 99 });
+    if (q < 0.42) ring(TRIGGER, 18 + ((r() * 14) | 0), { R: 5 + 4 * r(), sp: 0.5, up: 3 + 3 * r(), off: 4 + 3 * r(), wide: 2.6, tall: 1.8, len: 16 });
+    else if (q < 0.54) ring('bigeyetrevally', 26 + ((r() * 14) | 0), { R: 4 + 2 * r(), sp: 0.9, up: 6 + 3 * r(), off: 8, wide: 1.4, tall: 2.6, len: 99 });
     else if (q < 0.72) ring('unicornfish', 9 + ((r() * 6) | 0), { R: 9, sp: 0.6, up: 3, off: 3, wide: 1.8, tall: 1, len: 9 });
-    else if (q < 0.8) ring(BANNER, 9 + ((r() * 8) | 0), { R: 3.5, sp: 0.2, up: 2.4, off: 2, wide: 1, tall: 0.8, len: 5 });
+    else if (q < 0.84) ring(BANNER, 9 + ((r() * 8) | 0), { R: 3.5, sp: 0.2, up: 2.4, off: 2, wide: 1, tall: 0.8, len: 5 });
+    else if (wall > 0.4) ring(SNAPPER, 14 + ((r() * 12) | 0), { R: 4.5, sp: 0.22, up: 2.6, off: 2.6, wide: 1.1, tall: 0.7, len: 6 });
   } else {
     if (q < 0.24) ring(SNAPPER, 16 + ((r() * 14) | 0), { R: 4 + 2 * r(), sp: 0.24, up: 1.2, wide: 1.1, tall: 0.55, len: 5, low: 0.5 });
     else if (q < 0.42) ring(TANG, 12 + ((r() * 10) | 0), { R: 6 + 3 * r(), sp: 0.34, up: 0.5, wide: 1.4, tall: 0.3, len: 6, low: 0.25, graze: 1 });
