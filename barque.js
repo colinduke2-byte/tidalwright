@@ -179,15 +179,17 @@ export const GEAR = {
  * and binnacle, fife rails and pin rails at her size, the midship house's doors and her boats on skids over it.
  * B, D: the hull batch and the details batch (boat frame); RB: the rig batch; G: her RIG entry; K: ship.js's kit.
  */
-export function buildBarqueGear(B, D, RB, G, K) {
+export function* buildBarqueGear(B, D, RB, G, K, due = () => false) {   // (in parts: it yields wherever due() says the time is up: ship.js slice)
   const KB = Object.create(K, { SPRUCE: { value: GEAR.BUFF } });   // (her tops' and doublings' spars in her masts' buff)
-  G.masts.forEach((m, i) => {
-    if (!m.square) return;
-    barqueTop(RB, G, KB, i, m.square.top);
+  for (let i = 0; i < G.masts.length; i++) {
+    const m = G.masts[i]; if (!m.square) continue; if (due()) yield;
+    barqueTop(RB, G, KB, i, m.square.top); if (due()) yield;
     buildDoubling(RB, G, KB, i, m.square.doubling, m.h - 0.1, 1.6);
-  });
+  }
+  if (due()) yield;
   B.tag('barquecatheads'); D.tag('barquecatheads'); buildCatheads(B, G, K, G.bow - GEAR.catZ, 1.6);
-  buildDeckGear(B, D, G, K);
+  if (due()) yield;
+  buildDeckGear(B, D, G, K); if (due()) yield;
   buildDavits(B, D, G, K);
 }
 

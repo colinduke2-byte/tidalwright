@@ -110,7 +110,7 @@ export function instancesOf(im) {
 //   builds keep their own 3 ms chunks, so an island loads exactly as on main).
 // - A taker that takes twice with no begin() between (a test calling update() in a loop) starts a new frame itself.
 /** Distance (m) a taker counts as when it gives none: what it builds is usually that far from the player. */
-export const REACH = { terrain: 0, islands: 0, town: 0, 'island-life': 0, guides: 300, reef: 300, 'reef-life': 300, wrecks: 400, 'kelp-props': 400,
+export const REACH = { terrain: 0, islands: 0, town: 0, refit: 0, 'island-life': 0, guides: 300, reef: 300, 'reef-life': 300, wrecks: 400, 'kelp-props': 400,
   corals: 300, 'coral-life': 300, zones: 1000, kelp: 1000, critters: 1000, 'guides-site': 1500, landproxy: 2000, veil: 3000, map: 5000 };
 export const NEAR_M = 400;
 export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refeed = 3, nearM = NEAR_M, capMs = frameMs, reach = REACH, now = () => performance.now() } = {}) {

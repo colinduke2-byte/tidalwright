@@ -24,8 +24,9 @@
 // set of parts and looks) loads onto the boat being sailed; parts beyond its slots go to storage, never lost.
 import * as THREE from 'three';
 import { paintOf, LIVERY } from './hulls.js';
-import { RIG, HULL_MASK_N, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF, WOODS, CLOTHS, SHEATHING } from './ship.js';
+import { RIG, HULL_MASK_N, refitBoatModel, refitBoatModelSteps, drawExtraRig, sailNormals, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF, WOODS, CLOTHS, SHEATHING } from './ship.js';
 import { createMainClearance } from './ocean.js';
+import { frameBudget } from './lod.js';
 import { isLiveItem, tankHasRoom } from './galley.js';
 import { FLEET, stepFlaps, catProfile } from './fleet.js';
 import { stepStow, stepLadders, stowSignals, atLadder } from './stow.js';
@@ -40,8 +41,8 @@ import { BARQUE } from './barque.js';   // the four-masted barque's shipyard ent
 import { OUTRIGGER } from './outrigger.js';   // the reef outrigger (Phase 12 task 1.6): her numbers, slots and handling
 import { FJORDBOAT } from './fjordboat.js';   // the fjord boat (Phase 13 task 1.5): the same
 import { rareLevelsInto, levelOf, maxLv, drawUp, effUp, effLv, rareTune, rareFits, altOf } from './rareparts.js';   // Phase 7 gear: rare parts are levels after these parts' own (drawn and counted as a level for sale, plus their own difference)
-import { fitDeck } from './partboxes.js';   // Phase 14: walk boxes for the parts on deck
-import { fitBoarding } from './ladders.js';   // boarding ladders, fitted to each boat as she is built
+import { fitDeck, fitDeckSteps } from './partboxes.js';   // Phase 14: walk boxes for the parts on deck
+import { fitBoarding, boardingSteps } from './ladders.js';   // boarding ladders, fitted to each boat as she is built
 import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
 import { buyButton, priceCell, createConfirm, ensureShopCss, tabStep, stepId, WALK_AWAY } from './shop-ui.js';   // the shared shop pieces (buy button with the shortfall, two-press big buys, tab keys)
 import { createTrollStrike, createTrollKeep } from './trollstrike.js';   // a fish on a rod in its holder, drawn in
@@ -555,10 +556,30 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     const depth = world && world.groundAt ? -world.groundAt(x, z) : 99;
     return depth < SKIFF_SHALLOW ? (onPlatform() ? SKIFF_SIGHT : SKIFF_QUIET) : 1;
   };
+  // Her next parts are built beside the boat over several frames (ship.js refitBoatModelSteps, hold) and put on her in one: the boat a
+  // button under the pointer would give, the one a press has just asked for (act: the purchase itself waits for her), a paint, or a host's
+  // boat. Until then she is whole, as she was, and so is every record.
+  let ahead = null, tried = null;   // ahead: { key, job }, one at a time; tried: the record of a paint shown before it is bought
+  function build(rec, cl, key) {
+    if (ahead && ahead.key === key) return;
+    const A = ahead = { key, job: null, deck: null, sloop: undefined, board: null }, G = RIG[rec.tier];
+    A.job = refitBoatModelSteps(model, LOOKU, specOf(rec, cl), { hold: function* (view, due) {   // and what is measured on her once she is whole (apply): her walked deck, the climbs aboard
+      A.deck = (yield* fitDeckSteps(G.deck, view.root, undefined, due)).deck;
+      if (!rec.tier && sloopDeck) A.sloop = (yield* fitDeckSteps(sloopDeck, view.root, undefined, due)).deck;
+      A.board = yield* boardingSteps(view, boardSpec(rec, rec.tier ? A.deck : null, G.small || G.lift ? view.capY + 0.02 : undefined), due);
+    } });
+  }
+  const boardSpec = (rec, deck, helmY) => ({ G: RIG[rec.tier], tierId: TIERS[rec.tier].id, deck, up: rec.up, helmY: helmY ?? 0.8 });
+  const stepAhead = () => { if (ahead && !ahead.job.ready) frameBudget.run('refit', held ? 4 : 3, (ms) => ahead.job.step(ms), { free: !!held }); };   // (free: somebody is waiting for her)
+  /** Another boat to draw: may she wait for her parts? Only where nothing but her looks changes (the record is followed at once), or on a friend's boat. */
+  const mayWait = (rec, cl, m) => shownKey !== null && !forced && !tender && (m === 'guest' ? hostRec === rec && S !== Y
+    : (S === Y || S === tried) && shownKey.split('.')[0] === encodeYard(rec, cl).split('.')[0]);
   function apply(rec, cl, key) {
+    const made = ahead && ahead.key === key ? ahead : null;   // (built ahead: only to be put on her)
     shownKey = key; S = rec;
     {   // (a new game's bare sloop too: her compass and her halyards' falls are the refit's, and her two sails one draw call)
-      refitBoatModel(model, LOOKU, specOf(rec, cl)); refitted = true;
+      if (made) made.job.fit(); else refitBoatModel(model, LOOKU, specOf(rec, cl)); refitted = true;
+      ahead = null;
       boat.triangles.far = model.triangles.far + boat.debug.gear.triangles; boat.triangles.near = model.triangles.near + boat.debug.gear.triangles;
     }
     applyTune(boat, rec.tier, rec.up); applyWear();
@@ -582,12 +603,13 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     // The deck to walk: her own record with a box for each part fitted on it (partboxes.js, measured from the model just built),
     // so the crew walk round the livewell, the casks and the chair instead of through them. The same record when nothing is fitted.
     const walkDeck = (D) => fitDeck(D, model.root).deck;
-    boat.deck = rec.tier ? walkDeck(RIG[rec.tier].deck) : null;              // crew.js: the deck to walk on
-    boat.deckSolid = rec.tier ? boat.deck : walkDeck(RIG[0].deck);           // camera.js: her deck boxes and rails (the sloop's too), kept out of the on-deck view
+    const deck0 = made ? made.deck : walkDeck(RIG[rec.tier].deck);
+    boat.deck = rec.tier ? deck0 : null;              // crew.js: the deck to walk on
+    boat.deckSolid = deck0;           // camera.js: her deck boxes and rails (the sloop's too), kept out of the on-deck view
     boat.carries = TIERS[rec.tier].carries ? { n: TIERS[rec.tier].carries, name: TIERS[rec.tier].name } : null;   // crew.js: how many people she takes (Phase 12 task 3.3; null: as before)
-    const handDeck = (m) => { setDeck = m.setDeck || (() => {}); sloopDeck = m.SLOOP_DECK || null; const sd = !boat.deck && sloopDeck ? walkDeck(sloopDeck) : null; setDeck(boat.deck || (sd !== sloopDeck ? sd : null)); };   // (the sloop: crew.js's own deck, null unless a part is on it)
+    const handDeck = (m) => { setDeck = m.setDeck || (() => {}); sloopDeck = m.SLOOP_DECK || null; const sd = !boat.deck && sloopDeck ? (made && made.sloop) || walkDeck(sloopDeck) : null; setDeck(boat.deck || (sd !== sloopDeck ? sd : null)); };   // (the sloop: crew.js's own deck, null unless a part is on it)
     if (setDeck) handDeck({ setDeck, SLOOP_DECK: sloopDeck }); else import('./crew.js').then(handDeck).catch(() => {});
-    fitBoarding(boat, model, { G: RIG[rec.tier], tierId: TIERS[rec.tier].id, deck: boat.deck, up: rec.up, helmY: boat.helmY ?? 0.8 });   // her boarding ladders and the climbs over them (player.js); the sloop's waits for crew.js's deck (ensureBoarding)
+    fitBoarding(boat, model, boardSpec(rec, boat.deck, boat.helmY), made && made.board);   // her boarding ladders and the climbs over them (player.js); the sloop's waits for crew.js's deck (ensureBoarding)
     pilot.on = false;
     hud.dirty = true;
   }
@@ -873,7 +895,9 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (forced) { rec = forced; cl = forced.cloth | 0; }
     else if (lookPreview && m !== 'guest' && !tender) { const pv = decodeYard(encodeYard(Y, cl)); if (pv) { pv.look[lookPreview.k] = lookPreview.i; rec = pv; } }   // a paint tried before it is bought
     const key = encodeYard(rec, cl);
-    if (key !== shownKey) apply(rec, cl, key);
+    const wait = key !== shownKey && mayWait(rec, cl, m); tried = rec === Y ? null : rec;
+    if (wait && !(build(rec, cl, key), ahead.job.ready)) { if (m !== 'guest') S = rec; }
+    else if (key !== shownKey) apply(rec, cl, key);
     else { S = rec; if (wearNow() !== wearApplied) { applyTune(boat, S.tier, S.up); applyWear(); } }   // (S follows the record: a load replaces Y with an equal one)
     if (m === 'host' && w && !lookPreview) { if (wireStr !== key) wireStr = key; w.yard = wireStr; }
     if (m === 'solo') boat.autoTrim = up('winch') >= 2 || !!boat.assistTrim;   // assistTrim: the auto-trim helper (assist.js)
@@ -907,6 +931,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       f.sp.scale.setScalar(s); f.sp.material.opacity = clamp(f.t / 1.5, 0, 1);
       if (f.t <= 0) f.sp.visible = false;
     }
+    if (dt > 0) stepWork(dt);
     updateHud(dt);
     if (isOpen && (Math.hypot(player.position.x - openAt.x, player.position.z - openAt.z) > WALK_AWAY)) close();
   }
@@ -1114,14 +1139,39 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     panel.querySelector('button.on')?.focus({ preventScroll: true });
     return true;
   }
-  function close() { if (!isOpen) return; isOpen = false; clearAsk(); root.remove(); if (unsub) { unsub(); unsub = null; } }
+  // ── the slip: a press that gives another boat (or fits a part) waits the few frames her parts take to build, then all of it is done at once.
+  let held = null, hover = null;   // held: { id, fn, wait }; hover: { a, d, t }
+  const idOf = (a, d) => [a, d.i, d.k, d.from, d.sel].join('|');
+  /** The boat a press of this button would leave me sailing ({ tier, up, look, name }), or null when it changes nothing she shows. */
+  function nextOf(a, d) {
+    if (tender || forced || S !== Y || blocked()) return null;
+    if (a === 'tier') { const i = +d.i, B = Y.fleet[i] || emptyBoat(); return !TIERS[i] || i === Y.tier || !Y.owned.includes(i) && (state.g.money < TIERS[i].price || !listedAt(TIERS[i], place && place.yard)) ? null : { tier: i, up: B.up, look: B.look, name: B.name }; }
+    const cur = { tier: Y.tier, up: { ...Y.up }, look: Y.look, name: Y.name };
+    if (a === 'up') { const lv = (Y.up[d.k] | 0) + 1, L = UPGRADES[d.k] && UPGRADES[d.k].levels[lv - 1]; if (!L || L.rare || state.g.money < L.price || !soldHere(d.k, lv) || fitProblem(Y, Y.tier, d.k, lv)) return null; cur.up[d.k] = lv; return cur; }
+    if (a === 'move') {
+      const st = d.from === 'store', to = d.to ?? panel.querySelector(`select[data-sel="${CSS.escape(d.sel)}"]`)?.value ?? 'store'; if (d.from === to) return null;
+      if (!st && +d.from === Y.tier) delete cur.up[d.k]; else if (to !== 'store' && +to === Y.tier) cur.up[d.k] = st ? +d.lv | 0 : Y.fleet[+d.from] ? Y.fleet[+d.from].up[d.k] | 0 : 0; else return null;
+      return cur;
+    }
+    return null;
+  }
+  const buildNext = (a, d) => { const n = nextOf(a, d), key = n && encodeYard(n, cloth()); if (!key || key === shownKey) return true; build(n, cloth(), key); return ahead.job.ready; };
+  function settle() { const h = held; if (!h) return; held = null; clearTimeout(h.timer); h.fn(); }
+  function stepWork(dt) {
+    if (hover && !held && (hover.t -= dt) <= 0) { const h = hover; hover = null; buildNext(h.a, h.d); }
+    if (held && (!ahead || ahead.job.ready)) settle(); else stepAhead();   // (put on her in a frame of its own)
+  }
+  const over = (e) => { const b = e.target.closest && e.target.closest('[data-act]'), d = b && b.dataset; hover = d && (d.act === 'tier' || d.act === 'up' || d.act === 'move') ? { a: d.act, d: { ...d }, t: 0.1 } : null; };
+  root.addEventListener('pointerover', over); root.addEventListener('focusin', over);
+  function close() { if (!isOpen) return; settle(); isOpen = false; hover = null; if (ahead && encodeYard(Y, cloth()) !== ahead.key) ahead = null; clearAsk(); root.remove(); if (unsub) { unsub(); unsub = null; } }
   function act(a, d) {
+    if (held) { if (held.id === idOf(a, d)) return; settle(); }   // (the same button again while she is being built: one press)
     let r = null; armed = false;
     if (a === 'close') return close();
     if (a === 'tab') { tab = d.tab; note = ''; pendingSell = -1; clearAsk(); return render(); }
-    if (a === 'tier') { const T = TIERS[+d.i]; r = T && !Y.owned.includes(+d.i) && listedAt(T, place && place.yard) ? askFirst(`tier:${+d.i}`, T.price, `The ${T.name.toLowerCase()}`) : null; r = r || buyTier(+d.i); }
-    else if (a === 'up') { const U = UPGRADES[d.k], L = U && U.levels[Y.up[d.k] | 0]; r = L && !L.rare && !fitProblem(Y, Y.tier, d.k, (Y.up[d.k] | 0) + 1) ? askFirst(`up:${d.k}`, L.price, `The ${L.name.toLowerCase()}`) : null; r = r || buyUp(d.k); }
-    else if (a === 'move') r = movePart(d.k, d.from, panel.querySelector(`select[data-sel="${CSS.escape(d.sel)}"]`)?.value ?? 'store', +d.lv || 0);
+    if (a === 'tier') { const T = TIERS[+d.i]; r = T && !Y.owned.includes(+d.i) && listedAt(T, place && place.yard) ? askFirst(`tier:${+d.i}`, T.price, `The ${T.name.toLowerCase()}`) : null; if (r) buildNext(a, d); else if (!hold(a, d, () => buyTier(+d.i))) return; else r = buyTier(+d.i); }
+    else if (a === 'up') { const U = UPGRADES[d.k], L = U && U.levels[Y.up[d.k] | 0]; r = L && !L.rare && !fitProblem(Y, Y.tier, d.k, (Y.up[d.k] | 0) + 1) ? askFirst(`up:${d.k}`, L.price, `The ${L.name.toLowerCase()}`) : null; if (r) buildNext(a, d); else if (!hold(a, d, () => buyUp(d.k))) return; else r = buyUp(d.k); }
+    else if (a === 'move') { const to = panel.querySelector(`select[data-sel="${CSS.escape(d.sel)}"]`)?.value ?? 'store', go = () => movePart(d.k, d.from, to, +d.lv || 0); if (!hold(a, { ...d, to }, go)) return; r = go(); }
     else if (a === 'repair') r = repair(+d.i, d.part);
     else if (a === 'kitbuy') r = buyKit(1);
     else if (a === 'kituse') r = useKit();
@@ -1137,9 +1187,19 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     else if (a !== 'rename' && a !== 'base') { for (const p of lookPanels) { r = p.act(a, d, panelCtx); if (r) break; } if (!r) for (const p of yardPanels) { r = p.act(a, d, panelCtx); if (r) break; } }
     else if (a === 'rename') r = rename(panel.querySelector('.twy-nameinput')?.value ?? '');
     else if (a === 'base') { const nx = state.nextUpgrade(d.k); r = nx ? askFirst(`base:${d.k}`, nx.price, `The ${nx.name.toLowerCase()}`, false) : null; if (r) { note = r.text; noteBad = false; return render(); } const q = state.buyUpgrade(d.k); r = q.ok ? { ok: true, text: `Bought: ${state.UPGRADES[d.k].levels[state.upgradeLevel(d.k)].toLowerCase()}.` } : q; }
+    finish(a, r);
+  }
+  function finish(a, r) {
     if (r) { note = r.ok ? r.text : r.reason; noteBad = !r.ok; if (a !== 'sell') pendingSell = -1; }
     if (!armed) clearAsk();
     render();
+  }
+  /** true: do it now (her parts are ready, or she does not change). Else fn waits for them (stepWork), three seconds at most. */
+  function hold(a, d, fn) {
+    if (buildNext(a, d)) return true;
+    const h = held = { id: idOf(a, d), fn: () => { armed = false; finish(a, fn()); }, timer: 0 };
+    h.timer = setTimeout(() => { if (held === h) settle(); }, 3000);   // (a hidden page draws no frames)
+    return false;
   }
   // one line of the before / after table. better: +1 when a larger number is better, -1 when a smaller one is.
   const statRow = (label, a, b, unit, better = 1, digits = 0) => {
@@ -1309,7 +1369,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       return { ok: true, text: `The crane lifts ${Math.round(kg)} kg aboard.` };
     },
     get hasCrane() { return (!!Y.up.crane || !!TIERS[Y.tier].derrickKg) && S === Y; }, craneMaxKg: () => TIERS[Y.tier].derrickKg || (Y.up.crane ? craneKgFor(Y.tier) : 0),
-    debug: { hud, flares, lines, lookout, get linesReady() { return { fishing: !!FM, sealife: !!SL, log: !!log, mine: S === Y, aboard: aboard(), rods: Y.up.rods | 0 }; }, get refitted() { return refitted; } },
+    debug: { hud, flares, lines, lookout, get linesReady() { return { fishing: !!FM, sealife: !!SL, log: !!log, mine: S === Y, aboard: aboard(), rods: Y.up.rods | 0 }; }, get refitted() { return refitted; }, press: (a, d = {}) => act(a, d), get ahead() { return ahead; }, get held() { return !!held; } },
   };
   // ?yard=<tier>[full] draws that boat without buying it (tests, the frame budget): ?yard=3full is the classic three-master with everything; a boat's id works as well as her number (?yard=junkfull).
   try {

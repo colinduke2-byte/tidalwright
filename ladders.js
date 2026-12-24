@@ -25,7 +25,7 @@
 import * as THREE from 'three';
 import { stowRest, ladderRig } from './stow.js';
 import { makeToonMaterial } from './shared.js';
-import { deckAt, partBoxes } from './partboxes.js';
+import { deckAt, partBoxesSteps } from './partboxes.js';
 import { FLEET } from './fleet.js';   // the catamaran's hulls (FLEET.cat.off)
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -51,44 +51,58 @@ export const BOARD = {
   WOOD: '#9a6a43', ROPE: '#c9b48a', STEEL: '#c6cdd2',   // teak and manila for the working boats' ladders, stainless for the swim ladders
   U: { swim: 0.2, top: 0.8, over: 0.92 },   // the clip's breakpoints: in the water, up the ladder, over the rail, onto the deck
 };
+const NEVER = () => false, drain = (g) => { let q; do q = g.next(); while (!q.done); return q.value; };   // (the plan a little at a time: see planBoardingSteps)
 const DZ = 0.2;   // profile station spacing, m
 
 // ─────────────────────────── the hull, read from the built model ───────────────────────────
 const SKIP = /sail|character|captain|boom|gaff|^yards?$|^mast|^shrouds|^stays|backstay|bobstay|whiskers|^sprit|telltale|glass/;
 const HULLISH = (n) => n === 'hull' || n === 'cap' || n === 'bulwark' || n.startsWith('hulls') || n === 'junkquarter';
+const _pv = new THREE.Vector3();
+function placed(P, i, e, M, W) { for (; i < e; i++) { _pv.fromBufferAttribute(P, i).applyMatrix4(M); W[i * 3] = _pv.x; W[i * 3 + 1] = _pv.y; W[i * 3 + 2] = _pv.z; } }
 /** Every vertex of the hull and her fittings in boat space, split into the hull itself (hull, cap, bulwark) and the rest,
  *  and every triangle (for the collider). */
-export function scanModel(root, skipObjs = [], lodObjs = []) {   // lodObjs: hidden only while she is far (ocean.js), so scanned anyway
+export const scanModel = (root, skipObjs = [], lodObjs = []) => drain(scanSteps(root, skipObjs, lodObjs));
+function* scanSteps(root, skipObjs, lodObjs, due = NEVER) {   // lodObjs: hidden only while she is far (ocean.js), so scanned anyway
   root.updateMatrixWorld(true); if (root.userData.stow) stowRest(root.userData.stow);   // (measured with her ladder down and her fenders out, as built)
-  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), m = new THREE.Matrix4(), v = new THREE.Vector3();
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const hull = [], rest = [], restName = [], names = [], tris = [], triPart = [];
   const skip = new Set(skipObjs.filter(Boolean)), lod = new Set(lodObjs.filter(Boolean));
   const nameIx = (n) => { let k = names.indexOf(n); if (k < 0) { k = names.length; names.push(n); } return k; };
-  const visit = (o) => {
+  const list = [], visit = (o) => {
     if (skip.has(o) || (!o.visible && !lod.has(o)) || o.name === 'tw-ladder' || o.name === 'tw-boardladders') return;
-    if (o.isMesh && o.geometry && o.geometry.attributes.position && !SKIP.test(o.name || '')) {
-      m.multiplyMatrices(inv, o.matrixWorld);
-      const P = o.geometry.attributes.position, I = o.geometry.index, ps = o.userData.parts || [], cnt = I ? I.count : P.count;
-      const W = new Float32Array(P.count * 3);
-      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
-      let pi = -1, name = o.name || 'untagged', ni = -1;
-      for (let i = 0; i + 2 < cnt; i += 3) {
-        while (pi + 1 < ps.length && ps[pi + 1][1] <= i) { pi++; name = ps[pi][0]; ni = -1; }
-        if (SKIP.test(name)) continue;
-        if (ni < 0) ni = nameIx(name);
-        const hullish = HULLISH(name);
-        for (let k = 0; k < 3; k++) {
-          const vi = I ? I.getX(i + k) : i + k, x = W[vi * 3], y = W[vi * 3 + 1], z = W[vi * 3 + 2];
-          tris.push(x, y, z);
-          if (hullish) hull.push(x, y, z); else { rest.push(x, y, z); restName.push(ni); }
-        }
-        triPart.push(ni);
-      }
-    }
+    if (o.isMesh && o.geometry && o.geometry.attributes.position && !SKIP.test(o.name || '')) list.push([o, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)]);   // (where each is, now: the boat moves on while this waits)
     for (const c of o.children) visit(c);
   };
   for (const c of root.children) visit(c);
-  return { hull: new Float32Array(hull), rest: new Float32Array(rest), restName: Uint16Array.from(restName), names, tris: new Float32Array(tris), triPart: Uint16Array.from(triPart) };
+  const some = (o, W, P, I, i, e, ni, hullish) => {   // triangles i .. e of one part
+    for (; i < e; i += 3) {
+      for (let k = 0; k < 3; k++) {
+        const vi = I ? I.getX(i + k) : i + k, x = W[vi * 3], y = W[vi * 3 + 1], z = W[vi * 3 + 2];
+        tris.push(x, y, z);
+        if (hullish) hull.push(x, y, z); else { rest.push(x, y, z); restName.push(ni); }
+      }
+      triPart.push(ni);
+    }
+  };
+  for (const [o, M] of list) {
+    if (due()) yield;
+    const P = o.geometry.attributes.position, I = o.geometry.index, ps = o.userData.parts || [], cnt = I ? I.count : P.count, W = new Float32Array(P.count * 3);
+    for (let a = 0; a < P.count; a += 4000) { placed(P, a, Math.min(P.count, a + 4000), M, W); if (due()) yield; }
+    // run by run: a part's triangles are those that start at or after its first vertex, up to the next part's
+    let pi = -1, name = o.name || 'untagged', i = 0;
+    while (i + 2 < cnt) {
+      while (pi + 1 < ps.length && ps[pi + 1][1] <= i) { pi++; name = ps[pi][0]; }
+      let e = pi + 1 < ps.length ? Math.min(cnt, ps[pi + 1][1]) : cnt; e = i + Math.ceil((e - i) / 3) * 3; if (e > cnt) e -= 3;
+      if (e <= i) break;
+      if (!SKIP.test(name)) { const ni = nameIx(name), hullish = HULLISH(name); for (let a = i; a < e; a += 3000) { some(o, W, P, I, a, Math.min(e, a + 3000), ni, hullish); if (due()) yield; } }
+      i = e;
+    }
+  }
+  if (due()) yield;
+  const S = { hull: new Float32Array(hull), rest: null, restName: null, names, tris: null, triPart: null };
+  if (due()) yield; S.rest = new Float32Array(rest); if (due()) yield; S.restName = Uint16Array.from(restName);
+  if (due()) yield; S.tris = new Float32Array(tris); if (due()) yield; S.triPart = Uint16Array.from(triPart); if (due()) yield;
+  return S;
 }
 
 // ─────────────────────────── the collider: segments and plumb lines against her triangles ───────────────────────────
@@ -146,14 +160,15 @@ export function makeCollider(S) {
 // Per station (every DZ along her length): hb = the hull's half breadth above y -0.7, top = the rail's top, side = how far
 // anything at all stands out of her side up to the rail (fenders, channels, a ship's boat), low = how far anything stands
 // out at a swimmer's height (her hull, a float, a lowered platform).
-function profile(S) {
+function* profile(S, due) {
   let z0 = Infinity, z1 = -Infinity;
   for (let i = 2; i < S.hull.length; i += 3) { z0 = Math.min(z0, S.hull[i]); z1 = Math.max(z1, S.hull[i]); }
-  z0 -= DZ; z1 += DZ;
+  z0 -= DZ; z1 += DZ; if (due()) yield;
   const n = Math.ceil((z1 - z0) / DZ) + 1, hb = new Float32Array(n), top = new Float32Array(n).fill(-9), side = new Float32Array(n), low = new Float32Array(n);
   const bin = (z) => clamp(Math.floor((z - z0) / DZ), 0, n - 1);
   for (let i = 0; i < S.hull.length; i += 3) { const x = Math.abs(S.hull[i]), y = S.hull[i + 1], k = bin(S.hull[i + 2]); if (y > -0.7 && x > hb[k]) hb[k] = x; if (y > -0.9 && y < 0.8 && x > low[k]) low[k] = x; }
   for (let i = 0; i < S.hull.length; i += 3) { const x = Math.abs(S.hull[i]), y = S.hull[i + 1], k = bin(S.hull[i + 2]); if (x > hb[k] - 0.4 && y > top[k]) top[k] = y; }
+  if (due()) yield;
   // the hull is lofted through a few stations: fill the stations between them by straight lines
   const fill = (arr, none) => { let last = -1; for (let k = 0; k < n; k++) { if (arr[k] === none) continue;
     if (last >= 0) for (let j = last + 1; j < k; j++) arr[j] = lerp(arr[last], arr[k], (j - last) / (k - last));
@@ -162,6 +177,7 @@ function profile(S) {
   fill(hb, 0); fill(top, -9);
   { const t0 = top.slice(), hb0 = hb.slice(); for (let k = 0; k < n; k++) for (let j = Math.max(0, k - 3); j <= Math.min(n - 1, k + 3); j++) { top[k] = Math.max(top[k], t0[j]); hb[k] = Math.max(hb[k], hb0[j] - 0.02 * Math.abs(j - k)); } }   // (the rail's top and her breadth are read over 0.6 m: the loft's stations are further apart than a bin)
   for (let k = 0; k < n; k++) { side[k] = hb[k]; low[k] = Math.max(low[k], Math.min(hb[k], low[k] || hb[k])); }
+  if (due()) yield;
   for (let i = 0, j = 0; i < S.rest.length; i += 3, j++) {
     const x = Math.abs(S.rest[i]), y = S.rest[i + 1], k = bin(S.rest[i + 2]);
     if (y > -0.8 && y < top[k] + 0.35 && x > side[k]) side[k] = x;
@@ -197,15 +213,18 @@ function reachable(plan, side, x, z) {
  * The boat's boarding plan. root: her built model (ship.js), G: RIG[tier], tierId: her id, deck: crew.js's deck record
  * ({ Z, Y, W, zmin, zmax, boxes }), up: her fitted parts (a dive platform changes the transom ladder), helm: { x, z, y }.
  */
-export function planBoarding({ root, G, tierId, deck, up = {}, helm = { x: 0, z: -2.15, y: 0.8 }, skip = [], lod = [] }) {
-  const S = scanModel(root, skip, lod), PR = profile(S), DK = deckFns(deck), col = makeCollider(S);
+export const planBoarding = (o) => drain(planBoardingSteps(o));
+/** The same a little at a time (shipyard.js, while her next parts are built beside the boat): yields wherever due() says the time is up. */
+export function* planBoardingSteps({ root, G, tierId, deck, up = {}, helm = { x: 0, z: -2.15, y: 0.8 }, skip = [], lod = [], due = NEVER }) {
+  const S = yield* scanSteps(root, skip, lod, due), PR = yield* profile(S, due); if (due()) yield;
+  const DK = deckFns(deck), col = makeCollider(S); if (due()) yield;
   let kind = BOARD.KIND[tierId] || null;
   // freeboard: the rail's lowest top over her middle half
   let fb = 9; for (let z = lerp(PR.zAft, PR.zFwd, 0.25); z <= lerp(PR.zAft, PR.zFwd, 0.75); z += DZ) fb = Math.min(fb, PR.at(PR.top, z));
   if (!kind) kind = fb > BOARD.ROLL_MAX ? 'side' : 'roll';
   // Keep space for the first step inboard of a pilot ladder, including fitted gear.
   if (kind === 'pilot') {
-    const gear = partBoxes(root, deck).filter(b => b.part !== 'helmwheel');
+    const gear = (yield* partBoxesSteps(root, deck, undefined, due)).filter(b => b.part !== 'helmwheel');
     DK.gear = (x, z, pad = 0) => gear.some(b =>
       Math.abs(x - b.cx) < b.hx + pad && z > b.z0 - pad && z < b.z1 + pad);
   }
@@ -213,6 +232,7 @@ export function planBoarding({ root, G, tierId, deck, up = {}, helm = { x: 0, z:
   if (kind === 'roll') {   // amidships, where her gunwale is low and a swimmer can come over it onto a clear floor near the helm
     let run = [], bestRun = [];
     for (let z = Math.max(PR.zAft + 0.6, DK.zmin); z <= Math.min(PR.zFwd - 0.6, DK.zmax) + 1e-6; z += DZ) {
+      if (due()) yield;
       const good = PR.at(PR.top, z, 0.2) < 0.95 && plan.rollSides.every((sd) => rollAt(plan, sd, z));
       if (good) run.push(z); else { if (run.length > bestRun.length) bestRun = run; run = []; }
     }
@@ -222,15 +242,16 @@ export function planBoarding({ root, G, tierId, deck, up = {}, helm = { x: 0, z:
     plan.rollCache = new Map();
     return plan;
   }
-  if (kind === 'transom') plan.points.push(...transomPoints(plan, S, G, tierId, up));
-  else plan.points.push(...sidePoints(plan, kind));
+  if (kind === 'transom') plan.points.push(...yield* transomPoints(plan, S, G, tierId, up, due));
+  else plan.points.push(...yield* sidePoints(plan, kind, due));
   if (G.landOnDeck) for (const point of plan.points) point.landOnDeck = true;
   return plan;
 }
 
 // From the top of a climb (feet at a, outside her) over everything to a clear place on her deck, the first of cands ([x, z])
 // that works: up to a height over everything on the way, across, and down. { over: [up, across], head } or null.
-function overTo(plan, a, cands, maxDrop = 1.9, goodH = -Infinity) {
+const overTo = (...a) => drain(overToSteps(NEVER, ...a));
+function* overToSteps(due, plan, a, cands, maxDrop = 1.9, goodH = -Infinity) {
   const C = plan.col, DK = plan.deck, memo = new Map(), yHi = a[1] + 3.5;
   const top = (x, z) => {   // the highest thing under the way across, near (x, z) (kept on a 4 cm grid: the candidates share most of their way)
     const ix = Math.round(x / 0.04), iz = Math.round(z / 0.04), k = ix * 100003 + iz; let y = memo.get(k);
@@ -240,6 +261,7 @@ function overTo(plan, a, cands, maxDrop = 1.9, goodH = -Infinity) {
   const list = cands.map(([x, z]) => [x, z, Math.hypot(x - a[0], z - a[2])]).sort((p, q) => p[2] - q[2]);
   let best = null, bestScore = Infinity;
   for (const [x, z, d] of list) {
+    if (due()) yield;
     if (2 * Math.max(a[1], goodH - 0.2) + d >= bestScore) break;   // (sorted by distance: nothing further on can be lower and nearer)
     if (DK.gear?.(x, z, 0.15) || DK.inBox(x, z, 0.1) || Math.abs(x) > DK.w(z) + 0.01) continue;
     const dy = DK.y(z, x);
@@ -270,7 +292,7 @@ function point(id, kind, side, line, over, head, extra = {}) {
   return { id, kind, side, line, over, head, approach: [b[0] + out[0] * BOARD.STAND, b[1], b[2] + out[1] * BOARD.STAND], out, ...extra };
 }
 
-function transomPoints(plan, S, G, tierId, up) {
+function* transomPoints(plan, S, G, tierId, up, due) {
   const DK = plan.deck, helm = plan.helm, t = G.like ?? G.tier, plateR = t ? 0.44 * (G.plateK ?? 1 + 0.22 * t) : 0.28;
   const lx0 = G.cat ? FLEET.cat.off + 0.34 : tierId === 'sloop' ? 0.5 : plateR + 0.22;   // to port of the name (the catamaran: her port hull's stern, outboard of its rudder)
   const plat = (up.platform | 0) > 0;
@@ -297,7 +319,7 @@ function transomPoints(plan, S, G, tierId, up) {
   let lx = lx0, F = face(lx0), found = false;
   const DX = [0]; for (let k = 1; k <= 12; k++) DX.push(k * 0.04, -k * 0.04);   // (out from her name to either side, 4 cm at a time)
   const FINE = []; for (let k = 1; k <= 48; k++) if (k % 4) FINE.push(k * 0.01, -k * 0.01);   // (then 1 cm at a time: a gap between two rod holders is narrow)
-  for (const [body, xs] of [[true, DX], [true, FINE], [false, DX]]) for (const dx of xs) { if (found) break; const f = face(lx0 + dx); if (fits(lx0 + dx, f.zl, f.ytop, body)) { lx = lx0 + dx; F = f; found = true; } }
+  for (const [body, xs] of [[true, DX], [true, FINE], [false, DX]]) for (const dx of xs) { if (found) break; if (due()) yield; const f = face(lx0 + dx); if (fits(lx0 + dx, f.zl, f.ytop, body)) { lx = lx0 + dx; F = f; found = true; } }
   if (!found) plan.notes.push('her swim ladder touches something on her stern');
   const { zH, ytop } = F; let { zl } = F;
   // its rails and rungs clear of her stern below the hooks (a raked transom, a platform's brackets): moved aft until they are
@@ -309,7 +331,7 @@ function transomPoints(plan, S, G, tierId, up) {
   const yFoot = rungs[0][1], line = rungs.map((r) => [lx, r[1] + 0.02, zl - BOARD.FOFF]);
   const cands = [];
   for (let z = G.landOnDeck ? Math.max(DK.zmin + 0.06, zH + 0.22) : zH + 0.22; z <= Math.max(zH + 0.6, helm.z + 0.5); z += 0.1) for (const dx of [0, 0.1, -0.2, 0.2, -0.4, -0.6, -0.8, -1.0, -1.2]) cands.push([clamp(lx + dx, -DK.w(z) + 0.12, DK.w(z) - 0.12), z]);   // (the catamaran: in from her hull's deck to the bridge deck)
-  const o = overTo(plan, line[line.length - 1], cands, 1.9, ytop + 0.2);
+  const o = yield* overToSteps(due, plan, line[line.length - 1], cands, 1.9, ytop + 0.2);
   if (!o) { plan.notes.push('no way in over her transom'); return []; }
   // The catamaran's hangs aft of her port rudder's swing: stand-off brackets carry it from her transom (mount: the transom's z and how far out it reaches)
   let mount = null; if (G.cat && zH - zl > 0.12) { const near = []; for (let i = 0; i < S.hull.length; i += 3) if (S.hull[i] > FLEET.cat.off - 0.1 && S.hull[i + 1] > ytop - 0.7 && S.hull[i + 1] < ytop + 0.02 && S.hull[i + 2] < zH + 0.6) near.push([S.hull[i], S.hull[i + 2]]);
@@ -363,7 +385,7 @@ function hangOverSide(plan, side, z, top, xTop) {
 // kind 'side': a rope ladder with wooden rungs, hooked over her rail (the working boats). kind 'pilot': a pilot ladder from her
 // bulwark's top, with a spreader every ninth step on a long one, two hand-hold stanchions on her rail to step on between and
 // a short ladder down the inside of her bulwark to the deck (the brigantine and the barque).
-function sidePoints(plan, kind) {
+function* sidePoints(plan, kind, due) {
   const PR = plan.prof, DK = plan.deck, pilot = kind === 'pilot', pts = [];
   const at = BOARD.AT[plan.tierId], z0 = Math.max(DK.zmin + 0.5, PR.zAft + 0.8);
   // the stations to try, in order: from her stern forward, or (a boat with her own place for it, BOARD.AT) out from that place
@@ -372,6 +394,7 @@ function sidePoints(plan, kind) {
     let made = null;
     for (const z of zs) {
       if (made) break;
+      if (due()) yield;
       if (z < (at ? z0 : DK.zmin + 0.25) || z > DK.zmax - 1 || z > PR.zFwd - 1) continue;
       const za = z - 0.45, zb = z + 0.45;
       if (PR.stickOut(za, zb) > 0.06) continue;   // something on her side there (fenders, channels, davits, a crane)
@@ -379,7 +402,8 @@ function sidePoints(plan, kind) {
       // her rail's top where the ropes cross it (the highest of it across the ladder's width)
       const top = Math.max(...[-0.25, 0, 0.25].map((dz) => plan.col.topNear(side * (xTop - 0.1), z + dz, 0.05, top0 + 0.4, top0 - 0.6)));
       if (!(top > top0 - 0.12)) continue;   // (her rail higher close by, a raised quarter or a bulwark's step: the ladder would hang beside it)
-      const { rungs, line } = hangOverSide(plan, side, z, top, xTop);
+      if (due()) yield;
+      const { rungs, line } = hangOverSide(plan, side, z, top, xTop); if (due()) yield;
       if (rungs.length < 2) continue;
       // the inside of her rail or bulwark just under its top (the hooks, the inner ladder): in from her deck's edge to the first surface
       const xi0 = Math.max(0, DK.w(z) - 0.3), hi = Math.min(...[-0.25, 0.25].map((dz) => { const h = plan.col.seg([side * xi0, top - 0.1, z + dz], [side * xTop, top - 0.1, z + dz]); return h ? lerp(xi0, xTop, h.s) : xTop - 0.08; }));
@@ -395,10 +419,13 @@ function sidePoints(plan, kind) {
         for (const dz of [-0.38, 0.38]) for (const e of [-0.03, 0.03]) segs.push([[side * (xTop - 0.06 + e), top + 0.02, z + dz + e], [side * (xTop - 0.06 + e), top + 1.17, z + dz + e]], [[side * (xTop - 0.06), top + 1.15 + e, z + dz], [side * (xTop - 0.22), top + 1.15 + e, z + dz]]);
         if (segs.some(([a, b]) => plan.col.seg(a, b))) continue;
       }
-      const cands = inboard(plan, side, z).filter(([x, zz]) => reachable(plan, side, x, zz) && (!pilot || (Math.abs(zz - z) < 0.01 && Math.abs(x) > DK.w(z) - 0.45)));
+      const cands = [];
+      for (const c of inboard(plan, side, z)) { const [x, zz] = c; if (pilot && !(Math.abs(zz - z) < 0.01 && Math.abs(x) > DK.w(z) - 0.45)) continue; if (due()) yield; if (reachable(plan, side, x, zz)) cands.push(c); }
       const a = line[line.length - 1];
-      const o = overTo(plan, a, cands, pilot ? 1.6 : 1.9, top + 0.2);
+      if (due()) yield;
+      const o = yield* overToSteps(due, plan, a, cands, pilot ? 1.6 : 1.9, top + 0.2);
       if (!o) continue;
+      if (due()) yield;
       if (line.some((q, i) => i && (plan.col.seg(line[i - 1], q) || plan.col.seg([line[i - 1][0], line[i - 1][1] + 1.1, z], [q[0], q[1] + 1.1, z])))) continue;
       // Check the automatic walk before choosing a pilot ladder station.
       // If the path crosses fitted equipment, prefer a different station.
@@ -698,7 +725,7 @@ let MATS = null;
 const mats = () => (MATS ||= { wood: makeToonMaterial({ color: BOARD.WOOD, key: 'player' }), rope: makeToonMaterial({ color: BOARD.ROPE, key: 'player' }), steel: makeToonMaterial({ color: BOARD.STEEL, key: 'player' }) });   // (the player's program: no new shader)
 
 /** Work out the boat's plan from her model as drawn now and hang her ladders on boat.group. Returns the plan. */
-export function fitBoarding(boat, model, spec = {}) {
+export function fitBoarding(boat, model, spec = {}, ahead = null) {   // ahead: what boardingSteps made of the same boat before she was put together
   let { G, tierId, deck, up = {}, helmY = 0.8 } = spec;
   const old = boat.group.getObjectByName('tw-boardladders');
   if (old) { boat.group.remove(old); old.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
@@ -707,14 +734,20 @@ export function fitBoarding(boat, model, spec = {}) {
   if (!deck) { boat.boardingWant = spec; return null; }   // (the sloop before crew.js has loaded: ensureBoarding fits her later)
   const own = boat.group.getObjectByName('tw-ladder');
   if (own) own.visible = false;   // (the sloop's old wooden one: hers is drawn here now, a proper swim ladder where it hung)
-  const skip = [model.captain, model.boomPivot, model.hidden, model.rig, model.jib, ...(model.extra?.booms || []).map((b) => b.pivot)];
-  const plan = planBoarding({ root: model.root, G, tierId, deck, up, helm: { x: 0, z: -2.15, y: helmY }, skip, lod: [model.detail] });
-  const g = buildLadders(plan, mats());
+  const { plan, g } = ahead || drain(boardingSteps(model, spec));
   for (const c of g.children) { c.castShadow = false; c.receiveShadow = false; }
   boat.group.add(g); g.userData.rig = ladderRig(g, plan.points);   // (shipyard.js takes them in under way: stow.js)
   boat.ladderRig = g.userData.rig;
   boat.boarding = plan;
   return plan;
+}
+/** Her plan and her ladders { plan, g }, not yet hung on her, a little at a time (yields wherever due() says the time is up); null for the sloop before crew.js has loaded. */
+export function* boardingSteps(model, { G, tierId, deck, up = {}, helmY = 0.8 } = {}, due = NEVER) {
+  deck = deck || (tierId === 'sloop' ? SLOOP_DECK : null); G = G || { tier: 0 }; if (!deck) return null;
+  const skip = [model.captain, model.boomPivot, model.hidden, model.rig, model.jib, ...(model.extra?.booms || []).map((b) => b.pivot)];
+  const plan = yield* planBoardingSteps({ root: model.root, G, tierId, deck, up, helm: { x: 0, z: -2.15, y: helmY }, skip, lod: [model.detail], due });
+  if (due()) yield;
+  return { plan, g: buildLadders(plan, mats()) };
 }
 let SLOOP_DECK = null;
 /** crew.js gives the sloop's deck record here when it loads. */
