@@ -434,7 +434,7 @@ export function plot(K, f, s) {
   for (let k = 0; k < (s.garden === false ? 0 : 5); k++) {   // (working buildings have a yard, not a garden)
     const side = k % 2 ? 1 : -1, lx = side * (w / 2 + 0.55), lz = -d / 2 + 0.6 + (k * 0.9) % (d - 0.6); if (s.bare === side) continue;   // bare: the side a washing line or a lean-to takes up
     if (P.leaves) mass(P, lx, top + 0.33, lz, 0.5, 0.42, 11, mixc(_GRASS2, [0.15, 0.3, 0.1], rng(k)), { size: [0.3, 0.46], cells: ['bushy', 'glossy'], core: 0.36, sway: 0.01, belly: 0.8 }); else P.lathe(lx, top, lz, [[0, 0], [0.38, 0.12], [0.46, 0.35], [0.3, 0.6], [0, 0.7]], 6, mixc(_GRASS2, [0.15, 0.3, 0.1], rng(k)));
-    for (let q = 0; q < 2; q++) P.box(lx + (rng(k + q * 3) - 0.5) * 0.6, top + 0.5 + rng(q + k) * 0.2, lz + (rng(k * 5 + q) - 0.5) * 0.6, 0.12, 0.12, 0.12, FLOWER[(k + q) % FLOWER.length], { skip: '-y' });
+    for (let q = 0; q < 2; q++) { const fx = (rng(k + q * 3) - 0.5) * 0.6, fz = (rng(k * 5 + q) - 0.5) * 0.6; for (let m = 0; m < (P.leaves ? 3 : 1); m++) bloom(P, lx + fx + 0.11 * Math.cos(m * 2.1 + k), top + 0.62 + rng(q + k) * 0.2 - 0.04 * m, lz + fz + 0.11 * Math.sin(m * 2.1 + k), 0.075, FLOWER[(k + q) % FLOWER.length], Math.atan2(fz, fx) + m, 0.5); }
   }
   // retaining wall on each edge, strip by strip; the ground decides the height
   const edge = (a0, a1, fixed, axis, outward) => {   // axis 'x': runs along local x at z = fixed; outward = +1 / -1 along z
@@ -1071,6 +1071,23 @@ export function marketHall(K, f, seed = 0) {
 }
 
 // ───────────────────────── props ─────────────────────────
+// ───────────────────────── flowers and fruit ─────────────────────────
+const speck = (P, x, y, z, r, col) => P.lathe(x, y, z, [[r, 0], [0, r * 1.05]], 3, col);   // either of them seen from far off
+const EYE = lin('#f3c545'), EYE_D = lin('#7a4a1e');
+/** An open flower: five blunt petals in a shallow cup round a small eye, turned up and out (toward the angle a). Seven triangles; from far off a dot. */
+export function bloom(P, x, y, z, r, col, a, out = 0.55) {
+  if (!P.leaves) return speck(P, x, y, z, r, col);
+  const p0 = P.L.pos.length, ca = Math.cos(a), sa = Math.sin(a), c = Math.cos(out), s = Math.sin(out), n = [ca * s, c, sa * s], w = [c * ca, -s, c * sa];   // the flower's own axes: t = (-sa, 0, ca), w and n
+  const at = (u, v, h) => [x + (-sa * u + w[0] * v + n[0] * h) * r, y + (w[1] * v + n[1] * h) * r, z + (ca * u + w[2] * v + n[2] * h) * r], hub = at(0, 0, 0);
+  for (let i = 0; i < 5; i++) { const e = i * Math.PI * 0.4 + a * 3, q = 0.56, k = 1.02 + 0.14 * hash(i, Math.round(x * 50), 88), lift = 0.26 + 0.16 * hash(i, Math.round(z * 50), 89); P.tri(hub, at(Math.cos(e - q) * k, Math.sin(e - q) * k, lift), at(Math.cos(e + q) * k, Math.sin(e + q) * k, lift * 0.8), mulc(col, 0.86 + 0.2 * hash(i, Math.round(y * 50), 90))); }
+  const E = col[2] < 0.12 && col[1] > 0.3 ? EYE_D : EYE, o = 0.27, h = 0.2; P.quad(at(o, 0, h), at(0, o, h), at(-o, 0, h), at(0, -o, h), E);
+  if (P.L.det) noteSmall(P.L, p0, 2 * r, 0.5 * r, 2 * r);   // (left out where it is too small to see: town-lod.js)
+}
+/** An apple or a pear among the leaves: round, paler where the sun has not coloured it. From far off a dot. */
+export function fruit(P, x, y, z, r, col, pear = 0) {
+  if (!P.leaves) return speck(P, x, y, z, r, col);
+  P.lathe(x, y, z, pear ? [[0, -r], [r * 0.95, -r * 0.35], [r * 0.45, r * 0.7], [0, r * 1.15]] : [[0, -r * 0.85], [r, -r * 0.1], [r * 0.72, r * 0.68], [0, r * 0.56]], 5, (px, py) => mulc(col, 0.8 + 0.4 * hash(Math.round(px * 40), Math.round(py * 40), 91)));
+}
 const CRATE = lin('#8a6a46'), BARREL = lin('#8a6440'), FISHBOX = ['#3f7fa6', '#e8e4d8', '#d9822b', '#4f9a6a'].map(lin);
 export const prop = {
   crate(P, s = 1, seed = 0) {
@@ -1099,7 +1116,7 @@ export const prop = {
   fishBox(P, seed = 0) { const c = FISHBOX[Math.floor(hash(seed, 7) * FISHBOX.length)]; P.box(0, 0.11, 0, 0.56, 0.22, 0.38, c); P.box(0, 0.23, 0, 0.5, 0.02, 0.32, mulc(c, 0.7)); },
   tub(P, seed = 0) {
     P.lathe(0, 0, 0, [[0.26, 0], [0.34, 0.36], [0.32, 0.4], [0.0, 0.4]], 8, mulc(BARREL, 0.9)); if (P.leaves) herb(P, 0, 0.34, 0, 0.3, 0.26, lin('#4f7a34'), { cells: ['bushy'], n: 5 }); else P.lathe(0, 0.38, 0, [[0.3, 0], [0.0, 0.05]], 8, lin('#3d5a28'));
-    for (let i = 0; i < 6; i++) { const a = i * 1.05 + seed; P.box(Math.cos(a) * 0.16, 0.52 + 0.08 * hash(i, seed), Math.sin(a) * 0.16, 0.1, 0.1, 0.1, FLOWER[Math.abs(Math.floor(i + seed)) % FLOWER.length]); }
+    for (let i = 0; i < 10; i++) { const a = i * 2.4 + seed, d = i ? 0.1 + 0.17 * hash(i, seed, 11) : 0.02; bloom(P, Math.cos(a) * d, 0.66 - d * 0.55 + 0.07 * hash(i, seed), Math.sin(a) * d, 0.056 + 0.022 * hash(i, seed, 12), FLOWER[Math.abs(Math.floor(seed + (i % 3 ? 0 : 1 + (i % 2)))) % FLOWER.length], a, 0.2 + d * 2.8); }
   },
   bench(P, len = 1.7, seed = 0, back = true) {   // legs and a stretcher: it stands on the ground. back false: a plain form, for a table
     const c = mulc(PAL.wood, 0.9 + 0.2 * hash(seed, 8));
@@ -1149,12 +1166,18 @@ prop.treeBed = function (P, seed = 0) {
     P.lathe(x, y - r * 0.85, z, [[0.0, 0], [r * 0.62, r * 0.2], [r, r * 0.75], [r * 0.9, r * 1.2], [r * 0.5, r * 1.55], [0.0, r * 1.7]], 8, (px, py, pz) => mulc(c0, 0.78 + 0.3 * sstep(y - r, y + r, py) + 0.1 * hash(Math.floor(px * 2), Math.floor(pz * 2), seed)));
   }
 };
+/** What fills a barrow's crate, heaped toward the middle: lettuces (w 0), tomatoes (1), oranges (2), aubergines (3). */
+function harvest(P, cx, y, cz, w, col, seed) {
+  if (w === 0) { for (let k = 0; k < 6; k++) herb(P, cx + (k % 2 ? 0.08 : -0.08), y - 0.03, cz + ((k >> 1) - 1) * 0.145, 0.115, 0.13, mulc(lin('#7fae48'), 0.9 + 0.25 * hash(k, seed)), { cells: ['rosette'], n: 3 }); return; }
+  if (w === 3) { for (let k = 0; k < 7; k++) { P.push(cx + (k === 6 ? 0 : k % 2 ? 0.08 : -0.08), y + (k === 6 ? 0.085 : 0.035), cz + (k === 6 ? 0 : ((k >> 1) - 1) * 0.135), k * 0.9, 1.35); fruit(P, 0, 0, 0, 0.052, mulc(col, 0.55 + 0.2 * hash(k, seed)), 1); P.pop(); } return; }
+  for (let k = 0; k < 16; k++) { const top = k > 11, u = top ? (k % 2 - 0.5) * 0.1 : (k % 3 - 1) * 0.108, v = top ? ((k >> 1) % 2 - 0.5) * 0.12 : (Math.floor(k / 3) - 1.5) * 0.112; fruit(P, cx + u, y + (top ? 0.095 : 0.03), cz + v, 0.055, mulc(col, 0.85 + 0.3 * hash(k, seed))); }
+}
 /** A small market barrow with a striped awning, crates of greens and a few baskets (for the square). Faces +z. */
 prop.barrow = function (P, seed = 0) {
   const can = [lin('#3f6f8a'), lin('#efe9da')], greens = [lin('#6a9a3a'), lin('#c9452f'), lin('#e0a33a'), lin('#7a4a8a')];
   P.box(0, 0.72, 0, 1.9, 0.08, 1.0, PAL.woodL); P.box(0, 0.42, -0.1, 1.8, 0.5, 0.8, PAL.wood, { skip: '-y' });
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(sx * 0.85, 0.85, sz * 0.42, 0.07, 1.7, 0.07, PAL.woodD);
-  for (let i = 0; i < 4; i++) { P.box(-0.68 + i * 0.45, 0.84, 0.12, 0.4, 0.16, 0.5, PAL.woodD); P.box(-0.68 + i * 0.45, 0.94, 0.12, 0.34, 0.06, 0.44, greens[(i + seed) % 4]); }
+  for (let i = 0; i < 4; i++) { P.box(-0.68 + i * 0.45, 0.84, 0.12, 0.4, 0.16, 0.5, PAL.woodD); { const w = Math.abs(i + seed) % 4, cx = -0.68 + i * 0.45; P.box(cx, 0.9, 0.12, 0.34, 0.06, 0.44, P.leaves ? mulc(greens[w], 0.4) : greens[w]); if (P.leaves) harvest(P, cx, 0.93, 0.12, w, greens[w], seed + i * 5); } }
   for (let i = 0; i < 5; i++) { const u0 = -1.1 + i * 0.44, u1 = u0 + 0.44; P.quad([u0, 1.78, 0.75], [u1, 1.78, 0.75], [u1, 1.98, -0.55], [u0, 1.98, -0.55], can[i % 2]); P.quad([u0, 1.78, 0.75], [u1, 1.78, 0.75], [u1, 1.66, 0.75], [u0, 1.66, 0.75], can[i % 2]); }
   P.push(-1.35, 0, 0.5); prop.tub(P, seed); P.pop(); P.push(1.3, 0, 0.55); prop.crate(P, 0.7, seed + 1); P.pop();
 };

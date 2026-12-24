@@ -13,7 +13,7 @@
 // approach, a spot, a lamp, a house or its plot, the trail, the hard, the quay or the slip; a garden is shrunk to fit and a wall that
 // still meets something there simply stops short, as real ones do.
 // Every solid is seated on the ground under its own corners: walls step down a slope in pieces of at most 1.5 m, footings 0.3 m deep.
-import { hash, lin, vnoise, PAL, WASH } from './town-kit.js';
+import { hash, lin, vnoise, PAL, WASH, bloom, fruit } from './town-kit.js';
 import * as TP from './town-plan.js';
 import { mass, herb } from './town-leaves.js';   // leaf cards for the near town's fruit trees and garden plants
 import { LAND } from './islands-extra/land-gullhaven.js';   // the hill's footpaths, which come down through the yards (plain data)
@@ -317,20 +317,6 @@ const stoneOf = (q) => mixc(PAL.stone, PAL.granite, hash(q.x, q.z, 53));
 function sprig(P, x, y, z, r, h, col, sides = 4) { if (P.leaves) return herb(P, x, y, z, r * 1.15, h, mulc(col, 0.95), { cells: ['bushy'] }); P.lathe(x, y, z, [[r * 0.55, 0], [r, h * 0.45], [0, h]], sides, col); }
 /** A bloom, a berry or an apple seen from far off: three triangles. */
 function dot(P, x, y, z, r, col) { P.lathe(x, y, z, [[r, 0], [0, r * 1.05]], 3, col); }
-const EYE = lin('#f3c545'), EYE_D = lin('#7a4a1e');
-/** An open flower: five blunt petals in a shallow cup round a small eye, turned up and out (toward the angle a). Seven triangles; from far off a dot. */
-function bloom(P, x, y, z, r, col, a, out = 0.55) {
-  if (!P.leaves) return dot(P, x, y, z, r, col);
-  const ca = Math.cos(a), sa = Math.sin(a), c = Math.cos(out), s = Math.sin(out), n = [ca * s, c, sa * s], w = [c * ca, -s, c * sa];   // the flower's own axes: t = (-sa, 0, ca), w and n
-  const at = (u, v, h) => [x + (-sa * u + w[0] * v + n[0] * h) * r, y + (w[1] * v + n[1] * h) * r, z + (ca * u + w[2] * v + n[2] * h) * r], hub = at(0, 0, 0);
-  for (let i = 0; i < 5; i++) { const e = i * Math.PI * 0.4 + a * 3, q = 0.56, k = 1.02 + 0.14 * hash(i, Math.round(x * 50), 88), lift = 0.26 + 0.16 * hash(i, Math.round(z * 50), 89); P.tri(hub, at(Math.cos(e - q) * k, Math.sin(e - q) * k, lift), at(Math.cos(e + q) * k, Math.sin(e + q) * k, lift * 0.8), mulc(col, 0.86 + 0.2 * hash(i, Math.round(y * 50), 90))); }
-  const E = col[2] < 0.12 && col[1] > 0.3 ? EYE_D : EYE, o = 0.27, h = 0.2; P.quad(at(o, 0, h), at(0, o, h), at(-o, 0, h), at(0, -o, h), E);
-}
-/** An apple or a pear among the leaves: round, paler where the sun has not coloured it. From far off a dot. */
-function fruit(P, x, y, z, r, col, pear = 0) {
-  if (!P.leaves) return dot(P, x, y, z, r, col);
-  P.lathe(x, y, z, pear ? [[0, -r], [r * 0.95, -r * 0.35], [r * 0.45, r * 0.7], [0, r * 1.15]] : [[0, -r * 0.85], [r, -r * 0.1], [r * 0.72, r * 0.68], [0, r * 0.56]], 5, (px, py) => mulc(col, 0.8 + 0.4 * hash(Math.round(px * 40), Math.round(py * 40), 91)));
-}
 /** A fuchsia's hanging bell: crimson above, its violet skirt flared below. */
 function bell(P, x, y, z, r) { if (!P.leaves) return dot(P, x, y, z, r, FCH); P.lathe(x, y - r, z, [[r * 0.62, 0], [r * 0.3, r * 0.75], [0, r * 1.9]], 4, (px, py) => (py < P.m.elements[13] + y - r * 0.6 ? FCH_SKIRT : FCH)); }
 function crown(P, x, y, z, r, h, col, sides = 6) { if (P.leaves) return mass(P, x, y + h * 0.46, z, r * 1.02, h * 0.54, r > 0.8 ? 9 : 6, mulc(col, 0.95), { cells: ['bushy', 'twig'] }); P.lathe(x, y, z, [[r * 0.45, 0], [r, h * 0.35], [r * 0.8, h * 0.72], [0, h]], sides, (px, py, pz) => mulc(col, 0.78 + 0.34 * clamp((py - P.m.elements[13] - y) / h, 0, 1) + 0.12 * (hash(Math.floor(px * 3), Math.floor(pz * 3), 9) - 0.5))); }
