@@ -119,7 +119,7 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
     let T = takers.get(name);
     if (!T) {
       const base = name.split(':')[0];
-      T = { name, base: reach[base] ?? 1000, key: 0, near: false, free: false, frame: 0, own: 0, grant: 0, hungry: 0, spent: 0, total: 0, max: 0, granted: 0, refused: 0, firsts: 0 };
+      T = { name, base: reach[base] ?? 1000, key: 0, near: false, free: false, frame: 0, own: 0, grant: 0, hungry: 0, spent: 0, total: 0, max: 0, granted: 0, refused: 0, firsts: 0, peak: 0, waited: false };
       takers.set(name, T); stats.takers[name] = T;
     }
     return T;
@@ -141,6 +141,8 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
     for (const U of takers.values()) if (U !== T && U.near && !U.free && U.frame >= frame - 1 && U.key < T.key) return false;   // free ones are not capped
     return true;
   }
+  // another long-stepping near taker that was made to wait last frame and has not taken yet in this one
+  function turnOf(T) { for (const U of takers.values()) if (U !== T && U.waited && U.frame === frame - 1 && U.peak + T.peak > budget + 2) return true; return false; }
   const L = {
     stats, nearM,
     /** Start a frame: `ms` of building for every taker together. */
@@ -156,7 +158,7 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
     take(name, own, opt = false) {
       const T = get(name), o = typeof opt === 'object' && opt ? opt : { free: !!opt };
       if (T.frame === frame) L.begin(budget);   // a second take in one frame: there was no begin(), so this is a new frame
-      if (T.frame < frame - 1) T.hungry = 0;    // it had no work for a while: a fresh start
+      if (T.frame < frame - 1) { T.hungry = 0; T.waited = false; }    // it had no work for a while: a fresh start
       T.frame = frame; T.own = own; T.free = !!o.free;
       T.key = (Number.isFinite(o.d) ? Math.max(0, o.d) : T.base) * (o.seen ? 0.5 : 1); T.near = T.key <= nearM;
       let g;
@@ -166,10 +168,15 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
         // over-spend cap: once the frame is `capMs` past its budget, only the nearest near taker (and a starved one) still
         // starts; the other near takers wait for the next frame, so near work spreads over frames instead of piling up
         const capped = T.near && !first && spent - budget >= capMs && !nearest(T);
+        // one long step a frame: a near taker whose steps have lately run long (peak: 4 ms or more, whatever its grant) waits when others have built
+        // already and its next step would take the frame 2 ms past the budget; and one that built last frame leaves this one to another that
+        // waited then. So two of them take turns, and neither waits two frames running
+        const waits = T.near && !first && !T.waited && T.peak >= 4 && ((spent >= 1 && spent + T.peak > budget + 2) || turnOf(T));
         g = Math.min(own, budget - spent - (first ? 0 : reserved(T)));
-        if (capped) g = 0;
+        if (capped || waits) g = 0;
         else if (T.near || first) g = Math.max(least, g);
         else if (g < least) g = 0;
+        T.waited = g > 0 ? false : waits;
         if (first) T.firsts++;
         // fed: hunger resets, except after going first, when it drops back only REFEED frames: a far taker shut out by a
         // long run of busy frames then builds every REFEED + 1 frames, not every 31
@@ -187,7 +194,7 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
       if (!(ms > 0)) ms = 0;
       for (const e of stack) e.inner += ms;   // takers this one ran inside do not count it twice
       spent += ms; stats.spent = spent;
-      T.spent = ms; T.total += ms; if (ms > T.max) T.max = ms;
+      T.spent = ms; T.total += ms; if (ms > T.max) T.max = ms; if (T.grant > 0) T.peak = Math.max(ms, T.peak * 0.9);
       return ms;
     },
     /** take, fn(ms) when there is a grant, spend. Returns the grant. */
