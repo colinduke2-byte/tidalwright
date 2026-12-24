@@ -379,7 +379,7 @@ function* shoreWork(K) {
     const a = r() * TAU, cx = Math.cos(a), sx = Math.sin(a), w = windward(cx, sx), u = r(), s = 0.45 + 1.5 * u * u * u, keep = r(), o = 8 + r() * r() * 40; if (keep > w * w) continue;
     const R = ringR(cx, sx) + flatW(cx, sx) - o, x = K.I.x + sx * R * 1.06, z = K.I.z + cx * R, y = H(x, z);
     if (!(y > -1 && y < -0.2) || N(x * 0.02 + 5, z * 0.02) < -0.25 || !room.free(x, z, s + 1)) continue;
-    const R2 = block(b, H, r, x, z, s, s > 1 ? 0.5 : 0); if (s > 0.7) K.obstacles.push({ x, z, r: R2 * 0.95 });
+    const R2 = block(b, H, r, x, z, s, s > 1 ? 0.5 : 0); if (s > 0.7) { K.obstacles.push({ x, z, r: R2 * 0.95 }); (K.stones ||= []).push([x, H(x, z) + s * 0.3, z, 0, R2 * 0.9, s * 0.75, R2 * 0.9]); }
     for (let i = 0; i < (s > 1 ? 7 : 2); i++) { const q = r() * TAU, d = s * (1.2 + r() * 1.2), px = x + Math.sin(q) * d, pz = z + Math.cos(q) * d; stone(b, r, px, H(px, pz) + 0.06, pz, 0.16 + 0.2 * r()); }
     n++;
   }

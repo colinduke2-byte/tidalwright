@@ -9,6 +9,7 @@
 // Cost: one mesh and one keeper (one skinned mesh) each, drawn only within DRAW_R; the lamps are one more mesh from dusk to dawn.
 // createIslandStalls({ scene, world, state, player, camera, trade, outposts }) -> { update(dt, t), stalls, place }
 // Pure parts for node tests: findStall(g, C, keep), drawStall(K, id, S), STALL_LOOKS.
+import { COVERS, coverOf } from './boom-cover.js';   // the awning and the lamps, for the camera
 import * as THREE from 'three';
 import { makeKit, lin, hash, PAL, prop, lampHalo, lampSpill } from './town-kit.js';
 import { makeToonMaterial, SHARED } from './shared.js';
@@ -237,6 +238,7 @@ export function createIslandStalls({ scene, world, state = null, player = null, 
   function build(q) {
     const K = makeKit(g); drawStall(K, q.id, q.S);
     const mk = (L, col, m, name) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(L.pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); geo.computeBoundingSphere(); const me = new THREE.Mesh(geo, m); me.name = name; me.matrixAutoUpdate = false; me.updateMatrix(); group.add(me); return me; };
+    q.cover = coverOf(K.solid.pos, q.S.y, K.lampAt); if (q.cover) COVERS.add(q.cover);
     q.mesh = mk(K.solid, K.solid.col, mat, 'tw-stall-' + q.id); q.mesh.castShadow = q.mesh.receiveShadow = true;
     if (K.glow.pos.length) { q.lamps = mk(K.glow, K.glow.lit, lampMat, 'tw-stall-lamps-' + q.id); q.lamps.renderOrder = 2; q.lamps.visible = false; }
   }
@@ -259,6 +261,7 @@ export function createIslandStalls({ scene, world, state = null, player = null, 
     const s = outposts && outposts.sites ? outposts.sites.find((p) => p.island === q.id) : null, S = yield* findStallSteps(g, { x: q.home.x, z: q.home.z, faceX: s ? s.x : q.home.x, faceZ: s ? s.z : q.home.z + 5 }, keep);
     if (!S) return;
     q.S = S; q.yaw = S.ry; q.boxes = stallColliders(q.id, S); if (trade.moveCounter) trade.moveCounter(q.id, S.front.x, S.front.z);
+    if (q.cover) { COVERS.delete(q.cover); q.cover = null; }
     for (const k of ['mesh', 'lamps']) if (q[k]) { group.remove(q[k]); q[k].geometry.dispose(); q[k] = null; }
   }
   // the stalls are solid (chained like the outposts' buildings)

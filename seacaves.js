@@ -103,7 +103,8 @@ export const CAVES = [
   { id: 'black-seam', name: 'Black seam', isle: 'volcano', by: 'swim', rock: 'basalt',
     x: -2917.3, z: 1414.6, a: 3.085, land: -1,
     len: 14, W: 1.3, spring: 0.55, rise: 0.75, floor: -2.6, sill: null,
-    chamber: { at: 20, rx: 3.2, ry: 4.0, rz: 6.5, cy: 0.4 }, tide: [-1.3, -0.35], swell: 0.08, top: 13, sea: 5, back: 12,
+    chamber: { at: 20, rx: 3.2, ry: 4.0, rz: 6.5, cy: 0.4 }, tide: [-1.3, -0.35], swell: 0.08, top: 13, sea: 5, back: 5,   // (back 12 laid the rock over the north-west path)
+   
     pool: { at: 22, r: 2.0 },   // the daylight pool: the chamber's roof is open to the sky here
     entry: 'Swim in near low water on a calm day, when the mouth stays open above the surface. No room for a dinghy; the route ends at a daylight pool.',
     inside: 'A seam in the dark volcanic rock opens into a narrow chamber. Water drips from a joint overhead and rings against the still pool.',

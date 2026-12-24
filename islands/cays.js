@@ -185,7 +185,7 @@ export function* build(I, ctx) {
   // lighthouse on the big middle cay, a little off its crown
   const [lx, lz] = shp.toWorld(CAYS[2].u + 12, CAYS[2].v - 6), ly = H(lx, lz);
   const lh = lighthouse(K.builder, rng, lx, ly, lz);
-  if (!hooks.tower) obstacles.push({ x: lx, z: lz, r: 3.6 });
+  if (!hooks.tower) obstacles.push({ x: lx, z: lz, r: 3.6 }); (K.stones ||= []).push([lx, ly + 7, lz, 0, 3.0, 9, 3.0, 3]);   // (the tower, for the camera)
   K.boxes.push({ x: lh.cottage.x, z: lh.cottage.z - 2.5, hw: 3, hd: 0.25, rot: 0 }, { x: lh.cottage.x, z: lh.cottage.z + 2.5, hw: 3, hd: 0.25, rot: 0 }, { x: lh.cottage.x + 3, z: lh.cottage.z, hw: 0.25, hd: 2.5, rot: 0 });
   K.boxes.push({ x: lh.cottage.x - 3, z: lh.cottage.z - 1.75, hw: 0.25, hd: 0.75, rot: 0 }, { x: lh.cottage.x - 3, z: lh.cottage.z + 1.75, hw: 0.25, hd: 0.75, rot: 0 });   // the doorway faces the tower
   // lamp glow at night: a dim ember in the broken lantern room
@@ -262,7 +262,7 @@ function* shoreWork(K) {
   for (let k = 0, n = 0; k < 260 && n < 15; k++) {
     const c = 1 + ((r() * 3) | 0), q = { c, du: (r() - 0.5) * 1.5, side: 1 }, e = edge(q), o = 4 + r() * 13, s = 0.5 + 1.2 * r() * r(), L = shp.local(...e), [x, z] = shp.toWorld(L.u, L.v + 22 * Math.sin(L.u / 190) + o), y = H(x, z); if (due()) { yield 'shore'; pace.resume(); }
     if (!(y > -1.6 && y < -0.5) || !room.free(x, z, s + 1.2) || Math.hypot(x - K.docks[0].x, z - K.docks[0].z) < 36) continue;
-    const R = CS.block(b, H, r, x, z, s, s > 1 ? 0.6 : 0); if (s > 0.7) K.obstacles.push({ x, z, r: R * 0.95 });
+    const R = CS.block(b, H, r, x, z, s, s > 1 ? 0.6 : 0); if (s > 0.7) { K.obstacles.push({ x, z, r: R * 0.95 }); (K.stones ||= []).push([x, H(x, z) + s * 0.3, z, 0, R * 0.9, s * 0.75, R * 0.9]); }
     for (let i = 0; i < 4; i++) { const a = r() * TAU, d = s * (1.2 + r()), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d; CS.stone(b, r, px, H(px, pz) + 0.06, pz, 0.16 + 0.2 * r()); } n++;
   }
   // the bird rock: ledges broken out of its stump and blocks at its foot, all white with lime on top where the terns and noddies sit

@@ -218,19 +218,25 @@ const SWAY_VS = `#include <begin_vertex>
   transformed += vec3(sin(uTime * 3.1 + transformed.z * 5.0 + transformed.y * 2.0), cos(uTime * 2.6 + transformed.x * 4.0), sin(uTime * 2.9 + transformed.y * 3.0 + transformed.x * 2.0)) * (aLf.z * (0.012 + aSway * 0.35));`;
 /**
  * Plants between the lens and the walker open up: a round window about him, narrower toward the lens, that moves with the two of them (so nothing
- * pops, and a thicket closes again behind him). Worked out at the corners of the leaves, not at each pixel; the shadows keep the whole plant.
+ * pops, and a thicket closes again behind him). Worked out at each pixel, and only for what stands nearer than he does: at the corners of the
+ * leaves a big leaf close to the lens kept its corners outside the window and hid him whole. The dark hearts of the leaf masses go CORE m before the
+ * leaves round them, so none is left hanging in the air. The shadows keep the whole plant.
  * near [a, b]: what is within a metres of the lens is gone as well, and thins out up to b (cards and cores only: aLf; a third entry: everything). solids: open the wood too; sight false: only the lens's own room (the grass).
  */
+const CORE = 0.7;
 export function openSight(sh, near = null, solids = true, sight = true) {
+  const lf = (near && !near[2]) || !solids, n = (k) => near[k].toFixed(2);   // (lf: the geometry says which are leaves, aLf)
   sh.uniforms.uSee = SHARED.see;
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uSee;\nvarying float vSee;').replace('#include <fog_vertex>', `#include <fog_vertex>
-    { vec3 sv = vTwWorld - cameraPosition; float sl = dot(sv, sv); vSee = ${near ? `${near[2] ? '' : 'aLf.z > 0.5 ? '}smoothstep(${near[0].toFixed(2)}, ${near[1].toFixed(2)}, sqrt(sl))${near[2] ? '' : ' : 1.0'}` : '1.0'};
-      ${!sight ? '' : `if (uSee.w > 0.0${solids ? '' : ' && aLf.z > 0.5'}) { vec3 sx = uSee.xyz - cameraPosition; float sd = length(sx), su = dot(sv, sx) / max(sd, 0.01), sk = clamp(su / max(sd, 0.01), 0.0, 1.0);
-        float so = smoothstep(mix(0.5, 1.15, sk), mix(1.2, 1.95, sk), sqrt(max(0.0, sl - su * su)));
-        vSee = min(vSee, max(max(so, smoothstep(sd - 0.9, sd - 0.1, su)), 1.0 - uSee.w)); }`} }`);
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSee;')
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSee;').replace('#include <fog_vertex>', `#include <fog_vertex>\n    vSee = ${lf ? 'aLf.z' : '1.0'};`);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uSee;\nvarying float vSee;')
     .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-    if (vSee < 0.99 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) > vSee * 1.25 - 0.2) discard;`);
+    { vec3 sv = vTwWorld - cameraPosition; float s2 = dot(sv, sv);
+      if (s2 < 900.0) { float see = 1.0, sc = vSee > 1.5 ? ${CORE.toFixed(2)} : 0.0;
+        ${near ? `${near[2] ? '' : 'if (vSee > 0.5) '}see = smoothstep(${n(0)}, ${n(1)}, sqrt(s2) - sc);` : ''}
+        ${!sight ? '' : `if (uSee.w > 0.0${solids ? '' : ' && vSee > 0.5'}) { vec3 sx = uSee.xyz - cameraPosition; float sd = max(length(sx), 0.01), su = dot(sv, sx) / sd;
+          if (su < sd - 0.1) { float sk = clamp(su / sd, 0.0, 1.0), so = smoothstep(mix(0.5, 1.15, sk), mix(1.2, 1.95, sk), sqrt(max(0.0, s2 - su * su)) - sc);
+            see = min(see, max(max(so, smoothstep(sd - 0.9, sd - 0.1, su)), 1.0 - uSee.w)); } }`}
+        if (see < 0.99 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) > see * 1.25 - 0.2) discard; } }`);
 }
 const VS_DECL = '#include <common>\nattribute float aSway;\nattribute vec3 aLf;\nuniform float uTime;\nuniform vec3 uLfWind;\nvarying vec3 vLf;';
 

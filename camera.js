@@ -20,7 +20,7 @@
 // SHARED.uw.x says whether the camera itself is under water this frame; dive.js builds the underwater look on that.
 // The old top-down dive view is gone on foot; the Space "dive view" at the helm looks steeply down into the water ahead of the bow, the boat low in the picture (HELM_DIVE_*).
 // update(dt) allocates nothing.
-import { coverAt } from './boom-cover.js';   // under a porch roof the boom may not end while the player stands outside it
+import { coverAt, stoneAt } from './boom-cover.js';   // under a porch roof the boom may not end while the player stands outside it
 import { turns } from './reward-turns.js';
 import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import { steadyCamera } from './comfort.js';   // less movement, when the system or the player asks for it
@@ -376,6 +376,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     return need > pitch ? Math.min(SEE_MAX, Math.max(0, Math.min(need, SEE_PITCH) - pitch)) : 0;
   }
   // (the boom on foot is walked twice along the same points, bare and with the walls: the ground under the last ones is kept)
+  let pullT0 = 9, inRoom = false, sideK = 1;   // how much of the shoulder's room is taken (update)
   const gX = new Float64Array(16).fill(NaN), gZ = new Float64Array(16), gH = new Float64Array(16); let gI = 0;
   const groundOnBoom = (x, z) => {
     if (boxBoom) for (let i = 0; i < 16; i++) if (gX[i] === x && gZ[i] === z) return gH[i];
@@ -395,6 +396,27 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       }
     }
     return 1;
+  }
+
+  // On foot with a bank, a wall or a boulder close behind him: how much steeper the view must be to stand off over it, instead of ending against the
+  // back of his head. The least of a few tilts that gives CLEAR_M, or the best of them if it gives a good deal more room than none, and 3 m at the least (nearer, it looks down on his hat). (Not in a room.)
+  const TILTS = [0.2, 0.4, 0.6, 0.78], CLEAR_M = 4.2, TILT_TOP = 1.3;
+  let tiltT = 0;   // the tilt taken: kept until the view without it is open all the way, or it is itself closed (so it does not come and go beside a shed)
+  function roomAt(p, yaw, l, n) {
+    const c = Math.cos(p); dTmp2.set(pivotS.x + Math.sin(yaw) * c * l, pivotS.y + Math.sin(p) * l, pivotS.z + Math.cos(yaw) * c * l);
+    boxBoom = true; gatherBoxes(pivotS, dTmp2); let f = clearFraction(pivotS, dTmp2, n); if (p > pitchNow + 0.05) f = Math.min(f, waistFraction(dTmp2, n)); boxBoom = false; return f * l;
+  }
+  // (looking over a roof or a boulder: its edge may not come between the lens and the middle of him either)
+  const waist = new THREE.Vector3();
+  const waistFraction = (c, n) => clearFraction(waist.set(pivotS.x, pivotS.y - 0.7, pivotS.z), c, n * 2);
+  function tiltClear(pitch, yaw, dist) {
+    const l = Math.min(CLEAR_M, dist * 0.9), held = tiltT > 0;
+    if (inRoom) return tiltT = 0;
+    const r0 = roomAt(pitch, yaw, held ? dist : l, held ? 14 : 8); if (r0 >= (held ? dist : l) - 0.01) return tiltT = 0;
+    if (held && pitch + tiltT <= TILT_TOP && roomAt(pitch + tiltT, yaw, l, 8) >= l - 0.01) return tiltT;
+    let best = 0, room = Math.max(3, Math.min(r0, l) + 0.8); if (room >= l) return tiltT = 0;
+    for (const t of TILTS) { if (pitch + t > TILT_TOP) break; const r = roomAt(pitch + t, yaw, l, 8); if (r >= l - 0.01) return tiltT = t; if (r > room) { room = r + 0.4; best = t; } }
+    return tiltT = best;
   }
 
   // ---------------- dive rig ----------------
@@ -623,7 +645,12 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       // looks ahead of the diver, farther the flatter the camera is tilted (7% to 24% of the boom: about 1.5 to 5 m), so
       // tilting moves the crosshair nearer or farther while the diver stays in the lower half of the screen. While a line
       // is out, lean toward the bobber.
-      const shoulder = 0.1 * dist * (1 - smooth01((pitch - 0.7) / 0.5));
+      if (mode === 'walk' && !under) {   // boom short, or a wall, a rock or a bank at that side: less of it (0.9 m to the side at a boom of 1.3 m put him out of the picture). A room has its own small view.
+        const q = player.position, room = inRoom = !!(cam.solidAt && cam.solidAt(q.x, q.y + 6, q.z)), s = 0.1 * dist, x = q.x - fz * s, z = q.z + fx * s, y = q.y + 1.5;
+        const to = room ? 1 : world.groundAt(x, z) + 0.4 > y || stoneAt(x, y, z) || (cam.solidAt && cam.solidAt(x, y, z)) ? 0 : pull;
+        sideK = first ? to : sideK + (to - sideK) * Math.min(1, dt * 8);
+      } else sideK = first ? 1 : sideK + (1 - sideK) * Math.min(1, dt * 8);
+      const shoulder = 0.1 * dist * (1 - smooth01((pitch - 0.7) / 0.5)) * sideK;
       want.set(-fz * shoulder, 0, fx * shoulder);
       const fl = fishOn && fishing.state !== 'charge' && fishing.state !== 'whip' ? fishing.lookAt : null;   // not while aiming: the aim must not move the view
       if (fl) { lead.set((fl.x - focus.x) * 0.3, 0, (fl.z - focus.z) * 0.3).clampLength(0, 0.3 * dist); want.add(lead); }
@@ -668,7 +695,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
 
     // boom, shortened where the ground is in the way
     const yaw = camYaw + Math.PI;
-    { const to = u === 0 && mode === 'crew' && deckFrame() ? tiltOver(pitch, yaw, dist) : 0; seeTilt = first ? to : seeTilt + (to - seeTilt) * Math.min(1, dt * 3.5); if (seeTilt < 1e-4) seeTilt = 0; }
+    { const to = u === 0 && mode === 'crew' && deckFrame() ? tiltOver(pitch, yaw, dist) : u === 0 && mode === 'walk' && !under ? tiltClear(pitch, yaw, dist) : 0; seeTilt = first ? to : seeTilt + (to - seeTilt) * Math.min(1, dt * 3.5); if (seeTilt < 1e-4) seeTilt = 0; }
     const tilted = pitch + (u > 0 ? 0 : seeTilt), cp = Math.cos(tilted), sp = Math.sin(tilted);
     if (u > 0) {   // looking up: the boom's end is kept above the sea, the ground and the deck before the collision test
       camPos.set(pivotS.x + Math.sin(yaw) * cp * boom, pivotS.y + sp * boom, pivotS.z + Math.cos(yaw) * cp * boom);
@@ -676,7 +703,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     } else camPos.set(pivotS.x + Math.sin(yaw) * cp * dist, pivotS.y + sp * dist, pivotS.z + Math.cos(yaw) * cp * dist);
     let clear = Math.max(clearFraction(pivotS, camPos, onFoot ? 12 : 18), Math.min(1, MIN_BOOM / boom));
     if (onFoot && mode !== 'dive') {   // a wall behind you: the boom comes in as far as 0.8 m rather than ending inside the house
-      boxBoom = true; gatherBoxes(pivotS, camPos); const cb = clearFraction(pivotS, camPos, 12); boxBoom = false;
+      boxBoom = true; gatherBoxes(pivotS, camPos); let cb = clearFraction(pivotS, camPos, 12); if (seeTilt > 0.05 && mode === 'walk') cb = Math.min(cb, waistFraction(camPos, 12)); boxBoom = false;
       if (cb < clear) clear = Math.max(cb, Math.min(1, 0.8 / boom));
     }
     // aboard and looking up: not through her deckhouses, masts or rails. The boom eases in and out as everywhere, but never past
@@ -686,10 +713,11 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       deckBoom = true; const cd = clearFraction(pivotS, camPos, 24); deckBoom = false;
       if (cd < 1) { deckCap = Math.max(cd, Math.min(1, DECK_MIN / boom)); clear = Math.min(clear, deckCap); }
     }
-    if (first) pull = clear; else pull += (clear - pull) * Math.min(1, dt * (clear < pull ? 14 : 2.5));
+    if (first) pull = clear; else { const d = (clear - pull) * Math.min(1, dt * (clear < pull ? 14 : 2.5)); pullT0 = d < -1e-4 ? 0 : pullT0 + dt; pull += mode !== 'walk' ? d : d < 0 ? Math.max(d, -dt * 30 / boom) : pullT0 > 0.6 ? d : 0; }   // (on foot no faster than 30 m a second: at the first frame of a long way in it leapt 2 m; and out again only when it has been clear for a while, so a row of posts or stones does not pump it)
     if (pull > deckCap) pull = deckCap;
     if (u > 0) { if (pull < 0.999) camPos.sub(pivotS).multiplyScalar(pull).add(pivotS); }
     else if (pull < 0.999) camPos.set(pivotS.x + Math.sin(yaw) * cp * dist * pull, pivotS.y + sp * dist * pull, pivotS.z + Math.cos(yaw) * cp * dist * pull);
+    if (u === 0 && mode === 'walk' && !under && !inRoom && pull * dist < 2.2) camPos.y += 0.6 * (1 - smooth01((pull * dist - 0.9) / 1.3));   // with nowhere else to go: over his shoulder, not against the back of his head
     if (first) { base.copy(camPos); first = false; }
     else if (footMix > 0.999) base.copy(camPos);
     else base.lerp(camPos, Math.min(1, dt * lerp(lerp(2.5, 9, lookAct), 14, footMix)));

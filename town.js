@@ -14,6 +14,7 @@
 //
 // Streaming: the town builds over a few frames when the focus comes within 1.6 km of Gullhaven and is disposed beyond 2 km.
 // The trading sails and the home board are always there (a few hundred triangles).
+import { COVERS, roofsOver } from './boom-cover.js';
 import { passing, makeRoom, roomAt } from './folk-way.js';   // the townsfolk go round you and round each other
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
@@ -845,6 +846,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (over()) yield 'doors';
     const signMesh = signAtlas(Kt.signs);
     const grp = new THREE.Group(); grp.name = 'town-near'; grp.add(...solids, shadowProxy, glass, glowL.mesh, ...lampParts, sprL.mesh, sprL.refl.mesh, doorIM, signMesh); grp.add(...leaves.meshes); freeze(...leaves.meshes);
+    const roof = yield* roofsOver(solids, H, { due: over, resume() {} });   // the awnings and lean-tos, for the camera (boom-cover.js)
     freeze(grp, ...lampParts, ...solids, shadowProxy, glass, glowL.mesh, sprL.mesh, sprL.refl.mesh, doorIM, signMesh);
     if (over()) yield 'boats';
     // boats at their moorings in the inlet, riding the swell, each on her own buoy with room to swing: in deep enough water, clear of the channel's
@@ -870,7 +872,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     grp.add(rooms.group); const fronts = createFronts({ B: L.B, wins: Kt.wins, glass: glassL.geo, lit: (key) => { if (key === 'slipShed') { const h = hrs(); return h > 16 && h < 21.8; } const c = TL.chan.get(key + '|door'); return c != null && TL.valueOf(c) > 0.3; } }); grp.add(fronts.group);
     const indoors = createIndoors({ parent: group, rooms, player, camera, FA, buildCharacterSteps, createAnimator, hour: hrs }); obstacles.push(...indoors.obstacles);
     yield* folkGen();   // the townsfolk, two ledger steps a rig, the first time the town is built (P2-07: they were built at boot)
-    return { ashore, lod, leaves, rooms, fronts, indoors, streetObs, streetBoxes, lampParts, lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
+    return { roof, ashore, lod, leaves, rooms, fronts, indoors, streetObs, streetBoxes, lampParts, lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
   }
   const hashN = (a, b) => Kit.hash(a, b, 4);
   // The near town's light points (one Points draw): its own lanterns (owner -1, from KT), then the windows and the lift of the far
@@ -957,7 +959,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     while (building && performance.now() - t0 < ms) {
       const a = performance.now(), s = building.next(), k = s.done ? 'done' : s.value || 'step', d = performance.now() - a;
       if (!(stats.steps[k] >= d)) stats.steps[k] = d;   // the longest build step by name (tests/region/town-steps.mjs)
-      if (s.done) { building = null; built = s.value; prewarm(built.grp); group.add(built.grp); onBuilt(); }
+      if (s.done) { building = null; built = s.value; if (built.roof) COVERS.add(built.roof); prewarm(built.grp); group.add(built.grp); onBuilt(); }
       else if (k === NEXT_FRAME) break;
     }
     stepUntil = Infinity;
@@ -977,7 +979,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   }
   function disposeTown() {
     if (!built) return;
-    group.remove(built.grp);
+    group.remove(built.grp); COVERS.delete(built.roof);
     if (indoors) { indoors = false; SHARED.indoors.value = 0; get('audio')?.setIndoors?.(false); }   // (carried off from inside a room, as by a loaded game: the rain and the sound come back)
     for (const Ly of [built.glassL, built.glowL, built.sprL, built.sprL.refl]) TL.drop(Ly);
     built.leaves.dispose(); built.indoors.dispose(); built.rooms.dispose(); built.fronts.dispose(); for (const c of built.lod.chunks) c.geo.dispose(); built.lampMesh.geometry.dispose(); built.mesh.geometry.dispose(); built.shadowProxy.geometry.dispose(); built.glassL.geo.dispose(); built.glowL.geo.dispose(); built.sprL.geo.dispose(); built.sprL.refl.geo.dispose(); built.doorGeo.dispose();
