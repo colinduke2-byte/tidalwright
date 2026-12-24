@@ -17,7 +17,7 @@ register('./hooks.mjs', import.meta.url);
 const here = new URL('.', import.meta.url);
 const THREE = await import('three');
 const { SHARED } = await import('../../shared.js');
-const { createOcean, createBoat } = await import('../../ocean.js');
+const { createOcean, createBoat, IRONS } = await import('../../ocean.js');
 const { refitBoatModel } = await import('../../ship.js');
 const { applyTune, createSailPlan } = await import('../../shipyard.js');
 const { GUST } = await import('../../gusts.js'), { FORCE } = await import('../../seaforce.js');
@@ -35,8 +35,10 @@ const check = (ok, what) => { console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}`); 
 // ── calm: the trace script ──
 // The record was made with the helm of version 69 and before a boat felt her own wake (heel.js HELM_TABLE, seaforce.js createTrack): the old helm is put
 // back and her own wake is off while this is sailed, so the limit still guards everything else to the last bit. Those two: turn-node.mjs.
+// The same for the help a boat gets that lies dead in the wind after a missed tack (ocean.js IRONS: irons-node.mjs).
 const OLD_HELM = { rateK: 1, lagK: 1, flowK: 1, turnDrag: 0.12, turnLean: -0.02, skid: 0 };
-function trace(gust) {
+function trace(gust) { const wait = IRONS.wait; IRONS.wait = Infinity; try { return traceRun(gust); } finally { IRONS.wait = wait; } }
+function traceRun(gust) {
   const script = (t) => {
     const i = { rudder: 0, trim: 0, crewed: true };
     if (t >= 12 && t < 16) i.rudder = 1; if (t >= 22 && t < 25) i.trim = 1; if (t >= 30 && t < 39) i.rudder = -1; if (t >= 39 && t < 43) i.trim = -1;

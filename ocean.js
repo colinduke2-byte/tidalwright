@@ -2509,7 +2509,7 @@ function createSpray(scene) {
 const SAIL_K = 0.016;                                  // sail force per (m/s)² of apparent wind
 const DRAG_LIN = 0.04, DRAG_QUAD = 0.008, DRAG_WALL = 0.05, HULL_SPEED = 3.2;   // drag rises steeply past hull speed
 const SHEET_MIN = 0.13, SHEET_MAX = 1.5, SHEET_RATE = 0.7;
-const IRONS = { wait: 5, most: 16, off: 1.0, way: 1.4, rate: 0.36 };   // a missed tack: s before she falls off by herself, s it may last, rad off the wind and m/s of way that end it, share of her full turn
+export const IRONS = { wait: 5, most: 16, off: 1.0, way: 1.4, rate: 0.36 };   // a missed tack: s before she falls off by herself, s it may last, rad off the wind and m/s of way that end it, share of her full turn
 const TURN_RATE = 0.66, NO_GO_IN = 0.5, NO_GO_OUT = 0.8;   // radians off the true wind: dead below IN, full power above OUT
 const wrapPi = (a) => a - TAU * Math.round(a / TAU);
 const TRIM_SCAN = 14, HOIST_TIME = 1.4, ANCHOR_DRAG = 0.9;
