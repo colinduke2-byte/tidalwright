@@ -357,7 +357,8 @@ export function applyWaterTint(mat, onShader, key = '') {
           return acc;
         }
         float twCaustic(vec2 p, float t) {
-          vec2 q = p * 0.22;
+          vec2 q = p * 0.3;
+          q += 0.42 * vec2(sin(q.y * 2.9 + t * 0.62), cos(q.x * 2.5 - t * 0.53));   // (a finer sway first: some of the net's lines lay ruler-straight across the sand)
           float c = 0.0;
           for (int i = 0; i < 3; i++) {
             q += vec2(sin(q.y * 1.7 + t * 0.55), cos(q.x * 1.3 - t * 0.45));

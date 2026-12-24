@@ -1059,6 +1059,7 @@ const WATER_FRAG = /* glsl */`
     float sfHs = 2.0 * uFldS;                                         // swell height (m), as surf.js reads it
     float sfDb = clamp(sfHs * SF_BREAK, SF_DB_MIN, SF_DB_MAX);        // the depth it breaks at
     float sfBase = wet * mix(SF_SHELTER, 1.0, smoothstep(1.5, 8.0, soft)) * smoothstep(0.05, 0.45, sfHs);
+    float sfBig = smoothstep(1.7, 3.0, sfHs) * smoothstep(0.55, 0.9, fldA.w);   // a storm's seas coming home on an open shore: 0 in any fair weather and in every lee
     float sfK = (1.0 - smoothstep(sfDb * 0.8, sfDb * 1.2, depth)) * sfBase;
     float sfW = uWaveB[0].x;
     // (near land the bores are the drawn swell's own crests: the time since the last one went by, from the wave field, whose
@@ -1085,8 +1086,8 @@ const WATER_FRAG = /* glsl */`
       float sfSet = mix(SF_SET_LOW, 1.0, smoothstep(-0.35, 0.55, sin(uT * sfW / SF_SET + n2 * 1.2)));
       float sfOn = sfK * sfSet * smoothstep(0.03, 0.45, thick0 * cosT);   // (by the real sand under it, which can lie higher than the baked map: there the front was cut off square, a white tile)
       // how much is white: all of the front as it passes, then less and less, opening into lace, until the next one
-      float sfC = smoothstep(0.0, 0.03 + sfLw, sfX) * mix(1.0, 0.55, smoothstep(0.03, 0.16, sfX)) * exp(-sfX * 2.6) * (1.0 - smoothstep(0.7, 0.98, sfX));
-      shore = twFoam(ft.x, min(sfC * 1.7 * sfOn, 0.97), 0.06 + 0.16 * sfX, fp) * (1.0 - 0.45 * sfX);
+      float sfC = smoothstep(0.0, 0.03 + sfLw, sfX) * mix(1.0, 0.55, smoothstep(0.03, 0.16, sfX)) * exp(-sfX * mix(2.6, 1.15, sfBig)) * (1.0 - smoothstep(0.7, 0.98, sfX));
+      shore = twFoam(ft.x, min(sfC * (1.7 + 0.8 * sfBig) * sfOn, 0.97 - 0.1 * sfBig), 0.06 + 0.16 * sfX, fp) * (1.0 - 0.45 * sfX);   // (in a storm a wide thick roller that is still white when the next comes)
       milk = max(milk, sfC * sfOn);
       shore = mix(shore, sfOn * 0.4, smoothstep(0.08, 0.3, sfLw));    // far off: a plain band, not shimmering lines
       // the face standing up just before it breaks: a darker band seaward of the break line
@@ -2211,7 +2212,7 @@ export function createLongWake(scene, ocean) {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
         if (twInHullX(vP) || twLaidIn(vP)) discard;
         float u = abs(vData.x), age = vData.y, s = vData.z, d = vData.w;
-        float w = min(d * ${Math.tan(W.halfAngle * Math.PI / 180).toFixed(4)}, ${W.widthMax.toFixed(1)} * uWidthK) * max(u, 0.0);   // m out from her track
+        float hw = min(d * ${Math.tan(W.halfAngle * Math.PI / 180).toFixed(4)}, ${W.widthMax.toFixed(1)} * uWidthK), w = hw * u;   // half the wedge's width, and m out from her track (hw was worked back from w / u: at the very middle that came to nothing, and the edge's crest was drawn there as a thin line)
         float n = ${nz('vP.xz', 0.35, '+ 3.0')} * 0.6 + ${nz('vP.xz', 1.1, '- uT * 0.05')} * 0.4;
         float rough = smoothstep(1.0, 1.8, uWindK);                       // a rough sea hides her waves sooner
         float fadeAge = (1.0 - smoothstep(0.35 - 0.2 * rough, 0.85 - 0.3 * rough, age));
@@ -2219,7 +2220,7 @@ export function createLongWake(scene, ocean) {
         // The two arms: long low swells she pushes out, lying along the edges of the wedge and following each other in. Measured in
         // metres from the edge, so they never bunch up when she slows or stretch as the wedge widens, and broken along their length by
         // the noise. (Not the short crests across the arms that a real wake has: from above those read as a comb of dark bars.)
-        float hw = w / max(u, 0.02), q = hw - w + (n - 0.5) * 1.5;        // m in from the edge
+        float q = hw - w + (n - 0.5) * 1.5;        // m in from the edge
         float brk = smoothstep(0.36, 0.68, ${nz('vP.xz', 0.12, '+ 7.0')} * 0.62 + n * 0.38);
         float wd = 0.55 + 0.035 * hw, q1 = (q - 1.4 * wd) / wd, q2 = (q - 5.4 * wd) / (wd * 1.25), qt = (q - 3.4 * wd) / (wd * 1.2);
         float crest = exp(-q1 * q1) * (0.25 + 0.75 * brk) + exp(-q2 * q2) * 0.5 * brk, trough = exp(-qt * qt) * (0.35 + 0.65 * brk);

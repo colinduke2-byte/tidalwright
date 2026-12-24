@@ -33,6 +33,7 @@ export const FIELD = {
   hill: [14, 40],            // m: the hills of a full storm (ocean.js) need this much water: none of them in less than the first, all in more than the second
   steep: 0.55,               // a wave is never higher (amplitude, m) than about this share of the depth: it has broken
   wash: 0.6,                 // m: what is left of it at the water's edge runs up the beach as if there were this much more water
+  surge: [0.85, 1.2, 2.0],   // m: and a storm's swell (amplitude from .. to, m) runs up as if there were this much more yet; only in water a wader stands in
   edge: 0.12,
   shoalMax: 1.35,
   budget: 1.1,               // ms a frame
@@ -334,7 +335,8 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
 }
 
 /** What the depth leaves of the waves (the rest has broken): h m of water, a = the amplitude of the swell there (m). GLSL twBroke is the same. */
-export function broke(h, a) { const m = FIELD.steep * (Math.max(h, 0) + FIELD.wash), r = a / m; return 1 / Math.sqrt(Math.sqrt(1 + r * r * r * r)); }
+const surge = (h, a) => (a > FIELD.surge[1] && h < 1.6 ? FIELD.surge[0] * sm(FIELD.surge[1], FIELD.surge[2], a) * (1 - sm(0.4, 1.6, h)) : 0);
+export function broke(h, a) { const m = FIELD.steep * (Math.max(h, 0) + FIELD.wash + surge(h, a)), r = a / m; return 1 / Math.sqrt(Math.sqrt(1 + r * r * r * r)); }
 
 /** How much of the swell is breaking here, 0..1: half of it where the water is as deep as the swell is high, less a little. */
 export function breaking(h, a) { let r = a / (FIELD.steep * (Math.max(h, 0) + FIELD.edge)); r *= r; r *= r; return r / (1 + r); }
@@ -358,7 +360,7 @@ export const WAVEFIELD_GLSL = /* glsl */`
     if (min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) < 0.004) return;
     fldA = texture2D(uFldA, uv); fldB = texture2D(uFldB, uv); fldC = texture2D(uFldC, uv); fldC.y += uTwSea; fldW = fldC.zw * uTwFlow.x;
     float o = clamp(-dot(fldW, uTwFlow.yz), -1.0, 1.0); fldC.x *= 1.0 + ${STREAM.chop.toFixed(2)} * o; fldB.w *= 1.0 + ${STREAM.chop21.toFixed(2)} * o;   // wind against stream: short and steep; with it: laid flat
-    float r = uFldS * fldA.w / (${FIELD.steep.toFixed(2)} * (max(fldC.y, 0.0) + ${FIELD.wash.toFixed(2)})); r *= r; r *= r;
+    float r = uFldS * fldA.w; r /= ${FIELD.steep.toFixed(2)} * (max(fldC.y, 0.0) + ${FIELD.wash.toFixed(2)} + ${FIELD.surge[0].toFixed(2)} * smoothstep(${FIELD.surge[1].toFixed(2)}, ${FIELD.surge[2].toFixed(2)}, r) * (1.0 - smoothstep(0.4, 1.6, fldC.y))); r *= r; r *= r;
     fldC.z = 1.0 / sqrt(sqrt(1.0 + r));
     r = uFldS * fldA.w / (${FIELD.steep.toFixed(2)} * (max(fldC.y, 0.0) + ${FIELD.edge.toFixed(2)})); r *= r; r *= r; fldC.w = r / (1.0 + r);
   }
