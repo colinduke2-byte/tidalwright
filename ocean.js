@@ -1267,7 +1267,11 @@ const WATER_FRAG = /* glsl */`
       float shF = clamp(min(thick0, max(thick1, 0.0)) * cosT * 2.8, 0.0, 1.0);
       if (shF < 1.0) { ruv = suv + (ruv - suv) * shF; thick1 = (twViewZ(texture2D(uGrabDepth, ruv).r) - zW) * toPath; }
       // (the smoothed rim of a pile or a hull above the water is a pixel wide and has the depth of what is behind it: it drew a dotted ghost of that edge. Close by, a pixel either side is looked at too)
-      if (camDist < 40.0) { vec2 e = vec2(1.5 * uGrabPx.x, 0.0); if (min(twViewZ(texture2D(uGrabDepth, ruv - e).r), twViewZ(texture2D(uGrabDepth, ruv + e).r)) < zW) thick1 = min(thick1, 0.0); }
+      if (camDist < 40.0) {
+        vec2 e = vec2(1.5 * uGrabPx.x, 0.0);
+        float nb = (min(twViewZ(texture2D(uGrabDepth, ruv - e).r), twViewZ(texture2D(uGrabDepth, ruv + e).r)) - zW) * toPath;
+        if (nb < 0.0 || (nb * cosT < 0.36 && thick1 - nb > 0.4)) thick1 = min(thick1, 0.0);   // (in the air, or so close under the surface that it is not shifted itself)
+      }
       float ok = smoothstep(0.0, 0.05, thick1);                                            // behind the water there: usable
       vec4 seen4 = texture2D(uGrabTex, ruv); if (ok < 1.0) seen4 = mix(texture2D(uGrabTex, suv), seen4, ok);   // (the straight one is only read where it is used)
       if (seen4.a < 0.985 && ok > 0.99 && thick1 < 24.0 && camDist < 160.0) {   // a reef is softened by the water over it, more the deeper it lies  (two more looks at the picture, taken only on the reef itself)
