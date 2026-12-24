@@ -293,15 +293,15 @@ function addPalm(b, rng, x, y0, z, leanAng, leanAmt) {
   const top = pts[9], tc = new THREE.Color();
   b.add(tubeGeo(pts, rad, 6, false), null, (v) => lerpC(((Math.floor((v.y - y0) * 2.4) & 1) ? WOOD_D : WOOD), WOOD_L, (v.y - y0) / H * 0.5, tc), { sway: (v) => Math.pow(Math.max(0, (v.y - y0) / H), 2) * 0.16 });
   crownShaft(b, top, pts[8], rad[9]);
-  const nf = 9 + ((rng() * 3) | 0), gA = C('#4fa05a'), gB = C('#a6dc72'), gC = C('#6dc06a'), gD = C('#3f8a52');
-  for (let k = 0; k < nf + 4; k++) {   // fronds: strips of leaf cards (foliage.js), then a few young upright ones
-    const young = k >= nf, a = young ? rng() * TAU : (k / nf) * TAU + (rng() - 0.5) * 0.35, dx = Math.sin(a), dz = Math.cos(a), L = young ? 2.0 + rng() * 0.7 : 3.0 + rng() * 1.3, droop = young ? 0.2 : 0.85 + rng() * 0.5, cen = [], sd = [], hw = [];
+  const nf = 9 + ((rng() * 3) | 0), gA = C('#4fa05a'), gB = C('#8fcb68'), gC = C('#6dc06a'), gD = C('#3f8a52');
+  for (let k = 0; k < nf + 4; k++) {   // fronds: strips of leaf cards (foliage.js), then the heart, as in shore.js palmGeo: one full light frond, two young ones half folded, and none for the fourth (its random numbers are drawn, so nothing after it moves)
+    const heart = k >= nf, young = k > nf, a = heart ? rng() * TAU : (k / nf) * TAU + (rng() - 0.5) * 0.35, dx = Math.sin(a), dz = Math.cos(a), L = heart ? (young ? 1.5 : 3.0) + rng() * 0.7 : 3.0 + rng() * 1.3, droop = heart ? (young ? 0.42 : 0.34) : 0.85 + rng() * 0.5, cen = [], sd = [], hw = []; if (k === nf + 3) continue;
     for (let j = 0; j <= 7; j++) {
       const s = j / 7;
       cen.push(new V3(top.x + dx * L * s * (young ? 0.45 : 1), top.y + (young ? 0.34 : 0.2) + L * ((young ? 0.95 : 0.5) * s - droop * 0.62 * s * s), top.z + dz * L * s * (young ? 0.45 : 1)));
-      sd.push(new V3(dz, 0, -dx)); hw.push(0.58 * (young ? 0.8 : 1) * (1 - 0.25 * s * s));
+      sd.push(new V3(dz, 0, -dx)); hw.push(0.58 * (young ? 0.45 : 1) * (1 - 0.25 * s * s));
     }
-    const base = young ? gB : rng() < 0.5 ? gC : gA, tip = young ? gB : gD;
+    const base = young ? gA : heart ? gC : rng() < 0.5 ? gC : gA, tip = heart ? gB : gD;
     frond(b, { cen, side: sd, hw, cell: 'frond', col: (v, s) => lerpC(base, tip, s * 0.8 + (young ? 0 : 0.1), tc), sway: (v) => 0.16 + 0.45 * v.distanceTo(top) / L });
   }
   for (let k = 0; k < 3; k++) b.add(unitIco, mat(top.x + Math.sin(k * 2.1) * 0.28, top.y - 0.15, top.z + Math.cos(k * 2.1) * 0.28, 0, 0, 0, 0.19), C('#5b3d26'), { sway: () => 0.16 });
