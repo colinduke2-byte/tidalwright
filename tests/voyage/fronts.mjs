@@ -3,7 +3,8 @@
 // weather.js routeFronts(voyage): deterministic for the same voyage and day, one to three fronts per 100 km leg, held in global
 // metres and drifting with the climate's prevailing wind; the barometer (glassNote) warns of one coming; the swell holds
 // state.wave at 1.1..1.4 only while a voyage is set; co-op guests get the host's fronts from snapshot(); and with no voyage the
-// home weather is exactly what it was before this task (pinned hashes taken from weather.js on main at 695d226, before the moving origin; still the same after it).
+// home weather is exactly what it was before this task (pinned hashes taken from weather.js on main at 695d226, before the moving origin; still the same after it;
+// the first hash renewed 24 Dec for the cloud deck that closes before the rain: without that one term of `cloud` the old hash, 5a6e9f8715e30944, comes back).
 import '../region/as-made.mjs';   // the far seas as they were made, each beyond the open sea (the one sea's own planner and chart: tests/oneworld, tests/map)
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -38,7 +39,7 @@ ok('home weather with no voyage is exactly as on main (pinned hashes of 2400 s o
     h.update(JSON.stringify([S.wind.dir, S.wind.speed, S.rain, S.fog, S.storm, S.cloud, S.wave, S.chop, S.kind, o.windDir, o.windSpeed, o.wave, o.chop, o.cap, o.murk]));
   }
   const at = []; for (let T = 0; T < 40 * DAY; T += 37) { const o = w.at(300, -600, T); at.push(o.sigma, o.fog, o.veer); }
-  assert.equal(h.digest('hex').slice(0, 16), '5a6e9f8715e30944');
+  assert.equal(h.digest('hex').slice(0, 16), '3ec2678ebaa98864');
   assert.equal(createHash('sha256').update(JSON.stringify(at)).digest('hex').slice(0, 16), 'f827bf41ee56988f');
   assert.equal(w.voyage, null); assert.deepEqual(w.fronts, []);
   assert.equal('v' in w.snapshot(), false, 'no voyage key in the home snapshot');

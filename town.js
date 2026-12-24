@@ -846,7 +846,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (over()) yield 'doors';
     const signMesh = signAtlas(Kt.signs);
     const grp = new THREE.Group(); grp.name = 'town-near'; grp.add(...solids, shadowProxy, glass, glowL.mesh, ...lampParts, sprL.mesh, sprL.refl.mesh, doorIM, signMesh); grp.add(...leaves.meshes); freeze(...leaves.meshes);
-    const roof = yield* roofsOver(solids, H, { due: over, resume() {} });   // the awnings and lean-tos, for the camera (boom-cover.js)
+    const roof = yield* roofsOver(solids, H, { due: over, resume() {}, gentle: true });   // the awnings and lean-tos, for the camera (boom-cover.js)
     freeze(grp, ...lampParts, ...solids, shadowProxy, glass, glowL.mesh, sprL.mesh, sprL.refl.mesh, doorIM, signMesh);
     if (over()) yield 'boats';
     // boats at their moorings in the inlet, riding the swell, each on her own buoy with room to swing: in deep enough water, clear of the channel's

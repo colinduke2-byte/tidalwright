@@ -54,6 +54,17 @@ const MIN = 0.012;
 /** The roofs over an island's (or a town's) ground: what lies fairly flat HEAD or more over it. meshes: solid ones, in world coordinates; H(x, z) the ground. */
 export function* roofsOver(meshes, H, pace) {
   const at = new Map(), lo = [], hi = [], cut = []; let n = 0;
+  // Where the ground lies gently and is slow to ask (pace.gentle: the town, with over 100 000 such triangles), it is asked for at the corners of 2.5 m squares, and at the very place only where that leaves it open.
+  const land = new Map(), G = 2.5, node = (i, j) => { const k = cellKey(i, j); let h = land.get(k); if (h === undefined) land.set(k, h = H(i * G, j * G) ?? 0); return h; };
+  const under = (x, z, y) => {
+    if (!pace.gentle) return y < Math.max(0, H(x, z) ?? 0) + HEAD;
+    const u = x / G, v = z / G, i = Math.floor(u), j = Math.floor(v), s = u - i, r = v - j, a = node(i, j), b = node(i + 1, j), c = node(i, j + 1), d = node(i + 1, j + 1);
+    const h = Math.max(0, (a * (1 - s) + b * s) * (1 - r) + (c * (1 - s) + d * s) * r) + HEAD, open = 0.08 + 0.1 * (Math.max(a, b, c, d) - Math.min(a, b, c, d));
+    return Math.abs(y - h) > open ? y < h : y < Math.max(0, H(x, z) ?? 0) + HEAD;
+  };
+  // (which cell holds which place in lo and hi, plus one, in tiles of 32 x 32: millions of look-ups a town, nearly all in the tile of the one before)
+  const tiles = new Map(); let tI = NaN, tJ = NaN, tT = null;
+  const tile = (i, j) => { if (i === tI && j === tJ) return tT; tI = i; tJ = j; const k = cellKey(i, j); tT = tiles.get(k); if (!tT) tiles.set(k, tT = new Int32Array(1024)); return tT; };
   for (const m of meshes) {
     const g = m.geometry, p = g.attributes.position, lf = g.attributes.aLf, ix = g.index, N = ix ? ix.count : p.count, P = p.array;
     if (p.isInterleavedBufferAttribute || p.itemSize !== 3) continue;
@@ -62,11 +73,11 @@ export function* roofsOver(meshes, H, pace) {
       const a = ix ? ix.array[q] : q, b = ix ? ix.array[q + 1] : q + 1, c = ix ? ix.array[q + 2] : q + 2; if (lf && lf.getZ(a) > 0.5) continue;   // (leaves open by themselves)
       const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2], ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az, vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az, my = ay + (uy + vy) / 3; if (my < HEAD) continue;
       const plan = Math.abs(uz * vx - ux * vz) / 2; if (plan < MIN || plan < 0.15 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)) continue;
-      if (my < Math.max(0, H(ax + (ux + vx) / 3, az + (uz + vz) / 3) ?? 0) + HEAD) continue;
+      if (under(ax + (ux + vx) / 3, az + (uz + vz) / 3, my)) continue;
       const e = Math.max(Math.hypot(ux, uz), Math.hypot(vx, vz), Math.hypot(ux - vx, uz - vz)), k = Math.max(1, Math.ceil(e / (CELL * 0.7)));
       for (let i = 0; i <= k; i++) for (let j = 0; i + j <= k; j++) {
-        const s = i / k, t = j / k, x = ax + ux * s + vx * t, y = ay + uy * s + vy * t, z = az + uz * s + vz * t, K = cellKey(Math.floor(x / CELL), Math.floor(z / CELL)); let o = at.get(K);
-        if (o === undefined) { at.set(K, o = lo.length); lo.push(y); hi.push(y); } else { if (y < lo[o]) lo[o] = y; if (y > hi[o]) hi[o] = y; }
+        const s = i / k, t = j / k, x = ax + ux * s + vx * t, y = ay + uy * s + vy * t, z = az + uz * s + vz * t, ci = Math.floor(x / CELL), cj = Math.floor(z / CELL), T = tile(ci >> 5, cj >> 5), q5 = (ci & 31) << 5 | cj & 31, o = T[q5] - 1;
+        if (o < 0) { at.set(cellKey(ci, cj), lo.length); T[q5] = lo.push(y); hi.push(y); } else { if (y < lo[o]) lo[o] = y; if (y > hi[o]) hi[o] = y; }
       }
     }
   }
