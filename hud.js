@@ -61,7 +61,7 @@ function scaleHud(css, skip) {
     : sel + '{' + body.replace(/(-?)(\d*\.?\d+)px\b/g, (_, sg, n) => `calc(${sg}${n} * var(--hud-px))`) + '}'));
 }
 /** Pieces of the display that sit straight in the page and take the zoom. */
-export const HUD_ZOOM_SELECTORS = ['.hud', '.keys', '.hint', '.tool', '.breath', '.tw-tip-toast', '.sailhint', '.msg', '.tw-tide', '.twc-hint', '.twc-cross', '.tw-toast',
+export const HUD_ZOOM_SELECTORS = ['.hud', '.keys', '.hint', '.tool', '.breath', '.tw-tip-toast', '.sailhint', '.msg', '.tw-tide', '.twc-hint', '.twc-cross', '.tw-toast', '.twach-toast',
   '.tw-spear', '.tw-best', '.twd-hud', '.tw-health', '.twb-hud', '.twb-toast', '.twt-toast', '.gd-toast', '.kelp-toast', '.isx-toast', '.poi-toast', '.poi-note', '.geo-toast',
   '.wk-toast', '.wk-note', '.ru-toast', '.lm-toast', '.lm-note', '.lh-toast', '.lh-card', '.bw-toast', '.bw-gauge', '.twev', '.twl-toasts', '.rp-toasts', '.twsn-read',
   '.fx-panel', '.fx-lure', '.inv-bar', '.inv-note', '.twg-fps', '.twg-gear', '.twmap-open', '.twj-toast', '.tw-hudnote', '.twbd-heard'];
@@ -70,7 +70,7 @@ const HUD_PROMPTS = ['.poi-prompt', '.lm-prompt', '.wk-prompt', '.kelp-prompt', 
 // What has no work to do while a panel is open. LIVE: the readouts and controls of sailing and walking; NEWS: passing notices, which a shop
 // may still answer with but the title and pause menus have no use for. The save notice (.twm-toast) belongs to the menu and always stays.
 const LIVE = ['.hint', '.keys', '.tool', '.touch', '.sailhint', '.tw-tide', '.twc', '.twc-hint', '.twc-cross', '.inv-bar', '.twmap-open', '.twe', '.twbk-root', '.twbd-heard', '.twfh-offer', '.twfh-hint', '.tw-tip-card', '.tw-touch2', '.tw-tkey', '.fx-panel', '.fx-lure', '.bw-gauge', '.twsn-read', ...HUD_PROMPTS];
-const NEWS = ['.tw-col', '.twach-toast', '.msg', '.breath', '.rp-tags', ...HUD_ZOOM_SELECTORS.filter((q) => q !== '.tw-hudnote')];
+const NEWS = ['.tw-col', '.msg', '.breath', '.rp-tags', ...HUD_ZOOM_SELECTORS.filter((q) => q !== '.tw-hudnote')];
 const COL_SKIP = /^(:root|body|\.twm-toast|\.tw-hudnote|\.tw-touch2|\.tw-mid)/;   // :root keeps the plain HUD_STYLE numbers; the rest is touch, narrow-window and zoomed-piece rules
 const CSS_RAW = `
 :root { --hud-z: 1; --hud-px: 1px; --hud-w: 100vw; }
@@ -194,6 +194,8 @@ body .twg-fps { box-sizing: border-box; height: 40px; padding: 0 12px; font-size
 }
 /* narrow windows have no room for the key hints beside the tool bar (touch devices never show them): the Controls list in the menu has them */
 @media (max-width: 760px) { body .hint { display: none; } }
+/* the achievement card takes its turn in the middle with the other notices: in its corner it lay over the boat's readouts */
+body > .twach-toast { left: 50%; right: auto; transform: translateX(-50%); width: max-content; }
 /* a low window: passing notices keep to the sky, on one line where they can, well clear of the middle of the picture */
 @media not (pointer: coarse) { @media (max-height: 620px) and (min-width: 761px) { body > .msg { max-width: min(560px, calc(100vw - 536px)); } body > .twj-toast { max-width: 236px; box-sizing: border-box; } } }
 @media (min-width: 761px) {
@@ -226,7 +228,7 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   const note = document.createElement('div'); note.className = 'tw-hudnote'; note.setAttribute('role', 'status'); document.body.appendChild(note);
   // narrow windows: the notices go into one stack (moved in and out as the window crosses 760 px)
   const mid = document.createElement('div'); mid.className = 'tw-mid'; document.body.appendChild(mid);
-  const MID = ['.sailhint', '.tw-tide', '.twc-hint', '.msg', '.inv-note', '.twm-toast', '.twj-toast'];
+  const MID = ['.sailhint', '.tw-tide', '.twc-hint', '.msg', '.inv-note', '.twm-toast', '.twj-toast', '.twach-toast'];
   const narrowQ = typeof matchMedia === 'function' ? matchMedia('(max-width: 760px)') : null;
   let narrow = null;
   function stack() {
@@ -266,10 +268,16 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   const say = (html) => { note.innerHTML = html; note.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => note.classList.remove('on'), 2600); };
   // centred notices (message, fishing spot, place and wreck toasts, hints) each had their own fixed top, so two at once printed
   // over each other: stack the ones that are showing, under the compass and tide line, in this order (wide windows only)
-  const CENTRE = ['.msg', '.inv-note', '.poi-toast', '.geo-toast', '.wk-toast', '.lm-toast', '.ru-toast', '.lh-toast', '.bw-toast', '.twev', '.tw-tip-toast', '.twc-hint', '.twb-toast', '.rp-toasts'];
+  const CENTRE = ['.msg', '.inv-note', '.poi-toast', '.geo-toast', '.wk-toast', '.lm-toast', '.ru-toast', '.lh-toast', '.bw-toast', '.twev', '.tw-tip-toast', '.twc-hint', '.twb-toast', '.rp-toasts', '.twach-toast'];
   function stackCentre() {
     if (narrow || typeof getComputedStyle !== 'function') return;
     let y = innerHeight < 620 ? 96 : 132;   // under the compass and the tide line; a low window has no height to spare
+    // the two status lines above them: the tide line stands under the sail warning while that shows, and the notices under both
+    const up = (e) => !!e && e.offsetHeight > 0 && parseFloat(getComputedStyle(e).opacity) >= 0.05;
+    const foot = (e) => parseFloat(getComputedStyle(e).top) + e.offsetHeight;
+    const sail = document.querySelector('body > .sailhint'), tide = document.querySelector('body > .tw-tide'), warned = !!sail && sail.offsetHeight > 0;
+    if (tide) { const t = warned ? foot(sail) + 6 + 'px' : ''; if (tide.style.top !== t) tide.style.top = t; }
+    for (const e of [warned ? sail : null, up(tide) ? tide : null]) if (e) y = Math.max(y, foot(e) + 8);
     for (const sel of CENTRE) {
       const e = document.querySelector('body > ' + sel); if (!e) continue;
       if (parseFloat(getComputedStyle(e).opacity) < 0.05 || !e.offsetHeight) continue;

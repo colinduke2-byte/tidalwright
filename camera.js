@@ -21,6 +21,7 @@
 // The old top-down dive view is gone on foot; the Space "dive view" at the helm looks steeply down into the water ahead of the bow, the boat low in the picture (HELM_DIVE_*).
 // update(dt) allocates nothing.
 import { coverAt } from './boom-cover.js';   // under a porch roof the boom may not end while the player stands outside it
+import { turns } from './reward-turns.js';
 import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import { steadyCamera } from './comfort.js';   // less movement, when the system or the player asks for it
 import * as THREE from 'three';
@@ -494,7 +495,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     if (!rowsDone && (rowsT -= dt) <= 0) { rowsT = 0.5; addRows(); }
 
     // hints
-    if (!ui && !saidClick && !captured && !lockFailed && !coarse) { saidClick = true; say('Click to look around. Esc frees the mouse.', 7); }
+    if (!ui && !saidClick && !captured && !lockFailed && !coarse && !turns.busy()) { saidClick = true; say('Click to look around. Esc frees the mouse.', 7); }
     if (hintT > 0 && !ui) { hintT -= dt; if (hintT <= 0) hush(); }
     if (ui !== hintHidden) { hintHidden = ui; hintEl.style.visibility = ui ? 'hidden' : ''; }   // a menu or panel is up: the hint would show through it and overlap its title
     const showCross = (captured || touchMode || padMode) && !ui;

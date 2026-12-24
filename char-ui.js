@@ -17,7 +17,8 @@
 // Saved in state.g.char (looks-char.js emptyChar). Old saves have none: they keep the lobby look until the chest is opened.
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
-import { makeToonMaterial } from './shared.js';
+import { makeToonMaterial, SHARED } from './shared.js';
+import { SHADE } from './wet.js';
 import { SEA } from './sealevel.js';
 import { buildCharacter, createAnimator, PALETTES } from './character.js';
 import { WEAR, coldOpts, coldSwitch, dress, undress, dressTick } from './coldwear.js';   // warm clothes in the cold north
@@ -28,7 +29,9 @@ import { LOOK_TABLE, WARDROBE, ITEM, SLOTS, SLOT_NAME, SELLERS, RESCUE_GIFTS, FO
 import { UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 
-const PV = { w: 360, h: 470, k: (typeof window !== 'undefined' && window.devicePixelRatio >= 2) ? 2 : 1.5 };   // the picture, CSS px, drawn at k times that
+// The picture: w x h design px when the panel is not laid out; otherwise the buffer follows the size the canvas is shown at (a
+// 4K screen used to stretch a 540 x 705 picture over 690 x 900 and more). k buffer px to a screen px, `high` rows at most.
+const PV = { w: 440, h: 560, k: 1.5, high: 1500, samples: 4 };
 const IDLE_MS = 250;   // the idle in the picture ticks at 4 frames a second, only while the panel is open and visible
 const TH = { px: 52, k: 2 };   // the small hair pictures on the swatches (CSS px)
 
@@ -186,7 +189,7 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
     const s = new THREE.Scene(); lights(s);
     const cam = new THREE.PerspectiveCamera(22, PV.w / PV.h, 0.1, 30);
     const W = Math.round(PV.w * PV.k), H = Math.round(PV.h * PV.k);
-    const rt = new THREE.WebGLRenderTarget(W, H); rt.texture.colorSpace = THREE.SRGBColorSpace;   // an sRGB 8-bit buffer: the GPU encodes on write, so the pixels read back are as on the canvas
+    const rt = new THREE.WebGLRenderTarget(W, H, { samples: PV.samples }); rt.texture.colorSpace = THREE.SRGBColorSpace;   // antialiased (it had none: every edge was a stair)   // an sRGB 8-bit buffer: the GPU encodes on write, so the pixels read back are as on the canvas
     pv = { s, cam, rt, W, H, buf: new Uint8Array(W * H * 4), img: null, rig: null, anim: null, t: 0, code: '', yaw: 0.45, water: false, face: false };
   }
   function poseRig(r) {   // the still pose, used for the first frame and by the hair pictures
@@ -198,10 +201,13 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
   function renderTo(sc, cam, rt, buf) {
     const R = renderer, sea = SEA.u.value, prevRT = R.getRenderTarget(), auto = R.autoClear, alpha = R.getClearAlpha(); R.getClearColor(_cc);
     SEA.u.value = 0;   // (the sailor stands at 0 in a picture of their own: with the tide up the feet were drawn as if under water)
+    // and the world's shadows stay in the world: the picture stands at the middle of the chart, where an island's far shadow (and
+    // a passing cloud's) fell on it and halved the light, which is why the preview was dim
+    const far = SHARED.farInfo.value.y, shade = SHADE.value.z; SHARED.farInfo.value.y = 0; SHADE.value.z = 0;
     try {
       R.setRenderTarget(rt); R.setClearColor(0x000000, 0); R.autoClear = true; R.clear(); R.render(sc, cam);
       R.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, buf);
-    } finally { SEA.u.value = sea; R.setRenderTarget(prevRT); R.setClearColor(_cc, alpha); R.autoClear = auto; }
+    } finally { SEA.u.value = sea; SHARED.farInfo.value.y = far; SHADE.value.z = shade; R.setRenderTarget(prevRT); R.setClearColor(_cc, alpha); R.autoClear = auto; }
   }
   function blit(canvas, buf, W, H, keep) {   // the buffer is bottom-up: flip it onto the 2d canvas
     const ctx = canvas.getContext('2d'); if (!ctx) return;
@@ -229,9 +235,16 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
     else { cam.fov = 22; cam.position.set(0, 1.02, 5.4); cam.lookAt(0, 0.93, 0); }
     cam.updateProjectionMatrix();
   }
+  function fitBuffer(canvas) {
+    const box = canvas.getBoundingClientRect?.(), bw = box?.width || PV.w, bh = box?.height || PV.h;
+    const k = Math.min(Math.max(PV.k, window.devicePixelRatio || 1), PV.high / bh), W = Math.round(bw * k), H = Math.round(bh * k);
+    if (W !== pv.W || H !== pv.H) { pv.W = W; pv.H = H; pv.rt.setSize(W, H); pv.buf = new Uint8Array(W * H * 4); pv.img = null; pv.cam.aspect = W / H; }
+    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  }
   function drawPreview(canvas, dt = 0) {
     if (!canvas || !renderer) return;
     if (!pv) previewInit();
+    fitBuffer(canvas);
     updatePv(dt);
     renderTo(pv.s, pv.cam, pv.rt, pv.buf); draws++;
     blit(canvas, pv.buf, pv.W, pv.H, pv);
@@ -244,7 +257,7 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
     if (!renderer) return '';
     if (!th) {
       const s = new THREE.Scene(); lights(s);
-      const W = TH.px * TH.k, rt = new THREE.WebGLRenderTarget(W, W); rt.texture.colorSpace = THREE.SRGBColorSpace;
+      const W = TH.px * TH.k, rt = new THREE.WebGLRenderTarget(W, W, { samples: PV.samples }); rt.texture.colorSpace = THREE.SRGBColorSpace;
       th = { s, rt, W, buf: new Uint8Array(W * W * 4), cam: new THREE.PerspectiveCamera(20, 1, 0.1, 30), rig: null, cv: document.createElement('canvas') };
       th.cv.width = th.cv.height = W;
     }
@@ -363,8 +376,8 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
       <div class="twk-main"><div class="twk-view"><canvas width="${Math.round(PV.w * PV.k)}" height="${Math.round(PV.h * PV.k)}" aria-label="Your sailor" role="img"></canvas>
         <div class="twk-turn">${btn('turn', 'Turn left', false, 'data-d="-1"')}${btn('turn', 'Turn right', false, 'data-d="1"')}</div>
         <div class="twk-turn">${btn('cam', pv && pv.face ? 'Whole figure' : 'Face close-up')}${btn('water', pv && pv.water ? 'On deck' : 'In the water')}${mode === 'shop' ? '' : btn('random', 'Randomise')}</div></div>
-      <div class="twk-side"><div class="twk-tabs" role="tablist">${tabs}</div><div class="twk-list">${body()}</div></div></div>
-      <footer><span class="twk-note${noteBad ? ' bad' : ''}">${esc(note)}</span>${foot}</footer></div>`;
+      <div class="twk-side"><div class="twk-tabs" role="tablist">${tabs}</div><div class="twk-list">${body()}</div>
+      <footer><span class="twk-note${noteBad ? ' bad' : ''}">${esc(note)}</span>${foot}</footer></div></div></div>`;
     drawPreview(root.querySelector('canvas'));
     if (first) { const b = root.querySelector('footer .ui-btn.on'); if (b) b.focus(); }
   }
@@ -425,8 +438,8 @@ function css() {
 .twk-panel h2 { margin: 0; font-size: 18px; font-weight: 600; }
 .twk-money { color: var(--ui-accent); }
 .twk-main { flex: 1; min-height: 0; display: flex; gap: 14px; }
-.twk-view { flex: none; display: flex; flex-direction: column; gap: 6px; align-items: center; }
-.twk-view canvas { width: 360px; height: 470px; max-width: 100%; max-height: calc(100vh - 260px); cursor: grab; touch-action: none; object-fit: contain; border-radius: var(--ui-radius-s);
+.twk-view { flex: none; width: min(440px, 48%); min-height: 0; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.twk-view canvas { width: 100%; height: 0; flex: 1; min-height: 0; cursor: grab; touch-action: none; border-radius: var(--ui-radius-s);
   background: radial-gradient(ellipse at 50% 35%, rgba(140,190,215,0.35), rgba(20,50,70,0.4)); }
 .twk-turn { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .twk-th { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 74px; padding: 4px 2px 5px; border: 0; border-radius: var(--ui-radius-s); background: var(--ui-fill); color: inherit; font: inherit; font-size: 11.5px; line-height: 1.2; text-align: center; cursor: pointer; }

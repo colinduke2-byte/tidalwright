@@ -614,11 +614,12 @@ function makeCharacter(opts, steps) {
     const s = lg.side, hx = s * DIM.hipX;
     if (due()) yield;
     g.part(rigid(lg.hip));      // shorts leg: a ball at the hip so it stays sealed when the thigh swings, baggy at the hem
-    g.loft([cloth ? [0.535, 0.09, 0.097, 0.002, hx + s * 0.004] : [0.535, 0.108, 0.118, 0.002, hx + s * 0.012], cloth ? [0.58, 0.096, 0.104, 0.002, hx + s * 0.007] : [0.56, 0.108, 0.118, 0.002, hx + s * 0.012], [0.64, 0.102, 0.112, 0, hx + s * 0.008], [0.8, 0.099, 0.108, 0, hx + s * 0.003], [0.88, 0.094, 0.103, 0, hx],
+    // (each leg stays on its own side of the middle below the crotch, or the two run together and the shorts read as a skirt)
+    g.loft([cloth ? [0.535, 0.079, 0.097, 0.002, hx + s * 0.008] : [0.535, 0.09, 0.118, 0.002, hx + s * 0.018], cloth ? [0.58, 0.082, 0.104, 0.002, hx + s * 0.01] : [0.56, 0.09, 0.118, 0.002, hx + s * 0.018], [0.64, 0.087, 0.112, 0, hx + s * 0.015], [0.8, 0.093, 0.108, 0, hx + s * 0.006], [0.88, 0.094, 0.103, 0, hx],
       [0.925, 0.07, 0.08, 0, hx], [0.95, 0.03, 0.035, 0, hx]], N, [cloth ? C.shorts : C.shortsTrim, C.shorts, C.shorts, C.shorts, C.shorts, C.shorts],
     { capBCol: C.shortsShade, f: lo ? (i, a) => (i <= 2 ? [1 + (i === 2 ? 0.012 : 0.03) * Math.sin(5 * a + s), 0] : [1, 0]) : (i, a) => (i <= 4 ? [1 + [0.034, 0.034, 0.03, 0.03, 0.012][i] * Math.sin(4 * a + s + i * 0.9), 0] : [1, 0]) });
     g.det(() => {       // a cargo pocket with a buttoned flap on the outside of each leg
-      const px = hx + s * 0.104;
+      const px = hx + s * 0.099;
       g.box(0.014, 0.105, 0.098, C.shortsShade, px, 0.705, 0.004, 0, 0, s * 0.03);
       g.box(0.02, 0.034, 0.106, C.shortsTrim, px + s * 0.002, 0.762, 0.004, 0, 0, s * 0.03);
       g.box(0.012, 0.014, 0.014, C.buckle, px + s * 0.012, 0.752, 0.004);

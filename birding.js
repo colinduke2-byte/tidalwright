@@ -28,6 +28,7 @@
 //    set are on the journal's Rewards page.
 // 5. Co-op: your sightings and pictures are your own. A rare bird a friend identifies shows on your map for a few hours.
 // Nothing allocates per frame: the scan over the birds reuses one callback and a few vectors.
+import { turns } from './reward-turns.js';
 import { thumbOf } from './photo-thumb.js';
 import * as THREE from 'three';
 import { BIRDS, BIRD_BY_ID, BIRD_LIST, silhouette } from './birds.js';
@@ -251,7 +252,8 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
   const vId = vw.querySelector('.id'), vSub = vw.querySelector('.sub'), vZoom = vw.querySelector('.zoom'), vCount = vw.querySelector('.count');
   let heardT = 0, idCache = '', subCache = '', zoomCache = '', countCache = '';
   function setText(el, txt, key) { if (txt !== key) el.textContent = txt; return txt; }
-  function quiet(text) { heardEl.textContent = text; heardEl.classList.add('on'); heardT = BIRDING.hear.show; }
+  function heardNow(text) { heardEl.textContent = text; heardEl.classList.add('on'); heardT = BIRDING.hear.show; }
+  function quiet(text) { turns.drop('call'); if (turns.busy()) turns.take(() => heardNow(text), BIRDING.hear.show * 1000, 'call'); else heardNow(text); }   // one notice at a time; only the newest call waits
 
   // ---------------------------------------------------------------------------------------------
   // 1. The glasses

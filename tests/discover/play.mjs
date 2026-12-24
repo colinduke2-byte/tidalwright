@@ -14,9 +14,14 @@ const ev = (fn, a) => h.page.evaluate(fn, a);
 const shot = async (name) => { if (!SHOTS) return; await ev(() => { window.__tw.noRender = false; }); await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await h.page.screenshot({ path: SHOTS + name + '.png' }); await ev(() => { window.__tw.noRender = true; }); };
 await ev(() => { localStorage.clear(); const tw = window.__tw; tw.freeze = true; tw.noRender = true; tw.weather.force('calm', { instant: true }); tw.state.g.money = 5000; tw.state.paused = false; });
 const adv = (s) => ev((s) => { for (let i = 0; i < s * 10; i++) window.__tw.advance(0.1); }, s);
+// (these checks are of the hints themselves. Waiting behind other news is tests/ui/news-turns-node.mjs; a new game's first minute is full of
+// it, on the real clock, so here the line for news is held open.)
+await ev(async () => { (await import('/reward-turns.js')).turns.busy = () => false; });
 
 // ---- 5 the morning card (first, it is the first thing a new day shows)
 {
+  // (no card on the first day, and a lesson waits until it can be used: a second morning, a sailed route, some practice)
+  await ev(() => { const tw = window.__tw, s = tw.state; s.g.day = 2; (s.g.travel ||= { v: 1, routes: {} }).routes['a~b'] = { km: 1, sec: 60, n: 1 }; s.g.skills.p.sailing = 1; ((s.g.tips ||= {}).seen ||= {}).skipper = 1; });   // (the skipper's own toast is checked below)
   await adv(10);
   const r = await ev(() => ({ el: document.querySelector('.tw-tip-card')?.textContent, on: document.querySelector('.tw-tip-card')?.classList.contains('show'), t: JSON.stringify(__tw.state.g.tips) }));
   ok('morning: the first tip is a pause menu tip and shows as a card', r.on && /Travel and crew/.test(r.el), r.el);
@@ -29,6 +34,7 @@ const adv = (s) => ev((s) => { for (let i = 0; i < s * 10; i++) window.__tw.adva
   const same = await ev(() => { __tw.state.g.time = 8 / 24 * 1200; return 1; }); await adv(3);
   ok('morning: only one tip a morning', !(await ev(() => document.querySelector('.tw-tip-card').classList.contains('show'))));
 }
+await ev(() => { __tw.state.g.travel.routes = {}; });
 // ---- 1 the vane hint, 2 the docking hint
 {
   const r = await ev(() => {
