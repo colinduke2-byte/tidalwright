@@ -156,6 +156,9 @@ const capstan = (Y, x, z) => { const { P, gl } = Y, g = gl(x, z) - 0.1; P.box(x,
 const seat = (Y, x, z, col, ry = 0) => { const { P, gl } = Y, sn = Math.sin(ry), cs = Math.cos(ry), a = gl(x - 0.7 * sn, z - 0.7 * cs), b = gl(x + 0.7 * sn, z + 0.7 * cs); P.push(x, gl(x, z) + 0.225, z, ry, Math.PI / 2 - Math.atan2(b - a, 1.4), 0); P.lathe(0, -0.8, 0, [[0, 0], [0.25, 0], [0.24, 0.8], [0.25, 1.6], [0, 1.6]], 9, (u, v, w) => mul(col, 0.88 + 0.24 * hash(Math.floor(u * 6), Math.floor(w * 6)))); P.pop(); };
 const put = (Y, x, z, f, ry = 0) => { const { gl } = Y; Y.P.push(x, Math.min(gl(x - 0.25, z), gl(x + 0.25, z), gl(x, z - 0.25), gl(x, z + 0.25)) - 0.03, z, ry); f(Y.P); Y.P.pop(); };
 
+/** The parts, for the region towns' boat sheds (shedworks.js). */
+export const PARTS = { C, mul, hull, blocks, shores, stack, logs, steamer, tarPot, horses, bench, chips, put, prop };
+
 // ═════════════════════════════ each island's yard ═════════════════════════════
 const DRAW = {
   atoll(Y) {
@@ -296,8 +299,8 @@ function light(K, at, strength, m = 7, n = 14) {
 export function drawYard(K, id, S) {
   const Y = { K, P: K.P, S, gl: S.gl, lamps: [], fires: [], walls: [], hry: 0 }, W = K.Wl; K.P.tag = 0; K.P.at(S.x, S.y, S.z, S.ry); DRAW[id](Y);
   const halo = (x, y, z, r, k) => { for (const q of [0, Math.PI / 2]) { W.at(x, y, z, q); light(K, (u, v) => [u * r, v * r, 0], k, 6, 10); } }, pool = (x, z, r, k) => { W.at(0, 0, 0, 0); light(K, (u, v) => [x + u * r, K.H(x + u * r, z + v * r) + 0.05, z + v * r], k); };
-  for (const [x, y, z] of Y.lamps) { halo(x, y, z, 0.6, 0.6); pool(x, z, 4.8, 0.44); } for (const [x, y, z] of Y.fires) { halo(x, y, z, 0.4, 0.35); pool(x, z, 2, 0.26); }
-  for (const [x0, x1, z0] of Y.walls) { const x = (x0 + x1) / 2, r = (x1 - x0) / 2 + 0.05, y = S.gl(x, z0 + 0.4) + 1.35; W.at(S.x, S.y, S.z, S.ry); light(K, (u, v) => [x + u * r, y + v * 1.15, z0 + 0.3], 0.26); }   // and on the wall behind the bench and its tools
+  for (const [x, y, z] of Y.lamps) { halo(x, y, z, 0.6, 0.6); pool(x, z, 4.8, 0.22); } for (const [x, y, z] of Y.fires) { halo(x, y, z, 0.4, 0.35); pool(x, z, 2, 0.26); }
+  for (const [x0, x1, z0] of Y.walls) { const x = (x0 + x1) / 2, r = (x1 - x0) / 2 + 0.05, y = S.gl(x, z0 + 0.4) + 1.35; W.at(S.x, S.y, S.z, S.ry); light(K, (u, v) => [x + u * r, y + v * 1.15, z0 + 0.3], 0.12); }   // and on the wall behind the bench and its tools
   return Y;
 }
 export const yardColliders = (id, S) => SOLID[id].map(([lx, lz, hw, hd, h, turn = 0]) => { const [x, z] = S.at(lx, lz); return { x, z, hw, hd, rot: S.ry + turn, top: S.y + S.gl(lx, lz) + h }; });
