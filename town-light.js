@@ -200,13 +200,14 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
     const mid = (A, B) => { const x = (A[0] + B[0]) / 2, z = (A[2] + B[2]) / 2; return corner(x, z, (A.l + B.l) / 2); }, d2 = (A, B) => (A[0] - B[0]) ** 2 + (A[2] - B[2]) ** 2;
     // (within half a metre of them it lies lower and gives half its light: a verge runs out into the ground, and where both lay on top the light was twice as bright, in splinters)
     const beside = (x, h, z) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((i || j) && own_(x + i * 0.5, h, z + j * 0.5)) return true; return false; };
-    const corner = (x, z, l) => { const h = gy(x, z), u = own_(x, h, z), n = u || beside(x, h, z), P = [x, u ? Math.min(h + 0.025, paved.get(at(x, z)) - 0.03) : h + (n ? 0.025 : 0.06), z, ...EARTH, n ? l * 0.5 : l]; P.h = h; P.under = u; P.l = l; return P; };
+    const made = new Map();   // (a corner is asked for by every piece round it, and to see whether an edge bends)
+    const corner = (x, z, lum) => { const key = Math.round((x - l.x) * 1000) * 65536 + Math.round((z - l.z) * 1000); let P = made.get(key); if (P) return P; const h = gy(x, z), u = own_(x, h, z), n = u || beside(x, h, z); P = [x, u ? Math.min(h + 0.025, paved.get(at(x, z)) - 0.03) : h + (n ? 0.025 : 0.06), z, ...EARTH, n ? lum * 0.5 : lum]; P.h = h; P.under = u; P.l = lum; made.set(key, P); return P; };
     const tri = (A, B, D) => {
       if (A.l <= 0 && B.l <= 0 && D.l <= 0) return;
       const e0 = d2(A, B), e1 = d2(B, D), e2 = d2(D, A), m = Math.max(e0, e1, e2), n = A.under + B.under + D.under;
-      if (n === 3 && m < 1) return;
-      const kerb = m > 0.3 && n > 0 && n < 3 || m > 1 && n > 0;
-      const bent = (P, Q, e) => { if (e < 1.2) return false; const M = mid(P, Q); return Math.abs(M.h - (P.h + Q.h) / 2) > 0.03; };   // (the ground leaves the edge by 3 cm)
+      const own3 = n === 3 && (m < 1 || paved.has(at((A[0] + B[0] + D[0]) / 3, (A[2] + B[2] + D[2]) / 3))), dim = Math.max(A.l, B.l, D.l) < 0.12; if (own3 && m < 7) return;
+      const kerb = n > 0 && m > (dim ? 2 : n < 3 ? 0.5 : 1);
+      const bent = (P, Q, e) => { if (e < (dim ? 4 : 1.6)) return false; const M = mid(P, Q); return Math.abs(M.h - (P.h + Q.h) / 2) > 0.03; };   // (the ground leaves the edge by 3 cm)
       if (m > 7 || kerb || bent(A, B, e0) || bent(B, D, e1) || bent(D, A, e2)) {   // its longest edge goes in two
         if (m === e0) { const M = mid(A, B); tri(A, M, D); tri(M, B, D); } else if (m === e1) { const M = mid(B, D); tri(A, B, M); tri(A, M, D); } else { const M = mid(D, A); tri(A, B, M); tri(M, B, D); }
         return;
