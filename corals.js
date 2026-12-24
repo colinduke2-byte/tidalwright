@@ -1347,14 +1347,16 @@ export function regionReefFor(zone, ctx) {
 let REGION_GEO = null;
 function regionGeo() {
   if (REGION_GEO) return REGION_GEO;
+  // beds worn into it, broken round it, a dark cleft here and there: [how far out, how good to grow on (coral-look.js, rock)]
+  const beds = (x, y, z, seed) => { const a = N(x * 1.6 + seed, z * 1.6 - y), q = y * 3.1 + 0.8 * a + seed, f = q - Math.floor(q), on = sm(-0.35, 0.25, N(x * 1.9 + Math.floor(q) * 3.3, z * 1.9)), lip = on * sm(0.35, 0.55, f) * (1 - sm(0.62, 1, f)), cove = on * sm(0.02, 0.2, f) * (1 - sm(0.3, 0.45, f)), cl = (1 - sm(0.03, 0.16, Math.abs(N(x * 1.5 - 6, z * 1.5 + y * 0.5 + seed)))) * sm(-0.1, 0.4, a); return [0.07 * lip - 0.05 * cove - 0.09 * cl, clamp01(0.42 + 0.45 * lip + 0.16 * y - 0.4 * cove - 0.5 * cl + 0.2 * a)]; };
   const rock = (detail, seed) => {
     const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new V3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).normalize();
       const k = 1 + 0.17 * N(v.x * 0.95 + seed, v.y * 1.05 + v.z * 0.8) + 0.035 * N(v.x * 2.6 - v.z * 1.9, v.y * 2.4 + seed);   // (rounded: a knob, not a cut stone)
-      p.setXYZ(i, v.x * k, v.y * k, v.z * k);
+      const e = k + (detail > 2 ? beds(v.x, v.y, v.z, seed)[0] : 0); p.setXYZ(i, v.x * e, v.y * e, v.z * e);
     }
-    return new GB(seed).add(g, null, (q) => gray(0.62 + 0.3 * sm(-0.9, 0.8, q.y) + 0.08 * N(q.x * 3 + q.z, q.y * 3)), { pat: PAT.rock }).geometry();
+    return new GB(seed).add(g, null, (q) => { const l = q.length() || 1, w = beds(q.x / l, q.y / l, q.z / l, seed)[1]; return gray((0.62 + 0.3 * sm(-0.9, 0.8, q.y) + 0.08 * N(q.x * 3 + q.z, q.y * 3)) * (0.5 + 0.62 * w)); }, { pat: PAT.rock, uv: (q) => { const l = q.length() || 1; return [beds(q.x / l, q.y / l, q.z / l, seed)[1], 1]; } }).geometry();
   };
   // A low dome with a lobed outline, open underneath: every triangle is spent on what shows (a ball had half of them in the sand, and from
   // far off its outline was a plain hexagon). rows: [points round, height, spread] from the foot up; each row has as many points as the next, or twice as many.

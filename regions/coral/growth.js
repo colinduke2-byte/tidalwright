@@ -135,7 +135,7 @@ function still() {
         float d = smoothstep(0.0, 0.06, m) * k, e = smoothstep(-0.07, -0.01, m) * (1.0 - smoothstep(0.0, 0.05, m)) * k;
         diffuseColor.rgb = mix(diffuseColor.rgb, (lum * 0.62 + 0.03) * mix(vec3(0.86, 1.02, 0.52), vec3(1.16, 0.88, 0.70), smoothstep(0.35, 0.6, b.r)) * (0.72 + 0.56 * b.b), d * 0.86); diffuseColor.rgb = mix(diffuseColor.rgb, lum * vec3(1.42, 1.18, 1.22), e * 0.5);
         cgDead = d;
-        if (id > 11.5) { diffuseColor.rgb *= 0.16 + 0.84 * smoothstep(0.03, 0.42, dot(vColor, vec3(0.33))); float up = smoothstep(0.3, 0.8, cgN.y); diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.45 * smoothstep(0.1, -0.5, cgN.y)), vColor * vec3(1.02, 1.0, 0.86) * (0.42 + 0.7 * b.a * b.a + 0.2 * b.b), up * (0.3 + 0.4 * b.a)); }   // (a ledge: its hollows are black whatever grows there, and the light from above lies on its top)
+        if (id > 11.5) { diffuseColor.rgb *= 0.16 + 0.84 * smoothstep(0.03, 0.42, dot(vColor, vec3(0.33))); float up = smoothstep(0.3, 0.8, cgN.y) * (vCoK.z > 0.5 ? 0.55 : 1.0); diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.45 * smoothstep(0.1, -0.5, cgN.y)), vColor * vec3(1.02, 1.0, 0.86) * (0.42 + 0.7 * b.a * b.a + 0.2 * b.b), up * (0.3 + 0.4 * b.a)); }   // (a ledge: its hollows are black whatever grows there, and the light from above lies on its top)
       }`);
     coralLook(sh);
     sh.vertexShader = sh.vertexShader.replace('vCoS = fract(', 'vCoS = fract(instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.53 + ').replace('vCoO *= vec3(length(', 'if (vCoK.x > 3.5 && vCoK.x < 5.5) vCoK.yz *= vec2(length(instanceMatrix[0].xyz), vCoK.x < 4.5 ? length(instanceMatrix[0].xyz) : 1.0);\n    vCoO *= vec3(length(')
