@@ -15,6 +15,7 @@
 //     update(dt, t), shift(dx, dz), stats()
 //
 // Everything stands on ocean.heightAt (the sea as it is drawn). An animal deep down, far off or high up costs one comparison.
+import { cutFlat, cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
@@ -47,12 +48,12 @@ export function waterMaterial(look = null) {
     vertexShader: /* glsl */`
       attribute vec4 aA, aB, aC; varying vec2 vUv; varying vec4 vK; varying vec2 vFar;
       void main() {
-        float kind = aC.x, u = aB.w; vec4 c; vFar = vec2(1.0, 0.0);
+        float kind = aC.x, u = aB.w; vec4 c; vFar = vec2(1.0, 0.0); vec4 wq = vec4(aA.xyz, 0.0);   // wq: where on the sea, and 1 when it lies there
         if ((kind > 0.5 && kind < 1.5) || kind > 4.5 && kind < 6.5) {       // lying on the water: foam, slick, crest
           float a = kind > 5.5 ? aC.w : aC.y * 6.2832, cs = cos(a), sn = sin(a), r = aA.w * (kind > 5.5 ? 1.0 : 0.5 + 0.5 * sqrt(u));
           vec2 e = kind > 5.5 ? vec2(0.24 + 0.2 * u, 1.0) * r : kind < 1.5 ? vec2(1.25, 0.82) * r : vec2(r), p = position.xy * e;
           vec2 q = vec2(p.x * cs + p.y * sn, -p.x * sn + p.y * cs);
-          c = viewMatrix * vec4(aA.x + q.x, aA.y, aA.z + q.y, 1.0);
+          wq = vec4(aA.x + q.x, aA.y, aA.z + q.y, 1.0); c = viewMatrix * wq;
           c.xyz *= 1.0 - min(0.02, 0.12 / max(-c.z, 1.0));    // a hair nearer the eye, or a wave's back hides it far off
         } else if (kind > 6.5) {                              // a sheet stands on the sea, turned to the eye about its own upright
           float q = 0.14 + 0.86 * u, hh = aA.w * 4.0 * q * (1.0 - q);
@@ -123,6 +124,7 @@ export function waterMaterial(look = null) {
       }`,
   });
   WATER_MAT.name = 'encounter-water';
+  cutFlat(WATER_MAT, 'wq.xyz', 'wq.w > 0.5'); cutAir(WATER_MAT, 'aA.xyz', 'wq.w < 0.5');
   return WATER_MAT;
 }
 

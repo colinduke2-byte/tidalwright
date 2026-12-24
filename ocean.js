@@ -6,6 +6,7 @@ import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.
 import { DUCK } from './character.js';   // the helmsman's duck under the boom (his seated pose)
 import { buildBoatModel, flagGlow, flogBoom, BOOM_HELD, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
+import { cutAir } from './hullcut.js';   // (imports this file back: used inside functions only)
 import { createSprayFx } from './spray.js';   // Phase 7: spray off the bow and the wake of every boat, and rain rings near the camera
 import { heelTune, drawnHeel, bowLift, waveRollOf } from './heel.js';
 import { surfWaterGlsl } from './surf.js';   // Phase 9 surf: the numbers of the beach surf drawn in WATER_FRAG's shoreline block   // the heel pass: how much of the wind's pressure and the waves' motion each boat is drawn with
@@ -2251,7 +2252,7 @@ function createSpray(scene) {
       }`,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.name = 'tw-spray'; scene.add(mesh);
+  cutAir(mat, 'aA.xyz'); mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.name = 'tw-spray'; scene.add(mesh);
   // kind: 0 drops .. 1 mist; drag (1/s): how fast the wind takes it; g: how fast it falls (m/s2)
   const parts = Array.from({ length: SPRAY_MAX }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, max: 1, size: 0.1, kind: 0, drag: 0, g: 9, seed: 0 }));
   let seed = 12345, next = 0, debt = 0, mistDebt = 0, windX = 0, windZ = 0, windy = 0;

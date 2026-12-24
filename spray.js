@@ -8,6 +8,7 @@
 //   tw-rainrings-fx  rings lying on the water: spray landings and rain rings, only within about 7..15 m of the camera.
 // The sea's own shader already draws a fine field of rings and splash points everywhere (RAIN_GLSL in ocean.js); these are
 // the few solid ones near the camera, which stand up and hop. When to spawn and how much is in spray-rules.js (SPRAY table).
+import { cutFlat, cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import * as THREE from 'three';
 import { SHARED, PASS } from './shared.js';
 import { SPRAY, sizeK, roughOf, bowRate, wakeRate, sheetCount, throwOut, throwUp, rainRate, rainRadius, rainOpen, rainAngle } from './spray-rules.js';
@@ -92,6 +93,7 @@ export function createSprayFx(scene, sea, look) {
         #include <colorspace_fragment>
       }`,
   });
+  cutFlat(ringMat, 'w'); cutAir(dropMat, 'aA.xyz');
   const rings = new THREE.Mesh(rg, ringMat); rings.frustumCulled = false; rings.renderOrder = 3; rings.name = 'tw-rainrings-fx'; rings.visible = false; scene.add(rings);
 
   // Where the camera is (the main pass only, not the water's mirror): rain rings fall round it.

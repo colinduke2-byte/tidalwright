@@ -14,6 +14,7 @@
 //   rogue.glassNote()             what a barometer adds about it, or ''
 // The wave's shape lives in ocean.js (ocean.setRogue: the surface every boat and swimmer rides); nothing here touches the
 // sea while no wave is running.
+import { cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import { seamless } from './noise.js';
 import * as THREE from 'three';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
@@ -139,7 +140,7 @@ function createSpume(scene, ocean) {
       }`,
   });
   const points = new THREE.Points(geo, mat);
-  points.frustumCulled = false; points.renderOrder = 6; points.visible = false; points.name = 'tw-rogue-spume';
+  points.frustumCulled = false; points.renderOrder = 6; points.visible = false; points.name = 'tw-rogue-spume'; cutAir(mat, '(modelMatrix * vec4(position, 1.0)).xyz');
   const size = new THREE.Vector2();
   points.onBeforeRender = (renderer, sc, camera) => { renderer.getDrawingBufferSize(size); uniforms.uScale.value = size.y * 0.5 * camera.projectionMatrix.elements[5]; };
   if (scene) scene.add(points);

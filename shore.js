@@ -8,6 +8,7 @@
 //   shells, rocky shore clusters and tide pools, beach grass; wooden docks; ground painters; far (low-poly) islands.
 // Shared geometries and materials live for the whole session (they are small); per-island meshes are disposed by the
 // island's dispose().
+import { cutMesh } from './hullcut.js';   // nothing of the sea inside a hull
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial, twinMaterial, tideOn } from './shared.js';
 import { LOOK } from './ocean.js';
@@ -204,7 +205,7 @@ export function mats() {
         a *= vSwK * smoothstep(-1.25, -0.6, across) * (1.0 - smoothstep(reach + 0.2, reach + 0.6, across));
         vec4 diffuseColor = vec4(mix(uFoam * 0.82 + vec3(0.02, 0.06, 0.07), uFoam, max(lace, web)), a);`);
   };
-  swash.customProgramCacheKey = () => 'isle-swash';
+  swash.customProgramCacheKey = () => 'isle-swash'; cutMesh(swash);
   const water = makeToonMaterial({ color: '#4fb8b8', key: 'isle-pool' }); water.transparent = true; water.opacity = 0.72; water.depthWrite = false;
   // Tide pool water (tide-pools.js sets POOL.fill: 1 at low tide, 0 at high water): you look through it at a sandy, weedy floor
   // that moves with the view (parallax), caustics play on the floor, the edge pulls back as the pool drains, and the surface

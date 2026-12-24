@@ -33,6 +33,7 @@
 // The moving origin (origin.js, Phase 11): the cells run in the region's own frame (region-local, as atlas CLIMATE is), so
 // this module reads a local place as local + ORIGIN - REGION_FRAME, and hands cells to waterspouts.js in local metres. At
 // home both are 0 and every + 0 is exact. Only the voyage's route fronts (task 3.2) will be global.
+import { cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import { ORIGIN, REGION_FRAME, onShift } from './origin.js';
@@ -543,7 +544,7 @@ function createSpindrift(look, ocean) {
       }`,
   });
   const points = new THREE.Points(geo, mat);
-  points.frustumCulled = false; points.renderOrder = 6; points.visible = false; points.name = 'tw-spindrift';
+  cutAir(mat, '(modelMatrix * vec4(position, 1.0)).xyz'); points.frustumCulled = false; points.renderOrder = 6; points.visible = false; points.name = 'tw-spindrift';
   const size = new THREE.Vector2();
   points.onBeforeRender = (renderer, scene, camera) => {
     renderer.getDrawingBufferSize(size); uniforms.uScale.value = size.y * 0.5 * camera.projectionMatrix.elements[5];

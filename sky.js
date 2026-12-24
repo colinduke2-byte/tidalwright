@@ -3,6 +3,7 @@
 // Drives the key light (the sun by day, the moon at night), the hemisphere light, background, distance fog,
 // the water and underwater colours, the lanterns (hut, dock end, boat stern), the campfire glow, a diver's lamp
 // and bioluminescence. Everything is uniforms and light values: nothing recompiles while time passes.
+import { cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import { SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
@@ -313,6 +314,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
         #include <colorspace_fragment>
       }`,
   });
+  cutAir(spMat, '(modelMatrix * vec4(position, 1.0)).xyz');
   const sparks = new THREE.Points(spGeo, spMat); sparks.frustumCulled = false; sparks.renderOrder = 6; group.add(sparks);
   let spNext = 0, spDebt = 0, seed = 987;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };

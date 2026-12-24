@@ -321,6 +321,7 @@ export const MODULES = {
   'seaforce.js': ['global', 'surf, currents and wakes at a place'],
   'rockburst.js': ['global'],
   'foamtex.js': ['global'],
+  'hullcut.js': ['global', 'cuts what lies on the sea or flies over it out of the hulls, as the sea itself is'],
   'seabed.js': ['global'],
   'seabed-detail.js': ['global', 'the sea floor painted per pixel near the camera, wherever the ground tiles are'],
   'seadetail.js': ['global'],
