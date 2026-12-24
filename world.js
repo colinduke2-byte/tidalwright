@@ -34,6 +34,7 @@ import { createGroundLife } from './groundlife.js';   // grass, weeds, flowers a
 import { watchSceneAdds } from './regions/home-hide.js';
 import { sendSteps, NEXT_FRAME } from './uploads.js';
 import { clearing } from './home-ground.js';
+import { keyHut, jettyGoods } from './key-hut.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
 // Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
@@ -179,7 +180,7 @@ function paint(x, z, h, ny, out) {
     const g = onKey ? Math.max(sm(gT, gT + 1.3, h), KEY.grassAt(x, z, -KEY.coast(x, z, coastS(x, z)), n1)) * sm(0.6, 1.1, h) : sm(gT, gT + 1.3, h);   // the Key: the sand stops a beach's width from the sea
     const zone = onKey ? KEY.groundZone(x, z, h) : 0;   // Driftwood Key (keyplan.js): darker under scrub, lighter on the open grass
     if (g > 0) { _c.copy(K.grassDark).lerp(K.grass, sm(-0.4, 0.4, n2 + 0.5 * n1 + zone * 0.6)).lerp(K.grassLight, sm(0.3, 0.9, n1 + h * 0.05 + zone * 0.5)); out.lerp(_c, g); }
-    const rk = onKey ? Math.max(sm(0.62, 0.42, ny) * sm(0.6, 2.2, h), KEY.rockAt(x, z, h)) : sm(0.74, 0.5, ny) * sm(0.6, 2.2, h);   // the Key: rock where the plan has it (outcrops, headland, weather shore), not on every terrace bank
+    const rk = onKey ? Math.max(sm(0.62, 0.42, ny) * sm(0.6, 2.2, h) * sm(8, 12, Math.hypot(x - 5, z + 28)), KEY.rockAt(x, z, h)) : sm(0.74, 0.5, ny) * sm(0.6, 2.2, h);   // the Key: rock where the plan has it (outcrops, headland, weather shore), not on every terrace bank
     out.lerp(_o.copy(K.rockWarm).lerp(K.rock, sm(-0.3, 0.5, n2)), rk);
     return;
   }
@@ -344,8 +345,7 @@ function addDock(b, rng, x0, zroot, len, obs, boxes) {
     b.add(tubeGeo(pts, pts.map(() => r), 5), null, (v) => lerpC(ROPE, WOOD_D, 0.16 + 0.16 * Math.sin((v.x + v.z) * 60), _o)); const e = [[0.35, 0.05], [0.44, -0.12], [0.62, -0.2], [0.7, -0.08]].map(([x, z]) => new V3(cx + x, deck + r, cz + z)); b.add(tubeGeo(e, e.map(() => r), 5), null, ROPE);
   }
   // crates and a red barrel stand in a row along the west edge, so the walkway east of them (1.5 m) is clear to the beach
-  box(b, x0 - 0.72, y + 0.3, zroot - 3, 0.7, 0.5, 0.6, WOOD_L, 0.08); box(b, x0 - 0.78, y + 0.25, zroot - 3.7, 0.55, 0.4, 0.5, WOOD, -0.05); // crates
-  cyl(b, x0 - 0.75, y + 0.06, zroot - 2.0, 0.32, 0.8, C('#c2553d')); cyl(b, x0 - 0.75, y + 0.86, zroot - 2.0, 0.33, 0.06, C('#7d2f24'));
+  jettyGoods(b, x0, y + 0.06, zroot);   // (key-hut.js)
   obs.push({ x: x0 - 0.75, z: zroot - 2.0, r: 0.4 }, { x: x0 + 2.35, z: zend - 0.1, r: 0.24 }, { x: x0 - 1.1, z: zend - 0.1, r: 0.24 });
   boxes.push({ x: x0 - 0.72, z: zroot - 3, hw: 0.35, hd: 0.3, rot: 0.08 }, { x: x0 - 0.78, z: zroot - 3.7, hw: 0.28, hd: 0.25, rot: -0.05 });
   // exact deck: the walkway, then the wider head at the far end. Top surface = box centre y plus half its 0.12 thickness.
@@ -355,21 +355,7 @@ function addDock(b, rng, x0, zroot, len, obs, boxes) {
 function addHut(b, rng, hx, hz, ry, boxes) {
   const fl = Math.max(groundAt(hx, hz), groundAt(hx + 2, hz), groundAt(hx - 2, hz), groundAt(hx, hz + 2), groundAt(hx, hz - 2)) + 1.5;
   const R = (lx, lz) => [hx + lx * Math.cos(ry) + lz * Math.sin(ry), hz - lx * Math.sin(ry) + lz * Math.cos(ry)];
-  const P = (lx, ly, lz, sx, sy, sz, col, rot = 0, rx = 0, rz = 0, o) => { const [x, z] = R(lx, lz); box(b, x, ly, z, sx, sy, sz, col, ry + rot, rx, rz, o); };
-  for (const [px, pz] of [[-1.5, -1.2], [1.5, -1.2], [-1.5, 1.2], [1.5, 1.2], [0, -1.2], [0, 1.2]]) { const [x, z] = R(px, pz); const g = groundAt(x, z) - 0.4; cyl(b, x, g, z, 0.13, fl - g, WOOD_D, 0, 0, { jitter: 0.1 }); }
-  P(0, fl, 0, 4.0, 0.2, 3.4, WOOD);
-  P(0, fl + 1.2, -1.55, 3.6, 2.2, 0.16, WOOD_L, 0, 0, 0, { jitter: 0.1 }); P(-1.75, fl + 1.2, 0, 0.16, 2.2, 3.1, WOOD_L, 0, 0, 0, { jitter: 0.1 }); P(1.75, fl + 1.2, 0, 0.16, 2.2, 3.1, WOOD_L, 0, 0, 0, { jitter: 0.1 });
-  P(-1.1, fl + 1.2, 1.55, 1.4, 2.2, 0.16, WOOD_L); P(1.1, fl + 1.2, 1.55, 1.4, 2.2, 0.16, WOOD_L); P(0, fl + 2.05, 1.55, 0.9, 0.5, 0.16, WOOD_L);
-  P(0, fl + 1.1, 1.62, 0.04, 0.04, 0.04, WOOD); P(-0.1, fl + 1.1, 1.6, 0.7, 1.8, 0.05, WOOD_D);                       // door
-  P(-1.8, fl + 1.4, 0, 0.05, 0.7, 0.8, C('#9fd6e6')); P(1.8, fl + 1.4, 0, 0.05, 0.7, 0.8, C('#9fd6e6'));              // windows
-  for (const sgn of [-1, 1]) { const [x, z] = R(sgn * 1.0, 0); b.add(unitBox, mat(x, fl + 2.85, z, 0, ry, sgn * 0.62, 0.16, 1, 4.2), THATCH, { jitter: 0.12 }); }
-  { const [x, z] = R(0, 0); b.add(unitBox, mat(x, fl + 3.0, z, 0, ry, 0, 0.2, 0.2, 4.4), C('#b88a46')); }
-  P(0, fl + 0.05, 2.4, 3.0, 0.14, 1.4, WOOD_L); for (const s of [-1.4, 1.4]) P(s, fl + 0.55, 3.0, 0.1, 1.0, 0.1, WOOD_D);
-  P(0, fl + 0.95, 3.05, 3.0, 0.08, 0.08, WOOD_D);
-  // ladder
-  for (const s of [-0.35, 0.35]) { const [x, z] = R(s, 3.3); b.add(unitBox, mat(x, fl - 0.1, z, -0.45, ry, 0, 0.08, 2.3, 0.08), WOOD_D); }
-  for (let i = 0; i < 4; i++) { P(0, fl - 0.15 - i * 0.4 + 0.5, 3.0 + i * 0.35, 0.8, 0.07, 0.07, WOOD); }
-  for (const [i, c] of ['#ff7a59', '#fff4e0', '#ff7a59'].entries()) { const [x, z] = R(-1.9 + i * 0.2, -1.2 + i * 0.5); b.add(unitIco1, mat(x - 0.1, fl + 0.55, z, 0, 0, 0, 0.26), C(c)); }
+  keyHut(b, hx, hz, fl, ry, groundAt);   // (key-hut.js)
   // solid body (floor + walls) and the porch rail area; the ladder at the front stays free
   { const [x, z] = R(0, 0); boxes.push({ x, z, hw: 2.0, hd: 1.75, rot: ry, hut: true }); }
   { const [x, z] = R(0, 2.5); boxes.push({ x, z, hw: 1.5, hd: 0.75, rot: ry, hut: true }); }
@@ -702,7 +688,7 @@ export function createWorld(scene, opts = {}) {
     walkHeight(x, z) {
       for (let i = 0; i < homeWalk.length; i++) { const s = homeWalk[i]; if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y; }
       const y = islands.walkAt(x, z);
-      return y != null ? y : field.groundAt(x, z);
+      return y != null ? y : field.groundAt(x, z) + islands.paveAt(x, z);
     },
     // Phase 3: every atlas island ({ id, name, kind, x, z, r, loaded, landmarks, docks }) and the streaming hooks.
     islands: records,
@@ -782,7 +768,7 @@ export function createWorld(scene, opts = {}) {
   const NONE = [];
   return gateWorld(api, {
     groundAt: (x, z) => curField.groundAt(x, z),   // away: the current region's field (2.1)
-    walkHeight: (x, z) => { const y = islands.walkAt(x, z); return y != null ? y : api.groundAt(x, z); },
+    walkHeight: (x, z) => { const y = islands.walkAt(x, z); return y != null ? y : api.groundAt(x, z) + islands.paveAt(x, z); },
     obstaclesNear: (x, z, r) => islands.near('obstacles', x, z, r, NONE),
     boxesNear: (x, z, r) => islands.near('boxes', x, z, r, NONE),
   });
@@ -942,6 +928,11 @@ class Islands {
   drain(E) {
     try { while (E.gen) { const s = E.gen.next(); if (s.done) { E.gen = null; this.finish(E, s.value); } } }
     catch (e) { console.warn(`Island ${E.I.id}: build failed (${e.message})`); E.gen = null; E.state = 'failed'; this.stats.loading = null; }
+  }
+  /** How high a town's paving or paths (anchors.paves) lie over the ground at (x, z), so that feet go on them; 0: none here. */
+  paveAt(x, z) {
+    for (const E of this.list) { const V = E.res?.anchors?.paves; if (V && here(E)) for (const s of V) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) { const d = s.over(x, z); if (d) return d; } }
+    return 0;
   }
   walkAt(x, z) {
     for (const E of this.list) {

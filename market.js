@@ -3,6 +3,8 @@
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { makeToonMaterial, PALETTE } from './shared.js';
+import { cask, crate, goodsGeometry } from './key-hut.js';
+import { lin } from './town-kit.js';
 import { ALL_SPECIES, weightOf } from './sealife.js';
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { canBag } from './fight.js';   // what can be kept at all (release-only and aquarium fish never reach the bag)
@@ -547,15 +549,14 @@ function buildStall(g, st, groundAt) {
   const pans = [-0.4, 0.4].map((x) => { const p = new THREE.Group(); p.position.set(x, -0.05, 0); beam.add(p); cyl('#a7b0b8', 0, -0.32, 0, 0.005, 0.5, p); cyl('#c9a14a', 0, -0.58, 0, 0.17, 0.03, p); return p; });
   fishMesh(pans[0], '#d94f3d', '#f2b8a8', 0.3, 0, -0.55, 0, 1.2, add);
   // crates and a barrel to the right, tubs to the left
-  const cr = (x, y, z, ry, c) => { box(c, x, floor + y, z, 0.9, 0.5, 0.65, root, 0, ry, 0); for (const dz of [-0.16, 0.16]) box(WOOD_D, x, floor + y + 0.27, z + dz, 0.92, 0.03, 0.05, root, 0, ry, 0); };
-  cr(2.9, 0.25 - 0.14, 0.3, 0.2, WOOD_L); cr(2.85, 0.75 - 0.14, 0.35, -0.15, WOOD); cr(2.6, 0.25 - 0.14, -0.6, 0.5, WOOD_L);
+  add(goodsGeometry((P) => { const y = floor - 0.14, a = lin('#b88a56'), b = lin('#95693f'); crate(P, 2.9, y, 0.3, 0.9, 0.5, 0.65, 0.2, a, 2); crate(P, 2.85, y + 0.5, 0.35, 0.9, 0.5, 0.65, -0.15, b, 4); crate(P, 2.6, y, -0.6, 0.9, 0.5, 0.65, 0.5, a, 6); cask(P, -2.9, y, 0.1, 0.4, 0.76, lin('#4a7d98'), lin('#2a4a5c'), 7, 14); }), '#ffffff', 0, 0, 0, 1, 1, 1);   // (key-hut.js; their colours are their own)
   fishMesh(root, '#6a8fb0', '#e6eef2', 0.38, 2.9, floor + 1.17 - 0.14, 0.3, 0.4, add);
   fishMesh(root, '#d94f3d', '#f2b8a8', 0.36, 2.55, floor + 0.62 - 0.14, -0.6, 1.5, add);
-  cyl('#3f6d86', -2.9, floor - 0.14 + 0.36, 0.1, 0.38, 0.72); cyl('#2a4a5c', -2.9, floor - 0.14 + 0.74, 0.1, 0.4, 0.05); cyl('#2a4a5c', -2.9, floor - 0.14 + 0.38, 0.1, 0.395, 0.06);
   // signboard on two posts, readable from both sides
   const sign = new THREE.Group(); sign.position.set(-2.75, 0, 1.75); sign.rotation.y = 0.18; root.add(sign);
   const sg = gnd(-2.75, 1.75), sy = sg + 1.25;
-  for (const x of [-0.75, 0.75]) cyl(WOOD_D, x, (sg - 0.3 + sy) / 2, 0, 0.07, sy - sg + 0.3, sign);
+  for (const x of [-0.91, 0.91]) { cyl(WOOD_D, x, (sg + sy) / 2, 0, 0.065, sy - sg + 0.76, sign); cyl(WOOD, x, sy + 0.4, 0, 0.085, 0.05, sign); }   // the board hangs between them: neither stands before it on one side
+  for (const y of [-0.33, 0.33]) box(WOOD_D, 0, sy + y, 0, 1.76, 0.07, 0.1, sign);
   const tex = signTexture(), sm = makeToonMaterial({ color: 0xffffff, key: 'mkt-sign' }); sm.map = tex;
   box(WOOD, 0, sy, 0, 1.7, 0.6, 0.07, sign);
   for (const side of [1, -1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), sm); p.position.set(0, sy, side * 0.04); p.rotation.y = side > 0 ? 0 : Math.PI; sign.add(p); }
@@ -597,12 +598,12 @@ function mergeStall(group, pivots) {
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = new Uint32Array(ni);
     let v0 = 0, i0 = 0;
     for (const m of meshes) {
-      const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, c = m.material.color;
+      const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, c = m.material.color, V = g.attributes.color;
       const rel = new THREE.Matrix4().multiplyMatrices(_mm, m.matrixWorld); _nm.getNormalMatrix(rel);
       for (let i = 0; i < P.count; i++) {
         _v.fromBufferAttribute(P, i).applyMatrix4(rel); pos.set([_v.x, _v.y, _v.z], (v0 + i) * 3);
         _v.fromBufferAttribute(N, i).applyMatrix3(_nm).normalize(); nor.set([_v.x, _v.y, _v.z], (v0 + i) * 3);
-        col[(v0 + i) * 3] = c.r; col[(v0 + i) * 3 + 1] = c.g; col[(v0 + i) * 3 + 2] = c.b;
+        col[(v0 + i) * 3] = V ? V.getX(i) : c.r; col[(v0 + i) * 3 + 1] = V ? V.getY(i) : c.g; col[(v0 + i) * 3 + 2] = V ? V.getZ(i) : c.b;
       }
       if (g.index) for (let k = 0; k < g.index.count; k++) idx[i0 + k] = g.index.getX(k) + v0;
       else for (let k = 0; k < P.count; k++) idx[i0 + k] = k + v0;
@@ -636,8 +637,8 @@ function signTexture() {
   x.fillStyle = '#e9d6a8'; x.fillRect(0, 0, 512, 160); x.strokeStyle = '#6f4a2e'; x.lineWidth = 8; x.strokeRect(6, 6, 500, 148);
   x.fillStyle = '#2f9fb0'; x.beginPath(); x.ellipse(70, 80, 40, 22, 0, 0, 6.3); x.fill(); x.beginPath(); x.moveTo(104, 80); x.lineTo(138, 56); x.lineTo(138, 104); x.fill();
   x.fillStyle = '#e9d6a8'; x.beginPath(); x.arc(48, 74, 5, 0, 6.3); x.fill();
-  x.fillStyle = '#3a2a1a'; x.font = 'bold 52px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('FISH MARKET', 330, 66);
-  x.font = '600 26px system-ui, sans-serif'; x.fillStyle = '#6f4a2e'; x.fillText('fresh from the bay', 330, 118);
+  x.fillStyle = '#3a2a1a'; x.font = 'bold 52px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('FISH MARKET', 320, 66, 316);
+  x.font = '600 26px system-ui, sans-serif'; x.fillStyle = '#6f4a2e'; x.fillText('fresh from the bay', 320, 118);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 

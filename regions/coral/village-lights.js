@@ -18,7 +18,7 @@
 // installLights(ctx) -> { update(dt), hide(on), dispose(), stats } ; with no scene in ctx it draws nothing (a test, a bare page).
 // Global kits only (three.js, shared.js): nothing home-bound.
 import * as THREE from 'three';
-import { SHARED } from '../../shared.js';
+import { SHARED, FLAMELIGHT } from '../../shared.js';
 import { brightwater } from './village.js';
 
 export const LIGHTS = {
@@ -249,7 +249,7 @@ function makeLights(ctx, plan, G, stats) {
       const slot = P.slots[s]; if (H0[slot] && !mine.has(slot)) continue;   // someone else's now
       const L = order[_ix[s]], q = L ? kOf(L.owner ? houseIx.get(L.owner) : L.kind === 'fire' ? -2 : -1) : 0;
       if (!L || _d[_ix[s]] > P.reach * P.reach || q <= 0.01) { if (mine.has(slot)) { H0[slot] = false; mine.delete(slot); SHARED.lampPos.vec[slot].w = 0; SHARED.lampCol.vec[slot].set(0, 0, 0); } continue; }
-      const c = L.kind === 'fire' ? fireC : warm, fl = L.kind === 'fire' ? 0.85 + 0.1 * Math.sin(t * 13) + 0.05 * Math.sin(t * 7.3) : 0.95 + 0.05 * Math.sin(t * 9.1 + s);
+      const c = FLAMELIGHT, fl = L.kind === 'fire' ? 0.85 + 0.1 * Math.sin(t * 13) + 0.05 * Math.sin(t * 7.3) : 0.95 + 0.05 * Math.sin(t * 9.1 + s);
       H0[slot] = true; mine.add(slot); used++;
       SHARED.lampPos.vec[slot].set(L.x, L.y + (L.kind === 'fire' ? 0.9 : 0), L.z, L.kind === 'fire' ? P.fire : L.reach ?? P.lantern);
       const w = SHARED.roomLamp.value;   // in the meeting hall: the paler lamp of the rooms, warm on skin and wood and not red
