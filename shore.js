@@ -164,8 +164,10 @@ export function mats() {
       {
         float wy = vTwWorld.y;
         diffuseColor.rgb *= mix(1.0, 0.6, 1.0 - smoothstep(-0.65, -0.35, wy));   // under the band: the dark of rock that never dries
-        float lichen = smoothstep(0.55, 0.9, sin(vTwWorld.x * 1.3 + vTwWorld.y * 2.1) * sin(vTwWorld.z * 1.1 - vTwWorld.y * 1.7)) * smoothstep(1.5, 3.0, wy);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.72, 0.38), lichen * 0.35);
+        // lichen: crusts a hand across, gathered in some places, their edges ragged (as one smooth swell a metre long it was a yellow smear)
+        float lichen = sin(vTwWorld.x * 1.3 + vTwWorld.y * 2.1) * sin(vTwWorld.z * 1.1 - vTwWorld.y * 1.7) + 0.55 * sin(vTwWorld.x * 7.3 + 2.1 * sin(vTwWorld.z * 5.7 + vTwWorld.y * 4.0)) * sin(vTwWorld.z * 8.1 + vTwWorld.y * 6.7 + 1.7 * sin(vTwWorld.x * 6.1));
+        lichen = smoothstep(0.74, 0.8 + 0.5 * fwidth(lichen), lichen) * smoothstep(1.5, 3.0, wy);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.76, 0.52) * (0.35 + dot(diffuseColor.rgb, vec3(0.4, 0.5, 0.1))), lichen * 0.45);
       }${rockV2() ? `
       { vec3 twDx = dFdx(vTwWorld), twDy = dFdy(vTwWorld), twNu = normalize(vTwNormal);${COLD_DEEP('1.0')} }` : ''}`);
   } });
@@ -341,7 +343,7 @@ function palmGeo(seed, H, lean, nf, bend = 0.12) { // a coconut palm: an S-curve
   const top = pts[8], ring = 0.36 / (0.6 + H / 14);
   b.add(tubeGeo(pts, rad, 6, false), null, (v) => lerpC((Math.floor(v.y / ring) & 1) ? WOOD_D : WOOD, WOOD_L, v.y / H * 0.5, tc), { sway: (v) => Math.pow(Math.max(0, v.y / H), 2) * 0.16 });
   crownShaft(b, top, pts[7], rad[8]);
-  const gA = C('#4fa05a'), gB = C('#a6dc72'), gC = C('#6dc06a'), gD = C('#3f8a52'), dead = C('#9a7a45'), deadT = C('#6f5632'), FL = 2.7 + 0.2 * H;
+  const gA = C('#4fa05a'), gB = C('#8fcb68'), gC = C('#6dc06a'), gD = C('#3f8a52'), dead = C('#9a7a45'), deadT = C('#6f5632'), FL = 2.7 + 0.2 * H;
   const fr = (a, L, droop, young, col0, col1, wide = 1) => {
     const dx = Math.sin(a), dz = Math.cos(a), cen = [], sd = [], hw = [];
     for (let j = 0; j <= 7; j++) {
@@ -352,7 +354,9 @@ function palmGeo(seed, H, lean, nf, bend = 0.12) { // a coconut palm: an S-curve
     frond(b, { cen, side: sd, hw, cell: 'frond', col: (v, s) => lerpC(col0, col1, s * 0.8 + (young ? 0 : 0.1), tc), sway: (v) => 0.16 + 0.45 * v.distanceTo(top) / L });
   };
   for (let k = 0; k < nf; k++) fr((k / nf) * TAU + (rng() - 0.5) * 0.45, FL * (0.75 + rng() * 0.45), 0.55 + rng() * 0.9, false, rng() < 0.5 ? gC : gA, gD);
-  for (let k = 0; k < 4; k++) fr(rng() * TAU, FL * (0.5 + rng() * 0.2), 0.2, true, gB, gB);
+  // the heart: two young fronds still half folded, standing out of the crown's middle and leaning with it, a little lighter than the rest, and one full frond above the others
+  // (four bright lime ones straight up looked stuck on). The random numbers are drawn as before, so nothing after them moves
+  { const q = [0, 1, 2, 3].map(() => [rng() * TAU, rng()]); fr(q[0][0], FL * (0.8 + q[0][1] * 0.2), 0.34, false, gC, gB, 0.9); for (const [a, r] of [q[1], [q[1][0] + 2.4, q[2][1]]]) fr(a, FL * (0.42 + r * 0.16), 0.42, true, gA, gB, 0.62); }
   for (let k = 0; k < 2 + ((rng() * 2) | 0); k++) fr(rng() * TAU, FL * (0.6 + rng() * 0.2), 1.9 + rng() * 0.5, false, dead, deadT, 0.8);   // dead fronds hanging against the trunk
   for (let k = 0; k < 4; k++) b.add(unitIco, mat(top.x + Math.sin(k * 1.7) * 0.3, top.y - 0.2 - 0.06 * (k & 1), top.z + Math.cos(k * 1.7) * 0.3, 0, 0, 0, 0.19), C('#5b3d26'), { sway: () => 0.16 });
   return b.geometry(true);
