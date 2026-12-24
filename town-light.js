@@ -28,7 +28,7 @@ export const LAMPLIGHT = {
   wrap: 0.16,                   // light that comes round the edge of a form, so a face just turned away is not black
   floor: 0.012,                 // less light than this (albedo x light, brightest channel) is left out, and taken off the rest so there is no rim
   edge: 1.35, step: 0.07,       // a triangle with a longer edge (m) is cut where the light on it bends by more than this
-  cap: 40000,                   // triangles at most (the faintest go first)
+  cap: 39000,                   // triangles at most (the faintest go first)
   slot: 0.7, slotReach: 9,       // the borrowed slots, on people and boats (the town itself has the baked light) ...
   water: 1.25, waterReach: 11.5, waterFar: 0.95,   // ... and the one by the water: on the quay, and (strength) from a lamp back on the street, whose reach grows with its way to the water
 };
