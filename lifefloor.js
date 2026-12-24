@@ -6,6 +6,7 @@
 //                      tick(): once a frame: forgets everything when the ground can have changed (a ground mod, another region).
 //   HUNT               the hunters near the view this frame: { n, a } with a = [x, y, z, vx, vz, reach] each. sealife.js and
 //                      sharks.js fill it, schools of small fish part round them and close again behind.
+import { NUM } from './regs.js';
 import { groundDirtySince } from './terrain.js';
 import { REGION } from './region.js';
 import { onShift } from './origin.js';
@@ -23,14 +24,15 @@ export function floorGrid(world) {
     kx[s] = ix; kz[s] = iz; h[s] = g; G.misses++;
     return s;
   };
+  const qIn = () => {
+    const X = NUM[0] * CELL, Z = NUM[1] * CELL, ix = Math.floor(X), iz = Math.floor(Z), u = X - ix, v = Z - iz;
+    const a = h[slot(ix, iz)], b = h[slot(ix + 1, iz)], c = h[slot(ix, iz + 1)], d = h[slot(ix + 1, iz + 1)];
+    G.steep = Math.max(a, b, c, d) - Math.min(a, b, c, d) > 0.22;
+    NUM[0] = (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+  };
   G = {
     misses: 0, steep: false,   // steep: the last q() was beside a rock's edge, where the lattice rounds the corner off
-    q(x, z) {
-      const X = x * CELL, Z = z * CELL, ix = Math.floor(X), iz = Math.floor(Z), u = X - ix, v = Z - iz;
-      const a = h[slot(ix, iz)], b = h[slot(ix + 1, iz)], c = h[slot(ix, iz + 1)], d = h[slot(ix + 1, iz + 1)];
-      G.steep = Math.max(a, b, c, d) - Math.min(a, b, c, d) > 0.22;
-      return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
-    },
+    q(x, z) { NUM[0] = x; NUM[1] = z; qIn(); return NUM[0]; }, qIn,   // (qIn: the place, and the answer, in NUM: regs.js)
     /** How deep the capsule q (its two ends a and b) of radius r is in the kept floor, at ns + 1 places along it (m, below 0: clear of it by that much); beside
      *  a rock's edge the rock's top counts (the exact floor was never more than 0.08 m over it in 80,000 such places on the home reef). (The looks at the floor are written out here: each call from outside made three number objects, 2,800 times a frame.) */
     pen(q, b, ns) {

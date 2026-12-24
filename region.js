@@ -31,8 +31,8 @@
 //                                                    three.js materials or meshes (or functions that make one) that prewarm.js
 //                                                    dry-draws a few at a frame while the boat is still at sea. An empty array
 //                                                    means there is nothing the page has not already drawn.
-import { inShape } from './atlas.js';
-export { inShape };
+import { inShape, inShapeIn } from './atlas.js';
+export { inShape, inShapeIn };
 import HOME from './regions/home/region.js';
 import { worldOf, ONE, NOW } from './oneworld.js';
 

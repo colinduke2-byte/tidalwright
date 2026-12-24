@@ -6,24 +6,34 @@
 import * as THREE from 'three';
 import { rockLook } from './coral-look.js';
 import { makeToonMaterial } from './shared.js';
+import { NUM } from './regs.js';
 
 // ---------- noise ----------
-function hash3(x, y, z) {
+const H8 = new Float64Array(8);   // (the corners of a cell: a number handed back would be a garbage object, eight a point, thousands of points a slice)
+function hash3(n, x, y, z) {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647);
   h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
+  H8[n] = (h >>> 0) / 4294967296;
 }
 const fade = (t) => t * t * (3 - 2 * t);
 /** Value noise in 3D, about -1..1. */
-export function noise3(x, y, z) {
-  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = fade(x - xi), yf = fade(y - yi), zf = fade(z - zi);
-  const a = hash3(xi, yi, zi), b = hash3(xi + 1, yi, zi), c = hash3(xi, yi + 1, zi), d = hash3(xi + 1, yi + 1, zi);
-  const e = hash3(xi, yi, zi + 1), f = hash3(xi + 1, yi, zi + 1), g = hash3(xi, yi + 1, zi + 1), h = hash3(xi + 1, yi + 1, zi + 1);
+export const noise3 = (x, y, z) => { NUM[0] = x; NUM[1] = y; NUM[2] = z; noise3In(); return NUM[0]; };
+/** The same with its place in NUM[0..2] and its answer in NUM[0] (regs.js). */
+export function noise3In() {
+  const x = NUM[0], y = NUM[1], z = NUM[2], xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = fade(x - xi), yf = fade(y - yi), zf = fade(z - zi);
+  hash3(0, xi, yi, zi); hash3(1, xi + 1, yi, zi); hash3(2, xi, yi + 1, zi); hash3(3, xi + 1, yi + 1, zi);
+  hash3(4, xi, yi, zi + 1); hash3(5, xi + 1, yi, zi + 1); hash3(6, xi, yi + 1, zi + 1); hash3(7, xi + 1, yi + 1, zi + 1);
+  const a = H8[0], b = H8[1], c = H8[2], d = H8[3], e = H8[4], f = H8[5], g = H8[6], h = H8[7];
   const x1 = a + (b - a) * xf, x2 = c + (d - c) * xf, x3 = e + (f - e) * xf, x4 = g + (h - g) * xf;
   const y1 = x1 + (x2 - x1) * yf, y2 = x3 + (x4 - x3) * yf;
-  return (y1 + (y2 - y1) * zf) * 2 - 1;
+  NUM[0] = (y1 + (y2 - y1) * zf) * 2 - 1;
 }
-export function fbm3(x, y, z) { return noise3(x, y, z) * 0.6 + noise3(x * 2.1 + 7.3, y * 2.1 - 3.1, z * 2.1 + 1.7) * 0.3 + noise3(x * 4.3 - 2.2, y * 4.3 + 5.5, z * 4.3 - 8.1) * 0.12; }
+export const fbm3 = (x, y, z) => { NUM[0] = x; NUM[1] = y; NUM[2] = z; fbm3In(); return NUM[0]; };
+function fbm3In() {
+  const x = NUM[0], y = NUM[1], z = NUM[2]; noise3In(); const a = NUM[0] * 0.6;
+  NUM[0] = x * 2.1 + 7.3; NUM[1] = y * 2.1 - 3.1; NUM[2] = z * 2.1 + 1.7; noise3In(); const b = a + NUM[0] * 0.3;
+  NUM[0] = x * 4.3 - 2.2; NUM[1] = y * 4.3 + 5.5; NUM[2] = z * 4.3 - 8.1; noise3In(); NUM[0] = b + NUM[0] * 0.12;
+}
 
 // ---------- primitives (all return signed distance, negative inside) ----------
 export function sdSphere(x, y, z, cx, cy, cz, r) { return Math.hypot(x - cx, y - cy, z - cz) - r; }
@@ -77,6 +87,19 @@ export function rockMaterial() {
 }
 
 // ---------- surface nets ----------
+// (plain functions: the engine makes them fast, which it does not a loop inside a generator)
+function row(sdf, v, o, nx, x0, h, y, z) { for (let i = 0; i < nx; i++) v[o + i] = sdf(x0 + i * h, y, z); }
+function corners(v, o, sxy, sxyz, cv) { let neg = 0; for (let c = 0; c < 8; c++) { const q = v[o + (c & 1) + ((c >> 1) & 1) * sxy + ((c >> 2) & 1) * sxyz]; cv[c] = q; if (q < 0) neg++; } return neg; }
+const ED = Uint8Array.of(0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7);
+function vertex(cv, pos, i, j, k, x0, y0, z0, h) {   // the mean of where the surface cuts the cell's edges
+  let sx = 0, sy = 0, sz = 0, cnt = 0;
+  for (let q = 0; q < 24; q += 2) {
+    const a = ED[q], b = ED[q + 1], va = cv[a], vb = cv[b]; if ((va < 0) === (vb < 0)) continue;
+    const t = va / (va - vb);
+    sx += (a & 1) + ((b & 1) - (a & 1)) * t; sy += ((a >> 1) & 1) + (((b >> 1) & 1) - ((a >> 1) & 1)) * t; sz += ((a >> 2) & 1) + (((b >> 2) & 1) - ((a >> 2) & 1)) * t; cnt++;
+  }
+  pos.push(x0 + (i + sx / cnt) * h, y0 + (j + sy / cnt) * h, z0 + (k + sz / cnt) * h);
+}
 /**
  * Mesh the zero surface of `sdf` inside the box [x0..x1] x [y0..y1] x [z0..z1] with cell size h.
  * A generator: it yields whenever `clock.over()` says the frame's time is up, and returns
@@ -92,7 +115,7 @@ export function* meshSDF({ sdf, x0, y0, z0, x1, y1, z1, h, color, clock, decay =
   // 1. sample
   for (let k = 0; k < nz; k++) {
     const z = z0 + k * h;
-    for (let j = 0; j < ny; j++) { const y = y0 + j * h; for (let i = 0; i < nx; i++) v[id(i, j, k)] = sdf(x0 + i * h, y, z); if ((j & 7) === 7 && clock.over()) yield; }
+    for (let j = 0; j < ny; j++) { row(sdf, v, id(0, j, k), nx, x0, h, y0 + j * h, z); if ((j & 7) === 7 && clock.over()) yield; }
     if (clock.over()) yield;
   }
   // 2. light: open sky straight above, then leak through the hollows
@@ -137,22 +160,13 @@ export function* meshSDF({ sdf, x0, y0, z0, x1, y1, z1, h, color, clock, decay =
   const cellV = new Int32Array(cnx * cny * cnz).fill(-1);
   const cid = (i, j, k) => i + j * cnx + k * cnx * cny;
   const pos = [];
-  const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
   const cv = new Float32Array(8);
   for (let k = 0; k < cnz; k++) {
     for (let j = 0; j < cny; j++) for (let i = 0; i < cnx; i++) {
       if (i === 0 && (j & 7) === 0 && clock.over()) yield;
-      let neg = 0;
-      for (let c = 0; c < 8; c++) { cv[c] = v[id(i + (c & 1), j + ((c >> 1) & 1), k + ((c >> 2) & 1))]; if (cv[c] < 0) neg++; }
+      const neg = corners(v, id(i, j, k), sxy, sxyz, cv);
       if (neg === 0 || neg === 8) continue;
-      let sx = 0, sy = 0, sz = 0, cnt = 0;
-      for (const [a, b] of EDGES) {
-        const va = cv[a], vb = cv[b]; if ((va < 0) === (vb < 0)) continue;
-        const t = va / (va - vb);
-        sx += (a & 1) + ((b & 1) - (a & 1)) * t; sy += ((a >> 1) & 1) + (((b >> 1) & 1) - ((a >> 1) & 1)) * t; sz += ((a >> 2) & 1) + (((b >> 2) & 1) - ((a >> 2) & 1)) * t; cnt++;
-      }
-      cellV[cid(i, j, k)] = pos.length / 3;
-      pos.push(x0 + (i + sx / cnt) * h, y0 + (j + sy / cnt) * h, z0 + (k + sz / cnt) * h);
+      cellV[cid(i, j, k)] = pos.length / 3; vertex(cv, pos, i, j, k, x0, y0, z0, h);
     }
     if (clock.over()) yield;
   }

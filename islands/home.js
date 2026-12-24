@@ -38,7 +38,7 @@ export function* build(I, ctx) {
   // the upper beach and the grass: driftwood, more dune grass, ferns and flowers in the shade of the palms
   const box = { x0: -75, x1: 75, z0: -75, z1: 75 };
   yield* S.scatterLand(sc, rng, box, 14, 3000, H, (x, z, h) => {
-    if (h < 0.7 || h > 1.6 || keep(x, z) || !lee(x, z) || S.slopeAt(H, x, z) > 0.3) return null; const s = 0.8 + rng() * 0.8; obstacles.push({ x, z, r: 0.35 * s });
+    if (h < 0.7 || h > 1.6 || keep(x, z) || !lee(x, z) || S.slopeAt(H, x, z) > 0.3) return null; const s = 0.8 + rng() * 0.8;
     return { key: 'driftwood', ry: rng() * TAU, s, dy: -0.05 };
   });
   yield* S.scatterLand(sc, rng, box, 160, 6000, H, (x, z, h) => (h < 1.0 || h > 2.6 || keep(x, z) ? null : { key: 'dunegrass', ry: rng() * TAU, s: 0.7 + rng() * 0.6 }));

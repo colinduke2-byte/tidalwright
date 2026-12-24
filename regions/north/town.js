@@ -450,23 +450,24 @@ function house(b, h, H) {
 // the boards, stones and turf over a building: made at once, or (dressTown sets b.late) kept for a step of their own
 const later = (b, fn) => { if (b.late) b.late.push(fn); else { const r = fn(); if (r && r.next) while (!r.next().done); } };   // (fn may be a generator: a long one, in steps)
 const skinned = (b, fn) => later(b, () => { const Q = new Quads(); fn(Q); Q.flush(b.skin || b); });
-function houseSkin(b, h, H, { floor, wallH, rise }) {
+function* houseSkin(b, h, H, { floor, wallH, rise }) {
   const open = !!ROOMED[h.id], round = (f, i, y0, fn) => { if (!open || i) { fn(f, y0); return; } for (const [a, c, y] of [[-f.half, h.doorU - 0.52, y0], [h.doorU + 0.52, f.half, y0], [h.doorU - 0.52, h.doorU + 0.52, Math.max(y0, floor + 1.95)]]) fn({ half: (c - a) / 2, n: f.n, at: (u, yy, o) => f.at(u + (a + c) / 2, yy, o) }, y); };   // (round the doorway of a house with a room)
   const Q = new Quads(), seed = Number(h.id.slice(1)) * 13.7, low = h.kind === 'two' ? 2.3 : h.lift || 0, [wc] = PAINT[h.paint], F = TB.sides(h.x, h.z, h.ry, h.w, h.dp), P = loc(h.x, h.z, h.ry);
   for (const [i, f] of F.entries()) {
+    if (i) yield;
     const end = h.kind === 'gable' ? i < 2 : i > 1, top = end ? (a) => floor + wallH + rise * (1 - Math.abs(a) / f.half) : floor + wallH, y0 = floor + low + (low ? 0.08 : 0);
     if (low) (h.paint === 'tar' ? TB.planks : TB.laps)(Q, f, y0, top, wc, seed + i * 5); else round(f, i, y0, (g, y) => (h.paint === 'tar' ? TB.planks : TB.laps)(Q, g, y, top, wc, seed + i * 5));
   }
-  { let g = Infinity; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [x, z] = P(u * h.w / 2, v * h.dp / 2); g = Math.min(g, H(x, z)); }
+  yield; { let g = Infinity; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [x, z] = P(u * h.w / 2, v * h.dp / 2); g = Math.min(g, H(x, z)); }
     const S0 = TB.sides(h.x, h.z, h.ry, h.w + (low ? 0.12 : 0.3), h.dp + (low ? 0.12 : 0.3)); for (const [i, f] of (low ? TB.sides(h.x, h.z, h.ry, h.w + 0.3, h.dp + 0.3) : S0).entries()) TB.stones(Q, f, g - 0.15, floor + 0.0, seed + i, { h: 0.3 });
     if (low) for (const [i, f] of S0.entries()) {
       const st = (g, y) => TB.stones(Q, g, y, floor + low - 0.05, seed + 20 + i); if (h.kind !== 'two' || i) { round(f, i, floor, st); continue; }
       const cut = (a, c, y) => st({ half: (c - a) / 2, n: f.n, at: (u, yy, o) => f.at(u + (a + c) / 2, yy, o) }, y), d0 = h.doorU - 0.52, d1 = h.doorU + 0.52; cut(-f.half, -2.56, floor); cut(-2.56, -0.64, floor + 2.13); cut(-0.64, d0, floor); cut(d0, d1, floor + 1.95); cut(d1, f.half, floor);   // (round the store's double doors and the house door)
     } }
-  for (const [k, [u, v, off, wy = 1.35]] of houseWindows(h).entries()) { const i = off === 0 ? 0 : off === Math.PI ? 1 : off > 0 ? 2 : 3; TB.windowTrim(Q, F[i], i < 2 ? u : v, floor + wy, seed + k * 3.3); }
+  yield; for (const [k, [u, v, off, wy = 1.35]] of houseWindows(h).entries()) { const i = off === 0 ? 0 : off === Math.PI ? 1 : off > 0 ? 2 : 3; TB.windowTrim(Q, F[i], i < 2 ? u : v, floor + wy, seed + k * 3.3); }
   if (!open) TB.door(Q, F[0], h.doorU, floor + 0.04, floor + 1.9, 0.98, seed, COL.wood, h.lift || h.kind === 'two' ? 0.17 : 0.115);
   TB.foot(Q, TB.sides(h.x, h.z, h.ry, h.w + 0.3, h.dp + 0.3), H, seed, (a, i) => i === 0 && Math.abs(a - h.doorU) < 1.0);
-  Q.flush(b.skin || b);
+  yield; Q.flush(b.skin || b);
 }
 /** The same for a plain building of tarred boards (a store, the smokehouse): walls y0 to y1, ends up to a gable of `rise`. */
 function boardSkin(b, o, y0, y1, rise, H, seed, dr = null) {
@@ -964,7 +965,7 @@ export function lightSpec(plan, H) {
   const lampO = owners.push({ kind: 'lamp', id: 'lamps', seed: 0 }) - 1;
   for (const Ln of plan.lanterns) {
     let x = Ln.x, y, z = Ln.z, flat = null;
-    let clip = null;
+    let clip = null, within = null;
     if (Ln.post) { const base = Ln.on === 'quay' ? plan.quay.y : H(Ln.x, Ln.z); x += Math.sin(Ln.yaw) * 0.35; z += Math.cos(Ln.yaw) * 0.35; y = base + 2.5; if (Ln.on === 'quay') flat = plan.quay.y; }
     else if (Ln.on === 'wall') y = hl.floor + Ln.h;
     else y = H(Ln.x, Ln.z) + Ln.h;
@@ -973,13 +974,22 @@ export function lightSpec(plan, H) {
       const [a0, a1, hw] = head ? [S.a0, Q.len, Q.w / 2 - S.cut] : [0, S.a0, Q.w / 2], [cx, cz] = QP(0, (a0 + a1) / 2);
       clip = { x: cx, z: cz, ry: Q.ry, hw: hw - 0.05, hd: (a1 - a0) / 2 - 0.05 };
     }
-    lamps.push({ x, y, z, owner: lampO, flat, clip, r: Ln.on === 'wall' ? 3.6 : Ln.on === 'street' ? 5.2 : 4.2, k: Ln.k ?? (Ln.on === 'shed' ? 0.2 : 0.75), ...(Ln.on === 'shed' ? { reach: 11, pull: 0.3 } : {}) });   // (the boat shed's lamp lights the hull and the walls round it: a wider reach, a fainter pool, and it keeps the slot while somebody stands in the shed; the post outside its wall is fainter too, for its pool came through the wall)
+    if (Ln.on === 'shed' || (Ln.post && !Ln.on)) {   // one hangs inside the boat shed, one stands by its long wall: neither one's pool goes through the boards
+      const D = plan.shed, Q = loc(D.x, D.z, D.ry), inn = Ln.on === 'shed', [cx, cz] = inn ? Q(0, 2) : Q(D.w / 2 + 10.2, 0); within = { x: cx, z: cz, ry: D.ry, hw: inn ? D.w / 2 - 0.15 : 10, hd: inn ? D.dp / 2 + 1.9 : 24 };
+    }
+    lamps.push({ x, y, z, owner: lampO, flat, clip, within, r: Ln.on === 'wall' ? 3.6 : Ln.on === 'street' ? 5.2 : 4.2, k: Ln.k ?? (Ln.on === 'shed' ? 0.2 : 0.75), ...(Ln.on === 'shed' ? { reach: 11, pull: 0.3 } : {}) });   // (the boat shed's lamp lights the hull and the walls round it: a wider reach, a fainter pool, and it keeps the slot while somebody stands in the shed; the post outside its wall is fainter too, for its pool came through the wall)
     if (Ln.on !== 'wall') far.push({ x, y, z, size: 2.4, owner: lampO, near: 0, col: [0.95, 0.62, 0.3] });   // and from out on the water, all night: the street as a row of lights
   }
+  // the boat shed (24 Dec: near black at night): its four small windows while there is work inside, and the lantern by its corner and the street's on its tarred walls
+  const D = plan.shed, SP = loc(D.x, D.z, D.ry), sf = floorOf(D, H) - 0.4, shedO = owners.push({ kind: 'shed', id: 'shed', seed: 0 }) - 1, n0 = windows.length;
+  for (const s of [-1, 1]) for (const v of [-3.1, 3.2]) glassAt(SP, D.ry, [s * (D.w / 2 + 0.12), v, s * Math.PI / 2, 2.0], sf, shedO);
+  const panes = windows.splice(n0), by = lamps.filter((l, i) => plan.lanterns[i].post && Math.hypot(l.x - D.x, l.z - D.z) < 34).map((l, i) => ({ x: l.x, y: l.y, z: l.z, ...(Math.hypot(l.x - D.x, l.z - D.z) < 12 ? { reach: 11, k: 1 } : { reach: 21, k: 0.55 }) }));
+  const side = (u0, v0, u1, v1, nu, nv) => { const [x0, z0] = SP(u0, v0), [x1, z1] = SP(u1, v1), [ox, oz] = SP(0, 0), [px, pz] = SP(nu, nv); return { x0, z0, x1, z1, y0: sf + 0.1, y1: sf + 3.5, nx: px - ox, nz: pz - oz, off: 0.2, lamps: by }; }, hw = D.w / 2, hd = D.dp / 2;
+  const walls = [side(hw, -hd, hw, hd, 1, 0), side(-hw, -hd, -hw, hd, -1, 0), side(-hw, -hd, hw, -hd, 0, -1)];
   for (const p of hl.lamps) lamps.push({ x: p.x, y: p.y, z: p.z, owner: hallO, flat: hl.floor + 0.1, r: 3.4, k: 0.06 });   // the hall's own lamps
   smoke.push({ x: L.x, y: hl.smokeY, z: L.z, k: 1.3, size: 1.3 });
   { const Sm = plan.smokehouse, floor = floorOf(Sm, H) - 0.2; smoke.push({ x: Sm.x, y: floor + 2.1 + 1.65, z: Sm.z, k: 1.6, size: 1.2 }); }
-  return { owners, windows, lamps, far, smoke, hearth: { x: L.x, y: hl.hearthY, z: L.z }, centre: { ...plan.centre }, ground: H };
+  return { owners, windows, panes, walls, lamps, far, smoke, hearth: { x: L.x, y: hl.hearthY, z: L.z }, centre: { ...plan.centre }, ground: H };
 }
 
 /** A cheap far model of the town: house blocks and roofs, the hall, the shed, the quay. A few hundred triangles in mats().solid. */

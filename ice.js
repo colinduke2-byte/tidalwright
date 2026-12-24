@@ -839,7 +839,7 @@ export function installIce(ctx = {}) {
     for (let i = 0; i < t.floes.length; i++) {
       const f = t.floes[i]; if (!nearM && f.kind === CAKE) continue;
       const v0 = P.length / 3, n = floeTris(f, nearM ? 2 : 0, P, C, t.ox, t.oz); ranges[i * 2] = v0; ranges[i * 2 + 1] = n;
-      if ((i & 15) === 15 && ppace.due()) { yield; ppace.resume(); }
+      if ((nearM || (i & 15) === 15) && ppace.due()) { yield; ppace.resume(); }
     }
     if (nearM) for (let i = 0; i < t.brash.length; i++) { brashTris(t.brash[i], P, C, t.ox, t.oz); if ((i & 255) === 255 && ppace.due()) { yield; ppace.resume(); } }
     if (ppace.due()) { yield; ppace.resume(); }

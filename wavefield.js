@@ -13,6 +13,7 @@
 // ones, so a shift of the origin (origin.js) moves nothing. An island that moves, or a new one, is simply another patch.
 import * as THREE from 'three';
 import { ORIGIN } from './origin.js';
+import { NUM } from './regs.js';   // numbers handed over without garbage
 import { solveStream, psiOpen, STREAM } from './tidestream.js';
 import { SEA, TIDE_SEA, TW_SEA_GLSL } from './sealevel.js';   // the tide: the field is worked out at the mean level, what breaks goes by the water that is there
 
@@ -285,6 +286,22 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
   // the window's corner in local metres: texel (i, j)'s middle is the lattice point (wx - N/2 + i, ...)
   const place = () => { uniforms.uFldR.value.set((wx - 0.5) * C - ORIGIN.x, (wz - 0.5) * C - ORIGIN.z, 1 / (N * C), on && F.any && F.enabled ? 1 : 0); };
   const S = new Float64Array(CH);
+  function nearIn() {
+    if (!uniforms.uFldR.value.w) return false;
+    const x = NUM[0], z = NUM[1], i = Math.floor((x + ORIGIN.x) / C + 0.5) - wx + N / 2, j = Math.floor((z + ORIGIN.z) / C + 0.5) - wz + N / 2;
+    return i > 0 && j > 0 && i < N - 1 && j < N - 1 && live[(j >> 4) * BN + (i >> 4)] === 1;
+  }
+  function atIn() {
+    const x = NUM[0], z = NUM[1], u = (x + ORIGIN.x) / C - wx + N / 2, v = (z + ORIGIN.z) / C - wz + N / 2, i = Math.floor(u), j = Math.floor(v);
+    if (i < 0 || j < 0 || i > N - 2 || j > N - 2) { neutral(S, 0); return S; }
+    const a = u - i, b = v - j, o = (j * N + i) * CH, r = N * CH, w00 = (1 - a) * (1 - b), w10 = a * (1 - b), w01 = (1 - a) * b, w11 = a * b;
+    for (let c = 0; c < 12; c++) S[c] = front[o + c] * w00 + front[o + CH + c] * w10 + front[o + r + c] * w01 + front[o + r + CH + c] * w11;
+    S[9] += SEA.y;
+    if (FLOW.x !== 0 && (S[10] !== 0 || S[11] !== 0)) { const q = clamp(-(S[10] * FLOW.y + S[11] * FLOW.z) * FLOW.x, -1, 1); S[8] *= 1 + STREAM.chop * q; S[7] *= 1 + STREAM.chop21 * q; }   // (as twField has it; 10 and 11 stay the full flood's)
+    return S;
+  }
+  const nearOwn = (x, z) => { NUM[0] = x; NUM[1] = z; return nearIn(); }, atOwn = (x, z) => { NUM[0] = x; NUM[1] = z; return atIn(); };
+  let nearFn = nearOwn, atFn = atOwn;
   const F = {
     quiet: null,   // { x, z, r, at(x, z) -> 0..1 } in local metres: where something on the water stills it (setQuiet)
     setQuiet(q) { F.quiet = q || null; stale = true; },
@@ -311,22 +328,11 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
       if (stale || Math.abs(gx / C - wx) > FIELD.move || Math.abs(gz / C - wz) > FIELD.move) { startLay(); return; }
       if (queue.length) work(now() + (hope ? FIELD.title : FIELD.budget));
     },
-    /** True where the sea at local (x, z) may differ from the open sea. */
-    near(x, z) {
-      if (!uniforms.uFldR.value.w) return false;
-      const i = Math.floor((x + ORIGIN.x) / C + 0.5) - wx + N / 2, j = Math.floor((z + ORIGIN.z) / C + 0.5) - wz + N / 2;
-      return i > 0 && j > 0 && i < N - 1 && j < N - 1 && live[(j >> 4) * BN + (i >> 4)] === 1;
-    },
-    /** The raw channels at local (x, z), read as the texture is (linear). The same array every call. */
-    at(x, z) {
-      const u = (x + ORIGIN.x) / C - wx + N / 2, v = (z + ORIGIN.z) / C - wz + N / 2, i = Math.floor(u), j = Math.floor(v);
-      if (i < 0 || j < 0 || i > N - 2 || j > N - 2) { neutral(S, 0); return S; }
-      const a = u - i, b = v - j, o = (j * N + i) * CH, r = N * CH, w00 = (1 - a) * (1 - b), w10 = a * (1 - b), w01 = (1 - a) * b, w11 = a * b;
-      for (let c = 0; c < 12; c++) S[c] = front[o + c] * w00 + front[o + CH + c] * w10 + front[o + r + c] * w01 + front[o + r + CH + c] * w11;
-      S[9] += SEA.y;
-      if (FLOW.x !== 0 && (S[10] !== 0 || S[11] !== 0)) { const q = clamp(-(S[10] * FLOW.y + S[11] * FLOW.z) * FLOW.x, -1, 1); S[8] *= 1 + STREAM.chop * q; S[7] *= 1 + STREAM.chop21 * q; }   // (as twField has it; 10 and 11 stay the full flood's)
-      return S;
-    },
+    /** True where the sea at local (x, z) may differ from the open sea; and the raw channels there, read as the texture is (linear), the
+     *  same array every call. nearIn and atIn are the two with the place in NUM (regs.js): the solver of the sea's surface asks hundreds
+     *  of times a frame. Who puts another near or at in their place (the tests do) is asked by nearIn and atIn as well. */
+    nearIn, atIn, get near() { return nearFn; }, get at() { return atFn; },
+    set near(f) { nearFn = f; F.nearIn = f === nearOwn ? nearIn : () => f(NUM[0], NUM[1]); }, set at(f) { atFn = f; F.atIn = f === atOwn ? atIn : () => f(NUM[0], NUM[1]); },
     /** A graphics card that cannot smooth float textures: no field at all, drawn or felt (three.js renderer, asked once). */
     checkCard(renderer) { if (F.checked) return; F.checked = true; if (!renderer.extensions.has('OES_texture_float_linear')) { F.enabled = false; place(); } },
     dispose() { tex.forEach((t) => t.dispose()); },
@@ -335,8 +341,12 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
 }
 
 /** What the depth leaves of the waves (the rest has broken): h m of water, a = the amplitude of the swell there (m). GLSL twBroke is the same. */
-const surge = (h, a) => (a > FIELD.surge[1] && h < 1.6 ? FIELD.surge[0] * sm(FIELD.surge[1], FIELD.surge[2], a) * (1 - sm(0.4, 1.6, h)) : 0);
-export function broke(h, a) { const m = FIELD.steep * (Math.max(h, 0) + FIELD.wash + surge(h, a)), r = a / m; return 1 / Math.sqrt(Math.sqrt(1 + r * r * r * r)); }
+export function broke(h, a) { NUM[0] = h; NUM[1] = a; brokeIn(); return NUM[0]; }
+export function brokeIn() {
+  const h = NUM[0], a = NUM[1], V = FIELD.surge; let m = Math.max(h, 0) + FIELD.wash;
+  if (a > V[1] && h < 1.6) { const u = Math.min(1, (a - V[1]) / (V[2] - V[1])), v = Math.min(1, Math.max(0, (h - 0.4) / 1.2)); m += V[0] * u * u * (3 - 2 * u) * (1 - v * v * (3 - 2 * v)); }   // (a storm's surge)
+  const r = a / (FIELD.steep * m); NUM[0] = 1 / Math.sqrt(Math.sqrt(1 + r * r * r * r));
+}
 
 /** How much of the swell is breaking here, 0..1: half of it where the water is as deep as the swell is high, less a little. */
 export function breaking(h, a) { let r = a / (FIELD.steep * (Math.max(h, 0) + FIELD.edge)); r *= r; r *= r; return r / (1 + r); }
