@@ -212,7 +212,7 @@ const MAT_L = 5.2, LEAF_FRAG = `
       float mE = abs(mA - 0.03 - 0.07 * mG - 0.6 * mG * (1.0 - exp(-2.4 * mT)) - 0.045 * mQ * sin(mT * 6.5 + mH * 40.0)) / max(mW, 0.001);
       if (mE < 1.0) { mC = (0.70 + 0.46 * mH) * (1.0 - 0.05 * float(k)) * mix((0.90 + 0.12 * sin(mT * 52.0 - mE * 2.0)) * (0.86 + 0.34 * mE * mE), 0.94, mF); break; }
     }
-    if (mC == 0.0) { if (mA > max(0.018, mPx) || mS > 4.6) discard; mC = 0.62; }
+    if (mC == 0.0) { if (mPx > 0.12 || mA > max(0.018, mPx) * mN || mS > 4.6 || mN < 0.3) discard; mC = 0.62; }
     diffuseColor.rgb *= mC;
   } else if (vLeaf.y > -0.5) {
     float lfX = abs(vLeaf.x), lfV = vLeaf.y, lfN = 1.0 - smoothstep(0.25, 0.9, fwidth(lfV * 13.0));
@@ -685,7 +685,7 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
     const NWK = W ? W.uWaveA.value.length : 0, sea = W ? `${WAVEFIELD_GLSL}\n#define KELP_WAVES ${NWK}\nuniform vec4 uWaveA[${NWK}]; uniform vec2 uWaveB[${NWK}]; uniform float uWavePh[${NWK}]; uniform int uWaveN; uniform float uT; uniform vec3 uFocus;\n` : 'uniform float uTwSea;\n';
     // (seen from above water the gold is held down to brown and olive, awash or dry alike, and a low sun's orange partly taken back out, or the blades burn neon: the reefs do the same in ocean.js)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + sea + 'uniform float uTime, uKRide; uniform vec2 uKRun;\nuniform vec4 uKPush[4];\nuniform vec4 uKBoat[3];\nuniform vec4 uKSurge;\nuniform vec4 uKUw; uniform vec3 uKSun;\nattribute float aFlex; attribute vec3 aAxis;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0 + (aLeaf.y > 9.0 ? fract(instanceMatrix[3].x * 0.37) * 50.0 : 0.0));\nif (aLeaf.y > 9.0 && uKUw.x * uKRide > 0.5) vColor.rgb *= vec3(0.40, 0.42, 0.34);   // (the canopy from below: dark against the light in its gaps)\nif (uKUw.x < 0.5) vColor.rgb *= mix(vec3(0.20, 0.66, 2.6), vec3(0.50, 0.64, 1.6), smoothstep(0.40, 0.72, uKSun.y));\n' + KELP_VERT)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0 + (aLeaf.y > 9.0 ? fract(instanceMatrix[3].x * 0.37) * 50.0 : 0.0));\nif (aLeaf.y > 9.0 && uKUw.x * uKRide > 0.5) vColor.rgb *= mix(vec3(1.0), vec3(0.40, 0.42, 0.34), smoothstep(0.82, 0.985, position.y));   // (the canopy from below: dark against the light in its gaps; what hangs from it comes out of its shade)\nif (uKUw.x < 0.5) vColor.rgb *= mix(vec3(0.20, 0.66, 2.6), vec3(0.50, 0.64, 1.6), smoothstep(0.40, 0.72, uKSun.y));\n' + KELP_VERT)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nif (aLeaf.y < -6.0) vTwNormal = normalize(vec3(vTwNormal.x, min(vTwNormal.y, 0.0) - 0.35, vTwNormal.z));');   // (the dancing light ran along the thin stems as white glitter: it plays on the blades only)
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;').replace('#include <color_fragment>', '#include <color_fragment>\n' + LEAF_FRAG);
   } });
