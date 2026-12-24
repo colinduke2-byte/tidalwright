@@ -99,6 +99,7 @@ import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat, HULL } from './ocean.js';
 import { createWorld } from './world.js';
+import { SKYLINE } from './skyline.js';   // what the land hides
 import { hookUploads } from './uploads.js';
 import { frameBudget, hookShadowPass, updateShownMatrices, shownMatrices, createFrameGrant } from './lod.js';   // the frame's one build ledger: every time-sliced builder takes from it
 import { withDiscoveries, createDiscoveries } from './discoveries.js';
@@ -362,7 +363,7 @@ const mirror = createReflection({ renderer, scene, camera, ocean, land, sun, hem
 // The scene's matrices are brought up to date once here for the whole frame: the mirror (and the main pass, when told: post.render's
 // third argument) then draw without three walking the graph again. Nothing moves between prepass() and post.render().
 // The update skips hidden subtrees (lod.js updateShownMatrices, perf review 2 P2-01 a; shownMatrices.skip = false is the old one).
-const fx = { land, farShadow, mirror, seaDetail: ocean.seaDetail, prepass(force = false) { updateShownMatrices(scene); farShadow.update(focus, force); mirror.render(true); } };
+const fx = { land, farShadow, mirror, seaDetail: ocean.seaDetail, prepass(force = false) { SKYLINE.check(camera); updateShownMatrices(scene); farShadow.update(focus, force); mirror.render(true); } };
 settings.attachFx(fx);
 const stars = createStars({ scene, camera, sky, state });   // real night sky: catalogue stars, Milky Way, moon phases
 const market = createMarket({ scene, world, state, camera, boat });
@@ -1058,6 +1059,7 @@ function step(dt) {
   remote.update(dt);   // after the camera so name tags line up
 }
 
+const skyO = { camera, focus, dt: 0, heightAt: (x, z) => world.field.meshHeight(x, z), islands: world.islands, under: false };
 function view(dt) {
   cam.update(dt);
   photo.update(dt);   // photocam.js: the camera in your hand, or at your eye (the view at the player's eyes)
@@ -1071,6 +1073,7 @@ function view(dt) {
   seasons.update(dt, focus);   // Phase 8: the season's hooks, festivals, runs and storm messages
   isle.afterSky(scene, ocean.look, focus);   // the eruption's sky and haze (after events, so the eruption wins)
   ocean.setWarmCloudy(isle.warmCloudyAt(focus.x, focus.z));   // Q: the warm cloudy sea after an eruption night
+  skyO.dt = dt; skyO.under = SHARED.uw.value.x > 0.5; skyO.islands = world.islands; SKYLINE.update(skyO);   // what the land hides from here
   world.extendView(scene, camera, ocean.look);   // islands visible a few km off above water
   farShadow.placeNear(focus);   // the key light's shadow box round the focus, snapped to its own texels so shadows don't crawl
   land.update(focus);           // the islands' cheap shapes build a little at a time as they come within reach

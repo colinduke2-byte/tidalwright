@@ -496,6 +496,7 @@ export const MODULES = {
   'regions/north/islands/fjordland.js': ['global', 'Longfjord\'s generator (task 1.2): the fjord walls, snow, the glacier and the Ice Wall, Ravenhithe\'s shelf, the far model'],
   'regions/north/islands/skerries.js': ['global', 'the Skerries\' generator (task 1.2): the low rocks, Puffin Stack, the seal ledges'],
 
+  'skyline.js': ['generic', 'what the land hides round the player: tiles, plants, stones and the sea behind a hill are not drawn; reads only the ground and the current region\'s islands'],
   // Phase 13 task 1.6
   'coldwater.js': ['generic', 'cold water and the drysuit: the meter fills only where the current region\'s look.water.temp is set (none at home, the open sea or the coral chain); region fires from the package\'s town.fires and ctx.cold.addWarmth'],
   'coldwear.js': ['global', 'warm clothes in the cold north: what a sailor puts on over the chosen look while the north\'s climate rules, and the queue that dresses a rig in slices (pure)'],

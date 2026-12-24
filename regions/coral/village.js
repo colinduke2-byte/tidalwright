@@ -43,7 +43,7 @@ import { folkActs, ACTS } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
 import { frameBudget } from '../../lod.js';
 import { SHARED } from '../../shared.js';
-import { shedWork, shedSolid, shedLamp } from '../../shedworks.js';   // the work going on in the canoe shed
+import { shedWorkSteps, shedSolid, shedLamp } from '../../shedworks.js';   // the work going on in the canoe shed
 import * as SK from './surfaces.js';   // the walls' mats, boards and coral stone, the thatch, windows: what the houses look like close up
 import { ROOMED, FOLK as INDOORS, roomList, openings } from './rooms.js';   // three houses you can walk into
 import { roomsSteps } from '../../town-rooms.js';
@@ -800,7 +800,7 @@ export function* dressVillage(K, I) {
   const tick = function* () { if (pace.due()) { yield 'village'; pace.resume(); } };
   const skins = [new S.Builder(29), new S.Builder(30), new S.Builder(31)], skinOf = (h) => skins[plan.frame.loc(h.x, h.z).s < 0 ? 1 : 2];   // in three pieces, so that what is behind you is not drawn: the hall, shed and stall; the houses to either side
   for (const h of plan.houses) { (h.kind === 'shore' ? shoreHouse : stiltHouse)(b, h, H); yield* tick(); yield* houseSkin(skinOf(h), h, H, tick); yield* tick(); }
-  yield* hallSkin(skins[0], plan, tick); yield* tick(); shedSkin(skins[0], plan); shedWork(skins[0], 'brightwater', plan.shed, H); yield* tick();
+  yield* hallSkin(skins[0], plan, tick); yield* tick(); shedSkin(skins[0], plan); yield* tick(); { const g = shedWorkSteps(skins[0], 'brightwater', plan.shed, H); while (!g.next().done) yield* tick(); } yield* tick();
   for (const h of plan.houses) if (h.kind === 'stilt') walkway(b, h.walkway, h.A, H);
   causeway(b, plan, H);
   yield* tick();
@@ -864,7 +864,7 @@ export function villageFar(I, H) {
   { const P = loc(M.x, M.z, M.ry), [x, z] = P(0, -(M.dp / 2 - 0.3)); box(b, x, M.floor + 1.4, z, M.w - 0.6, 2.6, 0.1, COL.tapaD, M.ry); box(b, M.x, M.floor - 0.3, M.z, M.w + 1.2, 0.6, M.dp + 1.2, COL.gravel, M.ry); }   // its back panels and its floor, so the roof does not hang in the air
   const D = plan.shed; b.add(GABLE, M4(D.x, D.floor + 2.9, D.z, 0, D.ry, 0, D.w + 1.4, 1.9, D.dp + 1.6), COL.thatch);
   for (const r of [plan.causeway, ...plan.jettyWalk]) box(b, (r.x0 + r.x1) / 2, r.y - 0.4, (r.z0 + r.z1) / 2, r.x1 - r.x0, 0.8, r.z1 - r.z0, COL.gravel);
-  const mesh = new THREE.Mesh(b.geometry(), S.mats().solid); mesh.name = 'far-brightwater'; mesh.castShadow = false; mesh.receiveShadow = false;
+  const mesh = new THREE.Mesh(b.geometry(), S.twinMaterial(S.mats().solid, 'far')); mesh.name = 'far-brightwater'; mesh.castShadow = false; mesh.receiveShadow = false;
   return mesh;
 }
 

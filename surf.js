@@ -184,7 +184,7 @@ function surfMaterial(ocean) {
   const uSurfB = { value: new THREE.Vector4(SURF.set, SURF.setLow, SURF.jitter, SURF.boreRun) };
   const uSurfC = { value: new THREE.Vector4(SURF.lipH, SURF.splashH, SURF.boreH, SURF.lift) };
   const uSurfD = { value: new THREE.Vector4(0, 0, SURF.dive, SURF.rows[SURF.rows.length - 1]) };
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uWaveA: U.uWaveA, uWaveB: U.uWaveB, uWavePh: U.uWavePh ?? { value: new Array(NWS).fill(0) }, uWaveN: U.uWaveN, uT: U.uT, uFocus: U.uFocus, uFldA: U.uFldA, uFldB: U.uFldB, uFldC: U.uFldC, uFldR: U.uFldR, uFldS: U.uFldS, uTwSea: U.uTwSea, uTwFlow: U.uTwFlow, uSurfA, uSurfB, uSurfC, uSurfD,
