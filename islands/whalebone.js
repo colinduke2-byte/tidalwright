@@ -564,6 +564,7 @@ export function* build(I, ctx) {
   let len = 10; while (len < 40 && H(jx + dv[0] * len, jz + dv[1] * len) > -2.4) len += 1;
   const dk = S.addDock(K.builder, rng, H, jx - dv[0] * 4, jz - dv[1] * 4, dir, len + 4, { crates: false });
   K.walk.push(...dk.walk); K.docks.push(dk.dock); obstacles.push(...dk.obstacles);
+  { const B = dk.dock.berth, own = K.floraClear; K.floraClear = (x, z, r) => { const a = -(x - B.x0) * B.dx - (z - B.z0) * B.dz, u = (x - B.x0) * B.dz - (z - B.z0) * B.dx; return (a > -2 && a < 18 && Math.abs(u) < 2.4 + r) || !!(own && own(x, z, r)); }; }   // (a way through the sea grape from the planks, 5 m wide)
   for (let i = 0; i < 5; i++) { // the old jetty went further once: leaning stumps of its posts
     const a = len + 4 + 2.5 + i * 3.2, x = jx - dv[0] * 4 + dv[0] * a + dv[1] * (i & 1 ? 1.1 : -1.1), z = jz - dv[1] * 4 + dv[1] * a - dv[0] * (i & 1 ? 1.1 : -1.1), g = H(x, z);
     S.cyl(K.builder, x, g - 0.3, z, 0.15, 1.4 + rng() * 0.9 - g * 0.2 - i * 0.15, S.C('#5a4a3c'), (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.3, { jitter: 0.1 });

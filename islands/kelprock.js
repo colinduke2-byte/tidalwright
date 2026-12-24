@@ -268,7 +268,7 @@ function facet(v, q, x, y, z, cuts, m, h) {
   LP.set(ux * h[0] - x, uy * h[1] - y, uz * h[2] - z); const E = m.elements; v.x += E[0] * LP.x + E[4] * LP.y + E[8] * LP.z; v.y += E[1] * LP.x + E[5] * LP.y + E[9] * LP.z; v.z += E[2] * LP.x + E[6] * LP.y + E[10] * LP.z;
 }
 class Blocks {
-  constructor(seed) { this.pos = []; this.nor = []; this.col = []; this.ix = []; this.rng = mulberry(seed); this.n = 0; this.c = new THREE.Color(); this.v = new THREE.Vector3(); this.q = new THREE.Vector3(); }
+  constructor(seed) { this.pos = []; this.nor = []; this.col = []; this.ix = []; this.rng = mulberry(seed); this.n = 0; this.stones = []; this.c = new THREE.Color(); this.v = new THREE.Vector3(); this.q = new THREE.Vector3(); }
   /** One block: middle (x, y, z), half sizes [hx, hy, hz], yaw, pitch (its +z end down), roll. o: n (cells a side), e (roundness: 2.7, as given, a boulder; 6 a slab), lime 0..1. */
   add(x, y, z, [hx, hy, hz], yaw = 0, pitch = 0, roll = 0, o = {}) {
     const M = net(o.n ?? 3, o.foot), e = o.e ?? 2.7, m = S.mat(x, y, z, pitch, yaw, roll), base = this.pos.length / 3, r = this.rng, v = this.v, q = this.q, c = this.c, s0 = r() * 90;
@@ -283,6 +283,7 @@ class Blocks {
       stone(v, q, c.copy(tone).multiplyScalar(shade), py, o.lime ?? 0); this.col.push(c.r, c.g, c.b);
     }
     for (const i of M.ix) this.ix.push(base + i);
+    if (hy > 0.3) this.stones.push([x, y, z, yaw, hx, hy, hz, e]);
     this.n++;
   }
   mesh(name) {
@@ -428,7 +429,7 @@ function* granite(K, shp, I, top, seals) {
     if (set.some((q) => Math.hypot(q[0] - x, q[1] - z) < Math.max(q[2], q[3]))) continue;
     const u = rng(); K.sc.addOn(H, u < 0.66 ? cushion : u < 0.85 ? 'heath' : 'tussock', x, z, { ry: rng() * TAU, s: (u < 0.66 ? 0.8 : 0.45) + rng() * 0.45 }); grown++;
   }
-  yield 'joints'; K.group.add(B.mesh('isle-granite'));
+  yield 'joints'; K.group.add(B.mesh('isle-granite')); (K.stones ||= []).push(...B.stones);
   K.anchors.granite = { blocks: B.n, faced, sheets, shore, grown, tris: B.ix.length / 3 };
 }
 

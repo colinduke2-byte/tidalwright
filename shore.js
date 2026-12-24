@@ -17,6 +17,7 @@ import { SEA, TIDE_SEA, TW_SEA_GLSL } from './sealevel.js';   // the tide: the s
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 import { shadowNear, lodSplit, frameBudget } from './lod.js';
 import { SKYLINE, VIEW } from './skyline.js';   // what the land hides from where you stand
+import { boomSolids } from './boom-cover.js';
 import { foliageMaterial, openSight, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd, ringOn } from './islands/common.js';
 import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
@@ -1358,16 +1359,28 @@ export function logPosts(K) {
   }
   return out;
 }
+/** The boulders the camera may not go into (boom-cover.js): the instanced ones too big to look over, and those an island built itself (K.stones). */
+function stonesOf(K) {
+  const out = K.stones ? [...K.stones] : [];
+  for (const [key, l] of K.sc.items) {
+    if (KIND_OF[key] !== 'rock') continue; const g = libGeo(key).geo; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, cy = (b.min.y + b.max.y) / 2, rx = (b.max.x - b.min.x) / 2, ry = (b.max.y - b.min.y) / 2, rz = (b.max.z - b.min.z) / 2;
+    for (let i = 0; i < l.length; i += 13) { const s = l[i + 4], hx = rx * s * l[i + 5] * 0.94, hy = ry * s * l[i + 6], hz = rz * s * l[i + 7] * 0.94; if (Math.min(hx, hz) > 0.6 && l[i + 1] + cy * s * l[i + 6] + hy > (K.H(l[i], l[i + 2]) ?? 0) + 0.8) out.push([l[i], l[i + 1] + cy * s * l[i + 6], l[i + 2], l[i + 3], hx, hy, hz, 2.4]); }
+  }
+  return out;
+}
 /** Finish: instanced props and merged unique geometry go into the group; returns the contract result. */
 export function* finishIsland(K, far) {
   for (const f of FINISH_HOOKS) { try { yield* f(K); } catch (e) { console.warn(`Island ${K.I.id}: a finishing hook failed (${e.message})`); } }
   K.obstacles.push(...logPosts(K));
+  const stones = stonesOf(K); let unboom = null, gone = false; K.disposers.push(() => { gone = true; if (unboom) unboom(); });   // (dropped half built too)
   bakeFew(K);
   yield* K.sc.finishG(K.group, null, K.pace);
   if (K.pace.due()) { yield; K.pace.resume(); }
   if (K.builder.tris) { const m = new THREE.Mesh(yield* K.builder.geometrySteps(), solidPlain()); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(freezeMatrix(m)); if (K.pace.due()) { yield; K.pace.resume(); } }
   if (K.swayBuilder && K.swayBuilder.tris) { const m = new THREE.Mesh(yield* K.swayBuilder.geometrySteps(true), mats().sway); m.castShadow = m.receiveShadow = true; m.name = 'isle-sway'; K.group.add(freezeMatrix(m)); }
   for (const b of [K.builder, K.swayBuilder]) if (b) { b.pos = []; b.col = []; b.sway = []; b.lf = []; b.nrm = []; }   // in the meshes now: the island's hooks keep K for as long as it stands (about 7 MB at Gullhaven's)
+  { const meshes = []; K.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && /^isle-(props|land)$|-boards$/.test(o.name)) meshes.push(o); });   // the camera's sheds, arches and boulders (boom-cover.js)
+    const f = yield* boomSolids({ meshes, H: K.H, stones, pace: K.pace }); if (gone) f(); else unboom = f; }
   const group = K.group, ups = K.updaters, shs = K.sc.shadowSets;
   if (shs.length) ups.push((dt, t, focus) => { if (focus) for (let i = 0; i < shs.length; i++) shs[i].update(focus, SHARED.sunDir.value); });
   const cover = K.sc.cover; let coverOff = false;
