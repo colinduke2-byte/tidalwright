@@ -857,7 +857,7 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
     const clear = clamp(1 - W.cloud * 0.92 - W.fog * 0.8 - W.rain * 0.5, 0, 1);
     const U = domeMat.uniforms;
     U.uT.value = gameSec() % 20000; U.uSeed.value = N ? N.auroraSeed : 0;
-    U.uNorth.value = away && auroraOdds() !== null ? 1 : 0;   // the region's own curtains (task 3.2); home and the rest keep twAurora
+    U.uNorth.value = auroraOdds() !== null ? 1 : 0;   // the region's own curtains (task 3.2), also in the one sea, where the north counts as home; home and the rest keep twAurora
     // Drawn just after horizon.js's sky dome (renderOrder -101, opaque, which paints over anything drawn before it) and before its
     // clouds (-100.5), at home and away alike. Home used -1000 (before the sky dome), so the sky dome painted over it and the
     // aurora, meteors and eclipsed moon were never seen there; the dome is hidden on ordinary nights, so those are unchanged.

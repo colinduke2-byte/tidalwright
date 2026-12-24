@@ -1814,17 +1814,29 @@ function makeCastaway(K, c, forced) {
   return E;
 }
 
-// ---- a squall line: a dark band of cloud and a curtain of rain running down on you, sometimes with a waterspout under it ----
+// ---- a squall line: a dark bank of cloud and a curtain of rain running down on you, sometimes with a waterspout under it ----
+// The bank is painted on the sky by squalls.js, as every other squall is (Q.guest), so hills stand before it and the sea mirrors it. (It was a
+// plain box three kilometres long at 380 m: over a fjord it hung beside the summits as a grey plank, sharp in the thickest fog.)
+export const SQUALL_LINE = { len: 3000, high: 440, r: 700, sigma: 0.52, id: 900, alpha: 0.34, near: [25, 260], far: [700, 1380] };   // (near, far: m off, where the sheet of rain thins away)
+/** The rain under it: a sheet whose ends and top thin away to nothing, in streaks (alpha in the vertex colours; no hard edge anywhere). */
+export function squallRain() {
+  const Q = SQUALL_LINE, nx = 60, ny = 6, g = new THREE.PlaneGeometry(Q.len, Q.high, nx, ny), p = g.attributes.position, c = new Float32Array(p.count * 4);
+  for (let i = 0; i < p.count; i++) {
+    const u = (i % (nx + 1)) / nx, v = 1 - Math.floor(i / (nx + 1)) / ny, e = Math.min(1, Math.min(u, 1 - u) * 4), w = 0.72 + 0.28 * Math.sin(u * 61) * Math.sin(u * 23 + 1);
+    c[i * 4] = c[i * 4 + 1] = c[i * 4 + 2] = 1; c[i * 4 + 3] = e * e * (3 - 2 * e) * Math.min(1, (1 - v) * 1.6) * w;
+    p.setX(i, p.getX(i) + (1 - v) * 40);   // (it leans back from the wind a little)
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 4)); return g;
+}
 function makeSquall(K, c, forced) {
   const h = headingOf(c) + Math.PI + rnd(-1.1, 1.1);   // its course: toward the boat, so it comes from forward of the beam
-  const ux = Math.sin(h), uz = Math.cos(h);
-  const yaw = Math.atan2(ux, uz), v = rnd(9, 12), wantSpout = rand() < 0.35, len = 3000;
-  const S = { x: c.x - ux * 1400, z: c.z - uz * 1400 };
+  const ux = Math.sin(h), uz = Math.cos(h), Q = SQUALL_LINE;
+  const yaw = Math.atan2(ux, uz), v = rnd(9, 12), wantSpout = rand() < 0.35;
+  const S = { x: c.x - ux * 1400, z: c.z - uz * 1400 }, bank = { id: Q.id, x: S.x, z: S.z, r: Q.r, sigma: Q.sigma, long: 2.6, snow: 0 };
+  const sky = () => (typeof window !== 'undefined' && window.__tw?.weather?.squalls) || K.squalls || null;
   const root = new THREE.Group(); root.name = 'encounter-squall'; root.rotation.y = yaw;
-  const cloudM = makeToonMaterial({ color: '#4a535c', key: 'enc-squall' });
-  const rainM = new THREE.MeshBasicMaterial({ color: '#7c8790', transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
-  const cloud = new THREE.Mesh(new THREE.BoxGeometry(len, 140, 420), cloudM); cloud.position.y = 380; root.add(cloud);
-  const rain = new THREE.Mesh(new THREE.PlaneGeometry(len, 440), rainM); rain.position.y = 180; root.add(rain);
+  const rainM = new THREE.MeshBasicMaterial({ color: '#7c8790', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, vertexColors: true });
+  const rain = new THREE.Mesh(squallRain(), rainM); rain.position.y = Q.high / 2 - 10; rain.name = 'encounter-squall-rain'; root.add(rain);
   K.scene.add(root);
   let spouted = false, onUs = false;
   const E = {
@@ -1838,12 +1850,14 @@ function makeSquall(K, c, forced) {
         const sp = typeof window !== 'undefined' && window.__tw && window.__tw.weather && window.__tw.weather.spouts;
         if (sp && typeof sp.spawn === 'function') { sp.spawn({ x: S.x + ux * 80, z: S.z + uz * 80, dir: yaw, speed: v, life: 170 }); spouted = true; E.outcome = 'spout'; }
       }
-      root.position.set(S.x, 0, S.z);
+      root.position.set(S.x, 0, S.z); const off = Math.abs(along), t = (a, b) => { const q = Math.min(1, Math.max(0, (off - a) / (b - a))); return q * q * (3 - 2 * q); };
+      rainM.opacity = Q.alpha * t(Q.near[0], Q.near[1]) * (1 - t(Q.far[0], Q.far[1])); rain.visible = rainM.opacity > 0.004;   // (never a wall before the eye, nor a sheet far off)
+      bank.x = S.x; bank.z = S.z; bank.over = 1 - t(250, 950); const Y = sky(); if (Y) Y.guest = bank;
       if (!E.outcome && onUs) E.outcome = 'passed';
       return along < 1500 && E.t < 600;
     },
     shift(sx, sz) { S.x -= sx; S.z -= sz; },
-    dispose() { disposeTree(root); cloudM.dispose(); rainM.dispose(); if (!E.outcome) E.outcome = 'missed'; },
+    dispose() { disposeTree(root); rainM.dispose(); const Y = sky(); if (Y && Y.guest === bank) Y.guest = null; if (!E.outcome) E.outcome = 'missed'; },
   };
   return E;
 }

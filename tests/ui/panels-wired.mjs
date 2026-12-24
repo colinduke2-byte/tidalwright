@@ -29,7 +29,8 @@ const exposing = [];
 const scan = (dir, prefix = '') => { for (const f of readdirSync(ROOT + dir)) {
   if (!f.endsWith('.js')) continue;
   const src = readFileSync(ROOT + dir + f, 'utf8');
-  if (/get isOpen\s*\(\)|\bisOpen\s*:\s*\(?|\bisOpen\s*,\s*[a-z]/.test(src) || /return \{[^\n]*\bget isOpen\b/.test(src)) exposing.push(prefix + f);
+  // (a key or shorthand being handed out, never a read of someone else's: hud.js `m ? !!m.isOpen : ...` is not a panel)
+  if (/get isOpen\s*\(\)|(?<!\.)\bisOpen\s*:\s*\(?|(?<!\.)\bisOpen\s*,\s*[a-z]/.test(src) || /return \{[^\n]*\bget isOpen\b/.test(src)) exposing.push(prefix + f);
 } };
 scan('');
 for (const f of exposing) {
