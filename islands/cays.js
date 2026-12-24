@@ -278,7 +278,7 @@ function* shoreWork(K) {
     let d = 0; for (let s = 1.5; s < 14; s += 0.5) if (H(x + nx * s, z + nz * s) > 1.35) { d = s; break; } if (!d) continue;
     const px = x + nx * d, pz = z + nz * d; if (!room.free(px, pz, 0.5)) continue;
     CS.sticks(b, H, r, px, pz, -nz, nx, 2 + ((r() * 3) | 0));
-    if (q2 < 0.08 && logs < 5 && room.free(px, pz, 1.2)) { const lx = px - nx * 0.9, lz = pz - nz * 0.9; sc.add('driftwood', lx, H(lx, lz) - 0.05, lz, { ry: Math.atan2(nx, nz) + (r() - 0.5) * 0.4, s: 1.1 + r() * 0.6 }); logs++; }   // (it lies along the shore, so it needs no tilt)
+    if (q2 < 0.08 && logs < 5 && room.free(px, pz, 1.2)) { const lx = px - nx * 0.9, lz = pz - nz * 0.9; sc.addOn(H, 'driftwood', lx, lz, { dy: -0.05, ry: Math.atan2(nx, nz) + (r() - 0.5) * 0.4, s: 1.1 + r() * 0.6 }); logs++; }
   }
   for (const key of ['palm0', 'palm1', 'palm2', 'palm3']) { const l = sc.items.get(key) || []; for (let i = 0; i < l.length; i += 13) {
     if (due()) { yield 'shore'; pace.resume(); }
