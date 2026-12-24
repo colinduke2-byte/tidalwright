@@ -1465,7 +1465,7 @@ function makeCharacter(opts, steps) {
     for (const lg of [LL, RL]) {
       const hx = lg.side * DIM.hipX;
       g.part(hinge(lg.hip, lg.knee, 0.46, 0.05), 60);
-      g.loft([[0.06, 0.048, 0.053, 0, hx], cloth ? [0.32, 0.06, 0.066, 0, hx] : [0.55, 0.068, 0.074, 0, hx]], 5, shod && cloth ? C.boot : C.skin, { capT: false });
+      g.loft([[0.06, 0.048, 0.053, 0, hx], cloth ? [0.32, 0.045, 0.05, 0, hx] : [0.55, 0.068, 0.074, 0, hx]], 5, shod && cloth ? C.boot : C.skin, { capT: false });
       g.part(rigid(lg.foot), 60);
       g.box(0.105, 0.075, 0.25, shod ? C.boot : C.skin, hx, 0.04, 0.05);
     }
