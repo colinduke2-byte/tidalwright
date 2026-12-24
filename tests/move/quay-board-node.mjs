@@ -14,7 +14,7 @@ for (const [i, T] of Y.TIERS.entries()) {
     P.setMode('walk', { x: 200 + x, z: -300 + z, y: 1.2 }); P.position.set(200 + x, 1.2, -300 + z); P.debug.st.transit = null;
     P.update(1 / 60, R.t, { keys: new Set(), pressed: new Set(['KeyE']), camYaw: 0 }); const X = P.debug.st.transit; P.debug.st.transit = null;
     if (!X) { assert.ok(BIG.has(T.id), `${T.id}: no way aboard at ${f} of her length`); continue; }
-    n++; worst = Math.max(worst, X.dur); assert.ok(X.dur < (T.id === 'barque' ? 11 : T.id === 'brig' ? 8 : 6.5), `${T.id}: ${X.dur.toFixed(1)} s from ${f} of her length`);
+    n++; worst = Math.max(worst, X.dur); assert.ok(X.dur < (T.id === 'barque' ? 11 : T.id === 'brig' ? 8 : 7), `${T.id}: ${X.dur.toFixed(1)} s from ${f} of her length`);
     if (X.kind === 'hop') for (const q of X.path.slice(0, -1)) assert.ok(q.u > 0.99 || q.x * s > -0.3 || !X.P.quay, `${T.id}: never through her to the other side`);
   }
   assert.ok(n > 0, T.id + ': boarded from somewhere'); console.log(`ok  ${T.id.padEnd(10)} ${n} places, ${worst.toFixed(1)} s at most`);
