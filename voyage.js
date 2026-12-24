@@ -61,7 +61,7 @@ import { isAction } from './controls-settings.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour: the stores say nothing while it runs
 
 // ───────────────────────────── the fleet (task 4.1) ─────────────────────────────
-export const FLEET = { near: 1000, askFor: 30, backEvery: 4 };
+export const FLEET = { near: 1000, askFor: 30, backEvery: 4, join: 300, tellAfter: 5 };   // join: m from the host's boat from which a guest in the same sea may join her; tellAfter: s a guest is past `near` before it is told so
 const wireRg = (id) => (id === 'open' ? 'sea' : id || 'home');
 /** The fleet rule for a crossing (regions/loader.js canCross): kind 'leave' or 'arrive', R the region ({ id }), mode the net mode,
  *  hostRg the host's region ('sea' on the open sea). Solo and the host cross as before; a guest leaves a region only once the host
@@ -368,10 +368,10 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     if (isHost() && run.on) w.wt = WT_ON; else if (isHost() && ask) { if (!w.wt || w.wt.a !== ask.id) w.wt = { a: ask.id }; } else if (w.wt) delete w.wt;
   }
   // a guest: the host's question, E to agree, and Join the fleet
-  const G = { asked: 0, agreed: 0, pending: 0, hostOn: false, joinTold: '', joining: false };
+  const G = { asked: 0, agreed: 0, pending: 0, hostOn: false, joinTold: '', joining: false, farT: 0 };
   const myRg = () => wireRg(worldId());
   const nearHost = () => aboard() || (!!player && Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= FLEET.near);
-  function guestStep() {
+  function guestStep(dt) {
     if (!isGuest()) { G.pending = 0; G.hostOn = false; return; }
     const hp = net.hostPresence ? net.hostPresence() : null, wt = hp && hp.w && typeof hp.w === 'object' ? hp.w.wt : null;
     const hf = net.hostFrame ? net.hostFrame() : null, here = !hf || hf.rg === myRg();
@@ -381,7 +381,11 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
       if (G.asked !== a) { G.asked = a; say(`Your host wants to stand a watch: the boat sails ${factor} times faster. Press E to come along.`); }
       G.pending = a;
     } else G.pending = 0;
-    const rg = joinable();
+    const far = hostFar(), rg = far ? null : joinable();
+    // the same sea, and the host's boat out of sight: the way to her is said once, and again only after the two have been together
+    G.farT = far > FLEET.near && joinable() ? G.farT + (dt || 0) : 0;
+    if (G.farT >= FLEET.tellAfter && G.joinTold !== 'far') { G.joinTold = 'far'; say('Join the fleet from the pause menu.'); }
+    if (far > FLEET.near * 0.6) return;
     if (rg && G.joinTold !== rg) { G.joinTold = rg; say(`Your host has made landfall ${rg === 'home' ? 'in the home sea' : `at ${regionName(rg)}`}. Join the fleet from the pause menu.`); }
     if (!rg) G.joinTold = '';
   }
@@ -407,15 +411,24 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     layer('onNear', (under) => () => { const f = under(); if (f) f(); if (G.pending) player.prompt = 'E come along on the watch'; });
   }
   const regionName = (id) => { try { return nameInText((fleet && fleet.name && fleet.name(id)) || id); } catch (e) { return id; } };
-  /** The region a guest left behind can join (the host's, once the host has made landfall there), or null. */
+  /** How far the host's boat is from a guest who is not aboard her, in the same sea (one sea holds every shore, so regions no longer tell the two apart); 0: aboard, her place not known yet, or in another sea. */
+  function hostFar() {
+    if (!isGuest() || !player || aboard() || !net.hostFrame) return 0;
+    const hf = net.hostFrame(), hp = net.hostPresence ? net.hostPresence() : null;
+    if (!hf || hf.rg !== myRg() || !boat.puppet || !(hp && hp.w && hp.w.boat)) return 0;
+    const d = Math.hypot(boat.position.x - player.position.x, boat.position.z - player.position.z); return Number.isFinite(d) ? d : 0;
+  }
+  /** The region a guest left behind can join: the host's, once the host has made landfall there, or our own when her boat is FLEET.join or more away; or null. */
   function joinable() {
     if (!isGuest() || !fleet || !fleet.jump || !net.hostFrame || G.joining) return null;
     const hf = net.hostFrame();
+    if (hostFar() >= FLEET.join) return myRg();
     return hf && hf.rg !== 'sea' && hf.rg !== myRg() ? hf.rg : null;
   }
   /** Join the fleet: cross to the host's region, come aboard her, and the stores pay for the passage. */
   async function join() {
     const rg = joinable(); if (!rg) { const text = 'There is no fleet to join just now.'; say(text); return { ok: false, text }; }
+    const full = fleet.full ? fleet.full() : ''; if (full) { say(full); return { ok: false, text: full }; }   // no passage paid for a boat that has no room
     const me = player ? player.position : boat.position;
     const dist = Math.hypot(boat.position.x - me.x, boat.position.z - me.z);   // the host's boat (crew.js puppet), in our frame (net.js)
     const days = joinDays(Number.isFinite(dist) ? dist : 0, cruiseSpeed());
@@ -501,7 +514,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   }
 
   return {
-    update(dt, t) { lifecycle(); S.update(); lifecycleAfterStores(); landfallCheck(dt); guestStep(); hostAsk(dt || 0); publishWatch(); publishStores(); publishSeed(); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
+    update(dt, t) { lifecycle(); S.update(); lifecycleAfterStores(); landfallCheck(dt); guestStep(dt); hostAsk(dt || 0); publishWatch(); publishStores(); publishSeed(); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
     start, stop, canStart, cruiseSpeed, polarNow, polar: polarFor, key, resume, stores: S,
     join, joinable, agree, get asking() { return ask ? { id: ask.id, left: ask.left, ok: [...ask.ok] } : null; }, get fleet() { return { crew: [...run.crew], pending: G.pending, hostOn: G.hostOn }; },
     syncWeather, destination, landfall,

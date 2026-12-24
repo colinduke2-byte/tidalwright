@@ -495,7 +495,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     if (inc.step >= info.help.length) {
       const pay = TUNE.reward[info.help[info.help.length - 1]] || 0, quest = SITES[inc.ref].quest;   // (a quest pays by itself: quests.js finish)
       if (pay && !quest) state.addMoney(pay);
-      for (const peer of joiners(inc)) coopHub.inst.grant(peer, 'coins', pay, `${cap(info.boat)}: the skipper pays you ${pay} coins.`.slice(0, 64));
+      if (pay && !quest) for (const peer of joiners(inc)) coopHub.inst.grant(peer, 'coins', pay, `${cap(info.boat)}: the skipper pays you ${pay} coins.`.slice(0, 64));
       if (!quest) say(`<b>${esc(info.name)}</b><span>${esc(info.thanks)}${pay ? ` The skipper pays you ${pay} coins.` : ''}</span>`, 8);
       state.emit('rescue', { kind: 'ship', ref: inc.ref, people: info.people, taken: inc.taken | 0, wx: inc.wx || null, tow: info.help.includes('tow'), quest: !!quest });
       endIncident(true);
@@ -628,7 +628,8 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       const r = save();
       const hk = Math.floor(hourAbs()); if (hk !== lastHour && !(guided() && noteHeld('rescue'))) { lastHour = hk; hourly(); }   // (the guided first hour holds new incidents, hour-flag.js; the hour's check is then made as soon as it is over)
       const inc = r.inc; if (!inc) { if (built) drop(); return; }
-      const f = focus(), d = Math.hypot(f.x - inc.x, f.z - inc.z);
+      const f = focus(), mine = Math.hypot(f.x - inc.x, f.z - inc.z);
+      const d = net && net.mode === 'host' ? Math.min(mine, Math.hypot(boat.position.x - inc.x, boat.position.z - inc.z)) : mine;   // (co-op: a friend may have our boat there while we are ashore: she is there for the boat too, solid and found)
       if (!built && d < TUNE.buildDist) buildSoon(inc, d);
       else if (built && d > TUNE.dropDist && !inc.towing) drop();
       // first sight
@@ -640,7 +641,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
         if (d < sight) {
           inc.seen = true; mark(inc);
           const sign = night ? 'A flare goes up' : inc.type === 'wreck' ? 'Smoke and a red flag' : 'A red distress flag';
-          say(`<b>A boat in trouble</b><span>${sign} to the ${bearingWord(f.x, f.z, inc.x, inc.z)}, about ${kmText(d)} off. It is marked on your map.</span>`, 8);
+          say(`<b>A boat in trouble</b><span>${sign} to the ${bearingWord(f.x, f.z, inc.x, inc.z)}, about ${kmText(mine)} off. It is marked on your map.</span>`, 8);
         }
       }
       if (!built) return;
@@ -648,7 +649,8 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       if (!inc.near && d < 60) {
         inc.near = true;
         const info = incidentInfo(inc.kind, inc.ref);
-        if (inc.kind === 'crew') say(`<b>${esc(info.name)}</b><span>“${esc(info.call)}”</span>`, 7);
+        if (mine >= 60) { /* our friend is there and hears it (guestUpdate); we are not */ }
+        else if (inc.kind === 'crew') say(`<b>${esc(info.name)}</b><span>“${esc(info.call)}”</span>`, 7);
         else say(`<b>${esc(info.name)}</b><span>On arrival: ${esc(info.arrival)} Help: ${esc(info.helpText)}</span>`, 10);
       }
       // a sinking boat's clock runs from when she is first seen

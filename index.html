@@ -495,7 +495,8 @@ const travel = createTravel({ state, boat, player, yard, ocean, world, weather, 
 // Standing a watch (voyage.js): after travel, so it wraps boat.update outermost; off watch it passes every call straight through.
 const voyage = window.__twVoyage = createVoyage({ state, boat, ocean, player, yard, world, weather, net, damage, encounters, chart: window.__twChart, travel, menu,
   w: sharedW,   // 4.1: the fleet's watch question (w.wt); Join the fleet crosses with the region loader and comes aboard the host's boat
-  fleet: { jump: (id) => regionLoader.jump(id), aboard: () => crew.standAt(0, 0), name: (id) => { const R = regionLoader.regions.get(id); return (R && R.pkg && R.pkg.name) || id; } },
+  fleet: { jump: (id) => (id === (net.frame && net.frame().rg) ? regionLoader.prefetch(worldOf(REGION.id), ORIGIN.x + boat.position.x, ORIGIN.z + boat.position.z) : regionLoader.jump(id)),   // (the sea we are in: only the land round her is fetched)
+    full: () => crew.noRoom, aboard: () => crew.standAt(0, 0), name: (id) => { const R = regionLoader.regions.get(id); return (R && R.pkg && R.pkg.name) || id; } },
   tierId: () => (BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).id, draught: () => (BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).draught ?? 1.2 });
 const economy = createEconomy({ state, net, boatId: () => BOAT_TIERS[yard.record.tier]?.id ?? 'sloop', fishPrice: (it) => market.price(it), partPrice: (k, lv) => UPGRADES[k]?.levels[lv - 1]?.price });   // market: the trade economy (one API)
 const trade = createTradeUI({ state, economy, player, boat, world, market, town, outposts, boats: { names: BOAT_TIERS.map((T) => T.name), parts: Object.keys(UPGRADES).length } });   // market: the trade counters
