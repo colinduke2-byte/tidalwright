@@ -33,7 +33,7 @@ import { createGroundLife } from './groundlife.js';   // grass, weeds, flowers a
 import { watchSceneAdds } from './regions/home-hide.js';
 import { sendSteps, NEXT_FRAME } from './uploads.js';
 import { clearing } from './home-ground.js';
-import { keyHut } from './key-hut.js';
+import { keyHut, jettyGoods } from './key-hut.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
 // Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
@@ -317,8 +317,7 @@ function addDock(b, rng, x0, zroot, len, obs, boxes) {
     b.add(tubeGeo(pts, pts.map(() => r), 5), null, (v) => lerpC(ROPE, WOOD_D, 0.16 + 0.16 * Math.sin((v.x + v.z) * 60), _o)); const e = [[0.35, 0.05], [0.44, -0.12], [0.62, -0.2], [0.7, -0.08]].map(([x, z]) => new V3(cx + x, deck + r, cz + z)); b.add(tubeGeo(e, e.map(() => r), 5), null, ROPE);
   }
   // crates and a red barrel stand in a row along the west edge, so the walkway east of them (1.5 m) is clear to the beach
-  box(b, x0 - 0.72, y + 0.3, zroot - 3, 0.7, 0.5, 0.6, WOOD_L, 0.08); box(b, x0 - 0.78, y + 0.25, zroot - 3.7, 0.55, 0.4, 0.5, WOOD, -0.05); // crates
-  cyl(b, x0 - 0.75, y + 0.06, zroot - 2.0, 0.32, 0.8, C('#c2553d')); cyl(b, x0 - 0.75, y + 0.86, zroot - 2.0, 0.33, 0.06, C('#7d2f24'));
+  jettyGoods(b, x0, y + 0.06, zroot);   // (key-hut.js)
   obs.push({ x: x0 - 0.75, z: zroot - 2.0, r: 0.4 }, { x: x0 + 2.35, z: zend - 0.1, r: 0.24 }, { x: x0 - 1.1, z: zend - 0.1, r: 0.24 });
   boxes.push({ x: x0 - 0.72, z: zroot - 3, hw: 0.35, hd: 0.3, rot: 0.08 }, { x: x0 - 0.78, z: zroot - 3.7, hw: 0.28, hd: 0.25, rot: -0.05 });
   // exact deck: the walkway, then the wider head at the far end. Top surface = box centre y plus half its 0.12 thickness.
@@ -904,7 +903,8 @@ class Islands {
   walkAt(x, z) {
     for (const E of this.list) {
       if (!E.walk || !E.walk.length || !here(E)) continue;
-      for (let i = 0; i < E.walk.length; i++) { const s = E.walk[i]; if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) { if (!s.over) return s.y; const d = s.over(x, z); if (d) return groundAt(x, z) + d; } }   // over: paving on sloping ground, so high above it (0: none here)
+      for (let i = 0; i < E.walk.length; i++) { const s = E.walk[i]; if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y; }
+      const pv = E.res?.anchors?.paves; if (pv) for (const s of pv) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) { const d = s.over(x, z); if (d) return groundAt(x, z) + d; }   // a town's paving and paths, so high over the sloping ground (0: none here)
     }
     return null;
   }

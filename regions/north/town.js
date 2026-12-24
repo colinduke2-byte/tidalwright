@@ -931,7 +931,7 @@ export function* dressTown(K, I) {
   K.anchors.graze = yield* graze(b, plan, H, (I.seed || 1) * 1471 + 19, tick);
   // the walk, the walls, the posts, the quay as a dock (docking.js shoreDockSpec reads the berth)
   const Q = plan.quay;
-  K.walk.push(...plan.walk, ...hallWalk(plan.hall, H), ...plan.houses.filter((h) => ROOMED[h.id]).flatMap((h) => roomWalk(h, H)), pavedOver(plan)); K.boxes.push(...plan.boxes, ...plan.stallBoxes); K.obstacles.push(...plan.obstacles, ...plan.stallObstacles);
+  K.walk.push(...plan.walk, ...hallWalk(plan.hall, H), ...plan.houses.filter((h) => ROOMED[h.id]).flatMap((h) => roomWalk(h, H))); (K.anchors.paves ||= []).push(pavedOver(plan)); K.boxes.push(...plan.boxes, ...plan.stallBoxes); K.obstacles.push(...plan.obstacles, ...plan.stallObstacles);
   K.docks.push({ x: Q.end.x - Q.dx * Q.head / 2, z: Q.end.z - Q.dz * Q.head / 2, y: Q.y, heading: Q.ry, berth: { x0: Q.root.x, z0: Q.root.z, dx: Q.dx, dz: Q.dz, len: Q.len, w: Q.w, head: Q.head, headW: Q.w, y: Q.y - 0.06 } });
   K.anchors.ravenhithe = { centre: plan.centre, quay: { ...Q.end }, hall: { x: plan.hall.x, z: plan.hall.z }, shed: { ...plan.shed.door }, stall: { ...plan.stall } };
   if (K.group) {   // the rooms, their light baked in slices; the furniture stands in the way as the walls do

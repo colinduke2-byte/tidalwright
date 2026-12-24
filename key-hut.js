@@ -2,6 +2,7 @@
 // jetty, the door hooked open on a bunk and a shelf, a porch with a rail and a ladder. world.js addHut puts it down (its place, floor, solid parts and
 // the sea chest beside it are as they were); it is written into the island's one mesh of props, so it costs no draw call. The porch lamp and the
 // lit panes of the two side windows are sky.js's own (right porch post, 1.05 m over the floor; panes 0.78 x 0.66 at 1.84 m out).
+import * as THREE from 'three';
 import * as Kit from './town-kit.js';
 import { houseCourses, houseBoards, houseReveal, houseLog, houseLash, HC } from './home-look.js';
 
@@ -62,4 +63,30 @@ export function keyHut(b, hx, hz, fl, ry, H) {
   for (const y of [0.09, 0.14, 0.19]) P.lathe(1.05, y, 2.05, [[0.2 - y * 0.2, 0], [0.25 - y * 0.2, 0.025], [0.2 - y * 0.2, 0.05], [0.14, 0.025], [0.2 - y * 0.2, 0]], 10, mulc(PAL.rope, 0.85 + y)); for (const i of [0, 1]) houseLog(P, [-1.66 + i * 0.12, 0.08, HD + 0.4], [-1.6 + i * 0.1, 2.5, HD + 0.1], 0.016, 0.01, HC.greyL, 4, false);
   // three net floats hung on the west wall by the window
   for (let i = 0; i < 3; i++) P.lathe(-HW - 0.16, 0.42 + i * 0.03, -1.2 + i * 0.27, [[0.012, 0], [0.09, 0.02], [0.14, 0.08], [0.14, 0.14], [0.09, 0.2], [0.012, 0.22]], 9, i === 1 ? HC.canvas : HC.red); houseLog(P, [-HW - 0.15, 0.95, -1.35], [-HW - 0.15, 0.95, -0.55], 0.03, 0.03, HC.greyL, 5);
+}
+/** A coopered cask standing at (x, y, z): staves, each its own tone and bowed, hoops, and a boarded head sunk in the chime. col, hoop: linear colours. */
+export function cask(P, x, y, z, r, h, col, hoop, seed = 1, n = 12) {
+  const at = (k, q, t) => { const a = k / n * Math.PI * 2; return [x + Math.cos(a) * q, y + t * h, z + Math.sin(a) * q]; }, R = [[0, 0.86], [0.2, 0.96], [0.5, 1], [0.8, 0.96], [1, 0.86]], T = 1 - 0.05 / h;
+  for (let k = 0; k < n; k++) { const c = mulc(col, 0.84 + 0.3 * hash(k, seed));
+    for (let i = 0; i < 4; i++) P.quad(at(k + 1, R[i][1] * r, R[i][0]), at(k, R[i][1] * r, R[i][0]), at(k, R[i + 1][1] * r, R[i + 1][0]), at(k + 1, R[i + 1][1] * r, R[i + 1][0]), c);
+    P.quad(at(k + 1, 0.86 * r, 1), at(k, 0.86 * r, 1), at(k, 0.77 * r, 1), at(k + 1, 0.77 * r, 1), mulc(c, 1.12)); P.quad(at(k + 1, 0.77 * r, 1), at(k, 0.77 * r, 1), at(k, 0.77 * r, T), at(k + 1, 0.77 * r, T), mulc(c, 0.6));
+    P.tri([x, y + T * h, z], at(k + 1, 0.77 * r, T), at(k, 0.77 * r, T), mulc(col, 0.72 + 0.2 * hash(Math.min(k, n - 1 - k), seed, 4)));
+  }
+  for (const [t, q] of [[0.06, 0.9], [0.27, 0.985], [0.66, 0.99], [0.87, 0.925]]) P.lathe(x, y + t * h, z, [[q * r, 0], [q * r + 0.012, 0.008], [q * r + 0.012, 0.042], [q * r, 0.05]], n, hoop);
+}
+/** A slatted crate standing at (x, y, z), w by h by d, turned ry: boards with gaps on a dark inside, battens at the corners. Its top is at y + h all over. */
+export function crate(P, x, y, z, w, h, d, ry, col, seed = 1) {
+  const c = (i, j) => mulc(col, 0.82 + 0.34 * hash(i, j, seed)), t = 0.022; P.push(x, y, z, ry); P.box(0, h / 2 - 0.01, 0, w - 3 * t, h - 0.05, d - 3 * t, mulc(col, 0.4), { skip: '-y' });
+  for (let i = 0; i < 3; i++) { const v = h * (i + 0.5) / 3; for (const s of [-1, 1]) { P.box(0, v, s * (d / 2 - t), w - 2 * t, h / 3 - 0.022, t, c(i, s), { skip: s > 0 ? '-z' : '+z' }); P.box(s * (w / 2 - t), v, 0, t, h / 3 - 0.022, d - 2 * t, c(i, s + 5), { skip: s > 0 ? '-x' : '+x' }); } }
+  for (const a of [-1, 1]) for (const b of [-1, 1]) { P.box(a * (w / 2 - 0.035), h / 2, b * (d / 2 - t / 2), 0.07, h - 0.02, t, mulc(col, 0.72)); P.box(a * (w / 2 - t / 2), h / 2, b * (d / 2 - 0.035), t, h - 0.02, 0.07, mulc(col, 0.72)); }
+  for (let i = 0, n = Math.round(d / 0.14); i < n; i++) P.box(0, h - 0.011, -d / 2 + (i + 0.5) * d / n, w, 0.022, d / n - 0.012, mulc(c(i, 9), 1.06), { skip: '-y' });
+  P.pop();
+}
+/** What stands on the Key's jetty (world.js addDock): the red cask and the two crates along its west edge; y: the planks' top. */
+export function jettyGoods(b, x0, y, zroot) {
+  const P = new Kit.Poly(b); cask(P, x0 - 0.75, y, zroot - 2.0, 0.33, 0.86, lin('#c2553d'), lin('#5a3028'), 3, 14); crate(P, x0 - 0.72, y - 0.01, zroot - 3, 0.7, 0.5, 0.6, 0.08, lin('#b88a56'), 5); crate(P, x0 - 0.78, y - 0.01, zroot - 3.7, 0.55, 0.4, 0.5, -0.05, lin('#95693f'), 8);
+}
+/** One mesh's geometry of what draw(P) draws, in vertex colours, for a stall that merges its own (market.js). */
+export function goodsGeometry(draw) {
+  const L = { pos: [], col: [], sway: [] }; draw(new Kit.Poly(L)); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(L.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(L.col, 3)); g.computeVertexNormals(); return g;
 }

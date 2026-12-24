@@ -37,7 +37,7 @@ import { shiftOf } from '../../places.js';
 import { ringPlan } from './islands/plan.js';
 import { ISLANDS } from './layout.js';
 import { PEOPLE } from './people.js';
-import { planSteps, dressGrounds, ribbonClear, canoe as hullOf, meetingRoof, meetingShape, almond, groundTop, lampHead, lump, stone, PLAMP } from './village-green.js';
+import { planSteps, dressGrounds, ribbonClear, pathsOver, canoe as hullOf, meetingRoof, meetingShape, almond, groundTop, lampHead, lump, stone, PLAMP } from './village-green.js';
 import { buildCharacterSteps, createAnimator } from '../../character.js';
 import { folkActs, ACTS } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
@@ -814,7 +814,7 @@ export function* dressVillage(K, I) {
   { const s2 = plan.shed.canoes[2]; const { x, z, ry } = s2, g = groundTop(H), Q = loc(x, z, ry); hullOf(b, { x, z, ry, len: 6.2, side: -1, y0: g(...Q(0, -3)) + 0.1, y1: Math.max(0, g(...Q(0, 3))) + 0.1, k: 1 }); }
   const dk = S.addDock(b, mulberry((I.seed || 1) * 131 + 7), H, plan.jetty.x0, plan.jetty.z0, plan.jetty.dir, plan.jetty.len, { head: plan.jetty.head, crates: false });   // (no crate: it stood in the middle of the 2.2 m neck)
   { const A = AX[plan.jetty.dir], a = plan.jetty.len - 1.7; dk.dock.x = dk.end.x = plan.jetty.x0 + A[0] * a; dk.dock.z = dk.end.z = plan.jetty.z0 + A[1] * a; }   // the dock's point stays at the head's far end (its berth is the whole head)
-  K.walk.push(...dk.walk, ...plan.walk); K.docks.push(dk.dock); K.obstacles.push(...dk.obstacles, ...plan.obstacles, ...plan.stallBuild.obstacles); K.boxes.push(...plan.boxes, ...plan.stallBuild.boxes);
+  K.walk.push(...dk.walk, ...plan.walk); (K.anchors.paves ||= []).push(pathsOver(plan)); K.docks.push(dk.dock); K.obstacles.push(...dk.obstacles, ...plan.obstacles, ...plan.stallBuild.obstacles); K.boxes.push(...plan.boxes, ...plan.stallBuild.boxes);
   yield* tick();
   // the taro patch (broad leaves in rows), palms along the village; the grove behind is kept by villageClear
   const sc = K.sc;
