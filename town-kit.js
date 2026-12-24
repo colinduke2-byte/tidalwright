@@ -1170,7 +1170,7 @@ prop.treeBed = function (P, seed = 0) {
 function harvest(P, cx, y, cz, w, col, seed) {
   if (w === 0) { for (let k = 0; k < 6; k++) herb(P, cx + (k % 2 ? 0.08 : -0.08), y - 0.03, cz + ((k >> 1) - 1) * 0.145, 0.115, 0.13, mulc(lin('#7fae48'), 0.9 + 0.25 * hash(k, seed)), { cells: ['rosette'], n: 3 }); return; }
   if (w === 3) { for (let k = 0; k < 7; k++) { P.push(cx + (k === 6 ? 0 : k % 2 ? 0.08 : -0.08), y + (k === 6 ? 0.085 : 0.035), cz + (k === 6 ? 0 : ((k >> 1) - 1) * 0.135), k * 0.9, 1.35); fruit(P, 0, 0, 0, 0.052, mulc(col, 0.55 + 0.2 * hash(k, seed)), 1); P.pop(); } return; }
-  for (let k = 0; k < 16; k++) { const top = k > 11, u = top ? (k % 2 - 0.5) * 0.1 : (k % 3 - 1) * 0.108, v = top ? ((k >> 1) % 2 - 0.5) * 0.12 : (Math.floor(k / 3) - 1.5) * 0.112; fruit(P, cx + u, y + (top ? 0.095 : 0.03), cz + v, 0.055, mulc(col, 0.85 + 0.3 * hash(k, seed))); }
+  for (let k = 0; k < 16; k++) { const top = k > 11, u = top ? (k % 2 - 0.5) * 0.1 : (k % 3 - 1) * 0.108, v = top ? ((k >> 1) % 2 - 0.5) * 0.12 : (Math.floor(k / 3) - 1.5) * 0.112; fruit(P, cx + u, y + (top ? 0.095 : 0.03), cz + v, 0.061, mulc(col, 0.85 + 0.3 * hash(k, seed))); }
 }
 /** A small market barrow with a striped awning, crates of greens and a few baskets (for the square). Faces +z. */
 prop.barrow = function (P, seed = 0) {
