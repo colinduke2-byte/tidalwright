@@ -843,11 +843,19 @@ export function installIce(ctx = {}) {
     }
     if (nearM) for (let i = 0; i < t.brash.length; i++) { brashTris(t.brash[i], P, C, t.ox, t.oz); if ((i & 255) === 255 && ppace.due()) { yield; ppace.resume(); } }
     if (ppace.due()) { yield; ppace.resume(); }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-    g.computeVertexNormals(); g.computeBoundingSphere();
-    return { g, ranges, tris: P.length / 9 };
+    // (the arrays one by one, and the flat normals, three's own sum, in parts: together 10 to 17 ms for a near tile)
+    const g = new THREE.BufferGeometry(), rest = function* () { yield; ppace.resume(); }, N = new Float32Array(P.length);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); yield* rest();
+    g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); yield* rest();
+    const a = g.attributes.position.array, base = a.slice();
+    for (let i = 0; i < a.length; i += 9) {
+      const cx = a[i + 6] - a[i + 3], cy = a[i + 7] - a[i + 4], cz = a[i + 8] - a[i + 5], ax = a[i] - a[i + 3], ay = a[i + 1] - a[i + 4], az = a[i + 2] - a[i + 5];
+      const x = Math.fround(cy * az - cz * ay), y = Math.fround(cz * ax - cx * az), z = Math.fround(cx * ay - cy * ax), l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+      N[i] = N[i + 3] = N[i + 6] = x * l; N[i + 1] = N[i + 4] = N[i + 7] = y * l; N[i + 2] = N[i + 5] = N[i + 8] = z * l;
+      if (i % 36864 === 0 && ppace.due()) yield* rest();
+    }
+    g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); yield* rest(); g.computeBoundingSphere();
+    return { g, ranges, base, tris: P.length / 9 };
   }
   function stepTile(t, nearM) {
     try {
@@ -856,7 +864,7 @@ export function installIce(ctx = {}) {
       const r = t.job.it.next(); if (!r.done) return;
       const isNear = t.job.near; t.job = null;
       const m = new THREE.Mesh(r.value.g, S.mats().solid); m.name = `north-pack-${isNear ? 'near' : 'far'}-${t.k}`; m.castShadow = false;
-      m.userData.triangles = r.value.tris; m.userData.ranges = r.value.ranges; m.userData.base = r.value.g.attributes.position.array.slice(); m.visible = false;
+      m.userData.triangles = r.value.tris; m.userData.ranges = r.value.ranges; m.userData.base = r.value.base; m.visible = false;
       m.position.set(t.ox, 0, t.oz); pack.group.add(m);
       if (isNear) t.near = m; else t.far = m;
       for (const f of t.floes) if (pack.pushed.has(f.i) || pack.given.has(f.i)) writeFloe(f);   // a berg is pushing some of its floes now

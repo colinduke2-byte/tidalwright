@@ -35,10 +35,10 @@ function hanging(G, at, u, v, w, h, k) {
   for (let i = 0, n = Math.round(w / 0.09); i < n; i++) { const x = u - w / 2 + (i + 0.5) * w / n; P.quad(at(x - 0.02, v - h / 2 - 0.09, 0.04), at(x + 0.02, v - h / 2 - 0.09, 0.04), at(x + 0.02, v - h / 2, 0.04), at(x - 0.02, v - h / 2, 0.04), C.wool); }
 }
 /** A pole of split cod hung in pairs under the beams: each opened flat and curled by the smoke, the tail over the pole. */
-function codPole(G, a, b, n) {
+function* codPole(G, a, b, n) {
   const { P, R } = G; G.as(KD.wood, () => G.tube([a, b].map((q) => [q[0], q[1] - R.fl, q[2]]), 0.022, 8, C.post, { caps: true })); const W = [0.05, 0.015, 0.038, 0.07, 0.078, 0.06, 0.022];
   const at2 = (v) => { const q = v * 6, i = Math.min(5, Math.floor(q)), t = q - i, p = (k) => W[Math.max(0, Math.min(6, k))]; return Math.max(0.012, 0.5 * (2 * p(i) + (p(i + 1) - p(i - 1)) * t + (2 * p(i - 1) - 5 * p(i) + 4 * p(i + 1) - p(i + 2)) * t * t + (3 * p(i) - p(i - 1) - 3 * p(i + 1) + p(i + 2)) * t * t * t)); }, M = 11;
-  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t, L = 0.42 + 0.16 * rnd(i, x, z), along = Math.abs(b[0] - a[0]) > Math.abs(b[2] - a[2]), c = mul(i % 3 ? C.cod : C.codD, 0.85 + 0.3 * rnd(i, 3));
+  for (let i = 0; i < n; i++) { if (i % 3 === 2) yield; const t = (i + 0.5) / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t, L = 0.42 + 0.16 * rnd(i, x, z), along = Math.abs(b[0] - a[0]) > Math.abs(b[2] - a[2]), c = mul(i % 3 ? C.cod : C.codD, 0.85 + 0.3 * rnd(i, 3));
     G.item('cod', () => G.as(KD.cloth, () => { for (const s of [-1, 1]) { const r = Array.from({ length: M + 1 }, (_, k) => { const v = k / M, w = at2(v), q = []; for (let j = -3; j <= 3; j++) { const t2 = j * j / 9, u = j / 3 * w * (1 + 0.05 * rnd(i, k >> 1, j)), e = s * (0.02 + 0.026 * Math.min(1, v * 3) + 0.012 * Math.sin(v * 3 + i) + 0.026 * (1 - t2) * Math.min(1, v * 5) * Math.min(1, (1 - v) * 4 + 0.25) + 0.012 * t2 * (i % 2 ? 1 : -1)); q.push(along ? [x + u, y - L * v + 0.012, z + e] : [x + e, y - L * v + 0.012, z + u]); } return q; }); P.loft(r, s > 0 ? c : mul(c, 0.94), { close: false, flip: s < 0 !== along }); } }), true); }
 }
 /** A fleece thrown over a seat: soft tufts, a ragged edge, hanging a little over it. */
@@ -54,38 +54,38 @@ function* hall(G, R) {
   // the roof within: boards under both slopes, the raised middle's walls between them
   const inn = (a, b, c, d, col) => { const m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; (-m[0] * n[0] * 0.3 + (2 - m[1]) * n[1] - m[2] * n[2] > 0 ? P.quad(a, b, c, d, col) : P.quad(d, c, b, a, col)); };
   const NX = X1 - 0.52, tint = (i, k) => mul(rnd(i, k, 7) < 0.3 ? C.boardD : C.board, (0.5 + 0.3 * rnd(i, k)) * k);
-  for (const s of [-1, 1]) {
+  yield; for (const s of [-1, 1]) {
     const run = (x0, x1, z0, y0, z1, y1, m, n, k) => { for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = x0 + (x1 - x0) * i / n, b = x0 + (x1 - x0) * (i + 1) / n, t0 = j / m, t1 = (j + 1) / m, zz = (t) => s * (z0 + (z1 - z0) * t), yy = (t) => y0 + (y1 - y0) * t; inn([a, yy(t0), zz(t0)], [b, yy(t0), zz(t0)], [b, yy(t1), zz(t1)], [a, yy(t1), zz(t1)], tint(i + s * 40, k)); } };
     const tilt = (z) => top + K.aisle * (Z1 + 0.35 - z) / (Z1 + 0.35 - K.in) - 0.07;
-    run(X0, X1, Z1, tilt(Z1), K.in - 0.1, tilt(K.in - 0.1), 2, 36, 1); run(X0 + 0.52, NX, K.in - 0.23, top + K.aisle - 0.08, K.in - 0.23, top + K.nave, 1, 30, 1.1); run(X0 + 0.52, NX, K.in - 0.23, top + K.nave - 0.02, 0, top + K.ridge - 0.2, 3, 34, 0.95);
+    run(X0, X1, Z1, tilt(Z1), K.in - 0.1, tilt(K.in - 0.1), 2, 36, 1); yield; run(X0 + 0.52, NX, K.in - 0.23, top + K.aisle - 0.08, K.in - 0.23, top + K.nave, 1, 30, 1.1); yield; run(X0 + 0.52, NX, K.in - 0.23, top + K.nave - 0.02, 0, top + K.ridge - 0.2, 3, 34, 0.95); yield;
     // the ends, up to the ridge
     const ex = s * NX, hz = (y) => (y < top + K.nave ? K.in - 0.23 : (K.in - 0.23) * (top + K.ridge - 0.2 - y) / (K.ridge - 0.2 - K.nave)); for (let i = 0; i < 8; i++) { const y0 = top + K.aisle - 0.1 + i * 0.57, y1 = Math.min(top + K.ridge - 0.2, y0 + 0.56); if (y1 > y0) for (const q of [-1, 1]) inn([ex, y0, 0], [ex, y0, q * hz(y0)], [ex, y1, q * hz(y1)], [ex, y1, 0], tint(i, 1.1)); }
     for (let i = 0; i < 4; i++) { const w = X1 * s, zz = (y) => Z1 + 0.35 - (y - top + 0.07) * (Z1 + 0.35 - K.in) / K.aisle, y0 = top - 0.02 + i * 0.36, y1 = y0 + 0.35; for (const q of [-1, 1]) inn([w, y0, 0], [w, y0, q * Math.min(Z1, zz(y0))], [w, y1, q * Math.min(Z1, zz(y1))], [w, y1, 0], tint(i + 20, 1.1)); }
     inn([NX * s, top + K.aisle - 0.09, -K.in], [X1 * s, top + K.aisle - 0.09, -K.in], [X1 * s, top + K.aisle - 0.09, K.in], [NX * s, top + K.aisle - 0.09, K.in], tint(3, 1));
     beam([X0 + 0.52, top + K.aisle - 0.05, s * (K.in - 0.2)], [NX, top + K.aisle - 0.05, s * (K.in - 0.2)], 0.1, C.dark);   // the wall plate of the raised middle
-    box(0, top - fl + 0.04, s * (Z1 - 0.1), X1 - X0, 0.28, 0.2, C.dark);
+    box(0, top - fl + 0.04, s * (Z1 - 0.1), X1 - X0, 0.28, 0.2, C.dark); yield;
   }
   beam([X0 + 0.52, top + K.ridge - 0.24, 0], [NX, top + K.ridge - 0.24, 0], 0.2, C.dark);
   yield;
   // tie beams, king posts, rafters, and four carved posts from the floor
-  for (const u of [-5.4, -1.8, 1.8, 5.4]) {
+  yield; for (const u of [-5.4, -1.8, 1.8, 5.4]) {
     box(u, top - fl - 0.1, 0, 0.24, 0.26, Z1 - Z0, C.dark); for (const s of [-1, 1]) { beam([u, top + 0.02, s * (K.in - 0.2)], [u, top + K.aisle - 0.05, s * (K.in - 0.2)], 0.09, C.post); beam([u, top + K.nave, s * (K.in - 0.2)], [u, top + K.ridge - 0.35, 0], 0.075, C.dark); beam([u, top + 0.05, s * 1.3], [u, top + 1.2, s * (K.in - 0.25)], 0.06, C.dark); }
     beam([u, top + K.nave - 0.1, -K.in + 0.15], [u, top + K.nave - 0.1, K.in - 0.15], 0.08, C.dark);
   }
-  for (const u of [-5.4, 5.4]) for (const s of [-1, 1]) {
+  yield; for (const u of [-5.4, 5.4]) for (const s of [-1, 1]) {
     const z = s * 2.5; shade(u, z, 0.24, 0.24, 0.5); box(u, 0.12, z, 0.4, 0.24, 0.4, C.stone); box(u, (top - fl) / 2 + 0.05, z, 0.24, top - fl - 0.2, 0.24, C.post); round(u, z, 0.24);
     for (let i = 0; i < 5; i++) { box(u, 0.75 + i * 0.36, z, 0.29, 0.05, 0.29, C.carve); for (const [dx, dz] of [[0.125, 0], [-0.125, 0], [0, 0.125], [0, -0.125]]) { const e = 0.07, y = fl + 0.93 + i * 0.36, x = u + dx * 1.02, zz = z + dz * 1.02; if (i < 4) dx ? P.quad([x, y - e, zz], [x, y, zz - e], [x, y + e, zz], [x, y, zz + e], C.carve) : P.quad([x, y - e, zz], [x + e, y, zz], [x, y + e, zz], [x - e, y, zz], C.carve); } }
     for (const q of [-1, 1]) beam([u, top - 0.75, z], [u, top - 0.18, z + q * 0.55], 0.055, C.post);
   }
   yield;
   // the hearth: a kerb of stones, ash and embers, the pot on its chain from a beam
-  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, r = 0.98 + 0.05 * rnd(i, 1); P.push(Math.sin(a) * r, fl + 0.13, Math.cos(a) * r, a); const h = 0.27 + 0.06 * rnd(i, 2); G.as(KD.stone, () => P.blob(0, -0.13, 0, 0.385, h, 0.31, mul(i % 3 ? C.stone : C.stoneL, 0.8 + 0.3 * rnd(i, 3)), 4.5, 16, 6), i); P.pop(); }
+  yield; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, r = 0.98 + 0.05 * rnd(i, 1); P.push(Math.sin(a) * r, fl + 0.13, Math.cos(a) * r, a); const h = 0.27 + 0.06 * rnd(i, 2); G.as(KD.stone, () => P.blob(0, -0.13, 0, 0.385, h, 0.31, mul(i % 3 ? C.stone : C.stoneL, 0.8 + 0.3 * rnd(i, 3)), 4.5, 16, 6), i); P.pop(); }
   lathe(0, 0, 0, [[0.86, 0.1], [0.5, 0.15], [0, 0.18]], 12, C.ash); glow(() => { for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 0.1 + 0.4 * rnd(i, 4); P.blob(Math.sin(a) * r, fl + 0.15 + 0.03 * rnd(i, 6), Math.cos(a) * r, 0.17, 0.075, 0.14, mul(C.ember, 0.6 + 0.6 * rnd(i, 5)), 2.6, 9, 3); } for (let i = 0; i < 9; i++) { const a = i * 2.4 + 0.5, r = 0.05 + 0.26 * Math.sqrt(i / 9), h = (0.5 - 0.7 * r) * (0.75 + 0.5 * rnd(i, 7)), x = Math.sin(a) * r, z = Math.cos(a) * r; for (const [k, c0, c1] of [[1]]) P.tube([[x, fl + 0.18, z], [x + 0.02, fl + 0.18 + h * 0.4 * k, z], [x - 0.02 * (i % 2), fl + 0.18 + h * 0.75 * k, z + 0.01], [x + 0.01, fl + 0.18 + h * k, z]], (t) => 0.062 * k * Math.sin(Math.min(1, t * 1.6 + 0.3) * Math.PI / 2) * (1 - t) ** 0.8 + 0.002, 8, (q) => [[3.1, 1.9, 0.5], [2.9, 1.2, 0.18], [2.3, 0.55, 0.06], [2, 0.4, 0.05]][q] || C.ember); } }, 2);
-  for (const [x, z, r] of [[-0.25, 0.1, 0.5], [0.2, -0.15, 1.4], [0.02, 0.05, 2.5]]) G.as(KD.wood, () => G.tube([[x - Math.sin(r) * 0.55, 0.2, z - Math.cos(r) * 0.55], [x + Math.sin(r) * 0.55, 0.29, z + Math.cos(r) * 0.55]], 0.055, 10, mul(C.soot, 1.6), { caps: C.boardD }));
+  yield; for (const [x, z, r] of [[-0.25, 0.1, 0.5], [0.2, -0.15, 1.4], [0.02, 0.05, 2.5]]) G.as(KD.wood, () => G.tube([[x - Math.sin(r) * 0.55, 0.2, z - Math.cos(r) * 0.55], [x + Math.sin(r) * 0.55, 0.29, z + Math.cos(r) * 0.55]], 0.055, 10, mul(C.soot, 1.6), { caps: C.boardD }));
   R.lamps.push([0, fl + 0.75, 0, 2.6, 1], [0, fl + 1.6, 0, 1.4, 1]); round(0, 0, 1.12);
   beam([-1.8, top - 0.05, 0], [1.8, top - 0.05, 0], 0.07, C.dark); for (const [a, b] of [[top - 0.1, 1.62]]) beam([0.0, a, 0], [0.0, b, 0], 0.014, C.iron); for (const s of [-1, 1]) beam([0, 1.62, 0], [s * 0.2, 1.34, 0], 0.01, C.iron); lathe(0, 0.9, 0, [[0, 0], [0.11, 0.008], [0.19, 0.045], [0.245, 0.1], [0.27, 0.17], [0.265, 0.24], [0.245, 0.31], [0.225, 0.35], [0.235, 0.38], [0.262, 0.4], [0.25, 0.41], [0.21, 0.37], [0, 0.33]], 24, C.iron, { kind: 7 });
   // a long table down each end, benches to it, the bread and bowls on it
-  for (const s of [-1, 1]) {
+  yield; for (const s of [-1, 1]) {
     const x = s * 6.55, L = 4.3; shade(x, 0, 0.46, L / 2 + 0.1); for (const q of [-1, 0, 1]) box(x + q * 0.27, 0.76, 0, 0.26, 0.06, L, mul(C.oak, 1.1 + 0.12 * q)); for (const z of [-1.6, 0, 1.6]) { box(x, 0.37, z, 0.1, 0.74, 0.12, C.dark); box(x, 0.68, z, 0.72, 0.09, 0.1, C.dark); box(x, 0.05, z, 0.66, 0.09, 0.12, C.dark); } block(x, 0, 0.42, L / 2, 0.8);
     for (const q of [-1, 1]) { G.bench(x + q * 0.72, 0, L - 0.4, false); fleece(G, x + q * 0.72, 0.47, (q * s) * 0.9, 0.32, 0.8); }
     for (let i = 0; i < 6; i++) { const z = -1.75 + i * 0.7, q = i % 2 ? 1 : -1; lathe(x + q * 0.22, 0.79, z, [[0.05, 0], [0.12, 0.05], [0.13, 0.075], [0.08, 0.04], [0, 0.025]], 9, mul(C.carve, 0.8 + 0.3 * rnd(i, s))); if (i % 2) G.mug(x + q * 0.24, 0.79, z + 0.2, C.clay); }
@@ -93,19 +93,19 @@ function* hall(G, R) {
   }
   yield;
   // benches along the walls: the back one, where the old hands sit (town.js seats them), and the ends
-  box(0, 0.45, Z0 + 0.52, X1 - X0 - 2.4, 0.1, 0.5, C.oak); for (let u = -6; u <= 6; u += 2) box(u, 0.2, Z0 + 0.52, 0.12, 0.4, 0.42, C.dark); shade(0, Z0 + 0.55, X1 - 1.2, 0.3, 0.6); for (const u of [-5.6, -1.6, 1.5, 5.6]) fleece(G, u, 0.5, Z0 + 0.52, 0.9, 0.42); block(0, Z0 + 0.5, X1 - 1.2, 0.27, 0.6);
+  yield; box(0, 0.45, Z0 + 0.52, X1 - X0 - 2.4, 0.1, 0.5, C.oak); for (let u = -6; u <= 6; u += 2) box(u, 0.2, Z0 + 0.52, 0.12, 0.4, 0.42, C.dark); shade(0, Z0 + 0.55, X1 - 1.2, 0.3, 0.6); for (const u of [-5.6, -1.6, 1.5, 5.6]) fleece(G, u, 0.5, Z0 + 0.52, 0.9, 0.42); block(0, Z0 + 0.5, X1 - 1.2, 0.27, 0.6);
   // the walls: hangings, the oars, a votive boat under the beams, cod in the smoke, nets, barrels
-  for (const [i, u] of [-6.2, -3.7, 3.7, 6.2].entries()) hanging(G, at.b, u, fl + 1.75, 1.5, 1.35, i); hanging(G, at.b, 0, fl + 1.85, 2.2, 1.5, 1);
-  for (const s of [-1, 1]) { hanging(G, s < 0 ? at.l : at.r, 0, fl + 1.95, 2.6, 1.2, s < 0 ? 2 : 0); }
-  for (const s of [-1, 1]) for (const d of [0, 0.22]) { beam(at.b(s * 1.75 + d * s, fl + 0.55, 0.12), at.b(s * (2.35 + d), fl + 2.75, 0.06), 0.028, C.carve); const p = at.b(s * (1.78 + d), fl + 0.75, 0.115); box(p[0], 0.75, p[2], 0.13, 0.6, 0.025, C.carve); }
-  { const y = top - 0.95, z = 1.35, c = C.madder; for (const [q, e] of [[-1.8, 1], [1.8, 1]]) if (q > 0) { { const w = (t) => 0.2 * (1 - Math.min(1, Math.abs(t) / 0.93) ** 2.4), h = (t) => 0.3 * (t / 0.9) ** 2, rows = []; for (let i = 0; i <= 16; i++) { const t = -0.92 + 1.84 * i / 16, q = []; for (let j = 0; j <= 8; j++) { const e = (j / 8 * 2 - 1) * Math.PI / 2; q.push([t, y + h(t) + 0.2 * (1 - Math.cos(e) ** 0.8), z + Math.sin(e) * (w(t) + 0.004)]); } rows.push(q); } G.as(KD.wood, () => P.loft(rows, (i, j) => (j === 1 || j === 6 ? C.weld : c), { close: false })); for (const s of [-1, 1]) G.as(KD.wood, () => G.tube(rows.map((q) => { const p = q[s < 0 ? 0 : 8]; return [p[0], p[1] - fl, p[2]]; }), 0.011, 6, C.weld, { caps: true })); } beam([0, y + 0.05, z], [0, y + 0.85, z], 0.014, C.post); { const q = []; for (let i = 0; i <= 6; i++) { const e = []; for (let j = 0; j <= 4; j++) { const u = i / 3 - 1, v = j / 4; e.push([u * 0.31, y + 0.33 + 0.46 * v, z + 0.02 + 0.09 * (1 - u * u) * Math.sin(v * Math.PI)]); } q.push(e); } G.as(KD.cloth, () => P.loft(q, (i) => (i % 2 ? C.wool : C.madder), { close: false })); G.as(KD.wood, () => G.tube([[-0.34, y - fl + 0.8, z + 0.02], [0.34, y - fl + 0.8, z + 0.02]], 0.01, 6, C.post, { caps: true })); } for (const d of [-0.7, 0.7]) beam([d, y + 0.4, z], [d * 0.5, top + 0.02, z], 0.006, C.rope); } }
-  for (const s of [-1, 1]) for (const [z, y] of [[-1.1, 0.5], [0.9, 0.9]]) codPole(G, [s * 1.9, top + y, z], [s * 5.3, top + y, z], 15);
-  G.barrel(-2.35, Z1 - 0.45, 1.05); G.barrel(-3.1, Z1 - 0.42, 0.9); lathe(-2.35, 0.86, Z1 - 0.45, [[0.05, 0], [0.12, 0.06], [0.1, 0.1], [0, 0.04]], 8, C.carve);
-  box(2.75, 0.3, Z1 - 0.4, 1.2, 0.6, 0.56, C.oak); box(2.75, 0.62, Z1 - 0.4, 1.26, 0.07, 0.62, C.post); for (const d of [-0.42, 0.42]) box(2.75 + d, 0.33, Z1 - 0.4, 0.07, 0.64, 0.6, C.iron); block(2.75, Z1 - 0.4, 0.64, 0.33, 0.66); fleece(G, 2.75, 0.67, Z1 - 0.4, 1.0, 0.4);
-  for (let i = 0; i < 9; i++) for (let r = 0; r < 4; r++) if (i + r < 11) { const x = X1 - 0.35 - r * 0.02, z = Z1 - 0.35 - i * 0.18; beam([x - 0.25, fl + 0.12 + r * 0.17, z], [x + 0.22, fl + 0.12 + r * 0.17, z], 0.08, mul(C.post, 0.8 + 0.4 * rnd(i, r))); }   // birch for the fire
+  yield; for (const [i, u] of [-6.2, -3.7, 3.7, 6.2].entries()) hanging(G, at.b, u, fl + 1.75, 1.5, 1.35, i); hanging(G, at.b, 0, fl + 1.85, 2.2, 1.5, 1);
+  yield; for (const s of [-1, 1]) { hanging(G, s < 0 ? at.l : at.r, 0, fl + 1.95, 2.6, 1.2, s < 0 ? 2 : 0); }
+  yield; for (const s of [-1, 1]) for (const d of [0, 0.22]) { beam(at.b(s * 1.75 + d * s, fl + 0.55, 0.12), at.b(s * (2.35 + d), fl + 2.75, 0.06), 0.028, C.carve); const p = at.b(s * (1.78 + d), fl + 0.75, 0.115); box(p[0], 0.75, p[2], 0.13, 0.6, 0.025, C.carve); }
+  yield; { const y = top - 0.95, z = 1.35, c = C.madder; for (const [q, e] of [[-1.8, 1], [1.8, 1]]) if (q > 0) { { const w = (t) => 0.2 * (1 - Math.min(1, Math.abs(t) / 0.93) ** 2.4), h = (t) => 0.3 * (t / 0.9) ** 2, rows = []; for (let i = 0; i <= 16; i++) { const t = -0.92 + 1.84 * i / 16, q = []; for (let j = 0; j <= 8; j++) { const e = (j / 8 * 2 - 1) * Math.PI / 2; q.push([t, y + h(t) + 0.2 * (1 - Math.cos(e) ** 0.8), z + Math.sin(e) * (w(t) + 0.004)]); } rows.push(q); } G.as(KD.wood, () => P.loft(rows, (i, j) => (j === 1 || j === 6 ? C.weld : c), { close: false })); for (const s of [-1, 1]) G.as(KD.wood, () => G.tube(rows.map((q) => { const p = q[s < 0 ? 0 : 8]; return [p[0], p[1] - fl, p[2]]; }), 0.011, 6, C.weld, { caps: true })); } beam([0, y + 0.05, z], [0, y + 0.85, z], 0.014, C.post); { const q = []; for (let i = 0; i <= 6; i++) { const e = []; for (let j = 0; j <= 4; j++) { const u = i / 3 - 1, v = j / 4; e.push([u * 0.31, y + 0.33 + 0.46 * v, z + 0.02 + 0.09 * (1 - u * u) * Math.sin(v * Math.PI)]); } q.push(e); } G.as(KD.cloth, () => P.loft(q, (i) => (i % 2 ? C.wool : C.madder), { close: false })); G.as(KD.wood, () => G.tube([[-0.34, y - fl + 0.8, z + 0.02], [0.34, y - fl + 0.8, z + 0.02]], 0.01, 6, C.post, { caps: true })); } for (const d of [-0.7, 0.7]) beam([d, y + 0.4, z], [d * 0.5, top + 0.02, z], 0.006, C.rope); } }
+  yield; for (const s of [-1, 1]) for (const [z, y] of [[-1.1, 0.5], [0.9, 0.9]]) yield* codPole(G, [s * 1.9, top + y, z], [s * 5.3, top + y, z], 15);
+  yield; G.barrel(-2.35, Z1 - 0.45, 1.05); G.barrel(-3.1, Z1 - 0.42, 0.9); lathe(-2.35, 0.86, Z1 - 0.45, [[0.05, 0], [0.12, 0.06], [0.1, 0.1], [0, 0.04]], 8, C.carve);
+  yield; box(2.75, 0.3, Z1 - 0.4, 1.2, 0.6, 0.56, C.oak); box(2.75, 0.62, Z1 - 0.4, 1.26, 0.07, 0.62, C.post); for (const d of [-0.42, 0.42]) box(2.75 + d, 0.33, Z1 - 0.4, 0.07, 0.64, 0.6, C.iron); block(2.75, Z1 - 0.4, 0.64, 0.33, 0.66); fleece(G, 2.75, 0.67, Z1 - 0.4, 1.0, 0.4);
+  yield; for (let i = 0; i < 9; i++) for (let r = 0; r < 4; r++) if (i + r < 11) { const x = X1 - 0.35 - r * 0.02, z = Z1 - 0.35 - i * 0.18; beam([x - 0.25, fl + 0.12 + r * 0.17, z], [x + 0.22, fl + 0.12 + r * 0.17, z], 0.08, mul(C.post, 0.8 + 0.4 * rnd(i, r))); }   // birch for the fire
   block(X1 - 0.35, Z1 - 1.05, 0.33, 0.8, 0.8);
-  for (const s of [-1, 1]) G.lamp(s * 5.4, 0, 1.12); G.lamp(-3.6, 2.6, 0.2); G.lamp(3.6, 2.6, 0.2);
-  G.rug(0, 2.35, 0.9, 0.42, [C.madder, C.wool, C.woad]);
+  yield; for (const s of [-1, 1]) G.lamp(s * 5.4, 0, 1.12); G.lamp(-3.6, 2.6, 0.2); G.lamp(3.6, 2.6, 0.2);
+  yield; G.rug(0, 2.35, 0.9, 0.42, [C.madder, C.wool, C.woad]);
   panes(G, R);
 }
 const withPanes = (fn) => function* (G, R) { yield* fn(G, R); panes(G, R); };

@@ -49,7 +49,7 @@ import { ROOMED, FOLK as INDOORS, roomList, createDoors } from './rooms.js';   /
 import { roomsSteps } from '../../town-rooms.js';
 import { createIndoors } from '../../town-indoors.js';
 import { SHARED } from '../../shared.js';
-import { shedWork, shedSolid, shedLamp } from '../../shedworks.js';   // the work going on in the boat shed
+import { shedWorkSteps, shedSolid, shedLamp } from '../../shedworks.js';   // the work going on in the boat shed
 import * as TB from './timber.js';   // the boards, stones, slates and turf over the plain blocks below
 
 export const TUNE = {
@@ -448,7 +448,7 @@ function house(b, h, H) {
 }
 /** The boards, the stones, the windows' and the door's joinery over house()'s plain blocks, and the damp ground at its foot (timber.js). */
 // the boards, stones and turf over a building: made at once, or (dressTown sets b.late) kept for a step of their own
-const later = (b, fn) => { if (b.late) b.late.push(fn); else fn(); };
+const later = (b, fn) => { if (b.late) b.late.push(fn); else { const r = fn(); if (r && r.next) while (!r.next().done); } };   // (fn may be a generator: a long one, in steps)
 const skinned = (b, fn) => later(b, () => { const Q = new Quads(); fn(Q); Q.flush(b.skin || b); });
 function houseSkin(b, h, H, { floor, wallH, rise }) {
   const open = !!ROOMED[h.id], round = (f, i, y0, fn) => { if (!open || i) { fn(f, y0); return; } for (const [a, c, y] of [[-f.half, h.doorU - 0.52, y0], [h.doorU + 0.52, f.half, y0], [h.doorU - 0.52, h.doorU + 0.52, Math.max(y0, floor + 1.95)]]) fn({ half: (c - a) / 2, n: f.n, at: (u, yy, o) => f.at(u + (a + c) / 2, yy, o) }, y); };   // (round the doorway of a house with a room)
@@ -637,7 +637,7 @@ function shed(b, D, H) {
   skinned(b, (Q) => { const F = TB.sides(D.x, D.z, D.ry, D.w + 0.25, D.dp + 0.25); for (const i of [1, 2, 3]) TB.planks(Q, F[i], floor + 0.05, i === 1 ? (a) => floor + wallH + 2.6 * Math.max(0, 1 - Math.abs(a) / (D.w / 2)) : floor + wallH, COL.tar, 90 + i * 5, { every: 1 });
     for (const [i, sd] of [[2, 1], [3, -1]]) for (const [k, v] of [-3.1, 3.2].entries()) TB.windowTrim(Q, { ...F[i], at: (a, y, o = 0) => F[i].at(a, y, o - 0.055) }, v, floor + 2.0, 95 + k + sd); TB.foot(Q, F.slice(1), H, 99); });
   { const [x0, z0] = P(0, -D.dp / 2 + 0.15), [x1, z1] = P(0, D.dp / 2 + 0.5); path(b, [{ x: x0, z: z0 }, { x: x1, z: z1 }], D.w - 0.3, H, { step: 1.5, lift: 0.045, edge: COL.mud }); }   // its floor: trodden earth from wall to wall (no grass comes up through it: groundlife.js)
-  later(b, () => shedWork(b.skin || b, 'ravenhithe', D, (x, z) => H(x, z) + 0.03));   // the boat on the stocks, the bench, the boards, the steam box
+  later(b, () => shedWorkSteps(b.skin || b, 'ravenhithe', D, (x, z) => H(x, z) + 0.03));   // the boat on the stocks, the bench, the boards, the steam box
   { const l = shedLamp('ravenhithe', D), y = H(l.x, l.z) + l.h; lanternBody(b, l.x, y, l.z); post(b, l.x, y + 0.2, l.z, floor + wallH + 1.1, 0.02, COL.iron); }
   // the slip: timbers laid across the beach from the shed's mouth down into the water
   const s = D.slip, Q = loc(s.x, s.z, s.ry);
@@ -891,7 +891,7 @@ export function* dressTown(K, I) {
   const plan = townPlan(I); if (!plan) return null;
   const H = K.H, b = K.builder, pace = K.pace, rng = mulberry((I.seed || 1) * 271 + 5);
   const late = b.late = [], one = function* () { if (pace.due()) { yield 'town'; pace.resume(); } };
-  const tick = function* () { yield* one(); while (late.length) { late.shift()(); yield* one(); } };
+  const tick = function* () { yield* one(); while (late.length) { const r = late.shift()(); if (r && r.next) while (!r.next().done) yield* one(); yield* one(); } };
   const skin = b.skin = new S.Builder(19);   // the boards, stones and turf (timber.js): a mesh of their own, drawn only within SKIN_AT of the town, so nothing is paid for them out on the fjord
   LAST_H = { plan, H };   // the lights (installTown) stand on the same ground
   // the worn ground first: the paths, the yard in front of the hall, the flagstones at the quay's root round the stall

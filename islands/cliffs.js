@@ -161,7 +161,7 @@ const atMouth = (shp, x, z) => (shp.streams || []).some((C) => C.falls.some((F) 
 
 const STACK_FORMS = [{ lean: 0.12, taper: 0.3, notch: 0 }, { lean: 0, taper: 0.55, notch: 0 }, { lean: 0.05, taper: 0.2, notch: 0.42 }, { lean: -0.1, taper: 0.35, notch: 0 }, { lean: 0, taper: 0.15, notch: 0.6 }, { lean: 0.16, taper: 0.45, notch: 0 }];
 const P_STACKS_I = (k) => Math.round(Math.abs(k.th * 7.3)) ;   // a stable index from the stack's bearing
-function stackMesh(b, rng, k, H) { // a chalk column in strata, ledges and a grassy cap with guano streaks
+function* stackMesh(b, rng, k, H, pace) { // a chalk column in strata, ledges and a grassy cap with guano streaks
   const bands = [S.C('#ece7da'), S.C('#d9d2c2'), S.C('#f4f0e6'), S.C('#c8c0ad')], cap = S.C('#7da858'), tc = new THREE.Color();
   const layers = Math.ceil((k.h + 3) / 2.6);
   // p14 (I-15): each stack its own form (by its place in the plan, so it is the same every visit): some lean seaward, some taper to
@@ -177,7 +177,7 @@ function stackMesh(b, rng, k, H) { // a chalk column in strata, ledges and a gra
     const geo = S.blobGeo(1, 0.16, i * 3.7 + k.x * 0.01, -0.9);
     b.add(geo, S.mat(k.x + lx * lean + (rng() - 0.5) * 0.8, y + 1.3, k.z + lz * lean + (rng() - 0.5) * 0.8, 0, rng() * TAU, 0, r, top ? 1.6 : 1.55, r * (0.85 + rng() * 0.2)),
       (v) => (top && v.y > y + 2.0 ? cap : tc.copy(bands[i % 4]).multiplyScalar(0.92 + 0.1 * N(v.x * 0.4, v.y * 0.6))), { jitter: 0.06 });
-    geo.dispose();
+    geo.dispose(); if (pace.due()) { yield; pace.resume(); }
   }
   void H;
 }
@@ -205,7 +205,7 @@ export function* build(I, ctx) {
   yield 'harbour';
 
   // sea stacks
-  for (const k of P.stacks) { stackMesh(K.builder, rng, k, H); if (K.pace.due()) { yield; K.pace.resume(); } }
+  for (const k of P.stacks) { yield* stackMesh(K.builder, rng, k, H, K.pace); if (K.pace.due()) { yield; K.pace.resume(); } }
   yield 'stacks';
   // cliff faces along the steep coast (not in the bay), from a contour just above the waterline
   const { lines: cl } = yield* S.traceLines(H, I, 560, 3, K.pace, 0.6);

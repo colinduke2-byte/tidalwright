@@ -990,7 +990,9 @@ function flight(P, h, pt, cut, f0, f1, hw, seed, lean = 0, ends = null) {
  * stone, a granite kerb. opt: ways (the streets: the kerb opens where one comes in), rings ([{ u, v, r0, r1, star }]: setts laid in
  * rings round the pump and the tree, star: with the eight points of the compass, the long ones to the true quarters).
  */
-export function buildSquare(K, sq, opt = {}) {
+export function buildSquare(K, sq, opt = {}) { const g = buildSquareSteps(K, sq, opt); while (!g.next().done); }
+/** The same in steps, for a town built over frames (over(): the step's time is up). */
+export function* buildSquareSteps(K, sq, opt = {}, over = () => false) {
   const { P } = K, h = heights(K.H), hu = sq.hu, hv = sq.hv, B = 0.6, WK = 1.5, GU = 0.26;
   P.at(0, 0, 0, 0);
   const at = (u, v) => [sq.x + sq.ax * u + sq.px * v, sq.z + sq.az * u + sq.pz * v];
@@ -1002,6 +1004,7 @@ export function buildSquare(K, sq, opt = {}) {
   // the walk, worn palest down its middle, and trodden ways off it to the pump and the bench under the tree
   course(-hu, hu, -WK, WK, 1.15, 1.0, (u, v, i, j) => mulc(mixc(FL, WARM, 0.18 * hash(i, j, 31)), 1.02 + 0.12 * hash(i, j, 32) - 0.05 * Math.abs(v)));
   for (const s of [-1, 1]) {
+    if (over()) yield 'square';
     for (let i = 0, n = Math.ceil(2 * hu / 1.6); i < n; i++) flag(-hu + 2 * hu * i / n, -hu + 2 * hu * (i + 1) / n, Math.min(s * WK, s * (WK + GU)), Math.max(s * WK, s * (WK + GU)), 0.048, mulc(GUT, 0.85 + 0.3 * hash(i, s, 33)));
     const v0 = WK + GU, v1 = hv - B; course(-hu + B, hu - B, s < 0 ? -v1 : v0, s < 0 ? -v0 : v1, 1.15, 1.05, (u, v, i, j) => { const worn = Math.max(0, 1 - Math.abs(u - (s < 0 ? 0 : 1.2)) / 1.3) * 0.5; return mulc(mixc(FL, WARM, 0.35 * hash(j, i, 22)), 0.76 + 0.2 * hash(i, j, 21) + 0.18 * worn); });
     // the border: a course of darker setts inside the kerb, along the side and round the corners to the gutter
@@ -1010,11 +1013,13 @@ export function buildSquare(K, sq, opt = {}) {
   }
   // the joints between the flags: a dark bed in 2 m panels just under them (one quad over the whole square would stand above the flags
   // where the combe's floor dips between its corners)
+  if (over()) yield 'square';
   const nb = Math.ceil(hu), mb = Math.ceil(hv); for (let i = 0; i < nb; i++) for (let j = 0; j < mb; j++) { const u0 = -hu + 2 * hu * i / nb, u1 = -hu + 2 * hu * (i + 1) / nb, v0 = -hv + 2 * hv * j / mb, v1 = -hv + 2 * hv * (j + 1) / mb; lay([at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], 0.025, lin('#5a5246')); }
   // the rings, laid just over the flags
   for (const R of opt.rings ?? []) {
     const c = at(R.u, R.v), pol = (a, r) => [c[0] + Math.sin(a) * r, c[1] - Math.cos(a) * r], n = 20, TA = Math.PI * 2, g = 0.012, r1 = R.r1 - 0.32;   // a: clockwise from north (-z)
     const ring = (ra, rb, m, o, col) => { for (let k = 0; k < m; k++) { const a0 = (k + o) / m * TA, a1 = (k + 1 + o) / m * TA; lay([pol(a0 + g / ra, ra), pol(a1 - g / ra, ra), pol(a1 - g / rb, rb), pol(a0 + g / rb, rb)], 0.076, mulc(col, 0.82 + 0.3 * hash(k, m, ra * 10))); } };
+    if (over()) yield 'square';
     ring(r1 + 0.012, R.r1, n, 0, SETT); if (!R.star) { ring(R.r0, r1 - 0.012, n, 0.5, mulc(SETT, 1.2)); continue; }
     ring(R.r0, r1 - 0.012, 16, 0, mulc(PAL.granite, 0.95));
     for (let k = 0; k < 8; k++) { const a = k / 8 * TA, long = k % 2 === 0, tip = pol(a, long ? R.r1 + 0.18 : r1 - 0.1), q0 = pol(a, R.r0), w = long ? 0.3 : 0.2; for (const s of [-1, 1]) { const b = pol(a + s * w / 1, R.r0), T = [q0, b, tip].map((q) => [q[0], h(q) + 0.083, q[1]]), col = s < 0 ? mulc(PAL.slate, long ? 0.8 : 1.1) : mulc(FL, 1.12); if (s < 0) P.tri(T[0], T[2], T[1], col); else P.tri(T[0], T[1], T[2], col); } }
@@ -1022,6 +1027,7 @@ export function buildSquare(K, sq, opt = {}) {
   // kerb round the edge, stone by stone, open where a street comes in
   const ways = otherPaving({ ways: opt.ways }, null, 9), pad = () => 0.24, C = [at(-hu, -hv), at(hu, -hv), at(hu, hv), at(-hu, hv)];
   for (let i = 0; i < 4; i++) {
+    if (over()) yield 'square';
     const p0 = C[i], p1 = C[(i + 1) % 4], len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), nS = Math.ceil(len / 1.2), yaw = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]), on = (t) => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
     for (let q = 0; q < nS; q++) { const r = clearPart(ways, on, q / nS, (q + 1) / nS, pad); if (!r || r[1] - r[0] < 0.1 / len) continue; const c = on((r[0] + r[1]) / 2); P.box(c[0], h(c) + 0.06, c[1], 0.3, 0.18, (r[1] - r[0]) * len - 0.03, mulc(PAL.granite, 0.8 + 0.25 * hash(q, len, 23)), { ry: yaw, skip: '-y' }); }
   }
