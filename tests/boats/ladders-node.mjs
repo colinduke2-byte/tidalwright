@@ -22,7 +22,7 @@ const only = args.find((a) => /^[a-z,]+$/.test(a) && !a.startsWith('-'));
 const src = readFileSync(new URL('../ship/clip.mjs', import.meta.url), 'utf8');
 const block = src.slice(src.indexOf('  // Parts fixed to one another on purpose'), src.indexOf('  const out = [];'));
 const lib = new Function('THREE', block + '\nreturn { trisOf, partsOf, grid, clash, where, segTri, inv };')(THREE);
-let fails = 0;
+let fails = 0, steps = 0, noStep = 0;
 const ok = (name, pass, info = '') => { if (!pass) fails++; if (!pass || process.env.V) console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${info !== '' ? `  [${info}]` : ''}`); };
 
 const scene = new THREE.Scene(), ocean = createOcean(scene);
@@ -184,6 +184,13 @@ for (const tier of tiers) {
       const R = L.boardRoute(plan, { x: fx, y: 1.15, z: fz }, false, nearHelm(P) ? { x: 0, z: -2.15, y: plan.helm.y } : null); R.plan = plan;
       const bad = checkRoute(T.g, R, `${id} ${fit} from a dock`); ok(bad || 'dock', !bad);
     }
+    // on foot from a quay alongside, wherever he stands: a step over her rail there (ladders.js quayStep), never through her
+    for (const side of [1, -1]) for (const f of [-0.3, -0.1, 0.1, 0.3]) {
+      const z = mid + f * 2 * halfL, helm = { x: 0, z: -2.15, y: plan.helm.y }, from = { x: side * (R0.at(R0.side, z, 0.4) + 0.7), y: 1.15, z }, q = L.quayStep(plan, from, plan.helm); if (!q) { noStep++; continue; }
+      const far = Math.hypot(q.head[0], q.head[2] + 2.15) > L.BOARD.QUAY_FAR, R = L.boardRoute(plan, from, false, far ? { x: q.head[0], y: q.head[1], z: q.head[2] } : helm); R.plan = plan; steps++;
+      ok(`${id} ${fit}: from a quay he steps over her rail where he stands`, R.P.quay && R.P.side === side);
+      const bad = checkRoute(T.g, R, `${id} ${fit} from a quay (${from.x.toFixed(1)}, ${z.toFixed(1)})`); ok(bad || 'quay', !bad);
+    }
     rows.push(`${id.padEnd(10)} ${fit.padEnd(4)} ${plan.kind.padEnd(8)} rail ${plan.freeboard.toFixed(2)} m  ${plan.kind === 'roll' ? `rolls in z ${plan.rollZ.map((q) => q.toFixed(1)).join('..')}` : plan.points.map((P) => `${P.id} z ${P.line[0][2].toFixed(1)}`).join(', ')}  ${routes} climbs, longest ${worst.toFixed(1)} m, ${jumps} of ${jumpsAll} jumps from the rail`);
   }
 }
@@ -191,5 +198,6 @@ function lerp(a, b, t) { return a + (b - a) * t; }
 function nearHelm(P) { return !P || Math.hypot(P.head[0], P.head[2] + 2.15) <= L.BOARD.LONG_WALK; }
 function clamp(x, a, b) { return Math.min(b, Math.max(a, x)); }
 for (const r of rows) console.log(r);
+console.log(`from a quay: ${steps} steps over her rail, ${noStep} places without one (her side is too high there, or fittings are in the way: her ladder)`);
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exitCode = fails ? 1 : 0;

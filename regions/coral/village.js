@@ -822,7 +822,7 @@ export function* dressVillage(K, I) {
   for (const p of plan.palmTrees) { sc.add(p.key, p.x, p.y, p.z, { ry: p.ry, s: p.s }); K.obstacles.push({ x: p.x, z: p.z, r: p.r }); }
   yield* tick();
   // the grounds: the green, the paths, the yards, canoes, nets and path lanterns (village-green.js); the motu's grass comes off the paths
-  yield* dressGrounds(b, plan, tick);
+  yield* dressGrounds(b, plan, tick, K);
   K.obstacles.push(...plan.grounds.obstacles); K.boxes.push(...plan.grounds.boxes);
   { const l = sc.items.get('weedRing'); if (l) { const keep = []; let n = 0;   // the village rakes its beach: three in four heaps of stranded weed are gone
       for (let i = 0; i < l.length; i += 13) { const q = plan.frame.loc(l[i], l[i + 2]), d = Math.abs(q.s) < 95 ? q.c - plan.shoreC(q.s) : 99; if (d < 12 && d > -8 && n++ % 4) continue; for (let k = 0; k < 13; k++) keep.push(l[i + k]); }

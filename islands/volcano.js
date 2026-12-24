@@ -277,6 +277,19 @@ function arch(b, rng, x, z, th, H) { // a lava-rock sea arch standing in the sha
   }
   return [{ x: x - tx * span * 0.65, z: z - tz * span * 0.65, r: 3 }, { x: x + tx * span * 0.65, z: z + tz * span * 0.65, r: 3 }];
 }
+/** Ferns off the bare rock: on a steep face their flat fronds lie cut into the stone, and what shows of them is a few bright scribbles. A fern stays
+ *  where the ground under all of it is gentle and painted green. */
+function* rockFerns(K) {
+  if (K.I.id !== 'volcano') return;
+  const l = K.sc.items.get('fern'); if (!l) return; const { H, shape } = K, keep = [], c = new THREE.Color(), e = 1.3;
+  for (let i = 0; i < l.length; i += 13) {
+    const x = l[i], z = l[i + 2], h = H(x, z), gx = (H(x + e, z) - H(x - e, z)) / (2 * e), gz = (H(x, z + e) - H(x, z - e)) / (2 * e), sl = Math.hypot(gx, gz);
+    let ok = sl < 0.62; if (ok) { shape.color(x, z, h, 1 / Math.hypot(1, sl), c); ok = c.g > c.r * 0.98 && Math.abs(H(x + e, z) + H(x - e, z) - 2 * h) + Math.abs(H(x, z + e) + H(x, z - e) - 2 * h) < 1.1; }
+    if (ok) for (let k = 0; k < 13; k++) keep.push(l[i + k]);
+    if (!(i % 1300) && K.pace.due()) { yield 'ferns'; K.pace.resume(); }
+  }
+  K.sc.items.set('fern', keep);
+}
 
 export function* build(I, ctx) {
   const shp = shape(I), H = shp.height, P = shp.plan;
@@ -370,6 +383,7 @@ export function* build(I, ctx) {
   yield* rockPools(K, LAND.pools);
   yield* settleRocks(K);          // islands/landform.js: no rock left buried in the reworked ground
   yield* dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
+  S.onFinishIsland(rockFerns);   // (added here, so it runs after the plants of flora.js)
   return yield* S.finishIsland(K, null);
 }
 

@@ -8,6 +8,7 @@
 //                edge: 'wall' | 'hedge' | 'rail' | null, or one per side [side 0 is pts[0] to pts[1]]
 //                gates: [{ e, t, w, kind }],   on side e at t (0..1), w m wide (default 3): 'bars' (a five-bar gate standing open), 'gap', 'stile'
 //                crop: a CROPS key or null, rows: the rows' bearing (ry, radians), strips: m (bands of two tones, seen from the sea),
+//                sow: a CROPS key that grows in a field nobody works (it is planted like a crop, but the field stays grazing for landlife.js),
 //                ground: a GROUND key (default the crop's), tumble: 0..1 how much of the wall has fallen,
 //                even: 0..1 how even the crop stands (default 0: it grows in patches), head: m of grassy headland inside a cropped plot (default 1.3) }],
 //     buildings: [{ kind: a BUILD key, x, z, ry, look, ... }]    the front faces (sin ry, cos ry); look: 0 or 1 picks a byre's or a shed's look (else its place does)
@@ -25,7 +26,7 @@
 // Wall ends, corners and posts go in the merged mesh too: piers and plumb posts, no draw call of their own.
 import * as THREE from 'three';
 import * as S from './shore.js';
-import { leafBlob } from './foliage.js';
+import { leafBlob, frond } from './foliage.js';
 import { TAU, mulberry, clamp, sm, fbm, N, segDist } from './islands/common.js';
 import { shadowOnly } from './lod.js';
 import { LAND_PATHS, distToTrail, TRAIL, smoothPath, soupSteps, drawNear } from './trails.js';
@@ -52,6 +53,7 @@ export const CROPS = {
   bananas: { key: 'crop-banana', row: 4, step: 3.6, ground: 'green', size: [0.75, 1.2], r: 0.25, jit: 0.6 },
   orchard: { key: 'crop-fruit', row: 5.5, step: 5.5, ground: 'pasture', size: [0.8, 1.2], r: 0.25, jit: 0.35 },
   hay: { key: 'crop-stook', row: 6.5, step: 6.5, ground: 'stubble', size: [0.8, 1.15], r: 0.55, jit: 0.5 },
+  meadow: { key: 'crop-meadow', row: 2.9, step: 2.8, ground: 'fallow', size: [0.75, 1.25], jit: 1.5 },   // (for a field's `sow`) uncut grass gone to seed, with wild flowers
 };
 
 // ───────────────────────── models ─────────────────────────
@@ -72,27 +74,30 @@ const footGrass = (b, x, sd, L, n) => { const rng = b.rng; for (let i = 0; i < n
  * broken: the middle has fallen; the ends keep their height, and the stones lie at the foot.
  */
 function wallGeo(seed, broken) {
-  const b = new S.Builder(seed), rng = b.rng, L = WALL.seg / 2, rows = 3, H = WALL.h * 0.82, foot = -0.5;
+  const b = new S.Builder(seed), rng = b.rng, L = WALL.seg / 2, Y = [0, 0.4, 0.73, 1], rows = 3, H = WALL.h * 0.86, foot = -0.5, snap = (q) => Y.reduce((a, y) => (Math.abs(y - q) < Math.abs(a - q) ? y : a), 1);   // (the big stones at the bottom, the small ones on top)
   const top = (z) => (broken ? H * clamp(0.3 + 0.8 * Math.pow(Math.abs(z) / L, 1.4), 0, 1) : H), batter = (y) => WALL.half - 0.06 - 0.1 * clamp(y / WALL.h, 0, 1), dark = tone(rng, 0.46, 0.5), tc = tone(rng, 0.6, 0.66), cuts = broken ? [-L - 0.1, -0.6, 0.55, L + 0.1] : [-L - 0.1, L + 0.1];
-  const hs = cuts.slice(1).map((e, i) => (broken ? Math.max(0.3, Math.round(top((cuts[i] + e) / 2) / H * rows) / rows * H) : H));
+  const hs = cuts.slice(1).map((e, i) => (broken ? Math.max(Y[1], snap(top((cuts[i] + e) / 2) / H)) * H : H));
   for (let i = 0; i + 1 < cuts.length; i++) {
     const a = cuts[i], e = cuts[i + 1], h = hs[i], g = hs[i + 1], x0 = batter(foot) - 0.03, x1 = batter(h) - 0.03;
     quad(b, [x0, foot, e], [x0, foot, a], [x1, h, a], [x1, h, e], dark); quad(b, [-x0, foot, a], [-x0, foot, e], [-x1, h, e], [-x1, h, a], dark); const xt = x1 + 0.075; quad(b, [-xt, h, a], [-xt, h, e], [xt, h, e], [xt, h, a], tc);
     const xr = x1 + 0.035; if (g > h) quad(b, [-xr, h, e], [-xr, g, e], [xr, g, e], [xr, h, e], tc); else if (g < h) quad(b, [xr, g, e], [xr, h, e], [-xr, h, e], [-xr, g, e], tc);
     // (no end faces: a joint hides them and every free end has a pier, landPier)
+    if (broken && i === 0) quad(b, [x0, foot, a], [-x0, foot, a], [-x1, h, a], [x1, h, a], dark); if (broken && i + 2 === cuts.length) quad(b, [-x0, foot, e], [x0, foot, e], [x1, h, e], [-x1, h, e], dark);   // (a fallen wall may stand on its own)
   }
   for (const sd of [-1, 1]) for (let j = 0; j < rows; j++) {
-    const y0 = j ? H * j / rows + 0.008 : foot, y1 = H * (j + 1) / rows + (j === rows - 1 ? 0.012 : -0.008); let z = -L;
+    const y0 = j ? H * Y[j] + 0.008 : foot, y1 = H * Y[j + 1] + (j === rows - 1 ? 0.012 : -0.008); let z = -L;
     while (z < L - 1e-3) {
-      const w = 0.5 + rng() * 0.46, z1 = L - z - w < 0.32 ? L : z + w, m = (z + z1) / 2, o = 0.01 + rng() * (j === rows - 1 ? 0.03 : 0.05), dy = j === rows - 1 ? 0 : (rng() - 0.5) * 0.03, c = tone(rng, 0.7, 1.02, 0.03); if (rng() < 0.12) c.lerp(LICHEN, 0.3); if (j === 0) c.multiplyScalar(0.9).lerp(MOSS, rng() * 0.22);
+      const w = (0.6 - 0.12 * j) * (0.75 + rng() * 0.75), z1 = L - z - w < 0.32 ? L : z + w, m = (z + z1) / 2, o = 0.01 + rng() * (j === rows - 1 ? 0.03 : 0.05), dy = j === rows - 1 ? 0 : (rng() - 0.5) * 0.03, c = tone(rng, 0.7, 1.02, 0.03); if (rng() < 0.12) c.lerp(LICHEN, 0.3); if (j === 0) c.multiplyScalar(0.9).lerp(MOSS, rng() * 0.22);
       if (!broken || cuts.every((q, i) => i + 1 >= cuts.length || cuts[i + 1] <= z || q >= z1 || y1 < hs[i] + 0.05)) { const x0 = sd * (batter(y0) + o), x1 = sd * (batter(y1) + o * 0.7), g = 0.011, A = [x0, y0, z + g], B = [x0, y0, z1 - g], D = [x1, y1 + dy, z + g], E = [x1, y1 + dy, z1 - g]; if (sd > 0) quad(b, B, A, D, E, c); else quad(b, A, B, E, D, c); }
       z = z1;
     }
   }
   if (broken) for (let i = 0; i < 3; i++) { const sd = i % 2 ? 1 : -1; stone(b, S.mat(sd * (0.42 + rng() * 0.3), 0.06, (i - 1) * 0.4 + (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.4, rng() * 3, (rng() - 0.5) * 0.4, 0.3 + rng() * 0.16, 0.22, 0.24 + rng() * 0.12), tone(rng, 0.74, 1.0, 0.03)); }
-  for (let z = -L + 0.17; z < L; z += 0.385 + rng() * 0.03) {   // the cope: stones set on edge, shoulder to shoulder, each leaning a little on the next (thin ones far apart looked like toppling dominoes)
-    if (broken ? Math.abs(z) < 0.66 : rng() < 0.05) continue;
-    stone(b, S.mat((rng() - 0.5) * 0.05, H + 0.07 + rng() * 0.03, z, 0.05 + rng() * 0.13, (rng() - 0.5) * 0.14, 0, 0.5 + rng() * 0.13, 0.25 + rng() * 0.1, 0.35 + rng() * 0.07), tone(rng, 0.8, 1.06, 0.03), 0.2);
+  // the cope: broad flat stones laid along the wall end to end, a thumb past each face, their tops in one line (set on edge they looked like a row of toppling dominoes)
+  for (const [z0, end] of broken ? [[-L, cuts[1] + 0.05], [cuts[2] - 0.05, L]] : [[-L, L]]) for (let z = z0; z < end - 1e-3;) {
+    const w = 0.42 + rng() * 0.4, z1 = end - z - w < 0.36 ? end : z + w, m = (z + z1) / 2, t = 0.13 + rng() * 0.05;
+    stone(b, S.mat((rng() - 0.5) * 0.05, H + 0.005 + t / 2, m, 0, (rng() - 0.5) * 0.05, (rng() - 0.5) * 0.03, 0.52 + rng() * 0.07, t, z1 - z - 0.012), tone(rng, 0.84, 1.06, 0.03), 0.09);
+    z = z1;
   }
   for (const sd of [-1, 1]) footGrass(b, sd * (WALL.half - 0.02), sd, L, 4);
   return b.geometry();
@@ -141,16 +146,46 @@ function blades(b, x, y, z, n, L, w, rise, c0, c1, o = {}) {
     b.add(o.rib ? S.ribbonGeo(c, sd, hw, -0.35) : S.bladeGeo(c, sd, hw), null, (v) => S.lerpC(c0, c1, clamp((v.y - y) / (L * 0.6) + 0.3, 0, 1), tc), { jitter: 0.14, sway: (v) => Math.max(0, v.y) * (o.sw ?? 0.03) });
   }
 }
-/** Small flat leaves on a round body: n leaves (two triangles each) at at(i) -> [centre, outward normal], size s. */
-function leaves(b, n, at, s, c0, c1, sw = 0.012) {
+/**
+ * Broad leaves from a point, cut out of the leaf atlas (cell: a CELLS key drawn base to tip): n of length L, half width w, rising to about `up` of
+ * their length and falling to `end` of it. col0 at the foot, col1 at the tip, each leaf its own shade. o: { seg, a0, wob, sw, d0: how far out they start, roll }.
+ */
+function broad(b, x, y, z, n, L, w, up, end, cell, col0, col1, o = {}) {
+  const rng = b.rng, tc = new THREE.Color(), k = o.seg || 3;
+  for (let i = 0; i < n; i++) {
+    const a = (o.a0 || 0) + i / n * TAU + (rng() - 0.5) * (o.wob ?? 0.5), l = L * (0.8 + rng() * 0.35), dx = Math.sin(a), dz = Math.cos(a), u = up * (0.8 + rng() * 0.4), q = 4 * u - end, r = end - q, sh = 0.86 + rng() * 0.26, tl = (rng() - 0.5) * (o.roll ?? 0.5), cen = [], hw = [], d0 = o.d0 || 0;
+    for (let j = 0; j <= k; j++) { const t = j / k; cen.push(V(x + dx * (d0 + l * t * 0.88), y + l * (q * t + r * t * t), z + dz * (d0 + l * t * 0.88))); hw.push(w * (j ? 1 : 0.8)); }
+    frond(b, { cen, side: [V(dz, tl, -dx)], hw, cell, col: (v, t) => S.lerpC(col0, col1, t * 0.9, tc).multiplyScalar(sh), sway: (v) => Math.max(0, v.y) * (o.sw ?? 0.02) });
+  }
+}
+/** A vine's leaves on a round body: n small sprays (two triangles each, the drawn leaves of a leaf cell) at at(i) -> [centre, outward normal], size s. */
+function leaves(b, n, at, s, c0, c1, cell, sw = 0.012) {
   const rng = b.rng, U = new V3(), W = new V3(), tc = new THREE.Color();
   for (let i = 0; i < n; i++) {
-    const [p, nm] = at(i); U.crossVectors(Math.abs(nm.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0), nm).normalize(); W.crossVectors(nm, U); const a = rng() * TAU, l = s * (0.75 + rng() * 0.5), ca = Math.cos(a), sa = Math.sin(a), at2 = (u, v, h) => [p.x + (U.x * (u * ca - v * sa) + W.x * (u * sa + v * ca)) * l + nm.x * h, p.y + (U.y * (u * ca - v * sa) + W.y * (u * sa + v * ca)) * l + nm.y * h, p.z + (U.z * (u * ca - v * sa) + W.z * (u * sa + v * ca)) * l + nm.z * h];
-    quad(b, at2(0, -0.55, 0.01), at2(0.42, -0.05, 0.07 * s), at2(0, 0.6, 0.02), at2(-0.42, -0.05, 0.07 * s), S.lerpC(c0, c1, rng(), tc), (v) => Math.max(0, v[1]) * sw);
+    const [p, nm] = at(i); U.crossVectors(Math.abs(nm.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0), nm).normalize(); W.crossVectors(nm, U); const a = rng() * TAU, l = s * (0.8 + rng() * 0.5), d = U.clone().multiplyScalar(Math.sin(a)).addScaledVector(W, Math.cos(a)), e = U.clone().multiplyScalar(Math.cos(a)).addScaledVector(W, -Math.sin(a)), c = S.lerpC(c0, c1, rng(), tc).clone(), hi = c.clone().multiplyScalar(1.12);
+    frond(b, { cen: [p.clone().addScaledVector(d, -l * 0.6), p.clone().addScaledVector(d, l * 0.6).addScaledVector(nm, l * 0.25)], side: [e], hw: [l * 0.6, l * 0.6], cell, swap: cell === 'notch', col: (v, t) => (t > 0.5 ? hi : c), sway: (v) => Math.max(0, v.y) * sw });
   }
 }
 /** A plant seen from far off: two crossed kites, wide at share k of the height. */
 const kite = (b, x, z, h, w, c0, c1, k = 0.62, y0 = -0.1, a = 0) => { for (const q of [a, a + Math.PI / 2]) { const sx = Math.sin(q) * w, sz = Math.cos(q) * w, f = (v) => Math.max(0, v[1]) * 0.03; tri3(b, [x, y0, z], [x + sx, h * k, z + sz], [x - sx, h * k, z - sz], c0, f); tri3(b, [x - sx, h * k, z - sz], [x + sx, h * k, z + sz], [x, h, z], c1, f); } };
+/** A patch of old meadow some two metres across: thin blades, stems gone to seed that nod down wind, ox-eye daisies, knapweed and a spike or two of
+ *  red sorrel. Far off: a few wide blades and three specks of flower. */
+function meadowGeo(lod) {
+  const b = new S.Builder(67), rng = b.rng, g0 = C('#7f8c48'), g1 = C('#c2bd70'), seed = C('#d8c48a'), white = C('#f6f1e2'), eye = C('#e8b23a'), knap = C('#a765ad'), sorrel = C('#b0573c'), stem = C('#8b9a52'), sw = (v) => Math.max(0, v[1]) * 0.09;
+  const spot = (k, n) => { const a = k * 2.4 + rng() * 0.7, d = 1.15 * Math.sqrt((k + 0.5) / n); return [Math.sin(a) * d, Math.cos(a) * d]; };
+  const blade = (x, z, h, w, lean, c0, c1) => { const t = rng() * TAU, sx = Math.sin(t) * w, sz = Math.cos(t) * w, a = 0.6 + (rng() - 0.5) * 1.6, lx = Math.sin(a) * lean * h, lz = Math.cos(a) * lean * h, m = [x + lx * 0.35, h * 0.6, z + lz * 0.35], top = [x + lx, h, z + lz], P = [x - sx, -0.12, z - sz], Q = [x + sx, -0.12, z + sz], f = (p, q, r2, cp, cq, cr) => { for (const [v, c] of [[p, cp], [q, cq], [r2, cr]]) { b.pos.push(v[0], v[1], v[2]); b.col.push(c.r, c.g, c.b); b.sway.push(sw(v)); } };
+    const M = [m[0] + sx * 0.8, m[1], m[2] + sz * 0.8], N = [m[0] - sx * 0.8, m[1], m[2] - sz * 0.8], mid = c0.clone().lerp(c1, 0.55); f(P, Q, M, c0, c0, mid); f(P, M, N, c0, mid, mid); f(N, M, top, mid, mid, c1); return top; };
+  if (lod) { for (let i = 0; i < 9; i++) { const [x, z] = spot(i, 9); blade(x, z, 0.5 + rng() * 0.3, 0.075, 0.3, g0, i % 3 ? g1 : seed); } for (let i = 0; i < 3; i++) { const [x, z] = spot(i * 2 + 1, 9), y = 0.55; tri3(b, [x - 0.08, y, z - 0.05], [x + 0.08, y, z - 0.05], [x, y + 0.05, z + 0.1], i ? white : knap, sw); } return b.geometry(true); }
+  for (let i = 0; i < 7; i++) { const [x, z] = spot(i, 7); blade(x, z, 0.3 + rng() * 0.28, 0.014, 0.45, g0, g1); }
+  for (let i = 0; i < 7; i++) { const [x, z] = spot(i + 0.4, 7), h = 0.55 + rng() * 0.32, [tx, ty, tz] = blade(x, z, h, 0.009, 0.25, stem, seed), a = rng() * TAU, w = 0.017, sx = Math.sin(a) * w, sz = Math.cos(a) * w, c = i % 4 === 1 ? sorrel : seed; tri3(b, [tx - sx, ty + 0.02, tz - sz], [tx - 0.02, ty - 0.13, tz], [tx + sx, ty + 0.02, tz + sz], c, sw); tri3(b, [tx - sx, ty + 0.02, tz - sz], [tx + sx, ty + 0.02, tz + sz], [tx + 0.05, ty + 0.1, tz + 0.04], c.clone().multiplyScalar(1.1), sw); }
+  for (let i = 0; i < 6; i++) {
+    const [x, z] = spot(i * 1.5 + 0.8, 9), h = 0.34 + rng() * 0.22, k = i % 3 === 2, r1 = k ? 0.045 : 0.062, a0 = rng() * TAU, tilt = 0.25 + rng() * 0.3, ta = rng() * TAU, hub = [x, h, z], at = (a, r2, up) => { const u = Math.sin(a) * r2, v = Math.cos(a) * r2; return [x + u, h + up + (u * Math.sin(ta) + v * Math.cos(ta)) * tilt, z + v]; };
+    tri3(b, [x - 0.008, -0.1, z], [x + 0.008, -0.1, z], hub, stem, sw);
+    for (let j = 0; j < 5; j++) { const a = a0 + j * TAU / 5; tri3(b, hub, at(a - 0.54, r1, k ? 0.035 : 0.012), at(a + 0.54, r1, k ? 0.03 : 0.006), (k ? knap : white).clone().multiplyScalar(0.88 + rng() * 0.16), sw); }
+    tri3(b, at(0, 0.02, 0.016), at(2.1, 0.02, 0.016), at(4.2, 0.02, 0.016), k ? knap.clone().multiplyScalar(0.6) : eye, sw);
+  }
+  return b.geometry(true);
+}
 function maizeGeo(lod) {
   const b = new S.Builder(51), rng = b.rng, st = C('#7d9a48'), c0 = C('#4f8a38'), c1 = C('#9cc25a'), silk = C('#dcc878'), cob = C('#c9cf7a');
   for (const [i, [x, z]] of [[0.1, -0.5], [-0.12, 0], [0.08, 0.5]].entries()) {
@@ -173,13 +208,13 @@ function caneGeo(lod) {
   }
   return b.geometry(true);
 }
-function greensGeo(lod) {
-  const b = new S.Builder(53), rng = b.rng, g = [C('#3f8a44'), C('#5a9c58'), C('#4d9450')], hi = C('#b4dc8c');
+function greensGeo(lod) {   // three plants to a length: a cabbage with its outer leaves laid open, chard with upright leaves, a looser head
+  const b = new S.Builder(53), rng = b.rng, g = [C('#3f8f4e'), C('#4d8f3c'), C('#4c9c62')], hi = [C('#a5d68e'), C('#b9d872'), C('#b4e0a0')];
   for (const [i, z] of [-0.58, -0.02, 0.57].entries()) {
-    const x = (rng() - 0.5) * 0.12;
-    if (lod) { const p = (k) => [x + Math.sin(k * TAU / 4 + i) * 0.38, -0.03, z + Math.cos(k * TAU / 4 + i) * 0.38]; for (let k = 0; k < 4; k++) tri3(b, p(k), p(k + 1), [x, 0.27, z], S.lerpC(g[i], hi, 0.35 + 0.12 * k), () => 0.003); continue; }
-    blades(b, x, -0.02, z, 6, 0.4, 0.14, 0.72, g[i], hi, { seg: 2, sw: 0.01, wob: 0.35 });
-    const a0 = rng() * 3, p = (k) => [x + Math.sin(a0 + k * TAU / 4) * 0.14, 0.03, z + Math.cos(a0 + k * TAU / 4) * 0.14]; for (let k = 0; k < 4; k++) tri3(b, p(k), p(k + 1), [x, 0.2, z], S.lerpC(hi, g[i], 0.15 + 0.2 * (k % 2)), () => 0.003);   // the heart
+    const x = (rng() - 0.5) * 0.12, a0 = i * 1.3 + 0.4;
+    if (lod) { broad(b, x, 0, z, 4, 0.36, 0.17, 0.34, 0.28, 'paddle', g[i], hi[i], { a0, seg: 1, wob: 0.2, sw: 0.01 }); continue; }
+    if (i === 1) { broad(b, x, -0.02, z, 4, 0.4, 0.09, 0.62, 0.95, 'paddle', C('#7a3f4a'), hi[1], { a0, seg: 2, sw: 0.03 }); broad(b, x, -0.02, z, 4, 0.36, 0.1, 0.42, 0.36, 'paddle', g[1], hi[1], { a0: a0 + 0.7, seg: 2, sw: 0.02 }); continue; }
+    broad(b, x, 0, z, 5, 0.37, 0.17, 0.3, 0.12, 'paddle', g[i], hi[i].clone().lerp(g[i], 0.25), { a0, seg: 2, wob: 0.3, sw: 0.01, roll: 0.7 }); broad(b, x, 0.02, z, 4, 0.25, 0.13, 0.62, 0.84, 'paddle', g[i], hi[i], { a0: a0 + 0.6, seg: 2, wob: 0.3, sw: 0.01, roll: 0.3 });
   }
   return b.geometry(true);
 }
@@ -187,16 +222,16 @@ function yamsGeo(lod) {   // hilled earth with vines over it
   const b = new S.Builder(54), rng = b.rng, n = lod ? 5 : 8, e = [C('#6f5238'), C('#7d5e42')], R = [0.5, 0.34, 0], Y = [-0.22, 0.2, 0.3], p = (k, q) => { const a = k / n * TAU; return [Math.sin(a) * R[q] * (1 + 0.08 * Math.sin(k * 2.3)), Y[q], Math.cos(a) * R[q] * 1.6]; };
   for (let k = 0; k < n; k++) { quad(b, p(k, 0), p(k + 1, 0), p(k + 1, 1), p(k, 1), e[k & 1]); tri3(b, p(k, 1), p(k + 1, 1), p(0, 2), e[1]); }
   const dome = () => { const a = rng() * TAU, r = Math.sqrt(rng()) * 1.12, x = Math.sin(a) * r * 0.5, z = Math.cos(a) * r * 0.8, y = Math.max(0.02, 0.32 * (1 - r * r * 0.85)); return [V(x, y, z), V(x * 1.4, 0.8, z * 0.6).normalize()]; };
-  leaves(b, lod ? 5 : 30, dome, lod ? 0.62 : 0.3, C('#3f7a3c'), C('#8fbe60'), 0.01);
+  leaves(b, lod ? 5 : 30, dome, lod ? 0.62 : 0.3, C('#4a8a44'), C('#9cc868'), 'glossy', 0.01);
   if (!lod) blades(b, 0, 0.24, 0, 5, 0.5, 0.05, 0.5, C('#4b8842'), C('#8fbe60'), { seg: 1, sw: 0.01 });
   return b.geometry(true);
 }
 function beansGeo(lod) {   // three poles tied at the top, vines climbing them
   const b = new S.Builder(55), rng = b.rng, c0 = C('#3f8a3c'), c1 = C('#a6cf70');
   const cone = (y) => 0.4 * (1 - y / 2.15) + 0.05;
-  if (lod) { const n = 4; for (let i = 0; i < n; i++) { const p = (k, y) => { const a = k / n * TAU, r = cone(y) + 0.1; return [Math.sin(a) * r, y, Math.cos(a) * r]; }; tri3(b, p(i, 0.05), p(i + 1, 0.05), [0, 1.95, 0], i & 1 ? C('#66a24e') : C('#7fb35e'), (v) => v[1] * 0.012); } leaves(b, 5, (i) => { const y = 0.25 + i * 0.3, a = i * 2.4, r = cone(y) + 0.1; return [V(Math.sin(a) * r, y, Math.cos(a) * r), V(Math.sin(a), 0.3, Math.cos(a)).normalize()]; }, 0.5, c0, c1); stalk(b, 0, 1.7, 0, 0.45, 0.04, WM, 0); return b.geometry(true); }
+  if (lod) { const n = 4; for (let i = 0; i < n; i++) { const p = (k, y) => { const a = k / n * TAU, r = cone(y) + 0.1; return [Math.sin(a) * r, y, Math.cos(a) * r]; }; tri3(b, p(i, 0.05), p(i + 1, 0.05), [0, 1.95, 0], i & 1 ? C('#66a24e') : C('#7fb35e'), (v) => v[1] * 0.012); } leaves(b, 5, (i) => { const y = 0.25 + i * 0.3, a = i * 2.4, r = cone(y) + 0.1; return [V(Math.sin(a) * r, y, Math.cos(a) * r), V(Math.sin(a), 0.3, Math.cos(a)).normalize()]; }, 0.5, c0, c1, 'notch'); stalk(b, 0, 1.7, 0, 0.45, 0.04, WM, 0); return b.geometry(true); }
   for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, sx = Math.sin(a), cz = Math.cos(a); stalk(b, sx * 0.46, -0.3, cz * 0.46, 2.55, 0.024, i ? WM : WL, 0, -sx * 0.5, -cz * 0.5, 0.02); }
-  leaves(b, 42, (i) => { const y = 0.1 + Math.pow(i / 42, 0.9) * 1.75, a = i * 2.05 + rng() * 0.5, r = cone(y) * (0.85 + rng() * 0.35) + 0.04; return [V(Math.sin(a) * r, y, Math.cos(a) * r), V(Math.sin(a), 0.25 + rng() * 0.4, Math.cos(a)).normalize()]; }, 0.27, c0, c1);
+  leaves(b, 42, (i) => { const y = 0.1 + Math.pow(i / 42, 0.9) * 1.75, a = i * 2.05 + rng() * 0.5, r = cone(y) * (0.85 + rng() * 0.35) + 0.04; return [V(Math.sin(a) * r, y, Math.cos(a) * r), V(Math.sin(a), 0.25 + rng() * 0.4, Math.cos(a)).normalize()]; }, 0.29, c0, c1, 'notch');
   for (let k = 0; k < 7; k++) { const y = 0.5 + rng() * 1.1, a = rng() * TAU, r = cone(y) + 0.13, x = Math.sin(a) * r, z = Math.cos(a) * r; tri3(b, [x - 0.03, y, z], [x + 0.03, y, z], [x, y - (k & 1 ? 0.2 : 0.1), z], k & 1 ? C('#8fb84e') : C('#e0604c'), () => 0.01); }   // pods and scarlet flowers
   return b.geometry(true);
 }
@@ -204,7 +239,11 @@ function bananaGeo(lod) {
   const b = new S.Builder(56), tr = C('#9aa05a'), t2 = C('#7c7440'), tc = new THREE.Color();
   for (const [i, [x, z, h]] of (lod ? [[0, 0, 2.3]] : [[0, 0, 2.4], [0.6, 0.4, 1.35]]).entries()) {
     b.add(S.tubeGeo([V(x, -0.35, z), V(x + 0.05, h * 0.55, z), V(x + 0.02, h, z)], [0.18, 0.13, 0.08], lod ? 4 : i ? 5 : 6, false), null, (v) => S.lerpC(t2, tr, v.y / h * 1.3, tc), { jitter: 0.12 });
-    blades(b, x, h - 0.1, z, lod ? 5 : i ? 5 : 7, h * 0.86, lod ? 0.3 : 0.27, 1.05, C('#4c9440'), C('#a8d468'), { seg: lod ? 2 : 3, sw: 0.02, rib: !lod, roll: 0.5 });
+    const c0 = C('#4a9640'), c1 = C('#a6d66a'), L = h * 0.88;   // the old leaves hang, the young ones arch, the newest stands up half unrolled; each is one long blade torn along its veins
+    if (lod) { broad(b, x, h - 0.12, z, 5, L, 0.34, 0.27, 0.0, 'paddle', c0, c1, { seg: 2, sw: 0.02 }); continue; }
+    broad(b, x, h - 0.16, z, i ? 3 : 4, L * 0.95, 0.26 + 0.05 * (1 - i), 0.12, -0.42, 'paddle', c0.clone().lerp(C('#b9a94c'), 0.12), c1.clone().lerp(C('#b9a94c'), 0.3), { seg: 4, a0: 0.5, sw: 0.02, roll: 0.9 });
+    broad(b, x, h - 0.08, z, i ? 3 : 4, L, 0.28 + 0.05 * (1 - i), 0.32, 0.12, 'paddle', c0, c1, { seg: 4, a0: 1.2, sw: 0.02, roll: 0.6 });
+    broad(b, x, h - 0.05, z, 1, L * 0.7, 0.12, 0.6, 0.98, 'paddle', c1, c1, { seg: 2, sw: 0.02 });
   }
   if (!lod) {   // the bunch hangs clear of the leaves on its bent stem, the bud under it
     stalk(b, 0.12, 1.45, 0.06, 0.85, 0.03, C('#8a9a50'), 0, 0.02, 0, 0.03);
@@ -299,9 +338,10 @@ const PROPS = {   // key: [make, material, casts, far look-alike, kind, farD]
   'field-rail': [() => railGeo(false), 'solid', true, () => railGeo(true), 'none', 700], 'field-hedge': [() => hedgeGeo(false), 'leaf', true, () => hedgeGeo(true), 'none'],
   'field-gate': [gateGeo, 'solid', true, null, 'none'], 'field-stile': [stileGeo, 'solid', true, null, 'none'],
   'crop-maize': [() => maizeGeo(false), 'sway', false, () => maizeGeo(true), 'cover', 450], 'crop-cane': [() => caneGeo(false), 'sway', false, () => caneGeo(true), 'cover', 600],
-  'crop-greens': [() => greensGeo(false), 'sway', false, () => greensGeo(true), 'cover', 320], 'crop-yams': [() => yamsGeo(false), 'sway', false, () => yamsGeo(true), 'cover', 320],
-  'crop-beans': [() => beansGeo(false), 'sway', false, () => beansGeo(true), 'cover', 400],
-  'crop-banana': [() => bananaGeo(false), 'sway', true, () => bananaGeo(true), 'tree'], 'crop-fruit': [() => fruitGeo(false), 'leaf', true, () => fruitGeo(true), 'tree'],
+  'crop-greens': [() => greensGeo(false), 'leaf', false, () => greensGeo(true), 'cover', 320], 'crop-yams': [() => yamsGeo(false), 'leaf', false, () => yamsGeo(true), 'cover', 320],
+  'crop-beans': [() => beansGeo(false), 'leaf', false, () => beansGeo(true), 'cover', 400],
+  'crop-banana': [() => bananaGeo(false), 'leaf', true, () => bananaGeo(true), 'tree'], 'crop-fruit': [() => fruitGeo(false), 'leaf', true, () => fruitGeo(true), 'tree'],
+  'crop-meadow': [() => meadowGeo(false), 'sway', false, () => meadowGeo(true), 'cover', 420],
   'crop-stook': [() => stookGeo(false), 'solid', true, () => stookGeo(true), 'tree'],
   woodpile: [woodpileGeo, 'solid', true, null, 'bush'], trough: [troughGeo, 'solid', true, null, 'bush'], skep: [skepGeo, 'solid', true, null, 'tree'], barrow: [barrowGeo, 'solid', true, null, 'bush'],
   creels: [creelsGeo, 'solid', true, null, 'bush'], scarecrow: [scarecrowGeo, 'solid', true, null, 'tree'],
@@ -316,7 +356,7 @@ export function frameAt(b, x, y, z, ry = 0) {
   return {
     M, b, ground: () => 0 /* the ground's height under (lx, lz) from the floor; landDress fills it in */, seed: Math.round(x * 3 + z * 7), stone: (lx, ly, lz, sx, sy, sz, c, k = 0.06, r = 0, rz = 0) => stone(b, M.clone().multiply(S.mat(lx, ly, lz, 0, r, rz, sx, sy, sz)), c, k),
     box: (lx, ly, lz, sx, sy, sz, c, rx = 0, r = 0, rz = 0) => b.add(S.unitBox, M.clone().multiply(S.mat(lx, ly, lz, rx, r, rz, sx, sy, sz)), c, { jitter: 0.06 }),
-    add: (geo, m, c, o) => b.add(geo, M.clone().multiply(m), c, o), quad: (p, q, r, s, c) => quad(b, w(p), w(q), w(r), w(s), c), at: (lx, lz) => { const p = w([lx, 0, lz]); return [p[0], p[2]]; },
+    add: (geo, m, c, o) => b.add(geo, M.clone().multiply(m), c, o), quad: (p, q, r, s, c) => quad(b, w(p), w(q), w(r), w(s), c), quad4: (p, q, r, s, cp, cq, cr, cs) => { for (const [v, c] of [[p, cp], [q, cq], [r, cr], [p, cp], [r, cr], [s, cs]]) { const e = w(v); b.pos.push(e[0], e[1], e[2]); b.col.push(c.r, c.g, c.b); b.sway.push(0); } },   /* a colour to each corner */ at: (lx, lz) => { const p = w([lx, 0, lz]); return [p[0], p[2]]; },
   };
 }
 const JOINT = C('#625a4e');
@@ -348,14 +388,38 @@ export function stoneWalls(F, w, d, y0, y1, pal, rng, sides = 'nsew', o = {}) {
   for (const [sx, sz, need] of [[1, 1, 'se'], [-1, 1, 'sw'], [1, -1, 'ne'], [-1, -1, 'nw']]) if (sides.includes(need[0]) && sides.includes(need[1])) for (let y = -1.0, i = 3 + ((sx + sz) >> 1); y < y1 - 0.12; i++) { const h = Math.min(0.42, y1 - y), l = i & 1; F.stone(sx * (x + 0.02 - (l ? 0.29 : 0.17)), y + h / 2, sz * (z + 0.02 - (l ? 0.17 : 0.29)), l ? 0.62 : 0.38, h - 0.02, l ? 0.38 : 0.62, pal[i % pal.length].clone().multiplyScalar(0.92 + rng() * 0.1), 0.03); y += h; }
 }
 /**
+ * The leaf thatch of a gable roof (as Brightwater's, regions/coral/surfaces.js): courses of bundles laid up the slope, each course over the head of the one
+ * below, every bundle its own length and shade, light at its frayed foot and dark where the next one covers it; a hanging fringe at the eaves, ragged
+ * verges, and over the ridge a bound roll of leaf held down by crossed sticks.
+ */
+function thatchCoat(F, { hw, hz, yE, yR, th, nc, sag, un, col, rng }) {
+  const up = Math.hypot(hz, yR - yE), rows = Math.max(4, Math.round(up / 0.42)), nb = Math.max(6, Math.round(2 * hw / 0.36)), ny = hz / up, nz = (yR - yE) / up, dk = col.clone().multiplyScalar(0.5), hi = col.clone().lerp(C('#f0dca4'), 0.35), lo = col.clone().lerp(C('#8f7040'), 0.5);
+  for (const s of [-1, 1]) {
+    const p = (x, t, l) => [x, yE + (yR - yE) * t + sag((x + hw) / (2 * hw) * nc) * Math.max(0, t) + l * ny, s * (hz * (1 - t) + l * nz)], F4 = (a, b, c, e, ca, cb, cc, ce) => (s > 0 ? F.quad4(a, b, c, e, ca, cb, cc, ce) : F.quad4(b, a, e, c, cb, ca, ce, cc));
+    const sheet = (l, c) => { for (let i = 0; i < nc; i++) { const x0 = -hw + 2 * hw * i / nc, x1 = -hw + 2 * hw * (i + 1) / nc; F4(p(x1, 0, l), p(x0, 0, l), p(x0, 1, l), p(x1, 1, l), c, c, c, c); } }; sheet(0, un);
+    for (let r = 0; r < rows; r++) for (let i = 0, off = r % 2 ? 0.5 : 0; i < nb + (r % 2); i++) {
+      const a = Math.max(-hw - 0.03, -hw + 2 * hw * (i - off) / nb), b = Math.min(hw + 0.03, -hw + 2 * hw * (i + 1 - off) / nb), t0 = r / rows, t1 = Math.min(1, (r + 1.15) / rows), j = () => -(r ? 0.04 + rng() * 0.13 : 0.06 + rng() * 0.16) / up;
+      const q = rng(), c = (q < 0.22 ? hi : q > 0.8 ? lo : col).clone().multiplyScalar(0.88 + rng() * 0.2), f = c.clone().multiplyScalar(1.06), h = c.clone().multiplyScalar(0.62), j0 = j(), j1 = j(), jm = Math.min(j0, j1) - (0.03 + rng() * 0.05) / up, m = (a + b) / 2, L0 = th + 0.07 - (r ? 0 : 0.03), L1 = th - 0.02;
+      F4(p(a, t0 + j0, L0), p(m, t0 + jm, L0 + 0.015), p(m, t1, L1), p(a, t1, L1), f, c, h, h); F4(p(m, t0 + jm, L0 + 0.015), p(b, t0 + j1, L0), p(b, t1, L1), p(m, t1, L1), c, f, h, h);
+      if (!r) F4(p(a, -0.02, 0), p(b, -0.02, 0), p(b, j1, L0), p(a, j0, L0), dk, dk, lo, lo);   // the thick cut edge under the fringe
+    }
+    for (const e of [-1, 1]) { const x = e * hw; for (let r = 0; r < rows; r++) { const a = p(x, r / rows, 0), b = p(x, (r + 1) / rows, 0), c = p(x + e * 0.02, (r + 1) / rows, th), d = p(x + e * 0.05, (r - 0.15) / rows, th + 0.06); if ((e > 0) === (s > 0)) F.quad4(a, b, c, d, dk, dk, lo, col); else F.quad4(b, a, d, c, dk, dk, col, lo); } }
+  }
+  const R = [[-0.34, -0.13], [-0.2, 0.09], [0, 0.15], [0.2, 0.09], [0.34, -0.13]], y = (x) => yR + th + sag((x + hw) / (2 * hw) * nc);
+  for (let i = 0; i < nc; i++) { const x0 = -hw - 0.06 + (2 * hw + 0.12) * i / nc, x1 = -hw - 0.06 + (2 * hw + 0.12) * (i + 1) / nc, w = 0.92 + rng() * 0.2, c = lo.clone().multiplyScalar(0.82 + rng() * 0.2), d = c.clone().multiplyScalar(0.8), at = (x, k) => [x, y(x) + R[k][1], R[k][0] * w * (hz > 1.5 ? 1 : 0.8)];
+    for (let k = 0; k < 4; k++) F.quad4(at(x0, k), at(x0, k + 1), at(x1, k + 1), at(x1, k), k ? c : d, k < 3 ? c : d, k < 3 ? c : d, k ? c : d);
+    const m = (x0 + x1) / 2; F.box(m, y(m) + 0.17, 0, 0.045, 0.045, 0.66, WD, 0, i % 2 ? 0.45 : -0.45); }
+}
+/**
  * A gable roof, ridge along x: two pitched slopes laid in courses with a real thickness (fascia, verges and a soffit), eaves and ridge a little
  * out of true, each patch its own tone. g: the gable ends' colour, or the walls' palette for stone gables, or null for none (a roof on posts).
  * o: { thatch: a thick ragged coat, moss: 0..1 }.
  */
 export function gableRoof(F, w, d, y, rise, col, g, over = 0.3, courses = 4, o = {}) {
-  const rng = mulberry(((w * 97 + d * 31 + y * 7 + (F.seed || 0)) * 1009) | 0), hw = w / 2 + over, hz = d / 2 + over, k = rise / (d / 2), yE = y - over * k, yR = y + rise, th = o.thatch ? 0.22 : 0.1, lap = o.thatch ? 0.07 : 0.05, rag = o.thatch ? 0.13 : 0.05, nc = Math.max(2, Math.round(2 * hw / (o.thatch ? 0.75 : 1.2)));
+  const rng = mulberry(((w * 97 + d * 31 + y * 7 + (F.seed || 0)) * 1009) | 0), hw = w / 2 + over, hz = d / 2 + over, k = rise / (d / 2), yE = y - over * k, yR = y + rise, th = o.thatch ? 0.22 : 0.1, lap = 0.05, rag = 0.05, nc = Math.max(2, Math.round(2 * hw / (o.thatch ? 0.75 : 1.2)));
   const un = col.clone().multiplyScalar(0.5), sag = (c) => -(o.sag ?? 0.022 * Math.min(4, w)) * Math.sin(Math.PI * c / nc), low = o.moss ?? 0.35;
-  for (const s of [-1, 1]) {
+  if (o.thatch) thatchCoat(F, { hw, hz, yE, yR, th, nc, sag, un, col, rng });
+  else for (const s of [-1, 1]) {
     const dy = [], dz = []; for (let c = 0; c <= nc; c++) { dy.push((rng() - 0.5) * rag); dz.push((rng() - 0.35) * rag * 1.4); }
     const p = (c, t, lift) => [-hw + 2 * hw * c / nc, yE + (yR - yE) * t + sag(c) * t + lift + (t === 0 ? dy[c] : 0), s * (hz * (1 - t) + (t === 0 ? dz[c] : 0))], face = (a, b, c, e, q) => (s > 0 ? F.quad(a, b, c, e, q) : F.quad(b, a, e, c, q));
     for (let i = 0; i < courses; i++) {
@@ -364,7 +428,7 @@ export function gableRoof(F, w, d, y, rise, col, g, over = 0.3, courses = 4, o =
         const q = col.clone().multiplyScalar(0.84 + 0.05 * i + rng() * 0.2); if (rng() < low * (0.8 - t0)) q.lerp(MOSS, 0.2 + rng() * 0.25);
         face(p(c, t0, th + lap), p(c + 1, t0, th + lap), p(c + 1, t1, th), p(c, t1, th), q); face(p(c, t0, i ? th - 0.01 : 0), p(c + 1, t0, i ? th - 0.01 : 0), p(c + 1, t0, th + lap), p(c, t0, th + lap), q.clone().multiplyScalar(0.72));
       }
-      for (const e of [0, nc]) { const a = p(e, t0, 0), b = p(e, t1, 0), c = p(e, t1, th), f = p(e, t0, th + lap), q = o.thatch ? col.clone().multiplyScalar(0.7) : un; if ((e > 0) === (s > 0)) F.quad(a, b, c, f, q); else F.quad(b, a, f, c, q); }
+      for (const e of [0, nc]) { const a = p(e, t0, 0), b = p(e, t1, 0), c = p(e, t1, th), f = p(e, t0, th + lap), q = un; if ((e > 0) === (s > 0)) F.quad(a, b, c, f, q); else F.quad(b, a, f, c, q); }
     }
     for (let c = 0; c < nc; c++) face(p(c + 1, 0, 0), p(c, 0, 0), p(c, 1, 0), p(c + 1, 1, 0), un);
   }
@@ -373,8 +437,7 @@ export function gableRoof(F, w, d, y, rise, col, g, over = 0.3, courses = 4, o =
     if (Array.isArray(g)) { if (s > 0) { stoneFace(F, x, z, x, 0, y, y, yR, g, rng); stoneFace(F, x, 0, x, -z, y, yR, y, g, rng); } else { stoneFace(F, x, -z, x, 0, y, y, yR, g, rng); stoneFace(F, x, 0, x, z, y, yR, y, g, rng); } }
     else { const n = Math.max(2, Math.round(d / 0.5)); for (let i = 0; i < n; i++) { const z0 = -z + d * i / n, z1 = -z + d * (i + 1) / n, h = (q) => y + rise * (1 - Math.abs(q) / z), c = g.clone().multiplyScalar(0.88 + rng() * 0.2); if (s > 0) F.quad([x, y, z1], [x, y, z0], [x, h(z0), z0], [x, h(z1), z1], c); else F.quad([x, y, z0], [x, y, z1], [x, h(z1), z1], [x, h(z0), z0], c); } }   // upright boards, cut to the rake
   }
-  for (let c = 0; c < nc; c++) F.box(-hw + 2 * hw * (c + 0.5) / nc, yR + th + 0.03 + (sag(c) + sag(c + 1)) / 2, 0, 2 * hw / nc + 0.03, o.thatch ? 0.16 : 0.1, o.thatch ? 0.52 : 0.26, col.clone().multiplyScalar(0.66 + rng() * 0.14), 0, 0, Math.atan2(sag(c + 1) - sag(c), 2 * hw / nc));
-  if (o.thatch) for (let i = 0; i < nc; i++) F.box(-hw + 2 * hw * (i + 0.5) / nc, yR + th + 0.12 + sag(i + 0.5), 0, 0.05, 0.05, 0.7, WD, 0, i % 2 ? 0.5 : -0.5);
+  if (!o.thatch) for (let c = 0; c < nc; c++) F.box(-hw + 2 * hw * (c + 0.5) / nc, yR + th + 0.03 + (sag(c) + sag(c + 1)) / 2, 0, 2 * hw / nc + 0.03, 0.1, 0.26, col.clone().multiplyScalar(0.66 + rng() * 0.14), 0, 0, Math.atan2(sag(c + 1) - sag(c), 2 * hw / nc));
 }
 /** A single-pitch roof over w by d, yb high at the back (-z) and yf at the front, with thickness and an uneven eave. */
 export function monoRoof(F, w, d, yb, yf, col, over = 0.28, o = {}) {
@@ -657,7 +720,7 @@ function* buildField(K, plan, f, trails, rng) {
       if (postAt(K, p)) landPier(K, p[0], p[1], ry, K.landPal, -0.5 * tb * patch(K, p, 11));
     } else if (ks.includes('hedge')) { if (postAt(K, p, 'h')) K.sc.add('field-hedge', p[0], (H(p[0], p[1]) ?? 0) - 0.1, p[1], { ry: ry + 0.8, sz: 0.55, sx: 1.05, sy: 1.02, c: new THREE.Color().setScalar(0.95 + rng() * 0.1) }); } else if (postAt(K, p)) landPost(K, p[0], p[1], ry, 1.22, 0.15);
   }
-  const cr = CROPS[f.crop]; if (!cr) return;
+  const cr = CROPS[f.crop || f.sow]; if (!cr) return;
   const B = boxOfPts(f.pts, 0), a = f.rows ?? 0, dx = Math.sin(a), dz = Math.cos(a), cx = (B[0] + B[1]) / 2, cz = (B[2] + B[3]) / 2, R = Math.hypot(B[1] - B[0], B[3] - B[2]) / 2, row = f.row || cr.row, step = f.step || cr.step, jit = cr.jit ?? 0.12, margin = f.margin ?? (cr.r ? 2.2 : 1.6), even = f.even ?? 0, low = f.crop === 'greens' || f.crop === 'yams', half = cr.r ? 0.3 : 0.7;
   const mids = gates.map((g) => { const p = f.pts[g.e], q = f.pts[(g.e + 1) % n]; return [p[0] + (q[0] - p[0]) * g.t, p[1] + (q[1] - p[1]) * g.t]; }), near = trails.filter((T) => T.x1 > B[0] - 2 && T.x0 < B[1] + 2 && T.z1 > B[2] - 2 && T.z0 < B[3] + 2), blds = (plan.buildings || []).filter((b) => b.x > B[0] - 6 && b.x < B[1] + 6 && b.z > B[2] - 6 && b.z < B[3] + 6), prs = (plan.props || []).filter((b) => b.x > B[0] - 2 && b.x < B[1] + 2 && b.z > B[2] - 2 && b.z < B[3] + 2);
   for (let u = -R; u <= R; u += row) for (let v = -R; v <= R; v += step) {
@@ -676,7 +739,7 @@ function* buildField(K, plan, f, trails, rng) {
 }
 /** Draw calls the plan's own props may need (near set, shadow set and look-alike of each key), to tell whether a second wall model fits. */
 function planCalls(plan) {
-  const keys = new Set((plan.props || []).map((p) => p.key)); for (const f of plan.fields || []) { for (const k of Array.isArray(f.edge) ? f.edge : [f.edge]) if (k) keys.add('field-' + k); if (CROPS[f.crop]) keys.add(CROPS[f.crop].key); for (const g of f.gates || []) if (g.kind !== 'gap') keys.add(g.kind === 'stile' ? 'field-stile' : 'field-gate'); }
+  const keys = new Set((plan.props || []).map((p) => p.key)); for (const f of plan.fields || []) { for (const k of Array.isArray(f.edge) ? f.edge : [f.edge]) if (k) keys.add('field-' + k); if (CROPS[f.crop || f.sow]) keys.add(CROPS[f.crop || f.sow].key); for (const g of f.gates || []) if (g.kind !== 'gap') keys.add(g.kind === 'stile' ? 'field-stile' : 'field-gate'); }
   if (keys.has('field-wall')) keys.add('field-wallb'); let n = 2; for (const k of keys) { const d = PROPS[k]; n += d ? 1 + (d[2] ? 1 : 0) + (d[3] ? 1 : 0) : 2; } return n;
 }
 /** Build the island's plan. Returns (x, z, r) -> true on its plots (flora.js keeps its layers off them), or null when the island has no plan. */

@@ -236,13 +236,14 @@ export function coralLook(sh, holes = false) {
 // What grows on it lies in patches with ragged edges, each with its own colour, height and grain, as a living reef is covered: coralline
 // algae on the sides, living coral on the tops and shoulders, turf, sponge. The colours are the reef's own (REEF_SCHEMES, uReefC). The
 // patches show as far as the reef does (one look-up from each side); beds, cracks and grain end where they could not be seen.
+const ABOVE = `if (uTwUw.x < 0.5 && uTwRefl < 0.5 && coWet > 0.0) {   // from above the water: a canopy of colonies, thinning out where sand lies against its foot
+      vec2 ti; vec3 nw = normalize(vTwNormal); float rim = smoothstep(0.30, 0.46, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)));
+      vec4 k = coCanopy(vTwWorld, coWx, coWy, nw, rim, vec3(0.0), 0.0, ti); k.a *= coWet;
+      diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.78, 0.66, 0.42), rim * coWet), k.rgb, k.a); coMask = k.a; normal = normalize(normal + (viewMatrix * vec4(ti.x, 0.0, ti.y, 0.0)).xyz * k.a);`;
 const ROCK_FRAG = (wet) => `#include <normal_fragment_maps>
   {
     float coD = length(vTwWorld - cameraPosition), coW0 = 1.0 - smoothstep(110.0, 190.0, coD)${wet ? ', coWet = smoothstep(0.3, -0.7, vTwWorld.y)' : ', coWet = 1.0'}, coN1 = (1.0 - smoothstep(26.0, 60.0, coD)) * coWet; coW0 *= coWet; vec2 coWx = dFdx(vTwWorld.xz), coWy = dFdy(vTwWorld.xz);
-    if (uTwUw.x < 0.5 && uTwRefl < 0.5 && coWet > 0.0) {   // from above the water: a canopy of colonies, thinning out where sand lies against its foot
-      vec2 ti; vec3 nw = normalize(vTwNormal); float rim = smoothstep(0.30, 0.46, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)));
-      vec4 k = coCanopy(vTwWorld, coWx, coWy, nw, rim, vec3(0.0), 0.0, ti); k.a *= coWet;
-      diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.78, 0.66, 0.42), rim * coWet), k.rgb, k.a); coMask = k.a; normal = normalize(normal + (viewMatrix * vec4(ti.x, 0.0, ti.y, 0.0)).xyz * k.a);
+    ${ABOVE}
     } else if (coW0 > 0.0) {
       vec3 n = normalize(vCoN), w = coW(n), dx = dFdx(vCoO), dy = dFdy(vCoO); vec4 b = coTri(vCoO, w, dx, dy, 0.17), s = vec4(0.5); if (coN1 > 0.0) s = mix(s, coTri(vCoO, w, dx, dy, 0.93), coN1);
       float side = 1.0 - smoothstep(0.55, 0.9, n.y), foot = smoothstep(0.54, 0.40, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)));   // (pale: sand lies against its foot, little grows)
@@ -280,6 +281,30 @@ const PLACE_V = `#include <begin_vertex>
   #endif`;
 /** wet: the rock also stands above the water, where it keeps the look it has. */
 export function rockLook(sh, wet = false) { sh.uniforms.uReefC = CRUST; surface(sh, ROCK_FRAG(wet === true), 'uniform vec3 uReefC[5];', CANOPY_GLSL, CANOPY_MASK); }
+// Cut stone under water (opensea-sunk.js): a wall is a wall first. The stone keeps its own colour, cooled and mottled; turf and silt lie on what is
+// flat, weed stains run down the faces, and only here and there has a crust taken hold. All of it is broad: a face a few metres off must not be busy.
+const STONE_FRAG = `#include <normal_fragment_maps>
+  {
+    float coD = length(vTwWorld - cameraPosition), coWet = smoothstep(0.3, -0.7, vTwWorld.y), coW0 = coWet; vec2 coWx = dFdx(vTwWorld.xz), coWy = dFdy(vTwWorld.xz);
+    ${ABOVE}
+    } else if (coW0 > 0.0) {
+      vec3 n = normalize(vCoN), w = coW(n), dx = dFdx(vCoO), dy = dFdy(vCoO); vec4 b = coTri(vCoO, w, dx, dy, 0.11), s = coTri(vCoO + 3.7, w, dx, dy, 0.47);
+      float up = smoothstep(0.5, 0.85, n.y), sd = 1.0 - smoothstep(0.2, 0.5, abs(n.y)), fine = 1.0 - smoothstep(18.0, 45.0, coD);
+      vec2 q = vec2(dot(vCoO.xz, vec2(n.z, -n.x)) * 0.31, vCoO.y * 0.045); float st = texture2D(uCoTex, q).a;
+      vec3 c = diffuseColor.rgb * vec3(0.74, 0.78, 0.70) * (0.72 + 0.5 * s.a) * (0.80 + 0.4 * b.a);
+      c = mix(c, c * vec3(0.46, 0.56, 0.40), sd * smoothstep(0.50, 0.66, st + (s.a - 0.5) * 0.15));                              // weed stains, downward
+      float p1 = smoothstep(0.585, 0.635, b.a + (s.a - 0.5) * 0.20) * (1.0 - up), p2 = smoothstep(0.625, 0.66, b.b * 0.5 + b.g * 0.2 + s.a * 0.3) * (1.0 - 0.6 * up);
+      float lum = 0.45 + 1.3 * dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+      c = mix(c, vec3(0.42, 0.24, 0.25) * lum * (0.75 + 0.5 * s.a), p1 * 0.34); c = mix(c, vec3(0.58, 0.32, 0.12) * lum * (0.75 + 0.5 * s.a), p2 * 0.5);
+      float turf = up * smoothstep(0.30, 0.55, s.a * 0.5 + b.a * 0.5);
+      c = mix(c, mix(vec3(0.17, 0.17, 0.06), vec3(0.36, 0.33, 0.20), smoothstep(0.42, 0.62, b.a * 0.6 + s.b * 0.2 + s.a * 0.2)) * (0.7 + 0.6 * s.a), turf * 0.8);
+      c *= 1.0 - 0.25 * fine * (p1 * (1.0 - p1) + p2 * (1.0 - p2)) * 4.0;
+      diffuseColor.rgb = mix(diffuseColor.rgb, max(c, 0.0), coWet);
+      // (no bend of the light here: a flat dressed face lies close to the edge of a shade step, and a bend of a few degrees broke that edge into little squares)
+    }
+  }`;
+/** Cut stone, wet and dry: above the water it keeps the look it has, and from above the water what is under it does too. */
+export function stoneLook(sh) { sh.uniforms.uReefC = CRUST; surface(sh, STONE_FRAG, 'uniform vec3 uReefC[5];', CANOPY_GLSL, CANOPY_MASK); }
 /** The flat patches under a home reef's clusters (corals.js): seen from above a canopy of colonies in the cluster's colour, ragged at the rim (aRim: 0 in the middle, 1 at the edge). */
 export function patchLook(sh) {
   sh.uniforms.uReefC = CRUST;

@@ -81,7 +81,7 @@ export const BARQUE = {
   // (with room for the chart on the step under the deck forward of it), the companion and skylight in wells to the roof
   // xs 2.0: a saloon about 4 m across between the settees; walkFwd: you walk on through the door into the hold and the half
   // deck (cabins.js walkForward), the doorways wide enough for it (doorW, part.w)
-  cabin: { sole: 0.55, za: -0.41, zf: 5.2, xs: 2.0, seat: 0.96, shelf: 1.41, berth: 1.0, ladder: 0.12, hatch: 0.58, walkZ1: 4.6, head: 2.55, walkFwd: {},
+  cabin: { carpet: true, sole: 0.55, za: -0.41, zf: 5.2, xs: 2.0, seat: 0.96, shelf: 1.41, berth: 1.0, ladder: 0.12, hatch: 0.58, walkZ1: 4.6, head: 2.55, walkFwd: {},
     fwd: { z1: 16.6, step: 0.1, name: 'hold', door: 'door', doorX: 0.45, doorW: 0.45, hatch: [9.6, 11.4], part: { z: 12.6, name: 'half deck', dx: 0.6, w: 0.45 } } },
   // ── her lines and rig (ship.js RIG). Boat frame: +z forward, the stern at z -3.3, her stem at -3.3 + L. ──
   rig: {

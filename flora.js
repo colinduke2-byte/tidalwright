@@ -412,11 +412,11 @@ function dryscrubGeo(lod) {
   const b = new S.Builder(813), rng = b.rng, M = [[0, 0.72, 0, 0.85, 0.72]];
   for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + rng() * 0.9, r = 0.52 + rng() * 0.24; M.push([Math.sin(a) * 0.62, r * 0.72, Math.cos(a) * 0.62, r * 1.2, r * 0.9]); }   // a mound, branched from the ground
   crownOf(b, lod, M, { g: col('#516d3d'), hi: col('#aec580'), cells: ['bushy'], n: [13, 5], size: [[0.6, 0.96], [0.9, 1.3]], belly: 0.85, sway: (v) => Math.max(0, v.y) * 0.02, lo: true });
-  if (!lod) for (let k = 0; k < 4; k++) { const a = rng() * TAU, d = 0.2 + rng() * 0.6; b.add(OCT, S.mat(Math.sin(a) * d, 1.42 - d * d * 0.7, Math.cos(a) * d, 0, 0, 0, 0.055), col('#f2d23a'), { sway: () => 0.02 }); }
+  if (!lod) for (let k = 0; k < 4; k++) { const a = rng() * TAU, d = 0.2 + rng() * 0.6; b.add(OCT, S.mat(Math.sin(a) * d, 1.3 - d * d * 0.7, Math.cos(a) * d, 0, 0, 0, 0.045), col('#f2d23a'), { sway: () => 0.02 }); }
   return b.geometry(true);
 }
 /** Buttonwood (Conocarpus erectus): the salt-wind tree of the cays and the downs, a twisted grey trunk leaning down wind, flat-topped
- *  crowns of grey-green leaves (the silver form, sericeus, on the most exposed ground), button seed heads. Leans toward +x like windtree. */
+ *  crowns of grey-green leaves (the silver form, sericeus, on the most exposed ground). Its button seed heads are too small to see: drawn as dark gems they stood in the air over the crown. Leans toward +x like windtree. */
 function buttonwoodGeo(lod) {
   const b = new S.Builder(814), rng = b.rng, bark = col('#6f6658'), barkL = col('#9a907e'), tc = new THREE.Color();
   b.add(S.tubeGeo([new V3(0, -0.25, 0), new V3(0.35, 0.9, 0.05), new V3(1.0, 1.8, -0.05), new V3(1.8, 2.5, 0.05)], [0.22, 0.17, 0.12, 0.07], lod ? 3 : 6, false), null, (v) => lerpC(bark, barkL, v.y / 3, tc));
@@ -424,7 +424,6 @@ function buttonwoodGeo(lod) {
   // one wind-combed roof rising down wind, close over the trunk on the weather side, its shelves run together
   crownOf(b, lod, [[1.9, 2.95, 0.05, 1.7, 0.75, 1.45], [0.7, 2.45, -0.65, 1.2, 0.55, 1.05], [0.6, 2.3, 0.95, 1.15, 0.52, 1.0], [2.9, 2.65, 0.5, 1.1, 0.5, 1.0]],
     { g: col('#56704a'), hi: col('#b6c89a'), cells: ['bushy', 'glossy'], n: [15, 5], size: [[0.65, 1.0], [1.1, 1.6]], belly: 0.85, sway: swayUp(1.6, 0.03), lo: true });
-  if (!lod) for (let k = 0; k < 4; k++) { const a = rng() * TAU, d = 0.5 + rng() * 0.8; b.add(OCT, S.mat(1.5 + Math.sin(a) * d, 3.2 + rng() * 0.3, Math.cos(a) * d, 0, 0, 0, 0.06), col('#6a4a34'), { sway: () => 0.04 }); }
   return b.geometry(true);
 }
 /** Turk's cap cactus (Melocactus intortus): a squat ribbed green barrel on bare rock, crowned with a woolly red cap. */
