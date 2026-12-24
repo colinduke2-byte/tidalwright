@@ -155,7 +155,7 @@ export function* planGreenSteps(L, H, yards, over = () => false) {
   cand.sort((a, b) => a[3] - b[3]);   // in no order one can see
   for (const [u, v, h, e] of cand) { if (more >= FILL.most) break; const k = kindAt(u, v, h); if (plant(k, u, v, 0.78 + 0.34 * hash(e, h, 215), 0, FILL.apart)) more++; if (over()) yield 'green:plan'; }
   // 3. gorse and bramble at the hedges' feet and on the rough ground
-  for (const q of hedges) if (hash(q.seed, 221) < 0.3) { const e = hash(q.seed, 222) < 0.5 ? -1 : 1, x = q.x + Math.sin(q.rot) * e * 0.85, z = q.z + Math.cos(q.rot) * e * 0.85; if (clear(x, z) && !near(built, x, z, 0.8) && !near(wayR, x, z, 0.7) && !near(bedR, x, z, 0.3)) tufts.push({ k: hash(q.seed, 223) < 0.45 ? 'gorse' : 'bramble', x, z, y: H(x, z), s: 0.8 + 0.5 * hash(q.seed, 224) }); }
+  for (const q of hedges) { if (over()) yield 'green:plan'; if (hash(q.seed, 221) < 0.3) { const e = hash(q.seed, 222) < 0.5 ? -1 : 1, x = q.x + Math.sin(q.rot) * e * 0.85, z = q.z + Math.cos(q.rot) * e * 0.85; if (clear(x, z) && !near(built, x, z, 0.8) && !near(wayR, x, z, 0.7) && !near(bedR, x, z, 0.3)) tufts.push({ k: hash(q.seed, 223) < 0.45 ? 'gorse' : 'bramble', x, z, y: H(x, z), s: 0.8 + 0.5 * hash(q.seed, 224) }); } }
   // 4. the shingle bank and the head of the inlet: thrift, sea beet, a few reeds where the stream comes down
   const Q = L.streets.quay.pts; let k = 0;
   for (let u = -11; u < 30; u += 1.15) for (let v = -44; v < 48; v += 1.15) {

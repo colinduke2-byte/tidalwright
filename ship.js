@@ -2675,7 +2675,7 @@ function* buildUpgradePartsSteps(B, D, G, up, glass) {
     hang(B, 'lift', all, () => { for (const sx of [1, -1]) B.rod(V(lx + sx * 0.15, y + 0.14, z - 0.29), V(lx + sx * 0.15, y + 0.03, z - 0.2), 0.02, 0.02, C.metal, 5, true); });   // the hand-holds bend down onto the platform
   }
   if (DUE()) yield;
-  for (let k = 0; k < (up.rods | 0) * 2; k++) {   // rod holders clamped to the taffrail, rods fanned out over the quarters, under the booms
+  for (let k = 0; k < (up.rods | 0) * 2; k++) { if (DUE()) yield;   // rod holders clamped to the taffrail, rods fanned out over the quarters, under the booms
     const sx = k % 2 ? -1 : 1, i = k >> 1, x = sx * (bq - ((G.rods ? G.rods[0] : [0.12, 0.56, 0.5, 0.5][t]) + (G.rods ? G.rods[1] : 0.3) * i) * (HL.ctr ? bq / beam0(-3.05) : 1)), z = -3.125 + sternD();   // (a counter's narrower rail: spaced in proportion)   // clear of the backstay's legs (G.rods: a narrow transom's own spacing)
     B.tag('rodholders'); D.tag('rodholders');
     B.rod(V(x, ry - 0.2, z), V(x + sx * 0.04, ry + 0.1, z - 0.06), 0.024, 0.024, C.metal, 7);   // its clamp on the taffrail
@@ -2696,6 +2696,7 @@ function* buildUpgradePartsSteps(B, D, G, up, glass) {
       const [xo, y, z0, ww = 0.36] = fit(0.44 * pk), [zc, dz] = shipTank(z0, (t ? 0.62 : 0.5) * pk);
       GEAR.roundBox(B, ww, 0.34 * pk, dz, '#2a7fa6', xo, y + 0.17 * pk, zc, 0.06); if (!wellLid(B, D, G, xo, y + 0.34, zc, ww, dz, dz)[0]) { GEAR.roundBox(B, ww + 0.03 * pk, 0.04 * pk, dz + 0.03 * pk, '#f4f1ea', xo, y + 0.36 * pk, zc, 0.07); D.box(ww * 0.45, 0.012, dz * 0.48, '#7fd3e8', xo, y + 0.385 * pk, zc); }
       D.rod(V(xo, y + 0.3 * pk, zc + dz / 2), V(xo, y + 0.02, zc + dz / 2 + 0.14 * pk), 0.014 * pk, 0.014 * pk, C.dark, 4); }
+    if (DUE()) yield;
     if (up.icebox) { B.tag('icebox'); D.tag('icebox');
       const [xo, y, z0, ww = 0.36] = fit(0.46 * pk), [zc, dz] = shipTank(z0, (t ? 0.72 : 0.5) * pk);
       GEAR.roundBox(B, ww, 0.36 * pk, dz, '#f4f1ea', -xo, y + 0.18 * pk, zc, 0.05); const [L, ox, oy, oz] = iceLid(B, D, G, -xo, y + 0.36 * pk, zc, ww, dz);
@@ -3387,6 +3388,7 @@ function* buildShipsBoatSteps(G, base, mat) {
   // under her lowest point over the chock's width: no clash.
   { const P = probe.geometry.attributes.position, I = probe.geometry.index, n = I ? I.count : P.count, ix = (i) => (I ? I.getX(i) : i);
     for (const k of kz) {
+      yield;
       // centred on the nearest of her own bottom stations (a vertex of hers then sits right over the chock's top), and the top
       // put under her skin wherever it spans the chock's footprint (her bottom sampled through its triangles, not only at corners)
       let best = Infinity, lowV = Infinity;
@@ -3394,6 +3396,7 @@ function* buildShipsBoatSteps(G, base, mat) {
       if (best < Infinity) k.z = best;
       let lo = k.y;
       for (let t = 0; t < n; t += 3) {
+        if (t % 6000 === 0) yield;
         const a = ix(t), b = ix(t + 1), c = ix(t + 2), ax = P.getX(a), az = P.getZ(a), bx = P.getX(b), bz = P.getZ(b), cx = P.getX(c), cz = P.getZ(c);
         if (Math.min(az, bz, cz) > k.z + 0.08 || Math.max(az, bz, cz) < k.z - 0.08 || Math.min(ax, bx, cx) > k.w + 0.06 || Math.max(ax, bx, cx) < -k.w - 0.06) continue;
         const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-12) continue;
@@ -4037,18 +4040,23 @@ export function refitBoatModel(model, LOOK, spec = {}) { return drain(refitSteps
 // next part, so the player's boat or another built in between is not changed and does not change this one. The last call leaves the
 // roller where the fit-out puts it, as refitBoatModel does (boatkit.js puts the player's back). Other boats refit in fewer parts.
 export const REFIT_STEPS_MAX = 16;   // no fit-out takes more parts than this (tests/perf/build-steps-node.mjs; boatkit.js kitWarm)
-export function refitBoatModelSteps(model, LOOK, spec = {}) {
-  const gen = refitSteps(model, LOOK, spec, true);
+// hold: every part is built beside the boat, which stays whole and as she was; then job.ready is true and step does nothing more
+// until job.fit() puts the new parts on her, in one go (shipyard.js builds the next boat so while the player looks at the slip).
+export function refitBoatModelSteps(model, LOOK, spec = {}, { hold = false } = {}) {
+  const gen = refitSteps(model, LOOK, spec, true, hold);
   const grab = () => ({ C: { ...C }, HL, FIN: { ...FIN }, R: { ...ROLLER } });
   const put = (st) => { Object.assign(C, st.C); HL = st.HL; Object.assign(FIN, st.FIN); Object.assign(ROLLER, st.R); };
-  let mine = null, done = null;
-  return {
+  let mine = null, done = null, held = false;
+  const job = {
+    get ready() { return held; },
+    /** Put her new parts on: what is still to be built is built first. Returns the boat. */
+    fit() { while (!held && !done) job.step(); held = false; while (!done) job.step(); return done; },
     /** ms: about how long to build for (none: one of the parts above). Returns the finished boat, else null. */
     step(ms) {
-      if (done) return done;
+      if (done || held) return done;
       const outer = grab(); if (mine) put(mine);
       let r = null;
-      try { slice(ms, () => (r = gen.next()).done); }
+      try { slice(ms, () => { r = gen.next(); return r.done || (held = r.value === READY); }); }
       finally {   // (on a throw the caller's state comes back too)
         if (r && r.done) { done = r.value; mine = null; Object.assign(C, outer.C); HL = outer.HL; Object.assign(FIN, outer.FIN); }   // (the roller as she left it)
         else { mine = grab(); put(outer); }
@@ -4056,6 +4064,7 @@ export function refitBoatModelSteps(model, LOOK, spec = {}) {
       return done;
     },
   };
+  return job;
 }
 // Finer still, for a caller with a clock: job.step(ms) runs on until about ms have gone (at least one slice), stopping wherever a
 // builder asks DUE(); with no ms the parts are the old ones. DUE answers no outside such a step, so every other caller's generators
@@ -4067,7 +4076,31 @@ function slice(ms, next) {   // next(): one step of a job, true when it is finis
   try { for (;;) if (next() || due()) return; } finally { DUE = outer; }
 }
 function drain(gen) { let r; do r = gen.next(); while (!r.done); return r.value; }
-function* refitSteps(model, LOOK, spec, fine) {
+// She is built beside the boat as she is: `model` in here is a stage that reads through to the boat (its prototype) and takes every
+// field written, `root`, `hidden` and `tiller` are groups of its own, and what would show on the boat at once (the paint of a kept
+// material, where a streamer flies) waits in `late`. The last lines take the old parts off and put all of it on her together, so
+// a fit-out over several frames (hold: refitBoatModelSteps) leaves her whole and as she was until then.
+const READY = {};   // yielded once, when hold: all is built and nothing of the boat has changed yet
+const stageOf = (boat) => {
+  const at = (o) => ({ position: o.position.clone(), rotation: o.rotation.clone(), scale: o.scale.clone(), material: o.material }), sailor = boat.captain.children[0];
+  return Object.assign(Object.create(boat), { root: new THREE.Group(), hidden: new THREE.Group(), tiller: new THREE.Group(), captain: { position: boat.captain.position.clone(), children: sailor ? [{ position: sailor.position.clone() }] : [] },
+    pennant: at(boat.pennant), ensign: at(boat.ensign), burgee: at(boat.burgee), lantern: at(boat.lantern), fadeMats: [], plateTex: null });
+};
+const STAGED = ['root', 'hidden', 'tiller', 'captain', 'pennant', 'ensign', 'burgee', 'lantern', 'fadeMats'];   // (not fields to copy over: what is on them is)
+/** The boat as she will be once her new parts are on, for whoever measures her before that (hold, a generator function (view, due)): `root` has
+ *  what stays on her and the parts to come, each where it will be. */
+function viewOf(boat, model, owned) {
+  const outer = boat.root, stage = model.root, stand = new Map(), parts = [...owned];
+  for (const k of ['pennant', 'ensign', 'burgee', 'lantern']) { const c = boat[k].clone(); c.position.copy(model[k].position); c.rotation.copy(model[k].rotation); c.scale.copy(model[k].scale); stand.set(boat[k], c); stage.add(c); }
+  model.tiller.name = boat.tiller.name; model.tiller.visible = boat.tiller.visible; stand.set(boat.tiller, model.tiller); stage.add(model.tiller);
+  stage.matrixAutoUpdate = false;
+  const old = new Set(boat.owned || []), children = [...outer.children.filter((c) => !old.has(c)).map((c) => stand.get(c) || c), ...parts];
+  const root = { children, userData: { stow: model.extra.stow }, matrixWorld: outer.matrixWorld,
+    updateMatrixWorld() { outer.updateMatrixWorld(true); stage.matrix.copy(outer.matrixWorld); stage.updateMatrixWorld(true); }, traverse(f) { for (const c of children) c.traverse(f); } };
+  return { root, detail: model.detail, rig: model.rig, jib: model.jib, boomPivot: model.boomPivot, extra: model.extra, captain: boat.captain, hidden: boat.hidden, capY: model.captain.position.y };
+}
+function* refitSteps(boat, LOOK, spec, fine, hold = false) {
+  const model = stageOf(boat), late = [];
   const tier = clamp(spec.tier | 0, 0, RIG.length - 1), G = RIG[tier], up = spec.up || {}, look = spec.look || {}, root = model.root;
   const keepC = { ...C };
   HULLS.paintAsBuilt(C, tier, look);   // her own paint as built (hulls.js), where the player has not painted her
@@ -4085,18 +4118,9 @@ function* refitSteps(model, LOOK, spec, fine) {
   const headBand = plainSails || G.canvas || LV.jib ? bandCol : C.main;   // headsails in the sloop's colours: the red jib cloth with a white band
   const pattern = look.pattern | 0;
   // What stays: materials (so nothing recompiles), the three groups other modules hold, the streamers.
-  const M = model.mats || (model.mats = { hull: model.hull.material, rig: model.rig.material, tellR: model.tellMain.material, tellG: model.tellJibS.material,
-    rope: model.ropes.mesh.material, tiller: model.tiller.children[0].material, plate: null });
-  // Only what this file put on the boat is taken off again (crew.js hangs its seats on the same group).
-  if (!model.owned) model.owned = root.children.filter((c) => c === model.hull || c === model.detail || c === model.rig || c === model.boomPivot || c === model.jib
-    || c === model.tellJibP || c === model.tellJibS || c === model.ropes.mesh || (c.isMesh && (c.material === model.lanternMat || c.material === model.navMat || (c.material.map && c.geometry.type === 'PlaneGeometry'))));
-  if (!model.hidden) { model.hidden = new THREE.Group(); model.hidden.visible = false; model.hidden.name = 'ship-stowed'; }
-  for (const c of model.owned) { root.remove(c); disposeTree(c); if (c.material && c.material.map && c.geometry.type === 'PlaneGeometry' && c.material !== M.plate) c.material.dispose(); }
+  const M = boat.mats || (boat.mats = { hull: boat.hull.material, rig: boat.rig.material, tellR: boat.tellMain.material, tellG: boat.tellJibS.material,
+    rope: boat.ropes.mesh.material, tiller: boat.tiller.children[0].material, plate: null });
   const owned = model.owned = [], add = (o) => { root.add(o); owned.push(o); return o; };
-  for (const c of [...model.hidden.children]) { model.hidden.remove(c); disposeTree(c); }
-  for (const c of [...model.tiller.children]) { model.tiller.remove(c); disposeTree(c); }
-  if (model.plateTex) { model.plateTex.dispose(); model.plateTex = null; }
-  if (model.hidden.parent !== root) root.add(model.hidden);
   HL = G.lines;
   ROLLER.x = G.gaff ? G.rollerX || 0.2 : 0.13; ROLLER.y = tier ? sheerAt(G.bow - 0.05) + 0.02 : 0.93; ROLLER.z = tier ? G.bow + 0.2 : 3.88;
   if (G.small) { ROLLER.x = 0.05; ROLLER.y = sheerAt(G.bow - 0.05) + 0.03; ROLLER.z = G.bow + 0.1; }
@@ -4114,14 +4138,14 @@ function* refitSteps(model, LOOK, spec, fine) {
     if (G.small === 'outrigger') yield* OUTRIG.buildOutriggerSteps(HB_, DB, RB, up, glass, G, OKIT, fine);   // (outrigger.js)
     else if (G.small === 'fjordboat') yield* FJORD.buildFjordBoatSteps(HB_, DB, RB, up, glass, G, OKIT, fine);   // (fjordboat.js; in parts when fine)
     else if (G.small) { yield* (G.small === 'dinghy' ? buildDinghySteps : buildSkiffSteps)(HB_, DB, RB, smallBase(up), glass, G); yield* buildSmallTiersSteps(HB_, DB, G, up); }
-    else if (G.cat) FLEET.buildCatHulls(HB_, G, KIT, (L) => { const s = HL; HL = L; buildBigHull(HB_); HL = s; });   // (each of her hulls is drawn as a keelboat's)
-    else if (G.yacht) YACHT.buildHull(HB_, G, KIT);   // (her overhangs: her paint bands follow the water, not her keel)
+    else if (G.cat) yield* FLEET.buildCatHulls(HB_, G, KIT, function* (L) { const s = HL; HL = L; yield* buildBigHullSteps(HB_); HL = s; });   // (each of her hulls is drawn as a keelboat's)
+    else if (G.yacht) yield* YACHT.buildHull(HB_, G, KIT, () => DUE());   // (her overhangs: her paint bands follow the water, not her keel)
     else yield* buildHullSteps(HB_);
     if (DUE()) yield;
     if (G.small) { /* an open boat: everything is built above */ }
     else if (tier === 0) { yield* buildFittingsSteps(HB_, glass); yield* buildDetailsSteps(DB, up); yield* buildRigSteps(RB, DB); }
     else {
-      if (G.cat) FLEET.buildCatDeck(HB_, DB, G, KIT, glass); else { yield* buildBigFittingsSteps(HB_, G, glass, DB); yield* buildBigDetailsSteps(DB, G); } if (DUE()) yield; if (DUE()) yield; if (G.smack) buildSmackGear(HB_, DB, G); if (DUE()) yield; if (G.lugger) FLEET.buildLuggerGear(HB_, DB, G, KIT); if (DUE()) yield; if (G.junk) JUNKS.buildJunkGear(HB_, DB, G, KIT); if (DUE()) yield; if (G.ketch) KETCH.buildKetchGear(HB_, DB, G, KIT, glass); if (DUE()) yield; if (G.brig) BRIGS.buildBrigGear(HB_, DB, RB, G, KIT); if (DUE()) yield; if (G.barque) BARQUES.buildBarqueGear(HB_, DB, RB, G, KIT);
+      if (G.cat) yield* FLEET.buildCatDeck(HB_, DB, G, KIT, glass, () => DUE()); else { yield* buildBigFittingsSteps(HB_, G, glass, DB); yield* buildBigDetailsSteps(DB, G); } if (DUE()) yield; if (DUE()) yield; if (G.smack) buildSmackGear(HB_, DB, G); if (DUE()) yield; if (G.lugger) FLEET.buildLuggerGear(HB_, DB, G, KIT); if (DUE()) yield; if (G.junk) JUNKS.buildJunkGear(HB_, DB, G, KIT); if (DUE()) yield; if (G.ketch) KETCH.buildKetchGear(HB_, DB, G, KIT, glass); if (DUE()) yield; if (G.brig) BRIGS.buildBrigGear(HB_, DB, RB, G, KIT); if (DUE()) yield; if (G.barque) yield* BARQUES.buildBarqueGear(HB_, DB, RB, G, KIT, () => DUE());
       // Standing rig: each mast unit, then the stays between them, the headstays and the backstay.
       if (G.gaff) yield* buildGaffStandingSteps(RB, DB, G); else {
       let tallest = G.masts[0]; for (const m of G.masts) if (m.top > tallest.top) tallest = m;
@@ -4148,10 +4172,10 @@ function* refitSteps(model, LOOK, spec, fine) {
     const cardAt = buildCompass(DB, G, KIT, G.small ? 0 : tier ? roofTop(G, -0.3) : 1.285);   // the steering compass by the helm (helmseats.js; the catamaran's is in her pedestal)
     buildKeepsakes(DB, tier, V);   // what her people have put down (keepsakes.js)
     if (fine) yield;
-    footWear(M.hull, G); setHullAge(M.hull, tier);   // her age as built, for the wear the shader draws (patina.js)
+    late.push(() => { footWear(M.hull, G); setHullAge(M.hull, tier); });   // her age as built, for the wear the shader draws (patina.js)
     const hull = HB_.mesh(M.hull); hull.name = 'ship-hull'; hull.layers.enable(LAYER.reflect); add(hull);
     if (DUE()) yield;
-    const detail = DB.mesh(M.hull); detail.name = 'ship-detail'; detail.castShadow = false; detail.visible = model.detail.visible; add(detail);
+    const detail = DB.mesh(M.hull); detail.name = 'ship-detail'; detail.castShadow = false; add(detail);
     if (DUE()) yield;
     const rig = RB.mesh(M.rig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); add(rig);
     far += HB_.triangles + RB.triangles; near += DB.triangles;
@@ -4220,7 +4244,7 @@ function* refitSteps(model, LOOK, spec, fine) {
       jib = makeSail(jibCol, headBand, LOOK, false, pattern, 8, 11, cloth); jib.material.transparent = true; fadeMats.push(jib.material); add(jib); jib.userData.furlR = 0.066;
       jib.userData.jibRig = { main: core.sail, boomPivot: core.pivot };
       tellJibP = makeTelltales([[3, 2, 1], [6, 2, 1], [9, 2, 1]], M.tellR); tellJibS = makeTelltales([[3, 2, -1], [6, 2, -1], [9, 2, -1]], M.tellG); add(tellJibP); add(tellJibS);
-      ropes = makeRopes(28, M.rope); ropes.mesh.visible = model.ropes.mesh.visible !== false; add(ropes.mesh);
+      ropes = makeRopes(28, M.rope); add(ropes.mesh);
       far += SAIL_ROWS * SAIL_COLS * 2; near += 9 * 4 + 28 * 6;
     } else {
       // ocean.js still shapes "the jib" and "the sheets" every frame: give it stand-ins that are never drawn.
@@ -4240,7 +4264,7 @@ function* refitSteps(model, LOOK, spec, fine) {
       if (G.junk) { if (!M.batten) M.batten = makeToonMaterial({ color: JUNKS.JUNK.bamboo, key: 'ship-batten' }); M.batten.transparent = true; fadeMats.push(M.batten);   // her battens: one mesh of rods, drawn at every distance
         X.battens = makeRopes(JUNKS.junkBattenSegs(G), M.batten); X.battens.mesh.name = 'ship-battens'; X.battens.mesh.castShadow = false; add(X.battens.mesh); far += JUNKS.junkBattenSegs(G) * 6; }
       const sqRopes = G.brig ? 10 : G.barque ? G.masts.reduce((a, m) => a + (m.square ? 2 * m.square.yards.length + 2 : 0), 0) : 0;   // (braces and the courses' sheets)
-      X.ropes = makeRopes(8 + 6 * G.masts.length + 6 * X.heads.length + (G.junk ? JUNKS.junkRopes(G) : 0) + (G.gaff ? RIGS.hoopSegs(G) : 0) + sqRopes, M.rope); X.ropes.mesh.visible = detail.visible; add(X.ropes.mesh); near += (40 + (G.gaff ? RIGS.hoopSegs(G) : 0) + sqRopes) * 6;
+      X.ropes = makeRopes(8 + 6 * G.masts.length + 6 * X.heads.length + (G.junk ? JUNKS.junkRopes(G) : 0) + (G.gaff ? RIGS.hoopSegs(G) : 0) + sqRopes, M.rope); add(X.ropes.mesh); near += (40 + (G.gaff ? RIGS.hoopSegs(G) : 0) + sqRopes) * 6;
       if (DUE()) yield;
       if (G.brig) {   // the brigantine's square sails: one mesh of cloth for all three, one of yards, braced round the foremast (brig.js)
         const sq = makeSail(sailCol, bandCol, LOOK, false, pattern, 6, 11, cloth); sq.material.transparent = true; fadeMats.push(sq.material);
@@ -4248,7 +4272,7 @@ function* refitSteps(model, LOOK, spec, fine) {
       if (DUE()) yield;
       if (G.barque) {   // the barque's three square masts: every square sail in one mesh of cloth, every yard in one mesh of spars (brig.js)
         const sq = makeSail(sailCol, bandCol, LOOK, false, pattern, 6, 11, cloth); sq.material.transparent = true; fadeMats.push(sq.material);
-        X.square = BRIGS.buildSquareRigs(G, KIT, sq, M.rig, add); far += X.square.triangles; near += X.square.nearTris; }
+        X.square = yield* BRIGS.buildSquareRigs(G, KIT, sq, M.rig, add, () => DUE()); far += X.square.triangles; near += X.square.nearTris; }
     }
     if (DUE()) yield;
     // Every sail with the standard grid (not the square sails' cloth, already one mesh: brig.js) is drawn by one batch: a draw
@@ -4264,7 +4288,7 @@ function* refitSteps(model, LOOK, spec, fine) {
       model.sailBatch = null;
       if (sails.length > 1) { const B = makeSailBatch(sails, LOOK); B.material.transparent = true; fadeMats.push(B.material); add(B); model.sailBatch = B; } }
     if (fine) yield;
-    M.rope.color.set(C.rope);   // the sheets and falls in the rope colour (look.rope)
+    { const c = C.rope; late.push(() => M.rope.color.set(c)); }   // the sheets and falls in the rope colour (look.rope)
     fadeMats.push(M.tellR, M.tellG, M.rope, model.pennant.material, model.ensign.material, model.burgee.material, model.bundles.mesh.material);
 
     // Streamers: pennant on the tallest mast, ensign on the backstay, burgee under the starboard spreader of masts[0].
@@ -4285,7 +4309,7 @@ function* refitSteps(model, LOOK, spec, fine) {
       else if (X.ensignAt && tier >= 2) model.ensign.position.copy(X.ensignAt); else model.ensign.position.copy(V(0, 3.25, -2.25).applyMatrix4(U));
       model.burgee.position.copy(V(-0.52, 4.75, MAST_Z - 0.06).applyMatrix4(U));
       }
-      const fc = look.flag || keepC.stripe; model.ensign.material.color.set(fc); X.flagEm = new THREE.Color(fc).multiplyScalar(0.4);
+      const fc = look.flag || keepC.stripe; late.push(() => boat.ensign.material.color.set(fc)); X.flagEm = new THREE.Color(fc).multiplyScalar(0.4);
       far += STREAM_SEG * 4; near += STREAM_SEG * 4; }
 
     // Tiller and rudder: a longer blade under a deeper hull, a broader one with the rudder upgrade.
@@ -4330,9 +4354,6 @@ function* refitSteps(model, LOOK, spec, fine) {
       model.tiller.add(sk); H.obj = sk; H.bone = bones[1]; X.wheel = { bone: bones[1], rest: bones[1].position.clone() };
     } else if (TB.triangles) model.tiller.add(TB.mesh(M.tiller));
     far += TB.triangles;
-    { const rig = model.captain.children[0] && model.captain.children[0].userData.rig;   // the helmsman as he is until the animator has him: standing at her wheel, or seated again
-      if (rig && model.helmWheel) { root.updateMatrixWorld(true); poseAtWheel(rig, wheelGrips(model, new THREE.Vector3(), _wr), _wr); rig.atWheel = true; }
-      else if (rig && rig.atWheel) { poseSeated(rig); rig.atWheel = false; } }
 
     // Lights: lantern glass, masthead lights, portholes, and the lit parts of upgrades, all on the lantern's material.
     const LB = makeBatch();
@@ -4364,14 +4385,14 @@ function* refitSteps(model, LOOK, spec, fine) {
     const NB = makeBatch(), h0 = G.houses[0] || { z0: 0, z1: 0, h: 0, w: 0 }, nz = G.small ? G.bow - (G.small === 'dinghy' ? 0.3 : 0.42) : tier ? h0.z1 - 0.25 : 1.25;
     const ny = G.small ? sheerAt(nz) + 0.035 + (SMALL[G.small].navUp || 0) : tier ? deckHeight((h0.z0 + h0.z1) / 2) + h0.h - 0.08 : 1.12, nx = G.small ? 0.055 : tier ? h0.w * 0.93 : 0.62, nr = G.small ? 0.03 : 0.05;
     NB.geo(new THREE.SphereGeometry(nr, 6, 5), '#ff3b30', NB.at(nx, ny, nz)); NB.geo(new THREE.SphereGeometry(nr, 6, 5), '#30e070', NB.at(-nx, ny, nz));
-    if (cardAt) { compassCardInto(NB, cardAt, KIT); model.navMat.userData.card.set(cardAt.x, cardAt.y, cardAt.z, 0); X.navCard = model.navMat.userData.card; X.cardA = null; X.cardV = 0; }
+    if (cardAt) { compassCardInto(NB, cardAt, KIT); late.push(() => model.navMat.userData.card.set(cardAt.x, cardAt.y, cardAt.z, 0)); X.navCard = model.navMat.userData.card; X.cardA = null; X.cardV = 0; }
     const nav = NB.mesh(model.navMat); nav.name = 'ship-nav'; nav.castShadow = nav.receiveShadow = false; add(nav); far += NB.triangles;
 
     // Her name across the transom.
     const tex = nameTexture(look.name || SHIP_NAME, look.port || SHIP_PORT);
     if (tex) {
       if (!M.plate) { M.plate = makeToonMaterial({ color: 0xffffff, key: 'ship-name' }); M.plate.alphaTest = 0.45; M.plate.emissive.set('#555555'); }
-      M.plate.map = tex; M.plate.emissiveMap = tex; M.plate.needsUpdate = true; model.plateTex = tex;
+      late.push(() => { M.plate.map = tex; M.plate.emissiveMap = tex; M.plate.needsUpdate = true; }); model.plateTex = tex;
       let k = G.small ? (X.lug ? 0.32 : 0.56) : G.plateK ?? (tier ? 1 + 0.22 * (G.like ?? tier) : 1), py = tier ? (G.plateY ?? sheerAt(HL.stern) - 0.36 - 0.05 * (G.like ?? tier)) : 0.47;
       if (HL.ctr) {   // a counter's transom is small and round-bottomed: her name goes high on it, no wider than it is there
         const top = sheerAt(HL.stern) - 0.13 * HL.dk; k = Math.min(k, 0.85 * 2 * halfBreadth(HL.stern, top - 0.22 * k) / 0.88); py = top - 0.11 * k;
@@ -4384,9 +4405,39 @@ function* refitSteps(model, LOOK, spec, fine) {
     }
     Object.assign(model, { hull, detail, rig, boomPivot: core.pivot, main: core.sail, jib, ropes, tellMain, tellJibP, tellJibS, extra: X, geom: G });
     model.triangles = { far, near: far + near };
-    if (model.sailBatch) syncSailBatch(model.sailBatch);   // (drawExtraRig copies them again once they are shaped)
+    if (hold) {
+      if (DUE()) yield;
+      detail.visible = boat.detail.visible; if (X.ropes) X.ropes.mesh.visible = detail.visible;
+      for (const o of [hull, detail, rig, gl, X.movingMesh, model.helmWheel && model.helmWheel.obj]) if (o) {   // (what the renderer asks of a new mesh the first time it draws it; a skinned one's as built, its bones at rest)
+        if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (o.isSkinnedMesh) o.boundingSphere = o.geometry.boundingSphere.clone(); if (DUE()) yield; }
+      if (typeof hold === 'function') yield* hold(viewOf(boat, model, owned), () => DUE());
+      yield READY;
+    }
+
+    // Now the boat herself. Only what this file put on her is taken off again (crew.js hangs its seats on the same group).
+    detail.visible = boat.detail.visible; if (X.ropes) X.ropes.mesh.visible = detail.visible; if (tier === 0) ropes.mesh.visible = boat.ropes.mesh.visible !== false;
+    if (!boat.owned) boat.owned = boat.root.children.filter((c) => c === boat.hull || c === boat.detail || c === boat.rig || c === boat.boomPivot || c === boat.jib
+      || c === boat.tellJibP || c === boat.tellJibS || c === boat.ropes.mesh || (c.isMesh && (c.material === boat.lanternMat || c.material === boat.navMat || (c.material.map && c.geometry.type === 'PlaneGeometry'))));
+    if (!boat.hidden) { boat.hidden = new THREE.Group(); boat.hidden.visible = false; boat.hidden.name = 'ship-stowed'; }
+    for (const c of boat.owned) { boat.root.remove(c); disposeTree(c); if (c.material && c.material.map && c.geometry.type === 'PlaneGeometry' && c.material !== M.plate) c.material.dispose(); }
+    for (const g of [boat.hidden, boat.tiller]) for (const c of [...g.children]) { g.remove(c); disposeTree(c); }
+    if (boat.plateTex) boat.plateTex.dispose();
+    if (boat.hidden.parent !== boat.root) boat.root.add(boat.hidden);
+    for (const c of owned) boat.root.add(c);
+    for (const k of ['hidden', 'tiller']) for (const c of [...model[k].children]) boat[k].add(c);
+    boat.root.userData.stow = X.stow;
+    boat.fadeMats.length = 0; boat.fadeMats.push(...model.fadeMats);
+    boat.captain.position.y = model.captain.position.y; if (boat.captain.children[0]) boat.captain.children[0].position.copy(model.captain.children[0].position);
+    boat.tiller.position.copy(model.tiller.position); boat.lantern.position.copy(model.lantern.position);
+    for (const k of ['pennant', 'ensign', 'burgee']) { boat[k].position.copy(model[k].position); boat[k].rotation.copy(model[k].rotation); boat[k].scale.copy(model[k].scale); }
+    for (const k of Object.keys(model)) if (!STAGED.includes(k)) boat[k] = model[k];
+    for (const f of late) f();
+    { const rig = boat.captain.children[0] && boat.captain.children[0].userData.rig;   // the helmsman as he is until the animator has him: standing at her wheel, or seated again
+      if (rig && boat.helmWheel) { boat.root.updateMatrixWorld(true); poseAtWheel(rig, wheelGrips(boat, new THREE.Vector3(), _wr), _wr); rig.atWheel = true; }
+      else if (rig && rig.atWheel) { poseSeated(rig); rig.atWheel = false; } }
+    if (boat.sailBatch) syncSailBatch(boat.sailBatch);   // (drawExtraRig copies them again once they are shaped)
   } finally { HL = LINES0; Object.assign(C, keepC); FIN.wood = FIN.metal = 0; }
-  return model;
+  return boat;
 }
 
 /**

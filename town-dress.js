@@ -447,9 +447,12 @@ const FRONT = [
   [7, 7.3, 2.95, 'trestles', 2.0], [14, 6.2, 2.95, 'spars', 2.4], [15, 6.6, 2.8, 'barrow', 0.9], [16, 6.2, 2.85, 'net', 1.9], [17, 6.3, 2.8, 'pots', 1.2],
 ];
 /** Dress the water side of the quay street (L: town.js layout). Everything here stands on its own ground and brings its circles. */
-export function dressFront(K, L, obstacles) {
+export function dressFront(K, L, obstacles) { const g = dressFrontSteps(K, L, obstacles); while (!g.next().done); }
+/** The same a place at a time: a yield once over() says the step's time is up. */
+export function* dressFrontSteps(K, L, obstacles, over = () => false) {
   const { P, H } = K, S0 = L.streets.quay.pts;
   for (const [n, [i, s, off, what, room]] of FRONT.entries()) {
+    if (n && over()) yield 'front';
     const a = S0[i], c = S0[i + 1]; if (!c) continue;
     const len = Math.hypot(c.x - a.x, c.z - a.z), ux = (c.x - a.x) / len, uz = (c.z - a.z) / len, side = L.toUV(a.x, a.z)[1] < 0 ? 1 : -1, k = (-uz * L.px + ux * L.pz) * side > 0 ? 1 : -1, nx = -uz * k, nz = ux * k;
     const x = a.x + ux * s + nx * off, z = a.z + uz * s + nz * off, yaw = Math.atan2(ux, uz), at = (l, o = 0) => [x + ux * l + nx * o, z + uz * l + nz * o];

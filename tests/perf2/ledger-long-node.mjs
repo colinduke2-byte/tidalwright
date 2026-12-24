@@ -18,4 +18,11 @@ for (const ms of [6, 2]) {
   for (let f = 0; f < 60; f++) { I.begin(6); const a = I.take('islands', 5, { free: true, turns: true }); if (a > 0) { T += 5; isl++; } I.spend('islands'); const b = I.take('town', 3, at); if (b > 0) { T += ms; run++; } I.spend('town'); if (f && a > 0 && b > 0) two++; }
   if (ms > 4) ok(two === 0 && isl >= 30 && run >= 30, `the island and a long-stepping town take turns (${two} together, ${isl} and ${run} frames)`); else ok(isl === 60 && run === 60, 'the island never waits for a town with short steps');
 }
+// five builders whose steps run past their grant: one a frame, each in its turn, whatever their order in the frame
+{ const M = createBuildLedger({ now: () => T }), ms = { a: 4.5, b: 7, c: 5, d: 6, e: 9 }, names = Object.keys(ms), last = {}, runs = {}; let two = 0, wait = 0;
+  for (let f = 0; f < 200; f++) { M.begin(6); let n = 0; for (const k of f & 1 ? names : [...names].reverse()) { const g = M.take(k, 3, at); if (g > 0) { T += ms[k]; n++; if (f > 5) wait = Math.max(wait, f - (last[k] ?? f)); last[k] = f; runs[k] = (runs[k] ?? 0) + 1; } M.spend(k); } if (f > 5 && n > 1) two++; }
+  ok(two <= 2, `five long-stepping builders: two in one frame ${two} times in 194`); ok(wait <= 6 && names.every((k) => runs[k] >= 30), `and none starves: the longest wait ${wait} frames, ${names.map((k) => runs[k]).join(' ')} of 200`); }
+// a builder that keeps to what it is granted shares the frame with a long-stepping one, however long its whole ask is
+{ const M = createBuildLedger({ now: () => T }); let refused = 0; for (let f = 0; f < 60; f++) { M.begin(6); const a = M.take('islands', 3, { free: true, turns: true }); if (a > 0) T += 3.5; M.spend('islands'); const g = M.take('ice', 4, at); if (g > 0) T += g; else refused++; M.spend('ice'); }
+  ok(refused === 0, `a builder that keeps to its grant is never made to wait (${refused})`); }
 process.exit(bad ? 1 : 0);
