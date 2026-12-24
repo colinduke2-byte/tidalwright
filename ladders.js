@@ -675,11 +675,25 @@ export function buildLadders(plan, mats) {
       }
     }
   }
-  const add = (list, mat, name) => { if (!list.length) return; const m = new THREE.Mesh(merge(list), mat); m.name = name; g.add(m); };
+  const add = (list, mat, name) => { if (!list.length) return; const m = new THREE.Mesh(merge(list), mat); m.name = name; g.add(keepWide(m)); };
   add(wood, mats.wood, 'tw-boardladders-wood'); add(rope, mats.rope, 'tw-boardladders-rope'); add(steel, mats.steel, 'tw-boardladders-steel');
   return g;
 }
 
+/** Seen from far off a rail three centimetres through is less than a pixel, and broke into dashes. In steps with the camera's distance the
+ *  bars are drawn stouter, pushed out along their own normals, so that they stay about a pixel wide (as ship.js does with her ropes). */
+export const FAR_STEPS = [0, 28, 42, 62, 92, 135];   // m from the camera: from each on, a bar's half width is at least that far x 0.0007
+const _lp = new THREE.Vector3();
+export const farExtra = (d) => { let i = 0; while (i + 1 < FAR_STEPS.length && d >= FAR_STEPS[i + 1]) i++; return i ? Math.max(0, FAR_STEPS[Math.min(i + 1, FAR_STEPS.length - 1)] * 0.0007 - 0.014) : 0; };
+function keepWide(m) {
+  const at = m.geometry.attributes.position, nr = m.geometry.attributes.normal; if (!nr) return m; m.geometry.computeBoundingSphere(); const c = m.geometry.boundingSphere.center.clone(); let base = null, was = 0;
+  m.geometry.boundingSphere.radius += 0.1;
+  m.onBeforeRender = (r, s, camera) => {
+    if (!camera.isPerspectiveCamera) return; const k = farExtra(_lp.copy(c).applyMatrix4(m.matrixWorld).distanceTo(camera.position)); if (k === was) return;
+    was = k; base ||= at.array.slice(); const a = at.array, n = nr.array; for (let i = 0; i < a.length; i++) a[i] = base[i] + n[i] * k; at.needsUpdate = true;
+  };
+  return m;
+}
 let MATS = null;
 const mats = () => (MATS ||= { wood: makeToonMaterial({ color: BOARD.WOOD, key: 'player' }), rope: makeToonMaterial({ color: BOARD.ROPE, key: 'player' }), steel: makeToonMaterial({ color: BOARD.STEEL, key: 'player' }) });   // (the player's program: no new shader)
 

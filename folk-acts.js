@@ -556,7 +556,7 @@ function createSystem(scene) {
   // Both soles flat on what is under them (S.ground, or the level of the root), the hips and the feet's places as the act has them.
   const _f = new THREE.Vector3(), _pq = new THREE.Quaternion(), _pe = new THREE.Euler();
   function plantLegs(rig, S) {
-    const root = rig.root, k = root.scale.y || 1, D = rig.dims, ground = S && S.ground, base = root.position.y; root.updateWorldMatrix(true, false); rig.pelvis.updateWorldMatrix(false, false);
+    const root = rig.root, k = root.scale.y || 1, D = rig.dims, ground = S && (S.ground || S.sole), base = root.position.y; root.updateWorldMatrix(true, false); rig.pelvis.updateWorldMatrix(false, false);
     for (let i = 0; i < 2; i++) {
       const leg = i ? rig.RL : rig.LL; leg.foot.updateWorldMatrix(true, false); _f.setFromMatrixPosition(leg.foot.matrixWorld);
       const e = root.matrixWorld.elements, fx = e[8] / k, fz = e[10] / k, g = ground ? ground(_f.x, _f.z) : base, sl = ground ? clamp((ground(_f.x + fx * 0.12, _f.z + fz * 0.12) - ground(_f.x - fx * 0.06, _f.z - fz * 0.06)) / 0.18, -0.4, 0.4) : 0;

@@ -113,7 +113,7 @@ const push = (p) => {
   const xs = lampPts.map((p) => shelf(p)[0]); ok(`the lanterns alone span the town (${f1(Math.max(...xs) - Math.min(...xs))} m)`, Math.max(...xs) - Math.min(...xs) > 180);
   const hours = [17.5, 19, 20.5, 22, 23, 0.3, 2, 4, 6.5], counts = hours.map(lit);
   ok(`lights seen from the water through the night: ${hours.map((h, i) => h + ' h ' + counts[i]).join(', ')}`, counts.every((n) => n >= 12) && counts[1] >= 25);
-  const beds = spec.owners.filter((o) => o.kind === 'house').map((o) => 21.8 + o.seed * 1.8).sort((p, q) => p - q);
+  const beds = spec.owners.filter((o) => o.kind === 'house').map((o) => 22 + o.seed * 2.4).sort((p, q) => p - q);
   ok(`the houses go dark one by one, not together (${f1(beds[0])} to ${f1(beds.at(-1))} h, the longest wait ${f1(60 * Math.max(...beds.slice(1).map((v, i) => v - beds[i])))} min)`, beds.at(-1) - beds[0] > 1 && Math.max(...beds.slice(1).map((v, i) => v - beds[i])) < 0.5);
   ok('every light stands clear of the ground', spec.lamps.every((l) => l.y > H(l.x, l.z) + 1) && spec.windows.every((w) => w.y > H(w.x, w.z) + 0.6));
 }
