@@ -5,6 +5,7 @@
 // Pure parts for node tests: placeYard(site, g, busy), yardJob(id, hour, t, rain), nextSpot.
 import * as THREE from 'three';
 import { makeKit } from './town-kit.js';
+import { COVERS, coverOf } from './boom-cover.js';   // the shed's roof and lamps, for the camera
 import { makeToonMaterial, SHARED } from './shared.js';
 import { frameBudget } from './lod.js';
 import { folkActs } from './folk-acts.js';
@@ -51,7 +52,7 @@ export function createShoreyards({ scene, world, state, player = null, camera = 
     const s = outposts && outposts.sites ? outposts.sites.find((q) => q.island === id) : null, H = state && state.g && state.g.homestead, at = s && H && H.sites && H.sites[s.id] && H.sites[s.id].at; if (!at) return [];
     const R = { house: 4.4, garden: 5.6, workshop: 4.0 }; return Object.entries(at).filter(([, a]) => Array.isArray(a)).map(([b, a]) => ({ x: s.x + a[0], z: s.z + a[1], r: R[b] ?? 4.5 }));
   }
-  function drop(q) { for (const k of ['mesh', 'lamps']) if (q[k]) { group.remove(q[k]); q[k].geometry.dispose(); q[k] = null; } }
+  function drop(q) { if (q.cover) { COVERS.delete(q.cover); q.cover = null; } for (const k of ['mesh', 'lamps']) if (q[k]) { group.remove(q[k]); q[k].geometry.dispose(); q[k] = null; } }
   function place(id) {
     const site = placeYard(YARD_SITES[id], g, built(id)); let q = yards.find((y) => y.id === id); if (!site) { if (q) { drop(q); q.S = null; q.boxes = []; q.off = true; } return; }
     const S = yardFrame(site, g); if (q && q.S && Math.hypot(q.S.x - S.x, q.S.z - S.z) < 0.01) return; if (q) drop(q);
@@ -63,6 +64,7 @@ export function createShoreyards({ scene, world, state, player = null, camera = 
   placeAll(); if (state.on) state.on('load', placeAll);
   function build(q) {
     const K = makeKit(g); drawYard(K, q.id, q.S);
+    q.cover = coverOf(K.solid.pos, q.S.y, K.lampAt); if (q.cover) COVERS.add(q.cover);
     const mk = (L, col, m, name) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(L.pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); geo.computeBoundingSphere(); const me = new THREE.Mesh(geo, m); me.name = name; me.matrixAutoUpdate = false; me.updateMatrix(); group.add(me); return me; };
     q.mesh = mk(K.solid, K.solid.col, mat, 'tw-yard-' + q.id); q.mesh.castShadow = q.mesh.receiveShadow = true;
     q.lamps = mk(K.glow, K.glow.lit, lampMat, 'tw-yard-lamps-' + q.id); q.lamps.renderOrder = 2; q.lamps.visible = false;

@@ -16,7 +16,9 @@ import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { makeKit, lin, PAL, hash } from './town-kit.js';
 import { craftAt } from './npcboats.js';
-import { drawBuilding, farShell, floorOf, toWorld, roomSolid, ISLAND_STYLES } from './home-look.js';
+import { drawBuilding, drawCrops, farShell, floorOf, toWorld, roomSolid, ISLAND_STYLES } from './home-look.js';
+import { COVERS, coverOf } from './boom-cover.js';   // the porch roofs and lamps, for the camera
+import { leafTarget, leavesNow } from './town-leaves.js';   // the gardens' plants as leaf cards
 import { BUILDINGS, IDS, PLOTS, MATERIALS, costOf, levelOf, workOrder, countBelow } from './home.js';
 import { PANTRY_BY } from './cooking.js';
 import { frameBudget } from './lod.js';
@@ -240,20 +242,20 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
 
   // ---- meshes: one site at a time, near or far
   const dirty = (id) => { const L = live.get(id); if (L) L.sig = ''; };
-  function drop(L) { for (const k of ['near', 'far', 'shade', 'glass', 'glow', 'work', 'old', 'scaf', 'ship']) if (L[k]) { group.remove(L[k]); if (k !== 'shade') L[k].geometry.dispose(); L[k] = null; } if (L.rooms) { group.remove(L.rooms.group); L.rooms.dispose(); L.rooms = null; } L.fresh = L.was = L.rise = null; L.boxes = []; L.obs = []; L.walk = []; L.spots = {}; L.room = null; }
+  function drop(L) { for (const k of ['near', 'far', 'shade', 'glass', 'glow', 'work', 'old', 'scaf', 'ship']) if (L[k]) { group.remove(L[k]); if (k !== 'shade') L[k].geometry.dispose(); L[k] = null; } if (L.rooms) { group.remove(L.rooms.group); L.rooms.dispose(); L.rooms = null; } for (const c of L.covers || []) COVERS.delete(c); L.covers = []; if (L.leaves) { group.remove(...L.leaves.meshes); L.leaves.dispose(); L.leaves = null; } L.fresh = L.was = L.rise = null; L.boxes = []; L.obs = []; L.walk = []; L.spots = {}; L.room = null; }
   const sigOf = (id) => { const q = H().sites[id], o = orderAt(id), p = o ? progress(o, now()) : null; return JSON.stringify([q && q.lv, q && q.at, q && q.paint, o && [o.b, o.lv, p.at, Math.floor(p.k * 8)]]); };
   function build(L) {
-    drop(L); const id = L.id, q = H().sites[id], o = orderAt(id), pr = o ? progress(o, now()) : null, K = makeKit(g), F = makeKit(g), paint = q && paintOf(q.paint), style = (id !== KEY && ISLAND_STYLES[byId(id).island]) || null, add = (I, p) => { L.boxes.push(...I.boxes); L.obs.push(...I.obstacles); for (const w of I.walk) L.walk.push({ ...w, p }); };
+    drop(L); const id = L.id, green = leafTarget(), q = H().sites[id], o = orderAt(id), pr = o ? progress(o, now()) : null, K = makeKit(g), F = makeKit(g), paint = q && paintOf(q.paint), style = (id !== KEY && ISLAND_STYLES[byId(id).island]) || null, add = (I, p) => { L.boxes.push(...I.boxes); L.obs.push(...I.obstacles); for (const w of I.walk) L.walk.push({ ...w, p }); };
     const rise = (p, b, lv, paint) => {   // the new step part by part, the old one going the same way
-      const one = (l) => { const k = makeKit(g), I = drawBuilding(k, p, l, { paint, style, trophies: id === KEY && home.trophies ? home.trophies() : [] }), pos = Float32Array.from(k.solid.pos.concat(k.glass.pos)), col = Float32Array.from(k.solid.col.concat(k.glass.col)); let top = 1; for (let i = 1; i < pos.length; i += 3) top = Math.max(top, pos[i] - p.y); return { pos, col, I, top }; };
-      const A = one(o.lv), B = lv ? one(lv) : null, top = Math.max(A.top, B ? B.top : 0), cut = (X, from, to) => { const { order, key } = workOrder(X.pos, p, top), i0 = countBelow(key, from), i1 = to >= 1 ? key.length : countBelow(key, to), pos = [], col = []; for (let i = i0; i < i1; i++) for (let j = 0; j < 9; j++) { pos.push(X.pos[order[i] * 9 + j]); col.push(X.col[order[i] * 9 + j]); } return { pos, col }; };
+      const one = (l, on) => { const k = makeKit(g); k.P.leaves = on ? green : leafTarget(); const I = drawBuilding(k, p, l, { paint, style, trophies: id === KEY && home.trophies ? home.trophies() : [] }), pos = Float32Array.from(k.solid.pos.concat(k.glass.pos)), col = Float32Array.from(k.solid.col.concat(k.glass.col)); let top = 1; for (let i = 1; i < pos.length; i += 3) top = Math.max(top, pos[i] - p.y); return { pos, col, I, top }; };
+      const A = one(o.lv, pr.k > 0.7), B = lv ? one(lv, pr.k <= 0.35) : null, top = Math.max(A.top, B ? B.top : 0), cut = (X, from, to) => { const { order, key } = workOrder(X.pos, p, top), i0 = countBelow(key, from), i1 = to >= 1 ? key.length : countBelow(key, to), pos = [], col = []; for (let i = i0; i < i1; i++) for (let j = 0; j < 9; j++) { pos.push(X.pos[order[i] * 9 + j]); col.push(X.col[order[i] * 9 + j]); } return { pos, col }; };
       const k = Math.max(0.04, Math.floor(pr.k * 8) / 8), a = cut(A, 0, k), c = B ? cut(B, Math.max(0, k - 0.05), 1) : { pos: [], col: [] }; K.solid.pos.push(...a.pos, ...c.pos); K.solid.col.push(...a.col, ...c.col);
       drawSite(K, p, g, top, costOf(b, o.lv), pr.k); if (id !== KEY || !lv) add(k > 0.5 || !B ? (k > 0.3 ? A.I : { boxes: [], obstacles: [], walk: [] }) : B.I, p); if (lv) farShell(F, p, lv, paint, style);
     };
-    if (id !== KEY) for (const b of AWAY) {
+    K.P.leaves = green; if (id !== KEY) for (const b of AWAY) {
       const lv = (q && q.lv[b]) | 0, rising = o && o.b === b && pr.at === 'work'; if (!lv && !rising) continue; const p = plot(id, b, true); if (!p) continue;
       if (rising) { rise(p, b, lv, paint); L.plots[b] = p; continue; }
-      const I = drawBuilding(K, p, lv, { paint, style }); add(I, p); farShell(F, p, lv, paint, style); L.spots[b] = I.spots || {}; if (I.room) { L.room = I.room; L.rooms = oneRoom(I.inside, 18, 'homestead-room'); group.add(L.rooms.group); } L.plots[b] = p;
+      const from = K.solid.pos.length, I = drawBuilding(K, p, lv, { paint, style }); add(I, p); { const c = coverOf(K.solid.pos.slice(from), p.y, K.lampAt); K.lampAt = null; if (c) { L.covers.push(c); COVERS.add(c); } } if (I.beds.length) drawCrops(K, I.beds, (ISLAND_CROPS[byId(id).island] || ['herbs']).slice(0, lv + 1), undefined, lv > 2); farShell(F, p, lv, paint, style); L.spots[b] = I.spots || {}; if (I.room) { L.room = I.room; L.rooms = oneRoom(I.inside, 18, 'homestead-room'); group.add(L.rooms.group); } L.plots[b] = p;
     }
     if (id === KEY) { L.rise = o && pr.at === 'work' && home.level(o.b) ? o.b : null; if (L.riseOn && home.setRising) home.setRising(L.rise); }   // (home.js leaves it out while this draws it; from far off home.js draws the old one: update())
     if (o && pr.at === 'work') {
@@ -266,6 +268,7 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
     L.glass = mk(K.glass, glassMat, 'homestead-glass'); if (L.glass) { L.base = Float32Array.from(K.glass.col); L.lit = K.glass.lit; L.tag = K.glass.sway; L.k = -1; }
     if (K.glow.pos.length) { L.glow = meshOf(K.glow.pos, K.glow.lit, glowMat, 'homestead-glow'); L.glow.renderOrder = 2; group.add(L.glow); }
     L.far = mk(F.solid, mat, 'homestead-far'); if (L.far) { L.shade = new THREE.Mesh(L.far.geometry, proxy); L.shade.name = 'homestead-shade'; L.shade.castShadow = true; group.add(L.shade); }
+    if (green.big.pos.length || green.small.some((b) => b.pos.length)) { L.leaves = leavesNow(green, 'homestead-leaves'); group.add(...L.leaves.meshes); }
     for (const b of L.boxes) b.hs = true; for (const b of L.obs) b.hs = true;
     L.floors = L.walk.map((w) => ({ ...w, c: Math.cos(w.p.ry), s: Math.sin(w.p.ry) })); L.R = Math.max(0, ...L.boxes.map((b) => Math.hypot(b.x - L.x, b.z - L.z))) + 16;
   }
@@ -331,7 +334,7 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
     const k = Math.round(Math.max(0, Math.min(1, (SHARED.night.value - 0.15) / 0.5)) * 20) / 20; if (glowMat.opacity !== k) glowMat.opacity = k;
     for (const L of live.values()) {
       if (!L.near && !L.ship) continue; const on = L.d < HS.drawR && !(L.rise && !L.riseOn), near = on && (L.d < (L.isNear ? HS.nearBack : HS.nearR) || !L.far); L.isNear = near;
-      if (L.rooms) L.rooms.update(near ? p : null, k); if (L.near) L.near.visible = near; if (L.far) { L.far.visible = on && !near; L.shade.visible = near; } if (L.glass) { L.glass.visible = near; if (near && L.k !== k) { L.k = k; const a = L.glass.geometry.attributes.color; for (let v = 0; v < L.tag.length; v++) for (let c = 0; c < 3; c++) a.array[v * 3 + c] = L.base[v * 3 + c] + (L.lit[v * 3 + c] - L.base[v * 3 + c]) * k * L.tag[v]; a.needsUpdate = true; } } if (L.glow) L.glow.visible = near && k > 0;
+      if (L.rooms) L.rooms.update(near ? p : null, k); if (L.leaves) { for (const m of L.leaves.meshes) m.visible = near; if (near && camera) L.leaves.update(camera); } if (L.near) L.near.visible = near; if (L.far) { L.far.visible = on && !near; L.shade.visible = near; } if (L.glass) { L.glass.visible = near; if (near && L.k !== k) { L.k = k; const a = L.glass.geometry.attributes.color; for (let v = 0; v < L.tag.length; v++) for (let c = 0; c < 3; c++) a.array[v * 3 + c] = L.base[v * 3 + c] + (L.lit[v * 3 + c] - L.base[v * 3 + c]) * k * L.tag[v]; a.needsUpdate = true; } } if (L.glow) L.glow.visible = near && k > 0;
       if (L.ship) { const w = L.ship.userData.at, clear = !boat || Math.hypot(boat.position.x - w.x, boat.position.z - w.z) > 9; L.ship.visible = on && clear; L.ship.position.y = 0.05 * Math.sin(t * 1.1); L.ship.rotation.z = 0.03 * Math.sin(t * 0.9 + 1); }
     }
   }

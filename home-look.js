@@ -12,6 +12,7 @@
 // farShell(K, plot, level) writes a cheap version (a box and a roof) for the far view and the shadow caster.
 import * as Kit from './town-kit.js';
 import { craftAt } from './npcboats.js';   // the boats in the docks
+import { herb, mass } from './town-leaves.js';   // garden plants as leaf cards, where the pen has a leaf target (P.leaves); without one (far shells, node tests) they are the plain lumps
 
 const { PAL, lin, hash, ROOFC } = Kit;
 const mulc = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
@@ -1214,14 +1215,33 @@ function houseWindow(K, q, o = {}) {
   }
   if (o.box) houseFlowers(P, cu, q.v0 - 0.2, f + 0.2, w + 0.16, o.box);
 }
-/** A small bloom: an open four sided cup. */
-const houseBloom = (P, x, y, z, r, col) => P.lathe(x, y, z, [[0, 0], [r * 1.15, r * 1.3]], 4, col);
+/** A small bloom: five open petals round a pale eye, nodding its own way (without leaf cards: a plain cup). */
+function houseBloom(P, x, y, z, r, col) {
+  if (!P.leaves) return P.lathe(x, y, z, [[0, 0], [r * 1.15, r * 1.3]], 4, col);
+  const h = hash(x * 13, y * 7, z * 11), R = r * 1.25; P.push(x, y, z, h * 6.28, 0.35 + 0.6 * hash(z * 9, x * 5));
+  for (let k = 0; k < 5; k++) { const a = k * 1.2566, p = (q, d, up) => [Math.sin(q) * d, up, Math.cos(q) * d]; P.quad([0, 0, 0], p(a - 0.5, R * 0.68, R * 0.3), p(a, R * 1.12, R * 0.4), p(a + 0.5, R * 0.68, R * 0.3), mulc(col, 0.84 + 0.13 * (k % 3))); }
+  P.lathe(0, R * 0.1, 0, [[R * 0.3, 0], [0, R * 0.26]], 4, [0.85, 0.6, 0.16]); P.pop();
+}
+/** One plant of a bed, knee high at r = 0.25: four habits by turns, so that no two neighbours are the same. Returns how high its flowers stand. */
+function housePlant(P, x, y, z, r, k, seed) {
+  const c = mulc(HOUSE_LEAF[(k + seed + 9) % 3], 0.62 + 0.22 * hash(k, seed, 3)), kind = (((k * 3 + seed) % 5) + 5) % 5;
+  if (kind === 0) { mass(P, x, y + r * 0.95, z, r * 1.15, r * 0.95, 9, c, { size: [r * 0.95, r * 1.45], cells: ['bushy'], core: 0.45, sway: 0.01, belly: 0.75, small: true }); return r * 1.75; }
+  if (kind === 1) { herb(P, x, y, z, r * 1.2, r * 1.3, mulc(c, 1.12), { cells: ['rosette'], n: 5 }); return r * 1.35; }
+  if (kind === 2) { herb(P, x, y, z, r * 0.95, r * 2.1, mulc(c, 0.95), { cells: ['glossy', 'twig'], n: 5 }); return r * 2.0; }
+  if (kind === 3) { herb(P, x, y, z, r * 1.25, r * 1.1, mulc(c, 1.2), { cells: ['spoon', 'bushy'], n: 6 }); return r * 1.2; }
+  mass(P, x, y + r * 0.8, z, r * 1.05, r * 0.8, 7, mulc(c, 1.05), { size: [r * 0.9, r * 1.3], cells: ['round', 'bushy'], core: 0.4, sway: 0.01, belly: 0.75, small: true }); return r * 1.5;
+}
 /** A planter full of leaves and flowers (a window box, or a tub's top): its board front faces +z. */
 function houseFlowers(P, x, y, z, w, seed, bare) {
   if (!bare) { P.box(x, y, z, w, 0.22, 0.24, mulc(WOOD, 0.95)); for (const s of [-1, 1]) P.box(x + s * w * 0.36, y - 0.15, z - 0.08, 0.05, 0.14, 0.1, WOOD_D); }
   const n = Math.max(3, Math.round(w / 0.26));
   for (let i = 0; i < n; i++) {
     const px = x - w / 2 + w * (i + 0.5) / n, r = 0.15 + 0.05 * hash(i, seed), pz = z + 0.03 * (hash(i, seed, 2) - 0.5);
+    if (P.leaves) {   // leaves crowding over the board, some hanging, and blooms on top of them
+      const c = mulc(HOUSE_LEAF[((i + seed) % 3 + 3) % 3], 0.62 + 0.2 * hash(i, seed, 3)); herb(P, px, y + 0.03, pz + 0.02, r * 1.05, r * 1.7, c, { cells: [['bushy', 'glossy', 'rosette'][((i + seed) % 3 + 3) % 3]], n: 5 }); if (i % 2) herb(P, px + 0.06, y - 0.13, pz + 0.13, 0.12, 0.26, mulc(c, 1.1), { cells: ['twig', 'succ'], n: 2 });
+      for (let k = 0; k < 3; k++) houseBloom(P, px + (hash(i, k, seed) - 0.5) * 0.24, y + 0.13 + r * (0.7 + 0.8 * hash(k, i, seed)), pz + 0.02 + 0.13 * hash(i, k, seed + 1), 0.045 + 0.015 * hash(k, i, 5), HOUSE_BLOOM[(((i >> 1) + (k === 2 ? 2 : 0) + seed) % 5 + 5) % 5]);
+      continue;
+    }
     P.lathe(px, y + 0.06, pz, [[r, 0], [r * 0.85, r * 0.9], [0, r * 1.7]], 5, mulc(HOUSE_LEAF[(i + seed) % 3], 0.85 + 0.3 * hash(i, seed, 3)));
     for (let k = 0; k < 2; k++) houseBloom(P, px + (hash(i, k, seed) - 0.5) * 0.2, y + 0.15 + r * hash(k, i, seed), pz + 0.05 + 0.09 * hash(i, k, seed + 1), 0.06, HOUSE_BLOOM[(i + k + seed) % 5]);
   }
@@ -1243,8 +1263,10 @@ function houseSpill(K, x0, x1, z, len, y, k = 1) {
   for (let i = 0; i < 3; i++) for (const e of [-1, 1]) { const a = i ? c0 : E, q = [p(i, 0), p(i, e), p(i + 1, e), p(i + 1, 0)], L = [C[i], a, c0, C[i + 1]]; if (e < 0) { q.reverse(); L.reverse(); } Wl.gquad(...q, c0, c0, c0, c0, ...L); }   // brightest down the middle, soft at the sides
 }
 /** A small lamp (four panes, a cap and a ring) with its foot at y: stands on something, or hangs (hang: the length of its cord). s: size. */
+/** Where a lamp hangs, for the camera (boom-cover.js). */
+const lampSpot = (K, x, y, z) => { const e = K.P.m.elements; (K.lampAt ??= []).push({ x: e[0] * x + e[4] * y + e[8] * z + e[12], y: e[1] * x + e[5] * y + e[9] * z + e[13], z: e[2] * x + e[6] * y + e[10] * z + e[14] }); };
 function houseLamp(K, x, y, z, s = 1, hang = 0) {
-  const { P, G } = K, w = 0.11 * s, h = 0.26 * s; P.box(x, y + 0.02, z, w * 2.7, 0.04, w * 2.7, PAL.iron); P.lathe(x, y + h + 0.04, z, [[w * 1.6, 0], [w * 0.5, 0.12 * s], [0, 0.17 * s]], 4, PAL.brass);
+  const { P, G } = K, w = 0.11 * s, h = 0.26 * s; lampSpot(K, x, y + h / 2, z); P.box(x, y + 0.02, z, w * 2.7, 0.04, w * 2.7, PAL.iron); P.lathe(x, y + h + 0.04, z, [[w * 1.6, 0], [w * 0.5, 0.12 * s], [0, 0.17 * s]], 4, PAL.brass);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(x + sx * w, y + 0.04 + h / 2, z + sz * w, 0.022, h, 0.022, PAL.iron, { skip: '-y+y' });
   G.tag = 1; const off = [0.3, 0.33, 0.34], lit = [1, 0.84, 0.52], hot = [1, 0.95, 0.75];
   for (let i = 0; i < 4; i++) { G.push(x, y + 0.04, z, i * Math.PI / 2); G.gquad([-w, 0, w * 0.94], [w, 0, w * 0.94], [w, h, w * 0.94], [-w, h, w * 0.94], off, off, mulc(off, 0.8), mulc(off, 0.8), hot, hot, lit, lit); G.pop(); }
@@ -1308,7 +1330,13 @@ function houseFlags(K, f, x, z0, z1, seed, w = 1.0) {
 function houseBed(K, f, x0, z0, x1, z1, seed, r = 0.24) {
   const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / (r * 1.7)));
   for (let i = 0; i < n; i++) {
-    const t = (i + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, q = r * (0.75 + 0.55 * hash(i, seed)), g = K.H(...toWorld(f, x, z)) - f.y - 0.04; K.P.lathe(x, g, z, [[q, 0], [q * 0.8, q * 1.1], [0, q * 1.55]], 5, mulc(HOUSE_LEAF[(i + seed) % 3], 0.8 + 0.3 * hash(i, seed, 3)));
+    const t = (i + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, q = r * (0.75 + 0.55 * hash(i, seed)), g = K.H(...toWorld(f, x, z)) - f.y - 0.04;
+    if (K.P.leaves) {
+      const px = x + (hash(i, seed, 6) - 0.5) * 0.1, pz = z + (hash(i, seed, 7) - 0.5) * 0.1, top = housePlant(K.P, px, g, pz, q, i, seed); if (hash(i, seed, 9) < 0.5) herb(K.P, px + q * (hash(i, seed, 10) < 0.5 ? 1 : -1), g, pz + q * 0.5, q * 0.6, q * 0.7, mulc(HOUSE_LEAF[1], 0.75), { cells: ['bushy'], n: 2 });
+      if (i % 3 !== 2) for (let k = 0; k < 5; k++) { const a = k * 2.4 + i, d = q * (0.25 + 0.5 * hash(k, i, seed)); houseBloom(K.P, px + Math.cos(a) * d, g + top * (0.92 + 0.22 * hash(i, k, seed)), pz + Math.sin(a) * d, 0.05 + 0.02 * hash(k, seed, i), HOUSE_BLOOM[(((i + (k === 4 ? 1 : 0)) + seed) % 5 + 5) % 5]); }
+      continue;
+    }
+    K.P.lathe(x, g, z, [[q, 0], [q * 0.8, q * 1.1], [0, q * 1.55]], 5, mulc(HOUSE_LEAF[(i + seed) % 3], 0.8 + 0.3 * hash(i, seed, 3)));
     if (i % 3 !== 2) for (let k = 0; k < 3; k++) { const a = k * 2.1 + i; houseBloom(K.P, x + Math.cos(a) * q * 0.6, g + q * (1.05 + 0.3 * hash(k, i, seed)), z + Math.sin(a) * q * 0.6, 0.065, HOUSE_BLOOM[(i + seed) % 5]); }
   }
 }
@@ -1508,7 +1536,8 @@ function houseVeranda(K, f) {
     const x = dx + s * 1.1, X = (o) => x + s * o, z1 = foot.z1 + 0.05, ya = 0.12, yb = foot.y + 0.2, c = mulc(PAL.stone, 0.86);
     for (const o of [-0.15, 0.15]) P.quad([X(o), low, wz], [X(o), low, z1], [X(o), yb, z1], [X(o), ya, wz], c); P.quad([X(-0.15), low, z1], [X(0.15), low, z1], [X(0.15), yb, z1], [X(-0.15), yb, z1], c); P.beam([x, ya + 0.02, wz + 0.1], [x, yb + 0.02, z1 + 0.04], 0.36, PAL.stoneL, 0.08);
     P.box(x, (0.16 + low) / 2, wz, 0.44, 0.16 - low, 0.44, mulc(PAL.stone, 0.95), { skip: '-y' }); P.push(x, 0.15, wz);
-    P.lathe(0, 0, 0, [[0.15, 0], [0.22, 0.3], [0.17, 0.32]], 6, PAL.brick); P.lathe(0, 0.27, 0, [[0.22, 0], [0.27, 0.18], [0, 0.44]], 6, HOUSE_LEAF[1]); for (let k = 0; k < 4; k++) houseBloom(P, Math.cos(k * 1.57) * 0.19, 0.44 + 0.05 * (k % 2), Math.sin(k * 1.57) * 0.19, 0.07, HOUSE_BLOOM[k % 2 ? 0 : 2]); P.pop();
+    P.lathe(0, 0, 0, [[0.15, 0], [0.22, 0.3], [0.17, 0.32]], 6, PAL.brick); if (P.leaves) { P.lathe(0, 0.3, 0, [[0.2, 0], [0, 0.01]], 6, SOIL); mass(P, 0, 0.5, 0, 0.27, 0.22, 11, mulc(HOUSE_LEAF[1], 0.72), { size: [0.22, 0.34], cells: ['bushy', 'glossy'], core: 0.45, sway: 0.01, belly: 0.4, small: true }); for (let k = 0; k < 9; k++) houseBloom(P, Math.cos(k * 2.4) * 0.07 * Math.sqrt(k), 0.72 - 0.014 * k, Math.sin(k * 2.4) * 0.07 * Math.sqrt(k), 0.055, HOUSE_BLOOM[k % 4 === 1 ? 0 : 2]); P.pop(); continue; }
+    P.lathe(0, 0.27, 0, [[0.22, 0], [0.27, 0.18], [0, 0.44]], 6, HOUSE_LEAF[1]); for (let k = 0; k < 4; k++) houseBloom(P, Math.cos(k * 1.57) * 0.19, 0.44 + 0.05 * (k % 2), Math.sin(k * 1.57) * 0.19, 0.07, HOUSE_BLOOM[k % 2 ? 0 : 2]); P.pop();
   }
   houseFlags(K, f, dx, foot.z1 + 0.1, foot.z1 + 1.0, seed, 1.2);
   houseBed(K, f, vx0 + 0.1, vz + 0.2, -2.4, vz + 0.2, seed, 0.28); houseBed(K, f, 0.5, vz + 0.2, 2.0, vz + 0.2, seed + 1, 0.28); houseBed(K, f, 2.3, wz1 + 0.35, 4.7, wz1 + 0.35, seed + 2, 0.34);
@@ -2619,10 +2648,16 @@ function gdBlob(P, x, y, z, r, sy, seed, cols, rows = 4, n = 7) {
     if (i === 0) P.tri(at(0, 0), at(1, k + 1), at(1, k), c); else if (i === rows - 1) P.tri(at(i, k), at(i, k + 1), at(rows, 0), c); else P.quad(at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k), c);
   }
 }
+/** Leaves: a crown or a clump of cards where the pen has them, else gdBlob's lump. */
+function gdLeaves(P, x, y, z, r, sy, seed, cols, rows, n, o = {}) {
+  if (!P.leaves) return gdBlob(P, x, y, z, r, sy, seed, cols, rows, n);
+  const c = mixc(cols[0], cols[1], 0.35 + 0.2 * hash(seed, 71)); if (r > 0.4) return mass(P, x, y, z, r * 1.06, r * sy * 1.04, 15, mulc(c, 0.8), { cells: o.cells ?? ['bushy', 'glossy'], size: [r * 0.62, r * 0.95], sway: 0.03, core: 0.36 });
+  herb(P, x, y - r * sy, z, r * 1.1, r * sy * 2.1, mulc(c, 0.85), { cells: o.cells ?? ['bushy'], n: o.n ?? 4 });
+}
 function gdGem(P, x, y, z, r, col) { const T = [x, y + r, z], B = [x, y - r, z], q = [0, 1, 2].map((k) => [x + r * 1.1 * Math.cos(k * 2.094), y, z + r * 1.1 * Math.sin(k * 2.094)]); for (let k = 0; k < 3; k++) { const a = q[k], b = q[(k + 1) % 3]; P.tri(b, a, T, mulc(col, 1.1)); P.tri(a, b, B, mulc(col, 0.8)); } }
 /** A small hanging lantern (0.3 m): cage, cap and four lit panes. */
 function gdLamp(K, x, y, z, s = 1) {
-  const P = K.P, G = K.G, r = 0.1 * s, h = 0.24 * s, off = [0.42, 0.4, 0.32], lit = [1.0, 0.82, 0.5]; G.tag = 1;
+  lampSpot(K, x, y + 0.12 * s, z); const P = K.P, G = K.G, r = 0.1 * s, h = 0.24 * s, off = [0.42, 0.4, 0.32], lit = [1.0, 0.82, 0.5]; G.tag = 1;
   P.box(x, y - 0.02, z, r * 2.5, 0.04, r * 2.5, PAL.iron); P.lathe(x, y + h, z, [[r * 1.7, 0], [r * 0.5, 0.09 * s], [0, 0.12 * s]], 4, PAL.brass); for (const sd of [-1, 1]) P.box(x + sd * r, y + h / 2, z + sd * r, 0.022, h, 0.022, PAL.iron, { skip: '-y+y' });
   for (let k = 0; k < 4; k++) { G.push(x, y, z, k * Math.PI / 2); G.gquad([-r, 0, r], [r, 0, r], [r, h, r], [-r, h, r], off, off, mulc(off, 0.8), mulc(off, 0.8), lit, lit, [1, 0.95, 0.75], [1, 0.95, 0.75]); G.pop(); }
 }
@@ -2651,7 +2686,7 @@ function gdScarecrow(K, x, z, seed) {   // an old oilskin and a straw hat on cro
 }
 function gdWigwam(K, x, z, seed) {   // canes tied at the top with beans climbing them
   const P = K.P; P.push(x, 0, z);
-  for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, b = [Math.sin(a) * 0.5, -0.1, Math.cos(a) * 0.5], t = [-Math.sin(a) * 0.09, 2.15, -Math.cos(a) * 0.09], at = (q) => b.map((v, i) => v + (t[i] - v) * q); spar(P, b, t, 0.035, WOOD_L); for (let q = 0; q < 3; q++) { const [px, py, pz] = at(0.16 + q * 0.23 + 0.07 * hash(k, q, seed)); gdBlob(P, px, py, pz, 0.17 - q * 0.02, 0.8, seed + k * 3 + q, [lin('#3a6e30'), lin('#7fb050')], 3, 5); if ((k + q) % 2) gdGem(P, px * 1.18, py - 0.06, pz * 1.18, 0.045, lin('#d0462e')); } }
+  for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, b = [Math.sin(a) * 0.5, -0.1, Math.cos(a) * 0.5], t = [-Math.sin(a) * 0.09, 2.15, -Math.cos(a) * 0.09], at = (q) => b.map((v, i) => v + (t[i] - v) * q); spar(P, b, t, 0.035, WOOD_L); for (let q = 0; q < 3; q++) { const [px, py, pz] = at(0.16 + q * 0.23 + 0.07 * hash(k, q, seed)); gdLeaves(P, px, py, pz, 0.17 - q * 0.02, 0.8, seed + k * 3 + q, [lin('#3a6e30'), lin('#7fb050')], 3, 5); if ((k + q) % 2) gdGem(P, px * 1.18, py - 0.06, pz * 1.18, 0.045, lin('#d0462e')); } }
   P.lathe(0, 1.98, 0, [[0.07, 0], [0.07, 0.08]], 6, PAL.rope); P.pop();
 }
 function gdSpade(P, x, z, ry) { P.push(x, 0, z, ry, 0.12); P.box(0, 0.02, 0, 0.18, 0.28, 0.03, PAL.iron); P.box(0, 0.6, 0, 0.04, 0.95, 0.04, WOOD_L); P.box(0, 1.08, 0, 0.18, 0.045, 0.045, WOOD_D); P.pop(); }
@@ -2687,7 +2722,7 @@ function gdRain(K, x, z, seed) {
 function gdTrellis(K, x, z, w, h, seed) {   // laths with beans and flowers climbing them
   const P = K.P; P.push(x, 0, z); const n = Math.round(w / 0.43);
   for (let i = 0; i <= n; i++) P.box(-w / 2 + w * i / n, h / 2 - 0.1, 0, i % 3 ? 0.035 : 0.07, h + 0.2, 0.04, WOOD_L); for (let y = 0.45; y < h; y += 0.42) P.box(0, y, 0.03, w, 0.035, 0.03, WOOD_L);
-  for (let k = 0; k < 9; k++) { const px = -w / 2 + 0.2 + (w - 0.4) * ((k * 0.38 + 0.13 * hash(k, seed)) % 1), py = 0.35 + (h - 0.45) * hash(k, seed, 4); gdBlob(P, px, py, 0.05, 0.2 + 0.1 * hash(k, seed, 5), 0.8, seed + k, [lin('#37692e'), lin('#84b356')], 3, 5); gdGem(P, px + 0.08, py + 0.05, 0.27, 0.05, k % 3 ? lin('#e9e2f0') : lin('#8a5aa8')); }
+  for (let k = 0; k < 9; k++) { const px = -w / 2 + 0.2 + (w - 0.4) * ((k * 0.38 + 0.13 * hash(k, seed)) % 1), py = 0.35 + (h - 0.45) * hash(k, seed, 4); gdLeaves(P, px, py, 0.05, 0.2 + 0.1 * hash(k, seed, 5), 0.8, seed + k, [lin('#37692e'), lin('#84b356')], 3, 5); gdGem(P, px + 0.08, py + 0.05, 0.27, 0.05, k % 3 ? lin('#e9e2f0') : lin('#8a5aa8')); }
   P.pop();
 }
 /** A small fruit tree: a leaning forked trunk, a crown of leaf masses round its limbs, fruit hanging under them. */
@@ -2698,10 +2733,10 @@ function gdTree(K, x, z, s, kind, seed, n = 5) {
   for (let k = 0; k < 3; k++) { const a = k * 2.1 + h(k, 2); gdLimb(P, [0, -0.2, 0], [Math.sin(a) * 0.32, -0.16, Math.cos(a) * 0.32], 0.09, 0.04, mulc(bark, 0.8), 3); }   // root flare
   for (let k = 0; k < n; k++) {
     const a = k / n * Math.PI * 2 + h(k, 3) * 0.5, d = (0.62 + 0.18 * h(k, 4)) * s, y = (1.95 + 0.4 * h(k, 5)) * s, r = (0.58 + 0.14 * h(k, 6)) * s, c = [Math.sin(a) * d, y, Math.cos(a) * d];
-    gdLimb(P, k1, [c[0] * 0.8, c[1] - r * 0.25, c[2] * 0.8], 0.075 * s, 0.035 * s, bark, 3); gdBlob(P, c[0], c[1], c[2], r, 0.78, seed + k * 7, leaf, 4, n + 2);
+    gdLimb(P, k1, [c[0] * 0.8, c[1] - r * 0.25, c[2] * 0.8], 0.075 * s, 0.035 * s, bark, 3); gdLeaves(P, c[0], c[1], c[2], r, 0.78, seed + k * 7, leaf, 4, n + 2);
     for (let q = 0; q < 2; q++) { const b = a + (q - 0.7) * 0.75, rr = d + r * 0.7, fy = y - r * (0.42 + 0.16 * h(k, q + 9)); gdGem(P, Math.sin(b) * rr, fy, Math.cos(b) * rr, (kind === 'lime' ? 0.075 : kind === 'mango' ? 0.1 : 0.13) * s, mulc(fr, 0.9 + 0.2 * h(q, k))); }
   }
-  gdBlob(P, 0.05, 2.75 * s, 0, 0.74 * s, 0.75, seed + 77, leaf, 4, n + 2);
+  gdLeaves(P, 0.05, 2.75 * s, 0, 0.74 * s, 0.75, seed + 77, leaf, 4, n + 2);
   P.pop();
 }
 /** The potting bay in the back wall: low stone walls, old window glass above them on three sides, a shingled roof, the seedling bench. */
@@ -2719,13 +2754,36 @@ function gdPotting(K, seed) {
   P.push(0, 0, -3.2, Math.PI); Kit.leanTo(P, 2 * w + 0.1, 1.5, 2.52, 1.98, roofFn(ROOFC.shingle, seed, 0.35), PAL.trim); P.pop();
   // the bench: trays and pots of seedlings, more pots stacked under it, a hanging lamp
   P.box(0, 0.8, -4.33, 2.96, 0.06, 0.6, WOOD_L); P.box(0, 0.3, -4.33, 2.8, 0.05, 0.5, WOOD); for (const sx of [-1.38, 0, 1.38]) for (const sz of [-4.08, -4.58]) P.box(sx, 0.36, sz, 0.08, 0.88, 0.08, WOOD_D, { skip: '-y+y' });
-  for (let i = 0; i < 7; i++) { const x = -1.26 + i * 0.42; if (i === 2 || i === 5) { P.box(x, 0.88, -4.34, 0.38, 0.1, 0.46, WOOD_D, { skip: '-y' }); for (let q = 0; q < 4; q++) gdBlob(P, x - 0.09 + (q % 2) * 0.18, 0.99, -4.45 + (q >> 1) * 0.22, 0.07, 1.1, seed + q, [lin('#5a9a3a'), lin('#a8d468')], 2, 5); continue; }
-    P.lathe(x, 0.83, -4.3 - (i % 2) * 0.12, [[0.075, 0], [0.11, 0.17], [0, 0.16]], 6, mulc(pot, 0.85 + 0.3 * hash(i, seed))); gdBlob(P, x, 1.09, -4.3 - (i % 2) * 0.12, 0.11 + 0.04 * hash(i, seed, 2), 1.15, seed + i, [lin('#3f7a34'), lin('#8fc45a')], 3, 5); }
+  for (let i = 0; i < 7; i++) { const x = -1.26 + i * 0.42; if (i === 2 || i === 5) { P.box(x, 0.88, -4.34, 0.38, 0.1, 0.46, WOOD_D, { skip: '-y' }); for (let q = 0; q < 4; q++) gdLeaves(P, x - 0.09 + (q % 2) * 0.18, 0.99, -4.45 + (q >> 1) * 0.22, 0.07, 1.1, seed + q, [lin('#5a9a3a'), lin('#a8d468')], 2, 5); continue; }
+    P.lathe(x, 0.83, -4.3 - (i % 2) * 0.12, [[0.075, 0], [0.11, 0.17], [0, 0.16]], 6, mulc(pot, 0.85 + 0.3 * hash(i, seed))); gdLeaves(P, x, 1.09, -4.3 - (i % 2) * 0.12, 0.11 + 0.04 * hash(i, seed, 2), 1.15, seed + i, [lin('#3f7a34'), lin('#8fc45a')], 3, 5); }
   for (let i = 0; i < 4; i++) for (let q = 0; q < 2; q++) P.lathe(-1.0 + i * 0.62, 0.33 + q * 0.1, -4.3, [[0.1, 0], [0.13, 0.18], [0, 0.17]], 6, mulc(pot, 0.75 + 0.35 * hash(i, q, seed)));
   spar(P, [0, 2.36, -3.75], [0, 1.98, -3.75], 0.02, PAL.iron); gdLamp(K, 0, 1.68, -3.75, 1.1);
 }
+/** What grows on a garden's beds, three rows of six to a bed: each crop with its own leaf, height and fruit. beds: drawBuilding's; crops: PANTRY ids, a row each by
+ *  turns; full(id): how ripe, 0 to 1; own: the garden is step 3, which has young plants of its own in three rows. */
+export function drawCrops(K, beds, crops, full = () => 1, own = false) {
+  const P = K.P; if (!crops.length) return; const dot = (x, y, z, r, c) => gdGem(P, x, y, z, r, lin(c));
+  beds.forEach((b, bi) => {
+    P.at(b.x, b.y, b.z, b.ry);
+    for (let k = 0; k < 18; k++) {
+      const row = Math.floor(k / 6), id = crops[(bi * 3 + row) % crops.length]; if (!id || (own && (bi === 2 ? row === 2 : bi === 3 && row !== 1))) continue; const f = full(id), h = (q) => hash(k, bi, q), s = (0.72 + 0.28 * f) * (0.86 + 0.28 * h(1)), x = (((k % 6) + 0.5) / 6 - 0.5) * b.w + 0.08 * (h(2) - 0.5), z = ((row + 0.5) / 3 - 0.5) * b.d + 0.07 * (h(3) - 0.5), y = 0.0;
+      const leaf = (r, t, c, cells, n) => (P.leaves ? herb(P, x, y, z, r * s, t * s, mulc(lin(c), 0.8 + 0.2 * h(4)), { cells, n }) : P.lathe(x, y, z, [[r * 0.4, 0], [r, t * 0.4], [0, t]], 5, lin(c))), fruit = (n, r, y0, y1, c) => { for (let i = 0; i < Math.round(n * f); i++) { const a = i * 2.4 + h(5) * 6, d = 0.15 * s; dot(x + Math.sin(a) * d, y + (y0 + (y1 - y0) * hash(i, k, bi)) * s, z + Math.cos(a) * d, r, c); } };
+      if (id === 'onion') { leaf(0.12, 0.42, '#5f9a5a', ['spoon'], 4); P.lathe(x, y - 0.02, z, [[0.05, 0], [0.075, 0.05], [0.02, 0.11]], 6, lin('#c9a45a')); }
+      else if (id === 'chives') { leaf(0.13, 0.34, '#4a8a3c', ['fern3'], 5); if (h(6) < 0.5) dot(x, y + 0.36 * s, z, 0.035, '#a98be0'); }
+      else if (id === 'mint') leaf(0.2, 0.27, '#5fa04a', ['rosette', 'bushy'], 5);
+      else if (id === 'tomato') { spar(P, [x, -0.05, z], [x + 0.02, 0.62, z], 0.025, WOOD_L); leaf(0.2, 0.6, '#3f7434', ['bushy', 'pinnate'], 6); fruit(4, 0.05, 0.16, 0.42, i3(k) ? '#d0462e' : '#d8622e'); }
+      else if (id === 'pepper') { leaf(0.19, 0.44, '#3a7434', ['glossy'], 5); fruit(3, 0.045, 0.14, 0.3, i3(k) ? '#4f8f2e' : '#e0b02e'); }
+      else if (id === 'chilli') { leaf(0.17, 0.38, '#47803a', ['twig', 'glossy'], 5); fruit(4, 0.03, 0.16, 0.32, '#c8281e'); }
+      else if (id === 'ginger') leaf(0.2, 0.56, '#568f42', ['paddle'], 5);
+      else if (id === 'seaweed') leaf(0.22, 0.14, '#5a6a34', ['notch', 'succ'], 5);
+      else if (id === 'lime' || id === 'mango' || id === 'breadfruit' || id === 'coconut') { if (k % 2) continue; P.beam([x, -0.05, z], [x + 0.03, 0.42 * s, z + 0.02], 0.035, lin('#6a5140')); const y1 = 0.38 * s; if (P.leaves) herb(P, x + 0.03, y1 - 0.06, z, 0.2 * s, 0.42 * s, lin(id === 'mango' ? '#35682f' : id === 'coconut' ? '#5f8f3a' : '#47803a'), { cells: [id === 'coconut' ? 'frond' : id === 'breadfruit' ? 'round' : 'glossy'], n: 6 }); else P.lathe(x, y1, z, [[0.05, 0], [0.2, 0.15], [0, 0.4]], 5, lin('#47803a')); }   // (young trees, brought on in the bed)
+      else leaf(0.18, 0.24, '#5f8f45', ['bushy', 'twig'], 5);   // wild herbs
+    }
+  }); frames(K, 0, 0, 0, 0);
+}
+const i3 = (k) => k % 3 > 0;
 /** Step 3's young plants in the bed rows that home.js leaves empty (the fruit it counts there grows on the trees). */
-function gdSeedRow(P, cx, cz, seed) { for (let i = 0; i < 6; i++) { const x = cx - 1.17 + i * 0.467, z = cz + (hash(i, seed) - 0.5) * 0.08; gdBlob(P, x, 0.36, z, 0.17, 0.7, seed + i, [lin('#4a7a34'), lin('#9cc65a')], 2, 6); gdGem(P, x + 0.03, 0.5, z, 0.06, i % 2 ? lin('#f0b43c') : lin('#e8743a')); } }
+function gdSeedRow(P, cx, cz, seed) { for (let i = 0; i < 6; i++) { const x = cx - 1.17 + i * 0.467, z = cz + (hash(i, seed) - 0.5) * 0.08; gdLeaves(P, x, 0.36, z, 0.17, 0.7, seed + i, [lin('#4a7a34'), lin('#9cc65a')], 2, 6); gdGem(P, x + 0.03, 0.5, z, 0.06, i % 2 ? lin('#f0b43c') : lin('#e8743a')); } }
 /** The far version: walls or bed boards, soil, crowns and the potting bay's roof (open inside, so it does not shade the beds). */
 function gdFar(P, lv) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.quad([sx * 2 - 1.5, 0.25, sz * 1.4 + 0.95], [sx * 2 + 1.5, 0.25, sz * 1.4 + 0.95], [sx * 2 + 1.5, 0.25, sz * 1.4 - 0.95], [sx * 2 - 1.5, 0.25, sz * 1.4 - 0.95], lv === 1 ? SOIL : lin('#4f6a34'));

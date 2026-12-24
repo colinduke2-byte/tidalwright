@@ -47,3 +47,11 @@ export function* leafMeshes(B, over = () => false) {
     dispose() { for (const m of meshes) m.geometry.dispose(); },
   };
 }
+/** The leaves of a small place (a homestead, the Key's buildings) as meshes at once: what mass() and herb() wrote on a pen's leafTarget(). */
+export function leavesNow(B, name) {
+  const it = leafMeshes(B); let r = it.next(); while (!r.done) r = it.next(); for (const m of r.value.meshes) m.name = name + (m.userData.small ? '-low' : ''); return r.value;
+}
+/** Adds one leaf target to another: pieces drawn apart (and kept) make one mesh. */
+export function addLeaves(to, from) {
+  for (const [a, b] of [[to.big, from.big], ...to.small.map((q, i) => [q, from.small[i]])]) { const n = b.pos.length; if (!n) continue; while (a.lf.length < a.pos.length) a.lf.push(0); while (a.nrm.length < a.pos.length) a.nrm.push(0); while (b.lf.length < n) b.lf.push(0); while (b.nrm.length < n) b.nrm.push(0); for (const k of ['pos', 'col', 'lf', 'nrm', 'sway']) { const A = a[k], Q = b[k]; for (let i = 0; i < Q.length; i++) A.push(Q[i]); } }
+}

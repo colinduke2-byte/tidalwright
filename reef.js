@@ -445,7 +445,7 @@ class LodInstances {
   }
 }
 
-export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, nearDock, wreck, reefMask, channelCx, seed = 7331 }) {
+export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, nearDock, wreck, reefMask, channelCx, growth = null, seed = 7331 }) {
   const terrainAt = plan.unrounded(terrainNow), groundAt = plan.unrounded(groundNow);   // where things go is decided on the unrounded ground; what stands on it takes its height from groundNow (cluster)
   const t0 = performance.now(), phases = {}; let tm = t0; const mark = (k) => { const t = performance.now(); phases[k] = Math.round(t - tm); tm = t; };
   const rng = mulberry(seed), R = () => rng(), pick = (a) => a[(rng() * a.length) | 0];
@@ -919,6 +919,8 @@ export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, ne
 
   // no turtle grass on the halos (filtered after placement so the rng stream, and so the layout, is unchanged)
   KINDS.grass.items = KINDS.grass.items.map((l) => l.filter((it) => haloAt(it.x, it.z) < REEFZONE.haloGrass));
+  // on the wreck itself (home-wreck.js, in her own frame): placed here, last and by its own numbers, so everything above stands where it stood
+  if (growth) { const c = Math.cos(wreck.heading), s = Math.sin(wreck.heading); for (const g of growth) { const k = KINDS[g.kind]; k.items[g.v % k.variants.length].push({ x: wreck.x + g.x * c + g.z * s, y: wreck.h - 0.15 + g.y, z: wreck.z - g.x * s + g.z * c, ux: g.up.x * c + g.up.z * s, uy: g.up.y, uz: -g.up.x * s + g.up.z * c, ry: g.ry, s: g.s, sx: g.s, sy: g.s, c: C(g.c), sink: 0 }); } }
   mark('placement');
   // ---------------- instanced meshes (LOD: near full, far cheap, beyond culled; see LodInstances) ----------------
   const lod = new LodInstances(group, 'reef'), react = [];
