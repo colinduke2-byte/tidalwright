@@ -16,6 +16,7 @@ for (const id of ['kelprock', 'atoll', 'whalebone', 'cliffs']) {
   for (let k = 0; k < 8000 && !rec.loaded; k++) W.update((t += 0.016), { x: I.x, y: 0, z: I.z });
   ok(rec.loaded, `${I.name || id}: its full detail loads`);
   const up = [];
+  { const nan = new Set(); WROOT.traverse((o) => { const a = o.isMesh && o.geometry.attributes.position; if (!a) return; for (let i = 0; i < a.array.length; i++) if (!Number.isFinite(a.array[i])) { nan.add(o.name || o.type); break; } }); ok(!nan.size, `${I.name || id}: every mesh has a real place for every corner (one bad corner and its triangles are not drawn) ${[...nan].join(', ')}`); }
   WROOT.updateMatrixWorld(true);
   WROOT.traverse((o) => {
     if (!o.isMesh || FLYING.test(o.name) || ARCH.test(o.name)) return;
