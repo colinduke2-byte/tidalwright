@@ -243,7 +243,7 @@ const SHORE = {
   rock: [{ c: 2, du: 0.82, side: 1, half: 15 }, { c: 2, du: 0.8, side: -1, half: 13 }, { c: 3, du: -0.8, side: 1, half: 11 }, { c: 3, du: -0.8, side: -1, half: 11 }],
   banks: [{ c: 1, du: -0.3, half: 19 }, { c: 2, du: 0.5, half: 15 }, { c: 3, du: 0.35, half: 16 }],
 };
-const SPOTS = [[4039, -387, 17], [4024, -360, 15], [4252, -324, 17], [4258.7, -298.9, 6], [4275.4, -290.4, 9], [4505, -215, 40]];
+const SPOTS = [[4039, -387, 17], [4024, -360, 15], [4252, -324, 17], [4258.7, -298.9, 6], [4275.4, -290.4, 9], [4505, -215, 40], [4296.1, -268.5, 4.5]];   // (the last: the boatyard's slip, shoreyards-look.js)
 function* shoreWork(K) {
   if (K.I.id !== 'cays') return;
   const { H, sc, builder: b, pace, shape: shp } = K, r = mulberry(90187), room = CS.shoreRoom(K, SPOTS), due = () => pace.due(), P2 = (q, d) => shp.toBar(CAYS[q.c].u + q.du * CAYS[q.c].a, CAYS[q.c].v + (q.side ?? 1) * d);

@@ -189,6 +189,7 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
     const out = []; for (const o of world.obstaclesNear ? world.obstaclesNear(s.hut.x, s.hut.z, R) : []) if (!o.hs) out.push({ x: o.x, z: o.z, r: Math.max(o.r + 0.3, (roots && o.root) || 0) });
     for (const b of world.boxesNear ? world.boxesNear(s.hut.x, s.hut.z, R) : []) if (!b.hs) out.push({ x: b.x, z: b.z, r: Math.min(b.hw, b.hd) + 0.3 });
     for (const q of stalls ? stalls.stalls : []) if (q.S) out.push({ x: q.S.x, z: q.S.z, r: 2.6 }, { x: q.S.front.x, z: q.S.front.z, r: 1.6 });
+    for (const q of stalls && stalls.yards ? stalls.yards : []) if (q.S) out.push({ x: q.S.x, z: q.S.z, r: 6.6 });   // the boatyard by the landing (shoreyards.js)
     return out;
   }
   /** Among rocks, further off and then on steeper ground (its footing takes that up). */
