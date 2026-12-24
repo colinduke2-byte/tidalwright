@@ -32,4 +32,11 @@ for (const eared of [false, true]) {
   ok(`${nm}: turns away from someone who comes at it fast, in bubbles`, chase.acts.bolt > 0.8 && near > 1 && bub > 5, `bolt ${chase.acts.bolt?.toFixed(1)} s, nearest ${near.toFixed(1)} m, ${bub} bubbles`); SEALFX.bubbles = null;
   const a = live(77, eared, 60, 60), b = live(77, eared, 60, 60), c = live(77, eared, 60, 30); ok(`${nm}: the same seed, the same life`, a.end.every((v, i) => v === b.end[i]) && Number.isFinite(c.end[0]));
 }
+// a goal given only while it swims, and then taken away (a sea lion coming to a diver in the kelp, 24 m off): this threw on every frame until the visit was over
+{
+  const b = newSwimmer(5, 2.2, 1.7, 5.5, true), G = { x: 0, y: -4, z: 0, v: 3 }, E = { hx: 0, hz: 0, hy: -4, R: 6, floor: () => -18, who: { x: 0, y: -4, z: 0 }, goal: null, fear: null };
+  Object.assign(b, { x: 23, y: -4, z: 9, act: 'swim', at: 0, air: 40 }); let err = '';
+  try { for (let i = 0; i < 900; i++) { E.goal = Math.hypot(b.x, b.z) > 11 && b.act === 'swim' ? G : null; swimStep(b, 1 / 60, E); } } catch (e) { err = e.message; }
+  ok('a goal that ends in the middle of the way does not stop it', !err && Number.isFinite(b.x + b.y + b.z), err || b.act);
+}
 process.exit(bad ? 1 : 0);
