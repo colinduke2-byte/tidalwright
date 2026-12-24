@@ -141,11 +141,11 @@ function drawPhase8(d, r) {
   { const c = CELLS.spoon, [cx, cy, cw, ch] = c, mx = cx + cw * 0.5, my = cy + ch * 0.5;
     for (let k = 0; k < 11; k++) { const a = k / 11 * 6.283 + r() * 0.3, L = cw * (0.3 + r() * 0.12); drawLeaf(d, c, mx, my, a, L, L * 0.3, 0.75 + (k % 3) * 0.1 + r() * 0.1); }
   }
-  // pinnate: a stalk with five pairs of leaflets and one at the tip (gumbo-limbo)
+  // pinnate: a stalk with seven pairs of slim leaflets, light between them, and one at the tip (gumbo-limbo; five broad pairs lay on one another like scales)
   { const c = CELLS.pinnate, [cx, cy, cw, ch] = c, mx = cx + cw * 0.5;
     drawLine(d, c, mx, cy + ch * 0.95, mx, cy + ch * 0.12, 0, 0.5);
-    for (let k = 0; k < 5; k++) { const py = cy + ch * (0.82 - k * 0.15); for (const sd of [-1, 1]) drawLeaf(d, c, mx, py, -Math.PI / 2 + sd * 1.05, cw * 0.28, cw * 0.1, 0.8 + r() * 0.25); }
-    drawLeaf(d, c, mx, cy + ch * 0.2, -Math.PI / 2, cw * 0.2, cw * 0.09, 1.0);
+    for (let k = 0; k < 7; k++) { const py = cy + ch * (0.86 - k * 0.107); for (const sd of [-1, 1]) drawLeaf(d, c, mx, py, -Math.PI / 2 + sd * 1.1, cw * 0.36, cw * 0.043, 0.8 + r() * 0.25); }
+    drawLeaf(d, c, mx, cy + ch * 0.2, -Math.PI / 2, cw * 0.2, cw * 0.05, 1.0);
   }
 }
 function buildAtlas() {

@@ -227,7 +227,7 @@ function seagrapeGeo(lod) {
     if (!lod) b.add(S.tubeGeo([new V3(dx * 0.1, -0.1, dz * 0.1), new V3(dx * L * 0.45, up * 0.55, dz * L * 0.45 + 0.1), new V3(dx * L, up, dz * L)], [0.1, 0.07, 0.04], 4, false), null, (v) => lerpC(bark, barkL, v.y / 3, tc), { sway: swayUp(1, 0.02) });
     M.push([dx * L, up + 0.15, dz * L, r * 1.15, r * (low ? 0.78 : 0.85)]);
   }
-  crownOf(b, lod, M, { g: col('#4a7a3a'), hi: col('#a8c86c'), cells: ['round'], n: [14, 5], size: [[0.65, 1.0], [1.1, 1.6]], belly: 0.45, core: [0.38, 0.62], deep: 0.5, sway: swayUp(0.8, 0.03), lo: true });
+  crownOf(b, lod, M, { g: col('#4a7a3a'), hi: col('#a8c86c'), cells: ['round'], n: [14, 5], size: [[0.65, 1.0], [1.1, 1.6]], belly: 0.45, core: [0.26, 0.6], deep: 0.5, sway: swayUp(0.8, 0.03), lo: true });
   if (!lod) {   // a few old leaves gone red, and grapes in hanging bunches (green, some ripening purple)
     const red = col('#a5583c');
     cluster(b, { c: new V3(0, 1.6, 0), rx: 1.9, ry: 0.9, rz: 1.9, n: 5, size: [0.5, 0.7], cells: ['round'], col: () => red, sway: swayUp(0.8, 0.03), hole: 0.2 });
@@ -326,7 +326,7 @@ function gumboGeo(lod) {
     else if (k < 2) b.add(S.tubeGeo([new V3(0, 2.4, 0), new V3(x, y, z)], [0.26, 0.1], 3, false), null, barkC);
     M.push([x, y, z, r * 1.25, r * 0.72]);
   }
-  crownOf(b, lod, M, { g: col('#477c3c'), hi: col('#a6cf72'), cells: ['pinnate', 'twig'], n: [12, 5], size: [[1.45, 2.1], [2.0, 2.7]], core: [0.48, 0.6], lo: true, belly: 0.7, sway: swayUp(4.5, 0.03) });
+  crownOf(b, lod, M, { g: col('#477c3c'), hi: col('#a6cf72'), cells: ['pinnate', 'bushy'], n: [17, 6], size: [[1.25, 1.85], [2.0, 2.7]], core: [0.36, 0.58], deep: 0.6, lo: true, belly: 0.7, sway: swayUp(4.5, 0.03) });
   return b.geometry(true);
 }
 /** West Indian tree fern (Cyathea arborea): a slender rough trunk with old leaf scars, a spreading crown of finely divided fronds. */
