@@ -40,6 +40,7 @@ export const BOARD = {
   //    boarded and left. (Kept to this block: barque.js is hers.)
   AT: { barque: { sides: [1], z: 23.9 } },
   // ──
+  QUAY_UP: 0.95, QUAY_ALONG: 7, QUAY_FAR: 6.5,   // m: (further from the helm than QUAY_FAR he comes aboard on deck there) from a quay he steps over a rail this much higher than the quay, looking this far along her side for a clear place
   LONG_WALK: 8,         // m: from a ladder's head further than this from the helm, you come aboard on deck there (player.js)
   FOOT: -0.62,          // m: the lowest rung reaches this far under the water
   RUNG: 0.3,            // m: rung spacing (a person's step up a ladder)
@@ -54,7 +55,7 @@ export const BOARD = {
 const DZ = 0.2;   // profile station spacing, m
 
 // ─────────────────────────── the hull, read from the built model ───────────────────────────
-const SKIP = /sail|character|captain|boom|gaff|^yards?$|^mast|^shrouds|^stays|backstay|bobstay|whiskers|^sprit|telltale|glass/;
+const SKIP = /sail|character|captain|(?<!outrig)boom|gaff|^yards?$|^mast|^shrouds|^stays|backstay|bobstay|whiskers|^sprit|telltale|glass/;
 const HULLISH = (n) => n === 'hull' || n === 'cap' || n === 'bulwark' || n.startsWith('hulls') || n === 'junkquarter';
 /** Every vertex of the hull and her fittings in boat space, split into the hull itself (hull, cap, bulwark) and the rest,
  *  and every triangle (for the collider). */
@@ -477,11 +478,68 @@ function rollPoint(plan, fx, fz) {
   return rollAt(plan, side, z) || rollAt(plan, side, z0);
 }
 
+// The walk on deck from the climb's head to the target, onto pts: aft (or forward) along the deck, round her houses as crew.js keeps a walker off
+// them, stepping over what is low.
+function deckWalk(plan, head, target, pts) {
+  const U = BOARD.U, push = (q, w, u) => pts.push({ x: q[0], y: q[1], z: q[2], w, u, arc: 0 });
+  const hx = head[0], hz = head[2], walk = [];
+  if (walkBlocked(plan, hx, hz, target.x, target.z)) { const lx = Math.sign(hx || 1) * Math.max(0.3, plan.deck.w(target.z) - 0.5); walk.push([lx, plan.deck.y(target.z), target.z]); }
+  walk.push([target.x, target.y, target.z]);
+  // something too tall to step over on the way (a smoker, a winch): in toward her middle first, round it
+  const tall = (a, b, ef) => { const s = stepOver(plan, a, b, ef); return !s.length && walkClips(plan, a, b, ef); };
+  if (tall(head, walk[0], walk.length === 1 ? 0.45 : 0)) {
+    for (const fx of [0.6, 0.35, 0.1]) {
+      const q = [Math.sign(hx || 1) * Math.max(0, plan.deck.w(hz) * fx), plan.deck.y(hz), hz];
+      if (!walkBlocked(plan, hx, hz, q[0], q[2]) && !walkBlocked(plan, q[0], q[2], walk[0][0], walk[0][2]) && !tall(head, q, 0) && !tall(q, walk[0], walk.length === 1 ? 0.45 : 0)) { walk.unshift(q); break; }
+    }
+  }
+  let from = head;
+  for (let k = 0; k < walk.length; k++) {
+    // a long leg (a ship's) in pieces about a metre long, each at her deck's height there (it rises to a raised poop or fo'c'sle)
+    const to = walk[k], dl = Math.hypot(to[0] - from[0], to[2] - from[2]), n = dl > BOARD.LONG_WALK ? Math.ceil(dl / 1.0) : 1, uk = lerp(U.over, 1, (k + 0.5) / walk.length);
+    for (let j = 1; j <= n; j++) {
+      const f = j / n, last = j === n, q = last ? to : [lerp(from[0], to[0], f), plan.deck.y(lerp(from[2], to[2], f)), lerp(from[2], to[2], f)], a = j === 1 ? from : pts[pts.length - 1];
+      const qa = [a.x ?? a[0], a.y ?? a[1], a.z ?? a[2]];
+      for (const st of stepOver(plan, qa, q, last && k === walk.length - 1 ? 0.45 : 0)) push(st, false, uk);
+      push(q, false, last && k === walk.length - 1 ? 1 : uk);
+    }
+    from = to;
+  }
+}
+function walkClear(plan, w) {
+  for (let i = 1; i < w.length; i++) {
+    const a = w[i - 1], b = w[i], d = Math.hypot(b.x - a.x, b.z - a.z); if (walkBlocked(plan, a.x, a.z, b.x, b.z)) return false; if (i === w.length - 1 && d <= 0.5) continue;
+    const f = i === w.length - 1 ? 1 - 0.45 / d : 1; if (plan.col.seg([a.x, a.y + 0.06, a.z], [lerp(a.x, b.x, f), lerp(a.y, b.y, f) + 0.06, lerp(a.z, b.z, f)])) return false;
+  }
+  return true;
+}
+/**
+ * On foot on a quay alongside: the nearest place he can step across and over her rail, { head, pts } (the quay's walk, then over), or null
+ * (her rail too high over the quay, nothing clear inboard, or he stands off her ends). Before this he was led to her ladder from
+ * wherever he stood, at the pace of a climb: up to 15 s, and through her side when the ladder hangs on her stern.
+ */
+export function quayStep(plan, from, target) {
+  const PR = plan.prof, side = Math.sign(from.x) || 1; if (from.z < PR.zAft + 0.3 || from.z > PR.zFwd - 0.3 || (plan.kind === 'roll' && !plan.rollSides.includes(side))) return null;
+  const z0 = Math.max(PR.zAft + 0.6, plan.deck.zmin), z1 = Math.min(PR.zFwd - 0.6, plan.deck.zmax), lim = PR.at(PR.side, clamp(from.z, z0, z1), 0.4); if (Math.abs(from.x) < lim - 0.15) return null;
+  const tries = []; for (let k = 0; k <= BOARD.QUAY_ALONG / DZ; k++) for (const s of k ? (k * DZ < 1.2 ? [Math.sign(target.z - from.z) || -1, Math.sign(from.z - target.z) || 1] : [Math.sign(target.z - from.z) || -1]) : [0]) tries.push(from.z + s * k * DZ);
+  for (const z of tries) {
+    if (z < z0 || z > z1 || PR.at(PR.top, z, 0.2) - from.y > BOARD.QUAY_UP) continue;
+    const a = [side * Math.max(PR.at(PR.side, z, 0.3) + 0.12, Math.min(Math.abs(from.x), PR.at(PR.side, z, 0.3) + 0.45)), from.y, z], o = overTo(plan, a, inboard(plan, side, z), 2.4);
+    if (!o || o.over[0][1] - from.y > BOARD.QUAY_UP + 0.25 || plan.col.seg([a[0], a[1] + 0.06, z], [Math.sign(from.x) * Math.max(Math.abs(from.x), Math.abs(a[0])), a[1] + 0.06, z])) continue;
+    { const q = o.over[1], p = o.over[0]; if ([0, 0.08, -0.08].some((dz) => plan.col.seg([q[0], q[1] + 0.07, q[2] + dz], [q[0], o.head[1] + 0.12, q[2] + dz])) || plan.col.seg([q[0], q[1] + 0.07, q[2]], [p[0], p[1] + 0.07, p[2]])) continue; }
+    if (Math.hypot(o.head[0] - target.x, o.head[2] - target.z) <= BOARD.QUAY_FAR) {   // (to the helm: only where the walk to it is clear of her gear)
+      const w = [{ x: o.head[0], y: o.head[1], z: o.head[2] }]; deckWalk(plan, o.head, target, w); if (!walkClear(plan, w)) continue;
+    }
+    return { a, over: o.over, head: o.head };
+  }
+  return null;
+}
 /**
  * The climb aboard: from (boat space) where the climber is, in the water (inWater) or on foot, to target { x, y, z } on deck
  * (the helm seat or a place on deck; null = the ladder's head). Returns { P, pts, len } or null when there is no way from here.
  */
 export function boardRoute(plan, from, inWater, target = null, P = null) {
+  const ladder = !!P;   // (a ladder was asked for by name)
   if (!P) { const n = nearestPoint(plan, from.x, from.z); if (!n) return null; P = n.P; }
   const U = BOARD.U, pts = [{ x: from.x, y: from.y, z: from.z, w: inWater, u: 0 }];
   const push = (q, w, u, arc = 0) => pts.push({ x: q[0], y: q[1], z: q[2], w, u, arc });
@@ -492,6 +550,13 @@ export function boardRoute(plan, from, inWater, target = null, P = null) {
     push(P.approach, true, U.swim * 0.75);
     for (let i = 0; i < line.length; i++) push(line[i], i === 0, i === 0 ? U.swim : lerp(U.swim, U.top, (line[i][1] - yb) / Math.max(0.01, yt - yb)));
   } else {
+    // on foot on a quay beside her: a step across and over her rail where he stands
+    const Q = target && !ladder && quayStep(plan, from, target);
+    if (Q) {
+      pts[0].u = U.top; if (Math.hypot(Q.a[0] - from.x, Q.a[2] - from.z) > 0.25) push(Q.a, false, U.top);
+      for (let i = 0; i < Q.over.length; i++) push(Q.over[i], false, lerp(U.top, U.over, (i + 1) / Q.over.length));
+      P = { ...P, side: Math.sign(from.x) || 1, head: Q.head, over: Q.over, quay: true };
+    } else {
     // on foot (a dock, a beach): hop onto the ladder at our own height, or straight over the rail when it is no higher than a step up
     const top = P.over[0][1];
     if (top - from.y > 0.9) {
@@ -499,34 +564,12 @@ export function boardRoute(plan, from, inWater, target = null, P = null) {
       push([lerp(a[0], b[0], f), h, lerp(a[2], b[2], f)], false, lerp(U.swim, U.top, (h - yb) / Math.max(0.01, yt - yb)), 0.35);
       for (let i = Math.max(0, k); i < line.length; i++) if (line[i][1] > h) push(line[i], false, lerp(U.swim, U.top, (line[i][1] - yb) / Math.max(0.01, yt - yb)));
     } else pts[0].u = U.top;
+    }
   }
-  for (let i = 0; i < P.over.length; i++) push(P.over[i], false, lerp(U.top, U.over, (i + 1) / P.over.length), i === 0 && !inWater && pts.length === 1 ? 0.3 : 0);
+  if (!P.quay) for (let i = 0; i < P.over.length; i++) push(P.over[i], false, lerp(U.top, U.over, (i + 1) / P.over.length), i === 0 && !inWater && pts.length === 1 ? 0.3 : 0);
   push(P.head, false, U.over);
-  if (target) {   // walk aft (or forward) along the deck, round her houses as crew.js keeps a walker off them, stepping over what is low
-    const hx = P.head[0], hz = P.head[2], walk = [];
-    if (walkBlocked(plan, hx, hz, target.x, target.z)) { const lx = Math.sign(hx || 1) * Math.max(0.3, plan.deck.w(target.z) - 0.5); walk.push([lx, plan.deck.y(target.z), target.z]); }
-    walk.push([target.x, target.y, target.z]);
-    // something too tall to step over on the way (a smoker, a winch): in toward her middle first, round it
-    const tall = (a, b, ef) => { const s = stepOver(plan, a, b, ef); return !s.length && walkClips(plan, a, b, ef); };
-    if (tall(P.head, walk[0], walk.length === 1 ? 0.45 : 0)) {
-      for (const fx of [0.6, 0.35, 0.1]) {
-        const q = [Math.sign(hx || 1) * Math.max(0, plan.deck.w(hz) * fx), plan.deck.y(hz), hz];
-        if (!walkBlocked(plan, hx, hz, q[0], q[2]) && !walkBlocked(plan, q[0], q[2], walk[0][0], walk[0][2]) && !tall(P.head, q, 0) && !tall(q, walk[0], walk.length === 1 ? 0.45 : 0)) { walk.unshift(q); break; }
-      }
-    }
-    let from = P.head;
-    for (let k = 0; k < walk.length; k++) {
-      // a long leg (a ship's) in pieces about a metre long, each at her deck's height there (it rises to a raised poop or fo'c'sle)
-      const to = walk[k], dl = Math.hypot(to[0] - from[0], to[2] - from[2]), n = dl > BOARD.LONG_WALK ? Math.ceil(dl / 1.0) : 1, uk = lerp(U.over, 1, (k + 0.5) / walk.length);
-      for (let j = 1; j <= n; j++) {
-        const f = j / n, last = j === n, q = last ? to : [lerp(from[0], to[0], f), plan.deck.y(lerp(from[2], to[2], f)), lerp(from[2], to[2], f)], a = j === 1 ? from : pts[pts.length - 1];
-        const qa = [a.x ?? a[0], a.y ?? a[1], a.z ?? a[2]];
-        for (const st of stepOver(plan, qa, q, last && k === walk.length - 1 ? 0.45 : 0)) push(st, false, uk);
-        push(q, false, last && k === walk.length - 1 ? 1 : uk);
-      }
-      from = to;
-    }
-  } else pts[pts.length - 1].u = 1;
+  if (target) deckWalk(plan, P.head, target, pts);
+  else pts[pts.length - 1].u = 1;
   let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y, pts[i].z - pts[i - 1].z);
   return { P, pts, len };
 }
