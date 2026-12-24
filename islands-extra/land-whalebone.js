@@ -11,9 +11,9 @@ export const LAND = {
   stone: ['#8f8a80', '#7d786f', '#a19b8e', '#6f6a63'], worn: '#9a8a68',   // the island's own basalt, weathered and lichened
   fields: [
     // the in-by land: two crofts' fields either side of the way up the moor, one line of wall between neighbours
-    { id: 'croft-garden', sow: 'meadow', thin: 0.1, pts: [[547, 5469], [590, 5473], [597, 5497], [571, 5499], [552, 5491]], edge: [w, w, w, w, w], gates: [{ e: 0, t: 0.62, w: 3, kind: 'gap' }], ground: G, tumble: 0.35, cover: 0.5 },
+    { id: 'croft-garden', sow: 'meadow', thin: 0.28, pts: [[547, 5469], [590, 5473], [597, 5497], [571, 5499], [552, 5491]], edge: [w, w, w, w, w], gates: [{ e: 0, t: 0.62, w: 3, kind: 'gap' }], ground: G, tumble: 0.35, cover: 0.5 },
     { id: 'jetty-field', sow: 'meadow', pts: [[600, 5475], [639, 5473], [653, 5500], [607, 5505]], edge: [w, w, w, w], gates: [{ e: 0, t: 0.3, w: 4, kind: 'gap' }], ground: G, strips: 6, rows: 0.12, tumble: 0.45 },
-    { id: 'steep-field', sow: 'meadow', thin: 0.2, pts: [[607, 5505], [653, 5500], [663, 5533], [640, 5541], [614, 5537]], edge: [null, w, w, w, w], gates: [{ e: 1, t: 0.7, w: 4, kind: 'gap' }], ground: G, strips: 7, rows: 0.3, tumble: 0.6, cover: 0.5 },
+    { id: 'steep-field', sow: 'meadow', thin: 0.28, pts: [[607, 5505], [653, 5500], [663, 5533], [640, 5541], [614, 5537]], edge: [null, w, w, w, w], gates: [{ e: 1, t: 0.7, w: 4, kind: 'gap' }], ground: G, strips: 7, rows: 0.3, tumble: 0.6, cover: 0.5 },
     { id: 'bone-field', sow: 'meadow', pts: [[656, 5467], [704, 5461], [712, 5493], [665, 5501]], edge: [w, w, w, w], gates: [{ e: 0, t: 0.5, w: 3, kind: 'gap' }, { e: 3, t: 0.35, w: 3.5, kind: 'gap' }], ground: G, strips: 5, rows: 0.15, tumble: 0.4 },
     { id: 'long-field', sow: 'meadow', thin: 0.12, pts: [[704, 5461], [764, 5465], [770, 5487], [757, 5503], [712, 5493]], edge: [w, w, w, w, null], gates: [{ e: 1, t: 0.5, w: 4, kind: 'gap' }], ground: G, tumble: 0.5, strips: 8, rows: 1.35, cover: 0.55 },
     { id: 'heather-field', pts: [[665, 5501], [712, 5493], [724, 5534], [699, 5545], [675, 5537]], edge: [null, w, w, w, w], gates: [{ e: 4, t: 0.4, w: 4, kind: 'gap' }], ground: G, tumble: 0.6, cover: 0.4 },
