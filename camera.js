@@ -403,12 +403,17 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   const TILTS = [0.2, 0.4, 0.6, 0.78], CLEAR_M = 4.2, TILT_TOP = 1.3;
   let tiltT = 0;   // the tilt taken: kept until the view without it is open all the way, or it is itself closed (so it does not come and go beside a shed)
   function roomAt(p, yaw, l, n) {
-    const c = Math.cos(p); dTmp2.set(pivotS.x + Math.sin(yaw) * c * l, pivotS.y + Math.sin(p) * l, pivotS.z + Math.cos(yaw) * c * l);
-    boxBoom = true; gatherBoxes(pivotS, dTmp2); let f = clearFraction(pivotS, dTmp2, n); if (p > pitchNow + 0.05) f = Math.min(f, waistFraction(dTmp2, n)); boxBoom = false; return f * l;
+    const c = Math.cos(p); head.set(player.position.x, pivotS.y, player.position.z); dTmp2.set(head.x + Math.sin(yaw) * c * l, head.y + Math.sin(p) * l, head.z + Math.cos(yaw) * c * l);   // (from his own place: the shoulder's room comes and goes with the boom, and the two drove each other in and out)
+    boxBoom = true; gatherBoxes(head, dTmp2); let f = clearFraction(head, dTmp2, n); if (p > pitchNow + 0.05) f = Math.min(f, waistFraction(dTmp2, n)); boxBoom = false; return f * l;
   }
-  // (looking over a roof or a boulder: its edge may not come between the lens and the middle of him either)
-  const waist = new THREE.Vector3();
-  const waistFraction = (c, n) => clearFraction(waist.set(pivotS.x, pivotS.y - 0.7, pivotS.z), c, n * 2);
+  /** The free share of a boom of length l from (x, y, z). */
+  function boomAt(x, y, z, p, yaw, l) {
+    const c = Math.cos(p); head.set(x, y, z); dTmp2.set(x + Math.sin(yaw) * c * l, y + Math.sin(p) * l, z + Math.cos(yaw) * c * l);
+    boxBoom = true; gatherBoxes(head, dTmp2); const f = clearFraction(head, dTmp2, 12); boxBoom = false; return f;
+  }
+  // (looking over a roof or a boulder: its edge may not come between the lens and the middle of him either: his own, not the point beside his shoulder)
+  const waist = new THREE.Vector3(), head = new THREE.Vector3();
+  const waistFraction = (c, n) => clearFraction(waist.set(player.position.x, pivotS.y - 0.7, player.position.z), c, n * 2);
   function tiltClear(pitch, yaw, dist) {
     const l = Math.min(CLEAR_M, dist * 0.9), held = tiltT > 0;
     if (inRoom) return tiltT = 0;
@@ -647,7 +652,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       // is out, lean toward the bobber.
       if (mode === 'walk' && !under) {   // boom short, or a wall, a rock or a bank at that side: less of it (0.9 m to the side at a boom of 1.3 m put him out of the picture). A room has its own small view.
         const q = player.position, room = inRoom = !!(cam.solidAt && cam.solidAt(q.x, q.y + 6, q.z)), s = 0.1 * dist, x = q.x - fz * s, z = q.z + fx * s, y = q.y + 1.5;
-        const to = room ? 1 : world.groundAt(x, z) + 0.4 > y || stoneAt(x, y, z) || (cam.solidAt && cam.solidAt(x, y, z)) ? 0 : pull;
+        const to = room ? 1 : world.groundAt(x, z) + 0.4 > y || stoneAt(x, y, z) || (cam.solidAt && cam.solidAt(x, y, z)) ? 0 : Math.min(pull, boomAt(x, y, z, pitch + seeTilt, camYaw + Math.PI, dist));   // (not by the boom as it is now alone: the two drove each other in and out while he stood still)
         sideK = first ? to : sideK + (to - sideK) * Math.min(1, dt * 8);
       } else sideK = first ? 1 : sideK + (1 - sideK) * Math.min(1, dt * 8);
       const shoulder = 0.1 * dist * (1 - smooth01((pitch - 0.7) / 0.5)) * sideK;
