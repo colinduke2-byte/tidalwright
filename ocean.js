@@ -560,8 +560,11 @@ const WATER_FRAG = /* glsl */`
     if (max(e.x, e.y) > 0.495 || q.z >= 1.0 || q.z <= 0.0) return 1.0;
     float z = q.z - 0.0009, t = uShInfo.x * 1.25;
     if (wide > 1.5) {
-      float s = 0.0; vec2 d = vec2(cos(a), sin(a)) * uShInfo.x * wide;
-      for (int i = 0; i < 8; i++) { s += twShTap(q.xy + d * sqrt((float(i) + 0.5) * 0.125), z); d = mat2(-0.7374, 0.6755, -0.6755, -0.7374) * d; }   // (the golden angle)
+      // (every other tap of the spiral first: where those four agree, all in the light or all in shade as on nearly all of the sea, the other four are left out)
+      const mat2 G = mat2(-0.7374, 0.6755, -0.6755, -0.7374), G2 = G * G; float s = 0.0; vec2 d0 = vec2(cos(a), sin(a)) * uShInfo.x * wide, d = G * d0;   // (the golden angle)
+      for (int i = 0; i < 4; i++) { s += twShTap(q.xy + d * sqrt((float(i) * 2.0 + 1.5) * 0.125), z); d = G2 * d; }
+      if (s < 0.5 || s > 3.5) return s * 0.25;
+      d = d0; for (int i = 0; i < 4; i++) { s += twShTap(q.xy + d * sqrt((float(i) * 2.0 + 0.5) * 0.125), z); d = G2 * d; }
       return s * 0.125;
     }
     return 0.25 * (twShLerp(q.xy + vec2(-t, -t), z) + twShLerp(q.xy + vec2(t, -t), z) + twShLerp(q.xy + vec2(-t, t), z) + twShLerp(q.xy + vec2(t, t), z));
@@ -808,11 +811,20 @@ const WATER_FRAG = /* glsl */`
     // the smooth lattice of the few long waves. It follows the wind and the ripples' strength (none in the glassy patches of
     // light airs) and fades out with distance, where its mipmaps already calm it. Off (uDetailK 0) on Low quality.
     vec2 chop = vec2(0.0); float chopK = 0.0;
+    vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));                // across, along the wind
+    // Within a dozen metres or so of the eye the sea has its finest ripples too, a hand's breadth and less: the same slope field read
+    // small, twice. (Without them the water next to the boat was a soft blur beside her crisp planks.)
+    float closeK = uDetailK * (1.0 - smoothstep(8.0, 16.0, camDist)), riplA = 0.0; vec2 ripl = vec2(0.0);
     if (uDetailK > 0.0) {
       chopK = uDetailK * (1.0 - smoothstep(${SEA_DETAIL.farFade[0].toFixed(1)}, ${SEA_DETAIL.farFade[1].toFixed(1)}, camDist));
       vec4 sdt = twSeaDetail(p + vec2(n1 - 0.5, 0.5 - n1) * (2.6 * pk) + vec2(gustN - 0.5, 0.5 - gustN) * (17.0 * pk), uWindDir, uT);   // (pk: its lines bend and bunch, so the tile's repeat is not told in flat light)
-      chop = sdt.xy * twChopRms(uWind) * clamp(0.15 + 0.95 * ruffle, 0.15, 1.8) * chopK * (1.0 - 0.85 * lane) * mix(1.0, (0.34 + 0.52 * pkG) * pkB * (1.0 - 0.45 * smoothstep(60.0, 220.0, camDist)), pk);
-      Nd = normalize(Nd + vec3(-chop.x, 0.0, -chop.y));
+      float chopA = twChopRms(uWind) * clamp(0.15 + 0.95 * ruffle, 0.15, 1.8) * (1.0 - 0.85 * lane);
+      if (closeK > 0.0) {
+        vec2 ra = texture2D(uSeaDetail, wq * 0.78125 + sdt.xy * 0.035 - vec2(0.0, uT * 0.31) + ${nzAt(0.78125, 0.78125, 1, 1, 'wind')}).rg - 0.5, rb = texture2D(uSeaDetail, p * 1.40625 - uWindDir * (uT * 0.42) + ${nzAt(1.40625, 1.40625, 1, 1)}).rg - 0.5;
+        riplA = min(chopA * 14.0, 1.0) * closeK; ripl = (vec2(uWindDir.y, -uWindDir.x) * ra.x + uWindDir * ra.y + rb * 0.7) * 5.2;   // (about unit rms)
+      }
+      chop = sdt.xy * chopA * chopK * mix(1.0, (0.34 + 0.52 * pkG) * pkB * (1.0 - 0.45 * smoothstep(60.0, 220.0, camDist)), pk);
+      Nd = normalize(Nd + vec3(-chop.x - ripl.x * riplA * 0.075, 0.0, -chop.y - ripl.y * riplA * 0.075));
     }
 
     // Depth of the seabed from the baked maps (near map inside the far one; open sea beyond both).
@@ -845,7 +857,9 @@ const WATER_FRAG = /* glsl */`
     // the waves. In shadow the lit faces, the sparkle and the light in the water go; the mirrored sky stays.
     // Over the sand of the shallows a shadow lies whole. On open water there is little for it to lie on but the light in the
     // water itself: it is fainter, and the farther from her side the softer, the more torn by the waves and the thinner.
-    vec4 ft = twFoamTex(p); float fn = mix(0.5, ft.x, 0.55), n2 = ft.x;   // (the foam's pattern, below)
+    vec4 ft = twFoamTex(p); float froth = 0.5;
+    if (closeK > 0.0) { vec2 ff = texture2D(uFoamTex, vec2(-p.y, p.x) * 0.8125 + ripl * 0.012).rg - 0.5; ft.x = clamp(ft.x + ff.x * 0.36 * closeK, 0.0, 1.0); ft.y = clamp(mix(ft.y, ft.y * 0.55 + 0.225 + ff.y * 0.8, closeK), 0.0, 1.0); froth += (ff.y * 0.6 + ff.x * 0.4) * closeK; }   // (close by: the bubbles the foam is made of)
+    float fn = mix(0.5, ft.x, 0.55), n2 = ft.x;   // (the foam's pattern, below)
     float shade = 0.0;
     if (uShInfo.z > 0.0 && (uShInfo.y > 0.5 || uTwFarInfo.y > 0.0)) {
       float open = smoothstep(2.0, 12.0, dC), off = open * clamp(min(hullG, hullXG), 0.0, 40.0);
@@ -896,6 +910,10 @@ const WATER_FRAG = /* glsl */`
     col = mix(col, mix(cDeep, cMid, 0.40), bd * 0.50);
     col = mix(col, mix(cDeep, cMid, 0.4), paw * 0.7);   // seaway: a cat's-paw has no light swell bands, only ripples
     if (lane > 0.0) col = mix(col, mix(cMid, cShallow, 0.45 + 0.4 * shallow), lane * 0.28 * lit);   // and pale, with the sky in it
+    if (riplA > 0.0) {   // the finest ripples, painted: a thin light stroke on the side toward the sun, a thin dark one behind it
+      float rl = -dot(ripl, sunH0) * 0.8;
+      col = mix(col, hi1, smoothstep(0.15, 1.7, rl) * 0.42 * riplA * lit); col = mix(col, mix(cDeep, cMid, 0.25), smoothstep(0.15, 1.8, -rl) * 0.34 * riplA);
+    }
     col *= 1.0 - 0.42 * shade;
     float alpha = 0.40 + b1 * 0.05 + b2 * 0.07 + bd * 0.08 - shallow * 0.12 + smoothstep(3.0, 30.0, dC) * 0.22   // the seabed fades out gradually with depth
       + max(smoothstep(3.0, 16.0, step_) * 0.30, smoothstep(0.02, 0.14, steep) * smoothstep(3.0, 9.0, dC) * 0.45);
@@ -940,8 +958,9 @@ const WATER_FRAG = /* glsl */`
     // Stylised sun glint: hard-edged sparkles in a patch between the view reflection and the sun.
     vec3 L = normalize(mix(reflect(-V, vec3(0.0, 1.0, 0.0)), uSun, 0.3));
     float lobe = pow(max(dot(N, normalize(V + L)), 0.0), 500.0);
-    float tw = 0.36;   // (the sparkles' own twinkle: only where the chop's facets do not make the glitter, and round lamps after dark)
-    if (chopK < 0.999 || uNight > 0.02) tw = ${nz('p', 2.3, '+ uWindDir * uT * 0.8')} * ${nz('p', 3.9, '- uT * 0.6')};
+    float tw = 0.36;   // (the sparkles' own twinkle: worked out below, only where it is used)
+    #define TW_TWINKLE tw = ${nz('p', 2.3, '+ uWindDir * uT * 0.8')} * ${nz('p', 3.9, '- uT * 0.6')}
+    if (uDetailK < 0.999) TW_TWINKLE;
     float glintC = smoothstep(0.49, 0.52, tw * (0.5 + 0.7 * lobe * ruffleK)) * (1.0 - 0.85 * uNight);   // (the moon lights no scatter of sparkles over the whole sea: only its path)
     // The glitter path: the true mirror of the sun or moon in the ripples, a road of sparkles that grows long when the
     // light is low, with a soft sheen under it.
@@ -953,7 +972,9 @@ const WATER_FRAG = /* glsl */`
     float sheen = sp2 * mix(sp2, 1.0, 0.35 * uNight) * mix(0.35 + 0.65 * lowSun, 1.4, uNight) * clear * lit;   // sp^64 (wider under the moon)
     float road = sp2 * mix(sp2, sp, 0.5 * uNight); road *= road * pathK * clear;    // sp^128 (wider under the moon)
     float roadT = 0.75 - 0.45 * road;
-    float roadG = smoothstep(roadT, roadT + 0.03, tw);
+    if (uDetailK > 0.999 && (uNight > 0.02 || (road > 0.03 && chopK < 0.999))) TW_TWINKLE;
+    // (sparkles only on the road itself: off it a lone one still got through here and there, hard white dots strewn over all the far sea)
+    float roadG = smoothstep(roadT, roadT + 0.03, tw) * mix(1.0, smoothstep(0.03, 0.16, road), uDetailK);
     float glint = max(glintC, roadG);   // the plain look (Low quality): scattered sparkles and the road
     float hot = 0.0;
     if (uDetailK > 0.0) {
@@ -978,7 +999,6 @@ const WATER_FRAG = /* glsl */`
     // white (0..1) is worked out below for each cause, and the pattern turns that into a sheet with holes, ragged patches or loose flecks.
     float fcH = clamp(0.5 + (ft.x - 0.5) * 0.42 + (ft.y - 0.5) * 0.68, 0.0, 1.0);   // (small bubbles: the foam at a hull, a rock and a beach is made a hand's breadth at a time, not in the sea's big patches)
     vec2 fdx = dFdx(p), fdy = dFdy(p); float fp = sqrt(length(fdx) * length(fdy));          // the pixel's size on the water (m)
-    vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));                // across, along the wind
     float capPatch = smoothstep(0.35, 0.65, ft.z);
     // Whitecaps: a wave breaks as its crest goes by, and what it leaves lives and dies in the seconds after: white in a moment,
     // spreading and thinning to lace, gone before the next crest. No state is kept: the time since the last crest passed this
@@ -997,7 +1017,7 @@ const WATER_FRAG = /* glsl */`
     float capFade = 1.0 - 0.5 * smoothstep(150.0, 900.0, camDist);   // far off the caps thin out, so their rows do not run on to the horizon
     cap.x *= capFade;
     // (on dark water old foam stood out as loose white scraps: under cloud it is white where the crest breaks, torn into bubbles, and thins fast behind it)
-    float foam = twFoam(clamp(ft.x + (ft.y - 0.5) * 0.34 * pk, 0.0, 1.0), cap.x, 0.09 + 0.18 * cap.y, fp) * mix(1.0, 0.5, cap.y) * mix(1.0, 0.24 + 0.86 * exp(-cap.y * 6.0), pk);
+    float foam = twFoam(clamp(ft.x + (ft.y - 0.5) * 0.34 * pk, 0.0, 1.0), cap.x, (0.09 + 0.18 * cap.y) * (1.0 - 0.35 * closeK), fp) * mix(1.0, 0.5, cap.y) * mix(1.0, 0.24 + 0.86 * exp(-cap.y * 6.0), pk);
     float milk = cap.x * (1.0 - 0.4 * cap.y);                       // the water under and round it is full of air: paler and greener
     float lace = 0.0;
     // In a strong wind old foam is drawn out in long soft streaks down the wind.
@@ -1138,7 +1158,10 @@ const WATER_FRAG = /* glsl */`
       if (rc.w > 1e-3) {
         vec2 ruv = rc.xy / rc.w;
         vec2 rsm = fwidth(ruv);   // (the picture as a flat sea would show it)
-        vec3 Nr = normalize(mix(N, Nd, 0.5));
+        // (close by, each small ripple covers many pixels: bent by it in full the picture was folded over and over, and drew thin contour loops.
+        //  There it is bent by the broad waves and only stirred by the small ones: whole, with a wobbling edge)
+        float whole = 1.0 - smoothstep(10.0, 45.0, camDist);
+        vec3 Nr = normalize(mix(N, Nd, 0.5 - 0.36 * whole));
         vec3 Rw = reflect(-V, Nr);
         vec4 rd = uReflMat * vec4(Rw, 0.0);
         if (rd.w > 1e-3 && Rw.y > 0.01) {
@@ -1153,7 +1176,7 @@ const WATER_FRAG = /* glsl */`
         float chopK = max(smoothstep(0.55, 1.6, uWind), smoothstep(1.0, 1.9, uChop));   // 0 in a calm, 1 in a 20 kn chop
         vec4 rn = texture2D(uNoiseTex, p * 0.25 + vec2(uT * 0.035, -uT * 0.03) + ${nzAt(0.25, 0.25, 1, 1)});
         vec2 rj = rn.rg - 0.5;
-        ruv += rj * vec2(0.07, 0.10) * (1.0 + 2.2 * chopK) * (1.0 - 0.6 * smoothstep(40.0, 300.0, camDist)) * (1.0 - uDive);
+        ruv += rj * vec2(0.07, 0.10) * (1.0 + 2.2 * chopK) * (1.0 - 0.6 * smoothstep(40.0, 300.0, camDist)) * (1.0 - 0.80 * whole) * (1.0 - uDive);
         vec2 ed = min(ruv, 1.0 - ruv);
         vec4 rf = texture2D(uReflTex, clamp(ruv, 0.002, 0.998));
         float rough = clamp((uChop - 1.0) * 0.45 + max(uWind - 1.15, 0.0) * 0.5 + uRain * 0.7, 0.0, 1.0);
@@ -1164,7 +1187,7 @@ const WATER_FRAG = /* glsl */`
         float rbreak = smoothstep(0.30, 0.62, d1.g * 0.5 + rn.r * 0.3 + rn.b * 0.2);
         // In a chop, where the ripples squeeze the picture many times over, only a hair of it shows: threads, not patches. Those are left out
         // near the camera (a ratio, so the same at every screen size). Calm water and far water keep the picture whole.
-        float rthin = 1.0 - smoothstep(2.0, 7.0, length(fwidth(ruv)) / max(length(rsm), 1e-4)) * chopK * (1.0 - smoothstep(50.0, 120.0, camDist));
+        float rthin = 1.0 - smoothstep(2.0, 7.0, length(fwidth(ruv)) / max(length(rsm), 1e-4)) * max(chopK, whole) * (1.0 - smoothstep(50.0, 120.0, camDist));
         occl = rf.a * rthin * smoothstep(0.0, 0.035, min(ed.x, ed.y)) * uReflK * mix(1.0, 0.2 + 0.8 * rbreak, 0.9 * (1.0 - uDive));
         // In a chop a boat's reflection is short: it gives out within about a hull length of her.
         float dBoat = length(vWorld.xz - uBioPts[0].xy);
@@ -1216,7 +1239,7 @@ const WATER_FRAG = /* glsl */`
       // sky over it (warm at sunset, blue-grey under cloud), so it is never one flat white.
       float fl = clamp(dot(Nd, uSun) * 1.25, 0.0, 1.0) * uKeyK * lit;
       vec3 lf = foamC * (0.70 + 0.30 * fl) + skyRef * 0.12;
-      foamC = mix(foamC, lf, uDetailK);
+      foamC = mix(foamC, lf * (0.76 + 0.48 * froth), uDetailK);   // (froth: 0.5 but close by)
     }
     foamC *= mix(vec3(1.0), vec3(0.76, 0.81, 0.81) + 0.30 * ft.y, pk);
     // (thin foam lets the lit water through: it is pale sea green, not the lilac that white over deep blue makes)
@@ -1292,7 +1315,7 @@ const WATER_FRAG = /* glsl */`
       // BEND.max: the depth map's own smooth depth, not the distance to whatever stands in this pixel, which jumps at every edge and cut copies out of it.
       vec3 sh = (viewMatrix * vec4(-bendS.x, 0.0, -bendS.y, 0.0)).xyz * (${glf(BEND.max / 4)} * clamp(dC, 0.0, 4.0) * (1.0 - smoothstep(0.0, 0.4, uDive) * 0.5) / zW);
       vec2 ruv = suv + sh.xy * vec2(uGrabPx.x / uGrabPx.y, 1.0) * (0.5 * uGrabInfo.w) + (suv - 0.5) * sh.z;
-      ruv = mix(suv, ruv, smoothstep(vec2(0.0), vec2(0.07), min(suv, 1.0 - suv)));         // (nothing to look up beyond the edge of the picture)
+      ruv = 1.0 - abs(1.0 - abs(ruv));   // (nothing to look up beyond the edge of the picture: there it is folded back. Bringing the shift to nothing at the edge pulled what lay there into long stripes)
       float thick1 = (twViewZ(texture2D(uGrabDepth, ruv).r) - zW) * toPath;
       // What is close under the surface is hardly shifted (a pile runs on unbroken at the waterline), and neither is a look-up that would land on it from beside it (or it is seen twice).
       float shF = clamp(min(thick0, max(thick1, 0.0)) * cosT * 2.8, 0.0, 1.0);
@@ -1323,7 +1346,16 @@ const WATER_FRAG = /* glsl */`
       // it, not through the depth below it, and is neither sand to be paled nor reef to be warmed: brown and olive blades.
       float kelp = uKelp > 0.0 ? smoothstep(0.45, 0.68, 1.0 - seen.b / max(max(seen.r, seen.g), 1e-3)) * smoothstep(1.2, 3.0, dC - th * cosT) * (1.0 - uDive) : 0.0;
       float kelpN = kelp * (1.0 - smoothstep(0.7, 2.6, th * cosT) * smoothstep(12.0, 45.0, camDist));   // (its stalks, deeper down, are lost in the water from a way off: only the blades near the top show there)
-      float swim = (1.0 - reef) * smoothstep(18.0, 26.0, dC) * (1.0 - smoothstep(5.0, 9.0, th * cosT)); seen *= 1.0 - 0.42 * swim * smoothstep(0.1, 0.8, th) * (1.0 - uDive) * (1.0 - kelp);
+      // Over deep water, what lies clear of the bottom is a whale, a fish, a swimmer or a hull. It keeps its own colour, light and shade (its sides
+      // darker than its back), and the deep blue closes over it quickly: near the top clear, a few metres down a shape, then nothing.
+      // cover: how much of it is in this pixel, from four looks round it (taken only on the thing itself), so its outline is no staircase.
+      float swim = (1.0 - reef) * (1.0 - uDive) * (1.0 - kelp) * smoothstep(18.0, 26.0, dC) * smoothstep(14.0, 22.0, depth) * (1.0 - smoothstep(0.50, 0.72, th * cosT / max(depth, 1.0))), cover = 1.0;
+      if (swim > 0.01) {
+        vec2 e = uGrabPx * 1.5, q = e * 0.3; float zb = zW + (th + 6.0) / toPath;
+        cover = 0.25 * (step(twViewZ(texture2D(uGrabDepth, ruv + vec2(e.x, q.y)).r), zb) + step(twViewZ(texture2D(uGrabDepth, ruv + vec2(-q.x, e.y)).r), zb) + step(twViewZ(texture2D(uGrabDepth, ruv + vec2(-e.x, -q.y)).r), zb) + step(twViewZ(texture2D(uGrabDepth, ruv + vec2(q.x, -e.y)).r), zb));
+        cover = mix(1.0, 0.15 + 0.85 * cover, swim * smoothstep(0.1, 0.5, th));
+        seen *= mix(1.0, 0.95 - 0.60 * (1.0 - min(abs(sN.y) / max(length(sN), 1e-9) * 1.3, 1.0)) * smoothstep(5.0, 12.0, camDist), swim * smoothstep(0.1, 0.8, th));
+      }
       // (in a bay the blurred depth is the land's, next to nothing: there the plain one is followed. And looking out over the edge of a shelf the eye
       //  meets no seabed at all: that counts as 14 m more and not as a mile of water, or the sea is ink there beside turquoise: Gullhaven)
       float dR = mix(max(depth, dC), dC, smoothstep(1.0, 3.0, dC)), dX = th * cosT - dR;
@@ -1352,10 +1384,11 @@ const WATER_FRAG = /* glsl */`
       float reefN = reef * (1.0 - 0.5 * smoothstep(80.0, 500.0, camDist)) * (1.0 - 0.7 * smoothstep(4.0, 16.0, th * cosT)) * (1.0 - 0.8 * uMurk);
       kelp *= 1.0 - reef; kelpN *= 1.0 - reef; sigma *= mix(vec3(1.0), vec3(${SEA_LOOK.canopyKeep.map(glf).join(', ')}), reefN);
       sigma *= mix(vec3(1.0), vec3(0.2, 0.6, 0.7), hueK) * mix(1.0, ${glf(SEA_LOOK.kelpKeep)}, kelpN);
-      vec3 T = exp(-sigma * (th + 1.1 * th * cosT));
+      sigma = mix(sigma, max(sigma, vec3(0.34, 0.11, 0.06)), swim);
+      vec3 T = exp(-sigma * (th + 1.1 * th * cosT)) * cover;
       // Reefs to steer by: under a metre or more of water the dark of coral, rock and grass goes darker and pale sand paler, so
       // a reef is a dark patch on the turquoise from far off and not a thing of thin outlines.
-      seen *= mix(vec3(1.0), mix(mix(vec3(${glf(SEA_LOOK.reefDark)}), mix(vec3(${SEA_LOOK.darkNear.map(glf).join(', ')}), vec3(1.5, 1.4, 1.4), hueK), reefK), vec3(${glf(SEA_LOOK.sandLight)}), pale), smoothstep(0.7, 2.6, th) * (1.0 - uDive) * (1.0 - kelp) * (1.0 - reef) * (1.0 - face));
+      seen *= mix(vec3(1.0), mix(mix(vec3(${glf(SEA_LOOK.reefDark)}), mix(vec3(${SEA_LOOK.darkNear.map(glf).join(', ')}), vec3(1.5, 1.4, 1.4), hueK), reefK), vec3(${glf(SEA_LOOK.sandLight)}), pale), smoothstep(0.7, 2.6, th) * (1.0 - uDive) * (1.0 - kelp) * (1.0 - reef) * (1.0 - face) * (1.0 - swim));
       if (reef > 0.0) seen *= mix(vec3(1.0), vec3(${SEA_LOOK.canopyGain.map(glf).join(', ')}) * mix(vec3(0.52, 1.0, 1.65), vec3(1.0), max(smoothstep(0.12, 0.5, uSun.y), uNight)) * (1.0 + 1.1 * net), reef);
       // A head's shadow on the sand beside it: is anything standing on the way to the sun, a man's height over the bottom? (one look at the depth picture)
       float shK = (1.0 - reef) * smoothstep(0.8, 2.0, thick1) * (1.0 - smoothstep(9.0, 16.0, th * cosT)) * (1.0 - smoothstep(110.0, 220.0, camDist)) * smoothstep(0.2, 0.5, uSun.y) * (1.0 - uMurk) * (1.0 - uDive) * (1.0 - uNight);
@@ -1383,16 +1416,16 @@ const WATER_FRAG = /* glsl */`
         dv *= 1.12 * mix(1.0, 0.62, uNight);
         seen = mix(seen, max(dv, 0.0), uDive);
       }
-      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), (1.0 - 0.75 * uDive) * mix(${glf(SEA_LOOK.washTop)}, -0.2, hueK) * (1.0 - kelp) * (1.0 - reef) * (1.0 - exp(-th * ${glf(SEA_LOOK.washTopK)})));   // (below 0: a little more colour than it has, to be read through the glitter)
+      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), (1.0 - 0.75 * uDive) * mix(${glf(SEA_LOOK.washTop)}, -0.2, max(hueK, swim)) * (1.0 - kelp) * (1.0 - reef) * (1.0 - exp(-th * ${glf(SEA_LOOK.washTopK)})));   // (below 0: a little more colour than it has, to be read through the glitter)
       seen = max(seen, 0.0);
       // the light the water itself sends back: the colour of the water seen from inside it (sky.js uwShallow, uwDeep, as the
       //  toon tint used before), cyan over the shallows to cobalt, carrying the sea zone's tint; dimmer in murky or dark water.
       //  (most of it only where the water is deep enough to send much back: over a shallow reef the reef's dark shows)
       vec3 zs = cShallow / max(uShallow, vec3(1e-3)), zd = cDeep / max(uDeep, vec3(1e-3));
-      vec3 body = mix(uUwShallow * zs, uUwDeep * zd, max(smoothstep(0.0, 1.0, th / (28.0 * uTwClarity)), 0.85 * swim * (1.0 - uDive)));
+      vec3 body = mix(uUwShallow * zs, uUwDeep * zd, max(smoothstep(0.0, 1.0, th / (28.0 * uTwClarity)), swim));
       body *= (1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6)) * mix(0.55, 1.0, smoothstep(1.0, 8.0, th));
       under = seen * T + body * mix(1.0, 0.8 / max(uSeaKey, 0.3), 0.6 * uDive) * (1.0 - T) * (1.0 - 0.42 * shade);
-      underK = 1.0; clearK = ${glf(SEA_LOOK.kelpClear)} * kelpN + ${glf(SEA_LOOK.canopyClear)} * reefN;
+      underK = 1.0; clearK = ${glf(SEA_LOOK.kelpClear)} * kelpN + ${glf(SEA_LOOK.canopyClear)} * reefN + 0.55 * swim * cover * exp(-0.22 * th) * (1.0 - smoothstep(0.0, 0.3, white));   // (never the foam)
     }
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
