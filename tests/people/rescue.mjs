@@ -58,6 +58,7 @@ const rows = await h.ev(async () => {
   // 4. a sinking boat that goes down first
   R.force('maud'); inc = R.incident; pl.setMode('helm'); B.position.set(inc.x + 400, 0, inc.z); tw.advance(0.5);
   ok('the sinking boat is seen and the clock runs', inc.seen && inc.sink < 300, inc.sink);
+  { const s0 = inc.sink; B.position.set(inc.x + 3500, 0, inc.z); tw.advance(5); ok('her clock runs on while you are 3.5 km off and she is not drawn', !R.built && Math.abs(s0 - inc.sink - 5) < 0.2, [s0, inc.sink]); B.position.set(inc.x + 400, 0, inc.z); }
   inc.sink = 0.5; tw.advance(1.5);
   ok('she goes down: nobody is lost, Maud can be in trouble again later', !R.incident && R.save().fail.maud === S.g.day && !P.roster.has('maud'));
   // 5. a ship: the Grey Jar towed round the point
@@ -65,8 +66,8 @@ const rows = await h.ev(async () => {
   ok('E passes a towline', pl.prompt === 'E pass a towline', `${pl.prompt} action ${R.action} built ${!!R.built} speed ${B.speed.toFixed(2)} d ${Math.hypot(B.position.x - inc.x, B.position.z - inc.z).toFixed(1)} indoors ${pl.indoors} mode ${pl.mode}`); pressE();
   ok('towing', !!R.incident?.towing); B.restoreRig({ reef: 0, anchor: 0 });
   const money0 = S.g.money;
-  B.heading = Math.atan2(700 - inc.x, 5230 - inc.z);
-  for (let i = 0; i < 900 && R.incident; i++) { B.position.x += Math.sin(B.heading) * 1.5; B.position.z += Math.cos(B.heading) * 1.5; tw.advance(1 / 10); }
+  const course = Math.atan2(700 - inc.x, 5230 - inc.z);   // (held each step, as a hand on the helm holds it: with nobody steering the wind turned her off it)
+  for (let i = 0; i < 900 && R.incident; i++) { B.heading = course; B.position.x += Math.sin(B.heading) * 1.5; B.position.z += Math.cos(B.heading) * 1.5; tw.advance(1 / 10); }
   ok('towed round the point: thanks and pay', !R.incident && S.g.money > money0, `${money0} -> ${S.g.money}`);
   // 6. the townsfolk
   const first = P.townLine('morwenna', { night: false });
