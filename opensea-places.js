@@ -141,6 +141,8 @@ export function seaPlaces(env, kit) {
     const LOW = 0.5;   // the part below this share of her length is under the water: built near only
     const sec = (t, g) => { const W = w(t), T = top(t), y = g * T, q = Math.pow(clamp(g / 0.32, 0, 1), 0.55), fl = 1 + 0.16 * sstep(0.6, 1, t) * (g - 0.6); const f = sstep(0.8, 1, t); return [Math.max(0.1, W * q * fl), y + f * f * 2.6 * (1 - g) ** 2, f * 3.4 * (g - 0.55)]; };   // (the forefoot curves up, the stem rakes forward)
     function shell(q, z0, z1, rng) {
+      { let a = null; for (let i = 0; i <= 14; i++) { const t = mix(z0, z1, i / 14), s = sec(t, 0), p = [0, s[1] + 0.02, t * LEN + s[2]]; if (a) rod(q, ...a, ...p, 0.17, '#5a4038', P.boxG()); a = p; }   // the keel, and up the stem: her sides stood a hand's breadth apart there, with the sea showing through
+        if (z1 === 1) for (let g = 1; g <= 6; g++) { const s = sec(1, g / 6), p = [0, s[1], LEN + s[2]]; rod(q, ...a, ...p, 0.17, '#5a4038', P.boxG()); a = p; } }
       const N = 14, Mg = 11, col = (t, g, k) => { const n = noise3(t * 9 + k * 5.3, k * 3.7, 2.1); return g > 0.9 ? '#4a3a34' : g > 0.46 ? (n > 0.18 ? '#6a4535' : n < -0.2 ? '#46393a' : '#57403a') : g > 0.36 ? '#94806c' : (n > 0 ? '#8a4632' : '#7a3d2d'); };
       for (let i = 0; i < N; i++) for (let j = 0; j < Mg; j++) for (const s of [1, -1]) {
         const ta = mix(z0, z1, i / N), tb = mix(z0, z1, (i + 1) / N), ga = j / Mg, gb = (j + 1) / Mg;
