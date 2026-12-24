@@ -72,7 +72,7 @@ export function shoalPlan(ground, ix, iz, clear = null) {
     else ring('greyreefshark', 1 + ((r() * 2) | 0), { ...o, up: 3, len: 10 });
   }
   // off a wall, two cells in five: something large passing in the open water, out where it stands dark against the blue
-  const m5 = ((ix * 7 + iz * 11) % 5 + 5) % 5; if (wall > 0.4 && d > 18 && (m5 === 2 || m5 === 3)) { const w = r(); if (m5 === 2) ring(w < 0.45 ? 'manta' : 'greyreefshark', w < 0.45 ? 1 : 2 + ((r() * 2) | 0), { R: 15 + 5 * r(), sp: w < 0.45 ? 0.8 : 1.1, up: 7 + 6 * r(), off: 15, wide: 2.5, tall: 1.2, len: 3, low: 2.5 }); else ring('greyreefshark', 1, { R: 13, sp: 1.2, up: 5, off: 12, wide: 2.5, tall: 1, len: 1, low: 2 }); }
+  const m5 = ((ix * 7 + iz * 11) % 5 + 5) % 5; if (wall > 0.4 && d > 18 && (m5 === 2 || m5 === 3)) { const w = r(); if (m5 === 2) ring(w < 0.75 ? 'manta' : 'greyreefshark', w < 0.75 ? 1 : 2 + ((r() * 2) | 0), { R: 15 + 5 * r(), sp: w < 0.75 ? 0.8 : 1.1, up: 7 + 6 * r(), off: 15, wide: 2.5, tall: 1.2, len: 3, low: 2.5 }); else ring('greyreefshark', 1, { R: 13, sp: 1.2, up: 5, off: 12, wide: 2.5, tall: 1, len: 1, low: 2 }); }
   return out;
 }
 

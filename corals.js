@@ -1525,7 +1525,7 @@ export function createRegionReef(zone, ctx, plan) {
       bandWeights(P, B, -g, W); W.grass = 0; W.pen = 0;   // (sea grass and pens are no colour patch)
       const key = pickW(W, r()); if (!key) return;
       const pal = P.pal[key] ?? P.pal.encrust; lumpC.copy(pal[(r() * pal.length) | 0]).lerp(rockC[0], (B.lumpRock ?? 0.1) + 0.12 * r());   // (mostly the coral's own colour: up close a patch must not read as bare rock)
-      const nn = normal(x, z, g), s = (0.9 + r() * 1.5) * (B.lumpSize ?? 1);
+      const nn = normal(x, z, g); if (B.lumpRock && nn.y < 0.86) lumpC.lerp(rockC[0], 0.7).multiplyScalar(0.55); const s = (0.9 + r() * 1.5) * (B.lumpSize ?? 1);
       F.lump[0].push({ x, y: g - 0.05, z, ux: nn.x, uy: nn.y, uz: nn.z, ry: r() * TAU, s, sx: s, sy: s * (0.6 + r() * 0.5), sz: s * (0.7 + r() * 0.5), sink: 0, c: lumpC.clone() });
     };
     // on a wall the plan area is a fraction of the face's: colour the face points themselves too
