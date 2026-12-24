@@ -294,13 +294,14 @@ export function* build(I, ctx) {
   }
   yield 'rocks';
   // turf and thrift on the larger backs, the stack's cap of tussock (the burrows), white-stained stones on its ledges
+  let cushion = 'thrift'; try { S.libGeo(cushion); } catch { cushion = 'heath'; }   // (flora-cold.js registers it; a page without the plants has only the shore's own)
   for (const q of P.islets) {
     const ext = q.rad * 1.1, box = { x0: q.x - ext, x1: q.x + ext, z0: q.z - ext, z1: q.z + ext };
     if (q.stack) {
       yield* S.scatterLand(sc, rng, box, 90, 1800, H, (x, z, h) => (h < q.top - 13 || S.slopeAt(H, x, z) > 0.7 ? null : { key: 'tussock', ry: rng() * TAU, s: 0.7 + rng() * 0.5 }), pace, { clump: 0.3 });
       yield* S.scatterLand(sc, rng, box, 50, 1800, H, (x, z, h) => (h < 12 || h > q.top - 12 ? null : { key: 'rockB', ry: rng() * TAU, s: 0.25 + rng() * 0.35, sy: 0.6, c: S.C(rng() < 0.6 ? '#ecebe4' : '#d6d3ca') }), pace);
     } else if (q.top > 3.5) {   // thrift cushions and a little grass on the turf caps, lichen-crusted boulders on the bare backs
-      yield* S.scatterLand(sc, rng, box, Math.round(q.rad * 0.5), 800, H, (x, z, h) => (h < 3.6 || S.slopeAt(H, x, z) > 0.35 || onLedge(x, z) ? null : { key: rng() < 0.45 ? 'tussock' : 'thrift', ry: rng() * TAU, s: 0.6 + rng() * 0.5 }), pace, { clump: 0.4 });
+      yield* S.scatterLand(sc, rng, box, Math.round(q.rad * 0.5), 800, H, (x, z, h) => (h < 3.6 || S.slopeAt(H, x, z) > 0.35 || onLedge(x, z) ? null : { key: rng() < 0.45 ? 'tussock' : cushion, ry: rng() * TAU, s: 0.6 + rng() * 0.5 }), pace, { clump: 0.4 });
       yield* S.scatterLand(sc, rng, box, Math.round(q.rad * 0.12), 600, H, (x, z, h) => (h < 1.6 || onLedge(x, z, 6) || onLanding(x, z, 1.5) ? null : { key: rng() < 0.8 ? 'rockB' : 'graniteA', ry: rng() * TAU, s: 0.35 + rng() * 0.5, sy: 0.7, c: S.C(rng() < 0.5 ? '#6f7273' : '#7c7466') }), pace);
     }
     yield 'backs';
