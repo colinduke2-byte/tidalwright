@@ -873,7 +873,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     if (to === 'solo') {
       // the session is over (we left, or the host did): she is ours again
       const wasGuest = from === 'guest';
-      boat.puppet = null; boat.autoTrim = baseAuto;
+      if (!(boat.puppet && boat.puppet.towed)) boat.puppet = null; boat.autoTrim = baseAuto;   // (towed: the harbour tug has her, tow.js; it goes on)
       if (wasGuest) ownBoatBack();
       my.seat = my.want = null;
       player.seat.x = HELM.x; player.seat.z = HELM.z;
@@ -888,7 +888,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     if (to === 'guest' && from === 'solo') ownBoat = ownBoatRecord(boat, ORIGIN, worldId());   // before the host's boat takes her place
     ensureExtras();
     if (to === 'host') {
-      boat.puppet = null;
+      if (!(boat.puppet && boat.puppet.towed)) boat.puppet = null;   // (a tow under way goes on when you open your game to friends)
       if (player.mode === 'helm') { my.want = 'helm'; my.seat = claim(me(), 'helm'); }
       else if (player.mode === 'crew') { my.want = 'deck'; my.seat = claim(me(), 'deck'); }
       else my.seat = my.want = null;
