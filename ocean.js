@@ -2056,6 +2056,8 @@ function trailLength(trail, x, z) { let D = 0; for (let i = 0; i < trail.length;
 function bendOf(trail, x, z, lx, lz) { let i = 0; while (i < trail.length - 1 && i < 7 && Math.hypot(trail[i].x - x, trail[i].z - z) < 2.8) i++; const b = trail[i]; if (!b) return 0; const d = Math.hypot(b.x - x, b.z - z); return d < 0.4 ? b.k || 0 : clamp(Math.asin(clamp(lx * b.lz - lz * b.lx, -1, 1)) / d, -0.3, 0.3); }
 /** The inner side of a tight turn: a wake is no wider there than the circle she makes. (The strip crossed over itself at the middle of the turn: a star of pale spokes.) */
 const innerWidth = (w, k, side) => (k * side > 0.004 ? Math.min(w, 0.88 / Math.abs(k)) : w);
+// (the ribbons' samples are handed over as numbers in an array: as arguments they were eight objects each, some 200 samples a frame)
+const PT = new Float64Array(8), seaIn = (ocean) => ocean.heightIn ?? (() => { NUM[0] = ocean.heightAt(NUM[0], NUM[1], NUM[2]); });
 export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_MAX: samples kept; another boat's wake keeps fewer. rim 1: one of a catamaran's two, whose arms fade outward: each stood alone as a thin line beside her)
   const pos = new Float32Array(WAKE_MAX * 6), dat = new Float32Array(WAKE_MAX * 8), idx = [];
   for (let i = 0; i < WAKE_MAX - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
@@ -2125,21 +2127,25 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
   const trail = [];   // newest first: { x, z, lx, lz, t, s }
   const pool = [];    // recycled samples, so a moving boat allocates nothing
   const width = (d) => 1.05 * (1 - Math.exp(-d / 1.4)) + 0.13 * Math.max(0, d - 4);
-  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0, aft = 0;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
-  function put(t, x, z, kx, kz, age, s, k = 0) {   // (cut short on the inside of a turn, it fades out there: no straight edge)
-    d += Math.hypot(x - px, z - pz); px = x; pz = z;
-    if (d <= 6 * wl) aft = age; age = Math.max(0, age - aft * (1 - 1 / Math.max(1, wl)));   // a long ship's foam is young at her stern, not where her bow cut that water (at 2 m/s a brig's had faded before it was clear of her)
+  const S = new Float64Array(5), heightIn = seaIn(ocean);   // the ribbon as it is laid: d (m from the bow), px, pz (the sample before), aft (the age at her stern), D (the trail's length)
+  let n = 0, wk = 1, wl = 1;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
+  function put() {   // (PT: t, x, z, kx, kz, age, s, k)
+    const t = PT[0], x = PT[1], z = PT[2], kx = PT[3], kz = PT[4], s = PT[6], k = PT[7]; let age = PT[5];
+      // (cut short on the inside of a turn, it fades out there: no straight edge)
+    const d = S[0] += Math.hypot(x - S[1], z - S[2]); S[1] = x; S[2] = z;
+    if (d <= 6 * wl) S[3] = age; age = Math.max(0, age - S[3] * (1 - 1 / Math.max(1, wl)));   // a long ship's foam is young at her stern, not where her bow cut that water (at 2 m/s a brig's had faded before it was clear of her)
     const hard = sstep(0.018, 0.085, Math.abs(k) * Math.max(1, wl));   // hard over, her quarter skids: she churns a broader, whiter road, whitest outside, and it lasts
     const w = (1 + 0.35 * hard) * (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.15 * s);   // a little wider at speed
-    const tail = sstep(0, 12 * wl, D - d);   // it thins out to nothing at its end, wherever that is: a young wake (she has just appeared under way) was cut straight across the sea
+    const tail = sstep(0, 12 * wl, S[4] - d);   // it thins out to nothing at its end, wherever that is: a young wake (she has just appeared under way) was cut straight across the sea
     const ci = innerWidth(w * WAKE_PAD, k, k < 0 ? -1 : 1) / Math.max(w, 1e-6), cut = (k < 0 ? -1 : 1) * Math.max(1 - sstep(0.62, 1.12, ci), 0.85 * hard); rm[n * 4 + 1] = rm[n * 4 + 3] = cut;
     for (let side = 1; side >= -1; side -= 2) {
       const o = n * 2 + (side > 0 ? 0 : 1), wi = innerWidth(w * WAKE_PAD, k, side), vx = x + kx * wi * side, vz = z + kz * wi * side;
-      pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
+      pos[o * 3] = vx; NUM[0] = vx; NUM[1] = vz; NUM[2] = t; heightIn(); pos[o * 3 + 1] = NUM[0] + 0.05; pos[o * 3 + 2] = vz;
       dat[o * 4] = w > 0 ? side * wi / w : side * WAKE_PAD; dat[o * 4 + 1] = age * (1 - 0.3 * hard); dat[o * 4 + 2] = s * tail * (1 + (k * side < 0 ? 0.6 : -0.2) * hard) * (wi < w ? sstep(0.55, 1, wi / w) : 1); dat[o * 4 + 3] = wl === 1 ? d : d / wl;
     }
     n++;
   }
+  function putAll(t, life) { for (let i = 0; i < trail.length; i++) { const s = trail[i], a = (t - s.t) / life; PT[0] = t; PT[1] = s.x; PT[2] = s.z; PT[3] = s.lx; PT[4] = s.lz; PT[5] = a < 0 ? 0 : a > 1 ? 1 : a; PT[6] = s.s; PT[7] = s.k; put(); } }
   mesh.name = mesh.name || 'tw-wake'; mesh.userData.twOrigin = true; mesh.material.userData.hullCut = true;   // (tests/water/hullcut.mjs)
   return {
     mesh,
@@ -2147,7 +2153,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
     shift(dx, dz) {   // the origin moved (origin.js): the trail and the ribbon drawn from it
       for (const s of trail) { s.x -= dx; s.z -= dz; }
       for (let i = 0; i < pos.length; i += 3) { pos[i] -= dx; pos[i + 2] -= dz; }
-      px -= dx; pz -= dz; g.attributes.position.needsUpdate = true;
+      S[1] -= dx; S[2] -= dz; g.attributes.position.needsUpdate = true;
     },
     // (bx, bz): bow; (lx, lz): unit vector to port; strength 0..1 from boat speed.
     update(t, bx, bz, lx, lz, strength, widthK = 1, lengthK = 1) {
@@ -2162,10 +2168,10 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
         trail.unshift(s);
       }
       while (trail.length && (t - trail[trail.length - 1].t > life || trail.length > WAKE_MAX - 1)) pool.push(trail.pop());
-      D = trailLength(trail, bx, bz);
-      n = 0; d = 0; aft = 0; px = bx; pz = bz;
-      put(t, bx, bz, lx, lz, 0, strength, trail[0]?.k);   // live head pinned to the bow
-      for (let i = 0; i < trail.length; i++) { const s = trail[i]; put(t, s.x, s.z, s.lx, s.lz, clamp((t - s.t) / life, 0, 1), s.s, s.k); }
+      S[4] = trailLength(trail, bx, bz);
+      n = 0; S[0] = 0; S[3] = 0; S[1] = bx; S[2] = bz;
+      PT[0] = t; PT[1] = bx; PT[2] = bz; PT[3] = lx; PT[4] = lz; PT[5] = 0; PT[6] = strength; PT[7] = trail[0]?.k ?? 0; put();   // live head pinned to the bow
+      putAll(t, life);
       g.attributes.position.needsUpdate = g.attributes.aData.needsUpdate = g.attributes.aRim.needsUpdate = true;
       g.setDrawRange(0, Math.max(0, n - 1) * 6);
     },
@@ -2256,17 +2262,19 @@ export function createLongWake(scene, ocean) {
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 1.5; mesh.name = 'tw-long-wake'; scene.add(mesh);   // after the water (1), under the white wake (2)
   const trail = [], pool = [];   // newest first: { x, z, lx, lz, t, s }
-  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0;
-  function put(t, x, z, kx, kz, age, s, k = 0) {
-    d += Math.hypot(x - px, z - pz); px = x; pz = z;
-    const w = kelvinWidth(d / wl, wk), tail = sstep(0, 30 * wl, D - d);
+  const S = new Float64Array(5), heightIn = seaIn(ocean); let n = 0, wk = 1, wl = 1;   // (S: d, px, pz, -, D, as in createWake)
+  function put() {   // (PT: t, x, z, kx, kz, age, s, k)
+    const t = PT[0], x = PT[1], z = PT[2], kx = PT[3], kz = PT[4], age = PT[5], s = PT[6], k = PT[7];
+    const d = S[0] += Math.hypot(x - S[1], z - S[2]); S[1] = x; S[2] = z;
+    const w = kelvinWidth(d / wl, wk), tail = sstep(0, 30 * wl, S[4] - d);
     for (let j = 0; j < 3; j++) {
       const side = j - 1, o = n * 3 + j, wi = innerWidth(w, k, side), vx = x + kx * wi * side, vz = z + kz * wi * side;
-      pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.03; pos[o * 3 + 2] = vz;
+      pos[o * 3] = vx; NUM[0] = vx; NUM[1] = vz; NUM[2] = t; heightIn(); pos[o * 3 + 1] = NUM[0] + 0.03; pos[o * 3 + 2] = vz;
       dat[o * 4] = w > 0 ? side * wi / w : side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s * tail * (wi < w ? sstep(0.55, 1, wi / w) : 1); dat[o * 4 + 3] = d / wl;
     }
     n++;
   }
+  function putAll(t) { for (let i = 0; i < trail.length; i++) { const e = trail[i], a = (t - e.t) / W.life; PT[0] = t; PT[1] = e.x; PT[2] = e.z; PT[3] = e.lx; PT[4] = e.lz; PT[5] = a < 0 ? 0 : a > 1 ? 1 : a; PT[6] = e.s; PT[7] = e.k; put(); } }
   mesh.userData.twOrigin = true;
   return {
     mesh, uniforms,
@@ -2275,7 +2283,7 @@ export function createLongWake(scene, ocean) {
     shift(dx, dz) {   // the origin moved (origin.js)
       for (const e of trail) { e.x -= dx; e.z -= dz; }
       for (let i = 0; i < pos.length; i += 3) { pos[i] -= dx; pos[i + 2] -= dz; }
-      px -= dx; pz -= dz; g.attributes.position.needsUpdate = true;
+      S[1] -= dx; S[2] -= dz; g.attributes.position.needsUpdate = true;
     },
     // (bx, bz): her bow; (lx, lz): unit vector to port; speed in m/s; widthK, lengthK as createWake's (the small boats).
     update(t, bx, bz, lx, lz, speed, widthK = 1, lengthK = 1) {
@@ -2292,10 +2300,10 @@ export function createLongWake(scene, ocean) {
         trail.unshift(e);
       }
       while (trail.length && (t - trail[trail.length - 1].t > W.life || trail.length > M - 1)) pool.push(trail.pop());
-      D = trailLength(trail, bx, bz);
-      n = 0; d = 0; px = bx; pz = bz;
-      put(t, bx, bz, lx, lz, 0, s, trail[0]?.k);
-      for (let i = 0; i < trail.length; i++) { const e = trail[i]; put(t, e.x, e.z, e.lx, e.lz, clamp((t - e.t) / W.life, 0, 1), e.s, e.k); }
+      S[4] = trailLength(trail, bx, bz);
+      n = 0; S[0] = 0; S[1] = bx; S[2] = bz;
+      PT[0] = t; PT[1] = bx; PT[2] = bz; PT[3] = lx; PT[4] = lz; PT[5] = 0; PT[6] = s; PT[7] = trail[0]?.k ?? 0; put();
+      putAll(t);
       g.attributes.position.needsUpdate = g.attributes.aData.needsUpdate = true;
       g.setDrawRange(0, Math.max(0, n - 1) * 12);
     },

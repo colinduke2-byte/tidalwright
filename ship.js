@@ -3396,6 +3396,7 @@ function* buildShipsBoatSteps(G, base, mat) {
       if (best < Infinity) k.z = best;
       let lo = k.y;
       for (let t = 0; t < n; t += 3) {
+        if (t % 6000 === 0) yield;
         const a = ix(t), b = ix(t + 1), c = ix(t + 2), ax = P.getX(a), az = P.getZ(a), bx = P.getX(b), bz = P.getZ(b), cx = P.getX(c), cz = P.getZ(c);
         if (Math.min(az, bz, cz) > k.z + 0.08 || Math.max(az, bz, cz) < k.z - 0.08 || Math.min(ax, bx, cx) > k.w + 0.06 || Math.max(ax, bx, cx) < -k.w - 0.06) continue;
         const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-12) continue;
