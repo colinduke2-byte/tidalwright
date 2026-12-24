@@ -1,6 +1,7 @@
 // mounted-fish.js: an animal of the game's own (fishrig.js geometry and colours, sealife.js species) as a thing in a room: still, varnished,
 // its pattern worked out corner by corner, since the rooms' material knows nothing of fish.
-//   mountFish(G, id, { x, y, z, len, high, plain, round, middle, tint })   head to the left, its back up, flat to the wall behind (z); in the frame G.P is in. -> { w, h } (m)
+//   mountFish(G, id, { x, y, z, len, high, plain, round, middle, tint, laid })   (laid: it lies on its side, its side fins folded down on it)
+//        head to the left, its back up, flat to the wall behind (z); in the frame G.P is in. -> { w, h } (m)
 import { buildSpeciesGeometry, bodyFrame } from './fishrig.js';
 import { ALL_SPECIES } from './sealife.js';
 import { K } from './room-kit.js';
@@ -26,17 +27,19 @@ function skinOf(sp) {
 const CUT = new Map();   // species -> its corners laid out for a wall: { p, n, c (3 each a corner), box }
 function shapeOf(id, plain) {
   const key = plain ? id + '|' : id; let r = CUT.get(key); if (r !== undefined) return r; const sp = ALL_SPECIES.find((s) => s.id === id); if (!sp) { CUT.set(key, null); return null; }
-  const g = buildSpeciesGeometry(sp), A = g.attributes, ix = g.index ? g.index.array : null, n = ix ? ix.length : A.position.count, skin = skinOf(sp), tip = sp.color.tip, Tc = tip && col(tip[0]), p = [], nn = [], cc = [];
+  const g = buildSpeciesGeometry(sp), A = g.attributes, ix = g.index ? g.index.array : null, n = ix ? ix.length : A.position.count, skin = skinOf(sp), tip = sp.color.tip, Tc = tip && col(tip[0]), p = [], nn = [], cc = [], rr = [];
   g.computeBoundingBox(); const b = g.boundingBox, flat = b.max.x - b.min.x > (b.max.y - b.min.y) * 1.5 && b.max.x - b.min.x > sp.length * 0.4, up = b.max.z - b.min.z < (b.max.x - b.min.x) * 1.7;   // a ray, a turtle, a crab: its back to the room, not its side, and its head up unless it is a long one
   const get = (i) => { const q = ix ? ix[i] : i, v = (a, w) => Array.from({ length: w }, (_, k) => a.getComponent(q, k)); return { p: v(A.position, 3), n: v(A.normal, 3), c: v(A.color, 3), s: v(A.aSurf, 3), r: v(A.aRig, 2) }; }, half = (a, d) => { const o = {}; for (const k of ['p', 'n', 'c', 's', 'r']) o[k] = a[k].map((v, i) => (v + d[k][i]) / 2); return o; };
-  const put = (v) => { const [x, y, z] = v.p, [a, e, f] = v.n, l = Math.hypot(a, e, f) || 1; if (flat && up) { p.push(-x, z, y); nn.push(-a / l, f / l, e / l); } else if (flat) { p.push(-z, -x, y); nn.push(-f / l, -a / l, e / l); } else { p.push(-z, y, x); nn.push(-f / l, e / l, a / l); } let c = v.c; if (v.r[1] < 0.5) c = skin(v.s[0], v.s[1], v.s[2], v.r[0]); else if (v.r[1] < 3.5 && tip) c = mix(c, Tc, st(tip[1] - 0.06, tip[1] + 0.06, v.s[0])); cc.push(...c); };
+  const put = (v) => { const [x, y, z] = v.p, [a, e, f] = v.n, l = Math.hypot(a, e, f) || 1; if (flat && up) { p.push(-x, z, y); nn.push(-a / l, f / l, e / l); } else if (flat) { p.push(-z, -x, y); nn.push(-f / l, -a / l, e / l); } else { p.push(-z, y, x); nn.push(-f / l, e / l, a / l); } let c = v.c; if (v.r[1] < 0.5) c = skin(v.s[0], v.s[1], v.s[2], v.r[0]); else if (v.r[1] < 3.5 && tip) c = mix(c, Tc, st(tip[1] - 0.06, tip[1] + 0.06, v.s[0])); cc.push(...c); rr.push(v.r[1]); };
   const cut = (a, d, e, k) => { if (!k) { put(a); put(d); put(e); return; } const m = half(a, d), q = half(d, e), w = half(e, a); cut(a, m, w, k - 1); cut(m, d, q, k - 1); cut(w, q, e, k - 1); cut(m, q, w, k - 1); };
   for (let i = 0; i < n; i += 3) { const a = get(i), d = get(i + 1), e = get(i + 2), body = a.r[1] < 0.5 && d.r[1] < 0.5 && e.r[1] < 0.5; cut(a, d, e, body && !plain && n < 2400 ? 1 : 0); }
   const x = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (let i = 0; i < p.length; i++) { const k = i % 3; x[k * 2] = Math.min(x[k * 2], p[i]); x[k * 2 + 1] = Math.max(x[k * 2 + 1], p[i]); } g.dispose();
-  r = { p, n: nn, c: cc, box: x, size: sp.length }; CUT.set(key, r); if (CUT.size > 24) CUT.delete(CUT.keys().next().value); return r;
+  const body = [1e9, -1e9]; if (flat) body[0] = -(body[1] = 1e9); else for (let i = 0; i < rr.length; i++) if (rr[i] < 0.5) { body[0] = Math.min(body[0], p[i * 3 + 2]); body[1] = Math.max(body[1], p[i * 3 + 2]); }
+  r = { p, n: nn, c: cc, box: x, size: sp.length, body }; CUT.set(key, r); if (CUT.size > 24) CUT.delete(CUT.keys().next().value); return r;
 }
 export function mountFish(G, id, o) {
   const P = G.P, S = shapeOf(id, !!o.plain); if (!S) return null; const b = S.box, w = b[1] - b[0], h = b[3] - b[2], k = Math.min(o.len / w, (o.high ?? 9) / h), cx = (b[0] + b[1]) / 2, cy = (b[2] + b[3]) / 2, d = (b[5] - b[4]) * k, thick = Math.min(1, 0.3 / d);   // (a big one is not a whole barrel out from the wall)
-  if (!P.dry) G.item('fish', () => { const kind = K.gloss, oz = o.z - (o.middle ? d * thick / 2 : 0); for (let i = 0; i < S.p.length; i += 3) { if (!o.round && i % 9 === 0 && S.n[i + 2] < -0.35 && S.n[i + 5] < -0.35 && S.n[i + 8] < -0.35) { i += 6; continue; } P._c([o.x + (S.p[i] - cx) * k, o.y + (S.p[i + 1] - cy) * k, oz + (S.p[i + 2] - b[4]) * k * thick], [S.n[i], S.n[i + 1], S.n[i + 2]], o.tint ? o.tint([S.c[i], S.c[i + 1], S.c[i + 2]]) : [S.c[i], S.c[i + 1], S.c[i + 2]], S.p[i] * k, S.p[i + 1] * k, 0, 0, kind); } }, true);
+  const [z0, z1] = S.body, lie = (z) => (z > z1 ? z1 + (z - z1) * 0.06 : z < z0 ? z0 + (z - z0) * 0.06 : z);
+  if (!P.dry) G.item('fish', () => { const kind = K.gloss, oz = o.z - (o.middle ? d * thick / 2 : 0); for (let i = 0; i < S.p.length; i += 3) { if (!o.round && i % 9 === 0 && S.n[i + 2] < -0.35 && S.n[i + 5] < -0.35 && S.n[i + 8] < -0.35) { i += 6; continue; } P._c([o.x + (S.p[i] - cx) * k, o.y + (S.p[i + 1] - cy) * k, oz + ((o.laid ? lie(S.p[i + 2]) : S.p[i + 2]) - b[4]) * k * thick], [S.n[i], S.n[i + 1], S.n[i + 2]], o.tint ? o.tint([S.c[i], S.c[i + 1], S.c[i + 2]]) : [S.c[i], S.c[i + 1], S.c[i + 2]], S.p[i] * k, S.p[i + 1] * k, 0, 0, kind); } }, true);
   return { w: w * k, h: h * k };
 }

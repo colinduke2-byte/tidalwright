@@ -38,7 +38,7 @@ import { POOLS as MANGROVE_POOLS } from './islands/mangrove.js';      // Phase 9
 import { standNear, clearOf, WALKER } from './home.js';              // where someone can stand among walls: the Key's own check
 import { frameBudget } from './lod.js';
 import { lightsLayer } from './town-kit.js';                         // the lamps and lit windows as soft points, as the towns and the Key show theirs
-import { hutInside } from './hut-inside.js';
+import { hutInside, HUT_GOODS } from './hut-inside.js';
 import { grainOf, grainMaterial } from './grain.js';
 import { indoors, newRooms } from './town-rooms.js';
 import { SITE_TABLE } from './outposts-sites.js';                    // perf review 2 (P2-07): the sites findSite finds, kept as data
@@ -356,6 +356,8 @@ export function outpostStyle(P) {
   for (const [k, v] of Object.entries(col)) S[k] = new THREE.Color(v);
   return (_styles[id] = S);
 }
+/** [colour, is it wood] of all a site is built and furnished with, for the grain of its boards (grain.js). */
+export function outpostPalette(P) { const S = outpostStyle(P); return S.palette || (S.palette = [...Object.keys(COL).map((k) => [S[k], k === 'wood' || k === 'woodL' || k === 'dark' || k === 'deck']), ...HUT_GOODS.map((c) => [c, false])]); }
 const fract = (x) => x - Math.floor(x);
 const hh = (a, b = 0) => fract(Math.sin(a * 127.1 + b * 311.7 + 1.3) * 43758.5453);
 const _jc = new THREE.Color();
@@ -1472,7 +1474,7 @@ export function createOutposts({ scene, world, state, player, boat, market, came
     do goodsJob.done = goodsJob.it.next().done; while (!goodsJob.done && performance.now() < end);
   }
   function nearGeo(s) { if (!s.near) { const log = paneLog = []; try { s.near = buildOutpostGeometry(s, builtOf(s.id), g, true); s.goods = !builtOf(s.id).includes('hut'); } finally { paneLog = null; } s.panes = log; grained(s); } return s.near; }
-  function grained(s) { s.near.setAttribute('aGr', new THREE.BufferAttribute(grainOf(s.near.attributes.position.array, s.x, s.z), 2)); }
+  function grained(s) { s.near.setAttribute('aGr', new THREE.BufferAttribute(grainOf(s.near.attributes.position.array, s.x, s.z, s.near.attributes.color.array, outpostPalette(s)), 2)); }
   // The full mesh or the far one, by how big the site looks: its distance, less when a lens is up (birding.js narrows camera.fov). The
   // swap is well past the sun's near shadow box (lod.js shadowHalf, 90 m), so no shadow changes with it.
   const FOV0 = Math.tan(38 * Math.PI / 360);   // index.html's camera
