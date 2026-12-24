@@ -7,12 +7,15 @@
 //   planGrounds(plan, H)  pure, called by village.js at the end of its plan: where everything is, worked out clear of the routes,
 //                         the houses, the palms and one another -> plan.grounds { ..., obstacles, boxes } (the colliders of every
 //                         piece a player can bump: 0.45 m tall or more). Everything is in the village's own frame (plan.pt).
-//   dressGrounds(b, plan, tick)  a generator: the models into the island's merged props mesh (no new material, no new draw call)
+//   dressGrounds(b, plan, tick)  a generator: the models into the island's merged props mesh ; its leaves (tufts, turf, the almond, the beds) in one mesh of the leaf material
 //   ribbonClear(plan)     (x, z) -> true on a path: the motu's grass and scrub are taken off it
 //   canoe(b, C), meetingRoof(b, M, far), almond(b, T, far)   models shared with village.js
 // Global kits only (shore.js, islands/common.js): nothing home-bound. No text a player reads.
+import * as THREE from 'three';
 import * as S from '../../shore.js';
 import { craftIn } from '../../npcboats.js';
+import { cluster } from '../../foliage.js';
+import { GROUND_WAYS, registerWays } from '../../ground-ways.js';
 import { mulberry } from '../../islands/common.js';
 
 const C = S.C, TAU = Math.PI * 2;
@@ -36,7 +39,7 @@ function tri(b, p, q, r, c, out, cq = c, cr = c) {
   b.pos.push(p[0], p[1], p[2], q[0], q[1], q[2], r[0], r[1], r[2]); b.col.push(c.r, c.g, c.b, cq.r, cq.g, cq.b, cr.r, cr.g, cr.b); b.sway.push(0, 0, 0);
 }
 const quad = (b, p, q, r, s, c, out, c2 = c) => { tri(b, p, q, r, c, out, c, c2); tri(b, p, r, s, c, out, c2, c2); };   // p, q share c; r, s share c2
-const tri2 = (b, p, q, r, c, cq, cr) => { tri(b, p, q, r, c, [0.01, 1, 0.02], cq, cr); tri(b, p, q, r, c, [-0.01, -1, -0.02], cq, cr); };   // both sides
+const tri2 = (b, p, q, r, c, cq, cr) => { if (b.leafy) return tri(b, p, q, r, c, [0.01, 1, 0.02], cq, cr); tri(b, p, q, r, c, [0.01, 1, 0.02], cq, cr); tri(b, p, q, r, c, [-0.01, -1, -0.02], cq, cr); };   // both sides
 /** A pole with no hidden ends: five sides from (x, y0, z) to y1, and a cap when its top shows. */
 function pole(b, x, y0, z, y1, r, col, cap = true) {
   const P = (k, y) => { const a = k / 5 * TAU; return [x + Math.sin(a) * r, y, z + Math.cos(a) * r]; };
@@ -72,12 +75,17 @@ function clam(b, x, y, z, ry, s) {
   const f = [Math.sin(ry), 0.5, Math.cos(ry)], o = [-f[0], -0.3, -f[2]];
   for (let k = 0; k < 5; k++) { tri(b, foot, pts[k], pts[k + 1], COL.shellIn, f, COL.shell, COL.shell); tri(b, foot, pts[k], pts[k + 1], COL.coralB, o, COL.shell, COL.shell); }
 }
-/** A tuft of grass: flat blades leaning out from one root, seen from both sides, dark at the foot, light at the tip (2 triangles a blade). */
+/** A tuft of grass in the green's leaf mesh (seen from both sides, stirred by the wind): fine blades of uneven height from one root, the
+ *  taller ones bent over (three triangles), the short ones straight (one), dark at the foot and light at the tip. */
 function tuft(b, x, y, z, h, n, rng, c0 = COL.blade, c1 = COL.tip) {
-  const a0 = rng() * TAU;
-  for (let i = 0; i < n; i++) {
-    const a = a0 + i / n * TAU + (rng() - 0.5) * 0.9, hh = h * (0.6 + rng() * 0.55), lean = hh * (0.3 + rng() * 0.5), w = 0.022 + h * 0.07, dx = Math.sin(a), dz = Math.cos(a), t = a + (rng() - 0.5) * 1.2, sx = Math.cos(t) * w, sz = -Math.sin(t) * w, cx = x + dx * 0.03, cz = z + dz * 0.03;
-    const p = [cx - sx, y - 0.03, cz - sz], q = [cx + sx, y - 0.03, cz + sz], r = [cx + dx * lean, y + hh, cz + dz * lean]; tri(b, p, q, r, c0, [dx, -0.3, dz], c0, c1); tri(b, p, q, r, c0, [-dx, 0.3, -dz], c0, c1);
+  const a0 = rng() * TAU, m = Math.round(n * 1.5), sw = (v) => { const k = b.sway.length; b.sway[k - 3] = v[0]; b.sway[k - 2] = v[1]; b.sway[k - 1] = v[2]; };
+  const face = (p, q, r, cp, cq, cr, s) => { b.pos.push(...p, ...q, ...r); b.col.push(cp.r, cp.g, cp.b, cq.r, cq.g, cq.b, cr.r, cr.g, cr.b); b.sway.push(0, 0, 0); sw(s); };
+  for (let i = 0; i < m; i++) {
+    const a = a0 + i * 2.4 + (rng() - 0.5) * 0.8, bent = i % 2 === 0, hh = h * (bent ? 0.8 + rng() * 0.6 : 0.45 + rng() * 0.35), lean = hh * (0.18 + rng() * 0.55), w = 0.008 + h * 0.028, dx = Math.sin(a), dz = Math.cos(a), t = a + (rng() - 0.5) * 1.6, sx = Math.cos(t) * w, sz = -Math.sin(t) * w, r0 = 0.02 + rng() * 0.05, cx = x + dx * r0, cz = z + dz * r0, k = 0.86 + rng() * 0.26;
+    const f = c0.clone().multiplyScalar(k), e = c0.clone().lerp(c1, 0.6 + rng() * 0.4).multiplyScalar(k), p = [cx - sx, y - 0.03, cz - sz], q = [cx + sx, y - 0.03, cz + sz], top = [cx + dx * lean, y + hh, cz + dz * lean], s1 = hh * 0.12;
+    if (!bent) { face(p, q, top, f, f, e, [0, 0, s1]); continue; }
+    const mx = cx + dx * lean * 0.36, mz = cz + dz * lean * 0.36, my = y + hh * 0.62, g = f.clone().lerp(e, 0.55), u = [mx - sx * 0.8, my, mz - sz * 0.8], v = [mx + sx * 0.8, my, mz + sz * 0.8];
+    face(p, q, v, f, f, g, [0, 0, s1 * 0.4]); face(p, v, u, f, g, g, [0, s1 * 0.4, s1 * 0.4]); face(u, v, top, g, g, e, [s1 * 0.4, s1 * 0.4, s1]);
   }
 }
 /** Broad leaves out from a stem's top (ti plants, crotons): folded diamonds, both sides. */
@@ -237,15 +245,20 @@ function ribbon(b, p, g, H, rng, lift) {
     last = row;
   }
 }
-const SANDY = C('#cdb888');
-function turfPatch(b, t, g) {   // a patch of clover or turf creeping over the sand: no cushion with an edge, but runners that finger out into it, and blades and clover heads out to their ends
-  const n = t.r > 0.4 ? 8 : 5, k = t.k, c0 = k ? COL.turfD : COL.clover, c1 = k ? COL.turf : COL.cloverL, rng = mulberry((t.a * 1e5) | 0), y1 = 0.02 + t.r * 0.012, top = [t.x, g(t.x, t.z) + y1, t.z], P = [];
-  for (let i = 0; i < 2 * n; i++) { const a = t.a + (i + (rng() - 0.5) * 0.5) / (2 * n) * TAU, q = t.r * (i % 2 ? 0.42 + rng() * 0.2 : 0.95 + rng() * 0.4), x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q; P.push([x, g(x, z) + (i % 2 ? 0.014 : -0.012), z]); }
-  for (let i = 0; i < 2 * n; i++) { const e = (q) => c0.clone().lerp(c1, 0.3).lerp(SANDY, q), j = (i + 1) % (2 * n); tri(b, P[i], P[j], top, e(i % 2 ? 0.5 : 0.92), [0, 1, 0], e(j % 2 ? 0.5 : 0.92), c0.clone().lerp(c1, 0.5 + 0.4 * rng()).lerp(SANDY, 0.12)); }
+/** A patch of clover or turf creeping over the sand: no cushion and no edge. Its rim takes the colour the ground has there (paint), so it
+ *  runs out into the sand; round in the middle, uneven outside, with blades and clover heads out to its ends. b: the ground's solid mesh, gb: the leaves'. */
+function turfPatch(b, gb, t, g, paint) {
+  const n = t.r > 0.4 ? 9 : 6, k = t.k, c0 = k ? COL.turfD : COL.clover, c1 = k ? COL.turf : COL.cloverL, rng = mulberry((t.a * 1e5) | 0), y1 = 0.02 + t.r * 0.012, top = [t.x, g(t.x, t.z) + y1, t.z], In = [], Out = [], ci = [], co = [];
+  for (let i = 0; i < n; i++) {
+    const a = t.a + (i + (rng() - 0.5) * 0.5) / n * TAU, q = t.r * (0.5 + rng() * 0.24), q1 = q + t.r * (0.34 + rng() * 0.36), at = (d, h) => { const x = t.x + Math.sin(a) * d, z = t.z + Math.cos(a) * d; return [x, g(x, z) + h, z]; };
+    In.push(at(q, 0.017)); Out.push(at(q1, -0.004)); const o = Out[i]; co.push(paint(o[0], o[2])); ci.push(c0.clone().lerp(c1, 0.25 + 0.35 * rng()).lerp(co[i], 0.16 + 0.2 * rng()));
+  }
+  const mid = c0.clone().lerp(c1, 0.5 + 0.4 * rng());
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(b, In[i], In[j], top, ci[i], [0, 1, 0], ci[j], mid); tri(b, Out[i], Out[j], In[j], co[i], [0, 1, 0], co[j], ci[j]); tri(b, Out[i], In[j], In[i], co[i], [0, 1, 0], ci[j], ci[i]); }
   for (let i = 0; i < Math.round(t.r * 6); i++) {
-    const a = rng() * TAU, q = Math.sqrt(rng()) * t.r * 1.08, x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q, y = g(x, z) + y1 * Math.max(0, 1 - q / t.r);
-    tuft(b, x, y, z, k ? 0.12 + rng() * 0.12 : 0.08 + rng() * 0.05, 4, rng, k ? COL.blade : COL.clover, k ? COL.tip : COL.cloverL);
-    if (!k && i % 2) { const s = 0.03, u = x + (rng() - 0.5) * 0.25, w = z + (rng() - 0.5) * 0.25; tri(b, [u - s, y + 0.07, w - s], [u + s, y + 0.07, w - s], [u, y + 0.09, w + s], COL.bloom, [0, 1, 0]); }
+    const a = rng() * TAU, q = Math.sqrt(rng()) * t.r * 1.0, x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q, y = g(x, z) + y1 * Math.max(0, 1 - q / t.r);
+    tuft(gb, x, y, z, k ? 0.12 + rng() * 0.12 : 0.08 + rng() * 0.05, 4, rng, k ? COL.blade : COL.clover, k ? COL.tip : COL.cloverL);
+    if (!k && i % 2) { const s = 0.024, u = x + (rng() - 0.5) * 0.25, w = z + (rng() - 0.5) * 0.25; for (const e of [0, 1.05]) { const p = (m) => [u + Math.sin(e + m * TAU / 3) * s, y + 0.085 + e * 0.004, w + Math.cos(e + m * TAU / 3) * s]; tri(gb, p(0), p(1), p(2), COL.bloom, [0, 1, 0]); } }
   }
 }
 function wovenMat(b, m, g) {   // a pandanus mat laid on the ground: a dark border, bands across, frayed ends
@@ -255,31 +268,26 @@ function wovenMat(b, m, g) {   // a pandanus mat laid on the ground: a dark bord
   tri(b, at(-0.16, 0, 0.016), at(0.16, 0, 0.016), at(0, 0.26, 0.016), bc, [0, 1, 0]); tri(b, at(-0.16, 0, 0.016), at(0.16, 0, 0.016), at(0, -0.26, 0.016), bc, [0, 1, 0]);
 }
 /** The sea almond (T { x, z, y, seat }): flat tiers of leaf round a straight trunk, buttress roots, red and gold leaves among the green. */
-export function almond(b, T, far = false) {
+export function almond(b, T, far = false, gb = null) {
   const rng = mulberry(7717), { x, y, z } = T;
   if (far) { for (const [h, r, t] of [[3.6, 4.0, 0.7], [5.3, 2.9, 0.7], [6.8, 1.6, 0.8]]) lump(b, x, y + h, z, r, t, r, COL.leafA, COL.leafC, rng); return; }
   stick(b, [x, y - 0.3, z], [x + 0.12, y + 3.4, z + 0.05], 0.36, COL.bark, 0.24); stick(b, [x + 0.12, y + 3.4, z + 0.05], [x, y + 6.9, z], 0.24, COL.barkL, 0.08);
   for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + 0.3 + rng() * 0.4, L = 0.95 + rng() * 0.3, dx = Math.sin(a), dz = Math.cos(a), p = [x + dx * 0.2, y + 0.95, z + dz * 0.2], q = [x + dx * L, y - 0.05, z + dz * L]; for (const s of [-1, 1]) tri(b, p, q, [x + dx * 0.25 - dz * 0.17 * s, y - 0.05, z + dz * 0.25 + dx * 0.17 * s], COL.bark, [-dz * s, 0.4, dx * s], COL.barkL, COL.bark); }
   // the crown: whorls of near-level boughs spreading wide, one over another with air between; at the end of each and half way along it a
-  // rosette of seven leaves, light above and dark beneath, the outer ones drooping, one here and there turned red or gold (five that met edge to edge were one big slab)
-  const rosette = (px, py, pz, r, out) => {
-    const m = 7, a0 = rng() * TAU, dark = COL.leafA.clone().multiplyScalar(0.8), under = COL.leafA.clone().lerp(COL.leafB, 0.25 + rng() * 0.4), mid = COL.leafA.clone().lerp(COL.leafB, rng() * 0.7), tone = 0.15 + rng() * 0.6;
-    for (let i = 0; i < m; i++) {   // each leaf by itself: narrow at its stalk, broadest past the middle, folded a little along its rib, every third stands up, the others hang and have a face beneath too (she is mostly seen from the seat)
-      const t = a0 + (i + (rng() - 0.5) * 0.4) / m * TAU, in1 = i % 3 === 0, q = r * (in1 ? 0.8 : 1.0 + rng() * 0.25), w = r * (in1 ? 0.27 : 0.3 + rng() * 0.06), dx = Math.sin(t), dz = Math.cos(t), up = in1 ? 0.3 : 0.12, dr = in1 ? 0.22 : -0.14 - 0.2 * rng() - 0.12 * Math.cos(t - out);
-      const P = (u, v, y) => [px + dx * u + dz * v, py + y * r, pz + dz * u - dx * v], base = P(r * 0.05, 0, 0.12), tip = P(q, 0, dr), L = P(q * 0.64, w, up - 0.06), R1 = P(q * 0.64, -w, up - 0.06), turn = rng();
-      const c = turn < 0.035 ? COL.leafR : turn < 0.08 ? COL.leafY : COL.leafB.clone().lerp(COL.leafC, Math.min(1, tone + 0.4 * rng())), d = c.clone().multiplyScalar(0.8), o = [dx * 0.4, 1.4, dz * 0.4], e = turn < 0.08 ? d : under;
-      tri(b, base, L, tip, mid, [o[0] + dz * 0.4, o[1], o[2] - dx * 0.4], c, c); tri(b, base, tip, R1, mid, [o[0] - dz * 0.4, o[1], o[2] + dx * 0.4], d, d);
-      if (!in1) tri(b, base, L, tip, dark, [-o[0] - dz * 0.4, -o[1], -o[2] + dx * 0.4], e, e); if (!in1) tri(b, base, tip, R1, dark, [-o[0] + dz * 0.4, -o[1], -o[2] - dx * 0.4], dark, dark);
-    }
+  // flat spray of small broad leaves (cards of the leaf atlas in gb, the green's leaf mesh), light above, a little drooping, one here and there turned red or gold
+  const warm = new THREE.Color(), leafy = (px, py, pz, r) => {
+    const tone = 0.1 + rng() * 0.4, turn = rng(), hot = turn < 0.1 ? COL.leafR : turn < 0.24 ? COL.leafY : null, c = new THREE.Vector3(px, py + 0.05, pz), rx = r * 1.12, ry = r * 0.27;
+    cluster(gb, { c, rx, ry, rz: rx, n: 7, size: [r * 0.8, r * 1.1], cells: ['rosette', 'spoon', 'glossy'], belly: 0.4, hole: 0.45, rng, sway: (p) => 0.01 + 0.03 * Math.hypot(p.x - px, p.z - pz) / rx,
+      col: (p, t) => (hot && t < 0.17 ? warm.copy(hot) : warm.copy(COL.leafA).lerp(COL.leafC, Math.max(0, Math.min(1, tone + 0.4 * (p.y - py) / ry + 0.3 * t)))) });
   };
   for (const [h, n, R, r] of [[3.3, 7, 3.7, 1.05], [4.3, 7, 3.9, 1.05], [5.25, 6, 3.0, 1.0], [6.05, 4, 1.9, 0.95]]) for (let i = 0; i < n; i++) {
     const a = (i + 0.35 * rng()) / n * TAU + h * 1.7, L = R * (0.84 + rng() * 0.26), dx = Math.sin(a), dz = Math.cos(a), rise = 0.3 + rng() * 0.3, Y = (t) => y + h + rise * Math.sin(t * 2.2) - 0.12, s = i % 2 ? 1 : -1;
     stick(b, [x + dx * 0.1, y + h - 0.4, z + dz * 0.1], [x + dx * L * 0.85, Y(0.85), z + dz * L * 0.85], 0.085, COL.bark, 0.03);
-    rosette(x + dx * L, Y(1), z + dz * L, r * (0.85 + rng() * 0.3), a);
-    rosette(x + dx * L * 0.62 + dz * s * r * 0.6, Y(0.62) + 0.16, z + dz * L * 0.62 - dx * s * r * 0.6, r * (0.85 + rng() * 0.25), a + s);
-    if (h < 4) rosette(x + dx * L * 0.4 - dz * s * r * 0.5, Y(0.4) + 0.1, z + dz * L * 0.4 + dx * s * r * 0.5, r * 0.85, a - s);
+    leafy(x + dx * L, Y(1), z + dz * L, r * (0.85 + rng() * 0.3));
+    leafy(x + dx * L * 0.62 + dz * s * r * 0.6, Y(0.62) + 0.16, z + dz * L * 0.62 - dx * s * r * 0.6, r * (0.85 + rng() * 0.25));
+    if (h < 4) leafy(x + dx * L * 0.4 - dz * s * r * 0.5, Y(0.4) + 0.1, z + dz * L * 0.4 + dx * s * r * 0.5, r * 0.85);
   }
-  rosette(x - 0.1, y + 6.9, z + 0.1, 1.15, 0);
+  leafy(x - 0.1, y + 6.9, z + 0.1, 1.15);
   const N = 8, r0 = T.seat - 0.42, r1 = T.seat, sy = y + 0.44;   // the seat: a ring of planks on short legs
   for (let k = 0; k < N; k++) { const a = k / N * TAU, c = (k + 1) / N * TAU, m = (a + c) / 2, P = (t, r, yy) => [x + Math.sin(t) * r, yy, z + Math.cos(t) * r], col = k % 2 ? COL.plank : COL.postL, o = [Math.sin(m), 0, Math.cos(m)];
     quad(b, P(a, r1, sy), P(c, r1, sy), P(c, r0, sy), P(a, r0, sy), col, [0, 1, 0]); quad(b, P(a, r1, sy), P(c, r1, sy), P(c, r1, sy - 0.09), P(a, r1, sy - 0.09), COL.post, o); if (k % 2) pole(b, x + Math.sin(a) * (r1 - 0.12), y - 0.35, z + Math.cos(a) * (r1 - 0.12), sy - 0.02, 0.07, COL.post, false); }
@@ -333,21 +341,21 @@ function pathLamp(b, L) {
   { const [x, z] = P(0, -0.1); stick(b, [x, y + 2.2, z], [gx, y + 2.32, gz], 0.035, COL.post); }
   lampHead(b, gx, y + h, gz, L.ry);
 }
-function yard(b, Y, g) {
+function yard(b, Y, g, gb = b) {
   const rng = mulberry(Y.seed * 331 + 5);
   for (const run of Y.runs) for (let i = 0; i < run.length; i++) { const p = run[i], q = run[i + 1];
     if (Y.kind === 'fence') { stake(b, p.x, p.y - 0.25, p.z, p.y + 0.72, 0.05, COL.bambooD); if (q) for (const h of [0.32, 0.6]) stick(b, [p.x, p.y + h, p.z], [q.x, q.y + h, q.z], 0.032, COL.bamboo); }
-    else if (Y.kind === 'ti') { if (i % 2) stone(b, p.x, p.y, p.z, 0.15, 0.12, COL.coral, rng); else { stick(b, [p.x, p.y - 0.1, p.z], [p.x, p.y + 0.3, p.z], 0.025, COL.post); leaves(b, p.x, p.y + 0.16, p.z, 6, 0.42, 0.055, 1.1, i % 4 ? [COL.ti, COL.tiD] : [COL.tiG, COL.ti], rng); } }
+    else if (Y.kind === 'ti') { if (i % 2) stone(b, p.x, p.y, p.z, 0.15, 0.12, COL.coral, rng); else { stick(b, [p.x, p.y - 0.1, p.z], [p.x, p.y + 0.3, p.z], 0.025, COL.post); leaves(gb, p.x, p.y + 0.16, p.z, 6, 0.42, 0.055, 1.1, i % 4 ? [COL.ti, COL.tiD] : [COL.tiG, COL.ti], rng); } }
     else if (Y.kind === 'stakes') { for (const t of q ? [0, 0.5] : [0]) { const x = q ? p.x + (q.x - p.x) * t : p.x, z = q ? p.z + (q.z - p.z) * t : p.z, y = g(x, z); stake(b, x, y - 0.15, z, y + 0.2 + rng() * 0.16, 0.1, rng() < 0.4 ? COL.post : COL.postL, rng()); } }
-    else if (Y.kind === 'croton') { if (i % 3 === 1) leaves(b, p.x, p.y - 0.02, p.z, 6, 0.32, 0.07, 0.8, [COL.tiG, COL.croton], rng); else stone(b, p.x, p.y, p.z, 0.16 + rng() * 0.06, 0.15, COL.stone, rng); }
+    else if (Y.kind === 'croton') { if (i % 3 === 1) leaves(gb, p.x, p.y - 0.02, p.z, 6, 0.32, 0.07, 0.8, [COL.tiG, COL.croton], rng); else stone(b, p.x, p.y, p.z, 0.16 + rng() * 0.06, 0.15, COL.stone, rng); }
     else if (i % 3 === 1) clam(b, p.x, p.y, p.z, rng() * TAU, 0.42 + rng() * 0.12); else stone(b, p.x, p.y, p.z, 0.15 + rng() * 0.07, 0.15, i % 2 ? COL.coral : COL.coralC, rng); }
 }
-function bed(b, B, g) {   // a raised bed: soil in a frame of coral stones, ti plants and crotons, hibiscus on the big ones
+function bed(b, B, g, gb = b) {   // a raised bed: soil in a frame of coral stones, ti plants and crotons, hibiscus on the big ones
   const P = fr(B.x, B.z, B.ry), rng = mulberry(900 + B.k * 17), w = B.w / 2, d = B.d / 2, at = (u, v, e) => { const [x, z] = P(u, v); return [x, g(x, z) + e, z]; };
   quad(b, at(-w, -d, 0.1), at(w, -d, 0.1), at(w, d, 0.1), at(-w, d, 0.1), COL.soil, [0, 1, 0]);
   const per = 2 * (B.w + B.d), n = Math.round(per / 0.52); for (let i = 0; i < n; i++) { let t = i / n * per, u, v; if (t < B.w) { u = -w + t; v = d; } else if ((t -= B.w) < B.d) { u = w; v = d - t; } else if ((t -= B.d) < B.w) { u = w - t; v = -d; } else { u = -w; v = -d + t - B.w; } const p = at(u, v, 0); stone(b, p[0], p[1], p[2], 0.17 + rng() * 0.05, 0.19, i % 2 ? COL.coral : COL.coralB, rng); }
   const m = B.w > 2 ? 4 : 2; for (let i = 0; i < m; i++) { const p = at(-w + (i + 0.5) / m * B.w, (i % 2 ? 0.18 : -0.18) * B.d, 0.08);
-    if (i % 2) leaves(b, p[0], p[1], p[2], 8, 0.42, 0.08, 0.7, [COL.tiG, COL.croton, COL.leafC], rng); else { stick(b, p, [p[0], p[1] + 0.55, p[2]], 0.03, COL.post); leaves(b, p[0], p[1] + 0.38, p[2], 9, 0.55, 0.07, 1.1, [COL.ti, COL.tiD, COL.hib], rng); } }
+    if (i % 2) leaves(gb, p[0], p[1], p[2], 8, 0.42, 0.08, 0.7, [COL.tiG, COL.croton, COL.leafC], rng); else { stick(b, p, [p[0], p[1] + 0.55, p[2]], 0.03, COL.post); leaves(gb, p[0], p[1] + 0.38, p[2], 9, 0.55, 0.07, 1.1, [COL.ti, COL.tiD, COL.hib], rng); } }
 }
 function dryingFrame(b, F) {
   const [p, m, q] = F.posts; for (const r of F.posts) pole(b, r.x, r.y - 0.3, r.z, Math.max(p.y, q.y) + 1.75, 0.055, COL.postL);
@@ -382,16 +390,20 @@ export function lampHead(b, x, y, z, ry, hook = 0) {
 }
 export { lump, stone, tuft };
 
-export function* dressGrounds(b, plan, tick) {
-  const G = plan.grounds, g = G.ground, H = plan.H, rng = mulberry(5309);
-  for (let i = 0; i < G.paths.length; i++) { ribbon(b, G.paths[i], g, H, rng, i ? 0.03 : 0.042); yield* tick(); }
-  for (const t of G.turf) { turfPatch(b, t, g); } yield* tick();
-  for (let i = 0; i < G.tufts.length; i++) { const t = G.tufts[i]; tuft(b, t.x, t.y, t.z, t.h, t.n, rng, t.dry ? COL.pandD : COL.blade, t.dry ? COL.dry : COL.tip); if ((i & 63) === 63) yield* tick(); }
+export function* dressGrounds(b, plan, tick, K = null) {
+  const G = plan.grounds, g = G.ground, H = plan.H, rng = mulberry(5309), gb = new S.Builder(5310), _p = new THREE.Color(); gb.leafy = true;   // gb: the leaves, one mesh in the leaf material (seen from both sides, so each is drawn once)
+  const paint = (x, z) => { const y = H(x, z), nx = H(x - 0.5, z) - H(x + 0.5, z), nz = H(x, z - 0.5) - H(x, z + 0.5); return (K ? K.shape.color(x, z, y, 1 / Math.hypot(nx, 1, nz), _p.copy(COL.path)) || _p : _p.copy(COL.pathE)).clone(); };
+  // the paths: the ground's own shader draws them (ground-ways.js), with a soft uneven edge the grass grows into; the old ribbon where that is off
+  if (K && GROUND_WAYS.on) K.disposers.push(registerWays(K.I.id, { ways: G.paths.map((p) => ({ pts: p.pts.map((q) => [q.x, q.z]), hw: p.w / 2 * 0.94 })), colours: ['#f1e2bb', '#dcc794'] }));
+  else for (let i = 0; i < G.paths.length; i++) { ribbon(b, G.paths[i], g, H, rng, i ? 0.03 : 0.042); yield* tick(); }
+  for (const t of G.turf) { turfPatch(b, gb, t, g, paint); } yield* tick();
+  for (let i = 0; i < G.tufts.length; i++) { const t = G.tufts[i]; tuft(gb, t.x, t.y, t.z, t.h, t.n, rng, t.dry ? COL.pandD : COL.blade, t.dry ? COL.dry : COL.tip); if ((i & 63) === 63) yield* tick(); }
   for (const q of G.stones) stone(b, q.x, q.y, q.z, q.r, q.h, [COL.coral, COL.coralB, COL.coralC][q.c], rng); yield* tick();
-  for (const q of G.clams) clam(b, q.x, q.y, q.z, q.ry, q.s); for (const m of G.mats) wovenMat(b, m, g); for (const B of G.beds) bed(b, B, g); yield* tick();
-  almond(b, G.tree); for (const D of G.drums) drum(b, D); dryingFrame(b, G.frame); netPoles(b, G.nets); yield* tick();
+  for (const q of G.clams) clam(b, q.x, q.y, q.z, q.ry, q.s); for (const m of G.mats) wovenMat(b, m, g); for (const B of G.beds) bed(b, B, g, gb); yield* tick();
+  almond(b, G.tree, false, gb); for (const D of G.drums) drum(b, D); dryingFrame(b, G.frame); netPoles(b, G.nets); yield* tick();
   for (const l of G.litter) { const s = 0.09, c = [COL.leafR, COL.leafY, COL.frond][l.k], dx = Math.sin(l.a) * s, dz = Math.cos(l.a) * s, y = l.y + 0.03; quad(b, [l.x - dx * 1.5, y, l.z - dz * 1.5], [l.x + dz * 0.8, y + 0.02, l.z - dx * 0.8], [l.x + dx * 1.5, y + 0.01, l.z + dz * 1.5], [l.x - dz * 0.8, y + 0.02, l.z + dx * 0.8], c, [0, 1, 0]); }
-  for (const f of G.fronds) fallenFrond(b, f, g); for (const Y of G.yards) yard(b, Y, g); yield* tick();
+  for (const f of G.fronds) fallenFrond(b, f, g); for (const Y of G.yards) yard(b, Y, g, gb); yield* tick();
   { const B = G.bench, P = fr(B.x, B.z, B.ry), [ax, az] = P(-1, 0), [cx, cz] = P(1, 0); stick(b, [ax, g(ax, az) + 0.24, az], [cx, g(cx, cz) + 0.24, cz], 0.2, COL.barkL, 0.17); for (const u of [-0.7, 0.7]) { const [x, z] = P(u, 0); stone(b, x, g(x, z), z, 0.26, 0.14, COL.coralB, rng); } }
   for (const c of G.canoes) canoe(b, c); for (const l of G.lamps) pathLamp(b, l); yield* tick();
+  if (K && K.group) { const m = new THREE.Mesh(yield* gb.geometrySteps(true), S.mats().leaf); m.name = 'brightwater-leaves'; m.castShadow = m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; K.group.add(m); yield* tick(); }
 }
