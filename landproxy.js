@@ -42,8 +42,8 @@ const FRAG = /* glsl */`
     // the haze of the toon land itself (shared.js), so a far island and its reflection fade together: the same height-aware
     // distance haze with the same most, and the same melt at the foot (horizon.js). The camera is the mirror image, under the sea.
     float eye = abs(cameraPosition.y), d = distance(cameraPosition, vW);
-    float a = 1.0 - max(smoothstep(uFogNear, uFogFar, d * twHazeScale(eye, vW.y)) * uHazeP.z,
-      twFootMelt(d, vW.y, eye, smoothstep(uFogNear, uFogFar, d * twHazeScale(eye, 0.0))));
+    float a = 1.0 - max(twAirK(uFogNear, uFogFar, d * twHazeScale(eye, vW.y)) * uHazeP.z,
+      twFootMelt(d, vW.y, eye, twAirK(uFogNear, uFogFar, d * twHazeScale(eye, 0.0))));
     gl_FragColor = vec4(vCol * irr * 0.31831, a);
     #include <colorspace_fragment>
   }`;

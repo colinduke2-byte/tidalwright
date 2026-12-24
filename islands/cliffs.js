@@ -145,10 +145,10 @@ export function shape(I) {
   const STRATA = strata({ ...LAND.strata, bands: LAND.strata.bands.map((c) => S.C(c)) });
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
-    // the harbour banks (not the head beach): the turf runs down to about half a metre above the sea, leaving a narrow strand,
+    // the harbour banks (not the head beach): the turf runs down to about 0.7 m above the sea (higher than the swash climbs: its foam lay on the grass), leaving a narrow strand,
     // so the tide's wet band shows as a strip at the water and not as a wide grey foreshore under the street
     if (h > 0.25 && h < 2.5) { const g = geo(x, z), bank = sm(0.25, 0.6, g.bay) * sm(0.06, 0.16, Math.abs(g.dB));
-      if (bank > 0) out.lerp(paint(x, z, h + 2.5, ny, tc), bank * sm(0.3, 0.65, h + 0.15 * N(x * 0.3, z * 0.3)) * sm(0.6, 0.8, ny)); }
+      if (bank > 0) out.lerp(paint(x, z, h + 2.5, ny, tc), bank * sm(0.52, 0.92, h + 0.15 * N(x * 0.3, z * 0.3)) * sm(0.6, 0.8, ny)); }
     if (h > 12) out.lerp(heathC, sm(0.25, 0.7, N(x * 0.012 + 7, z * 0.012)) * 0.45 * (ny > 0.8 ? 1 : 0));   // heath on the uplands
     if (LANDFORMS.on && h > 2.5 && ny < 0.76) STRATA(x, z, h, ny, out, keepWeight(KEEP.cliffs, x, z));
     return out;

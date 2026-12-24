@@ -181,6 +181,11 @@ export const MELT_GLSL = /* glsl */`
     float m = abs(d) < 0.002 ? exp(-0.5 * (a + b)) : (exp(-a) - exp(-b)) / d;
     return m * uHazeP.x;
   }
+  // How much of a thing the air has taken at d metres (n, f: where the haze begins and where it is whole). On a clear or a rainy day it begins some way
+  // off; fog begins at your feet and takes a little more with every step, so near, middle and far stand one behind another in it.
+  float twAirK(float n, float f, float d) {
+    float s = smoothstep(n, f, d), k = smoothstep(0.955, 0.985, uHazeP.z); return k > 0.0 ? max(s, k * (1.0 - exp(-2.6 * max(d, 0.0) / f))) : s;
+  }
   // The horizon band: the sea within a few degrees below the horizon melts into the sky's horizon colour so the two meet
   // without a line. twHorizonBand(s) is how much of that melt applies at a sight line s = sin(angle below the horizon).
   float twHorizonBand(float s) { return 1.0 - smoothstep(0.003, 0.018, s); }

@@ -422,8 +422,12 @@ export function plot(K, f, s) {
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
     const a = x0 + (x1 - x0) * i / nx, b = x0 + (x1 - x0) * (i + 1) / nx, c = z0 + (z1 - z0) * j / nz, e = z0 + (z1 - z0) * (j + 1) / nz;
     if (b > -w / 2 + 0.05 && a < w / 2 - 0.05 && e > -d / 2 + 0.05 && c < d / 2 - 0.05) continue;
-    const front = c > d / 2 - 0.4, mx = (a + b) / 2, mz = (c + e) / 2, gv = hash(i, j, seed), col = front ? mulc(_GRAV, 0.85 + 0.25 * gv) : mulc(gv > 0.5 ? _GRASS : _GRASS2, 0.85 + 0.3 * vnoise(mx, mz, seed));
+    const front = c > d / 2 - 0.4, mx = (a + b) / 2, mz = (c + e) / 2, gv = hash(i, j, seed), col = front ? mulc(_GRAV, 0.85 + 0.25 * gv) : (x, y, z) => mulc(mixc(_GRASS2, _GRASS, vnoise(x * 0.6, z * 0.6, seed)), 0.8 + 0.36 * vnoise(x * 1.7, z * 1.7, seed + 3));
     P.quad([a, top, e], [b, top, e], [b, top, c], [a, top, c], col);
+    if (!front) for (let t = 0; t < 2; t++) {   // two tufts to a square: a bare green sheet with a ruled edge looked like felt
+      const tx = a + (b - a) * (0.15 + 0.7 * hash(i, j, seed + 11 + t)), tz = c + (e - c) * (0.15 + 0.7 * hash(j, i, seed + 13 + t)), tw = 6.283 * hash(i + t, j, seed + 17); if (Math.abs(tx) < w / 2 + 0.12 && Math.abs(tz) < d / 2 + 0.12) continue;
+      for (let q = 0; q < 3; q++) { const u = tw + q * 2.1, H1 = 0.13 + 0.13 * hash(q, i + t, j), ux = Math.sin(u), uz = Math.cos(u); P.tri([tx - uz * 0.03, top, tz + ux * 0.03], [tx + uz * 0.03, top, tz - ux * 0.03], [tx + ux * H1 * 0.55, top + H1, tz + uz * H1 * 0.55], mulc(_GRASS, 0.95 + 0.4 * hash(q, t, i + j))); }
+    }
   }
   // garden: low shrubs and flower specks along the back and the sides
   const rng = (k) => hash(k, seed, 9);
@@ -949,8 +953,8 @@ export function* buildStreetSteps(K, street, opt = {}, over = () => false) {
         }
         const w0 = sd * (hw + 0.24), w1 = sd * (hw + 1.3), vr = clearPair(cut(w0, f0, f1, VERGE), cut(w1, f0, f1, VERGE), f0, f1); if (!vr) continue;
         const c = [pt(vr[0][0], w0), pt(vr[1][0], w1), pt(vr[1][1], w1), pt(vr[0][1], w0)], vm = pt(fm, sd * (hw + 0.79)); if (c.some((q) => h(q) < 0.85)) continue;   // the beach has none
-        // the far edge goes into the turf; before a door it is trodden to stone
-        const col = atDoor(vm, 0.6) ? mulc(PAL.stoneL, 0.78 + 0.14 * hash(i, k, 90)) : mixc(mulc(GR, 0.8 + 0.4 * vnoise(vm[0] * 0.8, vm[1] * 0.8, 6)), DRY, 0.3 * hash(i, k, 8)), Q = c.map((q, j) => V(q, h(q) + (j === 1 || j === 2 ? 0.012 : 0.05)));
+        // the far edge goes into the turf; before a door it is trodden to stone. Each corner has its own green, so no tile of it shows, and the walker's grass grows on it (groundlife.js scan)
+        const col = atDoor(vm, 0.6) ? mulc(PAL.stoneL, 0.78 + 0.14 * hash(i, k, 90)) : (x, y, z) => mixc(mulc(GR, 0.72 + 0.5 * vnoise(x * 0.8, z * 0.8, 6)), DRY, 0.7 * vnoise(x * 0.37, z * 0.37, 8) ** 2), Q = c.map((q, j) => V(q, h(q) + (j === 1 || j === 2 ? 0.012 : 0.05)));
         if (sd > 0) P.quad(...Q, col); else P.quad(Q[3], Q[2], Q[1], Q[0], col);
       }
     }
@@ -1233,7 +1237,7 @@ const LIGHTS_VERT = /* glsl */`
     float k = aFade > 0.0 ? smoothstep(uFadeR.x * aFade, uFadeR.y * aFade, d) : 1.0;   // aFade: 0 always shown, else a scale on the fade range
     k *= max(pow(clamp(rw / (r * rk), 0.0, 1.0), uFall), uFloor);
     float hd = length(cr);
-    float hk = clamp(smoothstep(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z, 0.0, 1.0);
+    float hk = clamp(twAirK(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z, 0.0, 1.0);
     k *= pow(1.0 - hk, uAir);
     vC = color * k;
     vW = vec2(r, max(0.3 * uScale / d, uMinPx * 0.75));   // the sprite's half height and the lamp's half width there, both in pixels

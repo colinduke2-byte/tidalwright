@@ -2,6 +2,8 @@
 // Layout (world metres): island at the origin, cove + dock on its south side, reef to the south-east
 // (centre REEF), sunken wreck on the reef drop-off, channel running south from the cove.
 import * as THREE from 'three';
+import { ringOn } from './islands/common.js';
+import { crownShaft } from './shore.js';
 import { rockLook } from './coral-look.js';
 import { ledgeRock } from './coral-shapes.js';
 import { PALETTE, SHARED, makeToonMaterial, tideOn } from './shared.js';
@@ -209,10 +211,10 @@ class Builder { // accumulates flat-shaded, vertex-coloured triangles (optionall
   }
 }
 function tubeGeo(pts, radii, sides = 5, cap = true) {
-  const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0);
+  const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0), N0 = new V3(), T0 = new V3();
   for (let i = 0; i < n; i++) {
     T.subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize();
-    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); B1.crossVectors(T, N1);
+    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); if (i) ringOn(N1, T, N0, T0); N0.copy(N1); T0.copy(T); B1.crossVectors(T, N1);
     for (let k = 0; k < sides; k++) { const a = (k / sides) * TAU, c = Math.cos(a) * radii[i], s = Math.sin(a) * radii[i]; pos.push(pts[i].x + N1.x * c + B1.x * s, pts[i].y + N1.y * c + B1.y * s, pts[i].z + N1.z * c + B1.z * s); }
   }
   for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const a = i * sides + k, b = i * sides + (k + 1) % sides, c = a + sides, d = b + sides; idx.push(a, b, c, b, d, c); }
@@ -259,12 +261,13 @@ function addPalm(b, rng, x, y0, z, leanAng, leanAmt) {
   }
   const top = pts[9], tc = new THREE.Color();
   b.add(tubeGeo(pts, rad, 6, false), null, (v) => lerpC(((Math.floor((v.y - y0) * 2.4) & 1) ? WOOD_D : WOOD), WOOD_L, (v.y - y0) / H * 0.5, tc), { sway: (v) => Math.pow(Math.max(0, (v.y - y0) / H), 2) * 0.16 });
+  crownShaft(b, top, pts[8], rad[9]);
   const nf = 9 + ((rng() * 3) | 0), gA = C('#4fa05a'), gB = C('#a6dc72'), gC = C('#6dc06a'), gD = C('#3f8a52');
   for (let k = 0; k < nf + 4; k++) {   // fronds: strips of leaf cards (foliage.js), then a few young upright ones
     const young = k >= nf, a = young ? rng() * TAU : (k / nf) * TAU + (rng() - 0.5) * 0.35, dx = Math.sin(a), dz = Math.cos(a), L = young ? 2.0 + rng() * 0.7 : 3.0 + rng() * 1.3, droop = young ? 0.2 : 0.85 + rng() * 0.5, cen = [], sd = [], hw = [];
     for (let j = 0; j <= 7; j++) {
       const s = j / 7;
-      cen.push(new V3(top.x + dx * L * s * (young ? 0.45 : 1), top.y + 0.3 + L * ((young ? 0.95 : 0.5) * s - droop * 0.62 * s * s), top.z + dz * L * s * (young ? 0.45 : 1)));
+      cen.push(new V3(top.x + dx * L * s * (young ? 0.45 : 1), top.y + (young ? 0.34 : 0.2) + L * ((young ? 0.95 : 0.5) * s - droop * 0.62 * s * s), top.z + dz * L * s * (young ? 0.45 : 1)));
       sd.push(new V3(dz, 0, -dx)); hw.push(0.58 * (young ? 0.8 : 1) * (1 - 0.25 * s * s));
     }
     const base = young ? gB : rng() < 0.5 ? gC : gA, tip = young ? gB : gD;

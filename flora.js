@@ -198,6 +198,7 @@ const CORE = new THREE.IcosahedronGeometry(1, 0), CORE_LO = lowCore(), _cv = new
  * lod.js swaps the models: masses [[x, y, z, rx, ry, rz?], ...]. The colour runs from g at the foot of the crown to hi at its top, and the
  * light falls on it as on one rounded body (every normal is part the mass's own, part the crown's), so it does not read as a heap of balls.
  * o: { g, hi, cells, n: [cards a mass near, far], size: [[min, max] near, [min, max] far], core: [near, far] (radius share), sway, belly,
+ * deep: how much of the light reaches the near core (0.8; less where the leaves are open enough to see it),
  * lo: true (8 faces, not 20, for a far core) }.
  */
 function crownOf(b, lod, masses, o) {
@@ -207,7 +208,7 @@ function crownOf(b, lod, masses, o) {
   c[1] -= (y1 - y0) * 0.25; const up = (y) => clamp((y - y0) / (y1 - y0), 0, 1);
   for (const [x, y, z, rx, ry, rz = rx] of masses) {
     const j0 = b.pos.length / 3;
-    core(b, lod && o.lo ? CORE_LO : CORE, S.mat(x, y - ry * 0.05, z, 0, x * 3 + z, 0, rx * k, ry * k * 1.05, rz * k), (v) => lerpC(o.g, o.hi, up(v.y) * 0.5 - 0.02 + (lod ? 0.08 : 0), tc).multiplyScalar(lod ? 0.9 : 0.8), { jitter: 0.08, sway: o.sway });
+    core(b, lod && o.lo ? CORE_LO : CORE, S.mat(x, y - ry * 0.05, z, 0, x * 3 + z, 0, rx * k, ry * k * 1.05, rz * k), (v) => lerpC(o.g, o.hi, up(v.y) * 0.5 - 0.02 + (lod ? 0.08 : 0), tc).multiplyScalar(lod ? 0.9 : o.deep ?? 0.8), { jitter: 0.08, sway: o.sway });
     for (let i = j0; i < b.pos.length / 3; i++) { _cv.set((b.pos[i * 3] - x) / rx ** 2, (b.pos[i * 3 + 1] - y) / ry ** 2, (b.pos[i * 3 + 2] - z) / rz ** 2).normalize(); b.nrm[i * 3] = _cv.x; b.nrm[i * 3 + 1] = _cv.y; b.nrm[i * 3 + 2] = _cv.z; }
     cluster(b, { c: new V3(x, y, z), rx, ry, rz, n: o.n[q], size: o.size[q], cells: o.cells, belly: o.belly ?? 0.7, hole: 0, rng: evenly(b.rng, o.n[q]), sway: o.sway, col: (p, t) => lerpC(o.g, o.hi, clamp(up(p.y) * 0.7 + t * 0.35 - 0.08, 0, 1), tc) });
   }
@@ -226,7 +227,7 @@ function seagrapeGeo(lod) {
     if (!lod) b.add(S.tubeGeo([new V3(dx * 0.1, -0.1, dz * 0.1), new V3(dx * L * 0.45, up * 0.55, dz * L * 0.45 + 0.1), new V3(dx * L, up, dz * L)], [0.1, 0.07, 0.04], 4, false), null, (v) => lerpC(bark, barkL, v.y / 3, tc), { sway: swayUp(1, 0.02) });
     M.push([dx * L, up + 0.15, dz * L, r * 1.15, r * (low ? 0.78 : 0.85)]);
   }
-  crownOf(b, lod, M, { g: col('#4a7a3a'), hi: col('#a8c86c'), cells: ['round'], n: [14, 5], size: [[0.65, 1.0], [1.1, 1.6]], belly: 0.45, sway: swayUp(0.8, 0.03), lo: true });
+  crownOf(b, lod, M, { g: col('#4a7a3a'), hi: col('#a8c86c'), cells: ['round'], n: [14, 5], size: [[0.65, 1.0], [1.1, 1.6]], belly: 0.45, core: [0.26, 0.6], deep: 0.5, sway: swayUp(0.8, 0.03), lo: true });
   if (!lod) {   // a few old leaves gone red, and grapes in hanging bunches (green, some ripening purple)
     const red = col('#a5583c');
     cluster(b, { c: new V3(0, 1.6, 0), rx: 1.9, ry: 0.9, rz: 1.9, n: 5, size: [0.5, 0.7], cells: ['round'], col: () => red, sway: swayUp(0.8, 0.03), hole: 0.2 });
@@ -305,7 +306,7 @@ function purslaneGeo() {
 function naupakaGeo(lod) {
   const b = new S.Builder(807), rng = b.rng, M = [[0, 0.5, 0, 0.95, 0.55]];
   for (let i = 0; i < 2; i++) { const a = i * 2.6 + rng() * 0.8, r = 0.62 + rng() * 0.16; M.push([Math.sin(a) * 0.72, r * 0.5, Math.cos(a) * 0.72, r * 1.2, r * 0.72]); }
-  crownOf(b, lod, M, { g: col('#4f8a44'), hi: col('#b6d88a'), cells: ['spoon'], n: [21, 5], size: [[0.5, 0.75], [0.8, 1.1]], belly: 0.9, sway: (v) => Math.max(0, v.y) * 0.02, lo: true });
+  crownOf(b, lod, M, { g: col('#467c3e'), hi: col('#a0c874'), cells: ['spoon'], n: [23, 5], size: [[0.44, 0.68], [0.8, 1.1]], belly: 0.9, sway: (v) => Math.max(0, v.y) * 0.02, lo: true });
   if (!lod) {
     const half = new THREE.CircleGeometry(0.05, 4, 0, Math.PI);   // the half-flower: petals on one side only
     for (let k = 0; k < 8; k++) { const a = rng() * TAU, d = 0.15 + rng() * 0.6; b.add(half, S.mat(Math.sin(a) * d, 1.0 - d * d * 0.5 + rng() * 0.08, Math.cos(a) * d, -0.6, rng() * 6, 0), col('#fbf8ee'), { double: true, sway: () => 0.02 }); }
@@ -325,12 +326,12 @@ function gumboGeo(lod) {
     else if (k < 2) b.add(S.tubeGeo([new V3(0, 2.4, 0), new V3(x, y, z)], [0.26, 0.1], 3, false), null, barkC);
     M.push([x, y, z, r * 1.25, r * 0.72]);
   }
-  crownOf(b, lod, M, { g: col('#477c3c'), hi: col('#a6cf72'), cells: ['pinnate', 'twig'], n: [12, 5], size: [[1.45, 2.1], [2.0, 2.7]], core: [0.48, 0.6], lo: true, belly: 0.7, sway: swayUp(4.5, 0.03) });
+  crownOf(b, lod, M, { g: col('#477c3c'), hi: col('#a6cf72'), cells: ['pinnate', 'bushy'], n: [17, 6], size: [[1.25, 1.85], [2.0, 2.7]], core: [0.36, 0.58], deep: 0.6, lo: true, belly: 0.7, sway: swayUp(4.5, 0.03) });
   return b.geometry(true);
 }
 /** West Indian tree fern (Cyathea arborea): a slender rough trunk with old leaf scars, a spreading crown of finely divided fronds. */
 function treefernGeo(lod) {
-  const b = new S.Builder(809), rng = b.rng, tc = new THREE.Color(), trunkC = col('#4d3d30'), scar = col('#6e5a44');
+  const b = new S.Builder(809), rng = b.rng, tc = new THREE.Color(), trunkC = col('#806a52'), scar = col('#ac9470');   // (a mat of brown root fibres, ringed by the pale scars of old fronds; darker, it was a black post in the shade of its own crown)
   const H = 4.6, q = lod ? 2 : 4, pts = []; for (let i = 0; i <= q; i++) pts.push(new V3(Math.sin(i / q * 4.5) * 0.08, -0.2 + (H + 0.2) * i / q, Math.cos(i / q * 3.5) * 0.05));
   b.add(S.tubeGeo(pts, lod ? [0.2, 0.13, 0.15] : [0.21, 0.15, 0.13, 0.13, 0.16], lod ? 4 : 6, false), null, (v) => ((Math.floor(v.y * 4) & 1) ? scar : trunkC), { sway: swayUp(1, 0.015) });
   // the crown is an umbrella: fronds rise, arch over and hang, the older ones (every other one) lower and drooping below the crown's foot
@@ -428,15 +429,22 @@ function buttonwoodGeo(lod) {
 }
 /** Turk's cap cactus (Melocactus intortus): a squat ribbed green barrel on bare rock, crowned with a woolly red cap. */
 function turkscapGeo(lod) {
-  const b = new S.Builder(815), ribs = lod ? 7 : 11, body = new THREE.SphereGeometry(1, ribs * 2, lod ? 4 : 6, 0, TAU, 0, Math.PI * 0.62);
-  const p = body.attributes.position;
-  for (let i = 0; i < p.count; i++) {   // the ribs: every other column of the sphere pushed out
-    const x = p.getX(i), z = p.getZ(i), a = Math.atan2(x, z), k = 1 + 0.09 * Math.cos(a * ribs);
-    p.setXYZ(i, x * k * 0.3, p.getY(i) * 0.36 + 0.02, z * k * 0.3);
+  const b = new S.Builder(815), ribs = lod ? 6 : 11, cols = ribs * 2, body = new THREE.SphereGeometry(1, cols, lod ? 4 : 5, 0, TAU, 0, Math.PI * 0.66);
+  const p = body.attributes.position, rad = (y) => 0.31 * Math.sqrt(Math.max(0, 1 - y * y)) ** 0.85, wave = (a) => 0.5 + 0.5 * Math.cos(a * ribs), Y = (y) => y * 0.33 + 0.1;
+  for (let i = 0; i < p.count; i++) {   // deep pleats: every other column of the sphere drawn in
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(x, z), r = rad(y) * (0.8 + 0.26 * wave(a)); p.setXYZ(i, Math.sin(a) * r, Y(y), Math.cos(a) * r);
   }
-  const g0 = col('#4f7a4a'), g1 = col('#86a46a'), tc = new THREE.Color();
-  b.add(body, null, (v) => lerpC(g0, g1, v.y / 0.4, tc));
-  b.add(new THREE.CylinderGeometry(0.11, 0.16, 0.16, lod ? 6 : 10), S.mat(0, 0.42, 0), col('#b03a34'));   // the cephalium, red wool
+  const g0 = col('#3f6440'), g1 = col('#8fae78'), sp = col('#e6dcc0'), spD = col('#b98f6a'), tc = new THREE.Color();
+  b.add(body, null, (v) => lerpC(g0, g1, 0.15 + 0.55 * wave(Math.atan2(v.x, v.z)) + 0.3 * v.y / 0.42, tc));
+  if (!lod) for (let k = 0; k < ribs; k++) for (let j = 0; j < 2 + (k % 2); j++) {   // the spines: a small pale star on the crest of each rib, two or three to a rib
+    const a = k / ribs * TAU, y = 0.7 - j * 0.4, r = rad(y) * 1.07, o = new V3(Math.sin(a), 0.25 + y * 0.7, Math.cos(a)).normalize(), t = new V3(Math.cos(a), 0, -Math.sin(a)), c = new V3(Math.sin(a) * r, Y(y), Math.cos(a) * r), up = new V3().crossVectors(o, t), P = (u, v, w) => c.clone().addScaledVector(t, u).addScaledVector(up, v).addScaledVector(o, w);
+    const s = 0.05, V = [P(-s, 0.012, 0.03), P(0.006, -0.008, 0), P(s, 0.014, 0.03), P(-0.008, -s, 0.02), P(0.008, -0.004, 0), P(0.005, s, 0.045)], g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(V.flatMap((v) => [v.x, v.y, v.z]), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(V.flatMap(() => [o.x, o.y, o.z]), 3)); b.add(g, null, j & 1 ? sp : spD);
+  }
+  const wool = col('#d9cdb2'), red = col('#b8564a'), redD = col('#8f3a36');   // the cephalium: a rounded cap of pale wool with red bristles over it, narrower than the plant (it was a plain red cylinder, a hat)
+  const cap = new THREE.SphereGeometry(1, lod ? 6 : 8, lod ? 2 : 3, 0, TAU, 0, Math.PI * 0.5), q = cap.attributes.position;
+  for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), k = 0.108 * (1 + (lod ? 0 : 0.07 * Math.cos(Math.atan2(x, z) * 4))); q.setXYZ(i, x * k, y * 0.13 + 0.385, z * k); }
+  b.add(cap, null, (v) => { const h = (v.y - 0.385) / 0.13; return h < 0.2 ? wool : lerpC(redD, red, ((Math.round(Math.atan2(v.x, v.z) / TAU * 8) + 8) & 1) * 0.6 + h * 0.4, tc); });
   return b.geometry();
 }
 /** A coconut sprouting where it fell: the brown nut half sunk in the sand, three to five young fronds standing up out of it. */
@@ -479,6 +487,7 @@ export const PLANTS = {
   sprout: [() => sproutGeo(false), 'leaf', false, () => sproutGeo(true), 'cover', 300],
 };
 for (const [k, [make, m, cast, lod, kind, farD]] of Object.entries(PLANTS)) S.addProp(k, make, m, cast, lod, kind, farD);
+for (const k of ['bracken', 'glory']) S.setKind(k, 'cover', { tiltK: 0.7 });   // low plants spread along the ground they grow on
 // ground cover round the trunks of the forest trees (shore.js scatterLand adds it where a tree is placed)
 Object.assign(UNDER, {
   canopy: { key: 'fern', n: [1, 3], r: [2.0, 5.0], minH: 2 }, bayrum: { key: 'fern', n: [0, 2], r: [1.5, 3.5], minH: 2 },
