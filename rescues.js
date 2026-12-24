@@ -634,18 +634,19 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       else if (built && d > TUNE.dropDist && !inc.towing) drop();
       // first sight
       const night = state.isNight ? state.isNight() : false;
-      if (!inc.seen) {
+      if (!inc.seen || (inc.type === 'sinking' && !inc.run)) {
         const fog = weather && weather.state ? weather.state.fog : 0;
         let sight = fog > 0.5 ? TUNE.sightFog : night ? TUNE.sightNight : TUNE.sightDay;
         if (roster.at('look')) sight *= TUNE.lookoutSight;
-        if (d < sight) {
+        if (d < sight) inc.run = true;   // (sighted: a quest marks her as seen from the start, and her clock must wait till you are there to see her)
+        if (d < sight && !inc.seen) {
           inc.seen = true; mark(inc);
           const sign = night ? 'A flare goes up' : inc.type === 'wreck' ? 'Smoke and a red flag' : 'A red distress flag';
           say(`<b>A boat in trouble</b><span>${sign} to the ${bearingWord(f.x, f.z, inc.x, inc.z)}, about ${kmText(mine)} off. It is marked on your map.</span>`, 8);
         }
       }
-      // a sinking boat's clock runs from when she is first seen, drawn or not: far off, or while she is still being made, it does not stand still
-      if (inc.type === 'sinking' && inc.seen && inc.sink > 0 && !(inc.kind === 'ship' && inc.step > 0 && SITES[inc.ref].help[0] === 'pump')) {
+      // a sinking boat's clock runs from when she is first sighted, drawn or not: far off, or while she is still being made, it does not stand still
+      if (inc.type === 'sinking' && inc.seen && (inc.run || inc.sink < TUNE.sinkSeconds) && inc.sink > 0 && !(inc.kind === 'ship' && inc.step > 0 && SITES[inc.ref].help[0] === 'pump')) {
         inc.sink -= dt; warnT -= dt;
         if (warnT <= 0) { warnT = inc.sink < 60 ? 15 : 45; const info = incidentInfo(inc.kind, inc.ref); say(`<b>${esc(cap(info.boat))} is going down</b><span>About ${Math.max(1, Math.ceil(inc.sink / 60))} minute${inc.sink > 60 ? 's' : ''} left to take her people off.</span>`, 5); }
         if (inc.sink <= 0) {
