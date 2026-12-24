@@ -72,9 +72,9 @@ export function* roofsOver(meshes, H, pace) {
       if ((++n & 255) === 0 && pace.due()) { yield 'covers'; pace.resume(); }
       const a = ix ? ix.array[q] : q, b = ix ? ix.array[q + 1] : q + 1, c = ix ? ix.array[q + 2] : q + 2; if (lf && lf.getZ(a) > 0.5) continue;   // (leaves open by themselves)
       const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2], ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az, vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az, my = ay + (uy + vy) / 3; if (my < HEAD) continue;
-      const plan = Math.abs(uz * vx - ux * vz) / 2; if (plan < MIN || plan < 0.15 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)) continue;
+      const plan = Math.abs(uz * vx - ux * vz) / 2; if (plan < MIN) continue; const nx = uy * vz - uz * vy, nz = ux * vy - uy * vx; if (plan < 0.15 * Math.sqrt(nx * nx + 4 * plan * plan + nz * nz)) continue;
       if (under(ax + (ux + vx) / 3, az + (uz + vz) / 3, my)) continue;
-      const e = Math.max(Math.hypot(ux, uz), Math.hypot(vx, vz), Math.hypot(ux - vx, uz - vz)), k = Math.max(1, Math.ceil(e / (CELL * 0.7)));
+      const e = Math.sqrt(Math.max(ux * ux + uz * uz, vx * vx + vz * vz, (ux - vx) * (ux - vx) + (uz - vz) * (uz - vz))), k = Math.max(1, Math.ceil(e / (CELL * 0.7)));
       for (let i = 0; i <= k; i++) for (let j = 0; i + j <= k; j++) {
         const s = i / k, t = j / k, x = ax + ux * s + vx * t, y = ay + uy * s + vy * t, z = az + uz * s + vz * t, ci = Math.floor(x / CELL), cj = Math.floor(z / CELL), T = tile(ci >> 5, cj >> 5), q5 = (ci & 31) << 5 | cj & 31, o = T[q5] - 1;
         if (o < 0) { at.set(cellKey(ci, cj), lo.length); T[q5] = lo.push(y); hi.push(y); } else { if (y < lo[o]) lo[o] = y; if (y > hi[o]) hi[o] = y; }
