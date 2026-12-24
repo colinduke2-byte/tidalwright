@@ -68,6 +68,7 @@ import { ownBoatRecord, boatAfterSession } from './coopboat-rules.js';   // Phas
 import { worldId } from './region.js';
 import { helmLean, tillerHold, tillerLean, wheelGrips, WHEEL_ROOT_Y } from './helmseats.js';
 import { deckAt, tab } from './partboxes.js';   // the walked height across a catamaran's hulls
+import { DECKROD, deckBend, bendDeckRod } from './friendrod.js';   // a friend's rod bends to his fish
 import { setSloopDeck } from './ladders.js';   // boarding ladders: the sloop's deck to plan on
 import { onShift, shiftXZ, shiftArray, ORIGIN } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // a friend at the helm sits on the same seat and leans as the local helmsman does
 
@@ -577,20 +578,20 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     const e = rigs.get(peer); if (!e) return; undress(e.rig);
     if (e.rig.root.parent) e.rig.root.parent.remove(e.rig.root);
     e.rig.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
-    if (e.line) { if (e.line.parent) e.line.parent.remove(e.line); e.line.geometry.dispose(); }
+    if (e.line) { if (e.line.parent) e.line.parent.remove(e.line); e.line.geometry.dispose(); e.rod?.geometry.dispose(); }
     rigs.delete(peer);
   }
   // The stern rod of someone at the 'rod' station (a child of their hand), and their line to the float (in the world).
   let rodGeo = null, rodMat = null, lineMat = null;
-  const _tip = new THREE.Vector3();
+  const _tip = new THREE.Vector3(), _pull = new THREE.Vector3();
   function rodFor(e) {
     if (e.rod) return e.rod;
     if (!rodGeo) {
-      rodGeo = new THREE.CylinderGeometry(0.009, 0.022, 2.1, 6); rodGeo.rotateX(Math.PI / 2); rodGeo.translate(0, 0, 0.85);   // along the hand's z
+      rodGeo = new THREE.CylinderGeometry(0.009, 0.022, DECKROD.len, 6, 8); rodGeo.rotateX(Math.PI / 2); rodGeo.translate(0, 0, 0.85);   // along the hand's z
       rodMat = makeToonMaterial({ color: '#c79a5a', key: 'boat' });
       lineMat = new THREE.LineBasicMaterial({ color: '#e9eef2', transparent: true, opacity: 0.7 });
     }
-    e.rod = new THREE.Mesh(rodGeo, rodMat); e.rod.castShadow = true;   // (the animator lines the wrist up with the rod: tip up and out over the stern)
+    e.rod = new THREE.Mesh(rodGeo.clone(), rodMat); e.tip = [0, 0, 1.9]; e.bend = 0; e.rod.castShadow = true;   // (the animator lines the wrist up with the rod: tip up and out over the stern)
     (e.rig.hand || e.rig.R.hand).add(e.rod);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
     e.line = new THREE.Line(g, lineMat); e.line.frustumCulled = false; e.line.visible = false;
@@ -601,9 +602,12 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   function rodLine(e, pl) {
     if (!e.line || !e.rod || !e.rod.visible) return;
     const a = pl && pl.a, rs = a ? a.rs | 0 : 0, out = rs >= 3 && rs <= 8 && typeof a.bx === 'number' && typeof a.bz === 'number';
-    e.line.visible = out;
+    e.line.visible = out; e.rod.updateWorldMatrix(true, false);
+    const want = deckBend(rs, a ? num(a.rt, 0, 1.2, 0) : 0, performance.now() / 1000), was = e.bend; e.bend += (want - e.bend) * 0.2;   // it bends to the float, or to the weight of its own tip
+    if (out || Math.abs(e.bend - was) > 0.002 || !e.bent) { e.bent = true; if (out) _pull.set(a.bx, typeof a.by === 'number' ? a.by : 0, a.bz); else { _pull.set(0, 0, 0).applyMatrix4(e.rod.matrixWorld); _pull.y -= 5; }
+      e.rod.worldToLocal(_pull); const l = Math.hypot(_pull.x, _pull.y) || 1; e.tip = bendDeckRod(e.rod.geometry, rodGeo.attributes.position.array, e.bend, _pull.x / l, _pull.y / l); }
     if (!out) return;
-    e.rod.updateWorldMatrix(true, false); _tip.set(0, 0, 1.9).applyMatrix4(e.rod.matrixWorld);
+    _tip.set(...e.tip).applyMatrix4(e.rod.matrixWorld);
     const P = e.line.geometry.attributes.position;
     P.setXYZ(0, _tip.x, _tip.y, _tip.z); P.setXYZ(1, a.bx, typeof a.by === 'number' ? a.by : 0, a.bz); P.needsUpdate = true;
   }

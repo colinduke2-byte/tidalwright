@@ -2,6 +2,8 @@
 // World: 16 km x 16 km, x and z in metres from -8000 to 8000, home island at the origin. +z is "south" in older comments
 // (the dock side of the home island); the map draws -z at the top.
 
+import { NUM } from './regs.js';   // numbers handed over without garbage
+
 export const WORLD_HALF = 8000;
 
 // Islands. r = rough radius of land plus its shallow shelf (m). kind picks the generator in islands/*.js.
@@ -56,8 +58,10 @@ export function zoneAt(x, z) {
   for (const Z of ZONES) if (inShape(Z, x, z)) { kind = Z.kind; id = Z.id; }
   return { kind, id };
 }
-export function inShape(S, x, z) {
-  const dx = x - S.x, dz = z - S.z;
+export function inShape(S, x, z) { NUM[0] = x; NUM[1] = z; return inShapeIn(S); }
+/** The same with the place in NUM (regs.js), which is left as it was. */
+export function inShapeIn(S) {
+  const dx = NUM[0] - S.x, dz = NUM[1] - S.z;
   if (S.r != null) return dx * dx + dz * dz <= S.r * S.r;
   const c = Math.cos(S.rot || 0), s = Math.sin(S.rot || 0), u = (dx * c + dz * s) / S.rx, v = (-dx * s + dz * c) / S.rz;
   return u * u + v * v <= 1;

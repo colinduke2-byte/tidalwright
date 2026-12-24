@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { makeKit } from './town-kit.js';
 import { COVERS, coverOf } from './boom-cover.js';   // the shed's roof and lamps, for the camera
-import { makeToonMaterial, SHARED } from './shared.js';
+import { makeToonMaterial, SHARED, FLAMELIGHT } from './shared.js';
 import { frameBudget } from './lod.js';
 import { folkActs } from './folk-acts.js';
 import { YARD_SITES, yardFrame, drawYard, yardColliders, yardSpots } from './shoreyards-look.js';
@@ -95,7 +95,7 @@ export function createShoreyards({ scene, world, state, player = null, camera = 
   }
   // The lamp on what stands round it (hull, ribs, posts, shipwright, whoever comes): shared lamp slot 1, the Key's hut lamp, dark away from the Key
   // (sky.js). One set of numbers, no draw; taken only while it is free and given back at once.
-  const WARM = new THREE.Color('#ffa64a'); let lit = null;
+  const WARM = FLAMELIGHT; let lit = null;
   function shine(k, t) {
     let b = null; for (const q of yards) if (q.S && q.lamp && q.d < T.lampFar[1] && (!b || q.d < b.d)) b = q;
     const hold = SHARED.lampHold || (SHARED.lampHold = []), P = SHARED.lampPos.vec[T.slot], C = SHARED.lampCol.vec[T.slot], a = b && k > 0 && group.visible && !(hold[T.slot] && !lit) ? k * clamp((T.lampFar[1] - b.d) / (T.lampFar[1] - T.lampFar[0]), 0, 1) : 0;

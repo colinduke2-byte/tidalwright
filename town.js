@@ -997,7 +997,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     world.walkHeight = (x, z) => {
       if (built && inTown(x, z)) { const y = built.rooms.walkAt(x, z); if (y != null) return y; }   // the floors, doorsteps and steps of the rooms (town-rooms.js)
       if (inTown(x, z)) for (const s of built ? built.walk : layoutWalk()) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y;   // (the layout's quay until the town is built)
-      return wh(x, z);
+      return wh(x, z) + (inTown(x, z) && onPaving(x, z) ? PAVE_H : 0);   // on the setts, not in them: they stand proud of the ground
     };
     // a save loading on the quay (save-place.js): the layout now, in one go (about 0.4 s), so the quay is there to stand on
     const ens = world.ensureWalkAt;
@@ -1006,8 +1006,13 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       if (!L && atHome() && Math.hypot(x - GULL.x, z - GULL.z) < GULL.r + 300) L = computeLayout();
       return n;
     };
-    if (on) world.obstaclesNear = (x, z, r) => { const out = on(x, z, r); if (near(x, z)) for (const o of built.obstacles) { const rr = r + o.r; if ((o.x - x) ** 2 + (o.z - z) ** 2 <= rr * rr) out.push(o); } return out; };
-    if (bn) world.boxesNear = (x, z, r) => { const out = bn(x, z, r); if (near(x, z)) for (const o of built.boxes) { const rr = r + (o.reach ??= Math.hypot(o.hw, o.hd)); if ((o.x - x) ** 2 + (o.z - z) ** 2 <= rr * rr) out.push(o); } return out; };
+    // Every walker asks both several times a frame, and the list holds many shapes of object, each number of which came out of the look-up as an
+    // object of its own (35 KB a frame): the places and reaches are kept in one array beside the list. (r2: the people indoors, whose r comes and goes, are looked at one by one.)
+    const tab = (list, reach) => { const a = list.tab = new Float64Array(list.length * 3); for (let i = 0; i < list.length; i++) { const o = list[i]; a[i * 3] = o.x; a[i * 3 + 1] = o.z; a[i * 3 + 2] = reach(o); } return a; };
+    const pick = (list, a, x, z, r, out, r2 = null) => { for (let i = 0, k = 0; i < list.length; i++, k += 3) { const rr = r + a[k + 2]; if ((a[k] - x) ** 2 + (a[k + 1] - z) ** 2 <= rr * rr) { const o = list[i]; if (r2 !== null && r2.includes(o)) { const q = r + o.r; if (!((o.x - x) ** 2 + (o.z - z) ** 2 <= q * q)) continue; } out.push(o); } } };
+    const tabOf = (list, reach) => (list.tab && list.tab.length === list.length * 3 ? list.tab : tab(list, reach)), obReach = (o) => (built.indoors.obstacles.includes(o) ? 1e6 : o.r), boxReach = (o) => Math.hypot(o.hw, o.hd);
+    if (on) world.obstaclesNear = (x, z, r) => { const out = on(x, z, r); if (near(x, z)) pick(built.obstacles, tabOf(built.obstacles, obReach), x, z, r, out, built.indoors.obstacles); return out; };
+    if (bn) world.boxesNear = (x, z, r) => { const out = bn(x, z, r); if (near(x, z)) pick(built.boxes, tabOf(built.boxes, boxReach), x, z, r, out); return out; };
   }
 
   // ───────────────────────── townsfolk ─────────────────────────
@@ -1166,7 +1171,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const Sq = L.square, dx = x - Sq.x, dz = z - Sq.z; if (Math.abs(dx * L.ax + dz * L.az) < Sq.hu && Math.abs(dx * L.px + dz * L.pz) < Sq.hv) return true;
     for (const w of L.paving) if (TP.nearestOnLine(w.pts, x, z).d < w.hw) return true; return false;
   };
-  const underFoot = (x, z) => (world.walkHeight ? world.walkHeight(x, z) : world.groundAt(x, z)) + (onPaving(x, z) ? PAVE_H : 0);   // what each foot of a person close to the camera stands on (footplant.js)
+  const underFoot = (x, z) => (world.walkHeight ? world.walkHeight(x, z) : world.groundAt(x, z));   // what each foot of a person close to the camera stands on (footplant.js)
   let doorsOf = null, doorList = [];
   function updateFolk(dt, t) {
     const h = hrs(), camX = camera.position.x, camZ = camera.position.z, px = player.position.x, pz = player.position.z;
@@ -1260,13 +1265,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         const dd = ex * D.nx + ez * D.nz, lat = Math.abs(ex * D.nz - ez * D.nx);
         if (lat < 1.3 && dd < D.stair && dd > -1.2) { const kk = clamp(1 - dd / D.stair, 0, 1); step = true; F.y = Math.max(F.y, F.y + (D.y - F.y) * kk); }
       }
-      if (Math.abs(F.x - (F.px ?? 1e9)) + Math.abs(F.z - (F.pz ?? 1e9)) > 0.4) { F.px = F.x; F.pz = F.z; F.lift = onPaving(F.x, F.z) ? PAVE_H : 0; }   // on the setts, not in them (they stand proud of the ground), and their contact shadow with them
-      F.y += F.lift ?? 0;
       F.rig.root.position.set(F.x, F.y, F.z); F.rig.root.rotation.y = F.yaw;
       if (F.it) { F.it.x = F.x; F.it.z = F.z; }
       // animate only near the camera (they hold their pose further off)
       const cd = (camX - F.x) ** 2 + (camZ - F.z) ** 2;
-      if (cd < 90 * 90) { F.S.mode = 'walk'; F.S.ground = cd < 14 * 14 && !step && F.S.act !== 'sit' ? underFoot : null; F.anim.update(dt, t, F.S); }
+      if (cd < 90 * 90) { F.S.mode = 'walk'; F.S.ground = cd < 14 * 14 && !step && F.S.act !== 'sit' ? underFoot : null; F.S.sole = F.S.act === 'sit' && cd < 14 * 14 ? underFoot : null; F.anim.update(dt, t, F.S); }
       DAY.person(F, dt);         // town-day.js: whom they look at, a greeting, a stir
       FA.town(F, dt, t, FCTX);   // folk-acts.js: the act over the animator, props, contact shadow
     }

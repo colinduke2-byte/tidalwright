@@ -14,7 +14,7 @@
 // and nothing is saved. Three draw calls (glow, points, smoke) and one more for the flame; built once, when the camera first
 // comes within LIGHT.buildR of the town; hidden with the town.
 import * as THREE from 'three';
-import { SHARED } from '../../shared.js';
+import { SHARED, FLAMELIGHT } from '../../shared.js';
 
 export const LIGHT = {
   buildR: 3000,     // m from the town: the lights are built once the camera is this close (the town is seen across the fjord)
@@ -28,14 +28,14 @@ export const LIGHT = {
   lampR: 180,       // m: the nearest lantern holds lamp slot 2 at night while the camera is within this
   slots: [1, 2],    // SHARED lamp slots used (the Key's hut and dock slots: dark away from home)
 };
-const WARM = new THREE.Color('#ffb25e'), FIRE = new THREE.Color('#ff8a3a');
 
 /** Is a light of this kind lit at game hour h? seed 0..1 spreads the houses' bedtimes and rising. */
 export function litAt(kind, h, seed = 0.5) {
   h = ((h % 24) + 24) % 24;
   if (kind === 'lamp') return true;                                   // lanterns: from dusk (scaled by SHARED.lamp)
   if (kind === 'hall') return h >= 15.5 || h < 0.6;                   // the hall from the afternoon until the gathering breaks up
-  return (h >= 15.5 + seed && h < 21.8 + seed * 1.8) || (h >= 5.4 + seed * 0.6 && h < 7.6);   // a house: the evening, and before dawn
+  if (kind === 'shed') return (h >= 15.5 && h < 22.7) || (h >= 5.6 && h < 7.6);   // the boat shed's work goes on by lamplight
+  return (h >= 15.5 + seed && h < 22 + seed * 2.4) || (h >= 5.4 + seed * 0.6 && h < 7.6);   // a house: the evening, and before dawn
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -55,7 +55,7 @@ function pane(G, W, own) {
 /** A pool of light on the ground round (x, z): a fan of rings, brightest in the middle, nothing at the rim. ground(x, z) the height. */
 function spill(G, x, z, r, k, ground, own, clip = null, lift = 0.08) {
   // (1 - t2)^4: it dies away so gently that the eye, which sees the dark in steps of its own, finds no rim; over a wider ground than r so as much of it is lit
-  const n = 16, M = 6, rings = [], ks = []; for (let i = 0; i <= M; i++) { const t = i / M, q = k * 0.8 * (1 - t * t) ** 4; rings.push(r * 1.6 * t); ks.push([0.9 * q, 0.54 * q, 0.2 * q]); }
+  const n = 24, M = 9, rings = [], ks = []; for (let i = 0; i <= M; i++) { const t = i / M, q = k * 0.8 * (1 - t * t) ** 4; rings.push(r * 1.6 * t); ks.push([0.9 * q, 0.54 * q, 0.2 * q]); }
   // clip { x, z, ry, hw, hd }: the pool is held inside that turned rectangle (a lantern on the quay lights the quay, not the air beside it)
   const inside = (px, pz) => {
     if (!clip) return [px, pz];
@@ -70,6 +70,18 @@ function spill(G, x, z, r, k, ground, own, clip = null, lift = 0.08) {
     quad(G, c, at(1, i + 1), at(1, i), c, ks[0], ks[1], ks[1], ks[0], own);
     for (let ri = 1; ri < M; ri++) quad(G, at(ri, i), at(ri, i + 1), at(ri + 1, i + 1), at(ri + 1, i), ks[ri], ks[ri], ks[ri + 1], ks[ri + 1], own);
   }
+}
+/** Lamplight on an upright wall: from (x0, z0) to (x1, z1), y0 to y1, facing (nx, nz), out from the wall by `off`. Each lamp { x, y, z, k, reach } lights
+ *  what faces it, dying away as the pools do; the tar's own colour is added to the dark wall, so the boards still show through. */
+export function wash(G, W, lamps, own) {
+  const L = Math.hypot(W.x1 - W.x0, W.z1 - W.z0), nu = Math.max(2, Math.round(L / 0.7)), nv = Math.max(2, Math.round((W.y1 - W.y0) / 0.6)), C = [];
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const p = [W.x0 + (W.x1 - W.x0) * i / nu + W.nx * W.off, W.y0 + (W.y1 - W.y0) * j / nv, W.z0 + (W.z1 - W.z0) * i / nu + W.nz * W.off]; let k = 0;
+    for (const l of lamps) { const dx = l.x - p[0], dy = l.y - p[1], dz = l.z - p[2], d = Math.hypot(dx, dy, dz) || 1, t = d / l.reach; if (t < 1) k += l.k * Math.max(0, (dx * W.nx + dz * W.nz) / d * 0.8 + 0.2) * (1 - t * t) ** 3; }
+    k *= 1 - (j / nv) ** 4;   // (no edge under the eaves)
+    C.push([p, [0.075 * k, 0.045 * k, 0.02 * k], k]);
+  }
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const o = j * (nu + 1) + i, a = C[o], b = C[o + 1], c = C[o + nu + 2], d = C[o + nu + 1]; if (a[2] + b[2] + c[2] + d[2] > 0.02) quad(G, a[0], b[0], c[0], d[0], a[1], b[1], c[1], d[1], own); }
 }
 /** A lantern's flame seen through its glass: two small crossed quads. */
 function bulb(G, x, y, z, s, own) {
@@ -107,7 +119,7 @@ const FOG_FADE = `#ifdef USE_FOG
 #endif`;
 function glowMaterial(key, o = {}) {
   const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: true,
-    side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...o });
+    side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -4, ...o });
   m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', FOG_FADE); };
   m.customProgramCacheKey = () => 'tw-north-glow-' + key;
   return m;
@@ -174,8 +186,10 @@ export function* lightSteps(spec) {
   // ---- glow: panes, bulbs and pools
   const G = { pos: [], col: [], own: [] };
   for (const W of spec.windows) pane(G, W, W.owner);
+  for (const W of spec.panes ?? []) pane(G, W, W.owner);
+  for (const W of spec.walls ?? []) wash(G, W, W.lamps, lampOwner);
   yield;
-  for (const L of spec.lamps) { bulb(G, L.x, L.y, L.z, 0.11, L.owner ?? lampOwner); spill(G, L.x, L.z, L.r ?? 4.2, L.k ?? 0.8, (x, z) => (L.flat != null ? L.flat : spec.ground(x, z)), L.owner ?? lampOwner, L.clip, L.flat != null ? 0.08 : 0.15); yield; }   // (over the street and the flagstones, which lie up to 0.12 m over the ground)
+  for (const L of spec.lamps) { bulb(G, L.x, L.y, L.z, 0.11, L.owner ?? lampOwner); spill(G, L.x, L.z, L.r ?? 4.2, L.k ?? 0.8, (x, z) => (L.flat != null ? L.flat : spec.ground(x, z)), L.owner ?? lampOwner, L.clip ?? L.within, L.flat != null ? 0.08 : 0.2); yield; }   // (over the street and the flagstones, which lie up to 0.12 m over the ground)
   if (spec.hearth) spill(G, spec.hearth.x, spec.hearth.z, 3.4, 0.16, () => spec.hearth.y, -2);   // the hearth's glow on the floor (flickers)
   const gGeo = new THREE.BufferGeometry();
   gGeo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3));
@@ -273,14 +287,14 @@ export function* lightSteps(spec) {
       if (flame.visible) { const f = 1 + 0.18 * Math.sin(t * 13) + 0.1 * Math.sin(t * 7.3 + 0.6); flame.scale.set(0.78 * (1 - (f - 1) * 0.45), 0.78 * f, 0.78 * (1 - (f - 1) * 0.45)); flame.rotation.y = t * 1.7; }
       const near = !!cam && Math.hypot(cam.x - spec.hearth.x, cam.z - spec.hearth.z) < LIGHT.hearthR;
       hold(0, near);
-      if (near) setSlot(0, spec.hearth.x, spec.hearth.y + 1.1, spec.hearth.z, 13, FIRE, (0.9 + 0.8 * lampK) * fl);
+      if (near) setSlot(0, spec.hearth.x, spec.hearth.y + 1.1, spec.hearth.z, 13, FLAMELIGHT, (0.9 + 0.8 * lampK) * fl);
     }
     // the nearest lantern lights the ground round it at night (slot 2)
     {
       let best = null, bd = LIGHT.lampR * LIGHT.lampR;
       if (cam && lampK > 0.05) for (const L of lamps) { const dd = ((L.x - cam.x) ** 2 + (L.z - cam.z) ** 2) * (L.pull ?? 1); if (dd < bd) { bd = dd; best = L; } }
       hold(1, !!best);
-      if (best) setSlot(1, best.x, best.y + 0.3, best.z, best.reach ?? 8, WARM, 1.5 * lampK * (0.95 + 0.05 * Math.sin(t * 9.1)));
+      if (best) setSlot(1, best.x, best.y + 0.3, best.z, best.reach ?? 8, FLAMELIGHT, 1.5 * lampK * (0.95 + 0.05 * Math.sin(t * 9.1)));
     }
     // smoke
     smoke.visible = nS > 0 && d < LIGHT.smokeR;

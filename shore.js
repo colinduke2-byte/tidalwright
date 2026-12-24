@@ -17,7 +17,7 @@ import { SEA, TIDE_SEA, TW_SEA_GLSL } from './sealevel.js';   // the tide: the s
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 import { shadowNear, lodSplit, frameBudget } from './lod.js';
 import { SKYLINE, VIEW } from './skyline.js';   // what the land hides from where you stand
-import { foliageMaterial, frond, leafBlob } from './foliage.js';
+import { foliageMaterial, openSight, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd, ringOn } from './islands/common.js';
 import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
 import { rockDefs } from './rock-kit.js';
@@ -40,19 +40,28 @@ export function mat(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) {
 export const lerpC = (a, b, t, out = new THREE.Color()) => out.copy(a).lerp(b, clamp(t, 0, 1));
 
 // ───────────────────────── merged geometry builder ─────────────────────────
+const _bv = new V3(), _be = new Float64Array(21), _bo = Uint8Array.of(0, 7, 14, 0, 14, 7);   // (one triangle at a time: its corners of x, y, z, r, g, b, sway)
+/** three's computeVertexNormals for corners of their own, for the floats [i, end) of P: the same operations in the same order, so the same bits. */
+function flatNormals(P, M, i, end) {
+  for (; i < end; i += 9) {
+    const bx = P[i + 3], by = P[i + 4], bz = P[i + 5], cx = P[i + 6] - bx, cy = P[i + 7] - by, cz = P[i + 8] - bz, ax = P[i] - bx, ay = P[i + 1] - by, az = P[i + 2] - bz;
+    M[i] = cy * az - cz * ay; M[i + 1] = cz * ax - cx * az; M[i + 2] = cx * ay - cy * ax;
+    const x = M[i], y = M[i + 1], z = M[i + 2], k = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+    M[i] = M[i + 3] = M[i + 6] = x * k; M[i + 1] = M[i + 4] = M[i + 7] = y * k; M[i + 2] = M[i + 5] = M[i + 8] = z * k;
+  }
+}
 export class Builder { // accumulates flat-shaded, vertex-coloured triangles (optionally a sway weight per vertex)
   constructor(seed = 1) { this.pos = []; this.col = []; this.sway = []; this.lf = []; this.nrm = []; this.rng = mulberry(seed); }   // lf, nrm: leaf cards only (foliage.js), padded with zeros
   add(geo, m, color, o = {}) {
-    const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, v = new V3(), tri = [];
+    const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, v = _bv, e = _be, fn = typeof color === 'function', sway = o.sway, n = o.double ? 6 : 3, P = this.pos, C = this.col, W = this.sway;
     for (let t = 0; t < p.count / 3; t++) {
-      const j = o.jitter ? 1 + (this.rng() - 0.5) * o.jitter : 1; tri.length = 0;
+      const j = o.jitter ? 1 + (this.rng() - 0.5) * o.jitter : 1;
       for (let k = 0; k < 3; k++) {
         v.fromBufferAttribute(p, t * 3 + k); if (m) v.applyMatrix4(m);
-        const c = typeof color === 'function' ? color(v, k) : color;
-        tri.push([v.x, v.y, v.z, c.r * j, c.g * j, c.b * j, o.sway ? o.sway(v) : 0]);
+        const c = fn ? color(v, k) : color, i = k * 7;
+        e[i] = v.x; e[i + 1] = v.y; e[i + 2] = v.z; e[i + 3] = c.r * j; e[i + 4] = c.g * j; e[i + 5] = c.b * j; e[i + 6] = sway ? sway(v) : 0;
       }
-      const order = o.double ? [0, 1, 2, 0, 2, 1] : [0, 1, 2];
-      for (const q of order) { const e = tri[q]; this.pos.push(e[0], e[1], e[2]); this.col.push(e[3], e[4], e[5]); this.sway.push(e[6]); }
+      for (let q = 0; q < n; q++) { const i = _bo[q]; P.push(e[i], e[i + 1], e[i + 2]); C.push(e[i + 3], e[i + 4], e[i + 5]); W.push(e[i + 6]); }
     }
     if (g !== geo) g.dispose();
     return this;
@@ -67,7 +76,7 @@ export class Builder { // accumulates flat-shaded, vertex-coloured triangles (op
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     if (withSway) g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sway, 1));
     yield;
-    g.computeVertexNormals();
+    { const P = g.attributes.position.array, M = new Float32Array(P.length); for (let i = 0; i < P.length; i += 90000) { if (i) yield; flatNormals(P, M, i, Math.min(P.length, i + 90000)); } g.setAttribute('normal', new THREE.BufferAttribute(M, 3)); }
     if (this.lf.length) {
       yield;   // leaf cards (foliage.js): atlas uv and a leaf flag per vertex, and the cluster's own rounded normals on the card vertices
       const n = this.pos.length / 3; while (this.lf.length < n * 3) this.lf.push(0, 0, 0); while (this.nrm.length < n * 3) this.nrm.push(0, 0, 0);
@@ -174,7 +183,7 @@ export function mats() {
   } });
   tideOn(rock);
   const sway = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'isle-sway', onShader: (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS); openSight(sh);
   } });
   // Swash: foam lace riding up the beach and sliding back, a thin sheen of water behind it, leftover lace.
   const swash = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -228,19 +237,20 @@ export function mats() {
         return mix(mix(plH(i), plH(i + vec2(1, 0)), f.x), mix(plH(i + vec2(0, 1)), plH(i + vec2(1, 1)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float plSheen = 0.0;
-        if (vPl.y > -0.01) {
-          float pr = length(vPl.xz), fr = 0.52 + 0.48 * uPoolFill;
-          if (pr > fr) discard;
+        float pr = length(vPl.xz), fr = (0.52 + 0.48 * uPoolFill) * (1.0 - 0.34 * plN(vTwWorld.xz * 1.5) - 0.1 * plN(vTwWorld.xz * 6.0));   // (the water's edge follows the bumps of the rock: it was a polygon)
+        vec3 plC = clamp(vColor * 2.2, 0.22, 1.0);   // the stone it lies in: a pool in black lava is dark
+        if (pr > fr) { diffuseColor.rgb = vec3(0.2, 0.18, 0.14) * plC; diffuseColor.a = 0.62 * (1.0 - smoothstep(fr, fr + 0.2, pr)); }   // wet stone round it
+        else {
           vec3 plV = normalize(cameraPosition - vTwWorld);
           float deep = (0.15 + 0.3 * uPoolFill) * (1.0 - 0.55 * pr * pr);
           vec2 fp = vTwWorld.xz - plV.xz / max(plV.y, 0.22) * deep;
           float stones = plN(fp * 2.4), grain = plN(fp * 9.0), weed = smoothstep(0.52, 0.78, plN(fp * 3.3 + 7.0));
           vec3 floorC = mix(vec3(0.62, 0.54, 0.40), vec3(0.34, 0.36, 0.30), smoothstep(0.45, 0.7, stones));
-          floorC = mix(floorC, vec3(0.18, 0.34, 0.16), weed * 0.8) * (0.8 + 0.4 * grain);
+          floorC = mix(floorC, vec3(0.18, 0.34, 0.16), weed * 0.8) * (0.8 + 0.4 * grain) * plC;
           floorC += vec3(0.5, 0.7, 0.6) * twCaustic(fp * 2.0, uTime * 1.3) * 0.22;
           float tint = clamp(0.12 + deep * 1.2, 0.0, 0.6);
-          diffuseColor.rgb = mix(floorC, vec3(0.1, 0.46, 0.5), tint) * (0.78 + 0.22 * uPoolFill);
-          diffuseColor.a = smoothstep(fr, fr - 0.16, pr) * (0.9 + 0.1 * (1.0 - uPoolFill));
+          diffuseColor.rgb = mix(floorC, vec3(0.1, 0.46, 0.5) * (0.35 + 0.65 * plC), tint) * (0.78 + 0.22 * uPoolFill);
+          diffuseColor.a = mix(0.62, 1.0, smoothstep(fr, fr - 0.13, pr)) * (0.9 + 0.1 * (1.0 - uPoolFill));
           plSheen = 1.0;
         }`)
       .replace('#include <opaque_fragment>', `
@@ -545,7 +555,7 @@ export class Scatter {
    */
   addOn(H, key, x, z, o = {}) {
     const f = footOf(key), s = o.s || 1, sx = o.sx || 1, sy = o.sy || 1, sz = o.sz || sx, R = f.r * s * (sx + sz) * 0.5;
-    const hc = ground(H, x, z, 0);
+    const hc = ground(H, x, z, null); if (hc === null) return null;   // (past the edge of the island's own height field: the sea floor there is not known here, and a stone put at sea level hung over 3 m of water)
     let lo = hc, hi = hc, gx = 0, gz = 0, res = 0;
     if (R > 0.02) {
       gx = (ground(H, x + R, z, hc) - ground(H, x - R, z, hc)) / (2 * R); gz = (ground(H, x, z + R, hc) - ground(H, x, z - R, hc)) / (2 * R);
@@ -566,7 +576,7 @@ export class Scatter {
     if (f.kind === 'rock' || f.kind === 'log') {
       // the base is a flat disc: lay it in the plane of the ground, at the lowest dip, then bury it by a share of the height
       const ys = s * sy, sink = o.sink ?? f.sink;
-      y = o.dy !== undefined ? hc + res + o.dy : hc + res + ys * (-sink * (f.top - f.y0) - f.y0);   // an explicit dy keeps the old meaning (origin that far under the plane)
+      y = o.dy !== undefined ? hc + res + Math.max(o.dy, -0.5 * f.top * ys) : hc + res + ys * (-sink * (f.top - f.y0) - f.y0);   // an explicit dy keeps the old meaning (origin that far under the plane), but never more than half of what stands above the origin: a flat slab went out of sight whole
     } else y = (f.kind === 'cover' && k > 0 ? lo + (hc + res - lo) * k : lo) + (o.dy ?? f.dy);   // (a plant that leans with the ground stands on it; one that stands level goes down to the lowest of it)
     if (k > 0 && (gx || gz)) {
       const ny = 1 / Math.hypot(gx, 1, gz), nx0 = -gx * ny, nz0 = -gz * ny;
@@ -831,9 +841,9 @@ export function* dressShore(sc, lines, o) {
       for (let i = 0; i < k; i++) {
         const off = (rng() - 0.6) * 5, side = (rng() - 0.5) * 3, px = x + nx * off - nz * side, pz = z + nz * off + nx * side, py = H(px, pz);
         const s = 0.35 + Math.pow(rng(), 2.2) * 2.4 * (o.rockSize ?? 1), c = tmp.copy(rockCols[(rng() * rockCols.length) | 0]).multiplyScalar(0.9 + rng() * 0.2).clone();
-        sc.addOn(H, rng() < 0.2 ? 'slab' : kinds[(rng() * kinds.length) | 0], px, pz, { ry: rng() * TAU, s, sx: 1 + rng() * 0.4, sy: 0.7 + rng() * 0.5, c, ...(o.rockSink !== undefined ? { sink: o.rockSink } : { dy: -s * 0.25 }) });
-        if (obs && py + s * 0.5 > -0.4 && s > 0.6) obs.push({ x: px, z: pz, r: s * 1.05 });   // knee-high rocks (top < about 0.45 m) are stepped over, not walls
-        if (s < 1.2 && rng() < 0.3) sc.add('pebbles', px + nx * 1.2, H(px + nx * 1.2, pz + nz * 1.2), pz + nz * 1.2, { ry: rng() * TAU, s: 0.8 + rng() * 0.8, c: tmp.copy(rockCols[0]).clone() });
+        const set = sc.addOn(H, rng() < 0.2 ? 'slab' : kinds[(rng() * kinds.length) | 0], px, pz, { ry: rng() * TAU, s, sx: 1 + rng() * 0.4, sy: 0.7 + rng() * 0.5, c, ...(o.rockSink !== undefined ? { sink: o.rockSink } : { dy: -s * 0.25 }) });
+        if (obs && set !== null && py + s * 0.5 > -0.4 && s > 0.6) obs.push({ x: px, z: pz, r: s * 1.05 });   // knee-high rocks (top < about 0.45 m) are stepped over, not walls
+        if (s < 1.2 && rng() < 0.3) { const ph = H(px + nx * 1.2, pz + nz * 1.2), peb = { ry: rng() * TAU, s: 0.8 + rng() * 0.8, c: tmp.copy(rockCols[0]).clone() }; if (ph != null) sc.add('pebbles', px + nx * 1.2, ph, pz + nz * 1.2, peb); }
       }
       // tide pool on a gentle rocky bench just above the waterline
       if (rng() < (o.pools ?? 0.5) * 0.25 && slope < 0.3) {
@@ -854,7 +864,6 @@ export function* dressShore(sc, lines, o) {
     if (rng() < wr * 0.05) {
       const px = wx + nx * (1 + rng() * 2), pz = wz + nz * (1 + rng() * 2), s = 0.8 + rng() * 0.9;
       sc.addOn(H, 'driftwood', px, pz, { ry: rng() * TAU, s, c: wood, tz: (rng() - 0.5) * 0.1, dy: -0.06 });
-      if (obs && s > 1.1) obs.push({ x: px, z: pz, r: 0.5 * s });
     }
     if (rng() < wr * 0.5) for (let i = 0; i < 2; i++) {
       const a = (rng() - 0.3) * 4, px = x + nx * a + (rng() - 0.5) * 2 * nz, pz = z + nz * a - (rng() - 0.5) * 2 * nx, py = H(px, pz);
@@ -925,22 +934,26 @@ export function flattestSite(H, x, z, r) {
 }
 /** A tide pool: a ring of low weedy rocks around a still, clear pool (anemones and a starfish inside). */
 export function tidePool(sc, rng, x, y, z, r, rockCols, H = null) {
-  let yw = y;   // the water lies flat at the mean ground height around the rim (flattestSite picked a level bench)
-  if (H) { yw = y; for (let i = 0; i < 8; i++) yw += H(x + Math.sin(i * 0.785) * r * 0.9, z + Math.cos(i * 0.785) * r * 0.9); yw /= 9; }
+  // the water lies in the plane of the bench (flattestSite picked a level one: a few degrees, not seen), just over its highest bump: dead level at the
+  // mean height, the ground cut it off along the straight edges of its triangles
+  let yw = y, gx = 0, gz = 0, tilt = 0, tz = 0;
+  if (H) {
+    const at = (a, d) => H(x + Math.sin(a) * r * d, z + Math.cos(a) * r * d); let m = y;
+    for (let i = 0; i < 8; i++) { const a = i * 0.785, h = at(a, 0.9); m += h; gx += (h - y) * Math.sin(a); gz += (h - y) * Math.cos(a); } m /= 9; gx = clamp(gx / (3.6 * r), -0.16, 0.16); gz = clamp(gz / (3.6 * r), -0.16, 0.16);
+    let up = -9; for (const d of [0, 0.35, 0.65, 0.9]) for (let i = 0; i < 12; i++) { const a = i * TAU / 12; up = Math.max(up, at(a, d) - gx * Math.sin(a) * r * d - gz * Math.cos(a) * r * d); } yw = Math.min(up, m + 0.16);
+  }
   const k = 7 + ((rng() * 4) | 0);
   for (let i = 0; i < k; i++) {
     const a = (i / k) * TAU + rng() * 0.4, d = r * (0.95 + rng() * 0.25), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
     const key = rng() < 0.5 ? 'slab' : 'rockB', ro = { ry: rng() * TAU, s: 0.35 + rng() * 0.3, sy: 0.6, c: rockCols[(rng() * rockCols.length) | 0] };
     if (H) sc.addOn(H, key, px, pz, { ...ro, dy: -0.12 }); else sc.add(key, px, y - 0.12, pz, ro);
   }
-  sc.add('pool', x, yw + 0.03, z, { s: r, ry: rng() * TAU });
-  for (let i = 0; i < 3; i++) { const a = rng() * TAU, d = rng() * r * 0.6; sc.add('anemone', x + Math.sin(a) * d, yw - 0.08, z + Math.cos(a) * d, { s: 0.5 + rng() * 0.5, ry: rng() * 6, c: [C('#ff7a9c'), C('#ffb347'), C('#7ad1c9')][i] }); }
+  { const a = rng() * TAU, l = Math.hypot(gx, 1, gz), nx = -gx / l, nz = -gz / l, c = Math.cos(a), sn = Math.sin(a); tz = -Math.asin(c * nx - sn * nz); tilt = Math.atan2(sn * nx + c * nz, 1 / l);
+    sc.add('pool', x, yw + 0.03, z, { s: r, ry: a, tilt, tz, c: rockCols[0] }); }
+  for (let i = 0; i < 3; i++) { const a = rng() * TAU, d = rng() * r * 0.6; sc.add('anemone', x + Math.sin(a) * d, yw - 0.08 + (gx * Math.sin(a) + gz * Math.cos(a)) * d, z + Math.cos(a) * d, { s: 0.5 + rng() * 0.5, ry: rng() * 6, c: [C('#ff7a9c'), C('#ffb347'), C('#7ad1c9')][i] }); }
 }
-libAdd('pool', () => { // flat water disk with a dark rim (the rocks around it come from the scatter)
-  const b = new Builder(51), tc = new THREE.Color();
-  b.add(new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2), null, (v) => lerpC(C('#2f8f92'), C('#7fd8cf'), 1 - Math.hypot(v.x, v.z), tc));
-  b.add(new THREE.RingGeometry(0.9, 1.15, 12).rotateX(-Math.PI / 2), mat(0, -0.02, 0), C('#5a5a4a'));
-  return b.geometry();
+libAdd('pool', () => {   // a flat disc: the shader draws the water, its ragged edge and the wet stone round it (the rocks come from the scatter)
+  const b = new Builder(51); b.add(new THREE.CircleGeometry(1.2, 20).rotateX(-Math.PI / 2), null, C('#ffffff')); return b.geometry();
 }, 'poolw', false);
 libAdd('anemone', () => {
   const b = new Builder(52), rng = b.rng;
@@ -1328,9 +1341,27 @@ function bakeFew(K) {
     K.sc.items.delete(key);
   }
 }
+/** What a walker meets of the driftwood: a log lying over 0.2 m proud is a row of small posts along its trunk (player.js slides a walker round a
+ *  post, and a log is stepped round from either end). Not where it reaches over a path or lies at a landing. Runs last, on the logs that stayed. */
+export const LOG = { over: 0.2, r: 0.17, step: 0.42, way: 1.25, landing: 3 };
+export function logPosts(K) {
+  const l = K.sc.items.get('driftwood'), out = []; if (!l) return out;
+  const v = new V3(), near = (T, x, z) => { if (x < T.x0 - 2 || x > T.x1 + 2 || z < T.z0 - 2 || z > T.z1 + 2) return false; for (let i = 1; i < T.pts.length; i++) { const [ax, az] = T.pts[i - 1], bx = T.pts[i][0] - ax, bz = T.pts[i][1] - az, t = clamp(((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz || 1), 0, 1); if (Math.hypot(x - ax - bx * t, z - az - bz * t) < LOG.way) return true; } return false; };
+  for (let o = 0; o < l.length; o += 13) {
+    const s = l[o + 4] * l[o + 5]; _e.set(l[o + 8], l[o + 3], l[o + 9], 'YXZ'); _q.setFromEuler(_e);
+    const n = Math.max(2, Math.round(3 * s / LOG.step));
+    for (let i = 0; i <= n; i++) {
+      const u = -1.7 + 3 * i / n; v.set(u, 0.17 + 0.18 - 0.05 * Math.max(0, u), 0.04).multiplyScalar(s).applyQuaternion(_q); const x = l[o] + v.x, z = l[o + 2] + v.z;
+      if (l[o + 1] + v.y - (K.H(x, z) ?? 0) < LOG.over || K.ways?.some((T) => near(T, x, z)) || K.docks.some((d) => Math.hypot(d.x - x, d.z - z) < LOG.landing)) continue;
+      out.push({ x, z, r: LOG.r * s, log: true });
+    }
+  }
+  return out;
+}
 /** Finish: instanced props and merged unique geometry go into the group; returns the contract result. */
 export function* finishIsland(K, far) {
   for (const f of FINISH_HOOKS) { try { yield* f(K); } catch (e) { console.warn(`Island ${K.I.id}: a finishing hook failed (${e.message})`); } }
+  K.obstacles.push(...logPosts(K));
   bakeFew(K);
   yield* K.sc.finishG(K.group, null, K.pace);
   if (K.pace.due()) { yield; K.pace.resume(); }

@@ -44,7 +44,7 @@ const turnTo = (a, target, maxStep) => { const d = wrapA(target - a); return a +
 // turn a bird's yaw toward a target at up to `max` rad/s, easing the turn rate in and out (a.yw, at most 30 rad/s^2), so a
 // bird on the ground or the water starts and ends a turn smoothly instead of at full rate at once
 const turnSmooth = (a, target, max, dt) => {
-  const want = clamp(wrapA(target - a.yaw) * 6, -max, max), w = a.yw ?? 0;
+  const want = clamp(wrapA(target - a.yaw) * 6, -max, max), w = a.yw === a.yw ? a.yw : 0;
   a.yw = w + clamp(want - w, -30 * dt, 30 * dt); a.yaw += a.yw * dt;
 };
 const hyp = Math.hypot;
@@ -622,7 +622,12 @@ function makeBird(B, brain, x, y, z, o) {
     B, brain, x, y, z, yaw: 0, rx: 0, roll: 0, s: sh.s ?? 1, pitch: 0, ph: R() * TAU, amp: 0, fold: 1, sweep: 0,
     span: sh.span ?? 1, beak: sh.beak ?? 1, neck: sh.neck ?? 1, hp: 0, lph: 0, lamp: 0, tail: 0, tuck: 0, flare: 0, fan: 0,
     vis: true, st: 'idle', tm: 0, tx: x, ty: y, tz: z, v: 0, dp: 1e9, d3: 1e9, dc: 1e9, flapT: 0, flapping: false, oa: R() * TAU,
-    P: null, F: B.F, always: false, standRx: B.stand ?? -0.1, legsDown: false, flareT: 0, next: null, nextTm: 0, hy: R() * 9, gx: NaN, gz: NaN, gy: NaN, gh: 0,
+    P: null, F: B.F, always: false, standRx: B.stand ?? -0.1, legsDown: false, flareT: 0, next: null, nextTm: 0, hy: R() * 9, gx: NaN, gz: NaN, gy: NaN, gh: 0, neck0: sh.neck ?? 1,
+    // what a brain sets later, named here so that all birds are one shape of object (with a shape for every history, each number read or written
+    // in fly() was an object of its own); NaN: not yet turned, banked or tipped
+    yw: NaN, bank: NaN, dpt: NaN, u: undefined, orR: undefined, orY: undefined, ow: undefined, flyNeck: undefined, flyHp: undefined, stride: undefined, legAmp: undefined, roostH: undefined, wakeH: undefined, roostI: undefined, noct: undefined,
+    preen: undefined, ht: undefined, perch: undefined, prey: undefined, calm: undefined, beg: undefined, aim: undefined, thz: undefined, thx: undefined, splashed: undefined, rt: undefined, rpz: undefined, rpx: undefined, roosting: undefined,
+    lookYaw: undefined, fl: undefined, feed: undefined, back: undefined, visits: undefined, onWater: undefined, flk: undefined, drying: undefined,
   }, o);
 }
 
@@ -647,28 +652,30 @@ function fly(a, tx, ty, tz, spd, dt, E, flapK = 0, clear = 0) {
     const rx = a.x - r.x, rz = a.z - r.z, d = Math.hypot(rx, rz) || 1, reach = r.r + 14;
     if (d < reach) { const k = (reach - d) / reach * 3 * dh; dx += rx / d * k; dz += rz / d * k; }
   }
-  const want = Math.atan2(dx, dz), dyaw = clamp(wrapA(want - a.yaw) * 2.2, -F.turn, F.turn);
-  { const w = a.yw ?? dyaw; a.yw = w + clamp(dyaw - w, -30 * dt, 30 * dt); a.yaw += a.yw * dt; }   // the turn rate eases in and out (as turnSmooth)
-  a.pitch += (clamp(Math.atan2(dy, climb ? clamp(dh, 3, 12) : Math.max(dh, 3)), -0.8, 0.6) - a.pitch) * lerpK(3, dt); a.dpt = a.pitch;
-  a.v += (spd - a.v) * lerpK(1.2, dt);
+  // (from here on clamp, wrapA and lerpK are written out: this is too large for the browser to fold them all in, and each call left out makes a garbage object of every number)
+  const k3 = 1 - Math.exp(-3 * dt), k4 = 1 - Math.exp(-4 * dt), k5 = 1 - Math.exp(-5 * dt), k6 = 1 - Math.exp(-6 * dt), turn = F.turn;
+  const off = Math.atan2(dx, dz) - a.yaw, tw = (off - TAU * Math.round(off / TAU)) * 2.2, dyaw = tw < -turn ? -turn : tw > turn ? turn : tw;
+  { const y0 = a.yw, w = y0 === y0 ? y0 : dyaw, dw = dyaw - w, mw = 30 * dt, y1 = w + (dw < -mw ? -mw : dw > mw ? mw : dw); a.yw = y1; a.yaw += y1 * dt; }   // the turn rate eases in and out (as turnSmooth)
+  { const p = Math.atan2(dy, climb && dh > 12 ? 12 : Math.max(dh, 3)); a.pitch += ((p < -0.8 ? -0.8 : p > 0.6 ? 0.6 : p) - a.pitch) * k3; } a.dpt = a.pitch;
+  a.v += (spd - a.v) * (1 - Math.exp(-1.2 * dt));
   const cp = Math.cos(a.pitch);
   a.x += Math.sin(a.yaw) * cp * a.v * dt; a.z += Math.cos(a.yaw) * cp * a.v * dt; a.y += Math.sin(a.pitch) * a.v * dt;
   const floor = Math.max(E.g(a.x, a.z), E.sea(a.x, a.z)) + 0.5 * a.s + 0.15;
   if (a.y < floor) a.y = floor;
   // bank into the turn through two lags, so the roll eases in when the turn starts instead of starting at full rate
-  a.bank = (a.bank ?? a.roll) + (clamp(-a.yw * 0.5, -0.95, 0.95) - (a.bank ?? a.roll)) * lerpK(5, dt);
-  a.roll += (a.bank - a.roll) * lerpK(4, dt);
-  a.flare += (a.flareT - a.flare) * lerpK(6, dt); a.fan += (a.flareT - a.fan) * lerpK(6, dt);
-  a.tuck += ((a.legsDown ? 0 : 1) - a.tuck) * lerpK(4, dt);
-  a.rx += (-a.pitch * 0.8 - a.flare * 0.75 - a.rx) * lerpK(5, dt);
+  { const b0 = a.bank, b = b0 === b0 ? b0 : a.roll, g = -a.yw * 0.5; a.bank = b + ((g < -0.95 ? -0.95 : g > 0.95 ? 0.95 : g) - b) * k5; }
+  a.roll += (a.bank - a.roll) * k4;
+  a.flare += (a.flareT - a.flare) * k6; a.fan += (a.flareT - a.fan) * k6;
+  a.tuck += ((a.legsDown ? 0 : 1) - a.tuck) * k4;
+  a.rx += (-a.pitch * 0.8 - a.flare * 0.75 - a.rx) * k5;
   a.flapT -= dt;
   if (a.flapT <= 0) { a.flapping = !a.flapping; a.flapT = a.flapping ? 0.5 + R() * 1.4 : (0.4 + R() * 2.5) * (0.3 + F.glide * 3); }
   const flap = flapK > 0 || a.pitch > 0.18 || a.v < spd * 0.75 || a.flare > 0.4 || (a.flapping && F.glide < 0.95);
-  a.amp += ((flap ? F.flapAmp * (a.flapping && flapK <= 0 && a.pitch < 0.18 ? 0.8 : 1) * (1 + flapK * 0.4) : 0.03) - a.amp) * lerpK(flap ? 5 : 3, dt);   // (a glide is not quite still)
+  a.amp += ((flap ? F.flapAmp * (a.flapping && flapK <= 0 && a.pitch < 0.18 ? 0.8 : 1) * (1 + flapK * 0.4) : 0.03) - a.amp) * (flap ? k5 : k3);   // (a glide is not quite still)
   a.ph += dt * TAU * F.hz * (1 + flapK * 0.4) * (a.flare > 0.4 ? 1.3 : 1);
-  a.sweep += ((flap ? 0.1 : F.bend) - a.sweep) * lerpK(3, dt);
-  a.fold += (0 - a.fold) * lerpK(6, dt);
-  a.hp += ((a.flyHp ?? 0) - a.hp) * lerpK(4, dt); a.neck += ((a.flyNeck ?? a.B.sh.neck ?? 1) - a.neck) * lerpK(4, dt);
+  a.sweep += ((flap ? 0.1 : F.bend) - a.sweep) * k3;
+  a.fold += (0 - a.fold) * k6;
+  a.hp += ((a.flyHp ?? 0) - a.hp) * k4; a.neck += ((a.flyNeck ?? a.neck0) - a.neck) * k4;
   a.lamp = 0; a.tail = a.roll * 0.3;
   return Math.hypot(dh, dy);
 }
@@ -738,7 +745,7 @@ function plunge(a, dt, E) {
       return true;
     case 'dive': {
       // tip over into the plunge through two lags (a.dpt leads), so the nose goes down smoothly instead of at full rate at once
-      a.dpt = (a.dpt ?? a.pitch) + (-1.35 - (a.dpt ?? a.pitch)) * lerpK(5, dt);
+      { const p = a.dpt === a.dpt ? a.dpt : a.pitch; a.dpt = p + (-1.35 - p) * lerpK(5, dt); }
       turnSmooth(a, a.aim ?? a.yaw, 4, dt); a.v += (18 - a.v) * lerpK(2, dt); a.pitch += (a.dpt - a.pitch) * lerpK(6, dt);
       const cp = Math.cos(a.pitch); a.x += Math.sin(a.yaw) * cp * a.v * dt; a.z += Math.cos(a.yaw) * cp * a.v * dt; a.y += Math.sin(a.pitch) * a.v * dt;
       a.rx += (-a.pitch - a.rx) * lerpK(10, dt); a.roll *= 0.9; a.fold += (0.62 - a.fold) * lerpK(6, dt); a.amp *= 0.85; a.sweep = 0; a.hp = 0.1; a.tuck = 1; a.flare = 0; a.fan = 0;

@@ -9,7 +9,7 @@ import { flameMesh, beachFireGeometry } from './islands-extra/camp.js';
 import { speciesById, buildSpeciesMesh } from './sealife.js';
 import { RIG } from './ship.js';
 import { potPlace } from './pothaul.js';
-import { SHARED } from './shared.js';
+import { SHARED, FLAMELIGHT } from './shared.js';
 import { flockOf, perchedGull } from './birds.js';   // the gull that rests on the rail
 import { floatOn } from './boatride.js';
 import { touch } from './watertouch.js';   // the line cutting the sea, the pot breaking it and running off
@@ -205,7 +205,7 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
   let fireGroup = null, fireGeo = null, glow = null;
   // The camp fire's slot (3, sky.js SLOT.fire) is the free one by a beach: while this fire burns and is the nearer to the camera it
   // takes the slot (SHARED.lampHold keeps sky.js from rewriting it); otherwise sky.js has it back. Gone when the fire goes out.
-  const FIRE_SLOT = 3, FIRE_REACH = 7, FIRE_COL = new THREE.Color('#ff8a3a');
+  const FIRE_SLOT = 3, FIRE_REACH = 7, FIRE_COL = FLAMELIGHT;
   const fireLamp = (on, t = 0) => {
     const P = SHARED.lampPos.vec[FIRE_SLOT], Cc = SHARED.lampCol.vec[FIRE_SLOT], hold = SHARED.lampHold || (SHARED.lampHold = []);
     if (on && fireGroup) {

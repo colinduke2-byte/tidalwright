@@ -199,9 +199,9 @@ export function* planYardsSteps(L, H, over = () => false) {
       if (wide > 2.25) thing(F, 'leaf', gx + gs * 0.86, zf - 0.72, Math.PI / 2 - 0.08 * gs, 0.55, 0.03, 0.95, { own, touch: true });
     } else gardens.push({ id: key, gate: { x: F(x0, zb).x, z: F(x0, zb).z, nx: 0, nz: 0, w: 1.6, posts: 0 }, in: F(0, zb - 0.7), open: true });
     // the other yard is closed at the front; the walls run back from the house's plot where there is no yard
-    if (l && gs !== -1) wall(F(x0, zf), F(-w2 - 0.05, zf), st, hh, o); if (r && gs !== 1) wall(F(w2 + 0.05, zf), F(x1, zf), st, hh, o);
-    wall(F(x0 + (l ? th : 0), l ? zf - (gs === -1 ? 0 : th) : (gs ? zb - 0.1 : zb - 1.7)), F(x0 + (l ? th : 0), z0 + th), st, hh, o);
-    wall(F(x1 - (r ? th : 0), r ? zf - (gs === 1 ? 0 : th) : (gs ? zb - 0.1 : zb - 1.7)), F(x1 - (r ? th : 0), z0 + th), st, hh, o);
+    if (over()) yield 'yards:plan'; if (l && gs !== -1) wall(F(x0, zf), F(-w2 - 0.05, zf), st, hh, o); if (r && gs !== 1) wall(F(w2 + 0.05, zf), F(x1, zf), st, hh, o);
+    wall(F(x0 + (l ? th : 0), l ? zf - (gs === -1 ? 0 : th) : (gs ? zb - 0.1 : zb - 1.7)), F(x0 + (l ? th : 0), z0 + th), st, hh, o); if (over()) yield 'yards:plan';
+    wall(F(x1 - (r ? th : 0), r ? zf - (gs === 1 ? 0 : th) : (gs ? zb - 0.1 : zb - 1.7)), F(x1 - (r ? th : 0), z0 + th), st, hh, o); if (over()) yield 'yards:plan';
     if (deep) wall(F(x0 + th, z0), F(x1 - th, z0), st, hh, o);
     if (over()) yield 'yards:plan';
     // what grows: patches across the back, and things against the back wall between them
@@ -223,7 +223,7 @@ export function* planYardsSteps(L, H, over = () => false) {
       const [sd0, at] = A.gate, onU = sd0[0] === 'u', gp = onU ? [side[sd0][0][0], at] : [at, side[sd0][0][1]], out = onU ? [sd0 === 'u1' ? 1 : -1, 0] : [0, sd0 === 'v0' ? -1 : 1];
       path([uv(gp[0] + out[0] * 1.4, gp[1] + out[1] * 1.4), uv(gp[0] - out[0] * (A.way ?? 3), gp[1] - out[1] * (A.way ?? 3))], 0.5, 'slab');
       const G = gate(HF, gp[0], -gp[1], onU ? 1 : 0, out[0], -out[1], A.wall === 'white', own); gardens.push({ id: A.id, gate: G, in: uv(gp[0] - out[0] * 2, gp[1] - out[1] * 2) });
-      for (const k in side) { const [a, b] = side[k]; if (k !== sd0) { wall(uv(...a), uv(...b), A.wall, 1.0, o); continue; } const g0 = onU ? [a[0], at - 1.05] : [at - 1.05, a[1]], g1 = onU ? [a[0], at + 1.05] : [at + 1.05, a[1]]; wall(uv(...a), uv(...g0), A.wall, 1.0, o); wall(uv(...g1), uv(...b), A.wall, 1.0, o); }
+      for (const k in side) { if (over()) yield 'yards:plan'; const [a, b] = side[k]; if (k !== sd0) { wall(uv(...a), uv(...b), A.wall, 1.0, o); continue; } const g0 = onU ? [a[0], at - 1.05] : [at - 1.05, a[1]], g1 = onU ? [a[0], at + 1.05] : [at + 1.05, a[1]]; wall(uv(...a), uv(...g0), A.wall, 1.0, o); wall(uv(...g1), uv(...b), A.wall, 1.0, o); }
     }
     if (over()) yield 'yards:plan';
     if (A.fill === 'allotment') {   // four strips either side of a middle path, each with its own crop
@@ -257,7 +257,7 @@ export function* planYardsSteps(L, H, over = () => false) {
     const S = L.streets[S0.street]; if (!S) continue; let acc = 0;
     for (let i = 0; i + 1 < S.pts.length; i++) {
       const a = S.pts[i], b = S.pts[i + 1], len = Math.hypot(b.x - a.x, b.z - a.z), nx = -(b.z - a.z) / len, nz = (b.x - a.x) / len, off = S.hw + S0.off + 0.02;
-      if (acc >= S0.from) for (const sd of S0.sides) wall({ x: a.x + nx * sd * off, z: a.z + nz * sd * off }, { x: b.x + nx * sd * off, z: b.z + nz * sd * off }, S0.wall, S0.h * (0.85 + 0.3 * hash(i, sd, 44)), { own: 'st' + S0.street + sd });
+      if (over()) yield 'yards:plan'; if (acc >= S0.from) for (const sd of S0.sides) wall({ x: a.x + nx * sd * off, z: a.z + nz * sd * off }, { x: b.x + nx * sd * off, z: b.z + nz * sd * off }, S0.wall, S0.h * (0.85 + 0.3 * hash(i, sd, 44)), { own: 'st' + S0.street + sd });
       acc += len;
     }
     if (over()) yield 'yards:plan';

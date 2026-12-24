@@ -153,12 +153,15 @@ export function shape(I) {
   const paint = makeGroundPainter({ sand: '#ddcfab', sandHi: '#e9dfc4', wet: '#998b70', shallow: '#b2a383', reef: '#8a856c', deep: '#5c625c',
     grass: '#87934f', grassDark: '#7c884b', grassLight: '#98a05c', dry: '#9c9b5b', soil: '#7f7350', rock: '#5f5a54', rockDark: '#47433f', beach: 12, beachMax: 3, rockSlope: 0.8, grassVar: 0.6 });
   const land = landPaint(WORKED), moorland = moorPaint(I, height, valleys);   // the old station's fields and paths
+  const BANK = S.C('#d8c594');
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     if (h < -3.5) return out;
     const G = geo(x, z);
     if (LANDFORMS.on) STRATA(x, z, h, ny, out, G.bluff * keepWeight(keep, x, z));
     moorland(x, z, h, ny, out, G);
+    // the bank under the boatyard is sand all over: pale sand and the bluff's grey half and half read as stone on a slope (rock-look.js), and that drew sharp triangles over it
+    { const d = (x - 428.5) ** 2 + (z - 5765) ** 2; if (d < 169 && h > 0.4) { const w = sm(13, 9, Math.sqrt(d)) * sm(0.4, 1.1, h) * sm(0.58, 0.5, (out.r - out.b) / Math.max(out.r, 0.001)); if (w > 0) out.lerp(BANK, w * 0.88); } }
     return land(x, z, h, ny, out);
   }
   return streamShape(I, { height, color, coast, geo, plan: P, valleys });
@@ -407,7 +410,7 @@ function* moorStones(K) {
     let logs = 0, wrack = 0;
     for (let k = 0; k < 900 && (logs < 4 || wrack < 4); k++) {
       yield* breathe(); const a = rng() * TAU, d = Math.sqrt(rng()) * cr * 1.3, x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d, h = H(x, z), g = grad(x, z, 1); if (h < 0.9 || h > 2.3 || g[2] > 0.75 || !open(x, z, 0.6)) continue;
-      if (logs < 4 && h > 1.2) { sc.add('driftwood', x, h - 0.04, z, { ry: Math.atan2(g[0], g[1]) + (rng() - 0.5) * 0.2, s: 0.8 + rng() * 0.7, tilt: (rng() - 0.5) * 0.2, c: S.C('#d8cfbf') }); logs++; }   // along the shore, where the tide left it
+      if (logs < 4 && h > 1.2) { const lie = { dy: -0.04, ry: Math.atan2(g[0], g[1]) + (rng() - 0.5) * 0.2, s: 0.8 + rng() * 0.7, tilt: (rng() - 0.5) * 0.2, c: S.C('#d8cfbf') }; if (sc.addOn(H, 'driftwood', x, z, lie) !== null) logs++; }   // along the shore, where the tide left it
       else if (wrack < 4) { sc.add('seaweed', x, h + 0.01, z, { ry: rng() * TAU, s: 0.8 + rng() * 0.6 }); wrack++; }
     }
     let n = 0; const bone = S.C('#ddd3b8'), old = S.C('#a29a78'), tc = new THREE.Color();
