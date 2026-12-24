@@ -1,11 +1,11 @@
-// node tests/ship/irons-node.mjs [tiers]     a missed tack (ocean.js IRONS), every boat but the catamaran, in 7 m/s of wind
+// node tests/ship/irons-node.mjs [--only=1,2]     a missed tack (ocean.js IRONS), every boat but the catamaran, in 7 m/s of wind
 // Dead in the wind with the helm held over into it she falls off after a few seconds, gathers way and comes round: she used to lie there for good.
 // Letting go of the helm ends the help at once, and a tack made with way on never meets it.
 import assert from 'node:assert/strict';
 import { make } from './feel-bench.mjs';
 const { TIERS } = await import('../../shipyard.js');
 const D = Math.PI / 180, w = (a) => Math.atan2(Math.sin(a), Math.cos(a)), cl = (x) => Math.max(-1, Math.min(1, x));
-const tiers = process.argv[2] ? process.argv[2].split(',').map(Number) : TIERS.map((_, i) => i).filter((i) => TIERS[i].id !== 'catamaran');
+const only = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7), tiers = only ? only.split(',').map(Number) : TIERS.map((_, i) => i).filter((i) => TIERS[i].id !== 'catamaran');
 for (const t of tiers) {
   const st = (S) => S.boat.debug.st;
   let S = make(t, 7, 0.6, 10); S.boat.speed = 0; let off = NaN, way = NaN;

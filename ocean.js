@@ -7,7 +7,7 @@ import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.
 import { DUCK } from './character.js';   // the helmsman's duck under the boom (his seated pose)
 import { buildBoatModel, flagGlow, flogBoom, BOOM_HELD, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
-import { createRigFade } from './rigfade.js';   // the lanterns, ladder rungs and coils on her masts, see-through with them
+import { createRigFade, clothBetween } from './rigfade.js';   // the lanterns, ladder rungs and coils on her masts, see-through with them
 import { cutAir } from './hullcut.js';   // (imports this file back: used inside functions only)
 import { createSprayFx, sprayLight } from './spray.js';   // Phase 7: spray off the bow and the wake of every boat, and rain rings near the camera
 import { heelTune, drawnHeel, bowLift, waveRollOf } from './heel.js';
@@ -3029,6 +3029,8 @@ export function createBoat(scene, ocean, world) {
             || (st.hoist > 0.2 && crosses(cx, cy, cz, tx, ty, tz, 0, MAST_Z, bx * 1.12, MAST_Z + (bz - MAST_Z) * 1.12, head + 0.4, BOOM_Y + 0.6))   // mainsail
             || (model.jib.visible && crosses(cx, cy, cz, tx, ty, tz, st.jib * 0.5, BOW_Z + 0.2, 0, MAST_Z, 1.4, 7.6))) want = 0.16;               // jib
         }
+        // every other sail: tried eight times a second, and held a little so that a luffing edge does not make it flicker
+        if (want === 1 && tz > -18 && tz < ((model.geom && model.geom.bow) || BOW_Z) + 6 && tx * tx < 144) { if ((st.clothT = (st.clothT || 0) - (dt || 0.016)) <= 0) { st.clothT = 0.125; if (clothBetween(model, cam, target)) st.clothOn = 4; else if (st.clothOn) st.clothOn--; } if (st.clothOn) want = 0.16; }
       }
       st.fade += (want - st.fade) * Math.min(1, (dt || 0.016) * 7);
       if (Math.abs(st.fade - st.fadeSet) > 0.004 || (want === 1 && st.fade > 0.996 && st.fadeSet !== 1)) {
