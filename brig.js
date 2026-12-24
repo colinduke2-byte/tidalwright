@@ -335,17 +335,18 @@ const _r = new THREE.Matrix4(), _n3 = new THREE.Matrix3(), _v = new THREE.Vector
  * material is the sails' own; its geometry is replaced); `mat`: the rig's material, for the yards. add: puts an object on the
  * boat's root. Returns { masts: [state per mast, as buildSquareRig's], sail, yards, triangles } for drawSquares.
  */
-export function buildSquareRigs(G, K, sail, mat, add) {
+export function* buildSquareRigs(G, K, sail, mat, add, due = () => false) {   // (in parts: it yields wherever due() says the time is up: ship.js slice)
   const masts = [], Y = K.makeBatch(), ranges = [];
   let grids = 0;
-  G.masts.forEach((m, i) => {
-    if (!m.square) return;
+  for (let i = 0; i < G.masts.length; i++) {
+    const m = G.masts[i]; if (!m.square) continue; if (due()) yield;
     const S = squareState(G, K, i), v0 = Y.triangles * 3;
     buildYards(Y, S, K); ranges.push([v0, Y.triangles * 3]);
     S.frame = new THREE.Matrix4().makeTranslation(0, m.y, m.z).multiply(new THREE.Matrix4().makeRotationX(-m.rake));   // (ship.js mastFrame)
     S.g0 = grids; grids += m.square.yards.length; S.local = new Float32Array(m.square.yards.length * S.D.NV * 3); S.drawnBrace = NaN;
     masts.push(S);
-  });
+  }
+  if (due()) yield;
   const yards = Y.mesh(mat); yards.name = 'ship-yards'; yards.castShadow = false; add(yards);
   const yp = yards.geometry.attributes.position, yn = yards.geometry.attributes.normal;
   masts.forEach((S, k) => { S.yv = ranges[k]; S.yBase = yp.array.slice(ranges[k][0] * 3, ranges[k][1] * 3); S.nBase = yn.array.slice(ranges[k][0] * 3, ranges[k][1] * 3); });
@@ -359,7 +360,8 @@ export function buildSquareRigs(G, K, sail, mat, add) {
   sail.geometry.boundingSphere = sph.clone(); yards.geometry.boundingSphere = sph.clone();
   // triangles: drawn far off (the far grid when G.squareLod has one); nearTris: what the fine grid adds near
   const X = { D, masts, sail, yards, far: false, triangles: Y.triangles + grids * D.farTris, nearTris: grids * (D.R * D.Cc * 2 - D.farTris) };
-  for (const S of masts) { shapeCloth(S, S.local, 0, 1, 0, 0); placeMast(X, S); }
+  for (const S of masts) { if (due()) yield; shapeCloth(S, S.local, 0, 1, 0, 0); placeMast(X, S); }
+  if (due()) yield;
   sail.geometry.attributes.position.needsUpdate = true; gridNormals(sail.geometry, grids, D);
   return X;
 }

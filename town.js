@@ -727,7 +727,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         }
       }
     }
-    yield 'square'; Dress.dressFront(Kt, L, obstacles); yield 'front';
+    yield 'square'; yield* Dress.dressFrontSteps(Kt, L, obstacles, over); yield 'front';
     // ── the shipyard: the slip ramp into the water, a cradle with a half-planked hull, the shed
     if (L.slip && L.B.slipShed) {
       // the ramp lies on the shore as it falls, from the street's kerb into the water: planks across, a rail down each side
@@ -907,7 +907,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const specs = houseSpecs(), hs = yield* Kit.buildFarSteps(Kt, L, specs, over), yards = yield* yardsOf(L, H, over);
     yield 'yards:far';
     const green = yield* greenOf(L, H, yards, over); yield 'green:far';
-    buildYardsFar(Kt, yards); buildGreenFar(Kt, green);
+    buildYardsFar(Kt, yards); yield 'yards:built'; buildGreenFar(Kt, green);
     yield 'built';
     const solid = new THREE.Mesh(Kt.solid.geometry(), solid2Tide()); solid.name = 'town-far-shell'; solid.castShadow = false; solid.receiveShadow = false;
     // the lights: soft points (windows, doorways, lamps and the dim lift over each lit house), and under the lights low enough to

@@ -89,7 +89,7 @@ const CAP_IN = 0.075, CAP_UP = 0.022;   // the toe rail's top: this far (times d
 // her bands are measured from the water, not from her keel: the counter and the spoon bow stand clear of the sea, so
 // there the bottom paint and the boot top end where the hull does and the topsides run down to the keel line. A gilt
 // cove line under the sheer in place of a wale, a varnished transom, a low toe rail on a covering board, a planked deck.
-export function buildHull(B, G, K) {
+export function* buildHull(B, G, K, due = () => false) {   // (in parts: it yields wherever due() says the time is up: ship.js slice)
   const { V, C } = K, HL = G.lines, dk = K.dk, sub = Math.max(3, Math.round(3 * HL.k)), zs = [];
   for (let i = 0; i < HL.Z.length - 1; i++) for (let s = 0; s < sub; s++) zs.push(lerp(HL.Z[i], HL.Z[i + 1], s / sub));
   zs.push(HL.Z[HL.Z.length - 1]);
@@ -115,8 +115,9 @@ export function buildHull(B, G, K) {
   const midS = K.sheerAt(0.5 * (HL.stern + HL.bow)), nPl = Math.max(4, Math.round((midS - 0.2) / (0.15 * dk)));
   const strake = (i, r) => { const ys = rowY(zs[i]), boot = ys[6], s = ys[NR - 1]; return r < 6 ? 0 : -(1 + nPl * clamp((pt[i][r].y - boot) / Math.max(1e-3, s - boot), 0, 1)); };
   const mir = (p) => V(-p.x, p.y, p.z);
-  B.tag('hull');
+  B.tag('hull'); if (due()) yield;
   for (let i = 0; i < zs.length - 1; i++) for (let r = 0; r < NR - 1; r++) {
+    if (!r && due()) yield;
     const a = pt[i][r], b = pt[i][r + 1], c = pt[i + 1][r + 1], d = pt[i + 1][r];
     if (a.distanceToSquared(b) < 1e-9 && c.distanceToSquared(d) < 1e-9) continue;   // a band that is not there at this station
     const na = nor[i][r], nb = nor[i][r + 1], nc = nor[i + 1][r + 1], nd = nor[i + 1][r];
@@ -132,6 +133,7 @@ export function buildHull(B, G, K) {
   // Deck, covering board and the toe rail.
   const upN = V(0, 1, 0);
   for (let i = 0; i < zs.length - 1; i++) {
+    if (due()) yield;
     const col = (z) => { const e = K.deckEdge(z), m = Math.min(0.12 * dk, e * 0.5), y = K.sheerAt(z) - HL.bul; return [V(e, y, z), V(e - m, y, z), V(0, y, z), V(m - e, y, z), V(-e, y, z)]; };
     const a = col(zs[i]), b = col(zs[i + 1]);
     B.tag('deck');
@@ -151,6 +153,7 @@ export function buildHull(B, G, K) {
       B.quad(p[0], n[0], n[1], p[1], C.bul || C.hull, inN, inN, inN, inN);   // (cream, or painted as her topsides, under a varnished cap)
     }
   }
+  if (due()) yield;
   buildKeel(B, G, K);
 }
 

@@ -394,6 +394,7 @@ export function createDropoffVeil(heightAt) {
       for (let i = 0; i < N; i++) {
         const d = Math.min(VEIL_DMAX, Math.max(0, -heightAt(cx + (i + 0.5 - N / 2) * VEIL_CELL, z)));
         D[o + i] = d; T[o + i] = 1 - Math.exp(-d / VEIL_TAU);
+        if ((i & 63) === 63) yield;
       }
       yield;
     }
@@ -764,7 +765,7 @@ export function createTerrainTiles({ field, material, parent }) {
     const H = new Float32Array(W * W);
     for (let j = 0; j < W; j++) {
       const z = z0 + (j - 1) * cell;
-      for (let i = 0; i < W; i++) H[j * W + i] = field.meshHeight(x0 + (i - 1) * cell, z);
+      for (let i = 0; i < W; i++) { H[j * W + i] = field.meshHeight(x0 + (i - 1) * cell, z); if ((i & 15) === 15) yield; }
       yield;
     }
     const nv = TV * TV + SKIRT_N, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3);
@@ -784,6 +785,7 @@ export function createTerrainTiles({ field, material, parent }) {
         if (ny < 0.857 && h > -0.3 && h < 4 && cell <= 2 && color.r > 0.42 && color.b < color.r * 0.56 && color.g < color.r) { const q = 0.6 / Math.sqrt(gx * gx + gz * gz); nor[p] = -gx * q * 0.857; nor[p + 1] = 0.857; nor[p + 2] = -gz * q * 0.857; }
         if (wantShore && h > -40) shoreAt(field, pos[p], pos[p + 2], h, gx, gz, Math.sqrt(gx * gx + gz * gz), cell, shr, v * 4);
         if (h < lo) lo = h; if (h > hi) hi = h;
+        if ((i & 15) === 15) yield;
       }
       yield;
     }
