@@ -57,7 +57,7 @@ export const SURF = {
   // The beach surf, drawn by the water itself (ocean.js WATER_FRAG shoreline block, as #defines):
   water: {
     breakAt: 1.25,         // the swell breaks where the depth is this many times its height (m per m)
-    dbMin: 0.35, dbMax: 3.0,   // but never in less or more water than this (m)
+    dbMin: 0.35, dbMax: 4.2,   // but never in less or more water than this (m)
     shelter: 0.35,         // a beach in a wide shallow lagoon (blurred depth under 1.5 m) gets this share of the surf
     probe: 3,              // the seabed slope is measured over +/- this far (m, one cell of the near depth map)
     slope: [0.012, 0.04],  // bores run only where the seabed rises at least this steeply (fading in): not across a flat

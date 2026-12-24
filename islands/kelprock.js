@@ -250,7 +250,7 @@ const GR = ['#a09b96', '#a99b93', '#96938f', '#a5a09a', '#a69a91'].map((c) => S.
 const NET = {};
 function net(n, foot) {   // the unit cube's faces in n x n cells, closer together at the edges, where the rounding is; the underside only where it is seen (foot): { p: points -1..1, ix }
   const key = n + (foot ? 'f' : ''); if (NET[key]) return NET[key];
-  const t = n === 3 ? [-1, -0.6, 0.6, 1] : [-1, -0.68, 0, 0.68, 1], p = [], ix = [], at = new Map();
+  const t = n === 3 ? [-1, -0.6, 0.6, 1] : n === 4 ? [-1, -0.68, 0, 0.68, 1] : Array.from({ length: n + 1 }, (_, i) => Math.sin((i / n - 0.5) * Math.PI)), p = [], ix = [], at = new Map();
   const v = (x, y, z) => { const k = x + ',' + y + ',' + z; let i = at.get(k); if (i === undefined) { i = p.length / 3; at.set(k, i); p.push(x, y, z); } return i; };
   for (let f = 0; f < 6; f++) if (f !== 3 || foot) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
     const q = (a, b) => (f === 0 ? v(1, a, -b) : f === 1 ? v(-1, a, b) : f === 2 ? v(b, 1, -a) : f === 3 ? v(b, -1, a) : f === 4 ? v(b, a, 1) : v(-b, a, -1));
