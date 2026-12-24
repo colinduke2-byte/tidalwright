@@ -15,9 +15,10 @@ for (const [zone, id, n] of [['coral-wall', 'blue-edge-4', 12], ['coral-ringwate
   const s = PLAN.ZONES[zone].sites().find((q) => q.id === id), y = G(s.x, s.z), scene = new THREE.Scene(), camera = { position: new THREE.Vector3(s.x, y + 5, s.z) }, world = { groundAt: G }, I = installLedges({ scene, camera, world });
   let ms = 0; for (let i = 0; i < 90; i++) { const t = performance.now(); I.update(); if (i > 8) ms = Math.max(ms, performance.now() - t); }
   ok(`${id}: ${n ? 'ledges in sight' : 'a lagoon has no wall'}, under 14 000 triangles, four draws at most`, (n ? I.stats.shown >= n : I.stats.shown === 0) && I.stats.tris < 14000, `${I.stats.shown} ledges, ${I.stats.tris} triangles; slowest frame ${ms.toFixed(1)} ms`);
-  camera.position.y = 3; I.update(); const g = scene.getObjectByName('coral-ledges'); ok(`${id}: not drawn from the deck`, !g || !g.visible);
+  if (n) { const F = I.face(), ps = F.root.children; ok(`${id}: the face is cut into beds, 320 triangles to a patch`, F.stats.patches > 8 && ps.every((m) => m.geometry.index.count / 3 === 320 && m.geometry.attributes.position.array.every(Number.isFinite)), `${F.stats.patches} patches near`); }
+  camera.position.y = 3; I.update(); if (n) ok(`${id}: nor the face`, !I.face().root.visible); const g = scene.getObjectByName('coral-ledges'); ok(`${id}: not drawn from the deck`, !g || !g.visible);
   if (n) { let hit = 0, all = 0, bad = 0; for (let a = -3; a < 3; a++) for (let b = -3; b < 3; b++) for (const l of ledgesAt(G, Math.floor(s.x / LEDGES.cell) + a, Math.floor(s.z / LEDGES.cell) + b)) { all++; const q = onLedge(l, 0.1, 0.6), p = new THREE.Vector3(q[0], q[1] - 0.12 * l.H, q[2]), p0 = p.clone(); if (world.reefCollide(p, 0.45)) hit++; if (!(p.distanceTo(p0) < 5)) bad++; } ok(`${id}: their rock is solid, and lets go by a short way`, all > 3 && hit === all && !bad, `${hit} of ${all}`); }
-  I.dispose(); ok(`${id}: gone when the region goes`, !scene.getObjectByName('coral-ledges') && !world.reefCollide(new THREE.Vector3(s.x, y, s.z), 0.4));
+  I.dispose(); ok(`${id}: gone when the region goes`, !scene.getObjectByName('coral-ledges') && !scene.getObjectByName('coral-face') && !world.reefCollide(new THREE.Vector3(s.x, y, s.z), 0.4));
 }
 ok('drawn with a program that is on the warm list', gardenWarm().some((m) => m.material === materialOf('head')));
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

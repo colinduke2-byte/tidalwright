@@ -10,7 +10,7 @@ import { twinMaterial } from '../../shared.js';
 import { mulberry, N, sm, TAU } from '../../islands/common.js';
 import * as S from '../../shore.js';
 import { SHAPES as GROWN, materialOf } from './growth.js';
-import { LEDGES, ledgesAt, onLedge } from './ledges.js';
+import { LEDGES, ledgesAt, onLedge, faceOut } from './ledges.js';
 
 export const GARDEN = { cell: 12, reach: 50, fade: 10, cap: { head: 260, table: 120, stag: 210, leaf: 170, fan: 100, whip: 50, grass: 150, star: 14 }, top: -0.85, deep: 95,
   lod: { head: [18, 15], table: [14, 15], stag: [14, 13], leaf: [12, 12] },   // the full shape for the nearest [how many, within m]; plainer ones (…Far) beyond
@@ -81,11 +81,12 @@ export function gardenPlan(ground, ix, iz, clear = null) {
   const out = [], L = GARDEN.cell, r = mulberry(seedOf(ix, iz)), cx = (ix + 0.5) * L, cz = (iz + 0.5) * L, g0 = ground(cx, cz); if (!Number.isFinite(g0) || clear && clear(cx, cz)) return out;
   const gx = (ground(cx + 3, cz) - ground(cx - 3, cz)) / 6, gz = (ground(cx, cz + 3) - ground(cx, cz - 3)) / 6, slope = Math.hypot(gx, gz), span = slope * L * 0.6;
   if (g0 - span > GARDEN.top - 0.2 || g0 + span < -GARDEN.deep) return out;
-  const put = (k, x, z, n, s, tone, sy = 1, ry = r() * TAU, sink = 0.03, yy = null) => { const y = yy ?? ground(x, z); if (!(y + s * 0.9 < GARDEN.top)) return; _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, ry)); const T = TINTS[k], c = T[tone % T.length].clone().multiplyScalar(0.86 + 0.28 * r()), w = sm(16, 44, -y); c.r *= 1 + 1.9 * w; c.g *= 1 + 0.5 * w;   // (the deep takes the red out: the fans and heads keep some of it)
+  const d = -g0, out2 = (x, z, y) => y + faceOut(x, z, y, slope) * Math.hypot(1, slope) * 0.9;   // (on the cut face, ledges.js, not behind it)
+  const put = (k, x, z, n, s, tone, sy = 1, ry = r() * TAU, sink = 0.03, yy = null) => { const y = yy ?? (slope > 0.5 && d > 8 ? out2(x, z, ground(x, z)) : ground(x, z)); if (!(y + s * 0.9 < GARDEN.top)) return; _q.setFromUnitVectors(UP, n).multiply(_r.setFromAxisAngle(UP, ry)); const T = TINTS[k], c = T[tone % T.length].clone().multiplyScalar(0.86 + 0.28 * r()), w = sm(16, 44, -y); c.r *= 1 + 1.9 * w; c.g *= 1 + 0.5 * w;   // (the deep takes the red out: the fans and heads keep some of it)
     out.push({ k, x, y, z, s, m: new THREE.Matrix4().compose(_p.set(x, y - s * sink, z), _q, _s.set(s, s * sy, s)), c }); };
   const Q = L / 4, H = new Float32Array(49); for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) H[i * 7 + j] = ground((ix - 0.25) * L + i * Q, (iz - 0.25) * L + j * Q);   // (how the ground leans, from one grid a cell: asking it four times a coral was most of the cost)
   const nrm = (x, z, k) => { const u = Math.max(0, Math.min(5.99, (x / L - ix + 0.25) * 4)), v = Math.max(0, Math.min(5.99, (z / L - iz + 0.25) * 4)), i = u | 0, j = v | 0, fu = u - i, fv = v - j, A = H[i * 7 + j], Bq = H[i * 7 + 7 + j], Cq = H[i * 7 + j + 1], D = H[i * 7 + 8 + j]; return new V(((A - Bq) * (1 - fv) + (Cq - D) * fv) / Q, 1, ((A - Cq) * (1 - fu) + (Bq - D) * fu) / Q).normalize().lerp(UP, k).normalize(); };
-  const d = -g0, wall = sm(0.45, 0.95, slope), light = sm(62, 16, d), grow = N(cx * 0.031 + 11.3, cz * 0.031 - 4.1), mead = N(cx * 0.022 - 7.7, cz * 0.022 + 15.2), face = Math.min(2.6, Math.hypot(1, slope));
+  const wall = sm(0.45, 0.95, slope), light = sm(62, 16, d), grow = N(cx * 0.031 + 11.3, cz * 0.031 - 4.1), mead = N(cx * 0.022 - 7.7, cz * 0.022 + 15.2), face = Math.min(2.6, Math.hypot(1, slope));
   if (wall > 0.3) {   // a face: fans across the current, whips, plates and lettuce standing out of it, in crowds of one kind and tone
     for (let i = 0, n = Math.round((4.6 + 3.6 * r()) * wall * face); i < n; i++) {
       const X = (ix + r()) * L, Z = (iz + r()) * L, q = r(), k = q < 0.42 ? 'fan' : q < 0.6 ? 'whip' : q < 0.6 + 0.2 * light ? 'leaf' : q < 0.7 + 0.2 * light ? 'table' : 'fan', tone = (r() * 5) | 0, m = 2 + ((r() * 3) | 0), ry = Math.atan2(-gx, -gz) + (r() - 0.5) * 0.7;
