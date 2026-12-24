@@ -148,7 +148,7 @@ export function createGroundLife({ world, parent, cold = () => false }) {
       const A = o.geometry.attributes.position, G = o.geometry.attributes.color, green = G && !G.isInterleavedBufferAttribute && G.itemSize === 3 && G.count === A.count ? G.array : null, I = o.geometry.index, a = A.array, st = A.isInterleavedBufferAttribute ? 0 : 3, m = o.matrixWorld.elements, plain = m[0] === 1 && m[5] === 1 && m[10] === 1 && !m[12] && !m[13] && !m[14]; if (!st) continue;
       const cnt = (I ? I.count : A.count), end = Math.min(cnt, (o.geometry.drawRange.count === Infinity ? cnt : o.geometry.drawRange.start + o.geometry.drawRange.count));
       for (let t = o.geometry.drawRange.start; t + 2 < end; t += 3) {
-        if (++n >= 4096) { n = 0; yield; }   // (n: triangles, and eight for each square written)
+        if (++n >= 2048) { n = 0; yield; }   // (n: triangles, and eight for each square written)
         let hit = false;
         for (let k = 0; k < 3; k++) { const q = (I ? I.array[t + k] : t + k) * 3, u = a[q], w = a[q + 1], s = a[q + 2]; if (plain) { p[k * 3] = u; p[k * 3 + 1] = w; p[k * 3 + 2] = s; } else { p[k * 3] = m[0] * u + m[4] * w + m[8] * s + m[12]; p[k * 3 + 1] = m[1] * u + m[5] * w + m[9] * s + m[13]; p[k * 3 + 2] = m[2] * u + m[6] * w + m[10] * s + m[14]; } if (Math.abs(p[k * 3] - x) < HALF && Math.abs(p[k * 3 + 2] - z) < HALF) hit = true; }
         if (!hit) continue;

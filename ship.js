@@ -3372,6 +3372,7 @@ function* buildShipsBoatSteps(G, base, mat) {
   // under her lowest point over the chock's width: no clash.
   { const P = probe.geometry.attributes.position, I = probe.geometry.index, n = I ? I.count : P.count, ix = (i) => (I ? I.getX(i) : i);
     for (const k of kz) {
+      yield;
       // centred on the nearest of her own bottom stations (a vertex of hers then sits right over the chock's top), and the top
       // put under her skin wherever it spans the chock's footprint (her bottom sampled through its triangles, not only at corners)
       let best = Infinity, lowV = Infinity;
