@@ -18,6 +18,7 @@
 // Performance: one InstancedMesh per body plan (four near kits, one cheap far kit shared by every species, one for nests),
 // instances compacted every frame (only visible birds in the view are drawn), far birds use about 20 triangles, behaviour
 // runs only near the player, nothing allocates per frame.
+import { turns } from './reward-turns.js';   // one notice at a time
 import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
@@ -2250,10 +2251,10 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     const r = recs(), rec = r[B.id];
     if (!Array.isArray(rec)) {
       r[B.id] = [state && state.g ? state.g.day | 0 : 1, 1]; countT[B.id] = E.t; stats.lastNew = B.id;
-      if (state && state.emit) state.emit('message', `New bird in your journal: ${B.name}`);
+      if (state && state.emit) turns.take(() => state.emit('message', `New bird in your journal: ${B.name}`), 2800, 'birds');
     } else if (E.t - (countT[B.id] ?? -1e9) > 120) { rec[1] = (rec[1] | 0) + 1; countT[B.id] = E.t; }
   }
-  if (state && state.on) state.on('load', () => { for (const k in seenT) delete seenT[k]; for (const k in countT) delete countT[k]; });
+  if (state && state.on) state.on('load', () => { turns.drop('birds'); for (const k in seenT) delete seenT[k]; for (const k in countT) delete countT[k]; });
 
   // ---- per frame
   let nNear = 0, nFar = 0, drawFrame = 0;

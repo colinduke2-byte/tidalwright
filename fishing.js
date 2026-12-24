@@ -48,6 +48,7 @@ import { deckY, SLOOP_DECK } from './crew.js';
 import { RIG } from './ship.js';
 import { rumble } from './rumble.js';
 import { onShift, shiftInstances } from './origin.js';   // the moving origin (PHASE11.md)   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
+import { tacklePic } from './shop-pics.js';   // a small picture for each thing on sale
 export { FIGHT, fightK, newFight, stepFight };   // the fight model lives in fight.js (Phase 6); these names stay exported for older pages
 
 const ROD_L = 2.25, BUTT = 0.42, BLANK0 = 0.24, RAD = 7, FREE_N = 40, WATER_N = 8, GUIDE_N = 6, ARC_N = 16;
@@ -595,7 +596,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
             const full = !stack && n >= 3;   // a lure is kept up to three times (buy)
             const have = x.id === 'bait' ? 'Always' : n > 0 ? (stack ? `${n} in the box` : `${n} of 3`) : x.gather ? 'Gather it' : '';
             const best = x.mode === 'chum' || x.mode === 'teaser' ? '' : `<br>Best retrieve: ${esc(RETRIEVE_TEXT[x.best])}.`;
-            h += `<div class="twm-row${cur ? ' best' : ''}"><div class="twm-name"><b>${esc(x.name)}</b>${cur ? ' <em>On the line</em>' : ''}${have ? ` <small>${esc(have)}</small>` : ''}<span>${esc(x.desc)}<br>${esc(x.how)}${best}</span></div>`;
+            h += `<div class="twm-row${cur ? ' best' : ''}">${tacklePic(x)}<div class="twm-name"><b>${esc(x.name)}</b>${cur ? ' <em>On the line</em>' : ''}${have ? ` <small>${esc(have)}</small>` : ''}<span>${esc(x.desc)}<br>${esc(x.how)}${best}</span></div>`;
             if (sold && x.id !== 'bait') {
               const lbl = x.pack > 1 ? `${x.price}<small> coins for ${x.pack}</small>` : `${x.price}<small> coins</small>`;
               h += `<div class="twm-val${can ? '' : ' dim'}">${lbl}</div><button class="${can && !full ? 'go' : ''}" data-act="tk-buy" data-id="${x.id}" data-key="tb-${x.id}"${full ? ' disabled' : ''}>Buy</button>`;
@@ -608,7 +609,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
         h += '<div class="twm-row twm-sub"><div class="twm-name"><b>Nets and landing gear</b></div></div>';
         for (const x of [...NETS, ...GEAR]) {
           const own = tackle.ownsGear(x.id), can = (game?.g?.money ?? 0) >= x.price, inHand = tackle.net === x.id;
-          h += `<div class="twm-row${inHand ? ' best' : ''}"><div class="twm-name"><b>${esc(x.name)}</b>${inHand ? ' <em>In hand</em>' : ''}${own ? ' <small>Owned</small>' : ''}<span>${esc(x.desc)}${x.how ? '<br>' + esc(x.how) : ''}</span></div>`;
+          h += `<div class="twm-row${inHand ? ' best' : ''}">${tacklePic(x)}<div class="twm-name"><b>${esc(x.name)}</b>${inHand ? ' <em>In hand</em>' : ''}${own ? ' <small>Owned</small>' : ''}<span>${esc(x.desc)}${x.how ? '<br>' + esc(x.how) : ''}</span></div>`;
           if (!own) h += `<div class="twm-val${can ? '' : ' dim'}">${x.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="tk-gear" data-id="${x.id}" data-key="tg-${x.id}">Buy</button>`;
           else if (NET_BY[x.id] && !inHand) h += `<div class="twm-val dim"></div><button data-act="tk-use" data-id="${x.id}" data-key="tu-${x.id}">Use</button>`;
           else h += '<div class="twm-val dim"></div>';

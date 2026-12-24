@@ -63,6 +63,46 @@ const SLOT = {
   cabin: () => p('M13 15h14l2 14H11z', '#ffe1a0') + p('M11 11h18v4H11zM10 29h20v4H10z', '#c98f4e') + line('M15 11q0-6 5-6t5 6', D, 3.400) + line('M15 11q0-6 5-6t5 6', '#c98f4e', 1.600) + p('M20 18.500q4 4 0 8-4-4 0-8z', '#ff9a4a'),
   work: () => p('M8 15h24l-3 18H11z', '#4f93a8') + p('M6 11.500h28V16H6z', '#7fc0cf') + `<path d="M12 24q5-4.500 11 0l3.500-2.500v5L23 24q-6 4.500-11 0z" fill="#f6efdf"/>`,
 };
+// the market's gear rows, in the same hand: rods and bags, bait and lures, nets, dive and spear gear, lamps, kits, charts
+const small = (x, y, s, inner) => `<g transform="translate(${x} ${y}) scale(${s})">${inner}</g>`;
+const TOOL = {
+  rod: () => line('M7 34L33 6', D, 4.4) + line('M7 34L33 6', '#c98f4e', 2) + line('M33 6q3 9-1 17v5q-1 3-4 2', '#dfe9ee', 1.2) + dot(13.5, 27, 4, '#7f919c') + line('M7 34l4-4.300', '#6b4a32', 3),
+  bag: () => p('M9 16h22l3 17q-14 4-28 0z', '#a8743f') + p('M9 16q11 12 22 0l-2-3H11z', '#cf9a5a') + line('M13 14q0-9 7-9t7 9', '#6b4a32', 2.4) + dot(20, 22, 1.8, '#ffd27a'),
+  livebait: () => small(3, 6, 0.85, fish('#8fb4c4', '#e3eef0')),
+  squid: () => p('M20 4q9 8 6.500 19h-13Q11 12 20 4z', '#e8b3a8') + line('M15 23q-2 5 0 11M18.500 23q1 6-1 12M22 23q-1 6 1.500 12M25.500 23q2 5 .5 10', D, 3.4) + line('M15 23q-2 5 0 11M18.500 23q1 6-1 12M22 23q-1 6 1.500 12M25.500 23q2 5 .5 10', '#e8b3a8', 1.6) + dot(17.5, 18, 1.4, '#fff') + dot(23, 18, 1.4, '#fff'),
+  shrimp: () => p('M32 14q-9-10-19-4t-5 14q3 6 10 8l2-4q-6-2-7-6t4-7q7-3 11 3z', '#ef9a7a') + line('M31 14q4 1 5 6M30 11q5-3 7-1', '#ef9a7a', 1.4) + dot(28.5, 14, 1.3, D),
+  crab: () => line('M12 24L5 30M15 27l-4 8M28 24l7 6M25 27l4 8M11 20q-6-2-5-9M29 20q6-2 5-9', D, 3.6) + line('M12 24L5 30M15 27l-4 8M28 24l7 6M25 27l4 8M11 20q-6-2-5-9M29 20q6-2 5-9', '#d96a45', 1.6) + p('M9 22q2-10 11-10t11 10q-3 8-11 8t-11-8z', '#d96a45') + dot(16, 17, 1.3, D) + dot(24, 17, 1.3, D),
+  cutbait: () => p('M7 14l20-3 6 8-22 5z', '#e8d0c0') + p('M11 24l22-5-3 10-18 4z', '#c96a62') + line('M13 16l14-2', '#fff', 1.3),
+  worm: () => line('M7 29q3-12 9-7t9 0 8-11', D, 6.4) + line('M7 29q3-12 9-7t9 0 8-11', '#d98a72', 3.800),
+  hook: () => line('M19 6v19q0 8 7 8t7-8l-3.500 3', D, 4.600) + line('M19 6v19q0 8 7 8t7-8l-3.500 3', '#c4d3da', 2) + dot(19, 6, 2.400, '#c4d3da') + line('M19 14q-7 2-10 8M19 20q-5 1-7 6', '#f1e3c2', 1.6),
+  soft: () => p('M6 20q8-10 20-4l8-4q2 8-2 14-3-4-6-4-10 10-20-2z', '#9fd48c') + dot(12, 19, 1.5, D) + line('M16 17q2 4 0 7M21 17q2 3.500 0 7', '#5f9a62', 1.3),
+  plug: () => p('M5 19q10-11 24-3 5 3 6 4-9 11-22 8-7-2-8-9z', '#e9694e') + p('M5 19q10-11 24-3l-2 3q-12-5-22 0z', '#ffe1a0') + dot(11, 19, 2, '#fff') + dot(11, 19, 0.8, D) + line('M17 29q0 6 4 5M29 26q1 5 5 3', '#c4d3da', 1.8),
+  spoon: () => p('M11 9q11-5 17 7t1 18q-11 3-16-9t-2-16z', '#c4d3da') + line('M15 12q8 3 10 17', '#fff', 1.800) + dot(12.500, 9, 2, '#7f919c') + line('M28 33q2 5 6 1', '#c4d3da', 1.8),
+  skirt: () => p('M14 8q6-5 12 0l1 9H13z', '#dfe9ee') + p('M13 17h14l6 17-6-4-3 6-4-6-4 6-3-6-6 4z', '#e9694e') + dot(20, 12, 2, D),
+  teaser: () => line('M20 3v34', '#c4d3da', 1.4) + p('M20 8l8 5-8 5-8-5z', '#ffd27a') + p('M20 19l8 5-8 5-8-5z', '#c4d3da') + dot(20, 33, 3, '#e9694e'),
+  bucket: () => p('M10 15h20l-3 20H13z', '#7f919c') + p('M8 12h24v4H8z', '#a9bac4') + line('M11 12q9-14 18 0', D, 2) + small(12, 14, 0.4, fish('#b9803c', '#e6b469')),
+  net: () => `<path d="M7 20q13-10 26 0-2 15-13 16Q9 35 7 20z" fill="#e2d2a6" fill-opacity=".25" ${L}/>` + line('M9.500 24q10.500 6 21 0M13 30q7 4 14 0M13 17.500q1 10 7 18M27 17.500q-1 10-7 18M20 15.500v20', '#e2d2a6', 1.1) + line('M20 15V4', D, 4) + line('M20 15V4', '#c98f4e', 1.800),
+  gaff: () => line('M8 34L27 11', D, 4.600) + line('M8 34L27 11', '#c98f4e', 2.4) + line('M27 11q5-7 8-1t-4 9', D, 4.200) + line('M27 11q5-7 8-1t-4 9', '#c4d3da', 2),
+  fins: () => p('M12 4h6l3 14 4 16q-10 4-18 0l3-16z', '#4f93a8') + line('M12 22l-1 10M18 22l1 10', '#a9dcec', 1.3) + p('M25 8h5l1 10 4 14q-5 2-10 1', '#3f7f94'),
+  lungs: () => p('M18 12q-9 2-11 14t4 8 7-8zM22 12q9 2 11 14t-4 8-7-8z', '#e8a0a0') + line('M20 5v12l-3 3M20 17l3 3', '#c4d3da', 2),
+  divelight: () => p('M6 17h15v9H6z', '#4f93a8') + p('M21 14l7-2v19l-7-2z', '#7fc0cf') + line('M31 15l5-4M32 21.500h5M31 28l5 4', '#ffe1a0', 2),
+  tank: () => p('M13 12q7-5 14 0v22q-7 3-14 0z', '#ffd27a') + p('M17 5h6v5h-6z', '#7f919c') + line('M13 19h14M23 7q9 1 8 12t-7 8', D, 1.8),
+  speargun: () => line('M4 26L36 10', D, 3.6) + line('M4 26L36 10', '#c4d3da', 1.4) + p('M7 27l19-9 2 4-19 9z', '#b98350') + p('M10 29l5-2 1 8-5 1z', '#8a5a36') + p('M36 10l-7 0 3 6z', '#c4d3da'),
+  spearpoint: () => line('M7 33L27 13', D, 4.600) + line('M7 33L27 13', '#c4d3da', 2.2) + p('M35 5l-3 13-4-5-5-4z', '#dfe9ee'),
+  float: () => p('M20 5q10 8 8 19-3 7-8 7t-8-7q-2-11 8-19z', '#e9694e') + p('M12.500 20h15l-.5 4h-14z', '#f1e3c2') + line('M20 31q4 3-2 5t-9 0', '#e2d2a6', 1.6),
+  lamp: () => p('M13 14h14v17H13z', '#ffe1a0') + p('M10 9h20v5H10zM10 31h20v5H10z', '#c98f4e') + line('M16 9q0-6 4-6t4 6M17 14v17M23 14v17', D, 1.8),
+  kit: () => p('M5 15h30v19H5z', '#c97546') + p('M5 15h30v6H5z', '#e39a68') + line('M15 14v-5h10v5', D, 2.4) + p('M17 18h6v7h-6z', '#ffd27a'),
+  chart: () => p('M6 9l9 3 10-3 9 3v20l-9-3-10 3-9-3z', '#efe6d2') + line('M15 12v20M25 9v20', '#b8aa8a', 1.1) + p('M17 20q4-5 8-1t-2 6-6-5z', '#9fb45c') + line('M9 26l4-3M28 17l4 3M32 17l-4 3', '#c2683a', 1.6),
+  camera: () => p('M5 13h30v20H5z', '#4a5a66') + p('M11 8h9v5h-9z', '#7f919c') + dot(21, 23, 7.5, '#c4d3da') + dot(21, 23, 4, '#27465a') + shine(19.5, 21.5, 1.4) + dot(31, 17, 1.5, '#ffd27a'),
+  liftbag: () => p('M20 4q14 2 12 15-2 8-12 9-10-1-12-9Q6 6 20 4z', '#e9a23d') + line('M12 24l8 9 8-9M20 28v5', '#e2d2a6', 1.5) + p('M15 33h10v5H15z', '#7f919c'),
+  tow: () => p('M5 28l20-8 9 5-20 9z', '#5f6f78') + dot(30, 23, 4.500, '#7f919c') + line('M6 27L3 12', '#e2d2a6', 1.8),
+  cat: () => p('M10 17l-1-11 8 6q3-1 6 0l8-6-1 11q3 8-2 13t-8 5-8-5-2-13z', '#d8a566') + `<g fill="${D}"><circle cx="15.500" cy="21" r="1.600"/><circle cx="24.500" cy="21" r="1.600"/><path d="M18 26h4l-2 2.500z"/></g>`,
+  parrot: () => p('M15 6q12-1 13 11t-4 17h-6q-8-6-9-15t6-13z', '#4fb06a') + p('M14 9q-9 1-8 9 4-3 7-1z', '#ffd27a') + p('M20 17q9 4 6 15-8-4-6-15z', '#3f7f94') + dot(18, 11.5, 1.6, D),
+  herbs: () => leaf(20, 28, -90, '#5fa862') + leaf(19, 30, -135) + leaf(21, 30, -45) + leaf(18, 22, -160, '#97cc5c') + leaf(22, 22, -20, '#97cc5c') + line('M20 36V13', '#5fa862', 2),
+  pepper: () => pouch(`<g fill="${D}"><circle cx="17" cy="23" r="1.800"/><circle cx="22.500" cy="22" r="1.800"/><circle cx="20" cy="27" r="1.800"/></g>`),
+  tomato: () => dot(20, 22, 12, '#e9694e') + shine(15.5, 18, 2.4) + leaf(20, 10, -160) + leaf(20, 10, -20),
+};
+const PANTRY_PIC = { lime: 'limes', coconut: 'coconuts', breadfruit: 'breadfruit', mango: 'mangoes', ginger: 'ginger', salt: 'salt', ice: 'ice', honey: 'honey', seaweed: 'kelp' };
 const made = new Map();   // drawn once, kept as a string
 function pic(set, key, id) {
   const k = key + id; let s = made.get(k); if (s != null) return s;
@@ -70,6 +110,14 @@ function pic(set, key, id) {
 }
 export const goodPic = (id) => pic(GOODS, 'g:', LIKE[id] || id);
 export const slotPic = (kind) => pic(SLOT, 's:', kind);
+export const toolPic = (id) => pic(TOOL, 't:', id);
+export const pantryPic = (id) => (PANTRY_PIC[id] ? goodPic(PANTRY_PIC[id]) : toolPic(id));
+export const TOOL_PICS = Object.keys(TOOL);
+// which drawing stands for a tackle shop item (tackle.js): by its id first, then by its group
+const BAIT = { 'live-sardine': 'livebait', 'sand-eel': 'livebait', 'live-squid': 'squid', 'live-shrimp': 'shrimp', 'live-crab': 'crab', 'hermit-crab': 'crab', sandworm: 'worm', sabiki: 'hook',
+  bait: 'float', glow: 'squid', 'octopus-skirt': 'squid', teaser: 'teaser', chum: 'bucket', gaff: 'gaff' };
+const BAIT_GROUP = { live: 'livebait', cut: 'cutbait', gathered: 'worm', soft: 'soft', hard: 'plug', metal: 'spoon', troll: 'skirt', nets: 'net' };
+export const tacklePic = (x) => toolPic(BAIT[x.id] || BAIT_GROUP[x.group] || (x.id.startsWith('net') ? 'net' : 'hook'));
 export const GOOD_PICS = Object.keys(GOODS), SLOT_PICS = Object.keys(SLOT);
 
 // journal.js hands its portraits in (it is the one with the species' models), so the shops do not have to load it

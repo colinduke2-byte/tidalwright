@@ -75,13 +75,27 @@ const measure = () => h.ev(() => {
   return { W, H, n: R.length, names: R.map((r) => r.n), overlaps, outside, small: [...new Set(small)], texts, least: +least.toFixed(2), minPx: +minPx.toFixed(2), statsW: sr ? sr.width : 0, z: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hud-z')) || 1 };
 });
 
+// News arrives one piece at a time (reward-turns.js), so the pieces of news are raised one after another here, each beside a message
+// (player.say never waits, so it can be up with any of them). Every size measures every one of them.
+const NEWS = [['.inv-note', 'show', 'New bird in your journal: Brown pelican'], ['.twj-toast', 'on', 'Work on offer: Peter has a job for you here'],
+  ['.twbd-heard', 'on', 'An unfamiliar call to the north-east, close by.'], ['.tw-tip-toast', 'show', 'A skipper can sail this route'], ['.twc-hint', 'show', 'Click to look around']];
+const raise = (k) => h.ev(([NEWS, k]) => {
+  const T = window.__tw; T.player.message = 'Caught a snapper'; T.player.messageAt = T.clock.t; T.advance(0.1);
+  NEWS.forEach(([sel, on, text], i) => { const e = document.querySelector(sel); if (!e) return; if (i === k) e.textContent = text; e.classList.toggle(on, i === k); });
+  T.hud.apply();
+}, [NEWS, k]);
+const class1 = (sel) => sel.slice(1);
+
 try {
   for (const [w, hh] of VIEWS) {
     await page.setViewportSize({ width: w, height: hh });
     await h.ev(() => { __tw.noRender = true; __tw.advance(0.4); __tw.hud.apply(); });
-    await page.waitForTimeout(500);
-    const m = await measure(), v = `${w}x${hh}`;
-    ok(`${v}: the display has pieces to check`, m.n >= 12, `${m.n}: ${m.names.join(' ')}`);
+    const v = `${w}x${hh}`, all = [];
+    for (let k = 0; k < NEWS.length; k++) { await raise(k); await page.waitForTimeout(1000); all.push(await measure()); }
+    const m = { ...all[0], names: [...new Set(all.flatMap((a) => a.names))], texts: Math.min(...all.map((a) => a.texts)), least: Math.min(...all.map((a) => a.least)),
+      small: [...new Set(all.flatMap((a) => a.small))], overlaps: [...new Set(all.flatMap((a) => a.overlaps))], outside: [...new Set(all.flatMap((a) => a.outside))] };
+    const missing = NEWS.filter(([sel], k) => !all[k].names.some((n) => n.split('.').includes(class1(sel)))).map(([sel]) => sel);
+    ok(`${v}: the display has pieces to check`, m.names.length >= 12 && !missing.length, `${m.names.length}${missing.length ? ` (not raised: ${missing.join(' ')})` : ''}: ${m.names.join(' ')}`);
     ok(`${v}: all text at least ${m.minPx} px as drawn`, m.small.length === 0 && m.texts > 20, m.small.length ? m.small.join(' | ') : `${m.texts} texts, smallest ${m.least} px`);
     ok(`${v}: no boxes overlap`, m.overlaps.length === 0, m.overlaps.join(' | '));
     ok(`${v}: every box is inside the window`, m.outside.length === 0, m.outside.join(' | '));

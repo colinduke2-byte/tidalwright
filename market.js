@@ -8,7 +8,7 @@ import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { canBag } from './fight.js';   // what can be kept at all (release-only and aquarium fish never reach the bag)
 import { LIVE_BONUS } from './galley.js';
 import { visibleTabs, noteVisit, unlockAllTabs, grouped, groupOf } from './market-tabs-rules.js';   // which tabs a new player sees, and their groups
-import { fishPic } from './shop-pics.js';   // a small picture of each fish
+import { fishPic, toolPic, slotPic } from './shop-pics.js';   // a small picture of each fish
 import { priceCell, buyButton, createConfirm, sellRow, leastFreshFirst, keepScroll, tabStep, stepId, walkButtons, focusFirst, decorateBuys, ensureShopCss, fmtCoins, WALK_AWAY } from './shop-ui.js';   // Phase 14: the shared shop pieces
 import { MARKET_TEXT as MT } from './shop-text.js';
 import { POSTER_BY, supplyMult } from './cooking.js';   // Phase 14 (SH-05, SH-24): the posters' orders, and how much the market has of a fish
@@ -388,7 +388,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
         const cur = statAt(k, lv, stat);
         return nx ? `${label} <b>${fmtStat(cur, kind)}</b> &rarr; <b class="up">${fmtStat(statAt(k, nx.level, stat), kind)}</b>` : `${label} <b>${fmtStat(cur, kind)}</b> (best)`;
       }).join('<br>');
-      h += `<div class="twm-row"><div class="twm-name"><b>${esc(U.name)}</b> <small>level ${lv + 1} of ${U.levels.length}: ${esc(U.levels[lv])}</small>
+      h += `<div class="twm-row">${UPGRADE_PIC[k]?.() || ''}<div class="twm-name"><b>${esc(U.name)}</b> <small>level ${lv + 1} of ${U.levels.length}: ${esc(U.levels[lv])}</small>
         <span>${nx ? `Next: ${esc(nx.name)}<br>` : ''}${lines}</span></div>
         ${nx ? priceCell(nx.price, state.g.money) + buyButton({ price: nx.price, money: state.g.money, key: `b-${k}`, data: { act: 'buy', up: k }, confirm }) : '<div class="twm-val dim">Maxed</div>'}</div>`;
     }
@@ -442,6 +442,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
 
 // ---------------------------------------------------------------------------------------------
 // helpers
+const UPGRADE_PIC = { rod: () => toolPic('rod'), bag: () => toolPic('bag'), sails: () => slotPic('rig'), hold: () => slotPic('deck') };
 function fmtKg(kg) { return kg >= 10 ? `${Math.round(kg)} kg` : kg >= 1 ? `${kg.toFixed(1)} kg` : `${Math.round(kg * 1000)} g`; }
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function el(tag, cls) { const e = document.createElement(tag); e.className = cls; return e; }
@@ -450,9 +451,9 @@ function injectCss() {
   if (document.getElementById('twm-css')) return;
   const s = document.createElement('style'); s.id = 'twm-css';
   s.textContent = UI_SCALE_CSS + scalePx(`
-.twm-root{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(3,14,22,.35);font:13.5px/1.35 system-ui,sans-serif;color:#eaf7ff;
-  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
-.twm-panel{box-sizing:border-box;width:min(640px,100%);height:min(640px,100%);max-height:min(640px,100%);display:flex;flex-direction:column;background:rgba(8,30,46,.9);border:1px solid rgba(190,230,255,.18);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden;backdrop-filter:blur(6px)}
+.twm-root{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-start;justify-content:center;background:rgba(3,14,22,.35);font:13.5px/1.35 system-ui,sans-serif;color:#eaf7ff;
+  padding:max(12px,env(safe-area-inset-top),calc(50vh - 320px)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.twm-panel{box-sizing:border-box;width:min(640px,100%);max-height:min(640px,100%);display:flex;flex-direction:column;background:rgba(8,30,46,.9);border:1px solid rgba(190,230,255,.18);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden;backdrop-filter:blur(6px)}
 .twm-head{display:flex;align-items:center;gap:14px;padding:12px 14px;border-bottom:1px solid rgba(190,230,255,.12)}
 .twm-head>div:first-child{flex:1}.twm-head b{font-size:16px}.twm-head span{margin-left:10px;color:#a9cbe0;font-size:12.5px}
 .twm-money{color:#ffd27a;font-weight:600;font-size:15px}
