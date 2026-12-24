@@ -808,6 +808,7 @@ function extendView(scene, camera, look, k) {
 const LOAD_AT = 1200, UNLOAD_AT = 1500, CELL = 16;
 /** An island's build, then its big arrays sent to the card a piece a frame, before it is put in the scene (its far version stands till then). */
 function* sent(gen) { const res = yield* gen; if (res && res.group) yield* sendSteps(res.group); return res; }
+const TURNS = { free: true, turns: true };
 class Islands {
   constructor({ root, records, kinds, field, shore, queue = null }) {
     this.root = root; this.kinds = kinds; this.field = field; this.shore = shore; this.queue = queue;
@@ -849,7 +850,7 @@ class Islands {
     }
     const L = this.list.find((E) => E.state === 'loading');
     this.stats.stepMs = 0;
-    if (L) { const ms = frameBudget.take('islands', budget, true); if (ms > 0) this.step(L, ms); this.stats.stepMs = frameBudget.spend('islands'); }   // lod.js: the frame's one build ledger
+    if (L) { const ms = frameBudget.take('islands', budget, TURNS); if (ms > 0) this.step(L, ms); this.stats.stepMs = frameBudget.spend('islands'); }   // lod.js: the frame's one build ledger
   }
   /** Driftwood Key past the range its own props are drawn at (made the first time; farmarks.js). */
   showKeyFar(on, palms) {

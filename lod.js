@@ -103,6 +103,8 @@ export function instancesOf(im) {
 // - world.js (terrain tiles, then the island being built) runs first and keeps its own rule (the tiles get 2 ms while an
 //   island builds): it takes as a free taker, booked but not cut, so it builds exactly as fast as before and everyone after
 //   it shares what it left, as with the old FRAME_WORK. A teleport or a loading screen takes free too.
+// - Turns: two takers with long steps (4 ms and more) do not land in one frame: the later one waits, and the next frame is its own
+//   (the island being built takes part: { free, turns }). Neither waits two frames running.
 // - Generators with their own clocks (shore.js makePace, island-life.js newPace, guides.js clockFor) also stop at their
 //   next yield once frameBudget.over() says the running taker used its grant (never for a free taker: world.js island
 //   builds keep their own 3 ms chunks, so an island loads exactly as on main).
@@ -162,7 +164,10 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
       T.frame = frame; T.own = own; T.free = !!o.free;
       T.key = (Number.isFinite(o.d) ? Math.max(0, o.d) : T.base) * (o.seen ? 0.5 : 1); T.near = T.key <= nearM;
       let g;
-      if (o.free) g = own;
+      if (o.free) {   // a free taker that asks for turns (the island being built) leaves this frame to a long-stepping near one that waited for it
+        const waits = !!o.turns && !T.waited && T.peak >= 2 && turnOf(T);
+        g = waits ? 0 : own; T.waited = waits;
+      }
       else {
         const least = Math.min(floorMs, own), first = T.hungry >= starve;
         // over-spend cap: once the frame is `capMs` past its budget, only the nearest near taker (and a starved one) still
