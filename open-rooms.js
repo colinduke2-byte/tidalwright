@@ -174,7 +174,7 @@ export function trophyPlace(t) {
  *  them is the building's own; its colour is on them already. */
 const POOLED = [['garibaldi', 'coraltrout'], ['queenangel', 'yellowtail'], ['bluetang', 'queentrigger'], ['sardine', 'sardine'], ['squirrelfish', 'snapper']], WATER = lin('#2a8f98');
 export function poolPlace(a) {
-  const { lv, f, fish } = a; function* lay(G) { const { P } = G; for (const [i, q] of fish.entries()) { const id = POOLED[q.k % 5][q.L > 0.38 ? 1 : i % 2]; P.push(q.x, q.y, q.z, q.ry + Math.PI / 2); mountFish(G, id, { x: 0, y: 0, z: 0, len: q.L, high: q.L * 0.62, plain: q.L < 0.5, round: true, middle: true, tint: (c) => mixc(c, WATER, q.sunk ?? 0.22) }); P.pop(); if (i % 2) yield; } }
+  const { lv, f, fish } = a; function* lay(G) { const { P } = G; for (const [i, q] of fish.entries()) { const id = POOLED[q.k % 5][q.L > 0.38 ? 1 : i % 2]; P.push(q.x, q.y, q.z, q.ry + Math.PI / 2); mountFish(G, id, { x: 0, y: 0, z: 0, len: q.L, high: q.L * 0.62, plain: q.L < 0.5, round: true, middle: true, tint: (c) => mixc(c, WATER, q.sunk ?? 0.22) }); P.pop(); if (i % 2 || q.L > 0.4) yield; } }
   const tanks = lv === 3 ? [[-2.8, 2.1, -5.6, 1.1], [2.8, 2.1, -5.6, 1.1]] : [[0, 2.4, 0.5, 0.5]];
   return openPlace({ f, box: { X0: -30, X1: 30, Z0: -30, Z1: 30, fl: -3, h: 9, open: true, sky: 0.42, moon: 0.08 }, lamps: tanks, wins: tanks.map((t) => [t[0], t[1], t[2] + 1.4, 0, -1, 1.5]), lay, show: 30 }, 'aquarium-fish');
 }
