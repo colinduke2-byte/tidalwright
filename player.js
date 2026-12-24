@@ -24,7 +24,7 @@ import { createBedSettle } from './seabed.js';
 import { SEA } from './sealevel.js';   // the tide: SEA.y, what the sea stands at now over its mean (0 without it)
 import { onMarkedWay } from './trails.js';   // p14 I-05: a marked path's cut steps climb like a stair (SLOPE_MAX_BUILT)
 import { held, toggleOn } from './controls-settings.js';   // the player's chosen keys, and hold or toggle for aiming
-import { helmLean, tillerLean, wheelGrips } from './helmseats.js';   // the helmsman's seat: the lean of his back
+import { helmLean, tillerHold, tillerLean, wheelGrips } from './helmseats.js';   // the helmsman's seat: the lean of his back
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
 import { createSpearKit, SHAFT_TAIL } from './spear.js';
 import { ensureBoarding, boardRoute, descendRoute, jumpRoute, onSwimDeck, nearestPoint, nearestHead, BOARD } from './ladders.js';   // boarding ladders: the way aboard each boat without passing through her
@@ -220,7 +220,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const GD = GS.dir, fireDir = new THREE.Vector3(0, 0, 1), _gw = new THREE.Vector3();   // where the gun points (smoothed), and the shot's line
   const AT = { kind: 'hop', u: 0, fromSeat: false, toSeat: false, edge: null, edgeR: null, down: false };
   const _deckN = new THREE.Vector3(0, 1, 0), groundUnder = (x, z) => surfaceAt(x, z, position.y + 0.45);   // for the foot planting
-  const HS = { mode: 'helm', rudder: 0, trim: 0, tiller: null, tillerSide: -1, wheelL: new THREE.Vector3(), wheelR: new THREE.Vector3() };
+  const HS = { mode: 'helm', rudder: 0, trim: 0, tiller: null, tillerSide: -1, wheelL: new THREE.Vector3(), wheelR: new THREE.Vector3(), tillerDir: new THREE.Vector3(), wheelDL: new THREE.Vector3(), wheelDR: new THREE.Vector3() };
   const _edge = new THREE.Vector3(), _edgeR = new THREE.Vector3(), _hl = new THREE.Vector3(), _hr = new THREE.Vector3(), _tool = new THREE.Vector3(), _till = new THREE.Vector3();
   const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _bq = new THREE.Quaternion(), _yq = new THREE.Quaternion(), _ye = new THREE.Euler(0, 0, 0, 'YXZ');
   // for presence (remote-players.js) and tests: what the body is doing beyond `mode`
@@ -1795,11 +1795,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     HS.rudder += (kr - HS.rudder) * damp(6, dt); HS.trim += (kt - HS.trim) * damp(8, dt);
     const wheel = boat.debug?.model?.helmWheel;
     HS.mode = wheel && wheel.obj ? 'wheel' : 'helm';   // a ship: standing at her wheel, both hands on it (helmseats.js)
-    if (HS.mode === 'wheel') { wheelGrips(boat.debug.model, HS.wheelL, HS.wheelR); HS.tiller = null; }
+    if (HS.mode === 'wheel') { wheelGrips(boat.debug.model, HS.wheelL, HS.wheelR, HS.wheelDL, HS.wheelDR); HS.tiller = null; }
     else if (tillerObj) {
       { const dx = boat.debug.model.tiller.position.x - captain.position.x; HS.tillerSide = dx > 0.06 ? 1 : dx < -0.06 ? -1 : HS.tillerSide; }    // the tiller to port of him: the left hand steers (the fjord boat's is on her starboard quarter: always the right)
-      tillerObj.updateWorldMatrix(true, false);
-      HS.tiller = tillerObj.localToWorld(boat.debug?.model?.helmHand ? _till.fromArray(boat.debug.model.helmHand) : _till.set(0, 0.12, boat.debug?.model?.helmGrip ?? 0.95));     // on top of the tiller, beside the hip, ahead of the seat (helmseats.js)
+      HS.tiller = tillerHold(boat.debug.model, _till, HS.tillerDir);     // on top of the tiller, beside the hip, ahead of the seat (helmseats.js)
     }
     HS.duck = boat.duck ?? 0;   // ocean.js: he ducks while the boom comes across in a tack or a gybe
     HS.heel = helmLean(boat); HS.tillerLean = tillerLean(boat.debug?.model);   // he sits on the seat as she heels, leans his back against it and over to the tiller
