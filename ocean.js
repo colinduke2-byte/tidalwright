@@ -1,11 +1,13 @@
 // Tidewright: ocean surface, wind and the sailing boat.
 // Conventions (shared.js): y up, sea level y = 0, metres, direction angle a = (sin a, 0, cos a).
+import { SKYLINE } from './skyline.js';
 import * as THREE from 'three';
 import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial, FAR_SHADOW_GLSL, SEA_LOOK, glf } from './shared.js';
 import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.js';
 import { DUCK } from './character.js';   // the helmsman's duck under the boom (his seated pose)
 import { buildBoatModel, flagGlow, flogBoom, BOOM_HELD, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
+import { cutAir } from './hullcut.js';   // (imports this file back: used inside functions only)
 import { createSprayFx, sprayLight } from './spray.js';   // Phase 7: spray off the bow and the wake of every boat, and rain rings near the camera
 import { heelTune, drawnHeel, bowLift, waveRollOf } from './heel.js';
 import { surfWaterGlsl } from './surf.js';   // Phase 9 surf: the numbers of the beach surf drawn in WATER_FRAG's shoreline block   // the heel pass: how much of the wind's pressure and the waves' motion each boat is drawn with
@@ -326,6 +328,16 @@ export const HULL_GLSL = /* glsl */`
       if (Z.z < 0.5 || dot(d, d) > C.z) continue;
       vec3 b = (uHullXInv[k] * vec4(w, 1.0)).xyz; vec2 g = twGapOf(b, twHullXSt(k, b.z), Z);
       if (g.x < -0.015 && b.y < g.y + HULL_TOP) return true;
+    }
+    return false;
+  }
+  // The same for your own boat and the others together, up to top (m) over the sheer (hullcut.js, and the wakes below).
+  bool twCut(vec3 w, float top) {
+    if (uHullZ.z > 0.5) { vec3 b = twHullLocal(w); vec2 g = twHullGap(b); if (g.x < -0.015 && b.y < g.y + top) return true; }
+    for (int k = 0; k < NHX; k++) {
+      if (k >= uHullXN) break;
+      vec4 C = uHullXC[k], Z = uHullXZ[k]; vec2 d = w.xz - C.xy; if (Z.z < 0.5 || dot(d, d) > C.z) continue;
+      vec3 b = (uHullXInv[k] * vec4(w, 1.0)).xyz; vec2 g = twGapOf(b, twHullXSt(k, b.z), Z); if (g.x < -0.015 && b.y < g.y + top) return true;
     }
     return false;
   }
@@ -1259,12 +1271,12 @@ const WATER_FRAG = /* glsl */`
     // distance-only haze leaves as a dark strip).
     // (thicker or thinner with the weather and the washed air, and thinner when the camera is up a hill: twHazeScale)
     float hzDist = camDist * mix(twHazeScale(cameraPosition.y, vWorld.y), 1.0, uDive);
-    float fogK = smoothstep(uFogNear, uFogFar, hzDist);
+    float fogK = twAirK(uFogNear, uFogFar, hzDist);
     float hz = twSeaBand(camDist, V.y) * (1.0 - uDive);   // (horizon.js: the band comes in with range, so far shores keep their water)
     fogK = 1.0 - (1.0 - fogK) * (1.0 - 0.97 * hz);
     // (far haze is the sky's own horizon colour, glow included; but the horizon band is the far sea mirroring what stands
     //  beyond it, so where an island or a sail is mirrored the band takes that instead of the sky, under the distance haze)
-    col = mix(col, mix(mix(uFogCol, twHorizon(V), fogK), reflCol, occl * 0.9 * (1.0 - smoothstep(uFogNear, uFogFar, hzDist))), fogK);
+    col = mix(col, mix(mix(uFogCol, twHorizon(V), fogK), reflCol, occl * 0.9 * (1.0 - twAirK(uFogNear, uFogFar, hzDist))), fogK);
     alpha = mix(alpha, 1.0, fogK);
     // Looking into the water (refraction): what lies under it, from the copy of the scene made just before the sea was
     // drawn, looked up a little way along the waves' slope (more through deeper water, none at the waterline) and tinted by
@@ -1848,6 +1860,7 @@ export function createOcean(scene, world = null) {
   // itself (layer 31); it is drawn as an always-on middle square plus 36 pieces that frustum culling can skip.
   for (const t of splitWater(mesh.geometry)) { const m = new THREE.Mesh(t, mesh.material); m.renderOrder = 1; m.name = 'tw-water-part'; mesh.add(m); }
   mesh.layers.set(31);
+  const waterParts = mesh.children.slice(); SKYLINE.watch(() => { for (let i = 0; i < waterParts.length; i++) { const m = waterParts[i], q = m.geometry.boundingSphere; m.visible = !SKYLINE.hides(mesh.position.x + q.center.x, mesh.position.z + q.center.z, q.radius - 26, mesh.position.y + 12); } });   // (the sea behind a hill; 12 m: over any wave, a rogue one too; q has 30 m to spare)
   { const skirt = new THREE.Mesh(buildWaterSkirt(), mesh.material); skirt.frustumCulled = false; skirt.renderOrder = 1; skirt.name = 'tw-water-far'; mesh.add(skirt); }
   // (post.js copies the scene under the water just before the first piece of the sea is drawn: SHARED.grab)
   const grabFirst = (r) => { if (r) field.checkCard(r); if (SHARED.grab.fn && SHARED.uw.value.x < 0.5) SHARED.grab.fn(); };
@@ -1988,8 +2001,13 @@ const WAKE_LIFE = 13, WAKE_ARMS = 7, WAKE_STEP = 0.5, WAKE_PAD = 1.35;   // the 
 // wherever a wave stood higher than the strip it was hidden, cut off along a dead straight line. So its depth is drawn a little nearer
 // to the eye (its place on the screen stays the same): the water under it never hides it, a hull or a rock in front still does.
 // (Never more than 0.4 m of height: seen from above it would show through a low deck, the catamaran's between her hulls.)
+// Where it is drawn it must not come up inside a hull either: with her narrow stern lifted the water runs under her keel, outside her,
+// and drawn so much nearer it stood on her bottom boards (the outrigger at 12 knots). So the wakes ask twLaidIn as well.
+const WAKE_NEAR = 'min(min((0.5 + 0.02 * l) / l, 0.4), 0.4 / max(abs(cameraPosition.y - w.y), 0.01))';
+const LAID_IN = /* glsl */`
+      bool twLaidIn(vec3 w) { vec3 e = cameraPosition - w; float l = length(e); e *= ${WAKE_NEAR}; return twCut(w + e, 0.0) || twCut(w + e * 0.5, 0.0); }`;
 const WAKE_LAY = /* glsl */`
-      vec4 twLay(vec3 w) { vec3 e = (viewMatrix * vec4(w, 1.0)).xyz; float l = length(e); return projectionMatrix * vec4(e * (1.0 - min(min((0.5 + 0.02 * l) / l, 0.4), 0.4 / max(abs(cameraPosition.y - w.y), 0.01))), 1.0); }`;
+      vec4 twLay(vec3 w) { vec3 e = (viewMatrix * vec4(w, 1.0)).xyz; float l = length(e); return projectionMatrix * vec4(e * (1.0 - ${WAKE_NEAR}), 1.0); }`;
 /** What lies ahead of her bow is no wake: she has backed off, or been put back, over it. (The strip doubled back on itself there: a pale slab across her stem.) */
 function backOver(trail, pool, x, z, lx, lz) { while (trail.length && (trail[0].x - x) * -lz + (trail[0].z - z) * lx > 0.05) pool.push(trail.shift()); }
 /** The way along a trail from (x, z), m. */
@@ -2021,10 +2039,10 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
       ${NOISE_GLSL}
       ${HULL_GLSL}
       ${FOAM_GLSL}
-      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK, uRim, uGrain; varying vec4 vData; varying vec2 vW; varying vec3 vP; varying vec2 vRimC;
+      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK, uRim, uGrain; varying vec4 vData; varying vec2 vW; varying vec3 vP; varying vec2 vRimC;${LAID_IN}
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
-        if (twInHullX(vP)) discard;                                                         // nor inside another boat
+        if (twInHullX(vP) || twLaidIn(vP)) discard;                                                         // nor inside another boat
         float u = abs(vData.x), life = vData.y, d = vData.w;
         float age = min(1.0, life * ${(WAKE_LIFE / WAKE_ARMS).toFixed(3)});              // the arms and the churn keep their old timing
         // How much of the water is white (0..1), the same foam the whitecaps are cut from (foamtex.js): the two arms of the V
@@ -2082,7 +2100,7 @@ export function createWake(scene, ocean, WAKE_MAX = 150, rim = 0) {   // (WAKE_M
     }
     n++;
   }
-  mesh.name = mesh.name || 'tw-wake'; mesh.userData.twOrigin = true;
+  mesh.name = mesh.name || 'tw-wake'; mesh.userData.twOrigin = true; mesh.material.userData.hullCut = true;   // (tests/water/hullcut.mjs)
   return {
     mesh,
     clear() { while (trail.length) pool.push(trail.pop()); g.setDrawRange(0, 0); },
@@ -2155,10 +2173,10 @@ export function createLongWake(scene, ocean) {
       ${NOISE_GLSL}
       ${HULL_GLSL}
       ${SEA_DETAIL_GLSL}
-      uniform vec3 uFoam, uMid, uDeep; uniform float uDive, uT, uNight, uWindK, uWidthK; varying vec4 vData; varying vec3 vP; varying float vRim;
+      uniform vec3 uFoam, uMid, uDeep; uniform float uDive, uT, uNight, uWindK, uWidthK; varying vec4 vData; varying vec3 vP; varying float vRim;${LAID_IN}
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
-        if (twInHullX(vP)) discard;
+        if (twInHullX(vP) || twLaidIn(vP)) discard;
         float u = abs(vData.x), age = vData.y, s = vData.z, d = vData.w;
         float w = min(d * ${Math.tan(W.halfAngle * Math.PI / 180).toFixed(4)}, ${W.widthMax.toFixed(1)} * uWidthK) * max(u, 0.0);   // m out from her track
         float n = ${nz('vP.xz', 0.35, '+ 3.0')} * 0.6 + ${nz('vP.xz', 1.1, '- uT * 0.05')} * 0.4;
@@ -2325,7 +2343,7 @@ function createSpray(scene) {
       }`,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.name = 'tw-spray'; scene.add(mesh);
+  cutAir(mat, 'aA.xyz'); mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.name = 'tw-spray'; scene.add(mesh);
   // kind: 0 drops .. 1 mist; drag (1/s): how fast the wind takes it; g: how fast it falls (m/s2)
   const parts = Array.from({ length: SPRAY_MAX }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, max: 1, size: 0.1, kind: 0, drag: 0, g: 9, seed: 0 }));
   let seed = 12345, next = 0, debt = 0, mistDebt = 0, windX = 0, windZ = 0, windy = 0, vfx = 0, vfz = 0;   // (vfx, vfz: half her own way, taken off a drop's streak: from her side and her deck it is drawn along the path it is seen to take)

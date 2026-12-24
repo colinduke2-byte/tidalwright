@@ -191,11 +191,16 @@ const CORAL_FRAG = (holes) => `#include <normal_fragment_maps>
         else if (coId == 5) { float rg = sin(coU.x * 95.0 + 5.0 * (t.a - 0.5)); coC = vec3(0.95 + 0.13 * rg); coH = rg * 0.004; }
         else if (coId == 6) { float rb = sin(coU.x * 6.2832 * 15.0 + 4.0 * (t.a - 0.5)), po = smoothstep(0.38, 0.22, t.b); coC = vec3(1.0 + 0.13 * rb) * (1.0 - 0.5 * po); coH = rb * 0.014 - po * 0.012; }
         else if (coId == 12) {   // reef rock drawn with the corals (the coral chain's heads and outcrops): the reef's own crusts in ragged patches, ledges and pits
-          vec4 b = coTri(vCoO + vCoS * 9.1, w, coDx, coDy, 0.19); vec4 f = coTri(vCoO + vCoS * 5.3, w, coDx, coDy, 0.8);
-          float q = b.a + (b.r - 0.5) * 0.16 + (f.a - 0.5) * 0.34 + (t.b - 0.5) * 0.08, lum = 0.35 + 1.5 * dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), po = smoothstep(0.36, 0.22, t.b);
+          float coNr = 1.0 - smoothstep(26.0, 60.0, coD); vec4 b = coTri(vCoO + vCoS * 9.1, w, coDx, coDy, 0.19); vec4 f = coTri(vCoO + vCoS * 5.3, w, coDx, coDy, 0.8);
+          float q = b.a + (b.r - 0.5) * 0.16 + (f.a - 0.5) * 0.34 + (t.b - 0.5) * 0.08; if (coU.y > 0.5) q = 0.49 + (coU.x - 0.5) * 0.34 + (b.a - 0.5) * 0.50 + (f.a - 0.5) * 0.36 + (t.b - 0.5) * 0.10;   // (a cut face says itself where it is good to grow: on its edges)
+          float side = 1.0 - smoothstep(0.55, 0.9, coN.y), l = fract(vCoO.y * 1.15 + (b.a - 0.5) * 3.0 + (f.a - 0.5) * 0.5), led = mix(0.9, smoothstep(0.0, 0.18, l) * (1.0 - smoothstep(0.80, 1.0, l)), side * coNr), cr = (1.0 - smoothstep(0.0, 0.10, abs(b.r - 0.5))) * smoothstep(0.46, 0.6, b.a) * smoothstep(0.40, 0.58, f.a) * coNr;   // beds a foot thick, and cracks
+          float lum = 0.35 + 1.5 * dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), po = smoothstep(0.36, 0.22, t.b);
           float p1 = smoothstep(0.50, 0.60, q), p3 = smoothstep(0.47, 0.38, q), p4 = smoothstep(0.58, 0.65, b.b * 0.6 + f.g * 0.4) * (1.0 - p1);
           vec3 c = diffuseColor.rgb * (0.66 + 0.5 * f.a); c = mix(c, uReefC[0] * lum, p1 * 0.72); c = mix(c, uReefC[2] * lum, p3 * 0.62); c = mix(c, uReefC[3] * lum, p4 * 0.6); c = mix(c, uReefC[4] * lum, smoothstep(0.66, 0.72, q) * 0.7);
-          diffuseColor.rgb = c * (0.74 + 0.4 * t.a) * (1.0 - 0.45 * po); coH = b.a * 0.20 + f.a * 0.07 + t.a * 0.02 + p1 * 0.02 - po * 0.008;
+          float edge = 4.0 * max(p1 * (1.0 - p1), max(p3 * (1.0 - p3), p4 * (1.0 - p4)));   // a crust ends in a raised rim with a thin shadow under it
+          c *= (1.0 - 0.45 * (1.0 - led)) * (1.0 - 0.6 * cr) * (1.0 - 0.34 * edge * coNr);
+          diffuseColor.rgb = c * (0.74 + 0.4 * t.a) * (1.0 - 0.45 * po); coH = b.a * 0.20 + f.a * 0.07 + t.a * 0.02 + p1 * 0.03 + p4 * 0.03 - po * 0.008 + led * 0.09 * side - cr * 0.06;
+          if (coD < 11.0) { vec4 e = coTri(vCoO + 5.1, w, coDx, coDy, 4.3); float k = 1.0 - smoothstep(5.0, 11.0, coD), pit = smoothstep(0.34, 0.2, e.b); diffuseColor.rgb *= mix(1.0, (0.76 + 0.48 * e.a) * (1.0 - 0.45 * pit) * (1.0 + 0.3 * (e.g - 0.5) * p1), k); coH += k * (e.a * 0.012 + e.g * 0.006 * (p1 + p4) - pit * 0.006); }
         }
         else if (coId == 7) { float po = smoothstep(0.36, 0.22, t.b); coC = vec3(0.82 + 0.4 * t.a) * (1.0 - 0.45 * po); coH = t.a * 0.03 + t.r * 0.006 - po * 0.008; }
         else { coC = vec3(0.92 + 0.16 * t.a); coTip = smoothstep(0.72, 1.0, coU.x); }
@@ -214,7 +219,9 @@ const CORAL_VERT = `#include <begin_vertex>
   vCoK = aK; vCoN = objectNormal; vCoO = position; vCoS = 0.0;
   #ifdef USE_INSTANCING
     vCoO *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+    if (aK.x > 11.5 && aK.x < 12.5) vCoN /= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));   // (a stretched slab of rock: the pattern is laid on by how it leans once stretched)
     if (aK.x > 12.5 && uTwUw.x < 0.5) transformed.xz *= mix(1.0, ${CANOPY.spread.toFixed(2)}, aK.z);   // (from above the water a patch is a loose thicket, its last colonies scattered on the sand)
+    if (aK.x > 12.5 && uTwUw.x > 0.5) transformed *= smoothstep(26.0, 42.0, length(instanceMatrix[3].xyz - cameraPosition));   // (to a diver a patch is colour in the distance: near by, where the corals themselves stand, it draws in to nothing)
     vCoS = fract(instanceMatrix[0].x * 3.1 + instanceMatrix[0].z * 1.7 + vCoO.x * 0.0);
   #endif`;
 const VARY = 'varying vec3 vCoK; varying vec3 vCoN; varying vec3 vCoO; varying float vCoS;';

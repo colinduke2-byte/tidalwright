@@ -572,7 +572,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     { const ways = L.paving, o = { ways, square: L.square, quay: L.quay, doors: Object.values(L.doors) };
       for (const w of ways) { yield* Kit.buildStreetSteps(Kt, w.pts, { ...o, ...w }, over); if (w === ways[0]) yield 'street:quay'; }
       if (over()) yield 'street';
-      Kit.buildSquare(Kt, L.square, { ways, rings: [{ u: 0, v: -4.5, r0: 1.16, r1: 2.3, star: true }, { u: -2.2, v: 4.9, r0: 1.66, r1: 2.2 }] }); }
+      yield* Kit.buildSquareSteps(Kt, L.square, { ways, rings: [{ u: 0, v: -4.5, r0: 1.16, r1: 2.3, star: true }, { u: -2.2, v: 4.9, r0: 1.66, r1: 2.2 }] }, over); }
     yield 'street';
     // ── the buildings, each with its plot, steps, windows, spill of light and roof
     const mkFlat = (x, y, z, yaw) => P.at(x, y, z, yaw);

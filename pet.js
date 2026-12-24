@@ -27,6 +27,7 @@ import { sfx } from './sfx.js';
 import { buildPet, COAT_NAMES } from './pet-model.js';
 import { coopHub } from './coophome.js';
 import { PET, PET_PRICE, NAME_MAX, COAT_COUNT, cleanName, cleanRec, ageRec, moodWord, hungerWord, petLine } from './pet-data.js';
+import { toolPic } from './shop-pics.js';   // a small picture for each thing on sale
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -707,7 +708,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     const card = (type) => {
       const price = PET_PRICE[type], can = state.g.money >= price && !me, I = INFO[type];
       const coats = COAT_NAMES[type].map((n, i) => `<button class="twp-coat${pickCoat[type] === i ? ' on' : ''}" data-act="pet-coat" data-type="${type}" data-coat="${i}" data-key="pc-${type}${i}" aria-pressed="${pickCoat[type] === i}">${esc(n)}</button>`).join('');
-      return `<div class="twm-row"><div class="twm-name"><b>${I.title}</b><span>${I.text}</span><span class="twp-coats">${coats}</span></div>
+      return `<div class="twm-row">${toolPic(type)}<div class="twm-name"><b>${I.title}</b><span>${I.text}</span><span class="twp-coats">${coats}</span></div>
         <div class="twm-val${can ? '' : ' dim'}">${price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="pet-buy" data-type="${type}" data-key="pb-${type}">Bring aboard</button></div>`;
     };
     return `<div class="twp-tab"><p class="twp-p">A pet is good company on a long passage. A boat has room for one, and it wants a small fish now and then.</p>

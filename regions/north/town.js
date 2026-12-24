@@ -29,7 +29,7 @@
 //                        coldwater.js reads TOWN.fires: the hall's fire and the smokehouse door are warm-up places.
 import * as THREE from 'three';
 import * as S from '../../shore.js';
-import { craftIn } from '../../npcboats.js';
+import { craftInSteps } from '../../npcboats.js';
 import { mulberry, N } from '../../islands/common.js';
 import { buildCharacterSteps, createAnimator } from '../../character.js';
 import { folkActs, ACTS } from '../../folk-acts.js';
@@ -49,7 +49,7 @@ import { ROOMED, FOLK as INDOORS, roomList, createDoors } from './rooms.js';   /
 import { roomsSteps } from '../../town-rooms.js';
 import { createIndoors } from '../../town-indoors.js';
 import { SHARED } from '../../shared.js';
-import { shedWork, shedSolid, shedLamp } from '../../shedworks.js';   // the work going on in the boat shed
+import { shedWorkSteps, shedSolid, shedLamp } from '../../shedworks.js';   // the work going on in the boat shed
 import * as TB from './timber.js';   // the boards, stones, slates and turf over the plain blocks below
 
 export const TUNE = {
@@ -448,7 +448,7 @@ function house(b, h, H) {
 }
 /** The boards, the stones, the windows' and the door's joinery over house()'s plain blocks, and the damp ground at its foot (timber.js). */
 // the boards, stones and turf over a building: made at once, or (dressTown sets b.late) kept for a step of their own
-const later = (b, fn) => { if (b.late) b.late.push(fn); else fn(); };
+const later = (b, fn) => { if (b.late) b.late.push(fn); else { const r = fn(); if (r && r.next) while (!r.next().done); } };   // (fn may be a generator: a long one, in steps)
 const skinned = (b, fn) => later(b, () => { const Q = new Quads(); fn(Q); Q.flush(b.skin || b); });
 function houseSkin(b, h, H, { floor, wallH, rise }) {
   const open = !!ROOMED[h.id], round = (f, i, y0, fn) => { if (!open || i) { fn(f, y0); return; } for (const [a, c, y] of [[-f.half, h.doorU - 0.52, y0], [h.doorU + 0.52, f.half, y0], [h.doorU - 0.52, h.doorU + 0.52, Math.max(y0, floor + 1.95)]]) fn({ half: (c - a) / 2, n: f.n, at: (u, yy, o) => f.at(u + (a + c) / 2, yy, o) }, y); };   // (round the doorway of a house with a room)
@@ -483,7 +483,7 @@ function outhouse(b, o, H) {
   later(b, () => boardSkin(b, o, floor + 0.1, floor + wallH, 1.15, H, o.ds ?? 5, [0.3, floor, floor + 1.6, 0.83]));
 }
 /** A naust: a boathouse of dry stone sides on the beach, a turf roof down nearly to the ground, open to the water, a boat inside. */
-function naust(b, N, H) {
+function* naust(b, N, H) {
   const P = loc(N.x, N.z, N.ry), wallH = 1.45, top = Math.max(H(...P(0, -N.dp / 2)), H(...P(0, N.dp / 2))) + wallH;
   for (const s of [-1, 1]) for (let k = 0; k < 4; k++) {   // each side in four lengths, stepped down the beach
     const v = -N.dp / 2 + (k + 0.5) * N.dp / 4, [x, z] = P(s * (N.w / 2 - 0.3), v), g = H(x, z);
@@ -492,7 +492,7 @@ function naust(b, N, H) {
   { const [x, z] = P(0, -N.dp / 2 + 0.3), g = H(x, z); box(b, x, (g - 0.3 + top) / 2, z, N.w, top - g + 0.3, 0.6, COL.stoneD, N.ry, 0, 0, { jitter: 0.2 }); }
   pitched(b, N.x, top, N.z, N.ry + Math.PI / 2, N.dp, N.w, 1.6, 'turf', COL.tar, { eave: 0.5 });
   { const [x, z] = P(0, N.dp / 2 + 0.05); box(b, x, top + 0.12, z, N.w + 0.2, 0.22, 0.14, COL.board, N.ry); }   // the lintel over the mouth
-  const [bx, bz] = P(0, 0.4); hull(b, bx, H(bx, bz) + 0.55, bz, N.ry, Math.min(5.6, N.dp - 1.4), 0.62);
+  const [bx, bz] = P(0, 0.4); yield* hull(b, bx, H(bx, bz) + 0.55, bz, N.ry, Math.min(5.6, N.dp - 1.4), 0.62);
 }
 /** A woodpile against a house's side: split birch stacked on two rails under a board roof. */
 function woodpile(b, Wp, H) {
@@ -618,8 +618,8 @@ function smokehouse(b, Sm, H) {
   { const [x, z] = P(0, 0); box(b, x, floor + wallH + 1.35, z, 0.8, 0.5, 0.5, COL.board, Sm.ry); }   // the smoke vent on the ridge
   { const [x, z] = P(-Sm.w / 2 - 0.8, 0.6); for (let i = 0; i < 3; i++) box(b, x, H(x, z) + 0.18 + i * 0.32, z + (i % 2) * 0.15, 1.1, 0.3, 0.6, COL.woodL, Sm.ry + i * 0.2, 0, 0, { jitter: 0.2 }); }   // split alder in a stack
 }
-function hull(b, x, y, z, ry, len, k0 = 1) {   // a fjord boat on the stocks, bow to the water (npcboats.js): new wood, not yet painted (k0 scales her depth and beam)
-  const P = loc(x, z, ry), k = len / 4.6, h = 2.3 * k0; craftIn(b, 'faering', { hull: '#a87c4c', trim: '#c39a62', seed: 7, bare: true }, k0 < 1 ? 1 : 0, x, y + 0.2 * h, z, ry, 0, 0, 1.75 * k0, h, k);
+function* hull(b, x, y, z, ry, len, k0 = 1) {   // a fjord boat on the stocks, bow to the water (npcboats.js): new wood, not yet painted (k0 scales her depth and beam)
+  const P = loc(x, z, ry), k = len / 4.6, h = 2.3 * k0; yield* craftInSteps(b, 'faering', { hull: '#a87c4c', trim: '#c39a62', seed: 7, bare: true }, k0 < 1 ? 1 : 0, x, y + 0.2 * h, z, ry, 0, 0, 1.75 * k0, h, k);
   for (const a of [-0.3, 0, 0.3]) { const [cx, cz] = P(0, a * len); box(b, cx, y - 0.32 * k0, cz, 1.4 * k0, 0.6 * k0, 0.25, COL.woodD, ry); for (const s of [-1, 1]) { const [px, pz] = P(s * 0.95 * k0, a * len); box(b, px, y + 0.15 * k0, pz, 0.12, 1.5 * k0, 0.12, COL.woodL, ry, 0, s * 0.35); } }   // the stocks and the shores
 }
 function shed(b, D, H) {
@@ -637,7 +637,7 @@ function shed(b, D, H) {
   skinned(b, (Q) => { const F = TB.sides(D.x, D.z, D.ry, D.w + 0.25, D.dp + 0.25); for (const i of [1, 2, 3]) TB.planks(Q, F[i], floor + 0.05, i === 1 ? (a) => floor + wallH + 2.6 * Math.max(0, 1 - Math.abs(a) / (D.w / 2)) : floor + wallH, COL.tar, 90 + i * 5, { every: 1 });
     for (const [i, sd] of [[2, 1], [3, -1]]) for (const [k, v] of [-3.1, 3.2].entries()) TB.windowTrim(Q, { ...F[i], at: (a, y, o = 0) => F[i].at(a, y, o - 0.055) }, v, floor + 2.0, 95 + k + sd); TB.foot(Q, F.slice(1), H, 99); });
   { const [x0, z0] = P(0, -D.dp / 2 + 0.15), [x1, z1] = P(0, D.dp / 2 + 0.5); path(b, [{ x: x0, z: z0 }, { x: x1, z: z1 }], D.w - 0.3, H, { step: 1.5, lift: 0.045, edge: COL.mud }); }   // its floor: trodden earth from wall to wall (no grass comes up through it: groundlife.js)
-  later(b, () => shedWork(b.skin || b, 'ravenhithe', D, (x, z) => H(x, z) + 0.03));   // the boat on the stocks, the bench, the boards, the steam box
+  later(b, () => shedWorkSteps(b.skin || b, 'ravenhithe', D, (x, z) => H(x, z) + 0.03));   // the boat on the stocks, the bench, the boards, the steam box
   { const l = shedLamp('ravenhithe', D), y = H(l.x, l.z) + l.h; lanternBody(b, l.x, y, l.z); post(b, l.x, y + 0.2, l.z, floor + wallH + 1.1, 0.02, COL.iron); }
   // the slip: timbers laid across the beach from the shed's mouth down into the water
   const s = D.slip, Q = loc(s.x, s.z, s.ry);
@@ -891,7 +891,7 @@ export function* dressTown(K, I) {
   const plan = townPlan(I); if (!plan) return null;
   const H = K.H, b = K.builder, pace = K.pace, rng = mulberry((I.seed || 1) * 271 + 5);
   const late = b.late = [], one = function* () { if (pace.due()) { yield 'town'; pace.resume(); } };
-  const tick = function* () { yield* one(); while (late.length) { late.shift()(); yield* one(); } };
+  const tick = function* () { yield* one(); while (late.length) { const r = late.shift()(); if (r && r.next) while (!r.next().done) yield* one(); yield* one(); } };
   const skin = b.skin = new S.Builder(19);   // the boards, stones and turf (timber.js): a mesh of their own, drawn only within SKIN_AT of the town, so nothing is paid for them out on the fjord
   LAST_H = { plan, H };   // the lights (installTown) stand on the same ground
   // the worn ground first: the paths, the yard in front of the hall, the flagstones at the quay's root round the stall
@@ -906,7 +906,7 @@ export function* dressTown(K, I) {
   for (const R of plan.racks) { rack(b, R, H); yield* tick(); }
   netYard(b, plan.nets, H); tarPot(b, plan.tar, H); cairn(b, plan.lookout, H, rng); yield* tick(); stall(b, plan.stall, H, rng); yield* tick();
   for (const o of plan.sheds) { outhouse(b, o, H); yield* tick(); }
-  for (const N of plan.nausts) { naust(b, N, H); yield* tick(); }
+  for (const N of plan.nausts) { const g = naust(b, N, H); while (!g.next().done) yield* tick(); yield* tick(); }
   yield* tick();
   for (const G of plan.gardens) { garden(b, G, H); yield* tick(); }
   for (const W of plan.woodpiles) woodpile(b, W, H);

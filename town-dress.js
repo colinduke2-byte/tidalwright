@@ -539,7 +539,7 @@ const SMOKE_VERT = /* glsl */`
     vec4 wp = modelMatrix * vec4(p, 1.0), mv = viewMatrix * wp;
     vec3 cr = wp.xyz - cameraPosition;
     float hd = length(cr), d = max(-mv.z, 0.5), rw = (0.2 + 1.25 * pow(age, 0.75)) * (0.85 + 0.3 * aS.y) * uScale / d, r = max(rw, 1.0);
-    float hk = clamp(smoothstep(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z, 0.0, 1.0);
+    float hk = clamp(twAirK(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z, 0.0, 1.0);
     float a = 0.42 * up * smoothstep(0.0, 0.07, age) * pow(1.0 - age, 1.25) * (rw / r) * smoothstep(1.5, 6.0, d) * (1.0 - smoothstep(${(SMOKE_FAR * 0.6).toFixed(1)}, ${SMOKE_FAR.toFixed(1)}, hd));
     // lit by the sky it hangs in: near white by day, the horizon's own colour toward dusk, a dim grey at night
     vec3 c = mix(vec3(0.80, 0.81, 0.83), uHzCol, 0.38) * mix(1.0, 0.08, uNight) * (0.9 + 0.16 * aS.y);

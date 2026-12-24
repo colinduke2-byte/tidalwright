@@ -42,8 +42,8 @@ const FRAG = /* glsl */`
     // the haze of the toon land itself (shared.js), so a far island and its reflection fade together: the same height-aware
     // distance haze with the same most, and the same melt at the foot (horizon.js). The camera is the mirror image, under the sea.
     float eye = abs(cameraPosition.y), d = distance(cameraPosition, vW);
-    float a = 1.0 - max(smoothstep(uFogNear, uFogFar, d * twHazeScale(eye, vW.y)) * uHazeP.z,
-      twFootMelt(d, vW.y, eye, smoothstep(uFogNear, uFogFar, d * twHazeScale(eye, 0.0))));
+    float a = 1.0 - max(twAirK(uFogNear, uFogFar, d * twHazeScale(eye, vW.y)) * uHazeP.z,
+      twFootMelt(d, vW.y, eye, twAirK(uFogNear, uFogFar, d * twHazeScale(eye, 0.0))));
     gl_FragColor = vec4(vCol * irr * 0.31831, a);
     #include <colorspace_fragment>
   }`;
@@ -133,14 +133,17 @@ export function createLandProxies({ world, sun, hemi, look }) {
       const i1 = Math.min(nx - 1, i0 + BLOCK), j1 = Math.min(nz - 1, j0 + BLOCK), lods = [], box = new THREE.Box3();
       for (const n of [1, 2, 4]) {
         const idx = [];
-        for (let j = j0; j < j1; j += n) for (let i = i0; i < i1; i += n) {
-          const w = Math.min(n, i1 - i), h = Math.min(n, j1 - j); if (w === h ? wet(i, j, w) : wet(i, j, 1)) continue;
-          const a = j * nx + i, b = a + w, c = a + h * nx, d = c + w;
-          if ((i / n + j / n) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b);
+        for (let j = j0; j < j1; j += n) {
+          for (let i = i0; i < i1; i += n) {
+            const w = Math.min(n, i1 - i), h = Math.min(n, j1 - j); if (w === h ? wet(i, j, w) : wet(i, j, 1)) continue;
+            const a = j * nx + i, b = a + w, c = a + h * nx, d = c + w;
+            if ((i / n + j / n) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b);
+          }
+          if (over()) yield;
         }
         if (!idx.length && n === 1) break;
         const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(idx); lods.push(q);
-        if (n === 1) for (const k of idx) box.expandByPoint(pA.fromArray(P, k * 3));
+        if (n === 1) { if (over()) yield; for (let q = 0; q < idx.length; q++) { box.expandByPoint(pA.fromArray(P, idx[q] * 3)); if ((q & 8191) === 8191 && over()) yield; } }
         q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
         if (over()) yield;
       }

@@ -8,14 +8,17 @@
 //   shells, rocky shore clusters and tide pools, beach grass; wooden docks; ground painters; far (low-poly) islands.
 // Shared geometries and materials live for the whole session (they are small); per-island meshes are disposed by the
 // island's dispose().
+import { cutMesh } from './hullcut.js';   // nothing of the sea inside a hull
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial, twinMaterial, tideOn } from './shared.js';
+export { twinMaterial };
 import { LOOK } from './ocean.js';
 import { SEA, TIDE_SEA, TW_SEA_GLSL } from './sealevel.js';   // the tide: the swash goes with it
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 import { shadowNear, lodSplit, frameBudget } from './lod.js';
+import { SKYLINE, VIEW } from './skyline.js';   // what the land hides from where you stand
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
-import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
+import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd, ringOn } from './islands/common.js';
 import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
 import { rockDefs } from './rock-kit.js';
 import { COLD_UNI, COLD_HEAD, COLD_DEEP } from './cold-rock.js';   // what grows on rock under the north's water
@@ -76,10 +79,10 @@ export class Builder { // accumulates flat-shaded, vertex-coloured triangles (op
   }
 }
 export function tubeGeo(pts, radii, sides = 5, cap = true) {
-  const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0);
+  const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0), N0 = new V3(), T0 = new V3();
   for (let i = 0; i < n; i++) {
     T.subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize();
-    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); B1.crossVectors(T, N1);
+    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); if (i) ringOn(N1, T, N0, T0); N0.copy(N1); T0.copy(T); B1.crossVectors(T, N1);
     for (let k = 0; k < sides; k++) { const a = (k / sides) * TAU, c = Math.cos(a) * radii[i], s = Math.sin(a) * radii[i]; pos.push(pts[i].x + N1.x * c + B1.x * s, pts[i].y + N1.y * c + B1.y * s, pts[i].z + N1.z * c + B1.z * s); }
   }
   for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const a = i * sides + k, b = i * sides + (k + 1) % sides, c = a + sides, d = b + sides; idx.push(a, b, c, b, d, c); }
@@ -191,10 +194,11 @@ export function mats() {
         float across = vSw.x, along = vSw.y, reach = vSw.z;
         float ph = fract(uTime * 0.085 + along * 0.004 + swN(vec2(along * 0.012, 3.0)) * 0.7);
         float up = ph < 0.25 ? smoothstep(0.0, 0.25, ph) : 1.0 - smoothstep(0.25, 1.0, ph);
-        float front = -0.7 + (reach + 0.7) * up;
+        float front = -0.7 + (reach * (0.5 + 0.5 * swN(vec2(along * 0.11, 9.0))) + 0.7) * up;   // (in tongues: no two metres of a beach are reached alike)
         float n1 = swN(vec2(along * 0.5, across * 1.4 - uTime * 0.15)), n2 = swN(vec2(along * 1.9 + 7.0, across * 2.7));
         float edge = front + (n1 - 0.5) * 0.55;
         float lace = (1.0 - smoothstep(0.0, 0.28 + 0.2 * up, abs(across - edge))) * (0.55 + 0.45 * smoothstep(0.2, 0.42, n2));
+        lace *= mix(1.0, smoothstep(0.42, 0.75, n1 * 0.5 + n2 * 0.5) * 0.7, smoothstep(0.16, 0.5, ph)) * (1.0 - 0.6 * smoothstep(0.5, 1.0, ph));   // bright while it runs up; then the front stops, breaks into flecks and goes, as the water drains back from it
         float behind = 1.0 - smoothstep(edge - 0.15, edge + 0.05, across);
         float web = smoothstep(0.54, 0.72, swN(vec2(along * 2.6 + uTime * 0.05, across * 2.6))) * behind * (0.25 + 0.35 * (1.0 - up));
         float sheet = behind * 0.16;
@@ -204,7 +208,7 @@ export function mats() {
         a *= vSwK * smoothstep(-1.25, -0.6, across) * (1.0 - smoothstep(reach + 0.2, reach + 0.6, across));
         vec4 diffuseColor = vec4(mix(uFoam * 0.82 + vec3(0.02, 0.06, 0.07), uFoam, max(lace, web)), a);`);
   };
-  swash.customProgramCacheKey = () => 'isle-swash';
+  swash.customProgramCacheKey = () => 'isle-swash'; cutMesh(swash);
   const water = makeToonMaterial({ color: '#4fb8b8', key: 'isle-pool' }); water.transparent = true; water.opacity = 0.72; water.depthWrite = false;
   // Tide pool water (tide-pools.js sets POOL.fill: 1 at low tide, 0 at high water): you look through it at a sandy, weedy floor
   // that moves with the view (parallax), caustics play on the floor, the edge pulls back as the pool drains, and the surface
@@ -318,21 +322,29 @@ libAdd('coconut', () => { // a husk: longer than it is wide, a little three-corn
   return new Builder(4).add(g, mat(0, 0.14, 0, 0, 0, 0, 0.15), (q) => c.copy(low).lerp(top, sm(0.02, 0.24, q.y)).lerp(end, 0.75 * sm(0.1, 0.18, q.z)).multiplyScalar(1 + 0.12 * Math.sin(Math.atan2(q.y - 0.14, q.x) * 9))).geometry();
 }, 'solid', false);
 
+/** The green shaft a palm's fronds come out of (their sheaths, wrapped round the bud): it closes the trunk, which was an open pipe with the crown afloat a
+ *  hand's breadth over it. below: a point of the trunk under its top; r: the trunk's radius there. Fifteen faces, 45 cm. */
+export function crownShaft(b, top, below, r) {
+  const d = new V3().subVectors(top, below).normalize(), lo = C('#8a7a4a'), hi = C('#7fae58'), tc = new THREE.Color(), q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d);
+  const put = (g, h) => b.add(g, new THREE.Matrix4().compose(top.clone().addScaledVector(d, h), q, new V3(1, 1, 1)), (v) => lerpC(lo, hi, (v.y - top.y + 0.1) / 0.22, tc), { sway: () => 0.16 });
+  put(new THREE.CylinderGeometry(r * 1.32, r * 1.02, 0.22, 5, 1, true), 0); put(new THREE.ConeGeometry(r * 1.32, 0.32, 5, 1, true), 0.27);
+}
 function palmGeo(seed, H, lean, nf, bend = 0.12) { // a coconut palm: an S-curved trunk with a flared base, ringed bark, a crown of fronds, a few dead ones hanging, nuts
   const b = new Builder(seed), rng = b.rng, WOOD = C('#a2704a'), WOOD_D = C('#7d5236'), WOOD_L = C('#c89868'), tc = new THREE.Color();
   const pts = [], rad = [], wig = rng() * 6, bd = (rng() < 0.5 ? -1 : 1) * bend;
-  for (let i = 0; i <= 10; i++) {
-    const t = i / 10, o = lean * Math.pow(t, 1.5) * H * 0.55 + Math.sin(t * 3.4 + wig) * bd * H * 0.5 * t, w = Math.sin(t * 2.3 + wig * 1.7) * bend * H * 0.35 * t;
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8, o = lean * Math.pow(t, 1.5) * H * 0.55 + Math.sin(t * 3.4 + wig) * bd * H * 0.5 * t, w = Math.sin(t * 2.3 + wig * 1.7) * bend * H * 0.35 * t;
     pts.push(new V3(o, -0.5 + t * (H + 0.5), w)); rad.push(0.27 - 0.1 * t + (i === 0 ? 0.16 : i === 1 ? 0.05 : 0) + 0.015 * Math.sin(i * 1.7 + wig));
   }
-  const top = pts[10], ring = 0.36 / (0.6 + H / 14);
+  const top = pts[8], ring = 0.36 / (0.6 + H / 14);
   b.add(tubeGeo(pts, rad, 6, false), null, (v) => lerpC((Math.floor(v.y / ring) & 1) ? WOOD_D : WOOD, WOOD_L, v.y / H * 0.5, tc), { sway: (v) => Math.pow(Math.max(0, v.y / H), 2) * 0.16 });
+  crownShaft(b, top, pts[7], rad[8]);
   const gA = C('#4fa05a'), gB = C('#a6dc72'), gC = C('#6dc06a'), gD = C('#3f8a52'), dead = C('#9a7a45'), deadT = C('#6f5632'), FL = 2.7 + 0.2 * H;
   const fr = (a, L, droop, young, col0, col1, wide = 1) => {
     const dx = Math.sin(a), dz = Math.cos(a), cen = [], sd = [], hw = [];
     for (let j = 0; j <= 7; j++) {
       const s = j / 7;
-      cen.push(new V3(top.x + dx * L * s * (young ? 0.45 : 1), top.y + 0.3 + L * ((young ? 0.95 : 0.5) * s - droop * 0.62 * s * s), top.z + dz * L * s * (young ? 0.45 : 1)));
+      cen.push(new V3(top.x + dx * L * s * (young ? 0.45 : 1), top.y + (young ? 0.34 : 0.2) + L * ((young ? 0.95 : 0.5) * s - droop * 0.62 * s * s), top.z + dz * L * s * (young ? 0.45 : 1)));
       sd.push(new V3(dz, 0, -dx)); hw.push(0.15 * L * wide * (young ? 0.8 : 1) * (1 - 0.25 * s * s));
     }
     frond(b, { cen, side: sd, hw, cell: 'frond', col: (v, s) => lerpC(col0, col1, s * 0.8 + (young ? 0 : 0.1), tc), sway: (v) => 0.16 + 0.45 * v.distanceTo(top) / L });
@@ -482,7 +494,8 @@ for (const k of ['pebbles', 'shell', 'seaweed', 'coconut']) KIND_OF[k] = 'flat';
 for (const [k, d] of [['pebbles', 170], ['shell', 150], ['coconut', 190], ['seaweed', 280], ['flowers', 270], ['fern', 450], ['undergrowthB', 700]]) Object.assign(LIB[k], { makeLod: () => libGeo(k).geo, farD: d, gone: true });
 /** Declare the kind of a new prop key (rock-kit.js and any later prop library call this). opt overrides the kind's defaults (sink, tiltK, dy, share). */
 export function setKind(key, kind, opt = null) { KIND_OF[key] = kind; if (opt) KIND_OVER[key] = opt; if (FOOT[key]) delete FOOT[key]; }
-const KIND_OVER = {}, FOOT = {};
+const FOOT = {}, KIND_OVER = { fern: { tiltK: 0.7 } };   // a fern on a bank leans out with the slope: set level, its rosette stood on the fall line like a table
+
 /** { r, y0, top, kind, tiltK, dy, sink } of a prop key: its footprint radius at scale 1 and how it sits on the ground. */
 export function footOf(key) {
   let f = FOOT[key]; if (f) return f;
@@ -543,7 +556,7 @@ export class Scatter {
       // the base is a flat disc: lay it in the plane of the ground, at the lowest dip, then bury it by a share of the height
       const ys = s * sy, sink = o.sink ?? f.sink;
       y = o.dy !== undefined ? hc + res + o.dy : hc + res + ys * (-sink * (f.top - f.y0) - f.y0);   // an explicit dy keeps the old meaning (origin that far under the plane)
-    } else y = lo + (o.dy ?? f.dy);
+    } else y = (f.kind === 'cover' && k > 0 ? lo + (hc + res - lo) * k : lo) + (o.dy ?? f.dy);   // (a plant that leans with the ground stands on it; one that stands level goes down to the lowest of it)
     if (k > 0 && (gx || gz)) {
       const ny = 1 / Math.hypot(gx, 1, gz), nx0 = -gx * ny, nz0 = -gz * ny;
       let nx = nx0 * k, nz = nz0 * k; const nyy = 1 - k + ny * k, l = Math.hypot(nx, nyy, nz); nx /= l; nz /= l;
@@ -853,11 +866,29 @@ export const GULL = { make: null };   // set by birds.js (which cannot be import
  * Seabirds wheeling over a spot: n gulls on tilted circles. Adds an InstancedMesh to group and returns update(dt, t).
  * o: { x, z, y (mean height), r (mean circle radius), spread }
  */
+/** A gull for far off: corners closer together than `cell` m made one, about a quarter of the triangles. At GULL_FAR m she is some five pixels across on a 4K screen (at 220 m her wings were seen to be narrower). */
+const GULL_FAR = 600;
+function plainer(g, cell) {
+  const P = g.attributes.position.array, C = g.attributes.color.array, W = g.attributes.aSway.array, ix = g.index.array, at = new Map(), id = [], pos = [], col = [], sw = [], n = [], idx = [], had = new Set();
+  for (let i = 0; i < P.length / 3; i++) {
+    const k = `${Math.round(P[i * 3] / cell)},${Math.round(P[i * 3 + 1] / cell)},${Math.round(P[i * 3 + 2] / cell)}`; let j = at.get(k);
+    if (j === undefined) { at.set(k, j = n.length); n.push(0); sw.push(0); pos.push(0, 0, 0); col.push(0, 0, 0); }
+    n[j]++; sw[j] += W[i]; for (let c = 0; c < 3; c++) { pos[j * 3 + c] += P[i * 3 + c]; col[j * 3 + c] += C[i * 3 + c]; } id.push(j);
+  }
+  for (let j = 0; j < n.length; j++) { sw[j] /= n[j]; for (let c = 0; c < 3; c++) { pos[j * 3 + c] /= n[j]; col[j * 3 + c] /= n[j]; } }
+  for (let i = 0; i < ix.length; i += 3) { const a = id[ix[i]], b = id[ix[i + 1]], c = id[ix[i + 2]], k = [a, b, c].sort((x, y) => x - y).join(); if (a === b || b === c || a === c || had.has(k)) continue; had.add(k); idx.push(a, b, c); }
+  const f = new THREE.BufferGeometry(), F = THREE.Float32BufferAttribute; f.setAttribute('position', new F(pos, 3)); f.setAttribute('color', new F(col, 3)); f.setAttribute('aSway', new F(sw, 1)); f.setIndex(idx); f.computeVertexNormals(); f.computeBoundingSphere(); return f;
+}
 export function birds(group, n, o, rng = Math.random) {
-  const e = libGeo('gull'), im = new THREE.InstancedMesh(e.geo, mats().flap, n); im.name = 'isle-gulls'; im.frustumCulled = false; freezeMatrix(im);
+  const e = libGeo('gull'); if (!e.far) e.far = e.geo.attributes.aSway && e.geo.index ? plainer(e.geo, 0.1) : e.geo;
+  const im = new THREE.InstancedMesh(e.far, mats().flap, n); im.name = 'isle-gulls'; freezeMatrix(im);   // (as from far off, until the first frame says how near you are)
   const B = []; for (let i = 0; i < n; i++) B.push({ r: o.r * (0.5 + rng()), y: o.y + (rng() - 0.5) * (o.spread ?? 10), ph: rng() * TAU, w: (0.12 + rng() * 0.12) * (rng() < 0.5 ? -1 : 1), cx: o.x + (rng() - 0.5) * o.r * 0.6, cz: o.z + (rng() - 0.5) * o.r * 0.6, s: 0.9 + rng() * 0.4 });
+  if (!e.geo.boundingSphere) e.geo.computeBoundingSphere();
+  { const c = new V3(o.x, o.y, o.z); let r = 0; for (const b of B) r = Math.max(r, Math.hypot(Math.hypot(b.cx - c.x, b.cz - c.z) + b.r, Math.abs(b.y - c.y) + 1.5)); im.boundingSphere = new THREE.Sphere(c, r + 3); }   // (a flock behind you is not drawn)
   group.add(im);
+  const ease = () => { const c = im.boundingSphere, M = im.matrixWorld.elements, d = VIEW.on ? (Math.hypot(c.center.x + M[12] - VIEW.x, c.center.y + M[13] - VIEW.y, c.center.z + M[14] - VIEW.z) - c.radius) / VIEW.lens : 0; im.geometry = d > GULL_FAR * (im.geometry === e.far ? 0.97 : 1.03) ? e.far : e.geo; };
   const update = (dt, t) => {
+    if (dt) ease();
     for (let i = 0; i < n; i++) {
       const b = B[i], a = b.ph + t * b.w, x = b.cx + Math.sin(a) * b.r, z = b.cz + Math.cos(a) * b.r, hd = a + (b.w > 0 ? Math.PI / 2 : -Math.PI / 2);
       _e.set(0, hd, (b.w > 0 ? -0.35 : 0.35), 'YXZ'); _q.setFromEuler(_e);
@@ -1101,7 +1132,7 @@ function farSurfMat() {
         ${HAZE_GLSL}`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( uFoam * 0.95, opacity );')
         .replace('#include <fog_fragment>', `#include <fog_fragment>
         { vec3 twHr = vSw - cameraPosition; float twHd = length(twHr);
-          float twHk = max(smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, vSw.y)) * uHazeP.z, twFarHaze(twHd, -twHr.y / max(twHd, 0.001), smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, 0.0))));
+          float twHk = max(twAirK(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, vSw.y)) * uHazeP.z, twFarHaze(twHd, -twHr.y / max(twHd, 0.001), twAirK(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, 0.0))));
           if (twHk > 0.002) gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(twHazeCol(twHr / max(twHd, 0.001)), 1.0)).rgb, twHk); }`);
     };
     SURF.customProgramCacheKey = () => 'isle-farsurf4';
@@ -1178,7 +1209,7 @@ export function farProps(points, kind = 'palm') {
 
 /** Dispose every geometry under root that is not a shared library geometry. */
 export function disposeTree(root) {
-  const shared = new Set(Object.values(LIB).map((e) => e.geo).filter(Boolean));
+  const shared = new Set(Object.values(LIB).flatMap((e) => [e.geo, e.far]).filter(Boolean));
   root.traverse((o) => { if (o.geometry && !shared.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
 }
 
@@ -1208,8 +1239,8 @@ const PLUME_VERT = /* glsl */`
     vec3 p = vec3((position.y - 0.5 + wob) * uSpread * (0.3 + f) + uWind.x * uRise * f * f, uRise * f, (position.z - 0.5 - wob) * uSpread * (0.3 + f) + uWind.y * uRise * f * f);
     vec4 wp = modelMatrix * vec4(p, 1.0), mv = viewMatrix * wp; vec3 cr = wp.xyz - cameraPosition;
     float hd = length(cr), d = max(-mv.z, 0.5), rw = mix(uSize.x, uSize.y, f) * (0.85 + 0.3 * position.y) * uPx * projectionMatrix[1][1] / d, r = clamp(rw, 1.5, 900.0);
-    float hk = smoothstep(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z;
-    float foot = twFarHaze(hd, -cr.y / max(hd, 0.001), smoothstep(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, 0.0)));
+    float hk = twAirK(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z;
+    float foot = twFarHaze(hd, -cr.y / max(hd, 0.001), twAirK(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, 0.0)));
     float a = uA * smoothstep(0.0, 0.12, f) * (1.0 - smoothstep(0.35, 1.0, f)) * min(rw / r, 1.0) * smoothstep(1.0, 5.0, d) * (1.0 - foot) * smoothstep(uTwSea - 0.8, uTwSea + 0.1, cameraPosition.y);
     vec3 c = mix(uCol, uHzCol, 0.25) * mix(1.0, 0.1, uNight) * (0.92 + 0.14 * position.z);
     vC = vec4(mix(c, twHazeCol(cr / max(hd, 0.001)), clamp(hk, 0.0, 1.0)), a);
@@ -1300,7 +1331,11 @@ export function* finishIsland(K, far) {
   const cover = K.sc.cover; let coverOff = false;
   if (cover.length) ups.push(() => { const uw = SHARED.uw.value.x > 0.5; if (uw !== coverOff) { coverOff = uw; for (let i = 0; i < cover.length; i++) { const sp = cover[i].userData.lodSplit; if (sp) sp.hide(uw); else cover[i].visible = !uw; } } });
   const lods = K.sc.lodSets;
-  if (lods.length) ups.push((dt, t, focus) => { if (focus) for (let i = 0; i < lods.length; i++) lods[i].update(focus); });
+  if (lods.length) {   // a few sets a frame, so walking about never copies and sends them all at once
+    const at = new V3(), PACK = 5; let next = 0;
+    ups.push((dt, t, focus) => { if (!focus) return; at.copy(focus); const L = lods.length; let left = PACK; for (let j = 0, s0 = next; j < L; j++) { const i = (s0 + j) % L; if (lods[i].update(focus, left > 0) && --left === 0) next = (i + 1) % L; } });
+    K.disposers.push(SKYLINE.watch(() => { if (!SKYLINE.ok) for (let i = 0; i < lods.length; i++) lods[i].reveal(at); }));
+  }
   if (OPEN.get(K.I.id) === K.disposers) OPEN.delete(K.I.id);
   const res = {
     group, far, obstacles: K.obstacles, boxes: K.boxes, walk: K.walk, landmarks: K.landmarks, docks: K.docks, anchors: K.anchors,

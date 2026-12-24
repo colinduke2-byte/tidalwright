@@ -19,6 +19,7 @@
 // (one draw call per kind), matrices written straight into the instance arrays, nothing allocated per frame
 // once a cell is built; far cells are dropped and wrecks beyond 900 m are disposed.
 import * as THREE from 'three';
+import { ringOn } from './islands/common.js';
 import { wreckLook } from './coral-look.js';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { zones as regionZones, wrecks as regionWrecks, onWorldChange, life as regionLife } from './region.js';
@@ -198,10 +199,10 @@ class Mesher {
   }
 }
 function tubeGeo(pts, radii, sides = 5, cap = true) {
-  const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0);
+  const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0), N0 = new V3(), T0 = new V3();
   for (let i = 0; i < n; i++) {
     T.subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize();
-    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); B1.crossVectors(T, N1);
+    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); if (i) ringOn(N1, T, N0, T0); N0.copy(N1); T0.copy(T); B1.crossVectors(T, N1);
     for (let k = 0; k < sides; k++) { const a = (k / sides) * TAU, c = Math.cos(a) * radii[i], s = Math.sin(a) * radii[i]; pos.push(pts[i].x + N1.x * c + B1.x * s, pts[i].y + N1.y * c + B1.y * s, pts[i].z + N1.z * c + B1.z * s); }
   }
   for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const a = i * sides + k, b = i * sides + (k + 1) % sides, c = a + sides, d = b + sides; idx.push(a, b, c, b, d, c); }

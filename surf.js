@@ -13,6 +13,7 @@
 //   surf.strengthAt(l, i, t) tests: the break strength the shader gives station i of line l (CPU copy of the shader's rule)
 // Look only: nothing here touches heightAt, the boat or the sailing. Nothing is updated per frame on the CPU: the time
 // and the swell come from the ocean's own uniforms.
+import { cutMesh } from './hullcut.js';   // nothing of the sea inside a hull
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
 import { WAVEFIELD_GLSL, FIELD_WAVES } from './wavefield.js';
@@ -183,7 +184,7 @@ function surfMaterial(ocean) {
   const uSurfB = { value: new THREE.Vector4(SURF.set, SURF.setLow, SURF.jitter, SURF.boreRun) };
   const uSurfC = { value: new THREE.Vector4(SURF.lipH, SURF.splashH, SURF.boreH, SURF.lift) };
   const uSurfD = { value: new THREE.Vector4(0, 0, SURF.dive, SURF.rows[SURF.rows.length - 1]) };
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uWaveA: U.uWaveA, uWaveB: U.uWaveB, uWavePh: U.uWavePh ?? { value: new Array(NWS).fill(0) }, uWaveN: U.uWaveN, uT: U.uT, uFocus: U.uFocus, uFldA: U.uFldA, uFldB: U.uFldB, uFldC: U.uFldC, uFldR: U.uFldR, uFldS: U.uFldS, uTwSea: U.uTwSea, uTwFlow: U.uTwFlow, uSurfA, uSurfB, uSurfC, uSurfD,
@@ -246,7 +247,7 @@ ${FOAM_GLSL}`)
   };
   mat.customProgramCacheKey = () => 'tw-surf';
   mat.userData.uniforms = { uSurfA, uSurfB, uSurfC, uSurfD };
-  return mat;
+  return cutMesh(mat);
 }
 
 /** The surf: breaker ribbons on every known reef crest. */

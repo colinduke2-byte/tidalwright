@@ -9,7 +9,7 @@
 import { K } from './room-kit.js';
 import { lin, mul, mixc, rnd, C } from './room-goods.js';
 import { openPlace, lampLit } from './town-rooms.js';
-import { mountFish } from './mounted-fish.js';
+import { mountFish, cutFish } from './mounted-fish.js';
 
 const TAU = Math.PI * 2;
 
@@ -147,6 +147,7 @@ export function trophyPlace(t) {
   function* lay(G) {
     const { P, as } = G;
     for (const m of mounts) {
+      if (m.id) yield* cutFish(m.id);
       const high = lv === 2 && m.n > 2 ? 0.56 : m.len > 1.9 ? Math.min(0.98, HIGH) : HIGH, L = m.len, s = P.mark(), got = m.id && mountFish(G, m.id, { x: m.x, y: m.y, z: m.z + 0.075, len: L, high: high * 0.96 }), h = Math.min(high, Math.max(0.32, got ? got.h * 0.78 : L * 0.36)), w = Math.max(L * 0.72, got ? got.w * 0.86 : L * 1.02), c = mul(OAK, 0.86 + 0.24 * rnd(m.n, 5)); void s;
       P.push(m.x, m.y, m.z, 0, Math.PI / 2); as(K.wood, () => { const o = { sx: w / 2, sz: h / 2, cols: [mul(c, 0.7), mul(c, 0.8), mul(c, 1.15), c] }, r = 1; P.lathe(0, 0, 0, [[r, 0], [r, 0.045], [r - 0.045, 0.064], [r - 0.08, 0.064], [0, 0.064]], 28, c, { ...o, exact: true }); }, m.n); P.pop();
       // its plate, on the wall under it, with two pins; an empty board has its hooks
@@ -174,7 +175,7 @@ export function trophyPlace(t) {
  *  them is the building's own; its colour is on them already. */
 const POOLED = [['garibaldi', 'coraltrout'], ['queenangel', 'yellowtail'], ['bluetang', 'queentrigger'], ['sardine', 'sardine'], ['squirrelfish', 'snapper']], WATER = lin('#2a8f98');
 export function poolPlace(a) {
-  const { lv, f, fish } = a; function* lay(G) { const { P } = G; for (const [i, q] of fish.entries()) { const id = POOLED[q.k % 5][q.L > 0.38 ? 1 : i % 2]; P.push(q.x, q.y, q.z, q.ry + Math.PI / 2); mountFish(G, id, { x: 0, y: 0, z: 0, len: q.L, high: q.L * 0.62, plain: q.L < 0.5, round: true, middle: true, tint: (c) => mixc(c, WATER, q.sunk ?? 0.22) }); P.pop(); if (i % 2 || q.L > 0.4) yield; } }
+  const { lv, f, fish } = a; function* lay(G) { const { P } = G; for (const [i, q] of fish.entries()) { const id = POOLED[q.k % 5][q.L > 0.38 ? 1 : i % 2]; yield* cutFish(id, q.L < 0.5); P.push(q.x, q.y, q.z, q.ry + Math.PI / 2); mountFish(G, id, { x: 0, y: 0, z: 0, len: q.L, high: q.L * 0.62, plain: q.L < 0.5, round: true, middle: true, tint: (c) => mixc(c, WATER, q.sunk ?? 0.22) }); P.pop(); if (i % 2 || q.L > 0.4) yield; } }
   const tanks = lv === 3 ? [[-2.8, 2.1, -5.6, 1.1], [2.8, 2.1, -5.6, 1.1]] : [[0, 2.4, 0.5, 0.5]];
   return openPlace({ f, box: { X0: -30, X1: 30, Z0: -30, Z1: 30, fl: -3, h: 9, open: true, sky: 0.42, moon: 0.08 }, lamps: tanks, wins: tanks.map((t) => [t[0], t[1], t[2] + 1.4, 0, -1, 1.5]), lay, show: 30 }, 'aquarium-fish');
 }

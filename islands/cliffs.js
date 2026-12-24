@@ -145,10 +145,10 @@ export function shape(I) {
   const STRATA = strata({ ...LAND.strata, bands: LAND.strata.bands.map((c) => S.C(c)) });
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
-    // the harbour banks (not the head beach): the turf runs down to about half a metre above the sea, leaving a narrow strand,
+    // the harbour banks (not the head beach): the turf runs down to about 0.7 m above the sea (higher than the swash climbs: its foam lay on the grass), leaving a narrow strand,
     // so the tide's wet band shows as a strip at the water and not as a wide grey foreshore under the street
     if (h > 0.25 && h < 2.5) { const g = geo(x, z), bank = sm(0.25, 0.6, g.bay) * sm(0.06, 0.16, Math.abs(g.dB));
-      if (bank > 0) out.lerp(paint(x, z, h + 2.5, ny, tc), bank * sm(0.3, 0.65, h + 0.15 * N(x * 0.3, z * 0.3)) * sm(0.6, 0.8, ny)); }
+      if (bank > 0) out.lerp(paint(x, z, h + 2.5, ny, tc), bank * sm(0.52, 0.92, h + 0.15 * N(x * 0.3, z * 0.3)) * sm(0.6, 0.8, ny)); }
     if (h > 12) out.lerp(heathC, sm(0.25, 0.7, N(x * 0.012 + 7, z * 0.012)) * 0.45 * (ny > 0.8 ? 1 : 0));   // heath on the uplands
     if (LANDFORMS.on && h > 2.5 && ny < 0.76) STRATA(x, z, h, ny, out, keepWeight(KEEP.cliffs, x, z));
     return out;
@@ -161,7 +161,7 @@ const atMouth = (shp, x, z) => (shp.streams || []).some((C) => C.falls.some((F) 
 
 const STACK_FORMS = [{ lean: 0.12, taper: 0.3, notch: 0 }, { lean: 0, taper: 0.55, notch: 0 }, { lean: 0.05, taper: 0.2, notch: 0.42 }, { lean: -0.1, taper: 0.35, notch: 0 }, { lean: 0, taper: 0.15, notch: 0.6 }, { lean: 0.16, taper: 0.45, notch: 0 }];
 const P_STACKS_I = (k) => Math.round(Math.abs(k.th * 7.3)) ;   // a stable index from the stack's bearing
-function stackMesh(b, rng, k, H) { // a chalk column in strata, ledges and a grassy cap with guano streaks
+function* stackMesh(b, rng, k, H, pace) { // a chalk column in strata, ledges and a grassy cap with guano streaks
   const bands = [S.C('#ece7da'), S.C('#d9d2c2'), S.C('#f4f0e6'), S.C('#c8c0ad')], cap = S.C('#7da858'), tc = new THREE.Color();
   const layers = Math.ceil((k.h + 3) / 2.6);
   // p14 (I-15): each stack its own form (by its place in the plan, so it is the same every visit): some lean seaward, some taper to
@@ -177,7 +177,7 @@ function stackMesh(b, rng, k, H) { // a chalk column in strata, ledges and a gra
     const geo = S.blobGeo(1, 0.16, i * 3.7 + k.x * 0.01, -0.9);
     b.add(geo, S.mat(k.x + lx * lean + (rng() - 0.5) * 0.8, y + 1.3, k.z + lz * lean + (rng() - 0.5) * 0.8, 0, rng() * TAU, 0, r, top ? 1.6 : 1.55, r * (0.85 + rng() * 0.2)),
       (v) => (top && v.y > y + 2.0 ? cap : tc.copy(bands[i % 4]).multiplyScalar(0.92 + 0.1 * N(v.x * 0.4, v.y * 0.6))), { jitter: 0.06 });
-    geo.dispose();
+    geo.dispose(); if (pace.due()) { yield; pace.resume(); }
   }
   void H;
 }
@@ -205,7 +205,7 @@ export function* build(I, ctx) {
   yield 'harbour';
 
   // sea stacks
-  for (const k of P.stacks) { stackMesh(K.builder, rng, k, H); if (K.pace.due()) { yield; K.pace.resume(); } }
+  for (const k of P.stacks) { yield* stackMesh(K.builder, rng, k, H, K.pace); if (K.pace.due()) { yield; K.pace.resume(); } }
   yield 'stacks';
   // cliff faces along the steep coast (not in the bay), from a contour just above the waterline
   const { lines: cl } = yield* S.traceLines(H, I, 560, 3, K.pace, 0.6);

@@ -37,11 +37,13 @@
 //
 // For the town (agent V): rumours(max) gives plain sentences for the tavern; hear(id) marks what a rumour names as
 // heard (it shows on the map and the compass). For missions: active(), upcoming(days), inEvent(x, z, kind), on(fn).
+import { cutFlat } from './hullcut.js';   // nothing of the sea inside a hull
 import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { ISLANDS, islandNear, zoneAt } from './atlas.js';
 import { moonPhase, MOON_DAYS, SPAWN_HOOKS } from './rarity.js';
 import { keyDirAt } from './sky.js';
+import { turns } from './reward-turns.js';   // one notice at a time
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { SHARED, makeToonMaterial } from './shared.js';
 import { floatOn } from './boatride.js';
@@ -586,7 +588,8 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
   function toast(title, sub = '') { if (queue.length < 6 && !queue.some((q) => q.title === title)) queue.push({ title, sub }); }
   function stepToast(dt) {
     if (toastT > 0) { toastT -= dt; if (toastT <= 0.4 && toastEl.classList.contains('show')) toastEl.classList.remove('show'); if (toastT > 0) return; }
-    const q = queue.shift(); if (!q) return;
+    if (!queue.length || turns.busy()) return;
+    const q = queue.shift();
     toastEl.innerHTML = `<b>${esc(q.title)}</b>${q.sub ? `<span>${esc(q.sub)}</span>` : ''}`; toastEl.classList.add('show'); toastT = 6.5;
   }
 
@@ -607,7 +610,7 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
     uniforms: { uT: domeMat.uniforms.uT, uSeed: domeMat.uniforms.uSeed, uNorth: domeMat.uniforms.uNorth, uAur: { value: 0 }, uRough: { value: 0.05 }, uCam: { value: new THREE.Vector3() } },
     vertexShader: REFL_VERT, fragmentShader: REFL_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
-  const refl = new THREE.Mesh(new THREE.CircleGeometry(900, 48).rotateX(-Math.PI / 2), reflMat);
+  const refl = new THREE.Mesh(new THREE.CircleGeometry(900, 48).rotateX(-Math.PI / 2), cutFlat(reflMat, 'vW'));
   refl.frustumCulled = false; refl.renderOrder = 2; refl.visible = false; refl.name = 'tw-events-reflection'; skyGroup.add(refl);
 
   // birds working (tuna and sardine runs)

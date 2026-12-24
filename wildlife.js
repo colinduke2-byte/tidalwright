@@ -65,6 +65,7 @@ import { saveStore } from './save-store.js';   // Phase 9: files with Steam Clou
 import { warmWater } from './region.js';   // Phase 14: warm-water animals (the turtle) are not found in trouble in the cold north
 import { careDays } from './home-perks.js';   // a better care pen on the Key: shorter stays
 import { homeLayer, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
+import { toolPic } from './shop-pics.js';   // a small picture for each thing on sale
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these; docs/PROGRESSION.md has the income they are measured against)
@@ -1474,7 +1475,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   if (market && market.addTab) market.addTab({ id: 'camera', label: 'Camera', render: () => {
     const d = D(), p = WILD.camera.price, can = state.g.money >= p;
     if (d.cam) return `<div class="twl-tab"><p>You have your camera. Press ${kbd('3')} to take it in hand and click to raise it to your eye, anywhere: at the helm, on deck, ashore, swimming or diving. Dr Quayle, the naturalist, pays for good pictures of animals; places go in the album too. The journal (J) has the album and the requests.</p></div>`;
-    return `<div class="twl-tab"><div class="twm-row"><div class="twm-name"><b>Camera</b><span>A small camera with a fixed lens and a bright optical viewfinder, sealed for spray and for use under water. Take pictures of animals and places for the journal and for Dr Quayle.</span></div>`
+    return `<div class="twl-tab"><div class="twm-row">${toolPic('camera')}<div class="twm-name"><b>Camera</b><span>A small camera with a fixed lens and a bright optical viewfinder, sealed for spray and for use under water. Take pictures of animals and places for the journal and for Dr Quayle.</span></div>`
       + `<div class="twm-val${can ? '' : ' dim'}">${p}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="cam-buy" data-key="cam-buy">Buy</button></div></div>`;
   }, act: (a) => { if (a !== 'cam-buy') return undefined; const r = buyCamera(); return r.ok ? { note: 'The camera is yours. Press 3 to take it in hand, then click to raise it to your eye.' } : { note: r.reason, bad: true }; } });
   const menuEntry = { label: 'Camera', get sub() { return D().cam ? 'Photograph animals and places (tool 3)' : 'Sold at the market stall'; }, run: () => { if (menu && menu.onTitle) return; if (menu && menu.close) menu.close(); setTimeout(() => openCamera(), 0); } };

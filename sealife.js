@@ -9,6 +9,7 @@ import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
 import { worldOf } from './oneworld.js';
 import { isHome, zones as regionZones, inShape, onRegionChange, life as regionLife } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
 import { buildSpeciesGeometry, buildSpeciesMesh, resolveAll, SEALIFE_BEHAVIOURS } from './fishrig.js';
+import { VIEW } from './skyline.js';   // where the camera is, for the plainer far bodies
 import { bendAttr, bendParams } from './swimbend.js';   // turn bend attribute for the far (cheap) fish geometry
 import { POSE, poseGroup, beatHz, tailDriven } from './swimpose.js';   // per-species drawn pitch rate cap (whales pitch slowly)
 import { SEA, shapeOf } from './animalwater.js';   // the sea round the big ones: their wakes, splashes and breath
@@ -100,6 +101,9 @@ function writePose(a, o, x, y, z, yaw, pitch, roll, s) {
 }
 const VIEW_R = 60;        // m: nothing appears, vanishes or jumps closer than this to the focus (horizontal)
 const LOD_D = 26;         // m: small fish (detail 0) beyond this from the focus are drawn with the far geometry
+// Bigger fish too go over to a plainer body with distance, a whole species at once by its nearest one (the instances stay as they are): from EASE1 times its
+// length off to the rings, fins and eyes of a small fish, from EASE2 on to that one's far shape. There what is left out is under half a pixel on 2160 lines.
+const EASE1 = 75, EASE2 = 170, easeN = { t: 0 };
 const _off = [0, 0, 0];
 let drawnOff = null;   // avoid.js: (mesh, slot, out3) -> true when that drawn animal is displaced from its scripted pose (hit tests use where it is drawn)
 const BIG_SPAWN_L = 6;   // m: animals this long are not placed inside one another (Population.crowded)
@@ -256,6 +260,7 @@ class Population {
       this.phase[i] = r() * 100; this.arcNext[i] = 1 + r() * 5;
     }
     this.reach = Math.max(sp.length, this.halfW * 2, this.halfH * 2) * maxS * 1.2 + 1;   // m: how far a body (with its swimming bend) reaches from the animal's position; for bound()
+    this.len = sp.length * maxS; this.plain = [null, null, null]; this.easeAt = 0;
     this.groups = [];
     for (let g = 0; g < B.groups; g++) {
       const i0 = g * B.count, members = []; for (let k = 0; k < B.count; k++) members.push(i0 + k);
@@ -287,6 +292,7 @@ class Population {
     }
     this.idle = 0;
     const tri = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+    this.plain[0] = this.mesh.userData.fine = this.mesh.geometry; this.easeAt = 0;
     this.triEach = this.far ? tri(this.far.geometry) * 0.7 + tri(this.mesh.geometry) * 0.3 : tri(this.mesh.geometry);
     return performance.now() - t0;
   }
@@ -295,6 +301,7 @@ class Population {
     if (!this.mesh) return;
     for (const g of this.groups) this.hide(g, F, 0);
     const m = this.mesh;
+    m.geometry = this.plain[0]; for (let i = 1; i < 3; i++) { this.plain[i]?.dispose(); this.plain[i] = null; } this.easeAt = 0;
     m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial?.dispose(); m.dispose?.();
     if (this.far) { this.far.removeFromParent(); this.far.geometry.dispose(); this.far.dispose?.(); }
     this.mesh = this.far = this.swimAttr = this.farSwim = this.bendAttr = this.farBend = null;
@@ -979,8 +986,21 @@ class Population {
     }
     this.bound(this.mesh, x0, y0, z0, x1, y1, z1);
     if (!this.mesh.visible) return;   // nobody present: not drawn, so nothing to upload (the arrays above stay current for avoid.js)
+    if (VIEW.on && (this.sp.detail ?? 1) > 0 && this.sp.family !== 'seal') this.ease(Math.hypot(Math.max(x0 - VIEW.x, 0, VIEW.x - x1), Math.max(y0 - VIEW.y, 0, VIEW.y - y1), Math.max(z0 - VIEW.z, 0, VIEW.z - z1)) / VIEW.lens);
     this.mesh.instanceMatrix.needsUpdate = true;
     this.swimAttr.needsUpdate = true; this.bendAttr.needsUpdate = true; if (this.archAttr) this.archAttr.needsUpdate = true;
+  }
+  /** Its body for the nearest one d metres off (EASE1, EASE2). The plainer ones are made when first asked for, one a frame of all species. */
+  ease(d) {
+    const D = Math.max(30, EASE1 * this.len), E = Math.max(70, EASE2 * this.len), at = this.easeAt, to = d > E * (at > 1 ? 0.97 : 1.03) ? 2 : d > D * (at > 0 ? 0.97 : 1.03) ? 1 : 0;
+    if (to === at) return;
+    if (!this.plain[to]) {
+      const t = performance.now(); if (t - easeN.t < 6) return; easeN.t = t;
+      const G = this.plain[0], g = this.plain[to] = to === 1 ? buildSpeciesGeometry(Object.assign(Object.create(this.sp), { detail: 0 })) : buildSpeciesGeometry(this.sp, true);
+      for (const k of ['aSwim', 'aBend', 'aArch', 'aLand', 'aGait']) if (G.attributes[k]) g.setAttribute(k, G.attributes[k]);
+      if (!G.boundingBox) G.computeBoundingBox(); g.boundingBox = G.boundingBox; if (!G.boundingSphere) G.computeBoundingSphere(); g.boundingSphere = G.boundingSphere;   // (who asks how big it is hears the same)
+    }
+    this.easeAt = to; this.mesh.geometry = this.plain[to];
   }
   // Performance: a sphere around the animals that are present, so the mesh is skipped when the school is behind the camera
   // and in the sun's shadow pass when it is outside the shadow box (the meshes used to be drawn always).

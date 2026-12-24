@@ -49,6 +49,7 @@ import { createWaterspouts } from './waterspouts.js';
 import { createSqualls, SQUALL } from './squalls.js';
 import { WET, stepWet, SNOW, stepSnow, snowRime } from './wet.js';
 import { HULL } from './ocean.js';
+import { cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import { createWisps } from './foamtex.js';
 import { seamless } from './noise.js';
 
@@ -527,7 +528,7 @@ function createSmoke(look) {
 // ───────────────────────── Spindrift: spray torn off the crests in a hard wind ─────────────────────────
 const SPRAY_N = 140;
 function createSpindrift(look, ocean) {
-  const W = createWisps(SPRAY_N, { name: 'tw-spindrift', night: SHARED.night }), { pos, vel, life, uniforms } = W;   // (foamtex.js)
+  const W = createWisps(SPRAY_N, { name: 'tw-spindrift', night: SHARED.night }), { pos, vel, life, uniforms } = W; cutAir(W.mesh.material, 'aP');   // (foamtex.js)
   let next = 0, debt = 0, alive = 0, seed = 4242;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   return {

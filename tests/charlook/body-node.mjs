@@ -75,6 +75,23 @@ const ok = (name, cond, info = '') => { n++; if (cond) console.log('ok  ', name)
   ok('every hair style is in the maker\'s table', CH.HAIR_STYLES.every((h) => LK.LOOK_TABLE.hairStyles.some((x) => x[0] === h)));
 }
 
+// ---- shorts and trousers are one garment: each leg keeps to its own side of the middle, the bare leg stays well inside the
+// cloth above the hem, and cloth that meets at the middle does so on the pelvis alone (or the fork would tear in a stride)
+{
+  const near = (c, h) => Math.abs(c[0] - h.r) + Math.abs(c[1] - h.g) + Math.abs(c[2] - h.b) < 0.12, SK = new THREE.Color('#f0b888'), bad = [];
+  for (const legs of ['shorts', 'trousers', 'slops']) for (const roll of [true, false]) for (const build of Object.keys(CH.BUILDS)) for (const lod of [0, 1]) {
+    const r = CH.buildCharacter({ legs, roll, build, feet: 'bare', kit: false, hat: false, palette: { skin: '#f0b888', shorts: '#2040c0' } }), g = r.geometries[lod], p = g.attributes.position, c = g.attributes.color, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    const limb = CH.BUILDS[build].limb; let cross = 0, poke = 0, tear = 0;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), b = r.bones[si.getX(i)].name, side = r.bones[si.getY(i)].name, w = sw.getY(i), hip = b === 'hip' || (b === 'pelvis' && side === 'hip');
+      if ((b === 'hip' || b === 'knee') && y < 0.7 && y > 0.28) { const s = Math.sign(r.bones[si.getX(i)].getWorldPosition(new THREE.Vector3()).x); if (x * s < 0.0005) cross++; if (y > 0.54 && near([c.getX(i), c.getY(i), c.getZ(i)], SK) && Math.abs(Math.abs(x) - 0.095) > 0.056 * limb) poke++; }
+      if (hip && Math.abs(x) < 1e-5 && w > 0) tear++;
+    }
+    if (cross || poke || tear) bad.push([legs, roll, build, lod, cross, poke, tear]);
+  }
+  ok('shorts and trousers: legs apart, no skin through, whole at the fork', !bad.length, bad.slice(0, 6));
+}
+
 // ---- the wardrobe: each coat is its own cut, and the item text's wear is painted
 {
   const tri = (id) => CH.buildCharacter(LK.lookOpts({ ...LK.defaultLook(), top: id })).stats.triangles;

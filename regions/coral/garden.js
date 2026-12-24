@@ -87,21 +87,20 @@ export function gardenPlan(ground, ix, iz, clear = null) {
   const Q = L / 4, H = new Float32Array(49); for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) H[i * 7 + j] = ground((ix - 0.25) * L + i * Q, (iz - 0.25) * L + j * Q);   // (how the ground leans, from one grid a cell: asking it four times a coral was most of the cost)
   const nrm = (x, z, k) => { const u = Math.max(0, Math.min(5.99, (x / L - ix + 0.25) * 4)), v = Math.max(0, Math.min(5.99, (z / L - iz + 0.25) * 4)), i = u | 0, j = v | 0, fu = u - i, fv = v - j, A = H[i * 7 + j], Bq = H[i * 7 + 7 + j], Cq = H[i * 7 + j + 1], D = H[i * 7 + 8 + j]; return new V(((A - Bq) * (1 - fv) + (Cq - D) * fv) / Q, 1, ((A - Cq) * (1 - fu) + (Bq - D) * fu) / Q).normalize().lerp(UP, k).normalize(); };
   const wall = sm(0.45, 0.95, slope), light = sm(62, 16, d), grow = N(cx * 0.031 + 11.3, cz * 0.031 - 4.1), mead = N(cx * 0.022 - 7.7, cz * 0.022 + 15.2), face = Math.min(2.6, Math.hypot(1, slope));
-  if (wall > 0.3) {   // a face: fans across the current, whips, plates and lettuce standing out of it, in crowds of one kind and tone
+  if (wall > 0.3) {   // a face: fans across the current, whips, plates and lettuce standing out of it as shelves, in crowds of one kind and tone
     for (let i = 0, n = Math.round((4.6 + 3.6 * r()) * wall * face); i < n; i++) {
       const X = (ix + r()) * L, Z = (iz + r()) * L, q = r(), k = q < 0.42 ? 'fan' : q < 0.6 ? 'whip' : q < 0.6 + 0.2 * light ? 'leaf' : q < 0.7 + 0.2 * light ? 'table' : 'fan', tone = (r() * 5) | 0, m = 2 + ((r() * 3) | 0), ry = Math.atan2(-gx, -gz) + (r() - 0.5) * 0.7;
-      for (let j = 0; j < m; j++) { const a = r() * TAU, o = 1.7 * Math.sqrt(r()), x = X + Math.sin(a) * o, z = Z + Math.cos(a) * o; put(k, x, z, nrm(x, z, k === 'fan' || k === 'whip' ? 0.55 : 0.4), k === 'fan' ? 0.9 + 1.3 * r() * r() + (j ? 0 : 0.5) : k === 'whip' ? 0.8 + 0.8 * r() : 0.45 + 0.55 * r(), k === 'fan' && j % 3 === 1 ? tone + 2 : tone, 1, k === 'fan' ? ry : r() * TAU, 0.05); }
+      for (let j = 0; j < m; j++) { const a = r() * TAU, o = 1.7 * Math.sqrt(r()), x = X + Math.sin(a) * o, z = Z + Math.cos(a) * o; put(k, x, z, nrm(x, z, k === 'fan' || k === 'whip' ? 0.55 : 0.9), k === 'fan' ? 0.9 + 1.3 * r() * r() + (j ? 0 : 0.5) : k === 'whip' ? 0.8 + 0.8 * r() : 0.45 + 0.55 * r(), k === 'fan' && j % 3 === 1 ? tone + 2 : tone, 1, k === 'fan' ? ry : r() * TAU, 0.05); }
     }
   }
   if (wall > 0.3) for (let i = 0, n = Math.round((2 + 2.5 * r()) * wall * face * (0.4 + 0.6 * light)); i < n; i++) {   // and knuckles of coral on it, each with its crown: a face is never bare rock between the fans
     const X = (ix + r()) * L, Z = (iz + r()) * L, R = 0.45 + 0.6 * r(), tone = (r() * 6) | 0, u = nrm(X, Z, 0.35); put('head', X, Z, u, R, tone, 0.8, r() * TAU, 0.12);
-    for (let j = 0, m = 3 + ((r() * 3) | 0); j < m; j++) { const a = j * 2.4 + tone, x = X + Math.sin(a) * R * 1.2, z = Z + Math.cos(a) * R * 1.2, k = j % 3 === 0 ? 'fan' : light > 0.3 ? (j % 3 === 1 ? 'leaf' : 'table') : 'whip'; put(k, x, z, nrm(x, z, 0.5), k === 'fan' || k === 'whip' ? 0.7 + 0.6 * r() : 0.35 + 0.3 * r(), tone + j, 1, k === 'fan' ? Math.atan2(-gx, -gz) + (r() - 0.5) : r() * TAU, 0.06); }
+    for (let j = 0, m = 3 + ((r() * 3) | 0); j < m; j++) { const a = j * 2.4 + tone, x = X + Math.sin(a) * R * 1.2, z = Z + Math.cos(a) * R * 1.2, k = j % 3 === 0 ? 'fan' : light > 0.3 ? (j % 3 === 1 ? 'leaf' : 'table') : 'whip'; put(k, x, z, nrm(x, z, k === 'fan' || k === 'whip' ? 0.5 : 0.9), k === 'fan' || k === 'whip' ? 0.7 + 0.6 * r() : 0.35 + 0.3 * r(), tone + j, 1, k === 'fan' ? Math.atan2(-gx, -gz) + (r() - 0.5) : r() * TAU, 0.06); }
   }
-  if (d > 6) for (const l of ledgesAt(ground, Math.floor(cx / LEDGES.cell), Math.floor(cz / LEDGES.cell), clear)) {   // the ledges (ledges.js) that stand in this cell: plates and heads on their tops, fans and whips off their lips, plate corals in steps down one end
-    if (Math.floor(l.x / L) !== ix || Math.floor(l.z / L) !== iz) continue; const q = mulberry(l.seed), tone = (q() * 5) | 0, side = q() < 0.5 ? -1 : 1, out = (k) => new V(l.ox * k, 1, l.oz * k).normalize(), low = l.y < -45;
+  if (d > 6) for (const l of ledgesAt(ground, Math.floor(cx / LEDGES.cell), Math.floor(cz / LEDGES.cell), clear)) {   // the ledges (ledges.js) that stand in this cell: plates and heads on their tops, fans and whips off their lips; wallgrowth.js the rest)
+    if (Math.floor(l.x / L) !== ix || Math.floor(l.z / L) !== iz) continue; const q = mulberry(l.seed), tone = (q() * 5) | 0, out = (k) => new V(l.ox * k, 1, l.oz * k).normalize(), low = l.y < -45;
     for (let i = 0, n = 3 + Math.round(l.w * 0.9); i < n; i++) { const u = -0.82 + 1.64 * (i + 0.6 * q()) / n, t = q(), k = t < 0.34 ? 'table' : t < 0.6 ? 'leaf' : t < 0.78 ? 'head' : low ? 'whip' : 'stag', p = onLedge(l, u, 0.35 + 0.5 * q()); put(k, p[0], p[2], out(0.12), k === 'head' ? 0.3 + 0.4 * q() : k === 'table' ? 0.6 + 0.6 * q() : 0.4 + 0.4 * q(), tone + (i % 3 === 0 ? 1 : 0), 1, q() * TAU, 0.05, p[1]); }
     for (let i = 0, n = 2 + Math.round(l.w * 0.5); i < n; i++) { const u = -0.75 + 1.5 * (i + q()) / n, p = onLedge(l, u, 0.95); put(q() < 0.7 ? 'fan' : 'whip', p[0], p[2], out(1.1), 0.9 + 0.9 * q(), tone + (i & 1), 1, Math.atan2(l.ox, l.oz) + (q() - 0.5) * 0.8, 0.05, p[1] - 0.1 * l.H); }
-    for (let i = 0, n = 4 + ((q() * 3) | 0), u = side * (0.72 * l.w), fall = l.H / l.D; i < n; i++) { const o = l.D * 0.35 + i * 0.85, s = 1.15 + 0.7 * q() - 0.07 * i, x = l.x + l.tx * (u + side * i * 0.35 * (i & 1 ? 1 : -0.4)) + l.ox * o, z = l.z + l.tz * (u + side * i * 0.35 * (i & 1 ? 1 : -0.4)) + l.oz * o; put('table', x, z, out(0.1), s, tone + 2, 0.9, q() * TAU, 0, ground(x, z) + 0.12 * s * fall); }
   }
   const flat = 1 - wall, hard = sm(-0.12, 0.3, grow + 0.35 * sm(0.06, 0.25, slope));
   if (flat > 0.25 && d < 60) {
@@ -125,10 +124,10 @@ export function gardenPlan(ground, ix, iz, clear = null) {
 
 const SOFTK = { fan: 42, whip: 40, grass: 60 };   // how far a thing of size s shows: 9 m and so many more for each metre of it (62 for the rest). A finger of coral is lost in the water long before a mound is
 /** What stands close round the camera, kind by kind: whole shapes in instances, planned a cell at a time, two cells a frame, the nearest first.
- *  def: { name, cell, reach, fade, cap: { kind: most drawn }, geos(), matOf(kind), plan(ix, iz) -> things, state(p) -> 0 (not drawn) or { reach, k } } */
+ *  def: { name, cell, reach, fade, vy, cap: { kind: most drawn }, geos(), matOf(kind), plan(ix, iz) -> things, state(p) -> 0 (not drawn) or { reach, k } } */
 export function nearField({ scene, camera }, def) {
-  const cells = new Map(), near = {}, stats = { cells: 0, shown: 0, tris: 0, on: false, cellMs: 0, fillMs: 0 }, L = def.cell;
-  let ims = null, group = null, hidden = false, lx = NaN, lz = NaN, dirty = false, was = null, fx = 0, fz = 0;
+  const cells = new Map(), near = {}, stats = { cells: 0, shown: 0, tris: 0, on: false, cellMs: 0, fillMs: 0 }, L = def.cell, vy = def.vy || 0;   // vy: how much a metre up or down counts (on a wall what is far below is not near)
+  let ims = null, group = null, hidden = false, lx = NaN, ly = 0, lz = NaN, dirty = false, was = null, fx = 0, fz = 0;
   /** Has the view turned past what was filled for it? (the view is about 95 degrees wide, what is filled about 155) */
   function turned() { if (!camera.getWorldDirection) return false; camera.getWorldDirection(_f); const l = Math.hypot(_f.x, _f.z); if (l < 0.6) return !!(fx || fz); return !(fx || fz) || (_f.x * fx + _f.z * fz) / l < 0.92; }
   function make() { group = new THREE.Group(); group.name = def.name; ims = {}; const G = def.geos(); for (const k of Object.keys(G)) { if (!k.endsWith('Far')) near[k] = []; const im = new THREE.InstancedMesh(G[k], def.matOf(k), def.lod?.[k] ? def.lod[k][0] : def.cap[k.replace('Far', '')]); im.name = def.name + '-' + k; im.setColorAt(0, W1); im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = !!def.shade; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); ims[k] = im; group.add(im); } scene.add(group); }
@@ -138,10 +137,10 @@ export function nearField({ scene, camera }, def) {
     for (let i = a; i < b; i++) { const o = l[i], e = o.s ? Math.min(edge, 9 + o.s * (SOFTK[o.k] ?? 62)) : edge, v = Math.min(w, e * 0.3), s = 1 - sm(e - v, e, o.d); if (s < 1) { _m.copy(o.m); _m.scale(_s.set(s, s, s)); im.setMatrixAt(i - a, _m); } else im.setMatrixAt(i - a, o.m); im.setColorAt(i - a, o.c); }
     const n = b - a; im.count = n; im.visible = n > 0; if (n) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } stats.shown += n; stats.tris += n * im.geometry.attributes.position.count / 3;
   }
-  function fill(x, z, st) {   // the nearest things of each kind, small at the edge of sight so none pops in
+  function fill(x, y, z, st) {   // the nearest things of each kind, small at the edge of sight so none pops in
     const t0 = performance.now(); for (const k in near) near[k].length = 0;
     camera.getWorldDirection?.(_f); const fl = Math.hypot(_f.x, _f.z), all = !camera.getWorldDirection || fl < 0.6; fx = all ? 0 : _f.x / fl; fz = all ? 0 : _f.z / fl;   // (what lies well behind the camera is left out; looking steeply up or down, nothing is)
-    for (const c of cells.values()) for (const o of c) { const dx = o.x - x, dz = o.z - z; o.d = Math.hypot(dx, dz); if (o.d < (o.s ? Math.min(st.reach, 9 + o.s * (SOFTK[o.k] ?? 62)) : st.reach) && (all || o.d < 6 || dx * fx + dz * fz > 0.2 * o.d)) near[o.k].push(o); }
+    for (const c of cells.values()) for (const o of c) { const dx = o.x - x, dz = o.z - z; o.d = vy ? Math.hypot(dx, dz, (o.y - y) * vy) : Math.hypot(dx, dz); if (o.d < (o.s ? Math.min(st.reach, 9 + o.s * (SOFTK[o.k] ?? 62)) : st.reach) && (all || o.d < 6 || dx * fx + dz * fz > (vy ? 0.2 * Math.hypot(dx, dz) : 0.2 * o.d))) near[o.k].push(o); }
     stats.shown = stats.tris = 0;
     for (const k in near) {
       const l = near[k], max = Math.round(def.cap[k] * st.k), lod = def.lod?.[k]; let edge = st.reach; if (lod || l.length > max) l.sort(byD); if (l.length > max) { edge = l[max].d; l.length = max; }
@@ -159,7 +158,7 @@ export function nearField({ scene, camera }, def) {
       const n = Math.ceil(st.reach / L), ix = Math.floor(p.x / L), iz = Math.floor(p.z / L); let left = 2; const tf = performance.now();   // (one cell when it was dear)
       for (let r = 0; r <= n && left > 0; r++) for (let a = -r; a <= r && left > 0; a++) for (let b = -r; b <= r && left > 0; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const k = (ix + a) * 100003 + iz + b; if (cells.has(k)) continue; const t0 = performance.now(), c = def.plan(ix + a, iz + b); c.ix = ix + a; c.iz = iz + b; cells.set(k, c); left--; dirty = true; if (performance.now() - tf > 1.2) left = 0; stats.cellMs = Math.max(stats.cellMs, performance.now() - t0); }
       if (cells.size > 220) for (const [k, c] of cells) if (Math.abs(c.ix - ix) > n + 2 || Math.abs(c.iz - iz) > n + 2) cells.delete(k);
-      if (dirty && left > 0 || !(Math.hypot(p.x - lx, p.z - lz) < 2.5) || turned()) { fill(p.x, p.z, st); lx = p.x; lz = p.z; dirty = left <= 0; }
+      if (dirty && left > 0 || !(Math.hypot(p.x - lx, p.z - lz, (p.y - ly) * vy) < 2.5) || turned()) { fill(p.x, p.y, p.z, st); lx = p.x; ly = p.y; lz = p.z; dirty = left <= 0; }
       stats.cells = cells.size;
     },
     hide(v = true) { hidden = !!v; if (hidden && group) group.visible = false; },

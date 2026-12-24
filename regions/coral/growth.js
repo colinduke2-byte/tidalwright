@@ -91,7 +91,7 @@ function grass() { const s = new Form(); s.pat = PAT.blade; for (let i = 0; i < 
 
 export const SHAPES = {
   head: () => head([[18, 0.05, -0.12], [18, 0.12], [18, 0.5], [9, 0.9], [9, 1.25]]), headFar: () => head([[12, 0.05, -0.12], [12, 0.2], [6, 0.8]]),
-  table: () => table([[0.04, 0, 0.5, 1, 16], [-0.42, 0.3, 0.28, 0.55, 10]], 5, true), tableFar: () => table([[0.04, 0, 0.5, 1, 10], [-0.42, 0.3, 0.28, 0.55, 6]], 3, false),
+  table: () => table([[0.04, 0, 0.5, 1, 16], [-0.42, 0.3, 0.28, 0.55, 10]], 5, true), tableFar: () => table([[0.04, 0, 0.5, 1, 15], [-0.42, 0.3, 0.28, 0.55, 8]], 3, false),
   stag, stagFar, leaf: () => leaf(9, 5), leafFar: () => leaf(6, 2), fan, whip, grass };
 
 // ---- the surfaces ----
@@ -119,6 +119,8 @@ function sway() {
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if (vCoK.x < 10.5) { float cgR = vCoK.x > 9.5 ? vCoK.y : length(vCoK.yz), cgV = sin(vCoS * 40.0 + vCoO.x * 2.1 + vCoO.y * 1.3); diffuseColor.rgb *= mix(vec3(0.78, 0.70, 0.86), vec3(1.10, 1.06, 0.96), smoothstep(0.05, 0.85, cgR + 0.16 * cgV)) * (1.0 + 0.10 * cgV * vec3(1.0, 0.2, -0.8)); }`);
     coralLook(sh, true);
+    // their rims: shallow, uneven, no two alike (so many stand together that one outline would show)
+    sh.fragmentShader = sh.fragmentShader.replace('float rim = 1.0 - 0.32 * smoothstep(0.2, 0.9, abs(sin(a * 4.3 + vCoS * 9.0))) * 0.55 -', 'float rim = 1.0 - 0.10 * (1.0 + sin(a * (2.1 + 2.3 * fract(vCoS * 5.3)) + vCoS * 31.0)) - 0.07 * smoothstep(0.5, 1.0, abs(sin(a * 8.3 + vCoS * 57.0 + 1.4 * sin(a * 3.1 + vCoS * 17.0)))) -');
     sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', WHIPN).replace('#include <common>', '#include <common>\nuniform float uCgT;').replace('#include <begin_vertex>', SURGE); } }));
 }
 /** Heads, tables, thickets and lettuce coral. */
@@ -135,7 +137,7 @@ function still() {
         float d = smoothstep(0.0, 0.06, m) * k, e = smoothstep(-0.07, -0.01, m) * (1.0 - smoothstep(0.0, 0.05, m)) * k;
         diffuseColor.rgb = mix(diffuseColor.rgb, (lum * 0.62 + 0.03) * mix(vec3(0.86, 1.02, 0.52), vec3(1.16, 0.88, 0.70), smoothstep(0.35, 0.6, b.r)) * (0.72 + 0.56 * b.b), d * 0.86); diffuseColor.rgb = mix(diffuseColor.rgb, lum * vec3(1.42, 1.18, 1.22), e * 0.5);
         cgDead = d;
-        if (id > 11.5) { diffuseColor.rgb *= 0.16 + 0.84 * smoothstep(0.03, 0.42, dot(vColor, vec3(0.33))); float up = smoothstep(0.3, 0.8, cgN.y); diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.45 * smoothstep(0.1, -0.5, cgN.y)), vColor * vec3(1.02, 1.0, 0.86) * (0.42 + 0.7 * b.a * b.a + 0.2 * b.b), up * (0.3 + 0.4 * b.a)); }   // (a ledge: its hollows are black whatever grows there, and the light from above lies on its top)
+        if (id > 11.5) { diffuseColor.rgb *= 0.16 + 0.84 * smoothstep(0.03, 0.42, dot(vColor, vec3(0.33))); float up = smoothstep(0.3, 0.8, cgN.y) * (vCoK.z > 0.5 ? 0.55 : 1.0); diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.45 * smoothstep(0.1, -0.5, cgN.y)), vColor * vec3(1.02, 1.0, 0.86) * (0.42 + 0.7 * b.a * b.a + 0.2 * b.b), up * (0.3 + 0.4 * b.a)); }   // (a ledge: its hollows are black whatever grows there, and the light from above lies on its top)
       }`);
     coralLook(sh);
     sh.vertexShader = sh.vertexShader.replace('vCoS = fract(', 'vCoS = fract(instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.53 + ').replace('vCoO *= vec3(length(', 'if (vCoK.x > 3.5 && vCoK.x < 5.5) vCoK.yz *= vec2(length(instanceMatrix[0].xyz), vCoK.x < 4.5 ? length(instanceMatrix[0].xyz) : 1.0);\n    vCoO *= vec3(length(')

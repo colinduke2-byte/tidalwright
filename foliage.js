@@ -72,16 +72,17 @@ function drawRound(d, cell, px, py, R, tone) {
     let g = tone * (1.0 - 0.12 * e);
     if (Math.abs(dx) < 1.0 && dy > -R * 0.9) g *= 1.18;                 // mid vein
     else if (Math.abs(Math.abs(dx) * 0.8 - (dy + R * 0.2) * 0.5 - Math.round((Math.abs(dx) * 0.8 - (dy + R * 0.2) * 0.5) / (R * 0.32)) * R * 0.32) < 0.8 && e < 0.85) g *= 1.1;   // side veins
-    if (e > 0.88) g *= 0.72;                                             // dark rim (the toon outline)
+    if (e > 0.9) g *= 0.84;                                             // dark rim (the toon outline)
     const o = (y * AW + x) * 4, v = Math.max(0, Math.min(255, g * 255)) | 0; d[o] = v; d[o + 1] = v; d[o + 2] = v; d[o + 3] = 255;
   }
 }
 function drawPhase8(d, r) {
-  // round: four to five big round leaves on a short stem (sea grape)
+  // round: a spray of a dozen round leaves on a forked twig (sea grape; with five big ones a bush looked like a heap of scales)
   { const c = CELLS.round, [cx, cy, cw, ch] = c;
     drawLine(d, c, cx + cw * 0.5, cy + ch * 0.96, cx + cw * 0.5, cy + ch * 0.5, 1, 0.5);
-    const L = [[0.3, 0.32, 0.25], [0.7, 0.3, 0.24], [0.5, 0.58, 0.27], [0.25, 0.7, 0.2], [0.75, 0.72, 0.2]];
-    for (const [u, v, R] of L) drawRound(d, c, cx + cw * u, cy + ch * v, cw * R * 0.92, 0.78 + r() * 0.3);
+    for (const [u, v] of [[0.2, 0.3], [0.82, 0.28], [0.5, 0.12]]) drawLine(d, c, cx + cw * 0.5, cy + ch * 0.62, cx + cw * u, cy + ch * v, 1, 0.5);
+    const L = [[0.5, 0.13, 0.125], [0.27, 0.17, 0.13], [0.74, 0.16, 0.135], [0.13, 0.36, 0.12], [0.88, 0.37, 0.115], [0.38, 0.33, 0.14], [0.65, 0.35, 0.145], [0.2, 0.58, 0.14], [0.82, 0.6, 0.135], [0.5, 0.54, 0.15], [0.34, 0.76, 0.135], [0.68, 0.79, 0.14], [0.13, 0.8, 0.1]];
+    for (const [u, v, R] of L) drawRound(d, c, cx + cw * u, cy + ch * v, cw * R * 0.96, 0.7 + r() * 0.42);
   }
   // glossy: a twig with alternate elliptic leaves, each with a pale shine along it
   { const c = CELLS.glossy, [cx, cy, cw, ch] = c, bx = cx + cw * 0.5, by = cy + ch * 0.95, tx = cx + cw * 0.48, ty = cy + ch * 0.12;
@@ -140,11 +141,11 @@ function drawPhase8(d, r) {
   { const c = CELLS.spoon, [cx, cy, cw, ch] = c, mx = cx + cw * 0.5, my = cy + ch * 0.5;
     for (let k = 0; k < 11; k++) { const a = k / 11 * 6.283 + r() * 0.3, L = cw * (0.3 + r() * 0.12); drawLeaf(d, c, mx, my, a, L, L * 0.3, 0.75 + (k % 3) * 0.1 + r() * 0.1); }
   }
-  // pinnate: a stalk with five pairs of leaflets and one at the tip (gumbo-limbo)
+  // pinnate: a stalk with seven pairs of slim leaflets, light between them, and one at the tip (gumbo-limbo; five broad pairs lay on one another like scales)
   { const c = CELLS.pinnate, [cx, cy, cw, ch] = c, mx = cx + cw * 0.5;
     drawLine(d, c, mx, cy + ch * 0.95, mx, cy + ch * 0.12, 0, 0.5);
-    for (let k = 0; k < 5; k++) { const py = cy + ch * (0.82 - k * 0.15); for (const sd of [-1, 1]) drawLeaf(d, c, mx, py, -Math.PI / 2 + sd * 1.05, cw * 0.28, cw * 0.1, 0.8 + r() * 0.25); }
-    drawLeaf(d, c, mx, cy + ch * 0.2, -Math.PI / 2, cw * 0.2, cw * 0.09, 1.0);
+    for (let k = 0; k < 7; k++) { const py = cy + ch * (0.86 - k * 0.107); for (const sd of [-1, 1]) drawLeaf(d, c, mx, py, -Math.PI / 2 + sd * 1.1, cw * 0.36, cw * 0.043, 0.8 + r() * 0.25); }
+    drawLeaf(d, c, mx, cy + ch * 0.2, -Math.PI / 2, cw * 0.2, cw * 0.05, 1.0);
   }
 }
 function buildAtlas() {
@@ -266,7 +267,10 @@ export function foliageMaterial(key, onShader, nearFade = [1.0, 3.0]) {
       .replace('#include <opaque_fragment>', `
         // night: a cool, faint lift (moon and sky glow on the leaves), stronger on the upper side, so a crown is never a black wall (but no brighter than the ground it stands on: at twice this palms glowed green)
         { float lfUp = clamp(vTwNormal.y * 0.5 + 0.5, 0.0, 1.0);
-          outgoingLight += diffuseColor.rgb * vec3(0.09, 0.15, 0.14) * uNight * (0.35 + 0.65 * lfUp) * (0.55 + 0.45 * lfLeaf); }
+          outgoingLight += diffuseColor.rgb * vec3(0.08, 0.11, 0.13) * (${key === 'tw-groundlife' ? '0.0' : '0.8'} * uNight * (0.35 + 0.65 * lfUp) * (0.55 + 0.45 * lfLeaf)); }
+        // by moonlight the eye loses colour, green first: leaves and grass go towards a grey blue (lamps, added after this, give it back), and the grass, whose
+        // every blade is lit as if it lay flat, keeps to the light of the ground it grows from (it shone mint, brighter than the man standing in it)
+        outgoingLight = mix(outgoingLight, dot(outgoingLight, vec3(0.25, 0.6, 0.15)) * vec3(0.66, 0.93, 1.3), 0.42 * uNight)${key === 'tw-groundlife' ? ' * (1.0 - 0.38 * uNight)' : ''};
         // by day: sunlight coming through the leaves when you look toward the sun
         { vec3 lfV = normalize(vTwWorld - cameraPosition); float lfB = pow(clamp(dot(lfV, SHARED_SUN), 0.0, 1.0), 4.0) * (1.0 - uNight);
           outgoingLight += diffuseColor.rgb * vec3(0.55, 0.5, 0.12) * lfB * 0.5 * lfLeaf; }

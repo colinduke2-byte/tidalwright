@@ -131,7 +131,7 @@ ok('no palm of the motu stands inside a house or on the stall', res.obstacles.fi
 const fg = RA.buildFar(RW, ctx), far = fg && (fg.group || fg);
 let farV = null; if (far) far.traverse((o) => { if (o.name === 'far-brightwater') farV = o; });
 const farTris = farV ? farV.geometry.attributes.position.count / 3 : 0;
-ok(`the far model has the village (${farTris} triangles, one mesh in the shore kit's solid material)`, !!farV && farTris > 50 && farTris < 2000 && farV.material === shore.mats().solid);
+ok(`the far model has the village (${farTris} triangles, one mesh in the shore kit's solid material, its far twin)`, !!farV && farTris > 50 && farTris < 2000 && farV.material === shore.twinMaterial(shore.mats().solid, 'far'));
 const other = { ...RW, id: 'other-atoll', motu: RW.motu.map((m) => ({ ...m, id: m.id + '-x' })) };
 ok('a ringatoll record that is not Brightwater\'s gets no village', V.villagePlan(other, RA.shape(other).height) === null && V.villageFar(other, H) === null);
 res.dispose();

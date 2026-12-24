@@ -3,6 +3,7 @@
 // Drives the key light (the sun by day, the moon at night), the hemisphere light, background, distance fog,
 // the water and underwater colours, the lanterns (hut, dock end, boat stern), the campfire glow, a diver's lamp
 // and bioluminescence. Everything is uniforms and light values: nothing recompiles while time passes.
+import { cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea now
 import * as THREE from 'three';
 import { SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
@@ -216,7 +217,7 @@ export function applyWeather(P, W) {
     const l = P.bg.r * 0.3 + P.bg.g * 0.59 + P.bg.b * 0.11, m = 0.55 * f, v = Math.min(1, l * 1.12 + 0.05);   // fog is a paler, flatter grey
     P.bg.r += (v - P.bg.r) * m; P.bg.g += (v * 1.02 - P.bg.g) * m; P.bg.b += (v * 1.05 - P.bg.b) * m;
     const k = Math.max(f, 0.8 * r);
-    P.zenith.lerp(P.bg, 0.8 * f); P.glowK *= 1 - 0.85 * f; P.discK *= 1 - f; P.bandK *= 1 - 0.5 * f;
+    P.zenith.lerp(P.bg, 0.62 * f); P.glowK *= 1 - 0.55 * f; P.discK *= 1 - 0.8 * f; P.bandK *= 1 - 0.5 * f;
     P.fogNear = lerp(P.fogNear, 4, k); P.fogRange = lerp(P.fogRange, lerp(230, 75, f), k);
     // grade: fog lifts the blacks and flattens contrast a little; rain cools it
     P.gLift.lerp(WX_FOGLIFT, 0.7 * f); P.gCon = lerp(P.gCon, 0.98, f); P.gSat *= 1 - 0.12 * f - 0.06 * r; P.gVig *= 1 - 0.4 * f;
@@ -321,6 +322,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
         #include <colorspace_fragment>
       }`,
   });
+  cutAir(spMat, '(modelMatrix * vec4(position, 1.0)).xyz');
   const sparks = new THREE.Points(spGeo, spMat); sparks.frustumCulled = false; sparks.renderOrder = 6; group.add(sparks);
   let spNext = 0, spDebt = 0, seed = 987;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
