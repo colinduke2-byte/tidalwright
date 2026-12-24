@@ -3068,3 +3068,4 @@ function cpFar(P, lv) {
   P.box(4.65, 1.1, -2.45, 2.4, 2.5, 0.1, CP_BLUE, { skip: '-y+y' }); P.box(5.85, 1.1, -1.1, 0.1, 2.5, 2.6, CP_BLUE, { skip: '-y+y' }); P.push(4.65, 0, -0.9, Math.PI / 2); aqFarHip(P, 3.8, 3.2, 2.15, 1.25, ROOFC.green); P.pop();
   P.box(2.5, -0.45, 8.2, 1.25, 0.12, 7.8, WOOD_L, { skip: '-y' }); for (const [x, z] of [[-3.4, 12], [-3.4, 8], [1.7, 12]]) P.box(x, -0.9, z, 0.14, 2.4, 0.14, PAL.tar, { skip: '-y+y' });
 }
+export { houseCourses, houseBoards, houseReveal, houseLog, houseLash, HC };   // key-hut.js builds the hut at the camp with them

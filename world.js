@@ -33,6 +33,7 @@ import { createGroundLife } from './groundlife.js';   // grass, weeds, flowers a
 import { watchSceneAdds } from './regions/home-hide.js';
 import { sendSteps, NEXT_FRAME } from './uploads.js';
 import { clearing } from './home-ground.js';
+import { keyHut } from './key-hut.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
 // Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
@@ -327,21 +328,7 @@ function addDock(b, rng, x0, zroot, len, obs, boxes) {
 function addHut(b, rng, hx, hz, ry, boxes) {
   const fl = Math.max(groundAt(hx, hz), groundAt(hx + 2, hz), groundAt(hx - 2, hz), groundAt(hx, hz + 2), groundAt(hx, hz - 2)) + 1.5;
   const R = (lx, lz) => [hx + lx * Math.cos(ry) + lz * Math.sin(ry), hz - lx * Math.sin(ry) + lz * Math.cos(ry)];
-  const P = (lx, ly, lz, sx, sy, sz, col, rot = 0, rx = 0, rz = 0, o) => { const [x, z] = R(lx, lz); box(b, x, ly, z, sx, sy, sz, col, ry + rot, rx, rz, o); };
-  for (const [px, pz] of [[-1.5, -1.2], [1.5, -1.2], [-1.5, 1.2], [1.5, 1.2], [0, -1.2], [0, 1.2]]) { const [x, z] = R(px, pz); const g = groundAt(x, z) - 0.4; cyl(b, x, g, z, 0.13, fl - g, WOOD_D, 0, 0, { jitter: 0.1 }); }
-  P(0, fl, 0, 4.0, 0.2, 3.4, WOOD);
-  P(0, fl + 1.2, -1.55, 3.6, 2.2, 0.16, WOOD_L, 0, 0, 0, { jitter: 0.1 }); P(-1.75, fl + 1.2, 0, 0.16, 2.2, 3.1, WOOD_L, 0, 0, 0, { jitter: 0.1 }); P(1.75, fl + 1.2, 0, 0.16, 2.2, 3.1, WOOD_L, 0, 0, 0, { jitter: 0.1 });
-  P(-1.1, fl + 1.2, 1.55, 1.4, 2.2, 0.16, WOOD_L); P(1.1, fl + 1.2, 1.55, 1.4, 2.2, 0.16, WOOD_L); P(0, fl + 2.05, 1.55, 0.9, 0.5, 0.16, WOOD_L);
-  P(0, fl + 1.1, 1.62, 0.04, 0.04, 0.04, WOOD); P(-0.1, fl + 1.1, 1.6, 0.7, 1.8, 0.05, WOOD_D);                       // door
-  P(-1.8, fl + 1.4, 0, 0.05, 0.7, 0.8, C('#9fd6e6')); P(1.8, fl + 1.4, 0, 0.05, 0.7, 0.8, C('#9fd6e6'));              // windows
-  for (const sgn of [-1, 1]) { const [x, z] = R(sgn * 1.0, 0); b.add(unitBox, mat(x, fl + 2.85, z, 0, ry, sgn * 0.62, 0.16, 1, 4.2), THATCH, { jitter: 0.12 }); }
-  { const [x, z] = R(0, 0); b.add(unitBox, mat(x, fl + 3.0, z, 0, ry, 0, 0.2, 0.2, 4.4), C('#b88a46')); }
-  P(0, fl + 0.05, 2.4, 3.0, 0.14, 1.4, WOOD_L); for (const s of [-1.4, 1.4]) P(s, fl + 0.55, 3.0, 0.1, 1.0, 0.1, WOOD_D);
-  P(0, fl + 0.95, 3.05, 3.0, 0.08, 0.08, WOOD_D);
-  // ladder
-  for (const s of [-0.35, 0.35]) { const [x, z] = R(s, 3.3); b.add(unitBox, mat(x, fl - 0.1, z, -0.45, ry, 0, 0.08, 2.3, 0.08), WOOD_D); }
-  for (let i = 0; i < 4; i++) { P(0, fl - 0.15 - i * 0.4 + 0.5, 3.0 + i * 0.35, 0.8, 0.07, 0.07, WOOD); }
-  for (const [i, c] of ['#ff7a59', '#fff4e0', '#ff7a59'].entries()) { const [x, z] = R(-1.9 + i * 0.2, -1.2 + i * 0.5); b.add(unitIco1, mat(x - 0.1, fl + 0.55, z, 0, 0, 0, 0.26), C(c)); }
+  keyHut(b, hx, hz, fl, ry, groundAt);   // (key-hut.js)
   // solid body (floor + walls) and the porch rail area; the ladder at the front stays free
   { const [x, z] = R(0, 0); boxes.push({ x, z, hw: 2.0, hd: 1.75, rot: ry, hut: true }); }
   { const [x, z] = R(0, 2.5); boxes.push({ x, z, hw: 1.5, hd: 0.75, rot: ry, hut: true }); }
@@ -917,7 +904,7 @@ class Islands {
   walkAt(x, z) {
     for (const E of this.list) {
       if (!E.walk || !E.walk.length || !here(E)) continue;
-      for (let i = 0; i < E.walk.length; i++) { const s = E.walk[i]; if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y; }
+      for (let i = 0; i < E.walk.length; i++) { const s = E.walk[i]; if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) { if (!s.over) return s.y; const d = s.over(x, z); if (d) return groundAt(x, z) + d; } }   // over: paving on sloping ground, so high above it (0: none here)
     }
     return null;
   }
