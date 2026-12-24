@@ -192,7 +192,10 @@ function shopLeaf(P, w, h, col, seed, o = {}) {
   const n = Math.max(2, Math.round(w / 0.24));
   for (let i = 0; i < n; i++) P.box((i + 0.5) * w / n, -h / 2, (i % 2) * 0.008, w / n, h - 0.02 * hash(i, seed), 0.045, toneOf(col, hash(i, seed, 2), 0.3), { skip: (i ? '-x' : '') + (i < n - 1 ? '+x' : '') + (o.one ? '-z' : '') });
   const y = o.ledges ?? [-0.16 * h, -0.84 * h];
-  for (const sz of o.one ? [1] : [1, -1]) { const sk = { skip: sz > 0 ? '-z' : '+z' }; for (const v of y) P.box(w / 2, v, sz * 0.04, w - 0.08, 0.11, 0.035, mulc(col, 0.7), sk); if (o.brace) spar(P, [0.1, y[1] + 0.05, sz * 0.038], [w - 0.1, y[0] - 0.05, sz * 0.038], 0.03, mulc(col, 0.74), 0.1); }
+  for (const sz of o.one ? [1] : [1, -1]) { const sk = { skip: sz > 0 ? '-z' : '+z' }; for (const v of y) P.box(w / 2, v, sz * 0.04, w - 0.08, 0.11, 0.035, mulc(col, 0.7), sk); if (o.brace && !o.one) spar(P, [0.1, y[1] + 0.05, sz * 0.038], [w - 0.1, y[0] - 0.05, sz * 0.038], 0.03, mulc(col, 0.74), 0.1); }
+  if (o.brace && o.one) {   // folded back on a wall: the brace has no back either. With your own back to the leaf the camera is behind it, and a brace seen from there lay across the whole view
+    const x0 = 0.1, y0 = y[1] + 0.05, x1 = w - 0.1, y1 = y[0] - 0.05, l = Math.hypot(x1 - x0, y1 - y0), ux = -(y1 - y0) / l * 0.05, uy = (x1 - x0) / l * 0.05, f = 0.053, k = 0.02, c = mulc(col, 0.74), A = (z) => [x0 - ux, y0 - uy, z], B = (z) => [x1 - ux, y1 - uy, z], C = (z) => [x1 + ux, y1 + uy, z], D = (z) => [x0 + ux, y0 + uy, z];
+    P.quad(A(f), B(f), C(f), D(f), c); P.quad(A(k), B(k), B(f), A(f), c); P.quad(D(f), C(f), C(k), D(k), c); }
   if (o.straps) for (const v of y) P.box(o.right ? w - w * 0.33 : w * 0.33, v, 0.062, w * 0.62, 0.05, 0.02, PAL.iron, { skip: '-z-y' });
   if (o.ring) P.box(o.right ? 0.14 : w - 0.14, -h * 0.52, 0.05, 0.05, 0.18, 0.05, PAL.iron);
 }

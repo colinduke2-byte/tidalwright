@@ -28,7 +28,7 @@ export const LAMPLIGHT = {
   wrap: 0.16,                   // light that comes round the edge of a form, so a face just turned away is not black
   floor: 0.012,                 // less light than this (albedo x light, brightest channel) is left out, and taken off the rest so there is no rim
   edge: 1.35, step: 0.07,       // a triangle with a longer edge (m) is cut where the light on it bends by more than this
-  cap: 38000,                   // triangles at most (the faintest go first)
+  cap: 40000,                   // triangles at most (the faintest go first)
   slot: 0.7, slotReach: 9,       // the borrowed slots, on people and boats (the town itself has the baked light) ...
   water: 1.25, waterReach: 11.5, waterFar: 0.95,   // ... and the one by the water: on the quay, and (strength) from a lamp back on the street, whose reach grows with its way to the water
 };
@@ -183,7 +183,7 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
   for (const l of src.slice(0, posted)) {
     const gy = (x, z) => H(x, z); if (Math.abs(gy(l.x, l.z) + LAMPLIGHT.up - l.y) > 0.8) continue;   // on the quay: paved all round
     const pts = R.map((r, ri) => Array.from({ length: N }, (_, k) => {
-      const a = (k + (ri % 2) * 0.5) / N * Math.PI * 2, x = l.x + Math.cos(a) * r, z = l.z + Math.sin(a) * r; return [x, gy(x, z) + 0.045, z, ...EARTH, 0]; }));
+      const a = (k + (ri % 2) * 0.5) / N * Math.PI * 2, x = l.x + Math.cos(a) * r, z = l.z + Math.sin(a) * r; const h = gy(x, z), P = [x, h + 0.06, z, ...EARTH, 0]; P.h = h; P.under = false; return P; }));
     // a point of ground takes light only from the lamp whose disc this is, where another lamp's disc lies there too: each ground lamp lays its own
     const own = [l];
     for (let ri = 0; ri < R.length; ri++) for (let k = 0; k < N; k++) {
@@ -193,11 +193,28 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
       let mx = ay * bz - az * by, my = az * bx - ax * bz, mz = ax * by - ay * bx; const q = (Math.sqrt(mx * mx + my * my + mz * mz) || 1) * (my < 0 ? -1 : 1); mx /= q; my /= q; mz /= q;
       p[6] = lightAt(own, p[0], p[1], p[2], mx, my, mz) * (1 - sstep(6.2, 8.6, R[ri]));
     }
+    // cut as fine as the ground's own metre cells and laid on it again at every new corner: a facet three metres long cut through the uneven
+    // ground, and left dark triangles with dotted edges all round the lamp. By the paving and the verges, which have their own light, finer
+    // still, and its corners go down under them, so that the one light ends where the other begins
+    const own_ = (x, h, z) => { const f = paved.get(at(x, z)); return f != null && f > h - 0.1 && f < h + 0.5; };
+    const mid = (A, B) => { const x = (A[0] + B[0]) / 2, z = (A[2] + B[2]) / 2; return corner(x, z, (A.l + B.l) / 2); }, d2 = (A, B) => (A[0] - B[0]) ** 2 + (A[2] - B[2]) ** 2;
+    // (within half a metre of them it lies lower and gives half its light: a verge runs out into the ground, and where both lay on top the light was twice as bright, in splinters)
+    const beside = (x, h, z) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((i || j) && own_(x + i * 0.5, h, z + j * 0.5)) return true; return false; };
+    const made = new Map();   // (a corner is asked for by every piece round it, and to see whether an edge bends)
+    const corner = (x, z, lum) => { const key = Math.round((x - l.x) * 1000) * 65536 + Math.round((z - l.z) * 1000); let P = made.get(key); if (P) return P; const h = gy(x, z), u = own_(x, h, z), n = u || beside(x, h, z); P = [x, u ? Math.min(h + 0.025, paved.get(at(x, z)) - 0.03) : h + (n ? 0.025 : 0.06), z, ...EARTH, n ? lum * 0.5 : lum]; P.h = h; P.under = u; P.l = lum; made.set(key, P); return P; };
     const tri = (A, B, D) => {
-      const x = (A[0] + B[0] + D[0]) / 3, z = (A[2] + B[2] + D[2]) / 3, y = (A[1] + B[1] + D[1]) / 3; if (y < 0.12) return;
-      const f = paved.get(at(x, z)); if (f != null && f > y - 0.12 && f < y + 0.5) return;
-      put(A, B, D);
+      if (A.l <= 0 && B.l <= 0 && D.l <= 0) return;
+      const e0 = d2(A, B), e1 = d2(B, D), e2 = d2(D, A), m = Math.max(e0, e1, e2), n = A.under + B.under + D.under;
+      const own3 = n === 3 && (m < 1 || paved.has(at((A[0] + B[0] + D[0]) / 3, (A[2] + B[2] + D[2]) / 3))), dim = Math.max(A.l, B.l, D.l) < 0.12; if (own3 && m < 7) return;
+      const kerb = n > 0 && m > (dim ? 2 : n < 3 ? 0.5 : 1);
+      const bent = (P, Q, e) => { if (e < (dim ? 4 : 1.6)) return false; const M = mid(P, Q); return Math.abs(M.h - (P.h + Q.h) / 2) > 0.03; };   // (the ground leaves the edge by 3 cm)
+      if (m > 7 || kerb || bent(A, B, e0) || bent(B, D, e1) || bent(D, A, e2)) {   // its longest edge goes in two
+        if (m === e0) { const M = mid(A, B); tri(A, M, D); tri(M, B, D); } else if (m === e1) { const M = mid(B, D); tri(A, B, M); tri(A, M, D); } else { const M = mid(D, A); tri(A, B, M); tri(M, B, D); }
+        return;
+      }
+      if (Math.min(A.h, B.h, D.h) >= 0.06) put(A, B, D);
     };
+    for (const ring of pts) for (let k = 0; k < N; k++) ring[k] = corner(ring[k][0], ring[k][2], ring[k][6]);
     for (let ri = 0; ri + 1 < R.length; ri++) for (let k = 0; k < N; k++) {
       const k1 = (k + 1) % N, o = ri % 2, a = pts[ri][k], a1 = pts[ri][k1], c = pts[ri + 1][o ? k1 : k], c1 = pts[ri + 1][o ? (k1 + 1) % N : k1];
       if (ri === 0) { tri(a, c1, c); continue; }

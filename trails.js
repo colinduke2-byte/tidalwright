@@ -305,7 +305,7 @@ export function* planIslandTrails(K) {
     K.disposers.push(() => { if (LIVE.get(K.I.id) === out) LIVE.delete(K.I.id); });
   }
   const foot = yield* buildFootpaths(K);
-  const ways = out.concat(foot).filter((T) => T.way);
+  K.ways = out.concat(foot); const ways = K.ways.filter((T) => T.way);
   if (ways.length) K.disposers.push(registerWays(K.I.id, { ways: ways.map((T) => ({ pts: T.pts, hw: T.way.hw })), colours: SURF[ways[0].way.surface] }));   // one surface an island
   return foot.length ? out.concat(foot) : out;   // the plants keep off the footpaths too; only the named trails are LIVE (found, timed)
 }

@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import * as S from './shore.js';
 import { FORMS, craftMaterial, litMaterial, setLit, craftProfile } from './npcboats.js';
-import { ketchHullSteps, ketchSail, KETCH_MASTS, tugSteps } from './tradeboats.js';
+import { ketchHullSteps, ketchSail, ketchLights, KETCH_MASTS, tugSteps } from './tradeboats.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h);
 /** The hull each has in the water (ocean.hulls.add({ profile })): solid, foam along her sides, no sea inside her. */
@@ -115,12 +115,19 @@ export function* traderSteps(canvasHex, hullHex, seed = 1, lod = 0) {
   // Groups that trimTrader swings (and a rescue hides, then calls swingSync); swingSync copies them in.
   const hull = swingBatch(hullGeo, parts, craftMaterial(), 'trader-boat'); root.add(hull); swingSync(hull); yield;
   // lanterns: masthead and stern, dark by day and warm at night
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0x120d08, toneMapped: false });
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0x120d08, toneMapped: false, vertexColors: true });
   const lb = [];
   for (const [x, y, z] of [[0, sheer(0.5) + masts[0].h + 0.2, masts[0].z], [0.5, FORMS.ketch.sheer(0) + 0.6, -5.55], [FORMS.ketch.half(0.63) * 0.86, sheer(0.5) + 1.25, 1.72], [-FORMS.ketch.half(0.63) * 0.86, sheer(0.5) + 1.25, 1.72]]) lb.push(new THREE.SphereGeometry(0.11, 6, 5).translate(x, y, z));
   const lg = new THREE.BufferGeometry(); { const pp = [], ii = []; let o = 0; for (const g of lb) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) pp.push(p.getX(i), p.getY(i), p.getZ(i)); for (let i = 0; i < g.index.count; i++) ii.push(g.index.getX(i) + o); o += p.count; g.dispose(); } lg.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); lg.setIndex(ii); }
+  // and the lamplight in her deckhouse's windows: in the same mesh, after the lamps, and drawn only while they burn (lampK)
+  let bare = 0;
+  { const P = lg.attributes.position.array, I = [...lg.index.array], n = P.length / 3, c = new Array(P.length).fill(1), pos = [...P]; bare = I.length;
+    for (const q of ketchLights()) { const o = pos.length / 3, ax = q.nx ? 0 : 1, az = q.nx ? 1 : 0;
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(q.x + ax * a * q.w, q.y + b * q.h, q.z + az * a * q.w); const k = b < 0 ? 0.62 : 0.46; c.push(k, k * 0.92, k * 0.8); }
+      I.push(...(q.nx > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]).map((e) => o + e)); }
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); lg.setIndex(I); lg.setDrawRange(0, bare); }
   const lamps = new THREE.Mesh(lg, lampMat); lamps.castShadow = false; root.add(lamps);
-  return { root, pivots, lampMat, hull };
+  return { root, pivots, lampMat, hull, lights: (night) => lg.setDrawRange(0, night > 0.05 ? Infinity : bare) };
 }
 
 // ───────────────────────── the harbour tug (tow.js) ─────────────────────────
@@ -139,6 +146,8 @@ export function tugShell() {
 /** night 0 .. 1: her windows and lamps are lit after dark. */
 export function tugLights(T, night) { if (T.lights) T.lights.visible = setLit(night); }
 
+/** Her lanterns and the lamplight in her windows, night 0 .. 1. */
+function lampK(T, night) { T.lampMat.color.setRGB(0.07 + 1.9 * night, 0.05 + 1.35 * night, 0.03 + 0.55 * night); T.lights?.(night); }
 /** Swing the sails for a wind off the bow (twa, rad, + = from port) and heel; returns nothing. */
 export function trimTrader(T, twa, wind, night) {
   const A = Math.abs(twa), side = twa >= 0 ? 1 : -1;
@@ -148,7 +157,7 @@ export function trimTrader(T, twa, wind, night) {
     p.g.rotation.y = side * a; p.g.scale.x = side;
   }
   swingSync(T.hull);
-  T.lampMat.color.setRGB(0.07 + 1.9 * night, 0.05 + 1.35 * night, 0.03 + 0.55 * night);
+  lampK(T, night);
 }
 
 // Phase 11 (3.4): the ketch met on a voyage (encounters.js, the open-sea table).
@@ -159,13 +168,13 @@ export function becalmTrader(T, t, night = 0) {
     p.g.rotation.y = a; p.g.scale.x = 1;
   }
   swingSync(T.hull);
-  T.lampMat.color.setRGB(0.07 + 1.9 * night, 0.05 + 1.35 * night, 0.03 + 0.55 * night);
+  lampK(T, night);
 }
 /** A derelict: her sails and booms gone (each pivot hidden, so the batch draws none of them), lamps dark. */
 export function dismastTrader(T) {
   for (const p of T.pivots) p.g.visible = false;
   swingSync(T.hull);
-  T.lampMat.color.setRGB(0.03, 0.025, 0.02);
+  T.lampMat.color.setRGB(0.03, 0.025, 0.02); T.lights?.(0);
 }
 
 // ───────────────────────── Phase 7: the far version of a trading ship ─────────────────────────

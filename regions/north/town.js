@@ -976,7 +976,7 @@ export function lightSpec(plan, H) {
   const lampO = owners.push({ kind: 'lamp', id: 'lamps', seed: 0 }) - 1;
   for (const Ln of plan.lanterns) {
     let x = Ln.x, y, z = Ln.z, flat = null;
-    let clip = null;
+    let clip = null, within = null;
     if (Ln.post) { const base = Ln.on === 'quay' ? plan.quay.y : H(Ln.x, Ln.z); x += Math.sin(Ln.yaw) * 0.35; z += Math.cos(Ln.yaw) * 0.35; y = base + 2.5; if (Ln.on === 'quay') flat = plan.quay.y; }
     else if (Ln.on === 'wall') y = hl.floor + Ln.h;
     else y = H(Ln.x, Ln.z) + Ln.h;
@@ -985,13 +985,22 @@ export function lightSpec(plan, H) {
       const [a0, a1, hw] = head ? [S.a0, Q.len, Q.w / 2 - S.cut] : [0, S.a0, Q.w / 2], [cx, cz] = QP(0, (a0 + a1) / 2);
       clip = { x: cx, z: cz, ry: Q.ry, hw: hw - 0.05, hd: (a1 - a0) / 2 - 0.05 };
     }
-    lamps.push({ x, y, z, owner: lampO, flat, clip, r: Ln.on === 'wall' ? 3.6 : Ln.on === 'street' ? 5.2 : 4.2, k: Ln.k ?? (Ln.on === 'shed' ? 0.2 : 0.75), ...(Ln.on === 'shed' ? { reach: 11, pull: 0.3 } : {}) });   // (the boat shed's lamp lights the hull and the walls round it: a wider reach, a fainter pool, and it keeps the slot while somebody stands in the shed; the post outside its wall is fainter too, for its pool came through the wall)
+    if (Ln.on === 'shed' || (Ln.post && !Ln.on)) {   // one hangs inside the boat shed, one stands by its long wall: neither one's pool goes through the boards
+      const D = plan.shed, Q = loc(D.x, D.z, D.ry), inn = Ln.on === 'shed', [cx, cz] = inn ? Q(0, 2) : Q(D.w / 2 + 10.2, 0); within = { x: cx, z: cz, ry: D.ry, hw: inn ? D.w / 2 - 0.15 : 10, hd: inn ? D.dp / 2 + 1.9 : 24 };
+    }
+    lamps.push({ x, y, z, owner: lampO, flat, clip, within, r: Ln.on === 'wall' ? 3.6 : Ln.on === 'street' ? 5.2 : 4.2, k: Ln.k ?? (Ln.on === 'shed' ? 0.2 : 0.75), ...(Ln.on === 'shed' ? { reach: 11, pull: 0.3 } : {}) });   // (the boat shed's lamp lights the hull and the walls round it: a wider reach, a fainter pool, and it keeps the slot while somebody stands in the shed; the post outside its wall is fainter too, for its pool came through the wall)
     if (Ln.on !== 'wall') far.push({ x, y, z, size: 2.4, owner: lampO, near: 0, col: [0.95, 0.62, 0.3] });   // and from out on the water, all night: the street as a row of lights
   }
+  // the boat shed (24 Dec: near black at night): its four small windows while there is work inside, and the lantern by its corner and the street's on its tarred walls
+  const D = plan.shed, SP = loc(D.x, D.z, D.ry), sf = floorOf(D, H) - 0.4, shedO = owners.push({ kind: 'shed', id: 'shed', seed: 0 }) - 1, n0 = windows.length;
+  for (const s of [-1, 1]) for (const v of [-3.1, 3.2]) glassAt(SP, D.ry, [s * (D.w / 2 + 0.12), v, s * Math.PI / 2, 2.0], sf, shedO);
+  const panes = windows.splice(n0), by = lamps.filter((l, i) => plan.lanterns[i].post && Math.hypot(l.x - D.x, l.z - D.z) < 34).map((l, i) => ({ x: l.x, y: l.y, z: l.z, ...(Math.hypot(l.x - D.x, l.z - D.z) < 12 ? { reach: 11, k: 1 } : { reach: 21, k: 0.55 }) }));
+  const side = (u0, v0, u1, v1, nu, nv) => { const [x0, z0] = SP(u0, v0), [x1, z1] = SP(u1, v1), [ox, oz] = SP(0, 0), [px, pz] = SP(nu, nv); return { x0, z0, x1, z1, y0: sf + 0.1, y1: sf + 3.5, nx: px - ox, nz: pz - oz, off: 0.2, lamps: by }; }, hw = D.w / 2, hd = D.dp / 2;
+  const walls = [side(hw, -hd, hw, hd, 1, 0), side(-hw, -hd, -hw, hd, -1, 0), side(-hw, -hd, hw, -hd, 0, -1)];
   for (const p of hl.lamps) lamps.push({ x: p.x, y: p.y, z: p.z, owner: hallO, flat: hl.floor + 0.1, r: 3.4, k: 0.06 });   // the hall's own lamps
   smoke.push({ x: L.x, y: hl.smokeY, z: L.z, k: 1.3, size: 1.3 });
   { const Sm = plan.smokehouse, floor = floorOf(Sm, H) - 0.2; smoke.push({ x: Sm.x, y: floor + 2.1 + 1.65, z: Sm.z, k: 1.6, size: 1.2 }); }
-  return { owners, windows, lamps, far, smoke, hearth: { x: L.x, y: hl.hearthY, z: L.z }, centre: { ...plan.centre }, ground: H };
+  return { owners, windows, panes, walls, lamps, far, smoke, hearth: { x: L.x, y: hl.hearthY, z: L.z }, centre: { ...plan.centre }, ground: H };
 }
 
 /** A cheap far model of the town: house blocks and roofs, the hall, the shed, the quay. A few hundred triangles in mats().solid. */
