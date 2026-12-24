@@ -14,7 +14,7 @@
 // and nothing is saved. Three draw calls (glow, points, smoke) and one more for the flame; built once, when the camera first
 // comes within LIGHT.buildR of the town; hidden with the town.
 import * as THREE from 'three';
-import { SHARED } from '../../shared.js';
+import { SHARED, FLAMELIGHT } from '../../shared.js';
 
 export const LIGHT = {
   buildR: 3000,     // m from the town: the lights are built once the camera is this close (the town is seen across the fjord)
@@ -28,7 +28,6 @@ export const LIGHT = {
   lampR: 180,       // m: the nearest lantern holds lamp slot 2 at night while the camera is within this
   slots: [1, 2],    // SHARED lamp slots used (the Key's hut and dock slots: dark away from home)
 };
-const WARM = new THREE.Color('#ffb25e'), FIRE = new THREE.Color('#ff8a3a');
 
 /** Is a light of this kind lit at game hour h? seed 0..1 spreads the houses' bedtimes and rising. */
 export function litAt(kind, h, seed = 0.5) {
@@ -273,14 +272,14 @@ export function* lightSteps(spec) {
       if (flame.visible) { const f = 1 + 0.18 * Math.sin(t * 13) + 0.1 * Math.sin(t * 7.3 + 0.6); flame.scale.set(0.78 * (1 - (f - 1) * 0.45), 0.78 * f, 0.78 * (1 - (f - 1) * 0.45)); flame.rotation.y = t * 1.7; }
       const near = !!cam && Math.hypot(cam.x - spec.hearth.x, cam.z - spec.hearth.z) < LIGHT.hearthR;
       hold(0, near);
-      if (near) setSlot(0, spec.hearth.x, spec.hearth.y + 1.1, spec.hearth.z, 13, FIRE, (0.9 + 0.8 * lampK) * fl);
+      if (near) setSlot(0, spec.hearth.x, spec.hearth.y + 1.1, spec.hearth.z, 13, FLAMELIGHT, (0.9 + 0.8 * lampK) * fl);
     }
     // the nearest lantern lights the ground round it at night (slot 2)
     {
       let best = null, bd = LIGHT.lampR * LIGHT.lampR;
       if (cam && lampK > 0.05) for (const L of lamps) { const dd = ((L.x - cam.x) ** 2 + (L.z - cam.z) ** 2) * (L.pull ?? 1); if (dd < bd) { bd = dd; best = L; } }
       hold(1, !!best);
-      if (best) setSlot(1, best.x, best.y + 0.3, best.z, best.reach ?? 8, WARM, 1.5 * lampK * (0.95 + 0.05 * Math.sin(t * 9.1)));
+      if (best) setSlot(1, best.x, best.y + 0.3, best.z, best.reach ?? 8, FLAMELIGHT, 1.5 * lampK * (0.95 + 0.05 * Math.sin(t * 9.1)));
     }
     // smoke
     smoke.visible = nS > 0 && d < LIGHT.smokeR;

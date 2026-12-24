@@ -95,6 +95,8 @@ export const SEA_LOOK = {
 export const glf = (x) => x.toFixed(3);   // a number written as a GLSL float
 
 // Live uniforms shared by every material. The lead updates them each frame.
+/** What a flame casts on the things round it (its own glow is oranger): added to the night's blue light, a deep orange came out as pink sand. */
+export const FLAMELIGHT = new THREE.Color('#ffc569');
 export const SHARED = {
   time: { value: 0 },
   seaKey: { value: 1 },           // how brightly the sky lights the sea bed, 1 at noon .. about 0.1 on a dark night (sky.js)
