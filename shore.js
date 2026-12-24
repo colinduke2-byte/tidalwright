@@ -111,6 +111,8 @@ export function bladeGeo(c, side, hw) { // flat blade, two triangles per segment
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
 }
+/** A blade of grass: as bladeGeo, but the last piece runs out to a point (one triangle, not two). */
+export function tipGeo(c, side, hw) { const g = bladeGeo(c, side, hw), i = g.index.array; g.setIndex(Array.from(i.slice(0, i.length - 3))); return g; }
 export function blobGeo(detail, rough, seed, flatBottom) { // displaced low-poly rock
   const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new V3();
   for (let i = 0; i < p.count; i++) {
@@ -380,25 +382,21 @@ libAdd('gorse', () => shrubGeo(23, [C('#4f6e3a'), C('#5e7d40')], C('#9fb466'), 0
 libAdd('heath', () => shrubGeo(24, [C('#6d6a44'), C('#7f7a4c'), C('#5c5e3c')], C('#a8a070'), 0.7, C('#b58ad0')), 'leaf', true, () => shrubGeo(24, [C('#6d6a44'), C('#7f7a4c'), C('#5c5e3c')], C('#a8a070'), 0.7, C('#b58ad0'), true));
 libAdd('saltbush', () => shrubGeo(25, [C('#7f9a86'), C('#94ad98')], C('#c9dccb'), 0.7), 'leaf', true, () => shrubGeo(25, [C('#7f9a86'), C('#94ad98')], C('#c9dccb'), 0.7, null, true));
 
-// lod: the far look-alike (Phase 6 performance pass): every other blade of the same tuft, 1.8 times as wide, in two segments
+// Fine blades, each a bent strip run out to a point (three triangles). lod: the far look-alike: every third blade, as wide as the three were together
 function tuftGeo(seed, n, h, w, c0, c1, spread = 0.25, lod = false) {
-  const b = new Builder(seed), rng = b.rng, tc = new THREE.Color(), lb = lod ? new Builder(seed + 500) : null;
+  const b = new Builder(seed), rng = b.rng, tc = new THREE.Color();
   for (let i = 0; i < n; i++) {
-    const a = rng() * TAU, lean = 0.25 + rng() * 0.45, H = h * (0.6 + rng() * 0.6), ox = (rng() - 0.5) * spread, oz = (rng() - 0.5) * spread, c = [], sd = [], hw = [];
-    for (let j = 0; j <= 3; j++) { const s = j / 3; c.push(new V3(ox + Math.sin(a) * lean * H * s * s, H * s, oz + Math.cos(a) * lean * H * s * s)); sd.push(new V3(Math.cos(a), 0, -Math.sin(a))); hw.push(w * (1 - s * 0.9)); }
-    b.add(bladeGeo(c, sd, hw), null, (v) => lerpC(c0, c1, v.y / h, tc), { jitter: 0.15, sway: (v) => Math.max(0, v.y) * 0.12 });
-    if (lb && i % 2 === 0) {
-      const c2 = [], sd2 = [], hw2 = [];
-      for (let j = 0; j <= 2; j++) { const s = j / 2; c2.push(new V3(ox + Math.sin(a) * lean * H * s * s, H * s, oz + Math.cos(a) * lean * H * s * s)); sd2.push(sd[0]); hw2.push(w * 1.8 * (1 - s * 0.9)); }
-      lb.add(bladeGeo(c2, sd2, hw2), null, (v) => lerpC(c0, c1, v.y / h, tc), { sway: (v) => Math.max(0, v.y) * 0.12 });
-    }
+    const a = rng() * TAU, lean = 0.25 + rng() * 0.5, H = h * (0.5 + rng() * 0.7), ox = (rng() - 0.5) * spread, oz = (rng() - 0.5) * spread, W = w * (0.75 + rng() * 0.5) * (lod ? 2.7 : 1), sh = 0.88 + rng() * 0.24;
+    if (lod && i % 3) continue;
+    const c = [0, 0.55, 1].map((s) => new V3(ox + Math.sin(a) * lean * H * s * s, H * s * (1 - 0.12 * s * lean), oz + Math.cos(a) * lean * H * s * s));
+    b.add(tipGeo(c, [new V3(Math.cos(a), 0, -Math.sin(a))], [W, W * 0.85, 0]), null, (v) => lerpC(c0, c1, v.y / h, tc).multiplyScalar(sh), { sway: (v) => Math.max(0, v.y) * 0.12 });
   }
-  return (lb || b).geometry(true);
+  return b.geometry(true);
 }
-libAdd('grass', () => tuftGeo(31, 8, 0.55, 0.05, C('#3f8a4a'), C('#a8da7c')), 'sway', false, () => tuftGeo(31, 8, 0.55, 0.05, C('#3f8a4a'), C('#a8da7c'), 0.25, true));
-libAdd('dunegrass', () => tuftGeo(32, 10, 0.95, 0.04, C('#7f8a4a'), C('#d8d49a'), 0.4), 'sway', false, () => tuftGeo(32, 10, 0.95, 0.04, C('#7f8a4a'), C('#d8d49a'), 0.4, true));
-libAdd('tussock', () => tuftGeo(33, 11, 0.7, 0.045, C('#6e7442'), C('#c6b978'), 0.3), 'sway', false, () => tuftGeo(33, 11, 0.7, 0.045, C('#6e7442'), C('#c6b978'), 0.3, true));
-libAdd('reeds', () => tuftGeo(34, 10, 1.6, 0.035, C('#4e7a3a'), C('#b8c46a'), 0.5), 'sway', false);
+libAdd('grass', () => tuftGeo(31, 15, 0.52, 0.024, C('#3f8a4a'), C('#a8da7c')), 'sway', false, () => tuftGeo(31, 15, 0.52, 0.024, C('#3f8a4a'), C('#a8da7c'), 0.25, true));
+libAdd('dunegrass', () => tuftGeo(32, 18, 0.95, 0.021, C('#7f8a4a'), C('#d8d49a'), 0.4), 'sway', false, () => tuftGeo(32, 18, 0.95, 0.021, C('#7f8a4a'), C('#d8d49a'), 0.4, true));
+libAdd('tussock', () => tuftGeo(33, 18, 0.7, 0.025, C('#6e7442'), C('#c6b978'), 0.3), 'sway', false, () => tuftGeo(33, 18, 0.7, 0.025, C('#6e7442'), C('#c6b978'), 0.3, true));
+libAdd('reeds', () => tuftGeo(34, 14, 1.6, 0.026, C('#4e7a3a'), C('#b8c46a'), 0.5), 'sway', false);
 libAdd('fern', () => {
   const b = new Builder(35), rng = b.rng, tc = new THREE.Color(), c0 = C('#3f8a48'), c1 = C('#8ed078');
   for (let k = 0; k < 7; k++) {
@@ -409,8 +407,16 @@ libAdd('fern', () => {
   return b.geometry(true);
 }, 'leaf', false);
 libAdd('flowers', () => {
-  const b = new Builder(36), rng = b.rng, cs = [C('#fff4e0'), C('#ffd166'), C('#ff8fa3'), C('#c9a0ff')];
-  for (let i = 0; i < 5; i++) { const x = (rng() - 0.5) * 0.5, z = (rng() - 0.5) * 0.5, h = 0.3 + rng() * 0.2; b.add(bladeGeo([new V3(x, 0, z), new V3(x, h, z)], [new V3(1, 0, 0)], [0.02, 0.015]), null, C('#4d9a58'), { sway: (v) => v.y * 0.1 }); b.add(new THREE.OctahedronGeometry(0.08, 0), mat(x, h, z), cs[i & 3], { sway: () => h * 0.1 }); }
+  // five stems, each with an open flower of five petals round a yellow eye, looking up and a little outward, over a few narrow leaves
+  const b = new Builder(36), rng = b.rng, cs = [C('#fff4e0'), C('#ffd166'), C('#ff8fa3'), C('#c9a0ff')], stem = C('#4d9a58'), eye = C('#f2b632'), UPV = new V3(0, 1, 0), q = new THREE.Quaternion();
+  const tri = (p, r, s, c, d, w) => { for (const [v, k] of [[p, c], [r, d], [s, d]]) { b.pos.push(v.x, v.y, v.z); b.col.push(k.r, k.g, k.b); b.sway.push(w); } };
+  for (let i = 0; i < 5; i++) { const x = (rng() - 0.5) * 0.5, z = (rng() - 0.5) * 0.5, h = 0.3 + rng() * 0.2; b.add(bladeGeo([new V3(x, 0, z), new V3(x, h, z)], [new V3(1, 0, 0)], [0.02, 0.015]), null, C('#4d9a58'), { sway: (v) => v.y * 0.1 }); 
+    const n = new V3(x * 0.9 + (rng() - 0.5) * 0.4, 1, z * 0.9 + (rng() - 0.5) * 0.4).normalize(), R = 0.06 + rng() * 0.025, a0 = rng() * 6, c = cs[i & 3], c0 = c.clone().lerp(C('#c05a50'), i & 1 ? 0.25 : 0.1); q.setFromUnitVectors(UPV, n);
+    const P = (a, r, y) => new V3(Math.sin(a) * r, y, Math.cos(a) * r).applyQuaternion(q).add(new V3(x, h, z)), m = P(0, 0, -0.012);
+    for (let k = 0; k < 5; k++) { const a = a0 + k * TAU / 5, l = P(a - 0.5, R * 0.8, 0.012), t = P(a + 0.5, R * 0.8, 0.012), e = P(a, R * 1.12, 0.004); tri(m, l, t, c0, c, h * 0.1); tri(e, l, t, c, c, h * 0.1); }
+    for (let k = 0; k < 2; k++) tri(P(a0 + k * Math.PI, R * 0.3, 0.012), P(a0 + k * Math.PI + 1.57, R * 0.3, 0.012), P(a0 + k * Math.PI - 1.57, R * 0.3, 0.012), eye, eye, h * 0.1);
+  }
+  for (let i = 0; i < 6; i++) { const a = i * 1.05 + rng(), L = 0.14 + rng() * 0.1, x = Math.sin(a), z = Math.cos(a); b.add(tipGeo([new V3(x * 0.08, -0.02, z * 0.08), new V3(x * (0.08 + L * 0.5), L * 0.8, z * (0.08 + L * 0.5)), new V3(x * (0.08 + L * 1.1), L * 0.9, z * (0.08 + L * 1.1))], [new V3(z, 0, -x)], [0.02, 0.028, 0]), null, (v) => lerpC(stem, C('#9fd070'), v.y / 0.2, new THREE.Color()), { sway: (v) => Math.max(0, v.y) * 0.1 }); }
   return b.geometry(true);
 }, 'sway', false);
 function undergrowthGeo(seed, lush) { // one tuft of understorey in a single call: fronds or heath, grass blades and a small shrub
@@ -421,10 +427,10 @@ function undergrowthGeo(seed, lush) { // one tuft of understorey in a single cal
     for (let j = 0; j <= 4; j++) { const s = j / 4; cen.push(new V3(dx * (d0 + L * s), 0.05 + L * (0.75 * s - 0.65 * s * s), dz * (d0 + L * s))); sd.push(new V3(dz, 0, -dx)); hw.push(0.17); }
     frond(b, { cen, side: sd, hw, cell: 'frond2', col: (v, s) => lerpC(c0, c1, s, tc), sway: (v) => Math.hypot(v.x, v.z) * 0.06 });
   }
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 12; i++) {
     const a = rng() * TAU, lean = 0.2 + rng() * 0.5, Hh = (lush ? 0.55 : 0.45) * (0.6 + rng() * 0.7), ox = (rng() - 0.5) * 0.9, oz = (rng() - 0.5) * 0.9, c = [], sd = [], hw = [];
-    for (let j = 0; j <= 2; j++) { const s = j / 2; c.push(new V3(ox + Math.sin(a) * lean * Hh * s * s, Hh * s, oz + Math.cos(a) * lean * Hh * s * s)); sd.push(new V3(Math.cos(a), 0, -Math.sin(a))); hw.push(0.045 * (1 - s * 0.9)); }
-    b.add(bladeGeo(c, sd, hw), null, (v) => lerpC(g0, g1, v.y / 0.6, tc), { jitter: 0.15, sway: (v) => Math.max(0, v.y) * 0.12 });
+    for (let j = 0; j <= 2; j++) { const s = j / 2; c.push(new V3(ox + Math.sin(a) * lean * Hh * s * s, Hh * s, oz + Math.cos(a) * lean * Hh * s * s)); sd.push(new V3(Math.cos(a), 0, -Math.sin(a))); hw.push(0.032 * (1 - s)); }
+    b.add(tipGeo(c, sd, hw), null, (v) => lerpC(g0, g1, v.y / 0.6, tc), { jitter: 0.15, sway: (v) => Math.max(0, v.y) * 0.12 });
   }
   leafBlob(b, new V3((rng() - 0.5) * 0.5, 0.3, (rng() - 0.5) * 0.5), 0.42, 0.3, 0.42, 7, lush ? C('#4f9e55') : C('#5c5e3c'), lush ? C('#a4dc7c') : C('#9a9468'), { size: [0.3, 0.5], sway: (v) => Math.max(0, v.y) * 0.03 });
   return b.geometry(true);
