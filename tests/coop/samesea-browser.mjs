@@ -64,7 +64,8 @@ try {
       await A.evaluate(async () => { const R = __tw.people.rescues, i = R.incident; if (!i) return; if (i.pump) i.pump = 99; if (i.towing) { const P = await import('/rescues.js'); R.built.target = { x: R.built.x, z: R.built.z, r: 500 }; } }); await adv(0.6); }
     return { i, over: await A.evaluate(() => !__tw.people.rescues.incident), got: (await B.evaluate(() => __tw.state.g.money)) - m0 }; }, step0 = 0.8;
   const Q = await A.evaluate(async () => { const m = await import('/quests-more.js'), P = await import('/rescues.js'); return Object.keys(m.QUEST_SITES).map((id) => [id, P.incidentInfo('ship', id).help.join()]); });
-  await A.evaluate(() => { window.ended = []; __tw.state.on('rescue', (e) => ended.push(e)); }); const q = Q.find((e) => e[1] && !/dive|crew/.test(e[1])) || Q.find((e) => e[1]), a = await pay(q[0]); a.done = await A.evaluate(() => ended.map((e) => [e.ref, e.quest])); const b = await pay('willowcup');
+  await A.evaluate(() => { __tw.people.rescues.questBoat = () => {};   // (no quest is under way here to ask for her)
+    window.ended = []; __tw.state.on('rescue', (e) => ended.push(e)); }); const q = Q.find((e) => e[1] && !/dive|crew/.test(e[1])) || Q.find((e) => e[1]), a = await pay(q[0]); a.done = await A.evaluate(() => ended.map((e) => [e.ref, e.quest])); const b = await pay('willowcup');
   ok('a quest\'s boat pays the friend no coins', a.i && a.over && a.got === 0 && a.done.some((e) => e[0] === a.i && e[1]), { q, a }); ok('another rescue still pays the friend', b.over && b.got > 0, b);
   }
 } catch (e) { fails++; console.log('FAIL', e.stack); }

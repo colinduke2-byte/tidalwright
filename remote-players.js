@@ -364,7 +364,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       buf: new Float64Array(CAP * STR), head: 0, n: 0, lastSent: -1, lastT: 0,
       hasOff: false, off: 0, ivl: 0.05, dev: 0.01, delay: BASE_DELAY, rt: 0, haveRt: false,
       cur: new Float64Array(STR), curValid: false, extrap: false, wasExtrap: false, gap: 0,
-      px: 0, py: 0, pz: 0, ex: 0, ey: 0, ez: 0, dx: 0, dy: 0, dz: 0, fAng: 0, hasDisp: false, snaps: 0, speed: 0,
+      px: 0, py: 0, pz: 0, ex: 0, ey: 0, ez: 0, ux: 0, uy: 0, uz: 0, wx: 0, wz: 0, drawnT: 0, dx: 0, dy: 0, dz: 0, fAng: 0, hasDisp: false, snaps: 0, speed: 0,
       rig: null, mat: null, lineMat: null, spearMesh: null, rodMesh: null, bobMesh: null, lineMesh: null, linePos: null,
       tag: null, tagDot: null, tagText: null, tagShown: false, tagX: -1e9, tagY: -1e9, tagO: -1,
       // animation state
@@ -576,7 +576,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       for (let k = X; k <= KN; k++) out[k] = B[ai + k];
       out[T] = B[ai + T];
       if (ai === newest && rt > B[ai + T]) {   // past the newest sample: dead-reckon on its velocity
-        const dtx = Math.min(MAX_EXTRAP, rt - B[ai + T]);
+        const dtx = MAX_EXTRAP * (1 - Math.exp(-(rt - B[ai + T]) / MAX_EXTRAP));   // (less and less: with nothing coming he slows, he does not stop dead)
         e.extrap = rt - B[ai + T] > 0.0005; e.gap = rt - B[ai + T];
         out[X] += B[ai + VX] * dtx; out[Z] += B[ai + VZ] * dtx;
       }
@@ -860,18 +860,23 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
 
     // position with an error term that bleeds off after an extrapolation ends (so a late packet does not pop)
     let jumped = false;
-    if (!e.hasDisp) { e.px = cur[X]; e.py = cur[Y]; e.pz = cur[Z]; e.ex = e.ey = e.ez = 0; e.fAng = cur[F]; e.lastF = cur[F]; e.lastY = cur[Y]; e.hasDisp = true; jumped = true; }
+    if (!e.hasDisp) { e.px = cur[X]; e.py = cur[Y]; e.pz = cur[Z]; e.ex = e.ey = e.ez = e.ux = e.uy = e.uz = 0; e.fAng = cur[F]; e.lastF = cur[F]; e.lastY = cur[Y]; e.hasDisp = true; jumped = true; }
     else {
       const jx = cur[X] - e.px, jz = cur[Z] - e.pz;
-      if (e.wasExtrap && !e.extrap) { e.ex += e.px + cur[VX] * dt - cur[X]; e.ez += e.pz + cur[VZ] * dt - cur[Z]; e.ey += e.py - cur[Y]; }
-      if (jx * jx + jz * jz > SNAP_DIST * SNAP_DIST) { e.ex = e.ey = e.ez = 0; e.snaps++; jumped = true; }
-      else if (e.ex * e.ex + e.ez * e.ez > SNAP_DIST * SNAP_DIST) { e.ex = e.ey = e.ez = 0; e.snaps++; }
+      if (e.wasExtrap && dt > 0 && e.lastT !== e.drawnT) {   // news after running ahead: on from the place and at the way he was drawn
+        e.ex = e.dx + e.wx * dt - cur[X]; e.ez = e.dz + e.wz * dt - cur[Z]; e.ey = e.dy - cur[Y]; e.ux = e.wx - cur[VX]; e.uz = e.wz - cur[VZ]; e.uy = 0;
+      } else {   // the offset is eased out critically damped, so neither his place nor his way steps
+        const w = 6, k = Math.exp(-w * dt), ax = e.ux + w * e.ex, ay = e.uy + w * e.ey, az = e.uz + w * e.ez;
+        e.ex = (e.ex + ax * dt) * k; e.ux = (e.ux - w * ax * dt) * k; e.ey = (e.ey + ay * dt) * k; e.uy = (e.uy - w * ay * dt) * k; e.ez = (e.ez + az * dt) * k; e.uz = (e.uz - w * az * dt) * k;
+      }
+      if (jx * jx + jz * jz > SNAP_DIST * SNAP_DIST) { e.ex = e.ey = e.ez = e.ux = e.uy = e.uz = 0; e.snaps++; jumped = true; }
+      else if (e.ex * e.ex + e.ez * e.ez > SNAP_DIST * SNAP_DIST) { e.ex = e.ey = e.ez = e.ux = e.uy = e.uz = 0; e.snaps++; }
       e.px = cur[X]; e.py = cur[Y]; e.pz = cur[Z];
     }
     e.wasExtrap = e.extrap;
-    const decay = Math.exp(-12 * dt);
-    e.ex *= decay; e.ey *= decay; e.ez *= decay;
-    if (Math.abs(e.ex) < 1e-4) e.ex = 0; if (Math.abs(e.ez) < 1e-4) e.ez = 0; if (Math.abs(e.ey) < 1e-4) e.ey = 0;
+    e.drawnT = e.lastT;
+    if (Math.abs(e.ex) + Math.abs(e.ey) + Math.abs(e.ez) < 1e-4) e.ex = e.ey = e.ez = e.ux = e.uy = e.uz = 0;
+    if (dt > 0) { const go = !jumped; e.wx = go ? (e.px + e.ex - e.dx) / dt : cur[VX]; e.wz = go ? (e.pz + e.ez - e.dz) / dt : cur[VZ]; }
     e.dx = e.px + e.ex; e.dy = e.py + e.ey; e.dz = e.pz + e.ez;
     e.fAng = cur[F];
 
