@@ -1301,11 +1301,13 @@ const WATER_FRAG = /* glsl */`
       // takes and washes less of what is dark there. It fades with depth, with distance and at a low angle, and by night; pale sand stays turquoise.
       // (a low sun is orange already: the warmth added is taken back)
       float reefK = (1.0 - smoothstep(0.20, 0.40, seenL / max(uSeaKey, 0.03))) * (1.0 - smoothstep(3.0, 14.0, th * cosT)) * (1.0 - smoothstep(60.0, 190.0, camDist)) * smoothstep(0.01, 0.20, V.y) * (1.0 - smoothstep(14.0, 24.0, dC)) * (1.0 - uDive) * (1.0 - uMurk) * (1.0 - 0.9 * uNight) * (1.0 - kelp);
+      // A quay's face goes straight down: it is no reef, and the light the water sends back stands before it as it does before the sand. (Kept clear and dark it met the turquoise beside it along a hard line.)
+      float face = (1.0 - smoothstep(0.06, 0.22, abs(sN.y) / max(length(sN), 1e-9))) * smoothstep(1.5, 4.0, th) * (1.0 - uDive) * (1.0 - kelp); reefK *= 1.0 - face;
       sigma *= mix(vec3(1.0), vec3(${SEA_LOOK.reefKeep.map(glf).join(', ')}), reefK) * mix(1.0, ${glf(SEA_LOOK.kelpKeep)}, kelpN);
       vec3 T = exp(-sigma * (th + 1.1 * th * cosT));
       // Reefs to steer by: under a metre or more of water the dark of coral, rock and grass goes darker and pale sand paler, so
       // a reef is a dark patch on the turquoise from far off and not a thing of thin outlines.
-      seen *= mix(vec3(1.0), mix(mix(vec3(${glf(SEA_LOOK.reefDark)}), vec3(${SEA_LOOK.reefNear.map(glf).join(', ')}) * mix(vec3(0.36, 1.02, 1.55), vec3(1.0), smoothstep(0.12, 0.5, uSun.y)), reefK), vec3(${glf(SEA_LOOK.sandLight)}), pale), smoothstep(0.7, 2.6, th) * (1.0 - uDive) * (1.0 - kelp));
+      seen *= mix(vec3(1.0), mix(mix(vec3(${glf(SEA_LOOK.reefDark)}), vec3(${SEA_LOOK.reefNear.map(glf).join(', ')}) * mix(vec3(0.36, 1.02, 1.55), vec3(1.0), smoothstep(0.12, 0.5, uSun.y)), reefK), vec3(${glf(SEA_LOOK.sandLight)}), pale), smoothstep(0.7, 2.6, th) * (1.0 - uDive) * (1.0 - kelp) * (1.0 - face));
       if (uDive > 0.0) {
         // The dive view: the bottom drawn as a chart of itself. Its slopes are lit from the upper left by their own shape (from the
         // depth picture), high ground warm and pale, low ground cool and blue, its colours full, and as bright at dusk as by day.
