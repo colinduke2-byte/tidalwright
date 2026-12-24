@@ -110,7 +110,7 @@ function* hall(G, R) {
 }
 const withPanes = (fn) => function* (G, R) { yield* fn(G, R); panes(G, R); };
 /** The net loft: a workroom, its bench under the lamp, nets and floats, a line of cod, and the stove side of a fisher's house. */
-const loft = withPanes(function* (G, R) { R.tableAt = [R.X1 - 0.72, 0.4];   /* (by the wall: this door is where the home net loft has its table) */ yield* FURNISH.netloft(G, R); codPole(G, [R.X0 + 1.6, R.h - 0.22, 0.62], [R.X1 - 0.5, R.h - 0.22, 0.62], 11); });
+const loft = withPanes(function* (G, R) { R.tableAt = [R.X1 - 0.72, 0.4];   /* (by the wall: this door is where the home net loft has its table) */ yield* FURNISH.netloft(G, R); yield* codPole(G, [R.X0 + 1.6, R.h - 0.22, 0.62], [R.X1 - 0.5, R.h - 0.22, 0.62], 11); });
 const cabin = withPanes(function* (G, R) { yield* FURNISH.home(G, R); hanging(G, R.at.r, 0.9, R.fl + 1.55, 1.0, 1.0, 1); });
 
 export const ROOMED = { h2: { kind: 'cabin', furnish: cabin, wall: lin('#c9b48c'), dado: lin('#8c4a3c') }, h4: { kind: 'loft', furnish: loft, wall: lin('#a98a62'), dado: lin('#6f6a5c') } };

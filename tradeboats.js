@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { makeBatch } from './ship.js';
 import { FORMS, MAKE, KIT, craftSteps } from './npcboats.js';
-const { V, lerp, clamp, plan, uOf, skin, loft, band, capRail, floorAt, inside, inX, wheelhouse, roofOn, rope, line, coil, cleat, block, anchor, fender, shade, TORUS, CYL, BALL, W, ROPE, ROPE2, TARRED, IRON, STEEL, BRASS, TYRE, WHITE, CREAM, RED, ORANGE, UP } = KIT;
+const { V, lerp, clamp, plan, uOf, skin, loft, loftSteps, band, capRail, floorAt, inside, inX, wheelhouse, roofOn, rope, line, coil, cleat, block, anchor, fender, shade, TORUS, CYL, BALL, W, ROPE, ROPE2, TARRED, IRON, STEEL, BRASS, TYRE, WHITE, CREAM, RED, ORANGE, UP } = KIT;
 
 FORMS.ketch = { len: 11.6, beam: 4.2, half: plan(4.2, 0.72, 0.42, 2.3, 0.8), sheer: (u) => 1.1 + 0.66 * u ** 3 + 0.22 * (1 - u) ** 2, keel: (u) => -0.8 + 0.36 * (1 - u) ** 3 + 0.2 * u ** 6, pow: (u) => 0.25 + 0.5 * clamp((u - 0.5) / 0.5, 0, 1) ** 1.5 + 0.15 * (1 - u) ** 2, rake: 0.95, curve: 1.8, rakeS: 0.42, strakes: 8, wl: 0.06, boot: 0.2, deck: 0.24 };
 FORMS.tug = { len: 13, beam: 4.4, round: true, half: (u) => 2.2 * (u < 0.3 ? 0.16 + 0.84 * Math.sqrt(Math.max(0, 1 - (1 - u / 0.3) ** 2.4)) : u < 0.62 ? 1 : Math.max(0, Math.cos(Math.PI / 2 * (u - 0.62) / 0.38)) ** 0.62) + 0.02, sheer: (u) => 1.42 + 1.25 * Math.max(0, u - 0.35) ** 1.7 / 0.65 ** 1.7 + 0.22 * (1 - Math.min(1, u / 0.35)) ** 2, keel: (u) => -1.0 + 0.5 * (1 - u) ** 4 + 0.25 * u ** 6, pow: (u) => 0.22 + 0.42 * clamp((u - 0.55) / 0.45, 0, 1) ** 1.5 + 0.2 * Math.max(0, 1 - u / 0.3) ** 2, rake: 0.5, curve: 1.6, rakeS: 0.75, strakes: 6, wl: 0.1, boot: 0.24, deck: 0.62 };
@@ -28,7 +28,7 @@ export function* ketchHullSteps(hull, lod = 0) {   // lod 1: as she is drawn far
   const B = makeBatch(), F = FORMS.ketch, dk = (u) => F.sheer(u) - F.deck, Y = (z) => dk(uOf(F, z)), R = (z) => F.sheer(uOf(F, z));
   const C = { hull, sheer: CREAM, bottom: '#6e2a22', boot: WHITE, rub: W.oak };
   if (lod) { plainKetch(B, F, C, dk); return B.mesh(null).geometry; }
-  const U = loft(B, F, C, 0, { stemUp: 0.1 }), side = (z, y, sx, o = 0) => skin(F, uOf(F, z), y, sx, o); yield;
+  const U = yield* loftSteps(B, F, C, 0, { stemUp: 0.1 }), side = (z, y, sx, o = 0) => skin(F, uOf(F, z), y, sx, o); yield;
   band(B, F, U, (u) => F.sheer(u) - (F.sheer(u) - F.boot) / F.strakes, 0.1, 0.055, W.varnish); band(B, F, U, (u) => lerp(F.boot, F.sheer(u), 0.56), 0.06, 0.03, W.oak, 0, 0.72); capRail(B, F, U, 0.17, 0.045, W.varnish); yield;
   floorAt(B, F, U, 0, 0.98, dk, W.deck, 0.9); inside(B, F, U, dk, '#d8cba6', 24, W.oak, 0, 0.08); yield;
   // the deckhouse: panelled sides on a varnished sill, framed lights, a canvas roof with a varnished edge, the companion with its doors aft
@@ -89,7 +89,7 @@ export function ketchSail(kind, m, y0, cloth, lod = 0) {   // kind 'gaff' or 'ji
 
 /** The harbour tug: 13 m, black hull, red boot, rope pudding round her stem, tyres down her sides, white casing, varnished wheelhouse, red funnel, tow bitts and their arch. */
 function* tug(B, L) {
-  const F = FORMS.tug, dk = (u) => F.sheer(u) - F.deck, Y = (z) => dk(uOf(F, z)), R = (z) => F.sheer(uOf(F, z)), C = { hull: '#2b3236', sheer: CREAM, bottom: '#8e3027', boot: CREAM, rub: '#4a3a2c' }, U = loft(B, F, C, 0, { stemUp: 0.05 }); yield;
+  const F = FORMS.tug, dk = (u) => F.sheer(u) - F.deck, Y = (z) => dk(uOf(F, z)), R = (z) => F.sheer(uOf(F, z)), C = { hull: '#2b3236', sheer: CREAM, bottom: '#8e3027', boot: CREAM, rub: '#4a3a2c' }, U = yield* loftSteps(B, F, C, 0, { stemUp: 0.05 }); yield;
   // (steel, plated in strakes: rubbing bars of oak faced with iron; scuppers through the bulwark)
   band(B, F, U, (u) => F.sheer(u) - (F.sheer(u) - F.boot) / F.strakes, 0.15, 0.1, W.oak); band(B, F, U, (u) => F.sheer(u) - (F.sheer(u) - F.boot) / F.strakes, 0.05, 0.115, IRON); band(B, F, U, (u) => lerp(F.boot, F.sheer(u), 0.36), 0.12, 0.08, W.oak, 0.02, 0.8); capRail(B, F, U, 0.18, 0.05, W.varnish); yield;
   floorAt(B, F, U, 0, 0.98, dk, W.deckOld, 0.9); inside(B, F, U, dk, '#b9502f', 30, '#94402a', 0, 0.07, 0.07); yield;

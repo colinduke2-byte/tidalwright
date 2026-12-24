@@ -45,7 +45,9 @@ function skinN(F, u, y, sx) {
 /** The stations, closer together toward the stem where she turns quickest. */
 const stations = (n, F) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return F.sharp ? t : t < 0.6 ? t : 0.6 + 0.4 * (1 - (1 - (t - 0.6) / 0.4) ** 1.35); });
 
-function* loft(B, F, C, lod, o = {}) {
+/** loftSteps(...) in one go. (A generator called without yield* does nothing, and says nothing: so the plain name is the plain call.) */
+function loft(B, F, C, lod, o) { const g = loftSteps(B, F, C, lod, o); let r = g.next(); while (!r.done) r = g.next(); return r.value; }
+function* loftSteps(B, F, C, lod, o = {}) {
   const U = F.round ? [0, 0.012, 0.03, ...stations([18, 10, 6][lod], F).slice(1)] : stations([18, F.slim ? 8 : 10, 6][lod], F), ns = lod === 2 ? 2 : lod ? Math.min(4, F.strakes) : F.strakes, clink = !!F.open && lod < 2, lap = clink ? 0.012 + 0.004 * lod : 0;
   const nb = [3, 1, 1][lod], rows = [];   // each: y at u, its colour above, the strake number it carries
   for (let j = 0; j <= nb; j++) rows.push({ y: (u) => lerp(F.keel(u), F.wl, (j / nb) ** 0.8), c: j < nb ? C.bottom : F.boot > F.wl ? C.boot : C.hull, f: j < nb ? 0 : F.boot > F.wl ? 0 : 1 });
@@ -183,7 +185,7 @@ const shade = (h, k) => { const c = new THREE.Color(h); return '#' + c.multiplyS
 function* harbourBoat(B, L, kind, look, lod) {
   const F = FORMS.crabber, sd = look.seed | 0, nets = kind === 'netter';
   const C = { hull: look.hull, sheer: look.trim || CREAM, bottom: '#7a2c24', boot: WHITE, rub: W.oak, house: WHITE, lining: '#cdbf9c', trim: W.varnish, door: nets ? '#2f6f78' : '#2f5d8a', roof: nets ? '#5f7f78' : '#b5563c' };
-  const dk = (u) => F.sheer(u) - F.deck, U = yield* loft(B, F, C, lod), Y = (z) => dk(uOf(F, z)), rail = (z, sx, o = 0) => { const u = uOf(F, z), p = skin(F, u, F.sheer(u), sx, o); p.y += 0.035; return p; }; yield;
+  const dk = (u) => F.sheer(u) - F.deck, U = yield* loftSteps(B, F, C, lod), Y = (z) => dk(uOf(F, z)), rail = (z, sx, o = 0) => { const u = uOf(F, z), p = skin(F, u, F.sheer(u), sx, o); p.y += 0.035; return p; }; yield;
   band(B, F, U, (u) => F.sheer(u) - (F.sheer(u) - F.boot) / F.strakes, 0.075, 0.04, W.oak);   // the rubbing strake under her painted sheer strake
   if (lod < 2) band(B, F, U, (u) => lerp(F.boot, F.sheer(u), 0.42), 0.045, 0.022, W.oak, 0, 0.62);
   capRail(B, F, U, 0.115, 0.035, lod === 2 ? W.oak : W.varnish); yield;
@@ -241,7 +243,7 @@ function* harbourBoat(B, L, kind, look, lod) {
 function* openBoat(B, L, kind, look, lod) {
   const F = FORMS[kind], sd = look.seed | 0, N = kind === 'faering', bare = look.bare, C = { hull: look.hull, bottom: N ? '#2b2522' : '#4a4038', rub: N ? '#5b4531' : W.oak, seam: shade(look.hull, 0.5), transom: kind === 'faering' ? null : lod < 2 ? W.varnish : null, strake: (j) => (j === F.strakes - 1 && lod < 2 ? look.trim || CREAM : lod === 0 && kind === 'gig' && j === F.strakes - 2 ? shade(look.hull, 0.82) : null) };
   if (lod) { const ns = Math.min(4, F.strakes); C.strake = (j) => (j === ns - 1 && lod < 2 ? look.trim || CREAM : null); }
-  const U = yield* loft(B, F, C, lod, { stemUp: N ? 0.2 : 0.08 }), fl = () => F.open, X = (z, y, m = 0.03) => inX(F, uOf(F, z), y, m), wood = N ? '#8b5e3c' : W.pine, inn = look.inner || (N ? '#8b5e3c' : W.pine); yield;
+  const U = yield* loftSteps(B, F, C, lod, { stemUp: N ? 0.2 : 0.08 }), fl = () => F.open, X = (z, y, m = 0.03) => inX(F, uOf(F, z), y, m), wood = N ? '#8b5e3c' : W.pine, inn = look.inner || (N ? '#8b5e3c' : W.pine); yield;
   if (!N) band(B, F, U, (u) => F.sheer(u) - 0.03, 0.05, 0.03, W.varnish); capRail(B, F, U, 0.06, 0.02, N ? '#6c4f31' : W.oak);
   inside(B, F, U, fl, inn, kind === 'gig' ? 17 : 12, W.oak, lod, 0.3, 0.04); floorAt(B, F, U, 0, 1, fl, wood, 0.8, 0.04); yield;
   const seat = (z, k = 0.66, w = 0.2) => { const u = uOf(F, z), y = F.sheer(u) * k + 0.01, x = Math.min(X(z - w / 2, y - 0.014, 0.03), X(z + w / 2, y - 0.014, 0.03)); B.box(x * 2, 0.028, w, wood, 0, y, z); if (!lod) for (const s of [1, -1]) { const p = skin(F, u, F.sheer(u) - 0.02, s, -0.05); B.quad(V(s * (x - 0.13), y + 0.016, z + 0.014), V(s * (x - 0.13), y + 0.016, z - 0.014), V(p.x, p.y, z - 0.014), V(p.x, p.y, z + 0.014), W.oak); for (const e of [1, -1]) B.tri(V(s * (x - 0.13), y + 0.016, z + e * 0.014), V(s * x, y + 0.016, z + e * 0.014), V(p.x, p.y, z + e * 0.014), W.oak); } return y; };
@@ -262,7 +264,7 @@ function* openBoat(B, L, kind, look, lod) {
  *  look.side (1 or -1): where the float lies; look.float === false: the bare hull; look.old: grey, a boom adrift. */
 function* outriggerCanoe(B, L, kind, look, lod) {
   const F = FORMS.canoe, old = look.old, wood = old ? '#8f8674' : '#9a6b3f', C = { hull: look.hull, bottom: shade(look.hull, 0.8), rub: old ? '#7c7464' : '#5e3d24', seam: shade(look.hull, 0.45), strake: (j) => (j === F.strakes - 1 ? look.trim || CREAM : null) };
-  const U = yield* loft(B, F, C, lod, { stemUp: 0.17 }), fl = () => F.open; capRail(B, F, U, 0.045, lod ? 0.003 : 0.02, C.rub); inside(B, F, U, fl, wood, 0, C.rub, lod, 0.3, 0.03); floorAt(B, F, U, 0, 1, fl, shade(wood, 0.9), 0.02, 0.03); yield;
+  const U = yield* loftSteps(B, F, C, lod, { stemUp: 0.17 }), fl = () => F.open; capRail(B, F, U, 0.045, lod ? 0.003 : 0.02, C.rub); inside(B, F, U, fl, wood, 0, C.rub, lod, 0.3, 0.03); floorAt(B, F, U, 0, 1, fl, shade(wood, 0.9), 0.02, 0.03); yield;
   if (look.keelUp) return; const at = (z) => F.sheer(uOf(F, z));
   for (const z of old ? [-1.2, 0.2] : [-1.45, -0.15, 1.25]) { const y = at(z) * 0.68, x = inX(F, uOf(F, z), y, 0.03); B.box(x * 2, 0.026, 0.17, old ? '#a39a86' : W.pine, 0, y, z); }
   if (look.float === false) return; const s = look.side || -1, fx = s * 1.75, fy = 0.0, R = lod ? 4 : 8;
@@ -274,7 +276,7 @@ function* outriggerCanoe(B, L, kind, look, lod) {
 }
 /** The regatta's committee launch: a white hull with a varnished sheer strake, a cuddy forward, benches round an open cockpit under a striped awning, a flagstaff amidships. */
 function* committeeLaunch(B, L, kind, look, lod) {
-  const F = FORMS.launch, C = { hull: '#f3efe4', sheer: W.varnish, bottom: '#2f5d74', boot: '#c8402c', rub: W.oak, transom: lod < 2 ? W.varnish : null }, U = yield* loft(B, F, C, lod), dk = (u) => F.sheer(u) - F.deck, Y = (z) => F.sheer(uOf(F, z)); yield;
+  const F = FORMS.launch, C = { hull: '#f3efe4', sheer: W.varnish, bottom: '#2f5d74', boot: '#c8402c', rub: W.oak, transom: lod < 2 ? W.varnish : null }, U = yield* loftSteps(B, F, C, lod), dk = (u) => F.sheer(u) - F.deck, Y = (z) => F.sheer(uOf(F, z)); yield;
   band(B, F, U, (u) => F.sheer(u) - (F.sheer(u) - F.boot) / F.strakes, 0.05, 0.03, BRASS); capRail(B, F, U, 0.08, 0.03, W.varnish);
   const cz0 = -2.95, cz1 = 0.35, fl = 0.14, cx = (z, y = fl) => inX(F, uOf(F, z), y, 0.24); yield;
   floorAt(B, F, U, 0.5 + cz1 / 7, 0.98, dk, W.deck, 0.8, 0.03); floorAt(B, F, U, 0, 0.5 + cz0 / 7, dk, W.deck, 0.8, 0.03);
@@ -300,7 +302,7 @@ function* committeeLaunch(B, L, kind, look, lod) {
 export const MAKE = { crabber: harbourBoat, netter: harbourBoat, punt: openBoat, gig: openBoat, faering: openBoat, canoe: outriggerCanoe, launch: committeeLaunch };
 
 /** What tradeboats.js builds the ketch and the tug from. */
-export const KIT = { V, lerp, clamp, plan, uOf, skin, loft, band, capRail, floorAt, inside, inX, wheelhouse, roofOn, rope, line, coil, cleat, block, anchor, fender, shade, TORUS, CYL, BALL, W, ROPE, ROPE2, TARRED, IRON, STEEL, BRASS, TYRE, WHITE, CREAM, RED, ORANGE, UP };
+export const KIT = { V, lerp, clamp, plan, uOf, skin, loft, loftSteps, band, capRail, floorAt, inside, inX, wheelhouse, roofOn, rope, line, coil, cleat, block, anchor, fender, shade, TORUS, CYL, BALL, W, ROPE, ROPE2, TARRED, IRON, STEEL, BRASS, TYRE, WHITE, CREAM, RED, ORANGE, UP };
 
 // ───────────────────────── out ─────────────────────────
 let MAT = null, LIT = null;
