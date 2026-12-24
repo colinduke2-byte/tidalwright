@@ -601,6 +601,8 @@ function makeCharacter(opts, steps) {
     }
     if (lod) for (let i = LG.length - 1; i >= 0; i--) if (lod === 2 ? (cloth ? i !== LG.length - 1 && LG[i][0] !== 0.47 : i < 3) : LG[i][0] === 0.47 || LG[i][0] === 0.64) LG.splice(i, 1);
     g.wid = g.warp = null;
+    // the light falls over the hips as over one smooth barrel down to the fork, or its folds would shade as a patch of their own
+    g.proxy({ c: [0, 0.9, 0], r: [fork, 0.5, 0.12 * T], w: (u) => 0.9 * sstep((u + 0.34) / 0.14) });
     for (const lg of [LL, RL]) {
       const s = lg.side, hi = lg.hip.userData.i, ki = lg.knee.userData.i, F = up[up.length - 1], f0 = F[2 * m], b0 = F[0];
       g.flip = false;
@@ -626,7 +628,7 @@ function makeCharacter(opts, steps) {
       const L = rings[rings.length - 1], mid = [0, 0, 0]; for (const p of L) for (let j = 0; j < 3; j++) mid[j] += p[j] / n;
       for (let k = 0; k < n; k++) { const a = L[k], b = L[(k + 1) % n], v = (p) => [p[0] * s, p[1], p[2]]; if (s > 0) g.tri(v(mid), v(a), v(b), C.shortsShade); else g.tri(v(mid), v(b), v(a), C.shortsShade); }
     }
-    g.warp = warp; g.wid = wid0;
+    g.proxy(null); g.warp = warp; g.wid = wid0;
   };
   const wid0 = g.wid;
   if (lo === 2) return yield* crowdGeo(g, due, legwear);
