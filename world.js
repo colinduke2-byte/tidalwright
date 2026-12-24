@@ -264,6 +264,8 @@ function ribbonGeo(c, side, hw, fold = 0.2) { // centre-line ribbon with a raise
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
 }
 const unitBox = new THREE.BoxGeometry(1, 1, 1), unitCyl = new THREE.CylinderGeometry(1, 1, 1, 7).translate(0, 0.5, 0);
+/** A meadow flower of five notched petals round (0, 0, 0), a hand across at scale 0.1, open to the sky. (It was a ball on a stick.) */
+const PETALS = (() => { const p = [], q = (a, r, y) => [Math.sin(a) * r, y, Math.cos(a) * r]; for (let i = 0; i < 5; i++) { const a = i * 1.2566, A = q(a - 0.52, 0.95, 0.3), M = q(a, 0.86, 0.2), B = q(a + 0.52, 0.95, 0.3); p.push(0, 0, 0, ...A, ...M, 0, 0, 0, ...M, ...B); } return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); })();
 const BLADE = new THREE.ConeGeometry(1, 1, 3, 1, true).translate(0, 0.5, 0);   // one blade of grass, its foot at 0
 const unitCyl4 = new THREE.CylinderGeometry(1, 1, 1, 5).translate(0, 0.5, 0), unitIco = new THREE.IcosahedronGeometry(1, 0), unitIco1 = new THREE.IcosahedronGeometry(1, 1);
 const box = (b, x, y, z, sx, sy, sz, col, ry = 0, rx = 0, rz = 0, o) => b.add(unitBox, mat(x, y, z, rx, ry, rz, sx, sy, sz), col, o);
@@ -291,15 +293,15 @@ function addPalm(b, rng, x, y0, z, leanAng, leanAmt) {
   const top = pts[9], tc = new THREE.Color();
   b.add(tubeGeo(pts, rad, 6, false), null, (v) => lerpC(((Math.floor((v.y - y0) * 2.4) & 1) ? WOOD_D : WOOD), WOOD_L, (v.y - y0) / H * 0.5, tc), { sway: (v) => Math.pow(Math.max(0, (v.y - y0) / H), 2) * 0.16 });
   crownShaft(b, top, pts[8], rad[9]);
-  const nf = 9 + ((rng() * 3) | 0), gA = C('#4fa05a'), gB = C('#a6dc72'), gC = C('#6dc06a'), gD = C('#3f8a52');
-  for (let k = 0; k < nf + 4; k++) {   // fronds: strips of leaf cards (foliage.js), then a few young upright ones
-    const young = k >= nf, a = young ? rng() * TAU : (k / nf) * TAU + (rng() - 0.5) * 0.35, dx = Math.sin(a), dz = Math.cos(a), L = young ? 2.0 + rng() * 0.7 : 3.0 + rng() * 1.3, droop = young ? 0.2 : 0.85 + rng() * 0.5, cen = [], sd = [], hw = [];
+  const nf = 9 + ((rng() * 3) | 0), gA = C('#4fa05a'), gB = C('#8fcb68'), gC = C('#6dc06a'), gD = C('#3f8a52');
+  for (let k = 0; k < nf + 4; k++) {   // fronds: strips of leaf cards (foliage.js), then the heart, as in shore.js palmGeo: one full light frond, two young ones half folded, and none for the fourth (its random numbers are drawn, so nothing after it moves)
+    const heart = k >= nf, young = k > nf, a = heart ? rng() * TAU : (k / nf) * TAU + (rng() - 0.5) * 0.35, dx = Math.sin(a), dz = Math.cos(a), L = heart ? (young ? 1.5 : 3.0) + rng() * 0.7 : 3.0 + rng() * 1.3, droop = heart ? (young ? 0.42 : 0.34) : 0.85 + rng() * 0.5, cen = [], sd = [], hw = []; if (k === nf + 3) continue;
     for (let j = 0; j <= 7; j++) {
       const s = j / 7;
       cen.push(new V3(top.x + dx * L * s * (young ? 0.45 : 1), top.y + (young ? 0.34 : 0.2) + L * ((young ? 0.95 : 0.5) * s - droop * 0.62 * s * s), top.z + dz * L * s * (young ? 0.45 : 1)));
-      sd.push(new V3(dz, 0, -dx)); hw.push(0.58 * (young ? 0.8 : 1) * (1 - 0.25 * s * s));
+      sd.push(new V3(dz, 0, -dx)); hw.push(0.58 * (young ? 0.45 : 1) * (1 - 0.25 * s * s));
     }
-    const base = young ? gB : rng() < 0.5 ? gC : gA, tip = young ? gB : gD;
+    const base = young ? gA : heart ? gC : rng() < 0.5 ? gC : gA, tip = heart ? gB : gD;
     frond(b, { cen, side: sd, hw, cell: 'frond', col: (v, s) => lerpC(base, tip, s * 0.8 + (young ? 0 : 0.1), tc), sway: (v) => 0.16 + 0.45 * v.distanceTo(top) / L });
   }
   for (let k = 0; k < 3; k++) b.add(unitIco, mat(top.x + Math.sin(k * 2.1) * 0.28, top.y - 0.15, top.z + Math.cos(k * 2.1) * 0.28, 0, 0, 0, 0.19), C('#5b3d26'), { sway: () => 0.16 });
@@ -430,7 +432,11 @@ function buildProps(spots) {
     const a = rng() * TAU, r = rng() * 56, x = Math.sin(a) * r * 1.1, z = Math.cos(a) * r, h = groundAt(x, z);
     if (h < 1.5 || !ok(x, z) || KEY.pathDist(x, z) < 1.2) continue; n++;
     const flower = rng() < 0.28, i0 = b.pos.length / 3;
-    if (flower) b.add(unitIco, mat(x, h + 0.35, z, 0, 0, 0, 0.1), [C('#fff4e0'), C('#ffd166'), C('#ff8fa3')][(rng() * 3) | 0]), cyl(b, x, h - 0.05, z, 0.025, 0.42, C('#4d9a58'));
+    if (flower) {   // a small plant: three open flowers on thin stems and a few leaves at the foot
+      const c = [C('#fff4e0'), C('#ffd166'), C('#ff8fa3')][(rng() * 3) | 0], a0 = x * 7.3 + z * 3.1, eye = C('#e2a13a'), stem = C('#5a9a4c');
+      for (let k = 0; k < 3; k++) { const a = a0 + k * 2.2, d = 0.05 + 0.05 * k, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, g = Math.min(h, groundAt(px, pz)), y = g + 0.4 - 0.07 * k, s = 0.075 - 0.009 * k, tl = 0.3 + 0.1 * k, R = mat(px, y, pz, Math.cos(a) * tl, a, -Math.sin(a) * tl, s);
+        b.add(PETALS, R, (v, q) => (q ? c : c.clone().multiplyScalar(0.72)), { double: true }); b.add(BLADE, mat(px, y - 0.004, pz, 0, a, 0, s * 0.3, s * 0.42, s * 0.3), eye); b.add(BLADE, mat(px, g - 0.05, pz, 0, a, 0, 0.011, y - g + 0.05, 0.011), stem); b.add(BLADE, mat(px, g - 0.04, pz, Math.cos(a) * 0.7, a, -Math.sin(a) * 0.7, 0.03, 0.2, 0.012), stem); }
+    }
     else for (let k = 0; k < 4; k++) {   // blades, each from the ground where it stands (they were four round sticks, and hung in the air on a slope)
       const px = x + (rng() - 0.5) * 0.3, pz = z + (rng() - 0.5) * 0.3, rx = (rng() - 0.5) * 0.7, rz = (rng() - 0.5) * 0.7, L = 0.45 + rng() * 0.3, c = rng() < 0.5 ? C('#8fd26a') : C('#5aae58');
       for (const [o, m] of [[0, 1], [0.09, 0.78]]) { const bx = px + o * (k & 1 ? 1 : -1), bz = pz + o * (k & 2 ? 1 : -1), g = Math.min(h, groundAt(bx, bz)); b.add(BLADE, mat(bx, g - 0.06, bz, rx * (1 + o * 5), k * 1.7 + o * 9, rz * (1 + o * 5), 0.038, L * m + 0.06, 0.012), o ? c.clone().multiplyScalar(0.86) : c); }

@@ -311,7 +311,7 @@ function cellUV(cell, s, t) { const [x, y, w, h] = cell; return [(x + 2 + s * (w
 /**
  * Cover an ellipsoidal leaf mass with n cards. o: c (V3 centre), rx, ry, rz (radii, m), n, size [min, max] (card edge, m), cells (CELLS keys),
  * col(p, t) -> Color (p: vertex position, t: 0..1 per card), sway(p) -> weight, belly (0..1: how much of the underside is left bare, default 0.5),
- * hole (0..1: share of cards placed deeper inside, default 0.3), rng (the builder's).
+ * hole (0..1: share of cards placed deeper inside, default 0.3), reach (default 1; less keeps the outer cards rooted in the mass, none hanging in the air beside it), rng (the builder's).
  */
 export function cluster(b, o) {
   pad(b);
@@ -320,7 +320,7 @@ export function cluster(b, o) {
   for (let i = 0; i < o.n; i++) {
     let dy = rng() * 2 - 1; const ph = rng() * Math.PI * 2, rr0 = Math.sqrt(1 - dy * dy);
     if (dy < 0) dy *= 1 - belly;                                         // few cards under the mass
-    const dx = Math.cos(ph) * rr0, dz = Math.sin(ph) * rr0, depth = rng() < deep ? 0.35 + 0.35 * rng() : 0.75 + 0.3 * rng();
+    const dx = Math.cos(ph) * rr0, dz = Math.sin(ph) * rr0, depth = rng() < deep ? 0.35 + 0.35 * rng() : (0.75 + 0.3 * rng()) * (o.reach ?? 1);
     _p.set(c.x + dx * rx * depth, c.y + dy * ry * depth, c.z + dz * rz * depth);
     _n.set(dx / rx, dy / ry, dz / rz).normalize();                        // the envelope's normal
     // the card faces mostly outward, with a random tilt

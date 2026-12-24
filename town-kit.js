@@ -434,7 +434,7 @@ export function plot(K, f, s) {
   for (let k = 0; k < (s.garden === false ? 0 : 5); k++) {   // (working buildings have a yard, not a garden)
     const side = k % 2 ? 1 : -1, lx = side * (w / 2 + 0.55), lz = -d / 2 + 0.6 + (k * 0.9) % (d - 0.6); if (s.bare === side) continue;   // bare: the side a washing line or a lean-to takes up
     if (P.leaves) mass(P, lx, top + 0.33, lz, 0.5, 0.42, 11, mixc(_GRASS2, [0.15, 0.3, 0.1], rng(k)), { size: [0.3, 0.46], cells: ['bushy', 'glossy'], core: 0.36, sway: 0.01, belly: 0.8 }); else P.lathe(lx, top, lz, [[0, 0], [0.38, 0.12], [0.46, 0.35], [0.3, 0.6], [0, 0.7]], 6, mixc(_GRASS2, [0.15, 0.3, 0.1], rng(k)));
-    for (let q = 0; q < 2; q++) P.box(lx + (rng(k + q * 3) - 0.5) * 0.6, top + 0.5 + rng(q + k) * 0.2, lz + (rng(k * 5 + q) - 0.5) * 0.6, 0.12, 0.12, 0.12, FLOWER[(k + q) % FLOWER.length], { skip: '-y' });
+    for (let q = 0; q < 2; q++) { const fx = (rng(k + q * 3) - 0.5) * 0.6, fz = (rng(k * 5 + q) - 0.5) * 0.6; for (let m = 0; m < (P.leaves ? 3 : 1); m++) bloom(P, lx + fx + 0.11 * Math.cos(m * 2.1 + k), top + 0.62 + rng(q + k) * 0.2 - 0.04 * m, lz + fz + 0.11 * Math.sin(m * 2.1 + k), 0.075, FLOWER[(k + q) % FLOWER.length], Math.atan2(fz, fx) + m, 0.5); }
   }
   // retaining wall on each edge, strip by strip; the ground decides the height
   const edge = (a0, a1, fixed, axis, outward) => {   // axis 'x': runs along local x at z = fixed; outward = +1 / -1 along z
@@ -1071,6 +1071,23 @@ export function marketHall(K, f, seed = 0) {
 }
 
 // ───────────────────────── props ─────────────────────────
+// ───────────────────────── flowers and fruit ─────────────────────────
+const speck = (P, x, y, z, r, col) => P.lathe(x, y, z, [[r, 0], [0, r * 1.05]], 3, col);   // either of them seen from far off
+const EYE = lin('#f3c545'), EYE_D = lin('#7a4a1e');
+/** An open flower: five blunt petals in a shallow cup round a small eye, turned up and out (toward the angle a). Seven triangles; from far off a dot. */
+export function bloom(P, x, y, z, r, col, a, out = 0.55) {
+  if (!P.leaves) return speck(P, x, y, z, r, col);
+  const p0 = P.L.pos.length, ca = Math.cos(a), sa = Math.sin(a), c = Math.cos(out), s = Math.sin(out), n = [ca * s, c, sa * s], w = [c * ca, -s, c * sa];   // the flower's own axes: t = (-sa, 0, ca), w and n
+  const at = (u, v, h) => [x + (-sa * u + w[0] * v + n[0] * h) * r, y + (w[1] * v + n[1] * h) * r, z + (ca * u + w[2] * v + n[2] * h) * r], hub = at(0, 0, 0);
+  for (let i = 0; i < 5; i++) { const e = i * Math.PI * 0.4 + a * 3, q = 0.56, k = 1.02 + 0.14 * hash(i, Math.round(x * 50), 88), lift = 0.26 + 0.16 * hash(i, Math.round(z * 50), 89); P.tri(hub, at(Math.cos(e - q) * k, Math.sin(e - q) * k, lift), at(Math.cos(e + q) * k, Math.sin(e + q) * k, lift * 0.8), mulc(col, 0.86 + 0.2 * hash(i, Math.round(y * 50), 90))); }
+  const E = col[2] < 0.12 && col[1] > 0.3 ? EYE_D : EYE, o = 0.27, h = 0.2; P.quad(at(o, 0, h), at(0, o, h), at(-o, 0, h), at(0, -o, h), E);
+  if (P.L.det) noteSmall(P.L, p0, 2 * r, 0.5 * r, 2 * r);   // (left out where it is too small to see: town-lod.js)
+}
+/** An apple or a pear among the leaves: round, paler where the sun has not coloured it. From far off a dot. */
+export function fruit(P, x, y, z, r, col, pear = 0) {
+  if (!P.leaves) return speck(P, x, y, z, r, col);
+  P.lathe(x, y, z, pear ? [[0, -r], [r * 0.95, -r * 0.35], [r * 0.45, r * 0.7], [0, r * 1.15]] : [[0, -r * 0.85], [r, -r * 0.1], [r * 0.72, r * 0.68], [0, r * 0.56]], 5, (px, py) => mulc(col, 0.8 + 0.4 * hash(Math.round(px * 40), Math.round(py * 40), 91)));
+}
 const CRATE = lin('#8a6a46'), BARREL = lin('#8a6440'), FISHBOX = ['#3f7fa6', '#e8e4d8', '#d9822b', '#4f9a6a'].map(lin);
 export const prop = {
   /** A slatted crate: dark inside, three boards round it with gaps, posts at the corners, four boards on top (36 faces, as many as six plain boxes). */
@@ -1102,7 +1119,7 @@ export const prop = {
   fishBox(P, seed = 0) { const c = FISHBOX[Math.floor(hash(seed, 7) * FISHBOX.length)]; P.box(0, 0.11, 0, 0.56, 0.22, 0.38, c); P.box(0, 0.23, 0, 0.5, 0.02, 0.32, mulc(c, 0.7)); },
   tub(P, seed = 0) {
     P.lathe(0, 0, 0, [[0.26, 0], [0.34, 0.36], [0.32, 0.4], [0.0, 0.4]], 8, mulc(BARREL, 0.9)); if (P.leaves) herb(P, 0, 0.34, 0, 0.3, 0.26, lin('#4f7a34'), { cells: ['bushy'], n: 5 }); else P.lathe(0, 0.38, 0, [[0.3, 0], [0.0, 0.05]], 8, lin('#3d5a28'));
-    for (let i = 0; i < 6; i++) { const a = i * 1.05 + seed; P.box(Math.cos(a) * 0.16, 0.52 + 0.08 * hash(i, seed), Math.sin(a) * 0.16, 0.1, 0.1, 0.1, FLOWER[Math.abs(Math.floor(i + seed)) % FLOWER.length]); }
+    for (let i = 0; i < 10; i++) { const a = i * 2.4 + seed, d = i ? 0.1 + 0.17 * hash(i, seed, 11) : 0.02; bloom(P, Math.cos(a) * d, 0.66 - d * 0.55 + 0.07 * hash(i, seed), Math.sin(a) * d, 0.056 + 0.022 * hash(i, seed, 12), FLOWER[Math.abs(Math.floor(seed + (i % 3 ? 0 : 1 + (i % 2)))) % FLOWER.length], a, 0.2 + d * 2.8); }
   },
   bench(P, len = 1.7, seed = 0, back = true) {   // legs and a stretcher: it stands on the ground. back false: a plain form, for a table
     const c = mulc(PAL.wood, 0.9 + 0.2 * hash(seed, 8));
@@ -1152,12 +1169,18 @@ prop.treeBed = function (P, seed = 0) {
     P.lathe(x, y - r * 0.85, z, [[0.0, 0], [r * 0.62, r * 0.2], [r, r * 0.75], [r * 0.9, r * 1.2], [r * 0.5, r * 1.55], [0.0, r * 1.7]], 8, (px, py, pz) => mulc(c0, 0.78 + 0.3 * sstep(y - r, y + r, py) + 0.1 * hash(Math.floor(px * 2), Math.floor(pz * 2), seed)));
   }
 };
+/** What fills a barrow's crate, heaped toward the middle: lettuces (w 0), tomatoes (1), oranges (2), aubergines (3). */
+function harvest(P, cx, y, cz, w, col, seed) {
+  if (w === 0) { for (let k = 0; k < 6; k++) herb(P, cx + (k % 2 ? 0.08 : -0.08), y - 0.03, cz + ((k >> 1) - 1) * 0.145, 0.115, 0.13, mulc(lin('#7fae48'), 0.9 + 0.25 * hash(k, seed)), { cells: ['rosette'], n: 3 }); return; }
+  if (w === 3) { for (let k = 0; k < 7; k++) { P.push(cx + (k === 6 ? 0 : k % 2 ? 0.08 : -0.08), y + (k === 6 ? 0.085 : 0.035), cz + (k === 6 ? 0 : ((k >> 1) - 1) * 0.135), k * 0.9, 1.35); fruit(P, 0, 0, 0, 0.052, mulc(col, 0.55 + 0.2 * hash(k, seed)), 1); P.pop(); } return; }
+  for (let k = 0; k < 16; k++) { const top = k > 11, u = top ? (k % 2 - 0.5) * 0.1 : (k % 3 - 1) * 0.108, v = top ? ((k >> 1) % 2 - 0.5) * 0.12 : (Math.floor(k / 3) - 1.5) * 0.112; fruit(P, cx + u, y + (top ? 0.095 : 0.03), cz + v, 0.061, mulc(col, 0.85 + 0.3 * hash(k, seed))); }
+}
 /** A small market barrow with a striped awning, crates of greens and a few baskets (for the square). Faces +z. */
 prop.barrow = function (P, seed = 0) {
   const can = [lin('#3f6f8a'), lin('#efe9da')], greens = [lin('#6a9a3a'), lin('#c9452f'), lin('#e0a33a'), lin('#7a4a8a')];
   P.box(0, 0.72, 0, 1.9, 0.08, 1.0, PAL.woodL); P.box(0, 0.42, -0.1, 1.8, 0.5, 0.8, PAL.wood, { skip: '-y' });
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(sx * 0.85, 0.85, sz * 0.42, 0.07, 1.7, 0.07, PAL.woodD);
-  for (let i = 0; i < 4; i++) { P.box(-0.68 + i * 0.45, 0.84, 0.12, 0.4, 0.16, 0.5, PAL.woodD); P.box(-0.68 + i * 0.45, 0.94, 0.12, 0.34, 0.06, 0.44, greens[(i + seed) % 4]); }
+  for (let i = 0; i < 4; i++) { P.box(-0.68 + i * 0.45, 0.84, 0.12, 0.4, 0.16, 0.5, PAL.woodD); { const w = Math.abs(i + seed) % 4, cx = -0.68 + i * 0.45; P.box(cx, 0.9, 0.12, 0.34, 0.06, 0.44, P.leaves ? mulc(greens[w], 0.4) : greens[w]); if (P.leaves) harvest(P, cx, 0.93, 0.12, w, greens[w], seed + i * 5); } }
   for (let i = 0; i < 5; i++) { const u0 = -1.1 + i * 0.44, u1 = u0 + 0.44; P.quad([u0, 1.78, 0.75], [u1, 1.78, 0.75], [u1, 1.98, -0.55], [u0, 1.98, -0.55], can[i % 2]); P.quad([u0, 1.78, 0.75], [u1, 1.78, 0.75], [u1, 1.66, 0.75], [u0, 1.66, 0.75], can[i % 2]); }
   P.push(-1.35, 0, 0.5); prop.tub(P, seed); P.pop(); P.push(1.3, 0, 0.55); prop.crate(P, 0.7, seed + 1); P.pop();
 };
@@ -1409,13 +1432,43 @@ export function drawBoat(P, kind, hullCol, seed = 1, opt = {}) {   // opt.bare: 
 }
 
 // ───────────────────────── the fish stall, washing lines ─────────────────────────
+const ICE = lin('#dcecf2'), LEMON = lin('#f2cf4a');
+/** Crushed ice filling a box's top: a three by three sheet of little hills. */
+function icebed(P, seed) { const y = (i, k) => 0.075 + 0.03 * hash(i, k, seed + 40), p = (i, k) => [-0.19 + i * 0.19, y(i, k), -0.27 + k * 0.27]; for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) P.quad(p(i, k + 1), p(i + 1, k + 1), p(i + 1, k), p(i, k), mulc(ICE, 0.84 + 0.18 * hash(i, k, seed + 41))); }
+/** A fish lying on its side, head toward -x of its own turn ry: a dark back, a pale belly, a forked tail and an eye. Ten triangles. */
+function fishOn(P, x, y, z, ry, len, deep, back, belly) {
+  P.push(x, y, z, ry); const L = len, D = deep, h = D * 0.34, nose = [-L * 0.5, h * 0.4, 0], top = [-L * 0.12, h * 0.25, -D * 0.5], bot = [-L * 0.14, h * 0.2, D * 0.5], mid = [-L * 0.16, h, 0], end = [L * 0.33, h * 0.5, 0], fin = [L * 0.14, h * 0.15, -D * 0.62], lite = mulc(back, 1.45);
+  P.tri(nose, mid, top, lite); P.tri(mid, end, top, back); P.tri(nose, bot, mid, belly); P.tri(mid, bot, end, mulc(belly, 0.9)); P.tri(top, end, fin, mulc(back, 0.8));
+  P.tri(end, [L * 0.36, h * 0.2, D * 0.02], [L * 0.52, h * 0.7, -D * 0.5], mulc(back, 1.1)); P.tri(end, [L * 0.5, h * 0.5, D * 0.46], [L * 0.37, h * 0.4, -D * 0.02], lite);
+  P.quad([-L * 0.37, h * 0.95, -D * 0.04], [-L * 0.33, h * 1.05, D * 0.06], [-L * 0.29, h * 1.08, -D * 0.04], [-L * 0.33, h * 1.0, -D * 0.14], PAL.soot); P.tri([-L * 0.2, h * 1.02, D * 0.3], [-L * 0.13, h * 1.06, D * 0.02], [-L * 0.2, h * 1.06, -D * 0.22], mulc(back, 0.6));
+  P.pop();
+}
+function crabOn(P, x, y, z, ry, r, col) {
+  P.push(x, y, z, ry); P.lathe(0, 0, 0, [[r, 0], [r * 0.86, r * 0.34], [0, r * 0.5]], 6, (px, py) => mulc(col, 0.8 + 3 * (py - P.m.elements[13])), { sz: 0.72 });
+  for (const e of [-1, 1]) { for (let k = 0; k < 3; k++) { const a = (k - 1) * 0.5; P.tri([e * r * 0.8, r * 0.16, (k - 1) * r * 0.34 + r * 0.08], [e * r * 0.8, r * 0.2, (k - 1) * r * 0.34 - r * 0.08], [e * r * (1.65 - Math.abs(a) * 0.3), 0.01, a * r * 1.7], mulc(col, 0.8)); P.tri([e * r * 0.8, r * 0.2, (k - 1) * r * 0.34 - r * 0.08], [e * r * 0.8, r * 0.16, (k - 1) * r * 0.34 + r * 0.08], [e * r * (1.65 - Math.abs(a) * 0.3), 0.01, a * r * 1.7], mulc(col, 0.8)); }
+    P.lathe(e * r * 0.82, r * 0.12, r * 0.95, [[r * 0.3, 0], [r * 0.24, r * 0.24], [0, r * 0.3]], 4, mulc(col, 1.15), { sz: 1.5 }); }
+  P.pop();
+}
+/** What box i of the stall holds: mackerel in a row, crabs, two red snappers with lemons, a heap of mussels, flatfish. */
+function catchOf(P, i, seed) {
+  const y = 0.105, H = (k, j) => hash(k, j, seed);
+  if (i === 0) for (let k = 0; k < 6; k++) fishOn(P, (H(k, 1) - 0.5) * 0.04, y + 0.004 * k, -0.22 + k * 0.088, (H(k, 2) - 0.5) * 0.22, 0.35, 0.085, lin(k % 2 ? '#2f6f86' : '#3a7f7a'), lin('#dfe6e4'));
+  else if (i === 1) for (const [x, z] of [[-0.09, -0.17], [0.09, -0.03], [-0.07, 0.14]]) crabOn(P, x, y - 0.01, z, (H(x * 9, z * 9) - 0.5) * 1.2, 0.082, lin('#d9622e'));
+  else if (i === 2) { for (let k = 0; k < 3; k++) fishOn(P, 0, y, -0.19 + k * 0.17, 0.12 - k * 0.1, 0.37, 0.15, lin('#cf4a3c'), lin('#f0b8a4')); for (const [x, z] of [[0.13, -0.09], [-0.14, 0.09], [0.14, 0.23]]) P.lathe(x, y - 0.01, z, [[0.034, 0], [0.034, 0.018], [0.0, 0.02]], 6, LEMON); }
+  else if (i === 3) for (let k = 0; k < 17; k++) { const a = k * 2.4, d = 0.055 * Math.sqrt(k), c = lin(k % 4 ? '#2c3550' : '#46527a'); P.push(Math.cos(a) * d * 0.75, y + 0.05 - d * 0.18, Math.sin(a) * d, a * 1.7, 0.3); P.lathe(0, 0, 0, [[0.036, 0], [0, 0.03]], 4, c, { sz: 1.7 }); P.pop(); }
+  else for (let k = 0; k < 4; k++) fishOn(P, k % 2 ? 0.05 : -0.05, y + 0.012 * k, -0.18 + k * 0.12, k % 2 ? Math.PI - 0.25 : 0.2, 0.29, 0.2, lin(k % 2 ? '#8a6a44' : '#9c7a4e'), lin('#c9a878'));
+}
 /** A market stall on the quay: counter with fish boxes on ice, four posts, a striped awning, a scale. Faces +z in the current frame. */
 export function stall(P, G, seed = 0) {
   const red = lin('#b8402f'), cream = lin('#efe9da');
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(sx * 1.15, 1.2, sz * 0.62, 0.09, 2.4, 0.09, PAL.woodD);
   P.box(0, 0.88, 0.5, 2.4, 0.08, 0.7, PAL.woodL); P.box(0, 0.44, 0.5, 2.3, 0.8, 0.62, PAL.wood); P.box(0, 0.44, 0.82, 2.2, 0.7, 0.03, mulc(PAL.wood, 0.7));
   P.box(0, 0.5, -0.5, 2.3, 0.1, 0.5, PAL.woodD); P.box(0, 0.95, -0.6, 2.3, 0.04, 0.4, PAL.woodL);
-  for (let i = 0; i < 5; i++) { P.box(-0.95 + i * 0.47, 0.96, 0.5, 0.42, 0.08, 0.55, i % 2 ? FISHBOX[1] : FISHBOX[0]); for (let k = 0; k < 3; k++) P.box(-0.95 + i * 0.47 + (k - 1) * 0.12, 1.02, 0.5 + (hash(i, k, seed) - 0.5) * 0.2, 0.16, 0.04, 0.07, mulc([0.75, 0.8, 0.85], 0.8 + 0.4 * hash(k, i, seed)), { ry: hash(k, i, 3) }); }
+  for (let i = 0; i < 5; i++) {   // five shallow boxes tipped toward the buyer, each full of ice, the catch laid out on it
+    P.push(-0.95 + i * 0.47, 0.97, 0.5, 0, 0.2); const c = FISHBOX[(i + seed) % 4]; P.box(0, 0.02, 0, 0.44, 0.14, 0.6, c, { skip: '-y+y' });
+    for (const e of [-1, 1]) { P.box(e * 0.205, 0.09, 0, 0.03, 0.03, 0.6, mulc(c, 1.12), { skip: '-y' }); P.box(0, 0.09, e * 0.285, 0.39, 0.03, 0.03, mulc(c, 1.12), { skip: '-y-x+x' }); }
+    icebed(P, seed + i); catchOf(P, i, seed + i * 7); P.pop();
+  }
   for (let i = 0; i < 6; i++) {   // awning stripes pitched toward the front
     const u0 = -1.35 + i * 0.45, u1 = u0 + 0.45, c = i % 2 ? cream : red;
     P.quad([u0, 2.05, 1.1], [u1, 2.05, 1.1], [u1, 2.45, -0.35], [u0, 2.45, -0.35], c); P.quad([u0, 2.45, -0.35], [u1, 2.45, -0.35], [u1, 2.25, -0.75], [u0, 2.25, -0.75], c);

@@ -168,8 +168,8 @@ function leafCol(y0, h, hi = LEAF1) {
 /** One leaf mass: a dark solid core and leaf cards over it (foliage.js). rx, ry, rz in metres, centre cx, cy, cz; y0, h: the height band the colour runs over. */
 function leafMass(bld, cx, cy, cz, rx, ry, rz, n, y0, h, swayY, swayK, hi, size = [1.1, 1.9], solid = true) {   // solid false: cards only, for what a camera sits under (tunnel roofs, leaning crowns)
   const sw = (v) => Math.max(0, v.y - swayY) * swayK;
-  if (solid) core(bld, blobGeo(0, 0.25, bld.rng() * 40), M4(cx, cy + ry * 0.05, cz, 0, bld.rng() * 6, 0, rx * 0.72, ry * 0.74, rz * 0.72), (v) => lerpC(LEAF0, hi, (v.y - cy + ry * 0.6) / (1.5 * ry), tc), { jitter: 0.12, sway: sw });
-  cluster(bld, { c: new V3(cx, cy, cz), rx, ry, rz, n, size, cells: LEAFY, col: leafCol(y0, h, hi), sway: sw, belly: 0.25 });
+  if (solid) core(bld, blobGeo(0, 0.25, bld.rng() * 40), M4(cx, cy + ry * 0.05, cz, 0, bld.rng() * 6, 0, rx * 0.8, ry * 0.8, rz * 0.8), (v) => lerpC(LEAF0, hi, (v.y - cy + ry * 0.6) / (1.5 * ry), tc), { jitter: 0.12, sway: sw });
+  cluster(bld, { c: new V3(cx, cy, cz), rx, ry, rz, n, size, cells: LEAFY, col: leafCol(y0, h, hi), sway: sw, belly: 0.25, reach: solid ? 0.84 : 1 });   // (at full reach the outer cards, stretched tall with the crown, hung in the air beside it)
 }
 function barkCol(v) { // muddy below the waterline, a pale band of barnacles and oysters at it, bark above
   if (v.y < -0.25) return lerpC(MUD, BARK, (v.y + 1.4) / 1.2, tc);
