@@ -657,7 +657,7 @@ function* hallSkin(b, plan, tick) {
   SK.sides(M.x, M.z, M.ry, M.w + 1.2 + 2 * KERB.w, M.dp + 1.2 + 2 * KERB.w).forEach((f, i) => SK.coralStone(Q, f, y - KERB.d - 0.5, y - KERB.d, 310 + i, { h: 0.25 }));
   for (const p of M.posts) SK.lashing(Q, p.x, y + 1.95, p.z, 0.165);
   yield* tick();
-  SK.underCurve(Q, R.at, R.half, 60);
+  SK.underCurve(Q, R.at, R.half, 60); for (const e of [-1, 1]) SK.underGable(Q, R.at, R.mid, e, 90 + e);
   yield* tick();
   const P = loc(M.x, M.z, M.ry), v = -(M.dp / 2 - 0.3);   // (the mats and what else is in the hall: open-rooms.js hallPlace)
   yield* tick();
