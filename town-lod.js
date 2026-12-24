@@ -104,12 +104,18 @@ export function* splitSolid(b, frame, over = () => false) {
   if (over()) yield 'mesh:chunks';
   return { whole, chunks: yield* stretches(whole, start, AREAS.length, AREAS, over), tier };
 }
+/** The step of a piece of light that lies on the ground itself (a lamp's pool, cut small where the ground bends): from its own three sides. */
+function poolStep(P, i) {
+  const ax = P[i + 3] - P[i], ay = P[i + 4] - P[i + 1], az = P[i + 5] - P[i + 2], bx = P[i + 6] - P[i], by = P[i + 7] - P[i + 1], bz = P[i + 8] - P[i + 2];
+  const l = Math.sqrt(Math.max(ax * ax + ay * ay + az * az, bx * bx + by * by + bz * bz, (ax - bx) ** 2 + (ay - by) ** 2 + (az - bz) ** 2)) || 1e-6;
+  const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; return stepOf(seenTo(l, Math.sqrt(nx * nx + ny * ny + nz * nz) / l, 0));
+}
 /** The keys of triangles [t0, t1), by where their middle is: src (the lamplight) names the town's triangle whose step each takes. */
 function keyRun(P, t0, t1, frame, keys, tier, src, group) {
   const hx = frame.hx, hz = frame.hz, ax = frame.ax, az = frame.az, px = frame.px, pz = frame.pz;
   for (let t = t0; t < t1; t++) {
     const i = t * 9, x = (P[i] + P[i + 3] + P[i + 6]) / 3 - hx, z = (P[i + 2] + P[i + 5] + P[i + 8]) / 3 - hz, a = areaAt(x * ax + z * az, x * px + z * pz), q = src ? src[t] : t;
-    keys[t] = (group ? group[a] : a) * KEYS + (q < 0 ? 0 : tier[q]);
+    keys[t] = (group ? group[a] : a) * KEYS + (q < 0 ? poolStep(P, i) : tier[q]);
   }
 }
 /** Triangles [t0, t1) into their places, with the face's normal at each corner (three vertices a face, none shared). */

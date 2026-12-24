@@ -153,7 +153,7 @@ export function seaCut(P) { for (let i = 0; i < P.length; i += 4) { P[i + 2] -= 
 const SPECS = {
   0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true, pal: 'cuddy', roam: 1.0, wayOut: 'door', chartAt: { x: -0.06, y: 1.06, w: 0.38, dials: 0.31 } },
   // (walkZ1 1.45: from 1.78, where your eyes were 14 cm from the chart on the forward bulkhead)
-  1: { sole: -0.5, za: -0.41, zf: 1.99, xs: 0.42, seat: -0.1, shelf: 0.28, berth: -0.07, ladder: 0.12, hatch: 0.58, walkZ1: 1.45, room: 'saloon', pal: 'yacht',
+  1: { sole: -0.5, za: -0.41, zf: 1.99, xs: 0.42, seat: -0.1, shelf: 0.28, berth: -0.07, ladder: 0.12, hatch: 0.58, walkZ1: 1.45, room: 'saloon', pal: 'yacht', aft: 2,
     fwd: { z1: 3.95, step: 0.2, name: 'forepeak', doorX: 0.17, hatch: [3.55, 3.93] } },
   2: { sole: -0.55, za: -0.41, zf: 1.84, xs: 0.5, seat: -0.14, shelf: 0.3, berth: -0.1, ladder: 0.12, hatch: 0.58, walkZ1: 1.22, room: 'saloon', pal: 'varnish',
     fwd: { z1: 4.4, step: 0.15, name: "fo'c'sle", hatch: [3.1, 4.3] } },
@@ -199,10 +199,10 @@ CABIN_HOOKS.build.push(buildFit); CABIN_HOOKS.plan.push(planFit); CABIN_HOOKS.us
 // forward under her high deck to the bulkhead at 2.3 with the galley along its starboard side (galley.js lays it out as the
 // three-master's); forward of it the hold, under the main hatch, the mainmast coming down through it; forward of the hold's
 // bulkhead the crew's fo'c'sle under the deckhouse, seen through the open doorway (cabinfit.js furnishes both)
-onBrigTier((t) => { SPECS[t] = { ...BRIG.cabin, room: 'great cabin', pal: 'greatcabin', lamp: 0.56, fill: 1.5 }; });
+onBrigTier((t) => { SPECS[t] = { ...BRIG.cabin, room: 'great cabin', pal: 'greatcabin', lamp: 0.56, fill: 1.5, aft: 2.6 }; });
 // The four-masted barque (barque.js): her saloon aft under the chart house, the hold forward of it under the after hatch with the
 // jigger mast through it, and the half deck (the apprentices' berths) beyond its bulkhead, laid out as the brigantine's
-onBarqueTier((t) => { SPECS[t] = { ...BARQUE.cabin, room: 'saloon', pal: 'saloon', lamp: 0.74, fill: 1.6 }; });
+onBarqueTier((t) => { SPECS[t] = { ...BARQUE.cabin, room: 'saloon', pal: 'saloon', lamp: 0.74, fill: 1.6, aft: 3 }; });
 // The journal within reach (Phase 9, Colin's call of 14 December 2026). The barque's bookshelves are far forward of where you
 // could walk below (walkZ1 1.0, as the brigantine's; she now walks forward to the hold, but the book stays where you land),
 // so her ship's journal lies to port by the ladder instead, where you stand:
@@ -1221,6 +1221,7 @@ export function buildInterior(tier, up = {}) {
   group.traverse((o) => { o.frustumCulled = false; });
   const aftX = (y) => (y > yd(za) ? xWall(y, za) : xh(za, y));   // the inside half width of the after bulkhead at height y
   for (const f of CABIN_HOOKS.build) if (!f.pre) { const r = f({ ...ctxOf(), body, aftX }); if (r && r.spots) hookSpots.push(...r.spots); if (r && r.blocks) hookBlocks.push(...r.blocks); }
+  if (S.aft) for (const l of lamps) if (l.local.z < za + 0.6 && !l.obj) l.power *= S.aft;   // (the galley's lamp is the only one near the after bulkhead: turned up where the hanging lamp is too far forward to light that end)
   // the shafts of daylight down through the openings (one draw call)
   const sg = shaftGeometry(opens);
   if (sg) { const sm = new THREE.Mesh(sg, shaftMaterial()); sm.name = 'cabin-shafts'; sm.renderOrder = 3; sm.frustumCulled = false; sm.castShadow = sm.receiveShadow = false; group.add(sm); }

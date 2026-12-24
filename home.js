@@ -646,6 +646,16 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
 
   // ---- instanced bits: plot stakes, gather heaps, scaffolding, garden crops
   const stakeGeo = (() => { const b = new S.Builder(5), P = new Kit.Poly(b); P.at(0, 0, 0, 0); P.box(0, 0.55, 0, 0.09, 1.3, 0.09, Kit.PAL.woodL); P.box(0.02, 1.12, 0.06, 0.05, 0.22, 0.14, Kit.lin('#d8492e')); return b.geometry(); })();
+  // the marker post where the Key is claimed: a man and a half high, white with red bands, a red pennant at its head, stones round its foot (it was a plot stake,
+  // half as big again, the colour of the palm trunks behind it). In the stakes' own mesh, which has nothing else to draw while the Key is nobody's
+  const postGeo = (() => {
+    const b = new S.Builder(6), P = new Kit.Poly(b), W = Kit.lin('#f4efe2'), R = Kit.lin('#d8372a'), G = Kit.lin('#a59c8c'); P.at(0, 0, 0, 0);
+    P.box(0, 1.35, 0, 0.15, 2.7, 0.15, W); for (const y of [0.62, 1.32, 2.02]) P.box(0, y, 0, 0.165, 0.3, 0.165, R);
+    P.box(0, 2.74, 0, 0.22, 0.07, 0.22, R); P.box(0, 2.98, 0, 0.045, 0.46, 0.045, W);
+    const F = [[0.02, 3.18, 0], [0.4, 3.13, 0.07], [0.78, 3.0, -0.03], [1.12, 2.84, 0.05]], Lo = [[0.02, 2.66, 0], [0.4, 2.68, 0.07], [0.78, 2.74, -0.03], [1.12, 2.82, 0.05]];   // the pennant, blown out with a wave in it, seen from both sides
+    for (let i = 0; i < 3; i++) { const c = i === 1 ? W : R; P.quad(Lo[i], Lo[i + 1], F[i + 1], F[i], c); P.quad(F[i], F[i + 1], Lo[i + 1], Lo[i], c); }
+    for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283, q = 0.24 + 0.05 * (i % 3); P.at(Math.sin(a) * q, 0, Math.cos(a) * q, a * 1.7); P.box(0, 0.22, 0, 0.2 + 0.05 * (i % 2), 0.17, 0.17, G); }
+    return b.geometry(); })();
   const stakes = new THREE.InstancedMesh(stakeGeo, S.twinMaterial(S.mats().solid, 'inst'), IDS.length * 4 + 1); stakes.name = 'home-stakes'; stakes.castShadow = false; stakes.frustumCulled = false; group.add(stakes);
   const heapGeo = {
     driftwood: (() => { const b = new S.Builder(6), P = new Kit.Poly(b); P.at(0, 0, 0, 0); for (let i = 0; i < 4; i++) P.box(0, 0.09 + (i % 2) * 0.12, (i - 1.5) * 0.18, 1.5 - i * 0.15, 0.14, 0.14, Kit.lin(['#b9ad98', '#a89a84', '#c9bea8', '#9a8c78'][i]), { ry: i * 0.3 - 0.4 }); return b.geometry(); })(),
@@ -662,7 +672,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       if (lvOf(id)) continue; const p = plots[id], hw = p.w / 2, hd = p.d / 2;
       for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const [x, z] = toWorld(p, sx * hw, sz * hd); setI(stakes, n++, x, H(x, z) - 0.15, z, p.ry, 1); }
     }
-    if (!view.claimed || n === 0) { setI(stakes, n++, CLAIM.x, H(CLAIM.x, CLAIM.z) - 0.2, CLAIM.z, 0.4, 1.6, 1.5); }   // the marker post above the dock
+    if (!view.claimed || n === 0) { setI(stakes, n++, CLAIM.x, H(CLAIM.x, CLAIM.z) - 0.2, CLAIM.z, 0.9, 1); stakes.geometry = postGeo; } else stakes.geometry = stakeGeo;   // the marker post above the dock
     stakes.count = n; stakes.instanceMatrix.needsUpdate = true;
   }
   function placePlants() {

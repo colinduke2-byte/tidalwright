@@ -24,6 +24,17 @@ function make() {
     { g: new THREE.CylinderGeometry(0.012, 0.012, 0.032 * K, 7).rotateZ(Math.PI / 2).translate(0.054 * K, KNOB[1], 0), color: '#1f2226' }]);
   return { body: body.index ? body.toNonIndexed() : body, crank: crank.index ? crank.toNonIndexed() : crank };
 }
+/** The rod of a friend fishing on your deck (crew.js): a plain rod along its own z, bent towards what pulls on it, the more the nearer the tip,
+ *  as remote-players.js bends the one he has ashore. */
+export const DECKROD = { z0: -0.2, len: 2.1 };
+/** How far it bends for what he is doing (rs his rod's state, rt the strain on it): the same as ashore. */
+export const deckBend = (rs, rt, t) => (rs === 5 ? 0.5 + 0.2 * Math.sin(t * 40) : rs === 6 ? 0.25 + rt * 1.1 : rs === 7 ? 0.5 : rs === 2 ? 0.3 : 0.06) * 0.62;
+/** base: the straight rod's points; (px, py): the way it is pulled, across the rod, in its own space (unit). -> [x, y, z] of the tip. */
+export function bendDeckRod(geo, base, bend, px, py) {
+  const p = geo.attributes.position.array, at = (z, k) => { const u = Math.max(0, (z - DECKROD.z0) / DECKROD.len - 0.12) / 0.88; return k ? bend * u * u : (z - DECKROD.z0) * 0.08 * bend * u; };
+  for (let i = 0; i < p.length; i += 3) { const z = base[i + 2], d = at(z, 1); p[i] = base[i] + px * d; p[i + 1] = base[i + 1] + py * d; p[i + 2] = z - at(z, 0); }
+  geo.attributes.position.needsUpdate = true; const z = DECKROD.z0 + DECKROD.len; return [px * bend, py * bend, z - at(z, 0)];
+}
 export function friendRod(geo) {
   parts ??= make(); const { body, crank } = parts, n0 = geo.attributes.position.count, nb = body.attributes.position.count, nc = crank.attributes.position.count;
   for (const k of ['position', 'normal', 'color']) { const a = new Float32Array((n0 + nb + nc) * 3); a.set(geo.attributes[k].array); a.set(body.attributes[k].array.subarray(0, nb * 3), n0 * 3); a.set(crank.attributes[k].array.subarray(0, nc * 3), (n0 + nb) * 3); const at = new THREE.BufferAttribute(a, 3); if (k !== 'color') at.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, at); }

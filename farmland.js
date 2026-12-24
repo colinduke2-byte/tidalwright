@@ -400,21 +400,21 @@ function stoneOpening(F, x, y, z, w, h, pal, lintel = true) { F.box(x, y + h / 2
 /** Every building: fn(F, spec, rng, pal) draws it with its floor at y = 0 and its plinth to -1.4; size: [w, d] its footprint (m); solid: false for things you walk under. */
 export const BUILD = {
   /** A stone byre: a timber door, slit windows and a loft hatch; its second look is a thatched cart byre with a wide open bay (a plan that names the roof's colour gets the first, unless it says look: 1). */
-  byre: { size: [7.2, 4.8], draw(F, s, rng, pal) {
-    const [w, d] = s.size || BUILD.byre.size, look = s.roof && s.look === undefined ? 0 : lookOf(s, 2), f = d / 2, door = C(s.door || '#6f7f6a'); stoneWalls(F, w, d, -1.4, 2.3, pal, rng);
+  byre: { size: [7.2, 4.8], draw(...a) { for (const _ of this.steps(...a)); }, *steps(F, s, rng, pal) {   // (steps: a part at a time)
+    const [w, d] = s.size || BUILD.byre.size, look = s.roof && s.look === undefined ? 0 : lookOf(s, 2), f = d / 2, door = C(s.door || '#6f7f6a'); stoneWalls(F, w, d, -1.4, 2.3, pal, rng); yield;
     if (look === 0) {
-      gableRoof(F, w, d, 2.3, 1.7, C(s.roof || '#7a6654'), pal, 0.3, 5); const x = -w * 0.18;
+      gableRoof(F, w, d, 2.3, 1.7, C(s.roof || '#7a6654'), pal, 0.3, 5); yield; const x = -w * 0.18;
       plankDoor(F, x, 0, f + 0.04, 1.7, 1.95, door); F.stone(x, 2.14, f + 0.05, 2.3, 0.26, 0.22, pal[0].clone().multiplyScalar(1.05), 0.03); for (const q of [0.45, 1.5]) F.box(x - 0.3, q, f + 0.16, 1.0, 0.07, 0.03, IRON);
       for (const q of [w * 0.2, w * 0.38]) { stoneOpening(F, q, 1.1, f + 0.02, 0.24, 0.66, pal, false); F.stone(q, 1.87, f + 0.04, 0.6, 0.18, 0.14, pal[1].clone(), 0.04); F.stone(q, 1.02, f + 0.05, 0.56, 0.12, 0.18, pal[1].clone(), 0.04); }
       stoneOpening(F, w * 0.1, 1.2, -f - 0.02, 0.24, 0.6, pal, false);
     } else {
-      gableRoof(F, w, d, 2.3, 1.95, C(s.roof || '#b0935a'), pal, 0.42, 5, { thatch: true }); const x = w * 0.12, W2 = 2.5;
+      gableRoof(F, w, d, 2.3, 1.95, C(s.roof || '#b0935a'), pal, 0.42, 5, { thatch: true }); yield; const x = w * 0.12, W2 = 2.5;
       stoneOpening(F, x, 0, f + 0.02, W2, 2.05, pal, false); F.box(x, 2.13, f + 0.06, W2 + 0.7, 0.24, 0.26, WD); for (const q of [-1, 1]) F.stone(x + q * (W2 / 2 + 0.14), 1.0, f + 0.04, 0.32, 2.05, 0.2, pal[(q + 1) >> 1].clone().multiplyScalar(1.03), 0.04);
       const n = 5, W1 = W2 / 2, a = 2.0; for (const q of [-1, 1]) for (let i = 0; i < n; i++) { const r = (i + 0.5) * W1 / n, sx = x + q * W2 / 2, ox = q * Math.cos(a) * -r, oz = Math.sin(a) * r; F.box(sx + ox * (q > 0 ? 1 : 1), 0.98, f + 0.08 + oz, W1 / n - 0.015, 1.86, 0.06, door.clone().multiplyScalar(0.88 + rng() * 0.22), 0, Math.atan2(-oz, ox)); }   // both leaves folded back
       for (const [hx, r, q] of [[x - 0.45, 0.78, 0.62], [x + 0.35, 0.7, 0.4], [x + 0.85, 0.4, 0.22]]) { const g = S.blobGeo(0, 0.22, hx * 7 + q, -0.2); F.add(g, S.mat(hx, 0.1, f, 0, hx, 0, r, q, 0.3), C('#c0a65c'), { jitter: 0.45 }); g.dispose(); }   // hay spilling from the bay
       stoneOpening(F, -w * 0.32, 1.15, f + 0.02, 0.5, 0.55, pal); for (const q of [-0.12, 0.12]) F.box(-w * 0.32 + q, 1.42, f + 0.06, 0.04, 0.55, 0.04, WD); F.stone(-w / 2 - 0.2, 0.4, f - 0.7, 0.5, 2.4, 0.9, pal[0].clone().multiplyScalar(0.92), 0.14);
     }
-    for (const q of [-1, 1]) { F.box(q * (w / 2 + 0.03), 2.8, 0, 0.08, 0.92, 0.88, WD); F.box(q * (w / 2 + 0.06), 2.8, 0, 0.06, 0.8, 0.72, WM); F.box(q * (w / 2 + 0.3), 3.42, 0, 0.7, 0.1, 0.1, WD); }
+    yield; for (const q of [-1, 1]) { F.box(q * (w / 2 + 0.03), 2.8, 0, 0.08, 0.92, 0.88, WD); F.box(q * (w / 2 + 0.06), 2.8, 0, 0.06, 0.8, 0.72, WM); F.box(q * (w / 2 + 0.3), 3.42, 0, 0.7, 0.1, 0.1, WD); }
     const dx = look ? w * 0.12 : -w * 0.18; for (let i = 0; i < 3; i++) F.stone(dx + (i - 1) * 0.72, -0.12, f + 0.5 + (i & 1) * 0.06, 0.7, 0.26, 0.86, pal[i % pal.length].clone().multiplyScalar(0.78), 0.08);
   } },
   /** A plank shed: upright boards under a gable, tools leaning on it; its second look is a tarred lapboard shed with a weighted single-pitch roof. */
@@ -501,7 +501,7 @@ export const BUILD = {
 
 // ───────────────────────── plan geometry ─────────────────────────
 const _s = [0, 0];
-export function inPoly(pts, x, z) { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [ax, az] = pts[i], [bx, bz] = pts[j]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; }
+export function inPoly(pts, x, z) { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const p = pts[i], q = pts[j], ax = p[0], az = p[1], bx = q[0], bz = q[1]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; }
 export function edgeDist(pts, x, z) { let d = Infinity; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; d = Math.min(d, segDist(x, z, a[0], a[1], b[0], b[1], _s)); } return d; }
 const boxOfPts = (pts, pad) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return [x0 - pad, x1 + pad, z0 - pad, z1 + pad]; };
 const inBox = (B, x, z) => x >= B[0] && x <= B[1] && z >= B[2] && z <= B[3];
@@ -509,9 +509,12 @@ const inBox = (B, x, z) => x >= B[0] && x <= B[1] && z >= B[2] && z <= B[3];
 export function inLand(plan, x, z, r = 0) {
   plan._fb ||= (plan.fields || []).map((f) => boxOfPts(f.pts, 6));
   for (let i = 0; i < plan._fb.length; i++) { const f = plan.fields[i]; if (inBox(plan._fb[i], x, z) && (inPoly(f.pts, x, z) || edgeDist(f.pts, x, z) < r + 0.7)) return true; }
-  for (const b of plan.buildings || []) { const [w, d] = b.size || BUILD[b.kind].size, c = Math.cos(b.ry || 0), s = Math.sin(b.ry || 0), dx = x - b.x, dz = z - b.z; if (Math.abs(dx * c - dz * s) < w / 2 + r + 1 && Math.abs(dx * s + dz * c) < d / 2 + r + 1.6) return true; }
-  for (const y of plan.yards || []) if ((x - y.x) ** 2 + (z - y.z) ** 2 < (y.r * 0.8 + r) ** 2) return true;
-  for (const p of plan.props || []) if (p.r && (x - p.x) ** 2 + (z - p.z) ** 2 < (p.r + r + 0.5) ** 2) return true;
+  // (the buildings, yards and props as rows of plain numbers: asked for every plant of an island, their records of many shapes made a garbage object of each number read)
+  const B = (plan._bn ||= Float64Array.from((plan.buildings || []).flatMap((b) => { const [w, d] = b.size || BUILD[b.kind].size; return [b.x, b.z, Math.cos(b.ry || 0), Math.sin(b.ry || 0), w / 2, d / 2]; })));
+  for (let i = 0; i < B.length; i += 6) { const dx = x - B[i], dz = z - B[i + 1], c = B[i + 2], s = B[i + 3]; if (Math.abs(dx * c - dz * s) < B[i + 4] + r + 1 && Math.abs(dx * s + dz * c) < B[i + 5] + r + 1.6) return true; }
+  const Y = (plan._yn ||= Float64Array.from((plan.yards || []).flatMap((y) => [y.x, y.z, y.r * 0.8]))), Q = (plan._pn ||= Float64Array.from((plan.props || []).flatMap((p) => (p.r ? [p.x, p.z, p.r] : []))));
+  for (let i = 0; i < Y.length; i += 3) if ((x - Y[i]) ** 2 + (z - Y[i + 1]) ** 2 < (Y[i + 2] + r) ** 2) return true;
+  for (let i = 0; i < Q.length; i += 3) if ((x - Q[i]) ** 2 + (z - Q[i + 1]) ** 2 < (Q[i + 2] + r + 0.5) ** 2) return true;
   return false;
 }
 /** Squared distance from (x, z) to the nearest of a flat list of segments [ax, az, dx, dz, 1 / length squared, ...]. */
@@ -535,9 +538,9 @@ export function landPaint(plan) {
   const X0 = Math.min(...all.map((q) => q[0])), X1 = Math.max(...all.map((q) => q[1])), Z0 = Math.min(...all.map((q) => q[2])), Z1 = Math.max(...all.map((q) => q[3])), nx = Math.ceil((X1 - X0) / GRID) + 1, cells = new Array(nx * (Math.ceil((Z1 - Z0) / GRID) + 1)), WORN = C(plan.worn || '#a08a62');
   const segOf = (a, b) => [a[0], a[1], b[0] - a[0], b[1] - a[1], 1 / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1)];
   const make = (i, j) => {   // what a square can see: plots (with the boundary segments near it), worn ground and stretches of path
-    const cx = X0 + (i + 0.5) * GRID, cz = Z0 + (j + 0.5) * GRID, near = (a, b, r) => segDist(cx, cz, a[0], a[1], b[0], b[1], _s) < HD + r, c = { f: [], y: [], b: [], g: [], p: [] };
-    for (const q of F) { if (!inBox([q.box[0] - HD, q.box[1] + HD, q.box[2] - HD, q.box[3] + HD], cx, cz)) continue; const E = []; q.f.pts.forEach((a, k) => { const b = q.f.pts[(k + 1) % q.f.pts.length]; if (near(a, b, 3)) E.push(...segOf(a, b)); }); if (E.length || inPoly(q.f.pts, cx, cz)) c.f.push(q, E.length ? Float64Array.from(E) : null); }
-    for (const y of plan.yards || []) if (Math.hypot(cx - y.x, cz - y.z) < y.r + HD) c.y.push(y); for (const b of plan.buildings || []) if (Math.hypot(cx - b.x, cz - b.z) < 6 + HD) c.b.push(b); for (const g of gates) if (Math.hypot(cx - g.x, cz - g.z) < 4 + HD) c.g.push(g);
+    const cx = X0 + (i + 0.5) * GRID, cz = Z0 + (j + 0.5) * GRID, near = (a, b, r) => { const m = HD + r + 0.001, ax = a[0], az = a[1], bx = b[0], bz = b[1]; if ((ax - cx > m && bx - cx > m) || (cx - ax > m && cx - bx > m) || (az - cz > m && bz - cz > m) || (cz - az > m && cz - bz > m)) return false; return segDist(cx, cz, ax, az, bx, bz, _s) < HD + r; }, c = { f: [], y: [], b: [], g: [], p: [] };
+    for (const q of F) { const X = q.box; if (!(cx >= X[0] - HD && cx <= X[1] + HD && cz >= X[2] - HD && cz <= X[3] + HD)) continue; const E = [], V = q.f.pts; for (let k = 0; k < V.length; k++) { const a = V[k], b = V[(k + 1) % V.length]; if (near(a, b, 3)) E.push(...segOf(a, b)); } if (E.length || inPoly(q.f.pts, cx, cz)) c.f.push(q, E.length ? Float64Array.from(E) : null); }
+    for (const y of plan.yards || []) if (Math.hypot(cx - y.x, cz - y.z) < y.r + HD) c.y.push(y); for (const b of plan.buildings || []) if (Math.abs(cx - b.x) < 12 && Math.hypot(cx - b.x, cz - b.z) < 6 + HD) c.b.push(b); for (const g of gates) if (Math.hypot(cx - g.x, cz - g.z) < 4 + HD) c.g.push(g);
     for (const q of paths) { const S2 = []; for (let k = 0; k + 1 < q.p.pts.length; k++) if (near(q.p.pts[k], q.p.pts[k + 1], 1.8)) S2.push(...segOf(q.p.pts[k], q.p.pts[k + 1])); if (S2.length) c.p.push(q.c, Float64Array.from(S2)); }
     return c.f.length || c.y.length || c.b.length || c.g.length || c.p.length ? c : null;
   };
@@ -689,7 +692,7 @@ export function* landDress(K, trails) {
     const D = BUILD[s.kind]; if (!D) continue;
     const [w, d] = s.size || D.size, ry = s.ry || 0, c = Math.cos(ry), sn = Math.sin(ry); let hi = -Infinity;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) hi = Math.max(hi, H(s.x + i * w / 2 * c + j * d / 2 * sn, s.z - i * w / 2 * sn + j * d / 2 * c) ?? 0);
-    const F = frameAt(K.builder, s.x, hi + (s.dy ?? 0.04), s.z, ry), y0 = hi + (s.dy ?? 0.04); F.ground = (lx, lz) => { const [x, z] = F.at(lx, lz); return (H(x, z) ?? y0) - y0; }; D.draw(F, s, rng, pal);
+    const F = frameAt(K.builder, s.x, hi + (s.dy ?? 0.04), s.z, ry), y0 = hi + (s.dy ?? 0.04); F.ground = (lx, lz) => { const [x, z] = F.at(lx, lz); return (H(x, z) ?? y0) - y0; }; if (D.steps) { for (const _ of D.steps(F, s, rng, pal)) if (K.pace.due()) { yield 'land'; K.pace.resume(); } } else D.draw(F, s, rng, pal);
     const put = (lx, lz, hw, hd) => { const [x, z] = F.at(lx, lz); K.boxes.push({ x, z, hw, hd, rot: ry, land: true }); };
     if (D.boxes) for (const q of D.boxes) put(...q); else if (D.solid !== false) put(0, 0, w / 2 + 0.06, d / 2 + 0.06); else if (D.posts) for (const x of [-1, 1]) for (const z of [-1, 1]) K.obstacles.push({ x: F.at(x * (w / 2 - 0.1), z * (d / 2 - 0.1))[0], z: F.at(x * (w / 2 - 0.1), z * (d / 2 - 0.1))[1], r: 0.12 });
     if (K.pace.due()) { yield 'land'; K.pace.resume(); }

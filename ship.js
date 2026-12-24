@@ -6,6 +6,7 @@ import { PALETTE, makeToonMaterial, LAYER } from './shared.js';
 import { HAZE } from './horizon.js';
 import { buildCharacter, buildCharacterSteps, poseSeated, poseAtWheel } from './character.js';
 import { audio } from './audio.js';
+import { HY, hypot3In } from './hypot.js';
 import * as GEAR from './boatgear.js';   // rods, outriggers, the davit, the gun, the chests
 import { buildDeckFittings } from './galley.js';   // the grill and the smoker (docs/BOATS.md section 3)
 import * as JUNKS from './junk.js';              // the junk-rigged trader's own builders and her battened sails (docs/BOATS.md, fleet wave 2)
@@ -988,7 +989,7 @@ export function sailNormals(mesh) {
       const d = (i0 + j) * 3, u = (i1 + j) * 3;
       const ax = P[r] - P[l], ay = P[r + 1] - P[l + 1], az = P[r + 2] - P[l + 2], bx = P[u] - P[d], by = P[u + 1] - P[d + 1], bz = P[u + 2] - P[d + 2];
       let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-      const nl = Math.hypot(nx, ny, nz);
+      HY[0] = nx; HY[1] = ny; HY[2] = nz; hypot3In(); const nl = HY[0];
       if (nl > 1e-9) { N[o] = nx / nl; N[o + 1] = ny / nl; N[o + 2] = nz / nl; }
       else if (i > 0) { N[o] = N[o - W * 3]; N[o + 1] = N[o + 1 - W * 3]; N[o + 2] = N[o + 2 - W * 3]; }
       else { N[o] = 1; N[o + 1] = 0; N[o + 2] = 0; }
@@ -3404,7 +3405,7 @@ function* buildShipsBoatSteps(G, base, mat) {
         }
       }
       for (let i = 0; i < P.count; i++) if (Math.abs(P.getZ(i) - k.z) < 0.075 && Math.abs(P.getX(i)) < k.w + 0.05) lo = Math.min(lo, P.getY(i));
-      k.top = lo - 0.004;
+      k.top = lo - 0.004; yield;
     } }
   probe.geometry.dispose();
   if (DUE()) yield;
@@ -3554,7 +3555,7 @@ function* buildSkiffSteps(B, D, R, up, glass, G) {
   if (DUE()) yield;
   D.tag('hatch'); D.box(0.46, 0.02, 0.4, C.trim, 0, dy(1.72) + 0.01, 1.72); D.box(0.38, 0.012, 0.32, C.cabin, 0, dy(1.72) + 0.026, 1.72); D.box(0.08, 0.016, 0.025, C.brass, 0, dy(1.72) + 0.04, 1.58);
   if (DUE()) yield;
-  D.tag('coils'); D.geo(new THREE.TorusGeometry(0.12, 0.028, 5, 11), C.rope, D.at(0.3, dy(1.3) + 0.028, 1.28, Math.PI / 2, 0, 0)); D.geo(new THREE.TorusGeometry(0.075, 0.024, 5, 9), C.rope, D.at(0.3, dy(1.3) + 0.07, 1.28, Math.PI / 2, 0, 0));
+  D.tag('coils'); D.geo(new THREE.TorusGeometry(0.08, 0.022, 5, 11), C.rope, D.at(0, dy(2.47) + 0.024, 2.47, Math.PI / 2, 0, 0)); D.geo(new THREE.TorusGeometry(0.045, 0.018, 5, 9), C.rope, D.at(0, dy(2.47) + 0.062, 2.47, Math.PI / 2, 0, 0));
   if (DUE()) yield;
   D.tag('bucket'); D.geo(new THREE.CylinderGeometry(0.1, 0.075, 0.18, 8, 1, true), C.stripe, D.at(-0.57, sole + 0.09, -1.55)); D.geo(new THREE.CylinderGeometry(0.073, 0.073, 0.01, 8), '#8a3526', D.at(-0.57, sole + 0.008, -1.55));   // against the well's side, outboard of the helm's foot
   // The mast: unstayed, stepped on the sole against the foredeck, with a partner at deck height; the pennant staff.

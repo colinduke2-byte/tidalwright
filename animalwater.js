@@ -483,6 +483,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
     slam(x, z, w, v) { const k = quiet ? 0 : near(x, z); if (k > 0) impact(x, z, w * 0.35, w * 2.2, v, 0.01, 0.01, 0.1, k, 1); },
     /** A small body (a diving bird, a flying fish) going in at (x, z), half breadth w, at V m/s going (vx, vz). */
     plunge(x, z, w, V, vx = 0, vz = 0, clean = 1) { const k = quiet ? 0 : near(x, z); if (k > 0) impact(x, z, w, w * 5, V, vx, vz, clean, k * 0.6); },
+    get hills() { return !!ocean.hills; },   // (asked first: `under` then costs nothing on any other sea)
     /** Small fish keep under the hills of a full storm, m below the water: their scripts were written for a flat sea. (Any other sea leaves them alone.) */
     under: (x, z, y, m) => (y > -9 && ocean.hills && (!ground || ground(x, z) < -14) ? Math.min(y, surf(x, z) - m) : y),
     lift: (x, z, y, L) => { const k = liftShare(y, L), T = TIDE.y; return k > 0 ? k * (T + (surf(x, z) - T) * (ground ? clamp((T - ground(x, z)) / 1.5, 0, 1) : 1)) : 0; },   // (no wave on the rocks and the beach; the tide's level everywhere)

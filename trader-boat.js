@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import * as S from './shore.js';
 import { FORMS, craftMaterial, litMaterial, setLit, craftProfile } from './npcboats.js';
-import { ketchHullSteps, ketchSail, KETCH_MASTS, tugSteps } from './tradeboats.js';
+import { ketchHullSteps, ketchSail, ketchLights, KETCH_MASTS, tugSteps } from './tradeboats.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h);
 /** The hull each has in the water (ocean.hulls.add({ profile })): solid, foam along her sides, no sea inside her. */
@@ -41,16 +41,18 @@ function mergeGeos(list) {
 // points all go to its pivot, so it draws nothing. A pivot with a mirror in it (scale.x = -1) gets its triangles' winding
 // turned, as three turns the front face of a mirrored mesh, so the double-sided cloth is lit the same side as before.
 //   fixed: geometry in the parent's frame; parts: [{ g: pivot Group, geo: geometry in the pivot's frame }].
-function swingBatch(fixed, parts, material, name) {
+const drain = (it) => { let r; while (!(r = it.next()).done); return r.value; };
+function* swingBatch(fixed, parts, material, name) {
   const counts = [fixed, ...parts.map((p) => p.geo)].map((g) => [g.attributes.position.count, g.index ? g.index.count : g.attributes.position.count]);
   const geo = mergeGeos([fixed, ...parts.map((p) => p.geo)]);
-  const P = geo.attributes.position.array, N = geo.attributes.normal.array, I = geo.index.array;
+  yield; const P = geo.attributes.position.array, N = geo.attributes.normal.array, I = geo.index.array;
   geo.attributes.position.setUsage(THREE.DynamicDrawUsage); geo.attributes.normal.setUsage(THREE.DynamicDrawUsage);
   let v0 = counts[0][0], i0 = counts[0][1];
   const B = parts.map((p, k) => {
     const [n, ni] = counts[k + 1], q = { g: p.g, v0, n, i0, ni, pos: P.slice(v0 * 3, (v0 + n) * 3), nor: N.slice(v0 * 3, (v0 + n) * 3), idx: I.slice(i0, i0 + ni), key: new Float64Array(16).fill(NaN), on: null, flip: false };
     v0 += n; i0 += ni; return q;
   });
+  yield;
   // a bounding sphere that holds every part however its pivot turns about the vertical or flips across it
   geo.boundingSphere = new THREE.Sphere(); const c = geo.boundingSphere.center; let r = 0;
   { const box = new THREE.Box3().setFromBufferAttribute(new THREE.BufferAttribute(P.subarray(0, counts[0][0] * 3), 3)); box.getCenter(c);
@@ -113,14 +115,21 @@ export function* traderSteps(canvasHex, hullHex, seed = 1, lod = 0) {
   yield;
   // the hull, her fittings and masts, and the three sails with their booms: one mesh (swingBatch). The pivots stay as empty
   // Groups that trimTrader swings (and a rescue hides, then calls swingSync); swingSync copies them in.
-  const hull = swingBatch(hullGeo, parts, craftMaterial(), 'trader-boat'); root.add(hull); swingSync(hull); yield;
+  const hull = yield* swingBatch(hullGeo, parts, craftMaterial(), 'trader-boat'); root.add(hull); yield; swingSync(hull); yield;
   // lanterns: masthead and stern, dark by day and warm at night
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0x120d08, toneMapped: false });
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0x120d08, toneMapped: false, vertexColors: true });
   const lb = [];
   for (const [x, y, z] of [[0, sheer(0.5) + masts[0].h + 0.2, masts[0].z], [0.5, FORMS.ketch.sheer(0) + 0.6, -5.55], [FORMS.ketch.half(0.63) * 0.86, sheer(0.5) + 1.25, 1.72], [-FORMS.ketch.half(0.63) * 0.86, sheer(0.5) + 1.25, 1.72]]) lb.push(new THREE.SphereGeometry(0.11, 6, 5).translate(x, y, z));
   const lg = new THREE.BufferGeometry(); { const pp = [], ii = []; let o = 0; for (const g of lb) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) pp.push(p.getX(i), p.getY(i), p.getZ(i)); for (let i = 0; i < g.index.count; i++) ii.push(g.index.getX(i) + o); o += p.count; g.dispose(); } lg.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); lg.setIndex(ii); }
+  // and the lamplight in her deckhouse's windows: in the same mesh, after the lamps, and drawn only while they burn (lampK)
+  let bare = 0;
+  { const P = lg.attributes.position.array, I = [...lg.index.array], n = P.length / 3, c = new Array(P.length).fill(1), pos = [...P]; bare = I.length;
+    for (const q of ketchLights()) { const o = pos.length / 3, ax = q.nx ? 0 : 1, az = q.nx ? 1 : 0;
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(q.x + ax * a * q.w, q.y + b * q.h, q.z + az * a * q.w); const k = b < 0 ? 0.62 : 0.46; c.push(k, k * 0.92, k * 0.8); }
+      I.push(...(q.nx > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]).map((e) => o + e)); }
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); lg.setIndex(I); lg.setDrawRange(0, bare); }
   const lamps = new THREE.Mesh(lg, lampMat); lamps.castShadow = false; root.add(lamps);
-  return { root, pivots, lampMat, hull };
+  return { root, pivots, lampMat, hull, lights: (night) => lg.setDrawRange(0, night > 0.05 ? Infinity : bare) };
 }
 
 // ───────────────────────── the harbour tug (tow.js) ─────────────────────────
@@ -139,6 +148,8 @@ export function tugShell() {
 /** night 0 .. 1: her windows and lamps are lit after dark. */
 export function tugLights(T, night) { if (T.lights) T.lights.visible = setLit(night); }
 
+/** Her lanterns and the lamplight in her windows, night 0 .. 1. */
+function lampK(T, night) { T.lampMat.color.setRGB(0.07 + 1.9 * night, 0.05 + 1.35 * night, 0.03 + 0.55 * night); T.lights?.(night); }
 /** Swing the sails for a wind off the bow (twa, rad, + = from port) and heel; returns nothing. */
 export function trimTrader(T, twa, wind, night) {
   const A = Math.abs(twa), side = twa >= 0 ? 1 : -1;
@@ -148,7 +159,7 @@ export function trimTrader(T, twa, wind, night) {
     p.g.rotation.y = side * a; p.g.scale.x = side;
   }
   swingSync(T.hull);
-  T.lampMat.color.setRGB(0.07 + 1.9 * night, 0.05 + 1.35 * night, 0.03 + 0.55 * night);
+  lampK(T, night);
 }
 
 // Phase 11 (3.4): the ketch met on a voyage (encounters.js, the open-sea table).
@@ -159,13 +170,13 @@ export function becalmTrader(T, t, night = 0) {
     p.g.rotation.y = a; p.g.scale.x = 1;
   }
   swingSync(T.hull);
-  T.lampMat.color.setRGB(0.07 + 1.9 * night, 0.05 + 1.35 * night, 0.03 + 0.55 * night);
+  lampK(T, night);
 }
 /** A derelict: her sails and booms gone (each pivot hidden, so the batch draws none of them), lamps dark. */
 export function dismastTrader(T) {
   for (const p of T.pivots) p.g.visible = false;
   swingSync(T.hull);
-  T.lampMat.color.setRGB(0.03, 0.025, 0.02);
+  T.lampMat.color.setRGB(0.03, 0.025, 0.02); T.lights?.(0);
 }
 
 // ───────────────────────── Phase 7: the far version of a trading ship ─────────────────────────
@@ -277,7 +288,7 @@ export function buildFarTrader(G, look = {}, seed = 1) {
   // the hull and the sails in one mesh (swingBatch): sails is the sails' pivot, an empty Group the owner flips (scale.x) and
   // hides as before, then calls swingSync(hull)
   const sails = new THREE.Group(); sails.name = 'trader-far-sails'; root.add(sails);
-  const hull = swingBatch(hullGeo, [{ g: sails, geo: mergeGeos([sg, sb.geometry(false)]) }], S.mats().solid2, 'trader-far-hull'); root.add(hull); swingSync(hull);
+  const hull = drain(swingBatch(hullGeo, [{ g: sails, geo: mergeGeos([sg, sb.geometry(false)]) }], S.mats().solid2, 'trader-far-hull')); root.add(hull); swingSync(hull);
   // running lights: masthead and stern (white), port (red) and starboard (green) on the first house, or at the rail
   const h0 = (G.houses || [])[0], lz = h0 ? h0.z1 - 0.2 : 1, lx = h0 ? h0.w + 0.06 : lerpAt(L.Z, L.B, lz), ly = h0 ? deckY(lz) + h0.h + 0.1 : lerpAt(L.Z, L.S, lz) + 0.1;
   lamp(0, (tall.top ?? 9) + 0.2, tall.topZ ?? tall.z, glow); lamp(0, lerpAt(L.Z, L.S, -3.1) + 0.9, -3.05, glow);

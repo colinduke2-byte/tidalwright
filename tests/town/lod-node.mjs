@@ -34,7 +34,11 @@ const run = (g) => { let r; do { r = g.next(); } while (!r.done); return r.value
   const ref = new THREE.BufferGeometry(); ref.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); ref.computeVertexNormals(); const na = S.whole.attributes.normal.array; let off = 0; for (let i = 0; i < na.length; i++) off = Math.max(off, Math.abs(na[i] - ref.attributes.normal.array[i]));
   ok(off < 1e-6, 'the normals are those three.js makes', off);
   const lamp = { pos: Float32Array.from(b.pos), col: Float32Array.from(b.col), src: Int32Array.from({ length: n }, (_, t) => (t % 7 ? t : -1)) }, Ll = run(splitLamp(lamp, S.tier, FR));
-  ok(Ll.chunks.reduce((a, q) => a + q.tris, 0) === n && Ll.chunks.length === 3 && Ll.chunks[0].upTo[0] > 60 * 3, 'the lamplight is cut the same way, what lies on the ground in the body', Ll.chunks.map((q) => q.tris));
+  ok(Ll.chunks.reduce((a, q) => a + q.tris, 0) === n && Ll.chunks.length === 3, 'the lamplight is cut the same way, each piece once', Ll.chunks.map((q) => q.tris));
+  { // light on the ground itself (src -1) goes by its own size: a pool's wide pieces are the body, one under the speck size at the far step is not
+    const tri = (a) => [0, 0, 0, a, 0, 0, 0, 0, a], sizes = [3, 0.3, 3, 0.1, 2], P = Float32Array.from(sizes.flatMap(tri)), G = run(splitLamp({ pos: P, col: P.slice(), src: new Int32Array(sizes.length).fill(-1) }, S.tier, FR));
+    const body = G.chunks.reduce((a, q) => a + q.upTo[0] / 3, 0), all = G.chunks.reduce((a, q) => a + q.upTo[q.upTo.length - 1] / 3, 0);
+    ok(body === 3 && all === 5, 'light on the ground is drawn as far as its own size can be seen', [body, all]); }
 }
 ok(seenTo(0.35, 0.35, 0.35) > 150 && seenTo(0.35, 0.35, 0.35) < 220 && seenTo(1, 0.035, 0.05) < 180 && seenTo(3, 3, 0.05) > 600, 'a 35 cm crate is a speck at about 170 m, a window bar goes sooner, a big flat board stays', [seenTo(0.35, 0.35, 0.35), seenTo(1, 0.035, 0.05), seenTo(3, 3, 0.05)].map(Math.round));
 
