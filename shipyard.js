@@ -1311,7 +1311,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     get hasCrane() { return (!!Y.up.crane || !!TIERS[Y.tier].derrickKg) && S === Y; }, craneMaxKg: () => TIERS[Y.tier].derrickKg || (Y.up.crane ? craneKgFor(Y.tier) : 0),
     debug: { hud, flares, lines, lookout, get linesReady() { return { fishing: !!FM, sealife: !!SL, log: !!log, mine: S === Y, aboard: aboard(), rods: Y.up.rods | 0 }; }, get refitted() { return refitted; } },
   };
-  // ?yard=<tier>[full] draws that boat without buying it (tests, the frame budget): ?yard=3full is the schooner with everything; a boat's id works as well as her number (?yard=junkfull).
+  // ?yard=<tier>[full] draws that boat without buying it (tests, the frame budget): ?yard=3full is the classic three-master with everything; a boat's id works as well as her number (?yard=junkfull).
   try {
     const q = new URLSearchParams(location.search).get('yard');
     if (q) { const qn = /^\d/.test(q) ? parseInt(q, 10) || 0 : Math.max(0, TIERS.findIndex((T) => q === T.id || q === T.id + 'full')), all = {}, qt = clamp(qn, 0, TIERS.length - 1);
