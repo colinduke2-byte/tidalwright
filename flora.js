@@ -305,7 +305,7 @@ function purslaneGeo() {
 function naupakaGeo(lod) {
   const b = new S.Builder(807), rng = b.rng, M = [[0, 0.5, 0, 0.95, 0.55]];
   for (let i = 0; i < 2; i++) { const a = i * 2.6 + rng() * 0.8, r = 0.62 + rng() * 0.16; M.push([Math.sin(a) * 0.72, r * 0.5, Math.cos(a) * 0.72, r * 1.2, r * 0.72]); }
-  crownOf(b, lod, M, { g: col('#4f8a44'), hi: col('#b6d88a'), cells: ['spoon'], n: [21, 5], size: [[0.5, 0.75], [0.8, 1.1]], belly: 0.9, sway: (v) => Math.max(0, v.y) * 0.02, lo: true });
+  crownOf(b, lod, M, { g: col('#467c3e'), hi: col('#a0c874'), cells: ['spoon'], n: [23, 5], size: [[0.44, 0.68], [0.8, 1.1]], belly: 0.9, sway: (v) => Math.max(0, v.y) * 0.02, lo: true });
   if (!lod) {
     const half = new THREE.CircleGeometry(0.05, 4, 0, Math.PI);   // the half-flower: petals on one side only
     for (let k = 0; k < 8; k++) { const a = rng() * TAU, d = 0.15 + rng() * 0.6; b.add(half, S.mat(Math.sin(a) * d, 1.0 - d * d * 0.5 + rng() * 0.08, Math.cos(a) * d, -0.6, rng() * 6, 0), col('#fbf8ee'), { double: true, sway: () => 0.02 }); }

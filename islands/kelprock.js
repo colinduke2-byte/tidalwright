@@ -258,10 +258,10 @@ function net(n, foot) {   // the unit cube's faces in n x n cells, closer togeth
 }
 class Blocks {
   constructor(seed) { this.pos = []; this.nor = []; this.col = []; this.ix = []; this.rng = mulberry(seed); this.n = 0; this.c = new THREE.Color(); this.v = new THREE.Vector3(); this.q = new THREE.Vector3(); }
-  /** One block: middle (x, y, z), half sizes [hx, hy, hz], yaw, pitch (its +z end down), roll. o: n (cells a side), e (roundness: 3 a boulder, 6 a slab), lime 0..1. */
+  /** One block: middle (x, y, z), half sizes [hx, hy, hz], yaw, pitch (its +z end down), roll. o: n (cells a side), e (roundness: 2.7, as given, a boulder; 6 a slab), lime 0..1. */
   add(x, y, z, [hx, hy, hz], yaw = 0, pitch = 0, roll = 0, o = {}) {
-    const M = net(o.n ?? 3, o.foot), e = o.e ?? 3.4, m = S.mat(x, y, z, pitch, yaw, roll), base = this.pos.length / 3, r = this.rng, v = this.v, q = this.q, c = this.c, s0 = r() * 90;
-    const tone = GR[(r() * GR.length) | 0], shade = 0.92 + r() * 0.16, tx = (r() - 0.5) * 0.18, tz = (r() - 0.5) * 0.18, wear = o.wear ?? 0.1, skew = (r() - 0.5) * 0.5;
+    const M = net(o.n ?? 3, o.foot), e = o.e ?? 2.7, m = S.mat(x, y, z, pitch, yaw, roll), base = this.pos.length / 3, r = this.rng, v = this.v, q = this.q, c = this.c, s0 = r() * 90;
+    const tone = GR[(r() * GR.length) | 0], shade = 0.92 + r() * 0.16, tx = (r() - 0.5) * 0.18, tz = (r() - 0.5) * 0.18, wear = o.wear ?? 0.15, skew = (r() - 0.5) * 0.5;
     for (let i = 0; i < M.p.length; i += 3) {
       const a = M.p[i], b = M.p[i + 1], d = M.p[i + 2], l = Math.pow(Math.abs(a) ** e + Math.abs(b) ** e + Math.abs(d) ** e, -1 / e), k = l * (1 + wear * 2 * N(a * 1.3 + s0, b * 1.3 + d * 1.7)), px = a * k, py = b * k, pz = d * k;
       v.set(px * hx * (1 + tx * py) + skew * pz * Math.min(hx, hz), py * hy, pz * hz * (1 + tz * py)).applyMatrix4(m);
