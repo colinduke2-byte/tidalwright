@@ -133,9 +133,11 @@ function sail(H, yard) {
   const nx = 20, ny = 14, wd = 3.9, ht = 2.7, r = rngOf(77), len = [0.9, 0.95, 0.7, 0.75, 1.0, 0.6, 0.35, 0.4, 0.85, 1.0, 0.9, 0.5, 0.55, 0.28, 0.6, 0.72, 0.5, 0.3, 0.42, 0.36, 0.2];
   const hole = [[0.24, 0.42, 0.075], [0.56, 0.5, 0.1], [0.5, 0.28, 0.05], [0.12, 0.62, 0.06], [0.76, 0.24, 0.07], [0.4, 0.74, 0.07]], jit = Array.from({ length: (nx + 1) * (ny + 1) }, () => (r() - 0.5) * 0.09);
   const on = (i, j) => { const u = i / nx, v = j / ny + jit[j * (nx + 1) + i]; return j === 0 || (v < len[i] && hole.every(([a, b, q]) => Math.hypot(u - a, (v - b) * 0.75) > q)); };
+  const quad = (i, j) => [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].filter(([a, b]) => on(a, b)), held = new Set(), key = (i, j) => j * 99 + i;   // held: the pieces that still hang on the yard; what is torn right off is not drawn
+  for (let i = 0; i < nx; i++) held.add(key(i, 0)); for (let go = true; go;) { go = false; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { if (held.has(key(i, j)) || quad(i, j).length < 3) continue; for (const [a, b] of [[i, j - 1], [i - 1, j], [i + 1, j], [i, j + 1]]) if (a >= 0 && b >= 0 && a < nx && b < ny && held.has(key(a, b)) && quad(a, b).length > 2 && quad(i, j).filter(([x, y]) => quad(a, b).some(([p, q]) => p === x && q === y)).length > 1) { held.add(key(i, j)); go = true; break; } } }
   const P = (i, j) => { const u = i / nx, v = j / ny, q = yard(-1.95 + wd * u), free = v * v; q.x += 0.16 * Math.sin(u * 9 + v * 3) * (0.25 + v) + 0.5 * free; q.y -= 0.1 + ht * v * (1 - 0.1 * free) - 0.07 * Math.sin(u * TAU * 2.5) ** 2 * (1 - v); q.z += 0.14 * Math.sin(v * 6 + u * 4) * v; return q; };
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const c4 = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].filter(([a, b]) => on(a, b)); if (c4.length < 3) continue;
+    const c4 = quad(i, j); if (c4.length < 3 || !held.has(key(i, j))) continue;
     const v = j / ny, edge = c4.length === 3 || !on(i, Math.min(ny, j + 2)) ? 1 : 0, cloth = i % 5 === 0 ? 0.88 : 1, c = CANVAS.clone().multiplyScalar(cloth * (0.92 + 0.12 * r())).lerp(STAIN, Math.min(0.75, 0.12 + 0.4 * v + 0.25 * edge));
     const q = c4.map(([a, b]) => P(a, b)); H.tri(q[0], q[1], q[2], c); if (q[3]) H.tri(q[0], q[2], q[3], c);
   }
