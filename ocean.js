@@ -902,6 +902,9 @@ const WATER_FRAG = /* glsl */`
     { float q = 1.0 - 0.8 * lane; b1 *= q; b2 *= q; bd *= q; }   // (a lane of the stream lies smooth: no facets of light and dark on it)
     // Under the moon in a stiff breeze the lit faces of the chop lie in a regular lattice of pale stripes across the whole sea:
     // fainter there, and broken into patches by a slow noise.
+    // Far off by night the same waves drew an even weave all the way to the horizon: there the light bands and the mirrored sky settle to their mean, more in some places than others.
+    float nf = uNight > 0.9 ? smoothstep(0.9, 1.0, uNight) * smoothstep(90.0, 420.0, camDist) * (0.62 + 0.38 * smoothstep(0.3, 0.7, n1)) : 0.0;
+    if (nf > 0.0) { float q = 1.0 - 0.8 * nf; b1 *= q; b2 *= q; bd *= q; }
     float bandN = uNight * smoothstep(0.8, 1.5, uWind);
     if (bandN > 0.0) { float bg = smoothstep(0.35, 0.7, ${nz('p', 0.035, '+ vec2(5.1, -uT * 0.03)')}); b1 *= 1.0 - bandN * (0.85 - 0.5 * bg); b2 *= 1.0 - bandN * (0.9 - 0.5 * bg); }
     // with a low sun the lit faces take the warm light, not the shallow-water teal
@@ -1138,10 +1141,11 @@ const WATER_FRAG = /* glsl */`
     vec3 R = reflect(-V, Nd);
     // (near by, a face of the chop that leans away from the eye still shows some water: taken as a mirror it was a flat pale scrap of sky)
     float ndv = min(dot(Nd, V), 1.0); ndv = mix(max(ndv, 0.0), 0.5 + 0.5 * ndv, 0.36 * nearK * smoothstep(0.4, 1.4, uWind));
+    vec3 Rn = R; if (nf > 0.0) { ndv = mix(ndv, max(V.y, 0.0), nf); Rn = reflect(-V, normalize(mix(Nd, vec3(0.0, 1.0, 0.0), nf))); }
     float fres = pow(1.0 - ndv, 3.0);
     // The sky itself, as the sea mirrors it (the same gradient and glow as the sky dome): at grazing angles the far sea
     // takes the horizon and sunset colours, and a low sun lays a broad glow road across it.
-    vec3 Rs = normalize(vec3(R.x, max(R.y, 0.02), R.z));
+    vec3 Rs = normalize(vec3(Rn.x, max(Rn.y, 0.02), Rn.z));
     vec3 skyRef = twSky(Rs);
     // The clouds in it too (the same deck the sky draws), looked up along a calmer ray than the sky's: without the
     // capillary detail, and flatter with distance, so far water shows the clouds' shapes instead of a shimmer.
