@@ -216,7 +216,7 @@ const R = await h.ev(async ([PLACES, HW, FIND]) => {
     window.__twTeleport(FIND.x, FIND.z, 'swim', null, 0, 0.12);
     for (let k = 0; k < 60; k++) tw.advance(0.1);
     const dome = tw.scene.getObjectByName('tw-events-sky'), U = dome.material.uniforms, sk = tw.events.debug.skyNow;
-    out.sky = { day: d, aurora: +sk.aurora.toFixed(3), north: U.uNorth.value, dome: dome.visible, refl: tw.scene.getObjectByName('tw-events-reflection').visible, air: tw.weather.state.air };
+    out.sky = { day: d, aurora: +sk.aurora.toFixed(3), north: U.uNorth.value, dome: dome.visible, refl: tw.ocean.look.aurora.value.x > 0.01, air: tw.weather.state.air };
     tw.weather.force('squall', { instant: true }); for (let k = 0; k < 40; k++) tw.advance(0.1);
     const rain = tw.scene.getObjectByName('tw-rain');
     out.sky.snow = +tw.weather.state.snow.toFixed(2); out.sky.uSnow = +rain.material.uniforms.uSnow.value.toFixed(2); out.sky.rain = rain.visible;

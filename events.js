@@ -24,7 +24,7 @@
 //
 // Sky events: aurora nights (curtains of green and violet to the north, best from open sea away from islands, mirrored
 // in calm water), meteor-shower nights (streaks from a radiant, a rare fireball with a wish), and a rare total lunar
-// eclipse on a full-moon night. Drawn by one sky-dome mesh and one reflection disc, both hidden on ordinary nights.
+// eclipse on a full-moon night. Drawn by one sky-dome mesh, hidden on ordinary nights; the sea mirrors the lights itself (ocean.js, look.aurora).
 // They never touch sailing physics.
 //
 // The sky split (Phase 13 task 3.2; docs/PHASE13.md section 5): the sky part runs in every region, the rest of this module only at
@@ -37,7 +37,7 @@
 //
 // For the town (agent V): rumours(max) gives plain sentences for the tavern; hear(id) marks what a rumour names as
 // heard (it shows on the map and the compass). For missions: active(), upcoming(days), inEvent(x, z, kind), on(fn).
-import { cutFlat } from './hullcut.js';   // nothing of the sea inside a hull
+import { AURORA_GLSL } from './auroraglsl.js';   // the curtains' folds, shared with the sea that mirrors them (ocean.js)
 import { SEA as TIDE } from './sealevel.js';   // the tide: TIDE.y, the level of the sea now
 import * as THREE from 'three';
 import { ISLANDS, islandNear, zoneAt } from './atlas.js';
@@ -361,11 +361,8 @@ export function regionSkyNight(day, odds = null) {
 const ECL = { p0: 22.5, p1: 26.15 };   // partial eclipse from 22:30 to 02:09 next day; totality about 23:42 to 00:55
 
 // ------------------------------------------------------------------ GLSL: aurora, meteors, moon, stars
-const GLSL_COMMON = /* glsl */`
-  float twH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+const GLSL_COMMON = /* glsl */`${AURORA_GLSL}
   float twH3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-  float twN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(twH(i), twH(i + vec2(1.0, 0.0)), f.x), mix(twH(i + vec2(0.0, 1.0)), twH(i + vec2(1.0, 1.0)), f.x), f.y); }
   uniform float uT, uSeed;
   // Curtains hanging over the northern sky (-z): a few layers between heights 1 and 2.6 (arbitrary units) seen from the
   // camera; green at the lower edge, violet above. d: unit view direction.
@@ -377,7 +374,7 @@ const GLSL_COMMON = /* glsl */`
       float h = 1.0 + float(i) * 0.19;
       vec2 p = d.xz / d.y * h;
       float x = p.x + uSeed;
-      float wav = 1.4 * sin(x * 0.33 + t * 0.021) + 0.9 * twN(vec2(x * 0.22 + t * 0.012, 3.7)) + 0.5 * sin(x * 0.9 - t * 0.05);
+      float wav = twWav(x, t);
       float z1 = p.y + 5.2 + wav, z2 = p.y + 8.0 + 0.7 * wav + 0.8 * sin(x * 0.18 + 1.7 + t * 0.017);
       float band = exp(-z1 * z1 * 1.7) + 0.55 * exp(-z2 * z2 * 1.2);
       float rn = twN(vec2(x * 4.2 + wav * 2.2, t * 0.12 + float(i) * 0.07)); float rays = 0.15 + 1.2 * rn * rn;
@@ -393,9 +390,6 @@ const GLSL_COMMON = /* glsl */`
   // as it drifts (twFold): a view ray crosses it at one height (found in a few steps), so the curtain has a sharp violet hem along
   // its foot, green rays rising from it and fading up into a hint of violet; it glows brightest where it is seen edge-on, in folds.
   uniform float uNorth;
-  float twFold(float x, float t) { return 1.5 * sin(x * 0.21 + t * 0.006) + 0.8 * sin(x * 0.53 - t * 0.016 + 1.3) + 0.3 * sin(x * 1.6 + t * 0.04)
-    + 0.6 * twN(vec2(x * 0.35 + t * 0.004, 7.1)); }
-  float twFoldD(float x, float t) { return 0.315 * cos(x * 0.21 + t * 0.006) + 0.424 * cos(x * 0.53 - t * 0.016 + 1.3) + 0.48 * cos(x * 1.6 + t * 0.04); }
   vec3 twCurtain(vec2 q, float Z, float seed, float top, float t) {
     if (abs(q.y) < 1e-4) return vec3(0.0);
     float h = 1.6;
@@ -492,23 +486,6 @@ const DOME_FRAG = /* glsl */`
   }
 `;
 const DOME_VERT = /* glsl */`varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.9999; }`;
-const REFL_VERT = /* glsl */`varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const REFL_FRAG = /* glsl */`
-  ${GLSL_COMMON}
-  uniform float uAur, uRough;
-  uniform vec3 uCam;
-  varying vec3 vW;
-  void main() {
-    vec3 v = vW - uCam; float dist = length(v); v /= dist;
-    vec2 n = vec2(twN(vW.xz * 0.11 + uT * 0.35) - 0.5, twN(vW.zx * 0.13 - uT * 0.3 + 5.0) - 0.5) * uRough;
-    vec3 r = normalize(vec3(v.x + n.x, -v.y, v.z + n.y));
-    float fres = 0.18 + 0.82 * pow(max(1.0 - abs(v.y), 0.0), 5.0);
-    float fade = smoothstep(12.0, 70.0, dist) * (1.0 - smoothstep(600.0, 900.0, dist));
-    vec3 c = (uNorth > 0.5 ? twAuroraN(r) * 0.8 : twAurora(r)) * uAur * fres * fade * 1.2;
-    gl_FragColor = vec4(c, 1.0);
-    #include <colorspace_fragment>
-  }
-`;
 
 // ------------------------------------------------------------------ small visual helpers
 function logGeometry() {
@@ -607,13 +584,6 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), domeMat);
   dome.frustumCulled = false; dome.renderOrder = -100.7; dome.visible = false; dome.name = 'tw-events-sky'; skyGroup.add(dome);
-  const reflMat = new THREE.ShaderMaterial({
-    uniforms: { uT: domeMat.uniforms.uT, uSeed: domeMat.uniforms.uSeed, uNorth: domeMat.uniforms.uNorth, uAur: { value: 0 }, uRough: { value: 0.05 }, uCam: { value: new THREE.Vector3() } },
-    vertexShader: REFL_VERT, fragmentShader: REFL_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  });
-  const refl = new THREE.Mesh(new THREE.CircleGeometry(900, 48).rotateX(-Math.PI / 2), cutFlat(reflMat, 'vW'));
-  refl.frustumCulled = false; refl.renderOrder = 2; refl.visible = false; refl.name = 'tw-events-reflection'; skyGroup.add(refl);
-
   // birds working (tuna and sardine runs)
   const BIRDS = 28;
   const flock = flockOf('laughing', BIRDS), birds = flock.mesh;   // (birds.js's own gulls: who fishes the run sits right under them)
@@ -854,6 +824,7 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
   // ---- per-frame visuals
   let simT = 0, lastHour = -1, spotT = 0, spotIn = null, aurToast = -1, metToast = -1, eclToast = -1, eclTot = -1;
   const visit = new Map();   // spot id -> game hour of the last "is on" note
+  let seaAur = 0;   // how strongly the sea mirrors the lights
   function updateSky(dt, G, under, away = false) {
     const { N, hn, nd } = nightFor(G);
     const night = sky ? sky.night : (hn > 21 || hn < 29 ? 1 : 0);
@@ -909,11 +880,10 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
     const on = !under && (U.uAur.value > 0.005 || U.uMet.value > 0.005 || U.uMoon.value > 0.005 || U.uStars.value > 0.01 || fk >= 0);
     dome.visible = on;
     if (on) { dome.position.copy(camera.position); dome.scale.setScalar(Math.min(1500, camera.far * 0.9)); }
-    // reflection in calm water
-    const Ws = weather?.state, calm = clamp(1.35 - (Ws?.wave ?? 1) * 0.35 - (ocean?.wind?.speed ?? 7) / 16 - (Ws?.storm ?? 0), 0, 1);
-    reflMat.uniforms.uAur.value = U.uAur.value * calm; reflMat.uniforms.uRough.value = 0.03 + 0.12 * (1 - calm);
-    refl.visible = !under && reflMat.uniforms.uAur.value > 0.01;
-    if (refl.visible) { refl.position.set(camera.position.x, 0.32, camera.position.z); reflMat.uniforms.uCam.value.copy(camera.position); }
+    // the sea mirrors it (ocean.js): fainter in a rough sea, whose foam and steep faces give back less of the sky
+    const Ws = weather?.state, calm = clamp(1.35 - (Ws?.wave ?? 1) * 0.35 - (ocean?.wind?.speed ?? 7) / 16 - (Ws?.storm ?? 0), 0, 1), inSea = ocean?.look?.aurora?.value;
+    seaAur = under || U.uAur.value < 0.01 ? 0 : U.uAur.value * (0.55 + 0.45 * calm);
+    if (inSea) inSea.set(seaAur, U.uNorth.value, U.uSeed.value, U.uT.value);
     // light: aurora tints the night green; the eclipse darkens the moonlight
     if (U.uAur.value > 0.01) {
       if (hemi) hemi.color.lerp(AUR_GREEN, 0.18 * U.uAur.value);
@@ -1218,12 +1188,12 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
     status() {
       return { day: dayNow(), hour: +state.hour().toFixed(2), G: +gNow.toFixed(2), guestDay, tide: api.tide(), active: actives.map((e) => e.id), leads: leads.map((e) => e.id),
         sky: { aurora: +skyNow.aurora.toFixed(3), meteors: +skyNow.meteors.toFixed(3), moon: +skyNow.moon.toFixed(3), eclipse: skyNow.ecl, cover: +skyNow.cover.toFixed(3), fire: +skyNow.fireAt.toFixed(2),
-          dome: dome.visible, refl: refl.visible },
-        draws: [dome, refl, birds, spray.mesh, glow.mesh, logMesh].filter((m) => m && m.visible).length, squidLight: +squidLight.toFixed(2), wish: gNow < wishUntil,
+          dome: dome.visible, refl: seaAur > 0 },
+        draws: [dome, birds, spray.mesh, glow.mesh, logMesh].filter((m) => m && m.visible).length, squidLight: +squidLight.toFixed(2), wish: gNow < wishUntil,
         found: SPOTS.filter(isFound).map((s) => s.id), heard: SPOTS.filter(isHeard).map((s) => s.id), contest: api.contest(), queue: queue.map((q) => q.title) };
     },
     dispose() {
-      for (const m of [dome, refl, birds, spray.mesh, glow.mesh, logMesh]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
+      for (const m of [dome, birds, spray.mesh, glow.mesh, logMesh]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
       group.removeFromParent(); skyGroup.removeFromParent(); toastEl.remove(); style.remove();
       if (sky && sky.update && sky.update.__twEventsSky === wrappedSky) sky.update = sky.update.__twBase;
       if (biteHooks) { if (biteHooks.weight === myWeight) biteHooks.weight = myWeight.inner ?? null; if (biteHooks.speed === mySpeed) biteHooks.speed = mySpeed.inner ?? null; }
@@ -1231,12 +1201,12 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
       if (ballHooks && ballHooks.p === myBall) ballHooks.p = myBall.inner ?? null;
     },
     get toasts() { return queue; },
-    /** Compile the sky dome, reflection, birds and particles once at start (no hitch the first aurora night). */
+    /** Compile the sky dome, birds and particles once at start (no hitch the first aurora night). */
     prewarm(renderer) {
-      const was = [dome, refl, birds, spray.mesh, glow.mesh, logMesh].map((m) => m.visible);
-      for (const m of [dome, refl, birds, spray.mesh, glow.mesh, logMesh]) m.visible = true;
+      const was = [dome, birds, spray.mesh, glow.mesh, logMesh].map((m) => m.visible);
+      for (const m of [dome, birds, spray.mesh, glow.mesh, logMesh]) m.visible = true;
       try { renderer.compile(scene, camera); } catch (e) { /* compile is best effort */ }
-      [dome, refl, birds, spray.mesh, glow.mesh, logMesh].forEach((m, i) => { m.visible = was[i]; });
+      [dome, birds, spray.mesh, glow.mesh, logMesh].forEach((m, i) => { m.visible = was[i]; });
     },
     /** The sky split (task 3.2): away from home, the sky part alone (the aurora, meteors, the moon and their toasts); at home it
      *  does nothing (update runs the whole). Called right after sky.update by the wrapper below. */

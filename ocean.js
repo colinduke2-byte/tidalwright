@@ -13,6 +13,7 @@ import { createSprayFx, sprayLight } from './spray.js';   // Phase 7: spray off 
 import { heelTune, drawnHeel, bowLift, waveRollOf } from './heel.js';
 import { surfWaterGlsl } from './surf.js';   // Phase 9 surf: the numbers of the beach surf drawn in WATER_FRAG's shoreline block   // the heel pass: how much of the wind's pressure and the waves' motion each boat is drawn with
 import { createGusts, GUST_GLSL, GUST_STREAK } from './gusts.js';   // seaway: the gust field (cat's-paws), shared by the sailing model and the water
+import { AURORA_SEA_GLSL } from './auroraglsl.js';   // the northern lights in the water
 import { SEA_DETAIL, SEA_DETAIL_GLSL, makeSeaDetailTexture, seaDetailUniforms } from './seadetail.js';   // the sea surface pass: chop, lace, streaks (look only)
 import { ORIGIN, onShift, wrapPhase, wrapMod, nzPeriod, nzWrap } from './origin.js';   // Phase 11: the moving origin (positions here stay local metres)
 import { groundDirtySince } from './terrain.js';   // P2-02: the ground-mod boxes the depth maps' reused cells must rebake
@@ -46,6 +47,7 @@ export const LOOK = {
   glowK: HAZE.glowK, bandK: HAZE.bandK,                                // how strong that glow is, 0..1
   discCol: { value: new THREE.Color('#fff1d6') }, discK: { value: 0 },   // the sun's disc (0 = not drawn)
   fogNear: HAZE.near, fogFar: HAZE.far, hazeP: HAZE.p,      // distance fog on the water (matches scene.fog)
+  aurora: { value: new THREE.Vector4() },               // the northern lights in the water (events.js): strength (0 = none), 1 = the north's curtains, seed, time
   stars: { value: 0 },                                  // stars reflected in the water, 0..1
   bio: { value: 0 },                                    // bioluminescence, 0..1 (night)
   wetK: { value: 0 },                                   // rain or storm water 0..1 (ocean.setWeather): the bow spray loses its teal tint in it at night
@@ -542,6 +544,8 @@ const WATER_FRAG = /* glsl */`
   ${GUST_GLSL}
   ${CLOUD_GLSL}
   ${FAR_SHADOW_GLSL}
+  uniform vec4 uAurora;
+  ${AURORA_SEA_GLSL}
   // What the water mirrors besides the sky (reflect.js): the mirrored pass's picture, the matrix that finds a point of
   // the flat sea in it, and its strength (0 = none: off, or the camera is under water).
   uniform sampler2D uReflTex; uniform mat4 uReflMat; uniform float uReflK;
@@ -1221,6 +1225,18 @@ const WATER_FRAG = /* glsl */`
       col += vec3(0.85, 0.9, 1.0) * star * uStars * 0.6 * (0.55 + 0.45 * sin(uT * 3.0 + hs * 60.0)) * (1.0 - uDive * 0.7) * (1.0 - occl) * (1.0 - cloudRef.a);
     }
 
+    // The northern lights in the water: each facet mirrors its own piece of the curtains, so the ripples break them up, and at a low angle a
+    // small tilt swings the ray far up and down the sky, which draws them out toward the eye. Far off, where the facets are finer than a
+    // pixel, the ray holds still, stands a little higher (the faces seen there lean toward the eye) and takes in a wider, softer piece.
+    if (uAurora.x > 0.0) {
+      float far = smoothstep(60.0, 500.0, camDist), rough = smoothstep(0.4, 2.2, uWind);
+      vec3 Ra = reflect(-V, normalize(vec3(Nd.xz * mix(0.55, 0.12, far), Nd.y).xzy));
+      Ra.y = sqrt(Ra.y * Ra.y + mix(0.001, 0.012, max(rough, far * 0.5)));
+      float lean = dot(Nd.xz, V.xz) / max(length(V.xz), 0.05); lean /= 0.07 + 0.05 * uWind + 1.5 * fwidth(lean);   // a face that leans away from the eye gives back the sky, one turned to it shows the water (faces finer than a pixel even out: no glitter far off)
+      col += twAuroraSea(normalize(Ra), uAurora, 0.22 + 0.2 * rough + 0.15 * far)
+        * (uAurora.x * 2.0 * (0.08 + 0.92 * fres) * (1.0 - 0.8 * clamp(lean, -1.0, 1.0)) * (1.0 - occl) * (1.0 - 0.75 * uDive) / max(alpha, 0.35));   // (over alpha: thin water by the shore mirrors as much)
+    }
+
     // Where the hull meets the water: a thin foam ring hugging her at the waterline (it rides every wave: the gap is
     // measured at the water's own height), lace streaming along her sides and a bow wave that grow with speed, the
     // churned water under her stern, and spray-white water round the bow when she slams.
@@ -1893,7 +1909,7 @@ export function createOcean(scene, world = null) {
     uDepthTex2: { value: null }, uDepthRect2: { value: new THREE.Vector3(0, 0, 0) }, uDepthSoft: { value: null },
     uWindDir: { value: new THREE.Vector2(Math.sin(WIND_DIR), Math.cos(WIND_DIR)) },
     uGlint: LOOK.glint, uSkyCol: LOOK.skyCol, uSkyK: LOOK.skyK, uFogCol: LOOK.fogCol, uHzCol: LOOK.fogCol, uZenCol: LOOK.zenith, uGlowCol: LOOK.glowCol, uGlowK: LOOK.glowK, uBandK: LOOK.bandK, uStormHz: HAZE.storm, uStormCol: HAZE.stormCol, uSkySun: SHARED.sunDir, uFogNear: LOOK.fogNear, uFogFar: LOOK.fogFar, uHazeP: LOOK.hazeP,
-    uNight: SHARED.night, uStars: LOOK.stars, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uBioPts: LOOK.bioPts,
+    uNight: SHARED.night, uStars: LOOK.stars, uAurora: LOOK.aurora, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uBioPts: LOOK.bioPts,
     uTwLampPos: SHARED.lampPos, uTwLampCol: SHARED.lampCol,
     ...HULL, ...HULLX, ...gusts.uniforms,
     ...LOOK.cloud,
