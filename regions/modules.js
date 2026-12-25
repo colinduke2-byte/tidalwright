@@ -299,6 +299,7 @@ export const MODULES = {
   'nets.js': ['global'],
   'nightfish.js': ['global'],
   'ocean.js': ['global', 'no atlas read: the tint arrives through setZoneTint from zones.js. The plan listed it as generic; the origin work (1.1) is separate'],
+  'auroraglsl.js': ['global', 'the northern lights as shader text, shared by the sky and the sea'],
   'ownership.js': ['global', 'ISLANDS for burgee and home-port choices (:51); names only, ids are saved'],
   'padbinds.js': ['global'],
   'padtext.js': ['global'],
