@@ -1653,7 +1653,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     return v && Number.isFinite(v.x) && Number.isFinite(v.z) ? { x: clamp(v.x, -9000, 9000), z: clamp(v.z, -9000, 9000), n: String(v.n || 'Voyage').slice(0, 24) } : null;
   }
   const catchQ = []; let catchN = 0;
-  state.on('catch', (item) => { if (!item) return; catchQ.push([++catchN, String(item.speciesId).slice(0, 24), Math.round(item.weight * 10) / 10]); if (catchQ.length > 3) catchQ.shift(); pubSig = ''; });
+  state.on('catch', (item) => { if (!item) return; catchQ.push([++catchN, String(item.speciesId).slice(0, 24), Math.floor(item.weight * 1000) / 1000]); if (catchQ.length > 3) catchQ.shift(); pubSig = ''; });
   function coopTick(dt) {
     if (!net || net.mode === 'solo') { voyMarks = NO_MARKS; return; }
     pubT -= dt; if (pubT > 0) return; pubT = 0.5;

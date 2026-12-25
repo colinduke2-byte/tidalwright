@@ -514,7 +514,8 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     state.save();
   }
   function towTarget(inc) {
-    const to = SITES[inc.ref].to || {};
+    let to = SITES[inc.ref].to || {};
+    if (to.by) { const q = state.g.quests && state.g.quests.d && state.g.quests.d[to.by], p = to[q && q.c] || to.b; to = { ...to, at: p }; }   // (the landing marked in an earlier quest)
     if (to.quay) { const T = getTown(), q = T && T.layout && T.layout.spots && T.layout.spots.quayEnd; return q ? { x: q.x, z: q.z, r: 40, name: to.name } : { ...HARBOUR, r: TUNE.towArrive, name: to.name }; }
     if (to.harbour) return { ...HARBOUR, r: TUNE.towArrive, name: to.name };
     const p = siteXZ(to); return { x: p.x, z: p.z, r: to.r || TUNE.towArrive, name: to.name };

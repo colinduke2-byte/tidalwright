@@ -36,7 +36,7 @@ for (const [round, rest] of [[8, 0], [12, 0.3], [20, 0.3]]) {
   if (round === 8) ok('all 26 are offered by hour 45', log.length === 26, MORE.map((q) => q.id).filter((id) => !log.some((e) => e.id === id)).join());
   for (const [a, b] of [[15, 24], [24, 34], [34, 45], [15, 45]]) { const pay = log.filter((e) => e.done >= a && e.done < b).reduce((s, e) => s + ALL.find((q) => q.id === e.id).coins, 0), inc = earned(b) - earned(a); console.log(`  hours ${a} to ${b}: ${pay} coins from quests, ${Math.round(inc)} income: ${(100 * pay / inc).toFixed(1)} %`); if (a === 15 && b === 45) ok(`${round} min: pay within 5 % of income over hours 15 to 45`, pay / inc < 0.05, (pay / inc).toFixed(3)); }
 }
-ok('the hour of play is read from what is earned, never ahead of the clock and never under half of it', (() => { const g = { day: 61, stats: { earned: 43467 * 0.6 } }; return Math.abs(playHours(g) - 20) < 0.1 && playHours({ day: 4, stats: { earned: 1e6 } }) === 1 && playHours({ day: 121, stats: { earned: 0 } }) === 20 && Number.isFinite(playHours({})) && Number.isFinite(playHours(null)); })());
+ok('the hour of play is read from the calendar, the same for whoever sells little', playHours({ day: 61, stats: { earned: 0 } }) === 20 && playHours({ day: 61, stats: { earned: 1e6 } }) === 20 && playHours({ day: 121 }) === 40 && Number.isFinite(playHours({})) && Number.isFinite(playHours(null)));
 // the switches
 // All 26 are on since their words were approved (23 December). FIRST: the game as it is with every one of them switched off.
 const FIRST = QUESTS.filter((q) => !WHEN[q.id]);

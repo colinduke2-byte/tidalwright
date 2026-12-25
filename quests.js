@@ -33,6 +33,7 @@ export const QUEST_TUNE = {
   photoStars: 2,         // stars a quest photo needs
   spotGap: 6,            // s between two sightings that count apart (a count)
   spotAway: 20, spotMove: 25,   // one bird counts again only after s out of the glasses, and m from where it was counted (it comes in again, or calls from another perch)
+  potNear: 280,          // m beyond the shore where a pot is still off that island
   apart: 30,             // m between two pot hauls that count as two patches
   awayMin: 30,           // real minutes since the save that make it a break: then the quest you were last on is said once...
   backS: 5,              // ...this many seconds into play
@@ -51,7 +52,7 @@ const FIRST = [
     steps: [
       { k: 'at', island: 'cliffs', on: 'land', text: 'Register at the Gullhaven quay.' },
       { k: 'choose', text: 'Decide: log it and let it go, or keep it for the contest supper.' },
-      { k: 'branch', a: { k: 'release', sp: 'frenchgrunt', text: 'Catch a French grunt on rod and line and let it go (Y).' },
+      { k: 'branch', a: { k: 'release', sp: 'frenchgrunt', method: 'rod', text: 'Catch a French grunt on rod and line and let it go (Y).' },
         b: { k: 'catch', sp: 'frenchgrunt', method: 'rod', text: 'Catch a French grunt on rod and line and keep it.' } },
     ] },
   { id: 'q06', n: 6, title: 'A clear cast', island: 'cliffs', giver: 'Old Tam', coins: 210,
@@ -73,7 +74,7 @@ const FIRST = [
     close: { a: 'That\'s another place to set when the first one\'s crowded.', b: 'Leave the mark there. I\'d sooner have a clean haul than a short row.' },
     learn: 'Blue crabs swim with paddle-shaped rear legs.',
     steps: [
-      { k: 'haul', sp: 'bluecrab', text: 'Set a pot on the mud off Driftwood Key and haul up a blue crab.' },
+      { k: 'haul', sp: 'bluecrab', island: 'home', text: 'Set a pot on the mud off Driftwood Key and haul up a blue crab.' },
       { k: 'choose', text: 'Decide: try the second patch, or move the marker and lift again.' },
       { k: 'branch', a: { k: 'haul', apart: true, text: 'Set a pot on another patch, at least 30 m from the first, and haul it.' },
         b: { k: 'haul', apart: false, text: 'Set the pot again close by, clear of the roots, and haul it.' } },
@@ -85,7 +86,7 @@ const FIRST = [
     close: { a: 'That\'s supper. Lay it flat on the board while I fetch the pan.', b: 'I can see the rings once I know where to look. Leave the sand in the print.' },
     learn: 'Peacock flounders change pattern to match the bottom.',
     steps: [
-      { k: 'at', island: 'home', on: 'water', text: 'Swim to the sand outside the Driftwood Key reef.' },
+      { k: 'at', island: 'home', on: 'swim', text: 'Swim to the sand outside the Driftwood Key reef.' },
       { k: 'choose', text: 'Decide: spear it over open sand, or photograph it.' },
       { k: 'branch', a: { k: 'catch', sp: 'peacockflounder', method: 'spear', text: 'Spear a peacock flounder.' },
         b: { k: 'photo', key: 'peacockflounder', text: 'Photograph a peacock flounder (two stars or more).' } },
@@ -186,6 +187,7 @@ export function atIsland(id, on, ctx) {
   if (on === 'land') return ctx.mode === 'walk' && d < I.r;
   if (d > I.r + QUEST_TUNE.near) return false;
   if (on === 'water') return ctx.mode === 'swim' || ctx.mode === 'dive' || ctx.mode === 'helm' || ctx.mode === 'crew';
+  if (on === 'swim') return ctx.mode === 'swim' || ctx.mode === 'dive';
   if (on === 'row') return !!ctx.rowing;
   return true;
 }
@@ -203,7 +205,7 @@ export function stepDone(S, ctx, ev, rec, Q = null) {
     case 'choose': return !!rec.c;
     case 'have': return !ev && Array.isArray(ctx.bag) && ctx.bag.includes(S.sp);
     case 'catch': if (!ev || ev.type !== 'catch' || ev.sp !== S.sp || (S.method && ev.method !== S.method)) return false; rec.n = (rec.n || 0) + 1; return rec.n >= (S.n || 1);
-    case 'release': return !!ev && ev.type === 'release' && ev.sp === S.sp;
+    case 'release': return !!ev && ev.type === 'release' && ev.sp === S.sp && (!S.method || (ev.method === S.method && !(ev.caught < rec.ct)));   // (method: caught that way, and since you chose)
     case 'photo': return !!ev && ev.type === 'photo' && ev.key === S.key && (ev.stars || 0) >= (S.stars || QUEST_TUNE.photoStars);
     case 'spot': {
       if (!ev || ev.type !== 'spot' || ev.bird !== S.bird) return false;
@@ -214,8 +216,8 @@ export function stepDone(S, ctx, ev, rec, Q = null) {
       L.t = ev.t; if (ev.who) L.birds.set(ev.who, { t: ev.t, x: ev.x, z: ev.z }); rec.n = (rec.n || 0) + 1; return rec.n >= (S.n || 1);
     }
     case 'haul': {
-      if (!ev || ev.type !== 'catch' || ev.method !== 'trap' || (S.sp && ev.sp !== S.sp)) return false;
-      if (S.apart == null) return true;
+      if (S.apart == null) { const I = S.island && ISL[S.island]; return !!ev && ev.type === 'catch' && ev.method === 'trap' && (!S.sp || ev.sp === S.sp) && (!I || Math.hypot(ev.x - I.x, ev.z - I.z) < I.r + QUEST_TUNE.potNear); }
+      if (!ev || ev.type !== 'pot') return false;   // the second lift counts whatever is in the pot, or nothing
       if (!rec.at) return false;
       const d = Math.hypot(ev.x - rec.at.x, ev.z - rec.at.z);
       return S.apart ? d >= QUEST_TUNE.apart : d < QUEST_TUNE.apart;
@@ -259,7 +261,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
   let clock = 0;
   const parts = createParts({ state, player, get, scene, say: (a, b, c) => say(a, b, c), press: (id) => tick({ type: 'use', id }) });
   let hinted = '', hintT = -99;
-  const ctx = { pos: { x: 0, z: 0 }, mode: 'walk', rowing: false, night: false, bag: [], t: 0, day: 1, hour: 12, dt: 0, speed: 0, under: false, look: null, inc: null, whale: false, crabShot: null,
+  const ctx = { pos: { x: 0, z: 0 }, mode: 'walk', rowing: false, night: false, bag: [], t: 0, day: 1, hour: 12, dt: 0, speed: 0, under: false, look: null, inc: null, whale: false, crabShot: null, fishShot: null,
     has: (n) => !parts.missing(n), missing: parts.missing, fits: parts.fits, choiceOf: (id) => (D().d[id] || {}).c, done: (Q, rec, S) => {
       parts.effects(Q, rec, S); const p = S.k === 'route' || S.k === 'shot' ? null : S.at; if (S.island && S.island !== Q.island) return;
       const P = p || (S.k === 'route' && (Array.isArray(S.pts) ? S.pts[S.pts.length - 1] : null)); if (P) rec.mp = [P[0], P[1]]; },   // (a mark is drawn where the last of the work was done)
@@ -273,7 +275,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
     ctx.bag = [...(state.g.bag || []), ...(state.g.hold || [])].map((f) => f.speciesId);
     ctx.day = state.g.day || 1; ctx.hour = state.hour ? state.hour() : 12; ctx.speed = tw.boat ? Math.abs(tw.boat.speed || 0) : 0; ctx.under = !!player && (player.depth || 0) > 1;
     const e = tw.camera && tw.camera.matrixWorld && tw.camera.matrixWorld.elements; ctx.look = e ? { x: -e[8], z: -e[10] } : null;
-    const R = parts.rescuesOf(), W = tw.encounters && tw.encounters.get ? tw.encounters.get('whale') : null; ctx.inc = R ? R.incident : null; ctx.whale = !!(W && W.witnessed); ctx.crabShot = tw.seasons && tw.seasons.crabsSeen ? () => tw.seasons.crabsSeen(tw.camera) : null;
+    const R = parts.rescuesOf(), W = tw.encounters && tw.encounters.get ? tw.encounters.get('whale') : null; ctx.inc = R ? R.incident : null; ctx.whale = !!(W && W.witnessed); ctx.crabShot = tw.seasons && tw.seasons.crabsSeen ? () => tw.seasons.crabsSeen(tw.camera) : null; ctx.fishShot = tw.mangroves && tw.mangroves.fishSeen ? () => tw.mangroves.fishSeen(tw.camera) : null;
     return ctx;
   }
   const offers = () => {
@@ -308,10 +310,11 @@ export function createQuests({ state, player = null, journal = null, get = () =>
   }
   /** One of the first ten, at the very step its choice changes: the way not chosen, which may still be taken instead (null: none). */
   const other = (Q, rec) => { const S = Q.steps[rec.s], P = Q.steps[rec.s - 1]; return !more.has(Q.id) && rec.c && S && S.k === 'branch' && P && P.k === 'choose' ? (rec.c === 'a' ? 'b' : 'a') : null; };
+  const stamp = () => (state.g.day || 1) + (state.g.time || 0) / 1200;   // the day and the part of it
   function choose(id, c) {
     const Q = BY_ID[id], rec = D().a[id]; if (!Q || !rec || (c !== 'a' && c !== 'b')) return false;
     const S = Q.steps[rec.s]; if (other(Q, rec) === c) { rec.n = 0; SEEN.delete(rec); } else if (!S || S.k !== 'choose' || rec.c) return false;
-    rec.c = c; save(); tick(null); return true;
+    rec.c = c; rec.ct = stamp(); save(); tick(null); return true;
   }
   /** The keepsakes that are marks and listening stops, on the chart where the work was done, by the keepsake's own name. (A quest finished
    *  before this was added kept no place: it stays on the Quests page only.) */
@@ -350,7 +353,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
   let props = [];
   function world() {
     const d = D(), act = Object.keys(d.a).filter((id) => more.has(id)).map((id) => { const Q = BY_ID[id], rec = d.a[id]; return [Q, rec, rec.s < Q.steps.length && Q.steps[rec.s].k === 'choose' ? Q.steps[rec.s] : stepOf(Q, rec)]; });
-    parts.boats(act); parts.whales(act, ctx, 0.25); const crabs = act.find(([Q]) => Q.crabs); if (!crabs) state.questCrabs = null; else if (!state.questCrabs) state.questCrabs = parts.crabLines(crabs[0]);
+    parts.boats(act, ctx.pos); parts.whales(act, ctx, 0.25); const crabs = act.find(([Q]) => Q.crabs); if (!crabs) state.questCrabs = null; else if (!state.questCrabs) state.questCrabs = parts.crabLines(crabs[0]);
     props = act.flatMap(([Q, rec]) => parts.propsOf(Q, rec)); for (const id of Object.keys(d.d)) if (more.has(id) && BY_ID[id]) props.push(...parts.propsOf(BY_ID[id], null, d.d[id]));
     const at = act.map(([Q, rec, S]) => { const p = parts.markOf(Q, rec, S, ctx.choiceOf); return p ? Q.id + Math.round(p.x / 20) + ',' + Math.round(p.z / 20) : ''; }).join(); if (at !== markKey) { markKey = at; marks(); }   // (a boat under tow moves her mark)
   }
@@ -359,7 +362,8 @@ export function createQuests({ state, player = null, journal = null, get = () =>
   // events from the rest of the game
   if (state.on) {
     state.on('catch', (item, where, at) => { if (item) tick({ type: 'catch', sp: item.speciesId, method: item.method, x: at ? at.x : ctx.pos.x, z: at ? at.z : ctx.pos.z, t: clock }); });   // (at: where a pot stood, not the boat over it)
-    const rel = (item) => { if (item) tick({ type: 'release', sp: item.speciesId, t: clock }); };
+    const rel = (item) => { if (item) tick({ type: 'release', sp: item.speciesId, method: item.method, caught: item.caughtDay == null ? undefined : item.caughtDay + (item.caughtTime || 0) / 1200, t: clock }); };
+    state.on('cargo-sold', () => { const d = D(); for (const id of Object.keys(d.a)) { const why = more.has(id) && parts.lost(BY_ID[id], d.a[id]); if (why) say(BY_ID[id].title, why, 7); } });   // the quest's own load went with it
     state.on('released', rel);
     state.on('bag-release', rel);   // let go again from the bag (inventory-ui.js)
     state.on('welled', (c) => { if (c) tick({ type: 'catch', sp: c.speciesId, method: c.method, x: ctx.pos.x, z: ctx.pos.z, t: clock }); });   // small fish from the net that went live into the bait well (fishing.js)
@@ -398,6 +402,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
         h += `<article><b>${esc(Q.title)}</b> · ${esc(Q.giver)}, ${esc(ISL[Q.island].name)}<i>“${esc(Q.start)}”</i><ol>`;
         Q.steps.forEach((S, i) => { const T = S.k === 'branch' ? (rec.c ? S[rec.c] : null) : S; if (T && T.k === 'skip') return; const txt = T ? T.text : 'Depends on your choice.'; h += `<li class="${i < rec.s ? 'done' : i === rec.s ? 'now' : ''}">${esc(txt)}</li>`; });
         h += `<li class="${rec.s >= Q.steps.length ? 'now' : ''}">Go back to ${esc(Q.giver)} at ${esc(ISL[Q.end || Q.island].name)}.</li></ol>`;
+        const why = more.has(Q.id) ? parts.lost(Q, rec) : ''; if (why) h += `<p class="q">${esc(why)}</p>`;
         const S = Q.steps[rec.s];
         if (S && S.k === 'choose' && !rec.c) h += `<button type="button" data-q="${Q.id}" data-act="a">${esc(Q.choice.a)}</button><button type="button" data-q="${Q.id}" data-act="b">${esc(Q.choice.b)}</button>`;
         const o = other(Q, rec); if (o) h += `<button type="button" data-q="${Q.id}" data-act="${o}">${esc(Q.choice[o])}</button>`;

@@ -31,13 +31,14 @@ export function rig({ mode = 'solo', hour = 12, list = MORE, g = null, ready = t
   R.rowing = { out: false }; R.camera = new THREE.PerspectiveCamera();
   R.net = { mode, onRequest() {} };
   R.world = { reef: { x: 60, z: -84, rx: 58, rz: 44 }, groundAt: () => -6, mapPlaces: [] };
-  R.season = 'rains'; R.crab = false; R.whale = null; R.passed = [];
+  R.season = 'rains'; R.crab = false; R.smallFish = 0; R.whale = null; R.passed = [];
   R.economy = createEconomy({ state });
   const scene = new THREE.Scene();
   R.rescues = createRescues({ scene, world: R.world, state, player: R.player, boat: R.boat, net: R.net, journal: { toast: (h) => R.toasts.push(h) }, getTides: () => ({ phase: () => R.tide ?? 0.2 }) });
   R.tw = { boat: R.boat, camera: R.camera, rowing: R.rowing, net: R.net, world: R.world, economy: R.economy, people: { rescues: R.rescues }, isle: { tides: { height: () => 0.3 } },
     cooking: { addIngredient: (id, n) => { state.g.cook.pantry[id] = (state.g.cook.pantry[id] || 0) + n; return true; } },
     home: { addMaterial: (id, n) => { const m = state.g.home.mat; m[id] = Math.max(0, (m[id] | 0) + n); } },
+    mangroves: { fishSeen: () => R.smallFish },
     seasons: { now: () => ({ season: R.season }), crabsSeen: () => (R.crab && state.questCrabs ? 1 : 0) },
     encounters: { get: (k) => (k === 'whale' ? R.whale : null), pass: (k, x, z, h) => { R.passed.push([k, x, z, h]); R.whale = { witnessed: false }; return true; } } };
   let gen = 0; const on0 = state.on.bind(state);   // the quests made before a reload hear nothing more
@@ -74,7 +75,9 @@ export function doStep(R, Q, S, rec, c) {
   if (S.k === 'route') { for (const p of routePts(S, (id) => (R.quests.data().d[id] || {}).c)) { const v = spotXZ(Q, S, p); R.at(v.x, v.z, on, S.slow ? 0 : 3); R.tick(2 + Math.ceil((S.secs || 0) * 4)); } return true; }
   if (S.k === 'use') { if (S.take && S.take.cargo) { const b = R.boat.position; b.set(w.x + 40, 0, w.z); } grant(R, S.has); grant(R, S.take); if (S.days) st.g.day += S.days; R.at(w.x, w.z, 'land'); R.tick(2); return R.press(); }
   if (S.k === 'own') { grant(R, S.has); if (S.has.cargo) R.at(R.player.position.x, R.player.position.z, 'boat'); R.tick(2); return true; }
-  if (S.k === 'shot') { if (on !== 'any') R.at(w.x, w.z, on === 'water' ? 'boat' : on); const l = spotXZ(Q, S, S.look); R.look(l.x, l.z); R.tick(1); st.emit('photo', { key: 'scene:sea', stars: 2 }); return true; }
+  if (S.k === 'shot') { if (on !== 'any') R.at(w.x, w.z, on === 'water' ? 'boat' : on); const l = spotXZ(Q, S, S.look); R.look(l.x, l.z); R.tick(1);
+    if (S.fish) { const s0 = rec.s; st.emit('photo', { key: 'scene:sea', stars: 5 }); if (rec.s !== s0) return false; R.smallFish = 3; }   // no small fish in it: it does not count
+    st.emit('photo', { key: 'scene:sea', stars: 2 }); R.smallFish = 0; return true; }
   if (S.k === 'photo') { for (let i = 0; i < (S.n || 1); i++) { R.player.position.x += 60; R.tick(1); st.emit('photo', { key: S.key, stars: S.stars || 2 }); } return true; }
   if (S.k === 'catch') { const f = { ...fish(S.sp), method: S.method || 'rod', caughtDay: st.g.day }; st.g.bag.push(f); st.emit('catch', f, 'bag'); return true; }
   if (S.k === 'cook') { grant(R, S.take); const r = { grill: 'muttonlime', campfire: 'campparrot', stove: 'fishbroth' }[S.where[0]]; st.emit('cooked-from', { r, q: 1 }, [fish(S.sp)], {}); return true; }
@@ -83,7 +86,7 @@ export function doStep(R, Q, S, rec, c) {
   if (S.k === 'rescue') {
     R.tick(3); const inc = R.rescues.incident; if (!inc) return false;
     R.at(inc.x + 9, inc.z, 'boat'); R.tick(2); if (!R.press()) return false;
-    if (inc.towing) { const to = QUEST_SITES[S.boat].to, end = to.harbour ? { x: -1500, z: -3060 } : to; for (let i = 0; i < 4000 && R.rescues.incident; i++) { const dx = end.x - R.boat.position.x, dz = end.z - R.boat.position.z, d = Math.hypot(dx, dz) || 1; R.boat.heading = Math.atan2(dx, dz); const v = Math.min(0.7, d); R.boat.position.x += dx / d * v; R.boat.position.z += dz / d * v; R.player.position.copy(R.boat.position); R.tick(1); } }
+    if (inc.towing) { const to0 = QUEST_SITES[S.boat].to, to = to0.by ? to0[(R.quests.data().d[to0.by] || {}).c] || to0.b : to0, end = to.harbour ? { x: -1500, z: -3060 } : to; for (let i = 0; i < 4000 && R.rescues.incident; i++) { const dx = end.x - R.boat.position.x, dz = end.z - R.boat.position.z, d = Math.hypot(dx, dz) || 1; R.boat.heading = Math.atan2(dx, dz); const v = Math.min(0.7, d); R.boat.position.x += dx / d * v; R.boat.position.z += dz / d * v; R.player.position.copy(R.boat.position); R.tick(1); } }
     return true;
   }
   if (S.k === 'crab') { const s0 = rec.s; R.tick(2); st.emit('photo', { key: 'scene:isle-volcano@dusk', stars: 5 }); if (rec.s !== s0) return false;   // a picture beside them with no crab in it

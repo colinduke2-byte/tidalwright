@@ -355,7 +355,7 @@ async function doStep(id, choice, S, i, name, fault, notes) {
     notes.push(`step ${i}: after E ${JSON.stringify(st)}; "${await ev(() => __tw.player.message)}"`);
     if (st && st.towing) {
       await pic(name + '-tow');
-      const r2 = await ev((ref) => { const R = __tw.people.rescues, to = T.M.QUEST_SITES[ref].to, b = __tw.boat; const end = to.harbour ? { x: -1500, z: -3060 } : to; let t = 0;
+      const r2 = await ev((ref) => { const R = __tw.people.rescues, to0 = T.M.QUEST_SITES[ref].to, to = to0.by ? to0[(__tw.state.g.quests.d[to0.by] || {}).c] || to0.b : to0, b = __tw.boat; const end = to.harbour ? { x: -1500, z: -3060 } : to; let t = 0;
         for (; t < 4000 && R.incident; t++) { const dx = end.x - b.position.x, dz = end.z - b.position.z, d = Math.hypot(dx, dz) || 1; b.heading = Math.atan2(dx, dz); const v = Math.min(1.2, d); b.position.x += dx / d * v; b.position.z += dz / d * v; if (t % 100 === 0) T.load(b.position.x, b.position.z); __tw.advance(0.2); if (d < 2) { __tw.advance(10); break; } }
         return { left: !!R.incident, t, at: [Math.round(b.position.x), Math.round(b.position.z)] }; }, S.boat);
       if (r2.left) fault(`step ${i}: the tow does not end at its place ${JSON.stringify(r2)}`);

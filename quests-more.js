@@ -11,8 +11,7 @@ export const QUEST_ON = {
 /** On by its flag; a test or a look at them all may ask with ?quests=all. */
 export const questOn = (id, search = typeof location !== 'undefined' ? location.search : '') => !!QUEST_ON[id] || /[?&]quests=all\b/.test(search || '');
 
-// When a quest may first be offered: hours of play, worked out from what the player has earned (quest-parts.js playHours, from
-// tests/econ/sim.mjs). Nothing else new comes at about hours 19.5 to 23.5 and 34 to 42, so most of them come then. The order is the order they
+// When a quest may first be offered: hours of play, by the calendar (quest-parts.js playHours). Nothing else new comes at about hours 19.5 to 23.5 and 34 to 42, so most of them come then. The order is the order they
 // are offered in where one place has two; after: the quest that must be done first (when it is switched on); need: see quest-parts.js canOffer.
 export const WHEN = {
   q25: { from: 15 }, q01: { from: 15.7 }, q13: { from: 16.5 }, q26: { from: 17.2, after: 'q25' }, q02: { from: 18, after: 'q01' },
@@ -37,6 +36,7 @@ export const SAY = {
   fish: (name) => `You need a fresh ${name} for this.`,
   cloth: 'You need a length of sailcloth in the hold, and the boat close by.',
   stop: (n, of) => `${n} of ${of}.`,
+  cargo: (n, goods, where) => `You still need ${n} × ${goods} aboard. You can replace them at ${where}.`,
   bag: 'Your fish bag is full. Put fish in the boat\'s hold or sell them.',
   loaded: 'The load is aboard.',
   landed: 'The load is ashore.',
@@ -51,7 +51,7 @@ const headland = { x: -1660, z: -2740 }, cayBar = { x: 4500, z: -172 }, windward
 export const QUEST_SITES = {
   q04: { ...drift, at: headland, help: [] }, q04a: { ...drift, at: headland, help: ['tow'], to: { harbour: true, name: 'Gullhaven' } }, q04b: { ...drift, at: headland, help: ['crew'] },
   q21: { ...bar, at: cayBar, help: [] }, q21a: { ...bar, at: cayBar, help: ['crew'] }, q21b: { ...bar, at: cayBar, help: ['tow'], flood: true, to: { x: 4262, z: -216, r: 70, name: 'the Lantern Cays jetty' } },
-  q32: { ...late, at: windward, help: [] }, q32a: { ...late, at: windward, help: ['tow'], to: { x: 550, z: 5330, r: 80, name: 'your landing' } }, q32b: { ...late, at: windward, help: ['crew'] },
+  q32: { ...late, at: windward, help: [] }, q32a: { ...late, at: windward, help: ['tow'], to: { by: 'q31', a: { x: 484, z: 5400 }, b: { x: 550, z: 5330 }, r: 60, name: 'your landing' } }, q32b: { ...late, at: windward, help: ['crew'] },
 };
 export const QUEST_BOATS = {
   q04: { name: 'The Penny Royal', trouble: 'Her tiller has broken in two.', arrival: 'Her tiller has broken in two, and she lies broadside to the waves.', help: 'Decide in your journal (J): tow her in, or take her people off.', thanks: 'They thank you.' },
@@ -307,7 +307,7 @@ const LIST = [
       { k: 'route', pts: [[-222, -118], [-164, -90], [-129, -94]], r: 11, on: 'row', text: 'Row up Heron Run in the Tangle Isles to the fork.' },
       { k: 'go', at: [-124, -84], r: 11, on: 'row', slow: 1, secs: 4, text: 'Turn into the side channel and stop where the small fish hang between the roots.' },
       { k: 'choose', text: 'Decide: photograph the young fish, or count over the open sand.' },
-      { k: 'branch', a: { k: 'shot', at: [-121, -76], look: [-121, -71], r: 15, on: 'water', text: 'Photograph the small fish by the roots of the Still Pool.' },
+      { k: 'branch', a: { k: 'shot', at: [-121, -76], look: [-121, -71], r: 15, on: 'water', fish: true, text: 'Photograph the small fish by the roots of the Still Pool.' },
         b: { k: 'route', pts: [[-318, -118], [-336, -84], [-318, -44]], r: 14, on: 'row', slow: 1, secs: 4, text: 'Row out over the sand to the west and stop at three places to count.' } },
     ] },
   { id: 'q27', n: 27, title: 'The pot at the outer bend', island: 'mangrove', giver: 'Peter', coins: 280,
@@ -365,7 +365,7 @@ const LIST = [
       { k: 'choose', text: 'Decide: tow her, or take the crew off.' },
       { k: 'branch', a: { k: 'rescue', boat: 'q32a', text: 'Pass a towline and tow her round the point to your landing.' },
         b: { k: 'rescue', boat: 'q32b', text: 'Go slowly alongside and take the crew aboard.' } },
-      { k: 'branch', a: { k: 'skip', text: '' }, b: { k: 'go', at: [-160, -350], r: 45, on: 'boat', slow: 1, text: 'Bring the crew in to your landing on the north beach.' } },
+      { k: 'branch', a: { k: 'skip', text: '' }, b: { k: 'route', by: 'q31', pts: { a: [[-216, -300]], b: [[-160, -350]] }, r: 32, on: 'boat', slow: 1, text: 'Bring the crew in to your landing on the north beach.' } },
     ] },
   { id: 'q33', n: 33, title: 'A clean fillet', island: 'whalebone', giver: 'Demelza', coins: 380,
     start: 'Take it over bare ground and bring it straight to my board, where I can deal with the spines.',

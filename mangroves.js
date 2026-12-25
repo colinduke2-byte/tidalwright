@@ -660,7 +660,7 @@ export function* dressForest(K, shp) {
         m2.compose(p2.set(x, y, z), q2, s2.setScalar(1.5 + ((k * 0.37) % 0.8))); fishM.setMatrixAt(nf, m2);
       }
     }
-    fishM.count = nf; fishM.visible = nf > 0; upTo(fishM.instanceMatrix, nf); forest.stats.activeFish = nf;
+    fishM.count = nf; fishM.visible = nf > 0; forest.fishM = fishM; upTo(fishM.instanceMatrix, nf); forest.stats.activeFish = nf;
     // the Still Pool: a big shadow circles under the surface; now and then a boil of rings where it takes something
     if (still && big) {
       const near = (still.x - f.x) ** 2 + (still.z - f.z) ** 2 < 160 * 160;
@@ -685,6 +685,7 @@ export function* dressForest(K, shp) {
 // focus comes within LOAD m (from world.groundAt, so they follow whatever the island generators made), dropped past DROP.
 // The player asked for mangroves only in the mangrove forests (the Tangle Isles), so there are none elsewhere for now.
 // The code stays so a stand can be added back later where it belongs (a real mangrove shore, not a palm beach).
+const SEEN_P = new THREE.Vector3(), SEEN_R = 16;   // m: farther off a small fish is a speck
 export const EXTRA = [];
 /** Ground kept clear of trees, { ax, az, bx, bz, r }: within r m of the segment a-b no stand grows (cliffdive.js pushes Root Bridge's at import). */
 export const CLEARINGS = [];
@@ -861,6 +862,15 @@ export function createMangroves({ scene = null, world = null, boat = null, playe
     }
   }
   return {
+    /** How many of the small fish in the roots the camera sees: in the frame and near enough to tell for fish (a side quest's photograph). */
+    fishSeen(cam) {
+      if (!cam) return 0; cam.updateMatrixWorld(); const c = cam.position; let n = 0;
+      for (const F of REG.forests) { const M = F.fishM, A = M && M.visible && M.instanceMatrix.array; if (A) for (let i = 0; i < M.count; i++) {
+        SEEN_P.set(A[i * 16 + 12], A[i * 16 + 13], A[i * 16 + 14]); if (SEEN_P.distanceTo(c) > SEEN_R) continue;
+        SEEN_P.project(cam); if (SEEN_P.z <= 1 && SEEN_P.z >= -1 && Math.abs(SEEN_P.x) < 0.95 && Math.abs(SEEN_P.y) < 0.95) n++;
+      } }
+      return n;
+    },
     update, view, boatGround, collide, canalAt, solidAt, tooWide, narrowText,
     get forests() { return [...REG.forests]; },
     get stats() { const out = []; for (const F of REG.forests) out.push(F.stats); return out; },
