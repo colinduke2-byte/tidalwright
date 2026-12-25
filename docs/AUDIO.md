@@ -446,6 +446,10 @@ tests/audio/fakectx.mjs), and the listen-through is owed on Colin's PC (docs/BAC
   ambience. It only reads, and a missing module leaves the last scene in place. index.html makes it and calls
   soundWire.update(dt) right after music.update.
 - **recordings.js** and **docs/SOUND-CREDITS.md**: the list of shipped recordings with source, author and licence (CC0, public
-  domain, CC BY 3.0 or 4.0 only), a loader that hands each file to its ambient bed or to island-life's call table
-  (islandLife.sound.define, the hook birds.js already uses), and a "Sound credits" fold under Settings > Sound.
-  tests/audio/recordings-node.mjs checks that every file in sounds/ has a credits entry.
+  domain, CC BY 3.0 or 4.0 only), a loader that fetches them one by one after sound starts and hands each to the module that makes that sound
+  in code (ambience.js, weather.js, boatsound.js, sfx.js, or island-life's call table), and a "Sound credits" fold under Settings >
+  Sound. A recording goes through the same level, filter and distance as the noise it fades in over, so it follows wind, sea, rain
+  and being under water as before; if its file fails, the code-made sound plays on. The crickets are a bed that lasts as long as
+  island-life's night chorus keeps calling them, and the camp fire's bed is silent without its file. MP3, as every browser decodes
+  it. tests/audio/recordings-node.mjs checks the credits, tests/audio/recordings.mjs (browser) decodes, loops and measures each file
+  (--samples=<dir> writes five places before and after).

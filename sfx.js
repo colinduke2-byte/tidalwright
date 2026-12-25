@@ -1,5 +1,5 @@
 // Tidewright small sound effects on the shared audio bus (audio.js): footsteps, swimming, splashes in and out of the water, oars,
-// the cast and the bite. All made in code (filtered noise and short sine thumps), no files. Each call is cheap, rate-limited, and
+// the cast and the bite. Made in code (filtered noise and short sine thumps); footsteps take recordings once loaded. Each call is cheap, rate-limited, and
 // does nothing before the first click or key, while muted, or without Web Audio.
 //
 //   sfx.step(kind, k, far)   kind 'wood' (boat deck, dock), 'sand' (beach), 'snow', 'ground' (grass, rock) or 'water' (wading); k 0..1 loudness.
@@ -15,9 +15,10 @@
 //   sfx.coins(gain)          a few coins counted onto the counter (gain true: a sale or a reward) or one let go (false: a purchase)
 //   sfx.chime(k)             a soft two-note chime for news (a journal entry, a skill's new title); k 1: three notes (an achievement)
 import { audio } from './audio.js';
+import { playTake } from './noise.js';
 
 let noiseCtx = null, noise = null;
-const lastAt = {};
+const lastAt = {}, takes = {};   // takes: recorded footsteps by kind (recordings.js)
 function ready() { const c = audio.ctx; return c && c.state === 'running' && !audio.muted ? c : null; }
 function noiseOf(c) {
   if (noiseCtx !== c) {
@@ -48,11 +49,14 @@ function thump(c, at, f0, f1, dur, gain, type = 'sine') {
 }
 
 export const sfx = {
+  /** Recorded takes for a kind of footstep ('wood', 'sand', 'snow', 'ground'); the rest stay code-made. */
+  useRecording(kind, rec) { if (!rec?.buffer) return false; takes[kind] = rec; return true; },
   step(kind = 'ground', k = 1, far = null) {
     const c = ready(); if (!c || !gate(c, far ? 'step:' + far.who : 'step', 0.1)) return;
     const t = c.currentTime + 0.005, v = Math.min(1, Math.max(0.2, k)) * (far ? Math.min(1, Math.max(0, far.near)) : 1);
     if (!(v > 0.01)) return;
     try {
+      if (takes[kind]) { playTake(c, takes[kind], audio.out, t, { gain: v, rate: vary(1, 0.06) }); return; }
       if (kind === 'wood') {
         thump(c, t, vary(125), 70, 0.09, 0.045 * v);
         burst(c, t, { type: 'bandpass', f0: vary(780), f1: 520, q: 1.1, dur: 0.07, att: 0.003, gain: 0.07 * v });
