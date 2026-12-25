@@ -1212,7 +1212,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       if (F.st === 'out' && F.path.length && (bed || blow) && !F.path[0].tight) { goIn(F, bed && !blow ? homeDoor(F) : DAY.stormDoor(F, homeDoor(F))); }   // time to go home, or a storm: drop whatever they were doing
       // ---- indoors: wait for the morning, then the door opens and out they come
       if (F.st === 'in') {
-        F.inside = true; F.rig.root.visible = false; HD.inside++;
+        F.inside = true; F.rig.root.visible = false; FA.gone(F); HD.inside++;
         if (DAY.storm) F.stormed = true;
         if (((blow || F.stormed) && h >= F.d.rise && h < F.d.bed + 1.8) || F.kind === 'in') HD.lit = true;   // sitting a storm out, or in for a meal, by lamplight
         if (((h - F.d.bed + 24) % 24) < 1.8 && h >= 16 || (h < F.d.rise + 0.3 && h > F.d.rise - 0.8)) HD.lit = true;   // a lamp in the window for the evening, and again before they come out

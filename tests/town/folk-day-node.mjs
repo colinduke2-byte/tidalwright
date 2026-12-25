@@ -231,6 +231,9 @@ const fine = (S, secs, each) => { for (let i = 0; i < secs * 20; i++) { step(S, 
   { const m = byId(S, 'morwenna'); fine(S, 70); ok(m.stand && m.stand.key === 'office' && !m.path.length && !m.re.on, 'and the harbour master, who came out to see her in, is back at her desk', { in: m.stand && m.stand.key, legs: m.path.length }); }
   idleAt(11.4); const big = bring(3); ok(big.onlookers >= 2 && big.onlookers <= 3, 'a big new boat draws two or three', big);
   S.player.mode = 'walk'; S.player.position.set(L.centre.x + 200, 0, L.centre.z + 200); S.boat.position.set(0, 0, 0);
+  { // the last one in takes what they carried with them (a writing board was left standing in the air of the empty office)
+    const o = L.B.office, held = () => S.T.folk.filter((f) => f.fa.drawn); idleAt(11); S.camera.position.set(o.x, o.y + 1.5, o.z); fine(S, 1); const day = held().length, wrong = held().filter((f) => f.inside).length;
+    setHour(S, 7, 23.9); step(S); fine(S, 2); ok(day > 0 && !wrong && !held().some((f) => f.inside), 'nothing in their hands is left behind when they are in for the night', { day, night: held().filter((f) => f.inside).map((f) => f.d.id) }); S.camera.position.set(L.centre.x + 200, 30, L.centre.z + 200); }
   clean(watch(S, 200), 'after all that');
 }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');

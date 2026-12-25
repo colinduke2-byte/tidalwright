@@ -741,7 +741,7 @@ function createSystem(scene) {
       if (p.gx * p.gx + p.gz * p.gz > 0.5) p.gx = p.gz = 0;
     }
     const o = opt(cd, onSeat ? S.y : F.y, rig.root.visible && !F.inside);
-    o.carry = carry; o.outdoors = !F.inside;
+    o.carry = carry; o.outdoors = !F.inside && !(F.housed && F.housed.room);
     if (gyaw !== null) { o.hasGround = true; o.gx = F.x; o.gz = F.z; o.gyaw = gyaw; }
     step(p, dt, t, o);
   }
@@ -781,6 +781,8 @@ function createSystem(scene) {
   }
 
   return { add, remove, step, town, villager, settler, aboard, keeper, seat, benchSeat, readySeats, release, seatOf, people, meshes, shadows, seats,
+    /** Gone indoors: what they carry goes with them, also when nobody is left in the street to be stepped. */
+    gone(F) { if (F.fa && F.fa.drawn) hide(F.fa); },
     get stats() { let calls = shadows.visible ? 1 : 0, tris = shadows.visible ? shadows.count * 14 : 0; for (const k in meshes) { const K = meshes[k]; if (K.im.visible) { calls++; tris += K.tris * K.shown; } } return { calls, tris, people: people.size, kinds: Object.keys(meshes).length }; } };
 }
 /** A street point moved sideways for this walker (a lane of its own, -0.7..0.7 m), so the town does not walk in single file. */
