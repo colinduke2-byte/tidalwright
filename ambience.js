@@ -9,12 +9,14 @@
 //   deckrain, leafrain, roofrain   what the rain falls on where you stand: planks, leaves, or roofs and stones (weather.js has the rain in the air)
 //   coldwind, falls, ice   the cold north's own: wind over bare rock and snow, a fall's roar as you near it, and pack ice (creaks, pops, drips; no palms there)
 //   palms       wind in palms: a dry rustle as the breeze rises and taps from loose fronds, while you are ashore
+//   insects, fire   crickets at night and a camp fire near by: recordings only (recordings.js), silent until theirs has loaded. The
+//               insects follow island-life.js's own night chorus: each cricket it would have made in code calls ambience.chorus()
 // Each bed is code-made: filtered noise for the steady part and short scheduled hits for the separate sounds. recordings.js can hand
 // a bed a licensed recording (ambience.useRecording(id, buffer)); the recording then loops in place of the noise and the hits stay.
 // soundwire.js feeds the scene a few times a second: ambience.scene(scene, tw, dt). No allocation per frame; at most HIT.max hits
 // per second across all beds.
 import { audio } from './audio.js';
-import { seamless } from './noise.js';
+import { seamless, playLoop, fadeOff } from './noise.js';
 
 // Every number in one table. Gains are linear, before the master; 0.05 is about -26 dB.
 export const AMB = {
@@ -31,9 +33,13 @@ export const AMB = {
   coldwind: { gain: 0.05, from: 1.5, full: 11 },                // the wind over rock and snow: low and hollow, in slow gusts
   falls: { gain: 0.085, near: 45, r: 700 },                     // a waterfall: its roar at `near` m is half of what it is at the foot; nothing past r
   ice: { gain: 0.022, popRate: 2.4, pop: 0.16, creakRate: 0.16, creak: 0.3, r: [1500, 2500] },   // loose ice: water lapping under the floes, old air popping out, a floe grinding on another now and then
+  insects: { gain: 0.05, hold: 5, rise: 2.5 },                  // hold: s the chorus goes on after the last cricket island-life called
+  fire: { gain: 0.05, near: 3, r: 28 },                         // a camp fire: half as loud at `near` m, nothing past r
   HIT: { max: 14 },                                             // hits per second over all beds
 };
-export const AMB_IDS = ['sailcloth', 'quay', 'surf', 'reef', 'palms', 'shore', 'deckrain', 'leafrain', 'roofrain', 'coldwind', 'falls', 'ice'];
+export const AMB_IDS = ['sailcloth', 'quay', 'surf', 'reef', 'palms', 'shore', 'deckrain', 'leafrain', 'roofrain', 'coldwind', 'falls', 'ice', 'insects', 'fire'];
+const REC_ONLY = new Set(['insects', 'fire']);
+const OWN_HITS = { surf: ['crash'], leafrain: ['dripL'], roofrain: ['dripR'] };   // separate sounds a recording already has in it
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -60,6 +66,7 @@ export function ambTargets(s, tw, out) {
   out.coldwind = s.under ? 0 : cold * (ashore ? 1 : 0.55) * (0.12 + 0.88 * clamp01((s.wind - A.coldwind.from) / (A.coldwind.full - A.coldwind.from)));
   const fd = s.fallD ?? 1e9; out.falls = fd < A.falls.r ? (s.under ? 0.25 : 1) * (1 - fd / A.falls.r) / (1 + fd / A.falls.near) : 0;
   const ik = clamp01(s.iceK || 0); out.ice = s.under ? 0 : ik; out.pop = ik * A.ice.popRate * (s.under ? 2 : 1); out.creak = ik * A.ice.creakRate;
+  const fr = s.fireD ?? 1e9; out.fire = s.under || fr > A.fire.r ? 0 : (1 - fr / A.fire.r) / (1 + fr / A.fire.near);
   const near = s.under || !(s.shoreD < 400) ? 0 : 1 / (1 + s.shoreD / A.shore.fall);
   out.shore = clamp01(near * near * 1.6) * clamp01(0.35 + 0.4 * wave);
   const rain = s.under ? 0 : clamp01(s.rain * 1.3), deck = p && (p.mode === 'helm' || p.mode === 'crew'), town = qd < 260 || s.tavernDist < 200;
@@ -69,7 +76,7 @@ export function ambTargets(s, tw, out) {
   out.dripL = out.leafrain * A.leafrain.dripRate;
   return out;
 }
-export const newAmbTargets = () => ({ sailcloth: 0, flap: 0, quay: 0, knock: 0, rope: 0, surf: 0, crash: 0, snap: 0, grunt: 0, palms: 0, tap: 0, shore: 0, deckrain: 0, dripD: 0, leafrain: 0, dripL: 0, roofrain: 0, dripR: 0, coldwind: 0, falls: 0, ice: 0, pop: 0, creak: 0 });
+export const newAmbTargets = () => ({ sailcloth: 0, flap: 0, quay: 0, knock: 0, rope: 0, surf: 0, crash: 0, snap: 0, grunt: 0, palms: 0, tap: 0, shore: 0, deckrain: 0, dripD: 0, leafrain: 0, dripL: 0, roofrain: 0, dripR: 0, coldwind: 0, falls: 0, ice: 0, pop: 0, creak: 0, insects: 0, fire: 0 });
 
 /** The engine on a context (exported for tests with a fake context). */
 export function createAmbience(ctx, out, rng = Math.random) {
@@ -85,7 +92,7 @@ export function createAmbience(ctx, out, rng = Math.random) {
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = hi;
     const g = ctx.createGain(); g.gain.value = 0; src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(bus);
     src.start(ctx.currentTime, rng() * 2);   // (each bed from its own place in the noise: two that play together do not beat)
-    beds[id] = { src, hp, g, gain, lvl: 0, rec: null };
+    beds[id] = { src, hp, lp, g, gain, lvl: 0, rec: null };
   }
   bed('sailcloth', A.sailcloth.lo, A.sailcloth.hi, A.sailcloth.gain);
   bed('quay', A.quay.murmurLo, A.quay.murmurHi, A.quay.gain);
@@ -94,6 +101,7 @@ export function createAmbience(ctx, out, rng = Math.random) {
   bed('shore', 110, 850, A.shore.gain); bed('shoreHiss', 1400, 6500, A.shore.hiss);
   bed('deckrain', 220, 1500, A.deckrain.gain); bed('leafrain', 600, 3800, A.leafrain.gain); bed('roofrain', 1100, 6000, A.roofrain.gain);
   bed('coldwind', 170, 620, A.coldwind.gain); bed('falls', 130, 3200, A.falls.gain); bed('ice', 500, 2200, A.ice.gain);
+  const quiet = new Set();   // hits left to a bed's recording
   let hitsThisSec = 0, secT = 0, hitsAll = 0;
   const rate = { flap: 0, knock: 0, rope: 0, crash: 0, snap: 0, grunt: 0, tap: 0, dripD: 0, dripL: 0, dripR: 0, pop: 0, creak: 0 };
   function hit(t, f, q, dur, gain, type = 'bandpass', tone = 0) {   // a short noise hit, or a tone (grunt) when tone > 0
@@ -131,22 +139,25 @@ export function createAmbience(ctx, out, rng = Math.random) {
       const ph = t / A.shore.period + 0.11 * Math.sin(t * 0.23), n = Math.floor(ph), u = ph - n, h = Math.sin(n * 91.7) * 43758.5453, size = 0.55 + 0.45 * (h - Math.floor(h));
       const wash = size * (u < 0.34 ? 0.25 + 0.75 * Math.pow(u / 0.34, 2) : 0.25 + 0.75 * Math.pow(1 - (u - 0.34) / 0.66, 2.2)), draw = size * (u < 0.30 ? 0.12 : 0.12 + 0.88 * Math.sin(Math.PI * Math.min(1, (u - 0.30) / 0.55)) ** 2);
       for (const id in beds) {
-        const B = beds[id], sh = id === 'shore' ? wash : id === 'shoreHiss' ? draw : id === 'coldwind' ? 0.62 + 0.26 * Math.sin(t * 0.41) + 0.12 * Math.sin(t * 1.07 + 2) : 1, want = (id === 'shoreHiss' ? T.shore || 0 : T[id] || 0) * B.gain * sh;
+        const B = beds[id], sh = id === 'shore' ? (B.rec ? 1 : wash) : id === 'shoreHiss' ? (beds.shore.rec ? 0 : draw) : id === 'coldwind' ? 0.62 + 0.26 * Math.sin(t * 0.41) + 0.12 * Math.sin(t * 1.07 + 2) : 1, want = (id === 'shoreHiss' ? T.shore || 0 : T[id] || 0) * B.gain * sh;
         if (Math.abs(want - B.lvl) > 1e-4) { B.lvl = want; B.g.gain.setTargetAtTime(want, t, sh === 1 ? A.tc : id === 'coldwind' ? 0.6 : 0.3); }
       }
       for (const k in rate) {
-        const r = T[k] || 0; if (r <= 0) continue;
+        const r = quiet.has(k) ? 0 : T[k] || 0; if (r <= 0) continue;
         let n = 0; const p = r * dt;   // Poisson-ish: whole hits plus a chance of one more
         n = Math.floor(p); if (rng() < p - n) n++;
         for (let i = 0; i < n; i++) play[k](t + 0.05 + rng() * dt);
       }
     },
     /** Swap a bed's noise for a licensed recording that loops (recordings.js). The recording goes straight to the bed's level
-     *  (its filters were for shaping noise); the bed's hits stay. Only the four beds take one (false for any other id). */
-    useRecording(id, buffer) {
-      const B = beds[id]; if (!B || !buffer) return false;
-      const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true;
-      src.connect(B.g); B.hp.disconnect(); B.src.stop(ctx.currentTime); src.start(ctx.currentTime); B.src = src; B.rec = buffer; return true;
+     *  (its filters were for shaping noise), one fading into the other; the bed's hits stay, but for those the recording has in
+     *  it (OWN_HITS). opts: { gain, loop: [start, end] }. False for a bed there is not. */
+    useRecording(id, buffer, opts = {}) {
+      if (!buffer) return false;
+      let B = beds[id];
+      if (!B) { if (!REC_ONLY.has(id)) return false; const g = ctx.createGain(); g.gain.value = 0; g.connect(bus); B = beds[id] = { g, gain: A[id].gain, lvl: 0, rec: null }; }
+      if (B.rec) { B.src.stop(ctx.currentTime); B.src.disconnect(); } else if (B.src) fadeOff(ctx, B.src, B.lp, B.g);
+      B.src = playLoop(ctx, { buffer, ...opts }, B.g).src; B.rec = buffer; for (const k of OWN_HITS[id] || []) quiet.add(k); return true;
     },
   };
 }
@@ -154,12 +165,18 @@ export function createAmbience(ctx, out, rng = Math.random) {
 /** The game's ambience: built after the first click or key, fed by soundwire.js. */
 export const ambience = (() => {
   let eng = null, pending = [];
-  const T = newAmbTargets();
-  audio.onReady?.((ctx) => { try { eng = createAmbience(ctx, audio.outside || audio.out); for (const [id, b] of pending) eng.useRecording(id, b); pending = []; } catch (e) { eng = null; } });
+  const T = newAmbTargets(); let chorusT = 0;
+  audio.onReady?.((ctx) => { try { eng = createAmbience(ctx, audio.outside || audio.out); for (const p of pending) eng.useRecording(...p); pending = []; } catch (e) { eng = null; } });
   return {
     get engine() { return eng; },
     targets: T,
-    scene(s, tw, dt) { ambTargets(s, tw, T); if (eng) eng.update(T, dt); },
-    useRecording(id, buffer) { if (eng) return eng.useRecording(id, buffer); pending.push([id, buffer]); return true; },
+    /** The night chorus is singing: island-life.js called a cricket (recordings.js hooks that call). */
+    chorus() { chorusT = AMB.insects.hold; },
+    scene(s, tw, dt) {
+      ambTargets(s, tw, T);
+      chorusT = Math.max(0, chorusT - dt); T.insects += ((s.under || !chorusT ? 0 : 1) - T.insects) * Math.min(1, dt / AMB.insects.rise);
+      if (eng) eng.update(T, dt);
+    },
+    useRecording(id, buffer, opts) { if (eng) return eng.useRecording(id, buffer, opts); pending.push([id, buffer, opts]); return true; },
   };
 })();

@@ -1,5 +1,5 @@
 // Tidewright boat sound: the water, hull, rig and sails of the player's boat, made in code (filtered noise, resonant bodies), on the
-// shared audio bus (audio.js). Original sounds, no samples.
+// shared audio bus (audio.js). The water along the hull, the lap at anchor, the cloth and the rig's creaks take recordings once loaded.
 //
 //   import { boatsound } from './boatsound.js';
 //   boatsound.update(dt, boat, { aboard, camera, wave })    once a frame (index.html); cheap, nothing before the first click or key
@@ -19,7 +19,7 @@
 // The whole bus is scaled by distance when the player is off the boat (silent beyond 80 m, darker as it goes), and closed to a
 // lowpass when the camera is under water.
 import { audio } from './audio.js';
-import { seamless } from './noise.js';
+import { seamless, playLoop, playTake, fadeOff } from './noise.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -57,6 +57,18 @@ export function createBoatSound(ctx, out, opts = {}) {
   const whine = loop(white, 'bandpass', 600, 18);
   // a very low, band-limited cloth rustle under the flaps (the flaps themselves are one-shots)
   const rustle = loop(brown, 'bandpass', 190, 0.9);
+
+  // ---- recordings in place of the noise (recordings.js): 'lap' and 'flog' (cloth in the wind, for the rustle) loop straight into their
+  // layer; 'rush' feeds both halves of the water along the hull, through the same filters; 'creak' has takes for the rig's creaks
+  const R = {};
+  const useRecording = (kind, rec) => {
+    if (!rec?.buffer || R[kind]) return false;
+    if (kind === 'lap') { fadeOff(ctx, lapL.src, lapL.f, lapL.g); playLoop(ctx, rec, lapL.g); }
+    else if (kind === 'flog') { fadeOff(ctx, rustle.src, rustle.f, rustle.g); playLoop(ctx, rec, rustle.g); }
+    else if (kind === 'rush') { for (const [L, k] of [[rushLo, rec.gain ?? 1], [rushHi, rec.gainHi ?? 1]]) { fadeOff(ctx, L.src, L.src, L.f); playLoop(ctx, rec, L.f, 1.5, k); } }
+    else if (kind !== 'creak') return false;
+    R[kind] = rec; return true;
+  };
 
   // ---- voices
   const ends = new Float64Array(MAXV);
@@ -101,6 +113,7 @@ export function createBoatSound(ctx, out, opts = {}) {
   const creak = (now, rig, k) => {
     const kind = rig ? 'creakR' : 'creakH', dur = (rig ? 0.25 + rand() * 0.35 : 0.35 + rand() * 0.55) * big;
     if (!gate(kind, now, dur)) return; stats.creak++; note(now, kind, k);
+    if (rig && R.creak) { playTake(ctx, R.creak, bus, now + 0.005, { gain: K.creak * 0.55 * k, rate: vary(0.85) * Math.sqrt(deep), rng: rand }); return; }
     const t = now + 0.005, f0 = (rig ? 210 + rand() * 160 : 70 + rand() * 60) * (rig ? Math.sqrt(deep) : deep);
     const o = ctx.createOscillator(), vib = ctx.createOscillator(), vg = ctx.createGain(), lp = ctx.createBiquadFilter(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
     g.gain.value = 0; o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * (0.8 + rand() * 0.5), t + dur);
@@ -213,7 +226,7 @@ export function createBoatSound(ctx, out, opts = {}) {
     T(busLp.frequency, S.under ? 520 : lerp(9000, 900, dd), 0.15);
     T(bus.gain, K.bus * near * (S.under ? 0.6 : 1), 0.15);
   }
-  return { update, stats, K, nodes: { bus, busLp }, fire: { slap, lap, slam, creak, flap, tap, line, burst, tone } };   // fire: one cue by hand (tests)
+  return { update, useRecording, stats, K, nodes: { bus, busLp }, fire: { slap, lap, slam, creak, flap, tap, line, burst, tone } };   // fire: one cue by hand (tests)
 }
 
 // ---- the game's instance: built on the shared bus once the context exists
@@ -223,6 +236,7 @@ audio.onReady((ctx) => { try { eng = createBoatSound(ctx, audio.outside || audio
 
 export const boatsound = {
   get engine() { return eng; },
+  useRecording(kind, rec) { return !!eng && eng.useRecording(kind, rec); },
   /** Once a frame. boat: the boat from ocean.js; env: { aboard, camera, wave, size } (size: her length in sloops; aboard: the player is on or within 6 m of it). */
   update(dt, boat, env = {}) {
     const c = audio.ctx;
