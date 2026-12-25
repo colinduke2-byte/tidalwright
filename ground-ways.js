@@ -8,7 +8,7 @@
 // How: the ways of an island are kept as a small map of the distance to the nearest path edge (one byte a cell, cells of half a metre:
 // Whalebone's 680 m trail is the largest, 0.7 MB), one island's at a time, the nearest. The shader reads it once a pixel, only in the parts of the map that hold a way.
 //   registerWays(id, { ways: [{ pts: [[x, z]], hw }], colours: [middle, side] }) -> disposer   (trails.js, as an island is built)
-//   GROUND_WAYS.pick(x, z, free)   once a frame (terrain.js update): which island's map is up; builds it in short steps
+//   GROUND_WAYS.pick(x, z, free)   once a frame (terrain.js update): which island's map is up; builds it in short steps (free: at once where a path could be seen, or after a jump)
 //   GROUND_WAYS.place()            after a move of the origin (terrain.js shift): the map keeps its place in the sea
 //   GROUND_WAYS.release()          the terrain is gone: the map is freed, the uniform goes back to its 1 x 1 stand-in
 // GROUND_WAYS.on = false before the world is built: trails.js lays the old band again and the shader has none of this.
@@ -178,14 +178,16 @@ function step(ms) {
   } while (t - t0 < ms);
   stats.ms += t - t0;
 }
+const CLOSE = 250;   // m: this near a path is seen, so its map is made at once when free; an island comes within reach at 1200 m, where none is
+let lastX = Infinity, lastZ = Infinity;
 function pick(x, z, free = false) {
-  let best = null, bd = WAYS_LOOK.reach;
+  let best = null, bd = WAYS_LOOK.reach; const jump = !(Math.abs(x - lastX) + Math.abs(z - lastZ) < 40); lastX = x; lastZ = z;   // (nothing sails 40 m in a frame)
   for (const E of REG.values()) { const d = boxD(E, x, z) - (live && live.E === E ? 50 : 0); if (d < bd) { bd = d; best = E; } }   // (the one that is up is kept until another is 50 m nearer)
   if (!best) { if (live || job) release(); return; }
   if (live && live.E === best) { job = null; return; }
   if (!job || job.E !== best) job = { E: best, gen: bakeWays(best.ways) };
-  if (free) { while (job) step(1000); return; }
-  frameBudget.run('ways', 0.6, step);   // lod.js: the frame's one build ledger
+  if (free && (jump || bd < CLOSE)) { while (job) step(1000); return; }
+  frameBudget.run('ways', 0.6, step, { d: bd });   // lod.js: the frame's one build ledger
 }
 
 export const GROUND_WAYS = {

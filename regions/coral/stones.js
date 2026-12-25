@@ -126,11 +126,12 @@ function* stoneGeometry(sites, groundAt) {
     // ---- the footing: big weedy heads at the tide, a fitted course, a smaller one, and the cap
     const fh = S.foot - base;
     for (let k = 0; k < 8; k++) { const a = S.face + (k + rnd() * 0.3) / 8 * Math.PI * 2, d = 1.12 + rnd() * 0.14; block(S.x + Math.sin(a) * d, base - 0.25, S.z + Math.cos(a) * d, 0.92 + rnd() * 0.2, fh * (0.4 + rnd() * 0.13) + 0.25, 0.7 + rnd() * 0.15, a, pick(COLR.low), 5, 0.35); }
-    loft([[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([a, b]) => [a, b]).reduce((R, [a, b]) => { R[0].push(at(a * 0.86, base, b * 0.86)); R[1].push(at(a * 0.66, S.foot - 0.12, b * 0.66)); return R; }, [[], []]), [shade('#6c664e', 1), shade('#8d8468', 1)], false);   // the packed heart behind the courses
+    yield; loft([[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([a, b]) => [a, b]).reduce((R, [a, b]) => { R[0].push(at(a * 0.86, base, b * 0.86)); R[1].push(at(a * 0.66, S.foot - 0.12, b * 0.66)); return R; }, [[], []]), [shade('#6c664e', 1), shade('#8d8468', 1)], false);   // the packed heart behind the courses
     for (let k = 0; k < 7; k++) { const a = S.face + (k + 0.5 + rnd() * 0.25) / 7 * Math.PI * 2, d = 0.8 + rnd() * 0.07; block(S.x + Math.sin(a) * d, base + fh * 0.34, S.z + Math.cos(a) * d, 0.72 + rnd() * 0.12, fh * (0.35 + rnd() * 0.05), 0.55, a, pick(COLR.rock), 4, 0.22); }
     yield;
     for (let k = 0; k < 6; k++) { const a = S.face + (k + rnd() * 0.25) / 6 * Math.PI * 2, d = 0.62 + rnd() * 0.05; block(S.x + Math.sin(a) * d, base + fh * 0.66, S.z + Math.cos(a) * d, 0.78 + rnd() * 0.08, fh * 0.29, 0.5, a, pick(COLR.rock), 4, 0.2); }
     { const n = 9, r0 = [], r1 = [], r2 = []; for (let i = 0; i < n; i++) { const a = -i / n * Math.PI * 2, r = 0.93 + (rnd() - 0.5) * 0.1, cx = Math.cos(a), cz = Math.sin(a); r0.push(at(cx * r * 0.95, S.foot - 0.17, cz * r * 0.92)); r1.push(at(cx * r, S.foot - 0.05, cz * r * 0.96)); r2.push(at(cx * r * 0.93, S.foot, cz * r * 0.89)); } loft([r0, r1, r2], [shade(COLR.cap, 0.8), shade(COLR.cap, 0.95), shade(COLR.cap, 1)]); }
+    yield;
     // ---- the slab: eight-sided rows with chamfered corners, broad across the sight line
     const F = SHAPES[S.id] || SHAPES.count, y0 = S.foot - 0.02, sway = (rnd() - 0.5) * 0.07, col0 = new THREE.Color(F.c);
     const rowAt = (y) => { const R = F.rows; let i = 0; while (i + 2 < R.length && y > R[i + 1][0]) i++; const k = (y - R[i][0]) / (R[i + 1][0] - R[i][0]); return [R[i][1] + (R[i + 1][1] - R[i][1]) * k, R[i][2] + (R[i + 1][2] - R[i][2]) * k]; };
@@ -150,6 +151,7 @@ function* stoneGeometry(sites, groundAt) {
       loft([fl(P(u0, u1, ys - 0.03, t * 0.98, 0)), fl(P(u0 + cut, u1 - 0.02, ys + m * 0.55, t * 0.84, F.spread * 0.4)), fl(P(u0 + cut * 1.8, u1 - (F.deep ? 0.03 : 0.07 + 0.05 * (sd > 0)), top, t * (F.deep ? 0.8 : 0.66), F.spread))], [tone(ys), tone(ys + 0.2), t1.clone().copy(tone(top)).lerp(new THREE.Color(COLR.bird), 0.55)]);
     }
     if (F.deep) { const [ys, , t] = shoulder, a = (u, v) => at(u + sway * ys, y0 + ys + 0.006, v); const k = shade('#e8dfca', 1); tri(a(-F.gap, -t), a(-F.gap, t), a(F.gap, t), k); tri(a(-F.gap, -t), a(F.gap, t), a(F.gap, -t), k); }   // rubbed pale by three summers of sighting
+    yield;
     // ---- what is cut: a dark groove, and a pale lip along its lower edge that catches the light
     /** A point on the slab's face (side sd of the sight line: -1 the reader's side, 1 the far side), u to the right as you look at it. */
     const onFace = (u, y, sd, e = 0.004) => { const [, t] = rowAt(y); return at(sd * u + sway * y, y0 + y, sd * (t + e)); };
@@ -169,10 +171,13 @@ function* stoneGeometry(sites, groundAt) {
     if (S.id === 'count') for (const sd of [-1, 1]) for (let r = 0; r < (sd < 0 ? 5 : 2); r++) { const n = 9 - (r === 4 ? 4 : 0); for (let i = 0; i < n; i++) { const u = -0.36 + i * 0.085 + (rnd() - 0.5) * 0.015, y = 1.6 - r * 0.21, k = (rnd() - 0.5) * 0.02; groove(u + k, y, u - k, y - 0.12 - rnd() * 0.02, 0.022, sd, false); } }   // rows of short strokes, the last not full
     if (S.id === 'knot') for (const sd of [-1, 1]) knot(sd, 1.2, 1.35, 0.055);
     if (S.id === 'home') knot(1, 1.14, 1.5, 0.06);   // on the seaward face alone
+    yield;
     // lichen: thin crusts low on the faces and up one side, clear of the cutting
     for (let k = 0; k < 6; k++) { const sd = k % 2 ? 1 : -1, bare = (S.id === 'home' && sd < 0) || F.broken || F.deep, y = bare ? 0.3 + rnd() * (F.rows[F.rows.length - 1][0] - 0.4) : 0.12 + rnd() * 0.3, w = rowAt(y)[0] * 0.8, u = (rnd() * 2 - 1) * (w - 0.12); disc(u, y, 0.06 + rnd() * 0.06, sd, pick(COLR.lichen), 0.003, 5); }
+    yield;
     // the stones that wedge its foot
     for (const [u, v] of [[-0.42, -0.38], [0.36, -0.4], [0.4, 0.38], [-0.3, 0.4]]) block(at(u, 0, v)[0], S.foot - 0.05, at(u, 0, v)[2], 0.26 + rnd() * 0.1, 0.17 + rnd() * 0.06, 0.18, S.face + (rnd() - 0.5) * 0.5, pick(COLR.rock), 4, 0.3);
+    yield;
     // ---- the gifts at its foot, on the reader's side
     const Y = S.foot, spot = (u, v) => at(u, Y, v);
     const cone = (p, dir, len, r0, r1, n, hex, hex2 = hex, lift = 0) => { const dx = Math.sin(dir), dz = Math.cos(dir), rr = Math.max(r0, r1), ring = (k, r) => { const a = []; for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; a.push([p[0] + dx * len * k + dz * Math.cos(t) * r, p[1] + rr * 0.9 + lift * k + Math.sin(t) * r, p[2] + dz * len * k - dx * Math.cos(t) * r]); } return a; }; loft([ring(0, r0), ring(0.35, r1), ring(1, 0.012)], [new THREE.Color(hex2), new THREE.Color(hex), shade(hex, 0.92)], false); { const A = ring(0, r0), k = new THREE.Color(hex2); for (let i = 1; i + 1 < n; i++) tri(A[0], A[i + 1], A[i], k); } };
@@ -194,10 +199,11 @@ function* stoneGeometry(sites, groundAt) {
       let L = null; for (let i = 0; i <= 8; i++) { const k = i / 8 * 2 - 1, y = 1.68 - 0.42 * (1 - k * k), p = at(k * 0.55 + sway * y, y0 + y, -(rowAt(Math.min(y, 1.6))[1] + 0.05)); if (L) rod(L, p, 0.03, i % 2 ? COLR.leaf : COLR.leafD); if (i && i < 8) flower([p[0] - fx * 0.03, p[1] - 0.01, p[2] - fz * 0.03], 0.085, COLR.petal[i % 3], true); L = p; }
       clam(-0.1, -0.66, 0.38, S.face + Math.PI + 0.3); conch(0.5, -0.52, 1.0, S.face - 2.1); for (let i = 0; i < 3; i++) { const p = spot(-0.62 + i * 0.12, -0.46 - i * 0.08); flower([p[0], Y + 0.01, p[2]], 0.07, COLR.petal[i]); }
     }
+    yield;
     // ---- on the flat: slabs laid round the foot where people stand, and the ring of small posts
     for (let k = 0; k < 7; k++) { const a = S.face + Math.PI + (k - 3) * 0.5 + (rnd() - 0.5) * 0.12, d = 2.05 + (k % 2) * 0.24, x = S.x + Math.sin(a) * d, z = S.z + Math.cos(a) * d, g = gy(x, z, base), n = 5, r0 = [], r1 = [], w = 0.36 + rnd() * 0.1; for (let i = 0; i < n; i++) { const t = -(i + rnd() * 0.5) / n * Math.PI * 2; r0.push([x + Math.cos(t) * w * 1.05, g - 0.14, z + Math.sin(t) * w * 1.05]); r1.push([x + Math.cos(t) * w, g + 0.06, z + Math.sin(t) * w]); } loft([r0, r1], [shade('#cdbf9e', 0.8), shade('#e6d9bc', 0.96 + rnd() * 0.08)]); }
     for (const P of ringOf(S, si)) {
-      const g = gy(P.x, P.z, base), hex = pick(COLR.rock);
+      if (P.sight) yield; const g = gy(P.x, P.z, base), hex = pick(COLR.rock);
       if (P.fell) { block(P.x, g - 0.05, P.z, 0.95, 0.3, 0.36, P.a + 0.5, hex, 5, 0.4); continue; }
       const n = 5, tw0 = rnd() * 3, lx = (rnd() - 0.5) * 0.12, lz = (rnd() - 0.5) * 0.12, RR = [[g - 0.15, 1.25], [0.05, 1.05], [P.h - 0.14, 0.85], [P.h, 0.42]].map(([y, s], i) => { const a = []; for (let j = 0; j < n; j++) { const t = -(j / n) * Math.PI * 2 + tw0, r = P.r * s * (0.9 + h1(j, tw0 + i) * 0.2); a.push([P.x + Math.cos(t) * r + (P.sight ? 0 : lx * i), y, P.z + Math.sin(t) * r + (P.sight ? 0 : lz * i)]); } return a; });
       loft(RR, [shade(hex, 0.75), shade(hex, 0.85), shade(hex, 1), t1.clone().set(hex).lerp(new THREE.Color(COLR.bird), 0.5)]);

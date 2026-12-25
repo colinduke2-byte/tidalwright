@@ -56,7 +56,7 @@ function* loftSteps(B, F, C, lod, o = {}) {
   for (let j = 1; j <= ns; j++) rows.push({ y: (u) => lerp(F.boot, F.sheer(u), j / ns), c: j === ns - 1 && lod < 2 ? C.sheer || C.hull : C.hull, f: 1 });
   const flag = (j, up) => (rows[j].f ? -(1 + (j - base + up) * (F.strakes / ns)) : clink ? 0.1 : 0);
   for (let j = 0; j + 1 < rows.length; j++) {
-    if (j && !lod && j % 2 === 0) yield;
+    if (j && lod < 2 && j % 2 === 0) yield;
     const top = j >= base, k = top && clink ? lap : 0, col = top && C.strake ? C.strake(j - base) || (lod < 2 ? shade(rows[j].c, (j - base) % 2 ? 1 : 0.94) : rows[j].c) : rows[j].c;
     for (let i = 0; i + 1 < U.length; i++) for (const sx of [1, -1]) {
       const a = U[i], b = U[i + 1], ya = rows[j].y(a), yb = rows[j].y(b), Ya = rows[j + 1].y(a), Yb = rows[j + 1].y(b), s = (u) => Math.min(1, F.half(u) * 6);
@@ -264,7 +264,7 @@ function* openBoat(B, L, kind, look, lod) {
  *  look.side (1 or -1): where the float lies; look.float === false: the bare hull; look.old: grey, a boom adrift. */
 function* outriggerCanoe(B, L, kind, look, lod) {
   const F = FORMS.canoe, old = look.old, wood = old ? '#8f8674' : '#9a6b3f', C = { hull: look.hull, bottom: shade(look.hull, 0.8), rub: old ? '#7c7464' : '#5e3d24', seam: shade(look.hull, 0.45), strake: (j) => (j === F.strakes - 1 ? look.trim || CREAM : null) };
-  const U = yield* loftSteps(B, F, C, lod, { stemUp: 0.17 }), fl = () => F.open; capRail(B, F, U, 0.045, lod ? 0.003 : 0.02, C.rub); inside(B, F, U, fl, wood, 0, C.rub, lod, 0.3, 0.03); floorAt(B, F, U, 0, 1, fl, shade(wood, 0.9), 0.02, 0.03); yield;
+  const U = yield* loftSteps(B, F, C, lod, { stemUp: 0.17 }), fl = () => F.open; capRail(B, F, U, 0.045, lod ? 0.003 : 0.02, C.rub); yield; inside(B, F, U, fl, wood, 0, C.rub, lod, 0.3, 0.03); floorAt(B, F, U, 0, 1, fl, shade(wood, 0.9), 0.02, 0.03); yield;
   if (look.keelUp) return; const at = (z) => F.sheer(uOf(F, z));
   for (const z of old ? [-1.2, 0.2] : [-1.45, -0.15, 1.25]) { const y = at(z) * 0.68, x = inX(F, uOf(F, z), y, 0.03); B.box(x * 2, 0.026, 0.17, old ? '#a39a86' : W.pine, 0, y, z); }
   if (look.float === false) return; const s = look.side || -1, fx = s * 1.75, fy = 0.0, R = lod ? 4 : 8;
@@ -335,9 +335,11 @@ export function* craftInSteps(b, kind, look, lod, x, y, z, ry, pitch = 0, roll =
 // ───────────────────────── drawn up ashore ─────────────────────────
 /** A boat ashore at the Poly P's frame. Where the kit keeps a list for them (P.craft) she is noted there and drawn with the others in the hull's own material
  *  (ashoreSteps); elsewhere she goes into the kit's one colour mesh. hull: '#rrggbb', or the kit's own linear colour. */
-export function craftAt(P, kind, hull, seed, o = {}) {
+export function craftAt(...a) { const g = craftAtSteps(...a); while (!g.next().done); }
+/** The same a part at a time. */
+export function* craftAtSteps(P, kind, hull, seed, o = {}) {
   const look = { hull: Array.isArray(hull) ? '#' + new THREE.Color().setRGB(...hull).getHexString() : hull, trim: o.trim, seed, bare: !!o.bare, ashore: true };
-  if (P.craft) P.craft.push({ kind, look, m: P.m.clone() }); else stampPoly(P, craftGeo(kind, look, 1).geo);
+  if (P.craft) P.craft.push({ kind, look, m: P.m.clone() }); else { const made = yield* craftSteps(kind, look, 1); yield; stampPoly(P, made.geo); }
 }
 let HOME = null;
 /** The hull material for many boats in one mesh: each corner brings its place in its own boat (aHome), which the planking and the wear go by. */

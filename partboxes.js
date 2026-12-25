@@ -178,20 +178,23 @@ export function* partBoxesSteps(root, D, tags = TAGS, due = NEVER) {
   return out;
 }
 
+/** Deck D's cells inside the rail and each one's distance from the start: the same whatever boxes stand on it (fitBoxesSteps asks many times). */
+function gridOf(D, start = { x: 0.45, z: -1.95 }) {
+  const C = BOX.cell, nx = Math.ceil(Math.max(...D.W) / C), cols = 2 * nx + 1, z0 = D.zmin, nz = Math.floor((D.zmax - D.zmin) / C + 1e-6) + 1, bare = new Uint8Array(cols * nz), dist = new Float64Array(cols * nz);
+  for (let j = 0; j < nz; j++) { const w = walkW(D, z0 + j * C); for (let i = -nx; i <= nx; i++) if (Math.abs(i * C) <= w) { bare[j * cols + i + nx] = 1; dist[j * cols + i + nx] = Math.hypot(i * C - start.x, z0 + j * C - start.z); } }
+  return { nx, cols, z0, nz, bare, dist };
+}
 /** The walk search over deck D on BOX.cell, from the free cell nearest the helm's side, 4 ways: { zLo, zHi, n, seen, free, nx }.
  *  A cell is free as crew.js constrain leaves its centre where it is: inside the rail, in no box. */
-export function reach(D, start = { x: 0.45, z: -1.95 }) {
-  const C = BOX.cell, nx = Math.ceil(Math.max(...D.W) / C), cols = 2 * nx + 1, z0 = D.zmin, nz = Math.floor((D.zmax - D.zmin) / C + 1e-6) + 1;
-  const free = new Uint8Array(cols * nz), B = D.boxes || [];
-  for (let j = 0; j < nz; j++) { const w = walkW(D, z0 + j * C); for (let i = -nx; i <= nx; i++) if (Math.abs(i * C) <= w) free[j * cols + i + nx] = 1; }
+export function reach(D, start = { x: 0.45, z: -1.95 }, grid = gridOf(D, start)) {
+  const C = BOX.cell, { nx, cols, z0, nz, dist } = grid, free = grid.bare.slice(), B = D.boxes || [];
   for (const b of B) {   // (each box clears the cells whose centres are strictly inside it)
     const xa = b.cx !== undefined ? b.cx - b.hx : -b.x, xb = b.cx !== undefined ? b.cx + b.hx : b.x;
     for (let j = Math.max(0, Math.floor((b.z0 - z0) / C)); j < nz && z0 + j * C < b.z1; j++) { const z = z0 + j * C; if (!(z > b.z0)) continue;
       for (let i = Math.max(-nx, Math.floor(xa / C)); i <= nx && i * C < xb; i++) if (i * C > xa) free[j * cols + i + nx] = 0; }
   }
   const out = { zLo: Infinity, zHi: -Infinity, n: 0, seen: new Uint8Array(cols * nz), free, nx };
-  let s = -1, best = Infinity;
-  for (let j = 0; j < nz; j++) for (let i = -nx; i <= nx; i++) { const k = j * cols + i + nx; if (!free[k]) continue; const d = Math.hypot(i * C - start.x, z0 + j * C - start.z); if (d < best) { best = d; s = k; } }
+  let s = -1; for (let k = 0; k < free.length; k++) if (free[k] && (s < 0 || dist[k] < dist[s])) s = k;
   if (s < 0) return out;
   const q = [s]; out.seen[s] = 1;
   while (q.length) {
@@ -206,8 +209,8 @@ export function reach(D, start = { x: 0.45, z: -1.95 }) {
 }
 const withBoxes = (D, boxes) => ({ ...D, boxes: (D.boxes || []).concat(boxes) });
 // Does deck D2 still let the walker everywhere the bare deck R0 did (ends within a cell, at most BOX.lost m2 shut off)?
-function keepsWay(R0, D2) {
-  const R = reach(D2), C = BOX.cell;
+function keepsWay(R0, D2, grid) {
+  const R = reach(D2, undefined, grid), C = BOX.cell;
   if (R.zLo > R0.zLo + C + 1e-6 || R.zHi < R0.zHi - C - 1e-6) return false;
   let lost = 0;   // (the same grid: same zmin, zmax and widths)
   for (let k = 0; k < R0.seen.length; k++) if (R0.seen[k] && !R.seen[k] && R.free[k]) lost++;
@@ -239,14 +242,14 @@ function squeezes(b) {
 export const fitBoxes = (D, boxes) => drain(fitBoxesSteps(D, boxes));
 function* fitBoxesSteps(D, boxes, due = NEVER) {
   if (!boxes.length) return { deck: D, boxes: [], dropped: [] };
-  const R0 = reach(D);
-  if (keepsWay(R0, withBoxes(D, boxes))) return { deck: withBoxes(D, boxes), boxes, dropped: [] };
+  const grid = gridOf(D); if (due()) yield; const R0 = reach(D, undefined, grid); if (due()) yield;
+  if (keepsWay(R0, withBoxes(D, boxes), grid)) return { deck: withBoxes(D, boxes), boxes, dropped: [] };
   // (tight on the smaller boats with their decks full: the walker squeezes past instead of through. The largest first; a box that would
   // shut the way is drawn in, first by the body's room round it, then from the side you pass on, never past its middle)
   const kept = [], dropped = [];
   for (const b of boxes.slice().sort((p, q) => q.hx * (q.z1 - q.z0) - p.hx * (p.z1 - p.z0))) {
     let fit = null;
-    for (const s of squeezes(b)) { if (due()) yield; if (keepsWay(R0, withBoxes(D, kept.concat(s)))) { fit = s; break; } }
+    for (const s of squeezes(b)) { if (due()) yield; if (keepsWay(R0, withBoxes(D, kept.concat(s)), grid)) { fit = s; break; } }
     if (fit) kept.push(fit); else dropped.push(b);
   }
   return { deck: withBoxes(D, kept), boxes: kept, dropped };

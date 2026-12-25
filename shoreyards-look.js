@@ -34,7 +34,8 @@ export function yardFrame(site, H) {
 // ═════════════════════════════ the boat being built ═════════════════════════════
 /** A hull of npcboats.js FORMS, as far as she has got. o: form, s (size), x, z, ry, y (under her keel), pitch, over (bottom up); frames; ext: how far
  *  the ribs stand above the planking line; plank(j, n, u) -> her planking's colour there, or null where she is still open; rib(i): there is a rib. */
-function hull(Y, o) {
+function hull(Y, o) { const g = hullSteps(Y, o); let r = g.next(); while (!r.done) r = g.next(); return r.value; }
+function* hullSteps(Y, o) {   // (a few strakes or ribs at a time)
   const { P } = Y, F = FORMS[o.form], s = o.s ?? 1, n = o.rows ?? 9, kd = (o.keel ?? 0.16);
   const kMid = F.keel(0.5), base = o.over ? F.sheer(0.5) : -kMid + kd / s;
   const M = new THREE.Matrix4().compose(new V3(o.x, o.y + base * s, o.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.pitch || 0, o.ry || 0, o.over ? Math.PI : 0, 'YXZ')), new V3(s, s, s));
@@ -44,6 +45,7 @@ function hull(Y, o) {
   // planking: strakes laid from the keel up, each lapped a little over the one below
   const U = o.U ?? 14, us = Array.from({ length: U + 1 }, (_, i) => { const t = i / U; return F.sharp ? t : t < 0.55 ? t : 0.55 + 0.45 * (1 - (1 - (t - 0.55) / 0.45) ** 1.35); });
   if (o.plank) for (let j = 0; j < n; j++) for (let i = 0; i < U; i++) {
+    if (!i && j) yield;
     const c = o.plank(j, n, (us[i] + us[i + 1]) / 2); if (!c) continue;
     for (const sx of [1, -1]) { const lap = 0.02 / s, k0 = kj(j), k1 = kj(j + 1), a = S(us[i], k0, sx, j ? lap * Math.min(1, F.half(us[i]) * 6) : 0), b = S(us[i + 1], k0, sx, j ? lap * Math.min(1, F.half(us[i + 1]) * 6) : 0), cc = S(us[i + 1], k1, sx), d = S(us[i], k1, sx);
       const v = 0.93 + 0.12 * hash(j, sx + 2, o.seed ?? 1); face(a, b, cc, d, new V3(sx, -0.6 * (1 - k0), 0), mul(c, v), mul(o.inner ?? C.frame, 0.72));
@@ -51,13 +53,15 @@ function hull(Y, o) {
   }
   // ribs, with their floors across the keel
   const N = o.frames ?? 11, ks = [0.0, 0.02, 0.08, 0.22, 0.45, 0.72, 1];
-  for (let i = 0; i < N; i++) { const u = lerp(0.05, 0.93, i / (N - 1)); if (o.rib && !o.rib(i)) continue; const t = (o.ribT ?? 0.085), c = mul(C.frame, 0.86 + 0.3 * hash(i, 3, o.seed ?? 1));
+  for (let i = 0; i < N; i++) { if (i % 3 === 0) yield; const u = lerp(0.05, 0.93, i / (N - 1)); if (o.rib && !o.rib(i)) continue; const t = (o.ribT ?? 0.085), c = mul(C.frame, 0.86 + 0.3 * hash(i, 3, o.seed ?? 1));
     for (const sx of [1, -1]) { let p = null; for (const k of ks) { const v = S(u, k, sx, -0.045 / s); if (v.x * sx < 0.03) v.x = sx * 0.03; const q = Q(v); if (p) P.beam(p, q, t, c, t * 0.8); p = q; } if (o.ext) { const v = S(u, 1, sx, -0.045 / s), w = v.clone(); w.y += (o.ext * (0.7 + 0.6 * hash(i, sx + 4))) / s; w.x += sx * 0.02; P.beam(Q(v), Q(w), t, c, t * 0.8); } }
     { const a = S(u, 0.07, 1, -0.05 / s), b = S(u, 0.07, -1, -0.05 / s); if (a.x > 0.12) P.beam(Q(a), Q(b), t, mul(c, 0.9), t * 1.3); } }
   // keel, stem and sternpost, transom
+  yield;
   const kc = o.keelCol ?? C.oak; { let p = null; for (let i = 0; i <= 8; i++) { const u = lerp(F.sharp ? 0.02 : 0, 0.985, i / 8), v = S(u, 0, 1); v.x = 0; v.y -= kd / 2 / s; const q = Q(v); if (p) P.beam(p, q, 0.13, kc, kd + 0.04); p = q; } }
   for (const u of F.sharp ? [0, 1] : [1]) { let p = null; for (let i = 0; i <= 5; i++) { const v = S(u, i / 5, 1); v.x = 0; v.z += (u ? 1 : -1) * 0.03 / s; if (i === 5) v.y += (o.stem ?? 0.14) / s; const q = Q(v); if (p) P.beam(p, q, 0.12, mul(kc, 1.08), 0.16); p = q; } }
   if (!F.sharp) { const R = 5; for (let j = 0; j < R; j++) { const c = o.transom ?? C.fresh, a = S(0, kj(n * j / R), 1), b = S(0, kj(n * (j + 1) / R), 1), a2 = a.clone(), b2 = b.clone(); a2.x *= -1; b2.x *= -1; face(a, b, b2, a2, new V3(0, 0, -1), mul(c, 0.92 + 0.1 * (j % 2)), mul(C.frame, 0.75)); } P.beam(Q(new V3(0, F.keel(0), S(0, 0, 1).z - 0.05)), Q(new V3(0, F.sheer(0) + 0.05, S(0, 1, 1).z - 0.05)), 0.12, kc, 0.14); }
+  yield;
   // battens (ribbands) bent round her where the planks are still to come, or the finished rail
   for (const k of o.battens ?? []) for (const sx of [1, -1]) { let p = null; for (let i = 0; i <= 10; i++) { const v = S(lerp(F.sharp ? 0.03 : 0, 0.985, i / 10), k, sx, 0.03 / s), q = Q(v); if (p) P.beam(p, q, 0.04, C.fresh, 0.07); p = q; } }
   if (o.rail) for (const sx of [1, -1]) { let p = null; for (let i = 0; i <= 12; i++) { const v = S(lerp(F.sharp ? 0.01 : 0, 0.99, i / 12), 1, sx, 0.015); v.y += 0.02; const q = Q(v); if (p) P.beam(p, q, 0.11, o.rail, 0.07); p = q; } }
@@ -157,7 +161,7 @@ const seat = (Y, x, z, col, ry = 0) => { const { P, gl } = Y, sn = Math.sin(ry),
 const put = (Y, x, z, f, ry = 0) => { const { gl } = Y; Y.P.push(x, Math.min(gl(x - 0.25, z), gl(x + 0.25, z), gl(x, z - 0.25), gl(x, z + 0.25)) - 0.03, z, ry); f(Y.P); Y.P.pop(); };
 
 /** The parts, for the region towns' boat sheds (shedworks.js). */
-export const PARTS = { C, mul, hull, blocks, shores, stack, logs, steamer, tarPot, horses, bench, chips, put, prop };
+export const PARTS = { C, mul, hull, hullSteps, blocks, shores, stack, logs, steamer, tarPot, horses, bench, chips, put, prop };
 
 // ═════════════════════════════ each island's yard ═════════════════════════════
 const DRAW = {

@@ -1033,17 +1033,21 @@ function strut(b, ax, ay, az, bx, by, bz, t, col, o) {
  * on the side of the head, a rope coil and a crate. opt: { y (deck height, 1.1), w (2.2), head (3.4), headW (4.2), crates (true) }.
  * The signature and the walk, obstacle and end results are exactly as before (the town and the island files read them).
  */
-export function addDock(b, rng, G, x0, z0, dir, len, opt = {}) {
+export function addDock(...o) { const g = addDockSteps(...o); let r = g.next(); while (!r.done) r = g.next(); return r.value; }
+/** The same a piece at a time. */
+export function* addDockSteps(b, rng, G, x0, z0, dir, len, opt = {}) {
   const y = opt.y ?? 1.1, w = opt.w ?? 2.2, head = opt.head ?? 3.4, headW = opt.headW ?? 4.2;
   const d = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[dir], px = -d[1], pz = d[0];   // along (d) and across (p)
   const P = (a, c) => [x0 + d[0] * a + px * c, z0 + d[1] * a + pz * c], ry = Math.atan2(d[0], d[1]), tc = new THREE.Color();
   // deck boards: across the walkway, 0.2 m wide with a 0.035 m gap, each its own length, thickness and shade
-  const pitch = 0.235;
+  const pitch = 0.235; let n = 0;
   for (let a = 0.1; a < len; a += pitch) {
+    if ((++n & 15) === 0) yield;
     const wide = a > len - head, ww = (wide ? headW : w) + (rng() - 0.5) * 0.14, [x, z] = P(a + (rng() - 0.5) * 0.02, (rng() - 0.5) * 0.06), th = 0.1 + rng() * 0.03;
     const col = lerpC(lerpC(WOOD, WOOD_L, rng(), tc), WOOD_G, rng() * 0.55, new THREE.Color());
     box(b, x, y - 0.02 + (rng() - 0.5) * 0.012, z, ww, th, 0.2, col, ry, (rng() - 0.5) * 0.012, (rng() < 0.12 ? (rng() - 0.5) * 0.05 : 0), { jitter: 0.1 });
   }
+  yield;
   // stringers under the boards, and a kerb timber along each edge of the walkway
   for (const c of [-1, 0, 1]) { const [x, z] = P(len / 2, c * (w / 2 - 0.25)); box(b, x, y - 0.17, z, 0.14, 0.2, len, WOOD_D, ry); }
   const [hx0, hz0] = P(len - head / 2, 0); box(b, hx0, y - 0.17, hz0, headW - 0.5, 0.18, 0.16, WOOD_D, ry); { const [ex2, ez2] = P(len - 0.15, 0); box(b, ex2, y - 0.17, ez2, headW - 0.4, 0.18, 0.16, WOOD_D, ry); }
@@ -1053,7 +1057,7 @@ export function addDock(b, rng, G, x0, z0, dir, len, opt = {}) {
   const pileCol = (v) => (v.y < 0.25 ? lerpC(WEED, BARN_C, Math.max(0, v.y + 0.3) * 0.4, tc) : v.y < 0.95 ? lerpC(BARN_C, WOOD_D, (v.y - 0.25) / 0.7, tc) : WOOD_D);
   let prev = null;
   for (let a = 0.8; a < len; a += 3.2) {
-    const wide = a > len - head, row = [];
+    if (++n & 1) yield; const wide = a > len - head, row = [];
     for (const s of [-1, 1]) {
       const [x, z] = P(a, s * ((wide ? headW : w) / 2 - 0.05)), g = Math.min(G(x, z), 0.4) - 0.3;
       b.add(unitCyl8, mat(x, g, z, 0, 0, 0, 0.14 + 0.01 * rng(), y + 0.45 - g, 0.14), pileCol, { jitter: 0.1 }); obstacles.push({ x, z, r: 0.22 }); row.push([x, g, z]);
@@ -1065,6 +1069,7 @@ export function addDock(b, rng, G, x0, z0, dir, len, opt = {}) {
     prev = row;
   }
   for (const s of [-1, 1]) { const [x, z] = P(len - 0.2, s * (headW / 2 - 0.05)), g = Math.min(G(x, z), 0.4) - 0.3; b.add(unitCyl8, mat(x, g, z, 0, 0, 0, 0.17, y + 0.95 - g, 0.17), pileCol); b.add(unitCyl8, mat(x, y + 0.9, z, 0, 0, 0, 0.2, 0.07, 0.2), WOOD_L); obstacles.push({ x, z, r: 0.25 }); }
+  yield;
   // lathe bollards: a waist and a cap, on the sides at the head and half way along, a little inboard of the edge
   const bollard = (x, z) => { b.add(unitCyl8, mat(x, y + 0.04, z, 0, 0, 0, 0.14, 0.4, 0.14), (v) => lerpC(WOOD_D, WOOD, (v.y - y) * 1.2, tc)); b.add(unitCyl8, mat(x, y + 0.4, z, 0, 0, 0, 0.2, 0.09, 0.2), WOOD_L); b.add(unitCyl8, mat(x, y + 0.2, z, 0, 0, 0, 0.1, 0.12, 0.1), ROPE); obstacles.push({ x, z, r: 0.24 }); };
   for (const s of [-1, 1]) { bollard(...P(len - head - 0.4, s * (w / 2 - 0.22))); if (len > 14) bollard(...P((len - head) * 0.5, s * (w / 2 - 0.22))); }
