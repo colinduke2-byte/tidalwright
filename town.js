@@ -1773,7 +1773,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // lod.js ledger: the town is in view as you come in, so within about 1.1 km of its centre it is a near taker (never
     // refused, ahead of the far builders); further off it shares what is left
     const tk = { d: Math.max(0, dist - 300), seen: true };
-    if (building) frameBudget.run('town', 3, stepBuild, tk);
+    if (building) frameBudget.run('town', 3.1, stepBuild, tk);   // (3.1: its steps overrun the grant less than they did, so a frame does as much of the town as before)
     else if (farBuilding) frameBudget.run('town', 3, stepFar, tk);
     if (built && !its) its = addTownInteractables();
     if (built && dist > UNLOAD_R) disposeTown();
