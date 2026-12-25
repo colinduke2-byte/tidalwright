@@ -66,6 +66,7 @@ export function createSoundWire(get = () => globalThis.__tw) {
       s.quayN = d2(FJORD.town, fx, fz); for (const f of FALLS) { const d = d2(f, fx, fz); if (d < s.fallD) s.fallD = d; }
       const [i0, i1] = AMB.ice.r; s.iceK = Math.min(1, Math.max(0, (i1 - d2(FJORD.iceFront, fx, fz)) / (i1 - i0)));
     }
+    { const h = tw.world?.fire, b = tw.state?.g?.activities?.fire; s.fireD = Math.min(d2(h, fx, fz), d2(b, fx, fz)); }   // the camp's fire, and one lit on a beach
     let rd = 1e9; for (const r of tw.ruins?.sites ?? []) { const d = d2(r, fx, fz); if (d < rd) rd = d; }
     s.ruinsDist = rd; s.reading = !!tw.story?.cardOpen;   // an inscription's page (story.js) is showing
     const F = tw.fishing?.debug; s.fishFight = F?.state === 'fight'; s.fishRun = !!F?.fishRun; s.fishPull = F?.tension ?? 0; s.fishTired = (F?.stamina ?? 1) < 0.3;

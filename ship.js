@@ -19,6 +19,7 @@ import { SURF, SURF_GLSL, surfCode, surfShader, surfWarm } from './surface.js'; 
 import { buildKeepsakes } from './keepsakes.js';
 import * as OUTRIG from './outrigger.js';   // the reef outrigger: her hull, float, booms, sprit sail and steering paddle (Phase 12 task 1.6)
 import * as FJORD from './fjordboat.js';   // the fjord boat: her lapstrake hull, cuddy, square sail on a yard and side rudder (Phase 13 task 1.5)
+import * as BHOUSE from './barquehouse.js';   // the barque's joinery: her houses, hatches and breaks
 import * as BARQUES from './barque.js';   // the four-masted barque: her numbers and her gear (boat 14, docs/LINEUP.md section 4)   // the brigantine: her numbers, bowsprit, gear and square sails (boat 13, docs/LINEUP.md section 4)
 import { buildCockpit, buildCockpitDetail, cockpitBench } from './cockpits.js';
 import { buildDeckhouse, buildWindlass, buildDeckFurniture } from './deckhouse.js';   // deck houses that look built (Phase 8 boat rebuild)   // the cockpit well, seats and coamings per boat (Phase 8 boat rebuild)
@@ -2262,6 +2263,7 @@ function* buildBigFittingsSteps(B, G, glass, D) {
   const dy = deckHeight, bow = G.bow, dk = HL.dk;
   const busy = G.masts.flatMap((m) => [m.z, horseZ(m)]);
   G.houses.forEach((h, i) => buildHouse(B, h, glass, i, !!G.junk, busy, G.lugger ? 1 : 2));   // (the lugger's chart board hangs on her house front)
+  if (G.barque) for (let i = 0; i < G.houses.length; i++) { const h = G.houses[i]; if (h.low) BHOUSE.dressHatch(D, h, i, KIT); else BHOUSE.dressHouse(B, D, h, i, glass, G, KIT); if (DUE()) yield; }   // (her panelling, windows, doors, hatch covers: barquehouse.js)
   const ckp = buildCockpit(B, G, KIT);   // the well and its coamings, winches (cockpits.js); the junk keeps the old tray
   if (DUE()) yield;
   if (!ckp) {
@@ -2372,7 +2374,7 @@ function* buildBigFittingsSteps(B, G, glass, D) {
   if (DUE()) yield;
   B.tag('grabrails');
   if (DUE()) yield;
-  for (const h of G.houses) if (!h.low && !h.dog && h.z1 - h.z0 > 1.2) {
+  for (const h of G.houses) if (!h.low && !h.dog && !h.ship && h.z1 - h.z0 > 1.2) {
     if (DUE()) yield;
     const top = dy((h.z0 + h.z1) / 2) + h.h, x = h.w * 0.89 * 0.62, za = h.z0 + (h.door ? 0.75 : 0.25), zb = h.z1 - 0.35;
     if (zb - za < 0.5) continue;
@@ -2468,7 +2470,7 @@ function* buildBigDetailsSteps(B, G) {
     if (m.sheet) { B.box(0.07, 0.09, 0.06, C.dark, 0, m.sheet.y, m.sheet.z); B.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.075, 8), C.brass, B.at(0, m.sheet.y, m.sheet.z, 0, 0, Math.PI / 2)); }
   }
   if (DUE()) yield;
-  B.tag('battens'); for (const h of G.houses) if (h.low) {   // hatch battens across the crown of the cover, and a ring
+  B.tag('battens'); for (const h of G.houses) if (h.low && !h.tarp) {   // hatch battens across the crown of the cover, and a ring
     const y = dy((h.z0 + h.z1) / 2) + h.h + 0.02 + 0.03 + 0.012, rw = h.w * 0.97 + 0.07;
     for (let k = 1; k < 4; k++) B.box(rw * 0.88, 0.024, 0.05, C.margin, 0, y, lerp(h.z0, h.z1, k / 4));
     B.box(0.1, 0.024, 0.03, C.brass, 0, y, h.z0 + 0.12);
@@ -4389,7 +4391,7 @@ function* refitSteps(boat, LOOK, spec, fine, hold = false) {
     const gl = LB.mesh(model.lanternMat); gl.castShadow = gl.receiveShadow = false; gl.name = 'ship-glass'; add(gl); far += LB.triangles;
     X.stow = root.userData.stow = stowOf([[HB_, hull], [DB, detail], [LB, gl]]);
     const NB = makeBatch(), h0 = G.houses[0] || { z0: 0, z1: 0, h: 0, w: 0 }, nz = G.small ? G.bow - (G.small === 'dinghy' ? 0.3 : 0.42) : tier ? h0.z1 - 0.25 : 1.25;
-    const ny = G.small ? sheerAt(nz) + 0.035 + (SMALL[G.small].navUp || 0) : tier ? deckHeight((h0.z0 + h0.z1) / 2) + h0.h - 0.08 : 1.12, nx = G.small ? 0.055 : tier ? h0.w * 0.93 : 0.62, nr = G.small ? 0.03 : 0.05;
+    const ny = G.small ? sheerAt(nz) + 0.035 + (SMALL[G.small].navUp || 0) : tier ? deckHeight((h0.z0 + h0.z1) / 2) + h0.h - 0.08 : 1.12, nx = G.small ? 0.055 : tier ? h0.w * 0.93 + (h0.nav || 0) : 0.62, nr = G.small ? 0.03 : 0.05;
     NB.geo(new THREE.SphereGeometry(nr, 6, 5), '#ff3b30', NB.at(nx, ny, nz)); NB.geo(new THREE.SphereGeometry(nr, 6, 5), '#30e070', NB.at(-nx, ny, nz));
     if (cardAt) { compassCardInto(NB, cardAt, KIT); late.push(() => model.navMat.userData.card.set(cardAt.x, cardAt.y, cardAt.z, 0)); X.navCard = model.navMat.userData.card; X.cardA = null; X.cardV = 0; }
     const nav = NB.mesh(model.navMat); nav.name = 'ship-nav'; nav.castShadow = nav.receiveShadow = false; add(nav); far += NB.triangles;

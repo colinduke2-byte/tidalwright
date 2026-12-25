@@ -51,7 +51,7 @@ import { WET, stepWet, SNOW, stepSnow, snowRime } from './wet.js';
 import { HULL } from './ocean.js';
 import { cutAir } from './hullcut.js';   // nothing of the sea inside a hull
 import { createWisps } from './foamtex.js';
-import { seamless } from './noise.js';
+import { seamless, playLoop, playTake, fadeOff } from './noise.js';
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
@@ -610,9 +610,10 @@ function createBolt() {
 }
 
 // ───────────────────────── Sound: thunder, and a quiet bed of rain and wind (procedural WebAudio) ─────────────────────────
-function createAudio() {
+export function createAudio() {
   let ctx = null, master = null, noise = null, rainGain = null, windGain = null, windFilter = null, seaGain = null, seaFilter = null, failed = false;
   const A = { volume: 0.6, ready: false };
+  const beds = {}, R = {};   // beds: the noise under each of rain, wind and sea; R: the recordings that took their place (recordings.js)
   function start() {
     if (ctx || failed) return;
     try {
@@ -623,12 +624,12 @@ function createAudio() {
       let b = 0, s = 99991;
       for (let i = 0; i < len; i++) { s = (s * 1664525 + 1013904223) >>> 0; b = (b + 0.04 * (s / 2147483648 - 1)) / 1.04; data[i] = b * 3.2; }
       { const d = seamless(data); noise = ctx.createBuffer(1, d.length, ctx.sampleRate); noise.copyToChannel(d, 0); }
-      const bed = (type, freq, q) => {
+      const bed = (k, type, freq, q) => {
         const src = ctx.createBufferSource(); src.buffer = noise; src.loop = true;
         const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
         const g = ctx.createGain(); g.gain.value = 0;
         src.connect(f); f.connect(g); g.connect(master); src.start(0, Math.random() * 3);
-        return [g, f];
+        beds[k] = { src, end: f, g }; return [g, f];
       };
       // Rain is its own buffer: a soft hiss with drops pattering on top (brown noise through a highpass was a thin, even hiss).
       // Drops wrap round the end of the buffer, so it loops without a seam.
@@ -644,11 +645,11 @@ function createAudio() {
         const src = ctx.createBufferSource(); src.buffer = rainBuf; src.loop = true;
         const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 700; hp.Q.value = 0.5;
         const lp2 = ctx.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 7500; lp2.Q.value = 0.5;
-        rainGain = ctx.createGain(); rainGain.gain.value = 0; src.connect(hp); hp.connect(lp2); lp2.connect(rainGain); rainGain.connect(master); src.start(0, Math.random() * 2);
+        rainGain = ctx.createGain(); rainGain.gain.value = 0; src.connect(hp); hp.connect(lp2); lp2.connect(rainGain); rainGain.connect(master); src.start(0, Math.random() * 2); beds.rain = { src, end: lp2, g: rainGain };
       }
-      [windGain, windFilter] = bed('bandpass', 260, 0.7);
+      [windGain, windFilter] = bed('wind', 'bandpass', 260, 0.7);
       // The sea itself: a low wash that swells and falls with a slow swell (about nine seconds), louder when the waves are big.
-      [seaGain, seaFilter] = bed('lowpass', 520, 0.5);
+      [seaGain, seaFilter] = bed('sea', 'lowpass', 520, 0.5);
       A.ready = true;
     } catch (e) { failed = true; ctx = null; }
   }
@@ -663,11 +664,18 @@ function createAudio() {
     seaFilter.frequency.setTargetAtTime(380 + 260 * Math.min(2, sea) + 300 * w, now, 0.8);
     windGain.gain.setTargetAtTime((w * (0.5 + 0.2 * Math.sin(t * 0.9) + 0.12 * Math.sin(t * 2.3)) * 0.5 + air * (0.040 + 0.018 * Math.sin(t * 0.37) + 0.012 * Math.sin(t * 0.91 + 2))) * m, now, 0.3);
     windFilter.frequency.setTargetAtTime(220 + 260 * w + 90 * air + 60 * Math.sin(t * 0.6), now, 0.3);
+    if (R.sea) R.sea.f.frequency.setTargetAtTime(520 + 420 * Math.min(2, sea) + 900 * w, now, 0.8);   // a recording has its own colour: it only opens up as the sea and the wind get up
+    if (R.wind) R.wind.f.frequency.setTargetAtTime(420 + 200 * air + 900 * w + 60 * Math.sin(t * 0.6), now, 0.3);
   };
   /** A thunderclap `delay` seconds from now; near 0..1 (1 = overhead: a sharper crack before the rumble); far 0..1 scales one
    *  from a squall miles off down to a mutter. */
   A.thunder = (delay, near, far = 1) => {
     if (!A.ready || ctx.state !== 'running') return false;
+    const clap = near > 0.4 ? R.near || R.far : R.far || R.near;
+    if (clap) {   // a real one: its own crack and roll, darker and lower the farther off it is
+      const at = ctx.currentTime + Math.max(0, delay), lp = ctx.createBiquadFilter(), g = ctx.createGain(); lp.type = 'lowpass'; lp.Q.value = 0.5; lp.frequency.value = 260 + 7000 * near * near + 500 * near; g.gain.value = (0.3 + 0.35 * near) * far;
+      lp.connect(g); g.connect(master); playTake(ctx, clap, lp, at, { rate: 0.9 + 0.16 * Math.random() }); return true;
+    }
     const t0 = ctx.currentTime + Math.max(0, delay), dur = 3.2 + 2.2 * Math.random();
     const src = ctx.createBufferSource(); src.buffer = noise; src.playbackRate.value = 0.55 + 0.25 * Math.random();
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5;
@@ -680,6 +688,16 @@ function createAudio() {
     src.start(t0, Math.random() * 0.5); src.stop(t0 + dur + 0.1);
     return true;
   };
+  /** A recording for 'rain', 'wind', 'sea' (loops: they follow the same levels as the noise they fade in over), 'thunder-near' or
+   *  'thunder-far' (claps). rec: noise.js playLoop and playTake. */
+  A.useRecording = (kind, rec) => {
+    if (!A.ready || !rec?.buffer) return false;
+    if (kind.startsWith('thunder-')) { R[kind.slice(8)] = rec; return true; }
+    const B = beds[kind]; if (!B || R[kind]) return false;
+    let to = B.g, f = null; if (kind !== 'rain') { f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.value = 900; f.connect(B.g); to = f; }
+    fadeOff(ctx, B.src, B.end, B.g); playLoop(ctx, rec, to); R[kind] = { f }; return true;
+  };
+  A.beds = beds;   // (tests)
   return A;
 }
 

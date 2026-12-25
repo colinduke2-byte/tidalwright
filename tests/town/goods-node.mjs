@@ -4,7 +4,10 @@
 import * as Kit from '../../town-kit.js';
 const { ROOMS, meshSteps, roomSteps } = await import('../../town-rooms.js'), { check } = await import('./goods-lib.mjs');
 let fails = 0; const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !== '' ? ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)) : ''}`); if (!c) fails++; };
-const DIM = { chandlery: [6, 5, { storeys: 1, ridge: 'z' }], tavern: [9, 7, { storeys: 2, ridge: 'x', bayAt: -3 }], cottage1: [5.6, 4.4, { storeys: 2, ridge: 'x' }], cottage7: [6.2, 4.4, { storeys: 1, ridge: 'x' }] }, run = (g) => { for (;;) { const s = g.next(); if (s.done) return s.value; } };
+const DIM = { chandlery: [6, 5, { storeys: 1, ridge: 'z' }], tavern: [9, 7, { storeys: 2, ridge: 'x', bayAt: -3 }], cottage1: [5.6, 4.4, { storeys: 2, ridge: 'x' }], cottage7: [6.2, 4.4, { storeys: 1, ridge: 'x' }],
+  slipShed: [7, 6, { storeys: 1, ridge: 'z', boards: true, big: { u: 2.2, half: true }, show: true, chimney: false }],
+  office: [5.6, 5.5, { storeys: 2, ridge: 'x', hip: true, porch: true, turret: true, show: true }],
+  museum: [9, 6, { storeys: 2, ridge: 'x', hip: true, porch: true, show: true }] }, run = (g) => { for (;;) { const s = g.next(); if (s.done) return s.value; } };
 for (const [key, [w, d, s]] of Object.entries(DIM)) {
   const f = { x: 0, y: 0.25, z: 0, ry: 0, w, d, front: { x: 0, y: 0, z: d / 2 + 1 } }, box = Kit.buildHouse(Kit.makeKit(() => 0), f, { seed: 3, wall: Kit.lin('#fff'), roof: Kit.ROOFC.slate, room: 1, ...s });
   run(meshSteps(ROOMS[key], f, box)); let end = 0, steps = 0, cpu = 0, q, worst = 0; const g = meshSteps(ROOMS[key], f, box, () => performance.now() > end); for (;;) { const c = process.cpuUsage(); end = performance.now() + 1.5; const r = g.next(), u = process.cpuUsage(c), ms = (u.user + u.system) / 1000; cpu += ms; worst = Math.max(worst, ms); steps++; if (r.done) { q = r.value; break; } }

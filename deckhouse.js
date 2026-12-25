@@ -24,6 +24,17 @@ export const HOUSE = {
   sky: { minLen: 1.85, len: 0.56, clear: 0.45 },          // a skylight on a long roof, kept clear of busy places
 };
 
+// The sliding hatch over a companionway, on its runners under a sea hood. hy: the roof's crown.
+function slideHatch(B, C, Hh, hy, z0, roof) {
+  const zh = z0 + 0.04;
+  for (const sx of [1, -1]) B.box(0.04, 0.05, Hh.len + Hh.hood + 0.08, C.trim, sx * Hh.runner, hy + 0.02, zh + (Hh.len + Hh.hood) / 2);   // the runners
+  B.box(Hh.w, 0.04, Hh.len, C.trim, 0, hy + 0.06, zh + Hh.len / 2 - 0.02);                                // the hatch, slid shut
+  B.box(Hh.w - 0.06, 0.012, Hh.len - 0.06, roof, 0, hy + 0.083, zh + Hh.len / 2 - 0.02);                    // its painted top
+  B.box(0.14, 0.025, 0.025, C.brass, 0, hy + 0.06, zh - 0.035);                                             // the handle
+  B.box(Hh.w + 0.14, 0.11, Hh.hood, C.trim, 0, hy + 0.05, zh + Hh.len + Hh.hood / 2);                      // the sea hood over its forward end
+  B.box(Hh.w + 0.1, 0.012, Hh.hood - 0.03, roof, 0, hy + 0.11, zh + Hh.len + Hh.hood / 2);
+}
+
 /**
  * Build one house into B. h: the G.houses entry; glass: ship.js's glass list; i: its index (tag 'house' + i); K: ship.js KIT;
  * busy: z positions on this roof that something else uses (masts, sheet horses, a stove flue); panes: front windows (2, or 1 in
@@ -33,12 +44,16 @@ export function buildDeckhouse(B, h, glass, i, K, busy = [], panes = 2) {
   const { C, V } = K, dy = K.deckHeight;
   B.tag('house' + i);
   const { z0, z1, w: wb } = h, wt = h.low ? wb * 0.97 : wb * 0.89, top = h.top ?? dy((z0 + z1) / 2) + h.h, rake = h.low ? 0 : 0.12, tw = top + 0.012;
-  const wall = h.low || h.varnish ? C.trim : C.cabin, roof = h.low ? C.cabin : h.roofDark ? C.margin : C.roof || C.stripe;
-  const bd = wall === C.cabin ? SURF.boards : 0;   // painted walls are boarded
+  const wall = h.low || h.varnish ? C.trim : C.cabin, roof = h.low ? h.tarp || C.cabin : h.roofDark ? C.margin : C.roof || C.stripe;
+  const bd = wall === C.cabin && !h.ship ? SURF.boards : 0;   // painted walls are boarded
   const y0 = (z) => dy(z) - 0.02, plinth = h.low ? 0 : Math.min(HOUSE.plinth, h.h * 0.3);
   const xAt = (y, yb) => lerp(wb, wt, (y - yb) / (tw - yb));                       // a side wall's half width at height y
   // Walls: the sides lean in, the front is raked; a varnished coaming band at the foot of each, then the wall's own colour.
-  for (const sx of [1, -1]) {
+  if (h.ship) for (const sx of [1, -1]) for (let k = 0, n = V(sx, 0.12, 0), N = z1 - z0 > 4 ? 7 : 1; k < N; k++) {   // (a long wall in lengths that follow the sheer of the deck, as the joinery on it does: barquehouse.js)
+    const za = lerp(z0, z1, k / N), zb = lerp(z0, z1, (k + 1) / N), last = k === N - 1, pa = y0(za) + plinth, pb = y0(zb) + plinth, rk = last ? rake * plinth / (tw - y0(zb)) : 0;
+    B.quad(V(sx * wb, y0(za), za), V(sx * wb, y0(zb), zb), V(sx * xAt(pb, y0(zb)), pb, zb - rk), V(sx * xAt(pa, y0(za)), pa, za), C.trim, n, n, n, n);
+    B.quad(V(sx * xAt(pa, y0(za)), pa, za), V(sx * xAt(pb, y0(zb)), pb, zb - rk), V(sx * wt, tw, zb - (last ? rake : 0)), V(sx * wt, tw, za), wall, n, n, n, n);
+  } else for (const sx of [1, -1]) {
     const n = V(sx, 0.12, 0), pa = y0(z0) + plinth, pb = y0(z1) + plinth;
     const xa = xAt(pa, y0(z0)), xb = xAt(pb, y0(z1)), rk = rake * plinth / (tw - y0(z1));
     if (plinth) B.quad(V(sx * wb, y0(z0), z0), V(sx * wb, y0(z1), z1), V(sx * xb, pb, z1 - rk), V(sx * xa, pa, z0), C.trim, n, n, n, n);
@@ -80,12 +95,14 @@ export function buildDeckhouse(B, h, glass, i, K, busy = [], panes = 2) {
   }
   for (const sx of [1, -1]) B.box(0.035, 0.05, rz1 - rz0, C.trim, sx * rw, top, (rz0 + rz1) / 2);
   B.box(rw * 2, 0.05, 0.035, C.trim, 0, top, rz0); B.box(rw * 2, 0.05, 0.035, C.trim, 0, top, rz1);
+  if (h.low && h.tarp) return B;   // (the barque's, under tarpaulins: barquehouse.js)
   if (h.low) {   // a hatch: the boards of its cover, edge to edge across, and a lifting ring at each end
     const yc = ry(0) + 0.002, nb = Math.max(2, Math.round((rz1 - rz0) / 0.3));
     for (let k = 1; k < nb; k++) B.box(rw * 1.6, 0.006, 0.012, C.dark, 0, yc, lerp(rz0, rz1, k / nb));
     return B;
   }
   const H = HOUSE;
+  if (h.ship) { if (h.dog && h.slide !== false) slideHatch(B, C, H.hatch, ry(0), z0, roof); return B; }   // (the barque's houses: their doors, windows and skylight are barquehouse.js's)
   if (h.door) {   // the companionway: a frame in the after face, three washboards in it, a sliding hatch on runners, a sea hood
     const dh = h.doorH ?? (h.dog ? 0.68 : 0.44), yc = top - 0.05 - dh / 2, D = H.door, z = z0 - 0.012;
     B.box(D.w, dh, 0.022, C.dark, 0, yc, z + 0.004);                                                        // the opening, dark behind the boards
@@ -93,14 +110,9 @@ export function buildDeckhouse(B, h, glass, i, K, busy = [], panes = 2) {
     B.box(D.w + 2 * D.frame, 0.035, 0.05, C.trim, 0, yc - dh / 2 - 0.004, z - 0.01);                       // the sill
     const bh = (dh - (D.boards + 1) * D.gap) / D.boards;
     for (let k = 0; k < D.boards; k++) B.box(D.w - 0.03, bh, 0.02, k % 2 ? C.margin : C.trim, 0, yc - dh / 2 + D.gap + bh / 2 + k * (bh + D.gap), z - 0.014);   // the washboards
-    const hy = ry(0), Hh = H.hatch, zh = z0 + 0.04;
+    const hy = ry(0), Hh = H.hatch;
     if (h.slide !== false) {   // (slide false: a door you walk through upright, no hatch over it)
-    for (const sx of [1, -1]) B.box(0.04, 0.05, Hh.len + Hh.hood + 0.08, C.trim, sx * Hh.runner, hy + 0.02, zh + (Hh.len + Hh.hood) / 2);   // the runners
-    B.box(Hh.w, 0.04, Hh.len, C.trim, 0, hy + 0.06, zh + Hh.len / 2 - 0.02);                                // the hatch, slid shut
-    B.box(Hh.w - 0.06, 0.012, Hh.len - 0.06, roof, 0, hy + 0.083, zh + Hh.len / 2 - 0.02);                    // its painted top
-    B.box(0.14, 0.025, 0.025, C.brass, 0, hy + 0.06, zh - 0.035);                                             // the handle
-    B.box(Hh.w + 0.14, 0.11, Hh.hood, C.trim, 0, hy + 0.05, zh + Hh.len + Hh.hood / 2);                      // the sea hood over its forward end
-    B.box(Hh.w + 0.1, 0.012, Hh.hood - 0.03, roof, 0, hy + 0.11, zh + Hh.len + Hh.hood / 2);
+      slideHatch(B, C, Hh, hy, z0, roof);
     }
   }
   // Front windows: two panes in varnished frames in the raked front of a trunk cabin wide enough (a doghouse has its own).

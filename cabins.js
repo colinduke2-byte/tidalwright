@@ -55,6 +55,7 @@ import { SHARED } from './shared.js';
 import { LIVE_KG, tierOf } from './shipyard.js';
 import { KETCH, buildLabBench } from './ketch.js';
 import { BRIG, onBrigTier } from './brig.js';   // the brigantine's great cabin, hold and fo'c'sle (milestone 2)   // the expedition ketch's saloon and lab bench (fleet wave 2)
+import { saloonStair } from './barquehouse.js';
 import { BARQUE, onBarqueTier } from './barque.js';   // the four-masted barque's saloon, hold and half deck
 import { buildFit, planFit, useFit, softPad, squareCushion } from './cabinfit.js';
 import { WALLS } from './bulkheads.js';
@@ -752,7 +753,8 @@ export function buildInterior(tier, up = {}) {
   else B.box(2 * xo + 0.06, 0.14, 0.03, COL.wood, 0, yc + 0.06, hz1 + 0.015, 0, 0, 0, PANEL);
   // the ladder: two cheeks and treads from the sole to the sill
   B.tag('cabin-ladder');
-  {
+  const stairLamps = S.stair ? saloonStair(B, { za, sole, sill, foot: za + 0.5 + S.ladder, xo, yc }, { V, COL, PAINT, PANEL, CLOTH, METAL, GLOW, WOODX, WOODY, rbox }) : null;   // (the barque's stair: barquehouse.js)
+  if (!S.stair) {
     const zb = za + 0.5 + S.ladder, a = V(0, sole, zb), b = V(0, sill - 0.01, za + 0.04), n = S.treads ?? (tier ? 5 : 3);
     const [lc, lt, rail] = PAL.ladder || [COL.wood, COL.teak, 'none'], wc = lc === COL.wood || lc === '#6e3520' || lc === '#6a3420' || lc === '#8f7a5c';   // (each boat's own: painted or varnished cheeks, brass on the treads' edges and a brass handrail, or a rope one)
     if (n) for (const sx of [1, -1]) { const l = Math.hypot(b.y - a.y, b.z - a.z), m = B.at(sx * 0.225, (a.y + b.y) / 2, (a.z + b.z) / 2, Math.atan2(b.z - a.z, b.y - a.y)); B.geo(rbox(0.03, l, 0.1, 0.008), lc, m, wc ? WOODY : PAINT); }   // two plank cheeks
@@ -944,6 +946,7 @@ export function buildInterior(tier, up = {}) {
   };
 
   const lamps = [];    // { obj?, local: Vector3, col, power, flicker, kind }
+  if (stairLamps) lamps.push({ local: V(0, stairLamps[0].y, stairLamps[0].z + 0.12), col: new THREE.Color('#ffc274'), power: 0.05, flicker: 0.3 });   // (the pair by the stair light it as one)
   let galley = null, tank = null, ice = null;   // what galley.js built on the starboard side (where each is, for the E spots)
   // What galley.js needs of this cabin: the batches, the codes, the hull and house lines, the helpers, the lamp list.
   const galleyCtx = () => ({

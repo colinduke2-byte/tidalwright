@@ -652,7 +652,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       // is out, lean toward the bobber.
       if (mode === 'walk' && !under) {   // boom short, or a wall, a rock or a bank at that side: less of it (0.9 m to the side at a boom of 1.3 m put him out of the picture). A room has its own small view.
         const q = player.position, room = inRoom = !!(cam.solidAt && cam.solidAt(q.x, q.y + 6, q.z)), s = 0.1 * dist, x = q.x - fz * s, z = q.z + fx * s, y = q.y + 1.5;
-        const to = room ? 1 : world.groundAt(x, z) + 0.4 > y || stoneAt(x, y, z) || (cam.solidAt && cam.solidAt(x, y, z)) ? 0 : Math.min(pull, boomAt(x, y, z, pitch + seeTilt, camYaw + Math.PI, dist));   // (not by the boom as it is now alone: the two drove each other in and out while he stood still)
+        const to = room ? (cam.solidAt(x, y, z) ? 0 : 1) : world.groundAt(x, z) + 0.4 > y || stoneAt(x, y, z) || (cam.solidAt && cam.solidAt(x, y, z)) ? 0 : Math.min(pull, boomAt(x, y, z, pitch + seeTilt, camYaw + Math.PI, dist));   // (not by the boom as it is now alone: the two drove each other in and out while he stood still)
         sideK = first ? to : sideK + (to - sideK) * Math.min(1, dt * 8);
       } else sideK = first ? 1 : sideK + (1 - sideK) * Math.min(1, dt * 8);
       const shoulder = 0.1 * dist * (1 - smooth01((pitch - 0.7) / 0.5)) * sideK;
