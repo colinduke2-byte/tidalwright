@@ -242,10 +242,10 @@ export function dressBreak(D, z, yl, yh, half, d, gaps, K) {
 // ── her bell, in a belfry on the break of the fo'c'sle head ──
 export function shipBell(D, z, y, K) {
   const { V, C } = K, H = 1.42; D.tag('barquebell');
-  for (const s of [1, -1]) { D.rod(V(s * 0.24, y - 0.08, z), V(s * 0.24, y + H, z), 0.038, 0.03, TEAK, 6); D.box(0.1, 0.2, 0.1, TEAK, s * 0.24, y + 0.02, z); D.geo(new THREE.SphereGeometry(0.042, 6, 4), C.brass, D.at(s * 0.24, y + H + 0.1, z)); }
+  for (const s of [1, -1]) { D.rod(V(s * 0.24, y - 0.08, z), V(s * 0.24, y + H + 0.06, z), 0.038, 0.03, TEAK, 6); D.box(0.1, 0.2, 0.1, TEAK, s * 0.24, y + 0.02, z); D.geo(new THREE.SphereGeometry(0.042, 5, 3), C.brass, D.at(s * 0.24, y + H + 0.12, z)); }
   { let a = null; for (let k = 0; k <= 6; k++) { const t = lerp(-1, 1, k / 6), b = V(t * 0.32, y + H + 0.02 + 0.1 * (1 - t * t), z); if (a) D.rod(a, b, 0.032, 0.032, TEAK, 5, k === 1 || k === 6); a = b; } }
   const yb = y + H - 0.3, prof = [[0.17, 0], [0.158, 0.02], [0.128, 0.07], [0.105, 0.14], [0.092, 0.2], [0.05, 0.235], [0.0, 0.24]].map(([r, q]) => new THREE.Vector2(r, q));
-  D.geo(new THREE.LatheGeometry(prof, 12), C.brass, D.at(0, yb, z)); D.geo(new THREE.CylinderGeometry(0.155, 0.02, 0.05, 14, 1, true), IRON, D.at(0, yb + 0.026, z)); D.rod(V(0, yb + 0.23, z), V(0, y + H + 0.1, z), 0.02, 0.02, BRONZE, 5);
+  D.geo(new THREE.LatheGeometry(prof, 12), C.brass, D.at(0, yb, z)); D.geo(new THREE.CylinderGeometry(0.155, 0.02, 0.05, 8, 1, true), IRON, D.at(0, yb + 0.026, z)); D.rod(V(0, yb + 0.23, z), V(0, y + H + 0.125, z), 0.02, 0.02, BRONZE, 5);
   D.geo(new THREE.SphereGeometry(0.028, 6, 5), IRON, D.at(0, yb - 0.012, z)); D.rod(V(0, yb - 0.03, z), V(0, yb - 0.3, z), 0.012, 0.012, C.rope, 5); D.geo(new THREE.SphereGeometry(0.022, 6, 4), C.rope, D.at(0, yb - 0.31, z));
 }
 
