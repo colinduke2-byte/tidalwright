@@ -35,6 +35,7 @@ export function createHall(f) {
 }
 export const STANDS = {
   market: { who: 'tegan', at: [-0.85, -1.64], yaw: 0, way: [[0, 5.6], [0, 3.0], [0.85, 0.35], [1.68, -0.3], [1.6, -1.5]] },
+  slipShed: { who: 'piran', at: [-2.62, 0.3], yaw: 1.6, way: [[0, 2.0], [-1.1, 1.62], [-2.3, 1.4]] },
 };
 export function standsOf(B, rooms) {
   const out = {};

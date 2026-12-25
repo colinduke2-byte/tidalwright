@@ -40,7 +40,7 @@ import { LEGENDS } from './rarity.js';
 import { BARKS } from './barks-data.js';   // Phase 7 (barks.js): talk lines of the townsfolk who have no talk of their own
 import { greenOf, buildGreenSteps, buildGreenFar } from './town-green.js';   // trees, hedgebanks and the working ground along the shore
 import { leafTarget, leafMeshes } from './town-leaves.js';   // the town's trees, hedges and garden plants as leaf cards
-import { FRONTS, createFronts } from './town-fronts.js';   // what is seen through the windows of those you do not walk into
+import { FRONTS, SEEN, createFronts } from './town-fronts.js';   // what is seen through the windows of those you do not walk into
 import { ROOMS, roomsSteps } from './town-rooms.js';   // the inn, the shop and two homes, furnished, to walk into
 import { createHall, standsOf } from './work-rooms.js';   // the market hall you walk into, and where the people of the workplaces stand
 import { createIndoors } from './town-indoors.js';      // the keeper behind each counter and the inn's guests
@@ -584,7 +584,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const sp = specs.find((q) => q.key === key); if (!sp) return null;
       const f = sp.f, mark = Kit.markOf(Kt), cs = Math.cos(f.ry), sn = Math.sin(f.ry); Kt.key = key;
       if (sp.s.market) { hallAt = boxes.length; boxes.push(Kit.marketHall(Kt, f, sp.s.seed)); return { f, sp, mark, cs, sn, hid: -1 }; }
-      const box = yield* Kit.buildHouseSteps(Kt, f, { ...sp.s, ...Dress.kitOptions(key), room: ROOMS[key], show: !!FRONTS[key] }, over); if (over()) yield 'house'; yield* Dress.dressHouseSteps(Kt, f, sp, box, obstacles, over);
+      const box = yield* Kit.buildHouseSteps(Kt, f, { ...sp.s, ...Dress.kitOptions(key), room: ROOMS[key], show: !!(FRONTS[key] || SEEN[key]) }, over); if (over()) yield 'house'; yield* Dress.dressHouseSteps(Kt, f, sp, box, obstacles, over);
       const ri = boxes.length; boxes.push(box); const pl = box.plot; if (ROOMS[key]) roomed.push({ key, f, box, kind: ROOMS[key], from: ri });
       boxes.push({ x: f.x + pl.cx * cs + pl.cz * sn, z: f.z - pl.cx * sn + pl.cz * cs, hw: pl.hw, hd: pl.hd, rot: f.ry, top: f.y });
       if (doorsAcc && f.door) { doorsAcc.push({ f, col: sp.s.door ? new THREE.Color().setRGB(...sp.s.door) : C('#2f5f7a') }); f.door.stair = (f.nSteps ?? 0) * 0.36 + 0.9; }
@@ -872,7 +872,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const streetBoxes = boxes.slice(), streetObs = obstacles.slice();   // (what the townsfolk walk round: none of them goes into a room, and to them the house is one block)
     const hall = hallAt >= 0 ? createHall(L.B.market) : null, swap = [...roomed.map((q, i) => [q.from, 2, rooms.rooms[i].solid]), ...(hall ? [[hallAt, 1, hall.solids]] : [])].sort((a, b) => b[0] - a[0]);
     for (const [at, n, solid] of swap) boxes.splice(at, n, ...solid); for (const r of rooms.rooms) obstacles.push(...r.round);
-    grp.add(rooms.group); const fronts = createFronts({ B: L.B, hall, wins: Kt.wins, glass: glassL.geo, lit: (key) => { if (key === 'slipShed') { const h = hrs(); return h > 16 && h < 21.8; } const c = TL.chan.get(key + '|door'); return c != null && TL.valueOf(c) > 0.3; } }); grp.add(fronts.group);
+    grp.add(rooms.group); const fronts = createFronts({ B: L.B, hall, rooms, wins: Kt.wins, glass: glassL.geo, lit: (key) => { if (key === 'slipShed') { const h = hrs(); return h > 16 && h < 21.8; } const c = TL.chan.get(key + '|door'); return c != null && TL.valueOf(c) > 0.3; } }); grp.add(fronts.group);
     const indoors = createIndoors({ parent: group, rooms, player, camera, FA, buildCharacterSteps, createAnimator, hour: hrs }); obstacles.push(...indoors.obstacles);
     yield* folkGen();   // the townsfolk, two ledger steps a rig, the first time the town is built (P2-07: they were built at boot)
     return { roof, ashore, lod, leaves, rooms, fronts, hall, stands: standsOf(L.B, rooms.rooms), indoors, streetObs, streetBoxes, lampParts, lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
@@ -1417,12 +1417,14 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function addTownInteractables() {
     const its = [];
     const add = (o) => its.push(state.addInteractable({ ...o, enabled: () => !!built && (o.enabled ? o.enabled() : true) }));
+    const roomOf = (key) => { const r = built && built.rooms.rooms.find((q) => q.key === key); return r ? r.at : null; };   // where one is served in it
     if (L.boardAt) add({ id: 'board-gull', x: L.boardAt.x, z: L.boardAt.z, r: 2.8, label: 'E read the job board', use: () => missions && missions.openBoard('gull') });
     if (L.spots.tavern) { const r = built && built.rooms.rooms.find((q) => q.kind === 'inn' && q.at), at = r ? r.at : L.spots.tavern; add({ id: 'tavern', x: at.x, z: at.z, r: r ? 2 : 3.4, label: 'E go into the Gull and Anchor', use: () => openPanel('tavern') }); }   // at the bar: the door you just walk through (the words are the approved ones)
     if (L.spots.chandlery) add({ id: 'chandlery', x: L.spots.chandlery.x, z: L.spots.chandlery.z, r: 3, label: 'E open the chandlery', use: () => openPanel('chandlery') });
     { const r = built && built.rooms.rooms.find((q) => q.kind === 'shop'); if (r && r.at) add({ id: 'chandlery-in', x: r.at.x, z: r.at.z, r: 1.7, label: 'E open the chandlery', use: () => openPanel('chandlery') }); }   // at Elowen's counter
     if (built && built.hall) add({ id: 'market-in', x: built.hall.at.x, z: built.hall.at.z, r: 1.7, label: 'E open the quay market', enabled: () => !!get('cooking')?.open, use: () => get('cooking').open('quay') });   // at the fish market's counter: the panel of the cart by the quay
     if (L.spots.slip) add({ id: 'shipwright', x: L.spots.slip.x, z: L.spots.slip.z, r: 3.4, label: 'E talk to the shipwright', use: () => openYard() });
+    { const at = roomOf('slipShed'); if (at) add({ id: 'shipwright-in', x: at.x, z: at.z, r: 1.8, label: 'E talk to the shipwright', use: () => openYard() }); }   // in his shed, by the boat on the stocks
     if (L.spots.slipShed) add({ id: 'shipwright-shed', x: L.spots.slipShed.x, z: L.spots.slipShed.z, r: 3, label: 'E talk to the shipwright', use: () => openYard() });
     if (L.look) add({ id: 'telescope', x: L.look.tel.x, z: L.look.tel.z, r: 2.2, label: 'E look through the telescope', use: () => scope.enter() });
     return its;

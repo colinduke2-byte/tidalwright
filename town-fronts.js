@@ -83,25 +83,6 @@ function* museum(G, R) {
   G.stool(1.5, Z1 - 0.9); yield; G.lamp(-2.2, (Z0 + Z1) / 2 + 0.2, 0.3); G.lamp(2.3, (Z0 + Z1) / 2 + 0.2, 0.3);
 }
 
-// ── the shipwright's shed, over its half door: a boat in frame on the stocks, his bench and his tools ─────────────────────────────────────
-function* shed(G, R) {
-  yield* shell(G, R, lin('#86705a'), K.planks, { floor: lin('#8f7352'), trim: C.dark }); const { P, as } = G, { X0, X1, Z0, Z1 } = R; G.out = [0, 1]; const Lb = 4.3, at = lines(Lb, 1.55, 0.8), bx = 0.75, by = 0.5, bz = -0.35, FRAME = lin('#b98f5e'), OAKN = lin('#c49a66');
-  P.push(bx, by, bz, 0.1); planked(G, at, 0.62, (s) => mul(OAKN, 0.86 + 0.24 * rnd(Math.round(s * 9), 4)), { n: 18, m: 6 }); yield;
-  as(K.wood, () => { for (let i = 0; i < 13; i++) { const t = 0.05 + 0.88 * i / 12, p = []; for (let j = -8; j <= 8; j++) { const q = at(t, j / 8 * 1.02); p.push([q[0], q[1] + 0.02, q[2] * 0.965]); } P.tube(p, 0.024, 6, mul(FRAME, 0.9 + 0.2 * rnd(i, 8))); } }); yield;
-  as(K.wood, () => { P.box(-0.05, -0.02, 0, Lb * 0.94, 0.12, 0.085, C.oak, { cell: 0.5 }); const st = []; for (let j = 0; j <= 6; j++) { const q = at(1, j / 6); st.push([q[0] + 0.03, q[1] + (j === 6 ? 0.1 : -0.02), 0]); } P.tube(st, 0.042, 8, C.oak, { caps: true }); P.box(-Lb / 2 + 0.02, 0.5, 0, 0.05, 0.86, 0.72, C.oak, { cell: 0.4 }); for (const s of [-1, 1]) { const r = []; for (let i = 0; i <= 16; i++) { const q = at(i / 16, s * 0.985); r.push(q); } P.tube(r, 0.02, 6, FRAME); } for (const t of [0.3, 0.55]) { const q = at(t, 0.7); P.box(q[0], q[1], 0, 0.2, 0.035, Math.abs(q[2]) * 1.94, OAKN, { cell: 0.5 }); } }); yield;
-  // a strake being bent on, held by clamps
-  { const r = [[], []]; for (let i = 0; i <= 12; i++) for (const e of [0, 1]) { const q = at(0.3 + 0.62 * i / 12, 0.66 + e * 0.1); r[e].push([q[0], q[1], q[2] + 0.03]); } yield; as(K.wood, () => P.loft(r, mul(OAKN, 1.12), { close: false, uv: (i, q) => [q * 0.22, i * 0.14] })); for (const t of [0.4, 0.62, 0.8]) { const q = at(t, 0.76); as(K.metal, () => { P.tube([[q[0], q[1] - 0.09, q[2] + 0.055], [q[0], q[1] - 0.09, q[2] - 0.09], [q[0], q[1] + 0.06, q[2] - 0.09], [q[0], q[1] + 0.06, q[2] + 0.055]], 0.009, 7, C.iron, { caps: true }); }); yield; as(K.wood, () => P.box(q[0], q[1] - 0.012, q[2] + 0.06, 0.09, 0.1, 0.025, C.board)); yield; } } P.pop(); yield;
-  // the stocks and the shores under her, shavings on the floor
-  as(K.wood, () => { for (const d of [-1.55, -0.5, 0.55, 1.5]) { P.box(bx + d, 0.21, bz - d * 0.1, 0.24, 0.42, 0.42, mul(C.dark, 0.9 + 0.3 * rnd(d)), { cell: 0.4 }); for (const s of [-1, 1]) P.beam([bx + d, 0.95, bz - d * 0.1 + s * 0.62], [bx + d + 0.05, 0.02, bz - d * 0.1 + s * 1.12], 0.07, C.board); } }); yield;
-  as(K.wood, () => { for (let i = 0; i < 46; i++) { const x = X0 + 0.4 + rnd(i, 1) * (X1 - X0 - 0.8), z = bz + 0.7 + rnd(i, 2) * 1.6, r = 0.018 + 0.02 * rnd(i, 3), a = rnd(i, 4) * TAU, p = []; for (let j = 0; j <= 7; j++) p.push([x + Math.cos(a) * r * 1.4 * (j / 7) * 2, 0.006 + r + r * Math.cos(j * 1.15 + Math.PI), z + Math.sin(a) * r * 1.4 * (j / 7) * 2 + r * Math.sin(j * 1.15)]); P.tube(p, 0.006, 4, lin('#d9b483')); } }); yield;
-  // the back wall: saws, adzes and planes on their board over a long bench, timber racked above
-  { const z = Z0 + 0.3; G.table(0.9, z, 3.6, 0.52, 0.86, C.board); as(K.wood, () => P.box(1.0, 1.52, Z0 + 0.02, 2.6, 0.72, 0.03, mul(C.dark, 1.05), { cell: 0.4, skip: '-z' })); yield; for (let i = 0; i < 9; i++) { const x = -0.12 + i * 0.28, y = 1.74, zz = Z0 + 0.055; G.item('tool', () => { as(K.wood, () => P.tube([[x, y + 0.05, zz], [x, y - 0.3, zz]], 0.013, 7, C.wood, { caps: true })); as(K.metal, () => { if (i % 3 === 0) { P.quad([x - 0.05, y - 0.52, zz + 0.004], [x + 0.03, y - 0.52, zz + 0.004], [x + 0.06, y - 0.26, zz + 0.004], [x - 0.05, y - 0.26, zz + 0.004], lin('#9aa3a6')); } else if (i % 3 === 1) P.box(x, y + 0.05, zz + 0.012, 0.15, 0.045, 0.04, C.iron); else P.tube([[x, y - 0.3, zz], [x, y - 0.47, zz]], (t) => 0.011 - 0.007 * t, 7, lin('#9aa3a6'), { caps: true }); }); }); yield; }
-    for (const [x, w] of [[0.1, 0.24], [0.62, 0.36]]) G.item('plane', () => { as(K.wood, () => { P.box(x, 0.94, z + 0.08, w, 0.075, 0.08, C.wood); P.box(x - w * 0.28, 1.0, z + 0.08, 0.035, 0.09, 0.03, C.dark, { rz: 0.35 }); P.lathe(x + w * 0.33, 0.975, z + 0.08, [[0.014, 0], [0.019, 0.02], [0.012, 0.04], [0, 0.045]], 10, C.dark); }); as(K.metal, () => P.box(x - 0.02, 1.0, z + 0.08, 0.012, 0.09, 0.05, lin('#9aa3a6'), { rz: -0.5 })); }); yield; G.tin(1.2, 0.9, z, 0.07, 0.15, C.slate); G.tin(1.4, 0.9, z + 0.05, 0.06, 0.12, C.red); G.twine(1.66, 0.9, z, 0.06, C.tar); yield; G.bucket(2.2, 0.9, z, 0.7); G.coil(2.55, 0.9, z, 0.13, 4);
-    as(K.wood, () => { for (const s of [-1, 1]) P.box(1.0 + s * 1.5, 2.12, Z0 + 0.24, 0.08, 0.06, 0.46, C.dark); for (let i = 0; i < 8; i++) P.box(0.9 + 0.2 * (rnd(i, 6) - 0.5), 2.17 + 0.045 * (i >> 2), Z0 + 0.1 + (i % 4) * 0.11, 3.5 + 0.4 * rnd(i, 9), 0.034, 0.1, mul(i % 3 ? OAKN : C.board, 0.86 + 0.2 * rnd(i, 2)), { cell: 0.6 }); }); }
-  yield; G.barrel(X1 - 0.42, Z1 - 0.7, 0.85); G.oar([X1 - 0.12, 0.02, Z0 + 1.2], [X1 - 0.07, 2.3, Z0 + 0.8]); G.oar([X1 - 0.12, 0.02, Z0 + 1.4], [X1 - 0.07, 2.25, Z0 + 1.02], C.red); yield; G.lantern(bx - 0.4, 2.16, bz + 0.55, 1.2, C.iron, 1, true); G.lantern(bx + 1.7, 2.16, bz + 0.3, 1.2, C.iron, 1, true); yield;
-  if (R.panes) for (const s of [-1, 1]) for (const z of R.panes) { const x = s > 0 ? X1 - 0.02 : X0 + 0.02; P.tag = 3; const q = [[x, SILL, z - s * 0.38], [x, SILL, z + s * 0.38], [x, SILL + 1.1, z + s * 0.38], [x, SILL + 1.1, z - s * 0.38]]; P.quad(...(s > 0 ? q.reverse() : q.reverse()), [1, 1, 1]); P.tag = 0; as(K.wood, () => { for (const e of [-1, 0, 1]) P.box(x - s * 0.02, SILL + 0.55, z + e * 0.38, 0.04, 1.14, 0.05, C.dark); for (const e of [0, 0.6, 1.1]) P.box(x - s * 0.02, SILL + e, z, 0.04, 0.05, 0.8, C.dark); }); }
-}
-
 // ── the fish market: this morning's catch on ice, along both counters (their slabs are the hall's own, town-kit.js marketHall) ────────────
 const CATCH = [['snapper', 0.52, 3], ['atlmackerel', 0.34, 5], ['atlanticcod', 0.66, 3], ['yellowtail', 0.42, 3], ['coraltrout', 0.5, 3], ['commonsole', 0.36, 3], ['seatrout', 0.46, 3], ['herring', 0.27, 5], ['americanlobster', 0.42, 2], ['redfish', 0.6, 3]];
 function* market(G, R) {
@@ -127,14 +108,16 @@ function* market(G, R) {
 export const FRONTS = {
   office: { of: /^f0\./, lay: office, box: (f) => ({ X0: -f.w / 2 + 0.235, X1: f.w / 2 - 0.235, Z0: -0.35, Z1: f.d / 2 - 0.2, fl: 0, h: 2.52, sky: 0.12, moon: 0.05 }), lamps: () => [[-1.35, 1.0, 1.8, 1.6], [0.3, 2.15, 0.9, 2.2]], wins: (f, b) => [[-1.9, 1.5, b.Z1, 0, -1, 1.5], [1.9, 1.5, b.Z1, 0, -1, 1.5], [0, 1.6, b.Z1, 0, -1, 0.7], [b.X1, 1.5, 1.2, -1, 0, 0.8]], show: 26 },
   museum: { of: /^f0\./, lay: museum, box: (f) => ({ X0: -f.w / 2 + 0.235, X1: f.w / 2 - 0.235, Z0: -0.3, Z1: f.d / 2 - 0.2, fl: 0, h: 2.52, sky: 0.12, moon: 0.05 }), lamps: () => [[-2.2, 1.95, 1.45, 1.6], [2.3, 1.95, 1.45, 1.6]], wins: (f, b) => [[-3.6, 1.5, b.Z1, 0, -1, 1.5], [3.6, 1.5, b.Z1, 0, -1, 1.5], [b.X0, 1.5, 1.3, 1, 0, 0.9], [b.X1, 1.5, 1.3, -1, 0, 0.9]], show: 26 },
-  slipShed: { of: /^big$/, lay: shed, box: (f) => ({ X0: -f.w / 2 + 0.235, X1: f.w / 2 - 0.235, Z0: -f.d / 2 + 0.25, Z1: f.d / 2 - 0.16, fl: 0, h: 2.6, sky: 0.1, moon: 0.05, panes: [-f.d * 0.22, f.d * 0.22] }), lamps: () => [[0.35, 2.1, 0.2, 1.3], [2.45, 2.1, -0.05, 1.0]], wins: (f, b) => [[2.2, 1.85, b.Z1, 0, -1, 3.2], ...[-1, 1].flatMap((s) => b.panes.map((z) => [s > 0 ? b.X1 : b.X0, 1.5, z, -s, 0, 0.8]))], show: 30 },
   market: { of: null, lay: market, box: (f) => ({ X0: -f.w / 2, X1: f.w / 2, Z0: -f.d / 2, Z1: f.d / 2, fl: 0, h: 3.0, w: f.w, d: f.d, open: true, sky: 0.22, moon: 0.06 }), lamps: () => [[-1.45, 2.42, 0.62, 1.2], [1.45, 2.42, 0.62, 1.2]], wins: (f, b) => [[-1.6, 1.8, b.Z1, 0, -1, 3], [1.6, 1.8, b.Z1, 0, -1, 3], [b.X0, 1.8, 0, 1, 0, 2.4], [b.X1, 1.8, 0, -1, 0, 2.4], [0, 2.0, b.Z0, 0, 1, 1.6]], show: 34 },
 };
-export function createFronts({ B, wins = [], glass = null, lit = () => true, hall = null }) {
-  const group = new THREE.Group(), places = []; group.name = 'town-fronts';
+/** The street windows of the houses one does walk into (town-rooms.js, work-goods.js): open on their rooms while those are drawn. */
+export const SEEN = { slipShed: /^big$/ };
+export function createFronts({ B, wins = [], glass = null, lit = () => true, hall = null, rooms = null }) {
+  const group = new THREE.Group(), places = [], shown = [], glassOf = (key, of) => wins.filter((w) => w.key === key && of.test(w.id) && w.glass[1] > w.glass[0]).map((w) => w.glass); group.name = 'town-fronts';
+  for (const r of rooms ? rooms.rooms : []) if (SEEN[r.key]) shown.push({ key: r.key, room: r, panes: glassOf(r.key, SEEN[r.key]), open: false, was: null });
   for (const key in FRONTS) {
     const f = B[key], F = FRONTS[key]; if (!f) continue; const box = F.box(f), on = F.lamps(f), none = [], is = () => key === 'market' || lit(key);
-    const api = openPlace({ f, box, inside: key === 'market' && hall ? (x, y, z) => hall.inside(f.x + x * Math.cos(f.ry) + z * Math.sin(f.ry), f.y + y, f.z - x * Math.sin(f.ry) + z * Math.cos(f.ry)) : undefined, wins: F.wins(f, box), lamps: () => (is() ? on : none), key: () => (is() ? key : ''), lay: F.lay, show: F.show, at: [0, f.d / 2] }, 'front-' + key), panes = F.of ? wins.filter((w) => w.key === key && F.of.test(w.id) && w.glass[1] > w.glass[0]).map((w) => w.glass) : [];
+    const api = openPlace({ f, box, inside: key === 'market' && hall ? (x, y, z) => hall.inside(f.x + x * Math.cos(f.ry) + z * Math.sin(f.ry), f.y + y, f.z - x * Math.sin(f.ry) + z * Math.cos(f.ry)) : undefined, wins: F.wins(f, box), lamps: () => (is() ? on : none), key: () => (is() ? key : ''), lay: F.lay, show: F.show, at: [0, f.d / 2] }, 'front-' + key), panes = F.of ? glassOf(key, F.of) : [];
     group.add(api.group); places.push({ key, api, panes, open: false, was: null });
   }
   /** The painted panes of a front away (open) or back. */
@@ -142,8 +125,9 @@ export function createFronts({ B, wins = [], glass = null, lit = () => true, hal
     p.open = open; if (!glass || !p.panes.length) return; const A = glass.attributes.position; p.was ??= p.panes.map(([a, b]) => A.array.slice(a * 3, b * 3));
     p.panes.forEach(([a, b], i) => { if (open) for (let v = a; v < b; v++) { A.array[v * 3] = p.was[i][0]; A.array[v * 3 + 1] = p.was[i][1]; A.array[v * 3 + 2] = p.was[i][2]; } else A.array.set(p.was[i], a * 3); A.addUpdateRange(a * 3, (b - a) * 3); }); A.needsUpdate = true;
   }
-  return { group, places, hall, inside: null,
+  return { group, places, shown, hall, inside: null,
     /** Returns the open hall while the player is in it. */
-    update(P, dark) { this.inside = null; for (const p of places) { const r = p.api.update(P, dark); if (r) this.inside = r; const on = p.api.rooms[0].mesh.visible; if (on !== p.open) pane(p, on); } return this.inside; },
+    update(P, dark) { this.inside = null; for (const p of places) { const r = p.api.update(P, dark); if (r) this.inside = r; const on = p.api.rooms[0].mesh.visible; if (on !== p.open) pane(p, on); }
+      for (const p of shown) { const on = p.room.mesh.visible && (dark < 0.3 || rooms.inside === p.room || lit(p.key)); if (on !== p.open) pane(p, on); } return this.inside; },   // (after hours the panes stay dark, unless somebody is in)
     dispose() { for (const p of places) p.api.dispose(); } };
 }

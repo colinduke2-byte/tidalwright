@@ -25,6 +25,7 @@ import { coopHub } from './coophome.js';           // coophome: the sleep vote
 import { potPlace } from './one-save.js';
 import { HAUL, newHaul, stepHaul, railAt } from './pothaul.js';   // hauling a pot by hand
 import { sfx } from './sfx.js';
+import { SHARED } from './shared.js';
 import { rumble } from './rumble.js';
 import { held } from './controls-settings.js';
 import { ORIGIN, onShift } from './origin.js';     // the moving origin (PHASE11.md): debris is hashed by global place
@@ -881,7 +882,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   const cookPanel = () => cooking || (typeof window !== 'undefined' && window.__tw && window.__tw.cooking) || null;
   let firePrompt = '';   // the fire's own line: under any other prompt (the boat, a quest, a find) E is not for the fire
   api.onInteract(() => {
-    if (!player || player.mode !== 'walk' || (player.prompt && player.prompt !== firePrompt)) return false;
+    if (!player || player.mode !== 'walk' || SHARED.indoors.value > 0.5 || (player.prompt && player.prompt !== firePrompt)) return false;
     const x = player.position.x, z = player.position.z, site = nearFire(x, z);
     if (site && site.home) return false;   // the Driftwood Key fire: cooking.js answers E there (A-01)
     if (site) {
@@ -899,7 +900,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     return false;
   });
   api.onNear(() => {
-    firePrompt = ''; if (!player || player.mode !== 'walk' || player.prompt) return;
+    firePrompt = ''; if (!player || player.mode !== 'walk' || SHARED.indoors.value > 0.5 || player.prompt) return;   // (no fire on the floor of the shipwright's shed, which stands by the beach)
     fireLine(); firePrompt = player.prompt;
   });
   function fireLine() {

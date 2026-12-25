@@ -13,11 +13,12 @@ import * as THREE from 'three';
 import { roomSolid, ROOMER } from './home-look.js';
 import { K, bakeSteps, roomGeometry, roomMaterial, setDark } from './room-kit.js';
 import { kitOf, lin, mul, mixc, rnd, C } from './room-goods.js';
+import { WORK, LOOK } from './work-goods.js';
 import { frameBudget } from './lod.js';
 import { SHARED } from './shared.js';
 export { roomMaterial };
 
-export const ROOMS = { chandlery: 'shop', tavern: 'inn', cottage1: 'home', cottage7: 'netloft' };
+export const ROOMS = { chandlery: 'shop', tavern: 'inn', cottage1: 'home', cottage7: 'netloft', slipShed: 'shed' };
 const MAKE = 48, DROP = 160;   // m from the door: a room is furnished within the one and given back beyond the other
 export const SHOW = 15, T = 0.24, FLOOR = 0.06, GAP = 0.64;   // m: how near a room is drawn; the wall's thickness; the floor over the sill; half the way through the door for the walker's boxes
 const IN = [];   // who says that the player is in a room of theirs (several sets of rooms stand at once), 0 .. 1
@@ -42,6 +43,7 @@ const beamsX = (R, n = Math.max(3, Math.round(R.W / 1.5))) => Array.from({ lengt
 const hook = (G, R, x, z, y) => G.as(K.metal, () => G.tube([[x, R.h - R.fl - 0.19, z], [x, y, z]], 0.004, 4, C.iron));
 
 export const FURNISH = {
+  ...WORK,   // the shipwright's shed, the harbour office, the museum: work-goods.js
   // Elowen's chandlery: a counter across the back; drawers, tins, twine and lamps behind it; rope, floats and oars about the floor, oilskins on their pegs
   *shop(G, R) {
     const { X0, X1, Z0, Z1, at } = R, { box, lathe, as, block, round } = G, cz = Z0 + 1.32, c0 = X0 + 0.02, c1 = X1 - 1.75, cm = (c0 + c1) / 2, cw = c1 - c0, y = 1.01, bx = beamsX(R), PAINTS = [C.red, C.blue, C.yellow, C.green, C.white, C.clay];
@@ -221,10 +223,11 @@ FURNISH.homestead = function* (G, R) {
 export function buildRoom(kind, f, box) { const go = (g) => { for (;;) { const s = g.next(); if (s.done) return s.value; } }, r = go(roomSteps(kind, f, box)), q = go(meshSteps(kind, f, box)); r.geo = roomGeometry(q); r.tris = q.n / 3; r.baked = q; return r; }
 /** The shell and the furniture, written into a RoomPoly. dry: only what the walker, the lamps and the camera need; nothing is drawn yet. */
 function* lay(kind, f, box, dry) {
+  if (LOOK[kind]) box = { ...box, ...LOOK[kind] };
   const w = f.w, d = f.d, X1 = w / 2 - T, Z1 = d / 2 - T, X0 = -X1, Z0 = -Z1, fl = FLOOR, h = box.h ?? Math.min(2.56, box.wallH - 0.12), faces = box.faces;
   const door = faces.f[4].find((q) => q.door && !q.planks), u0 = door.u0, u1 = door.u1;
   const at = { f: (u, v, o = 0) => [u, v, Z1 - o], b: (u, v, o = 0) => [-u, v, Z0 + o], r: (u, v, o = 0) => [X1 - o, v, -u], l: (u, v, o = 0) => [X0 + o, v, u] };
-  const R = { X0, X1, Z0, Z1, W: w, D: d, fl, h, at, lamps: [], wins: [], counter: null, ops: box.ops, top: h, door, box }, G = kitOf(R, dry), { P, as } = G, wood = box.trim || C.oak;
+  const R = { X0, X1, Z0, Z1, W: w, D: d, fl, h, at, lamps: [], wins: [], counter: null, ops: box.ops || (box.hatch ? faces.f[4].filter((q) => q.half).map((q) => ({ u0: q.u0 + 0.02, u1: q.u1 - 0.02, ...box.hatch, half: true })) : undefined), top: h, door, box }, G = kitOf(R, dry), { P, as } = G, wood = box.trim || C.oak;
   // the floor: boards along the room, a stone at the door; the ceiling of boards between its beams
   as(K.planks, () => P.quad([X0, fl, Z1], [X1, fl, Z1], [X1, fl, Z0], [X0, fl, Z0], box.floor || mul(C.board, 0.92), { uv: [[X0, Z1], [X1, Z1], [X1, Z0], [X0, Z0]], cell: 0.42 }), 1);
   as(K.stone, () => P.quad([u0, fl, d / 2 - 0.02], [u1, fl, d / 2 - 0.02], [u1, fl, Z1], [u0, fl, Z1], C.stoneL)); P.boxes.push([X0, X1, -1, fl, Z0, Z1, 0]); yield;
@@ -245,7 +248,7 @@ function* lay(kind, f, box, dry) {
       else R.wins.push([0.5 * (u0 + u1), 1.1, Z1, 0, -1, 1.3]);
     }
   }; yield;
-  const low = (k) => faces[k][4].filter((q) => q.v0 < 2.2 && !q.planks);
+  const low = (k) => [...faces[k][4].filter((q) => q.v0 < 2.2 && !q.planks), ...(k === 'f' && box.hatch ? R.ops : [])];   // (box.hatch: what stands open over a half door)
   yield 'room:walls'; for (const k of 'fbrl') { wall(k, k === 'f' || k === 'b' ? X1 : Z1, low(k)); yield 'room:walls'; }
   const work = (box.furnish || FURNISH[kind])(G, R); if (work && work.next) for (;;) { if (work.next().done) break; yield 'room:furniture'; }   // (box.furnish, box.open: a town with rooms of its own, regions/north/rooms.js)
   return { R, G, P, h };
@@ -262,7 +265,7 @@ export function* roomSteps(kind, f, box, over = () => false) {
   const OX = w / 2 + 0.25, OZ = d / 2 + 0.25; ww(-OX, OX, -OZ, Z0 - 0.02); ww(-OX, X0 - 0.02, -OZ, OZ); ww(X1 + 0.02, OX, -OZ, OZ); ww(-OX, gd - GAP, Z1 + 0.02, OZ); ww(gd + GAP, OX, Z1 + 0.02, OZ);
   const px0 = pl.cx - pl.hw, px1 = pl.cx + pl.hw, pz0 = pl.cz - pl.hd; ww(px0, px1, pz0, -OZ + 0.1, 0); ww(px0, -OX + 0.1, pz0, zf, 0); ww(OX - 0.1, px1, pz0, zf, 0); ww(px0, gd - GAP - 0.12, OZ - 0.1, zf, 0); ww(gd + GAP + 0.12, px1, OZ - 0.1, zf, 0);
   const walk = [{ x0: X0 - 0.05, x1: X1 + 0.05, z0: Z0 - 0.05, z1: Z1, y: fl }, { x0: gd - 0.75, x1: gd + 0.75, z0: Z1, z1: d / 2, y: fl }, { x0: gd - 0.85, x1: gd + 0.85, z0: d / 2, z1: zf + 0.02, y: -0.03 }, ...(f.treads || []).map(([lz, y]) => ({ x0: gd - 0.8, x1: gd + 0.8, z0: lz - 0.18, z1: lz + 0.18, y }))];
-  return { kind, spec: { kind, f, box }, walls: walls.length, show: box.show ?? SHOW, walk, lamps: R.lamps, boxes: [...walls, ...G.blocks], rounds: G.rounds, counter: R.counter, door: gd,
+  return { kind, spec: { kind, f, box }, walls: walls.length, show: box.show ?? LOOK[kind]?.show ?? SHOW, walk, lamps: R.lamps, boxes: [...walls, ...G.blocks], rounds: G.rounds, counter: R.counter, door: gd,
     room: { x0: X0, x1: X1, z0: Z0, z1: Z1, y0: fl, y1: (box.open ?? h) - 0.2, ox0: -w / 2, ox1: w / 2, oz0: -d / 2, oz1: d / 2, d0: u0, d1: u1, dt } };
 }
 
