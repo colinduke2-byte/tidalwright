@@ -87,6 +87,7 @@ export const MODULES = {
   'grain.js': ['global', 'wood grain on the toon meshes of the outposts\' huts and the owner\'s Key'],
   'mounted-fish.js': ['global', 'a fish of the game mounted on a board: its geometry and pattern for the rooms\' material (open-rooms.js trophyPlace)'],
   'town-fronts.js': ['home-bound', 'what is seen through the windows of the Gullhaven buildings nobody walks into'],
+  'work-rooms.js': ['home-bound', 'the Gullhaven market hall, shed, harbour office and museum: walls and floors for the walker, and where their people stand'],
   'home-ground.js': ['home-bound', 'the plants and stones of the Key that stand under its buildings'],
   'home.js': ['home-bound', 'Driftwood Key claim and building plots'],
   'integrate.js': ['home-bound', 'Key jetty hooks and outpost jetties'],

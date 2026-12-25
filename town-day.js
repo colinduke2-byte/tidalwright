@@ -186,6 +186,7 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
     const { L, built: P } = town(); if (!P || of === P) return; of = P; heights.clear();
     T.obstacles = P.streetObs ?? P.obstacles; T.boxes = P.streetBoxes ?? P.boxes; T.nodes = L.net.nodes; T.adj = L.net.adj;
     T.keep.length = 0; for (const u of [L.boardAt, L.spots.chandlery, L.look && L.look.tel]) if (u) T.keep.push({ x: u.x, z: u.z, r: 2.95 });
+    if (P.hall) { const f = P.hall.f; T.keep.push({ x: f.x + 4.2 * Math.sin(f.ry), z: f.z + 4.2 * Math.cos(f.ry), r: 1.9 }); }   // the steps up to the fish market
     if (L.spots.tavern) T.keep.push({ x: L.spots.tavern.x, z: L.spots.tavern.z, r: 1.5 });   // the tavern's step, where the door is used
     for (const u of [L.spots.slip, L.spots.slipShed, L.spots.office]) if (u) T.keep.push({ x: u.x, z: u.z, r: 2.0 });   // the shipwright's and the office's: used with E, or waited at for a favour (a walker halts up to 0.6 m short of a place)
     for (const k in L.doors) T.keep.push({ x: L.doors[k].fx, z: L.doors[k].fz, r: 0.9 });     // and every other doorstep
@@ -256,8 +257,8 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
   }
 
   // ---- what they make of a fish or a boat
-  const idle = (F) => F.on && !F.inside && F.st === 'out' && !F.re.on && !(F.talkT > 0) && !F.path.length && !FA.seatOf(F);
-  const near = (F) => (F.path.length === 0 || !F.path[0].tight) && F.on && !F.inside && F.st === 'out' && !F.re.on && !(F.talkT > 0) && !FA.seatOf(F);
+  const idle = (F) => F.on && !F.inside && !F.stand && F.st === 'out' && !F.re.on && !(F.talkT > 0) && !F.path.length && !FA.seatOf(F);
+  const near = (F) => (F.path.length === 0 || !F.path[0].tight) && F.on && !F.inside && !F.stand && F.st === 'out' && !F.re.on && !(F.talkT > 0) && !FA.seatOf(F);
   function start(F, x, z, act, secs, tx, tz) {
     const R = F.re; R.on = true; R.act = act; R.t = secs; R.lx = x; R.lz = z;
     F.path.length = 0;

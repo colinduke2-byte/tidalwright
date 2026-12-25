@@ -17,6 +17,7 @@ let fails = 0;
 const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !== '' ? ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)) : ''}`); if (!c) fails++; };
 const stub = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : stub()), apply: () => stub() });
 
+const GROUND = Object.fromEntries(['walkHeight', 'obstaclesNear', 'boxesNear', 'ensureWalkAt'].map((k) => [k, W[k]]));
 /** A town of its own: the game around it is stubs, but the clock, the weather, the player, the boat and the events are real enough. */
 function makeTown() {
   const on = {}, g = { found: {}, time: 0, day: 1 };
@@ -25,7 +26,8 @@ function makeTown() {
   const weather = { state: { rain: 0, storm: 0, kind: 'calm' } }, player = { mode: 'walk', position: new THREE.Vector3() }, boat = { position: new THREE.Vector3(), heading: 0, speed: 0 };
   const camera = new THREE.PerspectiveCamera();
   globalThis.__tw = { weather };
-  const world = Object.create(W); world.__townInstalled = false;   // each town wraps the ground for itself
+  const world = Object.create(W); world.__townInstalled = false;   // each town wraps the ground for itself (in properties of its own: set through W, each town's paving came to lie on the last one's)
+  for (const k of ['walkHeight', 'obstaclesNear', 'boxesNear', 'ensureWalkAt']) Object.defineProperty(world, k, { value: GROUND[k], writable: true, configurable: true });
   const T = createTown({ scene: new THREE.Scene(), world, state, player, boat, camera, cam: null, net: null, get: (k) => (k === 'weather' ? weather : null) });
   T.install();
   return { T, state, g, weather, player, boat, camera, world, t: 0 };
@@ -57,7 +59,7 @@ function watch(S, secs, each = null, out = null) {
       const place = f.inside ? 'in' : f.path.length ? 'walk' : near(L, f.x, f.z), act = f.fa.want ?? '-', lg = (out.log[id] ||= []);
       const key = place === 'walk' || place === 'in' ? place : place + ':' + (act === 'listen' ? 'talk' : act);
       if (!lg.length || lg[lg.length - 1][1] !== key) lg.push([h, key]);
-      if (f.inside) { last[k].t = 0; last[k].v = false; continue; }
+      if (f.inside) { last[k].t = 0; last[k].v = false; continue; } if (f.housed) out.housed = (out.housed ?? 0) + 1;
       { const q = last[k], hop = Math.hypot(f.x - (q.px ?? f.x), f.z - (q.pz ?? f.z)); if (q.v && DT === 0.5 && (hop + (q.hop ?? 0)) > (out.fast ?? 0)) { out.fast = hop + (q.hop ?? 0); out.fastWho = id + ' ' + clock(h) + ' ' + act; } q.hop = q.v ? hop : 0; q.v = true; q.px = f.x; q.pz = f.z; }   // m in the last second
       out.outdoors++;
       if ((act === 'sit' || act === 'eat') && !f.path.length) add(out.sat, h < 16 ? 'day' : 'evening');

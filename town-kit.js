@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import * as S from './shore.js';
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 import { mass, herb } from './town-leaves.js';   // leaves for the square's tree, the shrubs by the houses and the tubs
+import { MARKET, hallSteps } from './work-rooms.js';   // where the hall's counters stand and its steps lie
 import { noteSmall } from './town-lod.js';   // Gullhaven's near build: which small pieces need not be drawn from afar
 
 const V3 = THREE.Vector3;
@@ -1046,8 +1047,8 @@ export function marketHall(K, f, seed = 0) {
   const lowest = Math.min(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const c = Math.cos(f.ry), s = Math.sin(f.ry), lx = a * (w / 2 + 0.3), lz = b * (d / 2 + 0.3); return H(f.x + lx * c + lz * s, f.z - lx * s + lz * c); }));
   if (f.y - 0.6 > lowest - 0.1) P.box(0, (lowest - 0.2 - f.y - 0.6) / 2 - 0.0, 0, w + 0.5, f.y - 0.6 - lowest + 0.2, d + 0.5, mulc(PAL.stoneD, 0.95), { skip: '+y' });
   for (let i = 0; i < Math.ceil(w / 0.9); i++) P.box(-w / 2 + (i + 0.5) * w / Math.ceil(w / 0.9), 0.012, 0, w / Math.ceil(w / 0.9) - 0.05, 0.02, d + 0.4, mulc(PAL.stoneL, 0.85 + 0.2 * hash(i, seed, 31)), { skip: '-y' });
-  // steps up from the street across the open front
-  for (let k = 1; k <= Math.min(5, Math.ceil(Math.max(0, f.y - (f.front ? f.front.y : f.y)) / 0.2)); k++) P.box(0, -k * 0.2 + 0.1, d / 2 + 0.3 + k * 0.32 - 0.16, w * 0.6, 0.2, 0.34, mulc(PAL.stoneL, 0.85 + 0.15 * hash(k, seed, 32)), { skip: '-y' });
+  // steps up from the street across the open front (work-rooms.js: the same ones are walked on), each down to the ground
+  for (const [k, [z0, z1, y]] of hallSteps(f).entries()) { const foot = Math.min(y - 0.2, f.front.y - f.y - 0.25); P.box(0, (y + foot) / 2, (z0 + z1) / 2, w * 0.6, y - foot, z1 - z0 + 0.03, mulc(PAL.stoneL, 0.85 + 0.15 * hash(k, seed, 32)), { skip: '-y' }); }
   // granite piers and a timber wall plate
   const nx = 4, nz = 3;
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
@@ -1060,9 +1061,10 @@ export function marketHall(K, f, seed = 0) {
   for (const sx of [-1, 1]) P.box(sx * (w / 2 - 0.3), postH + 0.1, 0, 0.24, 0.22, d - 0.2, PAL.woodD);
   // the back wall, half height, and the slate counters
   P.box(0, 0.6, -d / 2 + 0.3, w - 0.9, 1.2, 0.3, (x, y, z) => mulc(PAL.stone, 0.8 + 0.2 * vnoise(x * 2, y * 3, seed)));
-  for (const lz of [-0.7, 1.0]) {
-    P.box(0, 0.86, lz, w - 2.2, 0.08, 0.95, PAL.slate);   // (what lies on them: town-fronts.js)
-    for (const sx of [-1, 1]) P.box(sx * (w / 2 - 1.4), 0.42, lz, 0.2, 0.84, 0.8, PAL.stoneD);
+  for (const sx of [-1, 1]) P.box(sx * (w / 2 - 0.3), 0.6, -d / 4 + 0.15, 0.3, 1.2, d / 2 - 0.6, (x, y, z) => mulc(PAL.stone, 0.8 + 0.2 * vnoise(z * 2, y * 3, seed + 1)));
+  for (const q of MARKET.counters) {
+    P.push(q.x, 0, q.z, q.ry); P.box(0, 0.86, 0, q.len, 0.08, MARKET.d, PAL.slate);   // (what lies on them: town-fronts.js)
+    for (const sx of [-1, 1]) P.box(sx * (q.len / 2 - 0.12), 0.42, 0, 0.2, 0.84, MARKET.d - 0.14, PAL.stoneD); P.pop();
   }
   roof(P, w + 0.2, d + 0.2, postH + 0.2, { col: roofPaint(ROOFC.slateD, seed, { moss: 0.5 }), wallCol: PAL.woodD, hip: true, rh: 1.7, oe: 0.55, ov: 0.45 });
   // a louvre on the ridge, for the smell

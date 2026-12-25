@@ -1,4 +1,4 @@
-// The rooms you can walk into at Gullhaven (town-rooms.js): the inn, the chandlery and two homes.
+// The rooms you can walk into at Gullhaven (town-rooms.js), and the open fish market (work-rooms.js).
 //   node --import ./tests/zone/on-index.mjs tests/town/rooms-node.mjs      Node only, about 20 s. Prints PASS / FAIL lines.
 import * as THREE from 'three';
 const { collect } = await import('../layout/collect-node.mjs');
@@ -54,6 +54,26 @@ for (const r of rooms ? rooms.rooms : []) {
   const bad = []; const A = r.geo.attributes.position.array; for (let i = 0; i < A.length; i += 3) if (!Number.isFinite(A[i] + A[i + 1] + A[i + 2]) || Math.abs(A[i]) > r.f.w / 2 + 0.02 || Math.abs(A[i + 2]) > r.f.d / 2 + 0.02 || A[i + 1] < 0 || A[i + 1] > 2.7) bad.push([A[i], A[i + 1], A[i + 2]].map((v) => +v.toFixed(2)));
   ok(!bad.length, `${r.key}: nothing pokes out through the walls`, bad.slice(0, 4)); ok(r.tris < 36000, `${r.key}: under 36,000 triangles`, r.tris);   // (one draw, unlit; 14,000 before the goods were round)
   mk.position.set(st.x + D.nx * 40, st.y, st.z + D.nz * 40); town.update(1 / 60, 101); ok(!r.mesh.visible && SHARED.indoors.value === 0, `${r.key}: not drawn from 40 m`);
+}
+{ // the fish market: no closed room, but walked into the same way (work-rooms.js)
+  const H = B.hall, f = H.f, c = Math.cos(f.ry), s = Math.sin(f.ry), L = (x, z) => ({ x: f.x + x * c + z * s, z: f.z - x * s + z * c }), loc = (p) => [(p.x - f.x) * c - (p.z - f.z) * s, (p.x - f.x) * s + (p.z - f.z) * c];
+  const st = L(0, f.d / 2 + 3.2); st.y = surf(st.x, st.z, 99); const p = { ...st }, e = walkTo(p, L(0, 1.6)); ok(e.d < 0.2 && e.up < 0.3 && Math.abs(p.y - f.y) < 0.05, 'market: from the street up the steps and in', { left: +e.d.toFixed(2), step: +e.up.toFixed(2), y: +(p.y - f.y).toFixed(2) });
+  const at = walkTo(p, H.at); ok(at.d < 0.3, 'market: up to the counter', +at.d.toFixed(2)); ok(H.inside(p.x, p.y, p.z), 'market: that is in the hall');
+  // walk at it from everywhere inside: never through a counter, a pier or off the edge of the floor except down the steps
+  let off = 0, deep = 0; for (let a = 0; a < 48; a++) { const q = { ...p }, w = L(Math.cos(a * 0.1309) * 9, Math.sin(a * 0.1309) * 9); walkTo(q, w, 300); const [x, z] = loc(q); if (q.y < f.y - 0.05 && Math.abs(x) > f.w * 0.3 + 0.05 && z < f.d / 2 + 0.3) off++; if (H.solids.some((b) => { const dx = q.x - b.x, dz = q.z - b.z, C = Math.cos(b.rot), S = Math.sin(b.rot); return Math.abs(dx * C - dz * S) < b.hw + 0.2 && Math.abs(dx * S + dz * C) < b.hd + 0.2; })) deep++; } ok(!off && !deep, 'market: the counters, the walls and the edge of the floor hold', { off, deep });
+  let high = -9; for (let x = -f.w / 2; x <= f.w / 2; x += 0.25) for (let z = -f.d / 2; z <= f.d / 2; z += 0.25) { const w = L(x, z); high = Math.max(high, W.groundAt(w.x, w.z) - f.y); } ok(high < 0.25, 'market: the hill does not stand in the hall', +high.toFixed(2));
+  // from the street the platform is not climbed except by its steps
+  let up = 0; for (let a = 0; a < 40; a++) { const w = L(Math.sin(a * 0.157) * 6.5, Math.cos(a * 0.157) * 6.5), q = { x: w.x, z: w.z, y: surf(w.x, w.z, 99) }; push(q); walkTo(q, L(0, 0.4), 260); const [x, z] = loc(q); if (H.inside(q.x, q.y, q.z) && q.y > f.y - 0.1 && !(z > -0.6)) up++; } ok(!up, 'market: in by the steps, not over the back wall', up);
+  const b = walkTo(p, L(0, 1.8)), g = walkTo(p, st); ok(b.d < 0.2 && g.d < 0.3, 'market: and out to the street', +g.d.toFixed(2));
+  mk.position.set(H.at.x, f.y + 0.02, H.at.z); for (let i = 0; i < 30; i++) town.update(1 / 60, 150 + i / 60); const o = L(0, 0), out = L(0, f.d / 2 + 1.5);
+  ok(SHARED.indoors.value === 1 && town.room === 'front-market', 'market: dry, and lit as a room', town.room); ok(town.solidAt(o.x, f.y + 3.4, o.z) && !town.solidAt(o.x, f.y + 2, o.z) && !town.solidAt(out.x, f.y + 2, out.z), 'market: the camera stays under the roof');
+  mk.position.set(st.x, st.y, st.z); town.update(1 / 60, 160); ok(SHARED.indoors.value === 0 && !town.solidAt(o.x, f.y + 3.4, o.z), 'market: and out in the rain again');
+  const m = its.find((q) => q.id === 'market-in'); ok(m && m.label === 'E open the quay market' && Math.hypot(m.x - H.at.x, m.z - H.at.z) < 0.01, 'the quay market opens at its counter');
+}
+{ // where the people of the workplaces stand, and their way in: clear of every wall and counter
+  for (const k in B.stands) { const S = B.stands[k], list = k === 'market' ? B.hall.solids : rooms.rooms.find((r) => r.key === k).solid, rnd = k === 'market' ? [] : rooms.rooms.find((r) => r.key === k).round; let worst = 9; const way = S.path;
+    for (let i = 1; i < way.length; i++) for (let t = 0; t <= 1; t += 0.05) { const x = way[i - 1].x + (way[i].x - way[i - 1].x) * t, z = way[i - 1].z + (way[i].z - way[i - 1].z) * t; for (const b of list) { const dx = x - b.x, dz = z - b.z, C = Math.cos(b.rot), Q = Math.sin(b.rot), u = Math.abs(dx * C - dz * Q) - b.hw, v = Math.abs(dx * Q + dz * C) - b.hd; worst = Math.min(worst, Math.max(u, v)); } for (const q of rnd) worst = Math.min(worst, Math.hypot(x - q.x, z - q.z) - q.r); }
+    ok(worst > 0.12, `${k}: ${S.who}'s way in is clear`, +worst.toFixed(2)); const cust = k === 'market' ? B.hall.at : rooms.rooms.find((r) => r.key === k).at, d = Math.hypot(S.at.x - cust.x, S.at.z - cust.z); ok(d > 1 && d < 2.9, `${k}: ${S.who} faces who comes in`, +d.toFixed(2)); }
 }
 ok(its.some((o) => o.id === 'chandlery-in'), 'the chandlery opens at its counter too');
 { // the keepers and the guests (town-indoors.js)

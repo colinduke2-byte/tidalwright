@@ -42,6 +42,7 @@ import { greenOf, buildGreenSteps, buildGreenFar } from './town-green.js';   // 
 import { leafTarget, leafMeshes } from './town-leaves.js';   // the town's trees, hedges and garden plants as leaf cards
 import { FRONTS, createFronts } from './town-fronts.js';   // what is seen through the windows of those you do not walk into
 import { ROOMS, roomsSteps } from './town-rooms.js';   // the inn, the shop and two homes, furnished, to walk into
+import { createHall, standsOf } from './work-rooms.js';   // the market hall you walk into, and where the people of the workplaces stand
 import { createIndoors } from './town-indoors.js';      // the keeper behind each counter and the inn's guests
 import { splitSolid, splitLamp, createLod } from './town-lod.js';   // the near town by areas, and its small things only as far as they are seen
 import { createTownLights, bakeLamplight, lamplightMaterial, hazed, lampWave, duskPhase, stormDark } from './town-light.js';   // the town at night: windows by the hour, lamplight on the streets and walls
@@ -274,6 +275,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     }
     for (const spec of TP.BUILDINGS) {
       const f = yield* place(spec); if (!f) continue;
+      if (ROOMS[spec.key] || spec.kind === 'market') f.y = Math.max(f.y, f.hi);   // (what is walked into: no turf over its floor)
       if (spec.kind === 'cottage') cottages[+spec.key.slice(7)] = f; else B[spec.key] = f;
     }
     for (let i = 0; i < cottages.length; i++) if (!cottages[i]) cottages[i] = null;
@@ -577,11 +579,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     yield 'street';
     // ── the buildings, each with its plot, steps, windows, spill of light and roof
     const mkFlat = (x, y, z, yaw) => P.at(x, y, z, yaw);
-    const roomed = [];   // the houses with a room to walk into (town-rooms.js)
+    let hallAt = -1; const roomed = [];   // the houses with a room to walk into (town-rooms.js)
     const house = function* (key) {
       const sp = specs.find((q) => q.key === key); if (!sp) return null;
       const f = sp.f, mark = Kit.markOf(Kt), cs = Math.cos(f.ry), sn = Math.sin(f.ry); Kt.key = key;
-      if (sp.s.market) { boxes.push(Kit.marketHall(Kt, f, sp.s.seed)); return { f, sp, mark, cs, sn, hid: -1 }; }
+      if (sp.s.market) { hallAt = boxes.length; boxes.push(Kit.marketHall(Kt, f, sp.s.seed)); return { f, sp, mark, cs, sn, hid: -1 }; }
       const box = yield* Kit.buildHouseSteps(Kt, f, { ...sp.s, ...Dress.kitOptions(key), room: ROOMS[key], show: !!FRONTS[key] }, over); if (over()) yield 'house'; yield* Dress.dressHouseSteps(Kt, f, sp, box, obstacles, over);
       const ri = boxes.length; boxes.push(box); const pl = box.plot; if (ROOMS[key]) roomed.push({ key, f, box, kind: ROOMS[key], from: ri });
       boxes.push({ x: f.x + pl.cx * cs + pl.cz * sn, z: f.z - pl.cx * sn + pl.cz * cs, hw: pl.hw, hd: pl.hd, rot: f.ry, top: f.y });
@@ -868,11 +870,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     KT = null; yield* sendSteps(grp);   // its big arrays go to the card a piece a frame
     // a house with a room stops the walker at its walls and its furniture, not at its front (the lamplight above was baked against the whole house)
     const streetBoxes = boxes.slice(), streetObs = obstacles.slice();   // (what the townsfolk walk round: none of them goes into a room, and to them the house is one block)
-    for (const [i, q] of [...roomed.entries()].reverse()) { boxes.splice(q.from, 2, ...rooms.rooms[i].solid); obstacles.push(...rooms.rooms[i].round); }
-    grp.add(rooms.group); const fronts = createFronts({ B: L.B, wins: Kt.wins, glass: glassL.geo, lit: (key) => { if (key === 'slipShed') { const h = hrs(); return h > 16 && h < 21.8; } const c = TL.chan.get(key + '|door'); return c != null && TL.valueOf(c) > 0.3; } }); grp.add(fronts.group);
+    const hall = hallAt >= 0 ? createHall(L.B.market) : null, swap = [...roomed.map((q, i) => [q.from, 2, rooms.rooms[i].solid]), ...(hall ? [[hallAt, 1, hall.solids]] : [])].sort((a, b) => b[0] - a[0]);
+    for (const [at, n, solid] of swap) boxes.splice(at, n, ...solid); for (const r of rooms.rooms) obstacles.push(...r.round);
+    grp.add(rooms.group); const fronts = createFronts({ B: L.B, hall, wins: Kt.wins, glass: glassL.geo, lit: (key) => { if (key === 'slipShed') { const h = hrs(); return h > 16 && h < 21.8; } const c = TL.chan.get(key + '|door'); return c != null && TL.valueOf(c) > 0.3; } }); grp.add(fronts.group);
     const indoors = createIndoors({ parent: group, rooms, player, camera, FA, buildCharacterSteps, createAnimator, hour: hrs }); obstacles.push(...indoors.obstacles);
     yield* folkGen();   // the townsfolk, two ledger steps a rig, the first time the town is built (P2-07: they were built at boot)
-    return { roof, ashore, lod, leaves, rooms, fronts, indoors, streetObs, streetBoxes, lampParts, lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
+    return { roof, ashore, lod, leaves, rooms, fronts, hall, stands: standsOf(L.B, rooms.rooms), indoors, streetObs, streetBoxes, lampParts, lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
   }
   const hashN = (a, b) => Kit.hash(a, b, 4);
   // The near town's light points (one Points draw): its own lanterns (owner -1, from KT), then the windows and the lift of the far
@@ -985,7 +988,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     built.leaves.dispose(); built.indoors.dispose(); built.rooms.dispose(); built.fronts.dispose(); for (const c of built.lod.chunks) c.geo.dispose(); built.lampMesh.geometry.dispose(); built.mesh.geometry.dispose(); built.shadowProxy.geometry.dispose(); built.glassL.geo.dispose(); built.glowL.geo.dispose(); built.sprL.geo.dispose(); built.sprL.refl.geo.dispose(); built.doorGeo.dispose();
     built.grp.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); disposeMoored(built.boats); built.ashore?.dispose();
     for (const d of disposables) d.dispose(); disposables.length = 0;
-    built = null; DAY.drop(); FCTX.benches = FCTX.lamps = null;
+    built = null; insideOf = null; DAY.drop(); FCTX.benches = FCTX.lamps = null;
     for (const F of folk) { group.remove(F.rig.root); F.on = false; }
   }
 
@@ -997,7 +1000,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const wh = world.walkHeight.bind(world), on = world.obstaclesNear, bn = world.boxesNear;
     const inTown = (x, z) => !!L && Math.abs(x - L.centre.x) < 420 && Math.abs(z - L.centre.z) < 420, near = (x, z) => !!built && inTown(x, z);
     world.walkHeight = (x, z) => {
-      if (built && inTown(x, z)) { const y = built.rooms.walkAt(x, z); if (y != null) return y; }   // the floors, doorsteps and steps of the rooms (town-rooms.js)
+      if (built && inTown(x, z)) { const y = built.rooms.walkAt(x, z) ?? (built.hall ? built.hall.walkAt(x, z) : null); if (y != null) return y; }   // the floors, doorsteps and steps of the rooms (town-rooms.js)
       if (inTown(x, z)) for (const s of built ? built.walk : layoutWalk()) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y;   // (the layout's quay until the town is built)
       return wh(x, z) + (inTown(x, z) && onPaving(x, z) ? PAVE_H : 0);   // on the setts, not in them: they stand proud of the ground
     };
@@ -1047,6 +1050,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   // should this person be indoors by now? (They set off early enough to get to the door by their bedtime: F.lead, in hours.)
   const wantIn = (F, h) => h >= F.d.bed - F.lead || h < F.d.rise;
   // town-day.js: the plan of the day, storms, whom they notice and what they make of a big fish or a fine boat (the hooks are in updateFolk)
+  /** At their work inside: the place to stand, as a route's target; or null. */
+  const workAt = (F) => { const S = standOf(F); if (!S) return null; FA.release(F); F.goal.x = S.at.x; F.goal.z = S.at.z; return { x: S.at.x, z: S.at.z, stand: S }; };
   const DAY = createDay({ state, player, boat, get, FA, folk, ground: (x, z) => (world.walkHeight ? world.walkHeight(x, z) : world.groundAt(x, z)), town: () => ({ L, built }), route: (F, s) => routeTo(F, s) });
   const doorNow = (F) => F.door ?? homeDoor(F);
   const mustIn = (F, h) => wantIn(F, h) || (F.kind === 'in' && DAY.slotDoor(F, homeDoor(F)) === doorNow(F)) || DAY.stormIn(F);
@@ -1068,10 +1073,10 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (wantIn(F, h)) F.st = 'in';   // already in for the night
     else if (DAY.stormIn(F)) { F.st = 'in'; F.door = DAY.stormDoor(F, homeDoor(F)); }
     else if (F.kind === 'in') { F.st = 'in'; F.door = DAY.slotDoor(F, homeDoor(F)); }
-    else { const q = DAY.target(F, h); F.x = q.x; F.z = q.z; }
+    else { const q = workAt(F) || DAY.target(F, h); F.x = q.x; F.z = q.z; if (q.stand) F.yaw = q.stand.yaw; }
     if (F.st === 'in') { F.inside = true; enterAt(F); }
     F.y = world.groundAt(F.x, F.z); F.rig.root.visible = false;
-    if (!F.it) { F.it = { id: 'folk-' + F.d.id, x: F.x, z: F.z, r: 2.2, label: `E talk to ${F.d.name}`, enabled: () => F.on && !F.inside && !!built, use: () => talk(F) }; state.addInteractable(F.it); }
+    if (!F.it) { F.it = { id: 'folk-' + F.d.id, x: F.x, z: F.z, r: 2.2, label: `E talk to ${F.d.name}`, enabled: () => F.on && !F.inside && !!built && (!F.housed || built.rooms.inside === F.housed.room), use: () => talk(F) }; state.addInteractable(F.it); }
   }
   function onBuilt() {
     for (const F of folk) { group.add(F.rig.root); F.on = false; F.inside = true; F.rig.root.visible = false; F.goal.x = F.goal.z = 0; FA.release(F); }
@@ -1096,11 +1101,18 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function routeTo(F, s) {
     F.path.length = 0;
     if (F.via) { F.path.push({ x: F.via.x, z: F.via.z, tight: true }); F.via = null; }   // up from a bench the way they sat down
-    lanes(netPath(nearestNode(F.x, F.z), nearestNode(s.x, s.z)), F.seed, built.streetObs, F.path);   // folk-acts.js: each walks their own side of the street, not in single file
+    let x0 = F.x, z0 = F.z; const at = standIn(F), W = s.stand;   // at work in a room or behind the market's counter: out the way they came in
+    if (at) { let k = 0, d = 1e9; at.path.forEach((p, i) => { const e = Math.hypot(p.x - x0, p.z - z0); if (e < d) { d = e; k = i; } }); if (at === W) { F.path.push(...at.path.slice(Math.min(k + 1, at.path.length - 1))); return; } if (d < 0.3 && k) k--; for (; k >= 0; k--) F.path.push(at.path[k]); x0 = at.path[0].x; z0 = at.path[0].z; }
+    if (W) s = W.path[0];
+    lanes(netPath(nearestNode(x0, z0), nearestNode(s.x, s.z)), F.seed, built.streetObs, F.path);   // folk-acts.js: each walks their own side of the street, not in single file
     if (s.via) F.path.push({ ...clearOfProps(s.via), exact: true });   // folk-acts.js: a bench seat is stepped into from its open side
-    F.path.push(s.tight ? s : clearOfProps(s));
+    if (W) F.path.push(...W.path); else F.path.push(s.tight ? s : clearOfProps(s));
     if (!measuring) DAY.round(F.path, F.x, F.z);
   }
+  /** The workplace somebody is in or on the way in or out of (work-rooms.js), or null. */
+  const standIn = (F) => { if (built.stands) for (const k in built.stands) if (built.stands[k].holds(F.x, F.z)) return built.stands[k]; return null; };
+  /** Theirs for this part of the day: they do its work in there. */
+  const standOf = (F) => { const S = F.kind === 'work' && built.stands ? built.stands[F.place] : null; return S && S.who === F.d.id ? S : null; };
   // nobody stands inside a table, a barrel, the hull on the slip or a lamp post: move a stop out to the nearest clear ground
   function clearOfProps(s) {
     let x = s.x, z = s.z;
@@ -1185,7 +1197,10 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     for (let i = 0; i < doorList.length; i++) { const D = doorList[i]; D.want = false; D.inside = 0; D.lit = false; }
     for (const F of folk) {
       if (!F.on) continue;
-      const bed = wantIn(F, h), blow = DAY.stormIn(F);
+      const S = F.stand = standIn(F); F.housed = S && S.room && F.st === 'out' ? S : null;   // in a room of their work: seen while it is, and out of the weather
+      if (S && S.door) { if (F.path.length ? F.path[0].stand && (F.x - S.door.x) ** 2 + (F.z - S.door.z) ** 2 < 2.6 * 2.6 : false) S.door.want = true; if (F.st === 'out') { S.door.inside++; if (h > 15.5 || h < 8 || DAY.storm) S.door.lit = true; } }
+      else if (F.path.length && F.path[0].stand && F.path[0].stand.door && (F.x - F.path[0].stand.door.x) ** 2 + (F.z - F.path[0].stand.door.z) ** 2 < 2.6 * 2.6) F.path[0].stand.door.want = true;
+      const bed = wantIn(F, h), blow = DAY.stormIn(F) && !F.housed;
       if (bed && F.door && F.st === 'in') { F.door = null; enterAt(F); }   // bedtime behind another door: unseen, they are home
       const HD = doorNow(F);
       // in the evening: how long does the walk home take from here? (checked each second, whatever they are doing) Set off that long before bedtime
@@ -1220,7 +1235,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         if (F.talkT > 0) { F.talkT -= dt; F.yaw = turnTo(F.yaw, Math.atan2(px - F.x, pz - F.z), dt * 4); }
         else if (F.re.on) { /* looking at your fish, or your boat: town-day.js sees it through */ }
         else {
-          const ty = DAY.turnsTo(F); if (ty !== null) F.yaw = turnTo(F.yaw, ty, dt * 1.8);
+          const ty = DAY.turnsTo(F); if (ty !== null) F.yaw = turnTo(F.yaw, ty, dt * 1.8); else if (S && standOf(F) === S) F.yaw = turnTo(F.yaw, S.yaw, dt * 3);
           if (bed) goIn(F, homeDoor(F));
           else if (blow) goIn(F, DAY.stormDoor(F, homeDoor(F)));
           else if (lampTime(F, h)) {   // the lamplighter's round
@@ -1228,7 +1243,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
           } else if ((F.planT -= dt) <= 0 && ((F.planT = 0.5), DAY.plan(F, h))) {   // the next thing in their day
             const to = DAY.slotDoor(F, homeDoor(F));
             if (to) { FA.release(F); goIn(F, to); }
-            else { const q = DAY.target(F, h); if (!q.here && Math.hypot(q.x - F.x, q.z - F.z) > 0.7) routeTo(F, q); F.wait = 12 + (F.seed * 7 % 9) * 1.5; }
+            else { const q = workAt(F) || DAY.target(F, h); if (!q.here && Math.hypot(q.x - F.x, q.z - F.z) > (q.stand ? 0.3 : 0.7)) routeTo(F, q); F.wait = 12 + (F.seed * 7 % 9) * 1.5; }
           } else if ((F.wait -= dt) <= 0) F.wait = 16 + ((F.seed * 7 + state.g.day) % 9) * 2.5;   // a breather, then on with it (F.rest: folk-acts.js)
         }
         if (F.S.act !== 'sit' && !F.re.on) makeRoom(F, player.mode === 'walk' && !(F.talkT > 0) ? player.position : null, dt, room);
@@ -1257,7 +1272,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         // evening plans change if the clock jumps: a long sleep, a time skip
         if (F.st === 'toDoor' && !p.tight && !mustIn(F, h)) { F.st = 'out'; F.door = null; F.slot = -1; F.path.length = 0; }
       }
-      F.rig.root.visible = !F.inside;
+      F.rig.root.visible = !F.inside && (!F.housed || F.housed.room.mesh.visible);
       if (F.inside) continue;
       F.y = world.walkHeight ? world.walkHeight(F.x, F.z) : world.groundAt(F.x, F.z);
       // the doorstep: stone steps rise to the sill, so climb them (the ground under them is the hillside)
@@ -1289,10 +1304,9 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const r = rooms.rooms[i], D = r.f.door, cs = Math.cos(D.ry), sn = Math.sin(D.ry), back = 0.12; r.board = on;
     _de.set(0, D.ry, 0); _dq.setFromEuler(_de); _dp.set(D.x - 0.52 * cs - back * sn, D.y, D.z + 0.52 * sn - back * cs); _dm.compose(_dp, _dq, on ? _rs.set(1.04, 2.12, 0.02) : _rs.set(1e-4, 1e-4, 1e-4)); im.setMatrixAt(rooms.first + i, _dm);
   }
-  let indoors = false;
+  let indoors = false, insideOf = null;   // the room or the hall the player is in
   function updateRooms() {
-    const R = built.rooms, P = player && player.mode === 'walk' ? player.position : null, now = R.update(player && player.position, clamp((SHARED.night.value - 0.15) / 0.5, 0, 1));
-    built.fronts.update(player && player.position, clamp((SHARED.night.value - 0.15) / 0.5, 0, 1));
+    const R = built.rooms, P = player && player.mode === 'walk' ? player.position : null, dark = clamp((SHARED.night.value - 0.15) / 0.5, 0, 1), room = R.update(player && player.position, dark), now = built.fronts.update(player && player.position, dark) || room; insideOf = now;
     let dirty = false; R.rooms.forEach((r, i) => { if (r.board === r.mesh.visible) { setRoomBoard(built.doorIM, R, i, !r.mesh.visible); dirty = true; } if (P && (r === now || r.near < 2.3)) r.f.door.want = true; });
     const inn = !!(now && P); if (inn !== indoors) { indoors = inn; SHARED.indoors.value = inn ? 1 : 0; get('audio')?.setIndoors?.(inn); }   // no rain in the room, and the sea and the wind through the walls
     return dirty;
@@ -1349,7 +1363,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     lampMat.color.setScalar(glow * air); glowMat.color.setScalar(air);
     // pools of lamplight on what moves and on the water: borrow the home island's lamp slots (1 to 3) while we are far from home
     if (glow <= 0 || Math.hypot(cx, cz) <= 1200) return;   // (sky.js puts them out again itself)
-    SO.dt = dt; SO.glow = glow; SO.room = !!built.rooms.inside; SO.lamps = built.rooms.inside ? built.rooms.inside.lamps : built.lampsAll; SO.dusk = night; SO.base = stormK; TL.slots(SO);
+    SO.dt = dt; SO.glow = glow; SO.room = !!insideOf; SO.lamps = insideOf ? insideOf.lamps : built.lampsAll; SO.dusk = night; SO.base = stormK; TL.slots(SO);
   }
 
   // ───────────────────────── trading sails ─────────────────────────
@@ -1407,6 +1421,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (L.spots.tavern) { const r = built && built.rooms.rooms.find((q) => q.kind === 'inn' && q.at), at = r ? r.at : L.spots.tavern; add({ id: 'tavern', x: at.x, z: at.z, r: r ? 2 : 3.4, label: 'E go into the Gull and Anchor', use: () => openPanel('tavern') }); }   // at the bar: the door you just walk through (the words are the approved ones)
     if (L.spots.chandlery) add({ id: 'chandlery', x: L.spots.chandlery.x, z: L.spots.chandlery.z, r: 3, label: 'E open the chandlery', use: () => openPanel('chandlery') });
     { const r = built && built.rooms.rooms.find((q) => q.kind === 'shop'); if (r && r.at) add({ id: 'chandlery-in', x: r.at.x, z: r.at.z, r: 1.7, label: 'E open the chandlery', use: () => openPanel('chandlery') }); }   // at Elowen's counter
+    if (built && built.hall) add({ id: 'market-in', x: built.hall.at.x, z: built.hall.at.z, r: 1.7, label: 'E open the quay market', enabled: () => !!get('cooking')?.open, use: () => get('cooking').open('quay') });   // at the fish market's counter: the panel of the cart by the quay
     if (L.spots.slip) add({ id: 'shipwright', x: L.spots.slip.x, z: L.spots.slip.z, r: 3.4, label: 'E talk to the shipwright', use: () => openYard() });
     if (L.spots.slipShed) add({ id: 'shipwright-shed', x: L.spots.slipShed.x, z: L.spots.slipShed.z, r: 3, label: 'E talk to the shipwright', use: () => openYard() });
     if (L.look) add({ id: 'telescope', x: L.look.tel.x, z: L.look.tel.z, r: 2.2, label: 'E look through the telescope', use: () => scope.enter() });
@@ -1815,7 +1830,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     get moored() { return built && built.boats ? built.boats : null; },
     get voyage() { return currentVoyage(); }, setVoyage(v) { voyage = v; },
     /** For the camera boom (index.html): the walls and the ceiling of the room the player stands in (town-rooms.js). */
-    solidAt: (x, y, z) => !!built && !!player && built.rooms.solidAt(player.position, x, y, z), get room() { return built && built.rooms.inside ? built.rooms.inside.kind : null; },
+    solidAt: (x, y, z) => !!built && !!player && (built.rooms.solidAt(player.position, x, y, z) || (!!built.hall && built.hall.solidAt(player.position, x, y, z))), get room() { return built && insideOf ? insideOf.kind || insideOf.key : null; },
     computeLayout: () => (L = computeLayout()), scopeTargets: () => (L ? scopeTargets() : []),
     get lights() { return TL; }, get farParts() { return far; },   // (tests)
   };
