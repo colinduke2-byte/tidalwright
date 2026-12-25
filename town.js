@@ -276,6 +276,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     for (const spec of TP.BUILDINGS) {
       const f = yield* place(spec); if (!f) continue;
       if (ROOMS[spec.key] || spec.kind === 'market') f.y = Math.max(f.y, f.hi);   // (what is walked into: no turf over its floor)
+      if (spec.key === 'office') f.run = 0.3;   // (its steps are one more, and end where they did: off the paving)
       if (spec.kind === 'cottage') cottages[+spec.key.slice(7)] = f; else B[spec.key] = f;
     }
     for (let i = 0; i < cottages.length; i++) if (!cottages[i]) cottages[i] = null;
@@ -587,7 +588,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const box = yield* Kit.buildHouseSteps(Kt, f, { ...sp.s, ...Dress.kitOptions(key), room: ROOMS[key], show: !!(FRONTS[key] || SEEN[key]) }, over); if (over()) yield 'house'; yield* Dress.dressHouseSteps(Kt, f, sp, box, obstacles, over);
       const ri = boxes.length; boxes.push(box); const pl = box.plot; if (ROOMS[key]) roomed.push({ key, f, box, kind: ROOMS[key], from: ri });
       boxes.push({ x: f.x + pl.cx * cs + pl.cz * sn, z: f.z - pl.cx * sn + pl.cz * cs, hw: pl.hw, hd: pl.hd, rot: f.ry, top: f.y });
-      if (doorsAcc && f.door) { doorsAcc.push({ f, col: sp.s.door ? new THREE.Color().setRGB(...sp.s.door) : C('#2f5f7a') }); f.door.stair = (f.nSteps ?? 0) * 0.36 + 0.9; }
+      if (doorsAcc && f.door) { doorsAcc.push({ f, col: sp.s.door ? new THREE.Color().setRGB(...sp.s.door) : C('#2f5f7a') }); f.door.stair = (f.nSteps ?? 0) * (f.run ?? 0.36) + 0.9; }
       if (DOOR_LAMPS[key]) {   // a small lantern on the wall by the door
         const lx = (sp.s.doorX ?? 0) + DOOR_LAMPS[key], lz = f.d / 2 + 0.01, m0 = Kit.markOf(Kt); Kt.P.at(f.x + lx * cs + lz * sn, f.y + 2.14, f.z - lx * sn + lz * cs, f.ry); Kt.G.at(f.x + lx * cs + lz * sn, f.y + 2.14, f.z - lx * sn + lz * cs, f.ry);
         Kit.prop.doorLantern(Kt.P, Kt.G); const p = Kt.P.W([0, 0.02, 0.27]); Kit.lightPoint(Kt, p[0], p[1], p[2], 0.42, Kit.LIGHTS.lamp.map((c) => c * 0.7)); Kit.winRange(Kt, m0, 'lantern', -1); Kt.doorLamps.push({ x: p[0], y: p[1], z: p[2], key });

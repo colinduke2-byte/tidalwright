@@ -76,6 +76,8 @@ for (const r of rooms ? rooms.rooms : []) {
     ok(worst > 0.12, `${k}: ${S.who}'s way in is clear`, +worst.toFixed(2)); const cust = k === 'market' ? B.hall.at : rooms.rooms.find((r) => r.key === k).at, d = Math.hypot(S.at.x - cust.x, S.at.z - cust.z); ok(d > 1 && d < 2.9, `${k}: ${S.who} faces who comes in`, +d.toFixed(2)); }
 }
 ok(its.some((o) => o.id === 'chandlery-in'), 'the chandlery opens at its counter too');
+for (const [id, key, label] of [['shipwright-in', 'slipShed', 'E talk to the shipwright'], ['board-in', 'office', 'E read the job board']]) { const o = its.find((q) => q.id === id), r = rooms.rooms.find((q) => q.key === key); ok(o && o.label === label && rooms.roomAt(o.x, r.f.y + 0.1, o.z) === r, `${key}: its business is done inside`, o && o.label); }
+ok(['shipwright', 'shipwright-shed', 'board-gull'].every((id) => its.some((o) => o.id === id)), 'and outside as before');
 { // the keepers and the guests (town-indoors.js)
   const IN = await import('../../town-indoors.js'), inn = rooms.rooms.find((r) => r.kind === 'inn'), q = its.find((o) => o.id === 'tavern'); ok(q && Math.hypot(q.x - inn.at.x, q.z - inn.at.z) < 0.01 && rooms.roomAt(q.x, inn.f.y + 0.1, q.z) === inn, 'the inn opens at its bar, not at its door');
   for (const r of rooms.rooms) { const who = B.indoors.people.filter((p) => p.r === r); if (!who.length) continue;

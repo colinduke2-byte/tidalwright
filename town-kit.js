@@ -459,7 +459,7 @@ export function plot(K, f, s) {
   };
   edge(x0, x1, z1, 'x', 1); edge(x0, x1, z0, 'x', -1); edge(z0, z1, x1, 'z', 1); edge(z0, z1, x0, 'z', -1);
   // steps from the door down to the ground, each tread following the ground until it is flush
-  const rise = 0.22, run = 0.36; let n = 0; const treads = [];
+  const rise = 0.22, run = f.run ?? 0.36; let n = 0; const treads = [];
   for (let i = 0; i < 24; i++) {
     const lz = z1 + 0.18 + i * run, topY = top - (i + 1) * rise, g = gy(K, doorX, lz) - f.y;
     if (g > topY - 0.02) break;
