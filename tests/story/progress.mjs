@@ -149,8 +149,8 @@ function newState(hour = 12) {
   const I = { cliffs: { x: -1600, z: -3300 }, home: { x: 0, z: 0 }, atoll: { x: 1900, z: -1300 }, cays: { x: 4300, z: -300 }, mangrove: { x: 2300, z: 2500 } };
   // the events that finish each kind of step
   const evFor = (S, k) => S.k === 'catch' ? { type: 'catch', sp: S.sp, method: S.method || 'rod', x: 0, z: 0 }
-    : S.k === 'release' ? { type: 'release', sp: S.sp } : S.k === 'photo' ? { type: 'photo', key: S.key, stars: 3 }
-    : S.k === 'spot' ? { type: 'spot', bird: S.bird, t: k * 10 } : S.k === 'haul' ? { type: 'catch', sp: S.sp || 'bluecrab', method: 'trap', x: S.apart ? 40 : 2, z: 0 } : null;
+    : S.k === 'release' ? { type: 'release', sp: S.sp, method: S.method } : S.k === 'photo' ? { type: 'photo', key: S.key, stars: 3 }
+    : S.k === 'spot' ? { type: 'spot', bird: S.bird, t: k * 10 } : S.k === 'haul' ? { type: S.apart ? 'pot' : 'catch', sp: S.sp || 'bluecrab', method: 'trap', x: S.apart ? 40 : 2, z: 0 } : null;
   let walked = 0;
   const { WHEN } = await import('../../quests-more.js');   // the later 26 are played both ways in tests/quests/walk-node.mjs
   for (const Q of QUESTS.filter((q) => !WHEN[q.id])) for (const c of ['a', 'b']) {
@@ -167,7 +167,7 @@ function newState(hour = 12) {
       const rec = st.g.quests.a[Q.id], S0 = Q.steps[rec.s], S = stepOf(Q, rec);
       if (S0 && S0.k === 'choose') { qs.choose(Q.id, c); continue; }
       if (!S) { qs.update(1); continue; }
-      if (S.k === 'at') { pl.mode = S.on === 'land' ? 'walk' : S.on === 'water' ? 'swim' : 'helm'; rowing.out = S.on === 'row'; qs.update(1); continue; }
+      if (S.k === 'at') { pl.mode = S.on === 'land' ? 'walk' : S.on === 'water' || S.on === 'swim' ? 'swim' : 'helm'; rowing.out = S.on === 'row'; qs.update(1); continue; }
       const ev = evFor(S, guard); if (!ev) break;
       if (S.night && !st.isNight()) break;
       qs.event(ev); qs.update(1);
