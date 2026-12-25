@@ -17,6 +17,7 @@ let fails = 0;
 const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !== '' ? ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)) : ''}`); if (!c) fails++; };
 const stub = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : stub()), apply: () => stub() });
 
+const GROUND = Object.fromEntries(['walkHeight', 'obstaclesNear', 'boxesNear', 'ensureWalkAt'].map((k) => [k, W[k]]));
 /** A town of its own: the game around it is stubs, but the clock, the weather, the player, the boat and the events are real enough. */
 function makeTown() {
   const on = {}, g = { found: {}, time: 0, day: 1 };
@@ -25,7 +26,8 @@ function makeTown() {
   const weather = { state: { rain: 0, storm: 0, kind: 'calm' } }, player = { mode: 'walk', position: new THREE.Vector3() }, boat = { position: new THREE.Vector3(), heading: 0, speed: 0 };
   const camera = new THREE.PerspectiveCamera();
   globalThis.__tw = { weather };
-  const world = Object.create(W); world.__townInstalled = false;   // each town wraps the ground for itself
+  const world = Object.create(W); world.__townInstalled = false;   // each town wraps the ground for itself (in properties of its own: set through W, each town's paving came to lie on the last one's)
+  for (const k of ['walkHeight', 'obstaclesNear', 'boxesNear', 'ensureWalkAt']) Object.defineProperty(world, k, { value: GROUND[k], writable: true, configurable: true });
   const T = createTown({ scene: new THREE.Scene(), world, state, player, boat, camera, cam: null, net: null, get: (k) => (k === 'weather' ? weather : null) });
   T.install();
   return { T, state, g, weather, player, boat, camera, world, t: 0 };
@@ -57,7 +59,7 @@ function watch(S, secs, each = null, out = null) {
       const place = f.inside ? 'in' : f.path.length ? 'walk' : near(L, f.x, f.z), act = f.fa.want ?? '-', lg = (out.log[id] ||= []);
       const key = place === 'walk' || place === 'in' ? place : place + ':' + (act === 'listen' ? 'talk' : act);
       if (!lg.length || lg[lg.length - 1][1] !== key) lg.push([h, key]);
-      if (f.inside) { last[k].t = 0; last[k].v = false; continue; }
+      if (f.inside) { last[k].t = 0; last[k].v = false; continue; } if (f.housed) out.housed = (out.housed ?? 0) + 1;
       { const q = last[k], hop = Math.hypot(f.x - (q.px ?? f.x), f.z - (q.pz ?? f.z)); if (q.v && DT === 0.5 && (hop + (q.hop ?? 0)) > (out.fast ?? 0)) { out.fast = hop + (q.hop ?? 0); out.fastWho = id + ' ' + clock(h) + ' ' + act; } q.hop = q.v ? hop : 0; q.v = true; q.px = f.x; q.pz = f.z; }   // m in the last second
       out.outdoors++;
       if ((act === 'sit' || act === 'eat') && !f.path.length) add(out.sat, h < 16 ? 'day' : 'evening');
@@ -226,8 +228,12 @@ const fine = (S, secs, each) => { for (let i = 0; i < secs * 20; i++) { step(S, 
     return { onlookers: n, cador: cad, bollard, edge: +edge.toFixed(2) };
   };
   idleAt(11.4); const small = bring(0); ok(small.onlookers >= 1 && small.onlookers <= 2 && small.cador && small.bollard && small.edge >= 1.05, 'your boat comes in: one or two watch, the ferry hand is at the bollard, the edge is clear', small);
+  { const m = byId(S, 'morwenna'); fine(S, 70); ok(m.stand && m.stand.key === 'office' && !m.path.length && !m.re.on, 'and the harbour master, who came out to see her in, is back at her desk', { in: m.stand && m.stand.key, legs: m.path.length }); }
   idleAt(11.4); const big = bring(3); ok(big.onlookers >= 2 && big.onlookers <= 3, 'a big new boat draws two or three', big);
   S.player.mode = 'walk'; S.player.position.set(L.centre.x + 200, 0, L.centre.z + 200); S.boat.position.set(0, 0, 0);
+  { // the last one in takes what they carried with them (a writing board was left standing in the air of the empty office)
+    const o = L.B.office, held = () => S.T.folk.filter((f) => f.fa.drawn); idleAt(11); S.camera.position.set(o.x, o.y + 1.5, o.z); fine(S, 1); const day = held().length, wrong = held().filter((f) => f.inside).length;
+    setHour(S, 7, 23.9); step(S); fine(S, 2); ok(day > 0 && !wrong && !held().some((f) => f.inside), 'nothing in their hands is left behind when they are in for the night', { day, night: held().filter((f) => f.inside).map((f) => f.d.id) }); S.camera.position.set(L.centre.x + 200, 30, L.centre.z + 200); }
   clean(watch(S, 200), 'after all that');
 }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');

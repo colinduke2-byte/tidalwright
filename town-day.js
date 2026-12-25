@@ -42,7 +42,7 @@ export const PLAN = {
   cador: [[0, 'quayEnd', W], [9.2, 'quayRoot', W], [10.6, 'quayEnd', W], [12.1, 'tavern', E], [13.5, 'quayRoot', W], [14.9, 'quayRoot', C], [15.9, 'quayEnd', W], [17.7, 'tavern', V]],
   treve: [[0, 'slip', W], [9.7, 'head', C], [11.6, 'tavern', E], [13.0, ['quayEnd', W], ['slip', W]], [15.6, 'slip', W], [16.5, 'slip', C], [17.7, ['slip', W], ['tavern', V]]],
   nance: [[0, 'school', W], [12.1, 'school', I], [13.2, ['square', W], ['school', W]], [15.2, 'quayEnd', W], [18.2, 'quayRoot', W]],
-  quayle: [[0, 'aquarium', W], [8.0, 'museum', W], [9.7, 'square', C], [12.0, 'square', E], [13.3, 'aquarium', W], [14.7, ['quayEnd', W], ['head', W]], [17.3, 'tavern', V]],
+  quayle: [[0, 'aquarium', W], [8.0, 'museum', W], [9.7, 'square', C], [12.0, 'square', E], [13.3, 'museum', W], [14.7, ['quayEnd', W], ['head', W]], [16.2, 'museum', W], [17.3, 'tavern', V]],
 };
 
 const hash = (a, b, c = 0) => { let h = Math.imul(a + 1, 0x9E3779B1) ^ Math.imul(b + 7, 0x85EBCA6B) ^ Math.imul(c + 3, 0xC2B2AE35); h = Math.imul(h ^ (h >>> 15), 0x2C1B3C6D); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
@@ -186,6 +186,7 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
     const { L, built: P } = town(); if (!P || of === P) return; of = P; heights.clear();
     T.obstacles = P.streetObs ?? P.obstacles; T.boxes = P.streetBoxes ?? P.boxes; T.nodes = L.net.nodes; T.adj = L.net.adj;
     T.keep.length = 0; for (const u of [L.boardAt, L.spots.chandlery, L.look && L.look.tel]) if (u) T.keep.push({ x: u.x, z: u.z, r: 2.95 });
+    if (P.hall) { const f = P.hall.f; T.keep.push({ x: f.x + 4.2 * Math.sin(f.ry), z: f.z + 4.2 * Math.cos(f.ry), r: 1.9 }); }   // the steps up to the fish market
     if (L.spots.tavern) T.keep.push({ x: L.spots.tavern.x, z: L.spots.tavern.z, r: 1.5 });   // the tavern's step, where the door is used
     for (const u of [L.spots.slip, L.spots.slipShed, L.spots.office]) if (u) T.keep.push({ x: u.x, z: u.z, r: 2.0 });   // the shipwright's and the office's: used with E, or waited at for a favour (a walker halts up to 0.6 m short of a place)
     for (const k in L.doors) T.keep.push({ x: L.doors[k].fx, z: L.doors[k].fz, r: 0.9 });     // and every other doorstep
@@ -256,8 +257,8 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
   }
 
   // ---- what they make of a fish or a boat
-  const idle = (F) => F.on && !F.inside && F.st === 'out' && !F.re.on && !(F.talkT > 0) && !F.path.length && !FA.seatOf(F);
-  const near = (F) => (F.path.length === 0 || !F.path[0].tight) && F.on && !F.inside && F.st === 'out' && !F.re.on && !(F.talkT > 0) && !FA.seatOf(F);
+  const idle = (F) => F.on && !F.inside && !F.stand && F.st === 'out' && !F.re.on && !(F.talkT > 0) && !F.path.length && !FA.seatOf(F);
+  const near = (F) => (F.path.length === 0 || !F.path[0].tight) && F.on && !F.inside && !F.stand && F.st === 'out' && !F.re.on && !(F.talkT > 0) && !FA.seatOf(F);
   function start(F, x, z, act, secs, tx, tz) {
     const R = F.re; R.on = true; R.act = act; R.t = secs; R.lx = x; R.lz = z;
     F.path.length = 0;
@@ -324,7 +325,11 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
     }
     const crowd = fresh || len >= TUNE.bigBoat, n = crowd ? 2 + (today() % 2) : 1 + (today() % 2);
     let got = 0;
-    for (let i = 0; i < n; i++) {
+    const master = folk.find((F) => F.d.id === 'morwenna'), out = L.spots.office;   // the harbour master comes out of her office to see a boat in
+    if (master && out && master.on && !master.inside && master.stand && master.stand.key === 'office' && !master.path.length && !master.re.on && !(master.talkT > 0) && master.st === 'out') {
+      takenBut(master); const q = clearSpot(T, out.x, out.z, { r: 2.4, seed: master.seed, gap: 1.0 }), to = q.ok ? q : out; start(master, B.x, B.z, 'watch', (crowd ? 20 : 14) + 6); route(master, { x: to.x, z: to.z }); master.goal.x = to.x; master.goal.z = to.z; master.re.boat = true; master.asked = stir.t0; got++;
+    }
+    for (let i = got; i < n; i++) {
       let b = null, bd = crowd ? 48 : 34;
       for (const F of folk) { if (!idle(F) || F.asked === stir.t0) continue; const q = Math.hypot(F.x - M.x, F.z - M.z); if (q < bd) { bd = q; b = F; } }
       if (!b) break;
