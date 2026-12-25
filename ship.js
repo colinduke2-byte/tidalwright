@@ -2262,8 +2262,8 @@ function buildBigFittings(B, G, glass, D) { return drain(buildBigFittingsSteps(B
 function* buildBigFittingsSteps(B, G, glass, D) {
   const dy = deckHeight, bow = G.bow, dk = HL.dk;
   const busy = G.masts.flatMap((m) => [m.z, horseZ(m)]);
-  G.houses.forEach((h, i) => buildHouse(B, h, glass, i, !!G.junk, busy, G.lugger ? 1 : 2));   // (the lugger's chart board hangs on her house front)
-  if (G.barque) for (let i = 0; i < G.houses.length; i++) { const h = G.houses[i]; if (h.low) BHOUSE.dressHatch(D, h, i, KIT); else BHOUSE.dressHouse(B, D, h, i, glass, G, KIT); if (DUE()) yield; }   // (her panelling, windows, doors, hatch covers: barquehouse.js)
+  for (let i = 0; i < G.houses.length; i++) { if (i && DUE()) yield; buildHouse(B, G.houses[i], glass, i, !!G.junk, busy, G.lugger ? 1 : 2); }   // (the lugger's chart board hangs on her house front)
+  if (G.barque) for (let i = 0; i < G.houses.length; i++) { const h = G.houses[i]; if (h.low) BHOUSE.dressHatch(D, h, i, KIT); else yield* BHOUSE.dressBigHouseSteps(B, D, h, i, glass, G, KIT, () => DUE()); if (DUE()) yield; }   // (her panelling, windows, doors, hatch covers: barquehouse.js)
   const ckp = buildCockpit(B, G, KIT);   // the well and its coamings, winches (cockpits.js); the junk keeps the old tray
   if (DUE()) yield;
   if (!ckp) {

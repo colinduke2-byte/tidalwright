@@ -131,7 +131,7 @@ function skylight(B, D, glass, y, z, K, hw = 0.33, hl = 0.36) {
 
 // ── the two houses ──
 /** Everything over the plain walls and roof deckhouse.js has built (h.ship). i 0: the chart house, else the midship house. */
-export function dressHouse(B, D, h, i, glass, G, K) {
+export function* dressBigHouseSteps(B, D, h, i, glass, G, K, due) {   // (one wall at a time: it yields wherever due() says the time is up)
   const { V, C } = K, dy = K.deckHeight, top = dy((h.z0 + h.z1) / 2) + h.h, wt = h.w * 0.89, chart = !!h.dog;
   B.tag('house' + i); D.tag('house' + i);
   const S = [1, -1].map((sx) => sideFace(h, sx, K)), aft = endFace(h, false, K), fore = endFace(h, true, K);
@@ -148,12 +148,14 @@ export function dressHouse(B, D, h, i, glass, G, K) {
   corners(D, h, K);
   if (chart) {
     const winY = midY + 0.36, wh = 0.46;
-    for (const F of S) {
+    for (const F of S) { if (due()) yield;
       dado(F, h.z0 + 0.06, h.z1 - 0.1, 4, base); cornice(D, F, h.z0 + 0.03, zf - 0.02, K, 0.24);
       for (const z of [h.z0 + 0.5, (h.z0 + zf) / 2 - 0.08, zf - 0.66]) sash(B, D, F, glass, z, winY, 0.6, wh, K);
     }
+    if (due()) yield;
     dado(fore, -h.w + 0.09, h.w - 0.09, 4, () => base(h.z1)); cornice(D, fore, -wt + 0.03, wt - 0.03, K, 0.24);
     for (const x of [-0.86, 0, 0.86]) sash(B, D, fore, glass, x, winY, 0.6, wh, K);
+    if (due()) yield;
     // the after face: her door, a panel each side of it (the life ring, the barometer and the chronometer hang there), two lamps, a hood over the door on carved brackets
     const v0 = dy(h.z0) + 0.1, dh = 1.6, w = 0.5;
     for (const s of [1, -1]) { const a = s > 0 ? 0.34 : -h.w + 0.09, b = s > 0 ? h.w - 0.09 : -0.34; dado(aft, a, b, 2, () => base(h.z0)); above(aft, s > 0 ? 0.66 : -wt + 0.06, s > 0 ? wt - 0.06 : -0.66); }
@@ -162,6 +164,7 @@ export function dressHouse(B, D, h, i, glass, G, K) {
     for (const s of [1, -1]) lamp(D, aft, glass, s * 0.49, dy(h.z0) + 1.5, K);
     hood(B, D, h, V, K, top);
     D.box(0.62, 0.012, 0.34, DARKTEAK, 0, dy(h.z0 - 0.3) + 0.006, h.z0 - 0.24); for (let k = 0; k < 6; k++) { const y = dy(h.z0 - 0.3) + 0.015, z = h.z0 - 0.38 + k * 0.056, u = V(0, 1, 0); D.quad(V(-0.3, y, z - 0.015), V(0.3, y, z - 0.015), V(0.3, y, z + 0.015), V(-0.3, y, z + 0.015), TEAK, u, u, u, u); };   // the grating on the deck before it
+    if (due()) yield;
     // the roof: a rail down each side, the skylight, two ventilators
     const rw = wt + 0.07, ry = (x) => top + 0.02 + 0.065 * (1 - (x / rw) ** 2), xr = wt - 0.1, pts = (s) => { const o = []; for (let k = 0; k <= 5; k++) o.push([s * xr, ry(xr), lerp(h.z0 + 0.1, zf - 0.08, k / 5)]); return o; };
     for (const s of [1, -1]) { roofRail(D, pts(s), K); mushroom(D, s * 0.92, ry(0.92), h.z0 + 1.0, K); }
@@ -170,7 +173,7 @@ export function dressHouse(B, D, h, i, glass, G, K) {
     for (const s of [1, -1]) { const x = h.w * 0.93 + h.nav, y = top - 0.08, z = h.z1 - 0.25, c = s > 0 ? '#8f2f2a' : '#2f6b48'; D.box(0.016, 0.15, 0.26, c, s * (x - 0.062), y, z - 0.03); D.box(0.12, 0.15, 0.014, c, s * (x - 0.01), y, z - 0.155); D.box(0.13, 0.014, 0.27, TEAK, s * (x - 0.008), y - 0.08, z - 0.03); D.box(0.13, 0.014, 0.27, TEAK, s * (x - 0.008), y + 0.08, z - 0.03); }
   } else {
     const winY = midY + 0.42, wh = 0.46, dz = [h.doors[0], h.doors[1]];
-    for (const F of S) {
+    for (const F of S) { if (due()) yield;
       const spans = [[h.z0 + 0.06, dz[0] - 0.44, 1], [dz[0] + 0.44, dz[1] - 0.44, 5], [dz[1] + 0.44, h.z1 - 0.1, 1]];
       for (const [a, b, n] of spans) if (b - a > 0.2) dado(F, a, b, n, base);
       cornice(D, F, h.z0 + 0.03, zf - 0.02, K);
@@ -178,11 +181,13 @@ export function dressHouse(B, D, h, i, glass, G, K) {
       for (const z of dz) { const v0 = dy(z + 0.35) + 0.1, v1 = Math.min(v0 + 1.8, top - 0.27); door(B, D, F, glass, z, v0, 0.7, v1 - v0, K, false); slab(D, F, z - 0.5, z + 0.5, top - 0.195, top - 0.165, 0.13, TEAK, 0.012, 0); for (const s of [-1, 1]) slab(D, F, z + s * 0.42 - 0.02, z + s * 0.42 + 0.02, top - 0.28, top - 0.195, 0.08, TEAK, 0.012, 0); }   // (a drip board over the door)
       lamp(D, F, glass, dz[0] + 0.56, dy(dz[0]) + 1.62, K);
     }
-    for (const [F, z, xs] of [[aft, h.z0, [-1.45, 1.45]], [fore, h.z1, [-1.5, -0.5, 0.5, 1.5]]]) {
+    for (const [F, z, xs] of [[aft, h.z0, [-1.45, 1.45]], [fore, h.z1, [-1.5, -0.5, 0.5, 1.5]]]) { if (due()) yield;
       if (F === aft) for (const s of [1, -1]) dado(F, s > 0 ? 0.44 : -h.w + 0.09, s > 0 ? h.w - 0.09 : -0.44, 3, () => base(z)); else dado(F, -h.w + 0.09, h.w - 0.09, 6, () => base(z));
       cornice(D, F, -wt + 0.03, wt - 0.03, K); for (const x of xs) sash(B, D, F, glass, x, winY, 0.6, wh, K);
     }
+    if (due()) yield;
     { const v0 = dy(h.z0) + 0.1; door(B, D, aft, glass, 0, v0, 0.7, 1.8, K); slab(D, aft, -0.5, 0.5, top - 0.195, top - 0.165, 0.15, TEAK, 0.012, 0); lamp(D, aft, glass, 0.6, dy(h.z0) + 1.65, K); lamp(D, aft, glass, -0.6, dy(h.z0) + 1.65, K); }
+    if (due()) yield;
     // the roof between and round the boats: ventilators down the middle, the galley's chimney forward, a rail along each edge
     const rw = wt + 0.07, ry = (x) => top + 0.02 + 0.065 * (1 - (x / rw) ** 2), xr = wt - 0.06;
     for (const s of [1, -1]) { const p = []; for (let k = 0; k <= 7; k++) p.push([s * xr, ry(xr), lerp(h.z0 + 0.14, zf - 0.12, k / 7)]); roofRail(D, p, K, 0.13); }
