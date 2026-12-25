@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import * as S from './shore.js';
 import { FORMS, craftMaterial, litMaterial, setLit, craftProfile } from './npcboats.js';
-import { ketchHullSteps, ketchSail, ketchLights, KETCH_MASTS, tugSteps } from './tradeboats.js';
+import { ketchHullSteps, ketchSailSteps, ketchLights, KETCH_MASTS, tugSteps } from './tradeboats.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h);
 /** The hull each has in the water (ocean.hulls.add({ profile })): solid, foam along her sides, no sea inside her. */
@@ -44,7 +44,7 @@ function mergeGeos(list) {
 const drain = (it) => { let r; while (!(r = it.next()).done); return r.value; };
 function* swingBatch(fixed, parts, material, name) {
   const counts = [fixed, ...parts.map((p) => p.geo)].map((g) => [g.attributes.position.count, g.index ? g.index.count : g.attributes.position.count]);
-  const geo = mergeGeos([fixed, ...parts.map((p) => p.geo)]);
+  yield; const geo = mergeGeos([fixed, ...parts.map((p) => p.geo)]);
   yield; const P = geo.attributes.position.array, N = geo.attributes.normal.array, I = geo.index.array;
   geo.attributes.position.setUsage(THREE.DynamicDrawUsage); geo.attributes.normal.setUsage(THREE.DynamicDrawUsage);
   let v0 = counts[0][0], i0 = counts[0][1];
@@ -108,21 +108,21 @@ export function* traderSteps(canvasHex, hullHex, seed = 1, lod = 0) {
   const masts = KETCH_MASTS, pivots = [], parts = [];
   for (const [m, camb, aft] of [[masts[0], 0.5, -3.7], [masts[1], 0.42, -2.9]]) {   // gaff sails: a boom and a gaff in one with the cloth, so they swing as one
     const g = new THREE.Group(); g.position.set(0, sheer(0.5), m.z);
-    parts.push({ g, geo: ketchSail('gaff', { h: m.h, aft, camb }, 0, canvasHex, lod) }); root.add(g); pivots.push({ g, z: m.z }); yield;
+    parts.push({ g, geo: yield* ketchSailSteps('gaff', { h: m.h, aft, camb }, 0, canvasHex, lod) }); root.add(g); pivots.push({ g, z: m.z }); yield;
   }
   { const g = new THREE.Group(); g.position.set(0, sheer(0.5), 5.3);   // jib: its own pivot at the stem end of the forestay
-    parts.push({ g, geo: ketchSail('jib', null, 0, canvasHex, lod) }); root.add(g); pivots.push({ g, z: 5.3, jib: true }); }
+    parts.push({ g, geo: yield* ketchSailSteps('jib', null, 0, canvasHex, lod) }); root.add(g); pivots.push({ g, z: 5.3, jib: true }); }
   yield;
   // the hull, her fittings and masts, and the three sails with their booms: one mesh (swingBatch). The pivots stay as empty
   // Groups that trimTrader swings (and a rescue hides, then calls swingSync); swingSync copies them in.
   const hull = yield* swingBatch(hullGeo, parts, craftMaterial(), 'trader-boat'); root.add(hull); yield; swingSync(hull); yield;
   // lanterns: masthead and stern, dark by day and warm at night
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0x120d08, toneMapped: false, vertexColors: true });
+  yield; const lampMat = new THREE.MeshBasicMaterial({ color: 0x120d08, toneMapped: false, vertexColors: true });
   const lb = [];
   for (const [x, y, z] of [[0, sheer(0.5) + masts[0].h + 0.2, masts[0].z], [0.5, FORMS.ketch.sheer(0) + 0.6, -5.55], [FORMS.ketch.half(0.63) * 0.86, sheer(0.5) + 1.25, 1.72], [-FORMS.ketch.half(0.63) * 0.86, sheer(0.5) + 1.25, 1.72]]) lb.push(new THREE.SphereGeometry(0.11, 6, 5).translate(x, y, z));
   const lg = new THREE.BufferGeometry(); { const pp = [], ii = []; let o = 0; for (const g of lb) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) pp.push(p.getX(i), p.getY(i), p.getZ(i)); for (let i = 0; i < g.index.count; i++) ii.push(g.index.getX(i) + o); o += p.count; g.dispose(); } lg.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); lg.setIndex(ii); }
   // and the lamplight in her deckhouse's windows: in the same mesh, after the lamps, and drawn only while they burn (lampK)
-  let bare = 0;
+  yield; let bare = 0;
   { const P = lg.attributes.position.array, I = [...lg.index.array], n = P.length / 3, c = new Array(P.length).fill(1), pos = [...P]; bare = I.length;
     for (const q of ketchLights()) { const o = pos.length / 3, ax = q.nx ? 0 : 1, az = q.nx ? 1 : 0;
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(q.x + ax * a * q.w, q.y + b * q.h, q.z + az * a * q.w); const k = b < 0 ? 0.62 : 0.46; c.push(k, k * 0.92, k * 0.8); }

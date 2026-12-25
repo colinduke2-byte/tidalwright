@@ -282,7 +282,7 @@ export function* build(I, ctx) {
   // mean level), so every boat but the racing yacht (2.65 m) lies there at any tide (tests/dock/depths-node.mjs)
   const deepAt = (L) => { const a = L + 2 - 1.5, px = -dv[1], pz = dv[0]; return Math.max(H(rx + dv[0] * a + px * 4.3, rz + dv[1] * a + pz * 4.3), H(rx + dv[0] * a - px * 4.3, rz + dv[1] * a - pz * 4.3)); };
   let len = 6; while (len < 70 && (H(rx + dv[0] * len, rz + dv[1] * len) > -2.4 || deepAt(len) > -1.15 - DOCK_LAT)) len += 1;
-  const dk = S.addDock(K.builder, rng, H, rx - dv[0] * 2, rz - dv[1] * 2, dir, len + 4);
+  const dk = yield* S.addDockSteps(K.builder, rng, H, rx - dv[0] * 2, rz - dv[1] * 2, dir, len + 4);
   K.walk.push(...dk.walk); K.docks.push(dk.dock); obstacles.push(...dk.obstacles);
   const nearDock = (x, z) => { const a = Math.max(-4, Math.min(len + 4, (x - rx) * dv[0] + (z - rz) * dv[1])); return Math.hypot(x - rx - dv[0] * a, z - rz - dv[1] * a) < 7; };
   yield 'dock';

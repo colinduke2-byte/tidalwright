@@ -1216,15 +1216,18 @@ function landward(g, x, z, maxD = 60) {
   return null;
 }
 /** Random points from list, at least `gap` apart, that pass `ok`. */
-function pickSpread(rng, list, n, gap, ok) {
-  const out = [], L = list.length; if (!L || n <= 0) return out;
+function pickSpread(rng, list, n, gap, ok) { const g = pickSpreadSteps(rng, list, n, gap, ok); return g.next().value; }
+/** The same, looking at the pace now and then. */
+function* pickSpreadSteps(rng, list, n, gap, ok, pace = null) {
+  const out = [], L = list.length; if (!L || n <= 0) return out; const at = new Float64Array(Math.min(n, n * 30) * 2 + 2);
   for (let tries = 0; tries < n * 30 && out.length < n; tries++) {
+    if (pace && (tries & 63) === 63 && pace.due()) { yield 'perch-pick'; pace.resume(); }
     const p = list[(rng() * L) | 0]; if (ok && !ok(p)) continue;
-    let fine = true; for (const q of out) if ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 < gap * gap) { fine = false; break; }
-    if (fine) out.push(p);
+    if (!spaced(at, out.length * 2, p.x, p.z, gap * gap)) continue; at[out.length * 2] = p.x; at[out.length * 2 + 1] = p.z; out.push(p);
   }
   return out;
 }
+function spaced(at, m, x, z, g2) { for (let i = 0; i < m; i += 2) { const dx = at[i] - x, dz = at[i + 1] - z; if (dx * dx + dz * dz < g2) return false; } return true; }
 function nearList(list, x, z, r, max = 24) { const out = []; for (const p of list) { if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) { out.push(p); if (out.length >= max) break; } } return out; }
 
 // Flight styles per bird species.
@@ -1438,8 +1441,9 @@ function* perchOnFarmSteps(perches, groups, seed, pace = null) {
     const id = a.B ? a.B.id : a.spId, P = a.P, F = a.G, list = P && P.perches ? P.perches : F && F.perches, O = P && P.orbit ? P.orbit : F && F.orbit; if (!FARM_PERCHERS.has(id) || !Array.isArray(list) || !list.length || (P && P.style === 'nest')) continue;
     let own = done.get(list);
     if (!own) {
-      const w = P && P.water, r = O ? Math.max(90, O.r + 60) : 0; own = perches.filter((p) => (O ? hyp(p.x - O.x, p.z - O.z) < r || list.some((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 2500) : w && w.some((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 196)));   // near where they circle or sit now; a fisher's within reach of water
-      if (pace && pace.due()) { yield 'perch-near'; pace.resume(); } own = pickSpread(rng, own, Math.max(12, list.length), 1.2); done.set(list, own); own.k = 0; if (own.length) { n.lists++; for (const p of own) list.push(p); }
+      const w = P && P.water, r = O ? Math.max(90, O.r + 60) : 0, L2 = O ? list : w || [], at = new Float64Array(L2.length * 2); own = []; L2.forEach((q, i) => { at[i * 2] = q.x; at[i * 2 + 1] = q.z; });   // near where they circle or sit now; a fisher's within reach of water
+      for (let i = 0; i < perches.length; i++) { const p = perches[i]; if ((O && hyp(p.x - O.x, p.z - O.z) < r) || !spaced(at, at.length, p.x, p.z, O ? 2500 : 196)) own.push(p); if (pace && (i & 31) === 31 && pace.due()) { yield 'perch-near'; pace.resume(); } }
+      if (pace && pace.due()) { yield 'perch-near'; pace.resume(); } own = yield* pickSpreadSteps(rng, own, Math.max(12, list.length), 1.2, null, pace); done.set(list, own); own.k = 0; if (own.length) { n.lists++; for (const p of own) list.push(p); }
     }
     if (!own.length || !a.perch || a.st !== 'idle' || !(own.k++ & 1)) continue;
     const free = own.filter((p) => !p.occ); if (!free.length) continue; const p = free[(rng() * free.length) | 0];

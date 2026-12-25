@@ -562,7 +562,7 @@ export function* build(I, ctx) {
   const jx = I.x + js * jd, jz = I.z + jc * jd;
   const dir = Math.abs(js) > Math.abs(jc) ? (js > 0 ? 'e' : 'w') : (jc > 0 ? 's' : 'n'), dv = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[dir];
   let len = 10; while (len < 40 && H(jx + dv[0] * len, jz + dv[1] * len) > -2.4) len += 1;
-  const dk = S.addDock(K.builder, rng, H, jx - dv[0] * 4, jz - dv[1] * 4, dir, len + 4, { crates: false });
+  const dk = yield* S.addDockSteps(K.builder, rng, H, jx - dv[0] * 4, jz - dv[1] * 4, dir, len + 4, { crates: false });
   K.walk.push(...dk.walk); K.docks.push(dk.dock); obstacles.push(...dk.obstacles);
   { const B = dk.dock.berth, own = K.floraClear; K.floraClear = (x, z, r) => { const a = -(x - B.x0) * B.dx - (z - B.z0) * B.dz, u = (x - B.x0) * B.dz - (z - B.z0) * B.dx; return (a > -2 && a < 18 && Math.abs(u) < 2.4 + r) || !!(own && own(x, z, r)); }; }   // (a way through the sea grape from the planks, 5 m wide)
   for (let i = 0; i < 5; i++) { // the old jetty went further once: leaning stumps of its posts

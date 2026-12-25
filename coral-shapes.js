@@ -138,10 +138,12 @@ function plateDisc(b, y, rr, ox, oz, seed, tilt, ry, thick, cup) {
   }
   b.add(g, mat(ox, y, oz, tilt, ry, 0), (q) => { const d = Math.hypot(q.x - ox, q.z - oz) / rr; return gray((0.64 + 0.42 * d * d) * (q.y > y + 0.02 ? 1 : 0.6)); }, { pat: PAT.plate, uv: (q) => [q.x, q.z], crease: 0.35, glow: (q) => (q.y > y ? 0.5 : 0.1) });
 }
-export function plateCoral(seed, whorl) {   // thin tiers in a spiral (whorl) or a wide shingled shelf
+export function plateCoral(seed, whorl) { const it = plateSteps(seed, whorl); let r; do r = it.next(); while (!r.done); return r.value; }
+/** The same in steps, one or two tiers in each. */
+export function* plateSteps(seed, whorl) {   // thin tiers in a spiral (whorl) or a wide shingled shelf
   const b = new GB(seed), r = b.rng;
-  if (whorl) for (let i = 0; i < 9; i++) { const a = i * 2.4 + r() * 0.3, d = 0.18 + i * 0.05; plateDisc(b, 0.12 + i * 0.07, 0.34 + r() * 0.16 + i * 0.03, Math.sin(a) * d, Math.cos(a) * d, seed + i, -(0.35 + r() * 0.3), a, 0.05, 0.25); }
-  else for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.55 + (r() - 0.5) * 0.2, d = 0.3 + r() * 0.25; plateDisc(b, 0.18 + r() * 0.25, 0.6 + r() * 0.3, Math.sin(a) * d, Math.cos(a) * d, seed + i * 3, -(0.12 + r() * 0.15), a, 0.05, 0.08); }
+  if (whorl) for (let i = 0; i < 9; i++) { if (i && i % 2 === 0) yield; const a = i * 2.4 + r() * 0.3, d = 0.18 + i * 0.05; plateDisc(b, 0.12 + i * 0.07, 0.34 + r() * 0.16 + i * 0.03, Math.sin(a) * d, Math.cos(a) * d, seed + i, -(0.35 + r() * 0.3), a, 0.05, 0.25); }
+  else for (let i = 0; i < 5; i++) { if (i) yield; const a = (i - 2) * 0.55 + (r() - 0.5) * 0.2, d = 0.3 + r() * 0.25; plateDisc(b, 0.18 + r() * 0.25, 0.6 + r() * 0.3, Math.sin(a) * d, Math.cos(a) * d, seed + i * 3, -(0.12 + r() * 0.15), a, 0.05, 0.08); }
   return b;
 }
 export function pillar(seed, n = 7) {   // round columns with blunt domed heads, of all heights, swelling a little on the way up

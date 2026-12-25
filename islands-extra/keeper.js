@@ -8,7 +8,7 @@
 // What she left is still there: the hearth in the east gable, her sea chest (lighthouse.js lays the log on its lid), a dresser with two
 // plates, the table. The shed holds her gear. An upturned dinghy and a dead lantern stand by the jetty's foot.
 import * as THREE from 'three';
-import { craftAt } from '../npcboats.js';
+import { craftAtSteps } from '../npcboats.js';
 import { Poly, PAL, lin, wallPaint, roofPaint, boardPaint, wallFace, roof, chimney, prop, hash, vnoise } from '../town-kit.js';
 
 const mulc = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
@@ -111,10 +111,10 @@ export function* buildKeeper(builder, H, site, path, rng) {
   // walls: outer faces at x = +-3.25, z = +-2.75; the doorway in the west wall faces the tower
   const T = top + 0.35;   // wall faces start 0.35 m below the floor
   const wS = { u0: -1.6, u1: -0.8, v0: 1.25, v1: 2.2 }, wN = { u0: -1.4, u1: -0.6, v0: 1.25, v1: 2.2 }, wE = { u0: -1.5, u1: -0.9, v0: 1.4, v1: 2.1 };
-  wall(P, c.x, y0, c.z, 0, 1, 2.75, 6.5, 5.5, T, [wS], colO, colI, t, false);          // south: a window
-  wall(P, c.x, y0, c.z, 0, -1, 2.75, 6.5, 5.5, T, [wN], colO, colI, t, 2);       // north: a window
-  wall(P, c.x, y0, c.z, 1, 0, 3.25, 5.5, 4.5, T, [wE], colO, colI, t);           // east: a small window
-  wall(P, c.x, y0, c.z, -1, 0, 3.25, 5.5, 4.5, T, [{ u0: -0.95, u1: 0.95, v0: 0, v1: 2.5, door: true }], colO, colI, t);   // west: the doorway
+  wall(P, c.x, y0, c.z, 0, 1, 2.75, 6.5, 5.5, T, [wS], colO, colI, t, false); yield;          // south: a window
+  wall(P, c.x, y0, c.z, 0, -1, 2.75, 6.5, 5.5, T, [wN], colO, colI, t, 2); yield;       // north: a window
+  wall(P, c.x, y0, c.z, 1, 0, 3.25, 5.5, 4.5, T, [wE], colO, colI, t); yield;           // east: a small window
+  wall(P, c.x, y0, c.z, -1, 0, 3.25, 5.5, 4.5, T, [{ u0: -0.95, u1: 0.95, v0: 0, v1: 2.5, door: true }], colO, colI, t); yield;   // west: the doorway
   P.at(c.x, y0, c.z + 2.75, 0); dressHole(P, wS, { shut: [1, 2] }); P.at(c.x, y0, c.z - 2.75, Math.PI); dressHole(P, wN, { shut: [1, 0] }); P.at(c.x + 3.25, y0, c.z, Math.PI / 2); dressHole(P, wE, { bar: false, shut: [1, 1] });
   yield;
   // the corners: long and short quoins, turn about, bared where the lime has weathered off
@@ -131,7 +131,7 @@ export function* buildKeeper(builder, H, site, path, rng) {
   // gables and the roof: the ridge runs east-west; the north slope is on, the south one is down to its rafters
   gable(P, c.x, y + top, c.z, 1, 3.25, 2.75, rise, t, colO); gable(P, c.x, y + top, c.z, -1, 3.25, 2.75, rise, t, colO);
   const yR = y + top + rise, sl = rise / 2.75, oe = 0.35, yE = y + top - oe * sl;
-  P.at(c.x, 0, c.z, 0);
+  P.at(c.x, 0, c.z, 0); yield;
   const slates = roofPaint(SLATE, seed, { moss: 0.55 });
   slope(P, -3.55, 3.55, yR + 0.12, -(2.75 + oe), yE + 0.12, slates, mulc(PAL.woodD, 0.8), 0.05);
   for (let i = 0; i < 6; i++) P.box(-3.0 + i * 1.2, yR + 0.17, 0, 1.18, 0.1, 0.3 + 0.03 * (i % 2), mulc(PAL.stoneD, 0.85 + 0.2 * hash(i, 53)), { rz: (hash(i, 54) - 0.5) * 0.04, skip: '-y' });   // the ridge tiles
@@ -221,7 +221,7 @@ export function* buildKeeper(builder, H, site, path, rng) {
       for (const sd of [-1, 1]) { const ex = x + uz * sd * 0.85, ez = z - ux * sd * 0.85, g = hash(s, sd, i); P.at(ex, H(ex, ez) - 0.06, ez, ry + g * 2); P.box(0, 0.08, 0, 0.28 + 0.12 * g, 0.18 + 0.05 * k, 0.24 + 0.1 * k, g < 0.25 ? mulc(WHITE2, 0.84) : g < 0.6 ? WHITE : WHITE2, { rx: (g - 0.5) * 0.4, rz: (k - 0.5) * 0.2, skip: '-y' }); }
       if (k > 0.3) { const w = 0.27 + 0.1 * k, o = (k - 0.6) * 0.3, F = (u, v) => [u, H(x + u * Math.cos(ry + k) + v * Math.sin(ry + k), z - u * Math.sin(ry + k) + v * Math.cos(ry + k)) + 0.03, v], q = hash(s, i, 4) * 0.08; P.at(x, 0, z, ry + k); P.quad(F(o - w, 0.24), F(o + w - q, 0.22 + q), F(o + w, -0.23), F(o - w + q, -0.24 + q), mulc(PAL.stoneL, 0.78 + 0.22 * k)); }
     }
-    along += L;
+    along += L; yield;
   }
   // at the jetty's foot, on the side away from the landing: her lantern post, long dead, and the dinghy turned over on two chocks
   { const [jx, jz] = path[0], lx = jx + 2.1, lz = jz - 1.2, g = H(lx, lz); P.at(lx, g, lz, 0.2);
@@ -229,7 +229,7 @@ export function* buildKeeper(builder, H, site, path, rng) {
     P.lathe(0, 1.78, 0.42, [[0.1, 0], [0.12, 0.05], [0.13, 0.32], [0.17, 0.33], [0.05, 0.46], [0, 0.48]], 6, (x, yy) => (yy > g + 1.82 && yy < g + 2.08 ? lin('#5f7274') : mix3(PAL.iron, RUST, 0.3))); obstacles.push({ x: lx, z: lz, r: 0.2 });
     const bx = jx + 8.4, bz = jz - 1.0, bg = (H(bx - 1.2, bz) + H(bx + 1.2, bz) + H(bx, bz - 0.5) + H(bx, bz + 0.5)) / 4; P.align(bx, bg, bz, 1.35, (H(bx - 1.2, bz) - H(bx + 1.2, bz)) / 2.4, 1, H(bx, bz - 0.5) - H(bx, bz + 0.5));   // she lies to the slope of the beach
     for (const v of [-0.85, 0.85]) P.box(0, 0.07, v, 1.0, 0.34, 0.16, PAL.woodD, { skip: '-y' });
-    P.push(0, 0.72, 0, 0, 0, Math.PI); craftAt(P, 'punt', '#6f98a3', 4, { trim: '#b9b39c', bare: true }); P.pop();
+    P.push(0, 0.72, 0, 0, 0, Math.PI); yield; yield* craftAtSteps(P, 'punt', '#6f98a3', 4, { trim: '#b9b39c', bare: true }); P.pop();
     P.beam([-0.95, 0.03, -1.1], [-0.75, 0.05, 1.2], 0.05, PAL.woodL);   // an oar beside her
     for (const v of [-0.9, 0, 0.9]) obstacles.push({ x: bx + Math.sin(1.35) * v, z: bz + Math.cos(1.35) * v, r: 0.7 }); }
   return { boxes, obstacles };

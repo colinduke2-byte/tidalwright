@@ -177,8 +177,8 @@ export function* makeFarm(plan, boxes = [], obstacles = [], pace = null) {
   const nx = X1 > X0 ? Math.floor((X1 - X0) / GRID) + 1 : 0, nz = nx ? Math.floor((Z1 - Z0) / GRID) + 1 : 0, cells = new Array(nx * nz).fill(null);
   const each = (x0, x1, z0, z1, fn) => { for (let j = Math.max(0, Math.floor((z0 - Z0) / GRID)); j <= Math.min(nz - 1, Math.floor((z1 - Z0) / GRID)); j++) for (let i = Math.max(0, Math.floor((x0 - X0) / GRID)); i <= Math.min(nx - 1, Math.floor((x1 - X0) / GRID)); i++) fn(j * nx + i, X0 + (i + 0.5) * GRID, Z0 + (j + 0.5) * GRID); };
   const HALF = GRID * Math.SQRT1_2, sq = (id) => (cells[id] ||= { w: [], b: [], o: [], t: [] });
-  const lay = (L, key, pad) => { for (let k = 0; k < L.length; k += 6) { const r = Math.hypot(L[k + 4], L[k + 5]) + pad; each(L[k] - r, L[k] + r, L[k + 1] - r, L[k + 1] + r, (id, cx, cz) => { if (boxDist(L, k, cx, cz) < HALF + pad) sq(id)[key].push(k); }); } };
-  yield* rest(); lay(W, 'w', 1.3); yield* rest(); lay(B, 'b', 3.3); for (let k = 0; k < O.length; k += 3) { const r = O[k + 2] + 0.6; each(O[k] - r, O[k] + r, O[k + 1] - r, O[k + 1] + r, (id) => sq(id).o.push(k)); }
+  const lay = function* (L, key, pad) { for (let k = 0; k < L.length; k += 6) { if (k % 48 === 0) yield* rest(); const r = Math.hypot(L[k + 4], L[k + 5]) + pad; each(L[k] - r, L[k] + r, L[k + 1] - r, L[k + 1] + r, (id, cx, cz) => { if (boxDist(L, k, cx, cz) < HALF + pad) sq(id)[key].push(k); }); } };
+  yield* lay(W, 'w', 1.3); yield* lay(B, 'b', 3.3); for (let k = 0; k < O.length; k += 3) { if (k % 96 === 0) yield* rest(); const r = O[k + 2] + 0.6; each(O[k] - r, O[k] + r, O[k + 1] - r, O[k + 1] + r, (id) => sq(id).o.push(k)); }
   for (const p of plots) if (p.tilled) { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < p.P.length; i += 2) { x0 = Math.min(x0, p.P[i]); x1 = Math.max(x1, p.P[i]); z0 = Math.min(z0, p.P[i + 1]); z1 = Math.max(z1, p.P[i + 1]); } each(x0, x1, z0, z1, (id) => sq(id).t.push(p)); }
   const at = (x, z) => (x >= X0 && x < X1 && z >= Z0 && z < Z1 ? cells[Math.floor((z - Z0) / GRID) * nx + Math.floor((x - X0) / GRID)] : null);
   function hit(x, z, r) {

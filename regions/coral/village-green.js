@@ -13,7 +13,7 @@
 // Global kits only (shore.js, islands/common.js): nothing home-bound. No text a player reads.
 import * as THREE from 'three';
 import * as S from '../../shore.js';
-import { craftIn } from '../../npcboats.js';
+import { craftInSteps } from '../../npcboats.js';
 import { cluster } from '../../foliage.js';
 import { GROUND_WAYS, registerWays } from '../../ground-ways.js';
 import { mulberry } from '../../islands/common.js';
@@ -274,7 +274,9 @@ function wovenMat(b, m, g) {   // a pandanus mat laid on the ground: a dark bord
   tri(b, at(-0.16, 0, 0.016), at(0.16, 0, 0.016), at(0, 0.26, 0.016), bc, [0, 1, 0]); tri(b, at(-0.16, 0, 0.016), at(0.16, 0, 0.016), at(0, -0.26, 0.016), bc, [0, 1, 0]);
 }
 /** The sea almond (T { x, z, y, seat }): flat tiers of leaf round a straight trunk, buttress roots, red and gold leaves among the green. */
-export function almond(b, T, far = false, gb = null) {
+export function almond(b, T, far = false, gb = null) { const g = almondSteps(b, T, far, gb); let r = g.next(); while (!r.done) r = g.next(); return r.value; }
+/** The same, a bough at a time. */
+export function* almondSteps(b, T, far = false, gb = null) {
   const rng = mulberry(7717), { x, y, z } = T;
   if (far) { for (const [h, r, t] of [[3.6, 4.0, 0.7], [5.3, 2.9, 0.7], [6.8, 1.6, 0.8]]) lump(b, x, y + h, z, r, t, r, COL.leafA, COL.leafC, rng); return; }
   stick(b, [x, y - 0.3, z], [x + 0.12, y + 3.4, z + 0.05], 0.36, COL.bark, 0.24); stick(b, [x + 0.12, y + 3.4, z + 0.05], [x, y + 6.9, z], 0.24, COL.barkL, 0.08);
@@ -287,6 +289,7 @@ export function almond(b, T, far = false, gb = null) {
       col: (p, t) => (hot && t < 0.17 ? warm.copy(hot) : warm.copy(COL.leafA).lerp(COL.leafC, Math.max(0, Math.min(1, tone + 0.4 * (p.y - py) / ry + 0.3 * t)))) });
   };
   for (const [h, n, R, r] of [[3.3, 7, 3.7, 1.05], [4.3, 7, 3.9, 1.05], [5.25, 6, 3.0, 1.0], [6.05, 4, 1.9, 0.95]]) for (let i = 0; i < n; i++) {
+    yield;
     const a = (i + 0.35 * rng()) / n * TAU + h * 1.7, L = R * (0.84 + rng() * 0.26), dx = Math.sin(a), dz = Math.cos(a), rise = 0.3 + rng() * 0.3, Y = (t) => y + h + rise * Math.sin(t * 2.2) - 0.12, s = i % 2 ? 1 : -1;
     stick(b, [x + dx * 0.1, y + h - 0.4, z + dz * 0.1], [x + dx * L * 0.85, Y(0.85), z + dz * L * 0.85], 0.085, COL.bark, 0.03);
     leafy(x + dx * L, Y(1), z + dz * L, r * (0.85 + rng() * 0.3));
@@ -299,9 +302,10 @@ export function almond(b, T, far = false, gb = null) {
     quad(b, P(a, r1, sy), P(c, r1, sy), P(c, r0, sy), P(a, r0, sy), col, [0, 1, 0]); quad(b, P(a, r1, sy), P(c, r1, sy), P(c, r1, sy - 0.09), P(a, r1, sy - 0.09), COL.post, o); if (k % 2) pole(b, x + Math.sin(a) * (r1 - 0.12), y - 0.35, z + Math.cos(a) * (r1 - 0.12), sy - 0.02, 0.07, COL.post, false); }
 }
 /** An outrigger canoe (npcboats.js): her ends swept up, a slim float on two booms. C { x, z, ry, len, side, y0 (stern), y1 (bow), k, rollers } */
-export function canoe(b, K) {
+export function canoe(b, K) { const g = canoeSteps(b, K); let r = g.next(); while (!r.done) r = g.next(); return r.value; }
+export function* canoeSteps(b, K) {
   const { len, side = -1, k = 0 } = K, P = fr(K.x, K.z, K.ry), yAt = (v) => K.y0 + (K.y1 - K.y0) * (v / len + 0.5);
-  craftIn(b, 'canoe', { hull: ['#7a4c2c', '#c9bda0', '#8d5d38', '#6a4028'][k % 4], trim: ['#c8503a', '#c8503a', '#4a382a', '#e9dfc4'][k % 4], side, seed: k }, 1, K.x, (K.y0 + K.y1) / 2 + 0.17, K.z, K.ry, -Math.atan2(K.y1 - K.y0, len), 0, 1, 1, len / 5.4);
+  yield* craftInSteps(b, 'canoe', { hull: ['#7a4c2c', '#c9bda0', '#8d5d38', '#6a4028'][k % 4], trim: ['#c8503a', '#c8503a', '#4a382a', '#e9dfc4'][k % 4], side, seed: k }, 1, K.x, (K.y0 + K.y1) / 2 + 0.17, K.z, K.ry, -Math.atan2(K.y1 - K.y0, len), 0, 1, 1, len / 5.4);
   if (K.rollers) for (const v of [-1.7, 1.6]) { const p = P(-0.6, v), q = P(0.6, v); stick(b, [p[0], yAt(v) - 0.09, p[1]], [q[0], yAt(v) - 0.09, q[1]], 0.13, COL.post); }
 }
 /** The meeting house's saddle roof as a surface: at(t, k, lift)(side): t -1..1 along the ridge, k 0 at the ridge to 1 at the eave; its upper tier ends at mid. */
@@ -396,20 +400,22 @@ export function lampHead(b, x, y, z, ry, hook = 0) {
 }
 export { lump, stone, tuft };
 
+/** Generator g to its end, at a caller's pace (tick, as below): what g returns. */
+export function* paced(g, tick) { let r; while (!(r = g.next()).done) yield* tick(); return r.value; }
 export function* dressGrounds(b, plan, tick, K = null) {
   const G = plan.grounds, g = G.ground, H = plan.H, rng = mulberry(5309), gb = new S.Builder(5310), _p = new THREE.Color(); gb.leafy = true;   // gb: the leaves, one mesh in the leaf material (seen from both sides, so each is drawn once)
   const paint = (x, z) => { const y = H(x, z), nx = H(x - 0.5, z) - H(x + 0.5, z), nz = H(x, z - 0.5) - H(x, z + 0.5); return (K ? K.shape.color(x, z, y, 1 / Math.hypot(nx, 1, nz), _p.copy(COL.path)) || _p : _p.copy(COL.pathE)).clone(); };
   // the paths: the ground's own shader draws them (ground-ways.js), with a soft uneven edge the grass grows into; the old ribbon where that is off
   if (K && GROUND_WAYS.on) K.disposers.push(registerWays(K.I.id, { ways: G.paths.map((p) => ({ pts: p.pts.map((q) => [q.x, q.z]), hw: p.w / 2 * 0.94 })), colours: ['#f7ebcb', '#c9b07c'] }));
   else for (let i = 0; i < G.paths.length; i++) { ribbon(b, G.paths[i], g, H, rng, i ? 0.03 : 0.042); yield* tick(); }
-  for (const t of G.turf) { turfPatch(b, gb, t, g, paint); } yield* tick();
+  for (const t of G.turf) { turfPatch(b, gb, t, g, paint); yield* tick(); }
   for (let i = 0; i < G.tufts.length; i++) { const t = G.tufts[i]; tuft(gb, t.x, t.y, t.z, t.h, t.n, rng, t.dry ? COL.pandD : COL.blade, t.dry ? COL.dry : COL.tip); if ((i & 63) === 63) yield* tick(); }
   for (const q of G.stones) stone(b, q.x, q.y, q.z, q.r, q.h, [COL.coral, COL.coralB, COL.coralC][q.c], rng); yield* tick();
-  for (const q of G.clams) clam(b, q.x, q.y, q.z, q.ry, q.s); for (const m of G.mats) wovenMat(b, m, g); for (const B of G.beds) bed(b, B, g, gb); yield* tick();
-  almond(b, G.tree, false, gb); for (const D of G.drums) drum(b, D); dryingFrame(b, G.frame); netPoles(b, G.nets); yield* tick();
+  for (const q of G.clams) clam(b, q.x, q.y, q.z, q.ry, q.s); yield* tick(); for (const m of G.mats) { wovenMat(b, m, g); yield* tick(); } for (const B of G.beds) { bed(b, B, g, gb); yield* tick(); }
+  yield* paced(almondSteps(b, G.tree, false, gb), tick); for (const D of G.drums) drum(b, D); dryingFrame(b, G.frame); netPoles(b, G.nets); yield* tick();
   for (const l of G.litter) { const s = 0.09, c = [COL.leafR, COL.leafY, COL.frond][l.k], dx = Math.sin(l.a) * s, dz = Math.cos(l.a) * s, y = l.y + 0.03; quad(b, [l.x - dx * 1.5, y, l.z - dz * 1.5], [l.x + dz * 0.8, y + 0.02, l.z - dx * 0.8], [l.x + dx * 1.5, y + 0.01, l.z + dz * 1.5], [l.x - dz * 0.8, y + 0.02, l.z + dx * 0.8], c, [0, 1, 0]); }
-  for (const f of G.fronds) fallenFrond(b, f, g); for (const Y of G.yards) yard(b, Y, g, gb); yield* tick();
+  yield* tick(); for (const f of G.fronds) fallenFrond(b, f, g); yield* tick(); for (const Y of G.yards) { yard(b, Y, g, gb); yield* tick(); }
   { const B = G.bench, P = fr(B.x, B.z, B.ry), [ax, az] = P(-1, 0), [cx, cz] = P(1, 0); stick(b, [ax, g(ax, az) + 0.24, az], [cx, g(cx, cz) + 0.24, cz], 0.2, COL.barkL, 0.17); for (const u of [-0.7, 0.7]) { const [x, z] = P(u, 0); stone(b, x, g(x, z), z, 0.26, 0.14, COL.coralB, rng); } }
-  for (const c of G.canoes) canoe(b, c); for (const l of G.lamps) pathLamp(b, l); yield* tick();
+  for (const c of G.canoes) yield* paced(canoeSteps(b, c), tick); for (const l of G.lamps) pathLamp(b, l); yield* tick();
   if (K && K.group) { const m = new THREE.Mesh(yield* gb.geometrySteps(true), S.mats().leaf); m.name = 'brightwater-leaves'; m.castShadow = m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; K.group.add(m); yield* tick(); }
 }

@@ -12,7 +12,7 @@ import { buildDeckFittings } from './galley.js';   // the grill and the smoker (
 import * as JUNKS from './junk.js';              // the junk-rigged trader's own builders and her battened sails (docs/BOATS.md, fleet wave 2)
 import * as FLEET from './fleet.js';               // the pearl lugger's and the catamaran's own builders (docs/BOATS.md, Phase 6)
 import * as YACHT from './yacht.js';               // the racing yacht's hull, keel, rudder and deck gear (fleet wave 2)
-import { buildParts2 } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
+import { buildParts2, buildParts2Steps } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
 import * as KETCH from './ketch.js';
 import * as BRIGS from './brig.js';   // (and buildSquareRigs: the barque's three square masts)
 import { SURF, SURF_GLSL, surfCode, surfShader, surfWarm } from './surface.js';   // what her wood, canvas and rope look like up close
@@ -2262,8 +2262,8 @@ function buildBigFittings(B, G, glass, D) { return drain(buildBigFittingsSteps(B
 function* buildBigFittingsSteps(B, G, glass, D) {
   const dy = deckHeight, bow = G.bow, dk = HL.dk;
   const busy = G.masts.flatMap((m) => [m.z, horseZ(m)]);
-  G.houses.forEach((h, i) => buildHouse(B, h, glass, i, !!G.junk, busy, G.lugger ? 1 : 2));   // (the lugger's chart board hangs on her house front)
-  if (G.barque) for (let i = 0; i < G.houses.length; i++) { const h = G.houses[i]; if (h.low) BHOUSE.dressHatch(D, h, i, KIT); else BHOUSE.dressHouse(B, D, h, i, glass, G, KIT); if (DUE()) yield; }   // (her panelling, windows, doors, hatch covers: barquehouse.js)
+  for (let i = 0; i < G.houses.length; i++) { if (i && DUE()) yield; buildHouse(B, G.houses[i], glass, i, !!G.junk, busy, G.lugger ? 1 : 2); }   // (the lugger's chart board hangs on her house front)
+  if (G.barque) for (let i = 0; i < G.houses.length; i++) { const h = G.houses[i]; if (h.low) BHOUSE.dressHatch(D, h, i, KIT); else yield* BHOUSE.dressBigHouseSteps(B, D, h, i, glass, G, KIT, () => DUE()); if (DUE()) yield; }   // (her panelling, windows, doors, hatch covers: barquehouse.js)
   const ckp = buildCockpit(B, G, KIT);   // the well and its coamings, winches (cockpits.js); the junk keeps the old tray
   if (DUE()) yield;
   if (!ckp) {
@@ -2837,19 +2837,22 @@ function buildFigurehead(B, G, kind) {
 const CROSS = 0.42, CAP_UP = 0.7;
 // Shortest distance between segments p1-q1 and p2-q2 (Ericson, Real-Time Collision Detection 5.1.9).
 function segDist(p1, q1, p2, q2) {
-  const d1 = q1.clone().sub(p1), d2 = q2.clone().sub(p2), r = p1.clone().sub(p2), a = d1.dot(d1), e = d2.dot(d2), f = d2.dot(r);
+  // (in plain numbers: a refit asks it tens of thousands of times)
+  const ux = q1.x - p1.x, uy = q1.y - p1.y, uz = q1.z - p1.z, vx = q2.x - p2.x, vy = q2.y - p2.y, vz = q2.z - p2.z, rx = p1.x - p2.x, ry = p1.y - p2.y, rz = p1.z - p2.z;
+  const a = ux * ux + uy * uy + uz * uz, e = vx * vx + vy * vy + vz * vz, f = vx * rx + vy * ry + vz * rz;
   let s = 0, t = 0;
-  if (a > 1e-9 && e > 1e-9) { const c = d1.dot(r), b = d1.dot(d2), den = a * e - b * b; s = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0; t = (b * s + f) / e; if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); } }
+  if (a > 1e-9 && e > 1e-9) { const c = ux * rx + uy * ry + uz * rz, b = ux * vx + uy * vy + uz * vz, den = a * e - b * b; s = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0; t = (b * s + f) / e; if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); } }
   else if (e > 1e-9) t = clamp(f / e, 0, 1);
-  return p1.clone().addScaledVector(d1, s).distanceTo(p2.clone().addScaledVector(d2, t));
+  const dx = p1.x + ux * s - (p2.x + vx * t), dy = p1.y + uy * s - (p2.y + vy * t), dz = p1.z + uz * s - (p2.z + vz * t); return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }   // half length of the crosstrees, the masthead above the hounds (m)
 const gaffPlans = new WeakMap();
 // Where everything on the gaff masts of G is (call with HL = G.lines). Per mast: F (mast frame to boat), Fi, zT (the
 // topmast's axis before the mast's), cap, feet [side][k] (boat frame, on the cap rail), feetM (mast frame), tops (mast
 // frame), lines [from, to, r0, r1, name] in the mast frame for the sail clearance.
-function gaffPlan(G) {
-  let P = gaffPlans.get(G); if (P) return P;
-  P = G.masts.map((m) => {
+function gaffPlan(G) { return gaffPlans.get(G) || drain(gaffPlanSteps(G)); }
+function* gaffPlanSteps(G) {
+  const P = [];
+  for (const m of G.masts) {
     const F = mastFrame(m), Fi = F.clone().invert(), rH = gaffMastR(m, m.hounds), zT = m.pole ? rH + 0.02 : rH * 0.76 + m.r * 0.6 + 0.012, cap = m.hounds + CAP_UP, dk = HL.dk;   // (a pole mast has no topmast: zT is its fore face)
     const zr = mastZAt(m, sheerAt(m.z)), feet = [], feetM = [], tops = [], lines = [[V(0, -2, 0), V(0, m.h, 0), m.r, m.r * 0.4, 'mast']];
     for (const sx of [1, -1]) {
@@ -2863,16 +2866,16 @@ function gaffPlan(G) {
       if (!m.pole) lines.push([V(0, m.hounds + 0.03, zT + 0.13), tip, 0.022, 0.018, 'crosstree'], [V(sx * m.r * 0.3, m.h - 0.55, zT), tip, 0.008, 0.008, 'topmast shroud'], [tip, V(sx * rH, m.hounds - 0.6, 0.02), 0.008, 0.008, 'futtock shroud']);
     }
     // How far round the gaff may swing (rad from aft): its spar must clear every wire by 2.5 cm at every reef.
-    let stop = 1.5;
-    const a = V(0, 0, 0), b = V(0, 0, 0), sg = Math.sin(m.gam), cg = Math.cos(m.gam);
-    for (let ph = 0.3; !m.square && ph < stop; ph += 0.01) for (let q = 0; q <= 8 && ph < stop; q++) {
+    let stop = 1.5; if (DUE()) yield;
+    const wires = lines.filter((l) => l[4] !== 'mast' && l[0].x <= 0 && l[1].x <= 0).map((l) => [l[0], l[1], 0.058 + Math.max(l[2], l[3]) + 0.025]), a = V(0, 0, 0), b = V(0, 0, 0), sg = Math.sin(m.gam), cg = Math.cos(m.gam);
+    for (let ph = 0.3; !m.square && ph < stop; ph += 0.01) { if (DUE()) yield; for (let q = 0; q <= 8 && ph < stop; q++) {
       const ty = lerp(m.luff * 0.52, m.luff, q / 8), r0 = gaffMastR(m, ty) + 0.03;
       a.set(-r0 * Math.sin(ph), ty, -r0 * Math.cos(ph)); b.set(-(r0 + m.gaff * sg) * Math.sin(ph), ty + m.gaff * cg, -(r0 + m.gaff * sg) * Math.cos(ph));
-      for (const l of lines) if (l[4] !== 'mast' && l[0].x <= 0 && l[1].x <= 0 && segDist(a, b, l[0], l[1]) < 0.058 + Math.max(l[2], l[3]) + 0.025) { stop = ph - 0.01; break; }
-    }
+      for (const l of wires) if (segDist(a, b, l[0], l[1]) < l[2]) { stop = ph - 0.01; break; }
+    } }
     if (m.lug) stop = FLEET.lugStop(m, lines, segDist, gaffMastR);   // a lug yard crosses the mast: both its ends swing
-    return { m, F, Fi, zT, cap, rH, feet, feetM, tops, lines, stop };
-  });
+    P.push({ m, F, Fi, zT, cap, rH, feet, feetM, tops, lines, stop });
+  }
   gaffPlans.set(G, P); return P;
 }
 // The standing part of gaff mast i (B: the rig batch, D: the detail batch, both in the boat frame).
@@ -3118,8 +3121,8 @@ function* buildSmallSkinSteps(B, o, fine = true) {
   for (const z of o.cuts || []) if (!zs.some((q) => Math.abs(q - z) < 1e-4)) zs.push(z);
   zs.sort((a, b) => a - b);
   const SH = C.wale || C.stripe;   // her sheer strake's paint (hulls.js)
-  const n = o.strakes, pt = zs.map((z) => girthRow(z, n)), mir = (p) => V(-p.x, p.y, p.z);
-  const nor = pt.map((row, i) => row.map((p, r) => {
+  const n = o.strakes, pt = [], mir = (p) => V(-p.x, p.y, p.z); for (const z of zs) { if (DUE()) yield; pt.push(girthRow(z, n)); }
+  if (DUE()) yield; const nor = pt.map((row, i) => row.map((p, r) => {
     const a = pt[Math.max(0, i - 1)][r], b = pt[Math.min(zs.length - 1, i + 1)][r], c = row[Math.max(0, r - 1)], d = row[Math.min(n, r + 1)];
     const q = new THREE.Vector3().subVectors(d, c).cross(new THREE.Vector3().subVectors(b, a));
     if (q.lengthSq() < 1e-12) q.set(1, -0.3, 0.2);
@@ -3159,14 +3162,15 @@ function* buildSmallSkinSteps(B, o, fine = true) {
   // The inside of an open boat: a second skin a plank's thickness in, and the inside of the transom.
   if (o.inner) {
     const th = o.thick || 0.016, I = (i, r, sx) => { const p = pt[i][r], m = nor[i][r]; return V(sx * Math.max(0, p.x - m.x * th), p.y - m.y * th + (r === 0 ? th : 0), p.z - m.z * th * 0.5); };
-    for (let i = 0; i < zs.length - 1; i++) for (let r = 0; r < n; r++) for (const sx of [1, -1]) {
+    for (let i = 0; i < zs.length - 1; i++) { if (DUE()) yield; for (let r = 0; r < n; r++) for (const sx of [1, -1]) {
       const M = (j, q) => V(-sx * nor[j][q].x, -nor[j][q].y, -nor[j][q].z);
       B.quad(I(i, r, sx), I(i, r + 1, sx), I(i + 1, r + 1, sx), I(i + 1, r, sx), o.inner, M(i, r), M(i, r + 1), M(i + 1, r + 1), M(i + 1, r), DRY);
-    }
+    } }
     const fwd = V(0, 0, 1), z = zs[0] + 0.022, row = pt[0], mid = V(0, (row[0].y + row[n].y) / 2, z);
     for (let r = 0; r < n; r++) for (const sx of [1, -1]) B.tri(mid, V(sx * row[r].x, row[r].y, z), V(sx * row[r + 1].x, row[r + 1].y, z), o.transom || o.inner, fwd, fwd, fwd, DRY);
     B.tri(mid, V(row[n].x, row[n].y, z), V(-row[n].x, row[n].y, z), o.transom || o.inner, fwd, fwd, fwd, DRY);
   }
+  if (DUE()) yield;
   // Gunwale: a rubbing strake outside, a capping on top, an inwale inside.
   B.tag('cap');
   { const [co, ci, cu] = o.cap, upN = V(0, 1, 0);
@@ -3179,6 +3183,7 @@ function* buildSmallSkinSteps(B, o, fine = true) {
     }
     const z0 = zs[0], bm = beamAt(z0), s = sheerAt(z0) + cu;   // across the top of the transom
     B.box(2 * bm + 2 * co, 0.045, 0.05, C.trim, 0, s - 0.0225, z0 + 0.012); }
+  if (DUE()) yield;
   // Stem, keel strip and a skeg aft.
   B.tag('hull');
   { const bow = HL.bow, zk = zs.filter((z) => z > bow - (o.stemL || 0.7));
@@ -4133,6 +4138,7 @@ function* refitSteps(boat, LOOK, spec, fine, hold = false) {
   // ends ahead of him (the sloop's), bending forward put his head under it.
   { const ma = G.masts[0], bl = ma.gaff0 ? ma.boom : BOOM_LEN * (ma.s || 1); model.capDuck = !G.small && ma.z - bl < model.captain.position.z + 0.3; }
   model.capMax = G.small ? CAP_MAX_SMALL[G.small] : 0.38;   // how far up to windward the sailor slides (ocean.js), clear of the hull's sides
+  if (G.gaff && !gaffPlans.has(G)) yield* gaffPlanSteps(G);   // (worked out once for each rig)
   const glass = [], X = { tier, G, booms: [], topsails: [], heads: [], ropes: null, units: [], flagEm: null, pennantEm: null, leads: G.small ? [] : sheetLeads(G) };
   let far = 0, near = 0;
   try {
@@ -4168,7 +4174,7 @@ function* refitSteps(boat, LOOK, spec, fine, hold = false) {
       }
     }
     if (DUE()) yield;
-    if (!G.small) { yield* buildUpgradePartsSteps(HB_, DB, G, tierBase(up), glass); yield* buildPartTiersSteps(HB_, DB, G, up, glass); if (DUE()) yield; buildParts2(HB_, DB, G, up, glass, KIT); if (G.cat) FLEET.catFigureheads(HB_, G, (g) => buildFigurehead(HB_, g, look.figure | 0)); else buildFigurehead(HB_, G, look.figure | 0); }
+    if (!G.small) { yield* buildUpgradePartsSteps(HB_, DB, G, tierBase(up), glass); yield* buildPartTiersSteps(HB_, DB, G, up, glass); if (DUE()) yield; yield* buildParts2Steps(HB_, DB, G, up, glass, KIT, () => DUE()); if (DUE()) yield; if (G.cat) FLEET.catFigureheads(HB_, G, (g) => buildFigurehead(HB_, g, look.figure | 0)); else buildFigurehead(HB_, G, look.figure | 0); }
     if (DUE()) yield;
     buildHelmSeat(HB_, G, KIT); fitHelm(model, G); if (DUE()) yield;
     const cardAt = buildCompass(DB, G, KIT, G.small ? 0 : tier ? roofTop(G, -0.3) : 1.285);   // the steering compass by the helm (helmseats.js; the catamaran's is in her pedestal)

@@ -49,10 +49,10 @@ export function seaPlaces(env, kit) {
   const HEX = new THREE.CylinderGeometry(0.5, 0.5, 1, 6).toNonIndexed(); HEX.computeVertexNormals(); { const n = 54, q = HEX.attributes; for (const k of ['position', 'normal']) HEX.setAttribute(k, new THREE.BufferAttribute(q[k].array.slice(0, n * 3), 3)); HEX.deleteAttribute('uv'); }   // sides and top: nothing sees the under side
   const M4 = new THREE.Matrix4(), NM = new THREE.Matrix3();
   /** Put batch q, built in its own frame, into b through matrix M. */
-  function bake(b, q, M) {
+  function* bake(b, q, M, clock) {
     const o = b.pos.length / 3, v = new V3(); NM.getNormalMatrix(M);
-    for (let i = 0; i < q.pos.length; i += 3) { v.set(q.pos[i], q.pos[i + 1], q.pos[i + 2]).applyMatrix4(M); b.pos.push(v.x, v.y, v.z); v.set(q.nor[i], q.nor[i + 1], q.nor[i + 2]).applyMatrix3(NM).normalize(); b.nor.push(v.x, v.y, v.z); }
-    for (const c of q.col) b.col.push(c); for (const i of q.idx) b.idx.push(o + i);
+    for (let i = 0; i < q.pos.length; i += 3) { if (i % 1536 === 1533 && clock.over()) yield; v.set(q.pos[i], q.pos[i + 1], q.pos[i + 2]).applyMatrix4(M); b.pos.push(v.x, v.y, v.z); v.set(q.nor[i], q.nor[i + 1], q.nor[i + 2]).applyMatrix3(NM).normalize(); b.nor.push(v.x, v.y, v.z); }
+    if (clock.over()) yield; for (const c of q.col) b.col.push(c); for (const i of q.idx) b.idx.push(o + i);
   }
   const pose = (x, y, z, yaw, pitch = 0, roll = 0) => new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), new V3(1, 1, 1));
   const via = (M) => (x, y, z) => new V3(x, y, z).applyMatrix4(M);
@@ -140,11 +140,12 @@ export function seaPlaces(env, kit) {
     const w = (t) => 4.3 * Math.pow(Math.max(0, 1 - Math.pow(Math.max(0, (t - 0.45) / 0.55), 2.1)), 0.75), top = (t) => 6.6 + 2.2 * sstep(0.62, 0.72, t) + 0.7 * Math.pow(t, 3);
     const LOW = 0.5;   // the part below this share of her length is under the water: built near only
     const sec = (t, g) => { const W = w(t), T = top(t), y = g * T, q = Math.pow(clamp(g / 0.32, 0, 1), 0.55), fl = 1 + 0.16 * sstep(0.6, 1, t) * (g - 0.6); const f = sstep(0.8, 1, t); return [Math.max(0.1, W * q * fl), y + f * f * 2.6 * (1 - g) ** 2, f * 3.4 * (g - 0.55)]; };   // (the forefoot curves up, the stem rakes forward)
-    function shell(q, z0, z1, rng) {
+    function* shell(q, z0, z1, rng, clock) {
       { let a = null; for (let i = 0; i <= 14; i++) { const t = mix(z0, z1, i / 14), s = sec(t, 0), p = [0, s[1] + 0.02, t * LEN + s[2]]; if (a) rod(q, ...a, ...p, 0.17, '#5a4038', P.boxG()); a = p; }   // the keel, and up the stem: her sides stood a hand's breadth apart there, with the sea showing through
         if (z1 === 1) for (let g = 1; g <= 6; g++) { const s = sec(1, g / 6), p = [0, s[1], LEN + s[2]]; rod(q, ...a, ...p, 0.17, '#5a4038', P.boxG()); a = p; } }
       const N = 14, Mg = 11, col = (t, g, k) => { const n = noise3(t * 9 + k * 5.3, k * 3.7, 2.1); return g > 0.9 ? '#4a3a34' : g > 0.46 ? (n > 0.18 ? '#6a4535' : n < -0.2 ? '#46393a' : '#57403a') : g > 0.36 ? '#94806c' : (n > 0 ? '#8a4632' : '#7a3d2d'); };
       for (let i = 0; i < N; i++) for (let j = 0; j < Mg; j++) for (const s of [1, -1]) {
+        if (s === 1 && (j & 3) === 0 && clock.over()) yield;
         const ta = mix(z0, z1, i / N), tb = mix(z0, z1, (i + 1) / N), ga = j / Mg, gb = (j + 1) / Mg;
         if (s > 0 && ta > 0.6 && ta < 0.72 && j > 3 && j < 7) continue;   // where she was holed: ribs show through
         if (z0 === 0 && i < 2 && (i * 7 + j * 5 + (s > 0 ? 3 : 0)) % 4 < 2 - i) continue;                      // torn plates at the break
@@ -153,10 +154,10 @@ export function seaPlaces(env, kit) {
         const f = (a, bb, cc) => { const e1 = new V3().subVectors(v[bb], v[a]), e2 = new V3().subVectors(v[cc], v[a]); return e1.cross(e2).dot(n) > 0; }, ok = f(0, 1, 2);
         if (ok) q.idx.push(base, base + 1, base + 2, base, base + 2, base + 3, base + 4, base + 6, base + 5, base + 4, base + 7, base + 6); else q.idx.push(base, base + 2, base + 1, base, base + 3, base + 2, base + 4, base + 5, base + 6, base + 4, base + 6, base + 7);
       }
-      for (let t = z0; t < z1 - 0.02; t += 0.035) for (const s of [1, -1]) { let a = null; for (let j = 0; j <= 6; j++) { const p = sec(t, j / 6), c = [s * (p[0] - 0.14), p[1], t * LEN]; if (a && (s > 0 ? t > 0.55 && t < 0.76 : z0 === 0 && t < 0.12)) rod(q, ...a, ...c, 0.09, '#4a3129', P.boxG()); a = c; } }
+      for (let t = z0; t < z1 - 0.02; t += 0.035) for (const s of [1, -1]) { if (clock.over()) yield; let a = null; for (let j = 0; j <= 6; j++) { const p = sec(t, j / 6), c = [s * (p[0] - 0.14), p[1], t * LEN]; if (a && (s > 0 ? t > 0.55 && t < 0.76 : z0 === 0 && t < 0.12)) rod(q, ...a, ...c, 0.09, '#4a3129', P.boxG()); a = c; } }
     }
     d.far = function* (ctx) {
-      const q = new P.Batch(), rng = mulberry(821), b = new P.Batch(); shell(q, LOW, 1, rng); if (ctx.clock.over()) yield;
+      const q = new P.Batch(), rng = mulberry(821), b = new P.Batch(); yield* shell(q, LOW, 1, rng, ctx.clock); if (ctx.clock.over()) yield;
       // the deck, the step up to her forecastle, coaming, windlass and bitts
       for (let i = 0; i < 16; i++) { const t = mix(LOW, 0.985, i / 16), W = w(t) - 0.1, z = t * LEN; q.add(P.boxG(), 0, top(t) - 0.75, z + 0.7, { sx: Math.max(0.3, W * 2), sy: 0.14, sz: 1.45, color: i % 3 ? '#6d5a44' : '#594a3a', jitter: 0.14 }); }
       q.add(P.boxG(), 0, 6.9, 0.655 * LEN, { sx: 7, sy: 2.4, sz: 0.2, color: '#8a5a40' }); q.add(P.boxG(), 1.6, 6.8, 0.65 * LEN, { sx: 0.95, sy: 1.8, sz: 0.2, color: '#2a2422' }); q.add(P.boxG(), -1.6, 7.1, 0.65 * LEN, { sx: 0.8, sy: 0.8, sz: 0.2, color: '#2a2422' });
@@ -173,16 +174,16 @@ export function seaPlaces(env, kit) {
       // her anchor still hove up in the hawse on one side; on the other the chain runs down to the sea
       { const s = -1, t = 0.9, p = sec(t, 0.72); rod(q, s * (p[0] + 0.25), p[1] + 1, t * LEN, s * (p[0] + 0.3), p[1] - 1.7, t * LEN - 0.2, 0.17, '#3b332f'); rod(q, s * (p[0] + 0.3), p[1] - 1.7, t * LEN - 1.3, s * (p[0] + 0.3), p[1] - 1.7, t * LEN + 0.9, 0.17, '#3b332f'); }
       if (ctx.clock.over()) yield;
-      bake(b, q, M);
+      yield* bake(b, q, M, ctx.clock);
       { const h = at(sec(0.9, 0.72)[0] + 0.1, sec(0.9, 0.72)[1], 0.9 * LEN), n = 16; for (let k = 0; k < n; k++) { const y0 = mix(h.y, -2, k / n), y1 = mix(h.y, -2, (k + 1) / n); b.add(P.boxG(), h.x + 0.3, (y0 + y1) / 2, h.z, { ry: (k % 2) * 1.57, sx: 0.26, sy: (h.y + 2) / n * 1.15, sz: 0.09, color: k % 3 ? '#5a4238' : '#7d4630' }); } }
       for (const [s, t, g] of [[1, 0.985, 1.13], [1, 0.8, 1.12], [-1, 0.86, 1.12], [-1, 0.74, 1.13], [1, 0.71, 1.12]]) { const p = at(s * (sec(t, 1)[0] - 0.05), top(t) + 0.98, t * LEN + sec(t, 1)[2]); perchedBird(b, p.x, p.y, p.z, rng() * 6, 1.15, s > 0 ? '#2c3230' : '#8d9296'); }
       return far(b, 2800);
     };
     d.build = function* (ctx) {
-      const q = new P.Batch(), rng = mulberry(822), b = new P.Batch(), G = env.G; shell(q, 0, LOW, rng); if (ctx.clock.over()) yield;
+      const q = new P.Batch(), rng = mulberry(822), b = new P.Batch(), G = env.G; yield* shell(q, 0, LOW, rng, ctx.clock); if (ctx.clock.over()) yield;
       for (let i = 0; i < 12; i++) { const t = mix(0.04, LOW, i / 12); if (i % 5 === 3) continue; q.add(P.boxG(), 0, top(t) - 0.75, t * LEN + 0.9, { sx: w(t) * 2 - 0.2, sy: 0.14, sz: 1.8, color: i % 3 ? '#4f5140' : '#45453a', jitter: 0.16 }); }
       for (const y of [2.2, 4.4]) q.add(P.boxG(), 0, y, 6, { sx: 7.6, sy: 0.12, sz: 11, color: '#4a4034' });
-      bake(b, q, M); if (ctx.clock.over()) yield;
+      yield* bake(b, q, M, ctx.clock); if (ctx.clock.over()) yield;
       // what she spilled when she broke: boilers, plates, a winch, a length of shaft and a propeller blade, far down the slope
       const boiler = (x, z, a, tip) => { const g = G(x, z); b.add(P.cylG(), x, g + 1.5, z, { ry: a, rx: Math.PI / 2 + tip, order: 'YXZ', sx: 3.6, sy: 5, sz: 3.6, color: '#6d4a36', jitter: 0.14 }); for (const e of [-1.6, 0, 1.6]) b.add(P.cylG(), x + Math.sin(a) * e, g + 1.5, z + Math.cos(a) * e, { ry: a, rx: Math.PI / 2, order: 'YXZ', sx: 3.75, sy: 0.2, sz: 3.75, color: '#8a5a3c' }); };
       const back = via(pose(L.x, 0, L.z, 0.9)), B0 = back(-3, 0, -12), B1 = back(4, 0, -16); boiler(B0.x, B0.z, 0.4, 0.1); boiler(B1.x, B1.z, 1.5, -0.06);
@@ -273,7 +274,7 @@ export function seaPlaces(env, kit) {
       for (const m of MA) for (const s of [1, -1]) for (let y = WAT + 1; y < 25; y += 1.1) { const u = (y - WAT + 1) / (m.h - 4 - WAT), x = mix(2.6, 0.12, u); rod(q, s * x, y, m.z - 0.9 * (1 - u), s * x, y, m.z + 0.9 * (1 - u), 0.028, '#4a4236', CONE3); }
       for (const [i, j] of [[0, 1], [1, 2]]) rod(q, 0, MA[i].h - 2, MA[i].z, 0, MA[j].h - 7, MA[j].z, 0.03, '#3c362c', CONE3);
       if (ctx.clock.over()) yield;
-      bake(b, q, M);
+      yield* bake(b, q, M, ctx.clock);
       for (const [k, u] of [[0, 0.2], [1, 0.8], [2, 0.3], [2, 0.42], [3, 0.9], [4, 0.6]]) { const [a, c] = dressed(k), p = at(mix(a[0], c[0], u), mix(a[1], c[1], u) + 0.12, a[2]); perchedBird(b, p.x, p.y, p.z, rng() * 6, 1.05, '#4a4a4c'); }
       const g = far(b, 2400); const line = (k, u0, u1, dr) => { const [a, c] = dressed(k); return { a: a.map((v, i) => mix(v, c[i], u0)), b: a.map((v, i) => mix(v, c[i], u1)), drops: dr }; };
       g.add(rags([line(1, 0.05, 0.45, [2.2, 3.1, 1.2, 2.4, 0.4]), line(2, 0.5, 0.95, [0.5, 2.6, 3.4, 1.5, 2.9, 0.8]), line(3, 0.1, 0.5, [1.4, 2.6, 0.7, 1.9]), line(4, 0.55, 0.95, [0.6, 1.9, 2.4, 1.1])], M)); return g;
@@ -289,7 +290,7 @@ export function seaPlaces(env, kit) {
       q.add(P.boxG(), 0, DECK + 1, 11.8, { sx: 1.6, sy: 0.4, sz: 0.6, color: '#5a4836' }); q.add(P.cylG(), 0, DECK + 0.7, 14, { rz: Math.PI / 2, sx: 0.8, sy: 2.4, sz: 0.8, color: '#5a4836' });
       for (const m of MA) spar(q, [0, DECK, m.z], [0, WAT, m.z], 0.36, 0.3, '#6a6148'); spar(q, [0, DECK + 1.2, 17.4], [0, DECK + 4.4, 26.5], 0.32, 0.14, '#6a6148');
       for (let k = 0; k < 60; k++) { const s = rng() < 0.5 ? 1 : -1, p = H.pt(rng(), 0.25 + rng() * 0.75, s), z = 0.3 + rng() * 0.6; q.add(ICO, p.x + s * 0.1, p.y, p.z, { sx: z, sy: z * 0.7, sz: z, color: ['#c9707a', '#d99a58', '#8f72b4', '#6aa48e', '#d8c878'][k % 5], jitter: 0.12 }); }   // grown over
-      bake(b, q, M); if (ctx.clock.over()) yield;
+      yield* bake(b, q, M, ctx.clock); if (ctx.clock.over()) yield;
       for (let k = 0; k < 30; k++) { const a = rng() * TAU, r = 10 + rng() * 24, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r; boulderCoral(b, x, G(x, z), z, 0.4 + rng() * 0.8, rng, ['#b98a5e', '#8f72b4', '#c9b56a'][k % 3], '#4a4a3e'); }
       { const p = via(pose(L.x, 0, L.z, yaw))(8, 0, 15); P.anchor(b, p.x, G(p.x, p.z), p.z, 1.1, 1.5); }
       const boxes = [{ x: at(0, 3.6, 0).x, y: KEEL + 3.6, z: at(0, 3.6, 0).z, hx: 3.9, hy: 3.7, hz: 17, ry: yaw }, { ...at(0, DECK + 1.1, -15), hx: 2.6, hy: 1.2, hz: 2.2, ry: yaw }], caps = MA.map((m) => { const a = at(0, DECK, m.z), c = at(0, m.h, m.z - 0.5); return { ax: a.x, ay: a.y, az: a.z, bx: c.x, by: c.y, bz: c.z, r: 0.32 }; });
@@ -414,7 +415,7 @@ export function seaPlaces(env, kit) {
       rod(q, 0.3, D + 5.2, 24.4, 0.4, 20, -2.2, 0.03, '#3c342b', CONE3); rod(q, 0, 9.4, -9.7, 0.4, 22, -2.4, 0.03, '#3c342b', CONE3);
       { let a = null; for (let i = 0; i <= 15; i++) { const t = 0.05 + i / 15 * 0.92; for (const s of [-1]) { const p = H.pt(t, 1, s), e = [p.x, H.top(t) + 0.8, p.z]; if (i % 6 !== 4) rod(q, p.x, H.top(t) - 0.1, p.z, ...e, 0.06, '#7d684c', P.boxG()); if (a && i % 6 !== 4 && i % 6 !== 5) rod(q, ...a, ...e, 0.06, '#8a7354', P.boxG()); a = e; } } }
       if (ctx.clock.over()) yield;
-      bake(b, q, M);
+      yield* bake(b, q, M, ctx.clock);
       if (ctx.clock.over()) yield;
       for (const [p, y] of [[at(-5.2, 12.5, -0.9), 0], [at(-3, 12.9, -0.9), 1], [at(3.5, 18.3, -2), 2], [at(0.3, D + 5.5, 24.8), 3], [at(-2, D + 2.55, -13), 4]]) perchedBird(b, p.x, p.y, p.z, y * 1.9, 1.1, '#4a4a4c');
       const g = far(b, 3000), ln = (Y, u0, u1, drops) => ({ a: Y[0].map((v, i) => mix(v, Y[1][i], u0)), b: Y[0].map((v, i) => mix(v, Y[1][i], u1)), drops }); g.add(rags([ln(Y1, 0.04, 0.44, [2.4, 4.4, 1.8, 3.6, 0.9]), ln(Y1, 0.6, 0.97, [0.8, 2.6, 3.4, 1.2]), ln(Y2, 0.5, 0.96, [0.7, 2.8, 1.6, 3, 0.8])], M)); return g;

@@ -120,20 +120,30 @@ function hitParam(px, py, pz, dx, dy, dz, T, o) {   // Möller–Trumbore: where
   const s = f * (e2x * qx + e2y * qy + e2z * qz);
   return s >= 0 && s <= 1 ? s : -1;
 }
-export function makeCollider(S) {
-  // the grid as two flat arrays (from[c] .. from[c + 1] in list are cell c's triangles): built once per refit, asked thousands of times
-  const T = S.tris, n = T.length / 9, R = new Int32Array(n * 4); let i0 = Infinity, i1 = -Infinity, k0 = Infinity, k1 = -Infinity;
-  for (let t = 0, o = 0, q = 0; t < n; t++, o += 9, q += 4) {
+// The grid's loops over triangles t0 .. t1 (makeColliderSteps): the cells each lies over (R) with the lowest and highest of them (L); how many lie over each cell; which.
+function cellsOf(T, R, L, t0, t1) {
+  let i0 = L[0], i1 = L[1], k0 = L[2], k1 = L[3];
+  for (let t = t0, o = t0 * 9, q = t0 * 4; t < t1; t++, o += 9, q += 4) {
     const a = R[q] = Math.floor(Math.min(T[o], T[o + 3], T[o + 6]) / CELL), b = R[q + 1] = Math.floor(Math.max(T[o], T[o + 3], T[o + 6]) / CELL);
     const c = R[q + 2] = Math.floor(Math.min(T[o + 2], T[o + 5], T[o + 8]) / CELL), d = R[q + 3] = Math.floor(Math.max(T[o + 2], T[o + 5], T[o + 8]) / CELL);
     if (a < i0) i0 = a; if (b > i1) i1 = b; if (c < k0) k0 = c; if (d > k1) k1 = d;
   }
-  const ni = n ? i1 - i0 + 1 : 0, nk = n ? k1 - k0 + 1 : 0, from = new Uint32Array(ni * nk + 1);
-  for (let q = 0; q < R.length; q += 4) for (let i = R[q]; i <= R[q + 1]; i++) for (let k = R[q + 2]; k <= R[q + 3]; k++) from[(i - i0) * nk + k - k0 + 1]++;
+  L[0] = i0; L[1] = i1; L[2] = k0; L[3] = k1;
+}
+function countCells(R, from, i0, k0, nk, t0, t1) { for (let q = t0 * 4; q < t1 * 4; q += 4) for (let i = R[q]; i <= R[q + 1]; i++) for (let k = R[q + 2]; k <= R[q + 3]; k++) from[(i - i0) * nk + k - k0 + 1]++; }
+function listCells(R, list, at, i0, k0, nk, t0, t1) { for (let t = t0, q = t0 * 4; t < t1; t++, q += 4) for (let i = R[q]; i <= R[q + 1]; i++) for (let k = R[q + 2]; k <= R[q + 3]; k++) list[at[(i - i0) * nk + k - k0]++] = t; }
+function highLow(T, Y, t0, t1) { for (let t = t0, o = t0 * 9; t < t1; t++, o += 9) { Y[t * 2] = Math.min(T[o + 1], T[o + 4], T[o + 7]) - 1e-5; Y[t * 2 + 1] = Math.max(T[o + 1], T[o + 4], T[o + 7]) + 1e-5; } }
+export const makeCollider = (S) => drain(makeColliderSteps(S));
+function* makeColliderSteps(S, due = NEVER) {
+  // the grid as two flat arrays (from[c] .. from[c + 1] in list are cell c's triangles): built once per refit, asked thousands of times
+  const T = S.tris, n = T.length / 9, R = new Int32Array(n * 4), L = new Float64Array([Infinity, -Infinity, Infinity, -Infinity]), M = 6000;
+  for (let t = 0; t < n; t += M) { cellsOf(T, R, L, t, Math.min(n, t + M)); if (due()) yield; }
+  const i0 = L[0], k0 = L[2], ni = n ? L[1] - i0 + 1 : 0, nk = n ? L[3] - k0 + 1 : 0, from = new Uint32Array(ni * nk + 1);
+  for (let t = 0; t < n; t += M) { countCells(R, from, i0, k0, nk, t, Math.min(n, t + M)); if (due()) yield; }
   for (let c = 0; c < ni * nk; c++) from[c + 1] += from[c];
-  const list = new Uint32Array(from[ni * nk]), at = from.slice();
-  for (let t = 0, q = 0; t < n; t++, q += 4) for (let i = R[q]; i <= R[q + 1]; i++) for (let k = R[q + 2]; k <= R[q + 3]; k++) list[at[(i - i0) * nk + k - k0]++] = t;
-  const Y = new Float32Array(n * 2); for (let t = 0, o = 0; t < n; t++, o += 9) { Y[t * 2] = Math.min(T[o + 1], T[o + 4], T[o + 7]) - 1e-5; Y[t * 2 + 1] = Math.max(T[o + 1], T[o + 4], T[o + 7]) + 1e-5; }   // (each one's lowest and highest)
+  const list = new Uint32Array(from[ni * nk]), at = from.slice(); if (due()) yield;
+  for (let t = 0; t < n; t += M) { listCells(R, list, at, i0, k0, nk, t, Math.min(n, t + M)); if (due()) yield; }
+  const Y = new Float32Array(n * 2); for (let t = 0; t < n; t += M) { highLow(T, Y, t, Math.min(n, t + M)); if (due()) yield; }   // (each one's lowest and highest)
   const seen = new Uint32Array(n); let stamp = 0;
   /** The first triangle the segment a -> b passes through: { s (0..1 along it), part } or null. */
   function seg(a, b) {
@@ -218,7 +228,7 @@ export const planBoarding = (o) => drain(planBoardingSteps(o));
 /** The same a little at a time (shipyard.js, while her next parts are built beside the boat): yields wherever due() says the time is up. */
 export function* planBoardingSteps({ root, G, tierId, deck, up = {}, helm = { x: 0, z: -2.15, y: 0.8 }, skip = [], lod = [], due = NEVER }) {
   const S = yield* scanSteps(root, skip, lod, due), PR = yield* profile(S, due); if (due()) yield;
-  const DK = deckFns(deck), col = makeCollider(S); if (due()) yield;
+  const DK = deckFns(deck), col = yield* makeColliderSteps(S, due); if (due()) yield;
   let kind = BOARD.KIND[tierId] || null;
   // freeboard: the rail's lowest top over her middle half
   let fb = 9; for (let z = lerp(PR.zAft, PR.zFwd, 0.25); z <= lerp(PR.zAft, PR.zFwd, 0.75); z += DZ) fb = Math.min(fb, PR.at(PR.top, z));
@@ -293,20 +303,21 @@ function point(id, kind, side, line, over, head, extra = {}) {
   return { id, kind, side, line, over, head, approach: [b[0] + out[0] * BOARD.STAND, b[1], b[2] + out[1] * BOARD.STAND], out, ...extra };
 }
 
+// The points of A (x, y, z in a row) within r of x = lx, without those whose name (N: one for each point) is set aside.
+function nearX(A, lx, r, N, aside) { const out = []; for (let i = 0, j = 0; i < A.length; i += 3, j++) if (Math.abs(A[i] - lx) < r && !(N && aside[N[j]])) out.push(A[i], A[i + 1], A[i + 2]); return new Float32Array(out); }
 function* transomPoints(plan, S, G, tierId, up, due) {
   const DK = plan.deck, helm = plan.helm, t = G.like ?? G.tier, plateR = t ? 0.44 * (G.plateK ?? 1 + 0.22 * t) : 0.28;
   const lx0 = G.cat ? FLEET.cat.off + 0.34 : tierId === 'sloop' ? 0.5 : plateR + 0.22;   // to port of the name (the catamaran: her port hull's stern, outboard of its rudder)
   const plat = (up.platform | 0) > 0;
   // the transom's face over the ladder's width at lx: the aftmost point of her hull, then of anything else there (a vane, a rail)
+  // (only the points within its reach of the places tried below, picked out once: up to a hundred places are asked)
+  const aside = S.names.map((nm) => plat && (nm === 'platform' || nm === 'ladder')), H = nearX(S.hull, lx0, 0.3 + 0.5, null, null); if (due()) yield; const R = nearX(S.rest, lx0, 0.3 + 0.5, S.restName, aside); if (due()) yield;
   const face = (lx) => {
     let zH = Infinity, topT = -9;
-    for (let i = 0; i < S.hull.length; i += 3) { const x = S.hull[i], y = S.hull[i + 1], z = S.hull[i + 2]; if (Math.abs(x - lx) < 0.3 && y > -0.75) { if (z < zH) zH = z; } }
-    for (let i = 0; i < S.hull.length; i += 3) { const x = S.hull[i], y = S.hull[i + 1], z = S.hull[i + 2]; if (Math.abs(x - lx) < 0.3 && z < zH + 0.45 && y > topT) topT = y; }
+    for (let i = 0; i < H.length; i += 3) { const x = H[i], y = H[i + 1], z = H[i + 2]; if (Math.abs(x - lx) < 0.3 && y > -0.75) { if (z < zH) zH = z; } }
+    for (let i = 0; i < H.length; i += 3) { const x = H[i], y = H[i + 1], z = H[i + 2]; if (Math.abs(x - lx) < 0.3 && z < zH + 0.45 && y > topT) topT = y; }
     let zF = zH;
-    for (let i = 0, j = 0; i < S.rest.length; i += 3, j++) {
-      const x = S.rest[i], y = S.rest[i + 1], z = S.rest[i + 2], nm = S.names[S.restName[j]];
-      if (Math.abs(x - lx) < 0.3 && y > -0.75 && y < topT + 0.1 && z < zF && !(plat && (nm === 'platform' || nm === 'ladder'))) zF = z;
-    }
+    for (let i = 0; i < R.length; i += 3) { const x = R[i], y = R[i + 1], z = R[i + 2]; if (Math.abs(x - lx) < 0.3 && y > -0.75 && y < topT + 0.1 && z < zF) zF = z; }
     let zl = zF - 0.035, ytop = topT + 0.06;
     return { zH, zl, ytop };
   };

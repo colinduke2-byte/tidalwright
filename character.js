@@ -1229,7 +1229,9 @@ function makeCharacter(opts, steps) {
     g.part(rigid(hairB), 66);
     const puff = (x, y, z, r, c = C.hair) => g.add(new THREE.IcosahedronGeometry(r, lo ? 0 : 1), TRS(x, OC + y * (y > 0.1 ? flat : 1), z), c);
     puff(0, 0.16, 0.02, 0.1, C.hairLight); puff(0.1, 0.13, 0.05, 0.08); puff(-0.1, 0.13, 0.05, 0.08, C.hairLight); puff(0.13, 0.08, -0.05, 0.085); puff(-0.13, 0.08, -0.05, 0.085);
+    if (due()) yield;
     puff(0.07, 0.15, -0.09, 0.09); puff(-0.07, 0.15, -0.09, 0.09); puff(0, 0.07, -0.15, 0.095); puff(0.1, 0.0, -0.12, 0.075); puff(-0.1, 0.0, -0.12, 0.075);
+    if (due()) yield;
     { const up = hatKind === 'bandana' ? 0.045 : 0; puff(0.045, 0.125 + up, 0.12 - up * 0.6, 0.062); puff(-0.05, 0.12 + up, 0.118 - up * 0.6, 0.06); } puff(0.155, 0.02, 0.0, 0.055); puff(-0.155, 0.02, 0.0, 0.055);
     g.setBase(null);
   } else if (hairStyle === 'crop') {

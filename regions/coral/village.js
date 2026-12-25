@@ -37,7 +37,7 @@ import { shiftOf } from '../../places.js';
 import { ringPlan } from './islands/plan.js';
 import { ISLANDS } from './layout.js';
 import { PEOPLE } from './people.js';
-import { planSteps, dressGrounds, ribbonClear, pathsOver, canoe as hullOf, meetingRoof, meetingShape, almond, groundTop, lampHead, lump, stone, PLAMP } from './village-green.js';
+import { planSteps, dressGrounds, ribbonClear, pathsOver, canoeSteps as hullOf, paced, meetingRoof, meetingShape, almond, groundTop, lampHead, lump, stone, PLAMP } from './village-green.js';
 import { buildCharacterSteps, createAnimator } from '../../character.js';
 import { folkActs, ACTS } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
@@ -641,7 +641,7 @@ function* houseSkin(b, h, H, tick) {
   SK.painted(Q, F[0], du - 0.62, du + 0.62, y + dTop - 0.02, y + dTop + 0.2, 0.09, seed);
   if (ROOMED[h.id]) SK.cloth(Q, F[0], d0 + 0.03, d0 + 0.2, y + 0.16, y + dTop - 0.02, -0.07, seed + 1, 4);   // the door cloth, drawn aside
   yield* tick();
-  { const rw = w + 2 * lk.over, rd = dp + ver + 2 * lk.over * (stilt ? 1 : 0.7), [cx, cz] = P(0, ver / 2); SK.thatchRoof(Q, cx, cz, h.ry, y + wH, rw, rd, lk.rh, lk.roof === 'gable' ? 0.5 : 0.32, seed); }
+  { const rw = w + 2 * lk.over, rd = dp + ver + 2 * lk.over * (stilt ? 1 : 0.7), [cx, cz] = P(0, ver / 2); yield* paced(SK.thatchRoofSteps(Q, cx, cz, h.ry, y + wH, rw, rd, lk.rh, lk.roof === 'gable' ? 0.5 : 0.32, seed), tick); }
   yield* tick();
   for (const p of h.posts || []) SK.lashing(Q, p.x, y + wH - 0.3, p.z, 0.125);
   if (!stilt) { for (const u of [-1, 0, 1]) { const [x, z] = P(u * (w / 2 - 0.2), dp / 2 - 0.2), g = H(x, z); if (y - 0.16 - g > 0.25) for (const f of SK.sides(x, z, h.ry, 0.42, 0.42)) SK.coralStone(Q, f, g - 0.1, Math.min(y - 0.16, g + 0.36), seed + u * 3, { h: 0.23 }); }   // the piles stand in coral stone
@@ -651,23 +651,23 @@ const TRIM = [C('#2f7f94'), C('#b5432f')];
 /** The meeting house's and the canoe shed's. */
 function* hallSkin(b, plan, tick) {
   const Q = new SK.Skin(b), M = plan.meeting, R = meetingShape(M), y = M.floor;
-  SK.thatchCurve(Q, R.at, [[R.mid - 0.02, 1, 0, 0], [0.02, R.mid + 0.05, 0, 0.3]], R.half, 40);
+  yield* paced(SK.thatchCurveSteps(Q, R.at, [[R.mid - 0.02, 1, 0, 0], [0.02, R.mid + 0.05, 0, 0.3]], R.half, 40), tick);
   yield* tick();
   SK.sides(M.x, M.z, M.ry, M.w + 1.2, M.dp + 1.2).forEach((f, i) => SK.coralStone(Q, f, y - KERB.d, y, 300 + i, { h: 0.24 }));
   SK.sides(M.x, M.z, M.ry, M.w + 1.2 + 2 * KERB.w, M.dp + 1.2 + 2 * KERB.w).forEach((f, i) => SK.coralStone(Q, f, y - KERB.d - 0.5, y - KERB.d, 310 + i, { h: 0.25 }));
   for (const p of M.posts) SK.lashing(Q, p.x, y + 1.95, p.z, 0.165);
   yield* tick();
-  SK.underCurve(Q, R.at, R.half, 60); for (const e of [-1, 1]) SK.underGable(Q, R.at, R.mid, e, 90 + e);
+  yield* paced(SK.underCurveSteps(Q, R.at, R.half, 60), tick); for (const e of [-1, 1]) yield* paced(SK.underGableSteps(Q, R.at, R.mid, e, 90 + e), tick);
   yield* tick();
   const P = loc(M.x, M.z, M.ry), v = -(M.dp / 2 - 0.3);   // (the mats and what else is in the hall: open-rooms.js hallPlace)
   yield* tick();
   { // the floor under them: coral flags, no two alike
     const U = M.w / 2 + 0.55, V = M.dp / 2 + 0.55, nu = 17, nv = 11, g = 0.03; for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const s = (j % 2) * 0.4, a0 = Math.max(-U, -U + (2 * U * (i - s)) / nu), a1 = -U + (2 * U * (i + 1 - s)) / nu, b0 = -V + 2 * V * j / nv, b1 = -V + 2 * V * (j + 1) / nv, c = [SK.TONE.coral, SK.TONE.coralB, SK.TONE.coral, SK.TONE.coralC][Math.floor(SK.rnd(i, j, 3) * 4)].clone().multiplyScalar(0.84 + 0.22 * SK.rnd(i, j)), q = (u, w) => { const [x, z] = P(u, w); return [x, y + 0.012, z]; }; Q.quad(q(a0 + g, b0 + g), q(a1 - g, b0 + g), q(a1 - g, b1 - g), q(a0 + g, b1 - g), [0, 1, 0], c); } } [-0.81, -0.41, 0.41, 0.81].forEach((u, i) => { const [x, z] = P(u * (M.w / 2 - 0.3), v); for (const f of SK.sides(x, z, M.ry, M.w * 0.18, 0.04).slice(0, 2)) { SK.weave(Q, f, y + 0.55, y + 1.85, 330 + i, u > 0 ? {} : { a: COL.tapaD, b: C('#6e3d28') }); SK.painted(Q, f, -f.half, f.half, y + 1.85, y + 2.33, 0.014, i); } });
 }
-function shedSkin(b, plan) {
+function* shedSkin(b, plan, tick) {
   const Q = new SK.Skin(b), D = plan.shed, y = D.floor, [x, z] = loc(D.x, D.z, D.ry)(0, -D.dp / 2);
-  SK.thatchRoof(Q, D.x, D.z, D.ry, y + 2.9, D.w + 1.4, D.dp + 1.6, 1.9, 0.5, 9); SK.underRoof(Q, D.x, D.z, D.ry, y + 2.9, D.w + 1.4, D.dp + 1.6, 1.9, 11);
-  for (const f of SK.sides(x, z, D.ry, D.w, 0.18).slice(0, 2)) SK.weave(Q, f, y, y + 2.4, 350);
+  yield* paced(SK.thatchRoofSteps(Q, D.x, D.z, D.ry, y + 2.9, D.w + 1.4, D.dp + 1.6, 1.9, 0.5, 9), tick); yield* paced(SK.underRoofSteps(Q, D.x, D.z, D.ry, y + 2.9, D.w + 1.4, D.dp + 1.6, 1.9, 11), tick);
+  for (const f of SK.sides(x, z, D.ry, D.w, 0.18).slice(0, 2)) SK.weave(Q, f, y, y + 2.4, 350); yield* tick();
   // the stall's lean-to in thatch, its counter front in boards
   { const T = plan.stall, g = plan.H(T.x, T.z), hw = STALL_K.hw, [pb, pf] = STALL_K.posts, P = loc(T.x, T.z, T.ry), W = hw + 0.42, m = (pb + pf) / 2, R = (pf - pb) / 2 + 0.45, pitch = Math.atan2(0.4, pf - pb), p = (u, t) => { const [a, b] = P(u, m + t * R * Math.cos(pitch)); return [a, g + 2.57 - t * R * Math.sin(pitch), b]; }, n = P(0, 1);
     SK.thatchSlope(Q, p(-W, 1), p(W, 1), p(-W, -1), p(W, -1), [(n[0] - T.x) * 0.2, 1, (n[1] - T.z) * 0.2], 77);
@@ -735,14 +735,14 @@ function meetingHouse(b, M, H) {
   for (const u of [-0.28, 0.28]) { const [x, z] = F.P(u * M.w, M.dp / 2 - 0.3); lantern(b, x, y + 2.25, z, M.ry); }
   lampHead(b, M.x, y + 2.35, M.z, M.ry, 3.4);   // hung from the ridge over the middle of the floor
 }
-function canoeShed(b, D, H) {
+function* canoeShed(b, D, H, tick) {
   const P = loc(D.x, D.z, D.ry), y = D.floor;
   for (const u of [-1, 1]) for (const v of [-1, 1]) { const [x, z] = P(u * (D.w / 2 - 0.2), v * (D.dp / 2 - 0.2)); post(b, x, H(x, z) - 0.3, z, y + 3.0, 0.14, COL.postL); }
   { const [x, z] = P(0, -D.dp / 2); box(b, x, y + 1.2, z, D.w, 2.4, 0.18, COL.wallD, D.ry, 0, 0, { jitter: 0.06 }); }
   roof(b, GABLE, D.x, y + 2.9, D.z, D.ry, D.w + 1.4, 1.9, D.dp + 1.6);
   // two canoes inside on chocks, bows to the lagoon; a paddle against the wall
   for (const u of [-2.2, 2.4]) { const [x, z] = P(u, 0.1); const len = Math.min(D.dp + 1.2, 6.5), g0 = H(...P(u, 0.1 - len / 2)) + 0.45, g1 = H(...P(u, 0.1 + len / 2)) + 0.45;   // lying to the slope of the beach
-    if (u < 0) hullOf(b, { x, z, ry: D.ry, len, side: -1, y0: g0, y1: g1, k: 0 });   // (the other is being built: shedworks.js)
+    if (u < 0) yield* paced(hullOf(b, { x, z, ry: D.ry, len, side: -1, y0: g0, y1: g1, k: 0 }), tick);   // (the other is being built: shedworks.js)
     for (const v of [-0.3, 0.3]) { const [cx, cz] = P(u, 0.1 + v * len), g = H(cx, cz) - 0.1, top = g0 + (g1 - g0) * (v + 0.5) + 0.12; box(b, cx, (top + g) / 2, cz, 0.7, top - g, 0.25, COL.post, D.ry); } }   // chocks
   { const [x, z] = P(-4.6, -D.dp / 2 + 0.3); box(b, x, y + 0.9, z, 0.12, 1.8, 0.05, COL.postL, D.ry, 0.15); }
   { const l = shedLamp('brightwater', D), h = H(l.x, l.z) + l.h; lampHead(b, l.x, h, l.z, D.ry, y + 3.9 - h); }
@@ -800,19 +800,19 @@ export function* dressVillage(K, I) {
   const tick = function* () { if (pace.due()) { yield 'village'; pace.resume(); } };
   const skins = [new S.Builder(29), new S.Builder(30), new S.Builder(31)], skinOf = (h) => skins[plan.frame.loc(h.x, h.z).s < 0 ? 1 : 2];   // in three pieces, so that what is behind you is not drawn: the hall, shed and stall; the houses to either side
   for (const h of plan.houses) { (h.kind === 'shore' ? shoreHouse : stiltHouse)(b, h, H); yield* tick(); yield* houseSkin(skinOf(h), h, H, tick); yield* tick(); }
-  yield* hallSkin(skins[0], plan, tick); yield* tick(); shedSkin(skins[0], plan); yield* tick(); { const g = shedWorkSteps(skins[0], 'brightwater', plan.shed, H); while (!g.next().done) yield* tick(); } yield* tick();
+  yield* hallSkin(skins[0], plan, tick); yield* tick(); yield* shedSkin(skins[0], plan, tick); yield* tick(); { const g = shedWorkSteps(skins[0], 'brightwater', plan.shed, H); while (!g.next().done) yield* tick(); } yield* tick();
   for (const h of plan.houses) if (h.kind === 'stilt') walkway(b, h.walkway, h.A, H);
   causeway(b, plan, H);
   yield* tick();
   meetingHouse(b, plan.meeting, H); yield* tick();
-  canoeShed(b, plan.shed, H); yield* tick();
+  yield* canoeShed(b, plan.shed, H, tick); yield* tick();
   oven(b, plan.oven, H); racks(b, plan.racks, H); netShade(b, plan.nets, H); yield* tick();
   stall(b, plan.stall, H); firePit(b, plan.fire, H); causeSteps(b, plan, H);
   for (const l of plan.jettyLamps) lampPost(b, l.x, l.y, l.z, l.ry);
   yield* tick();
   // a canoe drawn up on the beach by the shed, another at the slip
-  { const s2 = plan.shed.canoes[2]; const { x, z, ry } = s2, g = groundTop(H), Q = loc(x, z, ry); hullOf(b, { x, z, ry, len: 6.2, side: -1, y0: g(...Q(0, -3)) + 0.1, y1: Math.max(0, g(...Q(0, 3))) + 0.1, k: 1 }); }
-  const dk = S.addDock(b, mulberry((I.seed || 1) * 131 + 7), H, plan.jetty.x0, plan.jetty.z0, plan.jetty.dir, plan.jetty.len, { head: plan.jetty.head, crates: false });   // (no crate: it stood in the middle of the 2.2 m neck)
+  { const s2 = plan.shed.canoes[2]; const { x, z, ry } = s2, g = groundTop(H), Q = loc(x, z, ry); yield* paced(hullOf(b, { x, z, ry, len: 6.2, side: -1, y0: g(...Q(0, -3)) + 0.1, y1: Math.max(0, g(...Q(0, 3))) + 0.1, k: 1 }), tick); }
+  const dk = yield* paced(S.addDockSteps(b, mulberry((I.seed || 1) * 131 + 7), H, plan.jetty.x0, plan.jetty.z0, plan.jetty.dir, plan.jetty.len, { head: plan.jetty.head, crates: false }), tick);   // (no crate: it stood in the middle of the 2.2 m neck)
   { const A = AX[plan.jetty.dir], a = plan.jetty.len - 1.7; dk.dock.x = dk.end.x = plan.jetty.x0 + A[0] * a; dk.dock.z = dk.end.z = plan.jetty.z0 + A[1] * a; }   // the dock's point stays at the head's far end (its berth is the whole head)
   K.walk.push(...dk.walk, ...plan.walk); (K.anchors.paves ||= []).push(pathsOver(plan)); K.docks.push(dk.dock); K.obstacles.push(...dk.obstacles, ...plan.obstacles, ...plan.stallBuild.obstacles); K.boxes.push(...plan.boxes, ...plan.stallBuild.boxes);
   yield* tick();

@@ -113,11 +113,11 @@ export class RoomPoly extends Kit.Poly {
 // ── the light ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const DAY = [1.0, 0.985, 0.95], WARM = [1.56, 0.92, 0.4], NIGHT = [0.72, 0.68, 0.84];   // through the windows; the lamps' and the fire's; what is left at night
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** Is anything in B (boxes that stand in the light) between p and q? */
-const hidden = (B, px, py, pz, qx, qy, qz) => { NUM[0] = px; NUM[1] = py; NUM[2] = pz; NUM[3] = qx; NUM[4] = qy; NUM[5] = qz; return hiddenIn(B); };   // (regs.js)
-function hiddenIn(B) {
+/** Is anything in B (boxes that stand in the light, six numbers each) between p and q, light number L? LAST[L]: the box that hid it last, looked at first, as it mostly hides the next corner too. */
+const hidden = (B, LAST, L, px, py, pz, qx, qy, qz) => { NUM[0] = px; NUM[1] = py; NUM[2] = pz; NUM[3] = qx; NUM[4] = qy; NUM[5] = qz; return hiddenIn(B, LAST, L); };   // (regs.js)
+function hiddenIn(B, LAST, L) {
   const px = NUM[0], py = NUM[1], pz = NUM[2], qx = NUM[3], qy = NUM[4], qz = NUM[5], dx = qx - px, dy = qy - py, dz = qz - pz, ix = 1 / (dx || 1e-9), iy = 1 / (dy || 1e-9), iz = 1 / (dz || 1e-9);
-  for (let i = 0; i < B.length; i++) { const b = B[i]; let a = (b[0] - px) * ix, c = (b[1] - px) * ix, lo = Math.min(a, c), hi = Math.max(a, c); a = (b[2] - py) * iy; c = (b[3] - py) * iy; lo = Math.max(lo, Math.min(a, c)); hi = Math.min(hi, Math.max(a, c)); if (lo > hi) continue; a = (b[4] - pz) * iz; c = (b[5] - pz) * iz; lo = Math.max(lo, Math.min(a, c)); hi = Math.min(hi, Math.max(a, c)); if (hi > lo && hi > 0.001 && lo < 0.97) return true; }
+  for (let j = -6; j < B.length; j += 6) { const i = j < 0 ? LAST[L] : j; if (i >= B.length) continue; let a = (B[i] - px) * ix, c = (B[i + 1] - px) * ix, lo = Math.min(a, c), hi = Math.max(a, c); a = (B[i + 2] - py) * iy; c = (B[i + 3] - py) * iy; lo = Math.max(lo, Math.min(a, c)); hi = Math.min(hi, Math.max(a, c)); if (lo > hi) continue; a = (B[i + 4] - pz) * iz; c = (B[i + 5] - pz) * iz; lo = Math.max(lo, Math.min(a, c)); hi = Math.min(hi, Math.max(a, c)); if (hi > lo && hi > 0.001 && lo < 0.97) { LAST[L] = i; return true; } }
   return false;
 }
 /**
@@ -127,16 +127,17 @@ function hiddenIn(B) {
 export function* bakeSteps(P, o, over = () => false) {
   const { pos, col, sway } = P.L, { nrm, kin, pat } = P, n = pos.length / 3, F = Float32Array, out = { pos: new F(pos), day: new F(n * 3), night: new F(n * 3), nk: new Int8Array(n * 4), pat: new Int16Array(n * 4), n }; yield 'room:light';
   // what stands in the light: boxes of some size; what darkens the corner beside it: those and the goods
-  const big = [], near = []; for (const b of P.boxes) { const s = [b[1] - b[0], b[3] - b[2], b[5] - b[4]].sort((p, q) => q - p); if (b[6] && s[0] < 0.4) continue; if (s[1] > 0.15 && s[0] > 0.3) big.push(b); if (s[1] > 0.1) near.push([b[0], b[1], b[2], b[3], b[4], b[5], 0.4]); }
+  const big = [], near = []; for (const b of P.boxes) { const s = [b[1] - b[0], b[3] - b[2], b[5] - b[4]].sort((p, q) => q - p); if (b[6] && s[0] < 0.4) continue; if (s[1] > 0.15 && s[0] > 0.3) for (let q = 0; q < 6; q++) big.push(b[q]); if (s[1] > 0.1) near.push([b[0], b[1], b[2], b[3], b[4], b[5], 0.4]); }
   for (const t of P.items) if (t.b > t.a && t.name !== 'candle' && t.name !== 'lamp') near.push([t.x0, t.x1, t.y0, t.y1, t.z0, t.z1, 0.16]);
   const G = new Map(), gs = 0.6, key = (x, y, z) => Math.floor(x / gs) * 4096 + Math.floor(y / gs) * 64 + Math.floor(z / gs) + 2097152; for (const b of near) { if (over()) yield 'room:light'; for (let x = Math.floor((b[0] - b[6]) / gs); x <= Math.floor((b[1] + b[6]) / gs); x++) for (let y = Math.floor((b[2] - b[6]) / gs); y <= Math.floor((b[3] + b[6]) / gs); y++) for (let z = Math.floor((b[4] - b[6]) / gs); z <= Math.floor((b[5] + b[6]) / gs); z++) { const k = x * 4096 + y * 64 + z + 2097152, l = G.get(k); l ? l.push(b) : G.set(k, [b]); } }
   yield 'room:light';
   // lights: a window is two points, one low and one high, just inside its opening
   const Ls = []; for (const q of o.wins) for (const s of [-1, 1]) Ls.push({ x: q[0] + q[3] * 0.06 + (q[3] ? 0 : s * 0.22), y: q[1] + s * 0.24, z: q[2] + q[4] * 0.06 + (q[4] ? 0 : s * 0.22), nx: q[3], nz: q[4], k: q[5] * 0.5, w: 1 }); for (const q of o.lamps) Ls.push({ x: q[0], y: q[1], z: q[2], k: q[3], fire: q[4], small: q[3] < 0.6, w: 0 });
+  const BIG = new Float64Array(big), LAST = new Int32Array(Ls.length);
   // each small thing is in the light or out of it as a whole
   const seen = new Int32Array(n).fill(-1), sh = []; for (const [i, t] of P.items.entries()) {
-    if (i % 12 === 0 && over()) yield 'room:light'; if (Math.max(t.x1 - t.x0, t.z1 - t.z0) >= 0.5 || t.y1 - t.y0 >= 0.6) continue; seen.fill(i, t.a, t.b); const x = (t.x0 + t.x1) / 2, z = (t.z0 + t.z1) / 2;
-    sh[i] = Ls.map((l) => { let k = 0; for (const [y, d] of [[t.y1 - 0.01, 0.04], [t.y0 + 0.03, 0.02]]) { const dx = l.x - x, dz = l.z - z, e = Math.hypot(dx, dz) || 1; if (!hidden(big, x + dx / e * d, y, z + dz / e * d, l.x, l.y, l.z)) k += 0.5; } return k; });
+    if (i % 4 === 0 && over()) yield 'room:light'; if (Math.max(t.x1 - t.x0, t.z1 - t.z0) >= 0.5 || t.y1 - t.y0 >= 0.6) continue; seen.fill(i, t.a, t.b); const x = (t.x0 + t.x1) / 2, z = (t.z0 + t.z1) / 2;
+    sh[i] = Ls.map((l, li) => { let k = 0; for (const [y, d] of [[t.y1 - 0.01, 0.04], [t.y0 + 0.03, 0.02]]) { const dx = l.x - x, dz = l.z - z, e = Math.hypot(dx, dz) || 1; if (!hidden(BIG, LAST, li, x + dx / e * d, y, z + dz / e * d, l.x, l.y, l.z)) k += 0.5; } return k; });
   }
   yield 'room:light'; const same = new Map(), { X0, X1, Z0, Z1, fl, h } = o; let SM = new Float64Array(3072), sn = 0;   // (SM: what was worked out so far, three numbers a corner; same: where)
   // (a plain function, 128 corners at a time: the engine makes it fast, which it does not a loop inside a generator, and it makes no garbage)
@@ -154,8 +155,8 @@ export function* bakeSteps(P, o, over = () => false) {
       ao = Math.max(0.2, ao); D = 0.2 + 0.05 * ny + (o.sky || 0); N = 0.075 + 0.02 * ny + (o.moon || 0); Wm = 0;
       const ox = x + nx * 0.025, oy = y + ny * 0.025, oz = z + nz * 0.025;
       for (let q = 0; q < Ls.length; q++) { const L = Ls[q], dx = L.x - x, dy = L.y - y, dz = L.z - z, l2 = dx * dx + dy * dy + dz * dz, len = Math.sqrt(l2) + 1e-4, dot = (nx * dx + ny * dy + nz * dz) / len;
-        if (L.w) { const out2 = -(dx * L.nx + dz * L.nz) / len; let k = L.k * (0.1 + 0.9 * sm(-0.2, 0.75, dot)) * (0.2 + 0.8 * Math.max(0, out2)) * 1.85 / (0.5 + l2 * 0.42); if (k > 0.012) k *= vis ? 0.3 + 0.7 * vis[q] : hidden(big, ox, oy, oz, L.x, L.y, L.z) ? 0.3 : 1; D += k; N += k * 0.05; }
-        else { let k = L.k * (0.08 + 0.92 * sm(-0.25, 0.7, dot)) * (L.small ? 2.3 / (0.09 + l2 * 1.7) * (1 - sm(0.3, 2.4, len)) : 1.12 / (0.42 + l2 * 0.62)); if (k > 0.012) k *= vis ? 0.22 + 0.78 * vis[q] : hidden(big, ox, oy, oz, L.x, L.y, L.z) ? 0.22 : 1; Wm += k; if (L.fire) D += k * 0.12; } }
+        if (L.w) { const out2 = -(dx * L.nx + dz * L.nz) / len; let k = L.k * (0.1 + 0.9 * sm(-0.2, 0.75, dot)) * (0.2 + 0.8 * Math.max(0, out2)) * 1.85 / (0.5 + l2 * 0.42); if (k > 0.012) k *= vis ? 0.3 + 0.7 * vis[q] : hidden(BIG, LAST, q, ox, oy, oz, L.x, L.y, L.z) ? 0.3 : 1; D += k; N += k * 0.05; }
+        else { let k = L.k * (0.08 + 0.92 * sm(-0.25, 0.7, dot)) * (L.small ? 2.3 / (0.09 + l2 * 1.7) * (1 - sm(0.3, 2.4, len)) : 1.12 / (0.42 + l2 * 0.62)); if (k > 0.012) k *= vis ? 0.22 + 0.78 * vis[q] : hidden(BIG, LAST, q, ox, oy, oz, L.x, L.y, L.z) ? 0.22 : 1; Wm += k; if (L.fire) D += k * 0.12; } }
       D = ao * Math.min(1.18, D); N *= ao; Wm = Math.min(2, Wm); Wm = ao * (Wm < 0.7 ? Wm : 0.7 + (Wm - 0.7) * 0.55); if (sn + 3 > SM.length) { const b = new Float64Array(SM.length * 2); b.set(SM); SM = b; } SM[sn] = D; SM[sn + 1] = N; SM[sn + 2] = Wm; same.set(id, sn); sn += 3;
     }
     out.day[i] = r * D * DAY[0]; out.day[i + 1] = g * D * DAY[1]; out.day[i + 2] = b * D * DAY[2]; out.night[i] = r * (N * NIGHT[0] + Wm * WARM[0]); out.night[i + 1] = g * (N * NIGHT[1] + Wm * WARM[1]); out.night[i + 2] = b * (N * NIGHT[2] + Wm * WARM[2]);

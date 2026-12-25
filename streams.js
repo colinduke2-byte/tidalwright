@@ -299,6 +299,7 @@ export function* rockPools(K, defs, skip = null) {
   for (const D of defs) {
     const cand = [];
     for (let p = 0; p < pts.length; p += 4) {
+      if ((p & 63) === 0 && K.pace.due()) { yield; K.pace.resume(); }
       const x = pts[p], z = pts[p + 1], nx = pts[p + 2], nz = pts[p + 3], th = Math.atan2(x - I.x, z - I.z);
       if (Math.abs(Math.atan2(Math.sin(th - D.th), Math.cos(th - D.th))) > 0.16) continue;
       for (const d of [2.5, 4, 6, 8]) { const px = x + nx * d, pz = z + nz * d, y = H(px, pz); if (y > 0.2 && y < 0.75) { cand.push([px, pz, rng()]); break; } }
@@ -307,6 +308,7 @@ export function* rockPools(K, defs, skip = null) {
     let made = 0;
     for (const [px, pz] of cand) {
       if (made >= D.n) break;
+      if (K.pace.due()) { yield; K.pace.resume(); }
       if ((skip && skip(px, pz)) || pools.some((q) => Math.hypot(q.x - px, q.z - pz) < 6)) continue;
       const r = 0.9 + rng() * 0.9, site = S.flattestSite(H, px, pz, r);
       if (site.range > 0.35) continue;

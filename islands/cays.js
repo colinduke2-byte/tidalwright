@@ -194,7 +194,7 @@ export function* build(I, ctx) {
   // the keeper's jetty on the lighthouse cay, pointing south, 30 m west of the tower, across the bar to the drop-off (keeperJetty);
   // a path of white stones up to the yard
   const J = keeperJetty(I, shp), cx = J.x, rz = J.rz, len = J.len;
-  const dk = S.addDock(K.builder, rng, H, cx, rz - 2, 's', len + 2, { head: 4.6, headW: 5 });
+  const dk = yield* S.addDockSteps(K.builder, rng, H, cx, rz - 2, 's', len + 2, { head: 4.6, headW: 5 });
   K.walk.push(...dk.walk); K.docks.push(dk.dock); obstacles.push(...dk.obstacles);
   const nearDock = (x, z) => Math.abs(x - cx) < 6 && z > rz - 6 && z < rz + len + 6;
   const site = { x: lx, z: lz, y: ly, cottage: lh.cottage }, yardAt = [lh.cottage.x - 4.4, lh.cottage.z + 1.9];   // just short of the gap between the tower door and the cottage doorway

@@ -11,8 +11,8 @@ const HAVE = JSON.parse(readFileSync(new URL('./steps-boats.json', import.meta.u
 for (const k of Object.keys(N.MAKE)) for (const l of k === 'tug' ? [0] : [0, 1, 2]) { const n = N.craftGeo(k, { hull: '#4f9fb5', trim: '#e9dfc4', seed: 3 }, l).geo.attributes.position.count, w = HAVE[`${k} ${l}`]; ok(n === w, `${k} at detail ${l}: ${n} corners, ${w} wanted`); }
 for (const l of [0, 1]) { const v = end(T.ketchHullSteps('#2b3236', l)), n = (v.geo || v).attributes.position.count; ok(n === HAVE[`ketch ${l}`], `ketch at detail ${l}: ${n} corners, ${HAVE[`ketch ${l}`]} wanted`); }
 // every call of a stepped builder is either handed on (yield*) or kept to be run (const g = ..., () => ...)
-const NAMES = 'loftSteps|codPole|cutFish|shapeSteps|shedWorkSteps|buildSquareSteps|inBlocks|splitSolid|craftInSteps|bakeSteps|naust', loose = [];
+const NAMES = 'loftSteps|codPole|cutFish|shapeSteps|shedWorkSteps|buildSquareSteps|inBlocks|splitSolid|craftInSteps|bakeSteps|naust|hullSteps|addDockSteps|almondSteps|canoeSteps|thatch\\w+Steps|under\\w+Steps|craftAtSteps|pickSpreadSteps|makeColliderSteps|plotSteps|trailProps|ketchSailSteps|dressSteps|bakeFew|stonesOf|rockFerns|buildParts2Steps|gaffPlanSteps|deckGearSteps|dressBigHouseSteps', loose = [];
 for (const f of execSync('git ls-files "*.js"', { encoding: 'utf8' }).trim().split('\n')) { if (f.startsWith('tests/')) continue; readFileSync(f, 'utf8').split('\n').forEach((l, i) => { if (/^\s*(\/\/|\*|\/\*)/.test(l)) return;
-  for (const m of l.matchAll(new RegExp(`(?<![\\w.])(?:Kit\\.)?(?:${NAMES})\\(`, 'g'))) { const pre = l.slice(0, m.index); if (!/(yield\* |function ?\* ?|const \w+ = |=> |\/\*\* ?)$/.test(pre)) loose.push(`${f}:${i + 1}`); } }); }
+  for (const m of l.matchAll(new RegExp(`(?<![\\w.])(?:Kit\\.|BHOUSE\\.)?(?:${NAMES})\\(`, 'g'))) { const pre = l.slice(0, m.index); if (!/(yield\* |paced\(|drain\(|function ?\* ?|const \w+ = |=> |\/\*\* ?)$/.test(pre)) loose.push(`${f}:${i + 1}`); } }); }
 ok(!loose.length, `no stepped builder is called and dropped ${loose.join(' ')}`);
 console.log(bad ? `${bad} FAIL` : 'ALL PASS'); process.exit(bad ? 1 : 0);

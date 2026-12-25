@@ -415,12 +415,15 @@ const gy = (K, lx, lz) => { const w = K.P.W([lx, 0, lz]); return K.H(w[0], w[2])
  * retaining wall on every side where the ground falls away (its height follows the ground, sunk below it), coping, a gravel and grass top
  * with flower beds, and the steps from the door down to the street that follow the slope. Returns the number of steps and the colliders.
  */
-export function plot(K, f, s) {
+export function plot(K, f, s) { const it = plotSteps(K, f, s); let r; do r = it.next(); while (!r.done); return r.value; }
+/** The same in steps: over() says when this frame has had enough. */
+export function* plotSteps(K, f, s, over = NEVER) {
   const { P } = K, w = f.w, d = f.d, seed = s.seed, x0 = -w / 2 - 1.0, x1 = w / 2 + 1.0, z0 = -d / 2 - 0.9, z1 = d / 2 + (s.stoop ?? 0.5), top = -0.03;
   const doorX = s.doorX ?? 0, stairHalf = 0.95;
   // top surface: gravel by the door, grass and beds at the sides and back (skipping the footprint)
   const nx = Math.ceil((x1 - x0) / 1.2), nz = Math.ceil((z1 - z0) / 1.2);
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    if (j === 0 && over()) yield 'plot';
     const a = x0 + (x1 - x0) * i / nx, b = x0 + (x1 - x0) * (i + 1) / nx, c = z0 + (z1 - z0) * j / nz, e = z0 + (z1 - z0) * (j + 1) / nz;
     if (b > -w / 2 + 0.05 && a < w / 2 - 0.05 && e > -d / 2 + 0.05 && c < d / 2 - 0.05) continue;
     const front = c > d / 2 - 0.4, mx = (a + b) / 2, mz = (c + e) / 2, gv = hash(i, j, seed), col = front ? mulc(_GRAV, 0.85 + 0.25 * gv) : (x, y, z) => mulc(mixc(_GRASS2, _GRASS, vnoise(x * 0.6, z * 0.6, seed)), 0.8 + 0.36 * vnoise(x * 1.7, z * 1.7, seed + 3));
@@ -457,7 +460,7 @@ export function plot(K, f, s) {
       P.box(lx, top + 0.045, lz, axis === 'x' ? wd + 0.03 : 0.5, 0.09, axis === 'x' ? 0.5 : wd + 0.03, mulc(PAL.granite, 0.9 + 0.2 * hash(i, seed, 2)));   // coping
     }
   };
-  edge(x0, x1, z1, 'x', 1); edge(x0, x1, z0, 'x', -1); edge(z0, z1, x1, 'z', 1); edge(z0, z1, x0, 'z', -1);
+  if (over()) yield 'plot'; edge(x0, x1, z1, 'x', 1); if (over()) yield 'plot'; edge(x0, x1, z0, 'x', -1); if (over()) yield 'plot'; edge(z0, z1, x1, 'z', 1); if (over()) yield 'plot'; edge(z0, z1, x0, 'z', -1); if (over()) yield 'plot';
   // steps from the door down to the ground, each tread following the ground until it is flush
   const rise = 0.22, run = f.run ?? 0.36; let n = 0; const treads = [];
   for (let i = 0; i < 24; i++) {
@@ -495,7 +498,7 @@ export function* buildHouseSteps(K, f, s, over = NEVER) {
   const wallFn = s.boards ? boardPaint(s.wall, f.y, seed, f.ry) : wallPaint(s.wall, f.y, seed, { grime: s.grime ?? 0.55, fade: s.fade ?? 0.12 });
   const roofFn = roofPaint(s.roof, seed, { moss: s.moss ?? 0.5 }), shut = s.shutters || null, curtains = [lin('#e8d9c0'), lin('#c46a5a'), lin('#8aa7b8'), lin('#e0cf8a')];
   const doorCol = s.door ?? lin('#2f5f7a');
-  const pl = plot(K, f, s);
+  const pl = yield* plotSteps(K, f, s, over);
   // 1. plinth band and body
   P.at(f.x, f.y, f.z, f.ry);
   // 2. the four faces with their openings; windows are laid out per face

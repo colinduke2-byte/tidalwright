@@ -74,7 +74,9 @@ function plainKetch(B, F, C, dk) {
   for (const m of KETCH_MASTS) { const sh = y + m.h * 0.84; B.rod(V(0, Y(m.z), m.z), V(0, sh + 0.2, m.z), 0.12, 0.085, W.spar, 5); B.rod(V(0, sh + 0.2, m.z), V(0, y + m.h, m.z), 0.07, 0.045, WHITE, 4); B.box(0.95, 0.05, 0.09, W.oak, 0, sh, m.z); for (const s of [1, -1]) for (const dz of [0.28, -0.52]) { const p = skin(F, uOf(F, m.z + dz), F.sheer(uOf(F, m.z + dz)), s, 0.05); B.rod(p, V(s * 0.09, sh, m.z), 0.018, 0.016, TARRED, 3); } }
 }
 /** A sail with its spars, in its pivot's frame. */
-export function ketchSail(kind, m, y0, cloth, lod = 0) {   // kind 'gaff' or 'jib'; m { h, aft, camb }
+export function ketchSail(kind, m, y0, cloth, lod = 0) { const it = ketchSailSteps(kind, m, y0, cloth, lod); let r; do r = it.next(); while (!r.done); return r.value; }
+/** The same in steps: the spars and the cloth, its seams, its ropes. */
+export function* ketchSailSteps(kind, m, y0, cloth, lod = 0) {   // kind 'gaff' or 'jib'; m { h, aft, camb }
   const B = makeBatch(), jib = kind === 'jib', cl = new THREE.Color(cloth), c = (k) => '#' + cl.clone().multiplyScalar(k).getHexString();
   let P, cols, rows;   // P(s up, t aft) on the cloth
   const belly = (s, t, k) => -k * Math.sin(Math.PI * Math.pow(t, 0.75)) * (jib ? Math.sin(Math.PI * (0.12 + 0.8 * s)) * (1 - 0.35 * s) : 0.45 + 0.55 * Math.sin(Math.PI * (0.2 + 0.6 * s)));
@@ -84,11 +86,11 @@ export function ketchSail(kind, m, y0, cloth, lod = 0) {   // kind 'gaff' or 'ji
     B.rod(V(0, 1.2, -0.1), V(0, 1.32, aft - 0.18), 0.066, 0.05, W.spar, 8, true); B.rod(V(0, th, -0.08), V(0, pk[0] + 0.07, pk[1] - 0.14), 0.055, 0.036, W.spar, 8, true); if (!lod) { for (const [y, r] of [[1.2, 0.066], [th, 0.055]]) for (const s of [1, -1]) B.box(0.03, 0.09, 0.32, W.oak, s * (r + 0.03), y, 0.02); for (let i = 0; i < 6; i++) B.geo(TORUS(0.13, 0.014, 3, 8), W.ash, B.at(0, lerp(1.5, th - 0.25, i / 5), 0, Math.PI / 2 + 0.12)); B.rod(V(0, 1.31, aft - 0.1), V(0, m.h * 0.84, 0), 0.008, 0.008, TARRED, 3); for (const k of [0.42, 0.85]) B.rod(V(0, lerp(th, pk[0], k) + 0.06, pk[1] * k), V(0, m.h * 0.87, -0.05), 0.009, 0.009, ROPE, 3); block(B, V(0, 1.18, aft * 0.86), 1.5); for (let i = 1; i < 9; i++) { const t = i / 9; B.geo(TORUS(0.062, 0.008, 2, 5), ROPE, B.at(0, lerp(th, pk[0], t) - 0.02, pk[1] * t)); } } }
   const e = 0.02, N = (s, t) => { const a = P(s, Math.min(1, t + e)).sub(P(s, Math.max(0, t - e))), b = P(Math.min(0.995, s + e), t).sub(P(Math.max(0, s - e), t)), n = a.cross(b); if (n.x > 0) n.negate(); return n.normalize(); };
   for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { const s0 = r / rows, s1 = (r + 1) / rows, t0 = q / cols, t1 = (q + 1) / cols, w = 0.985 - 0.045 * (q % 2) - (s0 < 0.12 ? 0.05 : 0); B.quad(P(s0, t0), P(s0, t1), P(s1, t1), P(s1, t0), c(w), N(s0, t0), N(s0, t1), N(s1, t1), N(s1, t0), 0.04); }
-  if (lod) return B.mesh(null).geometry;
+  if (lod) return B.mesh(null).geometry; yield;
   const strip = (at, ns, dirS, w, col) => { for (const o of [0.008, -0.008]) for (let i = 0; i < ns; i++) { const [s0, t0] = at(i / ns), [s1, t1] = at((i + 1) / ns), n0 = N(s0, t0), n1 = N(s1, t1), a = P(s0, t0).addScaledVector(n0, o), b = P(s1, t1).addScaledVector(n1, o), d = dirS ? V(0, w, 0) : V(0, 0, w); const A = a.clone().sub(d), E = b.clone().sub(d); b.add(d); a.add(d); if (dirS) B.quad(A, E, b, a, col, n0, n1, n1, n0, 0.04); else B.quad(a, A, E, b, col, n0, n0, n1, n1, 0.04); } };
   for (let q = 1; q < cols; q++) strip((k) => [k * (jib ? 1 - 0.9 * 0 : 1), q / cols], rows, false, 0.013, c(0.8));   // the seams between the cloths
   if (!jib) for (const s of [0.17, 0.33]) { strip((k) => [s, k], cols, true, 0.045, c(0.9)); for (let q = 0; q < cols; q++) { const t = (q + 0.5) / cols, p = P(s, t), n = N(s, t); for (const o of [0.02, -0.02]) { const a = p.clone().addScaledVector(n, o); B.rod(a, a.clone().add(V(o * 1.5, -0.3, 0.02)), 0.009, 0.006, ROPE, 3); } } }
-  const edge = (f, n) => { let a = f(0); for (let i = 1; i <= n; i++) { const b = f(i / n); B.rod(a, b, 0.016, 0.016, ROPE, 4); a = b; } }; edge((k) => P(k, 1), rows); edge((k) => P(0, k), cols); edge((k) => P(k, 0), jib ? rows : 3);
+  yield; const edge = (f, n) => { let a = f(0); for (let i = 1; i <= n; i++) { const b = f(i / n); B.rod(a, b, 0.016, 0.016, ROPE, 4); a = b; } }; edge((k) => P(k, 1), rows); edge((k) => P(0, k), cols); edge((k) => P(k, 0), jib ? rows : 3);
   if (jib) { const k = P(0, 1); block(B, k.clone().add(V(0, -0.05, -0.05)), 1.1); for (let i = 1; i < 8; i++) { const p = P(i / 8, 0); B.geo(TORUS(0.03, 0.008, 3, 6), BRASS, B.at(p.x, p.y, p.z, 0.9)); } }
   const g = B.mesh(null).geometry; return g;
 }
