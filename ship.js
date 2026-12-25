@@ -12,7 +12,7 @@ import { buildDeckFittings } from './galley.js';   // the grill and the smoker (
 import * as JUNKS from './junk.js';              // the junk-rigged trader's own builders and her battened sails (docs/BOATS.md, fleet wave 2)
 import * as FLEET from './fleet.js';               // the pearl lugger's and the catamaran's own builders (docs/BOATS.md, Phase 6)
 import * as YACHT from './yacht.js';               // the racing yacht's hull, keel, rudder and deck gear (fleet wave 2)
-import { buildParts2 } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
+import { buildParts2, buildParts2Steps } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
 import * as KETCH from './ketch.js';
 import * as BRIGS from './brig.js';   // (and buildSquareRigs: the barque's three square masts)
 import { SURF, SURF_GLSL, surfCode, surfShader, surfWarm } from './surface.js';   // what her wood, canvas and rope look like up close
@@ -2847,9 +2847,10 @@ const gaffPlans = new WeakMap();
 // Where everything on the gaff masts of G is (call with HL = G.lines). Per mast: F (mast frame to boat), Fi, zT (the
 // topmast's axis before the mast's), cap, feet [side][k] (boat frame, on the cap rail), feetM (mast frame), tops (mast
 // frame), lines [from, to, r0, r1, name] in the mast frame for the sail clearance.
-function gaffPlan(G) {
-  let P = gaffPlans.get(G); if (P) return P;
-  P = G.masts.map((m) => {
+function gaffPlan(G) { return gaffPlans.get(G) || drain(gaffPlanSteps(G)); }
+function* gaffPlanSteps(G) {
+  const P = [];
+  for (const m of G.masts) {
     const F = mastFrame(m), Fi = F.clone().invert(), rH = gaffMastR(m, m.hounds), zT = m.pole ? rH + 0.02 : rH * 0.76 + m.r * 0.6 + 0.012, cap = m.hounds + CAP_UP, dk = HL.dk;   // (a pole mast has no topmast: zT is its fore face)
     const zr = mastZAt(m, sheerAt(m.z)), feet = [], feetM = [], tops = [], lines = [[V(0, -2, 0), V(0, m.h, 0), m.r, m.r * 0.4, 'mast']];
     for (const sx of [1, -1]) {
@@ -2863,16 +2864,16 @@ function gaffPlan(G) {
       if (!m.pole) lines.push([V(0, m.hounds + 0.03, zT + 0.13), tip, 0.022, 0.018, 'crosstree'], [V(sx * m.r * 0.3, m.h - 0.55, zT), tip, 0.008, 0.008, 'topmast shroud'], [tip, V(sx * rH, m.hounds - 0.6, 0.02), 0.008, 0.008, 'futtock shroud']);
     }
     // How far round the gaff may swing (rad from aft): its spar must clear every wire by 2.5 cm at every reef.
-    let stop = 1.5;
-    const a = V(0, 0, 0), b = V(0, 0, 0), sg = Math.sin(m.gam), cg = Math.cos(m.gam);
-    for (let ph = 0.3; !m.square && ph < stop; ph += 0.01) for (let q = 0; q <= 8 && ph < stop; q++) {
+    let stop = 1.5; if (DUE()) yield;
+    const wires = lines.filter((l) => l[4] !== 'mast' && l[0].x <= 0 && l[1].x <= 0).map((l) => [l[0], l[1], 0.058 + Math.max(l[2], l[3]) + 0.025]), a = V(0, 0, 0), b = V(0, 0, 0), sg = Math.sin(m.gam), cg = Math.cos(m.gam);
+    for (let ph = 0.3; !m.square && ph < stop; ph += 0.01) { if (DUE()) yield; for (let q = 0; q <= 8 && ph < stop; q++) {
       const ty = lerp(m.luff * 0.52, m.luff, q / 8), r0 = gaffMastR(m, ty) + 0.03;
       a.set(-r0 * Math.sin(ph), ty, -r0 * Math.cos(ph)); b.set(-(r0 + m.gaff * sg) * Math.sin(ph), ty + m.gaff * cg, -(r0 + m.gaff * sg) * Math.cos(ph));
-      for (const l of lines) if (l[4] !== 'mast' && l[0].x <= 0 && l[1].x <= 0 && segDist(a, b, l[0], l[1]) < 0.058 + Math.max(l[2], l[3]) + 0.025) { stop = ph - 0.01; break; }
-    }
+      for (const l of wires) if (segDist(a, b, l[0], l[1]) < l[2]) { stop = ph - 0.01; break; }
+    } }
     if (m.lug) stop = FLEET.lugStop(m, lines, segDist, gaffMastR);   // a lug yard crosses the mast: both its ends swing
-    return { m, F, Fi, zT, cap, rH, feet, feetM, tops, lines, stop };
-  });
+    P.push({ m, F, Fi, zT, cap, rH, feet, feetM, tops, lines, stop });
+  }
   gaffPlans.set(G, P); return P;
 }
 // The standing part of gaff mast i (B: the rig batch, D: the detail batch, both in the boat frame).
@@ -4135,6 +4136,7 @@ function* refitSteps(boat, LOOK, spec, fine, hold = false) {
   // ends ahead of him (the sloop's), bending forward put his head under it.
   { const ma = G.masts[0], bl = ma.gaff0 ? ma.boom : BOOM_LEN * (ma.s || 1); model.capDuck = !G.small && ma.z - bl < model.captain.position.z + 0.3; }
   model.capMax = G.small ? CAP_MAX_SMALL[G.small] : 0.38;   // how far up to windward the sailor slides (ocean.js), clear of the hull's sides
+  if (G.gaff && !gaffPlans.has(G)) yield* gaffPlanSteps(G);   // (worked out once for each rig)
   const glass = [], X = { tier, G, booms: [], topsails: [], heads: [], ropes: null, units: [], flagEm: null, pennantEm: null, leads: G.small ? [] : sheetLeads(G) };
   let far = 0, near = 0;
   try {
@@ -4170,7 +4172,7 @@ function* refitSteps(boat, LOOK, spec, fine, hold = false) {
       }
     }
     if (DUE()) yield;
-    if (!G.small) { yield* buildUpgradePartsSteps(HB_, DB, G, tierBase(up), glass); yield* buildPartTiersSteps(HB_, DB, G, up, glass); if (DUE()) yield; buildParts2(HB_, DB, G, up, glass, KIT); if (G.cat) FLEET.catFigureheads(HB_, G, (g) => buildFigurehead(HB_, g, look.figure | 0)); else buildFigurehead(HB_, G, look.figure | 0); }
+    if (!G.small) { yield* buildUpgradePartsSteps(HB_, DB, G, tierBase(up), glass); yield* buildPartTiersSteps(HB_, DB, G, up, glass); if (DUE()) yield; yield* buildParts2Steps(HB_, DB, G, up, glass, KIT, () => DUE()); if (DUE()) yield; if (G.cat) FLEET.catFigureheads(HB_, G, (g) => buildFigurehead(HB_, g, look.figure | 0)); else buildFigurehead(HB_, G, look.figure | 0); }
     if (DUE()) yield;
     buildHelmSeat(HB_, G, KIT); fitHelm(model, G); if (DUE()) yield;
     const cardAt = buildCompass(DB, G, KIT, G.small ? 0 : tier ? roofTop(G, -0.3) : 1.285);   // the steering compass by the helm (helmseats.js; the catamaran's is in her pedestal)

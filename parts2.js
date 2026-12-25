@@ -175,23 +175,26 @@ function unframe(B, D) { B.xform(null); D.xform(null); }
 const pitchAt = (K, z, k, on) => (k === 1 || on === 'roof' ? 0 : -Math.atan((K.deckHeight(z + 0.3) - K.deckHeight(z - 0.3)) / 0.6));
 
 /** ship.js refitBoatModel: draw the parts of `up` that this file owns. K: ship.js KIT (its helpers and colours). */
-export function buildParts2(B, D, G, up, glass, K) {
+export function buildParts2(B, D, G, up, glass, K) { drain(buildParts2Steps(B, D, G, up, glass, K, () => false)); }
+const drain = (g) => { while (!g.next().done); };
+/** The same, stopping between one part and the next when due() says that this frame has had enough. */
+export function* buildParts2Steps(B, D, G, up, glass, K, due) {
   const id = idOfRig(G), P = PLACE[id]; if (!P) return;
   const lv = (k) => (p2Fits(id, k) ? up[k] | 0 : 0), k = PART_SIZE[id] || 1;
   const each = (pl, f) => { for (const q of Array.isArray(pl[0]) ? pl : [pl]) f(q); };
   const tag = (n) => { B.tag('p2' + n); D.tag('p2' + n); };
   if (lv('chair') && P.chair) { tag('chair'); drawChair(B, D, G, K, P.chair, lv('chair')); }
-  if (lv('hauler') && P.hauler) { tag('hauler'); drawHauler(B, D, G, K, P.hauler, lv('hauler')); }
-  if (lv('storm') && P.storm) { tag('storm'); drawStorm(B, D, G, K, P.storm, lv('storm'), k); }
-  if (lv('chart') && P.chart) { tag('chart'); drawChart(D, D, G, K, P.chart, lv('chart')); }
-  if (lv('bait') && P.bait) { tag('bait'); drawBait(B, D, G, K, P.bait, lv('bait'), k); }
-  if (lv('casks') && P.casks) { tag('casks'); each(P.casks, (q) => drawCasks(B, D, G, K, q, lv('casks'), k)); }
+  if (lv('hauler') && P.hauler) { if (due()) yield; tag('hauler'); drawHauler(B, D, G, K, P.hauler, lv('hauler')); }
+  if (lv('storm') && P.storm) { if (due()) yield; tag('storm'); drawStorm(B, D, G, K, P.storm, lv('storm'), k); }
+  if (lv('chart') && P.chart) { if (due()) yield; tag('chart'); drawChart(D, D, G, K, P.chart, lv('chart')); }
+  if (lv('bait') && P.bait) { if (due()) yield; tag('bait'); drawBait(B, D, G, K, P.bait, lv('bait'), k); }
+  if (lv('casks') && P.casks) { if (due()) yield; tag('casks'); each(P.casks, (q) => drawCasks(B, D, G, K, q, lv('casks'), k)); }
   const Q = VPLACE[id], vl = (k) => (vpFits(id, k) ? Math.min(3, up[k] | 0) : 0);   // the voyage gear (Phase 11), drawn the same way
   if (Q) {
-    if (vl('seaanchor') && Q.seaanchor) { tag('seaanchor'); drawSeaAnchor(B, D, G, K, Q.seaanchor, vl('seaanchor'), k); }
-    if (vl('logline') && Q.logline) { tag('logline'); drawLogLine(D, D, G, K, Q.logline, vl('logline')); }
-    if (vl('chrono') && Q.chrono) { tag('chrono'); drawChrono(D, D, G, K, Q.chrono, vl('chrono')); }
-    if (vl('hold') && Q.hold) { tag('hold'); drawHold(B, D, G, K, Q.hold, vl('hold'), k); }
+    if (vl('seaanchor') && Q.seaanchor) { if (due()) yield; tag('seaanchor'); drawSeaAnchor(B, D, G, K, Q.seaanchor, vl('seaanchor'), k); }
+    if (vl('logline') && Q.logline) { if (due()) yield; tag('logline'); drawLogLine(D, D, G, K, Q.logline, vl('logline')); }
+    if (vl('chrono') && Q.chrono) { if (due()) yield; tag('chrono'); drawChrono(D, D, G, K, Q.chrono, vl('chrono')); }
+    if (vl('hold') && Q.hold) { if (due()) yield; tag('hold'); drawHold(B, D, G, K, Q.hold, vl('hold'), k); }
   }
   unframe(B, D);
 }
