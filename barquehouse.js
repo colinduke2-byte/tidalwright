@@ -220,7 +220,7 @@ export function dressHatch(D, h, i, K) {
     for (let n = Math.max(3, Math.round((z1 - z0) / 0.6)), k = 0; k < n; k++) { const z = lerp(z0, z1, (k + 0.5) / n); D.box(0.035, 0.09, 0.05, IRON, s * (w + 0.046), top - 0.045, z); }
     const f = V(0, 0, s), z = s > 0 ? z1 : z0; D.quad(V(-w, yb, z + s * 0.022), V(w, yb, z + s * 0.022), V(w, top + 0.03, z), V(-w, top + 0.03, z), TARP, f, f, f, f); D.box(2 * w - 0.08, 0.035, 0.02, C.trim, 0, top - 0.035, z + s * 0.03);
     for (let n = Math.max(3, Math.round(2 * w / 0.6)), k = 0; k < n; k++) { const x2 = lerp(-w, w, (k + 0.5) / n); D.box(0.05, 0.09, 0.035, IRON, x2, top - 0.045, z + s * 0.046); }
-    for (const q of [1, -1]) { D.quad(V(q * w, top + 0.036, z), V(q * (w - 0.2), y(w - 0.2) + 0.005, z), V(q * (w - 0.2), y(w - 0.2) + 0.006, z - s * 0.012), V(q * w, top + 0.037, z - s * 0.2), '#7f7a63', up, up, up, up); }   // the folded corners
+    for (const q of [1, -1]) { D.quad(V(q * w, top + 0.036, z), V(q * (w - 0.2), y(w - 0.2) + 0.005, z), V(q * (w - 0.2), y(w - 0.2) + 0.006, z - s * 0.012), V(q * w, top + 0.037, z - s * 0.2), TARP, f, f, up, up); }   // the folded corners
   }
   const L = z1 - z0; for (const t of L > 1.7 ? [0.2, 0.5, 0.8] : [0.28, 0.72]) {   // the bars across, bowed over the crown, hooked down at each side
     const z = lerp(z0, z1, t); let a = null; for (let k = 0; k <= 4; k++) { const x = lerp(-w - 0.07, w + 0.07, k / 4), b = V(x, y(Math.min(w, Math.abs(x))) + 0.02, z); if (a) { const m = a.clone().add(b).multiplyScalar(0.5); D.box(Math.hypot(b.x - a.x, b.y - a.y) + 0.004, 0.018, 0.055, IRON, m.x, m.y, m.z, 0, 0, Math.atan2(b.y - a.y, b.x - a.x)); } a = b; }
