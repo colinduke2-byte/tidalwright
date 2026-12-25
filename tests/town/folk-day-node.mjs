@@ -228,6 +228,7 @@ const fine = (S, secs, each) => { for (let i = 0; i < secs * 20; i++) { step(S, 
     return { onlookers: n, cador: cad, bollard, edge: +edge.toFixed(2) };
   };
   idleAt(11.4); const small = bring(0); ok(small.onlookers >= 1 && small.onlookers <= 2 && small.cador && small.bollard && small.edge >= 1.05, 'your boat comes in: one or two watch, the ferry hand is at the bollard, the edge is clear', small);
+  { const m = byId(S, 'morwenna'); fine(S, 70); ok(m.stand && m.stand.key === 'office' && !m.path.length && !m.re.on, 'and the harbour master, who came out to see her in, is back at her desk', { in: m.stand && m.stand.key, legs: m.path.length }); }
   idleAt(11.4); const big = bring(3); ok(big.onlookers >= 2 && big.onlookers <= 3, 'a big new boat draws two or three', big);
   S.player.mode = 'walk'; S.player.position.set(L.centre.x + 200, 0, L.centre.z + 200); S.boat.position.set(0, 0, 0);
   clean(watch(S, 200), 'after all that');

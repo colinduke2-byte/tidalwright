@@ -18,7 +18,7 @@ import { frameBudget } from './lod.js';
 import { SHARED } from './shared.js';
 export { roomMaterial };
 
-export const ROOMS = { chandlery: 'shop', tavern: 'inn', cottage1: 'home', cottage7: 'netloft', slipShed: 'shed' };
+export const ROOMS = { chandlery: 'shop', tavern: 'inn', cottage1: 'home', cottage7: 'netloft', slipShed: 'shed', office: 'office', museum: 'museum' };
 const MAKE = 48, DROP = 160;   // m from the door: a room is furnished within the one and given back beyond the other
 export const SHOW = 15, T = 0.24, FLOOR = 0.06, GAP = 0.64;   // m: how near a room is drawn; the wall's thickness; the floor over the sill; half the way through the door for the walker's boxes
 const IN = [];   // who says that the player is in a room of theirs (several sets of rooms stand at once), 0 .. 1

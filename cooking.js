@@ -788,14 +788,15 @@ export function createCooking({ state, player, world, market, town, danger, home
   }, true);
 
   /** Open the panel. kind: 'station' (with station: grill | stove | campfire | home | smoker) or 'quay' (Gullhaven).
+   *  opts.only: one tab by itself, under its own name (the catch register, at Dr Quayle's table in the museum).
    *  opts.fire: opened at a fire (the Driftwood Key fire, a beach fire): the panel adds the fire tab, with the night's story and sleep. */
   function open(kind, station, opts = {}) {
     if (isOpen) close();
     // Phase 13 (2.5): 'racks' (Ravenhithe's drying racks) is a station that only dries, as 'smoker' (the smokehouse there too) only smokes
-    ctx = { kind, station, at: station, fire: !!(opts && opts.fire), aboard: !!(opts && opts.aboard), smoker: station === 'smoker' || (station === 'home' && homeHas('smokehouse')), rack: station === 'racks' || (station === 'home' && homeHas('rack')) };
+    ctx = { kind, station, at: station, only: (opts && opts.only) || null, fire: !!(opts && opts.fire), aboard: !!(opts && opts.aboard), smoker: station === 'smoker' || (station === 'home' && homeHas('smokehouse')), rack: station === 'racks' || (station === 'home' && homeHas('rack')) };
     if (station === 'smoker' || station === 'racks') ctx.station = null;
     if (station === 'racks') ctx.title = 'The drying racks';
-    tab = kind === 'quay' ? 'sell' : station === 'smoker' || station === 'racks' ? 'keep' : ctx.fire && fireHooks() && fireHooks().evening() ? 'fire' : 'cook'; note = ''; noteBad = false; sel = null;
+    tab = ctx.only || (kind === 'quay' ? 'sell' : station === 'smoker' || station === 'racks' ? 'keep' : ctx.fire && fireHooks() && fireHooks().evening() ? 'fire' : 'cook'); note = ''; noteBad = false; sel = null;
     isOpen = true; pauseHold(state, 'cooking', () => isOpen);
     shown = ''; document.body.appendChild(root); render();
     unsub = state.on('change', () => { if (isOpen && !cookRun) render(); });
@@ -1001,10 +1002,10 @@ export function createCooking({ state, player, world, market, town, danger, home
   function render() {
     if (!isOpen) return;
     const c = C(), q = ctx.kind === 'quay';
-    const tabs = q ? [['sell', 'Sell'], ['buy', 'Buy'], ['orders', 'Orders'], ['barter', 'Barter'], ['register', 'Catch register'], ['recipes', 'Recipes'], ['dishes', 'Your dishes']]
-      : [...(ctx.fire && fireHooks() ? [['fire', FIRE_TEXT.tab]] : []), ['cook', 'Cook'], ['dishes', 'Your dishes'], ['keep', 'Keep fresh'], ['trim', 'Other uses'], ['book', 'Cookbook']];
+    const tabs = (q ? [['sell', 'Sell'], ['buy', 'Buy'], ['orders', 'Orders'], ['barter', 'Barter'], ['register', 'Catch register'], ['recipes', 'Recipes'], ['dishes', 'Your dishes']]
+      : [...(ctx.fire && fireHooks() ? [['fire', FIRE_TEXT.tab]] : []), ['cook', 'Cook'], ['dishes', 'Your dishes'], ['keep', 'Keep fresh'], ['trim', 'Other uses'], ['book', 'Cookbook']]).filter(([k]) => !ctx.only || k === ctx.only);
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
-    const title = q ? 'Quay market, Gullhaven' : ctx.station ? STATIONS[ctx.station].name : ctx.title || 'The smoker';
+    const title = ctx.only ? tabs[0][1] : q ? 'Quay market, Gullhaven' : ctx.station ? STATIONS[ctx.station].name : ctx.title || 'The smoker';
     let body = '';
     if (cookRun) body = renderBar();
     else if (tab === 'fire') body = renderFire(c);
@@ -1014,7 +1015,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     else if (tab === 'barter') body = renderBarter(c); else if (tab === 'register') body = renderRegister(c);
     const html = `<div class="twm-head"><div><b>${esc(title)}</b><span>${esc(state.clockText())}${q ? ` · ${esc(REP_NAMES[repTier(c.rep.gull)])}` : ''}</span></div>
       <div class="twm-money">${state.g.money} coins</div><button class="twm-x" data-act="close" aria-label="Close">Esc</button></div>
-      ${cookRun ? '' : `<div class="twm-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${n}</button>`).join('')}</div>`}
+      ${cookRun || ctx.only ? '' : `<div class="twm-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${n}</button>`).join('')}</div>`}
       <div class="twm-body">${body}</div>${note ? `<div class="twm-note${noteBad ? ' bad' : ''}" role="status">${esc(note)}</div>` : ''}`;
     if (html !== shown) { const same = shown && tab === shownTab; shown = html; shownTab = tab; keepScroll(panel, '.twm-body', () => { panel.innerHTML = html; }, same); }   // (SH-08: a redraw keeps the list where it was)   // the state says 'change' often: rebuild only when something shows differently
   }

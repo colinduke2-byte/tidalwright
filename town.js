@@ -1076,7 +1076,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     else { const q = workAt(F) || DAY.target(F, h); F.x = q.x; F.z = q.z; if (q.stand) F.yaw = q.stand.yaw; }
     if (F.st === 'in') { F.inside = true; enterAt(F); }
     F.y = world.groundAt(F.x, F.z); F.rig.root.visible = false;
-    if (!F.it) { F.it = { id: 'folk-' + F.d.id, x: F.x, z: F.z, r: 2.2, label: `E talk to ${F.d.name}`, enabled: () => F.on && !F.inside && !!built && (!F.housed || built.rooms.inside === F.housed.room), use: () => talk(F) }; state.addInteractable(F.it); }
+    if (!F.it) { F.it = { id: 'folk-' + F.d.id, x: F.x, z: F.z, r: 2.2, label: `E talk to ${F.d.name}`, enabled: () => F.on && !F.inside && !!built && (!F.housed || built.rooms.inside === F.housed.room), use: () => { talk(F); if (F.d.id === 'quayle' && F.housed) get('cooking')?.open?.('quay', null, { only: 'register' }); } }; state.addInteractable(F.it); }   // (in his museum Dr Quayle has the catch register before him)
   }
   function onBuilt() {
     for (const F of folk) { group.add(F.rig.root); F.on = false; F.inside = true; F.rig.root.visible = false; F.goal.x = F.goal.z = 0; FA.release(F); }
@@ -1419,6 +1419,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const add = (o) => its.push(state.addInteractable({ ...o, enabled: () => !!built && (o.enabled ? o.enabled() : true) }));
     const roomOf = (key) => { const r = built && built.rooms.rooms.find((q) => q.key === key); return r ? r.at : null; };   // where one is served in it
     if (L.boardAt) add({ id: 'board-gull', x: L.boardAt.x, z: L.boardAt.z, r: 2.8, label: 'E read the job board', use: () => missions && missions.openBoard('gull') });
+    { const at = roomOf('office'); if (at) add({ id: 'board-in', x: at.x, z: at.z, r: 1.4, label: 'E read the job board', use: () => missions && missions.openBoard('gull') }); }   // at Morwenna's desk: the jobs she keeps the board of
     if (L.spots.tavern) { const r = built && built.rooms.rooms.find((q) => q.kind === 'inn' && q.at), at = r ? r.at : L.spots.tavern; add({ id: 'tavern', x: at.x, z: at.z, r: r ? 2 : 3.4, label: 'E go into the Gull and Anchor', use: () => openPanel('tavern') }); }   // at the bar: the door you just walk through (the words are the approved ones)
     if (L.spots.chandlery) add({ id: 'chandlery', x: L.spots.chandlery.x, z: L.spots.chandlery.z, r: 3, label: 'E open the chandlery', use: () => openPanel('chandlery') });
     { const r = built && built.rooms.rooms.find((q) => q.kind === 'shop'); if (r && r.at) add({ id: 'chandlery-in', x: r.at.x, z: r.at.z, r: 1.7, label: 'E open the chandlery', use: () => openPanel('chandlery') }); }   // at Elowen's counter
