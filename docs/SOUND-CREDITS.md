@@ -43,8 +43,8 @@ named). The loops cross-fade their end into their start.
 
 Not used, or not to be had:
 
-- Wikimedia Commons answered "too many requests" (HTTP 429) to almost every request on 14 December and to every one on 25 December
-  2026, so no gull, harbour or frog could be searched for or fetched.
+- Wikimedia Commons answered "too many requests" (HTTP 429) to almost every request on 14 December and again on 25 December
+  2026 (over an hour of slow tries; the four searches it did answer came back empty), so no gull, harbour or frog was fetched.
 - One recording qualifies and is ready to add once it downloads: laughing gull (Leucophaeus atricilla), "File:Larus_atricilla.ogg"
   by Tony Phillips, CC BY 3.0 Unported, recorded at Chatham, Massachusetts, 1 April 2002, 3.6 s, 27 KB, page
   https://commons.wikimedia.org/wiki/File:Larus_atricilla.ogg (licence checked on that page). It would replace the
