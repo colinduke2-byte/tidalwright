@@ -1,7 +1,7 @@
 // Tidewright: the return voyage. From hour 40 (or once every quest is done) the two harbour boards offer up to three voyages back to coasts
 // the captain knows: a short round near home, a return to the cold north or the coral islands, and a freight round for the big ships.
 //   const voyages = createReturnVoyage({ state, player, boat, world, missions, journal, quests, get });   missions.js draws and ticks it
-//   voyages.isOpen()              has this captain the voyages yet
+//   voyages.offered()              has this captain the voyages yet
 //   voyages.cards(board)          the cards on a board ('gull' or 'home'), made from the saved seed
 //   voyages.take(board, kind, lots) / putBack()      one voyage at a time; putting it back costs nothing
 //   voyages.html(board) / act(name, data, board)     the section of the board panel
@@ -27,6 +27,8 @@ export const RV = {
   lotKg: 100,              // kg of a lot of freight
   lotKm: 2.1,                // coins for each lot aboard, each km of a leg (tests/voyage/fee-table.mjs)
   reach: 75,               // m from the berth or from where she lies off: the ship is at this harbour
+  under: 0.3,              // m of water a ship wants under her at a berth
+  bigKg: 4000,             // a hold of this size: the freight round comes first on the board
   load: 140,               // m from the board's harbour to take freight in
   sailed: 0.7, slack: 260, // a leg counts as sailed at this part of the straight way, less the room about both ends
   jump: 400,               // m between two looks (half a second): she was moved, not sailed
@@ -189,6 +191,7 @@ export function ownMarks(g, list = QUESTS) {
     if (!p) { const a = hash(Q.id) % 628 / 100; p = [Math.sin(a) * I.r * 0.8, Math.cos(a) * I.r * 0.8]; }   // (an old record of a quest with no fixed place: off its island)
     const n = keep.replace(/^An? /, ''), m = { id: Q.id, c, name: n.charAt(0).toUpperCase() + n.slice(1), island: I.id, x: I.x + p[0], z: I.z + p[1] };
     if (Q.id === 'q01' && pts) m.pts = pts.map(([x, z]) => [I.x + x, I.z + z]);
+    const L = Q.id === 'q31' && (Q.props || []).find((q) => q.k === 'landmark' && (!q.c || q.c === c)); if (L) m.post = [I.x + L.at[0], I.z + L.at[1]];   // (the post set up on the shore)
     out.push(m);
   }
   return out;
@@ -212,7 +215,7 @@ export function createReturnVoyage({ state, player = null, boat = null, world = 
   const shipAt = () => { const s = g().shipsBoat; return s && s.out && Number.isFinite(s.x) && Number.isFinite(s.z) ? s : boat ? boat.position : null; };
   const near = (p, q, r) => !!p && !!q && Math.hypot(p.x - q[0], p.z - q[1]) <= r;
   const atHarbour = (id, p, r) => { const S = STOPS[id]; return near(p, S.at, r) || (!!S.off && near(p, S.off, r)); };
-  const isOpen = () => !!active() || mayVoyage(g());
+  const offered = () => !!active() || mayVoyage(g());
 
   // the freight is weight in the hold of the ship it was put into; she cannot be sold with it (shipyard.js sellBoat asks the economy)
   const aboard = (id) => { const a = active(); return a && a.boat === id ? freightKg(a) : 0; };
@@ -225,7 +228,7 @@ export function createReturnVoyage({ state, player = null, boat = null, world = 
   const keepIt = () => { state.emit('change'); if (state.save) state.save(); mark(); };
 
   function take(board, kind, lots = 0) {
-    if (!isOpen()) return { ok: false, reason: 'There is no voyage on this board yet.' };
+    if (!offered()) return { ok: false, reason: 'There is no voyage on this board yet.' };
     if (active()) return { ok: false, reason: 'You are already on a voyage. Finish it or put it back first.' };
     const c = cards(board).find((q) => q.k === kind); if (!c) return { ok: false, reason: 'That voyage is no longer on the board.' };
     const a = { k: c.k, b: board, s: c.s.map((q) => [...q]), i: 0, m: 0 };
@@ -317,11 +320,11 @@ export function createReturnVoyage({ state, player = null, boat = null, world = 
   // ---- too shallow? the game's own draught (damage-rules.js) against the water at the berth
   const depthAt = (p) => { const W = world || tw().world; return W && W.groundAt ? -W.groundAt(p[0], p[1]) : 99; };
   const draught = () => draftOf(tierNow(), keel());
-  const shallow = (id, p = STOPS[id].at) => depthAt(p) < draught() + 0.3;
+  const shallow = (id, p = STOPS[id].at) => depthAt(p) < draught() + RV.under;
   function warning(a, L) {
-    const S = STOPS[L.id], T = stepOf(L), nm = tierNow().name.toLowerCase(), dr = draught().toFixed(1);
-    if (T.k === 'call' && shallow(L.id)) return `The berth has ${depthAt(S.at).toFixed(1)} m of water and the ${nm} needs ${dr} m. ${S.off ? 'Lie off where the chart marks it: boats come out to you.' : ''}`;
-    if (T.quest) { const P = T.pts || [T.at], d = Math.min(...P.map(depthAt)); if (d < draught() + 0.3) return `There is ${d.toFixed(1)} m of water here and the ${nm} needs ${dr} m. Lie off and take a smaller boat in.`; }
+    const S = STOPS[L.id], T = stepOf(L), nm = tierNow().name.toLowerCase(), dr = (draught() + RV.under).toFixed(1);
+    if (T.k === 'call' && shallow(L.id)) return `Too shallow alongside: ${depthAt(S.at).toFixed(1)} m, and the ${nm} needs ${dr} m. Lie off where the chart marks it.`;
+    if (T.quest) { const P = T.pts || [T.at], d = Math.min(...P.map(depthAt)); if (d < draught() + RV.under) return `Too shallow for the ${nm}: ${d.toFixed(1)} m, and she needs ${dr} m. Lie off and take a smaller boat in.`; }
     return '';
   }
 
@@ -361,7 +364,8 @@ export function createReturnVoyage({ state, player = null, boat = null, world = 
     const head = '<div class="rv-head"><b>A return voyage</b><span>Choose a passage when you feel like sailing again.</span></div>';
     const foot = '<p class="twb-quiet">A leg is paid when you have sailed it yourself. There is no hurry, and you can put a voyage back at any time.</p>';
     if (a) return `<div class="rv-head"><b>Your voyage</b><span>Leg ${a.i + 1} of ${a.s.length}</span></div>${card(a, a.b, true)}${foot}`;
-    return head + cards(board).map((c) => card(c, board, false)).join('') + foot;
+    const L = cards(board); if (state.stat('holdKg') >= RV.bigKg) L.sort((p, q) => (q.k === 'freight') - (p.k === 'freight'));   // (a big ship's own work first)
+    return head + L.map((c) => card(c, board, false)).join('') + foot;
   }
   /** A button of the section. Returns { note, bad } for the panel's line, or null. */
   function act(name, d, board) {
@@ -397,7 +401,7 @@ export function createReturnVoyage({ state, player = null, boat = null, world = 
   state.on('load', () => { const had = g().rv, r = cleanVoyage(had); if (r) g().rv = r; else if (had !== undefined) delete g().rv; was = null; stand = 0; lots = null; check(); if (!seen && chartWork) chartWork.hide(); mark(); });
   { const r = cleanVoyage(g() && g().rv); if (r) g().rv = r; else if (g() && g().rv !== undefined) delete g().rv; check(); mark(); }
 
-  return { isOpen, cards, take, putBack, update, html, act, hudRow, active, complete, marks, entry, maxLots, freightKg: aboard, legs: () => (active() ? legsOf(active()) : []), data: () => D(), tick, get chart() { return chartWork; } };
+  return { offered, cards, take, putBack, update, html, act, hudRow, active, complete, marks, entry, maxLots, freightKg: aboard, legs: () => (active() ? legsOf(active()) : []), data: () => D(), tick, get chart() { return chartWork; } };
 }
 
 function css() {

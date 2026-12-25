@@ -733,7 +733,7 @@ export function createMissions({ state, world = null, boat = null, player = null
         ${m.hist.length ? `<div class="twb-hist">${m.hist.map(([d, t, p]) => `<div><span>Day ${d}</span>${esc(t)}<b>${p}</b></div>`).join('')}</div>` : ''}`;
     }
     const tabs = [['board', `Today's jobs (${list.length})`], ['mine', `Your jobs (${m.act.length} of ${maxActive()})`], ['rep', 'Standing']];
-    if (voyages && voyages.isOpen()) tabs.splice(1, 0, ['voyage', voyages.active() ? 'Your voyage' : 'A return voyage']);
+    if (voyages && voyages.offered()) tabs.splice(1, 0, ['voyage', voyages.active() ? 'Your voyage' : 'A return voyage']);
     panel.innerHTML = `<div class="twb-head"><div><b>${esc(B.name)}</b><span>${esc(state.clockText())}</span></div><div class="twb-money">${state.g.money} coins</div>
       <button class="twb-x" data-act="close" aria-label="Close">Esc</button></div>
       <div class="twb-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${n}</button>`).join('')}</div>

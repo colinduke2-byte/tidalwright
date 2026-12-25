@@ -67,23 +67,24 @@ export function* drawChart(g, W, H, { ground, marks }) {
   g.strokeStyle = 'rgba(59,47,40,.17)'; g.lineWidth = 1; for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2; g.beginPath(); g.moveTo(...rose); g.lineTo(rose[0] + Math.sin(a) * 1500, rose[1] - Math.cos(a) * 1500); g.stroke(); }
   g.restore(); yield;
   for (const I of ISLANDS) { const half = I.r * 1.45 * M.k + 6; g.save(); inside(M); coast(M, M.X(I.x) - half, M.Y(I.z) - half, half * 2, Math.min(84, Math.round(half * 1.1) + 18), false); g.restore(); yield; }
-  // soundings over the open water, clear of the land, the rose and the names
+  // where the islands' names stand: below or above the island, clear of the numbers of its marks
+  const LAY = { atoll: [104, 4], volcano: [0, -1], cliffs: [0, -1], cays: [0, 1, 40], home: [0, 1, 18], mangrove: [0, 1, 10], whalebone: [0, 1, 10] };
+  const NAMES = ISLANDS.map((I) => { const [dx, dy, gap = 8] = LAY[I.id] || [0, 1], k = I.r * M.k; serif(23, 'italic bold'); const w = g.measureText(I.name).width / 2; return { t: I.name, w, x: Math.max(M.x + w + 8, Math.min(M.x + M.w - w - 8, M.X(I.x) + dx)), y: M.Y(I.z) + (dx ? dy + 4 : dy < 0 ? -k - 14 : k + 20 + gap) }; });
+  // soundings over the open water, clear of the land, the rose, the scale and the names
   { const spots = []; g.save(); inside(M);
-    for (let j = 0; j < 12; j++) for (let i = 0; i < 13; i++) { const u = M.x + 46 + i * 71 + (rnd(i, j) - 0.5) * 44, v = M.y + 40 + j * 74 + (rnd(j, i + 9) - 0.5) * 44, px = M.wx(u), pz = M.wz(v); if (Math.hypot(u - rose[0], v - rose[1]) < 112 || ISLANDS.some((I) => Math.hypot(px - I.x, pz - I.z) < I.r * 1.1 + 330)) continue; spots.push([px, pz]); }
+    for (let j = 0; j < 12; j++) for (let i = 0; i < 13; i++) { const u = M.x + 46 + i * 71 + (rnd(i, j) - 0.5) * 44, v = M.y + 40 + j * 74 + (rnd(j, i + 9) - 0.5) * 44, px = M.wx(u), pz = M.wz(v); if (Math.hypot(u - rose[0], v - rose[1]) < 112 || (u > M.x + M.w - 230 && v > M.y + M.h - 70) || NAMES.some((N) => Math.abs(u - N.x) < N.w + 18 && Math.abs(v - N.y + 4) < 25) || ISLANDS.some((I) => Math.hypot(px - I.x, pz - I.z) < I.r * 1.1 + 330)) continue; spots.push([px, pz]); }
     for (let i = 0; i < spots.length; i++) sounding(M, spots[i][0], spots[i][1], 15); g.restore(); yield; }
   // the rose
   { const [x, y] = rose, R = 78, star = (r, a0, dark, light) => { for (let i = 0; i < 4; i++) { const a = a0 + i * Math.PI / 2, p = (d, q) => [x + Math.sin(q) * d, y - Math.cos(q) * d], tip = p(r, a), l = p(r * 0.2, a - Math.PI / 4), q = p(r * 0.2, a + Math.PI / 4); g.lineWidth = 1.3; g.strokeStyle = INK; g.fillStyle = dark; line([[x, y], tip, l], true); g.fill(); g.stroke(); g.fillStyle = light; line([[x, y], tip, q], true); g.fill(); g.stroke(); } };
     g.fillStyle = 'rgba(239,227,196,.75)'; g.beginPath(); g.arc(x, y, R * 0.78, 0, 7); g.fill(); g.strokeStyle = INK; for (const [r, w] of [[0.78, 2], [0.7, 1]]) { g.lineWidth = w; g.beginPath(); g.arc(x, y, R * r, 0, 7); g.stroke(); }
     for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2, r0 = R * 0.7, r1 = R * (i % 6 ? 0.74 : 0.78); g.beginPath(); g.moveTo(x + Math.sin(a) * r0, y - Math.cos(a) * r0); g.lineTo(x + Math.sin(a) * r1, y - Math.cos(a) * r1); g.stroke(); }
     star(R * 0.66, Math.PI / 4, '#7d9b94', PAPER); star(R, 0, '#8c3a2c', PAPER); serif(24, 'bold'); g.fillStyle = INK; text('N', x, y - R - 9, 'center'); }
-  // the islands' names, in the hand of the chart
-  const names = { home: [0, 1, 'center', 40], atoll: [1, 0.2, 'left', 8], volcano: [0, -1, 'center', -12], mangrove: [0, 1, 'center', 22], cliffs: [0, -1, 'center', -10], cays: [0, 1, 'center', 24], kelprock: [0, 1, 'center', 26], whalebone: [0, 1, 'center', 24] };
-  for (const I of ISLANDS) { const [dx, dy, al, gap] = names[I.id] || [0, 1, 'center', 20]; serif(23, 'italic bold'); const x = M.X(I.x) + dx * (I.r * M.k + gap), y = M.Y(I.z) + (dy ? dy * I.r * M.k + gap : 6); g.lineWidth = 5; g.strokeStyle = 'rgba(214,228,214,.8)'; g.textAlign = al; const X = Math.max(M.x + 78, Math.min(M.x + M.w - 74, x)); g.strokeText(I.name, X, y); g.fillStyle = INK; text(I.name, X, y, al); }
+  for (const N of NAMES) { serif(23, 'italic bold'); g.lineWidth = 5; g.strokeStyle = 'rgba(214,228,214,.8)'; g.textAlign = 'center'; g.strokeText(N.t, N.x, N.y); g.fillStyle = INK; text(N.t, N.x, N.y, 'center'); }
   yield;
 
   // the marks, numbered in red ink: those that would lie over one another are moved apart, with a line to the place
   const T = marks.map((m, i) => ({ ...m, n: i + 1, px: M.X(m.x), py: M.Y(m.z) })); for (const t of T) { const I = ISLANDS.find((q) => q.id === t.island), a = Math.atan2(t.px - M.X(I.x), t.py - M.Y(I.z)); t.ux = t.px + Math.sin(a) * 26; t.uy = t.py + Math.cos(a) * 26; }
-  for (let k = 0; k < 90; k++) for (let i = 0; i < T.length; i++) { for (let j = 0; j < T.length; j++) { if (i === j) continue; for (const [qx, qy, need] of [[T[j].ux, T[j].uy, 31], [T[j].px, T[j].py, 20]]) { const dx = T[i].ux - qx || 0.1 * (i - j), dy = T[i].uy - qy || 0.1, d = Math.hypot(dx, dy); if (d < need) { T[i].ux += dx / d * 1.4; T[i].uy += dy / d * 1.4; } } } T[i].ux = Math.max(M.x + 20, Math.min(M.x + M.w - 20, T[i].ux)); T[i].uy = Math.max(M.y + 20, Math.min(M.y + M.h - 20, T[i].uy)); }
+  for (let k = 0; k < 90; k++) for (let i = 0; i < T.length; i++) { for (const N of NAMES) { const dx = T[i].ux - N.x, dy = T[i].uy - (N.y - 7); if (Math.abs(dx) < N.w + 14 && Math.abs(dy) < 24) T[i].uy += dy < 0 ? -1.6 : 1.6; } for (let j = 0; j < T.length; j++) { if (i === j) continue; for (const [qx, qy, need] of [[T[j].ux, T[j].uy, 31], [T[j].px, T[j].py, 20]]) { const dx = T[i].ux - qx || 0.1 * (i - j), dy = T[i].uy - qy || 0.1, d = Math.hypot(dx, dy); if (d < need) { T[i].ux += dx / d * 1.4; T[i].uy += dy / d * 1.4; } } } T[i].ux = Math.max(M.x + 20, Math.min(M.x + M.w - 20, T[i].ux)); T[i].uy = Math.max(M.y + 20, Math.min(M.y + M.h - 20, T[i].uy)); }
   for (const t of T) { g.strokeStyle = RED; g.lineWidth = 1.6; line([[t.px, t.py], [t.ux, t.uy]]); g.stroke(); g.fillStyle = RED; g.beginPath(); g.arc(t.px, t.py, 3.6, 0, 7); g.fill(); }
   const badge = (x, y, n, r = 12.5) => { g.fillStyle = '#f6ecd2'; g.strokeStyle = RED; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); g.fillStyle = RED; serif(16, 'bold'); text(String(n), x, y + 5.6, 'center'); };
   for (const t of T) badge(t.ux, t.uy, t.n);
@@ -110,11 +111,16 @@ export function* drawChart(g, W, H, { ground, marks }) {
   if (q31) {
     const P = plan(CX + PW + 18, PY, PW, PH, 0.86, 545, 5405); g.save(); inside(P); g.fillStyle = SEA; g.fillRect(P.x, P.y, P.w, P.h); coast(P, P.x - 6, P.y - 6, Math.max(P.w, P.h) + 12, 66, true);
     for (const [x, z] of [[440, 5320], [500, 5300], [560, 5290], [620, 5310], [660, 5340], [420, 5370]]) sounding(P, x, z, 15);
-    const x = P.X(q31.x), y = P.Y(q31.z); g.strokeStyle = RED; g.lineWidth = 2.6; line([[x, y], [x, y - 25]]); g.stroke(); g.fillStyle = RED; line([[x, y - 26], [x + 18, y - 20], [x, y - 13]], true); g.fill(); g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); badge(x - 20, y - 14, num(q31)); g.restore(); box(P, 2); title(P, 'The Whalebone landing'); yield;
+    const q = q31.post || [q31.x, q31.z], x = P.X(q[0]), y = P.Y(q[1]); if (q31.post) { const L = [[P.X(q31.x), P.Y(q31.z)], [x, y]]; for (const [w, c] of [[8, 'rgba(246,236,210,.75)'], [3, RED]]) { g.lineWidth = w; g.strokeStyle = c; g.setLineDash(c === RED ? [8, 6] : []); line(L); g.stroke(); } g.setLineDash([]); g.fillStyle = RED; g.beginPath(); g.arc(L[0][0], L[0][1], 5, 0, 7); g.fill(); }
+    g.strokeStyle = RED; g.lineWidth = 2.6; line([[x, y], [x, y - 25]]); g.stroke(); g.fillStyle = RED; line([[x, y - 26], [x + 18, y - 20], [x, y - 13]], true); g.fill(); g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); badge(P.X(q31.x) - 21, P.Y(q31.z) - 4, num(q31)); g.restore(); box(P, 2); title(P, 'The Whalebone landing'); yield;
   }
   // the marks by name
   { const y0 = q1 || q31 ? PY + PH + 66 : 150, two = marks.length > 12, rows = two ? Math.ceil(marks.length / 2) : marks.length, dy = Math.min(38, (H - 60 - y0 - 34) / Math.max(1, rows)); g.fillStyle = INK; serif(21, 'italic bold'); text('Your marks', CX, y0); g.strokeStyle = INK; g.lineWidth = 1.2; line([[CX, y0 + 9], [CX + CWD, y0 + 9]]); g.stroke();
     marks.forEach((m, i) => { const x = CX + (i >= rows ? CWD / 2 + 4 : 0) + 13, y = y0 + 34 + (i % rows) * dy, I = ISLANDS.find((q) => q.id === m.island); badge(x, y - 5, i + 1); g.fillStyle = INK; serif(two ? 17.5 : 20); text(m.name, x + 22, y); if (!two) { const w = g.measureText(m.name).width; serif(17, 'italic'); g.fillStyle = INK2; text(I.name, x + 32 + w, y); } else { serif(14, 'italic'); g.fillStyle = INK2; text(I.name, x + 22, y + 15); } }); }
+  // a little ship under the list, where there is room for her
+  { const two = marks.length > 12, y0 = (q1 || q31 ? PY + PH + 66 : 150) + 34 + (two ? Math.ceil(marks.length / 2) : marks.length) * 38, room = H - 40 - y0; if (room > 74) { const k = Math.min(1.25, room / 100), x = CX + CWD / 2, y = y0 + room / 2 + 36 * k, p = (L, fill, close = true) => { line(L.map(([a, b]) => [x + a * k, y - b * k]), close); if (fill) { g.fillStyle = fill; g.fill(); } g.stroke(); }; g.strokeStyle = INK; g.lineWidth = 1.6;
+    for (const m of [-20, 12]) { p([[m, 8], [m, 84]], null, false); for (const [b, t, w0, w1] of [[18, 44, 17, 14], [47, 64, 13, 10], [66, 78, 9, 7]]) { g.beginPath(); g.moveTo(x + (m - w0) * k, y - b * k); g.lineTo(x + (m - w1) * k, y - t * k); g.lineTo(x + (m + w1) * k, y - t * k); g.lineTo(x + (m + w0) * k, y - b * k); g.quadraticCurveTo(x + (m + 3) * k, y - (b + 7) * k, x + (m - w0) * k, y - b * k); g.fillStyle = '#f6ecd2'; g.fill(); g.stroke(); } }
+    p([[50, 20], [30, 14], [16, 60]], '#f6ecd2'); p([[-42, 14], [-38, -4], [28, -4], [38, 9], [52, 20], [36, 11], [-30, 9]], '#8c6a48'); g.strokeStyle = 'rgba(62,112,118,.75)'; for (const [a, b, w] of [[-70, -8, 60], [-10, -10, 74], [30, -16, 50], [-60, -17, 70]]) { g.beginPath(); for (let i = 0; i <= 24; i++) { const u = x + (a + w * i / 24) * k, v = y - (b + Math.sin(i * 0.8) * 1.7) * k; if (i) g.lineTo(u, v); else g.moveTo(u, v); } g.stroke(); } } }
   // the folds
   for (const x of [W / 3, W * 2 / 3]) { const q = g.createLinearGradient(x - 7, 0, x + 7, 0); q.addColorStop(0, 'rgba(110,80,40,0)'); q.addColorStop(0.5, 'rgba(110,80,40,.13)'); q.addColorStop(0.56, 'rgba(255,250,232,.3)'); q.addColorStop(1, 'rgba(255,250,232,0)'); g.fillStyle = q; g.fillRect(x - 7, 0, 14, H); }
   g.restore();
@@ -135,7 +141,7 @@ function woodStrip(g) { const h = (CH - PIC) / 4; ['#a06c43', '#875735', '#6a422
 
 export function createWatersChart({ world }) {
   let cv = null, job = null, mesh = null, key = '', dark = -1;
-  const day = new THREE.Color(0xfff8ec), night = new THREE.Color(0x8f7550);
+  const day = new THREE.Color(0xfff8ec), night = new THREE.Color(0xe9d0a0);
   function start(marks) { cv = document.createElement('canvas'); cv.width = CW; cv.height = CH; const g = cv.getContext('2d'); woodStrip(g); job = drawChart(g, CW, PIC, { ground: (x, z) => world.groundAt(x, z), marks }); }
   function hang() {
     if (mesh) { mesh.material.map.image = cv; mesh.material.map.needsUpdate = true; return; }

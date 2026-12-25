@@ -3,6 +3,7 @@
 // leg, putting back, broken records, old finished games, the freight's room and weight through a change of boat, the captain's own marks, and the stops on the real sea.
 import { register } from 'node:module'; register('../ship/hooks.mjs', import.meta.url);
 import * as THREE from 'three';
+{ let a = 7; Math.random = () => { a = (a * 48271) % 2147483647; return a / 2147483647; }; }   // the same run every time
 let fails = 0; const ok = (n, c, i = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${i !== '' ? '  ' + i : ''}`); if (!c) fails++; };
 const store = new Map(); globalThis.localStorage ??= { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
 const RVM = await import('../../returnvoyage.js'), { STOPS, BOARD, RV, makeCards, cleanVoyage, legsOf, legPay, kmOf, share, ownMarks, allDone, mayVoyage, createReturnVoyage, freightPay, HARBOUR_IDS } = RVM;
@@ -54,7 +55,7 @@ function rig(g = null) {
 // ---- each kind of voyage from the board to its end; the game is saved and loaded half way along every leg and straight after it
 {
   const R = rig(); R.state.g.quests = { a: {}, d: allQuests('b'), keep: [] }; const tasks = new Set(); let paidOnce = true, right = true, stuck = '', legs = 0, ends = 0;
-  for (let v = 0; v < 160; v++) {
+  for (let v = 0; v < 400; v++) {
     const board = v % 2 ? 'home' : 'gull', home = STOPS[BOARD[board]].at; R.put(home[0], home[1]); const cards = R.V.cards(board), c = cards[(v >> 1) % cards.length]; if (!c) { stuck = 'no card'; break; }
     const t = R.V.take(board, c.k, 5); if (!t.ok) { stuck = t.reason; break; }
     for (const L of R.V.legs()) {
@@ -67,7 +68,7 @@ function rig(g = null) {
     }
     if (stuck) break; if (!R.V.active()) ends++;
   }
-  ok('every voyage taken comes to its end and leaves the board free', ends === 160, stuck || `${ends} voyages, ${legs} legs`); ok('each leg pays what the card said', right); ok('and pays it once, with a save and a load half way and straight after', paidOnce);
+  ok('every voyage taken comes to its end and leaves the board free', ends === 400, stuck || `${ends} voyages, ${legs} legs`); ok('each leg pays what the card said', right); ok('and pays it once, with a save and a load half way and straight after', paidOnce);
   const every = Object.entries(STOPS).flatMap(([id, S]) => S.tasks.filter((T) => !(['cliffs', 'whalebone'].includes(id) && !T.quest)).map((T) => id + ':' + T.id)); ok('every task of every stop was done on the way', every.every((q) => tasks.has(q)), every.filter((q) => !tasks.has(q)).join());
 }
 { // the tasks a quest's own mark stands in for
@@ -79,8 +80,8 @@ function rig(g = null) {
 {
   const R = rig(); R.V.take('home', 'home'); const L = R.V.legs()[0]; R.V.update(0.5); R.put(...STOPS[L.id].at); const m = R.state.g.money; R.V.update(0.5); R.work(L); ok('a leg made in one jump counts, but is not paid', R.V.active().i === 1 && R.state.g.money === m, R.toasts.join());
   const b = R.V.putBack(); ok('put back: free, and the place is not forgotten', b.ok && !R.V.active() && R.state.g.money === m && R.V.data().n === 1 && R.V.data().last.length === 1);
-  const before = J(R.V.cards('gull')), was = J(R.V.data()); R.V.take('gull', 'coral'); ok('one voyage at a time', !R.V.take('gull', 'home').ok); R.V.putBack(); ok('put back before the first leg: the same cards', J(R.V.cards('gull')) === before && J(R.V.data()) === was); ok('nothing to put back without a voyage', !R.V.putBack().ok);
-  R.V.take('gull', 'home'); const card = J(R.V.active().s), pay = J(R.V.legs().map((q) => q.pay)); R.state.g.day += 400; R.state.g.explored = ''; ok('a card taken stays as it was, whatever the season', J(R.V.active().s) === card && J(R.V.legs().map((q) => q.pay)) === pay && R.V.isOpen());
+  const before = J(R.V.cards('gull')), was = J(R.V.data()); R.V.take('gull', 'home'); ok('one voyage at a time', !!R.V.active() && !R.V.take('gull', 'freight', 1).ok); R.V.putBack(); ok('put back before the first leg: the same cards', J(R.V.cards('gull')) === before && J(R.V.data()) === was); ok('nothing to put back without a voyage', !R.V.putBack().ok);
+  R.V.take('gull', 'home'); const card = J(R.V.active().s), pay = J(R.V.legs().map((q) => q.pay)); R.state.g.day += 400; R.state.g.explored = ''; ok('a card taken stays as it was, whatever the season', J(R.V.active().s) === card && J(R.V.legs().map((q) => q.pay)) === pay && R.V.offered());
   R.V.putBack(); const T = rig(); T.V.update(0.5); ok('nothing is saved or drawn on the chart without a voyage', T.state.g.rv === undefined && !T.world.mapPlaces.length); T.V.take('home', 'home'); ok('the next stop stands on the chart', T.world.mapPlaces.filter((p) => p.voyage).length === 1); T.world.mapPlaces.push({ id: 'other' }); T.V.putBack(); ok('and goes with the voyage, alone', T.world.mapPlaces.length === 1 && T.world.mapPlaces[0].id === 'other');
   const F = rig(); F.V.take('home', 'home'); const q = F.V.legs()[0], S = STOPS[q.id]; F.sail(S.at[0], S.at[1] + 1); F.boat.speed = 4; for (let i = 0; i < 20; i++) F.V.update(0.5); if (q.task.k === 'call' || q.task.slow) ok('sailing past at speed does not do', F.V.active().i === 0 && F.said.length > 0, F.said[0]);
 }
