@@ -138,7 +138,20 @@ export function recOf(r, buffer) {
   return o;
 }
 
-export function loadRecordings(list = RECORDINGS, fetchFn = globalThis.fetch, getTw = () => globalThis.__tw, { wait = REC.wait, gap = REC.gap } = {}) {
+/** A published copy may hold every recording in one file (join-sounds.py fills this in): { file, at: { '<r.file>': [first byte, bytes] } }. */
+export const JOINED = null;
+/** fetch for a joined copy: the one file is loaded once, and each recording is its own bytes of it. */
+export function joinedFetch(joined = JOINED, fetchFn = globalThis.fetch) {
+  if (!joined) return fetchFn;
+  let all = null;
+  return async (file) => {
+    const at = joined.at[file]; if (!at) return { ok: false };
+    const buf = await (all ??= fetchFn(joined.file).then((r) => (r.ok ? r.arrayBuffer() : null))); if (!buf || buf.byteLength < at[0] + at[1]) return { ok: false };
+    return { ok: true, arrayBuffer: async () => buf.slice(at[0], at[0] + at[1]) };
+  };
+}
+
+export function loadRecordings(list = RECORDINGS, fetchFn = joinedFetch(), getTw = () => globalThis.__tw, { wait = REC.wait, gap = REC.gap } = {}) {
   if (!list.length || typeof fetchFn !== 'function') return;
   const rest = (s) => (s > 0 ? new Promise((ok) => setTimeout(ok, s * 1000)) : null);
   audio.onReady?.(async (ctx) => {

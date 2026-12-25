@@ -63,5 +63,15 @@ const fakeDoc = { getElementById: (id) => (id === 'twgSoundNote' ? note : null),
 ok('mountCredits adds "Sound credits" under the Sound section', R.mountCredits(fakeDoc, [{ title: 'Frog', author: 'A', licence: 'CC0-1.0', source: 'https://example.org/f' }]) && note.parentNode.inserted?.children[0]?.textContent === 'Sound credits' && note.parentNode.inserted.children[1].textContent.startsWith('Frog: A'));
 ok('settings.js keeps the note it hangs from', /id="twgSoundNote"/.test(readFileSync(ROOT + 'settings.js', 'utf8')));
 
+// a publish copy with every recording in one file (join-sounds.py): each comes back byte for byte, from one download
+{ const { mkdtempSync, cpSync, rmSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { spawnSync } = await import('node:child_process');
+  const D = mkdtempSync(join(tmpdir(), 'tw-join-')); cpSync(join(ROOT, 'sounds'), join(D, 'sounds'), { recursive: true }); cpSync(join(ROOT, 'recordings.js'), join(D, 'recordings.js'));
+  const run = spawnSync('python3', [join(ROOT, 'join-sounds.py'), D], { encoding: 'utf8' }), m = readFileSync(join(D, 'recordings.js'), 'utf8').match(/export const JOINED=(\{.*\});/), J = m && JSON.parse(m[1]);
+  let asks = 0; const get = R.joinedFetch(J, async (f) => { asks++; const b = readFileSync(join(D, f)); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; }), wrong = [];
+  for (const r of J ? R.RECORDINGS : []) { const q = await get(r.file); if (!q.ok || Buffer.compare(Buffer.from(await q.arrayBuffer()), readFileSync(join(ROOT, r.file)))) wrong.push(r.id); }
+  ok('a joined publish copy gives every recording back byte for byte, from one download', run.status === 0 && J && !wrong.length && asks === 1 && !existsSync(join(D, R.RECORDINGS[0].file)), run.stderr + wrong.join(', '));
+  ok('a joined copy without its file leaves the code-made sounds', (await R.joinedFetch(J, async () => ({ ok: false }))(R.RECORDINGS[0].file)).ok === false && R.JOINED === null);
+  rmSync(D, { recursive: true }); }
+
 if (fails) { console.log(`FAIL recordings-node: ${fails} failed`); } else console.log('PASS recordings-node: all checks');
 process.exit(fails ? 1 : 0);   // (the audio modules' timers would keep node running)
