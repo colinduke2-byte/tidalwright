@@ -175,6 +175,7 @@ export const MODULES = {
   'barks-data.js': ['global'],
   'barks.js': ['global'],
   'barque.js': ['global'],
+  'barquehouse.js': ['global'],
   'bench-rules.js': ['global'],
   'bench.js': ['global'],
   'beta-rules.js': ['global'],
