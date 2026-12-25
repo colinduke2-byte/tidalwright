@@ -35,7 +35,7 @@ ok('every named exception still imports atlas.js', !idle.length, idle.join(', ')
 ok('no generic module imports atlas.js (task 2.5: they read region.js)', !by.generic.length, by.generic.join(', '));
 const viaRegion = Object.entries(MODULES).filter(([f, v]) => v[0] === 'generic' && files.has(f) && !deps.get(f).includes('region.js')).map(([f]) => f);
 ok('every generic module the page loads imports region.js', !viaRegion.length, viaRegion.join(', '));
-ok('the importer count is the audited one (36: 58 before task 2.5, less its 24 generic modules, plus regions/home/wrecks.js and quest-parts.js)', importers.length === 36, `now ${importers.length}: audit the new importer and update regions/modules.js and this number`);
+ok('the importer count is the audited one (38: 58 before task 2.5, less its 24 generic modules, plus regions/home/wrecks.js, quest-parts.js, returnvoyage.js and waterschart.js)', importers.length === 38, `now ${importers.length}: audit the new importer and update regions/modules.js and this number`);
 
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

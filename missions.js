@@ -667,6 +667,7 @@ export function createMissions({ state, world = null, boat = null, player = null
   function closeBoard() { if (!isOpen) return; isOpen = false; root.remove(); pauseRelease(state, 'missions'); if (unsub) { unsub(); unsub = null; } }
   function act(a, d) {
     if (a === 'close') return closeBoard();
+    if (voyages && a.startsWith('rv-')) { const r = voyages.act(a, d, at); note = r ? r.note : ''; noteBad = !!(r && r.bad); return render(); }   // returnvoyage.js
     if (a === 'tab') { tab = d.tab; note = ''; return render(); }
     if (a === 'accept') { const r = accept(d.id, at); note = r.ok ? `Taken: ${r.job.title}. ${r.job.k === 'starvoyage' ? 'The compass and your position stay hidden until you arrive or give up (Give up, under Your jobs).' : KINDS[r.job.k].auto ? '' : `Deliver it here by the end of day ${r.job.due}.`}` : r.reason; noteBad = !r.ok; return render(); }
     if (a === 'deliver') { const r = deliver(d.id, at); note = r.ok ? r.text : r.reason; noteBad = !r.ok; return render(); }
@@ -719,6 +720,7 @@ export function createMissions({ state, world = null, boat = null, player = null
       body = list.length ? list.map((j) => jobCard(j, 'offer')).join('') : `<p class="twb-empty">No more jobs today. New ones go up on the board every morning.</p>`;
       body = whatsOn() + body;
       if (net && net.mode === 'guest') body = `<p class="twb-quiet">This is the host's board: everyone in your game sees the same jobs. Pay goes to whoever takes and finishes a job.</p>` + body;
+    } else if (tab === 'voyage') { body = voyages.html(at);
     } else if (tab === 'mine') {
       body = m.act.length ? m.act.map((j) => jobCard(j, 'mine')).join('') : `<p class="twb-empty">You have no jobs. Take one from the board.</p>`;
       body += chainsHtml();
@@ -731,11 +733,14 @@ export function createMissions({ state, world = null, boat = null, player = null
         ${m.hist.length ? `<div class="twb-hist">${m.hist.map(([d, t, p]) => `<div><span>Day ${d}</span>${esc(t)}<b>${p}</b></div>`).join('')}</div>` : ''}`;
     }
     const tabs = [['board', `Today's jobs (${list.length})`], ['mine', `Your jobs (${m.act.length} of ${maxActive()})`], ['rep', 'Standing']];
+    if (voyages && voyages.offered()) tabs.splice(1, 0, ['voyage', voyages.active() ? 'Your voyage' : 'A return voyage']);
     panel.innerHTML = `<div class="twb-head"><div><b>${esc(B.name)}</b><span>${esc(state.clockText())}</span></div><div class="twb-money">${state.g.money} coins</div>
       <button class="twb-x" data-act="close" aria-label="Close">Esc</button></div>
       <div class="twb-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${n}</button>`).join('')}</div>
       <div class="twb-body">${body}</div>${note ? `<div class="twb-note${noteBad ? ' bad' : ''}" role="status">${esc(note)}</div>` : ''}`;
   }
+
+  let voyages = null;   // the return voyage (returnvoyage.js): a section of the board and a row of the HUD
 
   // Longer quest chains from other modules (lighthouse.js): missions.addChain({ id, title, list() -> [{ id, title, text, state: 'done'|'active'|'open', where? }], onChange(fn) })
   const chains = [];
@@ -760,14 +765,14 @@ export function createMissions({ state, world = null, boat = null, player = null
   let hudSig = '', hudT = 0;
   function hudTick(dt) {
     hudT -= dt; if (hudT > 0) return; hudT = 0.5;
-    const m = M(), hidden = state.paused || !m.act.length;
-    let sig = hidden ? 'h' : '';
+    const m = M(), V = voyages && !state.paused ? voyages.hudRow() : null, hidden = state.paused || !(m.act.length || V);
+    let sig = hidden ? 'h' : V ? V.title + V.text : '';
     const rows = [];
     if (!hidden) for (const j of m.act.slice(0, 4)) { const P = progress(j); const r = `${j.title}|${P.text}|${dueText(j)}|${P.ready}`; sig += r; rows.push([j, P]); }
     if (sig === hudSig) return; hudSig = sig;
     hud.classList.toggle('off', hidden);
     if (hidden) return;
-    hud.innerHTML = `<h4>Jobs</h4>` + rows.map(([j, P]) => `<div class="${P.ready ? 'ready' : ''}"><b>${esc(j.title)}</b><span>${esc(P.text)} · ${esc(dueText(j))}</span></div>`).join('')
+    hud.innerHTML = (V ? `<h4>Your voyage</h4><div><b>${esc(V.title)}</b><span>${esc(V.text)}</span></div>` : '') + (rows.length ? `<h4>Jobs</h4>` : '') + rows.map(([j, P]) => `<div class="${P.ready ? 'ready' : ''}"><b>${esc(j.title)}</b><span>${esc(P.text)} · ${esc(dueText(j))}</span></div>`).join('')
       + (m.act.length > 4 ? `<small>and ${m.act.length - 4} more (J, Jobs)</small>` : '');
   }
   const toastEl = document.createElement('div'); toastEl.className = 'twb-toast'; toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl);
@@ -792,7 +797,7 @@ export function createMissions({ state, world = null, boat = null, player = null
 
   const api = {
     update, openBoard, closeBoard, get isOpen() { return isOpen; }, boards,
-    addChain, get chains() { return chains.map((C) => ({ id: C.id, title: C.title, steps: chainSteps(C) })); },
+    addVoyages(v) { voyages = v; }, addChain, get chains() { return chains.map((C) => ({ id: C.id, title: C.title, steps: chainSteps(C) })); },
     setBoard(id, o) { const B = boards[id]; if (B) Object.assign(B, o); cache.clear(); },
     offers, active: () => M().act, accept, deliver, abandon, progress, complete: (id) => { const j = M().act.find((x) => x.id === id); return j ? complete(j) : null; },
     get rep() { return rep(); }, set rep(v) { M().rep = Math.max(0, v | 0); }, get repTier() { return repTier(); }, get maxActive() { return maxActive(); },
