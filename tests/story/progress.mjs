@@ -150,7 +150,7 @@ function newState(hour = 12) {
   // the events that finish each kind of step
   const evFor = (S, k) => S.k === 'catch' ? { type: 'catch', sp: S.sp, method: S.method || 'rod', x: 0, z: 0 }
     : S.k === 'release' ? { type: 'release', sp: S.sp, method: S.method } : S.k === 'photo' ? { type: 'photo', key: S.key, stars: 3 }
-    : S.k === 'spot' ? { type: 'spot', bird: S.bird, t: k * 10 } : S.k === 'haul' ? { type: S.apart ? 'pot' : 'catch', sp: S.sp || 'bluecrab', method: 'trap', x: S.apart ? 40 : 2, z: 0 } : null;
+    : S.k === 'spot' ? { type: 'spot', bird: S.bird, t: k * 10 } : S.k === 'haul' ? { type: S.apart == null ? 'catch' : 'pot', sp: S.sp || 'bluecrab', method: 'trap', x: S.apart ? 40 : 2, z: 0 } : null;
   let walked = 0;
   const { WHEN } = await import('../../quests-more.js');   // the later 26 are played both ways in tests/quests/walk-node.mjs
   for (const Q of QUESTS.filter((q) => !WHEN[q.id])) for (const c of ['a', 'b']) {
