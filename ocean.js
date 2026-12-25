@@ -1238,7 +1238,7 @@ const WATER_FRAG = /* glsl */`
       Ra.y = sqrt(Ra.y * Ra.y + mix(0.001, 0.012, max(rough, far * 0.5)));
       float lean = dot(Nd.xz, V.xz) / max(length(V.xz), 0.05); lean /= 0.07 + 0.05 * uWind + 1.5 * fwidth(lean);   // a face that leans away from the eye gives back the sky, one turned to it shows the water (faces finer than a pixel even out: no glitter far off)
       col += twAuroraSea(normalize(Ra), uAurora, 0.22 + 0.2 * rough + 0.15 * far)
-        * (uAurora.x * 2.0 * (0.08 + 0.92 * fres) * (1.0 - 0.8 * clamp(lean, -1.0, 1.0)) * (1.0 - occl) * (1.0 - 0.75 * uDive) / max(alpha, 0.35));   // (over alpha: thin water by the shore mirrors as much)
+        * (uAurora.x * 3.2 * (0.08 + 0.92 * fres) * (1.0 - 0.8 * clamp(lean, -1.0, 1.0)) * (1.0 - occl) * (1.0 - 0.75 * uDive) / max(alpha, 0.35));   // (over alpha: thin water by the shore mirrors as much)
     }
 
     // Where the hull meets the water: a thin foam ring hugging her at the waterline (it rides every wave: the gap is
