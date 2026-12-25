@@ -123,7 +123,7 @@ export const BARQUE = {
     smoker: { x: 2.9, z: 0.2 },   // her smoker (its middle) on the port side deck by the chart house, clear of her bulwark (galley.js)
     fenders: [5.0, 20.0, 38.0],   // (the after pair forward of the poop: her quarter boat hangs abreast the chart house)
     hullPorts: [0.6, 2.4, 4.2],
-    bell: [0, 1.36, 45.77],   // (the small bell every boat has: inside her ship's bell, barquehouse.js)
+    bell: [0, 1.538, 45.77],   // (the small bell every boat has: inside her ship's bell, barquehouse.js)
     lantern: [-0.9, 1.82 + LIFT, -2.85],
     post: 1.2, plateY: null,
     // her ship's boat (ship.js buildShipsBoat, shipsboat.js): the dinghy in radial davits on her port quarter (DAVITS), lowered

@@ -7,7 +7,7 @@
 // No mesh and no draw call of its own. Boat frame: +z forward, +x to port, y up, m. The houses' boxes (G.houses) are what they were.
 import * as THREE from 'three';
 
-const TEAK = '#8a5a2e', DARKTEAK = '#6c4f31', TARP = '#8f8a72', IRON = '#2d2b29', BUFF = '#eadcb8', BRONZE = '#b17b3d';   // (TEAK is not C.trim: the hatch colour the player buys goes on that, boatlooks.js)
+const WHITE = '#fef7eb', TEAK = '#8a5a2e', DARKTEAK = '#6c4f31', TARP = '#8f8a72', IRON = '#2d2b29', BUFF = '#eadcb8', BRONZE = '#b17b3d';   // (TEAK is not C.trim: the hatch colour the player buys goes on that, boatlooks.js)
 const lerp = (a, b, t) => a + (b - a) * t;
 const X = new THREE.Vector3(), Y = new THREE.Vector3(), N = new THREE.Vector3();
 
@@ -80,10 +80,10 @@ function lamp(D, F, glass, u, v, K, o = 0.1) {
 // The cornice under the eaves: a frieze, a bead under it, a crown moulding out to the roof's edge, and (dentils: their pitch) a row of blocks.
 function cornice(D, F, u0, u1, K, dentil = 0) {
   const t = F.top;
-  slab(D, F, u0, u1, t - 0.17, t - 0.035, 0.012, K.C.cabin, 0, -0.012, '0123'); slab(D, F, u0, u1, t - 0.19, t - 0.17, 0.024, TEAK, 0.008, -0.012, '13');
+  slab(D, F, u0, u1, t - 0.17, t - 0.035, 0.012, WHITE, 0, -0.012, '0123'); slab(D, F, u0, u1, t - 0.19, t - 0.17, 0.024, TEAK, 0.008, -0.012, '13');
   const a = [[0.012, t - 0.08], [0.03, t - 0.066], [0.036, t - 0.045], [0.062, t - 0.024]];                                 // its profile, from the wall out
   for (let k = 0; k < 3; k++) { const [o0, y0] = a[k], [o1, y1] = a[k + 1], n = F.n.clone(); n.y = k === 1 ? 0 : -0.8; n.normalize(); D.quad(F.P(u0, y0, o0), F.P(u1, y0, o0), F.P(u1, y1, o1), F.P(u0, y1, o1), TEAK, n, n, n, n); }
-  if (dentil) for (let n = Math.round((u1 - u0) / dentil), k = 0; k < n; k++) { const u = lerp(u0, u1, (k + 0.5) / n); slab(D, F, u - 0.026, u + 0.026, t - 0.125, t - 0.08, 0.034, K.C.cabin, 0.003, 0.01, '2'); }
+  if (dentil) for (let n = Math.round((u1 - u0) / dentil), k = 0; k < n; k++) { const u = lerp(u0, u1, (k + 0.5) / n); slab(D, F, u - 0.026, u + 0.026, t - 0.125, t - 0.08, 0.034, WHITE, 0.003, 0.01, '2'); }
 }
 // Corner posts: a square post with stopped chamfers over the joint of two walls.
 function corners(D, h, K) {
@@ -99,7 +99,7 @@ function mushroom(D, x, y, z, K, k = 1) {
   D.geo(new THREE.SphereGeometry(0.115 * k, 10, 3, 0, Math.PI * 2, 0, Math.PI / 2), c.brass, D.at(x, y + 0.13 * k, z, 0, 0, 0, 1, 0.55, 1)); D.geo(new THREE.CylinderGeometry(0.115 * k, 0.06 * k, 0.02, 10, 1, true), c.brass, D.at(x, y + 0.127 * k, z));
 }
 function cowl(D, x, y, z, f, K, h = 0.62, r = 0.105) {
-  const { V, C } = K, s = Math.sin(f), c = Math.cos(f), PAINT = C.cabin; D.geo(new THREE.CylinderGeometry(r + 0.045, r + 0.06, 0.05, 10), TEAK, D.at(x, y + 0.02, z));
+  const { V, C } = K, s = Math.sin(f), c = Math.cos(f), PAINT = WHITE; D.geo(new THREE.CylinderGeometry(r + 0.045, r + 0.06, 0.05, 10), TEAK, D.at(x, y + 0.02, z));
   D.geo(new THREE.CylinderGeometry(r + 0.012, r + 0.012, 0.035, 10), C.brass, D.at(x, y + 0.2, z));
   // the bend: rings swept from upright to facing out, widening into the bell
   const rows = [[0, 0, 0, r], [0, h * 0.62, 0, r], [0.02, h * 0.8, 0.35, r * 1.04], [0.075, h * 0.93, 0.85, r * 1.15], [0.14, h * 0.985, 1.3, r * 1.45], [0.21, h, 1.52, r * 1.85]], S = 8;
@@ -143,7 +143,7 @@ export function dressHouse(B, D, h, i, glass, G, K) {
     for (let k = 0; k < n; k++) { const a = lerp(u0, u1, k / n), b = lerp(u0, u1, (k + 1) / n), y0 = yb((a + b) / 2) + 0.07; if (chart) { panel(D, F, a + 0.05, b - 0.05, y0, midY - 0.1, TEAK, DARKTEAK, 0.018); } else panel(D, F, a + 0.03, b - 0.03, y0, midY - 0.08, BUFF, null, 0.022); }
     slab(D, F, u0, u1, midY - 0.05, midY, 0.03, TEAK, 0.01); slab(D, F, u0, u1, midY, midY + 0.018, 0.042, TEAK, 0.008);
   };
-  const above = (F, u0, u1, v0 = midY + 0.05) => panel(D, F, u0, u1, v0, top - 0.22, BUFF, C.cabin, 0.016);
+  const above = (F, u0, u1, v0 = midY + 0.05) => panel(D, F, u0, u1, v0, top - 0.22, BUFF, WHITE, 0.016);
   const base = (z) => dy(z) + 0.1;
   corners(D, h, K);
   if (chart) {
@@ -203,7 +203,7 @@ function hood(B, D, h, V, K, top) {
   const n = 6, hw = 0.46, z0 = h.z0 + 0.02, z1 = h.z0 - 0.3, y0 = top - 0.05, rise = 0.17, at = (t, d, z) => { const a = lerp(-1, 1, t); return V(a * (hw + d), y0 + d + rise * (1 - a * a), z); };
   for (let k = 0; k < n; k++) { const a = k / n, b = (k + 1) / n, m = (a + b) * 0.5 * 2 - 1, up = V(m * 0.6, 1, 0).normalize(), dn = up.clone().negate(), f = V(0, 0, -1);
     B.quad(at(a, 0.04, z1), at(b, 0.04, z1), at(b, 0.04, z0), at(a, 0.04, z0), TEAK, up, up, up, up);
-    D.quad(at(a, 0, z1), at(b, 0, z1), at(b, 0, z0), at(a, 0, z0), K.C.cabin, dn, dn, dn, dn); D.quad(at(a, 0, z1), at(b, 0, z1), at(b, 0.04, z1), at(a, 0.04, z1), DARKTEAK, f, f, f, f);
+    D.quad(at(a, 0, z1), at(b, 0, z1), at(b, 0, z0), at(a, 0, z0), WHITE, dn, dn, dn, dn); D.quad(at(a, 0, z1), at(b, 0, z1), at(b, 0.04, z1), at(a, 0.04, z1), DARKTEAK, f, f, f, f);
     const lip = (t, d) => at(t, d, z1 - 0.014); D.quad(lip(a, 0.02), lip(b, 0.02), lip(b, 0.055), lip(a, 0.055), K.C.brass, f, f, f, f); D.quad(lip(a, 0.055), lip(b, 0.055), at(b, 0.055, z1 + 0.03), at(a, 0.055, z1 + 0.03), K.C.brass, up, up, up, up); }
   { const f = V(0, 0, -1), c = V(0, y0, h.z0 - 0.02); for (let k = 0; k < n; k++) D.tri(c, at(k / n, 0, h.z0 - 0.02), at((k + 1) / n, 0, h.z0 - 0.02), DARKTEAK, f, f, f);   // the tympanum, and a gilt star in it
     for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, r = k % 2 ? 0.045 : 0.075, p = V(0, y0 + 0.075, h.z0 - 0.03), q = (t, s) => V(s * Math.sin(t), p.y + s * Math.cos(t), p.z + 0.006); D.tri(p, q(a - 0.3, 0.018), q(a, r), K.C.brass, f, f, f); D.tri(p, q(a, r), q(a + 0.3, 0.018), K.C.brass, f, f, f); } }
@@ -242,10 +242,10 @@ export function dressBreak(D, z, yl, yh, half, d, gaps, K) {
 // ── her bell, in a belfry on the break of the fo'c'sle head ──
 export function shipBell(D, z, y, K) {
   const { V, C } = K, H = 1.42; D.tag('barquebell');
-  for (const s of [1, -1]) { D.rod(V(s * 0.24, y - 0.08, z), V(s * 0.24, y + H + 0.06, z), 0.038, 0.03, TEAK, 6); D.box(0.1, 0.2, 0.1, TEAK, s * 0.24, y + 0.02, z); D.geo(new THREE.SphereGeometry(0.042, 5, 3), C.brass, D.at(s * 0.24, y + H + 0.12, z)); }
+  for (const s of [1, -1]) { D.rod(V(s * 0.24, y - 0.01, z), V(s * 0.24, y + H + 0.06, z), 0.038, 0.03, TEAK, 6); D.box(0.1, 0.12, 0.1, TEAK, s * 0.24, y + 0.05, z); D.geo(new THREE.SphereGeometry(0.042, 5, 3), C.brass, D.at(s * 0.24, y + H + 0.12, z)); }
   { let a = null; for (let k = 0; k <= 6; k++) { const t = lerp(-1, 1, k / 6), b = V(t * 0.32, y + H + 0.02 + 0.1 * (1 - t * t), z); if (a) D.rod(a, b, 0.032, 0.032, TEAK, 5, k === 1 || k === 6); a = b; } }
   const yb = y + H - 0.3, prof = [[0.17, 0], [0.158, 0.02], [0.128, 0.07], [0.105, 0.14], [0.092, 0.2], [0.05, 0.235], [0.0, 0.24]].map(([r, q]) => new THREE.Vector2(r, q));
-  D.geo(new THREE.LatheGeometry(prof, 12), C.brass, D.at(0, yb, z)); D.geo(new THREE.CylinderGeometry(0.155, 0.02, 0.05, 8, 1, true), IRON, D.at(0, yb + 0.026, z)); D.rod(V(0, yb + 0.23, z), V(0, y + H + 0.125, z), 0.02, 0.02, BRONZE, 5);
+  D.geo(new THREE.LatheGeometry(prof, 12), C.brass, D.at(0, yb, z)); D.geo(new THREE.CylinderGeometry(0.155, 0.02, 0.05, 8, 1, true), IRON, D.at(0, yb + 0.026, z)); D.rod(V(0, yb + 0.319, z), V(0, y + H + 0.125, z), 0.02, 0.02, BRONZE, 5);
   D.geo(new THREE.SphereGeometry(0.028, 6, 5), IRON, D.at(0, yb - 0.012, z)); D.rod(V(0, yb - 0.03, z), V(0, yb - 0.3, z), 0.012, 0.012, C.rope, 5); D.geo(new THREE.SphereGeometry(0.022, 6, 4), C.rope, D.at(0, yb - 0.31, z));
 }
 
