@@ -19,6 +19,7 @@
 // to the anchorage off a town or out to open water for a fee. She steers with a wheel, her helmsman standing at it, as the
 // brigantine does (helmseats.js, rig.wheel). She is too big to row.
 import * as THREE from 'three';
+import { skidBoat, dressBreak, shipBell, HATCH } from './barquehouse.js';
 import { buildSprit, buildDoubling, topPlan, buildCatheads } from './brig.js';
 
 const BDK = 2.7;   // her scale among the hulls (ship.js HL.dk)
@@ -81,7 +82,7 @@ export const BARQUE = {
   // (with room for the chart on the step under the deck forward of it), the companion and skylight in wells to the roof
   // xs 2.0: a saloon about 4 m across between the settees; walkFwd: you walk on through the door into the hold and the half
   // deck (cabins.js walkForward), the doorways wide enough for it (doorW, part.w)
-  cabin: { carpet: true, sole: 0.55, za: -0.41, zf: 5.2, xs: 2.0, seat: 0.96, shelf: 1.41, berth: 1.0, ladder: 0.12, hatch: 0.58, walkZ1: 4.6, head: 2.55, walkFwd: {},
+  cabin: { stair: true, carpet: true, sole: 0.55, za: -0.41, zf: 5.2, xs: 2.0, seat: 0.96, shelf: 1.41, berth: 1.0, ladder: 0.12, hatch: 0.58, walkZ1: 4.6, head: 2.55, walkFwd: {},
     fwd: { z1: 16.6, step: 0.1, name: 'hold', door: 'door', doorX: 0.45, doorW: 0.45, hatch: [9.6, 11.4], part: { z: 12.6, name: 'half deck', dx: 0.6, w: 0.45 } } },
   // ── her lines and rig (ship.js RIG). Boat frame: +z forward, the stern at z -3.3, her stem at -3.3 + L. ──
   rig: {
@@ -106,11 +107,11 @@ export const BARQUE = {
     // the chart house on the poop over the companion by the helm (a man stands in it: 1.9 m, its door 1.75), the after hatch, the
     // main hatch amidships (between the mizzen and the mainmast), the midship deckhouse (galley and crew: 2.1 m high, its doors 1.8; the boats on skids over it,
     // buildBarqueGear), and the fore hatch abaft the windlass
-    houses: [{ z0: -0.45, z1: 2.6, w: 1.5, h: 1.9, dog: true, door: true, doorH: 1.75 },
-      { z0: 9.6, z1: 11.4, w: 1.0, h: 0.26, low: true },
-      { z0: 23.0, z1: 24.4, w: 0.85, h: 0.22, low: true },
-      { z0: 31.8, z1: 38.8, w: 2.6, h: 2.1, ports: [33.0, 34.6, 36.2, 37.6], portFit: true, roofDark: true, door: true, doorH: 1.8, slide: false, flueZ: 38.2 },
-      { z0: 42.3, z1: 43.5, w: 0.9, h: 0.2, low: true }],
+    houses: [{ z0: -0.45, z1: 2.6, w: 1.5, h: 1.9, dog: true, door: true, doorH: 1.75, ship: true, sky: 1.44, nav: 0.09 },
+      { z0: 9.6, z1: 11.4, w: 1.0, h: 0.26, low: true, tarp: HATCH },
+      { z0: 23.0, z1: 24.4, w: 0.85, h: 0.22, low: true, tarp: HATCH },
+      { z0: 31.8, z1: 38.8, w: 2.6, h: 2.1, roofDark: true, door: true, doorH: 1.8, slide: false, flueZ: 38.2, ship: true, doors: [32.6, 38.0] },
+      { z0: 42.3, z1: 43.5, w: 0.9, h: 0.2, low: true, tarp: HATCH }],
     // boxes (crew.js: where the walkers do not go, about the middle line): the breaks of the poop and the fo'c'sle head between their
     // ladders, the capstans, the windlass, the wheel's binnacle stands clear of the helm; ownFife: her fife rails are her own (barque.js)
     boxes: [{ x: 2.82, z0: POOP.z1 - 0.4, z1: POOP.z1 + 0.12 }, { x: 1.12, z0: FOC.z0 - 0.12, z1: FOC.z0 + 0.4 },
@@ -122,6 +123,7 @@ export const BARQUE = {
     smoker: { x: 2.9, z: 0.2 },   // her smoker (its middle) on the port side deck by the chart house, clear of her bulwark (galley.js)
     fenders: [5.0, 20.0, 38.0],   // (the after pair forward of the poop: her quarter boat hangs abreast the chart house)
     hullPorts: [0.6, 2.4, 4.2],
+    bell: [0, 1.538, 45.77],   // (the small bell every boat has: inside her ship's bell, barquehouse.js)
     lantern: [-0.9, 1.82 + LIFT, -2.85],
     post: 1.2, plateY: null,
     // her ship's boat (ship.js buildShipsBoat, shipsboat.js): the dinghy in radial davits on her port quarter (DAVITS), lowered
@@ -171,7 +173,6 @@ export const GEAR = {
   binnacle: BINNACLE,
   skids: [32.6, 37.9],             // the boats on skids over the midship house (z of the skids), each boat 5.6 m long
   boats: { x: 1.2, z0: 32.45, z1: 38.05, beam: 1.7, depth: 0.72 },
-  doors: [32.6, 38.0],             // the midship house's side doors (z of their middles), 0.7 m wide and 1.8 m high
 };
 /**
  * Her own gear: a top on each square mast's lower masthead and the doubling at each topmast's head with the topgallant mast
@@ -234,18 +235,18 @@ function buildDeckGear(B, D, G, K) {
   };
   const rail = (pts, yTop, n = 0) => {   // an open rail on turned stanchions through points [x, y, z] (their feet), yTop m above each
     D.tag('barquerails');
-    for (let i = 0; i < pts.length; i++) { const [x, y, z] = pts[i]; D.rod(V(x, y, z), V(x, y + yTop, z), 0.028, 0.028, C.trim, 5, true);
+    for (let i = 0; i < pts.length; i++) { const [x, y, z] = pts[i]; D.rod(V(x, y, z), V(x, y + yTop, z), 0.028, 0.028, C.trim, 5);
       if (i) { const [a, b, c] = pts[i - 1]; D.rod(V(a, b + yTop, c), V(x, y + yTop, z), 0.035, 0.035, C.trim, 5, true); if (n) D.rod(V(a, b + yTop * 0.5, c), V(x, y + yTop * 0.5, z), 0.016, 0.016, C.trim, 4); } }
   };
   { // the poop's break: its breastrail across between the ladders, and a ladder down each side
-    const z = P.z1, { yl, yh, xh } = brk(z, z - P.ramp, -1), L = GEAR.poopLadder, xr = L[0] - 0.12;
+    const z = P.z1, { yl, yh, xh } = brk(z, z - P.ramp, -1), L = GEAR.poopLadder, xr = L[0] - 0.12; dressBreak(D, z, yl, yh, xh, 1, [L], K);
     const pts = []; for (let k = 0; k <= 6; k++) pts.push([lerp(-xr, xr, k / 6), yh + 0.02, z - 0.08]);   // (the stanchions on the covering board's top)
     rail(pts, 0.95, 1);
     for (const sx of [1, -1]) { rail([[sx * (L[1] + 0.12), yh + 0.02, z - 0.08], [sx * (xh - 0.12), yh + 0.02, z - 0.08]], 0.95, 1);
       ladder(D, K, V(sx * (L[0] + L[1]) / 2, yh, z + 0.045), V(sx * (L[0] + L[1]) / 2, yl, z + 0.5), L[1] - L[0] - 0.1, 2, OAK); }   // (its top against the bulkhead's face)
   }
   { // the fo'c'sle head: its break and breastrail, ladders, an open rail round it over the bulwark, a capstan on it
-    const z = F.z0, { yl, yh, xh } = brk(z, z + F.ramp, 1), L = GEAR.focLadder, xr = L[0] - 0.12;
+    const z = F.z0, { yl, yh, xh } = brk(z, z + F.ramp, 1), L = GEAR.focLadder, xr = L[0] - 0.12; dressBreak(D, z, yl, yh, xh, -1, [L], K); shipBell(D, z + 0.17, yh + 0.02, K);
     const pts = []; for (let k = 0; k <= 4; k++) pts.push([lerp(-xr, xr, k / 4), yh + 0.02, z + 0.08]);
     rail(pts, 0.95, 1);
     for (const sx of [1, -1]) { rail([[sx * (L[1] + 0.12), yh + 0.02, z + 0.08], [sx * (xh - 0.12), yh + 0.02, z + 0.08]], 0.95, 1);
@@ -253,7 +254,7 @@ function buildDeckGear(B, D, G, K) {
     for (const sx of [1, -1]) {   // the rail round her head, on the cap rail, a metre over her fo'c'sle deck
       const side = [], cz = G.bow - GEAR.catZ; for (let k = 0; k <= 5; k++) { let zz = lerp(z + 0.08, G.bow - 1.6, k / 5); if (Math.abs(zz - cz) < 0.6) zz = cz + Math.sign(zz - cz || 1) * 0.6; side.push([sx * (K.beamAt(zz) - 0.04 * dk), K.sheerAt(zz) + 0.02 * dk, zz]); }   // (each stanchion clear of the cathead)
       D.tag('barquerails');
-      for (let k = 0; k < side.length; k++) { const [x, y, zz] = side[k], top = dy(zz) + 1.0; D.rod(V(x, y, zz), V(x, top, zz), 0.026, 0.026, C.trim, 5, true);
+      for (let k = 0; k < side.length; k++) { const [x, y, zz] = side[k], top = dy(zz) + 1.0; D.rod(V(x, y, zz), V(x, top, zz), 0.026, 0.026, C.trim, 5);
         if (k) { const [a, , c] = side[k - 1]; D.rod(V(a, dy(c) + 1.0, c), V(x, top, zz), 0.034, 0.034, C.trim, 5, true); } }
     }
   }
@@ -316,41 +317,17 @@ function buildDeckGear(B, D, G, K) {
     for (const z of [z0 + 0.3, z1 - 0.3]) B.box(0.1, 0.78, 0.1, OAK, x(z), dy(z) + 0.39, z);
     D.tag('barquepinrails');
     for (let k = 0; k < 8; k++) { const z = lerp(z0 + 0.15, z1 - 0.15, k / 7); D.rod(V(x(z), y(z) - 0.06, z), V(x(z), y(z) + 0.17, z), 0.018, 0.024, C.margin, 4, true); }
-    for (const k of [1, 4, 6]) { const z = lerp(z0 + 0.15, z1 - 0.15, k / 7); D.geo(new THREE.TorusGeometry(0.13, 0.03, 4, 7), C.rope, D.at(x(z), y(z) - 0.17, z, 0, Math.PI / 2, 0, 1, 1.6, 1)); }
+    for (const k of [1, 4, 6]) { const z = lerp(z0 + 0.15, z1 - 0.15, k / 7); D.geo(new THREE.TorusGeometry(0.13, 0.03, 3, 7), C.rope, D.at(x(z), y(z) - 0.17, z, 0, Math.PI / 2, 0, 1, 1.6, 1)); }
   }
-  // ── the midship house: a door in each side wall forward and aft (deckhouse.js draws its after door), boats on skids over it ──
-  { const h = G.houses.find((q) => q.slide === false), zm = (h.z0 + h.z1) / 2, top = dy(zm) + h.h, tw = top + 0.025, wb = h.w, wt = wb * 0.89;
-    B.tag('house3');
-    for (const zc of GEAR.doors) for (const sx of [1, -1]) {
-      const yb = dy(zc) - 0.02, xa = (y) => lerp(wb, wt, (y - yb) / (tw - yb)) + 0.014, y0 = yb + 0.16, y1 = y0 + 1.8, n = V(sx, 0.14, 0).normalize();
-      B.quad(V(sx * xa(y0), y0, zc - 0.35), V(sx * xa(y0), y0, zc + 0.35), V(sx * xa(y1), y1, zc + 0.35), V(sx * xa(y1), y1, zc - 0.35), OAK, n, n, n, n);   // the door
-      for (const dz of [-0.4, 0.4]) B.quad(V(sx * (xa(y0) + 0.004), y0, zc + dz - 0.05), V(sx * (xa(y0) + 0.004), y0, zc + dz + 0.05), V(sx * (xa(y1 + 0.08) + 0.004), y1 + 0.08, zc + dz + 0.05), V(sx * (xa(y1 + 0.08) + 0.004), y1 + 0.08, zc + dz - 0.05), C.trim, n, n, n, n);   // its frame
-      B.quad(V(sx * (xa(y1) + 0.004), y1, zc - 0.45), V(sx * (xa(y1) + 0.004), y1, zc + 0.45), V(sx * (xa(y1 + 0.08) + 0.004), y1 + 0.08, zc + 0.45), V(sx * (xa(y1 + 0.08) + 0.004), y1 + 0.08, zc - 0.45), C.trim, n, n, n, n);
-      D.tag('house3'); D.geo(new THREE.SphereGeometry(0.035, 6, 4), C.brass, D.at(sx * (xa(y0 + 0.95) + 0.03), y0 + 0.95, zc + 0.25));   // the handle
-    }
+  // ── the midship house: a door in each side wall forward and aft (barquehouse.js draws them), boats on skids over it ──
+  { const h = G.houses.find((q) => q.slide === false), zm = (h.z0 + h.z1) / 2, top = dy(zm) + h.h;
     // the boats on skids: two skids across the roof on chocks, a boat on each side of the middle, right way up under a cover
     const Bt = GEAR.boats, ry = top + 0.02 + 0.065, sy = ry + 0.28;
     D.tag('barqueboats');   // (the boats and their skids, one piece)
     for (const z of GEAR.skids) { D.box(2 * (Bt.x + Bt.beam / 2) + 0.3, 0.14, 0.18, OAK, 0, sy - 0.07, z);
       for (const sx of [-1, 0, 1]) D.box(0.16, sy - 0.14 - ry, 0.16, OAK, sx * (Bt.x + Bt.beam / 2 - 0.1), (ry + sy - 0.14) / 2, z); }
-    for (const sx of [1, -1]) skidBoat(D, K, sx * Bt.x, sy - 0.03, Bt);   // (her keel bedded on the skids)
+    for (const sx of [1, -1]) skidBoat(D, sx * Bt.x, sy - 0.03, Bt, K);   // (her keel bedded on the skids)
   }
-}
-
-// A ship's boat on her skids, right way up (keel at y), under a canvas cover: a lofted hull of 9 stations, the cover across her gunwales.
-function skidBoat(D, K, xc, y, Bt) {
-  const { V, C } = K, N = 9, L = Bt.z1 - Bt.z0, half = Bt.beam / 2, dep = Bt.depth;
-  const sec = (u) => { const w = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, u))), 0.55), z = Bt.z0 + u * L, sh = 0.12 * Math.pow(2 * u - 1, 2);
-    return [V(0, y + 0.02 + 0.08 * Math.pow(2 * u - 1, 2) * 0, z), V(half * 0.55 * w, y + 0.12, z), V(half * 0.92 * w, y + dep * 0.55, z), V(half * w, y + dep + sh, z)]; };
-  D.tag('barqueboats');
-  let a = sec(0);
-  for (let i = 1; i <= N; i++) { const b = sec(i / N);
-    for (const sx of [1, -1]) { const m = (p) => V(xc + sx * p.x, p.y, p.z);
-      for (let r = 0; r < 3; r++) D.quad(m(a[r]), m(a[r + 1]), m(b[r + 1]), m(b[r]), r === 2 ? '#2c3a44' : '#f3efe6', null, null, null, null);   // her white sides, a dark sheer strake
-      D.quad(m(a[3]), V(xc, a[3].y + 0.1, a[3].z), V(xc, b[3].y + 0.1, b[3].z), m(b[3]), '#d9cfb5');               // the cover, ridged over her middle
-    }
-    a = b; }
-  D.box(0.06, dep * 0.9, 0.06, C.trim, xc, y + dep * 0.5, Bt.z0 + 0.06); D.box(0.06, dep * 0.9, 0.06, C.trim, xc, y + dep * 0.5, Bt.z1 - 0.06);   // stem and stern posts
 }
 
 // ── her quarter boat in radial davits ───────────────────────────────────────────────────────────────────────────────────────

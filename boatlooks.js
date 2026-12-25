@@ -96,7 +96,7 @@ export function fittedLook(look, tier) { const out = {}; for (const k of DECK_KE
 
 // ───────── colours: matched in the boat's vertex colours (linear, as makeBatch stores them) ─────────
 const lin = (hex) => new THREE.Color(hex);
-const SRC = { plank: lin('#d9ad7a'), margin: lin('#b5855a'), trim: lin('#9a6a43'), cabin: lin('#fff9ee'), metal: lin('#cfd6da'), brass: lin('#d0a548'),
+const SRC = { plank: lin('#d9ad7a'), margin: lin('#b5855a'), trim: lin('#9a6a43'), cabin: lin('#fff9ee'), tarp: lin('#8f8a72'), metal: lin('#cfd6da'), brass: lin('#d0a548'),
   steel: lin('#e6ecef'), bronzeOld: lin('#b17b3d'), dark: lin('#3b3631'), white: lin('#ffffff') };
 const METAL = { bronze: { metal: lin('#b5803f'), brass: lin('#b07a3c') }, galv: { metal: lin('#a7afb2'), brass: lin('#b3babd') } };
 const RAIL = { oak: lin('#bf9764'), paint: lin('#f2ecdf'), rope: lin('#c9b083') };
@@ -172,7 +172,7 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
       if (hv) {
         const low = (n) => n === 'hatch' || (m === model.detail && /^house\d+$/.test(n)) || (m === model.hull && /^house\d+$/.test(n) && houses[+n.slice(5)]?.low);
         const wood = hv === 'canvas' ? CANVAS[0] : lin(hv), top = hv === 'canvas' ? CANVAS[1] : null;
-        eachPart(m, low, (s, e) => { for (let v = s * 3; v < e * 3; v += 3) { if (near(o, v, SRC.trim)) put(a, v, wood); else if (top && near(o, v, SRC.cabin)) put(a, v, top); } });
+        eachPart(m, low, (s, e) => { for (let v = s * 3; v < e * 3; v += 3) { if (near(o, v, SRC.trim)) put(a, v, wood); else if (top && (near(o, v, SRC.cabin) || near(o, v, SRC.tarp))) put(a, v, top); } });
       }
       g.attributes.color.needsUpdate = true;
     }
