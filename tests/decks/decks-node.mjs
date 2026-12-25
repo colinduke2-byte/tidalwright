@@ -93,6 +93,7 @@ for (const t of Y.TIERS) {
       const b = partBox('house' + i), top = deckAt(G, (h.z0 + h.z1) / 2) + h.h, roof = top + 0.02 + (h.low ? 0.03 : 0.065);
       const lim = { x: h.w + 0.13, z0: h.z0 - 0.09, z1: h.z1 + 0.1, y: roof + 0.26 };
       if (h === G.houses[0] && tier === 0) lim.y += 0.05;   // (the sloop's grab rails are in her house's part)
+      if (id === 'barque') { if (h.low) { lim.x += 0.1; lim.z0 -= 0.05; lim.z1 += 0.05; } else if (i === 0) { lim.z0 -= 0.33; lim.y += 0.05; } else { lim.z0 -= 0.1; lim.y += 0.55; } }   // her tarpaulins' cleats and rings, the chart house's door hood and vents, the midship house's door lamps and vents (barquehouse.js); what comes near them is in tests/ship/clip and big-clip
       if (Math.max(-b.min.x, b.max.x) > lim.x || b.min.z < lim.z0 || b.max.z > lim.z1 || b.max.y > lim.y)
         fail(id, `house${i} box x ${b.min.x.toFixed(2)}..${b.max.x.toFixed(2)} z ${b.min.z.toFixed(2)}..${b.max.z.toFixed(2)} y to ${b.max.y.toFixed(2)}: outside its house (x ${lim.x.toFixed(2)}, z ${lim.z0.toFixed(2)}..${lim.z1.toFixed(2)}, y ${lim.y.toFixed(2)})`);
     });
