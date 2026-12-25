@@ -388,6 +388,8 @@ export const MODULES = {
   'trade-words.js': ['global', 'data only: the fish buyers\' words (Phase 14 shops, group B)'],
   'reward-turns.js': ['global', 'notices one after another; asks the page whether one is up'],
   'quests-more.js': ['global', 'the later side quests, each with its own switch'],
+  'returnvoyage.js': ['home-bound', 'BOARD, STOPS: the return voyages of the two harbour boards, in metres of the one sea; ends in Gullhaven\'s museum'],
+  'waterschart.js': ['home-bound', 'ISLANDS: the framed chart of the home sea in Gullhaven\'s museum, loaded when every quest is done'],
   'quest-parts.js': ['home-bound', 'ISL by id: the step kinds those quests share'],
   'surface.js': ['global', 'grain, rope lay and boards in the boats\' own shading'],
   'keepsakes.js': ['global', 'each boat\'s few small things of her own'],
