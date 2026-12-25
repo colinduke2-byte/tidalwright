@@ -49,7 +49,11 @@ export function buildDeckhouse(B, h, glass, i, K, busy = [], panes = 2) {
   const y0 = (z) => dy(z) - 0.02, plinth = h.low ? 0 : Math.min(HOUSE.plinth, h.h * 0.3);
   const xAt = (y, yb) => lerp(wb, wt, (y - yb) / (tw - yb));                       // a side wall's half width at height y
   // Walls: the sides lean in, the front is raked; a varnished coaming band at the foot of each, then the wall's own colour.
-  for (const sx of [1, -1]) {
+  if (h.ship) for (const sx of [1, -1]) for (let k = 0, n = V(sx, 0.12, 0), N = z1 - z0 > 4 ? 7 : 1; k < N; k++) {   // (a long wall in lengths that follow the sheer of the deck, as the joinery on it does: barquehouse.js)
+    const za = lerp(z0, z1, k / N), zb = lerp(z0, z1, (k + 1) / N), last = k === N - 1, pa = y0(za) + plinth, pb = y0(zb) + plinth, rk = last ? rake * plinth / (tw - y0(zb)) : 0;
+    B.quad(V(sx * wb, y0(za), za), V(sx * wb, y0(zb), zb), V(sx * xAt(pb, y0(zb)), pb, zb - rk), V(sx * xAt(pa, y0(za)), pa, za), C.trim, n, n, n, n);
+    B.quad(V(sx * xAt(pa, y0(za)), pa, za), V(sx * xAt(pb, y0(zb)), pb, zb - rk), V(sx * wt, tw, zb - (last ? rake : 0)), V(sx * wt, tw, za), wall, n, n, n, n);
+  } else for (const sx of [1, -1]) {
     const n = V(sx, 0.12, 0), pa = y0(z0) + plinth, pb = y0(z1) + plinth;
     const xa = xAt(pa, y0(z0)), xb = xAt(pb, y0(z1)), rk = rake * plinth / (tw - y0(z1));
     if (plinth) B.quad(V(sx * wb, y0(z0), z0), V(sx * wb, y0(z1), z1), V(sx * xb, pb, z1 - rk), V(sx * xa, pa, z0), C.trim, n, n, n, n);
