@@ -187,6 +187,7 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
     const gy = (x, z) => H(x, z); if (Math.abs(gy(l.x, l.z) + LAMPLIGHT.up - l.y) > 0.8) continue;   // on the quay: paved all round
     const pts = R.map((r, ri) => Array.from({ length: N }, (_, k) => {
       const a = (k + (ri % 2) * 0.5) / N * Math.PI * 2, x = l.x + Math.cos(a) * r, z = l.z + Math.sin(a) * r; const h = gy(x, z), P = [x, h + 0.06, z, ...EARTH, 0]; P.h = h; P.under = false; return P; }));
+    if (over()) yield 'lamplight:ground';
     // a point of ground takes light only from the lamp whose disc this is, where another lamp's disc lies there too: each ground lamp lays its own
     const own = [l];
     for (let ri = 0; ri < R.length; ri++) for (let k = 0; k < N; k++) {
@@ -196,6 +197,7 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
       let mx = ay * bz - az * by, my = az * bx - ax * bz, mz = ax * by - ay * bx; const q = (Math.sqrt(mx * mx + my * my + mz * mz) || 1) * (my < 0 ? -1 : 1); mx /= q; my /= q; mz /= q;
       p[6] = lightAt(own, p[0], p[1], p[2], mx, my, mz) * (1 - sstep(6.2, 8.6, R[ri]));
     }
+    if (over()) yield 'lamplight:ground';
     // cut as fine as the ground's own metre cells and laid on it again at every new corner: a facet three metres long cut through the uneven
     // ground, and left dark triangles with dotted edges all round the lamp. By the paving and the verges, which have their own light, finer
     // still, and its corners go down under them, so that the one light ends where the other begins
@@ -221,11 +223,12 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
     for (let ri = 0; ri + 1 < R.length; ri++) for (let k = 0; k < N; k++) {
       const k1 = (k + 1) % N, o = ri % 2, a = pts[ri][k], a1 = pts[ri][k1], c = pts[ri + 1][o ? k1 : k], c1 = pts[ri + 1][o ? (k1 + 1) % N : k1];
       if (ri === 0) { tri(a, c1, c); continue; }
+      if ((k & 3) === 0 && over()) yield 'lamplight:ground';
       if (o) { tri(a, a1, c); tri(a, c, pts[ri + 1][k]); } else { tri(a, a1, c); tri(a1, c1, c); }
     }
     if (over()) yield 'lamplight:ground';
   }
-  for (const d of K.doorFaces ?? []) litDoor(d, src, put);
+  if (over()) yield 'lamplight:floor'; for (const d of K.doorFaces ?? []) { litDoor(d, src, put); if (over()) yield 'lamplight:floor'; }
   // under the cap: the faintest go
   let floor = F;
   if (pk.length > LAMPLIGHT.cap) { const bins = new Uint32Array(1024); for (const m of pk) bins[Math.min(1023, Math.floor(m * 2048))]++; let left = pk.length, i = 0; while (i < 1023 && left > LAMPLIGHT.cap) left -= bins[i++]; floor = i / 2048; }

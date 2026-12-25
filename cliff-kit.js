@@ -112,7 +112,7 @@ export function* cliffFaces(lines, H, opts = {}) {
 export function softenNormals(geo, k = 0.7) { const g = softenSteps(geo, k, NOPACE); for (;;) { const r = g.next(); if (r.done) return r.value; } }
 // (in slices, with a pace: Gullhaven's faces were some 30 ms in one go. Spots are found by their whole centimetres in a table of numbers,
 // where the first version made a string for every vertex; the sums run in the same order, so the normals are the same to the bit)
-function* softenSteps(geo, k, pace) {
+export function* softenSteps(geo, k, pace) {
   const p = geo.attributes.position, nm = geo.attributes.normal, n = p.count, of = new Int32Array(n);
   let bits = 4; while ((1 << bits) < n * 2) bits++;
   const mask = (1 << bits) - 1, tab = new Int32Array(mask + 1).fill(-1), at = new Float64Array(n * 3), acc = new Float64Array(n * 3); let m = 0;

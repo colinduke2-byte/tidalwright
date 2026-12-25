@@ -266,10 +266,10 @@ export function shape(I) {
   });
 }
 
-function arch(b, rng, x, z, th, H) { // a lava-rock sea arch standing in the shallows, parallel to the coast
+function* arch(b, rng, x, z, th, H) { // a lava-rock sea arch standing in the shallows, parallel to the coast
   const tx = Math.cos(th), tz = -Math.sin(th), span = 11, rise = 8, col = S.C('#3f3a3a'), colL = S.C('#5d5552'), tc = new THREE.Color();
   for (let i = 0; i <= 12; i++) {
-    const f = i / 12, a = f * Math.PI, px = x + tx * (f - 0.5) * span * 1.3, pz = z + tz * (f - 0.5) * span * 1.3, y = Math.sin(a) * rise - 2;
+    if (i % 3 === 2) yield; const f = i / 12, a = f * Math.PI, px = x + tx * (f - 0.5) * span * 1.3, pz = z + tz * (f - 0.5) * span * 1.3, y = Math.sin(a) * rise - 2;
     const r = 2.0 + 0.9 * (1 - Math.sin(a)) + rng() * 0.4;
     const geo = S.blobGeo(1, 0.3, i * 2.1 + x * 0.01);
     b.add(geo, S.mat(px, y, pz, rng(), rng() * TAU, rng(), r, r * 0.9, r), (v) => tc.copy(col).lerp(colL, (v.y + 2) / (rise + 4)), { jitter: 0.12 });
@@ -286,7 +286,7 @@ function* rockFerns(K) {
     const x = l[i], z = l[i + 2], h = H(x, z), gx = (H(x + e, z) - H(x - e, z)) / (2 * e), gz = (H(x, z + e) - H(x, z - e)) / (2 * e), sl = Math.hypot(gx, gz);
     let ok = sl < 0.62; if (ok) { shape.color(x, z, h, 1 / Math.hypot(1, sl), c); ok = c.g > c.r * 0.98 && Math.abs(H(x + e, z) + H(x - e, z) - 2 * h) + Math.abs(H(x, z + e) + H(x, z - e) - 2 * h) < 1.1; }
     if (ok) for (let k = 0; k < 13; k++) keep.push(l[i + k]);
-    if (!(i % 1300) && K.pace.due()) { yield 'ferns'; K.pace.resume(); }
+    if (!(i % 208) && K.pace.due()) { yield 'ferns'; K.pace.resume(); }
   }
   K.sc.items.set('fern', keep);
 }
@@ -298,7 +298,7 @@ export function* build(I, ctx) {
   // sea arches off the lava coast
   for (const a of P.arches) {
     const c = Math.cos(a.th), s = Math.sin(a.th), R = P.coast(c, s, a.th) + 12, x = I.x + s * R, z = I.z + c * R;
-    obstacles.push(...arch(K.builder, rng, x, z, a.th, H));
+    obstacles.push(...yield* arch(K.builder, rng, x, z, a.th, H));
     K.landmarks.push({ name: 'Lava arch', x, y: 6, z });
   }
   yield 'arches';

@@ -24,7 +24,7 @@ import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
 import { rockDefs } from './rock-kit.js';
 import { COLD_UNI, COLD_HEAD, COLD_DEEP } from './cold-rock.js';   // what grows on rock under the north's water
 import { rockV2, rockUniforms, PROP_HEAD, PROP_FRAG, wearGeo } from './rock-look.js';   // stone detail on the boulders
-import { strataMaterial, softenNormals } from './cliff-kit.js';   // the cliff faces' strata material (cliff-kit imports this module too; both are used at call time only)
+import { strataMaterial, softenSteps } from './cliff-kit.js';   // the cliff faces' strata material (cliff-kit imports this module too; both are used at call time only)
 export { runToEnd };
 /** 0 by day .. 1 at night (sky.js drives it). */
 export const night = () => SHARED.night.value;
@@ -72,9 +72,9 @@ export class Builder { // accumulates flat-shaded, vertex-coloured triangles (op
   /** The same, giving way between the arrays (a whole island's or the town's leaves took 8 to 12 ms in one go). */
   *geometrySteps(withSway) {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('position', new THREE.BufferAttribute(yield* floats(this.pos), 3));
     yield;
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(yield* floats(this.col), 3));
     if (withSway) g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sway, 1));
     yield;
     { const P = g.attributes.position.array, M = new Float32Array(P.length); for (let i = 0; i < P.length; i += 90000) { if (i) yield; flatNormals(P, M, i, Math.min(P.length, i + 90000)); } g.setAttribute('normal', new THREE.BufferAttribute(M, 3)); }
@@ -88,6 +88,9 @@ export class Builder { // accumulates flat-shaded, vertex-coloured triangles (op
     return g;
   }
 }
+/** A list as 32-bit floats, 90000 at a time (a big island's took 2 to 3 ms in one go). */
+function* floats(L) { const n = L.length, F = new Float32Array(n); for (let i = 0; i < n; i += 90000) { if (i) yield; floatRun(L, F, i, Math.min(n, i + 90000)); } return F; }
+function floatRun(L, F, i0, i1) { for (let i = i0; i < i1; i++) F[i] = L[i]; }
 export function tubeGeo(pts, radii, sides = 5, cap = true) {
   const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0), N0 = new V3(), T0 = new V3();
   for (let i = 0; i < n; i++) {
@@ -810,7 +813,7 @@ export function* cliffMesh(lines, H, opts = {}) {
     }
   }
   if (!b.tris) return null;
-  const g = softenNormals(b.geometry(), opts.soft ?? 0.55); fixWinding(g);
+  yield; const g0 = yield* b.geometrySteps(); yield; const g = yield* softenSteps(g0, opts.soft ?? 0.55, pace); fixWinding(g);
   const m = new THREE.Mesh(g, strataMaterial(bands, foot)); m.castShadow = true; m.receiveShadow = true; m.name = 'isle-cliffs';
   return freezeMatrix(m);
 }
@@ -978,7 +981,7 @@ export function* scatterLand(sc, rng, box, count, tries, H, test, pace = sc.pace
   const cr = opts.clumpR ?? clamp(Math.sqrt(area / Math.max(1, count)) * 1.3, 4, 36), parents = [], vary = opts.vary ?? true, under = opts.under ?? true;
   let n = 0;
   for (let i = 0; i < tries && n < count; i++) {
-    if ((i & 15) === 0 && pace.due()) { yield; pace.resume(); }
+    if ((i & 3) === 0 && pace.due()) { yield; pace.resume(); }
     let x, z;
     if (clump > 0 && parents.length >= 3 && rng() < clump) {
       const p = parents[(rng() * parents.length) | 0], a = rng() * TAU, g = Math.sqrt(-2 * Math.log(1 - rng() * 0.999)) * cr * 0.5;
@@ -1333,13 +1336,14 @@ export function onFinishIsland(fn) { if (!FINISH_HOOKS.includes(fn)) FINISH_HOOK
 /** Things a farm has only a handful of (gates, troughs, woodpiles) go into the island's one props mesh: the same triangles in the
  *  same places, without a draw call and a shadow call of their own for three or four of them. */
 const FEW = ['field-gate', 'field-stile', 'woodpile', 'trough', 'skep', 'barrow', 'creels', 'scarecrow'];
-function bakeFew(K) {
+function* bakeFew(K) {
   if (!K.builder) return;
   const B = K.builder, m = new THREE.Matrix4(), v = new V3();
   for (const key of FEW) {
     const l = K.sc.items.get(key); if (!l) continue;
     const e = libGeo(key), p = e.geo.attributes.position, c = e.geo.attributes.color, ix = e.geo.index, n = ix ? ix.count : p.count;
     for (let o = 0; o < l.length; o += 13) {
+      if (K.pace.due()) { yield; K.pace.resume(); }
       const s = l[o + 4]; _e.set(l[o + 8], l[o + 3], l[o + 9], 'YXZ'); _q.setFromEuler(_e);
       m.compose(_p.set(l[o], l[o + 1], l[o + 2]), _q, _s.set(s * l[o + 5], s * l[o + 6], s * l[o + 7]));
       for (let i = 0; i < n; i++) { const k = ix ? ix.getX(i) : i; v.fromBufferAttribute(p, k).applyMatrix4(m); B.pos.push(v.x, v.y, v.z); B.col.push(c.getX(k) * l[o + 10], c.getY(k) * l[o + 11], c.getZ(k) * l[o + 12]); B.sway.push(0); }
@@ -1365,11 +1369,11 @@ export function logPosts(K) {
   return out;
 }
 /** The boulders the camera may not go into (boom-cover.js): the instanced ones too big to look over, and those an island built itself (K.stones). */
-function stonesOf(K) {
+function* stonesOf(K) {
   const out = K.stones ? [...K.stones] : [];
   for (const [key, l] of K.sc.items) {
     if (KIND_OF[key] !== 'rock') continue; const g = libGeo(key).geo; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, cy = (b.min.y + b.max.y) / 2, rx = (b.max.x - b.min.x) / 2, ry = (b.max.y - b.min.y) / 2, rz = (b.max.z - b.min.z) / 2;
-    for (let i = 0; i < l.length; i += 13) { const s = l[i + 4], hx = rx * s * l[i + 5] * 0.94, hy = ry * s * l[i + 6], hz = rz * s * l[i + 7] * 0.94; if (Math.min(hx, hz) > 0.6 && l[i + 1] + cy * s * l[i + 6] + hy > (K.H(l[i], l[i + 2]) ?? 0) + 0.8) out.push([l[i], l[i + 1] + cy * s * l[i + 6], l[i + 2], l[i + 3], hx, hy, hz, 2.4]); }
+    for (let i = 0; i < l.length; i += 13) { if (i % 208 === 0 && K.pace.due()) { yield; K.pace.resume(); } const s = l[i + 4], hx = rx * s * l[i + 5] * 0.94, hy = ry * s * l[i + 6], hz = rz * s * l[i + 7] * 0.94; if (Math.min(hx, hz) > 0.6 && l[i + 1] + cy * s * l[i + 6] + hy > (K.H(l[i], l[i + 2]) ?? 0) + 0.8) out.push([l[i], l[i + 1] + cy * s * l[i + 6], l[i + 2], l[i + 3], hx, hy, hz, 2.4]); }
   }
   return out;
 }
@@ -1377,8 +1381,8 @@ function stonesOf(K) {
 export function* finishIsland(K, far) {
   for (const f of FINISH_HOOKS) { try { yield* f(K); } catch (e) { console.warn(`Island ${K.I.id}: a finishing hook failed (${e.message})`); } }
   K.obstacles.push(...logPosts(K));
-  const stones = stonesOf(K); let unboom = null, gone = false; K.disposers.push(() => { gone = true; if (unboom) unboom(); });   // (dropped half built too)
-  bakeFew(K);
+  const stones = yield* stonesOf(K); let unboom = null, gone = false; K.disposers.push(() => { gone = true; if (unboom) unboom(); });   // (dropped half built too)
+  yield* bakeFew(K);
   yield* K.sc.finishG(K.group, null, K.pace);
   if (K.pace.due()) { yield; K.pace.resume(); }
   if (K.builder.tris) { const m = new THREE.Mesh(yield* K.builder.geometrySteps(), solidPlain()); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(freezeMatrix(m)); if (K.pace.due()) { yield; K.pace.resume(); } }
