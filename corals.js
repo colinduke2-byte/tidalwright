@@ -24,7 +24,7 @@ import { frameBudget } from './lod.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { partOf } from './oneworld.js';
 import { GB, PAT, coralLook, rockLook, patchLook as canopyPatch, gridNormals, reefScheme } from './coral-look.js';
-import { coarse, blobGeo, staghorn, elkhorn, pillar, brain, starBoulder, seaWhips, seaFan, barrelSponge, tubeSponge, encrusting, grassTuft, rubble, anemone, carpetAnemone, finger, fireCoral, lettuce, plateCoral, coralline, cupCoral, zoanthids, seaPen, blackCoral, vaseSponge, ropeSponge, deadStag } from './coral-shapes.js';
+import { coarse, blobGeo, staghorn, elkhorn, pillar, brain, starBoulder, seaWhips, seaFan, barrelSponge, tubeSponge, encrusting, grassTuft, rubble, anemone, carpetAnemone, finger, fireCoral, lettuce, plateCoral, plateSteps, coralline, cupCoral, zoanthids, seaPen, blackCoral, vaseSponge, ropeSponge, deadStag } from './coral-shapes.js';
 import { REGION as CUR_REGION, onRegionChange } from './region.js';   // Phase 12 task 2.1: a region's reef zones (section 11)
 // Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
 // every frame. Every one is marked; tests/perf/static-matrix.mjs recomposes each marked object on a tour and checks it still matches.
@@ -110,11 +110,12 @@ function seaGrass(seed) {
 //    shapes), foot = footprint radius at scale 1 (keeps big corals apart), s = scale range (inside KIT_SIZE),
 //    col = collider for big ones ({ r, y } as fractions of the scale), small = fades in closer.
 // =====================================================================================================
+const stepped = (make, steps, ...a) => Object.assign(() => make(...a), { steps: () => steps(...a) });   // a variant that can also be built in steps (kindGeoGen)
 export const CORAL_KINDS = {
   brain:     { name: 'Brain coral', h: 0.79, w: 3.02, variants: [() => brain(51, 10, 1), () => brain(52, 16, 1.35, 0.5)], pal: 'brain', s: [0.2, 0.79], sy: [0.85, 1.25], foot: 1.61, align: 0.8, sink: 0.12, col: { r: 0.9, y: 0.04 } },
   staghorn:  { name: 'Staghorn coral', h: 1.37, w: 2.47, variants: [() => staghorn(11, { trunks: 3, depth: 3, len: 0.4, spread: 0.8 }), () => staghorn(13, { trunks: 6, depth: 2, len: 0.45, spread: 1.2, up: 0.1, H: 1.0 })], pal: 'stag', s: [0.47, 1.01], foot: 0.74, align: 0.3 },
   elkhorn:   { name: 'Elkhorn coral', h: 1.47, w: 3.71, variants: [() => elkhorn(21, 5), () => elkhorn(23, 6)], pal: 'elk', s: [0.44, 0.94], foot: 1.48, align: 0.35, col: { r: 0.7, y: 0.34 } },
-  plate:     { name: 'Plate coral (Agaricia)', h: 1.36, w: 2.58, variants: [() => plateCoral(44, true), () => plateCoral(45, false)], pal: 'plate', s: [0.32, 0.73], foot: 1.77, align: 0.55, sink: 0.04 },
+  plate:     { name: 'Plate coral (Agaricia)', h: 1.36, w: 2.58, variants: [stepped(plateCoral, plateSteps, 44, true), stepped(plateCoral, plateSteps, 45, false)], pal: 'plate', s: [0.32, 0.73], foot: 1.77, align: 0.55, sink: 0.04 },
   pillar:    { name: 'Pillar coral', h: 2.48, w: 1.08, variants: [() => pillar(31, 7), () => pillar(32, 11)], pal: 'pillar', s: [0.6, 1.12], sy: [0.9, 1.4], foot: 0.56, align: 0.1, col: { r: 0.35, y: 0.34 } },
   finger:    { name: 'Finger coral', h: 1.39, w: 1.43, variants: [() => finger(211)], pal: 'finger', s: [0.25, 0.5], foot: 0.96, align: 0.4 },
   lettuce:   { name: 'Lettuce coral', h: 0.72, w: 1.11, variants: [() => lettuce(231, 7), () => lettuce(232, 11)], pal: 'lettuce', s: [0.5, 1.08], foot: 0.64, align: 0.6 },
@@ -267,7 +268,7 @@ function* kindGeoGen(key) {
   const L = lib(); if (L.geo[key]) return;
   const d = CORAL_KINDS[key], hi = [], lo = [];
   const H = d.h / (d.sy?.[1] ?? 1.1), W = d.w / 1.1;
-  for (const f of d.variants) { let b = f(); yield; hi.push(b.within(H, W).geometry()); yield; coarse(true); try { b = f(); } finally { coarse(false); } lo.push(b.within(H, W).geometry()); yield; }
+  for (const f of d.variants) { let b = f.steps ? yield* f.steps() : f(); yield; hi.push(b.within(H, W).geometry()); yield; coarse(true); try { b = f(); } finally { coarse(false); } lo.push(b.within(H, W).geometry()); yield; }
   if (d.glow === 0) for (const g of [...hi, ...lo]) { const a = g.attributes.aC.array; for (let i = 2; i < a.length; i += 4) a[i] = 0; }
   if (L.geo[key]) { for (const g of [...hi, ...lo]) g.dispose(); return; }   // built meanwhile by a direct call
   L.geo[key] = { hi, lo, tris: hi.map((g) => g.attributes.position.count / 3), loTris: lo.map((g) => g.attributes.position.count / 3) };
@@ -1091,7 +1092,7 @@ const DRESS_THEME = {   // reef.js site themes -> what this reef gets more of
   anchor: { star: 1.2, lettuce: 1, whip: 1, zoanthid: 1, cup: 0.8, coralline: 1 },
   home: { lettuce: 1.2, star: 1.4, pillar: 0.6, zoanthid: 1.2, coralline: 1.2, plate: 0.6, vase: 0.4, whip: 1.2, rope: 0.6, carpet: 0.3 },
 };
-function dressGen({ anchors, top, seed, theme, id, x, z, bleachChance = 0.35, k = 1 }) {
+function* dressSteps({ anchors, top, seed, theme, id, x, z, bleachChance = 0.35, k = 1 }) {
   const rng = mulberry(seed), r = () => rng(), R = { ...reefRecipe('patch', seed), pal: reefScheme(x, z).pal }, items = {}, big = [], ownAnchors = { anemones: [] };
   const bleach = [];
   const heads = anchors?.heads ?? [];
@@ -1101,11 +1102,11 @@ function dressGen({ anchors, top, seed, theme, id, x, z, bleachChance = 0.35, k 
   const pickT = () => { let s = 0; for (const q of keys) s += T[q]; let t = r() * s; for (const q of keys) { t -= T[q]; if (t <= 0) return q; } return keys[0]; };
   for (const h of heads) {
     const n = Math.round((1 + h.r * 0.9) * k);
-    for (let i = 0; i < n; i++) { const a = r() * TAU, o = Math.sqrt(r()) * h.r * 0.9, key = pickT(); if (key === 'cup' || key === 'pen') continue; P.cluster(key, h.x + Math.sin(a) * o, h.z + Math.cos(a) * o, { n: 1 + ((r() * 2) | 0) }); }
+    for (let i = 0; i < n; i++) { if (i % 4 === 0) yield; const a = r() * TAU, o = Math.sqrt(r()) * h.r * 0.9, key = pickT(); if (key === 'cup' || key === 'pen') continue; P.cluster(key, h.x + Math.sin(a) * o, h.z + Math.cos(a) * o, { n: 1 + ((r() * 2) | 0) }); }
     if (bleach.length && Math.hypot(h.x - bleach[0].x, h.z - bleach[0].z) < 1) for (let i = 0; i < 10; i++) { const a = r() * TAU, o = Math.sqrt(r()) * h.r; P.put(r() < 0.6 ? 'staghorn' : 'elkhorn', h.x + Math.sin(a) * o, h.z + Math.cos(a) * o); }
   }
-  for (const c of anchors?.caves ?? []) for (let i = 0; i < (c.overhang ? 4 : 9); i++) { const a = r() * TAU, o = Math.sqrt(r()) * c.r * 1.2, xx = c.x + Math.sin(a) * o, zz = c.z + Math.cos(a) * o; P.put(r() < 0.75 ? 'cup' : 'encrust', xx, zz, { occ: false, s: 0.7 + r() * 0.6 }); }
-  for (const l of anchors?.ledges ?? []) if (r() < 0.7) P.cluster(r() < 0.5 ? 'zoanthid' : 'coralline', l.x + (r() - 0.5) * l.r, l.z + (r() - 0.5) * l.r, { n: 2 });
+  for (const c of anchors?.caves ?? []) for (let i = 0; i < (c.overhang ? 4 : 9); i++) { if (i === 0) yield; const a = r() * TAU, o = Math.sqrt(r()) * c.r * 1.2, xx = c.x + Math.sin(a) * o, zz = c.z + Math.cos(a) * o; P.put(r() < 0.75 ? 'cup' : 'encrust', xx, zz, { occ: false, s: 0.7 + r() * 0.6 }); }
+  yield; for (const l of anchors?.ledges ?? []) if (r() < 0.7) P.cluster(r() < 0.5 ? 'zoanthid' : 'coralline', l.x + (r() - 0.5) * l.r, l.z + (r() - 0.5) * l.r, { n: 2 });
   if (T.pen) for (const s of (anchors?.sand ?? []).slice(0, 10)) P.cluster('pen', s.x + (r() - 0.5) * s.r * 2, s.z + (r() - 0.5) * s.r * 2, { n: 2 + ((r() * 3) | 0), occ: false });
   return { id, items, big, anemones: ownAnchors.anemones, bleached: bleach, count: P.count, x, z };
 }
@@ -1148,7 +1149,7 @@ export function createCoralReefs({ scene, world, camera, spots = REEF_SPOTS, isl
   function queueDress(id, make) {
     const handle = { id, count: 0, anemones: [], bleached: [], ready: false, dispose() { job.cancelled = true; if (dressed.get(id) === d0) { pools.remove(id); dressed.delete(id); stats.dressed = dressed.size; } } };
     let d0 = null;
-    const job = { id, gen: (function* () { const d = make(); yield; for (const k in d.items) yield* kindGeoGen(k); return d; })(), done(d) {
+    const job = { id, gen: (function* () { const d = yield* make(); yield; for (const k in d.items) yield* kindGeoGen(k); return d; })(), done(d) {
       if (d.big.length) d.grid = sphereGrid(d.big);
       pools.add(id, d.items); dressed.set(id, d); d0 = d; stats.dressed = dressed.size;
       handle.count = d.count; handle.anemones = d.anemones; handle.bleached = d.bleached; handle.ready = true;
@@ -1156,7 +1157,7 @@ export function createCoralReefs({ scene, world, camera, spots = REEF_SPOTS, isl
     jobs.push(job); return handle;
   }
   let homeDress = null;
-  if (home && world.reefAnchors?.heads?.length) homeDress = queueDress('home-reef', () => dressGen({ anchors: world.reefAnchors, top: groundAt, seed: 4711, theme: 'home', id: 'home-reef', x: world.reef?.x ?? 60, z: world.reef?.z ?? -84, bleachChance: 1, k: 0.8 }));
+  if (home && world.reefAnchors?.heads?.length) homeDress = queueDress('home-reef', () => dressSteps({ anchors: world.reefAnchors, top: groundAt, seed: 4711, theme: 'home', id: 'home-reef', x: world.reef?.x ?? 60, z: world.reef?.z ?? -84, bleachChance: 1, k: 0.8 }));
   function runJobs(budget) {
     const tb = performance.now();
     while (jobs.length && performance.now() - tb < budget) {
@@ -1226,7 +1227,7 @@ export function createCoralReefs({ scene, world, camera, spots = REEF_SPOTS, isl
       if (site.regionReef) return { id: 'dress:' + site.id, count: 0, anemones: [], bleached: [], ready: true, dispose() {} };   // a region reef is dressed by its own builder (section 11)
       const id = 'dress:' + site.id, st = site.reef?.solidTop ? (x, z) => site.reef.solidTop(x, z, groundAt(x, z)) : groundAt;
       const sd = seed ?? (Math.abs((site.x * 13 + site.z * 7) | 0) % 9973) + 11;
-      return queueDress(id, () => dressGen({ anchors: site.anchors, top: st, seed: sd, theme: site.theme, id, x: site.x, z: site.z }));
+      return queueDress(id, () => dressSteps({ anchors: site.anchors, top: st, seed: sd, theme: site.theme, id, x: site.x, z: site.z }));
     },
     sitesInfo() { return api.sites.map((s) => ({ id: s.id, name: s.name, type: s.type, x: Math.round(s.x), z: Math.round(s.z), y: +s.y.toFixed(1), state: s.state, recipe: { theme: s.recipe.theme, dominant: s.recipe.dominant, missing: s.recipe.missing, signature: s.recipe.signature, density: +s.recipe.density.toFixed(2) }, stats: s.reef?.stats ?? null, features: s.features ? Object.keys(s.features) : [] })); },
     measure() { let rock = 0; if (sites) for (const s of sites) if (s.state === 'in') rock += s.reef.stats.rockTris; return { tris: pools.stats.tris + rock, full: pools.fullTris() + rock, items: pools.count() }; },

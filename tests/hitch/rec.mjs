@@ -8,8 +8,12 @@ const hr = () => Number(process.hrtime.bigint() / 1000n);
 // every single build step (one next() of the outermost generator: what no ledger can cut) of `min` ms or more, for report()'s list of steps
 const STEPS = []; let gen = 0, where = () => '';
 export function watchSteps(min = 4) {
-  const P = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())), nx = P.next; P.next = function (v) {
-    if (gen) return nx.call(this, v); gen = 1; const t = performance.now(), h0 = hr(); try { return nx.call(this, v); } finally { gen = 0; const d = performance.now() - t; if (d >= min) STEPS.push({ d, h0, h1: hr(), at: where() }); } };
+  const P = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())), nx = P.next, now = performance.now;
+  // GAP=1: not the whole step, which is mostly the time it was given, but each stretch between two looks at the clock: what cannot be cut
+  const gap = !!process.env.GAP; let last = 0, hLast = 0; if (gap) performance.now = () => { const t = now(); if (gen) { if (t - last >= min) STEPS.push({ d: t - last, h0: hLast, h1: hr(), at: where() }); hLast = hr(); return last = now(); } return t; };
+  P.next = function (v) {
+    if (gen) return nx.call(this, v); gen = 1; const t = now(), h0 = hr(); last = t; hLast = h0;
+    try { return nx.call(this, v); } finally { gen = 0; const t1 = now(), d = gap ? t1 - last : t1 - t; if (d >= min) STEPS.push({ d, h0: gap ? hLast : h0, h1: hr(), at: where() }); } };
 }
 export async function recorder(page, { profile = true, over = 3 } = {}) {
   const { tw } = page, FB = tw.frameBudget, rows = [], gcs = [], sys = {};
@@ -48,7 +52,7 @@ export async function recorder(page, { profile = true, over = 3 } = {}) {
           const w0 = paths(r.h0, r.h1); let w = w0, gc = 0; const P = []; for (const [s, c] of w0.k) if (/garbage/.test(s)) gc += c.n; const all = Math.max(1, w0.n); w0.n -= gc; w0.k.delete('(garbage collector)');
           while (w.k.size) { const [s, c] = [...w.k].sort((a, b) => b[1].n - a[1].n)[0]; if (c.n < w0.n * 0.45) break; P.push(s); w = c; } const i = P.findIndex((s) => /nx|next@rec|P\.next/.test(s)), q = P.slice(i + 1).filter((s) => !/rec.mjs|page.mjs|route.mjs|^step@index|drawFrame@|^\(anon\)@index|runMicro|^frame@|^drive@/.test(s)), k = q.slice(-5).join(' > '), d = r.d * (all - gc) / all;
           const o = gens.get(k) || { n: 0, w: 0, over: 0, gc: 0 }; o.n++; if (d > 6) o.over++; if (d > o.w) { o.w = d; o.gc = r.d - d; o.at = r.at; } gens.set(k, o); }
-        if (STEPS.length) trees.push('single steps:\n' + [...gens].filter(([, o]) => o.w > 4).sort((a, b) => b[1].w - a[1].w).slice(0, 60).map(([k, o]) => `  ${o.w.toFixed(1)} ms${o.gc > 1 ? ` (+gc ${o.gc.toFixed(1)})` : ''} x${o.n}, over 6: ${o.over}  [${o.at}] ${k}`).join('\n'));
+        if (STEPS.length) trees.push('single steps:\n' + [...gens].filter(([, o]) => o.w > (process.env.GAP ? 2 : 4)).sort((a, b) => b[1].w - a[1].w).slice(0, 90).map(([k, o]) => `  ${o.w.toFixed(1)} ms${o.gc > 1 ? ` (+gc ${o.gc.toFixed(1)})` : ''} x${o.n}, over 6: ${o.over}  [${o.at}] ${k}`).join('\n'));
         for (const r of H.slice(0, tree)) {   // (the whole call tree of the longest: every branch of 2.5 % or more of the frame)
           const w0 = paths(r.h0, r.h1), L = [`tree of #${r.n} (${r.d.toFixed(1)} ms)`]; const go = (w, d) => { for (const [s, c] of [...w.k].sort((a, b) => b[1].n - a[1].n)) { if (c.n < w0.n * 0.025) break; const skip = /^(frame|drive|wait)@|rec.mjs|page.mjs|route.mjs|continue.mjs|processT|^runMicro|runNextTicks/.test(s); if (!skip) L.push(' '.repeat(d * 2 + 2) + `${(c.n / w0.n * r.d).toFixed(1)} ${s}`); go(c, skip ? d : d + 1); } }; go(w0, 0); trees.push(L.join('\n'));
         }

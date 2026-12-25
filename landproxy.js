@@ -110,6 +110,7 @@ export function createLandProxies({ world, sun, hemi, look }) {
     const nor = g.attributes.normal.array, cols = new Float32Array(nx * nz * 3);
     for (let j = 0, v = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++, v++) {
+        if ((i & 7) === 7 && over()) yield;
         if (hs[v] < -3) continue;                                    // far under water: never drawn
         field.paint(pos[v * 3], pos[v * 3 + 2], Math.max(hs[v], 0.3), nor[v * 3 + 1], col);   // (painted as dry land: the wet edge is under the reflection's own waterline)
         cols[v * 3] = col.r; cols[v * 3 + 1] = col.g; cols[v * 3 + 2] = col.b;

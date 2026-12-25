@@ -2835,11 +2835,13 @@ function buildFigurehead(B, G, kind) {
 const CROSS = 0.42, CAP_UP = 0.7;
 // Shortest distance between segments p1-q1 and p2-q2 (Ericson, Real-Time Collision Detection 5.1.9).
 function segDist(p1, q1, p2, q2) {
-  const d1 = q1.clone().sub(p1), d2 = q2.clone().sub(p2), r = p1.clone().sub(p2), a = d1.dot(d1), e = d2.dot(d2), f = d2.dot(r);
+  // (in plain numbers: a refit asks it tens of thousands of times)
+  const ux = q1.x - p1.x, uy = q1.y - p1.y, uz = q1.z - p1.z, vx = q2.x - p2.x, vy = q2.y - p2.y, vz = q2.z - p2.z, rx = p1.x - p2.x, ry = p1.y - p2.y, rz = p1.z - p2.z;
+  const a = ux * ux + uy * uy + uz * uz, e = vx * vx + vy * vy + vz * vz, f = vx * rx + vy * ry + vz * rz;
   let s = 0, t = 0;
-  if (a > 1e-9 && e > 1e-9) { const c = d1.dot(r), b = d1.dot(d2), den = a * e - b * b; s = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0; t = (b * s + f) / e; if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); } }
+  if (a > 1e-9 && e > 1e-9) { const c = ux * rx + uy * ry + uz * rz, b = ux * vx + uy * vy + uz * vz, den = a * e - b * b; s = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0; t = (b * s + f) / e; if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); } }
   else if (e > 1e-9) t = clamp(f / e, 0, 1);
-  return p1.clone().addScaledVector(d1, s).distanceTo(p2.clone().addScaledVector(d2, t));
+  const dx = p1.x + ux * s - (p2.x + vx * t), dy = p1.y + uy * s - (p2.y + vy * t), dz = p1.z + uz * s - (p2.z + vz * t); return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }   // half length of the crosstrees, the masthead above the hounds (m)
 const gaffPlans = new WeakMap();
 // Where everything on the gaff masts of G is (call with HL = G.lines). Per mast: F (mast frame to boat), Fi, zT (the
@@ -3116,8 +3118,8 @@ function* buildSmallSkinSteps(B, o, fine = true) {
   for (const z of o.cuts || []) if (!zs.some((q) => Math.abs(q - z) < 1e-4)) zs.push(z);
   zs.sort((a, b) => a - b);
   const SH = C.wale || C.stripe;   // her sheer strake's paint (hulls.js)
-  const n = o.strakes, pt = zs.map((z) => girthRow(z, n)), mir = (p) => V(-p.x, p.y, p.z);
-  const nor = pt.map((row, i) => row.map((p, r) => {
+  const n = o.strakes, pt = [], mir = (p) => V(-p.x, p.y, p.z); for (const z of zs) { if (DUE()) yield; pt.push(girthRow(z, n)); }
+  if (DUE()) yield; const nor = pt.map((row, i) => row.map((p, r) => {
     const a = pt[Math.max(0, i - 1)][r], b = pt[Math.min(zs.length - 1, i + 1)][r], c = row[Math.max(0, r - 1)], d = row[Math.min(n, r + 1)];
     const q = new THREE.Vector3().subVectors(d, c).cross(new THREE.Vector3().subVectors(b, a));
     if (q.lengthSq() < 1e-12) q.set(1, -0.3, 0.2);
@@ -3157,14 +3159,15 @@ function* buildSmallSkinSteps(B, o, fine = true) {
   // The inside of an open boat: a second skin a plank's thickness in, and the inside of the transom.
   if (o.inner) {
     const th = o.thick || 0.016, I = (i, r, sx) => { const p = pt[i][r], m = nor[i][r]; return V(sx * Math.max(0, p.x - m.x * th), p.y - m.y * th + (r === 0 ? th : 0), p.z - m.z * th * 0.5); };
-    for (let i = 0; i < zs.length - 1; i++) for (let r = 0; r < n; r++) for (const sx of [1, -1]) {
+    for (let i = 0; i < zs.length - 1; i++) { if (DUE()) yield; for (let r = 0; r < n; r++) for (const sx of [1, -1]) {
       const M = (j, q) => V(-sx * nor[j][q].x, -nor[j][q].y, -nor[j][q].z);
       B.quad(I(i, r, sx), I(i, r + 1, sx), I(i + 1, r + 1, sx), I(i + 1, r, sx), o.inner, M(i, r), M(i, r + 1), M(i + 1, r + 1), M(i + 1, r), DRY);
-    }
+    } }
     const fwd = V(0, 0, 1), z = zs[0] + 0.022, row = pt[0], mid = V(0, (row[0].y + row[n].y) / 2, z);
     for (let r = 0; r < n; r++) for (const sx of [1, -1]) B.tri(mid, V(sx * row[r].x, row[r].y, z), V(sx * row[r + 1].x, row[r + 1].y, z), o.transom || o.inner, fwd, fwd, fwd, DRY);
     B.tri(mid, V(row[n].x, row[n].y, z), V(-row[n].x, row[n].y, z), o.transom || o.inner, fwd, fwd, fwd, DRY);
   }
+  if (DUE()) yield;
   // Gunwale: a rubbing strake outside, a capping on top, an inwale inside.
   B.tag('cap');
   { const [co, ci, cu] = o.cap, upN = V(0, 1, 0);
@@ -3177,6 +3180,7 @@ function* buildSmallSkinSteps(B, o, fine = true) {
     }
     const z0 = zs[0], bm = beamAt(z0), s = sheerAt(z0) + cu;   // across the top of the transom
     B.box(2 * bm + 2 * co, 0.045, 0.05, C.trim, 0, s - 0.0225, z0 + 0.012); }
+  if (DUE()) yield;
   // Stem, keel strip and a skeg aft.
   B.tag('hull');
   { const bow = HL.bow, zk = zs.filter((z) => z > bow - (o.stemL || 0.7));

@@ -136,7 +136,7 @@ export function* bakeSteps(P, o, over = () => false) {
   const BIG = new Float64Array(big), LAST = new Int32Array(Ls.length);
   // each small thing is in the light or out of it as a whole
   const seen = new Int32Array(n).fill(-1), sh = []; for (const [i, t] of P.items.entries()) {
-    if (i % 12 === 0 && over()) yield 'room:light'; if (Math.max(t.x1 - t.x0, t.z1 - t.z0) >= 0.5 || t.y1 - t.y0 >= 0.6) continue; seen.fill(i, t.a, t.b); const x = (t.x0 + t.x1) / 2, z = (t.z0 + t.z1) / 2;
+    if (i % 4 === 0 && over()) yield 'room:light'; if (Math.max(t.x1 - t.x0, t.z1 - t.z0) >= 0.5 || t.y1 - t.y0 >= 0.6) continue; seen.fill(i, t.a, t.b); const x = (t.x0 + t.x1) / 2, z = (t.z0 + t.z1) / 2;
     sh[i] = Ls.map((l, li) => { let k = 0; for (const [y, d] of [[t.y1 - 0.01, 0.04], [t.y0 + 0.03, 0.02]]) { const dx = l.x - x, dz = l.z - z, e = Math.hypot(dx, dz) || 1; if (!hidden(BIG, LAST, li, x + dx / e * d, y, z + dz / e * d, l.x, l.y, l.z)) k += 0.5; } return k; });
   }
   yield 'room:light'; const same = new Map(), { X0, X1, Z0, Z1, fl, h } = o; let SM = new Float64Array(3072), sn = 0;   // (SM: what was worked out so far, three numbers a corner; same: where)

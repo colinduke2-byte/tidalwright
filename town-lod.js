@@ -90,14 +90,14 @@ export function* splitSolid(b, frame, over = () => false) {
   const P = b.pos, C = b.col, D = b.det || [], n = P.length / 9, tier = new Uint8Array(n), keys = new Uint8Array(n);
   for (let i = 0; i < D.length; i += 3) { const s = stepOf(D[i + 2] * (0.86 + 0.28 * fract(Math.sin(i * 12.9898) * 43758.5453))); if (s) tier.fill(s, D[i], D[i + 1]); }
   for (let t = 0; t < n; t += 4096) { keyRun(P, t, Math.min(n, t + 4096), frame, keys, tier, null, null); if (over()) yield 'mesh:sort'; }
-  const start = countOut(keys, AREAS.length), at = start.slice(), whole = new THREE.BufferGeometry();
+  const start = countOut(keys, AREAS.length); if (over()) yield 'mesh:sort'; const at = start.slice(), whole = new THREE.BufferGeometry();
   const leaf = b.lf && b.lf.length ? b.geometry() : null;   // (leaf cards bring normals and an attribute of their own: made as before, then put in order)
   if (leaf) {
     const to = new Uint32Array(n); for (let t = 0; t < n; t++) to[t] = at[keys[t]]++;
     for (const k in leaf.attributes) { const A = leaf.attributes[k], w = A.itemSize * 3, o = new Float32Array(A.array.length); for (let t = 0; t < n; t++) for (let j = 0; j < w; j++) o[to[t] * w + j] = A.array[t * w + j]; whole.setAttribute(k, new THREE.BufferAttribute(o, A.itemSize)); yield 'mesh:pos'; }
     leaf.dispose();
   } else {
-    const pa = new Float32Array(n * 9), ca = new Float32Array(n * 9), na = new Float32Array(n * 9);
+    const pa = new Float32Array(n * 9); if (over()) yield 'mesh:pos'; const ca = new Float32Array(n * 9); if (over()) yield 'mesh:pos'; const na = new Float32Array(n * 9);
     for (let t = 0; t < n; t += 4096) { putRun(P, C, keys, at, t, Math.min(n, t + 4096), pa, ca, na); if (over()) yield 'mesh:pos'; }
     whole.setAttribute('position', new THREE.BufferAttribute(pa, 3)); whole.setAttribute('color', new THREE.BufferAttribute(ca, 3)); whole.setAttribute('normal', new THREE.BufferAttribute(na, 3));
   }

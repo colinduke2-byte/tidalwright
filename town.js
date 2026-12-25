@@ -447,13 +447,14 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
 
   // The lookout trail (the carve and the paint are in islands-extra/gullhaven.js): timber steps across it where it climbs, rope and wooden
   // rails where the ground falls away beside it, white cairns and a bench as waymarks, a trailhead sign, three lamps.
-  function trailProps(b, g, signs, obstacles, T, rng, H) {
+  function* trailProps(b, g, signs, obstacles, T, rng, H) {
     const n = T.pts.length, ROPE_C = ROPE, TIMBER = C('#8a6a48'), TIMBER_D = C('#6d5238');
     const dirAt = (i) => { const a = T.pts[Math.max(0, i - 1)], c = T.pts[Math.min(n - 1, i + 1)], dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
     const gradeAt = (i) => { const a = Math.max(0, i - 1), c = Math.min(n - 1, i + 1); return (T.ys[c] - T.ys[a]) / Math.max(0.1, T.s[c] - T.s[a]); };
     // 1. steps: a timber sunk across the trail every ~0.18 m of climb
     let carry = 0;
     for (let i = 3; i < n - 2; i++) {
+      if ((i & 7) === 7 && over()) yield 'trail';
       const gr = gradeAt(i); if (gr < 0.12) { carry = 0; continue; }
       carry += (T.s[i] - T.s[i - 1]) * gr; if (carry < 0.19) continue; carry = 0;
       const [dx, dz] = dirAt(i), x = T.pts[i][0], z = T.pts[i][1];
@@ -463,14 +464,15 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const railSide = (i, side) => { const [dx, dz] = dirAt(i), nx = dz * side, nz = -dx * side, x = T.pts[i][0], z = T.pts[i][1]; return { px: x + nx * 1.85, pz: z + nz * 1.85, drop: T.ys[i] - H(x + nx * 6, z + nz * 6), nx, nz }; };
     for (const side of [-1, 1]) {
       let run = [];
-      const flush = () => {
-        if (run.length >= 2) {
+      const flush = function* () {
+        if (run.length >= 2) { if (over()) yield 'trail';
           const top = [], mid = []; let steep = 0;
           for (const q of run) { const gy = H(q.px, q.pz); const y0 = Math.max(gy, T.ys[q.i] - 0.2); S.cyl(b, q.px, y0 - 0.2, q.pz, 0.06, 1.3, WOOD_D); obstacles.push({ x: q.px, z: q.pz, r: 0.1 });
-            top.push(new THREE.Vector3(q.px, y0 + 0.95, q.pz)); mid.push(new THREE.Vector3(q.px, y0 + 0.5, q.pz)); if (q.drop > 3.6) steep++; }
+            top.push(new THREE.Vector3(q.px, y0 + 0.95, q.pz)); mid.push(new THREE.Vector3(q.px, y0 + 0.5, q.pz)); if (q.drop > 3.6) steep++; if (over()) yield 'trail'; }
           const line = (pts, sag) => { const out = []; for (let k = 0; k + 1 < pts.length; k++) for (let u = 0; u < 3; u++) { const f = u / 3, a = pts[k], c = pts[k + 1]; out.push(new THREE.Vector3(a.x + (c.x - a.x) * f, a.y + (c.y - a.y) * f - sag * Math.sin(f * Math.PI), a.z + (c.z - a.z) * f)); } out.push(pts[pts.length - 1]); return out; };
           if (steep >= run.length * 0.5) { for (let k = 0; k + 1 < top.length; k++) { const a = top[k], c = top[k + 1], len = a.distanceTo(c); S.box(b, (a.x + c.x) / 2, (a.y + c.y) / 2, (a.z + c.z) / 2, 0.08, 0.08, len, WOOD, Math.atan2(c.x - a.x, c.z - a.z), -Math.asin((c.y - a.y) / len)); } }
           else b.add(S.tubeGeo(line(top, 0.1), line(top, 0.1).map(() => 0.028), 4, false), null, ROPE_C);
+          if (over()) yield 'trail';
           b.add(S.tubeGeo(line(mid, 0.08), line(mid, 0.08).map(() => 0.024), 4, false), null, ROPE_C);
         }
         run = [];
@@ -478,10 +480,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       for (let i = 2; i < n - 1; i++) {
         const r = railSide(i, side);
         if (r.drop >= 2.0) { if (!run.length || T.s[i] - run[run.length - 1].s >= 2.4) run.push({ ...r, i, s: T.s[i] }); }
-        else if (r.drop < 1.4) flush();
+        else if (r.drop < 1.4) yield* flush();
+        if ((i & 15) === 15 && over()) yield 'trail';
       }
-      flush();
+      yield* flush();
     }
+    if (over()) yield 'trail';
     // 3. waymarks: cairns of white stones on alternating sides, one bench at the middle landing
     for (let k = 1; k <= 5; k++) {
       const i = Math.round(n * k / 6), [dx, dz] = dirAt(i), sd = k % 2 ? 1 : -1, x = T.pts[i][0] + dz * sd * 2.6, z = T.pts[i][1] - dx * sd * 2.6, y = H(x, z);
@@ -495,7 +499,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     { const i = 4, [dx, dz] = dirAt(i), x = T.pts[i][0] + dz * 2.5, z = T.pts[i][1] - dx * 2.5, y = H(x, z);
       for (const sd of [-1, 1]) S.cyl(b, x + Math.cos(Math.atan2(dx, dz)) * sd * 1.0, y, z - Math.sin(Math.atan2(dx, dz)) * sd * 1.0, 0.07, 2.3, WOOD_D); obstacles.push({ x, z, r: 0.9 });
       KT.signs.push({ x, y: y + 1.7, z, ry: Math.atan2(-dx, -dz), w: 2.4, h: 0.6, id: 'trail', off: 0 }); }
-    for (const f of [0.02, 0.5, 0.98]) { const i = Math.round((n - 1) * f), [dx, dz] = dirAt(i), x = T.pts[i][0] - dz * 2.1, z = T.pts[i][1] + dx * 2.1; lampPost(b, g, x, H(x, z), z); obstacles.push({ x, z, r: 0.12 }); }
+    for (const f of [0.02, 0.5, 0.98]) { if (over()) yield 'trail'; const i = Math.round((n - 1) * f), [dx, dz] = dirAt(i), x = T.pts[i][0] - dz * 2.1, z = T.pts[i][1] + dx * 2.1; lampPost(b, g, x, H(x, z), z); obstacles.push({ x, z, r: 0.12 }); }
   }
 
   // The house specs: a harbour town's palette, six silhouettes. Kept apart from the build so the far version draws the same houses.
@@ -769,7 +773,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       for (let k = 0; k < 5; k++) { const cx = o.x - Math.sin(o.ry) * 7 + Math.cos(o.ry) * 3.2, cz = o.z - Math.cos(o.ry) * 7 - Math.sin(o.ry) * 3.2; b.add(S.unitIco, S.mat(cx, H(cx, cz) + 0.3 + k * 0.32, cz, k, k * 1.3, 0, 0.55 - k * 0.08), C('#ece7da')); }
     }
     yield 'lookout';
-    { const m0 = Kit.markOf(Kt); if (L.trail) trailProps(b, g, [], obstacles, L.trail, rng, H); Kit.assign(Kt, m0, -1); }
+    { const m0 = Kit.markOf(Kt); if (L.trail) yield* trailProps(b, g, [], obstacles, L.trail, rng, H); Kit.assign(Kt, m0, -1); }
     yield 'trail';
     // ── lamps along the street and the quay, and a market cart past the end of the street, clear of the market's steps
     { const m0 = Kit.markOf(Kt); for (const l of L.lamps) { lampPost(b, g, l.x, l.y, l.z); obstacles.push({ x: l.x, z: l.z, r: 0.12 }); } Kit.assign(Kt, m0, -1); }
