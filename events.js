@@ -393,10 +393,11 @@ const GLSL_COMMON = /* glsl */`${AURORA_GLSL}
   vec3 twCurtain(vec2 q, float Z, float seed, float top, float t) {
     vec4 r = twCross(q, Z, seed, 1.0 - 0.17 * (top - 1.0), 1.0 + 1.05 * (top - 1.0), t); vec3 sum = vec3(0.0);
     for (int k = 0; k < 4 && r[k] > 0.0; k++) {
-      float h = r[k], x = 0.6 * q.x * h + seed, graze = twGraze(q, x, t), up = (h - 1.0) / (top - 1.0);
+      float h = r[k], px = q.x * h, x = 0.6 * px + seed, graze = twGraze(q, px, Z, seed, t), up = (h - 1.0) / (top - 1.0), e = twEnd(q, px, Z);
       float rn = twN(vec2(x * 9.0, t * 0.05 + 3.0)), rays = 0.25 + 1.5 * rn * rn;
-      float lum = smoothstep(-0.03, 0.01, up) * exp(-max(0.0, up) * 2.2) * (1.0 - smoothstep(0.85, 1.05, up)) * twEnd(q.x * h, Z) * smoothstep(0.0, 0.2, graze);
-      vec3 c = mix(vec3(0.62, 0.3, 1.0), vec3(0.16, 1.0, 0.5), smoothstep(0.0, 0.07, up));   // the violet hem, then green
+      if (e > 0.0) { float th = 1.5 * e - 0.5; rays = mix(rays, 1.1, 0.5 * e) * smoothstep(th - 0.5, th + 0.5, mix(rn, twN(vec2(x * 31.0, t * 0.03 + 9.0)), 0.65)) * (1.0 - e * e * e); }   // toward its ends the rays stand thinner and further apart, then a few lone faint ones
+      float lum = smoothstep(-0.03, 0.01, up) * exp(-max(0.0, up) * (2.2 + 4.0 * e)) * (1.0 - smoothstep(0.85 - 0.5 * e, 1.05 - 0.25 * e, up)) * smoothstep(0.0, 0.2, graze);   // (and shorter)
+      vec3 c = mix(mix(vec3(0.62, 0.3, 1.0), vec3(0.16, 1.0, 0.5), min(1.0, 2.2 * e)), vec3(0.16, 1.0, 0.5), smoothstep(0.0, 0.07, up));   // the violet hem, gone first at the ends, then green
       c = mix(c, vec3(0.48, 0.3, 0.95), 0.6 * smoothstep(0.45, 1.0, up));                    // a hint of violet high up
       sum += c * rays * lum / (0.35 + graze);
     }
