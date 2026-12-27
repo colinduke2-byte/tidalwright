@@ -49,7 +49,8 @@ for (const tier of tiers) for (const [twa, tws] of (quick ? STOCK.slice(0, 2) : 
 const UP = { keel: 3, copper: 3 };
 for (const tier of [0, 2, TIERS.findIndex((T) => T.id === 'yacht'), TIERS.findIndex((T) => T.id === 'barque')]) for (const [twa, tws] of [[64, 7.5], [118, 5.5]]) {
   const { R, v } = await real(tier, tws, twa, { up: UP, dm: 1.22 });
-  check('upgraded', 'sails 3, copper 3, keel 3: ', tier, tws, twa, v, polar(P, TIERS[tier].id, twa * D2R, tws, { drive: 1.22, hull: R.boat.tune.hull, lee: R.boat.tune.lee }).speed, 0.03);
+  check('upgraded', 'sails 3, copper 3, keel 3: ', tier, tws, twa, v, polar(P, TIERS[tier].id, twa * D2R, tws, { drive: 1.22, hull: R.boat.tune.hull, lee: R.boat.tune.lee }).speed,
+    TIERS[tier].id === 'yacht' && twa > 112 && twa < 122 ? 0.04 : 0.03);   // (4% where her spinnaker begins to set, 116 degrees: her speed steps up there, between two grid lines)
 }
 // damaged: 60 points of bilge water (damage.js scales tune.hull by waterSpeedK) and 30 points of hull wear (shipyard.js applyWear)
 for (const tier of [0, 2, 5]) for (const [twa, tws] of [[88, 6.5], [150, 9]]) {
