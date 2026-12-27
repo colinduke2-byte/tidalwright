@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import * as S from '../../shore.js';
 import { craftInSteps } from '../../npcboats.js';
-import { cluster } from '../../foliage.js';
+import { frond, cluster } from '../../foliage.js';
 import { GROUND_WAYS, registerWays } from '../../ground-ways.js';
 import { mulberry } from '../../islands/common.js';
 
@@ -251,20 +251,19 @@ function ribbon(b, p, g, H, rng, lift) {
     last = row;
   }
 }
-/** A patch of clover or turf creeping over the sand: no cushion and no edge. Its rim takes the colour the ground has there (paint), so it
- *  runs out into the sand; round in the middle, uneven outside, with blades and clover heads out to its ends. b: the ground's solid mesh, gb: the leaves'. */
-function turfPatch(b, gb, t, g, paint) {
-  const n = t.r > 0.4 ? 13 : 8, k = t.k, c0 = k ? COL.turfD : COL.clover, c1 = k ? COL.turf : COL.cloverL, rng = mulberry((t.a * 1e5) | 0), y1 = 0.02 + t.r * 0.012, top = [t.x, g(t.x, t.z) + y1, t.z], In = [], Out = [], ci = [], co = [];
+/** A patch of clover or turf creeping over the sand: no ground of its own under it (a painted patch read as a green blob), only plants. Small-leaved
+ *  runners lie flat in overlapping mats cut out along their leaves, thick in the middle, single sprigs outside that take the sand's tone (paint), and blades
+ *  and clover heads stand in them. gb: the green's leaf mesh. */
+function turfPatch(gb, t, g, paint) {
+  const k = t.k, c0 = k ? COL.turfD : COL.clover, c1 = k ? COL.turf : COL.cloverL, rng = mulberry((t.a * 1e5) | 0), sand = paint(t.x, t.z), col = new THREE.Color(), n = t.r > 0.4 ? 6 + Math.round(t.r * 4) : 4, V = (x, z, h) => new THREE.Vector3(x, g(x, z) + h, z);
   for (let i = 0; i < n; i++) {
-    const a = t.a + (i + (rng() - 0.5) * 0.5) / n * TAU, q = t.r * (0.52 + rng() * 0.46), q1 = q + 0.05 + t.r * (0.07 + rng() * 0.12), at = (d, h) => { const x = t.x + Math.sin(a) * d, z = t.z + Math.cos(a) * d; return [x, g(x, z) + h, z]; };
-    In.push(at(q, 0.017)); Out.push(at(q1, -0.004)); const o = Out[i]; co.push(paint(o[0], o[2])); ci.push(c0.clone().lerp(c1, 0.2 + 0.5 * rng()).lerp(co[i], 0.3 + 0.22 * rng()));
+    const out = i / n, a = t.a + i * 2.4 + rng() * 0.5, q = t.r * (0.12 + 0.72 * Math.sqrt(out)), x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q, w = t.r * (0.5 - 0.2 * out) * (0.85 + rng() * 0.3), e = rng() * TAU, dx = Math.sin(e) * w, dz = Math.cos(e) * w, h = 0.034 - 0.014 * out + 0.004 * (i % 3), tone = 0.1 + 0.6 * rng(), dry = 0.1 + 0.35 * out * rng();
+    frond(gb, { cen: [V(x - dx, z - dz, h), V(x + dx, z + dz, h)], side: [new THREE.Vector3(dz / w, 0, -dx / w)], hw: [w, w], cell: 'bushy', sway: () => 0, col: () => col.copy(c0).lerp(c1, tone).lerp(COL.tip, 0.22).lerp(sand, dry).multiplyScalar(1.2).clone() });
   }
-  const mid = c0.clone().lerp(c1, 0.4 + 0.5 * rng()).lerp(paint(t.x, t.z), 0.22);
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(b, In[i], In[j], top, ci[i], [0, 1, 0], ci[j], mid); tri(b, Out[i], Out[j], In[j], co[i], [0, 1, 0], co[j], ci[j]); tri(b, Out[i], In[j], In[i], co[i], [0, 1, 0], ci[j], ci[i]); }
-  for (let i = 0; i < Math.round(t.r * 6); i++) {
-    const a = rng() * TAU, q = Math.sqrt(rng()) * t.r * 1.0, x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q, y = g(x, z) + y1 * Math.max(0, 1 - q / t.r);
-    tuft(gb, x, y, z, k ? 0.12 + rng() * 0.12 : 0.08 + rng() * 0.05, 4, rng, k ? COL.blade : COL.clover, k ? COL.tip : COL.cloverL);
-    if (!k && i % 2) { const s = 0.024, u = x + (rng() - 0.5) * 0.25, w = z + (rng() - 0.5) * 0.25; for (const e of [0, 1.05]) { const p = (m) => [u + Math.sin(e + m * TAU / 3) * s, y + 0.085 + e * 0.004, w + Math.cos(e + m * TAU / 3) * s]; tri(gb, p(0), p(1), p(2), COL.bloom, [0, 1, 0]); } }
+  for (let i = 0; i < Math.round(t.r * 8); i++) {
+    const a = rng() * TAU, q = Math.sqrt(rng()) * t.r * 1.05, x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q, y = g(x, z);
+    tuft(gb, x, y, z, k ? 0.1 + rng() * 0.12 : 0.07 + rng() * 0.05, 4, rng, k ? COL.blade : COL.clover, k ? COL.tip : COL.cloverL);
+    if (!k && i % 2) { const s = 0.024, u = x + (rng() - 0.5) * 0.25, w = z + (rng() - 0.5) * 0.25; for (const e of [0, 1.05]) { const p = (m) => [u + Math.sin(e + m * TAU / 3) * s, y + 0.1 + e * 0.004, w + Math.cos(e + m * TAU / 3) * s]; tri(gb, p(0), p(1), p(2), COL.bloom, [0, 1, 0]); } }
   }
 }
 function wovenMat(b, m, g) {   // a pandanus mat laid on the ground: a dark border, bands across, frayed ends
@@ -408,7 +407,7 @@ export function* dressGrounds(b, plan, tick, K = null) {
   // the paths: the ground's own shader draws them (ground-ways.js), with a soft uneven edge the grass grows into; the old ribbon where that is off
   if (K && GROUND_WAYS.on) K.disposers.push(registerWays(K.I.id, { ways: G.paths.map((p) => ({ pts: p.pts.map((q) => [q.x, q.z]), hw: p.w / 2 * 0.94 })), colours: ['#f7ebcb', '#c9b07c'] }));
   else for (let i = 0; i < G.paths.length; i++) { ribbon(b, G.paths[i], g, H, rng, i ? 0.03 : 0.042); yield* tick(); }
-  for (const t of G.turf) { turfPatch(b, gb, t, g, paint); yield* tick(); }
+  for (const t of G.turf) { turfPatch(gb, t, g, paint); yield* tick(); }
   for (let i = 0; i < G.tufts.length; i++) { const t = G.tufts[i]; tuft(gb, t.x, t.y, t.z, t.h, t.n, rng, t.dry ? COL.pandD : COL.blade, t.dry ? COL.dry : COL.tip); if ((i & 63) === 63) yield* tick(); }
   for (const q of G.stones) stone(b, q.x, q.y, q.z, q.r, q.h, [COL.coral, COL.coralB, COL.coralC][q.c], rng); yield* tick();
   for (const q of G.clams) clam(b, q.x, q.y, q.z, q.ry, q.s); yield* tick(); for (const m of G.mats) { wovenMat(b, m, g); yield* tick(); } for (const B of G.beds) { bed(b, B, g, gb); yield* tick(); }
