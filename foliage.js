@@ -278,7 +278,7 @@ export function foliageMaterial(key, onShader, nearFade = [1.0, 3.0]) {
         }
         // the solid heart of a leaf mass, seen from under a tree or between its cards: it carries the leaves' own drawing, and where it turns
         // away from the eye it is cut out along them, so what shows of it is foliage and not a dark slab (not the mangroves': they have their own)
-        ${key === 'mangrove-canopy' ? '' : `if (vLf.z > 1.5) { float gz = abs(dot(normalize(vTwNormal), normalize(vTwWorld - cameraPosition))), hd = length(vTwWorld - cameraPosition);
+        ${key.startsWith('mangrove-canopy') ? '' : `if (vLf.z > 1.5) { float gz = abs(dot(normalize(vTwNormal), normalize(vTwWorld - cameraPosition))), hd = length(vTwWorld - cameraPosition);
           vec3 an = abs(vTwNormal); vec2 q = (an.y > 0.6 ? vTwWorld.xz : an.x > an.z ? vTwWorld.zy : vTwWorld.xy) * 0.75, hf = fract(q);
           vec4 lt = textureGrad(uLeafTex, vec2(0.5 + 0.5 * hf.x, 0.25 + 0.25 * hf.y), dFdx(q) * vec2(0.5, 0.25), dFdy(q) * vec2(0.5, 0.25));
           if (lt.a < 0.42 && gz < 0.45 * (1.0 - smoothstep(50.0, 90.0, hd))) discard;
