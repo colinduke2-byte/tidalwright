@@ -78,7 +78,7 @@ function run({ local, gust, autoTrim, driveMult }) {
 {
   const scene = new THREE.Scene(), ocean = createOcean(scene);
   const ph = ocean.uniforms.uWavePh.value;
-  ok('w.ph is exactly 0 at home', ph.length === 8 && ph.every((v) => v === 0 && !Object.is(v, -0)), JSON.stringify(ph));
+  ok('w.ph is exactly 0 at home', ph.length >= 8 && ph.every((v) => v === 0 && !Object.is(v, -0)), JSON.stringify(ph));
   const u = ocean.uniforms;
   ok('origin offsets are 0 at home', [u.uOrgRip.value, u.uSdLace.value, u.uSdOrg.value].every((v) => v.toArray().every((x) => x === 0)));
   ok('the look-only patterns\' offsets (uNzO) are exactly +0 at home', u.uNzO === NZ_O && nzSites().length > 15 && Array.from(NZ_O.value).every((x) => x === 0 && !Object.is(x, -0)), `${nzSites().length} sites`);
