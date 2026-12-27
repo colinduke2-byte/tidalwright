@@ -137,6 +137,13 @@ if (!T.built) for (let i = 0; i < 6000 && !T.built; i++) { frameBudget.begin(6);
   ok(best > 0.3 && wet > steps * 0.5, 'the slots light the walker, and one keeps to a lamp by the water', { best: +best.toFixed(2), wet: +(wet / steps).toFixed(2) });
   SHARED.lampHold[3] = true; P[3].set(1, 2, 3, 4); for (let i = 0; i < 60; i++) TL.slots({ dt: 1 / 60, glow: 1, camera, lamps: B.posts }); ok(P[3].x === 1 && P[3].w === 4, 'a held slot is left alone'); SHARED.lampHold[3] = false;
 }
+// ── a door's lantern lights whoever stands at the door (slot 4), and gives way to a head lamp
+{
+  const D = B.doorLamps, d = D.find((l) => l.key === 'tavern'), P = SHARED.lampPos.vec[4], C = SHARED.lampCol.vec[4], run = (p, n = 60, doors = D) => { let j = 0; for (let i = 0; i < n; i++) { const c = C.x; TL.doorSlot(1 / 60, doors, p); j = Math.max(j, Math.abs(C.x - c)); } return j; };
+  TL.update({ dt: 1, h: 22, glow: 1, storm: 0, doors: T.layout.doors }); const j = run({ x: d.x, z: d.z }); ok(Math.hypot(P.x - d.x, P.z - d.z) < 0.01 && C.x > 0.6 && SHARED.lampHold[4] && j < 0.06, 'the tavern lantern lights whoever stands at its door, eased', { k: +C.x.toFixed(2), j: +j.toFixed(3) });
+  C.set(0.5, 0.4, 0.3); P.set(1, 2, 3, 4); run({ x: d.x, z: d.z }); ok(P.x === 1 && C.x === 0.5, 'a head lamp lit there keeps the slot'); SHARED.lampHold[4] = false; P.w = 0; C.set(0, 0, 0);
+  run({ x: d.x, z: d.z }); run(null, 1, null); ok(P.w === 0 && !SHARED.lampHold[4], 'and it is let go when nobody walks there');
+}
 // ── the cost of an evening: updateLights over 20 s of easing windows
 { if (!T.parts) for (let i = 0; i < 6000 && !T.built; i++) { frameBudget.begin(6); T.update(1 / 60); }
   const o = { dt: 1 / 60, h: 20.5, glow: 1, storm: 0, doors: T.layout.doors }, t0 = performance.now(); let worst = 0; for (let i = 0; i < 1200; i++) { o.h = 20.5 + i / 1200 * 0.6; const t = performance.now(); TL.update(o); worst = Math.max(worst, performance.now() - t); }

@@ -26,7 +26,7 @@ import { SEA } from './sealevel.js';   // the tide: SEA.y, the level of the sea 
 import { steadyCamera } from './comfort.js';   // less movement, when the system or the player asks for it
 import * as THREE from 'three';
 import { onShift, shiftXZ } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
-import { SHARED } from './shared.js';
+import { SHARED, BODY_NEAR } from './shared.js';
 
 const KEY = 'tidewright.look.v1';
 const SENS = 0.0023;                  // radians per pixel of mouse travel at sensitivity 1
@@ -382,7 +382,8 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     if (boxBoom) for (let i = 0; i < 16; i++) if (gX[i] === x && gZ[i] === z) return gH[i];
     const g = world.groundAt(x, z); gX[gI] = x; gZ[gI] = z; gH[gI] = g; gI = (gI + 1) & 15; return g;
   };
-  const free = (x, y, z) => y > groundOnBoom(x, z) + GROUND_CLEAR && !(cam.solidAt && cam.solidAt(x, y, z)) && !(boxBoom && (inBox(x, y, z) || coverAt(player.position, x, y, z))) && !(deckBoom && inDeck(x, y, z));
+  // (in a room its own walls and ceiling say it all: the hood over the door outside had his head in it on the threshold)
+  const free = (x, y, z) => y > groundOnBoom(x, z) + GROUND_CLEAR && !(cam.solidAt && cam.solidAt(x, y, z)) && !(boxBoom && (inBox(x, y, z) || (inRoom ? stoneAt(x, y, z) : coverAt(player.position, x, y, z)))) && !(deckBoom && inDeck(x, y, z));
   function clearFraction(p, c, n) {
     let buried = true, lastOk = 0;
     const dx = c.x - p.x, dy = c.y - p.y, dz = c.z - p.z;
@@ -422,6 +423,43 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     let best = 0, room = Math.max(3, Math.min(r0, l) + 0.8); if (room >= l) return tiltT = 0;
     for (const t of TILTS) { if (pitch + t > TILT_TOP) break; const r = roomAt(pitch + t, yaw, l, 8); if (r >= l - 0.01) return tiltT = t; if (r > room) { room = r + 0.4; best = t; } }
     return tiltT = best;
+  }
+
+  // In a tight place (a wall, a cliff or a room's wall close behind him, and no way up over it) the boom does not just run in against his head: the lens
+  // slides to one side of him and a little up, looking the same way as before, so the middle of the picture is open and he stands at its edge. Which
+  // side: the one with more room, the right one when there is little in it. What of him is still very near the lens thins out (SHARED.bodyNear). It is
+  // all worked out from where he stands and the way he looks, never from the lens itself, so it cannot drive itself in and out. TIGHT: m of
+  // room behind him, all of it .. none of it; TIGHT_SIDE, TIGHT_UP: m to the side and up (TIGHT_LOW: right up against him); TIGHT_NEAR: the near plane there.
+  const TIGHT = [2.3, 3.4], TIGHT_SIDE = 0.5, TIGHT_UP = 0.12, TIGHT_LOW = -0.06, TIGHT_NEAR = 0.2, tHead = new THREE.Vector3(), tAt = new THREE.Vector3(), tEnd = new THREE.Vector3();
+  let tightK = 0, tSide = 1, tHold = 0, tS = 0, tB = 0, tOut = 9, tRoom = 0, tReach = 0, tDown = 0, tStep = 9;   // (tStep: how fast tightK may go: the lens no faster than 7 m a second between the two views)
+  const tightUp = (b) => lerp(TIGHT_LOW, TIGHT_UP, smooth01((b - 0.5) / 1.3));   // close in: past his shoulder, not over it
+  /** How far the lens may go to that side of him (tReach, 0..1 of TIGHT_SIDE), and how much room there is behind that place (tRoom, m). */
+  function besideHim(side, rx, rz, dx, dy, dz, l) {
+    tAt.set(head.x + rx * side * TIGHT_SIDE, head.y + TIGHT_UP, head.z + rz * side * TIGHT_SIDE); tReach = clearFraction(head, tAt, 4); tAt.lerpVectors(head, tAt, tReach);
+    if (!free(tAt.x, tAt.y, tAt.z)) { tReach = tRoom = 0; return 0; }
+    tEnd.set(tAt.x - dx * l, tAt.y - dy * l, tAt.z - dz * l); tRoom = clearFraction(tAt, tEnd, 9) * l; return tReach + 0.4 * Math.min(tRoom, 2.5);
+  }
+  /** Moves camPos to the place beside him, by tightK; tAt is then the point the lens looks at. p: the view's tilt, dist: the open boom. */
+  function tight(dt, on, p, to, dist) {
+    const c = Math.cos(p), dx = Math.sin(camYaw) * c, dy = -Math.sin(p), dz = Math.cos(camYaw) * c, rx = -Math.cos(camYaw), rz = Math.sin(camYaw), l = Math.min(TIGHT[1], dist); let want = 0;
+    if (on) { const r = roomAt(to, camYaw + Math.PI, l, 12); want = 1 - smooth01((r - TIGHT[0]) / (TIGHT[1] - TIGHT[0])); }
+    if (first) tightK = want; else { const d = want - tightK; tightK = Math.abs(d) < 0.002 ? want : tightK + clamp(d * Math.min(1, dt * (d > 0 ? 9 : 3)), -tStep * dt, tStep * dt); }
+    if (tightK <= 0) { SHARED.bodyNear.value.x = 0; tHold = 0; tDown = 0; tStep = 2; return; }
+    head.set(player.position.x, pivotS.y, player.position.z); const far = Math.min(3, l); tEnd.set(head.x - dx * far, head.y, head.z - dz * far); boxBoom = true; gatherBoxes(head, tEnd);
+    let a = besideHim(tSide, rx, rz, dx, dy, dz, far), reach = tReach, room = tRoom; tHold += dt;
+    if (tightK < 0.02 || first || (a < 1.7 && tHold > 0.5)) { const b = besideHim(-tSide, rx, rz, dx, dy, dz, far); if (b > a + (first || tightK < 0.02 ? (tSide > 0 ? 0.25 : -0.25) : 0.45)) { tSide = -tSide; reach = tReach; room = tRoom; tHold = 0; } }
+    let s = tSide * reach * TIGHT_SIDE; const wide = 0.52 * Math.min(1, camera.aspect / 1.78) * room;   // (no farther aside than leaves him in the picture: nearer than that one looks through him)
+    if (wide < Math.abs(s)) { s = tSide * Math.max(0.06, wide); tAt.set(head.x + rx * s, head.y + TIGHT_UP, head.z + rz * s); tEnd.set(tAt.x - dx * room, tAt.y - dy * room, tAt.z - dz * room); room *= clearFraction(tAt, tEnd, 6); }
+    boxBoom = false; const b = Math.max(0.15, room - 0.08);   // (what blocks it is counted 0.15 m thicker than it is)
+    if (first || tightK < 0.02) { tS = s; tB = b; tHead.copy(head); }
+    else { tS += (s - tS) * Math.min(1, dt * 7); tOut = b < tB - 1e-3 ? 0 : tOut + dt; if (b < tB) tB += Math.max((b - tB) * Math.min(1, dt * 14), -dt * 18); else if (tOut > 0.35) tB += (b - tB) * Math.min(1, dt * 3); const k = Math.min(1, dt * 16); tHead.x += (head.x - tHead.x) * k; tHead.y += (head.y - tHead.y) * k; tHead.z += (head.z - tHead.z) * k; if (tHead.distanceToSquared(head) > 4) tHead.copy(head); }
+    const e = smooth01(tightK), g = 1 - smooth01((tB - 0.25) / 0.3);   // (g: right up against him all of him goes, not just what is nearest: belt and buttons would hang in the air)
+    SHARED.bodyNear.value.set(tightK, lerp(BODY_NEAR[0], 1.7, g), lerp(BODY_NEAR[1], 2.3, g));
+    tAt.set(tHead.x + rx * tS, tHead.y + tightUp(tB), tHead.z + rz * tS);   // (the point beside his head)
+    tEnd.set(tAt.x - dx * tB, tAt.y - dy * tB, tAt.z - dz * tB); tStep = 5 / Math.max(0.5, camPos.distanceTo(tEnd)); camPos.lerp(tEnd, e);
+    // (nearer than 1.5 m the level view would lose him under its lower edge: it looks down a little, just so far that his chest stays in it; not when the player looks up)
+    const down = clamp(Math.atan2(tEnd.y - tHead.y + 0.5, Math.max(0.05, tB)) - p - 0.29, 0, 0.85) * e * smooth01((p + 0.35) / 0.49); tDown = first ? down : tDown + (down - tDown) * Math.min(1, dt * 6);
+    const q = p + tDown; tAt.set(tEnd.x + Math.sin(camYaw) * Math.cos(q) * 6, tEnd.y - Math.sin(q) * 6, tEnd.z + Math.cos(camYaw) * Math.cos(q) * 6);
   }
 
   // ---------------- dive rig ----------------
@@ -554,7 +592,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     // Mouse look still turns camYaw / pitchFoot; leaving the room snaps back to the on-foot view.
     if (cam.room && onFoot) {
       const r = cam.room(dt, camYaw, pitchFoot, camera);
-      diveView = false; diveMix = 0; SHARED.diveMix.value = 0; footMix = standK = 1; uw = 0; dFov = 0; under = false; SHARED.uw.value.x = SHARED.see.value.w = 0;
+      diveView = false; diveMix = 0; SHARED.diveMix.value = 0; footMix = standK = 1; uw = 0; dFov = 0; under = false; SHARED.uw.value.x = SHARED.see.value.w = tightK = SHARED.bodyNear.value.x = 0;
       first = true; wasFoot = true; wasDive = false; pitchNow = pitchFoot; distNow = r.dist; pull = 1;
       const key = -1e6 - Math.round(r.fov * 100);
       if (key !== projKey) { projKey = key; camera.fov = r.fov; camera.near = r.near; camera.updateProjectionMatrix(); }
@@ -652,9 +690,9 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       // is out, lean toward the bobber.
       if (mode === 'walk' && !under) {   // boom short, or a wall, a rock or a bank at that side: less of it (0.9 m to the side at a boom of 1.3 m put him out of the picture). A room has its own small view.
         const q = player.position, room = inRoom = !!(cam.solidAt && cam.solidAt(q.x, q.y + 6, q.z)), s = 0.1 * dist, x = q.x - fz * s, z = q.z + fx * s, y = q.y + 1.5;
-        const to = room ? (cam.solidAt(x, y, z) ? 0 : 1) : world.groundAt(x, z) + 0.4 > y || stoneAt(x, y, z) || (cam.solidAt && cam.solidAt(x, y, z)) ? 0 : Math.min(pull, boomAt(x, y, z, pitch + seeTilt, camYaw + Math.PI, dist));   // (not by the boom as it is now alone: the two drove each other in and out while he stood still)
+        const to = room ? (cam.solidAt(x, y, z) ? 0 : clamp(boomAt(x, y, z, pitch, camYaw + Math.PI, Math.min(dist, 4)) * 1.4 - 0.2, 0, 1)) : world.groundAt(x, z) + 0.4 > y || stoneAt(x, y, z) || (cam.solidAt && cam.solidAt(x, y, z)) ? 0 : Math.min(pull, boomAt(x, y, z, pitch + seeTilt, camYaw + Math.PI, dist));   // (not by the boom as it is now alone: the two drove each other in and out while he stood still)
         sideK = first ? to : sideK + (to - sideK) * Math.min(1, dt * 8);
-      } else sideK = first ? 1 : sideK + (1 - sideK) * Math.min(1, dt * 8);
+      } else { inRoom = false; sideK = first ? 1 : sideK + (1 - sideK) * Math.min(1, dt * 8); }
       const shoulder = 0.1 * dist * (1 - smooth01((pitch - 0.7) / 0.5)) * sideK;
       want.set(-fz * shoulder, 0, fx * shoulder);
       const fl = fishOn && fishing.state !== 'charge' && fishing.state !== 'whip' ? fishing.lookAt : null;   // not while aiming: the aim must not move the view
@@ -700,7 +738,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
 
     // boom, shortened where the ground is in the way
     const yaw = camYaw + Math.PI;
-    { const to = u === 0 && mode === 'crew' && deckFrame() ? tiltOver(pitch, yaw, dist) : u === 0 && mode === 'walk' && !under ? tiltClear(pitch, yaw, dist) : 0; climbing = mode === 'walk' && to - seeTilt > 0.06; seeTilt = first ? to : seeTilt + (to - seeTilt) * Math.min(1, dt * (climbing ? 7 : 3.5)); if (seeTilt < 1e-4) seeTilt = 0; }
+    { const to = u === 0 && mode === 'crew' && deckFrame() ? tiltOver(pitch, yaw, dist) : u === 0 && mode === 'walk' && !under ? tiltClear(pitch, yaw, dist) : 0; climbing = mode === 'walk' && to - seeTilt > 0.06; const arc = 20 * dt / Math.max(1, pull * dist); seeTilt = first ? to : seeTilt + (mode === 'walk' ? clamp((to - seeTilt) * Math.min(1, dt * (climbing ? 7 : 3.5)), -arc, arc) : (to - seeTilt) * Math.min(1, dt * 3.5)); if (seeTilt < 1e-4) seeTilt = 0; }
     const tilted = pitch + (u > 0 ? 0 : seeTilt), cp = Math.cos(tilted), sp = Math.sin(tilted);
     if (u > 0) {   // looking up: the boom's end is kept above the sea, the ground and the deck before the collision test
       camPos.set(pivotS.x + Math.sin(yaw) * cp * boom, pivotS.y + sp * boom, pivotS.z + Math.cos(yaw) * cp * boom);
@@ -720,11 +758,12 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     }
     if (mode === 'walk' && tiltT > 0 && seeTilt > 0 && !first) clear = Math.max(clear, Math.min(1, 2.6 / boom));   // (on its way up over a rock the lens does not first run in against him: it is over the top a moment later)
     const risen = mode === 'walk' && seeTilt > 0.12 && pull * dist < 3;   // (looking over what is behind him there is room again: out at once, or for a second one sees nothing but his hat)
-    if (first) pull = clear; else { const d = (clear - pull) * Math.min(1, dt * (clear < pull ? 14 : risen ? 6 : 2.5)); pullT0 = d < -1e-4 ? 0 : pullT0 + dt; pull += mode !== 'walk' ? d : d < 0 ? Math.max(d, -dt * 30 / boom) : pullT0 > 0.6 || risen ? d : 0; }   // (on foot no faster than 30 m a second: at the first frame of a long way in it leapt 2 m; and out again only when it has been clear for a while, so a row of posts or stones does not pump it)
+    if (first) pull = clear; else { const d = (clear - pull) * Math.min(1, dt * (clear < pull ? 14 : risen ? 6 : 2.5)); pullT0 = d < -1e-4 ? 0 : pullT0 + dt; pull += mode !== 'walk' ? d : d < 0 ? Math.max(d, -dt * 26 / boom) : pullT0 > 0.6 || risen ? d : 0; }   // (on foot no faster than 26 m a second, the tilt no faster than 20: at the first frame of a long way in it leapt 2 m; and out again only when it has been clear for a while, so a row of posts or stones does not pump it)
     if (pull > deckCap) pull = deckCap;
     if (u > 0) { if (pull < 0.999) camPos.sub(pivotS).multiplyScalar(pull).add(pivotS); }
     else if (pull < 0.999) camPos.set(pivotS.x + Math.sin(yaw) * cp * dist * pull, pivotS.y + sp * dist * pull, pivotS.z + Math.cos(yaw) * cp * dist * pull);
     if (u === 0 && mode === 'walk' && !under && !inRoom && pull * dist < 2.2) camPos.y += 0.6 * (1 - smooth01((pull * dist - 0.9) / 1.3));   // with nowhere else to go: over his shoulder, not against the back of his head
+    if (onFoot) tight(dt, mode === 'walk' && !under && uw < 0.01, tilted, pitch + (u > 0 ? 0 : tiltT), dist); else tightK = SHARED.bodyNear.value.x = 0;
     if (first) { base.copy(camPos); first = false; }
     else if (footMix > 0.999) base.copy(camPos);
     else base.lerp(camPos, Math.min(1, dt * lerp(lerp(2.5, 9, lookAct), 14, footMix)));
@@ -761,6 +800,8 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
         deckEye.set(boat.position.x + hx * D[1], boat.position.y + D[0], boat.position.z + hz * D[1]);
         deckLook.set(deckEye.x + Math.sin(camYaw) * 30, deckEye.y - Math.tan(dn) * 30, deckEye.z + Math.cos(camYaw) * 30);
         p.lerp(deckEye, e); dTmp2.copy(lt).lerp(deckLook, e); camera.lookAt(dTmp2);
+      } else if (tightK > 0) {   // (the two views' directions blended, not their points: these lie at different distances)
+        dTmp2.copy(lt).sub(p).normalize(); tEnd.copy(tAt).sub(p).normalize(); dTmp2.lerp(tEnd, smooth01(tightK)).add(p); camera.lookAt(dTmp2);
       } else camera.lookAt(lt);
     }
     if (jolt > 0) {   // cam.nudge: a damped shake about the view's own axes
@@ -779,8 +820,8 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     SHARED.uw.value.x = under ? 1 : 0;
     dFov += ((under ? 1 : 0) - dFov) * Math.min(1, dt * 2.2);
     if (!under && dFov < 0.002) dFov = 0; else if (under && dFov > 0.998) dFov = 1;
-    const fov = baseFov + DIVE_FOV * dFov, near = under ? DIVE_NEAR : baseNear;
-    const key = Math.round(fov * 100) * (under ? -1 : 1);
+    const fov = baseFov + DIVE_FOV * dFov, near = under ? DIVE_NEAR : tightK > 0.05 ? TIGHT_NEAR : baseNear;   // (close to a wall the plain one would cut a hole in it)
+    const key = Math.round(fov * 100) * (under ? -1 : 1) + (near === TIGHT_NEAR ? 0.5 : 0);
     if (key !== projKey) { projKey = key; camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); }
     if (boat.viewFade) boat.viewFade(p, focus, onFoot || gm > 0.6, dt);   // the rig goes see-through when it hides the player (ocean.js), or the water under her in the dive view
 
@@ -857,6 +898,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     get footZoom() { return footZoom; }, set footZoom(v) { footZoom = clamp(Number(v) || 1, 0.6, 2.2); },
     get orbit() { return orbit; }, set orbit(v) { orbit = wrap(v); },          // helm orbit angle away from "behind the boat"
     get diveView() { return diveView; }, set diveView(v) { diveView = !!v; },  // the Space toggle at the helm
+    get tight() { return tightK; },                     // 0..1: the lens is beside him, in a tight place
     get diveMix() { return diveMix; }, get footMix() { return footMix; },
     get under() { return under; },                      // the lens is below the water surface this frame
     get diveBlend() { return uw; },                     // 0 = surface camera, 1 = the dive rig

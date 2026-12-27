@@ -106,6 +106,7 @@ export const SHARED = {
   // on: 1 while the main pass that will refract is drawn (the water then does the colour of the water seen through itself, so the
   // toon surfaces under the sea leave out their own water tint: see applyWaterTint)
   grab: { tex: { value: null }, depth: { value: null }, px: { value: new THREE.Vector2(1, 1) }, info: { value: new THREE.Vector4(0, 0.5, 2000, 0) }, on: { value: 0 }, fn: null },
+  bodyNear: { value: new THREE.Vector3(0, 0.5, 1.15) },   // x 0..1: the walking camera is close in on him in a tight place (camera.js tight): what of a person is within y .. z m of the lens (BODY_NEAR) thins out
   see: { value: new THREE.Vector4(0, -999, 0, 0) },   // the walker's chest (x, y, z), w 0..1: how far the plants between him and the lens stand open (camera.js writes it; foliage.js openSight)
   sunDir: { value: new THREE.Vector3(0.45, 0.8, 0.35).normalize() },   // key light: the sun by day, the moon at night
 
@@ -223,6 +224,11 @@ const REEF_AFAR = /^(reef-(rock|static|sway|solid|coral)|coral-)/, FISHY = /^(se
 // What stands in the sea and stays put: the tide's band on it, wet, weed and barnacles (tide-wet.js BAND), where tideOn(material) was called.
 const TIDAL = /^(isle-(solid2?|rock)|tw-props|lighthouse|cd-deck)$/, TIDE_ON = { value: 1 }, TIDE_OFF = { value: 0 };
 export const tideOn = (m) => { m.userData.twTide = 1; return m; };
+// People by a lamp out in the night: the ground and the walls in its light throw some of it back, so the side of a face turned away is dim and not black, and skin keeps
+// its own colour (the lamps' light is laid on in screen colours, where the skin's linear colour is a dark red-brown). Right beside a flame it is eased, so nobody glows. (In a room and under water: as everything.)
+export const BODY_NEAR = [0.5, 1.15];   // m from the lens: gone .. whole
+const THINS = /^(character|player|fx-rod|fx-reel)$/;   // people, the spear and the rod in the hand
+const BODY_LAMP = '(mix(0.55, 0.3, max(uTwRoom, step(0.5, uTwUw.x))) + mix(0.45, 0.7, max(uTwRoom, step(0.5, uTwUw.x))) * max(dot(n, d / max(dist, 0.001)), 0.0))';
 // Who stands in the sea is wet up to it and a little over: darker, fuller in colour, with the sky on it at a glancing angle (bodywater.js).
 const BODY_FRAG = `if (uTwBodyS.w > 0.5 && uTwUw.x < 0.5) { vec2 twBs = vTwWorld.xz - uTwBody.xy; float twBq = uTwBodyS.x + dot(twBs, uTwBodyS.yz) - vTwWorld.y;   // the part of him under water, seen from above: the red goes first
           if (twBq > 0.0 && dot(twBs, twBs) < 4.0) gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.78, 0.86), smoothstep(0.0, 0.025, twBq) * (0.34 + 0.46 * (1.0 - exp(-2.0 * twBq)))); }
@@ -278,6 +284,7 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uTwRefl = SHARED.reflPass; shader.uniforms.uTwSea = SEA.u;
     shader.uniforms.uTwWet = WET.k; shader.uniforms.uTwWash = WET.wash; shader.uniforms.uTwFoam = WET.foam; shader.uniforms.uTwWetB = WET.inv; shader.uniforms.uTwWetH = WET.hull; shader.uniforms.uTwShade = SHADE; shader.uniforms.uTwSnow = SNOW;   // rain on things (wet.js)
     if (key === 'character') { const b = this.userData.body || BODY_WET; shader.uniforms.uTwBody = b; shader.uniforms.uTwBodyS = b.sea; }
+    if (THINS.test(key)) shader.uniforms.uTwBodyNear = SHARED.bodyNear;
     shader.uniforms.uTwRefr = SHARED.grab.on;
     shader.uniforms.uTwFarTex = SHARED.farTex;
     shader.uniforms.uTwFarMat = SHARED.farMat;
@@ -334,7 +341,7 @@ export function applyWaterTint(mat, onShader, key = '') {
         ${SKY_GLSL}
         ${HAZE_GLSL}
         ${FAR_SHADOW_GLSL}
-        ${key === 'character' ? 'uniform vec4 uTwBody, uTwBodyS;' : ''}${WET_GLSL}${SHADE_GLSL}
+        ${key === 'character' ? 'uniform vec4 uTwBody, uTwBodyS;' : ''}${THINS.test(key) ? 'uniform vec3 uTwBodyNear;' : ''}${WET_GLSL}${SHADE_GLSL}
         vec3 twSpot(vec3 p, vec3 n) {
           if (uTwSpotPos.w <= 0.0) return vec3(0.0);
           vec3 d = p - uTwSpotPos.xyz; float dist = length(d); d /= max(dist, 0.001);
@@ -355,7 +362,7 @@ export function applyWaterTint(mat, onShader, key = '') {
             if (L.w <= 0.0) continue;
             vec3 d = L.xyz - p; float dist = length(d);
             float fall = 1.0 - clamp(dist / L.w, 0.0, 1.0);
-            acc += uTwLampCol[i] * fall * fall * (0.3 + 0.7 * max(dot(n, d / max(dist, 0.001)), 0.0));
+            acc += uTwLampCol[i] * fall * fall * ${key === 'character' ? BODY_LAMP : '(0.3 + 0.7 * max(dot(n, d / max(dist, 0.001)), 0.0))'};
           }
           return acc;
         }
@@ -392,7 +399,8 @@ export function applyWaterTint(mat, onShader, key = '') {
           return mix(min(c * c * 0.5, 2.2), 0.12, soft);
         }`)
       // the water's mirrored pass: nothing from under the sea shows in a reflection
-      .replace('#include <clipping_planes_fragment>', 'if (uTwRefl > 0.5 && vTwWorld.y < uTwSea - 0.12) discard;\n#include <clipping_planes_fragment>')
+      .replace('#include <clipping_planes_fragment>', 'if (uTwRefl > 0.5 && vTwWorld.y < uTwSea - 0.12) discard;\n'
+        + (THINS.test(key) ? `if (uTwBodyNear.x > 0.01) { float twBn = distance(vTwWorld, cameraPosition); if (twBn < uTwBodyNear.z && 1.0 - uTwBodyNear.x * (1.0 - smoothstep(uTwBodyNear.y, uTwBodyNear.z, twBn)) < fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))) discard; }\n` : '') + '#include <clipping_planes_fragment>')
       // the far shadow layer dims the key light (the sun or moon) exactly as the near shadow map does
       .replace('#include <lights_toon_fragment>', SNOW_LAY(key) + '#include <lights_toon_fragment>')
       .replace('#include <lights_fragment_begin>', 'float twFarSh = twFarShadow(vTwWorld, inverseTransformDirection(normal, viewMatrix));\n'
@@ -496,7 +504,7 @@ export function applyWaterTint(mat, onShader, key = '') {
           // Murky water (night) also dims what is down there, except inside a lamp's pool.
           gl_FragColor.rgb *= 1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6) * (1.0 - twLampK) * smoothstep(0.0, 2.0, depth);
         }
-        gl_FragColor.rgb += mix(diffuseColor.rgb, sqrt(max(diffuseColor.rgb, vec3(0.0))), uTwRoom) * twLamp;   // (the picture is in screen colours by now, the thing's own colour is not)
+        ${key === 'character' ? 'twLamp /= 1.0 + 0.6 * (1.0 - uTwRoom) * twLamp.r;' : ''}gl_FragColor.rgb += mix(diffuseColor.rgb, sqrt(max(diffuseColor.rgb, vec3(0.0))), ${key === 'character' ? 'max(uTwRoom, 0.6)' : 'uTwRoom'}) * twLamp;   // (the picture is in screen colours by now, the thing's own colour is not)
         }`);
   };
   mat.customProgramCacheKey = () => 'tw-' + key + '-' + mat.type;

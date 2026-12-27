@@ -360,16 +360,15 @@ export function* build(I, ctx) {
     for (let i = obstacles.length - 1; i >= 0; i--) { if (K.pace.due()) { yield; K.pace.resume(); } if (obstacles[i].r > 0.5 && near(obstacles[i])) { gone.add(obstacles[i].x + ',' + obstacles[i].z); obstacles.splice(i, 1); } }
     for (const [, l] of sc.items) { if (K.pace.due()) { yield; K.pace.resume(); } let n = 0; for (let i = 0; i < l.length; i += 13) { if (gone.has(l[i] + ',' + l[i + 2])) continue; if (n !== i) for (let k = 0; k < 13; k++) l[n + k] = l[i + k]; n += 13; } l.length = n; } }
   yield 'scrub';
-  // steam: the crater and a vent beside the second cove
-  const crater = S.plume(I.x + 8, PEAK - 22, I.z - 6, { count: 46, rise: 60, spread: 26, size: 28, life: 14, opacity: 0.5, windX: 0.5, windZ: 0.25 });
+  // steam: a vent beside the second cove (over the crater hangs a thin plume of ash, near and far: islands-extra/emberpeak.js)
   const c2 = P.coves[1], vR = P.coast(Math.cos(c2.th + 0.22), Math.sin(c2.th + 0.22), c2.th + 0.22) - 6;
   const vx = I.x + Math.sin(c2.th + 0.22) * vR, vz = I.z + Math.cos(c2.th + 0.22) * vR, vy = H(vx, vz);
   const vent = S.plume(vx, vy + 0.2, vz, { count: 26, rise: 12, spread: 4, size: 5, life: 5, opacity: 0.55 });
   for (let i = 0; i < 9; i++) { const a = rng() * TAU, d = 1 + rng() * 2.5; sc.add('rockB', vx + Math.sin(a) * d, H(vx + Math.sin(a) * d, vz + Math.cos(a) * d) - 0.2, vz + Math.cos(a) * d, { s: 0.4 + rng() * 0.5, ry: rng() * 6, c: S.C(i % 3 ? '#4a4444' : '#c9b04a') }); }
   obstacles.push({ x: vx, z: vz, r: 1.6 });
-  K.group.add(crater.obj, vent.obj);
-  K.updaters.push((dt, t) => { crater.update(dt, t); vent.update(dt, t); });
-  K.disposers.push(() => { crater.dispose(); vent.dispose(); });
+  K.group.add(vent.obj);
+  K.updaters.push((dt, t) => vent.update(dt, t));
+  K.disposers.push(() => vent.dispose());
   K.landmarks.push({ name: 'Emberpeak crater', x: I.x, y: PEAK, z: I.z }, { name: 'Steam vent', x: vx, y: vy, z: vz },
     ...P.coves.map((c, i) => { const R = P.coast(Math.cos(c.th), Math.sin(c.th), c.th); return { name: i ? 'Black sand cove' : 'Ember beach', x: I.x + Math.sin(c.th) * R, y: 0.5, z: I.z + Math.cos(c.th) * R }; }));
   K.anchors.vent = { x: vx, y: vy, z: vz };
@@ -387,12 +386,9 @@ export function* build(I, ctx) {
   return yield* S.finishIsland(K, null);
 }
 
-/** Far version: surf and a steam plume over the crater (the tiles draw the cone). */
+/** Far version: surf (the tiles draw the cone; the ash over the crater is islands-extra/emberpeak.js's, near and far). */
 export function buildFar(I, ctx) {
   const shp = shape(I), { lines } = S.runToEnd(S.traceLines(shp.height, I, 330, 10));
   const grp = addFarLand(S.runToEnd(S.farIsland(I, shp, { lines, surfDs: 16, fur: false, extra: [farStands(I, shp.height)] })), I, shp.height, WORKED);   // farmland-far.js: the far trees stand where the near ones do
-  const steam = S.plume(I.x + 8, PEAK - 20, I.z - 6, { count: 18, rise: 60, spread: 26, size: 34, life: 14, opacity: 0.45 });
-  grp.add(steam.obj);
-  grp.userData.update = (dt, t) => steam.update(dt, t);   // optional: animate if the world calls it
   return grp;
 }
