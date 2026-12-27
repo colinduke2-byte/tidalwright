@@ -1,7 +1,7 @@
-// The ash over Emberpeak (islands-extra/emberpeak.js).
+// The ash over Emberpeak (islands-extra/emberpeak.js) and the chimney smoke of Ravenhithe (town-dress.js stackSmoke, regions/north/lights.js).
 //   node --import ./tests/zone/on-index.mjs tests/nights/smoke-node.mjs      Node only, a few seconds. Prints PASS / FAIL lines.
 import * as THREE from 'three';
-const { makeEruptionFX, LAKE } = await import('../../islands-extra/emberpeak.js'), { ISLANDS } = await import('../../atlas.js'), { SHARED } = await import('../../shared.js');
+const { makeEruptionFX, LAKE } = await import('../../islands-extra/emberpeak.js'), { stackSmoke, fireAt } = await import('../../town-dress.js'), { ISLANDS } = await import('../../atlas.js'), { SHARED } = await import('../../shared.js');
 let fails = 0; const ok = (c, m, v) => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}${v !== undefined ? ' : ' + JSON.stringify(v) : ''}`); if (!c) fails++; };
 const E = ISLANDS.find((I) => I.id === 'volcano'), scene = new THREE.Scene(), fx = makeEruptionFX(scene), U = fx.ash.material.uniforms;
 const wind = (dir, speed) => ({ x: Math.sin(dir) * 0.6, z: Math.cos(dir) * 0.6, speed }), ground = () => 20;
@@ -21,4 +21,9 @@ ok(flakes(at(900, 0)) === 0, 'none at sea on an ordinary day'); ok(flakes(at(0, 
 run(at(0, 250), 1, wind(0, 6), 2); { const P = fx.fall.geometry.attributes.position.array; ok(P.every((v) => Number.isFinite(v) && Math.abs(v) <= 36), 'they stay in the box about the viewer');
   const i = 5, s = fx.fall.scale.x, a = P[i * 3] * s + fx.fall.position.x; const v = at(0.4, 250); fx.update(1e-6, 103, 1, v, 250, wind(0, 6), ground); const b = P[i * 3] * s + fx.fall.position.x; const d = Math.abs(a - b) % (70 * s); ok(Math.min(d, 70 * s - d) < 0.01, 'and hang in the air as you walk, not on the lens', d); }
 const c1 = fx.fall.material.color.r; SHARED.night.value = 1; run(at(0, 250), 1, wind(0, 6), 0.2); ok(fx.fall.material.color.r < c1 * 0.4, 'they go dark with the hour'); SHARED.night.value = 0;
+// ── the chimneys
+const S = stackSmoke([{ x: 0, y: 8, z: 0, k: 1, key: 'cottage1', base: 0.2 }, { x: 9, y: 8, z: 0, k: 1, key: 'cottage2' }], { tone: [0.33, 0.4, 0.5], tall: 1.8, puffs: 20, far: 1500 }), SU = S.mesh.material.uniforms;
+S.update(1, 10, 18.5, 0, { dir: 1.2, speed: 5 }, 100); ok(S.mesh.visible && SU.uUp.value[0] > 0.9 && Math.abs(SU.uWind.value.x - Math.sin(1.2)) < 1e-6 && Math.abs(SU.uWind.value.y - Math.cos(1.2)) < 1e-6, 'the smoke leans with the wind and the fires are lit at supper');
+for (let i = 0; i < 200; i++) S.update(1, 10 + i, 3, 1, null, 100); ok(Math.abs(SU.uUp.value[0] - 0.2) < 0.01 && SU.uUp.value[1] < 0.01 && fireAt('cottage2', 3) === 0, 'at three in the morning only a banked fire smokes'); S.update(1, 10, 18, 0, null, 1600); ok(!S.mesh.visible, 'and nothing is drawn from far away');
+ok(S.mesh.geometry.attributes.position.count === 40 && S.mesh.isPoints, 'one draw for all the chimneys');
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

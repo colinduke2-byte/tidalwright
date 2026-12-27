@@ -9,12 +9,13 @@
 //   fire    the hall hearth: crossed flame cards that flicker, and the hearth's light through a shared lamp slot (SHARED.lampPos
 //           slot 1, held while near), so the hall, its benches and whoever stands at the fire are lit by it. Slot 2 lights the
 //           ground round the nearest lantern at night.
-//   smoke   soft puffs from the chimneys, the hall's smoke hole and the smokehouse vent, drifting with the wind.
+//   smoke   thin threads from some of the chimneys, the hall's smoke hole and the smokehouse vent, leaning with the wind (town-dress.js stackSmoke).
 // All of it is a pure function of the plan, the game hour and the page's clock: a co-op guest sees the same lights as the host,
 // and nothing is saved. Three draw calls (glow, points, smoke) and one more for the flame; built once, when the camera first
 // comes within LIGHT.buildR of the town; hidden with the town.
 import * as THREE from 'three';
 import { SHARED, FLAMELIGHT } from '../../shared.js';
+import { stackSmoke } from '../../town-dress.js';
 
 export const LIGHT = {
   buildR: 3000,     // m from the town: the lights are built once the camera is this close (the town is seen across the fjord)
@@ -22,7 +23,7 @@ export const LIGHT = {
   farFrom: 160,     // m: the houses' far points fade in from here ...
   farTo: 340,       // ... to full here (close by, the panes themselves are seen)
   minPx: 3.2,       // the least size of a far point on screen, in pixels
-  smokeR: 900,      // m: the smoke is drawn and moved within this
+  smokeR: 1500,     // m: the smoke is drawn and moved within this
   fireR: 160,       // m: the hearth's flame is drawn and moved within this
   hearthR: 70,      // m: the hearth holds lamp slot 1 while the camera is within this
   lampR: 180,       // m: the nearest lantern holds lamp slot 2 at night while the camera is within this
@@ -145,25 +146,6 @@ void main() {
   float a = 1.0 - smoothstep(0.0, 1.0, r); a *= a;          // a soft round falloff: no edge, no facets
   gl_FragColor = vec4(vCol * a, 1.0);
 }`;
-const SMOKE_VS = `attribute float aSize; attribute float aA;
-uniform float uHalfH; uniform vec2 uFog;
-varying float vA; varying float vFog;
-void main() {
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  float d = max(-mv.z, 0.1);
-  vA = aA; vFog = smoothstep(uFog.x, uFog.y, d);
-  gl_PointSize = aA > 0.002 ? clamp(aSize * projectionMatrix[1][1] * uHalfH / d, 1.0, 220.0) : 0.0;
-  gl_Position = projectionMatrix * mv;
-}`;
-const SMOKE_FS = `uniform vec3 uCol; uniform vec3 uFogCol;
-varying float vA; varying float vFog;
-void main() {
-  vec2 q = gl_PointCoord - 0.5; float r = length(q) * 2.0;
-  float a = (1.0 - smoothstep(0.35, 1.0, r)) * vA * (1.0 - vFog);
-  if (a < 0.004) discard;
-  gl_FragColor = vec4(mix(uCol, uFogCol, vFog), a);
-}`;
-
 /**
  * Build the lights. spec (town.js lightSpec): {
  *   owners:  [{ kind: 'house' | 'hall' | 'lamp', seed }]
@@ -228,16 +210,9 @@ export function* lightSteps(spec) {
     flame.position.set(spec.hearth.x, spec.hearth.y, spec.hearth.z); flame.scale.setScalar(0.78); group.add(flame);
   }
 
-  // ---- smoke: N puffs per source, placed each frame from the clock alone (no state)
-  const SRC = spec.smoke || [], N = 7, nS = SRC.length * N;
-  const sPos = new Float32Array(nS * 3), sSize = new Float32Array(nS), sA = new Float32Array(nS);
-  const sGeo = new THREE.BufferGeometry();
-  const sPosA = new THREE.BufferAttribute(sPos, 3).setUsage(THREE.DynamicDrawUsage), sSizeA = new THREE.BufferAttribute(sSize, 1).setUsage(THREE.DynamicDrawUsage), sAA = new THREE.BufferAttribute(sA, 1).setUsage(THREE.DynamicDrawUsage);
-  sGeo.setAttribute('position', sPosA); sGeo.setAttribute('aSize', sSizeA); sGeo.setAttribute('aA', sAA);
-  const sU = { uHalfH: pU.uHalfH, uFog: pU.uFog, uCol: { value: new THREE.Color('#b9b8b2') }, uFogCol: { value: new THREE.Color('#888') } };
-  const smoke = new THREE.Points(sGeo, new THREE.ShaderMaterial({ uniforms: sU, vertexShader: SMOKE_VS, fragmentShader: SMOKE_FS, transparent: true, depthWrite: false }));
-  smoke.name = 'ravenhithe-smoke'; smoke.renderOrder = 3; smoke.frustumCulled = false; smoke.visible = nS > 0; group.add(smoke);
-  const DAY_SMOKE = new THREE.Color('#bdbbb4'), NIGHT_SMOKE = new THREE.Color('#2c2e33');
+  // ---- smoke: Gullhaven's own (town-dress.js), one draw moved by its shader: thin, blue-grey against the dark mountain, a little warm at its foot after dark
+  const SRC = (spec.smoke || []).filter((q) => q.k > 0.5), reek = stackSmoke(SRC.map((q, i) => ({ ...q, k: Math.min(1, q.k), key: 'cottage' + i, base: q.k > 1 ? 0.85 : i % 3 ? 0.4 : 0.12 })), { tone: [0.33, 0.40, 0.50], glim: [0.16, 0.095, 0.045], dim: 0.24, thin: 0.42, tall: 1.8, puffs: 32, far: LIGHT.smokeR });
+  const smoke = reek.mesh; smoke.name = 'ravenhithe-smoke'; group.add(smoke);
 
   const stats = { panes: spec.windows.length, lamps: spec.lamps.length, points: PT.length, smoke: SRC.length, slots: [false, false], lit: 0, glowK: 0 };
   let hidden = false, lastQ = -1, held = [false, false];
@@ -280,7 +255,7 @@ export function* lightSteps(spec) {
     points.visible = lit > 0;
     pU.uK.value = 1;
     pU.uHalfH.value = ((globalThis.innerHeight || 720) * (globalThis.devicePixelRatio || 1)) / 2;
-    const fog = o.fog; if (fog && Number.isFinite(fog.far)) { pU.uFog.value.set(fog.near, fog.far); if (fog.color) sU.uFogCol.value.copy(fog.color); }
+    const fog = o.fog; if (fog && Number.isFinite(fog.far)) { pU.uFog.value.set(fog.near, fog.far); }
     // the hearth: its flame, and its light on the hall through slot 1
     if (flame) {
       flame.visible = d < LIGHT.fireR;
@@ -296,23 +271,7 @@ export function* lightSteps(spec) {
       hold(1, !!best);
       if (best) setSlot(1, best.x, best.y + 0.3, best.z, best.reach ?? 8, FLAMELIGHT, 1.5 * lampK * (0.95 + 0.05 * Math.sin(t * 9.1)));
     }
-    // smoke
-    smoke.visible = nS > 0 && d < LIGHT.smokeR;
-    if (smoke.visible) {
-      const w = o.wind || { dir: 0.6, speed: 3 }, sp = Math.min(9, Math.max(0.6, w.speed ?? 3)), wx = Math.sin(w.dir ?? 0) * sp * 0.35, wz = Math.cos(w.dir ?? 0) * sp * 0.35;
-      const night = SHARED.night ? SHARED.night.value : 0; sU.uCol.value.copy(DAY_SMOKE).lerp(NIGHT_SMOKE, night);
-      const rise = 7.5, speed = 0.11;
-      for (let s = 0; s < SRC.length; s++) {
-        const S = SRC[s];
-        for (let i = 0; i < N; i++) {
-          const j = s * N + i, ph = ((t * speed * (0.8 + 0.4 * ((s * 0.37) % 1)) + i / N) % 1 + 1) % 1, h = ph * rise;
-          sPos[j * 3] = S.x + wx * ph * 2.2 + Math.sin(t * 0.7 + i * 1.9 + s) * 0.25 * ph; sPos[j * 3 + 1] = S.y + h; sPos[j * 3 + 2] = S.z + wz * ph * 2.2 + Math.cos(t * 0.6 + i * 2.3 + s) * 0.25 * ph;
-          sSize[j] = (0.45 + ph * 2.4) * (S.size ?? 1);
-          sA[j] = Math.min(1, ph / 0.1) * (1 - ph) * 0.42 * (S.k ?? 1);
-        }
-      }
-      sPosA.needsUpdate = true; sSizeA.needsUpdate = true; sAA.needsUpdate = true;
-    }
+    reek.update(dt, t, hour, SHARED.night ? SHARED.night.value : 0, o.wind, d);
   }
   function hide(on = true) {
     hidden = !!on; group.visible = !hidden;
