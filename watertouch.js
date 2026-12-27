@@ -56,12 +56,16 @@ export const touch = {
     for (const f of falls) if (f.t > 0 && (f.t -= dt) <= 0) touch.ring(f.x, f.z, f.r, 0.8, 0.8);
     for (const q of sources) {
       if (far(q.x, q.z, q.kind === 'fall' ? 200 : 110)) continue; const W = water(); if (!W) break; const fall = q.kind === 'fall';
-      for (q.acc += dt * (fall ? 11 : 2.6); q.acc > 1; q.acc--) {
+      for (q.acc += dt * (fall ? 44 : 2.6); q.acc > 1; q.acc--) {
         q.n++; const side = rr(-1, 1);
         if (fall) {
+          if (q.n % 7 > 1) {   // the beaten water runs out over the fjord in rings, one behind another, each thinner and more broken the farther out
+            const k = (T / 1.7 % 1 + ((r() * 4) | 0)) * 1.7, a = rr(-1.35, 1.35), c = Math.cos(a), s = Math.sin(a), ux = q.dx * c + q.dz * s, uz = q.dz * c - q.dx * s, R = 1.4 + k * 1.25, e = 1 - k / 8.5, X = q.x + ux * R, Z = q.z + uz * R;
+            W.fx.spawn(WK.foam, X, surf(X, Z) + 0.07, Z, ux * 1.25, 0, uz * 1.25, rr(0.7, 1.5) * (0.65 + 0.35 * e), rr(1.8, 3), (0.5 + 0.48 * e) * (1 - 0.6 * SHARED.night.value), 0, 0, -1e9, r());
+          }
           const out = q.w * (1.4 * r() * r() * r() - 0.1), sp = side * q.w * (0.8 + 0.35 * Math.max(0, out) / q.w), v = rr(0.5, 1.1), x = q.x + q.dx * out + q.dz * sp, z = q.z + q.dz * out - q.dx * sp;   // white along its foot, sliding out over the sea
           W.fx.spawn(WK.foam, x, surf(x, z) + 0.07, z, q.dx * v + q.dz * side * 0.3, 0, q.dz * v - q.dx * side * 0.3, rr(0.6, 1.3) * (out < 1 ? 1.5 : 0.8), rr(2.5, 5), 0.95, 0, 0.2, -1e9, r());
-          if (q.n % 3 === 0) touch.drops(9, q.x + q.dz * sp - q.dx * 0.2 * q.w, surf(x, z), q.z - q.dx * sp - q.dz * 0.2 * q.w, 0.4, rr(1.5, 3.2), 0.9, 0.022); if (q.n % 5 === 0) W.mist(1, x, surf(x, z) + 0.3, z, q.w * 0.4, 1.1, 1.1, 2.4, 0.2); if (q.n % 9 === 0) touch.ring(q.x, q.z, q.w * 1.8, 2.6, 0.7);
+          if (q.n % 8 === 0) touch.drops(9, q.x + q.dz * sp - q.dx * 0.2 * q.w, surf(x, z), q.z - q.dx * sp - q.dz * 0.2 * q.w, 0.4, rr(1.5, 3.2), 0.9, 0.022); if (q.n % 15 === 0) W.mist(1, x, surf(x, z) + 0.3, z, q.w * 0.4, 1.1, 1.1, 2.4, 0.2); if (q.n % 34 === 0) touch.ring(q.x, q.z, q.w * 1.8, 2.6, 0.7);
         } else {
           const front = q.n % 3 === 0, out = front ? rr(0.7, 1) * q.w * 3 : rr(0, 1) * q.w, spread = side * (q.w * 0.8 + out * 0.35), x = q.x + q.dx * out + q.dz * spread, z = q.z + q.dz * out - q.dx * spread, v = (front ? 0.22 : 0.7) * rr(0.7, 1.2);
           W.fx.spawn(WK.foam, x, surf(x, z) + 0.07, z, q.dx * v + q.dz * side * v * 0.35, 0, q.dz * v - q.dx * side * v * 0.35, rr(0.12, front ? 0.42 : 0.24), rr(2, front ? 5 : 3), front ? 0.6 : 0.5, 0, 0.12, -1e9, r());
