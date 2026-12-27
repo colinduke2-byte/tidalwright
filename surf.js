@@ -10,6 +10,7 @@
 //   surf.lines        the crest lines in use: [{ id, island, mesh, along0, pts: [{ x, z, nx, nz, depth, k }] }] (k: 0..1 break strength)
 //   surf.meshes       one mesh per island group (at most SURF.maxMeshes draw calls, each culled on its own)
 //   surf.stats        { lines, stations, triangles, meshes }
+//   surfRing(lines, H, opts)   the same breakers round a rock that stands in the sea (an island's own build adds it, through SURF_RING in foamtex.js)
 //   surf.strengthAt(l, i, t) tests: the break strength the shader gives station i of line l (CPU copy of the shader's rule)
 // Look only: nothing here touches heightAt, the boat or the sailing. Nothing is updated per frame on the CPU: the time
 // and the swell come from the ocean's own uniforms.
@@ -17,7 +18,7 @@ import { cutMesh } from './hullcut.js';   // nothing of the sea inside a hull
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
 import { WAVEFIELD_GLSL, FIELD_WAVES } from './wavefield.js';
-import { FOAM_GLSL, FOAM_U } from './foamtex.js';
+import { FOAM_GLSL, FOAM_U, SURF_RING } from './foamtex.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -250,6 +251,30 @@ ${FOAM_GLSL}`)
   return cutMesh(mat);
 }
 
+let live = null;   // the surf's material once the game has made it (createSurf), for the rings below: no second program
+/** Surge round a rock that stands straight up out of the sea (Puffin Stack): the same breakers in a ring `off` m outside each closed
+ *  waterline (lines: traceContours, x and z in turn; H: the land's height), so the swell throws white against its foot and drains off it as lace; more
+ *  on the side the sea comes from. One mesh, or null where there is no surf (a page without it). opts: { off, step, depth, k } */
+export function surfRing(lines, H, { off = 4, step = 2.4, depth = 0.5, k = 1.9 } = {}) {
+  if (!live) return null;
+  const out = [], e = 1.5;
+  for (const L of lines) {
+    const n = L.pts.length / 2, P = Array.from({ length: n }, (_, i) => [L.pts[i * 2], L.pts[i * 2 + 1]]), cum = [0]; if (n < 6) continue;
+    for (let i = 1; i <= n; i++) cum.push(cum[i - 1] + Math.hypot(P[i % n][0] - P[i - 1][0], P[i % n][1] - P[i - 1][1]));
+    const m = Math.round(cum[n] / step), raw = []; if (m < 8) continue;
+    for (let i = 0, j = 0; i < m; i++) { const s = i / m * cum[n]; while (cum[j + 1] < s) j++; const f = (s - cum[j]) / (cum[j + 1] - cum[j] || 1), a = P[j], b = P[(j + 1) % n]; raw.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); }
+    const mean = (A, i) => { let x = 0, z = 0; for (let q = -2; q <= 2; q++) { const p = A[(i + q + m) % m]; x += p[0]; z += p[1]; } return [x / 5, z / 5]; };   // (the ring runs smoothly past the small notches)
+    const nrm = raw.map(([x, z]) => { const gx = H(x - e, z) - H(x + e, z), gz = H(x, z - e) - H(x, z + e), l = Math.hypot(gx, gz) || 1; return [gx / l, gz / l]; }), pts = [];
+    for (let i = 0; i < m + 6; i++) {   // (its two ends fade over one another, so it closes)
+      const c = mean(raw, i % m), v = mean(nrm, i % m), l = Math.hypot(v[0], v[1]) || 1, nx = v[0] / l, nz = v[1] / l; pts.push({ x: c[0] + nx * off, z: c[1] + nz * off, nx, nz, depth, k: k * (0.75 + 0.25 * vnoise(i % m * 0.31, 2.5)) });
+    }
+    out.push({ pts });
+  }
+  if (!out.length) return null;
+  const mesh = new THREE.Mesh(ribbonGeometry(out).g, live); mesh.name = 'tw-surf-ring'; mesh.renderOrder = 2; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+  return mesh;
+}
+
 /** The surf: breaker ribbons on every known reef crest. */
 export function createSurf({ scene, ocean, world, corals } = {}) {
   const root = new THREE.Group(); root.name = 'tw-surf';
@@ -258,7 +283,7 @@ export function createSurf({ scene, ocean, world, corals } = {}) {
   // group by island: one mesh (one draw call) each, so a crest out of view costs nothing; at most SURF.maxMeshes
   const groups = new Map();
   for (const L of lines) { const k = groups.has(L.island) || groups.size < SURF.maxMeshes ? L.island : [...groups.keys()].pop(); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(L); }
-  const mat = ocean ? surfMaterial(ocean) : null, meshes = [];
+  const mat = ocean ? surfMaterial(ocean) : null, meshes = []; live = mat; SURF_RING.make = surfRing;
   let stations = 0, tris = 0;
   for (const [island, ls] of groups) {
     const { g, stations: n, tris: t } = ribbonGeometry(ls);
@@ -288,6 +313,6 @@ export function createSurf({ scene, ocean, world, corals } = {}) {
       const setK = SURF.setLow + (1 - SURF.setLow) * sstep(-0.35, 0.55, Math.sin(B[0].x * t / SURF.set + along * 0.004));
       return { x, k: p.k * br * expo * setK, hs, along };
     },
-    dispose() { for (const m of meshes) m.geometry.dispose(); mat?.dispose(); root.parent?.remove(root); },
+    dispose() { for (const m of meshes) m.geometry.dispose(); mat?.dispose(); if (live === mat) live = null; root.parent?.remove(root); },
   };
 }

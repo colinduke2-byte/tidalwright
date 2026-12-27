@@ -16,6 +16,7 @@
 // Longfjord's gneiss strata material). Global kits only and the package's seabed: no home-bound module.
 import * as THREE from 'three';
 import { TAU, N, sm, mix, mulberry } from '../../../islands/common.js';
+import { SURF_RING } from '../../../foamtex.js';
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
 import { cliffFaces, strataMaterial } from '../../../cliff-kit.js';
@@ -219,6 +220,8 @@ export function* build(I, ctx) {
   // the landings: the cobble gullies (plan: skerries() landing); pad (a boulder's own radius and a walker's) keeps the ways clear, past both their ends too
   const onLanding = (x, z, pad = 0) => P.landings.some((q) => { const L = q.landing, a = (x - q.x) * L.s + (z - q.z) * L.c, b = Math.abs((x - q.x) * L.c - (z - q.z) * L.s + 1.6 * Math.sin(a * 0.12)); return a > -pad && a < L.R + 14 + pad && b < L.w + pad; });
   const sw = yield* S.swashMesh(lines, H, { pace, ds: 2.5, skip: (x, z) => P.ledges.some((L) => Math.hypot(x - L.x, z - L.z) < L.r + 8) }); if (sw) K.group.add(sw);   // (none on the seal ledges: on worn rock a ribbon of wash wandered over the dry steps)
+  const near = (L, q) => { for (let i = 0; i < L.pts.length; i += 2) if (Math.hypot(L.pts[i] - q.x, L.pts[i + 1] - q.z) > (q.rad ?? q.r) * 1.6) return false; return L.closed; };
+  const ring = SURF_RING.make?.(lines.filter((L) => near(L, P.stack) || near(L, P.stack.needle)), H); if (ring) K.group.add(ring);   // surge round Puffin Stack and its needle, which stand straight up out of the swell
   yield 'swash';
   // Puffin Stack's cliffs, in the gneiss beds
   // (from the top of the talus: traced lower, the gentle fallen rock would end the climb before the wall starts)

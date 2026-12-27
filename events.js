@@ -387,23 +387,20 @@ const GLSL_COMMON = /* glsl */`${AURORA_GLSL}
   }
   // The cold north's lights (task 3.2): curtains standing in the sky, a near one about 40 degrees up in the north that can swing
   // overhead and a fainter one low in the north. Each is a sheet hanging from a line across the sky that folds slowly and ripples
-  // as it drifts (twFold): a view ray crosses it at one height (found in a few steps), so the curtain has a sharp violet hem along
-  // its foot, green rays rising from it and fading up into a hint of violet; it glows brightest where it is seen edge-on, in folds.
+  // as it drifts (twFold): every place a view ray crosses it is added (twCross), so the curtain has a sharp violet hem along its
+  // foot, green rays rising from it and fading up into a hint of violet; it glows brightest where it is seen edge-on, in folds.
   uniform float uNorth;
   vec3 twCurtain(vec2 q, float Z, float seed, float top, float t) {
-    if (abs(q.y) < 1e-4) return vec3(0.0);
-    float h = 1.6;
-    for (int k = 0; k < 5; k++) { float xk = 0.6 * q.x * h + seed; h = mix(h, (-Z - twFold(xk, t)) / q.y, 0.7); }
-    float x = 0.6 * q.x * h + seed, miss = abs(q.y * h + Z + twFold(x, t));
-    if (h < 0.9 || h > top + 0.3 || miss > 0.35) return vec3(0.0);
-    vec2 tg = normalize(vec2(1.0, -0.6 * twFoldD(x, t)));
-    float graze = abs(q.x * tg.y - q.y * tg.x) / length(q);   // 0 edge-on .. 1 face-on
-    float up = (h - 1.0) / (top - 1.0);
-    float rn = twN(vec2(x * 9.0, t * 0.05 + 3.0)), rays = 0.25 + 1.5 * rn * rn;
-    float lum = smoothstep(-0.03, 0.01, up) * exp(-max(0.0, up) * 2.2) * (1.0 - smoothstep(0.85, 1.05, up)) * (1.0 - smoothstep(0.2, 0.35, miss));
-    vec3 c = mix(vec3(0.62, 0.3, 1.0), vec3(0.16, 1.0, 0.5), smoothstep(0.0, 0.07, up));   // the violet hem, then green
-    c = mix(c, vec3(0.48, 0.3, 0.95), 0.6 * smoothstep(0.45, 1.0, up));                    // a hint of violet high up
-    return c * rays * lum / (0.35 + graze);
+    vec4 r = twCross(q, Z, seed, 1.0 - 0.17 * (top - 1.0), 1.0 + 1.05 * (top - 1.0), t); vec3 sum = vec3(0.0);
+    for (int k = 0; k < 4 && r[k] > 0.0; k++) {
+      float h = r[k], x = 0.6 * q.x * h + seed, graze = twGraze(q, x, t), up = (h - 1.0) / (top - 1.0);
+      float rn = twN(vec2(x * 9.0, t * 0.05 + 3.0)), rays = 0.25 + 1.5 * rn * rn;
+      float lum = smoothstep(-0.03, 0.01, up) * exp(-max(0.0, up) * 2.2) * (1.0 - smoothstep(0.85, 1.05, up)) * twEnd(q.x * h, Z) * smoothstep(0.0, 0.2, graze);
+      vec3 c = mix(vec3(0.62, 0.3, 1.0), vec3(0.16, 1.0, 0.5), smoothstep(0.0, 0.07, up));   // the violet hem, then green
+      c = mix(c, vec3(0.48, 0.3, 0.95), 0.6 * smoothstep(0.45, 1.0, up));                    // a hint of violet high up
+      sum += c * rays * lum / (0.35 + graze);
+    }
+    return sum;
   }
   vec3 twAuroraN(vec3 d) {
     if (d.y < 0.015) return vec3(0.0);

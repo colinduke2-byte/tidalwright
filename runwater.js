@@ -14,7 +14,7 @@ export function waterMaterial() {   // (the north's falls run in it too: regions
     sh.uniforms.uStreamT = SHARED.time;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFlow;\nvarying vec3 vFlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlow = aFlow;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float uStreamT; varying vec3 vFlow;
+      uniform float uStreamT; varying vec3 vFlow; float stFall = 0.0;
       float stH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float stN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(stH(i), stH(i + vec2(1, 0)), f.x), mix(stH(i + vec2(0, 1)), stH(i + vec2(1, 1)), f.x), f.y); }`)
@@ -29,9 +29,11 @@ export function waterMaterial() {   // (the north's falls run in it too: regions
           float foam = clamp((sp - 1.6) / 3.0, 0.0, 1.0);
           float churn = smoothstep(0.35, 0.75, stN(vec2(across * 3.0, along * 0.6 - t * 6.0)));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.98, 1.0) * (1.0 + 0.75 * smoothstep(7.2, 7.9, sp)), clamp(streak * 0.45 * (1.0 - still) + foam * (0.55 + 0.45 * churn) + ring, 0.0, 1.0));
+          if (sp > 7.2) stFall = 0.40 + 0.34 * churn + 0.22 * smoothstep(0.35, 0.8, stN(vec2(across * 7.0, along * 0.35 - t * 7.0)));
           float edge = 1.0 - smoothstep(0.7, 1.0, abs(across));
           diffuseColor.a = mix(0.78, 0.95, foam) * edge * mix(1.0, 0.92, still);
-        }`);
+        }`)
+      .replace('#include <opaque_fragment>', 'if (stFall > 0.0) outgoingLight = max(outgoingLight, uHzCol * stFall);   // (a fall in the shade of its wall is white water still, lit by the sky: it stood there as a slate-blue sheet)\n#include <opaque_fragment>');
   } });
   WMAT.transparent = true; WMAT.depthWrite = false; WMAT.polygonOffset = true; WMAT.polygonOffsetFactor = -1; WMAT.polygonOffsetUnits = -2;
   return WMAT;

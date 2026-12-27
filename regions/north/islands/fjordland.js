@@ -841,8 +841,8 @@ function fallMesh(W, G, H, f) {
   let topY = 0;
   for (let q = 0; q < 3; q++) {   // the main water, and two strands that leave it and come back
     let prev = -1, run = 0, py = 0, pc = null;
-    for (let c = cTop * (q ? 0.86 - 0.2 * q : 1); c >= -1.2; c -= 2.5) {
-      if (c < 1.3) c = -0.4;   // its last row, under the fjord's edge at the lowest tide: laid out over the water it ended in a ruled line across the beaten foam
+    for (let c = cTop * (q ? 0.86 - 0.2 * q : 1); c >= -1.5; c -= 2.5) {
+      if (c < 0.4) c = -1.7; else if (c < 3) c = 1.1;   // its last rows: close over the rock at the water's edge, then under the fjord at the lowest tide (cut straight from the wall to there it went into the rock 2 m up and hung over a bare ledge)
       const d = 1 - c / cTop, off = q ? (q === 1 ? 1 : -1) * (1.2 + 5.5 * d) * Math.abs(Math.sin(c * 0.045 + id + q * 1.9)) : 0.9 * N(c * 0.06, id);
       const w = (q ? 0.55 + 0.8 * d : 1.1 + 2.6 * d) * (0.75 + 0.5 * N(c * 0.11 + q * 7, id)) * sm(cTop * 1.01, cTop * 0.94, c) + (c < 6 ? (6 - c) * 0.35 : 0) + 0.15;
       const s = bed(c) + off, m = G.shore(s, f.side, c), a = G.shore(s - w, f.side, c), b = G.shore(s + w, f.side, c), n = G.shore(s, f.side, c + 2.5);
@@ -1005,8 +1005,9 @@ export function* build(I, ctx) {
   const W = { pos: [], col: [], flow: [], idx: [] }, falls = [];
   for (const f of fallsPlan(G)) { falls.push({ ...f, ...fallMesh(W, G, H, f) }); if (pace.due()) { yield; pace.resume(); } }
   for (const f of falls) {   // where each meets the fjord: beaten white, no hard edge to it, and its spray hanging over the foot
-    K.disposers.push(touch.source({ x: f.x, z: f.z, dx: f.dx, dz: f.dz, w: 5, kind: 'fall' }));
-    const p = S.plume(f.x, 0.4, f.z, { count: 24, rise: 10, spread: 8, life: 3.8, size: 9, opacity: 0.5 }); K.group.add(p.obj); K.updaters.push((dt, t, at) => { const on = Math.hypot(at.x - f.x, at.z - f.z) < 900; p.obj.visible = on; if (on) p.update(dt, t); }); K.disposers.push(() => p.dispose());
+    K.disposers.push(touch.source({ x: f.x, z: f.z, dx: f.dx, dz: f.dz, w: 7, kind: 'fall' }));
+    const p = S.plume(f.x + f.dx * 3, 0.3, f.z + f.dz * 3, { count: 26, rise: 5.5, spread: 11, life: 6.5, size: [3.2, 8.5], opacity: 0.27, windX: f.dx * 0.9 + 0.25, windZ: f.dz * 0.9 + 0.15, fine: 1, far: [90, 260] });   // a thin torn mist that drifts out over the water, gone from a way off: never a white cloud
+    K.group.add(p.obj); K.updaters.push((dt, t, at) => { const on = Math.hypot(at.x - f.x, at.z - f.z) < 260; p.obj.visible = on; if (on) p.update(dt, t); }); K.disposers.push(() => p.dispose());
   }
   if (W.idx.length) {
     const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(W.pos, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(W.col, 3)); fg.setAttribute('aFlow', new THREE.Float32BufferAttribute(W.flow, 3));

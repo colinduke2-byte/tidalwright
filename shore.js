@@ -1263,6 +1263,7 @@ export function stats(root) {
 // over all of a plume below the horizon and cut it off along a straight line. It takes the haze as the land beside it does and is lit by the sky.
 const PLUME_VERT = /* glsl */`
   uniform float uT, uLife, uRise, uSpread, uPx, uA, uNight, uTwSea, uTwHzNear, uTwHzFar;
+  uniform vec2 uFar; varying vec3 vS;   // uFar: gone between these distances (0: never); vS: a puff's own numbers and its age, for the fine kind
   uniform vec2 uWind, uSize; uniform vec3 uCol;
   varying vec4 vC;
   ${SKY_GLSL}
@@ -1275,20 +1276,26 @@ const PLUME_VERT = /* glsl */`
     float hk = twAirK(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z;
     float foot = twFarHaze(hd, -cr.y / max(hd, 0.001), twAirK(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, 0.0)));
     float a = uA * smoothstep(0.0, 0.12, f) * (1.0 - smoothstep(0.35, 1.0, f)) * min(rw / r, 1.0) * smoothstep(1.0, 5.0, d) * (1.0 - foot) * smoothstep(uTwSea - 0.8, uTwSea + 0.1, cameraPosition.y);
+    if (uFar.y > 0.0) a *= 1.0 - smoothstep(uFar.x, uFar.y, hd);
+    vS = vec3(position.yz * 17.0, f);
     vec3 c = mix(uCol, uHzCol, 0.25) * mix(1.0, 0.1, uNight) * (0.92 + 0.14 * position.z);
     vC = vec4(mix(c, twHazeCol(cr / max(hd, 0.001)), clamp(hk, 0.0, 1.0)), a);
     gl_Position = a < 0.003 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv; gl_PointSize = r;
   }`;
 const PLUME_FRAG = /* glsl */`
-  varying vec4 vC;
+  varying vec4 vC; varying vec3 vS; uniform float uFine;
+  float plH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float plN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(plH(i), plH(i + vec2(1, 0)), f.x), mix(plH(i + vec2(0, 1)), plH(i + vec2(1, 1)), f.x), f.y); }
   void main() {
     vec2 q = gl_PointCoord * 2.0 - 1.0; float k = 1.0 - dot(q, q); if (k <= 0.0) discard;
-    gl_FragColor = vec4(vC.rgb * (1.0 - 0.07 * q.y), vC.a * k * k * k);
+    float w = 1.0;   // (fine: spray, not smoke: each puff is a few torn veils that open and drift apart as it ages, with clear air between)
+    if (uFine > 0.0) { vec2 s = q * vec2(0.75, 1.05) + vS.xy; float n = 0.62 * plN(s + vec2(0.0, vS.z * 2.4)) + 0.38 * plN(s * 2.7 + vec2(vS.z * 1.5, vS.z * 4.0)); w = 1.35 * smoothstep(0.18 + 0.14 * vS.z, 0.88, n) / max(k, 0.12); }
+    gl_FragColor = vec4(vC.rgb * (1.0 - 0.07 * q.y), vC.a * k * k * k * w);
     #include <colorspace_fragment>
   }`;
 const _pv = new THREE.Vector2();
 function plumePx(r) { r.getDrawingBufferSize(_pv); this.material.uniforms.uPx.value = _pv.y * 0.5 / 2.9042; }   // (a size is what a point of three's own had through the game's 38 degree lens)
-/** Steam or smoke plume: soft points rising and spreading. size: a number, or [at the foot, at the top]. Returns { obj, update(dt, t), wind(x, z), dispose() }. */
+/** Steam or smoke plume: soft points rising and spreading. size: a number, or [at the foot, at the top]. fine: 1 for spray (torn thin veils) instead of smoke; far: [from, to], m: gone between them. Returns { obj, update(dt, t), wind(x, z), dispose() }. */
 export function plume(x, y, z, o = {}) {
   const n = o.count ?? 40, rise = o.rise ?? 14, spread = o.spread ?? 5, pos = new Float32Array(n * 3), wx = o.windX ?? 0.6, wz = o.windZ ?? 0.3, sz = o.size ?? 7, s0 = sz[0] ?? sz * 0.7, s1 = sz[1] ?? sz * 1.15;
   for (let i = 0; i < n; i++) { const u = i / n, k = Math.sin(u * 91.7) * 43758.5, r1 = k - Math.floor(k); pos[i * 3] = u; pos[i * 3 + 1] = r1; pos[i * 3 + 2] = k * 7.13 - Math.floor(k * 7.13); }
@@ -1296,7 +1303,7 @@ export function plume(x, y, z, o = {}) {
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, rise / 2, 0), rise * (0.5 + (o.lean ?? Math.hypot(wx, wz))) + spread + s1);
   const m = new THREE.ShaderMaterial({ vertexShader: PLUME_VERT, fragmentShader: PLUME_FRAG, transparent: true, depthWrite: false, fog: false, toneMapped: false, uniforms: {
     uT: { value: 0 }, uLife: { value: o.life ?? 7 }, uRise: { value: rise }, uSpread: { value: spread }, uPx: { value: 300 }, uA: { value: o.opacity ?? 0.55 }, uNight: SHARED.night, uTwSea: SEA.u,
-    uWind: { value: new THREE.Vector2(wx, wz) }, uSize: { value: new THREE.Vector2(s0, s1) }, uCol: { value: new THREE.Color(o.color ?? '#f2f2ee') },
+    uWind: { value: new THREE.Vector2(wx, wz) }, uSize: { value: new THREE.Vector2(s0, s1) }, uCol: { value: new THREE.Color(o.color ?? '#f2f2ee') }, uFine: { value: o.fine ?? 0 }, uFar: { value: new THREE.Vector2(...(o.far ?? [0, 0])) },
     uHzCol: HAZE.hz, uZenCol: HAZE.zen, uGlowCol: HAZE.glow, uGlowK: HAZE.glowK, uBandK: HAZE.bandK, uSkySun: SHARED.sunDir, uIsleAir: HAZE.isle, uIsleTint: HAZE.isleTint, uHazeP: HAZE.p, uTwHzNear: HAZE.near, uTwHzFar: HAZE.far } });
   const pts = new THREE.Points(g, m); pts.position.set(x, y, z); pts.renderOrder = 3; pts.name = o.name ?? 'plume'; pts.onBeforeRender = plumePx;
   return { obj: pts, update(dt, t) { m.uniforms.uT.value = t % 36000; }, wind(a, b) { m.uniforms.uWind.value.set(a, b); }, dispose() { g.dispose(); m.dispose(); } };
