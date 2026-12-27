@@ -12,6 +12,7 @@ import { buildDeckFittings } from './galley.js';   // the grill and the smoker (
 import * as JUNKS from './junk.js';              // the junk-rigged trader's own builders and her battened sails (docs/BOATS.md, fleet wave 2)
 import * as FLEET from './fleet.js';               // the pearl lugger's and the catamaran's own builders (docs/BOATS.md, Phase 6)
 import * as YACHT from './yacht.js';               // the racing yacht's hull, keel, rudder and deck gear (fleet wave 2)
+import * as SPIN from './spinnaker.js';            // her spinnaker: the cloth, the pole and the bag (the player's only)
 import { buildParts2, buildParts2Steps } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
 import * as KETCH from './ketch.js';
 import * as BRIGS from './brig.js';   // (and buildSquareRigs: the barque's three square masts)
@@ -756,9 +757,26 @@ const SAIL_FRAG_GLSL = `
           twLine = max(twLine, max((1.0 - smoothstep(0.009, 0.009 + twAa, rd)) * tie * 0.5, (1.0 - smoothstep(0.0015, 0.0015 + twAa, rd)) * 0.16));
         }
         diffuseColor.rgb *= 1.0 - twLine * twNear;${SAIL_CLOTH_GLSL}
+        if (uSailPat > 3.5) {   // the racing yacht's spinnaker (spinnaker.js): panels fanning from the head and from both clews, a belt between them, taped edges
+          vec3 spG = vec3(uTieN, uReefMarks / 0.49, (uSailPat - 4.0) / 0.9); float spu = abs(vSail.y - 0.5) * 2.0, spv = vSail.x;
+          float sph = vSail.y * 7.0, spc = (atan(spv * 1.9, 1.0 - spu + 1e-4) / 1.5708) * 5.0, spk = spv > 0.42 ? sph : spc, spw = max(fwidth(sph), 1e-4), spx = max(fwidth(spc), 1e-4);
+          if (spv <= 0.42) spw = spx;
+          float sps = sin(3.14159 * spk), spa = smoothstep(-1.6 * spw, 1.6 * spw, sps), spd = abs(fract(spk + 0.5) - 0.5);
+          diffuseColor.rgb = mix(twCloth, uBand, spv > 0.42 ? spa : 1.0 - spa) * (1.0 - 0.1 * (1.0 - smoothstep(0.0, 0.02 + spw, spd)) * twNear);
+          float spb = smoothstep(-twAa, twAa, spv - 0.385) * smoothstep(-twAa, twAa, 0.42 - spv);
+          float spe = min(1.0 - spu, spv * 1.5);
+          spb = max(spb, 1.0 - smoothstep(0.03, 0.03 + twAaY * 2.0, spe));
+          diffuseColor.rgb = mix(diffuseColor.rgb, spG, spb);
+        }
         if (vSail.x < -0.5) diffuseColor.rgb = twCloth * 0.82;   // a reef point: a ribbon of the cloth, a shade darker
         totalEmissiveRadiance = diffuseColor.rgb * uSailGlow;
-        diffuseColor.rgb *= 0.55;`;
+        diffuseColor.rgb *= 0.55;
+        #if NUM_DIR_LIGHTS > 0
+        if (uSailPat > 3.5) {   // light nylon: seen from the shaded side, the sun comes through it
+          float spt = -dot(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), directionalLights[0].direction);
+          totalEmissiveRadiance += diffuseColor.rgb * directionalLights[0].color * 0.3 * smoothstep(-0.1, 0.75, spt);
+        }
+        #endif`;
 export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seams = 8, ties = 11, cloth = 0) {
   // Reef points (a sail with reef bands): a short ribbon each side of the cloth at every point the shader paints, kept in
   // this mesh after the cloth grid so they cost no draw call of their own (reefPoints places them).
@@ -818,7 +836,7 @@ export function makeSailBatch(sails, LOOK) {
       tint[q * 3] = c.r; tint[q * 3 + 1] = c.g; tint[q * 3 + 2] = c.b; band[q * 3] = b.r; band[q * 3 + 1] = b.g; band[q * 3 + 2] = b.b;
       K[q * 4] = k[0]; K[q * 4 + 1] = k[1]; K[q * 4 + 2] = k[2]; K[q * 4 + 3] = k[3]; pat[q] = k[4];
     }
-    parts.push({ s, geo: sg, v0, n, shown: null }); v0 += n; i0 += I.length;
+    parts.push({ s, geo: sg, v0, n, shown: null, i0 }); v0 += n; i0 += I.length;
     s.layers.disableAll();   // drawn by the batch from now on
   }
   const g = new THREE.BufferGeometry();
@@ -839,7 +857,8 @@ export function makeSailBatch(sails, LOOK) {
   mesh.name = 'ship-sails'; mesh.castShadow = true; mesh.frustumCulled = false; mesh.material.forceSinglePass = true;   // (one pass, as each sail: makeSail)
   mesh.layers.enable(LAYER.reflect);
   mesh.raycast = () => {};   // (a copy of the sails: rays hit the sails themselves, or nothing, as before)
-  mesh.userData.sailParts = parts; mesh.userData.mainSail = null;
+  const tail = parts[parts.length - 1].s.tail ? parts.pop() : null;   // (the racing yacht's spinnaker, spinnaker.js: always last, and not in the scene itself)
+  mesh.userData.sailParts = parts; mesh.userData.sailTail = tail; mesh.userData.mainSail = null;
   return mesh;
 }
 /** Mark which sail of a batch is the one its aSailMain is 1 on (flags.js: the sail emblem); null for none. */
@@ -858,8 +877,10 @@ const _sbM = new THREE.Matrix4(), _sbN = new THREE.Matrix3(), f32 = Math.fround;
 export function syncSailBatch(mesh) {
   const root = mesh.parent, pa = mesh.geometry.attributes.position, na = mesh.geometry.attributes.normal, P = pa.array, N = na.array;
   let any = false, changed = false;
-  for (const p of mesh.userData.sailParts) {
-    const s = p.s, sg = s.geometry; let o = s, shown = sg === p.geo;
+  const list = mesh.userData.sailParts, tail = mesh.userData.sailTail;
+  for (let w = 0, all = list.length + (tail ? 1 : 0); w < all; w++) {
+    const p = list[w] || tail, s = p.s, sg = s.geometry; let o = s, shown = sg === p.geo;
+    if (s.tail) { if (p.shown !== s.visible) mesh.geometry.setDrawRange(0, s.visible ? Infinity : p.i0); shown = shown && s.visible; o = root; }   // (the last in the mesh, already in the boat's frame: stowed, its triangles are not drawn at all)
     _sbM.identity();
     for (; shown && o && o !== root; o = o.parent) { if (!o.visible) shown = false; else { if (o.matrixAutoUpdate) o.updateMatrix(); _sbM.premultiply(o.matrix); } }
     const a = p.v0 * 3;
@@ -4272,7 +4293,7 @@ function* refitSteps(boat, LOOK, spec, fine, hold = false) {
       if (G.junk) { if (!M.batten) M.batten = makeToonMaterial({ color: JUNKS.JUNK.bamboo, key: 'ship-batten' }); M.batten.transparent = true; fadeMats.push(M.batten);   // her battens: one mesh of rods, drawn at every distance
         X.battens = makeRopes(JUNKS.junkBattenSegs(G), M.batten); X.battens.mesh.name = 'ship-battens'; X.battens.mesh.castShadow = false; add(X.battens.mesh); far += JUNKS.junkBattenSegs(G) * 6; }
       const sqRopes = G.brig ? 10 : G.barque ? G.masts.reduce((a, m) => a + (m.square ? 2 * m.square.yards.length + 2 : 0), 0) : 0;   // (braces and the courses' sheets)
-      X.ropes = makeRopes(8 + 6 * G.masts.length + 6 * X.heads.length + (G.junk ? JUNKS.junkRopes(G) : 0) + (G.gaff ? RIGS.hoopSegs(G) : 0) + sqRopes, M.rope); add(X.ropes.mesh); near += (40 + (G.gaff ? RIGS.hoopSegs(G) : 0) + sqRopes) * 6;
+      X.ropes = makeRopes(8 + 6 * G.masts.length + 6 * X.heads.length + (G.junk ? JUNKS.junkRopes(G) : 0) + (G.gaff ? RIGS.hoopSegs(G) : 0) + sqRopes + (G.yacht && spec.spin ? SPIN.SPIN_ROPES : 0), M.rope); add(X.ropes.mesh); near += (40 + (G.gaff ? RIGS.hoopSegs(G) : 0) + sqRopes) * 6;
       if (DUE()) yield;
       if (G.brig) {   // the brigantine's square sails: one mesh of cloth for all three, one of yards, braced round the foremast (brig.js)
         const sq = makeSail(sailCol, bandCol, LOOK, false, pattern, 6, 11, cloth); sq.material.transparent = true; fadeMats.push(sq.material);
@@ -4294,6 +4315,12 @@ function* refitSteps(boat, LOOK, spec, fine, hold = false) {
       const rank = (o) => (o === jib || X.heads.some((q) => q.mesh === o) ? 2 : o.parent === root ? 1 : 0);
       sails.sort((a, b) => rank(a) - rank(b));
       model.sailBatch = null;
+      if (G.yacht && spec.spin) {   // the player's racing yacht: her spinnaker, one more part of the same mesh (spinnaker.js)
+        const m = G.masts[0], h = headPlan(G)[0], zb = 1.25;
+        X.spin = SPIN.buildSpin({ m, top: m.top, stay: [h.foot, h.top], deckY: deckHeight, colours: SPIN.spinColours(C, look, look.band || look.stripe || LV.paint?.stripe || C.stripe),
+          blocks: [V(beamAt(zb) - 0.05, sheerAt(zb) + 0.09, zb), V(0.72, 1.0, -0.95)] }, hull, detail);
+        sails.push(X.spin.sail);
+      } else X.spin = null;
       if (sails.length > 1) { const B = makeSailBatch(sails, LOOK); B.material.transparent = true; fadeMats.push(B.material); add(B); model.sailBatch = B; } }
     if (fine) yield;
     { const c = C.rope; late.push(() => M.rope.color.set(c)); }   // the sheets and falls in the rope colour (look.rope)
@@ -4657,7 +4684,7 @@ function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
     h.roll = h.roll === undefined ? roll : h.roll + clamp(roll - h.roll, -dt * 0.4, dt * 0.4);
     h.side = (h.side || 0) + (-windward - (h.side || 0)) * Math.min(1, dt * 4);
     // Never lowered: it rolls up round its stay, some of it for a reef and all of it with the sails down (stayFurl).
-    const out = h.roll * hoist;
+    const out = h.roll * hoist * (X.spin && plan ? SPIN.jibLeft(plan.spin) : 1);   // (rolled up while the spinnaker is set)
     h.mesh.visible = stayFurl(model.bundles, h.mesh, h.A, h.B, out, h.mesh.userData.furlR || 0.06, 2, 2.3 + 1.7 * k);
     if (!h.mesh.visible) { h.phi = 0; continue; }
     const phi = Math.min(1.3, Math.max(clamp(0.1 + 0.8 * Math.min(sheet, A), 0.2, 1.2), k ? (X.heads[k - 1].phi || 0) + 0.14 : 0)), ease = phi / 1.2; h.phi = phi;
@@ -4685,6 +4712,7 @@ function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
       R.seg(s * Lk.x, Lk.y - 0.015, Lk.z - 0.02, s * Lk.x, Lk.cd + 0.03, Lk.cz + 0.04, 0.009);
     }
   }
+  if (X.spin) SPIN.drawSpin(X.spin, plan && plan.spin, t, far ? null : R);
   if (!far) R.end();
 }
 // Keeps an outer headsail's cloth to leeward of the one inside it (they overlap: the jib's leech lies outside the staysail).
