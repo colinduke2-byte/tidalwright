@@ -223,6 +223,9 @@ const REEF_AFAR = /^(reef-(rock|static|sway|solid|coral)|coral-)/, FISHY = /^(se
 // What stands in the sea and stays put: the tide's band on it, wet, weed and barnacles (tide-wet.js BAND), where tideOn(material) was called.
 const TIDAL = /^(isle-(solid2?|rock)|tw-props|lighthouse|cd-deck)$/, TIDE_ON = { value: 1 }, TIDE_OFF = { value: 0 };
 export const tideOn = (m) => { m.userData.twTide = 1; return m; };
+// People by a lamp out in the night: the ground and the walls in its light throw some of it back, so the side of a face turned away is dim and not black, and skin keeps
+// its own colour (the lamps' light is laid on in screen colours, where the skin's linear colour is a dark red-brown). Right beside a flame it is eased, so nobody glows. (In a room and under water: as everything.)
+const BODY_LAMP = '(mix(0.55, 0.3, max(uTwRoom, step(0.5, uTwUw.x))) + mix(0.45, 0.7, max(uTwRoom, step(0.5, uTwUw.x))) * max(dot(n, d / max(dist, 0.001)), 0.0))';
 // Who stands in the sea is wet up to it and a little over: darker, fuller in colour, with the sky on it at a glancing angle (bodywater.js).
 const BODY_FRAG = `if (uTwBodyS.w > 0.5 && uTwUw.x < 0.5) { vec2 twBs = vTwWorld.xz - uTwBody.xy; float twBq = uTwBodyS.x + dot(twBs, uTwBodyS.yz) - vTwWorld.y;   // the part of him under water, seen from above: the red goes first
           if (twBq > 0.0 && dot(twBs, twBs) < 4.0) gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.78, 0.86), smoothstep(0.0, 0.025, twBq) * (0.34 + 0.46 * (1.0 - exp(-2.0 * twBq)))); }
@@ -355,7 +358,7 @@ export function applyWaterTint(mat, onShader, key = '') {
             if (L.w <= 0.0) continue;
             vec3 d = L.xyz - p; float dist = length(d);
             float fall = 1.0 - clamp(dist / L.w, 0.0, 1.0);
-            acc += uTwLampCol[i] * fall * fall * (0.3 + 0.7 * max(dot(n, d / max(dist, 0.001)), 0.0));
+            acc += uTwLampCol[i] * fall * fall * ${key === 'character' ? BODY_LAMP : '(0.3 + 0.7 * max(dot(n, d / max(dist, 0.001)), 0.0))'};
           }
           return acc;
         }
@@ -496,7 +499,7 @@ export function applyWaterTint(mat, onShader, key = '') {
           // Murky water (night) also dims what is down there, except inside a lamp's pool.
           gl_FragColor.rgb *= 1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6) * (1.0 - twLampK) * smoothstep(0.0, 2.0, depth);
         }
-        gl_FragColor.rgb += mix(diffuseColor.rgb, sqrt(max(diffuseColor.rgb, vec3(0.0))), uTwRoom) * twLamp;   // (the picture is in screen colours by now, the thing's own colour is not)
+        ${key === 'character' ? 'twLamp /= 1.0 + 0.6 * (1.0 - uTwRoom) * twLamp.r;' : ''}gl_FragColor.rgb += mix(diffuseColor.rgb, sqrt(max(diffuseColor.rgb, vec3(0.0))), ${key === 'character' ? 'max(uTwRoom, 0.6)' : 'uTwRoom'}) * twLamp;   // (the picture is in screen colours by now, the thing's own colour is not)
         }`);
   };
   mat.customProgramCacheKey = () => 'tw-' + key + '-' + mat.type;

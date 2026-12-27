@@ -845,7 +845,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const doorGeo = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0);
     doorGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(doorGeo.attributes.position.count * 3).fill(1), 3));
     const doorIM = new THREE.InstancedMesh(doorGeo, solid2Tide(), Math.max(1, doorsAcc.length + roomed.length)); doorIM.name = 'town-doors'; doorIM.frustumCulled = false; doorIM.castShadow = false;
-    doorsAcc.forEach(({ f, col }, i) => { f.door.idx = i; doorIM.setColorAt(i, col); setDoorMatrix(doorIM, f.door); });
+    doorsAcc.forEach(({ f, col }, i) => { f.door.idx = i; f.door.col = col; doorIM.setColorAt(i, col); setDoorMatrix(doorIM, f.door); });
     // the rooms: their own small meshes, drawn only near their doors; until then a dark board stands in the doorway (the last doors of the mesh)
     const rooms = yield* roomsSteps(roomed, over); rooms.first = doorsAcc.length; rooms.rooms.forEach((r, i) => { doorIM.setColorAt(rooms.first + i, C('#241c16')); setRoomBoard(doorIM, rooms, i, true); });
     doorIM.instanceMatrix.needsUpdate = true; if (doorIM.instanceColor) doorIM.instanceColor.needsUpdate = true;
@@ -880,7 +880,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     grp.add(rooms.group); const fronts = createFronts({ B: L.B, hall, rooms, wins: Kt.wins, glass: glassL.geo, lit: (key) => { if (key === 'slipShed') { const h = hrs(); return h > 16 && h < 21.8; } const c = TL.chan.get(key + '|door'); return c != null && TL.valueOf(c) > 0.3; } }); grp.add(fronts.group);
     const indoors = createIndoors({ parent: group, rooms, player, camera, FA, buildCharacterSteps, createAnimator, hour: hrs }); obstacles.push(...indoors.obstacles);
     yield* folkGen();   // the townsfolk, two ledger steps a rig, the first time the town is built (P2-07: they were built at boot)
-    return { roof, ashore, lod, leaves, rooms, fronts, hall, stands: standsOf(L.B, rooms.rooms), indoors, streetObs, streetBoxes, lampParts, lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
+    return { roof, ashore, lod, leaves, rooms, fronts, hall, stands: standsOf(L.B, rooms.rooms), indoors, streetObs, streetBoxes, lampParts, lampMesh, posts: Kt.posts, doorLamps: Kt.doorLamps, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
   }
   const hashN = (a, b) => Kit.hash(a, b, 4);
   // The near town's light points (one Points draw): its own lanterns (owner -1, from KT), then the windows and the lift of the far
@@ -1299,10 +1299,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   }
   // doors: swing open (outward, about the left-hand hinge) while somebody is coming or going, then shut again
   const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion(), _de = new THREE.Euler(), _dp = new THREE.Vector3(), _ds = new THREE.Vector3(0.95, 2.0, 0.08), _rs = new THREE.Vector3();
-  const DOOR_OPEN = 1.75;
+  const DOOR_OPEN = 1.75, _dc = new THREE.Color();
   function setDoorMatrix(im, D) {
     const cs = Math.cos(D.ry), sn = Math.sin(D.ry);
     _de.set(0, D.ry - D.open * DOOR_OPEN, 0); _dq.setFromEuler(_de); _dp.set(D.x - 0.475 * cs, D.y, D.z + 0.475 * sn); _dm.compose(_dp, _dq, _ds); im.setMatrixAt(D.idx, _dm);
+    // (a dark door standing open in the lamplight was a black slab: the light on its face is baked where it shuts, so swung out it is given its own)
+    if (D.col && im.instanceColor) { const k = 1 + 0.8 * D.open * clamp((SHARED.night.value - 0.15) / 0.5, 0, 1); im.setColorAt(D.idx, _dc.copy(D.col).multiplyScalar(k)); im.instanceColor.needsUpdate = true; }
   }
   // the dark board in the doorway of a house with a room (town-rooms.js), while the room itself is not drawn
   function setRoomBoard(im, rooms, i, on) {
@@ -1351,14 +1353,14 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (ch) A.needsUpdate = true;
   }
   function updateLights(dt = 0) {
-    if (!built && !far) return;
+    if (!built && !far) { TL.doorSlot(dt, null); return; }
     const W = get('weather'), sd = stormDark(W && W.state); stormK += clamp(sd - stormK, -dt * 0.25, dt * 0.25); if (dt === 0 && LO.h === 0) stormK = sd;
     // the lamplighter does not wait for the dark: he starts at sundown, while the sky is still red, and the first windows with him
     const hr = state.hour(), ev = hr > 18.9 && hr < 21 ? clamp((hr - 18.95) / 1.4, 0, 1) : 0, night = Math.max(clamp((SHARED.night.value - 0.15) / 0.5, 0, 1), ev * ev * (3 - 2 * ev)), glow = Math.max(night, stormK);
     LO.dt = dt; LO.h = state.hour(); LO.glow = glow; LO.storm = night > 0.5 ? 0 : stormK; LO.doors = built ? L.doors : null; LO.dusk = night; LO.base = stormK;
     TL.update(LO);
     if (far) far.glowL.mesh.visible = far.reflL.mesh.visible = glow > 0;
-    if (!built) return;
+    if (!built) { TL.doorSlot(dt, null); return; }
     if (!built.lampsAll) rideLights(built); else if (glow > 0) moveRide(built);
     const U = lampMat.userData.wave; U.x.value = night; U.y.value = stormK; if (built.signs) built.signs.material.color.setScalar(1 - 0.42 * night);   // (the boards take no light: by night they are as bright as a board in lamplight, not as by day)
     // by day none of it is drawn (four draws fewer): the light on the walls, the spill, the points and their streaks
@@ -1367,8 +1369,9 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const air = airOf(d);
     lampMat.color.setScalar(glow * air); glowMat.color.setScalar(air);
     // pools of lamplight on what moves and on the water: borrow the home island's lamp slots (1 to 3) while we are far from home
-    if (glow <= 0 || Math.hypot(cx, cz) <= 1200) return;   // (sky.js puts them out again itself)
+    if (glow <= 0 || Math.hypot(cx, cz) <= 1200) { TL.doorSlot(dt, null); return; }   // (sky.js puts them out again itself)
     SO.dt = dt; SO.glow = glow; SO.room = !!insideOf; SO.lamps = insideOf ? insideOf.lamps : built.lampsAll; SO.dusk = night; SO.base = stormK; TL.slots(SO);
+    TL.doorSlot(dt, insideOf || !player || player.mode !== 'walk' ? null : built.doorLamps, player && player.position);
   }
 
   // ───────────────────────── trading sails ─────────────────────────

@@ -31,6 +31,7 @@ export const LAMPLIGHT = {
   edge: 1.35, step: 0.07,       // a triangle with a longer edge (m) is cut where the light on it bends by more than this
   cap: 40000,                   // triangles at most (the faintest go first)
   slot: 0.7, slotReach: 9,       // the borrowed slots, on people and boats (the town itself has the baked light) ...
+  doorSlot: { slot: 4, k: 0.8, reach: 5.5, near: 9 },   // a door's lantern on whoever stands at the door: the diver's slot, which nobody on a street has a use for
   water: 1.25, waterReach: 11.5, waterFar: 0.95,   // ... and the one by the water: on the quay, and (strength) from a lamp back on the street, whose reach grows with its way to the water
 };
 
@@ -432,6 +433,18 @@ export function createTownLights({ folk = [] } = {}) {
     if (!l || want(l) <= 0) return; for (const s of slot) if (s.l === l) return;
     for (let i = 0; i < 3; i++) if (!slot[i].l && !(hold && hold[1 + i])) { slot[i].l = l; slot[i].k = 0; slot[i].w = l === waterL ? 1 : 0; return; }
   };
+  const door = { l: null, k: 0, mine: false, c: 0 };
+  /** The door lantern nearest the player (K.doorLamps; lit as the lantern itself is) in the slot nobody else holds. doors null: let it go. */
+  function doorSlot(dt, doors, p) {
+    const D = LAMPLIGHT.doorSlot, S = D.slot, P = SHARED.lampPos.vec[S], C = SHARED.lampCol.vec[S], hd = SHARED.lampHold || (SHARED.lampHold = []);
+    if (door.mine && (Math.abs(C.y - door.c) > 1e-6 || !hd[S])) { door.mine = false; door.k = 0; door.l = null; }   // (a head lamp was lit: it is his)
+    if (hd[S] && !door.mine) return;
+    let best = null, bd = D.near; if (doors) for (const l of doors) { const d = Math.hypot(l.x - p.x, l.z - p.z) + (l === door.l ? -1 : 0); if (d < bd) { bd = d; best = l; } }
+    const q = best && best === door.l ? clamp((D.near - bd) / 2, 0, 1) * val[window_(best.key, 'lantern', -1)] : 0;
+    door.k = doors ? door.k + clamp(q - door.k, -dt * 3.2, dt * 3.2) : 0;
+    if (door.k <= 0.001) { door.k = 0; door.l = best; if (door.mine) { door.mine = hd[S] = false; P.w = 0; C.set(0, 0, 0); } return; }
+    door.mine = hd[S] = true; P.set(door.l.x, door.l.y, door.l.z, D.reach); const a = D.k * door.k; C.set(LAMP[0] * a, LAMP[1] * a, LAMP[2] * a); door.c = C.y;
+  }
   /** o: { dt, glow, camera, lamps [{ x, y, z, wet (m to the water, 0 = not near it) }], room (true: a room's own lamps) }: writes SHARED.lampPos / lampCol. A held slot (SHARED.lampHold) is left alone. */
   function slots(o) {
     soft = o.room ? 0.7 : 3.5;   // in a room the lamps hang close together: with the street's wide hand-over none of them ever came to its strength, and people stood blue in a lit inn
@@ -462,7 +475,7 @@ export function createTownLights({ folk = [] } = {}) {
       P.set(s.l.x, s.l.y + 2.8, s.l.z, L.slotReach + (Math.max(L.waterReach, 8 + s.l.wet * 0.6) - L.slotReach) * s.w); const Lc = o.room ? ROOM_LAMP : LAMP; Cc.set(Lc[0] * a, Lc[1] * a, Lc[2] * a);
     }
   }
-  return { house, chans, layer, drop, update, slots, winLit, stats, slot, get wins() { return wins; }, houses, valueOf: (c) => val[c], chan };
+  return { house, chans, layer, drop, update, slots, doorSlot, winLit, stats, slot, get wins() { return wins; }, houses, valueOf: (c) => val[c], chan };
 }
 
 /** How dark a storm makes the day (0..0.6), from weather.js's state: lamps and a few windows come on, never as bright as at night. */
