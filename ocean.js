@@ -825,7 +825,7 @@ const WATER_FRAG = /* glsl */`
     vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));                // across, along the wind
     // Close to the eye (whole within a dozen metres, gone at thirty: past the foot of the helm's picture) the sea has its finest ripples too, a hand's breadth and less: the same slope field read
     // small, twice. (Without them the water next to the boat was a soft blur beside her crisp planks.)
-    float closeK = uDetailK * (1.0 - smoothstep(11.0, 34.0, camDist)), riplA = 0.0; vec2 ripl = vec2(0.0);
+    float closeK = uDetailK * (1.0 - smoothstep(11.0, 34.0, camDist)), riplA = 0.0, lensK = 0.0; vec2 ripl = vec2(0.0);
     if (uDetailK > 0.0) {
       chopK = uDetailK * (1.0 - smoothstep(${SEA_DETAIL.farFade[0].toFixed(1)}, ${SEA_DETAIL.farFade[1].toFixed(1)}, camDist));
       vec4 sdt = twSeaDetail(p + vec2(n1 - 0.5, 0.5 - n1) * (2.6 * pk) + vec2(gustN - 0.5, 0.5 - gustN) * (17.0 * pk), uWindDir, uT);   // (pk: its lines bend and bunch, so the tile's repeat is not told in flat light)
@@ -833,6 +833,13 @@ const WATER_FRAG = /* glsl */`
       if (closeK > 0.0) {
         vec2 ra = texture2D(uSeaDetail, wq * 0.78125 + sdt.xy * 0.035 - vec2(0.0, uT * 0.31) + ${nzAt(0.78125, 0.78125, 1, 1, 'wind')}).rg - 0.5, rb = texture2D(uSeaDetail, p * 1.40625 - uWindDir * (uT * 0.42) + ${nzAt(1.40625, 1.40625, 1, 1)}).rg - 0.5;
         riplA = min(chopA * 14.0, 1.0) * closeK; ripl = (vec2(uWindDir.y, -uWindDir.x) * ra.x + uWindDir * ra.y + rb * 0.7) * 5.2;   // (about unit rms)
+        // With the eye down in the water itself (a swimmer's; from any deck it is higher) even those are long soft smears within a few metres: there they carry
+        // finer ones still, a finger's breadth and two, which break the painted light up (below).
+        lensK = closeK * (1.0 - smoothstep(4.0, 11.0, camDist)) * (1.0 - smoothstep(1.8, 2.5, cameraPosition.y - vWorld.y)) * step(0.0, V.y);
+        if (lensK > 0.0) {
+          vec2 rc = texture2D(uSeaDetail, wq * 2.96875 + ra * 0.10 - vec2(0.0, uT * 0.62) + ${nzAt(2.96875, 2.96875, 1, 1, 'wind')}).rg - 0.5, rd = texture2D(uSeaDetail, p * 5.15625 + rb * 0.12 + uT * vec2(0.5, 0.31) + ${nzAt(5.15625, 5.15625, 1, 1)}).rg - 0.5;
+          ripl = mix(ripl, ripl * 0.62 + (vec2(uWindDir.y, -uWindDir.x) * rc.x + uWindDir * rc.y + rd * 0.7) * 4.6, lensK);
+        }
       }
       chop = sdt.xy * chopA * chopK * mix(1.0, (0.34 + 0.52 * pkG) * pkB * (1.0 - 0.45 * smoothstep(60.0, 220.0, camDist)), pk);
       Nd = normalize(Nd + vec3(-chop.x - ripl.x * riplA * 0.075, 0.0, -chop.y - ripl.y * riplA * 0.075));
@@ -919,6 +926,7 @@ const WATER_FRAG = /* glsl */`
     col = mix(col, cDeep, hollow * 0.22);
     col *= 1.0 + 0.16 * clamp(tiltL * 7.0, -1.0, 1.0) * uKeyK;        // soft light and shade of the long swell
     col *= 1.0 + pk * (0.20 * (0.5 - pkG));                           // (a gust lies dark on the grey water)
+    if (lensK > 0.0) { float k = -dot(ripl, sunH0) * 0.55, q = lensK * 0.85; b1 *= mix(1.0, smoothstep(-0.55, 0.75, k), q); b2 *= mix(1.0, smoothstep(-0.4, 0.8, k), q); bd *= mix(1.0, smoothstep(-0.55, 0.75, -k), q); }   // (right at the lens the broad tones are cut up by the ripples)
     col = mix(col, hi1, b1 * 0.50 * lit);   // highlight bands take the time-of-day foam colour (white by day)
     col = mix(col, hi2, b2 * 0.55 * lit);
     col = mix(col, mix(cDeep, cMid, 0.40), bd * 0.50);
