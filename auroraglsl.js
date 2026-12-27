@@ -8,20 +8,47 @@ export const AURORA_GLSL = /* glsl */`
   float twFold(float x, float t) { return 1.5 * sin(x * 0.21 + t * 0.006) + 0.8 * sin(x * 0.53 - t * 0.016 + 1.3) + 0.3 * sin(x * 1.6 + t * 0.04)
     + 0.6 * twN(vec2(x * 0.35 + t * 0.004, 7.1)); }   // the north's
   float twFoldD(float x, float t) { return 0.315 * cos(x * 0.21 + t * 0.006) + 0.424 * cos(x * 0.53 - t * 0.016 + 1.3) + 0.48 * cos(x * 1.6 + t * 0.04); }
+  float twEnd(float px, float Z) { return 1.0 - smoothstep(1.2 * (1.0 + Z), 3.3 * (1.0 + Z), abs(px)); }   // these fade toward their two ends (px: how far along)
+  // Where the view ray q crosses one of the north's curtains, by height h in lo .. hi, lowest first; up to four folds, 0 = none.
+  // (One guess at a single crossing curled the far ends into a smeared knot.) Most of the sky leaves at the first line.
+  vec4 twCross(vec2 q, float Z, float seed, float lo, float hi, float t) {
+    vec4 r = vec4(0.0); vec2 yr = q.y * vec2(lo, hi) + Z;
+    if (max(yr.x, yr.y) < -3.2 || min(yr.x, yr.y) > 2.6 || abs(q.x) * lo > 3.3 * (1.0 + Z)) return r;
+    float a = 0.6 * q.x, dh = (hi - lo) / 7.0, ha = lo, fa = yr.x + twFold(a * ha + seed, t), f0 = fa; int n = 0;
+    for (int k = 0; k < 7; k++) {
+      float hb = ha + dh, fb = q.y * hb + Z + twFold(a * hb + seed, t); vec4 s = vec4(ha, fa, hb, fb), s2 = vec4(0.0);
+      if (k > 0 && fa * fb > 0.0 && fa * f0 > 0.0 && abs(fa) <= min(abs(f0), abs(fb))) {   // it comes near and turns back between two looks: a fold's edge
+        float hv = ha + 0.5 * dh * (f0 - fb) / (f0 - 2.0 * fa + fb), fv = q.y * hv + Z + twFold(a * hv + seed, t);
+        s = vec4(ha - dh, f0, hv, fv); s2 = vec4(hv, fv, hb, fb);
+      }
+      for (int m = 0; m < 2; m++) {
+        if (s.y * s.w < 0.0 && n < 4) {
+          float h = mix(s.x, s.z, s.y / (s.y - s.w));
+          for (int e = 0; e < 2; e++) { float v = q.y * h + Z + twFold(a * h + seed, t); if (v * s.y > 0.0) { s.xy = vec2(h, v); s.w *= 0.6; } else { s.zw = vec2(h, v); s.y *= 0.6; } h = mix(s.x, s.z, s.y / (s.y - s.w)); }
+          r[n++] = h;
+        }
+        s = s2;
+      }
+      f0 = fa; ha = hb; fa = fb;
+    }
+    return r;
+  }
+  float twGraze(vec2 q, float x, float t) { vec2 g = normalize(vec2(1.0, -0.6 * twFoldD(x, t))); return abs(q.x * g.y - q.y * g.x) / max(length(q), 0.05); }   // 0 edge-on .. 1 face-on
 `;
 // In the sea: the same curtains as a ruffled mirror gives them back, without the sharp hem and the fine rays (a facet of water takes in a
 // good piece of sky). s: how soft, 0.1 (a calm) .. 0.6 (a rough sea, or far water). d: the mirrored ray, d.y > 0. A: x strength,
 // y 1 = the north's curtains, z seed, w time (s).
 export const AURORA_SEA_GLSL = /* glsl */`${AURORA_GLSL}
   vec3 twCurtainSea(vec2 q, float Z, float seed, float top, float t, float s) {
-    float qy = abs(q.y) < 0.02 ? (q.y < 0.0 ? -0.02 : 0.02) : q.y, h = 1.6;
-    for (int k = 0; k < 4; k++) h = clamp(mix(h, (-Z - twFold(0.6 * q.x * h + seed, t)) / qy, 0.7), 0.0, 6.0);
-    float x = 0.6 * q.x * h + seed, miss = qy * h + Z + twFold(x, t), up = (h - 1.0) / (top - 1.0);
-    vec2 tg = normalize(vec2(1.0, -0.6 * twFoldD(x, t)));
-    float graze = abs(q.x * tg.y - q.y * tg.x) / max(length(q), 0.05), rn = twN(vec2(x * 5.0, t * 0.05 + 3.0));
-    float lum = smoothstep(-s, s, up) * exp(-max(0.0, up) * 2.0) * (1.0 - smoothstep(0.55, 1.1, up)) * exp(-miss * miss * 5.0);
-    vec3 c = mix(vec3(0.5, 0.36, 0.95), vec3(0.16, 1.0, 0.5), smoothstep(-s, 0.05 + s * 0.6, up));
-    return mix(c, vec3(0.42, 0.4, 0.9), 0.5 * smoothstep(0.4, 1.0, up)) * lum * mix(0.3 + 1.4 * rn * rn, 0.75, min(1.0, s * 1.6)) / (0.45 + graze);
+    vec4 r = twCross(q, Z, seed, max(0.05, 1.0 - s * (top - 1.0)), 1.0 + 1.1 * (top - 1.0), t); vec3 sum = vec3(0.0);
+    float lq = length(q), side = 1.0 - smoothstep(0.72, 0.97, abs(q.x) / max(lq, 0.05)) * smoothstep(0.9, 2.2, lq);   // (low in the east and west, where a fold ends it at once in the sky, the water lets it go softly: it stood there as a ruled edge)
+    for (int k = 0; k < 4 && r[k] > 0.0; k++) {
+      float h = r[k], x = 0.6 * q.x * h + seed, up = (h - 1.0) / (top - 1.0), graze = twGraze(q, x, t), rn = twN(vec2(x * 5.0, t * 0.05 + 3.0));
+      float lum = smoothstep(-s, s, up) * exp(-max(0.0, up) * 2.0) * (1.0 - smoothstep(0.55, 1.1, up)) * twEnd(q.x * h, Z) * smoothstep(0.0, 0.3, graze) * side;
+      vec3 c = mix(vec3(0.5, 0.36, 0.95), vec3(0.16, 1.0, 0.5), smoothstep(-s, 0.05 + s * 0.6, up));
+      sum += mix(c, vec3(0.42, 0.4, 0.9), 0.5 * smoothstep(0.4, 1.0, up)) * lum * mix(0.3 + 1.4 * rn * rn, 0.75, min(1.0, s * 1.6)) / (0.45 + graze);
+    }
+    return sum;
   }
   vec3 twAuroraSea(vec3 d, vec4 A, float s) {
     vec2 q = d.xz / d.y; float pq = min(length(fwidth(q)), 4.0), t = A.w,   // pq: how much sky one pixel takes in (it is averaged, so far water never glitters)
