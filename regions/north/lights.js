@@ -9,13 +9,13 @@
 //   fire    the hall hearth: crossed flame cards that flicker, and the hearth's light through a shared lamp slot (SHARED.lampPos
 //           slot 1, held while near), so the hall, its benches and whoever stands at the fire are lit by it. Slot 2 lights the
 //           ground round the nearest lantern at night.
-//   smoke   thin threads from some of the chimneys, the hall's smoke hole and the smokehouse vent, leaning with the wind (town-dress.js stackSmoke).
+//   smoke   thin threads from some of the chimneys, the hall's smoke hole and the smokehouse vent, leaning with the wind (chimneysmoke.js stackSmoke).
 // All of it is a pure function of the plan, the game hour and the page's clock: a co-op guest sees the same lights as the host,
 // and nothing is saved. Three draw calls (glow, points, smoke) and one more for the flame; built once, when the camera first
 // comes within LIGHT.buildR of the town; hidden with the town.
 import * as THREE from 'three';
 import { SHARED, FLAMELIGHT } from '../../shared.js';
-import { stackSmoke } from '../../town-dress.js';
+import { stackSmoke } from '../../chimneysmoke.js';
 
 export const LIGHT = {
   buildR: 3000,     // m from the town: the lights are built once the camera is this close (the town is seen across the fjord)
@@ -210,7 +210,7 @@ export function* lightSteps(spec) {
     flame.position.set(spec.hearth.x, spec.hearth.y, spec.hearth.z); flame.scale.setScalar(0.78); group.add(flame);
   }
 
-  // ---- smoke: Gullhaven's own (town-dress.js), one draw moved by its shader: thin, blue-grey against the dark mountain, a little warm at its foot after dark
+  // ---- smoke: Gullhaven's own (chimneysmoke.js), one draw moved by its shader: thin, blue-grey against the dark mountain, a little warm at its foot after dark
   const SRC = (spec.smoke || []).filter((q) => q.k > 0.5), reek = stackSmoke(SRC.map((q, i) => ({ ...q, k: Math.min(1, q.k), key: 'cottage' + i, base: q.k > 1 ? 0.85 : i % 3 ? 0.4 : 0.12 })), { tone: [0.33, 0.40, 0.50], glim: [0.16, 0.095, 0.045], dim: 0.24, thin: 0.42, tall: 1.8, puffs: 32, far: LIGHT.smokeR });
   const smoke = reek.mesh; smoke.name = 'ravenhithe-smoke'; group.add(smoke);
 

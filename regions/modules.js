@@ -344,6 +344,7 @@ export const MODULES = {
   'windfield.js': ['global', 'lee, funnels and bends of the wind round whatever land is there (sounded round the player, forgotten on a region change)'],
   'seaforce.js': ['global', 'surf, currents and wakes at a place'],
   'rockburst.js': ['global'],
+  'chimneysmoke.js': ['global', 'the smoke of a chimney, for any town'],
   'foamtex.js': ['global'],
   'hullcut.js': ['global', 'cuts what lies on the sea or flies over it out of the hulls, as the sea itself is'],
   'seabed.js': ['global'],

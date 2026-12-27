@@ -1,7 +1,7 @@
-// The ash over Emberpeak (islands-extra/emberpeak.js) and the chimney smoke of Ravenhithe (town-dress.js stackSmoke, regions/north/lights.js).
+// The ash over Emberpeak (islands-extra/emberpeak.js) and the chimney smoke of Ravenhithe (chimneysmoke.js stackSmoke, regions/north/lights.js).
 //   node --import ./tests/zone/on-index.mjs tests/nights/smoke-node.mjs      Node only, a few seconds. Prints PASS / FAIL lines.
 import * as THREE from 'three';
-const { makeEruptionFX, LAKE } = await import('../../islands-extra/emberpeak.js'), { stackSmoke, fireAt } = await import('../../town-dress.js'), { ISLANDS } = await import('../../atlas.js'), { SHARED } = await import('../../shared.js');
+const { makeEruptionFX, LAKE } = await import('../../islands-extra/emberpeak.js'), { stackSmoke, fireAt } = await import('../../chimneysmoke.js'), { ISLANDS } = await import('../../atlas.js'), { SHARED } = await import('../../shared.js');
 let fails = 0; const ok = (c, m, v) => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}${v !== undefined ? ' : ' + JSON.stringify(v) : ''}`); if (!c) fails++; };
 const E = ISLANDS.find((I) => I.id === 'volcano'), scene = new THREE.Scene(), fx = makeEruptionFX(scene), U = fx.ash.material.uniforms;
 const wind = (dir, speed) => ({ x: Math.sin(dir) * 0.6, z: Math.cos(dir) * 0.6, speed }), ground = () => 20;
