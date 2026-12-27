@@ -170,7 +170,7 @@ Too-big steps:
 - **Size:** 3.5, 6, 7, 9.4, 10, 12, 12, 12.2, 13, 14.6, 15, 16 m, then nothing. Three boats share 12 m. The gap above 16 m is
   the one that matters.
 - **Rig:** every sail in the game is fore-and-aft (Bermudan, gaff, lug, battened junk). There are no square sails anywhere
-  in `ship.js`, no yawl, no lateen and no spinnaker (`docs/BOATS.md` notes the spinnaker needs a pole, a guy and a sail type
+  in `ship.js`, no yawl, no lateen and no spinnaker (built since: `spinnaker.js`, the racing yacht's; `docs/BOATS.md` notes the spinnaker needs a pole, a guy and a sail type
   that do not exist). The look of a tall ship needs square sails.
 - **Role:** nothing needs a crew. Hired hands exist (`roster.js`, `travel.js`, mast stations `m1`, `m2`, `head`) and make the
   big boats easier, but no boat needs them.

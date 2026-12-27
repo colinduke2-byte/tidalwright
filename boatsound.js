@@ -247,6 +247,7 @@ export const boatsound = {
     S.sweep = Math.abs(boat.yawRate || 0) * (boat.tune?.b1 || 2.8);
     S.anchored = !!boat.anchored; S.under = audio.underwater; S.size = env.size > 0 ? env.size : 1;
     S.dist = env.aboard || !cam || !p ? 0 : Math.hypot(cam.x - p.x, cam.y - p.y, cam.z - p.z);
-    try { eng.update(c.currentTime, dt, S); } catch (e) { /* sound is a nicety */ }
+    try { const sp = boat.plan && boat.plan.spin; if (sp && sp.pop) { eng.fire.flap(c.currentTime, sp.pop, false); sp.pop = 0; } eng.update(c.currentTime, dt, S); }   // (sp.pop: the racing yacht's spinnaker fills)
+    catch (e) { /* sound is a nicety */ }
   },
 };

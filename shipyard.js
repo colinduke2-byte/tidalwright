@@ -32,6 +32,7 @@ import { FLEET, stepFlaps, catProfile } from './fleet.js';
 import { stepStow, stepLadders, stowSignals, atLadder } from './stow.js';
 import { isAction, kbd, hintKey, keyText } from './controls-settings.js';   // the player's chosen keys
 const trimKeys = () => { const w = hintKey('W'), s = hintKey('S'); return w === s ? w : `${w} and ${s}`; };   // one stick on a controller
+import { makeSpin, stepSpin } from './spinnaker.js';
 import { TIER as YACHT_TIER } from './yacht.js';   // the racing yacht's tier entry (fleet wave 2)
 import { PARTS2, P2_KIND, p2Fits, p2Tune, VOYAGE_PARTS, VP_KIND, vpFits } from './parts2.js';   // the second set of parts (fleet wave 2): data, fit and handling; the voyage gear (Phase 11)
 import { JUNK_TIER, JUNK_SLOTS } from './junk.js';   // the junk-rigged trader (her numbers are in junk.js)
@@ -367,7 +368,7 @@ export function specOf(y, cloth = 0) {
   for (const k of LOOK_KEYS) { const o = LOOKS[k].opts[y.look[k] | 0]; if (o && o[1] != null && o[1] !== 0) look[k] = o[1]; }
   if (look.sail || look.cloth) look.band = look.stripe || LIVERY[y.tier]?.band || SHIP_C.stripe;
   if (y.name) look.name = y.name;
-  return { tier: y.tier, up: { ...drawUp(y.up), cloth }, look };   // (a rare part is drawn as the level its `as` names: rareparts.js)
+  return { tier: y.tier, up: { ...drawUp(y.up), cloth }, look, spin: true };   // (a rare part is drawn as the level its `as` names: rareparts.js)
 }
 
 // ───────────────────────────── Handling ─────────────────────────────
@@ -450,6 +451,7 @@ export function createSailPlan(boat, tier) {
     cycleReef() { const g = groups[plan.select]; if (!g) return -1; g.reef = (g.reef + 1) % 4; return g.reef; },
     followReef(r) { for (let i = 0; i < groups.length; i++) if (!(plan.hands && plan.hands[i])) groups[i].reef = r; },
   };
+  if (G.yacht) plan.spin = makeSpin();   // her spinnaker sets and strikes by itself (spinnaker.js)
   let scanN = 0;
   boat.sailPlan = (F, aws, awa, boomAngle, power, sailForces, st) => {
     const A = Math.abs(awa), main = st.sheet, rA0 = Math.max(0.05, st.reefA), dt = plan.dt;
@@ -482,7 +484,8 @@ export function createSailPlan(boat, tier) {
     }
     plan.quality = q / qn;
     const pk = T.polar ? lerp(T.polar.close, T.polar.free, sstep(0.45, 1.0, A)) + T.polar.run * sstep(1.5, 2.8, A) : 1;   // a rig with its own polar (the gaff rig: free wind)
-    F.drive = drive / rA0 * T.K * pk; F.side = side / rA0 * T.K;
+    const sp = plan.spin ? stepSpin(plan.spin, dt, aws, awa, boat.speed, !st.reef && groups.every((g) => !g.reef), st) : 1;
+    F.drive = drive / rA0 * T.K * pk * sp; F.side = side / rA0 * T.K;
   };
   return plan;
 }

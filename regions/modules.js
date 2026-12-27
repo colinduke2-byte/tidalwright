@@ -405,6 +405,7 @@ export const MODULES = {
   'whatsnew-ui.js': ['global'],
   'whatsnew.js': ['global'],
   'yacht.js': ['global'],
+  'spinnaker.js': ['global', 'the racing yacht\'s spinnaker: when it flies, the cloth, the pole and its lines'],
 
 // global: data folders and the region files themselves
   'species/*': ['global', 'the species catalogue: entries name zone kinds, never an island; a region picks from it (life.species)'],

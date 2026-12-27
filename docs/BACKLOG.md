@@ -182,7 +182,7 @@ Unfinished work saved on GitHub, to review and merge:
   looks at one bird in the ring every 0.12 s, birding.js countLook; tests/birding/play.mjs "counting"). Glass and thick
   leaves count as cover in the sight check (a design call: left as it is).
 - Racing yacht: under full sail on a beam reach in 21 kn she broaches in a strong gust (a third reef stops it). No
-  spinnaker (ship.js has no pole or sail type); a big jib rather than a genoa (a genoa fouls the shrouds).
+  spinnaker (built since for the racing yacht: spinnaker.js); a big jib rather than a genoa (a genoa fouls the shrouds).
 - Expedition ketch: the general skipper text still says 20 coins per km; her 25% discount shows only in the quote (fixed in
   Phase 7: travel.js skipperRateText names her 15 coins a kilometre). Her tender rows now (wip/p9-tender,
   14 December 2026: see "The ketch's tender" below).

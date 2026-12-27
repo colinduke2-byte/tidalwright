@@ -10,9 +10,8 @@
 // shipyard.js takes her tier entry (TIER) and sails her with ocean.js through boat.tune and the sail plan, as every boat.
 // Boat space: +z bow, +x port, y up, waterline y = 0. Her tier number is never written: shipyard.js tierOf('yacht').
 //
-// Left out: a flown spinnaker. It needs its own sheet and guy, and a sail shape of its own that sets and collapses with
-// the apparent wind; ship.js has only boom sails and headsails on stays, so it waits for a rig upgrade. Her pole is stowed on
-// deck and the sail is in its bag on the foredeck (racingGear).
+// Her spinnaker is spinnaker.js: it sets and comes down by itself off the wind. Its pole lies in chocks on deck and the sail is
+// in its bag on the foredeck (racingGear) until then; spinnaker.js moves the vertices tagged 'yachtpole' and 'yachtbag'.
 import * as THREE from 'three';
 
 const { clamp, lerp } = THREE.MathUtils;
@@ -304,6 +303,8 @@ export function buildDeck(B, D, G, K, glass) {
     const c = at(0.5); D.box(0.05, 0.035, 0.12, BR, c.x, c.y + 0.012, c.z); D.box(0.03, 0.07, 0.05, K.C.dark, c.x, c.y + 0.06, c.z);
   }
   racingGear(B, D, G, K);
+  tag('spin');
+  for (const sx of [1, -1]) { const z = 1.25, x = sx * (K.beamAt(z) - 0.05), y = K.sheerAt(z) + CAP_UP * dk; D.box(0.07, 0.03, 0.16, BR, x, y + 0.01, z); D.box(0.035, 0.08, 0.07, C.dark, x, y + 0.055, z); }
   // the boom crutch, stowed upright in its socket at the doghouse's after edge to starboard
   tag('crutch');
   { const h = G.houses[0], x = -h.w * 0.89 + 0.06, z = h.z0 + 0.12, y = dy(z);
@@ -314,7 +315,7 @@ export function buildDeck(B, D, G, K, glass) {
 // face and on its roof to a bank of clutches each side, a halyard winch abaft each bank, foot chocks and winch-handle
 // pockets in the cockpit, the spinnaker pole stowed in chocks on the starboard deck and the spinnaker in its bag forward.
 // Tags: 'horse' (on the horse), 'yachtroof' (on the doghouse), 'yachtlines' (on the deck), 'cockpit', 'yachtpole', 'yachtbag'.
-// (No flown spinnaker: ship.js sheets and sets only boom sails and headsails on stays; see the note at the top.)
+// 'yachtspin': the blocks on the rail abreast of the skylight that the spinnaker's sheet and guy run through (ship.js blocks).
 const SPI = { pole: { a: [-0.74, 3.95], b: [-0.3, 7.55], r: 0.034 }, bag: { x: 0.42, z: 6.55, r: 0.2 } };
 function racingGear(B, D, G, K) {
   const { V, C } = K, dy = K.deckHeight, BR = YACHT.bronze, h = G.houses[0], m = G.masts[0];
