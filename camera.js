@@ -457,8 +457,8 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     SHARED.bodyNear.value.set(tightK, lerp(BODY_NEAR[0], 1.7, g), lerp(BODY_NEAR[1], 2.3, g));
     tAt.set(tHead.x + rx * tS, tHead.y + tightUp(tB), tHead.z + rz * tS);   // (the point beside his head)
     tEnd.set(tAt.x - dx * tB, tAt.y - dy * tB, tAt.z - dz * tB); tStep = 5 / Math.max(0.5, camPos.distanceTo(tEnd)); camPos.lerp(tEnd, e);
-    // (nearer than 1.5 m the level view would lose him under its lower edge: it looks down a little, just so far that his chest stays in it; not when the player looks up)
-    const down = clamp(Math.atan2(tEnd.y - tHead.y + 0.5, Math.max(0.05, tB)) - p - 0.29, 0, 0.85) * e * smooth01((p + 0.35) / 0.49); tDown = first ? down : tDown + (down - tDown) * Math.min(1, dt * 6);
+    // (nearer than 1.5 m the level view would lose him under its lower edge: it looks down a little, just so far that his chest stays in it; not when the player looks up, nor right against a wall, where he has gone and only the ground would be left to see)
+    const down = clamp(Math.atan2(tEnd.y - tHead.y + 0.5, Math.max(0.05, tB)) - p - 0.29, 0, 0.85) * e * (1 - g) * smooth01((p + 0.35) / 0.49); tDown = first ? down : tDown + (down - tDown) * Math.min(1, dt * 6);
     const q = p + tDown; tAt.set(tEnd.x + Math.sin(camYaw) * Math.cos(q) * 6, tEnd.y - Math.sin(q) * 6, tEnd.z + Math.cos(camYaw) * Math.cos(q) * 6);
   }
 

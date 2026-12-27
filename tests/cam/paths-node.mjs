@@ -63,7 +63,7 @@ const roofOver = (G, q, up) => { let t = 99, w = ''; for (const h of hits(G, q, 
 // The views of the review of 24 December 2026 (heading 0 to 15): here no more than two of the five points of him may be covered.
 const PINS = { home: [[-11.5, -2.7, 0], [-6.7, -6.9, 4]], atoll: [[1805.5, -1074.9, 2], [1805.5, -1074.9, 14], [1804.4, -1085.6, 8], [1796.6, -1075.3, 13], [1812.8, -1082.7, 4], [1808, -1071.1, 12]], whalebone: [[566.8, 5411, 8], [566.8, 5402, 8]], kelprock: [[-4333.9, -1905.5, 5], [-4340.6, -1910.2, 13], [-4345.8, -1916.1, 10], [-4342.4, -1924.2, 11]] };
 const WALKS = { home: [[-50, -36, -32, -40, -1.5]] };   // [from, to, view turned by]
-const V = new THREE.Vector3(), clock = Date.now(); let bad = 0; const total = { views: 0, hidden: 0, out: 0, rock: 0, roof: 0 };
+const V = new THREE.Vector3(), clock = Date.now(); let bad = 0; const total = { views: 0, hidden: 0, out: 0, rock: 0, roof: 0, flat: 0 };
 const ok = (c, t) => { console.log((c ? 'PASS  ' : 'FAIL  ') + t); if (!c) bad++; };
 const only = (process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2].split(',') : [...PATHS.keys()]).filter((k) => PATHS.has(k));
 const busy = () => W.stats.tiles.queued > 0 || W.stats.islands.loading;
@@ -71,19 +71,19 @@ const stand = (x, z) => tw.player.setMode('walk', { x, z, y: W.walkHeight(x, z),
 for (const id of only) {
   const list = PATHS.get(id).filter((p) => p.pts.length > 1).flatMap((p) => along(p.pts).map((q) => [q[0], q[1], p.id])); if (!list.length) continue;
   globalThis.__twTeleport(list[0][0], list[0][1], 'walk', W.walkHeight(list[0][0], list[0][1]), 0, 0.14); await run(60); for (let k = 0; k < 60 && busy(); k++) await run(10); for (let k = 0; k < 80 && id === 'cliffs' && !tw.town.stats.built; k++) await run(10);
-  const c = { views: 0, hidden: 0, out: 0, rock: 0, roof: 0 }, by = {}, ex = [];
+  const c = { views: 0, hidden: 0, out: 0, rock: 0, roof: 0, flat: 0 }, by = {}, ex = [];
   for (const [x, z, pid] of list) {
     tw.boat.position.set(x + 60, 0, z + 60); stand(x, z); await run(4); for (let k = 0; k < 40 && busy(); k++) await run(4); stand(x, z); page.frame(MS); const p = tw.player.position; if (tw.player.mode !== 'walk' || Math.hypot(p.x - x, p.z - z) > 2) continue;
     const G = gather(p.x, p.y, p.z, 11.5), C = [p.x, p.y + 1, p.z], under = roofOver(G, [p.x, p.y + 1.2, p.z], 7);
     for (let k = 0; k < 16; k++) { const yaw = k * Math.PI / 8; tw.cam.reset(yaw, 0.14); tw.cam.settle(); for (let i = 0; i < 24; i++) tw.cam.update(1 / 20); SHARED.see.value.w = 1; tw.camera.updateMatrixWorld(); const L = tw.camera.position.toArray(), rx = Math.cos(yaw), rz = -Math.sin(yaw); c.views++;
       const note = (what, w) => { c[what]++; by[what + ' ' + w] = (by[what + ' ' + w] || 0) + 1; if (ex.length < 400) ex.push([what, w, pid, p.x.toFixed(1), p.z.toFixed(1), k, Math.hypot(L[0] - p.x, L[1] - p.y - 1, L[2] - p.z).toFixed(1)].join(' ')); };
       const rock = inRock(G, L); if (rock) { note('rock', rock); continue; }
-      V.set(p.x, p.y + 1, p.z).project(tw.camera); if (Math.abs(V.x) > 0.92 || Math.abs(V.y) > 0.98 || V.z > 1) { note('out', '-'); continue; }
+      V.set(p.x, p.y + 1, p.z).project(tw.camera); if (Math.abs(V.x) > 0.92 || Math.abs(V.y) > 0.98 || V.z > 1) { if (SHARED.bodyNear.value.x > 0.9 && SHARED.bodyNear.value.y > 0.6 && Math.hypot(L[0] - p.x, L[2] - p.z) < 0.85) { c.flat++; continue; } note('out', '-'); continue; }   // (flat: his back right against a wall: he has thinned out on purpose, camera.js tight, and the view stays level)
       if (!under) { const w = roofOver(G, L, 3.5); if (w) { note('roof', w); continue; } }
       let gone = 0, w = ''; for (const [h, s] of [[1.5, 0], [1.1, 0], [1.25, 0.2], [1.25, -0.2], [0.75, 0]]) { const [v, b] = shows(G, L, [p.x + rx * s, p.y + h, p.z + rz * s], C); if (v < 0.35) { gone++; w = w || b; } } if (gone >= 4) note('hidden', w); }
   }
-  console.log(`${id}: ${list.length} places, ${c.views} views, hidden ${c.hidden}, out of the picture ${c.out}, in rock ${c.rock}, under a roof ${c.roof}   ${JSON.stringify(by)}   (${((Date.now() - clock) / 1000).toFixed(0)} s)`); if (LIST) console.log(ex.map((e) => '    ' + e).join('\n'));
-  for (const k in total) total[k] += c[k]; for (const k of ['hidden', 'out', 'rock', 'roof']) ok(c[k] <= LIMIT[k] * c.views, `${id}: ${k} ${c[k]} of ${c.views}`);
+  console.log(`${id}: ${list.length} places, ${c.views} views, hidden ${c.hidden}, out of the picture ${c.out}, in rock ${c.rock}, under a roof ${c.roof}, thinned out against a wall ${c.flat}   ${JSON.stringify(by)}   (${((Date.now() - clock) / 1000).toFixed(0)} s)`); if (LIST) console.log(ex.map((e) => '    ' + e).join('\n'));
+  for (const k in total) total[k] += c[k]; for (const k of ['hidden', 'out', 'rock', 'roof']) ok(c[k] <= LIMIT[k] * c.views, `${id}: ${k} ${c[k]} of ${c.views}`); ok(c.flat <= 0.03 * c.views, `${id}: thinned out against a wall in few views: ${c.flat} of ${c.views}`);
   for (const [x, z, k] of PINS[id] || []) {
     tw.boat.position.set(x + 60, 0, z + 60); stand(x, z); await run(4); for (let i = 0; i < 40 && busy(); i++) await run(4); stand(x, z); page.frame(MS); const p = tw.player.position, G = gather(p.x, p.y, p.z, 11.5), C = [p.x, p.y + 1, p.z], yaw = k * Math.PI / 8;
     for (const from of [0, -2, 2, 6]) {   // straight there, and turned to from other headings (what the camera keeps from the view before may not hide him)
