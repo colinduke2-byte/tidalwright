@@ -91,7 +91,7 @@ async function measureTier(tier) {
     let warm = 0;
     for (const W of TWS) {
       S.setTws(W); S.boat.speed = warm;
-      let v0 = S.settle(warm ? 6 : 15);
+      let v0 = S.settle(S.plan && S.plan.spin ? 30 : warm ? 6 : 15);   // (the yacht's spinnaker takes some 14 s to set)
       if (Math.abs(wrapPi(S.boat.twa - A * D2R)) > 2 * D2R) v0 = 0;   // the helm could not hold the angle (in irons, she falls off): no speed there
       const lee = Math.abs(S.boat.debug.st.lee);
       sp.push(r4(Math.max(0, v0))); lk.push(v0 > 0.05 ? r4(lee / v0) : 0);
