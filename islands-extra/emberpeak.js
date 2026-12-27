@@ -14,6 +14,9 @@ import * as THREE from 'three';
 import { TAU, N, sm, mix, clamp, mulberry } from '../islands/common.js';
 import { ISLANDS } from '../atlas.js';
 import * as PP from '../poi-props.js';
+import { plume as makePlume } from '../shore.js';
+import { SHARED } from '../shared.js';
+import { SEA } from '../sealevel.js';
 import { touch } from '../watertouch.js';   // splashes, rings, drips, sand: one look for all of them
 
 const EMBER = ISLANDS.find((I) => I.id === 'volcano');
@@ -550,8 +553,14 @@ function softTex() {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const r = Math.hypot(i + 0.5 - n / 2, j + 0.5 - n / 2) / (n / 2), a = Math.max(0, 1 - r) ** 1.8, k = (j * n + i) * 4; d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = Math.round(a * 255); }
   SOFT = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); SOFT.magFilter = SOFT.minFilter = THREE.LinearFilter; SOFT.needsUpdate = true; return SOFT;
 }
+/** A flake of ash: a ragged little chip (the soft spot above thins to nothing at a few pixels). */
+function flakeTex() {
+  const n = 8, d = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = i - 3.5, y = j - 3.5, k = (j * n + i) * 4; d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = 255 * clamp(3.3 - Math.hypot(x + 0.4 * y, y * 1.25) + 0.5 * Math.sin(Math.atan2(y, x) * 3), 0, 1); }
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
 
-function makeEruptionFX(scene) {
+export function makeEruptionFX(scene) {
   const g = new THREE.Group(); g.name = 'isx-eruption'; g.visible = false; scene.add(g);
   const top = LAKE.y + 6, cx = EMBER.x, cz = EMBER.z;
   const glowM = new THREE.SpriteMaterial({ map: softTex(), color: '#ff6a1e', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0 });
@@ -564,42 +573,59 @@ function makeEruptionFX(scene) {
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3));
   const lm = new THREE.PointsMaterial({ map: softTex(), color: '#ffae3a', size: 2.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0 });
   const lava = new THREE.Points(lg, lm); lava.frustumCulled = false; g.add(lava);
-  // ash plume
-  const NA = 110, ap = new Float32Array(NA * 3);
-  const ag = new THREE.BufferGeometry(); ag.setAttribute('position', new THREE.BufferAttribute(ap, 3));
-  const am = new THREE.PointsMaterial({ map: softTex(), color: '#4a3530', size: 240, transparent: true, depthWrite: false, fog: false, opacity: 0 });
-  const ash = new THREE.Points(ag, am); ash.frustumCulled = false; ash.renderOrder = 3; g.add(ash);
+  // the ash: a thin dark plume that leans off downwind on any day, and grows to a column on an eruption night. One draw, moved by its shader
+  const plume = makePlume(cx, top, cz, { name: 'ember-ash', count: 190, life: 64, bow: 1, sky: 0.22, dark: 0.12, color: '#544c49', lean: 6 }), U = plume.uniforms, ash = plume.obj; ash.frustumCulled = false; scene.add(ash); ash.visible = false;
   // lightning in the plume
   const NB = 14, bp = new Float32Array(NB * 2 * 3), bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(bp, 3));
   const bm = new THREE.LineBasicMaterial({ color: '#e8e0ff', transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending });
   const bolt = new THREE.LineSegments(bg, bm); bolt.frustumCulled = false; g.add(bolt);
   // ash falling round the viewer
   const NF = 420, fp = new Float32Array(NF * 3), fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(fp, 3));
-  const fm = new THREE.PointsMaterial({ map: softTex(), color: '#8a827c', size: 0.22, transparent: true, depthWrite: false, opacity: 0 });
-  const fall = new THREE.Points(fg, fm); fall.frustumCulled = false; scene.add(fall); fall.visible = false;
+  const fm = new THREE.PointsMaterial({ map: flakeTex(), color: '#8a827c', size: 0.22, transparent: true, depthWrite: false, opacity: 0 }), FLAKE = new THREE.Color('#8b837d'), DAILY = 56;   // (DAILY: the flakes about you on an ordinary day)
+  const fall = new THREE.Points(fg, fm); fall.frustumCulled = false; scene.add(fall); fall.visible = false; fall.name = 'ember-fall';
   for (let i = 0; i < NF; i++) { fp[i * 3] = (hash1(i + 3) - 0.5) * 70; fp[i * 3 + 1] = hash1(i + 33) * 40; fp[i * 3 + 2] = (hash1(i + 333) - 0.5) * 70; }
-  let boltT = 0, boltNext = 2, flash = 0, seed = 1;
+  let boltT = 0, boltNext = 2, flash = 0, seed = 1, kf = 0, inside = false, look = 0; const was = new THREE.Vector3();
   return {
     flash: () => flash,
-    update(dt, t, k, view, dist, wind) {
+    ash, fall,
+    /** ground(x, z): the height of the land there (no ash falls in a cave). */
+    update(dt, t, k, view, dist, wind, ground) {
+      // the plume: how strong the wind is says how far it leans; k, how much comes out
+      ash.visible = dist < 9500;
+      if (ash.visible) {
+        const w = Math.min(wind.speed, 16), rise = (150 - 4 * w) * (1 - k) + 480 * k, run = ((60 + 26 * w) * (1 - k) + (260 + 26 * w) * k) / rise, h = Math.hypot(wind.x, wind.z) || 1;
+        plume.update(dt, t); plume.wind(wind.x / h * run, wind.z / h * run); U.uRise.value = rise; U.uSpread.value = 16 + 84 * k; U.uSize.value.set(13 + 82 * k, 74 + 216 * k); U.uA.value = 0.21 + 0.24 * k;
+        const f = k * (0.85 + 0.1 * Math.sin(t * 7.3)); U.uFire.value.setRGB(0.34 * f, 0.075 * f, 0.02 * f);
+      }
+      // the flakes: a few on the island on any day, more to leeward; a fall of them on an eruption night
+      const lee = dist < 700 ? sm(-0.5, 0.7, ((view.x - cx) * wind.x + (view.z - cz) * wind.z) / Math.max(1, Math.hypot(view.x - cx, view.z - cz) * Math.hypot(wind.x, wind.z))) : 0;
+      if ((look -= dt) <= 0) { look = 0.4; inside = dist < 700 && !!ground && view.y < ground(view.x, view.z) - 0.5; }
+      const want = view.y < SEA.y || SHARED.indoors.value > 0.5 || inside ? 0 : Math.max(k * (1 - sm(1200, 3200, dist)), (0.5 + 0.5 * lee) * (1 - sm(470, 640, dist)));
+      kf += clamp(want - kf, -dt * 1.5, dt * 1.5); fall.visible = kf > 0.02;
+      if (fall.visible) {
+        const n = Math.round(mix(DAILY, NF, sm(0, 0.6, k))), sc = mix(0.22, 0.36, k), R = 35, dx = view.x - was.x, dy = view.y - was.y, dz = view.z - was.z;
+        fm.size = mix(0.12, 0.17, k); fm.opacity = Math.min(0.85, 0.85 * kf); fm.color.copy(FLAKE).multiplyScalar(mix(1, 0.2, SHARED.night.value)); fg.setDrawRange(0, n);
+        fall.position.copy(view); fall.scale.setScalar(sc);   // (the box goes with the viewer, the flakes in it stay where they are in the air)
+        const ax = (wind.x * 1.5 * dt - dx) / sc, ay = -dy / sc, az = (wind.z * 1.5 * dt - dz) / sc, wrap = (v, lo, L) => v - L * Math.floor((v - lo) / L);
+        for (let i = 0; i < n; i++) {
+          fp[i * 3] = wrap(fp[i * 3] + ax + Math.sin(t + i) * 0.3 * dt, -R, 70); fp[i * 3 + 1] = wrap(fp[i * 3 + 1] + ay - dt * (0.45 + 0.4 * hash1(i)) / sc, -17, 40); fp[i * 3 + 2] = wrap(fp[i * 3 + 2] + az + Math.cos(t * 0.8 + i) * 0.3 * dt, -R, 70);
+        }
+        fg.attributes.position.needsUpdate = true;
+      }
+      was.copy(view);
       const on = k > 0.01 && dist < 9500;
-      g.visible = on; fall.visible = on && dist < 3200;
+      g.visible = on;
       if (!on) { flash = 0; return; }
       const fl = 0.85 + 0.1 * Math.sin(t * 7.3) + 0.05 * Math.sin(t * 17.1);
       const near = 0.2 + 0.8 * sm(90, 600, dist);   // up on the rim you are inside the glow: keep it from washing the view out
       glowM.opacity = (0.8 * k * fl + 0.4 * flash) * near; coreM.opacity = 0.9 * k * fl * (0.4 + 0.6 * near);
-      lm.opacity = Math.min(1, 1.3 * k); am.opacity = 0.72 * k * (0.3 + 0.7 * near);
+      lm.opacity = Math.min(1, 1.3 * k);
       for (let i = 0; i < NL; i++) {
         const per = 1.6 + 2.2 * lseed[i * 4], f = ((t / per + lseed[i * 4]) % 1), v = lseed[i * 4 + 2] * (0.6 + 0.4 * k), a = lseed[i * 4 + 1], r = lseed[i * 4 + 3];
         const tt = f * per, y = top + v * tt - 4.9 * tt * tt;
         lp[i * 3] = cx + Math.sin(a) * r * f * 2.2; lp[i * 3 + 1] = Math.max(top - 3, y); lp[i * 3 + 2] = cz + Math.cos(a) * r * f * 2.2;
       }
       lg.attributes.position.needsUpdate = true;
-      for (let i = 0; i < NA; i++) {
-        const f = ((t / 70 + hash1(i * 7.1)) % 1), h = 30 + 680 * f, s = 30 + 260 * f, a = hash1(i * 3.3) * TAU;
-        ap[i * 3] = cx + Math.sin(a) * s * hash1(i * 5.7) + wind.x * h * 0.6; ap[i * 3 + 1] = top + h; ap[i * 3 + 2] = cz + Math.cos(a) * s * hash1(i * 5.7) + wind.z * h * 0.6;
-      }
-      ag.attributes.position.needsUpdate = true;
       // lightning: a jagged bolt inside the plume every few seconds while it is going hard
       boltT += dt; flash = Math.max(0, flash - dt * 6);
       if (k > 0.5 && boltT > boltNext) {
@@ -612,19 +638,6 @@ function makeEruptionFX(scene) {
         bg.attributes.position.needsUpdate = true;
       }
       bm.opacity = flash > 0.5 ? 1 : flash * 1.6;
-      // ash fall: a box of flakes that follows the viewer and drifts down
-      const kf = k * (1 - sm(1200, 3200, dist));
-      fm.opacity = 0.75 * kf;
-      if (fall.visible) {
-        fall.position.set(view.x, view.y, view.z);
-        for (let i = 0; i < NF; i++) {
-          let y = fp[i * 3 + 1] - dt * (0.8 + 0.6 * hash1(i)); if (y < -12) y += 40; fp[i * 3 + 1] = y;
-          fp[i * 3] += (wind.x * 1.5 + Math.sin(t + i) * 0.2) * dt; fp[i * 3 + 2] += (wind.z * 1.5 + Math.cos(t * 0.8 + i) * 0.2) * dt;
-          if (fp[i * 3] > 35) fp[i * 3] -= 70; else if (fp[i * 3] < -35) fp[i * 3] += 70;
-          if (fp[i * 3 + 2] > 35) fp[i * 3 + 2] -= 70; else if (fp[i * 3 + 2] < -35) fp[i * 3 + 2] += 70;
-        }
-        fg.attributes.position.needsUpdate = true;
-      }
     },
   };
 }
@@ -774,15 +787,15 @@ export function createEmberpeak({ scene, world, state, player = null, log = null
   }
 
   // --- per frame
-  const wind = { x: 0, z: 0 }, view = new THREE.Vector3();
+  const wind = { x: 0, z: 0.6, speed: 5 }, view = new THREE.Vector3();
   let erSaid = 0, prevK = 0;
   api.update = (dt, t, focus, camera) => {
     CLOCK.day = state.g.day || 1; CLOCK.hour = state.hour();
     const k = CLOCK.force != null ? CLOCK.force : eruptionAt(CLOCK.day, CLOCK.hour); api.k = k;
     const dist = Math.hypot(focus.x - EMBER.x, focus.z - EMBER.z);
-    if (ocean && ocean.wind) { wind.x = Math.sin(ocean.wind.dir + Math.PI) * 0.6; wind.z = Math.cos(ocean.wind.dir + Math.PI) * 0.6; }
+    if (ocean && ocean.wind) { wind.x = Math.sin(ocean.wind.dir) * 0.6; wind.z = Math.cos(ocean.wind.dir) * 0.6; wind.speed = ocean.wind.speed ?? 5; }   // (wind.dir is the way it blows: the ash leaned into it)
     if (camera) view.copy(camera.position); else view.set(focus.x, focus.y ?? 0, focus.z);
-    fx.update(dt, t, k, view, dist, wind);
+    fx.update(dt, t, k, view, dist, wind, G);
     if (k > 0.05 && prevK <= 0.05 && dist < 8000 && t - erSaid > 30) { erSaid = t; ui.toast('Emberpeak is erupting', 'Ash is falling and the crater glows red. The sea round the island will run warm and cloudy until tomorrow evening.', true); }
     if (prevK > 0 && k === 0 && pk.built) refreshPicks();   // fresh glass appears
     prevK = k;

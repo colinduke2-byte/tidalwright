@@ -1263,19 +1263,19 @@ export function stats(root) {
 // over all of a plume below the horizon and cut it off along a straight line. It takes the haze as the land beside it does and is lit by the sky.
 const PLUME_VERT = /* glsl */`
   uniform float uT, uLife, uRise, uSpread, uPx, uA, uNight, uTwSea, uTwHzNear, uTwHzFar;
-  uniform vec2 uWind, uSize; uniform vec3 uCol;
+  uniform vec2 uWind, uSize; uniform vec3 uCol, uFire, uAsh;   // uAsh: how far it slows as it climbs (0..1), how much of the sky's colour it takes, how dark it goes at night; uFire: a glow from below
   varying vec4 vC;
   ${SKY_GLSL}
   ${HAZE_GLSL}
   void main() {   // position: x where in its life the puff starts, y and z numbers of its own
     float f = fract(uT / uLife + position.x), wob = sin(uT * 0.5 + position.y * 40.0 + f * 6.0) * 0.12 * f;
-    vec3 p = vec3((position.y - 0.5 + wob) * uSpread * (0.3 + f) + uWind.x * uRise * f * f, uRise * f, (position.z - 0.5 - wob) * uSpread * (0.3 + f) + uWind.y * uRise * f * f);
+    vec3 p = vec3((position.y - 0.5 + wob) * uSpread * (0.3 + f) + uWind.x * uRise * f * f, uRise * mix(f, 1.11 * (1.0 - exp(-2.3 * f)), uAsh.x), (position.z - 0.5 - wob) * uSpread * (0.3 + f) + uWind.y * uRise * f * f);
     vec4 wp = modelMatrix * vec4(p, 1.0), mv = viewMatrix * wp; vec3 cr = wp.xyz - cameraPosition;
     float hd = length(cr), d = max(-mv.z, 0.5), rw = mix(uSize.x, uSize.y, f) * (0.85 + 0.3 * position.y) * uPx * projectionMatrix[1][1] / d, r = clamp(rw, 1.5, 900.0);
     float hk = twAirK(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z;
     float foot = twFarHaze(hd, -cr.y / max(hd, 0.001), twAirK(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, 0.0)));
     float a = uA * smoothstep(0.0, 0.12, f) * (1.0 - smoothstep(0.35, 1.0, f)) * min(rw / r, 1.0) * smoothstep(1.0, 5.0, d) * (1.0 - foot) * smoothstep(uTwSea - 0.8, uTwSea + 0.1, cameraPosition.y);
-    vec3 c = mix(uCol, uHzCol, 0.25) * mix(1.0, 0.1, uNight) * (0.92 + 0.14 * position.z);
+    vec3 c = mix(uCol, uHzCol, uAsh.y) * mix(1.0, uAsh.z, uNight) * (0.92 + 0.14 * position.z) + uFire * exp(-7.0 * f);
     vC = vec4(mix(c, twHazeCol(cr / max(hd, 0.001)), clamp(hk, 0.0, 1.0)), a);
     gl_Position = a < 0.003 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv; gl_PointSize = r;
   }`;
@@ -1296,10 +1296,10 @@ export function plume(x, y, z, o = {}) {
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, rise / 2, 0), rise * (0.5 + (o.lean ?? Math.hypot(wx, wz))) + spread + s1);
   const m = new THREE.ShaderMaterial({ vertexShader: PLUME_VERT, fragmentShader: PLUME_FRAG, transparent: true, depthWrite: false, fog: false, toneMapped: false, uniforms: {
     uT: { value: 0 }, uLife: { value: o.life ?? 7 }, uRise: { value: rise }, uSpread: { value: spread }, uPx: { value: 300 }, uA: { value: o.opacity ?? 0.55 }, uNight: SHARED.night, uTwSea: SEA.u,
-    uWind: { value: new THREE.Vector2(wx, wz) }, uSize: { value: new THREE.Vector2(s0, s1) }, uCol: { value: new THREE.Color(o.color ?? '#f2f2ee') },
+    uWind: { value: new THREE.Vector2(wx, wz) }, uSize: { value: new THREE.Vector2(s0, s1) }, uCol: { value: new THREE.Color(o.color ?? '#f2f2ee') }, uFire: { value: new THREE.Color(0, 0, 0) }, uAsh: { value: new THREE.Vector3(o.bow ?? 0, o.sky ?? 0.25, o.dark ?? 0.1) },
     uHzCol: HAZE.hz, uZenCol: HAZE.zen, uGlowCol: HAZE.glow, uGlowK: HAZE.glowK, uBandK: HAZE.bandK, uSkySun: SHARED.sunDir, uIsleAir: HAZE.isle, uIsleTint: HAZE.isleTint, uHazeP: HAZE.p, uTwHzNear: HAZE.near, uTwHzFar: HAZE.far } });
   const pts = new THREE.Points(g, m); pts.position.set(x, y, z); pts.renderOrder = 3; pts.name = o.name ?? 'plume'; pts.onBeforeRender = plumePx;
-  return { obj: pts, update(dt, t) { m.uniforms.uT.value = t % 36000; }, wind(a, b) { m.uniforms.uWind.value.set(a, b); }, dispose() { g.dispose(); m.dispose(); } };
+  return { obj: pts, uniforms: m.uniforms, update(dt, t) { m.uniforms.uT.value = t % 36000; }, wind(a, b) { m.uniforms.uWind.value.set(a, b); }, dispose() { g.dispose(); m.dispose(); } };
 }
 
 // ───────────────────────── island scaffolding ─────────────────────────
