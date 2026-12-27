@@ -67,11 +67,11 @@ const SWAY_VS = `#include <begin_vertex>
   #endif
   transformed.x += sin(twPh) * aSway * 0.8 + sin(twPh * 2.3) * aSway * 0.15;
   transformed.z += cos(twPh * 0.9) * aSway * 0.5;`;
-const LOD_A = 80, LOD_B = 115;   // metres: the crowns' hand-over from leaf cards (near) to blobs (far), a dithered cross-fade
+const LOD_A = 80, LOD_B = 115;   // metres: the crowns' hand-over from many leaf cards (near) to few (far), a dithered cross-fade
 let MATS = null;
 function mats() {
   if (MATS) return MATS;
-  // Both canopy materials share the cut-away toward the camera and the dithered hand-over between near cards and far blobs (LOD_A to LOD_B metres)
+  // Both canopy materials share the cut-away toward the camera and the dithered hand-over between the near crowns and the far ones (LOD_A to LOD_B metres)
   const cut = (sh, far) => {
     sh.uniforms.uMgA = CUT.a; sh.uniforms.uMgB = CUT.b; sh.uniforms.uMgR = CUT.r;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uMgA; uniform vec3 uMgB; uniform float uMgR;')
@@ -88,37 +88,26 @@ function mats() {
           if (dz > keep * 1.05 + 0.08) discard;
         }`);
     // the solid heart of a leaf mass is what you see from under it: it carries the leaves' own drawing, and where it turns away from the eye it is
-    // cut out along the leaves, so its edge is foliage and not a slab. The far crowns (plain blobs) get the same from a sum of waves.
+    // cut out along the leaves, so its edge is foliage and not a slab. From afar it is only dark.
     // Wood in the leaf material (limbs, leaning trunks) keeps the colour of bark: the instance tint is a green
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        ${far ? '' : 'if (vLf.z > 1.5)'} { float gz = abs(dot(normalize(vTwNormal), normalize(vTwWorld - cameraPosition)));
-          ${far ? `vec3 w = vTwWorld; float fd = 1.0 - smoothstep(260.0, 420.0, length(w - cameraPosition));
-          float n = sin(w.x * 1.9 + 1.4 * sin(w.y * 2.3 + w.z)) + sin(w.y * 3.1 + 1.3 * sin(w.z * 1.7)) + sin(w.z * 2.2 + 1.2 * sin(w.x * 2.6 - w.y));
-          if (fd > 0.0 && n * fd > 0.35 + gz * 4.5) discard;
-          diffuseColor.rgb *= 1.0 + 0.16 * fd * n;`
-    : `vec2 q = (abs(vTwNormal.y) > 0.6 ? vTwWorld.xz : abs(vTwNormal.x) > abs(vTwNormal.z) ? vTwWorld.zy : vTwWorld.xy) * 0.62, f = fract(q);
+        ${far ? 'diffuseColor.rgb *= vLf.z > 1.5 ? 0.76 : 1.14;' : `if (vLf.z > 1.5) { float gz = abs(dot(normalize(vTwNormal), normalize(vTwWorld - cameraPosition)));
+          vec2 q = (abs(vTwNormal.y) > 0.6 ? vTwWorld.xz : abs(vTwNormal.x) > abs(vTwNormal.z) ? vTwWorld.zy : vTwWorld.xy) * 0.62, f = fract(q);
           vec4 lt = textureGrad(uLeafTex, vec2(0.5 + 0.5 * f.x, 0.25 + 0.25 * f.y), dFdx(q) * vec2(0.5, 0.25), dFdy(q) * vec2(0.5, 0.25));
           if (lt.a < 0.45 && gz < 0.6) discard;
-          diffuseColor.rgb *= mix(vec3(0.42), lt.rgb * 1.15, smoothstep(0.2, 0.6, lt.a));`} }
-        ${far ? '' : 'else if (vLf.z < 0.5) diffuseColor.rgb = dot(diffuseColor.rgb, vec3(0.4, 0.45, 0.15)) * vec3(1.32, 1.08, 0.8);'}`);
+          diffuseColor.rgb *= mix(vec3(0.42), lt.rgb * 1.15, smoothstep(0.2, 0.6, lt.a)); }
+        else if (vLf.z < 0.5) diffuseColor.rgb = dot(diffuseColor.rgb, vec3(0.4, 0.45, 0.15)) * vec3(1.32, 1.08, 0.8);`}`);
     // by day the leaves let light through: the underside of the wood glows a dull green instead of going black
-    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * vec3(0.62, 0.74, 0.30) * (1.0 - uNight) * (1.0 - clamp(vTwNormal.y * 0.5 + 0.5, 0.0, 1.0)) * ${far ? '0.35' : '(vLf.z > 0.5 ? 0.8 : 0.25)'};
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * vec3(0.62, 0.74, 0.30) * (1.0 - uNight) * (1.0 - clamp(vTwNormal.y * 0.5 + 0.5, 0.0, 1.0)) * (vLf.z > 0.5 ? ${far ? '0.3' : '0.8'} : 0.25);
         #include <opaque_fragment>`);
   };
   // near: leaf cards (foliage.js). Used by the lean trees, roofs and the Grandmother Tree, and by the crowns within LOD_B metres.
   const canopyF = foliageMaterial('mangrove-canopy', (sh) => cut(sh, false), [1.5, 6.5]), canopy = canopyF.mat;
   canopy.userData.depth = canopyF.depth;
-  // far: the old rounded blobs, cheap (60 triangles a crown)
-  const canopyFar = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'mangrove-canopy-far', onShader: (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS);
-    sh.uniforms.uNight = SHARED.night;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
-      .replace('#include <opaque_fragment>', `{ float lfUp = clamp(vTwNormal.y * 0.5 + 0.5, 0.0, 1.0);   // the same cool night lift as the leaf cards (foliage.js)
-          outgoingLight += diffuseColor.rgb * vec3(0.20, 0.34, 0.30) * uNight * (0.35 + 0.65 * lfUp) * 0.8; }
-        #include <opaque_fragment>`);
-    cut(sh, true);
-  } });
-  canopyFar.customProgramCacheKey = () => 'mangrove-canopy-far';
+  // far: the same leaf material on fewer, larger cards round three dark hearts (60 triangles a crown): the outline stays leaves, with sky between the
+  // tiers, and nothing changes its shape in the hand-over (they were smooth blobs, and read as balls from a boat)
+  const canopyFarF = foliageMaterial('mangrove-canopy-far', (sh) => cut(sh, true), [0, 0.01]), canopyFar = canopyFarF.mat;
+  canopyFar.userData.depth = canopyFarF.depth;
   // bark: streaked and ringed, with pale lichen above the tide, and a little light off the mud and the water so the shaded side is not black
   const bark = makeToonMaterial({ vertexColors: true, key: 'mangrove-bark', onShader: (sh) => {
     openSight(sh, [0.7, 2.0, 1]);   // the arching roots too
@@ -197,6 +186,12 @@ function rounded(g) {
   for (let i = 0; i < p.count; i++) { if (lf && lf.getZ(i) === 1) continue; const v = at.get(key(i)); const l = v.length(); if (l > 1e-4) n.setXYZ(i, v.x / l, v.y / l, v.z / l); }
   return g;
 }
+/** The tiers of a crown: middle x, y, z; half sizes; leaf cards near and far; the light green of its top; has it a limb and a solid heart. Metres on a tree 4.7 m to the fork. */
+const TIERS = [
+  [0.95, 4.75, 0.45, 2.15, 0.85, 1.75, 19, 6, LEAF1, true], [-1.35, 5.35, -0.35, 1.7, 0.8, 1.5, 15, 4, LEAF2, true], [0.2, 6.55, -0.35, 1.4, 0.8, 1.3, 13, 4, LEAF2, true],
+  [-0.35, 4.15, 1.95, 1.15, 0.55, 1.05, 7, 2, LEAF1, false], [1.55, 5.9, -1.35, 1.05, 0.55, 1.0, 7, 2, LEAF1, false],
+];
+const HEART = new THREE.OctahedronGeometry(1, 0);
 let GEO = null;
 function* geosG() {   // built once per session, a piece per step
   if (GEO) return GEO;
@@ -215,15 +210,15 @@ function* geosG() {   // built once per session, a piece per step
   // the trunk of a tall tree above the common 4.7 m: one unit-high tube, stretched per tree to reach up to its crown
   const tx = new Builder(5111);
   tx.add(tubeGeo([new V3(0, 0, 0), new V3(0.04, 0.5, 0.03), new V3(0, 1.0, 0)], [0.15, 0.12, 0.1], 4, false), null, (v) => lerpC(BARK, BARK_L, 0.2 + v.y * 0.5, tc));
-  // canopy: three squashed leaf masses (the instance colour shifts the green)
-  const crown = new Builder(5103), cr = crown.rng;
-  const crownFar = new Builder(5110);   // the same three masses as plain blobs, for the far crowns
-  for (let i = 0; i < 3; i++) {
-    const a = i * 2.1 + cr() * 0.6, d = 0.85 + cr() * 0.55, r = 1.5 + cr() * 0.5, y = 4.9 + cr() * 1.0;
-    crown.add(tubeGeo([new V3(0, 3.5, 0), new V3(Math.sin(a) * d * 0.55, 4.25, Math.cos(a) * d * 0.55), new V3(Math.sin(a) * d * 1.05, y - 0.35, Math.cos(a) * d * 1.05)], [0.12, 0.09, 0.06], 3, false), null, BARK);   // a limb into each mass
-    leafMass(crown, Math.sin(a) * d, y, Math.cos(a) * d, r * 1.25, r * 0.85, r * 1.25, 21, 4.1, 2.4, 4.3, 0.03, i === 1 ? LEAF2 : LEAF1);
-    crownFar.add(blobGeo(0, 0.28, crownFar.rng() * 40), M4(Math.sin(a) * d, y, Math.cos(a) * d, 0, crownFar.rng() * 6, 0, r * 1.25, r * 0.7, r * 1.25),
-      (v) => lerpC(LEAF0, i === 1 ? LEAF2 : LEAF1, (v.y - 4.1) / 2.4, tc), { jitter: 0.12, sway: (v) => Math.max(0, v.y - 4.3) * 0.03 });
+  // canopy: tiers (the instance colour shifts the green). A mangrove's crown is not a ball: flat leaf masses of different sizes stand at different
+  // heights on spreading limbs, with sky between them, each light on top and dark below
+  const crown = new Builder(5103), crownFar = new Builder(5110);   // near, and the same tiers with fewer and larger cards, for the far crowns
+  for (const [x, y, z, rx, ry, rz, n, m, hi, heart] of TIERS) {
+    if (heart) crown.add(tubeGeo([new V3(0, Math.min(3.5, y - 1.2), 0), new V3(x * 0.95, y - ry * 0.3, z * 0.95)], [0.12, 0.06], 3, false), null, BARK);   // a limb into each large mass
+    const sway = (v) => Math.max(0, v.y - 4.3) * 0.03, tone = (p, t, o) => { const u = (p.y - y) / ry * 0.5 + 0.5; lerpC(LEAF0, hi, u * 0.85 + (y - 4) * 0.1 + t * 0.4 - 0.1, tc); if (t > 0.9) tc.lerp(LEAF3, 0.35); return tc.multiplyScalar(0.66 + 0.5 * sm(0.05, 0.75, u)); };
+    if (heart) for (const [b, k, d] of [[crown, 0.74, 0], [crownFar, 0.7, 1]]) core(b, d ? HEART : blobGeo(0, 0.25, b.rng() * 40), M4(x, y - ry * 0.05, z, 0, b.rng() * 6, 0, rx * k, ry * k, rz * k), (v) => lerpC(LEAF0, hi, (v.y - y) / ry * 0.6 + 0.4, tc), { jitter: 0.12, sway });
+    cluster(crown, { c: new V3(x, y, z), rx, ry, rz, n, size: [1.0, 1.75], cells: ['bushy'], col: tone, sway, belly: 0.3, reach: 0.9 });
+    cluster(crownFar, { c: new V3(x, y, z), rx, ry, rz, n: m, size: [1.7, 2.6], cells: LEAFY, col: tone, sway, belly: 0.4, hole: 0.12, reach: 0.82, tilt: 1.1 });
   }
   // a tree leaning out over a canal: +z toward the far bank, its crown over the middle of the water about 11 m up
   const lean = new Builder(5104), lr = lean.rng;
@@ -310,9 +305,9 @@ function chunked(group, geo, material, items, name, cast, chunk = CHUNK) {
 }
 
 /**
- * Crowns with a level of detail: leaf cards (near, G.crown) and blobs (far, G.crownFar), one pair of instanced meshes per chunk. The hand-over is
+ * Crowns with a level of detail: many leaf cards (near, G.crown) and few large ones (far, G.crownFar), one pair of instanced meshes per chunk. The hand-over is
  * dithered per pixel in the shaders (LOD_A to LOD_B metres from the camera, no popping); lodUpdate() switches each mesh off when its whole chunk is
- * on the other side, so the cards cost nothing far away and the blobs nothing near.
+ * on the other side, so the cards cost nothing far away and the far crowns nothing near.
  */
 function chunkedLod(group, G, MT, items, name, cast, sets) {
   const near = chunked(group, G.crown, MT.canopy, items, name, cast), far = chunked(group, G.crownFar, MT.canopyFar, items, name + '-far', cast);
@@ -354,7 +349,7 @@ function nearSet(group, geo, mat, items, name, R) {
 }
 /**
  * The crowns' shadows: two sets drawn in the sun's shadow pass alone (lod.js shadowOnly), leaf cards within SHADE_NEAR of the focus, where the
- * dappling shows, and the plain blobs for the rest of the shadow map. Whole chunks of leaf cards cast before: up to 280 k triangles for the same shade.
+ * dappling shows, and the far crowns for the rest of the shadow map. Whole chunks of leaf cards cast before: up to 280 k triangles for the same shade.
  */
 const SHADE_NEAR = 34, _u = new V3(), _w = new V3(), UP = new V3(0, 1, 0);
 function shadeOf(group, G, MT, items) {
@@ -517,13 +512,16 @@ export function* dressForest(K, shp) {
     if (!em && ky > 0.6) ky += (0.25 + 0.95 * cf) * sm(0.15, 1.0, st.h) * sm(0.05, 0.45, deep(st)) * lowNear(st);
     const wide = (em ? 1.0 : (0.85 + 0.5 * q2) * (1 + 0.22 * Math.max(0, ky - 1))) * (ky < 0.7 ? 1.15 : 1), sx = wide * (0.9 + 0.2 * q3), sz = wide * (1.1 - 0.2 * q3);
     const young = q3 > 0.86, c = _c.setHSL(young ? 0.19 + 0.03 * q : 0.25 + 0.1 * (q2 - 0.3) + 0.02 * q, young ? 0.5 : 0.35 + 0.25 * q3, young ? 0.62 : 0.42 + 0.2 * q).clone();
-    if (ky > 1.12) trunkx.push({ x: st.x, y: st.y + 4.5 * st.s, z: st.z, ry: st.ry, s: st.s, sy: 5.1 * ky - 4.4 });
-    return { x: st.x, y: st.y, z: st.z, ry: st.ry, s: st.s, sx, sy: ky, sz, c, inner: st.inner };
+    // a tall tree is a crown carried high, not a tall crown (stretched from the foot, the high ones were balls): half of its height goes into the lift.
+    // It leans a little, each its own way, about the fork of its trunk (3.8 m on the common tree)
+    const sy = 0.5 + 0.5 * ky, lean = 0.05 + 0.15 * q2, up = (ky - sy) * 5.1 * st.s, a = (st.x * 0.73 + st.z * 0.41) % TAU, reach = 3.8 * sy * st.s * Math.sin(lean) - (em ? 0.05 * up : 0);
+    if (ky > 1.12) trunkx.push({ x: st.x, y: st.y + 4.5 * st.s, z: st.z, ry: a, tilt: em ? 0.05 : 0, s: st.s, sy: 5.1 * ky - 4.4 });
+    return { x: st.x - Math.sin(a) * reach, y: st.y + up, z: st.z - Math.cos(a) * reach, ry: a, tilt: lean, s: st.s, sx, sy, sz, c, inner: st.inner };
   });
   const rootsAll = stands.filter((s) => !s.lean).map((s) => ({ x: s.x, y: s.y, z: s.z, ry: s.ry, s: s.s, h: s.h }));
   const rootsShore = rootsAll.filter((r) => r.h < 0.6);   // far roots only where the water shows them; inland ones only near
   let tris = 0;
-  // (their shadows are cast by stand-ins, shadeOf: leaf cards close by, blobs further off, only what the sun's shadow map holds)
+  // (their shadows are cast by stand-ins, shadeOf: leaf cards close by, far crowns further off, only what the sun's shadow map holds)
   // crowns at the water's edge cast shadows on it; inland ones would only shade other leaves, so they do not
   const lodSets = [];
   tris += chunkedLod(group, G, MT, crowns.filter((c) => !c.inner), 'mangrove-crown', false, lodSets).tris;
