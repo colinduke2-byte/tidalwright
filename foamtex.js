@@ -105,3 +105,6 @@ export function createWisps(N, { size = 1, name = '', night = { value: 0 } } = {
   mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.visible = false; mesh.name = name;
   return { mesh, pos, vel, life, uniforms, touch(alive) { if (alive > 0 || mesh.visible) aP.needsUpdate = aL.needsUpdate = true; mesh.visible = alive > 0; } };
 }
+
+/** The breakers round a lone rock: surf.js puts its surfRing here once the surf is made. (An island cannot import surf.js itself: surf.js and ocean.js load each other.) */
+export const SURF_RING = { make: null };
