@@ -415,10 +415,12 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   // (looking over a roof or a boulder: its edge may not come between the lens and the middle of him either: his own, not the point beside his shoulder)
   const waist = new THREE.Vector3(), head = new THREE.Vector3();
   const waistFraction = (c, n) => clearFraction(waist.set(player.position.x, pivotS.y - 0.7, player.position.z), c, n * 2);
+  let openBack = false;   // (this frame there is room all the way behind him: tight() need not ask again)
   function tiltClear(pitch, yaw, dist) {
+    openBack = false;
     const l = Math.min(CLEAR_M, dist * 0.9), held = tiltT > 0;
     if (inRoom) return tiltT = 0;
-    const r0 = roomAt(pitch, yaw, held ? dist : l, held ? 14 : 8); if (r0 >= (held ? dist : l) - 0.01) return tiltT = 0;
+    const r0 = roomAt(pitch, yaw, held ? dist : l, held ? 14 : 8); if (r0 >= (held ? dist : l) - 0.01) { openBack = l >= TIGHT[1]; return tiltT = 0; }
     if (held && pitch + tiltT <= TILT_TOP && roomAt(pitch + tiltT, yaw, l, 8) >= l - 0.01) return tiltT;
     let best = 0, room = Math.max(3, Math.min(r0, l) + 0.8); if (room >= l) return tiltT = 0;
     for (const t of TILTS) { if (pitch + t > TILT_TOP) break; const r = roomAt(pitch + t, yaw, l, 8); if (r >= l - 0.01) return tiltT = t; if (r > room) { room = r + 0.4; best = t; } }
@@ -442,8 +444,8 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   /** Moves camPos to the place beside him, by tightK; tAt is then the point the lens looks at. p: the view's tilt, dist: the open boom. */
   function tight(dt, on, p, to, dist) {
     const c = Math.cos(p), dx = Math.sin(camYaw) * c, dy = -Math.sin(p), dz = Math.cos(camYaw) * c, rx = -Math.cos(camYaw), rz = Math.sin(camYaw), l = Math.min(TIGHT[1], dist); let want = 0;
-    if (on) { const r = roomAt(to, camYaw + Math.PI, l, 12); want = 1 - smooth01((r - TIGHT[0]) / (TIGHT[1] - TIGHT[0])); }
-    if (first) tightK = want; else { const d = want - tightK; tightK = Math.abs(d) < 0.002 ? want : tightK + clamp(d * Math.min(1, dt * (d > 0 ? 9 : 3)), -tStep * dt, tStep * dt); }
+    if (on && !openBack) { const r = roomAt(to, camYaw + Math.PI, l, 12); want = 1 - smooth01((r - TIGHT[0]) / (TIGHT[1] - TIGHT[0])); }
+    openBack = false; if (first) tightK = want; else { const d = want - tightK; tightK = Math.abs(d) < 0.002 ? want : tightK + clamp(d * Math.min(1, dt * (d > 0 ? 9 : 3)), -tStep * dt, tStep * dt); }
     if (tightK <= 0) { SHARED.bodyNear.value.x = 0; tHold = 0; tDown = 0; tStep = 2; return; }
     head.set(player.position.x, pivotS.y, player.position.z); const far = Math.min(3, l); tEnd.set(head.x - dx * far, head.y, head.z - dz * far); boxBoom = true; gatherBoxes(head, tEnd);
     let a = besideHim(tSide, rx, rz, dx, dy, dz, far), reach = tReach, room = tRoom; tHold += dt;
@@ -453,7 +455,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     boxBoom = false; const b = Math.max(0.15, room - 0.08);   // (what blocks it is counted 0.15 m thicker than it is)
     if (first || tightK < 0.02) { tS = s; tB = b; tHead.copy(head); }
     else { tS += (s - tS) * Math.min(1, dt * 7); tOut = b < tB - 1e-3 ? 0 : tOut + dt; if (b < tB) tB += Math.max((b - tB) * Math.min(1, dt * 14), -dt * 18); else if (tOut > 0.35) tB += (b - tB) * Math.min(1, dt * 3); const k = Math.min(1, dt * 16); tHead.x += (head.x - tHead.x) * k; tHead.y += (head.y - tHead.y) * k; tHead.z += (head.z - tHead.z) * k; if (tHead.distanceToSquared(head) > 4) tHead.copy(head); }
-    const e = smooth01(tightK), g = 1 - smooth01((tB - 0.25) / 0.3);   // (g: right up against him all of him goes, not just what is nearest: belt and buttons would hang in the air)
+    const e = smooth01(tightK), g = 1 - smooth01((tB - 0.72) / 0.12);   // (g: right up against him all of him goes, not just what is nearest: belt and buttons would hang in the air)
     SHARED.bodyNear.value.set(tightK, lerp(BODY_NEAR[0], 1.7, g), lerp(BODY_NEAR[1], 2.3, g));
     tAt.set(tHead.x + rx * tS, tHead.y + tightUp(tB), tHead.z + rz * tS);   // (the point beside his head)
     tEnd.set(tAt.x - dx * tB, tAt.y - dy * tB, tAt.z - dz * tB); tStep = 5 / Math.max(0.5, camPos.distanceTo(tEnd)); camPos.lerp(tEnd, e);
