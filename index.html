@@ -694,6 +694,7 @@ let living = null;
 Promise.all([import('./whalefall.js'), import('./settlers.js')]).then(([W, S]) => { living = { fall: homeBound('whalefall.js', W.createWhaleFall({ scene, world, state, player, boat, ocean, camera, cam, net, journal })), settlers: homeBound('settlers.js', S.createSettlers({ scene, world, state, player, camera, net, journal, weather })) }; window.__tw.whalefall = living.fall; window.__tw.settlers = living.settlers; })
   .catch((e) => console.error('living: ' + e.message));
 // Phase 7 traders (traders.js): the trading ships at sea, hailed with E. town.js stops drawing its own sails once this is there.
+let townJobs = null; import('./townjobs.js').then((m) => { townJobs = homeBound('townjobs.js', m.createTownJobs({ scene, state, world, boat, player, net, ocean, weather, missions })); window.__tw.townJobs = townJobs; }).catch((e) => console.error('townjobs.js: ' + e.message));   // the jobs of the towns and tides
 let traders = null;
 import('./traders.js').then((m) => m.createTraders({ scene, world, state, player, boat, ocean, camera, net })).then((T) => { traders = homeBound('traders.js', T); })
   .catch((e) => console.error('traders.js: ' + e.message));
@@ -1032,7 +1033,7 @@ function step(dt) {
   town.update(dt, t); barks.update(dt);
   outposts.update(dt, t, focus); travel.update(dt, t); trade.update(dt); stalls.update(dt, t, focus); shoreyards.update(dt, t, focus); if (homestead) homestead.update(dt, t, focus); integ.update(dt); tips.update(dt);   // Phase 6 travel; integrate.js; discover
   home.update(dt, t, focus);
-  missions.update(dt); returnVoyage.update(dt);
+  missions.update(dt); returnVoyage.update(dt); if (townJobs) townJobs.update(dt, t);
   cooking.update(dt);
   skills.update(dt); charLooks.update(dt);   // char
   if (people) people.update(dt, t);   // villagers.js and rescues.js (Phase 6 people)
