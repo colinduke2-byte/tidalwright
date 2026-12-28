@@ -44,6 +44,11 @@ export const SURF = {
   setLow: 0.55,            // strength in the lull between sets (of the set's)
   jitter: 0.18,            // the break moves this share of a period along the reef, so the whole crest never breaks at once
   ends: 3,                 // stations at each end of a line that fade in and out
+  // the ring round a rock that stands in the sea (surfRing) also keeps a wash at its foot in fair weather, when the breakers are low and lie flat under a boat's
+  // eye: from calm[1] m of swell and more there is none (the breakers are all there is), under calm[0] all of it. wash: how much of the water is white at
+  // the rock, and farther out; climb: how far up the rock the surge heaps, out: how far
+  // the ribbon stands farther off then (the drawn rock bulges past its contour) (m)
+  calm: [1.4, 2.3], wash: [0.62, 0.3], climb: 0.6, out: 2.4,
   dive: 0.75,              // seen from under water the surf is this much fainter (the surface hides most of it)
   maxTris: 20000, maxMeshes: 3,   // the budget: triangles and draw calls in any view (docs/SHOWCASE-REVIEW.md, agent C)
   // Crest lines of the coral reef sites (corals.js REEF_SPOTS), in each site's own frame (s seaward of the spot, u along):
@@ -125,7 +130,7 @@ function splitRuns(pts) {
 
 // ───────────────────────── The breaker ribbons ─────────────────────────
 // Per vertex: position = the crest station moved s along its seaward normal, at sea level (the shader puts it on the
-// water); aSurf = (s, metres along the crest, break strength 0..1, crest depth m); aSurfN = the station's seaward normal.
+// water); aSurf = (s, metres along the crest, break strength 0..1, crest depth m, negative on a ring: the calm wash); aSurfN = the station's seaward normal.
 function ribbonGeometry(lines) {
   const R = SURF.rows.length, pos = [], att = [], nrm = [], idx = [];
   let along = 0, stations = 0;
@@ -198,7 +203,7 @@ function surfMaterial(ocean) {
         {
           vec2 p0 = (modelMatrix * vec4(transformed, 1.0)).xz;
           float s = aSurf.x; twField(p0);
-          vec2 cyc = twSurfCycle(p0 - aSurfN * s, aSurfN, aSurf.y, aSurf.z, aSurf.w);
+          vec2 cyc = twSurfCycle(p0 - aSurfN * s, aSurfN, aSurf.y, aSurf.z, abs(aSurf.w));
           float x = cyc.x, K = cyc.y, hs = twSurfHs();
           vec3 d = vec3(0.0);
           for (int i = 0; i < NWS; i++) {   // ride the swell as the water does
@@ -218,8 +223,11 @@ function surfMaterial(ocean) {
           float bore = exp(-(s - sF) * (s - sF) / 2.0) * (1.0 - smoothstep(0.4, 1.0, x)) * step(0.2, x);
           d.y += K * hs * (uSurfC.x * lip + uSurfC.y * spl + uSurfC.z * bore) + uSurfC.w;
           d.xz -= aSurfN * (K * hs * uSurfC.x * lip * 0.5);   // the lip leans landward as it pitches
+          float cw = (1.0 - smoothstep(${SURF.calm[0].toFixed(2)}, ${SURF.calm[1].toFixed(2)}, hs)) * step(aSurf.w, 0.0);   // the wash of a fair day (a negative depth marks a ring)
+          d.y += cw * ${SURF.climb.toFixed(2)} * (0.62 + 0.38 * sin(6.2831853 * x + 0.9 * sin(aSurf.y * 0.09))) * (1.0 - smoothstep(-5.0, -2.2, s));   // it heaps against the rock and sinks again
+          d.xz += aSurfN * (cw * ${SURF.out.toFixed(2)});
           transformed += d;
-          vSurf = vec4(s, aSurf.y, K, 0.0); vSurfX = x; vSurfHs = hs;
+          vSurf = vec4(s, aSurf.y, K, cw); vSurfX = x; vSurfHs = hs;
         }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -230,7 +238,8 @@ ${FOAM_GLSL}`)
         float s = vSurf.x, along = vSurf.y, K = vSurf.z, x = vSurfX;
         // the foam is the sea's own (foamtex.js), streaming landward with the bore; what follows is how much of the water is white
         float sF = mix(0.6, -uSurfB.w, pow(smoothstep(0.2, 1.0, x), 0.75)), fp = max(fwidth(along), fwidth(s)) * 0.7;
-        float fc0 = twFoamTex(vec2(along, s * 1.3 - x * 6.0)).x;
+        float cw = vSurf.w, br = sin(6.2831853 * x);   // the calm wash: it does not run in, it rises and sinks against the rock
+        vec4 ft = twFoamTex(mix(vec2(along, s * 1.3 - x * 6.0), vec2(along, s * 1.15 - 0.45 * br), cw)); float fc0 = ft.x;
         // the lip and the plunge: white across the crest
         float lipW = smoothstep(0.08, 0.17, x) * (1.0 - smoothstep(0.3, 0.46, x)) * (1.0 - smoothstep(1.0, 3.0, abs(s - 0.4)));
         // the bore's leading roll, solid at first and breaking up as it runs in
@@ -240,6 +249,11 @@ ${FOAM_GLSL}`)
         // a little foam always lies on a working crest (from the last break), more in a big sea
         float rest = (1.0 - smoothstep(0.0, 2.6, abs(s + 1.2))) * 0.28 * smoothstep(0.1, 0.6, K);
         float a = max(max(lipW, front), max(trail, rest)) * min(K * 1.15, 1.0);
+        if (cw > 0.0) {   // a skirt of foam at the waterline, its rim wandering and breathing with the swell, and loose lace beyond it
+          float rim = -0.7 + 0.8 * br + 2.2 * (ft.z - 0.5);
+          float skirt = 1.0 - smoothstep(-1.1, 1.1, s - rim), lace = (1.0 - smoothstep(-0.5, 2.6, s)) * smoothstep(0.35, 0.75, ft.w);
+          a = max(a, cw * max(skirt * mix(${SURF.wash[1].toFixed(2)}, ${SURF.wash[0].toFixed(2)}, 1.0 - smoothstep(-4.2, -1.2, s)), lace * ${(SURF.wash[1] * 0.8).toFixed(2)})) * mix(1.0, smoothstep(-6.2, -4.6, s), cw);   // (thin at its upper rim, and nothing inside the rock)
+        }
         a *= smoothstep(uSurfD.w, uSurfD.w + 3.0, s) * (1.0 - smoothstep(1.6, 3.2, s));   // both ends of the ribbon fray out
         a = twFoam(fc0, min(a, 0.96), 0.18, fp);
         a *= 1.0 - uSurfD.z * uDiveS;
@@ -266,7 +280,7 @@ export function surfRing(lines, H, { off = 4, step = 2.4, depth = 0.5, k = 1.9 }
     const mean = (A, i) => { let x = 0, z = 0; for (let q = -2; q <= 2; q++) { const p = A[(i + q + m) % m]; x += p[0]; z += p[1]; } return [x / 5, z / 5]; };   // (the ring runs smoothly past the small notches)
     const nrm = raw.map(([x, z]) => { const gx = H(x - e, z) - H(x + e, z), gz = H(x, z - e) - H(x, z + e), l = Math.hypot(gx, gz) || 1; return [gx / l, gz / l]; }), pts = [];
     for (let i = 0; i < m + 6; i++) {   // (its two ends fade over one another, so it closes)
-      const c = mean(raw, i % m), v = mean(nrm, i % m), l = Math.hypot(v[0], v[1]) || 1, nx = v[0] / l, nz = v[1] / l; pts.push({ x: c[0] + nx * off, z: c[1] + nz * off, nx, nz, depth, k: k * (0.75 + 0.25 * vnoise(i % m * 0.31, 2.5)) });
+      const c = mean(raw, i % m), v = mean(nrm, i % m), l = Math.hypot(v[0], v[1]) || 1, nx = v[0] / l, nz = v[1] / l; pts.push({ x: c[0] + nx * off, z: c[1] + nz * off, nx, nz, depth: -depth, k: k * (0.75 + 0.25 * vnoise(i % m * 0.31, 2.5)) });
     }
     out.push({ pts });
   }
