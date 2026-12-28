@@ -67,6 +67,7 @@ const PIN = {   // (the four 2400 s outputs pinned anew when the overcast deck b
 };
 if (ONE) PIN.coral = [['47f48848f3b305fa', '75c3a16b717e1281'], ['6f4365d9ea22716e', '8593e708028786a6']];   // the same cells over the same places, in the one sea's metres (and its fog bank)
 const got = { home: [], coral: [] };
+const { BREEZE } = await import('../../windfield.js'), lands = { ...BREEZE.lands }; for (const k in BREEZE.lands) delete BREEZE.lands[k];   // (the second home place lies off Whalebone: the pins hold with the sea breeze taken out, tests/wx/breeze-node.mjs has the breeze)
 for (const [name, pkg, places] of [['home', HOME, [{ x: 300, z: -600 }, { x: 900, z: 5200 }]], ['coral', CORAL, [{ x: 0, z: 0 }, { x: 5200, z: 300 }].map((p) => ({ x: p.x + shiftOf('coral-ringwater').x, z: p.z + shiftOf('coral-ringwater').z }))]]) {
   Rg.setRegion(pkg);
   places.forEach((p, i) => {
@@ -76,6 +77,7 @@ for (const [name, pkg, places] of [['home', HOME, [{ x: 300, z: -600 }, { x: 900
     ok(`${name} ${i + 1}: no snow, sea smoke, fall wind or air temperature anywhere in the run`, cold === 0, String(cold));
   });
 }
+Object.assign(BREEZE.lands, lands);
 got.sky = skyHash();
 if (PRINT) console.log(JSON.stringify(got));
 ok('home aurora nights (skyNight, 400 nights) hash as on main', got.sky === PIN.sky, got.sky);

@@ -158,6 +158,7 @@ export const MODULES = {
   'homestead-ui.js': ['home-bound', 'the Homestead page: a market tab and an outpost panel'],
   'homestead-text.js': ['home-bound', 'words only, and the switch that keeps the homestead off'],
   'home-perks.js': ['home-bound', 'pure rules over the save: what the Key\'s buildings do in play'],
+  'townjobs.js': ['home-bound', 'jobs with named places off the Key, Gullhaven, Ravenhithe and Brightwater'],
   'traders.js': ['home-bound', 'eight ships on rounds between the atlas islands (:211)'],
   'villagers.js': ['home-bound', 'people of the Key, mangrove, cays and whalebone'],
   'whalefall.js': ['home-bound', 'the whale fall off Whalebone'],

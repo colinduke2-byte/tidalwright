@@ -699,6 +699,7 @@ function placeWorld(w, at) {
     // was saved, in the water at the same place and depth with the breath as saved; anything else at the helm.
     const T = BOAT_TIERS[state.g.yard?.tier | 0] ?? BOAT_TIERS[0], hull = w.boat?.moved ? { bow: T.bow, stern: T.stern, draught: T.draught, ground: T.tune?.ground ?? 0.8 } : null;   // (a save from the old far seas)
     if (resumePlace(w.player, { player, boat, crew, cabins, world, dx, dz, hull }) !== 'helm' && Number.isFinite(w.player.facing)) cam.reset(player.facing);
+    charLooks.dressNow();   // (a save in the cold north: dressed for it before the first picture)
   } finally { state.worldApplied(); }   // state.js: a save asked for while loading (a load handler's) is written now, with this place
 }
 // the waves round the saved place are worked out while the title shows (wavefield.js), so that Continue does not do it in one frame
@@ -734,6 +735,7 @@ let living = null;
 Promise.all([import('./whalefall.js'), import('./settlers.js')]).then(([W, S]) => { living = { fall: homeBound('whalefall.js', W.createWhaleFall({ scene, world, state, player, boat, ocean, camera, cam, net, journal })), settlers: homeBound('settlers.js', S.createSettlers({ scene, world, state, player, camera, net, journal, weather })) }; window.__tw.whalefall = living.fall; window.__tw.settlers = living.settlers; })
   .catch((e) => console.error('living: ' + e.message));
 // Phase 7 traders (traders.js): the trading ships at sea, hailed with E. town.js stops drawing its own sails once this is there.
+let townJobs = null; import('./townjobs.js').then((m) => { townJobs = homeBound('townjobs.js', m.createTownJobs({ scene, state, world, boat, player, net, ocean, weather, missions })); window.__tw.townJobs = townJobs; }).catch((e) => console.error('townjobs.js: ' + e.message));   // the jobs of the towns and tides
 let traders = null;
 import('./traders.js').then((m) => m.createTraders({ scene, world, state, player, boat, ocean, camera, net })).then((T) => { traders = homeBound('traders.js', T); })
   .catch((e) => console.error('traders.js: ' + e.message));
@@ -1072,7 +1074,7 @@ function step(dt) {
   town.update(dt, t); barks.update(dt);
   outposts.update(dt, t, focus); travel.update(dt, t); trade.update(dt); stalls.update(dt, t, focus); shoreyards.update(dt, t, focus); if (homestead) homestead.update(dt, t, focus); integ.update(dt); tips.update(dt);   // Phase 6 travel; integrate.js; discover
   home.update(dt, t, focus);
-  missions.update(dt); returnVoyage.update(dt);
+  missions.update(dt); returnVoyage.update(dt); if (townJobs) townJobs.update(dt, t);
   cooking.update(dt);
   skills.update(dt); charLooks.update(dt);   // char
   if (people) people.update(dt, t);   // villagers.js and rescues.js (Phase 6 people)

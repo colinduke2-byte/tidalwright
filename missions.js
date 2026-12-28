@@ -8,6 +8,7 @@
 //   missions.rep / repTier / maxActive
 //   missions.addOfferSource({ id, offer(boardId) -> [job], check?(job) -> {ok,reason}, accepted?(job) })   jobs another module makes on the spot
 //                                      (starvoyage.js: the night voyage, only offered under a clear night sky); missions.fail(id)
+//   missions.addBoard(id, { name, short, x, z, r, far })   a board with only such jobs, opened by a person (townjobs.js: Ravenhithe, Brightwater)
 //   missions.peerCatch(speciesId, kg)  a friend in the session landed a fish (town.js reads it from their presence)
 //   missions.KINDS, MISSION_TYPES      the data (add a job type by adding an entry to MISSION_TYPES)
 //
@@ -316,8 +317,8 @@ export function createMissions({ state, world = null, boat = null, player = null
   import('./guides.js').then((m) => { extra.trails = m.TRAILS ?? (Array.isArray(m.PLACES) ? m.PLACES.map((p) => ({ id: p.id, place: p.id })) : null); }).catch(() => {});
 
   const boards = {
-    gull: { id: 'gull', name: 'Gullhaven harbour office', x: NaN, z: NaN, moorX: NaN, moorZ: NaN, size: [3, 6] },
-    home: { id: 'home', name: 'Driftwood Key notice board', x: NaN, z: NaN, moorX: NaN, moorZ: NaN, size: [2, 3] },
+    gull: { id: 'gull', name: 'Gullhaven harbour office', short: 'Gullhaven', x: NaN, z: NaN, moorX: NaN, moorZ: NaN, size: [3, 6] },
+    home: { id: 'home', name: 'Driftwood Key notice board', short: 'home dock', x: NaN, z: NaN, moorX: NaN, moorZ: NaN, size: [2, 3] },
   };
   if (world && world.dock) { const D = world.dock; boards.home.x = D.x + 1.6; boards.home.z = D.zroot - 1.5; boards.home.moorX = D.x; boards.home.moorZ = (D.zroot + D.zend) / 2; }
 
@@ -356,7 +357,7 @@ export function createMissions({ state, world = null, boat = null, player = null
   function offers(boardId) {
     const P = genParams(), key = `${boardId}:${P.seed}:${P.day}:${P.coop ? 1 : 0}${P.shared ? 's' : ''}:${has('wrecks') ? 1 : 0}${has('landmarks') ? 1 : 0}${has('critters') ? 1 : 0}${has('encounters') ? 1 : 0}${has('weather') ? 1 : 0}${has('events') ? 1 : 0}`;
     let list = cache.get(key);
-    if (!list) { list = generate(boardId, P); cache.set(key, list); if (cache.size > 12) cache.delete(cache.keys().next().value); }
+    if (!list) { list = boards[boardId].size ? generate(boardId, P) : []; cache.set(key, list); if (cache.size > 12) cache.delete(cache.keys().next().value); }
     const act = M().act, taken = M().taken;
     const out = list.filter((j) => !taken[j.id] && !act.some((a) => a.id === j.id) && solvable(j));
     for (const S of sources) { let l = []; try { l = S.offer(boardId) || []; } catch (e) { l = []; } for (const j of l) if (!taken[j.id] && !act.some((a) => a.id === j.id)) out.push({ ...j, src: S.id }); }
@@ -475,7 +476,7 @@ export function createMissions({ state, world = null, boat = null, player = null
   };
   function holdReach(boardId) {
     const B = boards[boardId]; if (!B || !boat || !Number.isFinite(B.moorX)) return !boardId;
-    return Math.hypot(boat.position.x - B.moorX, boat.position.z - B.moorZ) < 55;
+    return Math.hypot(boat.position.x - B.moorX, boat.position.z - B.moorZ) < (B.moorR || 55);
   }
   const matchCtx = {
     fresh: (it) => !it.loot && state.freshness(it) >= 0.7,
@@ -504,7 +505,7 @@ export function createMissions({ state, world = null, boat = null, player = null
   function accept(id, boardId) {
     const m = M(), list = offers(boardId), j = list.find((x) => x.id === id);
     if (!j) return { ok: false, reason: 'That job is no longer on the board.' };
-    if (j.tier > repTier() + 1) return { ok: false, reason: `This job needs more standing in Gullhaven: you are a ${REP_TIERS[repTier()].name.toLowerCase()}. Finish smaller jobs first.` };
+    if (j.tier > repTier() + 1 && !KINDS[j.k].open) return { ok: false, reason: `This job needs more standing in Gullhaven: you are a ${REP_TIERS[repTier()].name.toLowerCase()}. Finish smaller jobs first.` };
     if (m.act.length >= maxActive()) return { ok: false, reason: `You already have ${m.act.length} jobs, the most a ${REP_TIERS[repTier()].name.toLowerCase()} can take. Finish or drop one first.` };
     if (j.coop && !has('session')) return { ok: false, reason: 'This job needs at least two players in the same game.' };
     const src = j.src ? sources.find((S) => S.id === j.src) : null;
@@ -529,6 +530,7 @@ export function createMissions({ state, world = null, boat = null, player = null
     if (!K.deliver) return { ok: false, reason: 'This job finishes by itself when you do it.' };
     if (boardId && j.b !== boardId && j.b === 'gull') return { ok: false, reason: 'This job is for Gullhaven. Deliver it at the harbour office there.' };
     if (boardId && j.b !== boardId && j.b === 'home') return { ok: false, reason: 'This job is for Driftwood Key. Deliver it at the notice board on the home dock.' };
+    if (boardId && j.b !== boardId && boards[j.b].far) return { ok: false, reason: `This job is for ${boards[j.b].short}. Deliver it there.` };
     const P = progress(j, boardId);
     if (!P.ready) {
       if (j.byHour != null && state.hour() >= j.byHour) return { ok: false, reason: 'Too late: the storm is here and the market has closed.' };
@@ -537,8 +539,8 @@ export function createMissions({ state, world = null, boat = null, player = null
     }
     // take what is needed, freshest and smallest-sufficient first
     const take = []; let have = 0; const need = K.need(j);
-    const sorted = P.items.slice().sort((a, b) => (j.k === 'kg' || j.k === 'weather' ? b.weight - a.weight : a.weight - b.weight));
-    for (const it of sorted) { if (have >= need - 1e-6) break; take.push(it.id); have += j.k === 'kg' || j.k === 'weather' ? it.weight : 1; }
+    const sorted = P.items.slice().sort((a, b) => (j.k === 'kg' || j.k === 'weather' || K.byKg ? b.weight - a.weight : a.weight - b.weight));
+    for (const it of sorted) { if (have >= need - 1e-6) break; take.push(it.id); have += j.k === 'kg' || j.k === 'weather' || K.byKg ? it.weight : 1; }
     state.removeFish(take);
     return complete(j);
   }
@@ -554,7 +556,7 @@ export function createMissions({ state, world = null, boat = null, player = null
     if (j.bonus) { const r = grantRare(true); if (r) extras.push(r); }
     for (const R of RARE_REWARDS) if (m.rep >= R.at && !m.got.includes(R.id)) { const r = grantRare(false, R.id); if (r) extras.push(r); }
     const up = repTier() > before ? `You are now a ${REP_TIERS[repTier()].name.toLowerCase()} in Gullhaven.${repTier() >= 2 ? ' The harbour master trusts you with larger consignments.' : ''}` : '';
-    toast(`Job done: <b>${esc(j.title)}</b><span>${j.pay} coins · reputation +${j.rep}${up ? ' · ' + esc(up) : ''}${extras.map((e) => '<br>' + esc(e)).join('')}</span>`);
+    toast(`Job done: <b>${esc(j.title)}</b><span>${j.pay} coins${j.rep ? ` · reputation +${j.rep}` : ''}${up ? ' · ' + esc(up) : ''}${extras.map((e) => '<br>' + esc(e)).join('')}</span>`);
     state.emit('mission', 'done', j);
     state.emit('change'); state.save && state.save();
     void quiet;
@@ -669,7 +671,7 @@ export function createMissions({ state, world = null, boat = null, player = null
     if (a === 'close') return closeBoard();
     if (voyages && a.startsWith('rv-')) { const r = voyages.act(a, d, at); note = r ? r.note : ''; noteBad = !!(r && r.bad); return render(); }   // returnvoyage.js
     if (a === 'tab') { tab = d.tab; note = ''; return render(); }
-    if (a === 'accept') { const r = accept(d.id, at); note = r.ok ? `Taken: ${r.job.title}. ${r.job.k === 'starvoyage' ? 'The compass and your position stay hidden until you arrive or give up (Give up, under Your jobs).' : KINDS[r.job.k].auto ? '' : `Deliver it here by the end of day ${r.job.due}.`}` : r.reason; noteBad = !r.ok; return render(); }
+    if (a === 'accept') { const r = accept(d.id, at); note = r.ok ? `Taken: ${r.job.title}. ${r.job.k === 'starvoyage' ? 'The compass and your position stay hidden until you arrive or give up (Give up, under Your jobs).' : KINDS[r.job.k].auto ? '' : KINDS[r.job.k].due ? `Deliver it here ${KINDS[r.job.k].due(r.job)}.` : `Deliver it here by the end of day ${r.job.due}.`}` : r.reason; noteBad = !r.ok; return render(); }
     if (a === 'deliver') { const r = deliver(d.id, at); note = r.ok ? r.text : r.reason; noteBad = !r.ok; return render(); }
     if (a === 'drop') { const r = abandon(d.id); note = r.ok ? r.text : r.reason; noteBad = !r.ok; return render(); }
   }
@@ -685,7 +687,7 @@ export function createMissions({ state, world = null, boat = null, player = null
     return out.length ? `<div class="twb-quiet twb-on"><b>Coming up</b><br>${out.join('<br>')}</div>` : '';
   }
   function dueText(j) {
-    const d = j.due - state.g.day;
+    const d = j.due - state.g.day, own = KINDS[j.k]?.due?.(j); if (own) return own;   // (a job with an hour of its own: townjobs.js)
     if (j.k === 'starvoyage') {
       if (j.dl == null) return `${Math.round(j.budget / 60)} minutes to sail once you take it`;
       const left = Math.max(0, j.dl - ((state.g.day - 1) * DAY_SECONDS + state.g.time)), h = (j.dl % DAY_SECONDS) / DAY_SECONDS * 24;
@@ -695,7 +697,7 @@ export function createMissions({ state, world = null, boat = null, player = null
     return d <= 0 ? 'due today' : d === 1 ? 'due tomorrow' : `due day ${j.due} (${d} days)`;
   }
   function jobCard(j, mode) {
-    const P = mode === 'offer' ? null : progress(j, at), locked = mode === 'offer' && j.tier > repTier() + 1;
+    const P = mode === 'offer' ? null : progress(j, at), locked = mode === 'offer' && j.tier > repTier() + 1 && !KINDS[j.k].open;
     const stars = '<i class="on"></i>'.repeat(j.tier) + '<i></i>'.repeat(3 - j.tier);
     const where = j.k === 'courier' || j.k === 'starvoyage' ? ` · to ${esc(islandName(j.to))}` : '';
     const bonus = j.bonus ? '<em>Rare reward</em>' : j.coop ? '<em>Co-op</em>' : '';
@@ -709,16 +711,16 @@ export function createMissions({ state, world = null, boat = null, player = null
     const prog = P ? `<div class="twb-prog"><i style="width:${Math.round(clamp(P.have / P.need, 0, 1) * 100)}%"></i></div><span class="twb-ptxt">${esc(P.text)}</span>` : '';
     const hint = j.hint ? `<span class="twb-hint">${esc(j.hint)}</span>` : '';
     return `<div class="twb-card${locked ? ' locked' : ''}${P && P.ready && KINDS[j.k].deliver ? ' ready' : ''}"><div class="twb-main"><div class="twb-stars" title="Difficulty ${j.tier} of 3">${stars}</div>
-      <b>${esc(j.title)}</b>${bonus}<span>For ${esc(j.client)} · ${dueText(j)}${where}${j.b !== at && mode !== 'offer' ? ` · ${j.b === 'gull' ? 'Gullhaven' : 'home dock'} job` : ''}</span>${hint}${prog}</div>
-      <div class="twb-pay">${j.pay}<small> coins</small><small class="rep">+${j.rep} rep</small></div><div class="twb-btns">${btn}</div></div>`;
+      <b>${esc(j.title)}</b>${bonus}<span>For ${esc(j.client)} · ${dueText(j)}${where}${j.b !== at && mode !== 'offer' ? ` · ${esc(boards[j.b]?.short ?? '')} job` : ''}</span>${hint}${prog}</div>
+      <div class="twb-pay">${j.pay}<small> coins</small>${j.rep ? `<small class="rep">+${j.rep} rep</small>` : ''}</div><div class="twb-btns">${btn}</div></div>`;
   }
   function render() {
     if (!isOpen) return;
     const m = M(), B = boards[at], list = offers(at), T = REP_TIERS[repTier()], next = REP_TIERS[repTier() + 1];
     let body = '';
     if (tab === 'board') {
-      body = list.length ? list.map((j) => jobCard(j, 'offer')).join('') : `<p class="twb-empty">No more jobs today. New ones go up on the board every morning.</p>`;
-      body = whatsOn() + body;
+      body = list.length ? list.map((j) => jobCard(j, 'offer')).join('') : `<p class="twb-empty">${B.far ? 'No more work today. Ask again tomorrow.' : 'No more jobs today. New ones go up on the board every morning.'}</p>`;
+      if (!B.far) body = whatsOn() + body;
       if (net && net.mode === 'guest') body = `<p class="twb-quiet">This is the host's board: everyone in your game sees the same jobs. Pay goes to whoever takes and finishes a job.</p>` + body;
     } else if (tab === 'voyage') { body = voyages.html(at);
     } else if (tab === 'mine') {
@@ -732,8 +734,8 @@ export function createMissions({ state, world = null, boat = null, player = null
         <p class="twb-quiet">${m.done} jobs done for ${m.earned} coins. Rare rewards: ${RARE_REWARDS.map((R) => `${R.id === 'lure' ? 'a hand-made lure' : R.id === 'chart' ? 'an old chart' : 'free sail colours'} at ${R.at}${m.got.includes(R.id) ? ' (yours)' : ''}`).join(', ')}.</p>
         ${m.hist.length ? `<div class="twb-hist">${m.hist.map(([d, t, p]) => `<div><span>Day ${d}</span>${esc(t)}<b>${p}</b></div>`).join('')}</div>` : ''}`;
     }
-    const tabs = [['board', `Today's jobs (${list.length})`], ['mine', `Your jobs (${m.act.length} of ${maxActive()})`], ['rep', 'Standing']];
-    if (voyages && voyages.offered()) tabs.splice(1, 0, ['voyage', voyages.active() ? 'Your voyage' : 'A return voyage']);
+    const tabs = [['board', `Today's jobs (${list.length})`], ['mine', `Your jobs (${m.act.length} of ${maxActive()})`], ['rep', 'Standing']]; if (B.far) tabs.pop();   // (the standing is Gullhaven's)
+    if (!B.far && voyages && voyages.offered()) tabs.splice(1, 0, ['voyage', voyages.active() ? 'Your voyage' : 'A return voyage']);
     panel.innerHTML = `<div class="twb-head"><div><b>${esc(B.name)}</b><span>${esc(state.clockText())}</span></div><div class="twb-money">${state.g.money} coins</div>
       <button class="twb-x" data-act="close" aria-label="Close">Esc</button></div>
       <div class="twb-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${n}</button>`).join('')}</div>
@@ -772,7 +774,7 @@ export function createMissions({ state, world = null, boat = null, player = null
     if (sig === hudSig) return; hudSig = sig;
     hud.classList.toggle('off', hidden);
     if (hidden) return;
-    hud.innerHTML = (V ? `<h4>Your voyage</h4><div><b>${esc(V.title)}</b><span>${esc(V.text)}</span></div>` : '') + (rows.length ? `<h4>Jobs</h4>` : '') + rows.map(([j, P]) => `<div class="${P.ready ? 'ready' : ''}"><b>${esc(j.title)}</b><span>${esc(P.text)} · ${esc(dueText(j))}</span></div>`).join('')
+    hud.innerHTML = (V ? `<h4>Your voyage</h4><div><b>${esc(V.title)}</b><span>${esc(V.text)}</span></div>` : '') + (rows.length ? `<h4>Jobs</h4>` : '') + rows.map(([j, P]) => `<div class="${P.ready ? 'ready' : ''}"><b>${esc(j.title)}</b><span>${P.text ? esc(P.text) + ' · ' : ''}${esc(dueText(j))}</span></div>`).join('')
       + (m.act.length > 4 ? `<small>and ${m.act.length - 4} more (J, Jobs)</small>` : '');
   }
   const toastEl = document.createElement('div'); toastEl.className = 'twb-toast'; toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl);
@@ -789,7 +791,7 @@ export function createMissions({ state, world = null, boat = null, player = null
       html: () => {
         const m = M(), T = REP_TIERS[repTier()];
         return `<h3>Jobs and reputation</h3><p>${esc(T.name)} in Gullhaven: reputation ${m.rep}. ${m.done} jobs done for ${m.earned} coins.</p>`
-          + (m.act.length ? `<h4>Taken</h4><ul>${m.act.map((j) => { const P = progress(j); return `<li><b>${esc(j.title)}</b> for ${esc(j.client)}. ${esc(P.text)}, ${esc(dueText(j))}.${j.hint ? ' ' + esc(j.hint) : ''}</li>`; }).join('')}</ul>` : '<p>No jobs taken. The boards are at the Gullhaven harbour office and on the home dock.</p>')
+          + (m.act.length ? `<h4>Taken</h4><ul>${m.act.map((j) => { const P = progress(j); return `<li><b>${esc(j.title)}</b> for ${esc(j.client)}. ${P.text ? esc(P.text) + ', ' : ''}${esc(dueText(j))}.${j.hint ? ' ' + esc(j.hint) : ''}</li>`; }).join('')}</ul>` : '<p>No jobs taken. The boards are at the Gullhaven harbour office and on the home dock.</p>')
           + chains.map((C) => { const st = chainSteps(C); return st.length ? `<h4>${esc(C.title)}</h4><ul>${st.map((x) => `<li>${x.state === 'done' ? '<s>' : ''}<b>${esc(x.title)}</b>${x.state === 'done' ? '</s>' : ''}${x.state === 'active' ? ': ' + esc(x.text) : x.state === 'open' ? ' (not started)' : ''}</li>`).join('')}</ul>` : ''; }).join('')
           + (m.hist.length ? `<h4>Done</h4><ul>${m.hist.map(([d, t, p]) => `<li>Day ${d}: ${esc(t)} (${p} coins)</li>`).join('')}</ul>` : '');
       } });
@@ -798,6 +800,7 @@ export function createMissions({ state, world = null, boat = null, player = null
   const api = {
     update, openBoard, closeBoard, get isOpen() { return isOpen; }, boards,
     addVoyages(v) { voyages = v; }, addChain, get chains() { return chains.map((C) => ({ id: C.id, title: C.title, steps: chainSteps(C) })); },
+    addBoard(id, o) { if (!boards[id]) boards[id] = { id, x: NaN, z: NaN, ...o, moorX: o.x ?? NaN, moorZ: o.z ?? NaN, moorR: o.r, size: null }; }, genParams,
     setBoard(id, o) { const B = boards[id]; if (B) Object.assign(B, o); cache.clear(); },
     offers, active: () => M().act, accept, deliver, abandon, progress, complete: (id) => { const j = M().act.find((x) => x.id === id); return j ? complete(j) : null; },
     get rep() { return rep(); }, set rep(v) { M().rep = Math.max(0, v | 0); }, get repTier() { return repTier(); }, get maxActive() { return maxActive(); },

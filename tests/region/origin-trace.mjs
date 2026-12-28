@@ -176,16 +176,17 @@ for (const gust of [false, true]) {
   const W = createWeather({ scene, camera, ocean });
   W.update(1 / 30, 1, { x: 0, y: 0, z: 0 });
   const same = (a, b) => Math.abs(a.sigma - b.sigma) < 1e-12 && Math.abs(a.fog - b.fog) < 1e-12 && Math.abs(a.veer - b.veer) < 1e-12;   // ((x - 8192) + 8192 may round)
+  const { BREEZE } = await import('../../windfield.js'), noBreeze = (f) => { const L = BREEZE.lands; BREEZE.lands = {}; const o = f(); BREEZE.lands = L; return o; };   // (the sea breeze is laid over the cells: weather.at has it, the raw sample does not)
   let all = true, wet = 0;
   for (let i = 0; i < 60; i++) {
     const x = -7000 + i * 233.3, z = 6000 - i * 197.1, T = 900 + i * 377;
-    const home = W.at(x, z, T), raw = weatherSample(x, z, T, { sigma: 0, fog: 0, veer: 0 });
+    const home = W.at(x, z, T), raw = weatherSample(x, z, T, { sigma: 0, fog: 0, veer: 0 }), dry = noBreeze(() => W.at(x, z, T));
     O.shiftTo(8192, -4096);
     const away = W.at(x - 8192, z + 4096, T);
     O.setRegionFrame(8192, -4096);
     const own = W.at(x, z, T);   // a region at (8192, -4096) with the origin on it: its own coordinates are local
     O.setRegionFrame(0, 0); O.shiftTo(0, 0);
-    all = all && same(home, raw) && same(home, away) && same(home, own); wet += home.sigma > 0.06;
+    all = all && same(dry, raw) && same(home, away) && same(home, own); wet += home.sigma > 0.06;
   }
   ok('weather: the cells are read region-local, whatever the origin', all && wet > 3, `${wet} of 60 samples under a cell`);
   W.strike(); const s0 = W.lastStrike;
