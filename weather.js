@@ -41,7 +41,7 @@ import { audio as sharedAudio } from './audio.js';
 import { SHARED } from './shared.js';
 import { climate as regionClimate, worldHalf, islandNear, onWorldChange, islands as islandsNow } from './region.js';   // Phase 11 (2.5): the current region's climate (the atlas itself at home)
 import { PLACE } from './places.js';
-import { breezeAt, withBreeze } from './windfield.js';
+import { breezeAt, withBreeze, tripAt, withTrip, TRIP } from './windfield.js';
 import { ONE, climateAt, currentFog, turnAt, TURN, BASE_STORMY } from './oneworld.js';
 import { atHome } from './regiongate.js';
 import { createRogue } from './rogue.js';
@@ -751,7 +751,12 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   // The voyage (task 3.2): { v (normVoyage), fronts (routeFronts), remote (set by the host's snapshot) } or null for no voyage.
   let voy = null;
   // a local place: the cells read it region-local (task 1.1), the fronts globally
-  const sampleHere = (x, z, T, out) => sample(x + regionDX(), z + regionDZ(), T, out, voy ? voy.fronts : null, toGlobalX(x), toGlobalZ(z));
+  const sampleHere = (x, z, T, out) => fair(sample(x + regionDX(), z + regionDZ(), T, out, voy ? voy.fronts : null, toGlobalX(x), toGlobalZ(z)), tripK(x + regionDX(), z + regionDZ(), T));
+  // A new player's first trip has a fair wind and no squalls (windfield.js TRIP; firsthour.js says from when to when, in the save). A guest has the host's, never her own.
+  let hostTrip = null;
+  const tripNow = () => (isGuest() ? hostTrip : state && state.g && state.g.firstHour ? state.g.firstHour.wind : null);
+  const tripK = (x, z, when) => { const w = tripNow(); return w && !forced && atHome() ? tripAt(w, x, z, when) : 0; };
+  const fair = (o, k) => { if (k > 0) { o.sigma *= 1 - k; o.fog *= 1 - k; } return o; };
   const _fg = { sigma: 0, veer: 0 };
   /** The barometer's word about a voyage front coming to (x, z) within FRONTS.glass.ahead, or ''. Quiet once it is overhead. */
   function frontNote(x, z) {
@@ -877,7 +882,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       o.wind = BASE_SPEED * WIND_K(o.sigma) * (1 - 0.5 * o.fog) * (1 + o.fall);
       o.air = airAt(x + regionDX(), z + regionDZ(), when); o.snow = snowShare(o.air);
       delete o.fall; delete o.fallDir;
-      if (atHome()) { const w = breezy(x + regionDX(), z + regionDZ(), when, o.wind, BASE_DIR + o.veer, o.sigma, o.fog, o.gust); o.veer += w.dir - (BASE_DIR + o.veer); o.wind = w.speed; }
+      if (atHome()) { const w = breezy(x + regionDX(), z + regionDZ(), when, o.wind, BASE_DIR + o.veer, o.sigma, o.fog, o.gust); withTrip(w, tripK(x + regionDX(), z + regionDZ(), when)); o.veer += w.dir - (BASE_DIR + o.veer); o.wind = w.speed; }
       return o;
     },
     onWave(fn) { return rogue.onWave(fn); },
@@ -905,6 +910,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       FOCUS.x = fx; FOCUS.z = fz;
       if (forced) { tgt.sigma = FORCE[forced][0]; tgt.fog = FORCE[forced][1]; tgt.veer = forcedVeer; tgt.fall = 0; tgt.smoke = 0; }
       else sample(fx, fz, T, tgt, voy ? voy.fronts : null, toGlobalX(focus ? focus.x : 0), toGlobalZ(focus ? focus.z : 0));
+      const trip = tripK(fx, fz, T); fair(tgt, trip);
       if (tgt.fall > 0) fallDir = tgt.fallDir;
       air = airAt(fx, fz, T);
 
@@ -941,8 +947,8 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
         const pulse = 1 + 0.12 * cur.fall * Math.sin(t * TAU / 4.3) + 0.08 * cur.fall * Math.sin(t * TAU / 1.7 + 2);
         dir += fallTurn(cur.fall, fallDir, cur.veer + turn); speed *= (1 + cur.fall) * pulse; chopNow += 0.9 * cur.fall; capNow += 0.03 * cur.fall;
       }
-      if (!forced && atHome()) { const w = breezy(fx, fz, T, speed, dir, cur.sigma, cur.fog, cur.fall); dir = w.dir; speed = w.speed; }
-      ocean.setWeather?.({ turned: turn / TURN, windDir: dir, windSpeed: speed, wave: cur.wave, chop: chopNow, rain: cur.rain * (1 - 0.9 * cur.snow), cap: capNow,
+      if (!forced && atHome()) { const w = breezy(fx, fz, T, speed, dir, cur.sigma, cur.fog, cur.fall); withTrip(w, trip); dir = w.dir; speed = w.speed; }
+      ocean.setWeather?.({ turned: Math.max(turn / TURN, trip), windDir: dir, windSpeed: speed, wave: cur.wave, chop: chopNow, rain: cur.rain * (1 - 0.9 * cur.snow), cap: capNow,
         murk: 0.8 * cur.cloud * cur.cloud });
 
       lightning(dt, t);
@@ -999,6 +1005,8 @@ WET.inv.value = HULL.uHullInv.value; const z = HULL.uHullZ.value, L = z.y - z.x;
         const V = voy.v; if (!Array.isArray(snap.v)) snap.v = [0, 0, 0, 0, 0, 0, 0];
         const a = snap.v; a[0] = V.seed; a[1] = Math.round(V.from.x); a[2] = Math.round(V.from.z); a[3] = Math.round(V.to.x); a[4] = Math.round(V.to.z); a[5] = Math.round(V.T0 * 10); a[6] = Math.round(V.dir * 1000);
       } else if (snap.v !== undefined) delete snap.v;
+      // The fair wind of the host's first trip: [since, over since or 0], weather time. Only while there is one.
+      const w = tripNow(); if (w && Number.isFinite(w.a) && !(Number.isFinite(w.b) && T > w.b + TRIP.ease)) snap.w = [Math.round(w.a * 10) / 10, Number.isFinite(w.b) ? Math.round(w.b * 10) / 10 : 0]; else if (snap.w !== undefined) delete snap.w;
       return snap;
     },
     /** Co-op, guest: follow the host's weather. Safe with anything (bad data is ignored). */
@@ -1017,6 +1025,7 @@ WET.inv.value = HULL.uHullInv.value; const z = HULL.uHullZ.value, L = z.y - z.x;
       const est = guest.t + (simT - guest.at);
       rogue.apply(s.r, est, simT); spouts.apply(s.p);
       applyVoyage(s.v);
+      hostTrip = Array.isArray(s.w) && Number.isFinite(s.w[0]) ? { a: s.w[0], b: s.w[1] > 0 ? s.w[1] : null } : null;
       const l = s.l;
       if (Array.isArray(l) && l.length >= 5 && l.every(Number.isFinite) && l[0] !== L.seen) {
         L.seen = l[0];

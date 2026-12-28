@@ -24,6 +24,7 @@
 import { ISLANDS } from './atlas.js';
 import { setGuided } from './hour-flag.js';   // the shared flag the random world events consult
 import { CONTROLS } from './menu.js';
+import { DAY_SECONDS } from './state.js';
 import { UPGRADES, partFits, KIND_OF, slotCap } from './shipyard.js';
 
 export const TUNING = {
@@ -204,7 +205,16 @@ export function firstHourOf(g) {
   if (!STEP_BY[f.at]) f.at = STEP_IDS[0];
   for (const k of ['seen', 'said', 'nudged']) if (!f[k] || typeof f[k] !== 'object' || Array.isArray(f[k])) f[k] = {};
   f.gifts = f.gifts ? 1 : 0; f.rods = f.rods === 'fitted' || f.rods === 'stored' ? f.rods : 0; f.off = !!f.off; f.done = !!f.done; f.v = 1;
+  if (f.wind !== undefined && !(f.wind && Number.isFinite(f.wind.a))) delete f.wind;
   return f;
+}
+/** The fair wind of the first trip (windfield.js TRIP, blown by weather.js): from the step that sends her to Gullhaven until she is there, or the
+ *  guide ends or is turned off. f.wind = { a: since, b: over since } in weather time (s). */
+export function tripWind(g) {
+  const f = firstHourOf(g), on = f.choice === 'guided' && !f.done && !f.off && f.at === 'gull', now = ((g.day || 1) - 1) * DAY_SECONDS + (g.time || 0);
+  if (on && (!f.wind || Number.isFinite(f.wind.b))) f.wind = { a: now };
+  else if (!on && f.wind && !Number.isFinite(f.wind.b)) f.wind.b = now;
+  return f.wind || null;
 }
 /** "I know my way around", or the guide turned off before the end: the gifts, and the guide is over. */
 export function skipFirstHour(g, cat) {
@@ -431,7 +441,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
   function update(dt) {
     if (onTitle() || !state.g) { setGuided(false); show(''); showOffer(false); return; }
     const f = fh(), map = (get() || {}).map;
-    raiseFlag();
+    raiseFlag(); tripWind(state.g);
     if (map && map.point) map.point(f.choice === 'guided' && !f.done && !f.off && f.at === 'mark' && !map.blind ? GULL : null);   // the island the guide asks for is on the map by name
     if ((placeT -= dt) <= 0) { placeT = 0.25; if (offerOn || shown) place(); }   // at once when the key list comes back
     if ((syncT -= dt) <= 0) { syncT = TUNING.syncS; sync(); if (offerOn || shown) place(); }   // (the key strip changes with what you hold)
