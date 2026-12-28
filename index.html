@@ -178,7 +178,7 @@ import { prewarmGame, portraitWarm, prewarmWanted, createWarmer, homeWarm } from
 import { speciesShaderStandIns } from './fishrig.js';   // one hidden fish per swim mode, so the sea life's shaders are linked behind the card (the Set sail hitch)
 import { createInventoryUI } from './inventory-ui.js';
 import { createMarket } from './market.js';
-import { createMenu } from './menu.js';
+import { createMenu, testTools } from './menu.js';
 import { createBoatMarker } from './boat-marker.js';
 import { boatsound } from './boatsound.js';   // sound that follows the boat: water, hull, rig, sails (docs/AUDIO.md, Boat)
 import { createMap } from './map.js';
@@ -319,7 +319,7 @@ for (const k of ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelp
 }
 
 if (ONE) try { Object.assign(isleKinds, await farKinds()); } catch (e) { console.error(`The far islands: ${e.message}`); }   // the far islands stand in the same sea
-const errBox = document.getElementById('err');
+const errBox = document.getElementById('err'); errBox.hidden = !testTools();   // the text of an error is for a tester; everybody's goes to the beta's log (beta.js)
 window.addEventListener('error', (e) => { errBox.textContent += (e.message || e) + '\n'; });
 
 const renderer = new THREE.WebGLRenderer({ antialias: savedAntialias(), powerPreference: 'high-performance' });
@@ -445,9 +445,9 @@ const compass = createCompass({ camera, boat, player, ocean, state, map,
 const net = await createNet({ state, region: () => worldOf(REGION.id) });   // (4.1: every presence carries our region and origin; net.js converts places)
 seaDay.of = (day, time) => sharedDay(net, day, time, DAY_SECONDS);   // the tide goes by the host's day: a guest has the host's sea
 const lobby = createLobbyUI({ net, state, menu });
-// Demo testing: a pause-menu button that adds coins so the player can try boats and upgrades. Remove before release.
+// A pause-menu button that adds coins, to try boats and upgrades. Only with the test tools on (menu.js: Alt+Shift+C on the pause menu).
 menu.extras.push({
-  label: 'Add 100,000 test coins',
+  label: 'Add 100,000 test coins', show: (v) => v === 'pause' && testTools(),
   get sub() { return `For testing the demo. You have ${Math.round(state.g.money).toLocaleString('en-US')} coins.`; },
   run: () => { state.addMoney(100000); state.save(); menu.refresh(); },
 });

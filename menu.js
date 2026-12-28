@@ -189,6 +189,12 @@ refreshControls(); onBindingsChange(refreshControls);
 
 export function createMenu({ state, settings, renderer, canOpen = () => true }) {
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
+// The test tools (the coins button, error text on the screen) are for whoever tests the game: off unless this computer has them
+// switched on. Alt+Shift+C on the pause menu switches them, and the choice is remembered here.
+export const TEST_TOOLS_KEY = 'tidewright.testtools';
+export const testTools = () => { try { return localStorage.getItem(TEST_TOOLS_KEY) === '1'; } catch (e) { return false; } };
+const setTestTools = (on) => { try { if (on) localStorage.setItem(TEST_TOOLS_KEY, '1'); else localStorage.removeItem(TEST_TOOLS_KEY); } catch (e) { /* storage blocked: it stays off */ } const box = document.getElementById('err'); if (box) box.hidden = !testTools(); };
+
   const root = document.createElement('div'); root.className = 'twm'; root.id = 'twm';
   root.innerHTML = '<div class="twm-bg"></div><div class="twm-scroll"><section class="twm-col" role="dialog" aria-modal="true" aria-labelledby="twmH"></section></div>';
   const col = root.querySelector('.twm-col');
@@ -524,3 +530,6 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   render();
   return api;
 }
+    if (view === 'pause' && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC') {   // key-ok: the test tools' switch, told to nobody
+      e.preventDefault(); if (!e.repeat) { setTestTools(!testTools()); render(); toast(testTools() ? 'Test tools on' : 'Test tools off'); } return;
+    }
