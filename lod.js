@@ -10,6 +10,10 @@ import { SKYLINE } from './skyline.js';
 import { upTo } from './instup.js';
 import { twinMaterial } from './shared.js';
 
+// How far things keep their full shape, as a share of the usual distance: 1 on High and Ultra (nothing is changed by it then), less on Medium and Low
+// (settings.js applyFx). Read by the scatter and chunks here, the fish (sealife.js) and the reef's schools (reef-life.js).
+export const REACH_K = { k: 1 };
+
 
 /**
  * @param {object} o
@@ -51,7 +55,7 @@ export function createChunkedInstances(o) {
       const dx = x < c.x0 ? c.x0 - x : x > c.x1 ? x - c.x1 : 0;
       const dy = y < c.y0 ? c.y0 - y : y > c.y1 ? y - c.y1 : 0;
       const dz = z < c.z0 ? c.z0 - z : z > c.z1 ? z - c.z1 : 0;
-      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz) / REACH_K.k;
       if (d > farD) { c.im.visible = false; continue; }
       c.im.visible = true; shown++;
       const k = d <= fullD ? 1 : 1 - (1 - minK) * (d - fullD) / (farD - fullD);
@@ -377,7 +381,7 @@ export function lodSplit(im, lodGeo, o = {}) {
   mesh.count = 0; mesh.visible = false;
   const nm = im.instanceMatrix.array, nc = srcC ? im.instanceColor.array : null, fm = mesh.instanceMatrix.array, fc = srcC ? mesh.instanceColor.array : null;
   const stats = { n, near: n, far: 0, hid: 0, refreshes: 0 };
-  let lx = Infinity, lz = Infinity, hidden = false, nNear = n, nFar = 0, serial = -1;
+  let lx = Infinity, lz = Infinity, packedK = 1, hidden = false, nNear = n, nFar = 0, serial = -1;
   // what the land hides (skyline.js) goes behind the others in each array and is not drawn. Only a set that throws no shadow itself (shadowNear took
   // that over), or its shadow would go with it. reach: how far a plant or stone goes from its foot, blown by the wind too
   const land = !im.castShadow, reach = land ? new Float32Array(n) : null, where = new Uint8Array(n);
@@ -393,10 +397,10 @@ export function lodSplit(im, lodGeo, o = {}) {
     return k;
   }
   function pack(focus) {
-    lx = focus.x; lz = focus.z; serial = SKYLINE.serial;
+    lx = focus.x; lz = focus.z; serial = SKYLINE.serial; packedK = REACH_K.k; const kk = packedK * packedK, N2 = D2 * kk;
     const see = land && SKYLINE.ok; let hid = 0, same = im.userData.all !== undefined;
     for (let i = 0; i < n; i++) {
-      const q = i * 16, rx = srcM[q + 12] - lx, rz = srcM[q + 14] - lz, d2 = rx * rx + rz * rz, near = d2 < D2;
+      const q = i * 16, rx = srcM[q + 12] - lx, rz = srcM[q + 14] - lz, d2 = rx * rx + rz * rz, near = d2 < N2;
       if (!near && d2 > F2) { if (where[i] !== 4) { where[i] = 4; same = false; } continue; }
       const h = see && SKYLINE.hides(srcM[q + 12], srcM[q + 14], reach[i], srcM[q + 13] + reach[i]); if (h) hid++;
       const w = (near ? 0 : 1) + (h ? 2 : 0); if (where[i] !== w) { where[i] = w; same = false; }
@@ -413,6 +417,7 @@ export function lodSplit(im, lodGeo, o = {}) {
   /** may: false when others packed in this frame already (it then waits, unless it was never packed or has waited for long). Returns whether it packed. */
   function update(focus, may = true) {
     const dx = focus.x - lx, dz = focus.z - lz, d2 = dx * dx + dz * dz;
+    if (packedK !== REACH_K.k) { pack(focus); return true; }   // (another graphics setting: once)
     if (d2 < move * move && (!land || serial === SKYLINE.serial)) return false;
     if (!may && d2 < move * move * 2.25) return false;
     pack(focus); return true;

@@ -104,7 +104,7 @@ import { trailerWanted } from './trailer-rules.js';
 import { createFocusPause } from './focuspause.js';   // pause when the window loses focus (solo only)
 import { pauseHold, pauseRelease, pauseHolders } from './pause.js';   // the counted pause (Phase 14): holders take and give back their own hold
 import { followHostClock } from './coopclock-rules.js';   // a co-op guest's day and time follow the host's as one number
-import { createBench } from './bench.js';   // first launch: the graphics preset from a few seconds of frame times
+import { createBench, rendererOr } from './bench.js';   // first launch: the graphics preset from a few seconds of frame times; the card for a browser without WebGL2
 import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat, HULL } from './ocean.js';
@@ -282,7 +282,7 @@ if (ONE) try { Object.assign(isleKinds, await farKinds()); } catch (e) { console
 const errBox = document.getElementById('err');
 window.addEventListener('error', (e) => { errBox.textContent += (e.message || e) + '\n'; });
 
-const renderer = new THREE.WebGLRenderer({ antialias: savedAntialias(), powerPreference: 'high-performance' });
+const renderer = rendererOr(() => new THREE.WebGLRenderer({ antialias: savedAntialias(), powerPreference: 'high-performance' }));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
@@ -376,7 +376,7 @@ const mirror = createReflection({ renderer, scene, camera, ocean, land, sun, hem
 // The scene's matrices are brought up to date once here for the whole frame: the mirror (and the main pass, when told: post.render's
 // third argument) then draw without three walking the graph again. Nothing moves between prepass() and post.render().
 // The update skips hidden subtrees (lod.js updateShownMatrices, perf review 2 P2-01 a; shownMatrices.skip = false is the old one).
-const fx = { land, farShadow, mirror, seaDetail: ocean.seaDetail, prepass(force = false) { SKYLINE.check(camera); updateShownMatrices(scene); farShadow.update(focus, force); mirror.render(true); } };
+const fx = { land, farShadow, mirror, post, seaDetail: ocean.seaDetail, prepass(force = false) { SKYLINE.check(camera); updateShownMatrices(scene); farShadow.update(focus, force); mirror.render(true); } };
 settings.attachFx(fx);
 const stars = createStars({ scene, camera, sky, state });   // real night sky: catalogue stars, Milky Way, moon phases
 const market = createMarket({ scene, world, state, camera, boat });
@@ -772,7 +772,7 @@ const beta = createBeta({ state, menu, renderer, settings, get: () => window.__t
 const whatsNew = createWhatsNew({ state, menu, net });   // after the beta: "What's new" in the title and pause menus, and once per version after the title (whatsnew.js)
 const trailer = createTrailer({ camera, boat, ocean, cam, menu, state, wanted: trailerWanted(location.search) });   // ?trailer=1 only
 const focusPause = createFocusPause({ menu, net, state, photoMode, panelOpen, busy: () => !!(fishing && fishing.active) || !!(fly && fly.active) || player.charge > 0 || whatsNew.isOpen || beta.isOpen });
-const bench = createBench({ settings, state });   // first launch only (bench.js)
+const bench = createBench({ settings, state, renderer, busy: panelOpen });   // the start for this computer, and a gentle step down for a player who has not chosen (bench.js)
 const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyC', 'KeyL', 'KeyO', 'KeyG', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Digit1', 'Digit2', 'Digit3', 'Escape'];   // key-ok: tokens whose browser default (scrolling) is kept off
 const down = (k) => { if (k === 'Space' /* key-ok: the jump token */ && player.mode === 'helm') cam.diveView = !cam.diveView; keys.add(k); pressed.add(k); };
 window.addEventListener('keydown', (e) => { const ts = actionCodes(e.code); if (ts.some((k) => GAME_KEYS.includes(k))) e.preventDefault(); if (!e.repeat) for (const k of ts) down(k); });
@@ -1150,7 +1150,7 @@ function frameError(e) {
 }
 function frame(now) { requestAnimationFrame(frame); try { drawFrame(now); } catch (e) { frameError(e); } }
 function drawFrame(now) {
-  bench.sample(now);   // bench.js: first launch only
+  bench.sample(now);   // bench.js: only for a player who has not chosen a graphics setting
   if (settings.skipFrame(now)) return;   // settings.js: the frame limiter
   const frameMs = now - last, dt = Math.max(0, Math.min(frameMs / 1000, 1 / 20)); last = now;
   frameBudget.begin(frameGrant(frameMs));   // lod.js: 6 ms of building this frame at 60 Hz and slower (less on a faster screen: createFrameGrant), shared by world.js, the town, the reefs, the map and the rest

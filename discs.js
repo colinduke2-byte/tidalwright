@@ -141,7 +141,7 @@ export function createDiscPlayer({ discs = DISCS, lead = 0.6, tail = 3.5, onChan
       const d = discs.find((q) => q.id === id); if (!d) return { ok: false, reason: 'There is no such disc.' };
       const why = blocked(); if (why) return { ok: false, reason: why };
       const ctx = audio.ensure(); if (!ctx) return { ok: false, reason: 'This browser cannot play sound.' };
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (ctx.state !== 'running') ctx.resume().catch(() => {});
       if (cur) { const c = cur; cur = null; drop(c); }
       try { begin(d, loop); } catch (e) { cur = null; halt(); music.hold(false); changed(); return { ok: false, reason: 'The disc could not be played: ' + e.message }; }
       music.hold(true);

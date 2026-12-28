@@ -615,7 +615,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       },
     });
     Object.defineProperty(A, 'context', { get: () => ctx });
-    const wake = () => { if (ensure() && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
+    const wake = () => { if (ensure() && ctx.state !== 'running') ctx.resume().catch(() => {}); };
     window.addEventListener('pointerdown', wake, true); window.addEventListener('keydown', wake, true);
     return A;
   })();

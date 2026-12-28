@@ -68,6 +68,7 @@ const SWAY_VS = `#include <begin_vertex>
   transformed.x += sin(twPh) * aSway * 0.8 + sin(twPh * 2.3) * aSway * 0.15;
   transformed.z += cos(twPh * 0.9) * aSway * 0.5;`;
 const LOD_A = 80, LOD_B = 115;   // metres: the crowns' hand-over from many leaf cards (near) to few (far), a dithered cross-fade
+const SKIRT = [36, 66];   // metres from the camera: the far roots' dark skirt opens between these (the near roots go at 46 m from the player, some 10 to 15 m ahead of the camera)
 let MATS = null;
 function mats() {
   if (MATS) return MATS;
@@ -109,7 +110,15 @@ function mats() {
   const canopyFarF = foliageMaterial('mangrove-canopy-far', (sh) => cut(sh, true), [0, 0.01]), canopyFar = canopyFarF.mat;
   canopyFar.userData.depth = canopyFarF.depth;
   // bark: streaked and ringed, with pale lichen above the tide, and a little light off the mud and the water so the shaded side is not black
-  const bark = makeToonMaterial({ vertexColors: true, key: 'mangrove-bark', onShader: (sh) => {
+  const barkOf = (far) => { const m = makeToonMaterial({ vertexColors: true, key: far ? 'mangrove-bark-far' : 'mangrove-bark', ...(far ? { side: THREE.DoubleSide } : {}), onShader: (sh) => {
+    // the far roots' skirt (aSway 1, see `lo`) stands folded round the trunk close to the eye and opens as the near roots leave off (NEAR_R): nothing pops
+    if (far) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        { vec4 mgO = vec4(0.0, 0.0, 0.0, 1.0);
+          #ifdef USE_INSTANCING
+            mgO = instanceMatrix * mgO;
+          #endif
+          transformed.xz *= mix(1.0, mix(0.05, 1.0, smoothstep(${SKIRT[0].toFixed(1)}, ${SKIRT[1].toFixed(1)}, length((modelMatrix * mgO).xyz - cameraPosition))), aSway); }`);
     openSight(sh, [0.7, 2.0, 1]);   // the arching roots too
     sh.uniforms.uNight = SHARED.night;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
@@ -121,8 +130,8 @@ function mats() {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.40, 0.29), li * 0.55); }`)
       .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * vec3(0.30, 0.29, 0.21) * (1.0 - uNight);
         #include <opaque_fragment>`);
-  } });
-  bark.customProgramCacheKey = () => 'mangrove-bark-3';
+  } }); m.customProgramCacheKey = () => (far ? 'mangrove-bark-far-1' : 'mangrove-bark-3'); return m; };
+  const bark = barkOf(false), barkFar = barkOf(true);
   const crab = makeToonMaterial({ vertexColors: true, key: 'mangrove-crab' });
   const fish = makeToonMaterial({ vertexColors: true, key: 'mangrove-fish' });
   const fly = new THREE.ShaderMaterial({
@@ -141,7 +150,7 @@ function mats() {
         gl_FragColor = vec4(vec3(0.85, 1.0, 0.45), vA * (1.0 - d * 2.0)); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
-  MATS = { canopy, canopyFar, bark, crab, fish, fly };
+  MATS = { canopy, canopyFar, bark, barkFar, crab, fish, fly };
   return MATS;
 }
 
@@ -200,11 +209,25 @@ function* geosG() {   // built once per session, a piece per step
   hi.add(tubeGeo([new V3(0.02, 0.74, 0), new V3(0.01, 0.84, 0), new V3(0, 1.3, 0.02), new V3(-0.06, 3.0, 0.06), new V3(0.02, 4.7, 0)], [0.05, 0.19, 0.22, 0.16, 0.1], 6, false), null, barkCol);
   for (const r of ROOTS) hi.add(tubeGeo(rootCurve(r.a, r.R, r.y0, 8), [0.1, 0.088, 0.078, 0.07, 0.063, 0.057, 0.053, 0.05], 5, false), null, barkCol);   // (seven pieces: five showed their knees)
   for (let k = 0; k < 4; k++) hi.add(tubeGeo(rootCurve(0.5 + k * 1.62, 1.75 + (k % 2) * 0.55, 2.15 + (k * 0.37) % 0.7, 8), [0.07, 0.064, 0.058, 0.053, 0.049, 0.046, 0.044, 0.042], 4, false), null, barkCol);   // stilt roots from higher up the trunk, thinner and wider than the first ring
-  // far: the trunk and four of the same roots, a little thinner so they hide inside the near ones
-  // (the water's edge is what you see from the sea: five arching roots, thick enough to read from 100 m, and a trunk that bends)
-  const lo = new Builder(5102);
-  lo.add(tubeGeo([new V3(0.02, 0.45, 0), new V3(0, 1.2, 0.02), new V3(0, 4.6, 0)], [0.03, 0.19, 0.09], 4, false), null, barkCol);
-  for (let k = 0; k < 9; k += 2) { const r = ROOTS[k]; lo.add(tubeGeo(rootCurve(r.a, r.R * 1.05, r.y0, 4), [0.085, 0.07, 0.06, 0.05], 3, false), null, barkCol); }
+  // far: what the water's edge shows from the sea is not single roots but a skirt of them, arch beside arch, with the dark under the tree behind.
+  // Nine flat roots on the near ones' own lines, one wide stilt root, a ring of dark arches just inside them and a dark heart round the foot.
+  // Skirt, heart and stilt root are marked (aSway 1): close to, the shader folds them away behind the near roots, and lets them out as those go.
+  const lo = new Builder(5102), DARK = C('#0d0c08'), DARK_L = C('#2a2417'), out = { sway: () => 1 };
+  lo.add(tubeGeo([new V3(0.02, 0.45, 0), new V3(0, 1.2, 0.02), new V3(0, 4.6, 0)], [0.03, 0.19, 0.1], 3, false), null, barkCol);
+  const flat = (pts, w) => {   // a root as a strip that is as wide from the side as from the front
+    const P = [], I = [], T = new V3(), N = new V3(); pts.forEach((p, i) => { T.subVectors(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)]).normalize(); const h = Math.hypot(p.x, p.z) || 1, sx = p.z / h, sz = -p.x / h; N.set(sx, 0, sz).cross(T).normalize(); if (N.y < 0) N.negate(); const k = w[i] * 0.72; for (const q of [-1, 1]) P.push(p.x + q * k * (sx + N.x), p.y + q * k * N.y, p.z + q * k * (sz + N.z)); if (i) I.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2); });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g;
+  };
+  for (const r of ROOTS) lo.add(flat(rootCurve(r.a, r.R * 1.12, r.y0, 4), [0.085, 0.085, 0.08, 0.07]), null, barkCol);
+  lo.add(flat(rootCurve(1.1, 2.3, 2.3, 4), [0.08, 0.07, 0.065, 0.06]), null, barkCol, out);
+  { const n = ROOTS.length, P = [], I = [];
+    ROOTS.forEach((r, i) => {   // from foot to foot: three triangles, the arch left open under them
+      const q = ROOTS[(i + 1) % n], m = (r.a + q.a + (i === n - 1 ? TAU : 0)) / 2, R = (r.R + q.R) * 0.3, t = i * 3, u = ((i + 1) % n) * 3;
+      P.push(Math.sin(r.a) * 0.34, 1.6, Math.cos(r.a) * 0.34, Math.sin(r.a) * r.R * 0.9, -1, Math.cos(r.a) * r.R * 0.9, Math.sin(m) * R, 0.86 + 0.13 * (i % 3), Math.cos(m) * R);
+      I.push(t, t + 1, t + 2, t, t + 2, u, t + 2, u + 1, u);
+    });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); lo.add(g, null, (v) => lerpC(DARK, DARK_L, (v.y + 0.4) / 2, tc), out); }
+  lo.add(new THREE.CylinderGeometry(0.3, 0.8, 2.2, 3, 1, true), M4(0, 0.1, 0), DARK, out);
   yield;
   yield;
   // the trunk of a tall tree above the common 4.7 m: one unit-high tube, stretched per tree to reach up to its crown
@@ -257,7 +280,7 @@ function* geosG() {   // built once per session, a piece per step
   fish.add(new THREE.OctahedronGeometry(1, 0), M4(0, 0, 0.01, 0, 0, 0, 0.014, 0.022, 0.05), (v) => (v.y > 0.005 ? C('#8a9a8c') : C('#e4ece6')));
   fish.add(new THREE.ConeGeometry(1, 1, 3), M4(0, 0, -0.05, -Math.PI / 2, 0, 0, 0.004, 0.035, 0.022), C('#b8c4b8'));
   // the big shadow in the Still Pool: the same fish shape, 1.2 m long
-  const hiG = rounded(hi.geometry()); yield; const loG = rounded(lo.geometry()), farG = rounded(crownFar.geometry(true)); yield; const crownG = rounded(crown.geometry(true)); yield; const leanG = rounded(lean.geometry(true)); yield;
+  const hiG = rounded(hi.geometry()); yield; const loG = rounded(lo.geometry(true)), farG = rounded(crownFar.geometry(true)); yield; const crownG = rounded(crown.geometry(true)); yield; const leanG = rounded(lean.geometry(true)); yield;
   GEO = {
     hi: hiG, lo: loG, trunkX: rounded(tx.geometry()), crown: crownG, crownFar: farG, lean: leanG, sap: sap.geometry(true), lit: lit.geometry(), puff: puff.geometry(true),
     pneu: pneu.geometry(), crab: crab.geometry(), claw: claw.geometry(), fish: fish.geometry(),
@@ -528,7 +551,7 @@ export function* dressForest(K, shp) {
   tris += chunkedLod(group, G, MT, crowns.filter((c) => c.inner), 'mangrove-crown-inland', false, lodSets).tris;
   const shade = shadeOf(group, G, MT, crowns.filter((c) => !c.inner));
   if (pace.due()) { yield; pace.resume(); }
-  tris += chunked(group, G.lo, MT.bark, rootsShore, 'mangrove-roots-far', false).tris;
+  tris += chunked(group, G.lo, MT.barkFar, rootsShore, 'mangrove-roots-far', false).tris;
   if (trunkx.length) tris += chunked(group, G.trunkX, MT.bark, trunkx, 'mangrove-trunkx', false, 220).tris;
   if (pace.due()) { yield; pace.resume(); }
   if (leans.length) tris += chunked(group, G.lean, MT.canopy, leans, 'mangrove-lean', true).tris;
@@ -545,7 +568,7 @@ export function* dressForest(K, shp) {
   if (pace.due()) { yield; pace.resume(); }
   // near roots: one instanced mesh holding the stands within NEAR_R of the focus, refilled as the focus moves
   // past that the far roots take over; inland, where none stand, a second set of the same cheap ones carries on to MID_R
-  const NEAR_R = 46, MID_R = 90, midM = new THREE.InstancedMesh(G.lo, MT.bark, Math.max(1, rootsAll.length)), hiM = new THREE.InstancedMesh(G.hi, MT.bark, Math.max(1, rootsAll.length));
+  const NEAR_R = 46, MID_R = 90, midM = new THREE.InstancedMesh(G.lo, MT.barkFar, Math.max(1, rootsAll.length)), hiM = new THREE.InstancedMesh(G.hi, MT.bark, Math.max(1, rootsAll.length));
   hiM.name = 'mangrove-roots-near'; hiM.castShadow = false; hiM.receiveShadow = true; hiM.count = 0; hiM.visible = false; hiM.frustumCulled = false; group.add(hiM);
   midM.name = 'mangrove-roots-mid'; midM.castShadow = false; midM.receiveShadow = true; midM.count = 0; midM.visible = false; midM.frustumCulled = false; group.add(midM);
   const hiMats = new Float32Array(rootsAll.length * 16);
