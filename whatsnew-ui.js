@@ -1,4 +1,4 @@
-// Tidewright "What's new" panel (docs/PHASE10.md, wave 4). Shown once per version after the title screen, and always from
+// Tidewright "What's new" panel (docs/PHASE10.md, wave 4). Shown once per version after the title screen (not to a new player), and always from
 // the pause menu (and the title screen) as "What's new". The notes are a data table in whatsnew.js; the version is the one
 // in beta-rules.js. Usage (index.html): const whatsNew = createWhatsNew({ state, menu, net }); whatsNew.update(dt) each frame.
 //
@@ -7,7 +7,7 @@
 // Automated browsers do not get the panel on their own (tests would be stopped by it) unless the page has ?whatsnew=1.
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { VERSION, VERSION_LABEL } from './beta-rules.js';
-import { NOTES, notesFor, notesToShow, readSeen, writeSeen } from './whatsnew.js';
+import { NOTES, notesFor, notesToShow, readSeen, writeSeen, neverPlayed } from './whatsnew.js';
 
 let active = null;   // the open panel's key handler
 if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => { if (active) active(e); }, true);
@@ -43,6 +43,8 @@ export function createWhatsNew({ state, menu, net = null, version = VERSION, not
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   const wantAuto = auto != null ? auto : !(typeof navigator !== 'undefined' && navigator.webdriver) || new URLSearchParams(location.search).get('whatsnew') === '1';
+  // somebody who has never played (no save, no notes read) has no old version to compare with: the notes stay in the menu for them
+  const asked = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('whatsnew') === '1', newcomer = !asked && neverPlayed(store);
   let isOpen = false, from = 'play', autoDone = false, calm = 0;
   const api = { update, open, close, get isOpen() { return isOpen; }, version };
 
@@ -93,7 +95,7 @@ export function createWhatsNew({ state, menu, net = null, version = VERSION, not
     if (!state || state.g == null || (menu && (menu.onTitle || menu.isOpen))) { calm = 0; return; }
     if ((calm += dt) < 1.2) return;
     autoDone = true;
-    if (notesToShow(readSeen(store), version, notes)) open('play');
+    if (newcomer) writeSeen(store, version); else if (notesToShow(readSeen(store), version, notes)) open('play');
   }
   return api;
 }

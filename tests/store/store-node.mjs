@@ -28,6 +28,9 @@ ok('a version with no notes shows nothing', W.notesToShow(null, '9.9.9') === nul
 {
   const mem = new Map(); const store = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
   ok('nothing is saved at first', W.readSeen(store) === null);
+  { const has = (o) => ({ getItem: (k) => o[k] ?? null });
+    ok('somebody who has never played is told nothing about changes', W.neverPlayed(has({})) === true);
+    ok('a save, a sandbox or notes already read: they have played', ['tidewright.save.v1', 'tidewright.save.creative.v1', W.SEEN_KEY].every((k) => !W.neverPlayed(has({ [k]: 'x' })))); }
   ok('closing the panel saves the version', W.writeSeen(store) && W.readSeen(store) === R.VERSION);
   ok('so the next launch shows nothing', W.notesToShow(W.readSeen(store)) === null);
   ok('a newer version brings the panel back once', W.notesToShow(W.readSeen(store), '99.0.0-beta.1', [{ version: '99.0.0-beta.1', title: 't', items: [] }])?.version === '99.0.0-beta.1');

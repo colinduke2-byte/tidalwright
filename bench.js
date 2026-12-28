@@ -33,6 +33,7 @@ export function rendererOr(make) {
   let r = null; try { r = make(); } catch (e) { /* no WebGL of any kind */ }
   if (r && r.capabilities.isWebGL2) return r;
   card(`<p class="say">This browser cannot draw the game. ${HARDWARE} If that does not help, try a newer browser.</p>`);
+  document.getElementById('boot')?.remove();   // (index.html's loading card: the start ends here, so it would stay underneath and be read out as still loading)
   throw new Error('This browser has no WebGL2.');
 }
 
@@ -57,6 +58,7 @@ export function createBench({ settings, state = null, renderer = null, busy = ()
   let told = false; try { if (kind !== 'software') localStorage.removeItem(TOLD); else told = !!localStorage.getItem(TOLD); } catch (e) { /* storage blocked */ }
   if (kind === 'software' && watching && !told) {   // no graphics card in use: say once, and let them play
     const c = card(`<p class="say">This browser is not using your graphics card, so the game will be very slow. ${HARDWARE}</p><button type="button">Play anyway</button>`);
+    c.style.zIndex = 201;   // over the loading card (prewarm.js, 200): without a graphics card that one takes a minute or more, and this says why
     for (const e of ['keydown', 'pointerdown', 'mousedown', 'click']) c.addEventListener(e, (ev) => ev.stopPropagation());
     const b = c.querySelector('button'); b.addEventListener('click', () => { c.remove(); try { localStorage.setItem(TOLD, '1'); } catch (e) { /* storage blocked */ } }); b.focus();
   }
