@@ -337,6 +337,7 @@ export const MODULES = {
   'roster.js': ['global'],
   'rowing.js': ['global'],
   'save-migrate.js': ['global'],
+  'save-file.js': ['global'],
   'save-store.js': ['global'],
   'save-place.js': ['global', 'where the player was in a save, and putting them back (Phase 14)'],
   'lifefloor.js': ['global', 'the bed under fish and corals'],

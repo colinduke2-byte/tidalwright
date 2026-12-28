@@ -24,7 +24,8 @@ const state = createGameState(); state.newGame(); state.g.yard = emptyYard(); st
 const boat = { pointOfSail: 'Close hauled', speed: 0, twa: 0.5, anchorState: 'up', position: { x: 0, y: 0, z: 0 }, heading: 0 };
 const player = { tool: 'spear', mode: 'helm', position: { x: 0, y: 0, z: 0 }, say() {} };
 const fh = createFirstHour({ state, boat, player, docking: { moored: false }, journal: { isOpen: false }, yard: { isOpen: false }, get: () => ({ fishing: { state: 'idle' } }) });
-ok('before the choice, and with no hour at all, the flag is down', () => { fh.update(0.1); assert.equal(guided(), false); });
+ok('while the first card is being read the flag is up, and down again when it has not been answered for a while', () => { fh.update(0.1); assert.equal(guided(), true); for (let i = 0; i < 100; i++) fh.update(1); assert.equal(guided(), false); });
+ok('an older game, which is not offered the hour, never raises it', () => { const o = createGameState(); o.newGame(); o.g.yard = emptyYard(); delete o.g.firstHour; const f = createFirstHour({ state: o, boat, player, get: () => ({}) }); f.update(0.1); assert.equal(guided(), false); });
 ok('"Show me the ropes" raises it', () => { fh.choose('guided'); assert.equal(guided(), true); fh.update(0.1); assert.equal(guided(), true); });
 ok('switching the guide off in Settings lowers it, and on raises it again', () => { fh.setGuide(false); assert.equal(guided(), false); fh.setGuide(true); assert.equal(guided(), true); });
 {
@@ -32,6 +33,17 @@ ok('switching the guide off in Settings lowers it, and on raises it again', () =
   const f = createFirstHour({ state: S, boat, player, get: () => ({}) });
   setGuided(false); f.update(0.1); f.choose('skip'); f.update(0.1);
   ok('"I know my way around" never raises it', () => assert.equal(guided(), false));
+}
+
+// ---- "click Gullhaven to mark it": Gullhaven is on the map by name for that step (map.js point), and only then
+{
+  const S = createGameState(); S.newGame(); S.g.yard = emptyYard(); S.g.firstHour = freshFirstHour();
+  let asked = null; const map = { point: (p) => { asked = p; }, blind: false };
+  const f = createFirstHour({ state: S, boat, player, get: () => ({ map }) }); f.update(0.1); f.choose('guided'); f.update(0.1);
+  ok('the map names no place before that step', () => assert.equal(asked, null));
+  ok('at that step it names Gullhaven, and not on a map without a position (Wayfinder)', () => { S.g.firstHour.at = 'mark'; f.update(0.1); assert.equal(asked && asked.name, 'Gullhaven'); map.blind = true; f.update(0.1); assert.equal(asked, null); map.blind = false; f.update(0.1); assert.equal(asked.name, 'Gullhaven'); });
+  ok('and lets go when the guide is switched off', () => { f.setGuide(false); f.update(0.1); assert.equal(asked, null); });
+  setGuided(false);
 }
 
 // ---- a warning once per step

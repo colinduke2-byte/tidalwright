@@ -126,6 +126,21 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
         try { writeMakingRoom(local, key, text); } catch (e) { return { ok: false, error: isQuota(e) ? 'the browser storage for this page is full' : 'the browser refused to store the save' }; }
         return { ok: true, text };
       },
+      /** A saved game from a file takes the place of the one under `key` (save-file.js), which becomes the newest backup first. When
+       *  there is no room for both, nothing changes. Returns { ok: true } or { ok: false, error } in plain words. */
+      replaceSave: (key, text) => {
+        const local = L(); if (!local || !BACKUP_KEYS.includes(key)) return { ok: false, error: 'the browser is not letting the game reach its storage' };
+        let cur = null; try { cur = local.getItem(key); } catch (e) { cur = null; }
+        if (cur) {
+          rollBackup(local, key, true);
+          let kept = null; try { kept = local.getItem(backupKey(key, 1)); } catch (e) { kept = null; }
+          if (kept !== cur) return { ok: false, error: 'the browser storage for this page is full' };
+        }
+        for (const k of ['', ...rolling().filter((k) => k !== backupKey(key, 1))]) {   // the older backups give way, never the one just made
+          try { if (k) { if (local.getItem(k) == null) continue; local.removeItem(k); } local.setItem(key, text); return { ok: true }; } catch (e) { if (!isQuota(e)) return { ok: false, error: 'the browser refused to store the save' }; }
+        }
+        return { ok: false, error: 'the browser storage for this page is full' };
+      },
       flush: () => true,
       problem: (probeText) => localProblem(L(), probeText),
       onError: (fn) => { errorFns.push(fn); },
@@ -243,6 +258,20 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
       let r; try { r = desktop.restoreBackup(key, slot); } catch (e) { r = { ok: false, error: `the desktop app did not answer (${e && e.message})` }; }
       if (!r || !r.ok) return { ok: false, error: (r && r.error) || 'the backup could not be restored' };
       cache[key] = r.text; lastError = ''; return { ok: true, text: r.text };
+    },
+    /** A saved game from a file takes the place of the one under `key`, which goes to the backups first: deleting a save there
+     *  always backs it up (desktop/saves.js remove). A write that fails puts the old one back. */
+    replaceSave: (key, text) => {
+      if (!isFileKey(key)) return { ok: false, error: 'not a save' };
+      const cur = Object.prototype.hasOwnProperty.call(cache, key) ? cache[key] : null, call = (f) => { try { return f() || { ok: false }; } catch (e) { return { ok: false, error: `the desktop app did not answer (${e && e.message})` }; } };
+      if (cur != null) {
+        let r = pending.has(key) ? call(() => desktop.writeNow(key, cur)) : { ok: true };   // (what waits for the disk is part of the game being kept)
+        if (r.ok) { pending.delete(key); r = call(() => desktop.deleteNow(key)); }
+        if (!r.ok) return { ok: false, error: r.error || 'the current game could not be backed up' };
+      }
+      const r = call(() => desktop.writeNow(key, text));
+      if (!r.ok) { if (cur != null) { const b = call(() => desktop.writeNow(key, cur)); if (!b.ok) { pending.set(key, cur); schedule(); } } return { ok: false, error: r.error || 'the save file could not be written' }; }
+      cache[key] = text; lastError = ''; return { ok: true };
     },
     problem: () => lastError,
     onError: (fn) => { errorFns.push(fn); },

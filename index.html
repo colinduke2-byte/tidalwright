@@ -64,9 +64,18 @@
   @media (max-width: 1180px) { .hud p { display: none; } .hud { padding: 8px 12px; } }
   @media (max-width: 980px) { .hud { display: none; } .stats { gap: 10px; padding: 8px 10px; } .stat span { display: none; } #windArrow { width: 34px; height: 34px; } }
   #err { position: fixed; inset: auto 16px 16px 16px; color: #ffb4b4; font-size: 12px; white-space: pre-wrap; }
+  /* the card while the game's files download, in the look of the cards of prewarm.js and bench.js, which lie over it (200, 190) */
+  #boot { position: fixed; inset: 0; z-index: 189; display: grid; place-items: center; background: #082433; color: #eaf7ff; font-size: 16px; }
+  #boot > div { width: min(360px, 78vw); text-align: center; }
+  #boot h1 { margin: 0 0 14px; font-size: 22px; font-weight: 600; letter-spacing: .02em; }
+  #boot .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.14); overflow: hidden; }
+  #boot .bar i { display: block; height: 100%; width: 0; background: #ffd27a; border-radius: 3px; }
+  #boot p { margin: 10px 0 0; color: #a9cbe0; font-size: 14px; min-height: 1.4em; }
+  #boot.say .bar { display: none; } #boot.say p { color: #eaf7ff; font-size: 16px; } #boot button { margin-top: 18px; padding: 10px 18px; font-size: 16px; }
 </style>
 </head>
 <body>
+<div id="boot" role="status"><div><h1>Tidewright</h1><div class="bar"><i></i></div><p>Loading the game</p></div></div>
 <div class="hud">
   <h1>Tidewright · Closed beta 0.9.9</h1>
   <p>The sea is alive: sail, dive, fish and find out what lives out there.</p>
@@ -91,6 +100,37 @@
 </div>
 <div id="err"></div>
 
+<script>
+// Before anything is downloaded (a plain script, so it runs on every browser; nothing here may need the game's modules).
+(function () {
+  var card = document.getElementById('boot'), say = card.querySelector('p'), fill = card.querySelector('i'), N = 480;   // N: the files a start asks for, about
+  function tell(text, button, run) {
+    card.className = 'say'; say.textContent = text;
+    if (button) { var b = document.createElement('button'); b.type = 'button'; b.textContent = button; b.onclick = function () { b.remove(); run(); }; say.after(b); }
+  }
+  // the game's files arriving: a bar, and a plain line when they cannot be had
+  var got = 0, watch = null;
+  try { watch = new PerformanceObserver(function (l) { got += l.getEntries().length; fill.style.width = Math.min(100, Math.round(got / N * 100)) + '%'; }); watch.observe({ type: 'resource', buffered: true }); } catch (e) { /* an old browser: no bar */ }
+  function failed(e) { if (e.target && e.target.tagName === 'SCRIPT' && card.isConnected) tell('The game could not be loaded. Check your connection, then reload this page.'); }
+  window.addEventListener('error', failed, true);
+  window.__twBooted = function () { if (watch) watch.disconnect(); window.removeEventListener('error', failed, true); card.remove(); };
+
+  // A phone or a tablet: say what the game needs first. The rest of the page goes into a template, where nothing loads or runs,
+  // until the player goes on. A mouse or a touchpad (a touch-screen laptop, a hybrid) counts as a computer.
+  var is = function (q) { try { return matchMedia(q).matches; } catch (e) { return false; } };
+  var phone = /iPhone|iPod|Android.*Mobile/.test(navigator.userAgent) && is('(pointer: coarse)');   // (some phones claim a fine pointer too)
+  if (window.tidewrightDesktop || !(phone || (is('(any-pointer: coarse)') && !is('(any-pointer: fine)')))) return;
+  document.write('<template id="later">');
+  tell('This game needs a computer with a keyboard and a mouse. Open this link on one to play.', 'Continue anyway', function () {
+    card.className = ''; say.textContent = 'Loading the game';
+    var t = document.getElementById('later'), all = Array.prototype.slice.call(t.content.childNodes); t.remove();
+    all.forEach(function (n) {
+      if (n.nodeName === 'SCRIPT') { var s = document.createElement('script'); if (n.type) s.type = n.type; if (n.src) s.src = n.src; s.textContent = n.textContent; n = s; }   // (a script out of a template never runs: a new one does)
+      document.body.appendChild(n);
+    });
+  });
+})();
+</script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module">
 import './hypot.js';   // Math.hypot without its garbage, the same numbers to the last bit (tests/perf2/hypot-node.mjs)
@@ -138,7 +178,7 @@ import { prewarmGame, portraitWarm, prewarmWanted, createWarmer, homeWarm } from
 import { speciesShaderStandIns } from './fishrig.js';   // one hidden fish per swim mode, so the sea life's shaders are linked behind the card (the Set sail hitch)
 import { createInventoryUI } from './inventory-ui.js';
 import { createMarket } from './market.js';
-import { createMenu } from './menu.js';
+import { createMenu, testTools } from './menu.js';
 import { createBoatMarker } from './boat-marker.js';
 import { boatsound } from './boatsound.js';   // sound that follows the boat: water, hull, rig, sails (docs/AUDIO.md, Boat)
 import { createMap } from './map.js';
@@ -279,7 +319,7 @@ for (const k of ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelp
 }
 
 if (ONE) try { Object.assign(isleKinds, await farKinds()); } catch (e) { console.error(`The far islands: ${e.message}`); }   // the far islands stand in the same sea
-const errBox = document.getElementById('err');
+const errBox = document.getElementById('err'); errBox.hidden = !testTools();   // the text of an error is for a tester; everybody's goes to the beta's log (beta.js)
 window.addEventListener('error', (e) => { errBox.textContent += (e.message || e) + '\n'; });
 
 const renderer = rendererOr(() => new THREE.WebGLRenderer({ antialias: savedAntialias(), powerPreference: 'high-performance' }));
@@ -362,7 +402,7 @@ try { const p = JSON.parse(localStorage.getItem('tidewright.coop') || '{}')?.pal
 player = createPlayer(scene, ocean, world, boat, life, log, camera, renderer.domElement, state, { palette: myPalette }); catchShow.attach({ scene, camera, player, boat, world });
 // The camera must be created BEFORE the menu: its Esc handler (the Esc that frees the mouse does nothing else) has to run first.
 const cam = createCamera({ camera, renderer, player, boat, ocean, world, state, getFishing: () => (fly && fly.on ? fly : fishing),   // fly.js: the fly rod has the same public face as the rod
-  uiOpen: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });
+  uiOpen: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) || !!window.__tw?.firstHour?.offering });   // (the first card is answered with the mouse: a captured mouse could never reach it)
 const dive = createDive({ scene, camera, renderer, player, ocean, world, state, cam,
   uiOpen: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // underwater look, dive light (L), sound
 const settings = createSettings({ renderer, scene, sun, camera });
@@ -405,9 +445,9 @@ const compass = createCompass({ camera, boat, player, ocean, state, map,
 const net = await createNet({ state, region: () => worldOf(REGION.id) });   // (4.1: every presence carries our region and origin; net.js converts places)
 seaDay.of = (day, time) => sharedDay(net, day, time, DAY_SECONDS);   // the tide goes by the host's day: a guest has the host's sea
 const lobby = createLobbyUI({ net, state, menu });
-// Demo testing: a pause-menu button that adds coins so the player can try boats and upgrades. Remove before release.
+// A pause-menu button that adds coins, to try boats and upgrades. Only with the test tools on (menu.js: Alt+Shift+C on the pause menu).
 menu.extras.push({
-  label: 'Add 100,000 test coins',
+  label: 'Add 100,000 test coins', show: (v) => v === 'pause' && testTools(),
   get sub() { return `For testing the demo. You have ${Math.round(state.g.money).toLocaleString('en-US')} coins.`; },
   run: () => { state.addMoney(100000); state.save(); menu.refresh(); },
 });
@@ -1180,6 +1220,7 @@ function drawFrame(now) {
 if (prewarmWanted()) scene.add(speciesShaderStandIns(LIFE_SPECIES));   // before the prewarm: it draws hidden things once, which links them
 if (prewarmWanted()) prewarmGame({ renderer, scene, camera, post, fx, warm: homeWarm, extra: [() => town.warm(renderer, camera), () => land.warm(renderer, camera), () => farShadow.warm(), () => renderer.compile(damage.warm(), camera, scene), () => portraitWarm(renderer)], log: (s) => { window.__prewarm = s; console.info(`Prewarm ${s.ms} ms, ${s.programs1 - s.programs0} programs, ${s.textures} textures`); } }).catch((e) => console.warn('Prewarm failed: ' + e.message)).finally(() => requestAnimationFrame(frame));
 else requestAnimationFrame(frame);
+window.__twBooted();   // the game stands: the first loading card goes (prewarm.js has its own up by now)
 // advance(seconds): run the simulation in fixed 1/30 s steps without rendering (for scripted tests).
 function advance(seconds, h = 1 / 30) { for (let i = 0, n = Math.round(seconds / h); i < n; i++) { frameBudget.begin(6); step(h); } updateUI(1); }
 // test helper: put the player somewhere (the boat waits 60 m off)

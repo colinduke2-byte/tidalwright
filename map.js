@@ -399,6 +399,10 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   let blind = false;   // star voyage (starvoyage.js): no marker for you, your boat or the waypoint, no trail, no centring on you
   let blindText = '';  // wayfinder.js: its own line under the map while blind (setBlind's second argument)
   function centreOnMe() { if (blind) return; goal = null; view.cx = me().x; view.cz = me().z; clampView(); }
+  /** The place the guide asks for ({ id, name, x, z }, or null): named on the map before it is found, and in view with you when the map opens. */
+  let asked = null;
+  const point = (p) => { p = p || null; if (p !== asked) { asked = p; mark(); } };
+  function viewAsked() { if (!asked || blind) return; const m = me(); setView((m.x + asked.x) / 2, (m.z + asked.z) / 2, Math.min(W / (Math.abs(m.x - asked.x) + 1400), H / (Math.abs(m.z - asked.z) + 1400), view.s)); }
   function setView(cx, cz, s) { goal = null; view.cx = cx; view.cz = cz; view.s = s; clampView(); }
 
   // ---------- waypoint ----------
@@ -755,6 +759,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
         for (const l of I.id === 'home' ? [] : wi.landmarks || []) if (Number.isFinite(l.x) && l.name) { icon('landmark', toX(l.x), toY(l.z)); label(l.name, toX(l.x), toY(l.z), '#f6e7c8', 'center', -10, 8); }
       }
     }
+    if (asked && !found.has(asked.id)) { icon('landmark-rumour', toX(asked.x), toY(asked.z)); label(asked.name, toX(asked.x), toY(asked.z), INK, 'center', -13, 3); }   // api.point
     if (view.s > 0.45) for (const p of places()) {
       if (!grid.has(p.x, p.z) && !p.always) continue;
       const x = toX(p.x), y = toY(p.z);
@@ -882,7 +887,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
       if (isOpen || state.paused || !canOpen()) return false;
       resize(); isOpen = true; root.classList.add('on'); openBtn.style.display = 'none'; hidden = true;
       if (view.s === 1) view.s = clamp(H / 4200, minScale(), maxScale());      // first time: about 4 km tall, centred on you
-      lastScale = 0; if (blind) fitWorld(); else { centreOnMe(); revealNow(); } mark(); updateStat(); grid.dirty = true; fog.at = -1;
+      lastScale = 0; if (blind) fitWorld(); else { centreOnMe(); revealNow(); viewAsked(); } mark(); updateStat(); grid.dirty = true; fog.at = -1;
       root.classList.toggle('knows', keysKnown('map'));
       if (onOpen) onOpen(); draw(); return true;
     },
@@ -928,7 +933,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     // helpers for tests and other modules (compass.js reads these)
     get ready() { return queue.length === 0 && [...recs.values()].every((r) => r.mode === 'ready' || r.mode === 'fallback'); },
     get waypoint() { return waypoint ? { ...waypoint } : null; },
-    setWaypoint, clearWaypoint, setView, centreOnMe,
+    setWaypoint, clearWaypoint, point, setView, centreOnMe,
     /** controls-settings.js: draw markers with fn(ctx, kind, dark) instead (it returns false for kinds it leaves alone); null for the standard look. */
     setAltIcon(fn) { altIcon = typeof fn === 'function' ? fn : null; },
     /** Star voyage hook (starvoyage.js): true hides you, your boat and the waypoint (and the edge marker), stops the explored trail and ignores new waypoints; false brings them back. The saved waypoint is kept. */

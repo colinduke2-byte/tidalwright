@@ -17,7 +17,7 @@ const PRESETS = {
   ultra: { scale: 1, shadows: true, shadowSize: 4096, reflections: true, farShadows: true },
 };
 // reflections: islands, hulls and sails mirrored in the water (reflect.js); farShadows: the islands' long shadows (farshadow.js)
-const DEFAULTS = { preset: 'high', scale: 1, shadows: true, shadowSize: 2048, reflections: true, farShadows: true, antialias: true, fps: true, open: false, res: null, limit: false, cap: 60 };
+const DEFAULTS = { preset: 'high', scale: 1, shadows: true, shadowSize: 2048, reflections: true, farShadows: true, antialias: true, fps: false, open: false, res: null, limit: false, cap: 60 };
 // res: a chosen render height (720, 1080, 1440 or 2160) that the scale follows when the window changes size; null is a plain percentage.
 // limit and cap: the frame limiter (off by default) and its frames-per-second ceiling.
 const STOPS = [[720, '720p'], [1080, '1080p'], [1440, '1440p'], [2160, '4K']];

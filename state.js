@@ -33,7 +33,7 @@ const STATS = {
   bagSlots:     ['bag',   [6, 9, 12, 16]],            // fish carried on foot/swimming
 };
 
-function emptyGame() {
+export function emptyGame() {
   return {
     version: SAVE_VERSION,
     money: 25,

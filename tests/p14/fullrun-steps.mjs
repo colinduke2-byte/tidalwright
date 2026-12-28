@@ -196,6 +196,8 @@ async function pauseMenu(G, re) {
 /** The purse is topped up with the demo's own pause-menu entry ("Add 100,000 test coins"): earning it by fishing is waiting. */
 async function fund(C) {
   const { G, ok } = C, m0 = await G.ev(() => window.__tw.state.g.money);
+  await pauseMenu(G, /^\u0000/);   // the pause menu, nothing clicked: the entry shows only with the test tools on (menu.js), as Alt+Shift+C there turns them
+  if (!(await G.ev(() => localStorage.getItem('tidewright.testtools') === '1'))) await G.press('Alt+Shift+KeyC');
   const clicked = await pauseMenu(G, /^Add 100,000 test coins/);
   await G.tick(0.2);
   const m1 = await G.ev(() => window.__tw.state.g.money);
