@@ -1076,6 +1076,7 @@ function step(dt) {
 const skyO = { camera, focus, dt: 0, heightAt: (x, z) => world.field.meshHeight(x, z), islands: world.islands, under: false };
 function view(dt) {
   cam.update(dt);
+  yard.place(dt);   // yardview.js: your boat beside the shipyard's panel
   photo.update(dt);   // photocam.js: the camera in your hand, or at your eye (the view at the player's eyes)
   photoMode.place(dt);   // photomode.js: while open, the view is the free camera's
   trailer.place(dt);   // trailer.js: only with ?trailer=1

@@ -47,6 +47,7 @@ import { fitBoarding, boardingSteps } from './ladders.js';   // boarding ladders
 import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
 import { buyButton, priceCell, createConfirm, ensureShopCss, tabStep, stepId, WALK_AWAY } from './shop-ui.js';   // the shared shop pieces (buy button with the shortfall, two-press big buys, tab keys)
 import { createTrollStrike, createTrollKeep } from './trollstrike.js';   // a fish on a rod in its holder, drawn in
+import { createYardView, YARD_VIEW_CSS } from './yardview.js';   // your boat in view beside the panel
 import { boatPic, slotPic } from './shop-pics.js';   // small pictures for the cards
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
 
@@ -1115,9 +1116,11 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   const panel = root.firstChild;
   let isOpen = false, tab = 'boats', note = '', noteBad = false, unsub = null, view = null;
   /** Is my own boat shown beside the panel? When she lies at the yard and the window has the room. */
+  const inView = () => isOpen && !forced && !blocked() && innerWidth >= 900 && innerWidth / innerHeight >= 1.3;
+  view = camera ? createYardView({ camera, boat, ground: (x, z) => world.groundAt(x, z), root, panel, on: inView, size: () => { const T = TIERS[Y.tier]; return { L: T.loa, H: T.mastH, mid: T.mid, tier: Y.tier }; } }) : null;
   const openAt = { x: 0, z: 0 };
   for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); }, ev === 'wheel' ? { passive: true } : undefined);
-  root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { act(b.dataset.act, b.dataset); return; } if (e.target === root) close(); });
+  root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { act(b.dataset.act, b.dataset); return; } if (e.target === root && !(view && view.dragged)) close(); });
   keyGate = (e) => {
     if (!isOpen) return;
     if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
@@ -1367,7 +1370,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     const focusKey = document.activeElement?.dataset?.key, sel = document.activeElement?.tagName === 'INPUT' ? document.activeElement.value : null;
     const tops = ['.twy-body', '.twy-list', fresh ? null : '.twy-detail'].filter(Boolean).map((q) => [q, panel.querySelector(q)?.scrollTop ?? 0]);
     const tabs = [['boats', 'Boats'], ['upgrades', 'Upgrades'], ['fitting', 'Fitting'], ['paint', 'Paint<span class="wide"> and flags</span>']];
-    const b = blocked();
+    const b = blocked(); root.classList.toggle('side', !!view && inView());
     panel.innerHTML = `<div class="twy-head"><div><b>${place && place.yard && place.name ? esc(place.name.replace(/^the /, 'The ')) : 'Shipyard'}</b><span>${esc(TIERS[Y.tier].name)}${Y.name ? `, ${esc(Y.name)}` : ''}</span></div>
       <div class="twy-money">${state.g.money.toLocaleString('en-US')} coins</div><button class="twy-x" data-act="close" aria-label="Close" data-key="x">Esc</button></div>
       <div class="twy-tabs" role="tablist">${tabs.map(([k, n], i) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}" data-key="tab-${k}"><kbd>${i + 1}</kbd>${n}</button>`).join('')}</div>
@@ -1379,7 +1382,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   }
 
   const api = {
-    update, open, close, get isOpen() { return isOpen; },
+    update, open, close, place: (dt) => { if (view) view.place(dt); }, get isOpen() { return isOpen; },
     get record() { return Y; }, get shown() { return S; }, get plan() { return plan; }, get pilot() { return pilot; }, bench,
     spec: () => specOf(S, S === Y ? cloth() : (S.cloth | 0)),
     wire: () => encodeYard(Y, cloth()),
@@ -1543,7 +1546,7 @@ function injectCss() {
 .twy-sonar{background:rgba(8,30,46,.72);border-radius:.7em;padding:.5em;width:15em;backdrop-filter:blur(4px)}
 .twy-sonar canvas{display:block;width:100%;height:6.2em;border-radius:.4em}
 .twy-depth{display:flex;align-items:baseline;gap:.5em;margin-top:.3em}.twy-depth b{font-size:1.25em}.twy-depth span{color:#a9cbe0;font-size:.88em}
-.twy-fish{color:#ffe7ad;font-size:.88em}.twy-fish:empty{display:none}
+${YARD_VIEW_CSS}.twy-fish{color:#ffe7ad;font-size:.88em}.twy-fish:empty{display:none}
 `;
   document.head.appendChild(s); ensureShopCss();
 }
