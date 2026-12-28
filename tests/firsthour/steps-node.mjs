@@ -127,6 +127,28 @@ ok('no other step\'s line was said twice', STEPS.every((s) => !s.say || said.fil
   S.g.firstHour = { ...freshFirstHour(), choice: 'guided', at: 'gull' }; S.g.waypoint = { x: 0, z: 0 }; f.update(0.1);
   ok('a pin somewhere else is left alone', f.step === 'yard' && S.g.waypoint && S.g.waypoint.x === 0);
 }
+// the fair wind to Gullhaven goes by the steps (what it does to the weather: tests/wx/first-trip-node.mjs)
+{
+  const S = createGameState(); S.newGame(); S.g.yard = emptyYard(); S.g.firstHour = { ...freshFirstHour(), choice: 'guided', at: 'mark' };
+  const dk = { moored: false, mooring: null }, f = createFirstHour({ state: S, boat: { pointOfSail: '', speed: 0, twa: 0.5, anchorState: 'up' }, player: { tool: 'spear', mode: 'helm' }, docking: dk, get: () => ({}) });
+  f.update(0.1); ok('no fair wind before the mark', !S.g.firstHour.wind);
+  S.g.waypoint = { x: gull.x, z: gull.z }; f.update(0.1); f.update(0.1); const t0 = (S.g.day - 1) * 1200 + S.g.time; ok('it starts when the guide sends her to Gullhaven', f.step === 'gull' && S.g.firstHour.wind.a === t0 && S.g.firstHour.wind.b === undefined);
+  S.g.time += 700; dk.moored = true; dk.mooring = { berth: { id: 'gull:r' } }; f.update(0.1); f.update(0.1); ok('and is over when she is made fast there', f.step === 'yard' && S.g.firstHour.wind.b === t0 + 700);
+}
+// stuck on the bottom: one line about the way off, after some seconds, once in a game; not when she comes free, on a beach, at anchor or in an old game
+{
+  const S = createGameState(), heard = [], n = () => heard.length;
+  const st = { aground: 0, lies: false, metEnd: 1 }, b = { pointOfSail: '', speed: 0, twa: 0.5, anchorState: 'up', position: { x: 0, z: 0 }, debug: { st }, anchored: false }, p = { tool: 'spear', mode: 'helm' }; let panel = false;
+  const f = createFirstHour({ state: S, boat: b, player: p, busy: () => panel, get: () => ({}) }), go = (s) => { for (let i = 0; i < s * 10; i++) { const was = f.help; f.update(0.1); if (f.help && f.help !== was) heard.push(f.help); } };
+  const fresh = (choice = 'skipped') => { S.newGame(); S.g.yard = emptyYard(); S.g.firstHour = { ...freshFirstHour(), choice, done: choice !== 'guided' }; heard.length = 0; Object.assign(st, { aground: 0, lies: false, metEnd: 1 }); b.anchored = false; p.mode = 'helm'; b.speed = 0; go(2); };
+  fresh(); st.aground = 1; go(5); ok('a touch of the bottom says nothing', n() === 0); go(2); ok('held for some seconds, it says the way off', n() === 1 && heard.at(-1) === 'Stuck on the bottom? Hold S to back her off, then turn away with A or D.', heard.at(-1));
+  ok('it stays while she works at it', f.help !== ''); b.speed = 1.5; go(0.2); ok('and goes as she sails off', f.help === ''); b.speed = 0; st.aground = 0; go(5); st.aground = 1; go(30); ok('once in a game', n() === 1); { const g = JSON.parse(JSON.stringify(S.g)); ok('and the save knows it', g.firstHour.stuck === 1); }
+  fresh(); st.aground = 1; go(7); go(TUNING.stuckShowS); ok('it does not stay for ever', n() === 1 && f.help === '');
+  fresh('guided'); st.aground = 1; st.metEnd = -1; for (let i = 0; i < 8; i++) { st.aground = 1; go(0.6); st.aground = 0; go(0.4); } ok('her stern on it, lifted by the swell now and then: the other key', heard.includes('Stuck on the bottom? Hold W to drive her off.'), heard.join('|'));
+  fresh(); st.aground = 1; for (let i = 0; i < 20; i++) { b.position.x += 2; go(1); } ok('not while she works along it', n() === 0);
+  fresh(); st.aground = 1; st.lies = true; go(20); ok('not on a beach where she was run up', n() === 0); fresh(); st.aground = 1; b.anchored = true; go(20); ok('not at anchor', n() === 0);
+  fresh(); st.aground = 1; p.mode = 'walk'; go(20); ok('not from the shore', n() === 0); fresh(); st.aground = 1; panel = true; go(20); panel = false; ok('not under an open panel', n() === 0); fresh('old'); st.aground = 1; go(20); ok('not in a game from before it', n() === 0);
+}
 // a new game: her sails draw a little until the card is answered or the player steers; a loaded game is never held back
 {
   const S = createGameState(), menu = { onNewGame: null }, mk = () => createFirstHour({ state: S, menu, boat: { pointOfSail: '', speed: 0, twa: 0.5, anchorState: 'up' }, player: { tool: 'spear', mode: 'helm' }, get: () => ({}) });
