@@ -7,7 +7,8 @@
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { SAVE_KEY } from './state.js';
 import { saveStore } from './save-store.js';
-import { listBackups, restoreEntry } from './backup-restore.js';   // Restore a backup (title screen)
+import { listBackups, restoreEntry, dateText } from './backup-restore.js';   // Restore a backup (title screen)
+import { saveFile, giveFile, warmDownloads, readSaveFile } from './save-file.js';   // Move a saved game (title screen): to a file, from a file
 import { MODES, MODE_ORDER, newGameMode, saveKeyFor } from './modes.js';   // Normal, Survival, Wayfinder and Creative, chosen on the title screen (modes.js)
 import { ACTIONS, codeLabel, keyLabel, onBindingsChange, isAction } from './controls-settings.js';   // the player's keys (Settings, Keys)
 export { keyFor, keyLabel, isAction, held } from './controls-settings.js';
@@ -50,7 +51,7 @@ const CSS = `
 @media (max-height: 560px) and (min-width: 700px) { .twm:is([data-view="title"], [data-view="pause"]) .twm-col { width: min(46em, 100%); } .twm-rest { grid-template-columns: repeat(3, minmax(0, 1fr)); } .twm-rest > .twm-btn:last-child:nth-child(odd) { grid-column: auto; } }
 .twm-brand { text-align: center; }
 .twm h1 { margin: 0; font-weight: 300; font-size: 3.3em; line-height: 1.1; letter-spacing: 0.07em; text-shadow: 0 2px 28px rgba(0,0,0,0.5); }
-.twm[data-view="pause"] h1, .twm[data-view^="confirm"] h1 { font-size: 2em; letter-spacing: 0.03em; }
+.twm[data-view="pause"] h1, .twm[data-view="move"] h1, .twm[data-view^="confirm"] h1 { font-size: 2em; letter-spacing: 0.03em; }
 .twm-brand p { margin: .5em 0 0; color: #eaf7ff; opacity: .92; text-shadow: 0 1px 12px rgba(0,0,0,0.6); }
 .twm-wave { height: 1.7em; margin: 0 auto .4em; width: min(100%, 17em); overflow: hidden;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
@@ -74,6 +75,7 @@ const CSS = `
 .twm-menu-note { margin: 0; padding: .1em .5em .3em; color: #a9cbe0; font-size: .85em; text-align: center; }
 .twm-msg { margin: 0; padding: .55em .8em; border-radius: 8px; background: rgba(255,170,150,0.14); color: #ffd3c8; font-size: .92em; }
 .twm-msg:empty { display: none; }
+.twm-msg.note { background: rgba(255,255,255,0.08); color: #eaf7ff; }
 .twm-menu-hint { margin: 0; text-align: center; color: #eaf7ff; opacity: .78; font-size: .85em; text-shadow: 0 1px 10px rgba(0,0,0,0.7); }
 .twm-text { margin: 0; padding: .2em .6em .4em; text-align: center; color: #eaf7ff; }
 .twm-bar { display: flex; align-items: center; gap: 1em; justify-content: space-between; flex-wrap: wrap; background: rgba(8,30,46,0.72); backdrop-filter: blur(4px); border-radius: 10px; padding: .6em .7em .6em 1em; }
@@ -187,14 +189,14 @@ for (const [, rows] of CONTROLS) for (const row of rows) {
 function refreshControls() { for (const [row, tpl] of ROW_KEYS) row[0] = tpl.replace(/\u0000(\w+)\u0000/g, (m, id) => kbd(keyLabel(id))); }
 refreshControls(); onBindingsChange(refreshControls);
 
-export function createMenu({ state, settings, renderer, canOpen = () => true }) {
-  const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
 // The test tools (the coins button, error text on the screen) are for whoever tests the game: off unless this computer has them
 // switched on. Alt+Shift+C on the pause menu switches them, and the choice is remembered here.
 export const TEST_TOOLS_KEY = 'tidewright.testtools';
 export const testTools = () => { try { return localStorage.getItem(TEST_TOOLS_KEY) === '1'; } catch (e) { return false; } };
 const setTestTools = (on) => { try { if (on) localStorage.setItem(TEST_TOOLS_KEY, '1'); else localStorage.removeItem(TEST_TOOLS_KEY); } catch (e) { /* storage blocked: it stays off */ } const box = document.getElementById('err'); if (box) box.hidden = !testTools(); };
 
+export function createMenu({ state, settings, renderer, canOpen = () => true }) {
+  const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
   const root = document.createElement('div'); root.className = 'twm'; root.id = 'twm';
   root.innerHTML = '<div class="twm-bg"></div><div class="twm-scroll"><section class="twm-col" role="dialog" aria-modal="true" aria-labelledby="twmH"></section></div>';
   const col = root.querySelector('.twm-col');
@@ -211,7 +213,7 @@ const setTestTools = (on) => { try { if (on) localStorage.setItem(TEST_TOOLS_KEY
     extras: [], act: (a) => act(a), suspend: false, refresh: () => { if (open) render(); } };
   const extraBtns = () => api.extras.map((x, i) => (x.show && !x.show(view) ? '' : btn('x' + i, x.label, { sub: x.sub }))).join('');   // x.show(view): optional, hides the button in some views
 
-  let open = true, onTitle = true, view = 'title', base = 'title', status = '', pendingRestore = null;
+  let open = true, onTitle = true, view = 'title', base = 'title', status = '', pendingRestore = null, pendingFile = null, copyOffer = null;
   let pickedMode = 'normal';                 // the mode the next New game starts in (modes.js)
   let settingsWasOpen = false;
   let suppressSaved = false;
@@ -219,9 +221,9 @@ const setTestTools = (on) => { try { if (on) localStorage.setItem(TEST_TOOLS_KEY
 
   // ---------- storage helpers ----------
   const store = () => state.store || saveStore;
-  function peekSave() {                      // read the saved Day and money once, without touching state.g
+  function peekSave(key = SAVE_KEY) {                      // read the saved Day and money once, without touching state.g
     try {
-      const raw = store().getItem(SAVE_KEY); if (!raw) return null;
+      const raw = store().getItem(key); if (!raw) return null;
       const g = JSON.parse(raw);
       if (!g || typeof g !== 'object') return { bad: true };
       return { day: Number.isFinite(g.day) ? g.day : null, money: Number.isFinite(g.money) ? g.money : null, survival: !!(g.mode && g.mode.id === 'survival'),
@@ -245,6 +247,8 @@ const setTestTools = (on) => { try { if (on) localStorage.setItem(TEST_TOOLS_KEY
   const saveTrouble = (why) => (why === 'tab' ? 'This game was saved in another tab. Close one of the tabs so your progress is not overwritten.' : saveFailText(storageProblem()));
   state.on('savefail', (why) => { if (!suppressSaved) failToast(() => saveTrouble(why)); });
   const coins = (n) => `${Math.round(n).toLocaleString('en-US')} coin${Math.round(n) === 1 ? '' : 's'}`;
+
+  const about = (pk) => (!pk ? '' : pk.bad ? 'Saved game found' : [pk.day != null ? `Day ${pk.day}` : '', pk.money != null ? coins(pk.money) : '', pk.mode].filter(Boolean).join(', '));
 
   // ---------- toasts ----------
   let toastTtl = 0, toastNext = null;
@@ -287,9 +291,7 @@ const setTestTools = (on) => { try { if (on) localStorage.setItem(TEST_TOOLS_KEY
   function html() {
     if (view === 'title') {
       const pk = state.hasSave(SAVE_KEY) ? peekSave() : null, prob = storageProblem();   // (the normal game's save; a Creative sandbox has its own button, creative.js)
-      let sub = '';
-      if (pk && !pk.bad) sub = [pk.day != null ? `Day ${pk.day}` : '', pk.money != null ? coins(pk.money) : '', pk.mode].filter(Boolean).join(', ');
-      else if (pk) sub = 'Saved game found';
+      const sub = about(pk);
       return `<header class="twm-brand">${WAVE}<h1 id="twmH">Tidewright</h1><p>Sail out, fish the reef, and bring the catch home before dark.</p></header>
         <div class="twm-menu-panel">
           ${pk ? btn('continue', 'Continue', { primary: true, sub }) : ''}
@@ -300,6 +302,7 @@ const setTestTools = (on) => { try { if (on) localStorage.setItem(TEST_TOOLS_KEY
           ${btn('controls', 'Controls')}
           ${extraBtns()}
           ${listBackups(store()).length ? btn('restore', 'Restore a backup') : ''}
+          ${btn('move', 'Move a saved game')}
           ${DESKTOP ? btn('exit', 'Quit to desktop') : ''}
           </div>
           <p class="twm-msg" role="alert">${esc(status)}</p>
@@ -347,6 +350,26 @@ const setTestTools = (on) => { try { if (on) localStorage.setItem(TEST_TOOLS_KEY
         <div class="twm-menu-panel"><p class="twm-text">${b ? esc(`${b.label}, ${b.sub}. `) : ''}Your current save is kept as the newest backup, so you can come back to it.</p>
           ${btn('restore-yes', 'Restore this backup', { primary: true })}
           ${btn('restore', 'Choose another backup')}
+          <p class="twm-msg" role="alert">${esc(status)}</p></div>`;
+    }
+    if (view === 'move') {
+      const has = (k) => state.hasSave(k), C = saveKeyFor('creative'), any = has(SAVE_KEY) || has(C);
+      return `<header class="twm-brand"><h1 id="twmH">Move a saved game</h1><p>Saved games stay ${DESKTOP ? 'on this computer' : 'in this browser'}. A file takes one to another computer.</p></header>
+        <div class="twm-menu-panel">
+          ${has(SAVE_KEY) ? btn('file-save', 'Save my game to a file', { primary: true, sub: about(peekSave()) }) : ''}
+          ${has(C) ? btn('file-save-creative', 'Save the Creative sandbox to a file', { sub: about(peekSave(C)) }) : ''}
+          ${btn('file-pick', 'Load a game from a file', { primary: !any })}
+          ${copyOffer ? btn('file-copy', 'Copy the saved game as text') : ''}
+          ${btn('back', 'Back')}
+          <p class="twm-msg note" role="alert">${esc(status)}</p>
+          <p class="twm-menu-note">Photos and settings are not in the file.</p></div>`;
+    }
+    if (view === 'confirm-file') {
+      const f = pendingFile, over = !!f && state.hasSave(f.key), box = !!f && f.key !== SAVE_KEY;
+      return `<header class="twm-brand"><h1 id="twmH">Load this game?</h1></header>
+        <div class="twm-menu-panel"><p class="twm-text">${f ? esc(`${[`Day ${f.day}`, coins(f.money), f.mode].filter(Boolean).join(', ')}. ${f.at ? `Saved ${dateText(f.at)}.` : ''} `) : ''}${over ? `It replaces your ${box ? 'Creative sandbox' : 'saved game'}, which is kept as the newest backup.` : ''}</p>
+          ${btn('file-yes', 'Load this game', { primary: true })}
+          ${btn('move', over && !box ? 'Keep my saved game' : 'Cancel')}
           <p class="twm-msg" role="alert">${esc(status)}</p></div>`;
     }
     if (view === 'confirm-new') {
@@ -419,6 +442,45 @@ const setTestTools = (on) => { try { if (on) localStorage.setItem(TEST_TOOLS_KEY
     const m = col.querySelector('.twm-msg'); if (m) m.textContent = t;
     return false;
   }
+  // ---------- a saved game as a file (save-file.js) ----------
+  let filing = false;
+  const say = (text, focus) => { if (view !== 'move') return; status = text; render(focus); };
+  async function toFile(key, from) {
+    const f = saveFile(store(), key); if (filing) return;
+    if (!f) { say('That saved game could not be read. It may be damaged.', from); return; }
+    filing = true; let r; try { r = await giveFile(f); } finally { filing = false; }
+    copyOffer = r.way === 'link' || r.way === 'none' ? f : null;
+    say({ claude: `Saved as ${f.filename}.`, link: `Your browser is downloading ${f.filename}. If no file appears, copy the saved game as text instead.`,
+      declined: 'The file was not saved.', busy: 'The file was not saved. Wait a moment and try again.', none: 'This browser cannot save a file here. Copy the saved game as text instead.' }[r.way], from);
+  }
+  async function copyFile() {
+    if (!copyOffer) return;
+    let ok = false; try { await navigator.clipboard.writeText(copyOffer.text); ok = true; } catch (e) {
+      const t = document.createElement('textarea'); t.value = copyOffer.text; t.style.cssText = 'position:fixed;left:-9999px;top:0'; document.body.appendChild(t); t.select(); try { ok = document.execCommand('copy'); } catch (e2) { ok = false; } t.remove();
+    }
+    say(ok ? 'Copied. Paste it into an empty text file and save that. The game can load it.' : 'The browser did not allow copying.', 'file-copy');
+  }
+  function pickFile() {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,.txt,application/json,text/plain'; i.style.display = 'none'; i.dataset.tw = 'save-file';
+    for (const old of root.querySelectorAll('input[data-tw="save-file"]')) old.remove();
+    i.addEventListener('change', async () => {
+      const f = i.files && i.files[0]; i.remove(); if (!f) return;
+      const r = await readSaveFile(f); if (view !== 'move') return;
+      if (!r.ok) { say(`This file cannot be loaded because ${r.error}.`, 'file-pick'); return; }
+      pendingFile = r; go('confirm-file', 'file-yes');
+    });
+    root.appendChild(i); i.click();
+  }
+  function loadFile() {
+    const f = pendingFile; if (!f) { act('move'); return; }
+    let old = null; try { old = store().getItem(f.key); } catch (e) { old = null; }
+    const r = store().replaceSave ? store().replaceSave(f.key, f.text) : { ok: false, error: 'this storage cannot take a file' };
+    if (!r.ok) { status = `The game could not be loaded because ${r.error}. Nothing was changed.`; render('file-yes'); return; }
+    pendingFile = null; state.saveKey = f.key;
+    if (state.load()) { startPlaying(); if (api.onContinue) api.onContinue(); return; }
+    try { if (old != null) store().setItem(f.key, old, { now: true }); else store().removeItem(f.key); } catch (e) { /* the old game is still the newest backup */ }
+    go('move', 'file-pick'); say('This file cannot be loaded because it is damaged. Your saved game is as it was.', 'file-pick');
+  }
   function act(a) {
     switch (a) {
       case 'continue': state.saveKey = SAVE_KEY;   // falls through: the title's Continue is the normal game
@@ -434,6 +496,12 @@ const setTestTools = (on) => { try { if (on) localStorage.setItem(TEST_TOOLS_KEY
         if (!state.load()) { go('title', 'restore'); status = 'The backup was restored, but it could not be loaded. It may be damaged or from a newer version of the game. Your earlier save is the newest backup.'; render('restore'); return; }
         startPlaying(); if (api.onContinue) api.onContinue(); return;
       }
+      case 'move': pendingFile = null; copyOffer = null; warmDownloads(); go('move'); return;
+      case 'file-save': toFile(SAVE_KEY, a); return;
+      case 'file-save-creative': toFile(saveKeyFor('creative'), a); return;
+      case 'file-copy': copyFile(); return;
+      case 'file-pick': pickFile(); return;
+      case 'file-yes': loadFile(); return;
       case 'new': state.saveKey = saveKeyFor(pickedMode); if (state.hasSave()) go('confirm-new', 'back'); else act('new-yes'); return;
       case 'mode': pickedMode = MODE_ORDER[(MODE_ORDER.indexOf(pickedMode) + 1) % MODE_ORDER.length]; render('mode'); return;
       case 'new-yes': { const st = store(); if (st.keepBeforeNew) st.keepBeforeNew(state.saveKey); }   // (the game this replaces stays in Restore a backup)
@@ -449,12 +517,13 @@ const setTestTools = (on) => { try { if (on) localStorage.setItem(TEST_TOOLS_KEY
       default:
         if (/^rb\d+$/.test(a)) { const b = listBackups(store()).find((e) => e.id === a.slice(2)); if (b && b.usable) { pendingRestore = b; go('confirm-restore', 'restore-yes'); } return; }
         if (/^x\d+$/.test(a) && api.extras[+a.slice(1)]) api.extras[+a.slice(1)].run(view); return;
-      case 'back': if (view === 'restore') { go(base, 'restore'); return; } go(base, view === 'confirm-new' ? 'new' : view === 'confirm-quit' ? 'quit' : view); return;
+      case 'back': if (view === 'move') { go(base, 'move'); return; } if (view === 'restore') { go(base, 'restore'); return; } go(base, view === 'confirm-new' ? 'new' : view === 'confirm-quit' ? 'quit' : view); return;
     }
   }
   function back() {
-    if (view === 'controls' || view === 'settings' || view === 'confirm-new' || view === 'confirm-quit' || view === 'restore') act('back');
+    if (view === 'controls' || view === 'settings' || view === 'confirm-new' || view === 'confirm-quit' || view === 'restore' || view === 'move') act('back');
     else if (view === 'confirm-restore') act('restore');
+    else if (view === 'confirm-file') act('move');
     else if (view === 'pause') closeMenu();
   }
 
@@ -505,6 +574,9 @@ const setTestTools = (on) => { try { if (on) localStorage.setItem(TEST_TOOLS_KEY
     if (isAction(e, 'fps')) return;                                   // the graphics panel owns F3
     if (typing(e.target) && e.code !== 'Escape') return;          // graphics panel controls handle their own keys (and stop them)
     e.stopImmediatePropagation();
+    if (view === 'pause' && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC') {   // key-ok: the test tools' switch, told to nobody
+      e.preventDefault(); if (!e.repeat) { setTestTools(!testTools()); render(); toast(testTools() ? 'Test tools on' : 'Test tools off'); } return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;               // browser shortcuts stay with the browser
     const c = e.code;
     root.classList.add('kb');
@@ -530,6 +602,3 @@ const setTestTools = (on) => { try { if (on) localStorage.setItem(TEST_TOOLS_KEY
   render();
   return api;
 }
-    if (view === 'pause' && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC') {   // key-ok: the test tools' switch, told to nobody
-      e.preventDefault(); if (!e.repeat) { setTestTools(!testTools()); render(); toast(testTools() ? 'Test tools on' : 'Test tools off'); } return;
-    }
