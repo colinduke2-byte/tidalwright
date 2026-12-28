@@ -117,7 +117,7 @@ try {
   ok('sell: standing at the fish stall', await goTo('market'));
   await page.keyboard.press('KeyE');
   ok('sell: E opens the market', await waitFor(() => !!window.__tw.market?.isOpen, 10000));
-  ok('sell: "Sell everything" and its Confirm take real clicks', (await realClick('[data-act="sell-all"]') && await realClick('[data-act="confirm-all"]')) || await realClick('[data-act="sell-one"]'));   // (Sell everything asks first)
+  ok('sell: "Sell all the fish" takes a real click', await realClick('[data-act="sell-all"]') || await realClick('[data-act="sell-one"]'));   // (one press since shop9; Undo puts it back)
   ok('sell: the sale moves it on', await leaves('sell', 20000) && await step() === 'work');
   ok('sell: the rod holders come with the first sale', await ev(() => !!window.__tw.firstHour.record.rods && !window.__tw.firstHour.record.gifts), await hint());
   await page.keyboard.press('Escape'); await waitFor(() => !window.__tw.market?.isOpen, 5000);

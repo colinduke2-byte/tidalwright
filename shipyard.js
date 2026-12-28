@@ -45,7 +45,7 @@ import { rareLevelsInto, levelOf, maxLv, drawUp, effUp, effLv, rareTune, rareFit
 import { fitDeck, fitDeckSteps } from './partboxes.js';   // Phase 14: walk boxes for the parts on deck
 import { fitBoarding, boardingSteps } from './ladders.js';   // boarding ladders, fitted to each boat as she is built
 import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
-import { buyButton, priceCell, createConfirm, ensureShopCss, tabStep, stepId, WALK_AWAY } from './shop-ui.js';   // the shared shop pieces (buy button with the shortfall, two-press big buys, tab keys)
+import { buyButton, priceCell, createConfirm, ensureShopCss, tabStep, stepId, createPurse, WALK_AWAY } from './shop-ui.js';   // the shared shop pieces (buy button with the shortfall, two-press big buys, tab keys)
 import { createTrollStrike, createTrollKeep } from './trollstrike.js';   // a fish on a rod in its holder, drawn in
 import { createYardView, YARD_VIEW_CSS } from './yardview.js';   // your boat in view beside the panel
 import { boatPic, slotPic } from './shop-pics.js';   // small pictures for the cards
@@ -953,7 +953,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   }
   let pendingSell = -1;   // the boat whose Sell button was pressed once (it asks again before selling)
   // A big purchase asks twice, as a sale does (SH-04): the first press arms the button, the second buys (shop-ui.js createConfirm: 500 coins and up).
-  const confirm = createConfirm();
+  const confirm = createConfirm(), purse = createPurse();
   let armed = false, lookPreview = null;   // lookPreview: { k, i }, a paint tried on the boat before it is bought
   const isPending = (key) => confirm.isPending(key);
   /** null when this press may go ahead; else the result of the first press (the note says what it costs and how to confirm). */
@@ -1153,7 +1153,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   function open(where) {
     if (isOpen) return false;
     place = where && Number.isFinite(where.x) && Number.isFinite(where.z) ? { x: where.x, z: where.z, r: where.r, name: where.name, yard: where.yard || null, parts: where.parts || null } : null;
-    isOpen = true; tab = 'boats'; sel = null; note = ''; openAt.x = player.position.x; openAt.z = player.position.z;
+    isOpen = true; tab = 'boats'; sel = null; note = ''; purse.set(state.g.money); openAt.x = player.position.x; openAt.z = player.position.z;
     document.body.appendChild(root); render();
     unsub = state.on('change', () => { if (isOpen) render(); });
     panel.querySelector('.twy-pick.on')?.focus({ preventScroll: true });
@@ -1377,6 +1377,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       ${b ? `<div class="twy-note bad" role="status">${esc(b)}</div>` : ''}
       <div class="twy-body${tab === 'boats' ? ' split' : ''}">${tab === 'boats' ? renderBoats() : tab === 'upgrades' ? renderUpgrades() : tab === 'fitting' ? renderFitting() : renderPaint()}</div>
       ${note ? `<div class="twy-note${noteBad ? ' bad' : ''}" role="status">${esc(note)}</div>` : ''}`;
+    purse.show(panel.querySelector('.twy-money'), state.g.money);
     for (const [q, y] of tops) { const e = y && panel.querySelector(q); if (e) e.scrollTop = y; }
     if (focusKey) { const f = panel.querySelector(`[data-key="${CSS.escape(focusKey)}"]`); if (f) { f.focus({ preventScroll: true }); if (sel !== null && f.tagName === 'INPUT') f.value = sel; } }
   }

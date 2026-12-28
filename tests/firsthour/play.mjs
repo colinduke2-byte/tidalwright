@@ -306,7 +306,7 @@ try {
     if (P.open) {
       if (!opened) { opened = true; await picture(String(cur.n).padStart(2, '0') + '-sell-market'); }
       await keys([]);
-      if (!(await realClick('[data-act="confirm-all"]'))) await realClick('[data-act="sell-all"]') || await realClick('[data-act="sell-one"]');
+      await realClick('[data-act="sell-all"]') || await realClick('[data-act="sell-one"]');
       return [];
     }
     // As a player reading the prompt would: E only when it offers what we want. Beside the tiller E takes the helm, and E at

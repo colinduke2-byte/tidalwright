@@ -108,6 +108,22 @@ export function focusFirst(panel, selector = 'button') {
   const b = [...panel.querySelectorAll(selector)].find(usable); if (b) b.focus({ preventScroll: true }); return !!b;
 }
 
+/** The coins in a panel's head: they count up or down to the new sum when it changes, so a sale or a purchase is seen.
+ *  set(n): where the count starts (on opening); show(el, n): write n into el, counting from the last sum shown. */
+export function createPurse(word = 'coins') {
+  let at = null, run = 0; const text = (n) => `${fmtCoins(n)} ${word}`, W = globalThis;
+  return {
+    set(n) { at = n; run++; },
+    show(el, n) {
+      if (!el) return; const from = at == null ? n : at, me = ++run, up = n > from;
+      if (from === n || !W.requestAnimationFrame || (W.document && W.document.hidden) || (W.matchMedia && W.matchMedia('(prefers-reduced-motion: reduce)').matches)) { at = n; el.textContent = text(n); return; }
+      const t0 = W.performance.now(), ms = 600; el.textContent = text(from); el.classList.add(up ? 'sh-more' : 'sh-less');
+      const step = () => { if (me !== run) return; const k = Math.min(1, (W.performance.now() - t0) / ms), e = 1 - (1 - k) ** 3; at = k < 1 ? Math.round(from + (n - from) * e) : n; el.textContent = text(at); if (k < 1) W.requestAnimationFrame(step); };
+      W.requestAnimationFrame(step);
+    },
+  };
+}
+
 /** For a tab whose HTML another module writes (the market's tabs from fishing.js, spear.js and others): every row whose price
  *  column shows a number above what the player has gets its Buy buttons disabled with "You need N more"; a row at or over the
  *  threshold has its Buy button wait for a second press. Works on rows in the market's style: .{prefix}-row with a .{prefix}-val
@@ -145,6 +161,9 @@ button.sh-off,button.sh-off:hover{opacity:.5;cursor:default}
 .sh-pic svg,.sh-pic img{display:block;width:84%;height:84%;object-fit:contain}
 .sh-pic.fish{width:4.4em;color:#6f93a8}.sh-pic.fish svg,.sh-pic.fish img{width:94%;height:92%}
 .sh-boat{display:block;width:100%;aspect-ratio:12/5;object-fit:cover;border-radius:.45em;margin:0 0 .6em;background:#8cc3d8}
+@keyframes sh-more{0%,60%{transform:scale(1.12);text-shadow:0 0 .7em rgba(255,210,122,.8)}100%{transform:none;text-shadow:none}}
+.sh-more{animation:sh-more .8s ease-out;transform-origin:right center}
+@media (prefers-reduced-motion:reduce){.sh-more{animation:none}}
 button.sh-confirm{box-shadow:0 0 0 2px rgba(255,210,122,.55)}
 `;
 export function ensureShopCss(doc = globalThis.document) {

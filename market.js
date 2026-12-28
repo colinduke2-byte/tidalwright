@@ -11,7 +11,7 @@ import { canBag } from './fight.js';   // what can be kept at all (release-only 
 import { LIVE_BONUS } from './galley.js';
 import { visibleTabs, noteVisit, unlockAllTabs, grouped, groupOf } from './market-tabs-rules.js';   // which tabs a new player sees, and their groups
 import { fishPic, toolPic, slotPic } from './shop-pics.js';   // a small picture of each fish
-import { priceCell, buyButton, createConfirm, sellRow, leastFreshFirst, keepScroll, tabStep, stepId, walkButtons, focusFirst, decorateBuys, ensureShopCss, fmtCoins, WALK_AWAY } from './shop-ui.js';   // Phase 14: the shared shop pieces
+import { priceCell, buyButton, createConfirm, sellRow, leastFreshFirst, keepScroll, tabStep, stepId, walkButtons, focusFirst, decorateBuys, ensureShopCss, fmtCoins, createPurse, WALK_AWAY } from './shop-ui.js';   // Phase 14: the shared shop pieces
 import { MARKET_TEXT as MT } from './shop-text.js';
 import { POSTER_BY, supplyMult } from './cooking.js';   // Phase 14 (SH-05, SH-24): the posters' orders, and how much the market has of a fish
 import { DAY_SECONDS } from './state.js';
@@ -193,11 +193,11 @@ export function createMarket({ scene, world, state, camera, boat }) {
   const root = el('div', 'twm-root');
   root.innerHTML = '<div class="twm-panel" role="dialog" aria-label="Fish market"></div>';
   const panel = root.firstChild;
-  let isOpen = false, tab = 'sell', note = '', noteBad = false, confirmAll = false, unsub = null, pricesAll = false, drawnTab = '';
+  let isOpen = false, tab = 'sell', note = '', noteBad = false, unsub = null, pricesAll = false, drawnTab = '';
   const lastInGroup = {};   // the tab last looked at in each group (SH-03): a group button goes back to it
   const confirm = createConfirm();   // shop-ui.js: purchases of 500 coins or more take a second press (SH-04)
-  let undo = null;   // the last bulk sale, for a short while: { items: [[item, where]], coins, cook, stats, until } (SH-05)
-  const UNDO_MS = 10000;
+  let undo = null;   // the last sale, for a short while: { items: [[item, where]], coins, cook, stats, until } (SH-05)
+  const UNDO_MS = 10000, purse = createPurse();
   // Extra tabs other modules add with market.addTab({ id, label, render() -> html, act(a, data) -> { note, bad } | undefined })
   // (fishing.js adds the tackle shop). Their buttons use data-act values of their own.
   const extraTabs = [];
@@ -229,10 +229,10 @@ export function createMarket({ scene, world, state, camera, boat }) {
 
   function open() {
     if (isOpen || sleeping) return;
-    isOpen = true; pauseHold(state, 'market', () => isOpen); tab = 'sell'; note = ''; noteBad = false; confirmAll = false; undo = null; confirm.clear();
+    isOpen = true; pauseHold(state, 'market', () => isOpen); tab = 'sell'; note = ''; noteBad = false; undo = null; confirm.clear(); purse.set(state.g.money);
     noteVisit(state.g);   // market-tabs-rules.js: visits help unlock the later tabs
     document.body.appendChild(root); render(); state.save();
-    focusFirst(panel, '.twm-tabs button.on');   // SH-12: the keyboard starts on the current tab
+    focusFirst(panel, '[data-act="sell-all"]') || focusFirst(panel, '.twm-tabs button.on');   // SH-12: the keyboard starts on what you came for, or on the current tab
     unsub = state.on('change', () => { if (isOpen) render(); });
   }
   function close() {
@@ -262,25 +262,25 @@ export function createMarket({ scene, world, state, camera, boat }) {
     for (const g of out) g.fresh /= g.items.length;
     return out;
   }
-  function sell(items, { keepUndo = false } = {}) {
+  function sell(items) {
     if (!items.length) return;
     let total = 0; for (const f of items) total += priceOf(f);
-    const c = state.g.cook, before = keepUndo ? {
+    const c = state.g.cook, before = {
       items: items.map((f) => [f, state.g.bag.includes(f) ? 'bag' : 'hold']), coins: total,
       cook: c && c.mk ? JSON.stringify({ mk: c.mk.home ?? null, sold: c.sold ? c.sold.home ?? null : null, rep: c.rep ? c.rep.home ?? null : null }) : null,
       stats: [state.g.stats.sold ?? 0, state.g.stats.earned ?? 0],
-    } : null;
+    };
     state.emit('sold', items, 'home', total);   // cooking.js: moving prices and reputation
     const ids = items.map((f) => f.id), n = state.removeFish(ids);
     state.addMoney(total);
     const st = state.g.stats; st.sold = (st.sold ?? 0) + n; st.earned = (st.earned ?? 0) + total;
     const finds = items.filter(isFind).length;
     note = MT.sold(n, finds === n ? (n === 1 ? 'find' : 'finds') : finds ? 'things' : 'fish', total); noteBad = false;
-    undo = before ? { ...before, until: performance.now() + UNDO_MS } : null;
-    if (undo) setTimeout(() => { if (undo && performance.now() >= undo.until) { undo = null; if (isOpen) render(); } }, UNDO_MS + 50);
+    undo = { ...before, until: performance.now() + UNDO_MS };
+    setTimeout(() => { if (undo && performance.now() >= undo.until) { undo = null; if (isOpen) render(); } }, UNDO_MS + 50);
     state.save();
   }
-  /** Put the last bulk sale back: the catch where it was, the coins out, and the market's supply and reputation as they were. */
+  /** Put the last sale back: the catch where it was, the coins out, and the market's supply and reputation as they were. */
   function undoSale() {
     const u = undo; undo = null; if (!u || performance.now() > u.until) return;
     if (state.g.money < u.coins) { note = MT.cannotUndo; noteBad = true; return; }
@@ -295,19 +295,17 @@ export function createMarket({ scene, world, state, camera, boat }) {
   function act(a, d) {
     if (a !== 'undo' && a !== 'tab' && a !== 'group') undo = null;
     if (a === 'close') return close();
-    if (a === 'tab') { tab = d.tab; lastInGroup[groupOf(tab)] = tab; note = ''; confirmAll = false; confirm.clear(); return render(); }
-    if (a === 'group') { const ids = flatTabs(); const want = lastInGroup[d.group]; tab = want && ids.includes(want) ? want : ids.find((id) => groupOf(id) === d.group) || tab; note = ''; confirmAll = false; confirm.clear(); return render(); }
+    if (a === 'tab') { tab = d.tab; lastInGroup[groupOf(tab)] = tab; note = ''; confirm.clear(); return render(); }
+    if (a === 'group') { const ids = flatTabs(); const want = lastInGroup[d.group]; tab = want && ids.includes(want) ? want : ids.find((id) => groupOf(id) === d.group) || tab; note = ''; confirm.clear(); return render(); }
     if (a === 'undo') { undoSale(); return render(); }
     if (a === 'prices-all') { pricesAll = !pricesAll; return render(); }
     if (a === 'sell-one') {
       const g = groups().find((x) => x.where === d.where && x.id === d.id);
       if (g) sell([leastFreshFirst(g.items, state.freshness)[0]]);
-      confirmAll = false; return render();
+      return render();
     }
-    if (a === 'sell-group') { const g = groups().find((x) => x.where === d.where && x.id === d.id); if (g) sell(g.items); confirmAll = false; return render(); }
-    if (a === 'sell-all') { confirmAll = true; return render(); }
-    if (a === 'cancel') { confirmAll = false; return render(); }
-    if (a === 'confirm-all') { sell(bulk(groups()).items, { keepUndo: true }); confirmAll = false; return render(); }
+    if (a === 'sell-group') { const g = groups().find((x) => x.where === d.where && x.id === d.id); if (g) sell(g.items); return render(); }
+    if (a === 'sell-all') { sell(bulk(groups()).items); return render(); }   // one press: Undo puts it all back
     if (a === 'buy' && d.up) {
       const nx = state.nextUpgrade(d.up);
       if (nx && state.g.money >= nx.price && !confirm.ask(d.key, nx.price)) { note = ''; return render(); }   // SH-04: a big one waits for the second press
@@ -353,7 +351,8 @@ export function createMarket({ scene, world, state, camera, boat }) {
       if (xt) decorateBuys(panel.querySelector('.twm-body'), state.g.money, { confirm });   // SH-06 and SH-04 for the tabs other modules write
     }, drawnTab === tab);   // SH-08: a click keeps the list where it was; a new tab starts at the top
     drawnTab = tab;
-    if (focusKey) panel.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
+    purse.show(panel.querySelector('.twm-money'), state.g.money);
+    if (focusKey) (panel.querySelector(`[data-key="${CSS.escape(focusKey)}"]`) || panel.querySelector('.twm-tabs button.on'))?.focus({ preventScroll: true });   // (a button that is gone, as after a sale: the tab, so the keys go on from there)
   }
 
   function renderSell(fromHold) {
@@ -371,8 +370,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
       h += `<div class="twm-rows">${fish.map(row).join('')}</div>`;
       const B = bulk(fish);
       if (!B.items.length) h += `<p class="twm-hint">${esc(MT.noFishToSell)}</p>`;
-      else if (confirmAll) h += `<div class="twm-confirm"><span>${MT.confirm(B.items.length, fmtCoins(B.coins))}${B.kept.length ? ` ${esc(MT.keptBack(B.kept.length))}` : ''}${finds.length ? ` ${esc(MT.findsKept)}` : ''}</span><button class="go" data-act="confirm-all" data-key="ok">Confirm</button><button data-act="cancel" data-key="no">Cancel</button></div>`;
-      else h += `<div class="twm-foot"><span>${esc(MT.footer(B.items.length, fmtCoins(B.coins)))}${B.kept.length ? ` · ${esc(MT.keptBack(B.kept.length))}` : ''}</span><button class="go" data-act="sell-all" data-key="all">${esc(MT.sellAllFish)}</button></div>`;
+      else h += `<div class="twm-foot"><span>${esc(MT.footer(B.items.length, fmtCoins(B.coins)))}${B.kept.length ? ` · ${esc(MT.keptBack(B.kept.length))}` : ''}${finds.length ? ` ${esc(MT.findsKept)}` : ''}</span><button class="go" data-act="sell-all" data-key="all">${esc(MT.sellAllFish)}</button></div>`;
     }
     if (finds.length) h += `<h4 class="twm-sub">${esc(MT.findsHead)}</h4><div class="twm-rows">${finds.map(row).join('')}</div>${fish.length ? '' : `<p class="twm-hint">${esc(MT.findsHint)}</p>`}`;
     if (!fromHold) h += `<p class="twm-hint">${state.g.hold.length ? 'Bring the boat to the dock to sell from the hold.' : 'Bring the boat to the dock to sell from the hold (it is empty now).'}</p>`;
@@ -475,8 +473,9 @@ function injectCss() {
 .twm-name em{font-style:normal;color:#2a1c00;background:#ffd27a;border-radius:6px;font-size:11.5px;padding:1px 6px;margin-left:6px}
 .twm-name .up,.up{color:#9cf0b4}
 .twm-val{color:#ffd27a;font-weight:600;font-size:15px;text-align:right;min-width:70px}.twm-val small{display:block;color:#a9cbe0;font-weight:400;font-size:11.5px}.twm-val.dim{color:#a9cbe0}
+.twm-foot{position:sticky;bottom:0;padding:8px 0 6px;background:linear-gradient(rgba(9,33,50,0),rgba(9,33,50,.97) 10px)}
 .twm-foot,.twm-confirm{display:flex;align-items:center;gap:10px;margin-top:12px;justify-content:flex-end}.twm-foot span,.twm-confirm span{flex:1;color:#a9cbe0}.twm-confirm span{color:#eaf7ff}.twm-confirm b{color:#ffd27a}
-.twm-sub{margin:14px 0 6px;font-size:13px;font-weight:600;color:#a9cbe0}.twm-foot.top{margin:0 0 10px}
+.twm-sub{margin:14px 0 6px;font-size:13px;font-weight:600;color:#a9cbe0}.twm-foot.top{position:static;margin:0 0 10px;padding:0;background:none}
 .twm-note button{margin-left:10px;padding:2px 10px}
 .twm-hint{color:#a9cbe0;font-size:12.5px;margin:12px 0 0}.twm-hint.top{margin:0 0 10px}.twm-empty{color:#a9cbe0;margin:8px 0}
 .twm-note{padding:8px 14px;background:rgba(156,240,180,.12);color:#9cf0b4;border-top:1px solid rgba(190,230,255,.12)}.twm-note.bad{background:rgba(255,140,120,.14);color:#ffb3a3}

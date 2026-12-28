@@ -33,13 +33,14 @@ try {
   ok('SH-03 the two tab rows take one line each', tabsH < 90, String(Math.round(tabsH)));
 
   // SH-05
-  const conf = await h.ev(() => { document.querySelector('[data-act="sell-all"]').click(); return document.querySelector('.twm-confirm')?.textContent || ''; });
-  ok('SH-05 the confirm counts only the fish it sells and says what it keeps', /Sell 3 fish/.test(conf) && /1 kept back/.test(conf) && /not sold/.test(conf), conf);
+  const conf = await h.ev(() => { return document.querySelector('.twm-foot')?.textContent || ''; });
+  ok('SH-05 the line beside Sell all counts only the fish it sells and says what it keeps', /^3 fish,/.test(conf) && /1 kept back/.test(conf) && /not sold/.test(conf), conf);
   const rowTag = await h.ev(() => [...document.querySelectorAll('.twm-row')].find((r) => /Striped mullet/.test(r.textContent))?.querySelector('.sh-tag')?.textContent || '');
   ok('SH-05 the wanted fish is tagged with the order', /Tegen/.test(rowTag), rowTag);
-  const sold = await h.ev(() => { const m0 = window.__tw.state.g.money; document.querySelector('[data-act="confirm-all"]').click(); const g = window.__tw.state.g; return { bag: g.bag.map((f) => f.name), gained: g.money - m0, undo: !!document.querySelector('[data-act="undo"]'), mk: JSON.stringify(g.cook.mk.home || {}) }; });
+  const sold = await h.ev(() => { const m0 = window.__tw.state.g.money; const b = document.querySelector('[data-act="sell-all"]'); b.click(); b.click(); const g = window.__tw.state.g; return { bag: g.bag.map((f) => f.name), gained: g.money - m0, undo: !!document.querySelector('[data-act="undo"]'), mk: JSON.stringify(g.cook.mk.home || {}) }; });
   ok('SH-05 after the sale the pearl and the wanted mullet are still in the bag', sold.bag.length === 2 && sold.bag.includes('Pearl') && sold.bag.includes('Striped mullet') && sold.gained > 0, sold);
   ok('SH-05 an Undo button is offered', sold.undo);
+  ok('the sale is one press, a second press sells nothing more, and the keys go on from the tab', sold.gained === +conf.replace(/^3 fish, ([\d,]+) coins.*$/, '$1').replace(/,/g, '') && await h.ev(() => document.activeElement?.dataset.tab === 'sell'), [sold.gained, conf]);
   const undone = await h.ev(() => { const m0 = window.__tw.state.g.money; document.querySelector('[data-act="undo"]').click(); const g = window.__tw.state.g; return { n: g.bag.length, back: m0 - g.money, mk: JSON.stringify(g.cook.mk.home || {}), sold: g.stats.sold }; });
   ok('SH-05 Undo puts the fish back and takes the coins back', undone.n === 5 && undone.back === sold.gained, undone);
   ok('SH-05 and the market forgets the sale', undone.mk === '{}' && undone.mk !== sold.mk && (undone.sold | 0) === 0, undone);

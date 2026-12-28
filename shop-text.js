@@ -19,7 +19,6 @@ export const MARKET_TEXT = {
   findsHint: 'Finds and treasure are sold one row at a time, never with the fish.',
   sellAllFish: 'Sell all the fish',
   footer: (n, coins) => `${n} fish, ${coins} coins`,
-  confirm: (n, coins) => `Sell ${n} fish for <b>${coins} coins</b>?`,
   keptBack: (n) => `${n} kept back for orders and jobs.`,
   findsKept: 'Finds and treasure are not sold.',
   noFishToSell: 'Every fish here is wanted for an order or a job. Sell them one row at a time if you mean to.',
