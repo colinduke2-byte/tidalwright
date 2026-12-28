@@ -36,11 +36,13 @@ export const TUNING = {
   downwind: 2.3,          // rad: past this the boat is running, and the tack watch starts again (a gybe is not a tack)
   tackKnots: 1,           // she must still be moving after the turn
   gullR: 950,             // m from Gullhaven's centre: a waypoint this close marks it
+  endHoldS: 12,           // s of play the random events still wait once the hour is done, so that its last line is not written over
   nudgeS: 150,            // s of play on one step before its one extra line (a long sail); a step with a nudgeS of its own says it sooner
   tackS: 75,              // s of trying to tack before the guide lets it go (she has steered and made her 3 knots already)
   anchorHintM: 14,        // m of water or less under her before the extra line about the pale sand is said
   offerS: 1.2,            // s of play after New game before the offer card shows (after the character maker closes)...
   offerMaxS: 9,           // ...and after the opening messages at the top have gone (the sailor's line, "Click to look around"), at most this long
+  offerDrive: 0.12,       // while that card waits, her sails draw this share of what they could, so that she is not a kilometre out before it is read
   offerHoldS: 90,         // s of play the random events also wait while the offer card has not been answered
   hintBottomPx: 24,       // the hint sits this far above the bottom edge...
   stillPx: 36,            // ...and this much more over the breath bar: the spear's own line stands between them (spear.js .tw-spear)
@@ -92,7 +94,7 @@ export const STEPS = [
   { id: 'gull', helm: 'boat', flag: 'mooredGull', who: 'Morwenna', say: 'Ease the sail early on the way in. She will carry on a little.',
     prompt: 'Sail to Gullhaven and moor at the quay with {moor}.', nudge: 'Ease your sail before you reach the quay.', alt: { anchored: 'Press {anchor} to raise the anchor.' } },
   { id: 'yard', flag: 'yard', who: 'Piran', gift: 'store', say: '', nudgeS: 60,   // the line names the second gift (giftLine)
-    prompt: 'Press {use} at the shipwright\'s slip to see your gifts.', nudge: 'The slip is beside the quay, where the boats are hauled out.' },
+    prompt: 'Press {use} at the shipwright\'s slip to see your gifts.', nudge: 'The slip is across the harbour, where the boats are hauled out.' },
 ];
 /** What a step that is done at the helm (helm: 'boat', or 'sail' when it needs the sail up) says while the player is somewhere else, or
  *  while the boat is held: its own prompt names a key that does nothing there. A step's own alt goes first. */
@@ -303,7 +305,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
   const doc = typeof document !== 'undefined' ? document : null;
   let hintEl = null, offerEl = null, setEl = null, noteEl = null, shown = '', offerOn = false, playT = 0, stepT = 0, syncT = 0, placeT = 0;
   let line = '', lineT = 0;   // the character's line for the step, shown above the hint while it is read (the message toast is gone in under 3 s)
-  let workShut = true;
+  let workShut = true, endLine = false, endT = 0, jog = false;
   const run = {};
   const fh = () => firstHourOf(state.g);
   const say = (who, line) => { if (line) state.emit('message', `${who}: "${line}"`); };
@@ -350,7 +352,15 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     const W = T.world, p = boat && boat.position; if (!W || !W.groundAt || !p) return true;
     const d = -W.groundAt(p.x, p.z); return d <= TUNING.anchorHintM;
   }
-  function finish() { const f = fh(); grantGifts(state.g); if (!f.said.__end) { f.said.__end = 1; say(FINISH_LINE.who, FINISH_LINE.say); } }
+  function finish() { const f = fh(); grantGifts(state.g); if (!f.said.__end) { f.said.__end = 1; endLine = true; endT = TUNING.endHoldS; lastLine(); } }
+  /** The last line waits until the shipyard's panel is shut: the panel covers the place where it is said. */
+  function lastLine() { if (endLine && !busy()) { endLine = false; say(FINISH_LINE.who, FINISH_LINE.say); } }
+  /** The pin the player put on Gullhaven leads to the place the step is about: the end of her quay, then the shipwright's slip. A click on the
+   *  island's name marks the hill behind the town. A pin somewhere else, or none, is left alone. */
+  function pinTo(id, T) {
+    const w = state.g.waypoint, L = T.town && (T.town.layout || (T.town.computeLayout && T.town.computeLayout())); if (!w || !L || !T.map || !T.map.setWaypoint || !(Math.hypot(w.x - GULL.x, w.z - GULL.z) <= TUNING.gullR)) return;
+    if (id === 'gull') T.map.setWaypoint(L.quay.end.x, L.quay.end.z); else if (id === 'yard') T.map.setWaypoint(L.spots.slip.x, L.spots.slip.z); else T.map.clearWaypoint();
+  }
   /** The Settings switch: off gives the gifts (the same end as skipping or finishing); on picks the guide up where it was. */
   function setGuide(on) {
     const f = fh();
@@ -376,10 +386,10 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
       if (prev) prev(...a);
       const creative = state.g.mode && state.g.mode.id === 'creative';
       state.g.firstHour = creative ? { ...freshFirstHour(), choice: 'none', done: true } : freshFirstHour();
-      playT = 0; stepT = 0; for (const k of Object.keys(run)) delete run[k]; sync(true);
+      playT = 0; stepT = 0; jog = !creative; endT = 0; endLine = false; for (const k of Object.keys(run)) delete run[k]; sync(true);
     };
   }
-  state.on('load', () => { playT = 0; stepT = 0; for (const k of Object.keys(run)) delete run[k]; firstHourOf(state.g); sync(true); });
+  state.on('load', () => { playT = 0; stepT = 0; jog = false; endT = 0; endLine = false; for (const k of Object.keys(run)) delete run[k]; firstHourOf(state.g); sync(true); });
   state.on('catch', () => { const f = fh(); if (!f.done) f.seen.caught = 1; });
 
   // The line and the card sit clear of what else lives at the bottom of the screen: the key strip at the bottom left
@@ -416,7 +426,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
   /** The shared flag (hour-flag.js): up while the guide is running (chosen, not done, not off), so random events wait. */
   function raiseFlag() {
     const f = state.g && fh(), on = !!(f && f.choice === 'guided' && !f.done && !f.off);
-    setGuided(on || !!(f && f.choice === null && !f.done && !f.off && playT < TUNING.offerHoldS), on ? f.at : '');   // (nothing calls a new player away while the first card is still being read)
+    setGuided(on || !!(f && f.choice === null && !f.done && !f.off && playT < TUNING.offerHoldS) || endT > 0, on ? f.at : '');   // (nothing calls a new player away while the first card is still being read)
   }
   function update(dt) {
     if (onTitle() || !state.g) { setGuided(false); show(''); showOffer(false); return; }
@@ -426,7 +436,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     if ((placeT -= dt) <= 0) { placeT = 0.25; if (offerOn || shown) place(); }   // at once when the key list comes back
     if ((syncT -= dt) <= 0) { syncT = TUNING.syncS; sync(); if (offerOn || shown) place(); }   // (the key strip changes with what you hold)
     if ((f.done || f.off) && !f.gifts && (f.choice === 'guided' || f.choice === 'skipped')) grantGifts(state.g);   // (owed when the yard record was not there yet)
-    if (f.done) { show(''); showOffer(false); return; }
+    if (f.done) { show(''); showOffer(false); if (endT > 0) { lastLine(); if (!busy()) endT -= dt; } return; }
     // record what the player has done, on every step and before the choice (an action done early still counts)
     const T = get() || {};
     record(f, sampleFlags({ boat, player, fishing: T.fishing, docking, journal, yard, g: state.g }, run, state.paused ? 0 : dt), state.g.stats ? state.g.stats.sold | 0 : null);
@@ -438,9 +448,11 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     if (f.choice === null) { show(''); showOffer(!hold && !f.off && playT >= TUNING.offerS && (quiet() || playT >= TUNING.offerMaxS)); return; }
     showOffer(false);
     if (f.choice !== 'guided') return;
+    if (f.at === 'yard' && yard && yard.isOpen && yard.show) yard.show('fitting');   // it opens where the gifts are
     const was = f.at, doneNow = advance(state.g);
+    if (f.done || (was !== f.at && (was === 'gull' || f.at === 'gull'))) pinTo(f.done ? '' : f.at, T);
+    if (f.done) { finish(); raiseFlag(); show(''); return; }
     raiseFlag();
-    if (f.done) { finish(); show(''); return; }
     if (doneNow.length || was !== f.at) enterStep(f.at);
     if (f.off || hold) { show(''); return; }
     stepT += dt;
@@ -456,6 +468,8 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     get record() { return fh(); },
     get step() { const f = fh(); return f.done || f.choice !== 'guided' ? null : f.at; },
     get offering() { return offerOn; },
+    /** The share of her sails' drive: under 1 only in a new game, until the card is answered or the player steers or trims (index.html). */
+    drive(steered) { if (jog && (steered || fh().choice !== null || fh().off)) jog = false; return jog && !onTitle() ? TUNING.offerDrive : 1; },
     get hint() { return hintEl && hintEl.classList.contains('on') ? hintEl.textContent : ''; },
   };
 }

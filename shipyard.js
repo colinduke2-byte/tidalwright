@@ -1348,6 +1348,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
 
   const api = {
     update, open, close, get isOpen() { return isOpen; },
+    show(id) { if (isOpen && id !== tab) { tab = id; render(); panel.querySelector('button.on')?.focus({ preventScroll: true }); } },   // (firsthour.js: open at the gifts)
     get record() { return Y; }, get shown() { return S; }, get plan() { return plan; }, get pilot() { return pilot; }, bench,
     spec: () => specOf(S, S === Y ? cloth() : (S.cloth | 0)),
     wire: () => encodeYard(Y, cloth()),

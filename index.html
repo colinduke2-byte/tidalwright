@@ -989,7 +989,7 @@ function step(dt) {
   const t = clock.t;
   SHARED.time.value = t;
   state.advanceTime(dt);
-  boat.driveMult = state.stat('sailDrive');
+  boat.driveMult = state.stat('sailDrive') * firstHour.drive(held(keys, 'left') || held(keys, 'right') || held(keys, 'forward') || held(keys, 'back'));
   market.update(dt, player);
   baitDig.update(dt);
 
