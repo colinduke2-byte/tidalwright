@@ -118,3 +118,5 @@ export function readSeen(storage) {
 export function writeSeen(storage, version = VERSION) {
   try { storage.setItem(SEEN_KEY, version); return true; } catch (e) { return false; }
 }
+/** Nobody has played here before: no save of either kind, and no notes read. */
+export const neverPlayed = (storage) => !readSeen(storage) && !['tidewright.save.v1', 'tidewright.save.creative.v1'].some((k) => { try { return !!storage.getItem(k); } catch (e) { return false; } });

@@ -6,6 +6,7 @@
 import { promptOf, STEPS, STEP_IDS, TUNING, FINISH_LINE, freshFirstHour, createFirstHour } from '../../firsthour.js';
 import { emptyYard } from '../../shipyard.js';
 import { ISLANDS } from '../../atlas.js';
+import { guided } from '../../hour-flag.js';
 import { createGameState } from '../../state.js';
 
 let fails = 0;
@@ -103,6 +104,39 @@ ok('no other step\'s line was said twice', STEPS.every((s) => !s.say || said.fil
   ok('over 55 m of water the pale sand is not named', f.step === 'anchor' && n() === 0, String(f.step));
   deep = 6; for (let i = 0; i < 30; i++) f.update(1);
   ok('in 6 m it is, once', n() === 1);
+}
+// the pin on Gullhaven leads to the quay, then to the slip, and is gone at the end; the yard opens at the gifts; the last line waits for its panel to shut
+{
+  const S = createGameState(); S.newGame(); S.g.yard = emptyYard(); S.g.firstHour = { ...freshFirstHour(), choice: 'guided', at: 'mark' };
+  const heard = []; S.on('message', (m) => heard.push(m));
+  const map = { point() {}, setWaypoint: (x, z) => { S.g.waypoint = { x, z }; }, clearWaypoint: () => { S.g.waypoint = null; } };
+  const layout = { quay: { end: { x: gull.x + 86, z: gull.z + 244 } }, spots: { slip: { x: gull.x + 122, z: gull.z + 153 } } };
+  const dk = { moored: false, mooring: null }, yd = { isOpen: false, tab: 'boats', show(t) { this.tab = t; } }, at = () => S.g.waypoint && [S.g.waypoint.x - gull.x, S.g.waypoint.z - gull.z].join();
+  const f = createFirstHour({ state: S, boat: { pointOfSail: '', speed: 0, twa: 0.5, anchorState: 'up' }, player: { tool: 'spear', mode: 'helm' }, docking: dk, yard: yd, get: () => ({ map, town: { layout } }), busy: () => yd.isOpen });
+  f.update(0.1); S.g.waypoint = { x: gull.x, z: gull.z }; f.update(0.1);
+  ok('the mark on the island becomes the end of the quay', f.step === 'gull' && at() === '86,244', String(at()));
+  dk.moored = true; dk.mooring = { berth: { id: 'gull:r' } }; f.update(0.1);
+  ok('made fast, it becomes the slip', f.step === 'yard' && at() === '122,153', String(at()));
+  yd.isOpen = true; f.update(0.1); const end = () => heard.filter((m) => m.includes(FINISH_LINE.say)).length;
+  ok('the yard opens at the gifts, and the pin is gone', yd.tab === 'fitting' && S.g.waypoint === null && f.record.done);
+  for (let i = 0; i < 40; i++) f.update(1);
+  ok('the last line waits while the panel is open, and so do the events', end() === 0 && guided());
+  yd.isOpen = false; f.update(0.1); ok('it is said when the panel shuts', end() === 1 && guided());
+  for (let i = 0; i < TUNING.endHoldS + 1; i++) f.update(1);
+  ok('then the events may come', !guided() && end() === 1);
+  S.g.firstHour = { ...freshFirstHour(), choice: 'guided', at: 'gull' }; S.g.waypoint = { x: 0, z: 0 }; f.update(0.1);
+  ok('a pin somewhere else is left alone', f.step === 'yard' && S.g.waypoint && S.g.waypoint.x === 0);
+}
+// a new game: her sails draw a little until the card is answered or the player steers; a loaded game is never held back
+{
+  const S = createGameState(), menu = { onNewGame: null }, mk = () => createFirstHour({ state: S, menu, boat: { pointOfSail: '', speed: 0, twa: 0.5, anchorState: 'up' }, player: { tool: 'spear', mode: 'helm' }, get: () => ({}) });
+  const f = mk(), fresh = () => { S.newGame(); S.g.yard = emptyYard(); menu.onNewGame(); };
+  ok('before any new game her sails draw fully', f.drive(false) === 1);
+  fresh(); ok('while the card waits they draw a little', f.drive(false) === TUNING.offerDrive && TUNING.offerDrive < 0.2);
+  ok('a touch of the helm and they draw fully, for good', f.drive(true) === 1 && f.drive(false) === 1);
+  for (const how of ['guided', 'skip']) { fresh(); f.choose(how); ok(`answered "${how}": fully`, f.drive(false) === 1); }
+  fresh(); f.setGuide(false); ok('turned off in Settings: fully', f.drive(false) === 1);
+  fresh(); S.emit('load'); ok('a loaded game: fully', f.drive(false) === 1);
 }
 // on the page a step's line is on the card at the bottom only, not in the passing notice as well
 {

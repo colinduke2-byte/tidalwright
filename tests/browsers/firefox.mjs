@@ -7,14 +7,15 @@ import { join, extname } from 'node:path';
 import { tmpdir } from 'node:os';
 export const ROOT = new URL('../../', import.meta.url).pathname;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css' };
-const KEYS = { Space: ' ', Escape: '\uE00C', Enter: '\uE007', ShiftLeft: '\uE008', Tab: '\uE004', ArrowUp: '\uE013', ArrowDown: '\uE015', ArrowLeft: '\uE012', ArrowRight: '\uE014' };
+const KEYS = { Space: ' ', Escape: '\uE00C', Enter: '\uE007', ShiftLeft: '\uE008', ControlLeft: '\uE009', Tab: '\uE004', ArrowUp: '\uE013', ArrowDown: '\uE015', ArrowLeft: '\uE012', ArrowRight: '\uE014' };
 const keyValue = (code) => KEYS[code] ?? code.replace(/^Key|^Digit/, '').toLowerCase();   // key-ok: test keys
 
-export async function open({ page = 'index.html', query = '', width = 960, height = 540, prefs = {} } = {}) {
+export async function open({ page = 'index.html', query = '', width = 960, height = 540, prefs = {}, downloads = '' } = {}) {
   const dir = mkdtempSync(join(process.env.TW_TMP || tmpdir(), 'tw-ff-')), port = 20000 + (process.pid % 20000);
   const P = { 'network.proxy.type': 0, 'browser.shell.checkDefaultBrowser': false, 'browser.startup.homepage_override.mstone': 'ignore', 'datareporting.policy.dataSubmissionEnabled': false, 'toolkit.telemetry.enabled': false,
     'app.update.enabled': false, 'webgl.force-enabled': true, 'webgl.disabled': false, 'gfx.webrender.software': true, 'dom.ipc.processCount': 1, 'browser.aboutwelcome.enabled': false, 'remote.active-protocols': 1,
-    'network.captive-portal-service.enabled': false, 'network.connectivity-service.enabled': false, 'dom.max_script_run_time': 0, 'focusmanager.testmode': true, ...prefs };
+    'network.captive-portal-service.enabled': false, 'network.connectivity-service.enabled': false, 'dom.max_script_run_time': 0, 'focusmanager.testmode': true,
+    ...(downloads ? { 'browser.download.folderList': 2, 'browser.download.dir': downloads, 'browser.download.useDownloadDir': true, 'browser.download.always_ask_before_handling_new_types': false, 'browser.helperApps.neverAsk.saveToDisk': 'application/json' } : {}), ...prefs };
   writeFileSync(join(dir, 'user.js'), Object.entries(P).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join('\n'));
   const proc = spawn(process.env.FIREFOX, ['--profile', dir, '--no-remote', '--width', String(width), '--height', String(height + 90), `--remote-debugging-port=${port}`, 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, MOZ_DISABLE_CONTENT_SANDBOX: '1', HOME: dir } });
   let log = ''; proc.stdout.on('data', (d) => { log += d; }); proc.stderr.on('data', (d) => { log += d; });
@@ -53,6 +54,12 @@ export async function open({ page = 'index.html', query = '', width = 960, heigh
     name: 'firefox', version: cap.capabilities.browserVersion, errors, warnings, ev, nav,
     key: (code, down) => acts('key', [{ type: down ? 'keyDown' : 'keyUp', value: keyValue(code) }]),
     click: (x, y) => acts('pointer', [{ type: 'pointerMove', x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: 60 }, { type: 'pointerUp', button: 0 }], { parameters: { pointerType: 'mouse' } }),
+    /** Give the game's own file input a file: its dialog is held back (a dialog of the desktop, which nothing here can answer), everything after it is real. frame: the game is in the page's frame. */
+    pick: async (path, press, frame = false) => {
+      const ctx = frame ? (await send('browsingContext.getTree')).contexts[0].children[0].context : context, run = (expression) => send('script.evaluate', { expression, target: { context: ctx }, awaitPromise: false });
+      await run('{ const c = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { if (this.type !== "file") c.call(this); }; }'); await press();
+      const r = await run('document.querySelector("input[data-tw=save-file]")'); await send('input.setFiles', { context: ctx, element: { sharedId: r.result.sharedId }, files: [path] });
+    },
     move: (dx, dy) => acts('pointer', [{ type: 'pointerMove', x: dx, y: dy, origin: 'pointer', duration: 80 }], { parameters: { pointerType: 'mouse' } }),
     shot: async (file) => { const r = await send('browsingContext.captureScreenshot', { context, format: { type: 'image/jpeg', quality: 0.8 } }); writeFileSync(file, Buffer.from(r.data, 'base64')); },
     close: async () => { await send('browser.close').catch(() => {}); proc.kill('SIGKILL'); await new Promise((r) => setTimeout(r, 500)); try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* its own folder */ } },

@@ -1,5 +1,6 @@
 // Save-file robustness (browser): each fixture is put into localStorage before the page loads, then Continue is clicked with the real mouse.
-//   [TW_TIDE=low|high] node --import ./tests/zone/on-index.mjs tests/saves/saves-browser.mjs [fixture-file ...]      (no names: all of them)
+//   [TW_TIDE=low|high] node --import ./tests/zone/on-index.mjs tests/saves/saves-browser.mjs [fixture-file ...] [--part=1/6]      (no names: all of them)
+//   All eleven take about ten minutes on a busy machine: --part=1/6 to --part=6/6 run them in six goes, --part=1/11 and so on one save at a time.
 // Good saves: the game runs for 10 seconds with no console errors; after a save and a reload the coins and the position come back (within 1 m).
 // Bad saves (damaged, newer version): Continue says in plain words that the save could not be loaded, nothing throws, the stored text is untouched.
 import { readFileSync } from 'node:fs';
@@ -19,7 +20,9 @@ const GOOD = [
   { file: 'creative.json', key: 'tidewright.save.creative.v1', label: 'Continue the Creative sandbox' },
 ];
 const BAD = ['damaged-truncated.json', 'damaged-garbage.json', 'damaged-null.json', 'newer-version.json'];
-const only = process.argv.slice(2);
+const args = process.argv.slice(2), part = args.map((a) => /^--part=(\d+)\/(\d+)$/.exec(a)).find(Boolean), only = args.filter((a) => !a.startsWith('--'));
+if (args.some((a) => a.startsWith('--')) && !(part && +part[1] >= 1 && +part[1] <= +part[2])) { console.log('FAIL the part is written --part=1/6'); process.exit(1); }
+if (part) { const all = [...GOOD.map((g) => g.file), ...BAD].filter((f) => !only.length || only.includes(f)); only.splice(0, only.length, ...all.filter((f, i) => i % +part[2] === +part[1] - 1)); if (!only.length) { console.log('ALL PASS (nothing in this part)'); process.exit(0); } }
 for (const f of only) if (!BAD.includes(f) && !GOOD.some((g) => g.file === f)) { console.log('FAIL no such save in this test: ' + f); process.exit(1); }
 // TW_TIDE=low | high: the good saves are given a time at the lowest or the highest water of a spring tide (the next one after their own day), so they are loaded with the sea down or up.
 const TIDE = process.env.TW_TIDE || '', { tidePhase, tideRange } = await import('../../tides.js');

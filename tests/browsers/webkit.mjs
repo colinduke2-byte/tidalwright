@@ -6,11 +6,11 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
 const ROOT = new URL('../../', import.meta.url).pathname;
-const XK = { Space: 'space', Escape: 'Escape', Enter: 'Return', ShiftLeft: 'Shift_L', Tab: 'Tab', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' };
-export async function open({ page = 'index.html', query = '', width = 960, height = 540 } = {}) {
+const XK = { Space: 'space', Escape: 'Escape', Enter: 'Return', ShiftLeft: 'Shift_L', ControlLeft: 'Control_L', Tab: 'Tab', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' };
+export async function open({ page = 'index.html', query = '', width = 960, height = 540, downloads = '' } = {}) {
   const dir = mkdtempSync(join(process.env.TW_TMP || tmpdir(), 'tw-wk-')), base = 'tw://game/';
   const url = (q) => base + page + (q ? '?' + q : '');
-  const proc = spawn(process.env.WEBKIT_PYTHON || 'python3', [new URL('webkit-host.py', import.meta.url).pathname, ROOT, url(query), String(width), String(height), dir], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const proc = spawn(process.env.WEBKIT_PYTHON || 'python3', [new URL('webkit-host.py', import.meta.url).pathname, ROOT, url(query), String(width), String(height), dir, downloads], { stdio: ['pipe', 'pipe', 'pipe'] });
   let log = '', version = ''; proc.stderr.on('data', (d) => { log = (log + d).slice(-4000); });
   let n = 0; const wait = new Map(), errors = [], warnings = [];
   createInterface({ input: proc.stdout }).on('line', (l) => {
@@ -29,6 +29,8 @@ export async function open({ page = 'index.html', query = '', width = 960, heigh
     nav: (q = query) => send({ do: 'go', url: url(q) }),
     key: async (code, down) => { x(down ? 'keydown' : 'keyup', XK[code] ?? code.replace(/^Key|^Digit/, '').toLowerCase()); await new Promise((r) => setTimeout(r, 150)); },   // key-ok: test keys (the press reaches the page a moment later)
     click: async (px, py) => { x('mousemove', Math.round(px), Math.round(py)); await new Promise((r) => setTimeout(r, 100)); x('mousedown', 1); await new Promise((r) => setTimeout(r, 60)); x('mouseup', 1); },
+    /** The next file the page asks for is this one (WebKit's own request, answered by webkit-host.py in place of the dialog). */
+    pick: async (path, press) => { await send({ do: 'pick', path }); await press(); },
     move: async (dx, dy) => x('mousemove_relative', '--', dx, dy),
     shot: async (file) => { const r = spawnSync('import', ['-window', 'root', '-crop', `${width}x${height}+0+0`, '-quality', '80', file], { encoding: 'utf8' }); if (r.status) throw new Error('import: ' + r.stderr); },   // (the X screen itself, with ImageMagick)
     close: async () => { try { proc.stdin.write('{"do":"quit"}\n'); } catch (e) { /* gone already */ } await new Promise((r) => setTimeout(r, 800)); proc.kill('SIGKILL'); try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* its own folder */ } },

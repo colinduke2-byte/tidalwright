@@ -34,7 +34,7 @@ await page.waitForFunction(() => document.getElementById('tww').classList.contai
 let s = await st();
 ok('the panel opens by itself after the title screen', await panelOn());
 ok('and the game is stopped behind it (solo)', s.paused === true);
-ok('it shows the version and the notes', (await page.textContent('#tww')).includes('Closed beta 0.9.4') && (await page.$$('#tww li')).length >= 3);
+ok('it shows the version and the notes', (await page.textContent('#tww')).includes('Closed beta ' + s.ver.split('-')[0]) && (await page.$$('#tww li')).length >= 3);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(300);
 s = await st();

@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>frame</title>
+<!-- The game inside a sandboxed frame like the one the published page is shown in. ?down=1 allows downloads. Used by files.mjs. -->
+<style>html,body,iframe{margin:0;border:0;padding:0;width:100%;height:100%;display:block;overflow:hidden}</style>
+<script>
+const f = document.createElement('iframe'), down = new URLSearchParams(location.search).get('down') === '1';
+f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms' + (down ? ' allow-downloads' : ''));
+f.src = '../../index.html?mute=1&bench=0&prewarm=0&focuspause=0';
+document.addEventListener('DOMContentLoaded', () => document.body.append(f));
+</script><body></body>
