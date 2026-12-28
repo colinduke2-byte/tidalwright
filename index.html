@@ -1223,7 +1223,7 @@ function drawFrame(now) {
 if (prewarmWanted()) scene.add(speciesShaderStandIns(LIFE_SPECIES));   // before the prewarm: it draws hidden things once, which links them
 if (prewarmWanted()) prewarmGame({ renderer, scene, camera, post, fx, warm: homeWarm, extra: [() => town.warm(renderer, camera), () => land.warm(renderer, camera), () => farShadow.warm(), () => renderer.compile(damage.warm(), camera, scene), () => portraitWarm(renderer)], log: (s) => { window.__prewarm = s; console.info(`Prewarm ${s.ms} ms, ${s.programs1 - s.programs0} programs, ${s.textures} textures`); } }).catch((e) => console.warn('Prewarm failed: ' + e.message)).finally(() => requestAnimationFrame(frame));
 else requestAnimationFrame(frame);
-window.__twBooted();   // the game stands: the first loading card goes (prewarm.js has its own up by now)
+window.__twBooted?.();   // the game stands: the first loading card goes (prewarm.js has its own up by now)
 // advance(seconds): run the simulation in fixed 1/30 s steps without rendering (for scripted tests).
 function advance(seconds, h = 1 / 30) { for (let i = 0, n = Math.round(seconds / h); i < n; i++) { frameBudget.begin(6); step(h); } updateUI(1); }
 // test helper: put the player somewhere (the boat waits 60 m off)
