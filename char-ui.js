@@ -449,7 +449,7 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
 
   function update() { if (!stall) placeStall(); dressFor(); dressTick(); }
   apply();
-  return { update, open, close: () => close(false), apply, get isOpen() { return isOpen; }, get code() { return applied; }, data: C, get stall() { return stall; }, get chest() { return chest; },
+  return { update, open, close: () => close(false), apply, dressNow() { warmNew = true; dressFor(); }, get isOpen() { return isOpen; }, get code() { return applied; }, data: C, get stall() { return stall; }, get chest() { return chest; },
     debug: { get draft() { return draft; }, preview: () => pv, give, randomise: () => { randomise(); if (root) render(); }, get draws() { return draws; }, get idling() { return !!idleTimer; }, idleTick, GROUPS } };
 }
 
