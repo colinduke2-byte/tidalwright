@@ -52,8 +52,9 @@ const SCOPE_MOVE = ['forward', 'back', 'left', 'right'];   // the telescope turn
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 import { TACKLE as TACKLE_LIST, GROUPS as TACKLE_GROUPS, isConsumable } from './tackle.js';   // the bait and lures Elowen stocks (SH-15)
 import { MARKET_TEXT } from './shop-text.js';
-import { createConfirm, ensureShopCss, createPurse, redrawPanel, panelKeys, focusFirst, fmtCoins } from './shop-ui.js';   // the shared shop pieces: Buy buttons that say what is missing, the second press on a big buy
+import { createConfirm, ensureShopCss, createPurse, jumpBar, redrawPanel, panelKeys, focusFirst, fmtCoins } from './shop-ui.js';   // the shared shop pieces: Buy buttons that say what is missing, the second press on a big buy
 import { chandRow, CH_CSS } from './chandlery-ui.js';
+import { tacklePic } from './shop-pics.js';
 import { KNOWN } from './regions/loader.js';   // Phase 12 (3.1): where the far seas lie, for Tam's talk of them
 import { sendSteps, NEXT_FRAME } from './uploads.js';
 // The shore kit's solid2 as drawn by the moored boats, the buoys and the trading sails' hulls: an instance of its own, so three does
@@ -1578,13 +1579,14 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   /** The bait and lures Elowen stocks (tackle.js `sold` has 'gull'): the same items and prices as the Driftwood Key market. */
   function tackleHtml() {
     const F = get('fishing'), T = F && F.tackle; if (!T) return '<section><p class="q">Elowen has no tackle in today.</p></section>';
-    let h = '<section><h3>Bait and lures</h3><p class="q">The basic bait and lures, at the same prices as the market on Driftwood Key. The market has the rest.</p></section>';
+    const groups = TACKLE_GROUPS.filter(([g]) => TACKLE_LIST.some((x) => x.group === g && x.sold?.includes('gull')));
+    let h = jumpBar(groups) + '<section><h3>Bait and lures</h3><p class="q">The basic bait and lures, at the same prices as the market on Driftwood Key. The market has the rest.</p></section>';
     for (const [g, label] of TACKLE_GROUPS) {
       const items = TACKLE_LIST.filter((x) => x.group === g && x.sold?.includes('gull')); if (!items.length) continue;
-      h += `<section><h3>${esc(label)}</h3><table>`;
+      h += `<section data-at="${g}"><h3>${esc(label)}</h3><table>`;
       for (const x of items) {
         const n = T.count(x.id), stack = x.pack != null || isConsumable(x), full = !stack && n >= 3;
-        h += chandRow({ name: x.name, text: x.desc, have: n > 0 ? (stack ? `${n} in the box` : `${n} of 3`) : '', price: x.price, unit: x.pack > 1 ? `coins for ${x.pack}` : 'coins', money: state.g.money, key: `tk-${x.id}`, data: { act: 'tk-buy', id: x.id }, off: full }, chandUi);
+        h += chandRow({ pic: tacklePic(x), name: x.name, text: x.desc, have: n > 0 ? (stack ? `${n} in the box` : `${n} of 3`) : '', price: x.price, unit: x.pack > 1 ? `coins for ${x.pack}` : 'coins', money: state.g.money, key: `tk-${x.id}`, data: { act: 'tk-buy', id: x.id }, off: full }, chandUi);
       }
       h += '</table></section>';
     }

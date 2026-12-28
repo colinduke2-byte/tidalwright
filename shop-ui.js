@@ -117,6 +117,14 @@ export function redrawPanel(panel, body, draw, { same = true, first = '.twm-conf
   const b = had && [...panel.querySelectorAll('button')].find((q) => usable(q) && nameOf(q) === had);
   if (b) b.focus({ preventScroll: true }); else focusFirst(panel, first) || focusFirst(panel, '[role="tab"].on') || focusFirst(panel, '[data-act="close"]');
 }
+/** The way through a long list: one button per group, [[id, label], ...]. Pressing one scrolls to the heading marked data-at="id" and
+ *  puts the keys on the first button under it (ensureShopCss listens for the press, so the panel needs nothing more). */
+export const jumpBar = (groups) => `<div class="sh-jump">${groups.map(([id, label]) => `<button data-jump="${esc(id)}" data-key="jump-${esc(id)}">${esc(label)}</button>`).join('')}</div>`;
+function jump(b) {
+  const box = b.closest('.twm-body,.twt-body'), at = box && box.querySelector(`[data-at="${b.dataset.jump}"]`); if (!at) return;
+  const bar = b.parentElement; box.scrollTop += at.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 4;
+  const next = [...box.querySelectorAll('button:not([data-jump])')].find((q) => usable(q) && at.compareDocumentPosition(q) & 4); if (next) next.focus({ preventScroll: true });
+}
 /** The keys every open shop panel shares: [ and ] (Page Up, Page Down) press the previous or next tab, the arrows walk the buttons. True when used. */
 export function panelKeys(e, panel) {
   if (e.target && e.target.tagName === 'INPUT') return false;
@@ -185,9 +193,12 @@ button.sh-off,button.sh-off:hover{opacity:.5;cursor:default}
 @keyframes sh-more{0%,60%{transform:scale(1.12);text-shadow:0 0 .7em rgba(255,210,122,.8)}100%{transform:none;text-shadow:none}}
 .sh-more{animation:sh-more .8s ease-out;transform-origin:right center}
 @media (prefers-reduced-motion:reduce){.sh-more{animation:none}}
+.sh-jump{position:sticky;top:-.9em;z-index:1;display:flex;flex-wrap:wrap;gap:.4em;margin:0 -1.05em .5em;padding:.6em 1.05em;background:#0b2636}
+.twm-panel .sh-jump button,.twt-panel .sh-jump button{padding:.2em .75em;border-radius:1em;font-size:.92em}
 button.sh-confirm{box-shadow:0 0 0 2px rgba(255,210,122,.55)}
 `;
 export function ensureShopCss(doc = globalThis.document) {
   if (!doc || doc.getElementById('sh-css')) return;
   const s = doc.createElement('style'); s.id = 'sh-css'; s.textContent = SHOP_CSS; doc.head.appendChild(s);
+  if (doc.addEventListener) doc.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('[data-jump]'); if (b) jump(b); });
 }

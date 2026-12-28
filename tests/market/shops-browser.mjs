@@ -17,6 +17,7 @@ try {
     for (const [id, name, len, w] of [['sardine', 'Sardine', 0.2, 0.1], ['snapper', 'Snapper', 0.6, 3.1], ['snapper', 'Snapper', 0.5, 2.2], ['stripedmullet', 'Striped mullet', 0.4, 0.9]]) S.addCatch({ speciesId: id, name, length: len, weight: w, method: 'rod' });
     S.addLoot({ speciesId: 'loot-pearl', name: 'Pearl', length: 0.01, weight: 0.01, loot: true });
   });
+  await h.page.waitForFunction(() => window.__tw.fishing && window.__tw.fishing.tackle && window.__tw.lamps, null, { timeout: 60000 });   // (the rod's and the dive lamps' modules come a moment after the page, and their tabs with them)
   await h.adv(0.5);
   await h.ev(() => window.__tw.market.open());
   const first = await h.ev(() => ({ groups: [...document.querySelectorAll('.twm-groups [data-group]')].map((b) => b.dataset.group), tabs: [...document.querySelectorAll('.twm-tabs [data-tab]')].map((b) => b.dataset.tab) }));
@@ -28,7 +29,7 @@ try {
     document.querySelector('[data-group="sell"]').click();
     return { gs, per, n: Object.values(per).flat().length };
   });
-  ok('SH-03 with every tab open: five groups, at most five tabs under each, 19 tabs in all', all.gs.length === 5 && Object.values(all.per).every((t) => t.length <= 5) && all.n === 19, all);
+  ok('SH-03 with every tab open: five groups, at most five tabs under each, 20 tabs in all', all.gs.length === 5 && Object.values(all.per).every((t) => t.length <= 5) && all.n === 20, all);
   const tabsH = await h.ev(() => document.querySelector('.twm-tabs').getBoundingClientRect().height + document.querySelector('.twm-groups').getBoundingClientRect().height);
   ok('SH-03 the two tab rows take one line each', tabsH < 90, String(Math.round(tabsH)));
 
@@ -110,6 +111,21 @@ try {
   ok('SH-09 the summary says what the bag is worth', /worth about \d+ coins/.test(bag.sum), bag.sum);
   ok('SH-09 sorting by value puts the most valuable first', bag.byValue.every((v, i) => i === 0 || v <= bag.byValue[i - 1]), bag.byValue);
   ok('SH-09 a find is thrown away, not released, and its worth is said first', bag.label === 'Throw away' && /Throw it away/.test(bag.yes) && /worth about \d+ coins/.test(bag.toast) && bag.still, bag);
+
+  // shop9: the chandlery, the island counter and the quay market answer the market's keys and keep the button under them
+  const K = async (c) => { await h.page.keyboard.press(c); }, at = () => h.ev(() => { const a = document.activeElement, d = a.dataset || {}; return [d.key || d.act || d.tab || a.tagName, d.tab || ''].join(' '); });
+  await h.ev(() => { const S = window.__tw.state; window.__tw.inventory?.close?.(); S.g.money = 3000; S.emit('change'); window.__tw.town.openPanel('chandlery'); });
+  const c0 = await at(); await h.ev(() => document.querySelector('[data-jump="metal"]').click()); const c1 = await at();
+  ok('the chandlery opens on its tab; Metals goes to the first metal lure', /tackle/.test(c0) && /^tk-/.test(c1), [c0, c1]);
+  const p0 = await h.ev(() => window.__tw.state.g.money); await K('Enter'); await K('ArrowDown'); await K('ArrowUp'); const c2 = await at(), p1 = await h.ev(() => window.__tw.state.g.money);
+  ok('Enter buys one and the keys stay on that button', p1 < p0 && c2 === c1, [p0, p1, c2]);
+  await K('BracketRight'); const c3 = await at(); await K('PageUp'); await K('BracketLeft'); const c4 = await at(); ok('[ and ] change the chandlery\'s tab', /boat/.test(c3) && /lamps/.test(c4), [c3, c4]);
+  const lamp = await h.ev(() => { const S = window.__tw.state, b = () => document.querySelector('[data-act="lamp-buy"][data-kind="reflector"]'), m0 = S.g.money; if (!b()) return null; b().click(); const m1 = S.g.money; b()?.click(); const m2 = S.g.money; b()?.click(); return { first: m0 - m1, second: m1 - m2, third: m2 - S.g.money }; });
+  ok('a pressed again and again lamp is paid for once', !!lamp && lamp.first + lamp.second > 0 && lamp.third === 0, lamp); await K('Escape');
+  ok('Escape closes it', await h.ev(() => !document.querySelector('.twt-root')));
+  await h.ev(() => { const S = window.__tw.state; S.addCatch({ speciesId: 'snapper', name: 'Snapper', length: 0.6, weight: 3, method: 'rod' }); window.__tw.trade.open('atoll'); });
+  const t0 = await at(), tm = await h.ev(() => window.__tw.state.g.money); await K('Enter'); const t1 = await at(); await K('Enter'); await K('Enter'); const tn = await h.ev(() => ({ m: window.__tw.state.g.money, left: window.__tw.state.g.bag.filter((f) => f.speciesId === 'snapper').length, open: window.__tw.trade.isOpen }));
+  ok('an island counter opens on Sell all the fish, Enter asks, Enter sells, once', /tr-fish-all/.test(t0) && /tr-fish-ok/.test(t1) && tn.m > tm && tn.left === 0, [t0, t1, tm, tn]); if (tn.open) await K('Escape');
 } catch (e) { ok('the run finished', false, String(e && e.stack || e)); }
 ok('no console errors', !h.errors.length, h.errors.slice(0, 5).join(' | '));
 await h.browser.close();

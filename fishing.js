@@ -48,6 +48,7 @@ import { deckY, SLOOP_DECK } from './crew.js';
 import { RIG } from './ship.js';
 import { rumble } from './rumble.js';
 import { onShift, shiftInstances } from './origin.js';   // the moving origin (PHASE11.md)   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
+import { jumpBar } from './shop-ui.js';   // the way through the long tackle list
 import { tacklePic } from './shop-pics.js';   // a small picture for each thing on sale
 export { FIGHT, fightK, newFight, stepFight };   // the fight model lives in fight.js (Phase 6); these names stay exported for older pages
 
@@ -586,10 +587,10 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     market.addTab({
       id: 'tackle', label: 'Tackle',
       render() {
-        let h = '<p class="twm-hint top">Each bait or lure brings different fish. Tap T while fishing for the next one you own; hold T to open your tackle box. Baits get used up; lures can be lost.</p><div class="twm-rows">';
+        let h = '<p class="twm-hint top">Each bait or lure brings different fish. Tap T while fishing for the next one you own; hold T to open your tackle box. Baits get used up; lures can be lost.</p>' + jumpBar([...TK_GROUPS.filter(([g]) => TACKLE.some((x) => x.group === g)), ['nets', 'Nets and landing gear']]) + '<div class="twm-rows">';
         for (const [g, label] of TK_GROUPS) {
           const items = TACKLE.filter((x) => x.group === g); if (!items.length) continue;
-          h += `<div class="twm-row twm-sub"><div class="twm-name"><b>${esc(label)}</b></div></div>`;
+          h += `<div class="twm-row twm-sub" data-at="${g}"><div class="twm-name"><b>${esc(label)}</b></div></div>`;
           for (const x of items) {
             const n = tackle.count(x.id), own = x.id === 'bait' || n > 0, cur = tackle.current === x.id, can = (game?.g?.money ?? 0) >= x.price;
             const sold = x.sold?.includes('home'), stack = x.pack != null || isConsumable(x);
@@ -606,7 +607,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
             h += '</div>';
           }
         }
-        h += '<div class="twm-row twm-sub"><div class="twm-name"><b>Nets and landing gear</b></div></div>';
+        h += '<div class="twm-row twm-sub" data-at="nets"><div class="twm-name"><b>Nets and landing gear</b></div></div>';
         for (const x of [...NETS, ...GEAR]) {
           const own = tackle.ownsGear(x.id), can = (game?.g?.money ?? 0) >= x.price, inHand = tackle.net === x.id;
           h += `<div class="twm-row${inHand ? ' best' : ''}">${tacklePic(x)}<div class="twm-name"><b>${esc(x.name)}</b>${inHand ? ' <em>In hand</em>' : ''}${own ? ' <small>Owned</small>' : ''}<span>${esc(x.desc)}${x.how ? '<br>' + esc(x.how) : ''}</span></div>`;

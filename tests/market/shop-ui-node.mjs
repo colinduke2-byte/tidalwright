@@ -2,7 +2,7 @@
 //   node --import ./tests/zone/on-index.mjs tests/market/shop-ui-node.mjs
 // SH-06 one rule for a price you cannot pay; SH-04 two presses for a big purchase; SH-23 "Sell one" sells the least fresh;
 // SH-12 the tab keys.
-import { BIG_BUY, needMore, canPay, fmtCoins, priceCell, buyButton, createConfirm, sellRow, leastFreshFirst, tabStep, stepId } from '../../shop-ui.js';
+import { BIG_BUY, needMore, canPay, fmtCoins, priceCell, buyButton, createConfirm, sellRow, jumpBar, leastFreshFirst, tabStep, stepId } from '../../shop-ui.js';
 import { SHOP_TEXT } from '../../shop-text.js';
 
 let fails = 0;
@@ -60,6 +60,9 @@ ok('coins are written with thousands commas', fmtCoins(38000) === '38,000' && fm
   ok('other keys and Ctrl combinations do nothing', tabStep(k('KeyE')) === 0 && tabStep(k('BracketLeft', { ctrlKey: true })) === 0);
   ok('stepping wraps round', stepId(['a', 'b', 'c'], 'c', 1) === 'a' && stepId(['a', 'b', 'c'], 'a', -1) === 'c' && stepId(['a'], 'a', 1) === 'a');
 }
+
+ok('a sell row without a value leaves the price to its buttons', !/twm-val/.test(sellRow({ key: 'k', name: 'K', n: 2, data: {}, oneLabel: 'Sell one for 3', allLabel: 'Sell all 2 for 6' })) && /twm-val/.test(sellRow({ key: 'k', name: 'K', n: 2, value: 6, data: {} })));
+ok('the group buttons name their heading', jumpBar([['live', 'Live bait'], ['cut', 'Cut <bait>']]) === '<div class="sh-jump"><button data-jump="live" data-key="jump-live">Live bait</button><button data-jump="cut" data-key="jump-cut">Cut &lt;bait&gt;</button></div>');
 
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

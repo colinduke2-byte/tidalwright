@@ -131,6 +131,25 @@ function game() {
   ok('SH-01 step 3: the kilograms she bought today are saved with her stock (a bad value is dropped)', s.stock.skylark.kg === 22.5 && !('kg' in (s.stock.swift || {})));
 }
 
+// shop9: whatever is pressed, in whatever order and however often, a counter never loses, doubles or overdraws the money
+{
+  const { state, ui, boat, economy } = game(); boat.position.x = 0; let seed = 7, bad = '', trades = 0; const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  state.g.money = 400; const acts = ['tr-buy', 'tr-buy', 'tr-sell', 'tr-fish', 'tr-fish-kind', 'tr-fish-all', 'tr-fish-ok', 'tr-fish-ok', 'tr-fish-no'];
+  const goodsIn = () => economy.cargo().reduce((q, c) => q + c.n, 0), fishIn = () => state.g.bag.length + state.g.hold.length;
+  for (let i = 0; i < 1500 && !bad; i++) {
+    if (rnd(6) === 0) state.addCatch({ speciesId: ['snapper', 'tuna', 'sardine'][rnd(3)], name: 'Fish', length: 0.4, weight: 1 + rnd(5), method: 'rod' });
+    const html = ui.renderBody('atoll'), made = [...html.matchAll(/data-good="([a-z]+)"/g)].map((m) => m[1]), act = acts[rnd(acts.length)], n = 1 + rnd(8), good = made[rnd(made.length || 1)];
+    const cost = act === 'tr-buy' && good ? economy.quote('atoll', good, n, 'buy').total : 0, m0 = state.g.money, g0 = goodsIn(), f0 = fishIn();
+    const r = ui.act('atoll', act, { good, n, line: ['snapper', 'tuna', 'sardine'][rnd(3)] }), dm = state.g.money - m0, dg = goodsIn() - g0, df = fishIn() - f0;
+    if (state.g.money < 0 || !Number.isInteger(state.g.money)) bad = `money ${state.g.money}`;
+    else if (r && r.bad && (dm || dg || df)) bad = `${act} refused but moved money ${dm}, goods ${dg}, fish ${df}`;
+    else if (act === 'tr-buy' && r && !r.bad && (dm !== -cost || dg !== n)) bad = `bought ${n} ${good} for ${cost}: money ${dm}, goods ${dg}`;
+    else if (dm > 0 && dg >= 0 && df >= 0) bad = `${act}: paid ${dm} for nothing`; else if ((dg < 0 || df < 0) && dm < 0) bad = `${act}: goods gone and money gone`;
+    if (dm) trades++;
+  }
+  ok('1,500 random presses: money whole and never below nothing, a refusal moves nothing, a purchase costs its quote, nothing is paid for nothing', !bad && trades > 100, bad || String(trades));
+}
+
 if (!WORDS) console.log('(the fish buyers\' sentences are held back in this commit: their checks are skipped)');
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

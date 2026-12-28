@@ -475,7 +475,7 @@ function injectCss() {
 .twm-name em{font-style:normal;color:#2a1c00;background:#ffd27a;border-radius:6px;font-size:11.5px;padding:1px 6px;margin-left:6px}
 .twm-name .up,.up{color:#9cf0b4}
 .twm-val{color:#ffd27a;font-weight:600;font-size:15px;text-align:right;min-width:70px}.twm-val small{display:block;color:#a9cbe0;font-weight:400;font-size:11.5px}.twm-val.dim{color:#a9cbe0}
-.twm-foot{position:sticky;bottom:0;padding:8px 0 6px;background:linear-gradient(rgba(9,33,50,0),rgba(9,33,50,.97) 10px)}
+.twm-foot{position:sticky;bottom:-12px;padding:8px 0 10px;background:linear-gradient(rgba(9,33,50,0),rgba(9,33,50,.97) 10px)}
 .twm-foot,.twm-confirm{display:flex;align-items:center;gap:10px;margin-top:12px;justify-content:flex-end}.twm-foot span,.twm-confirm span{flex:1;color:#a9cbe0}.twm-confirm span{color:#eaf7ff}.twm-confirm b{color:#ffd27a}
 .twm-sub{margin:14px 0 6px;font-size:13px;font-weight:600;color:#a9cbe0}.twm-foot.top{position:static;margin:0 0 10px;padding:0;background:none}
 .twm-note button{margin-left:10px;padding:2px 10px}
