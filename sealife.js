@@ -11,6 +11,7 @@ import { HY, hypot2In } from './hypot.js';
 import { NUM } from './regs.js';   // numbers handed over without garbage
 import { isHome, zones as regionZones, inShapeIn, onRegionChange, life as regionLife } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
 import { buildSpeciesGeometry, buildSpeciesMesh, resolveAll, SEALIFE_BEHAVIOURS } from './fishrig.js';
+import { REACH_K } from './lod.js';
 import { VIEW } from './skyline.js';   // where the camera is, for the plainer far bodies
 import { bendAttr, bendParams } from './swimbend.js';   // turn bend attribute for the far (cheap) fish geometry
 import { POSE, poseGroup, beatHz, tailDriven } from './swimpose.js';   // per-species drawn pitch rate cap (whales pitch slowly)
@@ -1002,7 +1003,7 @@ class Population {
     }
     this.bound(this.mesh, x0, y0, z0, x1, y1, z1);
     if (!this.mesh.visible) return;   // nobody present: not drawn, so nothing to upload (the arrays above stay current for avoid.js)
-    if (VIEW.on && (this.sp.detail ?? 1) > 0 && this.sp.family !== 'seal') this.ease(Math.hypot(Math.max(x0 - VIEW.x, 0, VIEW.x - x1), Math.max(y0 - VIEW.y, 0, VIEW.y - y1), Math.max(z0 - VIEW.z, 0, VIEW.z - z1)) / VIEW.lens);
+    if (VIEW.on && (this.sp.detail ?? 1) > 0 && this.sp.family !== 'seal') this.ease(Math.hypot(Math.max(x0 - VIEW.x, 0, VIEW.x - x1), Math.max(y0 - VIEW.y, 0, VIEW.y - y1), Math.max(z0 - VIEW.z, 0, VIEW.z - z1)) / (VIEW.lens * REACH_K.k));
     this.mesh.instanceMatrix.needsUpdate = true;
     this.swimAttr.needsUpdate = true; this.bendAttr.needsUpdate = true; if (this.archAttr) this.archAttr.needsUpdate = true;
   }
@@ -1029,7 +1030,7 @@ class Population {
   // Small fish: present animals packed into the near mesh (within LOD_D of the focus) or the far mesh.
   writeLod() {
     const leap = this.B.leap && SEA;
-    const near = this.mesh, far = this.far, sw = this.swimAttr.array, fw = this.farSwim.array, nb = this.bendAttr.array, fb = this.farBend.array, na = near.instanceMatrix.array, fa = far.instanceMatrix.array, D2 = LOD_D * LOD_D;
+    const near = this.mesh, far = this.far, sw = this.swimAttr.array, fw = this.farSwim.array, nb = this.bendAttr.array, fb = this.farBend.array, na = near.instanceMatrix.array, fa = far.instanceMatrix.array, D2 = (LOD_D * REACH_K.k) ** 2;
     let a = 0, b = 0;
     if (!this.slot || this.slot.length < this.n) this.slot = new Int32Array(this.n);
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;

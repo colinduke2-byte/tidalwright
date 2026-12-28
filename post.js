@@ -123,7 +123,7 @@ export function createPost(renderer) {
   const qCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   const size = new THREE.Vector2(), fogSave = new THREE.Color(), bgSave = new THREE.Color();
-  let w = 0, h = 0, src = null;
+  let w = 0, h = 0, src = null, lit = false;
   // The browser took the graphics card away and gave it back (a driver reset, sleep): three makes its own things again, but the
   // copy the water reads is filled by a raw blit and needs its framebuffer made first, as at the first frame. w = 0 does that.
   renderer.domElement.addEventListener('webglcontextrestored', () => { w = 0; h = 0; grabFrame = -1; });
@@ -173,6 +173,7 @@ export function createPost(renderer) {
     depthResolve: false,   // true: resolve the scene buffer's depth every frame, as before P2-10 (tests compare the two)
     refract: true,   // quality hook: false = no copy of the scene for the water (it is drawn see-through, as before)
     bloom: true,     // quality hook: false skips the three bloom passes (the grade stays)
+    light: false,    // Low and Medium (settings.js): two samples a pixel in the scene buffer, not four, which halves what every pixel drawn costs to store
     available: ok,
     // Photo mode's hook (photomode.js), null when it is closed: { on, depth, target, finish(renderer, depthOk) }. While on,
     // the grade draws into `target` (when set) and `finish` makes the last pass to the canvas (depth of field, filter) and
@@ -197,9 +198,9 @@ export function createPost(renderer) {
     const PH = post.photo && post.photo.on ? post.photo : null;
     if (!post.enabled) { renderer.setRenderTarget(null); renderer.render(scene, camera); if (PH) PH.finish(renderer, false); return; }
     renderer.getDrawingBufferSize(size);
-    if (size.x !== w || size.y !== h) {
-      w = size.x; h = size.y;
-      rtScene.samples = aa ? (w * h > 3.7e6 ? 2 : 4) : 0;   // half float costs twice the canvas per sample: fewer samples above 2560x1440
+    if (size.x !== w || size.y !== h || post.light !== lit) {
+      w = size.x; h = size.y; lit = post.light;
+      const ns = aa ? (post.light || w * h > 3.7e6 ? 2 : 4) : 0; if (ns !== rtScene.samples) { if (rtScene.width === w && rtScene.height === h) rtScene.dispose(); rtScene.samples = ns; }   // half float costs twice the canvas per sample: fewer samples above 2560x1440
       rtScene.setSize(w, h);
       const bw = Math.max(1, Math.round(w / 4)), bh = Math.max(1, Math.round(h / 4));
       rtA.setSize(bw, bh); rtB.setSize(bw, bh);

@@ -4,6 +4,10 @@
 import { createRequire } from 'module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 if (process.env.TW_AS_MADE) globalThis.TW_ONEWORLD = 0;
+// TW_PRESET=low|medium: the same views at a lower setting (settings.js PRESETS), for what those save (start9)
+const LOOK = { ultra: { preset: 'ultra', scale: 1, shadows: true, shadowSize: 4096, reflections: true, farShadows: true },
+  medium: { preset: 'medium', scale: 0.75, shadows: true, shadowSize: 1024, reflections: true, farShadows: true },
+  low: { preset: 'low', scale: 0.5, shadows: false, shadowSize: 1024, reflections: false, farShadows: false } }[process.env.TW_PRESET || 'ultra'];
 const launch = chromium.launch.bind(chromium);
 chromium.launch = async (o = {}) => {
   const b = await launch({ ...o, args: [...(o.args || []), '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
@@ -12,10 +16,10 @@ chromium.launch = async (o = {}) => {
     const p = await np(...a);
     p.setDefaultTimeout(900000);
     if (process.env.TW_AS_MADE) await p.addInitScript('globalThis.TW_ONEWORLD = 0');   // (places.js: the far regions as seas of their own)
-    await p.addInitScript(() => {
-      localStorage.setItem('tidewright.graphics.v1', JSON.stringify({ preset: 'ultra', scale: 1, shadows: true, shadowSize: 4096, reflections: true, farShadows: true, antialias: true, fps: true, open: false, res: null, limit: false, cap: 60 }));
+    await p.addInitScript((look) => {
+      localStorage.setItem('tidewright.graphics.v1', JSON.stringify({ antialias: true, fps: true, open: false, res: null, limit: false, cap: 60, ...look }));
       let s = 12345; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-    });
+    }, LOOK);
     return p;
   };
   return b;

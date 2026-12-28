@@ -24,7 +24,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, buildSpeciesMesh, speciesById, weightOf } from './sealife.js';
 import { ruleOf, handNetOnly } from './fight.js';
 import { buildReefFor } from './reef.js';
-import { frameBudget } from './lod.js';
+import { frameBudget, REACH_K } from './lod.js';
 import { zones as regionZones, life as regionLife, inShape } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home); Phase 12 (2.2): its life table
 import { floorGrid, huntersNear, huntPush, HP3 } from './lifefloor.js';   // the kept sea floor, and the hunters the schools part round
 import { morayGeometry, MORAY_KINDS, MORAY_GLSL, MORAY_JAW_Z, addMorayColours, setMorayColours } from './moray-look.js';   // the moray's body and colours
@@ -777,7 +777,7 @@ function createSchools(scene, A, world, rng, indo = false) {
       for (let gi = 0; gi < G; gi++) {
         const g = groups[gi], K = RFK[g.kind], hd = heads[g.h];
         g.dt += F.dt;
-        const vis = nearFocus(F, g.cx, g.cz, R_FAR) && inView(F, g.cx, g.cy + 1, g.cz, g.cull);
+        const vis = nearFocus(F, g.cx, g.cz, R_FAR * REACH_K.k) && inView(F, g.cx, g.cy + 1, g.cz, g.cull);
         // what the night does to this school (0 by day .. 1 at night)
         const nt = K.night === 'emerge' ? ACT.emerge : K.night === 'out' ? ACT.out : K.night === 'awake' ? 0 : ACT.shelter;
         // wrasse go under the sand at dusk and squirrelfish come out of their holes: each at its own moment, by swimming there

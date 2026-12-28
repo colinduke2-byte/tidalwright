@@ -6,12 +6,13 @@
 import { audio } from './audio.js';
 import { music } from './music.js';
 import { GROUND_DETAIL } from './ground-detail.js';
+import { REACH_K } from './lod.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 const KEY = 'tidewright.graphics.v1';
 const PRESETS = {
-  low: { scale: 0.5, shadows: false, shadowSize: 1024, reflections: false, farShadows: false },
-  medium: { scale: 0.75, shadows: true, shadowSize: 1024, reflections: true, farShadows: true },
+  low: { scale: 0.5, minH: 600, shadows: false, shadowSize: 1024, reflections: false, farShadows: false },
+  medium: { scale: 0.75, minH: 720, shadows: true, shadowSize: 1024, reflections: true, farShadows: true },
   high: { scale: 1, shadows: true, shadowSize: 2048, reflections: true, farShadows: true },
   ultra: { scale: 1, shadows: true, shadowSize: 4096, reflections: true, farShadows: true },
 };
@@ -80,10 +81,15 @@ body:has(.twm-root, .twt-root, .twb-root, .twy-root, .inv-panel.open, .twj.on, .
 
 /** True when no graphics choice has been saved yet: a first launch (bench.js then picks the preset from a short run). */
 function neverSaved() { try { return localStorage.getItem(KEY) === null; } catch (e) { return false; } }
+// st.auto, only ever set for a player who has not chosen: 'new' (the start is still to be picked), 'set' (picked by bench.js, which may step it down).
+// Any graphics choice made in the panel ends it for good (commit), and a file saved without it, as all were before it, is a choice.
+// A preset's scale: its share of the screen, but never fewer lines than minH, so a small laptop screen is not halved to a blur.
+const scaleOf = (p, full) => Math.min(1, Math.max(p.scale, (p.minH || 0) / full));
 
 export function createSettings({ renderer, scene, sun, camera }) {
-  const firstLaunch = neverSaved();
   const st = load();
+  if (neverSaved()) st.auto = 'new';
+  const firstLaunch = st.auto === 'new';
   const native = () => window.devicePixelRatio || 1;
 
   // ---------- applying settings ----------
@@ -91,6 +97,7 @@ export function createSettings({ renderer, scene, sun, camera }) {
   const stopScale = (h) => Math.min(1, Math.max(MIN_SCALE, h / fullH()));
   function applyScale() {
     if (st.res) st.scale = stopScale(st.res);   // a chosen stop keeps its height when the window changes size
+    else if (PRESETS[st.fit]) st.scale = scaleOf(PRESETS[st.fit], fullH());   // Low or Medium with their fewest lines: worked out again for the new size
     renderer.setPixelRatio(native() * st.scale);
     renderer.setSize(window.innerWidth, window.innerHeight);
     if (camera && camera.isPerspectiveCamera) { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); }
@@ -103,7 +110,10 @@ export function createSettings({ renderer, scene, sun, camera }) {
     }
   }
   let fx = null;   // { mirror, farShadow, seaDetail } (index.html hands them over with attachFx once they exist)
-  function applyFx() { GROUND_DETAIL.setQuality(!st.reflections ? 0.5 : st.shadowSize <= 1024 ? 0.7 : 1); if (!fx) return; if (fx.mirror) fx.mirror.enabled = !!st.reflections; if (fx.farShadow) fx.farShadow.enabled = !!st.farShadows && st.shadows; if (fx.seaDetail) fx.seaDetail.enabled = !!st.reflections; }
+  function applyFx() {
+    matchPreset(); const low = st.preset === 'low', medium = st.preset === 'medium';   // (only those two: High, Ultra and the player's own mix are drawn as they always were)
+    REACH_K.k = low ? 0.55 : medium ? 0.8 : 1; if (fx && fx.post) fx.post.light = low || medium;
+    GROUND_DETAIL.setQuality(!st.reflections ? 0.5 : st.shadowSize <= 1024 ? 0.7 : 1); if (!fx) return; if (fx.mirror) fx.mirror.enabled = !!st.reflections; if (fx.farShadow) fx.farShadow.enabled = !!st.farShadows && st.shadows; if (fx.seaDetail) fx.seaDetail.enabled = !!st.reflections; }
   applyScale(); applyShadows();
 
   // ---------- DOM ----------
@@ -207,24 +217,26 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
     const c = renderer.domElement;
     el.size.textContent = `Rendering at ${c.width} × ${c.height} pixels`;
   }
-  function matchPreset() { st.preset = Object.keys(PRESETS).find((k) => { const p = PRESETS[k]; return Math.abs(p.scale - st.scale) < 0.001 && p.shadows === st.shadows && p.shadowSize === st.shadowSize && p.reflections === st.reflections && p.farShadows === st.farShadows; }) || 'custom'; }
-  function commit() { matchPreset(); save(st); sync(); }
+  function matchPreset() { st.preset = Object.keys(PRESETS).find((k) => { const p = PRESETS[k]; return (Math.abs(p.scale - st.scale) < 0.001 || Math.abs(scaleOf(p, fullH()) - st.scale) < 0.001) && p.shadows === st.shadows && p.shadowSize === st.shadowSize && p.reflections === st.reflections && p.farShadows === st.farShadows; }) || 'custom'; }
+  function commit() { delete st.auto; keep(); }   // a choice made by the player
+  function keep() { matchPreset(); save(st); sync(); }
+  function take(p) { const { minH, ...o } = p; Object.assign(st, o, { scale: scaleOf(p, fullH()), res: null }); if (minH) st.fit = Object.keys(PRESETS).find((k) => PRESETS[k] === p); else delete st.fit; applyScale(); applyShadows(); applyFx(); }
 
   el.gear.addEventListener('click', () => { st.open = !st.open; save(st); sync(); });
   el.preset.addEventListener('change', () => {
     const p = PRESETS[el.preset.value]; if (!p) { sync(); return; }
-    Object.assign(st, p, { res: null }); applyScale(); applyShadows(); applyFx(); commit();
+    take(p); commit();
   });
   el.scale.addEventListener('input', () => {
     const v = Number(el.scale.value) / 100;
     // the slider snaps to a stop within two points of it, so 720p, 1080p, 1440p and 4K are easy to land on
     const near = STOPS.find(([h]) => h <= fullH() + 0.5 && Math.abs(stopScale(h) - v) <= 0.0201);
-    st.res = near ? near[0] : null; st.scale = near ? stopScale(near[0]) : v;
+    delete st.fit; st.res = near ? near[0] : null; st.scale = near ? stopScale(near[0]) : v;
     applyScale(); commit();
   });
   el.stops.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
-    const h = Number(b.dataset.h); st.res = h || null; if (!h) st.scale = 1;
+    const h = Number(b.dataset.h); delete st.fit; st.res = h || null; if (!h) st.scale = 1;
     applyScale(); commit();
   });
   el.limit.addEventListener('change', () => { st.limit = el.limit.checked; commit(); });
@@ -234,7 +246,7 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
   el.refl.addEventListener('change', () => { st.reflections = el.refl.checked; applyFx(); commit(); });
   el.shadowQ.addEventListener('change', () => { st.shadowSize = Number(el.shadowQ.value); applyShadows(); applyFx(); commit(); });
   el.aa.addEventListener('change', () => { st.antialias = el.aa.value === '1'; commit(); });
-  el.showFps.addEventListener('change', () => { st.fps = el.showFps.checked; commit(); });
+  el.showFps.addEventListener('change', () => { st.fps = el.showFps.checked; keep(); });
   el.vol.addEventListener('input', () => audio.setVolume(Number(el.vol.value) / 100));
   el.mute.addEventListener('change', () => audio.setMuted(el.mute.checked));
   // Full screen: the button here, or F9 anywhere. An accidental Esc should not drop the game out of it.
@@ -278,7 +290,7 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
     if (isAction(e, 'fullscreen') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleFullscreen(); }
   }, true);
   window.addEventListener('keydown', (e) => {
-    if (isAction(e, 'fps') && !e.repeat) { e.preventDefault(); st.fps = !st.fps; commit(); }
+    if (isAction(e, 'fps') && !e.repeat) { e.preventDefault(); st.fps = !st.fps; keep(); }
   }, true); // capture phase so F3 works even while a panel control has focus
   window.addEventListener('resize', () => { applyScale(); showSize(); }); // setSize in the game's own handler keeps our pixel ratio
 
@@ -309,12 +321,12 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
     due = now - due > gap ? now + gap : due + gap;   // keep an even beat; after a long stall start again from now
     return false;
   }
-  /** Set one of the presets from code (the first-launch benchmark): applied and saved like the panel's list. */
+  /** Set one of the presets from code (bench.js), only while the player has not chosen one: applied and saved, still open to a later step down. */
   function setPreset(name) {
-    const p = PRESETS[name]; if (!p) return false;
-    Object.assign(st, p, { res: null }); applyScale(); applyShadows(); applyFx(); commit(); return true;
+    const p = PRESETS[name]; if (!p || !st.auto) return false;
+    take(p); st.auto = 'set'; keep(); return true;
   }
-  return { setPreset, firstLaunch, toggleFullscreen, update, skipFrame, get isOpen() { return st.open; }, setOpen(v) { st.open = !!v; save(st); sync(); }, get settings() { return { ...st }; }, get fps() { return lastEma; }, get fpsLow() { return lastLow; }, apply: () => { applyScale(); applyShadows(); applyFx(); sync(); },
+  return { setPreset, firstLaunch, get auto() { return st.auto || null; }, toggleFullscreen, update, skipFrame, get isOpen() { return st.open; }, setOpen(v) { st.open = !!v; save(st); sync(); }, get settings() { return { ...st }; }, get fps() { return lastEma; }, get fpsLow() { return lastLow; }, apply: () => { applyScale(); applyShadows(); applyFx(); sync(); },
     /** index.html: the water's mirrored pass and the far shadow layer, so the two switches can reach them. */
     attachFx(o) { fx = o; applyFx(); },
     /** Set the two switches from code (tests): setFx({ reflections, farShadows }). Not saved. */
