@@ -37,8 +37,8 @@ export function shouldBench({ saved, webdriver = false, search = '' } = {}) {
 }
 
 // ───────────────────────── a start for this computer, and a gentle step down (start9) ─────────────────────────
-// Only for a player who has never chosen a graphics setting (settings.js `auto`). Nothing here ever goes above High: Ultra is the player's to pick.
-export const ORDER = ['low', 'medium', 'high'];
+// Only for a player who has never chosen a graphics setting (settings.js `auto`). A fast graphics card on a fast screen still starts at Ultra, as before.
+export const ORDER = ['low', 'medium', 'high', 'ultra'];
 const lower = (a, b) => ORDER[Math.min(ORDER.indexOf(a), ORDER.indexOf(b))];
 
 /** What draws the page, from the name the browser gives: 'software' (no graphics card in use), 'shared' (graphics built into the processor) or 'card' (anything else: it is measured). */
@@ -51,20 +51,20 @@ export function cardKind(name = '') {
   return 'card';
 }
 /** The best start allowed for that kind on a screen of `pixels` (device pixels): shared graphics start at Medium from about 1080p up. */
-export function startCap(kind, pixels = 0) { return kind === 'software' ? 'low' : kind === 'shared' && pixels > 1.6e6 ? 'medium' : 'high'; }
+export function startCap(kind, pixels = 0) { return kind === 'software' ? 'low' : kind === 'shared' ? (pixels > 1.6e6 ? 'medium' : 'high') : 'ultra'; }
 
 /** The start from the measured frames and the cap, or null to keep the default. A picture too slow to give enough good frames is a slow one, not an unknown one. */
-export function pickStart(frames, cap = 'high') {
+export function pickStart(frames, cap = 'ultra') {
   let p = pickPreset(frames);
   if (!p) { const a = frames.filter((x) => x > 0 && x < 5000).sort((x, y) => x - y); if (a.length >= 5 && a[a.length >> 1] > 120) p = 'low'; }
-  return p ? lower(p === 'ultra' ? 'high' : p, cap) : cap === 'high' ? null : cap;
+  return p ? lower(p, cap) : cap === 'medium' || cap === 'low' ? cap : null;
 }
 
 // The step down: `windowS` seconds of real play are one window; a window is slow when 60% of its frames are over the limit of the setting in use.
 // `windows` slow ones in a row step down once, then it waits `coolS`. Menus, loading, a hidden tab and photo mode do not count, and play has to run
 // `settleS` again after each. One long frame changes nothing (it is one frame in hundreds). A steady 30 a second is a browser saving power, or a
 // screen in step, and is left alone. It never goes up, and stops for good when a step did not help (then the picture is not what is slow).
-export const WATCH = { windowS: 12, windows: 3, settleS: 4, coolS: 30, minFrames: 12, gapMs: 1500, limit: { high: 26, medium: 36 }, gain: 0.08 };
+export const WATCH = { windowS: 12, windows: 3, settleS: 4, coolS: 30, minFrames: 12, gapMs: 1500, limit: { ultra: 26, high: 26, medium: 36 }, gain: 0.08 };
 export function createStepDown(W = WATCH) {
   const s = { preset: 'high', slow: 0, done: false };
   let wait = W.settleS * 1000, t = 0, before = 0, fr = [];
@@ -83,7 +83,8 @@ export function createStepDown(W = WATCH) {
     if (before) { const b = before; before = 0; if (mid > b * (1 - W.gain)) { s.done = true; return null; } }
     s.slow = typical > limit && !steady30 ? s.slow + 1 : 0;
     if (s.slow < W.windows) return null;
-    s.slow = 0; before = mid; wait = W.coolS * 1000;
+    s.slow = 0; before = preset === 'ultra' ? 0 : mid;   // (Ultra to High saves too little to judge by)
+    wait = W.coolS * 1000;
     return ORDER[ORDER.indexOf(preset) - 1] ?? null;
   };
   return s;

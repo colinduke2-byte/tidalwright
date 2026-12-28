@@ -1,6 +1,6 @@
 // The start and the step down in the real page, with the graphics card's name and the frame times made up (no real speed is measured here).
 //   node --import ./tests/zone/on-index.mjs tests/store/start-browser.mjs
-// A new player: the check picks a start (never above High), slow play steps down to Medium and Low and never up. A player with a saved choice
+// A new player: the check picks a start (Ultra only for a fast card on a fast screen), slow play steps down to Medium and Low and never up. A player with a saved choice
 // (Ultra, their own mix, a file from before this version): nothing changes, not a letter of the file, however slow it is. No graphics card in use and no WebGL2: plain cards.
 import { createRequire } from 'module';
 import { readFileSync, existsSync } from 'fs';
@@ -33,10 +33,11 @@ async function open({ gpu = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11)'
 const run = async (name, fn) => { if (only && !name.includes(only)) return; try { await fn(); } catch (e) { ok(`${name} ran`, false, e.message); } };
 await run('new', async () => {
   const P = await open({}); ok('new: the checking card is up', (await P.page.locator('.tw-bench').innerText()).includes('Checking your graphics'));
-  let r = await P.play(5, 20); ok('new: a very fast card starts at High, not Ultra', r.preset === 'high' && r.card === 0, r.preset);
-  r = await P.play(16.7, 300); ok('new: smooth play changes nothing', r.preset === 'high');
-  await P.play(16.7, 20); await P.play(1000, 3); r = await P.play(16.7, 100); ok('new: hitches of a second change nothing', r.preset === 'high');
-  r = await P.play(45, 60); ok('new: slow play steps down once', r.preset === 'medium', r.preset);
+  let r = await P.play(5, 20); ok('new: a very fast card starts at Ultra', r.preset === 'ultra' && r.card === 0, r.preset);
+  r = await P.play(16.7, 300); ok('new: smooth play changes nothing', r.preset === 'ultra');
+  await P.play(16.7, 20); await P.play(1000, 3); r = await P.play(16.7, 100); ok('new: hitches of a second change nothing', r.preset === 'ultra');
+  r = await P.play(45, 60); ok('new: slow play steps down once', r.preset === 'high', r.preset);
+  r = await P.play(45, 90); ok('new: and once more', r.preset === 'medium', r.preset);
   r = await P.play(20, 400); ok('new: and stays there when it is better', r.preset === 'medium', r.preset);
   r = await P.play(60, 60); r = await P.play(16, 900); ok('new: never back up', r.preset !== 'high', r.preset);
   await P.close();

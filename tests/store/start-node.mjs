@@ -10,8 +10,8 @@ for (const [name, k] of [
   ['ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11)', 'shared'], ['ANGLE (AMD, AMD Radeon(TM) Vega 8 Graphics Direct3D11)', 'shared'], ['ANGLE (AMD, AMD Radeon 780M Graphics Direct3D11)', 'shared'], ['ANGLE (Qualcomm, Qualcomm(R) Adreno(TM) 690 GPU)', 'shared'],
   ['ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics Direct3D11)', 'card'], ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Direct3D11)', 'card'], ['ANGLE (AMD, AMD Radeon RX 6800 XT Direct3D11)', 'card'], ['ANGLE (AMD, AMD Radeon RX 7600M XT Direct3D11)', 'card'], ['ANGLE (AMD, AMD Radeon RX 640 Direct3D11)', 'card'], ['Apple GPU', 'card'], ['', 'card']])
   ok(`${name || 'no name'}: ${k}`, cardKind(name) === k, cardKind(name));
-ok('shared graphics start at Medium on a 1080p screen, and may have High on a small one', startCap('shared', 1920 * 1080) === 'medium' && startCap('shared', 1366 * 768) === 'high' && startCap('card', 3840 * 2160) === 'high');
-ok('the fastest measured screen still starts at High, never Ultra', pickStart(run(6.9, 300)) === 'high');
+ok('shared graphics start at Medium on a 1080p screen, and may have High on a small one', startCap('shared', 1920 * 1080) === 'medium' && startCap('shared', 1366 * 768) === 'high' && startCap('card', 3840 * 2160) === 'ultra');
+ok('a fast card on a fast screen starts at Ultra, shared graphics never do', pickStart(run(6.9, 300)) === 'ultra' && pickStart(run(6.9, 300), 'high') === 'high');
 ok('60 a second on shared graphics at 1080p starts at Medium', pickStart(run(16.7, 180), 'medium') === 'medium');
 ok('about 15 a second starts at Low', pickStart(run(66, 45), 'medium') === 'low');
 ok('3 a second starts at Low (it used to be too few frames to decide, so High stayed)', pickStart(run(330, 12)) === 'low' && pickStart(run(700, 13)) === 'low');
@@ -31,5 +31,6 @@ const J = JSON.stringify;
 { const r = play([[600, 33.3]]); ok('a steady 30 (a browser saving power) is left alone', !r.length); }
 { let n = 0; const r = play([[1800, (p) => (++n % 3 ? 14 : 60)]]); ok('mostly quick with slow ones between: left alone', !r.length); }
 { let up = false; let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 200; k++) { const r = play(Array.from({ length: 20 }, () => [rnd() * 60, 5 + rnd() * 120, rnd() > 0.2])); let i = 2; for (const [, p] of r) { if (ORDER.indexOf(p) >= i) up = true; i = ORDER.indexOf(p); } if (r.length > 2) up = true; } ok('200 random games: only ever downward, never more than twice', !up); }
-ok('Ultra and the player\'s own mix are not in its table at all', !play([[600, 200]], 'ultra').length && !play([[600, 200]], 'custom').length && !play([[600, 200]], 'low').length);
+{ const r = play([[600, (p) => ({ ultra: 60, high: 55, medium: 20, low: 14 })[p]]], 'ultra'); ok('slow at an Ultra it picked itself: High, then Medium, and no further', r.length === 2 && r[1][1] === 'medium', J(r)); }
+ok('the player\'s own mix is not in its table at all', !play([[600, 200]], 'custom').length && !play([[600, 200]], 'low').length);
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
