@@ -35,6 +35,17 @@ ok('switching the guide off in Settings lowers it, and on raises it again', () =
   ok('"I know my way around" never raises it', () => assert.equal(guided(), false));
 }
 
+// ---- "click Gullhaven to mark it": Gullhaven is on the map by name for that step (map.js point), and only then
+{
+  const S = createGameState(); S.newGame(); S.g.yard = emptyYard(); S.g.firstHour = freshFirstHour();
+  let asked = null; const map = { point: (p) => { asked = p; }, blind: false };
+  const f = createFirstHour({ state: S, boat, player, get: () => ({ map }) }); f.update(0.1); f.choose('guided'); f.update(0.1);
+  ok('the map names no place before that step', () => assert.equal(asked, null));
+  ok('at that step it names Gullhaven, and not on a map without a position (Wayfinder)', () => { S.g.firstHour.at = 'mark'; f.update(0.1); assert.equal(asked && asked.name, 'Gullhaven'); map.blind = true; f.update(0.1); assert.equal(asked, null); map.blind = false; f.update(0.1); assert.equal(asked.name, 'Gullhaven'); });
+  ok('and lets go when the guide is switched off', () => { f.setGuide(false); f.update(0.1); assert.equal(asked, null); });
+  setGuided(false);
+}
+
 // ---- a warning once per step
 ok('a warning keyed per step is said once in a guided step, again in the next, and always when not guided', () => {
   setGuided(true, 'dock'); assert.equal(oncePerStep('shallow1'), true); assert.equal(oncePerStep('shallow1'), false);

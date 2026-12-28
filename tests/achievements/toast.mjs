@@ -17,7 +17,7 @@ try {
       hit: document.querySelector('.twach-toast b').textContent,
       day: __tw.achievements.dayOf('first-fish-aboard') };
   });
-  assert.equal(point.hit, 'First fish aboard');
+  assert.equal(point.hit, 'Achievement: First fish aboard');
   assert.equal(point.day, 1);
   assert.equal(point.tag, 'CANVAS');
   await page.mouse.click(point.x, point.y);

@@ -501,7 +501,7 @@ function createToast() {
       clear();
       const name = document.createElement('b');
       const description = document.createElement('span');
-      name.textContent = entry.name;
+      name.textContent = `Achievement: ${entry.name}`;   // (without the word the line under it reads as an order: "Fit a part in a compatible boat slot.")
       description.textContent = entry.description;
       toast.append(name, description);
       toast.hidden = false;

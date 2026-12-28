@@ -420,8 +420,9 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
   }
   function update(dt) {
     if (onTitle() || !state.g) { setGuided(false); show(''); showOffer(false); return; }
-    const f = fh();
+    const f = fh(), map = (get() || {}).map;
     raiseFlag();
+    if (map && map.point) map.point(f.choice === 'guided' && !f.done && !f.off && f.at === 'mark' && !map.blind ? GULL : null);   // the island the guide asks for is on the map by name
     if ((placeT -= dt) <= 0) { placeT = 0.25; if (offerOn || shown) place(); }   // at once when the key list comes back
     if ((syncT -= dt) <= 0) { syncT = TUNING.syncS; sync(); if (offerOn || shown) place(); }   // (the key strip changes with what you hold)
     if ((f.done || f.off) && !f.gifts && (f.choice === 'guided' || f.choice === 'skipped')) grantGifts(state.g);   // (owed when the yard record was not there yet)
