@@ -10,6 +10,7 @@
 //   const F = createWindField({ origin });   F.attach(world)
 //   F.at(x, z, dir) -> { k, turn }   local place (m), the wind's direction (rad, blowing toward): its factor and its turn (rad)
 //   F.update(dt, x, z, dir)          once a frame: sounds what was asked for, eases F.k and F.turn (the wind where the player is)
+//   breezeAt(islands, x, z, hour)    the sea breeze by day and the land breeze by night round the larger islands (weather.js adds it)
 export const WINDF = {
   cell: 60, dirs: 16, dist: [30, 55, 90, 140, 210, 310, 450, 640],   // m
   sea: 0.6, canopy: 6,        // m: land counts above this; what grows and stands on it adds this much
@@ -91,4 +92,37 @@ export function createWindField({ origin = { x: 0, z: 0 }, region = () => null }
     },
   };
   return F;
+}
+
+// ---- the sea breeze and the land breeze --------------------------------------------------------------------------------------------
+// The sun warms a larger island more than the sea, and in the afternoon of a fair day the air leans in toward it; in the night the land
+// cools and it leans out again. A little is added to the weather's own wind (weather.js, so the flags, the smoke, the ripples, the sails
+// and the outlook all have it): most along the shore, nothing in the middle of the land and none some way out to sea.
+export const BREEZE = {
+  day: 1.7, night: 1.1,                    // m/s, at most
+  up: [11.5, 14.5], down: [17.5, 20], out: [21.5, 24], end: [5.5, 8],   // the hour it wakes and is full, dies and is gone; the same for the night's
+  near: 300, far: 2300,                    // m from the shore: full as far out as this, gone at that
+  against: 0.45,                           // of what blows against the weather's wind, this much counts: it never makes a calm
+  sigma: [0.05, 0.22], fog: [0.05, 0.4],   // the weather it lives in: none in a squall, a front or a fog
+  lands: { cliffs: 0.6, volcano: 1, whalebone: 0.9, 'coral-shearwater': 1, 'north-longfjord': 0.7 },   // the high islands wide enough to warm (the north's sun is low). Less at Gullhaven: the regattas are sailed there, and are measured in the weather's own wind
+};
+/** -1 (off the land, at night) .. 1 (onto it, in the afternoon). Smooth over midnight. */
+export function breezeHour(h) {
+  h = (h % 24 + 24) % 24; const B = BREEZE;
+  return sm(B.up[0], B.up[1], h) * (1 - sm(B.down[0], B.down[1], h)) - B.night / B.day * (h > 12 ? sm(B.out[0], B.out[1], h) : 1 - sm(B.end[0], B.end[1], h));
+}
+/** What the breeze adds at a place (m/s, as x and z), before the weather has its say. Pure: the same for host and guest. */
+export function breezeAt(islands, x, z, hour, out = { x: 0, z: 0 }) {
+  out.x = 0; out.z = 0; const b = BREEZE.day * breezeHour(hour); if (b === 0) return out;
+  for (const I of islands) {
+    const w = BREEZE.lands[I.id]; if (!w) continue; const dx = I.x - x, dz = I.z - z, reach = I.r + BREEZE.far; if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
+    const d = Math.hypot(dx, dz), k = w * b * sm(0.1 * I.r, 0.9 * I.r, d) * (1 - sm(I.r + BREEZE.near, reach, d)); if (k !== 0) { out.x += k * dx / d; out.z += k * dz / d; }
+  }
+  return out;
+}
+/** The weather's wind { dir, speed } with a breeze in it, in weather this wet (sigma) and thick (fog). */
+export function withBreeze(w, b, sigma = 0, fog = 0) {
+  const f = (1 - sm(BREEZE.sigma[0], BREEZE.sigma[1], sigma)) * (1 - sm(BREEZE.fog[0], BREEZE.fog[1], fog)); if (f === 0 || (b.x === 0 && b.z === 0)) return w;
+  const s = Math.sin(w.dir), c = Math.cos(w.dir), a = f * (b.x * s + b.z * c), q = f * (b.x * c - b.z * s), on = w.speed + (a < 0 ? a * BREEZE.against : a);
+  w.dir += Math.atan2(q, on); w.speed = Math.hypot(on, q); return w;
 }

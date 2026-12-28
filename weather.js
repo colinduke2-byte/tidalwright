@@ -39,8 +39,9 @@ import * as THREE from 'three';
 import { ORIGIN, REGION_FRAME, onShift } from './origin.js';
 import { audio as sharedAudio } from './audio.js';
 import { SHARED } from './shared.js';
-import { climate as regionClimate, worldHalf, islandNear, onWorldChange } from './region.js';   // Phase 11 (2.5): the current region's climate (the atlas itself at home)
+import { climate as regionClimate, worldHalf, islandNear, onWorldChange, islands as islandsNow } from './region.js';   // Phase 11 (2.5): the current region's climate (the atlas itself at home)
 import { PLACE } from './places.js';
+import { breezeAt, withBreeze } from './windfield.js';
 import { ONE, climateAt, currentFog, turnAt, TURN, BASE_STORMY } from './oneworld.js';
 import { atHome } from './regiongate.js';
 import { createRogue } from './rogue.js';
@@ -848,6 +849,10 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
     voy = n ? { v: n, fronts: routeFronts(n), remote: true } : null;
   }
 
+  // The sea breeze by day and the land breeze by night near the larger islands (windfield.js), in fair weather and out of a fall wind.
+  const _bz = { x: 0, z: 0 }, _bw = { dir: 0, speed: 0 };
+  const breezy = (x, z, when, speed, dir, sigma, fog, fall) => { _bw.dir = dir; _bw.speed = speed; breezeAt(islandsNow(), x, z, when / (DAY_SECONDS / 24), _bz); if (fall > 0) { const k = Math.max(0, 1 - 2 * fall); _bz.x *= k; _bz.z *= k; } return withBreeze(_bw, _bz, sigma, fog); };
+
   const weather = {
     state: W, group, audio, kinds: KINDS, offShift,
     rogues: rogue, spouts,             // rogue.js and waterspouts.js: the storm's two dangers
@@ -872,6 +877,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       o.wind = BASE_SPEED * WIND_K(o.sigma) * (1 - 0.5 * o.fog) * (1 + o.fall);
       o.air = airAt(x + regionDX(), z + regionDZ(), when); o.snow = snowShare(o.air);
       delete o.fall; delete o.fallDir;
+      if (atHome()) { const w = breezy(x + regionDX(), z + regionDZ(), when, o.wind, BASE_DIR + o.veer, o.sigma, o.fog, o.gust); o.veer += w.dir - (BASE_DIR + o.veer); o.wind = w.speed; }
       return o;
     },
     onWave(fn) { return rogue.onWave(fn); },
@@ -935,6 +941,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
         const pulse = 1 + 0.12 * cur.fall * Math.sin(t * TAU / 4.3) + 0.08 * cur.fall * Math.sin(t * TAU / 1.7 + 2);
         dir += fallTurn(cur.fall, fallDir, cur.veer + turn); speed *= (1 + cur.fall) * pulse; chopNow += 0.9 * cur.fall; capNow += 0.03 * cur.fall;
       }
+      if (!forced && atHome()) { const w = breezy(fx, fz, T, speed, dir, cur.sigma, cur.fog, cur.fall); dir = w.dir; speed = w.speed; }
       ocean.setWeather?.({ turned: turn / TURN, windDir: dir, windSpeed: speed, wave: cur.wave, chop: chopNow, rain: cur.rain * (1 - 0.9 * cur.snow), cap: capNow,
         murk: 0.8 * cur.cloud * cur.cloud });
 
