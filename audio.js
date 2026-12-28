@@ -64,8 +64,9 @@ function ensure() {
   for (const fn of ready.splice(0)) { try { fn(ctx); } catch (e) { /* sound is a nicety */ } }
   return ctx;
 }
-function wake() { if (ensure() && ctx.state === 'suspended') ctx.resume().catch(() => {}); }
-if (typeof window !== 'undefined') { window.addEventListener('pointerdown', wake, true); window.addEventListener('keydown', wake, true); }
+// (not only 'suspended': Safari also has 'interrupted', after a call or another app has taken the sound)
+function wake() { if (ensure() && ctx.state !== 'running') ctx.resume().catch(() => {}); }
+if (typeof window !== 'undefined') { window.addEventListener('pointerdown', wake, true); window.addEventListener('keydown', wake, true); window.addEventListener('click', wake, true); }
 
 export const audio = {
   get ctx() { return ctx; },

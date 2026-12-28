@@ -1502,7 +1502,7 @@ export function makeChainSound() {
       api.played++;
       if (!ensure() || api.volume <= 0) return;
       try {
-        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        if (ctx.state !== 'running') ctx.resume().catch(() => {});
         const t0 = ctx.currentTime + 0.02, n = Math.min(400, Math.round(seconds * rate));
         for (let k = 0; k < n; k++) {
           const at = t0 + (k + rnd() * 0.6) / rate;
