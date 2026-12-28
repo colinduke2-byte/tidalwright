@@ -3,7 +3,7 @@
 //   - a price you cannot pay: the price is dim, "You need N more" sits under it, and the Buy button is disabled with that as its title;
 //   - a purchase of BIG_BUY coins or more takes two presses: the first turns the button into "Confirm: 1,800 coins";
 //   - a sell row: name, how many and where, a short line, the value, "Sell one" (the least fresh first) and "Sell all N";
-//   - a panel keeps its scroll position when it redraws after a click;
+//   - a panel keeps its scroll position (keepScroll) and the button under the keys (redrawPanel) when it redraws after a click;
 //   - keys: [ and ] (or Page Up and Page Down) for the previous and next tab, the arrow keys walk the buttons, and the first action is
 //     focused on opening.
 // Everything here builds HTML strings or works on a panel element it is handed, so the string parts run in node tests.
@@ -68,7 +68,7 @@ export function sellRow(g, { prefix = 'twm' } = {}) {
   const k = g.key ?? g.name;
   return `<div class="${prefix}-row${g.best ? ' best' : ''}">${g.pic || ''}<div class="${prefix}-name"><b>${esc(g.name)}</b> <small>x${g.n}${g.where ? ' ' + esc(g.where) : ''}</small>`
     + `${g.badge ? `<em>${esc(g.badge)}</em>` : ''}${g.tag ? `<i class="sh-tag">${esc(g.tag)}</i>` : ''}<span>${g.sub || ''}</span></div>`
-    + `<div class="${prefix}-val">${fmtCoins(g.value)}<small> coins</small></div>`
+    + (g.value == null ? '' : `<div class="${prefix}-val">${fmtCoins(g.value)}<small> coins</small></div>`)   // (null: the buttons say the price themselves)
     + `<button${dataAttrs({ act: g.oneAct || 'sell-one', ...(g.data || {}) })} data-key="o-${esc(k)}" title="${esc(T.sellOneTitle)}">${esc(g.oneLabel || 'Sell one')}</button>`
     + `<button${dataAttrs({ act: g.allAct || 'sell-group', ...(g.data || {}) })} data-key="g-${esc(k)}"${g.n < 2 ? ' hidden' : ''}>${esc(g.allLabel || `Sell all ${g.n}`)}</button></div>`;
 }
@@ -105,7 +105,28 @@ export function walkButtons(panel, dir) {
 }
 /** Focus the first usable button matching `selector` (default: any) in `panel`, without scrolling the page. */
 export function focusFirst(panel, selector = 'button') {
-  const b = [...panel.querySelectorAll(selector)].find(usable); if (b) b.focus({ preventScroll: true }); return !!b;
+  const b = Array.from(panel.querySelectorAll ? panel.querySelectorAll(selector) || [] : []).find(usable); if (b) b.focus({ preventScroll: true }); return !!b;
+}
+
+const nameOf = (b) => { const d = b && b.dataset; if (!d) return ''; return (d.key ? d.key.replace(/-\d+$/, '') : Object.keys(d).filter((k) => k !== 'n' && k !== 'price').map((k) => k + ':' + d[k]).join(' ')) + (d.n && d.n !== '1' ? ' many' : ''); };
+/** Redraw a panel and leave the player where he was: the same scroll position (same = false: a new tab, from the top) and the same
+ *  button under the keys. When that button is gone, `first` (a selector, the Confirm a press brought up), else the tab, else Close. */
+export function redrawPanel(panel, body, draw, { same = true, first = '.twm-confirm .go' } = {}) {
+  const doc = panel.ownerDocument, at = doc && doc.activeElement, had = at && at !== panel && panel.contains(at) ? nameOf(at) : null;
+  keepScroll(panel, body, draw, same); if (had == null) return;
+  const b = had && [...panel.querySelectorAll('button')].find((q) => usable(q) && nameOf(q) === had);
+  if (b) b.focus({ preventScroll: true }); else focusFirst(panel, first) || focusFirst(panel, '[role="tab"].on') || focusFirst(panel, '[data-act="close"]');
+}
+/** The keys every open shop panel shares: [ and ] (Page Up, Page Down) press the previous or next tab, the arrows walk the buttons. True when used. */
+export function panelKeys(e, panel) {
+  if (e.target && e.target.tagName === 'INPUT') return false;
+  const step = tabStep(e);
+  if (step) {
+    const ts = [...panel.querySelectorAll('[role="tab"]')], i = ts.findIndex((t) => t.classList.contains('on')); if (ts.length < 2) return false;
+    ts[(i + step + ts.length) % ts.length].click(); focusFirst(panel, '[role="tab"].on');
+  } else if (/^Arrow(Up|Down|Left|Right)$/.test(e.code)) walkButtons(panel, e.code === 'ArrowUp' || e.code === 'ArrowLeft' ? -1 : 1);
+  else return false;
+  e.preventDefault(); return true;
 }
 
 /** The coins in a panel's head: they count up or down to the new sum when it changes, so a sale or a purchase is seen.

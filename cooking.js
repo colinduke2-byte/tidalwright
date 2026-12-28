@@ -31,9 +31,9 @@ import { isHome, REGION, WARM_AT } from './region.js';   // Phase 14: where a go
 import { FIND, findName } from './activities.js';   // the beach finds some posters ask for (Phase 14, A-04)
 import { normalizeTackle, tackleOk, addItem as addTackle } from './tackle.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
-import { sellRow, keepScroll, ensureShopCss } from './shop-ui.js';   // Phase 14 (SH-02): the shared sell row
+import { sellRow, ensureShopCss, createPurse, redrawPanel, panelKeys, focusFirst, fmtCoins } from './shop-ui.js';   // Phase 14 (SH-02): the shared sell row
 import { FX as SKILL_FX } from './skills.js';   // agent char: the cooking skill starts the bar's mark further along
-import { pantryPic } from './shop-pics.js';   // a small picture for each thing on sale
+import { pantryPic, fishPic } from './shop-pics.js';   // a small picture for each thing on sale
 
 // ═════════════════════════════ THE TABLE (every number the economy agent may tune) ═════════════════════════════
 export const COOK = {
@@ -783,7 +783,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     if (!isOpen) return;
     if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
     if (e.code === 'Space' && cookRun) { if (!e.repeat) takeOff(); e.preventDefault(); e.stopImmediatePropagation(); return; }   // key-ok: the cooking panel's own key
-    if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); }
+    if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); } else panelKeys(e, panel);
     e.stopImmediatePropagation();
   }, true);
 
@@ -798,7 +798,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     if (station === 'racks') ctx.title = 'The drying racks';
     tab = ctx.only || (kind === 'quay' ? 'sell' : station === 'smoker' || station === 'racks' ? 'keep' : ctx.fire && fireHooks() && fireHooks().evening() ? 'fire' : 'cook'); note = ''; noteBad = false; sel = null;
     isOpen = true; pauseHold(state, 'cooking', () => isOpen);
-    shown = ''; document.body.appendChild(root); render();
+    shown = ''; purse.set(state.g.money); document.body.appendChild(root); render(); focusFirst(panel, '[data-act="sell-all"]') || focusFirst(panel, '[role="tab"].on') || focusFirst(panel);
     unsub = state.on('change', () => { if (isOpen && !cookRun) render(); });
     return true;
   }
@@ -813,7 +813,7 @@ export function createCooking({ state, player, world, market, town, danger, home
   // Ravenhithe's smokehouse and racks (A-07: they used to count as aboard, so the hold could be smoked or dried from the town)
   const boatNear = () => { if (!ctx) return false; if (ctx.aboard || (ctx.kind === 'station' && (ctx.at === 'grill' || ctx.at === 'stove'))) return true; const b = window.__tw?.boat, p = player && player.position; return !!(b && p && Math.hypot(b.position.x - p.x, b.position.z - p.z) < 40); };
   const setNote = (t, bad = false) => { note = t; noteBad = bad; };
-  const fmt = (n) => `${n} coin${n === 1 ? '' : 's'}`;
+  const fmt = (n) => `${fmtCoins(n)} coin${n === 1 ? '' : 's'}`;
   const pname = (id) => (PANTRY_BY[id] ? PANTRY_BY[id].name : id);
   const plist = (o) => Object.entries(o).map(([id, n]) => `${n > 1 ? n + ' x ' : ''}${lowerName(pname(id))}`).join(', ');
 
@@ -1014,12 +1014,12 @@ export function createCooking({ state, player, world, market, town, danger, home
     else if (tab === 'sell') body = renderSell(c); else if (tab === 'buy') body = renderBuy(c, 'gull'); else if (tab === 'orders') body = renderOrders(c);
     else if (tab === 'barter') body = renderBarter(c); else if (tab === 'register') body = renderRegister(c);
     const html = `<div class="twm-head"><div><b>${esc(title)}</b><span>${esc(state.clockText())}${q ? ` · ${esc(REP_NAMES[repTier(c.rep.gull)])}` : ''}</span></div>
-      <div class="twm-money">${state.g.money} coins</div><button class="twm-x" data-act="close" aria-label="Close">Esc</button></div>
+      <div class="twm-money">${fmtCoins(state.g.money)} coins</div><button class="twm-x" data-act="close" aria-label="Close">Esc</button></div>
       ${cookRun || ctx.only ? '' : `<div class="twm-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${n}</button>`).join('')}</div>`}
       <div class="twm-body">${body}</div>${note ? `<div class="twm-note${noteBad ? ' bad' : ''}" role="status">${esc(note)}</div>` : ''}`;
-    if (html !== shown) { const same = shown && tab === shownTab; shown = html; shownTab = tab; keepScroll(panel, '.twm-body', () => { panel.innerHTML = html; }, same); }   // (SH-08: a redraw keeps the list where it was)   // the state says 'change' often: rebuild only when something shows differently
+    if (html !== shown) { const same = shown && tab === shownTab; shown = html; shownTab = tab; redrawPanel(panel, '.twm-body', () => { panel.innerHTML = html; }, { same }); purse.show(panel.querySelector('.twm-money'), state.g.money); }   // (SH-08: a redraw keeps the list where it was)   // the state says 'change' often: rebuild only when something shows differently
   }
-  let shown = '', shownTab = '';
+  let shown = '', shownTab = ''; const purse = createPurse();
   const row = (name, sub, val, btns, pic = '') => `<div class="twm-row">${pic}<div class="twm-name"><b>${name}</b><span>${sub}</span></div>${val != null ? `<div class="twm-val">${val}</div>` : ''}${btns || ''}</div>`;
   const pantryLine = (c) => { const have = PANTRY.filter((p) => c.pantry[p.id] > 0); return `<p class="twm-hint top">${have.length ? 'In the pantry: ' + have.map((p) => `${lowerName(p.name)} ${c.pantry[p.id]}`).join(', ') + '.' : 'The pantry is empty. The markets sell limes, onions, salt and the rest.'}</p>`; };
   function renderBar() {
@@ -1123,7 +1123,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     for (const g of m.values()) {
       const f = g.items[0], n = g.items.length, one = q([f]).total, sm = supplyMult(c.mk.gull, f.speciesId, now());
       const all = q(g.items).total;
-      h += sellRow({ key: g.k, name: g.name, n, value: all, data: { line: g.k }, oneAct: 'sell', allAct: 'sell-kind', oneLabel: `Sell one for ${one}`, allLabel: `Sell all ${n} for ${all}`,
+      h += sellRow({ pic: fishPic(f.speciesId), key: g.k, name: g.name, n, data: { line: g.k }, oneAct: 'sell', allAct: 'sell-kind', oneLabel: `Sell one for ${one}`, allLabel: `Sell all ${n} for ${all}`,
         sub: `${f.pres ? PRES_WORD[f.pres] : `freshness ${Math.round(fresh(f) * 100)}% for the oldest`}${sm < 0.99 ? ` · ${Math.round((1 - sm) * 100)}% off, the market has plenty` : ''}` });
     }
     for (const G of GOODS) if (c.goods[G.id] > 0) { const n = c.goods[G.id]; h += row(esc(G.name) + ` <small>x${n}</small>`, esc(G.text), null, `<button data-act="sell-good" data-id="${G.id}" data-n="1">Sell one for ${goodQuote(G.id, 1).total}</button>${n > 1 ? `<button data-act="sell-good" data-id="${G.id}" data-n="all">Sell all ${n} for ${goodQuote(G.id, n).total}</button>` : ''}`); }

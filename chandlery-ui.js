@@ -6,7 +6,7 @@ import { priceCell, buyButton, fmtCoins } from './shop-ui.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const CH_CSS = `
-.ch-val{color:#ffd27a;font-weight:600;white-space:nowrap}.ch-val.dim{color:#d8c4a8}.ch-val small{color:#d8c4a8;font-weight:400}
+.ch-val{color:#ffd27a;font-weight:600;white-space:nowrap}.ch-val.dim{color:#a9cbe0}.ch-val small{color:#a9cbe0;font-weight:400}
 .ch-have{color:#9cf0b4;font-weight:400;margin-left:.4em}`;
 
 /** One <tr>. o = { name, text, have (a short phrase, 'You have 3'), owned (true: no price or button, the word 'Yours'), price, unit

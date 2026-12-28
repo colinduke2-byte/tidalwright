@@ -69,11 +69,12 @@ function game() {
   const { state, ui, boat } = game();
   ok('SH-01: Palm Ring has a counter', ui.counters.some((c) => c.market === 'atoll'));
   const add = (sp, w, day = state.g.day) => { state.addCatch({ speciesId: sp, name: sp === 'snapper' ? 'Red snapper' : sp, length: 0.5, weight: w, method: 'rod' }); const f = state.g.bag[state.g.bag.length - 1]; f.caughtDay = day; return f; };
+  { const e = ui.renderBody('atoll'); ok('SH-01: with no fish aboard the Fish section sits between the requests and what the island makes', e.indexOf('>Fish<') > e.indexOf('>Requests<') && e.indexOf('>Fish<') < e.indexOf('>Made at')); }
   const old = add('snapper', 2, state.g.day - 2); add('snapper', 2); add('snapper', 2); add('tuna', 30);
   state.g.hold.push({ id: 9001, speciesId: 'snapper', name: 'Red snapper', length: 0.5, weight: 2, caughtDay: state.g.day, caughtTime: 0, method: 'rod' });
   boat.position.x = 9999;   // away: the hold is out of reach
   let html = ui.renderBody('atoll');
-  ok('SH-01: the counter panel has a Fish section between the requests and what the island makes', /<h3 class="twt-h">Fish<\/h3>/.test(html) && html.indexOf('>Fish<') > html.indexOf('>Requests<') && html.indexOf('>Fish<') < html.indexOf('>Made at'));
+  ok('SH-01: the counter panel has a Fish section, first when you carry fish', /<h3 class="twt-h">Fish<\/h3>/.test(html) && html.indexOf('>Fish<') < html.indexOf('>Requests<') && html.split('>Fish<').length === 2);
   ok('SH-02: a row per kind with Sell one and Sell all of a kind, priced on the button, and one Sell all the fish', /data-act="tr-fish"[^>]*>Sell one for \d+/.test(html) && /data-act="tr-fish-kind"[^>]*>Sell all 3 for \d+/.test(html) && /data-act="tr-fish-all"/.test(html));
   ok('SH-01: with the boat away the hold is not offered', !/x4/.test(html) && (!WORDS || /Bring the boat to the landing to sell from the hold/.test(html)));
   const sn = state.g.bag.filter((f) => f.speciesId === 'snapper');
