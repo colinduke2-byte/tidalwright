@@ -126,3 +126,26 @@ export function withBreeze(w, b, sigma = 0, fog = 0) {
   const s = Math.sin(w.dir), c = Math.cos(w.dir), a = f * (b.x * s + b.z * c), q = f * (b.x * c - b.z * s), on = w.speed + (a < 0 ? a * BREEZE.against : a);
   w.dir += Math.atan2(q, on); w.speed = Math.hypot(on, q); return w;
 }
+
+// ---- a fair wind for the first trip ------------------------------------------------------------------------------------------------
+// The weather's own wind blows from Gullhaven, so a new player's first course lay straight into it: 23 minutes of tacking. While the guide
+// sends her there (firsthour.js) the wind goes round to the side of that course and holds, moderate, with no squalls on the way; then it eases
+// back. Only over the water between the two harbours. The times are weather times, kept in the save: { a: since when, b: over since, or not yet }.
+export const TRIP = {
+  dir: 2, speed: 9,                        // rad (toward) and m/s: a little abaft the beam all the way
+  ease: 150,                               // s it takes to go round, and to go back
+  from: { x: -2, z: -48 }, to: { x: -1490, z: -2985 },   // the home jetty and Gullhaven's harbour
+  near: 1700, far: 3300,                   // m from that line: all of it as far out as this, none past that
+};
+/** 0 .. 1: how much of the trip's wind blows at a place at weather time `when`. w: { a, b } as saved, or anything else (0). Pure. */
+export function tripAt(w, x, z, when) {
+  if (!w || typeof w !== 'object' || !Number.isFinite(w.a) || !(when > w.a)) return 0;
+  const P = TRIP, k = sm(w.a, w.a + P.ease, when) * (Number.isFinite(w.b) ? 1 - sm(w.b, w.b + P.ease, when) : 1); if (k <= 0) return 0;
+  const ux = P.to.x - P.from.x, uz = P.to.z - P.from.z, px = x - P.from.x, pz = z - P.from.z, u = Math.min(1, Math.max(0, (px * ux + pz * uz) / (ux * ux + uz * uz)));
+  return k * (1 - sm(P.near, P.far, Math.hypot(px - u * ux, pz - u * uz)));
+}
+/** The weather's wind { dir, speed } gone k of the way round to the trip's, by the shorter way. */
+export function withTrip(w, k) {
+  if (!(k > 0)) return w; const d = TRIP.dir - w.dir;
+  w.dir += k * (d - 2 * Math.PI * Math.round(d / (2 * Math.PI))); w.speed += k * (TRIP.speed - w.speed); return w;
+}

@@ -24,9 +24,11 @@
 import { ISLANDS } from './atlas.js';
 import { setGuided } from './hour-flag.js';   // the shared flag the random world events consult
 import { CONTROLS } from './menu.js';
+import { DAY_SECONDS } from './state.js';
 import { UPGRADES, partFits, KIND_OF, slotCap } from './shipyard.js';
 
 export const TUNING = {
+  stuckS: 6, stuckM: 4, stuckShowS: 14,   // held on the bottom this long, within this many metres of one spot: the line about the way off (stuckLine), shown so long, once in a game
   steerKnots: 1,          // the steer step: a reach counts once she moves this fast (a boat at rest reads as a beam reach)
   reachKnots: 3,          // the trim step: this fast on a reach...
   reachS: 4,              // ...for this many seconds
@@ -143,6 +145,13 @@ export function promptOf(step, { html = false, controls = CONTROLS, where = '' }
   }).join('');
 }
 
+/** The way off the bottom, said once in a game. She backs off what her bow has met and sails off what her stern has (ocean.js st.metEnd: 1 her bow). */
+export function stuckLine(end = 1, { html = false, controls = CONTROLS } = {}) {
+  const K = (a) => (keyOf(a, controls) || []).map((k) => (html ? `<kbd>${esc(k)}</kbd>` : k)), [on, back] = K('trim'), turn = K('steer');
+  if (!on || !back || turn.length < 2) return '';
+  return end < 0 ? `Stuck on the bottom? Hold ${on} to drive her off.` : `Stuck on the bottom? Hold ${back} to back her off, then turn away with ${turn[0]} or ${turn[1]}.`;
+}
+
 /** Where the player is, for the steps whose instruction depends on it: 'moored', 'anchored', 'rowing' or 'helm' at the tiller, 'deck', 'below',
  *  'walk' (ashore) or 'water'. */
 export function whereOf(player, rowing, boat = null, docking = null) {
@@ -203,8 +212,17 @@ export function firstHourOf(g) {
   if (f.at === 'journal') f.at = 'work';   // (its last step before v71)
   if (!STEP_BY[f.at]) f.at = STEP_IDS[0];
   for (const k of ['seen', 'said', 'nudged']) if (!f[k] || typeof f[k] !== 'object' || Array.isArray(f[k])) f[k] = {};
-  f.gifts = f.gifts ? 1 : 0; f.rods = f.rods === 'fitted' || f.rods === 'stored' ? f.rods : 0; f.off = !!f.off; f.done = !!f.done; f.v = 1;
+  f.gifts = f.gifts ? 1 : 0; f.rods = f.rods === 'fitted' || f.rods === 'stored' ? f.rods : 0; f.off = !!f.off; f.done = !!f.done; f.v = 1; if (f.stuck !== undefined) f.stuck = f.stuck ? 1 : 0;
+  if (f.wind !== undefined && !(f.wind && Number.isFinite(f.wind.a))) delete f.wind;
   return f;
+}
+/** The fair wind of the first trip (windfield.js TRIP, blown by weather.js): from the step that sends her to Gullhaven until she is there, or the
+ *  guide ends or is turned off. f.wind = { a: since, b: over since } in weather time (s). */
+export function tripWind(g) {
+  const f = firstHourOf(g), on = f.choice === 'guided' && !f.done && !f.off && f.at === 'gull', now = ((g.day || 1) - 1) * DAY_SECONDS + (g.time || 0);
+  if (on && (!f.wind || Number.isFinite(f.wind.b))) f.wind = { a: now };
+  else if (!on && f.wind && !Number.isFinite(f.wind.b)) f.wind.b = now;
+  return f.wind || null;
 }
 /** "I know my way around", or the guide turned off before the end: the gifts, and the guide is over. */
 export function skipFirstHour(g, cat) {
@@ -308,6 +326,19 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
   let workShut = true, endLine = false, endT = 0, jog = false;
   const run = {};
   const fh = () => firstHourOf(state.g);
+  // Aground at the helm for some seconds and no nearer to getting off: one plain line where the guide's card is, until she is off or it
+  // has been read, once in a game, guide or no guide (not in a game from before it).
+  let help = '', helpT = 0, stuck = 0, stuckGone = 0, stuckX = 0, stuckZ = 0;
+  function stuckTick(f, dt) {
+    if (helpT > 0 && ((helpT -= dt) <= 0 || player.mode !== 'helm' || !(Math.abs(boat.speed) < 1))) helpT = 0;
+    if (f.stuck || f.choice === 'old' || f.choice === null) return;   // (null: the first card is up)
+    const st = boat && boat.debug && boat.debug.st, p = boat && boat.position;
+    if (!st || !p || player.mode !== 'helm' || boat.puppet || boat.anchored || (boat.moor && boat.moor.on) || st.lies) { stuck = 0; return; }
+    if (st.aground > 0) stuckGone = 0; else if ((stuckGone += dt) > 1.5) { stuck = 0; return; }   // (the swell lifts her off it for a moment)
+    if (stuck === 0 || Math.hypot(p.x - stuckX, p.z - stuckZ) > TUNING.stuckM || Math.abs(boat.speed) > 0.5) { stuck = 0; stuckX = p.x; stuckZ = p.z; if (!(st.aground > 0)) return; }
+    if ((stuck += dt) < TUNING.stuckS) return;
+    help = stuckLine(st.metEnd, { html: true }); stuck = 0; if (help) { f.stuck = 1; helpT = TUNING.stuckShowS; }
+  }
   const say = (who, line) => { if (line) state.emit('message', `${who}: "${line}"`); };
 
   if (doc) {
@@ -386,10 +417,10 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
       if (prev) prev(...a);
       const creative = state.g.mode && state.g.mode.id === 'creative';
       state.g.firstHour = creative ? { ...freshFirstHour(), choice: 'none', done: true } : freshFirstHour();
-      playT = 0; stepT = 0; jog = !creative; endT = 0; endLine = false; for (const k of Object.keys(run)) delete run[k]; sync(true);
+      playT = 0; stepT = 0; helpT = stuck = 0; jog = !creative; endT = 0; endLine = false; for (const k of Object.keys(run)) delete run[k]; sync(true);
     };
   }
-  state.on('load', () => { playT = 0; stepT = 0; jog = false; endT = 0; endLine = false; for (const k of Object.keys(run)) delete run[k]; firstHourOf(state.g); sync(true); });
+  state.on('load', () => { playT = 0; stepT = 0; helpT = stuck = 0; jog = false; endT = 0; endLine = false; for (const k of Object.keys(run)) delete run[k]; firstHourOf(state.g); sync(true); });
   state.on('catch', () => { const f = fh(); if (!f.done) f.seen.caught = 1; });
 
   // The line and the card sit clear of what else lives at the bottom of the screen: the key strip at the bottom left
@@ -417,6 +448,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     return true;
   }
   function show(html) {
+    if (helpT > 0 && !busy()) html = help;
     if (!hintEl || html === shown) return;
     shown = html;
     if (html) { hintEl.innerHTML = html; hintEl.classList.add('on'); place(); } else hintEl.classList.remove('on');
@@ -429,9 +461,9 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     setGuided(on || !!(f && f.choice === null && !f.done && !f.off && playT < TUNING.offerHoldS) || endT > 0, on ? f.at : '');   // (nothing calls a new player away while the first card is still being read)
   }
   function update(dt) {
-    if (onTitle() || !state.g) { setGuided(false); show(''); showOffer(false); return; }
+    if (onTitle() || !state.g) { helpT = 0; setGuided(false); show(''); showOffer(false); return; }
     const f = fh(), map = (get() || {}).map;
-    raiseFlag();
+    raiseFlag(); tripWind(state.g); if (!busy()) stuckTick(f, dt);
     if (map && map.point) map.point(f.choice === 'guided' && !f.done && !f.off && f.at === 'mark' && !map.blind ? GULL : null);   // the island the guide asks for is on the map by name
     if ((placeT -= dt) <= 0) { placeT = 0.25; if (offerOn || shown) place(); }   // at once when the key list comes back
     if ((syncT -= dt) <= 0) { syncT = TUNING.syncS; sync(); if (offerOn || shown) place(); }   // (the key strip changes with what you hold)
@@ -470,6 +502,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     get offering() { return offerOn; },
     /** The share of her sails' drive: under 1 only in a new game, until the card is answered or the player steers or trims (index.html). */
     drive(steered) { if (jog && (steered || fh().choice !== null || fh().off)) jog = false; return jog && !onTitle() ? TUNING.offerDrive : 1; },
+    get help() { return helpT > 0 ? help.replace(/<[^>]*>/g, '') : ''; },   // the line about the way off the bottom, while it is shown
     get hint() { return hintEl && hintEl.classList.contains('on') ? hintEl.textContent : ''; },
   };
 }
