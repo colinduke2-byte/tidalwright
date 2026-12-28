@@ -1113,7 +1113,8 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   const root = el('div', 'twy-root');
   root.innerHTML = '<div class="twy-panel" role="dialog" aria-label="Shipyard"></div>';
   const panel = root.firstChild;
-  let isOpen = false, tab = 'boats', note = '', noteBad = false, unsub = null;
+  let isOpen = false, tab = 'boats', note = '', noteBad = false, unsub = null, view = null;
+  /** Is my own boat shown beside the panel? When she lies at the yard and the window has the room. */
   const openAt = { x: 0, z: 0 };
   for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); }, ev === 'wheel' ? { passive: true } : undefined);
   root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { act(b.dataset.act, b.dataset); return; } if (e.target === root) close(); });
@@ -1127,19 +1128,32 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') { tab = ['boats', 'upgrades', 'fitting', 'paint'][+e.code.slice(5) - 1]; note = ''; pendingSell = -1; clearAsk(); render(); e.preventDefault(); }   // key-ok: the panel's own tab keys
     else if (tabStep(e)) { tab = stepId(['boats', 'upgrades', 'fitting', 'paint'], tab, tabStep(e)); note = ''; pendingSell = -1; clearAsk(); render(); e.preventDefault(); }   // [ and ] (or Page Up and Down): the same keys as the market
     else if (e.code === 'ArrowDown' || e.code === 'ArrowUp' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {   // arrows walk the buttons
+      if (tab === 'boats' && boatKeys(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       const all = [...panel.querySelectorAll('button:not([disabled])')], i = all.indexOf(document.activeElement), d = e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : -1;
       if (all.length) all[(i < 0 ? (d > 0 ? 0 : all.length - 1) : i + d + all.length) % all.length].focus();
       e.preventDefault();
     }
     e.stopImmediatePropagation();
   };
+  /** The arrows on the Boats page: up and down go through the list and show each boat, right goes to her buttons, left comes back. */
+  function boatKeys(code) {
+    const f = document.activeElement, picks = [...panel.querySelectorAll('.twy-pick')], i = picks.indexOf(f), go = (e) => { if (!e) return false; e.focus({ preventScroll: true }); e.scrollIntoView({ block: 'nearest' }); return true; };
+    const now = () => panel.querySelector('.twy-pick.on');
+    if (i >= 0) {
+      if (code === 'ArrowRight') return go(panel.querySelector('.twy-detail button:not([disabled])')) || true;
+      if (code === 'ArrowLeft') return true;
+      const n = i + (code === 'ArrowDown' ? 1 : -1); if (n < 0) return go(panel.querySelector('.twy-tabs .on')); if (n < picks.length) { act('pick', picks[n].dataset); go(now()); } return true;
+    }
+    if (f && f.closest('.twy-detail') && code === 'ArrowLeft') return go(now());
+    return (!panel.contains(f) || !!f.closest('.twy-tabs')) && code === 'ArrowDown' ? go(now()) : false;
+  }
   function open(where) {
     if (isOpen) return false;
     place = where && Number.isFinite(where.x) && Number.isFinite(where.z) ? { x: where.x, z: where.z, r: where.r, name: where.name, yard: where.yard || null, parts: where.parts || null } : null;
-    isOpen = true; tab = 'boats'; note = ''; openAt.x = player.position.x; openAt.z = player.position.z;
+    isOpen = true; tab = 'boats'; sel = null; note = ''; openAt.x = player.position.x; openAt.z = player.position.z;
     document.body.appendChild(root); render();
     unsub = state.on('change', () => { if (isOpen) render(); });
-    panel.querySelector('button.on')?.focus({ preventScroll: true });
+    panel.querySelector('.twy-pick.on')?.focus({ preventScroll: true });
     return true;
   }
   // ── the slip: a press that gives another boat (or fits a part) waits the few frames her parts take to build, then all of it is done at once.
@@ -1171,6 +1185,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (held) { if (held.id === idOf(a, d)) return; settle(); }   // (the same button again while she is being built: one press)
     let r = null; armed = false;
     if (a === 'close') return close();
+    if (a === 'pick') { sel = d.i === 'used' ? 'used' : +d.i; const said = note; note = ''; pendingSell = -1; clearAsk(); return said ? render(true) : repick(); }
     if (a === 'tab') { tab = d.tab; note = ''; pendingSell = -1; clearAsk(); return render(); }
     if (a === 'tier') { const T = TIERS[+d.i]; r = T && !Y.owned.includes(+d.i) && listedAt(T, place && place.yard) ? askFirst(`tier:${+d.i}`, T.price, `The ${T.name.toLowerCase()}`) : null; if (r) buildNext(a, d); else if (!hold(a, d, () => buyTier(+d.i))) return; else r = buyTier(+d.i); }
     else if (a === 'up') { const U = UPGRADES[d.k], L = U && U.levels[Y.up[d.k] | 0]; r = L && !L.rare && !fitProblem(Y, Y.tier, d.k, (Y.up[d.k] | 0) + 1) ? askFirst(`up:${d.k}`, L.price, `The ${L.name.toLowerCase()}`) : null; if (r) buildNext(a, d); else if (!hold(a, d, () => buyUp(d.k))) return; else r = buyUp(d.k); }
@@ -1184,16 +1199,18 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       const Lk = LOOKS[d.k], i = +d.i, tried = lookPreview && lookPreview.k === d.k && lookPreview.i === i;
       if (Lk && i > 0 && i < Lk.opts.length && !(Y.paid[d.k] || []).includes(i) && !tried) {   // a colour not paid for yet: she wears it first, a second press buys it
         armed = true; lookPreview = { k: d.k, i }; update(0, clockT);
-        r = { ok: true, pending: true, text: `${Lk.name}, ${Lk.opts[i][0].toLowerCase()}: shown on the boat. It costs ${Lk.price} coins. Press it again to buy.` };
+        r = { ok: true, pending: true, text: '' };   // (the card says what she wears, what it costs, and has the button)
       } else r = setLook(d.k, i);
     }
     else if (a !== 'rename' && a !== 'base') { for (const p of lookPanels) { r = p.act(a, d, panelCtx); if (r) break; } if (!r) for (const p of yardPanels) { r = p.act(a, d, panelCtx); if (r) break; } }
     else if (a === 'rename') r = rename(panel.querySelector('.twy-nameinput')?.value ?? '');
     else if (a === 'base') { const nx = state.nextUpgrade(d.k); r = nx ? askFirst(`base:${d.k}`, nx.price, `The ${nx.name.toLowerCase()}`, false) : null; if (r) { note = r.text; noteBad = false; return render(); } const q = state.buyUpgrade(d.k); r = q.ok ? { ok: true, text: `Bought: ${state.UPGRADES[d.k].levels[state.upgradeLevel(d.k)].toLowerCase()}.` } : q; }
     finish(a, r);
+    if (r && r.pending && a === 'look') panel.querySelector('.twy-try')?.scrollIntoView({ block: 'nearest' });
   }
   function finish(a, r) {
     if (r) { note = r.ok ? r.text : r.reason; noteBad = !r.ok; if (a !== 'sell') pendingSell = -1; }
+    if (r && r.ok && !armed && (a === 'tier' || a === 'used-buy')) sel = a === 'tier' ? null : Y.owned[Y.owned.length - 1];   // (the boat just bought is the one shown)
     if (!armed) clearAsk();
     render();
   }
@@ -1204,46 +1221,58 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     h.timer = setTimeout(() => { if (held === h) settle(); }, 3000);   // (a hidden page draws no frames)
     return false;
   }
-  // one line of the before / after table. better: +1 when a larger number is better, -1 when a smaller one is.
-  const statRow = (label, a, b, unit, better = 1, digits = 0) => {
-    const f = (v) => (digits ? v.toFixed(digits) : Math.round(v)), same = f(a) === f(b), good = (b - a) * better > 0;
-    return `<tr><th>${label}</th><td>${f(a)} ${unit}</td><td class="${same ? 'same' : good ? 'up' : 'down'}">${same ? 'the same' : `${f(b)} ${unit}`}</td></tr>`;
-  };
   const coins = (n) => n.toLocaleString('en-US');
   /** The price and the Buy button of a card, the same on every card (SH-11; shop-ui.js): a price you cannot pay is dim with what is missing and the button is off. */
   const buyBtn = (data, price, key, off = false, label = 'Buy') => priceCell(price, state.g.money, { cls: 'twy-price' }) + (off ? buyButton({ price, money: state.g.money, key, data, confirm, label, cls: 'sh-off' }).replace(/class="[^"]*"/, 'class="sh-off" disabled') : buyButton({ price, money: state.g.money, key, data, confirm, label }));
   const holdOf = (tier) => Math.round(baseStat('holdKg') * TIERS[tier].holdK);
+  // The Boats page: the boats in a list, and the one picked beside it with her picture and what she does against the boat you sail.
+  let sel = null;   // the boat shown: a tier, 'used' for the second-hand boat on offer, or null for the boat you sail
+  const best = (f) => Math.max(...TIERS.map((_, i) => f(i)));
+  const STATS = [['Top speed in a fresh breeze', (i) => TIERS[i].stats.speed, 'knots', 1, 1], ['Fish hold', (i) => holdOf(i), 'kg', 1, 0], ['Deck to walk', (i) => TIERS[i].lengthM, 'metres', 1, 1], ['Heel in a strong wind', (i) => TIERS[i].stats.heel, 'degrees', -1, 0],
+    ['Half turn', (i) => TIERS[i].stats.turn, 'seconds', -1, 1], ['Up to speed from rest', (i) => TIERS[i].stats.accel, 'seconds', -1, 1], ['Sails to trim', (i) => RIG[i].masts.length + RIG[i].heads.length, '', 1, 0]];
+  /** What boat i does, a bar each (as long as the best of all boats would fill it), with a mark where the boat you sail stands. */
+  function statTable(i) {
+    const cur = Y.tier, own = i === cur, n = (v, d) => v.toFixed(d);
+    return `<table class="twy-stats">${own ? '' : `<tr class="hd"><th></th><td></td><td>Now</td><td>${esc(TIERS[i].name)}</td></tr>`}${STATS.map(([label, f, unit, good, d]) => {
+      const a = f(cur), b = f(i), m = best(f), same = n(a, d) === n(b, d), cls = own || same ? 'same' : (b - a) * good > 0 ? 'up' : 'down', pc = (v) => (100 * v / m).toFixed(1);
+      return `<tr><th>${label}</th><td class="gauge"><i class="${cls}"><b style="width:${pc(b)}%"></b>${own ? '' : `<u style="left:${pc(a)}%"></u>`}</i></td>${own ? '' : `<td class="now">${n(a, d)}</td>`}<td class="${cls}">${!own && same ? 'the same' : `${n(b, d)} ${unit}`}</td></tr>`; }).join('')}</table>`;
+  }
+  /** The boat you own, on her card: wear and its repair, her hold. */
+  function ownPart(i) {
+    const here = i === Y.tier, wr = wear(i), used = here ? state.holdKgUsed() : Y.fleet[i].hold.reduce((a, f) => a + f.weight, 0);
+    const bars = [['hull', 'Hull'], ['sail', 'Sails']].map(([q, n]) => `<div class="w" aria-label="${n} wear ${wr[q]} of 100"><span>${n}</span><i class="bar"><b style="width:${wr[q]}%" class="${wr[q] >= 50 ? 'hi' : ''}"></b></i><small>${wr[q]}</small></div>`).join('');
+    const fix = wr.hull || wr.sail ? buyButton({ price: wr.repairAll, money: state.g.money, key: `rp${i}`, data: { act: 'repair', i, part: 'all' }, label: `Repair for ${coins(wr.repairAll)}`, confirm }) : '<button disabled>As new</button>';
+    const kits = here ? `<div class="twy-kits"><span>${Y.kits} ${Y.kits === 1 ? 'wear kit' : 'wear kits'} in the locker. A kit takes ${KIT_POINTS} points of wear off the worse of the hull and sails on the boat you sail, at sea or in port.</span>
+      ${buyBtn({ act: 'kitbuy' }, KIT_PRICE, 'kitbuy', false, 'Buy a wear kit')}<button data-act="kituse" data-key="kituse"${Y.kits ? '' : ' disabled'}>Use a wear kit</button></div>` : '';
+    return `<div class="twy-wear">${bars}${fix}</div>${kits}<p class="twy-slotline">Hold: ${Math.round(used)} of ${holdOf(i)} kg of fish aboard.</p>`;
+  }
+  function boatCard(i) {
+    const T = TIERS[i], own = Y.owned.includes(i), here = i === Y.tier, G = RIG[i], nSails = G.masts.length + G.heads.length, sc = own ? slotUse(Y, i) : null, nm = own ? Y.fleet[i].name : '';
+    const sellBtn = own && i && !here ? `<button data-act="sell" data-i="${i}" data-key="s${i}">${pendingSell === i ? 'Confirm sale for' : 'Sell for'} <small>${worthOf(i).toLocaleString('en-US')}</small></button>` : '';
+    const btn = here ? '<div class="twy-tag">Your boat</div>' : own ? `<div class="twy-btns"><button class="go" data-act="tier" data-i="${i}" data-key="t${i}">Sail this boat</button>${sellBtn}</div>` : buyBtn({ act: 'tier', i }, T.price, `tier:${i}`);
+    const slotLine = `<p class="twy-slotline">Slots: ${SLOT_KINDS.map((kd) => `${SLOT_NAMES[kd].toLowerCase()} ${sc ? `${sc[kd].used} of ${sc[kd].shown} used` : slotShown(i, kd)}`).join(', ')}.</p>`;
+    return `<div class="twy-card twy-one${here ? ' here' : ''}">${boatPic(T.id)}<div class="twy-cardhead"><div><b>${esc(T.name)}${nm ? ` <em>${esc(nm)}</em>` : ''}</b><small>${own && !here ? 'Yours. ' : ''}${T.lengthM} m, ${G.masts.length} ${G.masts.length > 1 ? 'masts' : 'mast'}, ${nSails} ${nSails > 1 ? 'sails' : 'sail'}</small></div>${btn}</div>
+      ${own ? ownPart(i) : ''}<p>${esc(T.text)}</p>${statTable(i)}${slotLine}${here ? '<p class="twy-slotline">Each boat keeps her own parts, paint and name; move parts between boats in the Fitting tab.</p>' : ''}</div>`;
+  }
+  /** The boats this yard shows: yours, the one you sail first, then those for sale, the cheapest first. */
+  function listed() {
+    const ry = place && place.yard, all = TIERS.map((_, i) => i).sort((a, b) => TIERS[a].price - TIERS[b].price);
+    return { own: [Y.tier, ...all.filter((i) => i !== Y.tier && Y.owned.includes(i))], sale: all.filter((i) => !Y.owned.includes(i) && listedAt(TIERS[i], ry)) };
+  }
   function renderBoats() {
-    const cur = TIERS[Y.tier], cs = cur.stats;
-    let h = `<p class="twy-lead">You sail the <b>${esc(cur.name.toLowerCase())}</b>${Y.name ? ` <b>${esc(Y.name)}</b>` : ''}. A bigger boat is faster in a breeze, steadier in a storm and carries more, but she turns and gathers way more slowly. ${place && place.parts ? '' : 'Buy any boat whenever you can afford her. '}Each boat keeps her own parts, paint and name; move parts between boats in the Fitting tab.</p><div class="twy-cards">`;
-    const ry = place && place.yard;   // a region's own yard: its boats and yours only
-    if (!ry) for (const p of yardPanels) if (p.tab === 'boats') h += p.render(panelCtx);
-    h += `<div class="twy-card twy-wide"><div class="twy-cardhead"><div><b>Repairs</b><small>Hull and sails wear a little from groundings, hard knocks and storms. Worn boats are slightly slower; none ever sinks.</small></div>
-      <div class="twy-btns">${buyBtn({ act: 'kitbuy' }, KIT_PRICE, 'kitbuy', false, 'Buy a wear kit')}<button data-act="kituse" data-key="kituse"${Y.kits ? '' : ' disabled'}>Use a wear kit</button></div></div>
-      <p>${Y.kits} ${Y.kits === 1 ? 'wear kit' : 'wear kits'} in the locker. A kit takes ${KIT_POINTS} points of wear off the worse of the hull and sails on the boat you sail, at sea or in port. The shipwright repairs any of your boats for coins, priced to the boat. These kits are for wear. The chandlery in Gullhaven and the market's Kits tab sell other kits, for knocks at sea.</p></div>`;
-    if (ry && !TIERS.some((T, i) => listedAt(T, ry) && !Y.owned.includes(i))) h += `<div class="twy-card twy-wide"><p>No boat is for sale here yet. The shipwright here repairs your boats.</p></div>`;
-    TIERS.map((_, i) => i).filter((i) => Y.owned.includes(i) || listedAt(TIERS[i], ry)).sort((a, b) => TIERS[a].price - TIERS[b].price).forEach((i) => {   // smallest first (a boat's number is her place in TIERS, not here)
-      const T = TIERS[i];
-      const own = Y.owned.includes(i), here = i === Y.tier, can = !own && state.g.money >= T.price, s = T.stats, G = RIG[i];
-      const nSails = G.masts.length + G.heads.length;
-      const table = here ? `<table class="twy-stats"><tr><th>Top speed in a fresh breeze</th><td>${s.speed.toFixed(1)} knots</td></tr><tr><th>Fish hold</th><td>${holdOf(i)} kg</td></tr><tr><th>Deck to walk</th><td>${T.lengthM} metres</td></tr>
-          <tr><th>Heel in a strong wind</th><td>${s.heel} degrees</td></tr><tr><th>Half turn</th><td>${s.turn.toFixed(1)} seconds</td></tr><tr><th>Up to speed from rest</th><td>${s.accel.toFixed(1)} seconds</td></tr><tr><th>Sails to trim</th><td>${nSails}</td></tr></table>`
-        : `<table class="twy-stats"><tr class="hd"><th></th><td>Now</td><td>${esc(T.name)}</td></tr>${statRow('Top speed in a fresh breeze', cs.speed, s.speed, 'knots', 1, 1)}${statRow('Fish hold', holdOf(Y.tier), holdOf(i), 'kg')}
-          ${statRow('Deck to walk', cur.lengthM, T.lengthM, 'metres', 1, 1)}${statRow('Heel in a strong wind', cs.heel, s.heel, 'degrees', -1)}${statRow('Half turn', cs.turn, s.turn, 'seconds', -1, 1)}${statRow('Up to speed from rest', cs.accel, s.accel, 'seconds', -1, 1)}
-          ${statRow('Sails to trim', RIG[Y.tier].masts.length + RIG[Y.tier].heads.length, nSails, '')}</table>`;
-      const sc = own ? slotUse(Y, i) : null, nm = own ? Y.fleet[i].name : '';
-      const slotLine = `<p class="twy-slotline">Slots: ${SLOT_KINDS.map((kd) => `${SLOT_NAMES[kd].toLowerCase()} ${sc ? `${sc[kd].used} of ${sc[kd].shown} used` : slotShown(i, kd)}`).join(', ')}.</p>`;
-      const wr = own ? wear(i) : null;
-      const used = own ? (here ? state.holdKgUsed() : Y.fleet[i].hold.reduce((a, f) => a + f.weight, 0)) : 0;
-      const holdLine = own ? `<p class="twy-slotline">Hold: ${Math.round(used)} of ${holdOf(i)} kg of fish aboard.</p>` : '';
-      const wearBars = own ? `<div class="twy-wear">${[['hull', 'Hull'], ['sail', 'Sails']].map(([q, n]) => `<div class="w" aria-label="${n} wear ${wr[q]} of 100"><span>${n}</span><i class="bar"><b style="width:${wr[q]}%" class="${wr[q] >= 50 ? 'hi' : ''}"></b></i><small>${wr[q]}</small></div>`).join('')}
-        ${wr.hull || wr.sail ? buyButton({ price: wr.repairAll, money: state.g.money, key: `rp${i}`, data: { act: 'repair', i, part: 'all' }, label: `Repair for ${coins(wr.repairAll)}`, confirm }) : '<button disabled>As new</button>'}</div>` : '';
-      const sellBtn = own && i && !here ? `<button data-act="sell" data-i="${i}" data-key="s${i}">${pendingSell === i ? 'Confirm sale for' : 'Sell for'} <small>${worthOf(i).toLocaleString('en-US')}</small></button>` : '';
-      const btn = here ? '<div class="twy-tag">Your boat</div>' : own ? `<div class="twy-btns"><button data-act="tier" data-i="${i}" data-key="t${i}">Sail this boat</button>${sellBtn}</div>`
-        : buyBtn({ act: 'tier', i }, T.price, `tier:${i}`);
-      h += `<div class="twy-card${here ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(T.name)}${nm ? ` <em>${esc(nm)}</em>` : ''}</b><small>${own && !here ? 'Yours. ' : ''}${T.lengthM} m, ${G.masts.length} ${G.masts.length > 1 ? 'masts' : 'mast'}, ${nSails} ${nSails > 1 ? 'sails' : 'sail'}</small></div>${btn}</div>${boatPic(T.id)}<p>${esc(T.text)}</p>${slotLine}${holdLine}${wearBars}${table}</div>`;
-    });
-    return h + '</div>';
+    const ry = place && place.yard, { own, sale } = listed(), used = ry ? null : yardPanels.find((p) => p.offer), off = used ? used.offer(panelCtx) : null;   // (a region's own yard: its boats and yours only)
+    if (sel === 'used' ? !off : sel !== null && !own.includes(sel) && !sale.includes(sel)) sel = null;
+    const at = sel ?? Y.tier;
+    const row = (k, id, name, sub) => `<button class="twy-pick${k === at ? ' on' : ''}" data-act="pick" data-i="${k}" data-key="pick${k}" aria-pressed="${k === at}">${boatPic(id)}<span><b>${esc(name)}</b><small>${sub}</small></span></button>`;
+    const price = (n) => `<span class="${n > state.g.money ? 'far' : 'can'}">${coins(n)} coins</span>`;
+    let list = own.map((i) => row(i, TIERS[i].id, `${TIERS[i].name}${Y.fleet[i].name ? ` ${Y.fleet[i].name}` : ''}`, `<span class="mine">${i === Y.tier ? 'Your boat' : 'Yours'}</span>`)).join('');
+    if (off || sale.length) list += '<h3>For sale</h3>';
+    if (off) list += row('used', off.boat, off.name, `Second-hand, ${price(off.price)}`);
+    list += sale.map((i) => row(i, TIERS[i].id, TIERS[i].name, price(TIERS[i].price))).join('');
+    if (ry && !sale.length) list += '<p>No boat is for sale here yet. The shipwright here repairs your boats.</p>';
+    if (used && !off) list += `<p>${esc(used.none())}</p>`;
+    const extra = ry ? '' : yardPanels.filter((p) => p.tab === 'boats').map((p) => p.render(panelCtx, at)).join('');
+    return `<div class="twy-list" aria-label="Boats">${list}</div><div class="twy-detail">${extra}${at === 'used' ? `<div class="twy-card twy-one">${boatPic(off.boat)}${statTable(off.tier)}</div>` : boatCard(at)}</div>`;
   }
   function renderUpgrades() {
     let h = `<p class="twy-lead">Parts are bolted to the boat you sail (the ${esc(boatName(Y.tier))}) and you can see them on deck. Each takes one free slot of its kind. They stay with this boat until you move them in the Fitting tab.</p>${slotMeter(Y.tier)}<div class="twy-cards two">`;
@@ -1328,21 +1357,24 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     for (const p of lookPanels) h += p.render(panelCtx);
     return h;
   }
-  function render() {
+  /** Another boat was picked: her card alone is drawn again (the list keeps its pictures). */
+  function repick() {
+    const t = el('div', ''), old = panel.querySelector('.twy-detail'); t.innerHTML = renderBoats(); if (!old) return render(true);
+    old.replaceWith(t.querySelector('.twy-detail'));
+    for (const b of panel.querySelectorAll('.twy-pick')) { const on = b.dataset.i === String(sel ?? Y.tier); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  }
+  function render(fresh = false) {   // fresh: another boat was picked, so her card starts at its top
     const focusKey = document.activeElement?.dataset?.key, sel = document.activeElement?.tagName === 'INPUT' ? document.activeElement.value : null;
-    const scroll = panel.querySelector('.twy-body')?.scrollTop ?? 0;
+    const tops = ['.twy-body', '.twy-list', fresh ? null : '.twy-detail'].filter(Boolean).map((q) => [q, panel.querySelector(q)?.scrollTop ?? 0]);
     const tabs = [['boats', 'Boats'], ['upgrades', 'Upgrades'], ['fitting', 'Fitting'], ['paint', 'Paint<span class="wide"> and flags</span>']];
     const b = blocked();
     panel.innerHTML = `<div class="twy-head"><div><b>${place && place.yard && place.name ? esc(place.name.replace(/^the /, 'The ')) : 'Shipyard'}</b><span>${esc(TIERS[Y.tier].name)}${Y.name ? `, ${esc(Y.name)}` : ''}</span></div>
       <div class="twy-money">${state.g.money.toLocaleString('en-US')} coins</div><button class="twy-x" data-act="close" aria-label="Close" data-key="x">Esc</button></div>
       <div class="twy-tabs" role="tablist">${tabs.map(([k, n], i) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}" data-key="tab-${k}"><kbd>${i + 1}</kbd>${n}</button>`).join('')}</div>
       ${b ? `<div class="twy-note bad" role="status">${esc(b)}</div>` : ''}
-      <div class="twy-body">${tab === 'boats' ? renderBoats() : tab === 'upgrades' ? renderUpgrades() : tab === 'fitting' ? renderFitting() : renderPaint()}</div>
+      <div class="twy-body${tab === 'boats' ? ' split' : ''}">${tab === 'boats' ? renderBoats() : tab === 'upgrades' ? renderUpgrades() : tab === 'fitting' ? renderFitting() : renderPaint()}</div>
       ${note ? `<div class="twy-note${noteBad ? ' bad' : ''}" role="status">${esc(note)}</div>` : ''}`;
-    const body = panel.querySelector('.twy-body'); if (body) {   // a card with a lot to say goes without its picture where the two together would be taller than the list
-      for (const e of [...body.querySelectorAll('.twy-card>.sh-boat')].filter((e) => e.parentElement.offsetHeight > body.clientHeight)) e.remove();
-      body.scrollTop = scroll;
-    }
+    for (const [q, y] of tops) { const e = y && panel.querySelector(q); if (e) e.scrollTop = y; }
     if (focusKey) { const f = panel.querySelector(`[data-key="${CSS.escape(focusKey)}"]`); if (f) { f.focus({ preventScroll: true }); if (sel !== null && f.tagName === 'INPUT') f.value = sel; } }
   }
 
@@ -1449,9 +1481,15 @@ function injectCss() {
 @media (max-width:760px){.twy-cards{grid-template-columns:1fr}}
 .twy-card{padding:.7em .8em;border-radius:.6em;background:rgba(190,230,255,.07)}
 .twy-card.here{box-shadow:inset 0 0 0 1px rgba(156,240,180,.45);background:rgba(156,240,180,.07)}
-.twy-card>.sh-boat{margin:.6em 0 0}
-/* a low window: the picture beside the words, so a whole card still fits */
-@media (max-height:860px){.twy-card>.sh-boat{float:right;width:36%;margin:.5em 0 .2em .7em}.twy-card>:not(.sh-boat,p,.twy-cardhead){clear:both}}
+.twy-body.split{display:grid;grid-template-columns:minmax(12.5em,17em) minmax(0,1fr);gap:.8em;overflow:hidden;padding-right:.4em}
+.twy-list,.twy-detail{overflow-y:auto;overflow-x:hidden;min-height:0;overscroll-behavior:contain;padding:.15em .5em .15em .15em}
+.twy-list{display:flex;flex-direction:column;gap:.35em}.twy-list h3{margin:.6em 0 .1em;font-size:.88em;font-weight:600;color:#a9cbe0}.twy-list p{margin:.6em .2em;color:#a9cbe0;font-size:.86em}
+.twy-panel button.twy-pick{flex:none;display:flex;align-items:center;gap:.6em;padding:.3em .5em .3em .3em;text-align:left;background:rgba(190,230,255,.06);border-color:transparent}
+.twy-panel button.twy-pick:hover{background:rgba(190,230,255,.16)}.twy-panel button.twy-pick.on{background:rgba(255,210,122,.16);border-color:rgba(255,210,122,.55)}
+.twy-pick .sh-boat{flex:none;width:5.6em;margin:0;border-radius:.35em}.twy-pick>span{min-width:0}.twy-pick b{display:block;font-weight:600;line-height:1.2}
+.twy-pick small{font-size:.86em;color:#a9cbe0}.twy-pick .mine{color:#9cf0b4}.twy-pick .can{color:#ffd27a}
+.twy-one>.sh-boat{margin:0 0 .7em}.twy-one .twy-cardhead b{font-size:1.25em}.twy-detail>.twy-card+.twy-card{margin-top:.7em}
+.twy-kits{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.4em .7em;margin:.5em 0;font-size:.94em;color:#c9e0ee}.twy-kits>span{flex:1 1 100%}
 .twy-card p{margin:.45em 0 0;color:#c9e0ee;font-size:.94em}.twy-card p span{color:#a9cbe0}
 .twy-cardhead{display:flex;align-items:center;gap:.7em}.twy-cardhead>div:first-child,.twy-cardhead>.sh-pic+div{flex:1;min-width:0}
 .twy-cardhead b{display:block;font-size:1.05em}.twy-cardhead small{color:#a9cbe0;font-size:.86em}
@@ -1460,7 +1498,9 @@ function injectCss() {
 .twy-tag{color:#9cf0b4;font-size:.9em;white-space:nowrap}
 .twy-stats{width:100%;border-collapse:collapse;margin-top:.55em;font-size:.9em}
 .twy-stats th{text-align:left;font-weight:400;color:#a9cbe0;padding:.14em .5em .14em 0}.twy-stats td{text-align:right;padding:.14em 0 .14em .6em;white-space:nowrap}
-.twy-stats tr.hd td{color:#a9cbe0;font-size:.9em}.twy-stats td.up,.twy-card .up{color:#9cf0b4}.twy-stats td.down{color:#ffb9a3}.twy-stats td.same{color:#a9cbe0}
+.twy-stats tr.hd td{color:#a9cbe0;font-size:.9em}.twy-stats td.up,.twy-card .up{color:#9cf0b4}.twy-stats td.down{color:#ffb9a3}.twy-stats td.same,.twy-stats td.now{color:#a9cbe0}
+.twy-stats td.gauge{width:32%;padding:0 0 0 .6em}.gauge i{position:relative;display:block;height:.5em;border-radius:.25em;background:rgba(0,0,0,.3)}.gauge b{display:block;height:100%;border-radius:inherit;background:#a9cbe0}.gauge .up b{background:#9cf0b4}.gauge .down b{background:#ffb9a3}
+.gauge u{position:absolute;top:-.15em;bottom:-.15em;width:.16em;margin-left:-.08em;border-radius:.1em;background:#ffd27a}
 .twy-swatches{display:flex;flex-wrap:wrap;gap:.4em;margin-top:.55em}
 .twy-sw{display:inline-flex;align-items:center;gap:.45em}.twy-sw i{display:inline-block;width:1.05em;height:1.05em;border-radius:50%;border:1px solid rgba(255,255,255,.5)}
 .twy-sw small{color:#ffd27a}.twy-panel button.twy-sw.on{box-shadow:inset 0 0 0 .12em #9cf0b4;background:rgba(156,240,180,.14)}
@@ -1494,6 +1534,7 @@ function injectCss() {
 .twy-part select{font:inherit;font-size:.9em;color:#eaf7ff;background:rgba(0,0,0,.3);border:1px solid rgba(190,230,255,.3);border-radius:.5em;padding:.3em .4em;max-width:100%;flex:1 1 10em;min-width:0}
 .twy-part select:focus-visible{outline:.15em solid #ffd27a}.twy-part select option{background:#0a2236;color:#eaf7ff}
 .twy-panel button:disabled{opacity:.45;cursor:default}
+@media (max-width:620px){.twy-body.split{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:.4em}.twy-pick .sh-boat{display:none}}
 @media (max-width:520px){.twy-tabs{gap:.25em;padding-left:.6em;padding-right:.6em}.twy-tabs button{padding:.4em .55em}.twy-tabs kbd{display:none}.twy-tabs .wide{display:none}}
 .twy-hud{position:fixed;right:max(16px,env(safe-area-inset-right));top:calc(192px + env(safe-area-inset-top,0px));z-index:9;display:flex;flex-direction:column;align-items:flex-end;gap:.5em;pointer-events:none;
   font:clamp(12.5px,calc(.55vmin + 7px),26px)/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#eaf7ff}

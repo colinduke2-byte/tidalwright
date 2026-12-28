@@ -109,7 +109,7 @@ export function createUsedBoats({ state, yard, tiers, tierOf, yardPanels = null,
     y.fleet[t] = { up, look: {}, name: u.name, wear: { hull: u.fault.part === 'hull' ? u.fault.wear : 10, sail: u.fault.part === 'sail' ? u.fault.wear : 10 }, hold: [] };
     const G = D(); G.bought[u.id] = state.g.day | 0; G.fault[t] = u.id;
     if (state.emit) state.emit('used-bought', { id: u.id, tier: t });
-    return { ok: true, text: `She is yours: the ${T.name.toLowerCase()} ${u.name}, ${u.ownerName}'s old boat, for ${price.toLocaleString('en-US')} coins.${rareNote} ${u.fault.text} Piran can ${u.fault.fix} for ${fixPriceOf(u, T.price)} coins. Sail her from her card below.` };
+    return { ok: true, text: `She is yours: the ${T.name.toLowerCase()} ${u.name}, ${u.ownerName}'s old boat, for ${price.toLocaleString('en-US')} coins.${rareNote} ${u.fault.text} Piran can ${u.fault.fix} for ${fixPriceOf(u, T.price)} coins. Sail her from her card.` };
   }
   /** Have Piran fix the fault of boat t. */
   function fix(t, pay) {
@@ -121,10 +121,15 @@ export function createUsedBoats({ state, yard, tiers, tierOf, yardPanels = null,
     return { ok: true, text: `${u.fault.done} Piran's work on the ${u.name} cost ${price} coins.` };
   }
 
-  if (yardPanels) yardPanels.push({ tab: 'boats', render(ctx) {
+  if (yardPanels) yardPanels.push({ tab: 'boats',
+    /** The boat on offer, for the yard's list of boats (null: none today), and the words for when there is none. */
+    offer: () => { const o = offer(); if (!o) return null; const t = tierOf(o.u.boat); return { tier: t, boat: tiers[t].id, name: `${tiers[t].name} ${o.u.name}`, price: priceOf(o.u, tiers[t].price) }; },
+    none: () => `Second-hand boats: nothing for sale today. Ask again from day ${nextOfferDay((state.g.day | 0) + 1)}.`,
+    /** at: the boat the yard shows, 'used' or a tier: the offer's card, or that boat's own fault (without it, everything). */
+    render(ctx, at = null) {
     const e = ctx.esc, G = D(), o = offer(), here = atGullhaven(ctx);
     let h = '';
-    if (o) {
+    if (at !== null && at !== 'used') { /* one of the other boats is shown */ } else if (o) {
       const u = o.u, t = tierOf(u.boat), T = tiers[t], price = priceOf(u, T.price), R = u.rare && rare ? RARE_BY_ID[u.rare] : null, withRare = R && !(rare.record.got || {})[u.rare];
       h += `<div class="twy-card twy-wide twy-used"><div class="twy-cardhead"><div><b>For sale at Gullhaven: the ${e(T.name.toLowerCase())} ${e(u.name)}</b><small>Second-hand, ${e(u.ownerName)}'s old boat. ${Math.round(u.share * 100)}% of her price new, until day ${o.until}.</small></div>`
         + (here ? (ctx.buyBtn ? ctx.buyBtn({ act: 'used-buy', id: u.id }, price, `used:${u.id}`) : `<button data-act="used-buy" data-id="${u.id}" data-key="used-buy">Buy for ${price.toLocaleString('en-US')}</button>`) : '<div class="twy-tag">At Piran\'s yard</div>') + '</div>'
@@ -135,7 +140,7 @@ export function createUsedBoats({ state, yard, tiers, tierOf, yardPanels = null,
       h += `<div class="twy-card twy-wide twy-used"><div class="twy-cardhead"><div><b>Second-hand boats</b><small>Piran in Gullhaven sells a boat somebody has sailed before now and then, cheaper than new.</small></div></div><p>Nothing for sale today. Ask again from day ${nd}.</p></div>`;
     }
     for (const t of Object.keys(G.fault).map(Number)) {   // owned used boats with a fault
-      const u = USED_BY_ID[G.fault[t]]; if (!u || !Y().owned.includes(t)) continue;
+      const u = USED_BY_ID[G.fault[t]]; if (at !== null && at !== t || !u || !Y().owned.includes(t)) continue;
       const T = tiers[t], price = fixPriceOf(u, T.price);
       h += `<div class="twy-card twy-wide twy-used"><div class="twy-cardhead"><div><b>The ${e(T.name.toLowerCase())} ${e(u.name)}</b><small>${e(u.fault.text)} Repairs and kits cannot mend it.</small></div>`
         + (here ? (ctx.buyBtn ? ctx.buyBtn({ act: 'used-fix', i: t }, price, `used-fix:${t}`, false, `Piran, ${u.fault.fix}`) : `<button data-act="used-fix" data-i="${t}" data-key="used-fix${t}">Piran, ${e(u.fault.fix)} ${price}</button>`) : '<div class="twy-tag">Piran fixes it in Gullhaven</div>') + '</div></div>';

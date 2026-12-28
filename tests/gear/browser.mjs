@@ -87,12 +87,12 @@ const R = await h.ev(async () => {
   out.offer = o && o.u.id;
   // at the home dock the card shows but will not sell
   B.position.set(W.dock.x + 4, 0, W.dock.zend - 2); T.advance(0.1);
-  if (Yd.open()) { out.homeCard = /For sale at Gullhaven/.test(document.body.innerText) && !document.querySelector('[data-act="used-buy"]'); Yd.close(); }
+  if (Yd.open()) { document.querySelector('[data-act="pick"][data-i="used"]')?.click(); out.homeCard = /For sale at Gullhaven/.test(document.body.innerText) && !document.querySelector('[data-act="used-buy"]'); Yd.close(); }
   // at Gullhaven: buy her
   B.position.set(-1500, 0, -2700); T.advance(0.1);
   const m0 = S.g.money;
   if (Yd.open({ x: B.position.x, z: B.position.z, r: 120, name: 'Gullhaven' })) {
-    const btn = document.querySelector('[data-act="used-buy"]'); out.buyBtn = !!btn; if (btn) btn.click(); T.advance(0.05);
+    document.querySelector('[data-act="pick"][data-i="used"]')?.click(); const btn = document.querySelector('[data-act="used-buy"]'); out.buyBtn = !!btn; if (btn) btn.click(); T.advance(0.05);
     const again = document.querySelector('[data-act="used-buy"]'); out.confirmAsked = !!again && again.classList.contains('sh-confirm') && !Yd.record.owned.includes(sk); if (again) again.click(); T.advance(0.05);   // Phase 14: a boat of thousands asks twice
     out.buyNote = (document.querySelector('.twy-note') || {}).textContent || '';
     out.bought = { owned: Yd.record.owned.includes(sk), name: Yd.record.fleet[sk] && Yd.record.fleet[sk].name, wear: Yd.record.fleet[sk] && { ...Yd.record.fleet[sk].wear }, paid: m0 - S.g.money, price: UB.priceOf(UB.USED_BY_ID.bracken, SY.TIERS[sk].price) };
@@ -100,7 +100,7 @@ const R = await h.ev(async () => {
     const rp = Yd.repair(sk, 'hull'); out.repair = { ok: rp.ok, hull: Yd.record.fleet[sk].wear.hull, why: rp.reason || rp.text };
     Yd.close(); T.advance(0.05);
     Yd.open({ x: B.position.x, z: B.position.z, r: 120, name: 'Gullhaven' });
-    const fx = document.querySelector('[data-act="used-fix"]'); out.fixBtn = !!fx; if (fx) fx.click(); T.advance(0.05);
+    document.querySelector(`[data-act="pick"][data-i="${sk}"]`)?.click(); const fx = document.querySelector('[data-act="used-fix"]'); out.fixBtn = !!fx; if (fx) fx.click(); T.advance(0.05);
     out.fixed = { hull: Yd.record.fleet[sk].wear.hull, fault: T.used.record.fault[sk] || null, note: (document.querySelector('.twy-note') || {}).textContent || '' };
     Yd.close();
   }
