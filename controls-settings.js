@@ -589,6 +589,8 @@ export function createControlsSettings({ cam = null, map = null, setHudTextScale
     marks.addEventListener('change', (e) => { opts.markers = marks.value === 'safe' ? 'safe' : 'standard'; saveOpts(); applyMarkers(); blur(e); });
     for (const sel of sec.querySelectorAll('select[data-hold]')) sel.addEventListener('change', (e) => { holdToggle.set(sel.dataset.hold, sel.value === 'toggle'); blur(e); });
     syncAccess(); syncKeys(); syncHold(); adoptLook();
+    // the two that somebody may need at once stand near the top, under the graphics preset, not two screens down
+    const top = document.getElementById('twgPreset')?.closest('.twg-row'); if (top) top.after(...[...sec.querySelectorAll('[data-comfort]')].map((c) => c.closest('.twg-row')));
     // camera.js adds its sensitivity and invert rows to the panel a moment later: bring them under Accessibility
     new MutationObserver(adoptLook).observe(panel, { childList: true });
     return true;
