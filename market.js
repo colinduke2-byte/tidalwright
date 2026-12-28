@@ -19,6 +19,9 @@ import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 import { FIND_PRICES as CORAL_FINDS } from './regions/coral/trade.js';   // Phase 12 (2.4): what the far coral chain's stall sells (data only)
 import { FIND_PRICES as NORTH_FINDS } from './regions/north/trade.js';   // Phase 13 (2.5): what Ravenhithe's stall sells (data only)
+import { buildCharacterSteps, createAnimator } from './character.js';   // the fishmonger behind the counter
+import { folkActs } from './folk-acts.js';
+import { frameBudget } from './lod.js';
 import { PADS as KEY_PADS } from './keyplan.js';   // the house's terrace: the stall keeps clear of its door (S-10, Phase 14)
 
 // ---------------------------------------------------------------------------------------------
@@ -105,7 +108,8 @@ export function createMarket({ scene, world, state, camera, boat }) {
   const anim = buildStall(stallGroup, stall, world.groundAt);
   // Performance: the stall is ~160 small meshes; merge them into one vertex-coloured mesh per moving part (the static
   // stall, the shopkeeper's body, head and arms, the scale beam and pans): ~10 draw calls instead of ~160, same look.
-  mergeStall(stallGroup, [anim.keeper, anim.body, anim.head, anim.armL, anim.armR, anim.beam, ...anim.beam.children.filter((o) => o.isGroup)]);
+  const keeper = createKeeper(scene, stallGroup, stall, anim.floor); let soldHere = false;
+  mergeStall(stallGroup, [anim.beam, ...anim.beam.children.filter((o) => o.isGroup)]);
   const STALL_HIDE = 300;   // m from the camera: the stall is a few metres across, nothing to see beyond this
 
   function localToWorld(lx, lz, out = {}) {
@@ -236,7 +240,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
     unsub = state.on('change', () => { if (isOpen) render(); });
   }
   function close() {
-    if (!isOpen) return; isOpen = false; root.remove(); pauseRelease(state, 'market'); if (unsub) { unsub(); unsub = null; } undo = null; confirm.clear();
+    if (!isOpen) return; isOpen = false; if (soldHere) { soldHere = false; keeper.bye(); } root.remove(); pauseRelease(state, 'market'); if (unsub) { unsub(); unsub = null; } undo = null; confirm.clear();
   }
 
   const boatAtDock = () => {
@@ -271,7 +275,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
       stats: [state.g.stats.sold ?? 0, state.g.stats.earned ?? 0],
     };
     state.emit('sold', items, 'home', total);   // cooking.js: moving prices and reputation
-    const ids = items.map((f) => f.id), n = state.removeFish(ids);
+    soldHere = true; const ids = items.map((f) => f.id), n = state.removeFish(ids);
     state.addMoney(total);
     const st = state.g.stats; st.sold = (st.sold ?? 0) + n; st.earned = (st.earned ?? 0) + total;
     const finds = items.filter(isFind).length;
@@ -417,20 +421,18 @@ export function createMarket({ scene, world, state, camera, boat }) {
   let t = 0;
   function update(dt, player) {
     t += dt;
-    let far = false;
+    let far = false, d = 0;
     if (camera) {
-      const dx = camera.position.x - stall.x, dz = camera.position.z - stall.z; far = dx * dx + dz * dz > STALL_HIDE * STALL_HIDE;
+      d = Math.hypot(camera.position.x - stall.x, camera.position.z - stall.z); far = d > STALL_HIDE;
       if (stallGroup.visible === far) stallGroup.visible = !far;
     }
-    if (player && player.position) {
-      const px = player.position.x, pz = player.position.z;
-      if (isOpen && Math.hypot(px - front.x, pz - front.z) > WALK_AWAY) close();
-      if (!far) animate(anim, t, px, pz, stall);
-    } else if (!far) animate(anim, t, null, null, stall);
+    const p = player && player.position; if (p && isOpen && Math.hypot(p.x - front.x, p.z - front.z) > WALK_AWAY) close();
+    if (far) return;
+    anim.beam.rotation.z = Math.sin(t * 1.4) * 0.05; keeper.update(dt, t, d, p ? p.x : null, p ? p.z : null);
   }
 
   return { update, open, close, sleep, get isOpen() { return isOpen; }, get sleeping() { return sleeping; }, stall: { x: stall.x, z: stall.z, ry: stall.ry, front },
-    price: priceOf, todayMult, groups, groupOf,
+    price: priceOf, todayMult, groups, groupOf, get keeper() { return keeper.rig; },
     /** The ids of the tabs showing now (the rest are still to be earned), in group order. */
     tabIds() { return flatTabs(); },
     /** The tab and group in use (tests). */
@@ -562,19 +564,7 @@ function buildStall(g, st, groundAt) {
   // lantern
   cyl('#3b3b40', 1.95, floor + 2.15, 1.25, 0.02, 0.3, root); const lan = box('#ffd27a', 1.95, floor + 1.95, 1.25, 0.16, 0.2, 0.16); lan.material = new THREE.MeshBasicMaterial({ color: 0xffd27a }); lan.castShadow = false;
 
-  // shopkeeper (behind the counter, faces +z)
-  const keeper = new THREE.Group(); keeper.position.set(0.7, floor, -0.12); root.add(keeper);
-  const body = new THREE.Group(); keeper.add(body);
-  add(CYLG, TEAL, 0, 0.62, 0, 0.27, 0.86, 0.2, body);
-  add(BOXG, CREAM, 0, 0.55, 0.19, 0.4, 0.68, 0.03, body);
-  const head = new THREE.Group(); head.position.set(0, 1.25, 0); body.add(head);
-  add(SPHG, '#e0a97c', 0, 0, 0, 0.19, 0.2, 0.19, head);
-  add(SPHG, '#1d1d22', 0.07, 0.03, 0.17, 0.025, 0.025, 0.02, head); add(SPHG, '#1d1d22', -0.07, 0.03, 0.17, 0.025, 0.025, 0.02, head);
-  add(CYLG, '#e8cf8a', 0, 0.15, 0, 0.36, 0.03, 0.36, head); add(CYLG, '#e8cf8a', 0, 0.22, 0, 0.17, 0.12, 0.17, head); add(CYLG, RED, 0, 0.19, 0, 0.175, 0.04, 0.175, head);
-  const armL = new THREE.Group(); armL.position.set(-0.3, 1.0, 0); body.add(armL); cyl(TEAL, 0, -0.3, 0, 0.065, 0.6, armL); add(SPHG, '#e0a97c', 0, -0.62, 0, 0.075, 0.075, 0.075, armL);
-  const armR = new THREE.Group(); armR.position.set(0.3, 1.0, 0); body.add(armR); cyl(TEAL, 0, -0.3, 0, 0.065, 0.6, armR); add(SPHG, '#e0a97c', 0, -0.62, 0, 0.075, 0.075, 0.075, armR);
-
-  return { keeper, body, head, armL, armR, beam, yaw: 0, wave: 0, rootRy: st.ry };
+  return { beam, floor };
 }
 
 // Merge every plain toon mesh under `group` into one vertex-coloured mesh per "pivot" (the stall root or one of the
@@ -641,19 +631,28 @@ function signTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
-const _tmp = { x: 0, z: 0 };
-function animate(a, t, px, pz, st) {
-  a.body.position.y = Math.sin(t * 1.8) * 0.012;
-  a.body.rotation.z = Math.sin(t * 0.9) * 0.02;
-  let targetYaw = Math.sin(t * 0.37) * 0.35 + Math.sin(t * 0.91) * 0.12, near = false;
-  if (px !== null) {
-    const dx = px - st.x, dz = pz - st.z, d = Math.hypot(dx, dz);
-    if (d < 11) { targetYaw = Math.atan2(dx, dz) - st.ry; targetYaw = Math.atan2(Math.sin(targetYaw), Math.cos(targetYaw)); targetYaw = Math.max(-1.1, Math.min(1.1, targetYaw)); near = d < 8; }
-  }
-  a.yaw += (targetYaw - a.yaw) * 0.06; a.head.rotation.y = a.yaw * 0.8; a.body.rotation.y = a.yaw * 0.25;
-  a.wave += ((near ? 1 : 0) - a.wave) * 0.08;
-  a.armR.rotation.z = -0.15 - a.wave * (2.3 + Math.sin(t * 7) * 0.35); a.armR.rotation.x = 0;
-  a.armL.rotation.z = 0.15; a.armL.rotation.x = -0.9 + Math.sin(t * 1.3) * 0.05;   // left hand rests on the counter
-  a.head.rotation.x = Math.sin(t * 1.1) * 0.03;
-  a.beam.rotation.z = Math.sin(t * 1.4) * 0.05;
+// The fishmonger behind the counter: one of the game's own people (character.js), made in slices when the camera comes near. He works
+// at the fish, puts up a hand when you walk up, turns to you, leans on the counter while you talk, and waves you off after a sale.
+const KEEPER = { at: [0.7, -0.24], makeR: 130, showR: 90, poseR: 60, look: { palette: { skin: '#c98a5e', skinShade: '#a86d47', hair: '#6b4a34', shirt: '#2f9fb0', stripe: '#f1e8d6', trim: '#f1e8d6', shorts: '#4a4a52', shortsTrim: '#4a4a52', belt: '#4a3628', accent: '#e0634a', hat: '#e8cf8a', hatLight: '#f3e0a8', hatEdge: '#b08f50' },
+  hair: 'crop', hat: 'hat', top: 'jersey', sleeve: 'elbow', legs: 'trousers', feet: 'boot', build: 'broad', height: 1.02, face: { beard: 'full' }, apron: '#efe6cf' } };
+function createKeeper(scene, group, st, floor) {
+  const c = Math.cos(st.ry), s = Math.sin(st.ry), x = st.x + KEEPER.at[0] * c + KEEPER.at[1] * s, z = st.z - KEEPER.at[0] * s + KEEPER.at[1] * c, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const pose = { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 }; let job = null, rig = null, anim = null, fa = null, yaw = st.ry, t = 7, greet = -1, away = true, posed = false;
+  const act = (d) => (greet >= 0 && greet < 1.7 ? 'wave' : d < 5 ? ((t % 19) < 12 ? 'lean' : null) : ['tend', 'lean', 'tend', 'watch'][Math.floor(t / 15) % 4]);
+  return {
+    get rig() { return rig; }, bye() { greet = 0; },
+    update(dt, time, d, px, pz) {
+      if (!rig) {
+        if (d > KEEPER.makeR) return; if (!job) job = buildCharacterSteps({ ...KEEPER.look, kit: false });
+        frameBudget.run('market-keeper', 1, (ms) => { if (rig || !job.step(ms)) return; rig = job.finish(); job = null; rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; }); rig.root.name = 'market-keeper'; rig.root.position.set(x, floor, z); anim = createAnimator(rig); group.add(rig.root); fa = folkActs(scene).add(rig, anim, { look: KEEPER.look, kind: 'keeper', id: 'market', seed: 11, kit: false, S: pose }); }, { d });
+        return;
+      }
+      const on = d < KEEPER.showR; if (rig.root.visible !== on) { rig.root.visible = on; if (!on) folkActs(scene).keeper(fa, null, 0, dt, time, 0, floor, false); } if (!on) return;
+      const dx = px - x, dz = pz - z, dd = px === null ? 99 : Math.hypot(dx, dz), to = px === null ? 0 : Math.atan2(dx, dz);
+      yaw += (st.ry + (dd < 8 ? clamp(wrap(to - st.ry), -0.7, 0.7) : 0) - yaw) * Math.min(1, dt * 3); rig.root.rotation.y = yaw;
+      t += dt; if (greet >= 0) greet += dt; if (dd < 8 && away) { away = false; greet = 0; } else if (dd > 15) { away = true; if (greet > 2) greet = -1; }
+      if (d < KEEPER.poseR || !posed) { anim.update(dt, time, pose); posed = true; }
+      const lk = dd < 11 ? wrap(to - yaw) : 0; folkActs(scene).keeper(fa, act(dd), Math.abs(lk) > 1.9 ? 0 : clamp(lk, -1, 1), dt, time, d, floor);
+    },
+  };
 }
