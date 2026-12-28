@@ -41,7 +41,9 @@ export const TUNING = {
   anchorHintM: 14,        // m of water or less under her before the extra line about the pale sand is said
   offerS: 1.2,            // s of play after New game before the offer card shows (after the character maker closes)...
   offerMaxS: 9,           // ...and after the opening messages at the top have gone (the sailor's line, "Click to look around"), at most this long
+  offerHoldS: 90,         // s of play the random events also wait while the offer card has not been answered
   hintBottomPx: 24,       // the hint sits this far above the bottom edge...
+  stillPx: 36,            // ...and this much more over the breath bar: the spear's own line stands between them (spear.js .tw-spear)
   keysGapPx: 8,           // ...or this far above the key strip (index.html #hint, bottom left) where the two would overlap
   syncS: 0.5,             // s between Settings checkbox refreshes
   lineS: 4, lineWordS: 0.3, lineMaxS: 12,   // the character's line stays above the hint this long: 4 s + 0.3 s a word, at most 12 s
@@ -52,14 +54,14 @@ const GULL = ISLANDS.find((I) => I.id === 'cliffs');
 /** The steps of the guided route, in order. flag: the recorded action that completes it. who/say: the character's line when
  *  the step comes up (the "why"); prompt: the one-line hint (the "what", under 12 words, keys as {action}); nudge: one extra line. */
 export const STEPS = [
-  { id: 'steer', flag: 'reach', who: 'Demelza', say: 'Bring the wind round until it comes across your side.', nudgeS: 40,
+  { id: 'steer', helm: 'sail', flag: 'reach', who: 'Demelza', say: 'Bring the wind round until it comes across your side.', nudgeS: 40,
     prompt: 'Steer with {steer} until the wind is on your side.', nudge: 'Turn the bow away from the wind a little more.' },
-  { id: 'trim', flag: 'speed', who: 'Demelza', say: 'Ease the sheet until the sail draws without flapping.', nudgeS: 40,
+  { id: 'trim', helm: 'sail', flag: 'speed', who: 'Demelza', say: 'Ease the sheet until the sail draws without flapping.', nudgeS: 40,
     prompt: 'Trim with {trim} until she makes 3 knots.', nudge: 'Let the sail out until it stops shaking, then bring it in a touch.' },
   // (a turn that does not count must never hold a beginner up: after tackS of trying it is let go, 'tackLater')
-  { id: 'tack', flag: 'tack', or: ['tackLater'], who: 'Demelza', say: 'Build a little speed, then turn through the wind until the sail fills on the other side.', nudgeS: 45,
+  { id: 'tack', helm: 'sail', flag: 'tack', or: ['tackLater'], who: 'Demelza', say: 'Build a little speed, then turn through the wind until the sail fills on the other side.', nudgeS: 45,
     prompt: 'Steer with {steer} through the wind onto the other side.', nudge: 'Get some speed first, then turn steadily through the wind.' },
-  { id: 'anchor', flag: 'anchored', who: 'Demelza', say: 'Drop it over the pale sand and give her time to settle.', nudgeS: 60,
+  { id: 'anchor', helm: 'boat', flag: 'anchored', who: 'Demelza', say: 'Drop it over the pale sand and give her time to settle.', nudgeS: 60,
     late: 'You can practise that later. Find some pale sand near the shore.',   // (said instead when the tack was let go)
     prompt: 'Press {anchor} to drop the anchor.', nudge: 'Put the anchor down over the pale sand near the beach.' },
   { id: 'rod', flag: 'rod', who: 'Demelza', say: 'Take the rod now the boat has stopped.', nudgeS: 12,
@@ -70,14 +72,15 @@ export const STEPS = [
     prompt: 'Click {strike} as the float goes under. Hold to reel.', nudge: 'Let the float go right under before you strike.' },
   // (the first look under the boat, where she lies at anchor over the fish: raising the anchor instead passes it by)
   { id: 'dive', flag: 'dived', or: ['weighed'], who: 'Demelza', say: 'Swim beside your boat and see what is under her.', nudgeS: 25,
-    prompt: 'Go over the side, then press {dive} to dive.', nudge: 'Walk to the rail and press {use}. Or raise the anchor if you would rather sail.' },
-  { id: 'weigh', flag: 'weighed', who: 'Demelza', say: 'Anchor up before you fill the sail.', nudgeS: 25,
+    prompt: 'Go over the side, then press {dive} to dive.', nudge: 'Walk to the rail and press {use}. Or raise the anchor if you would rather sail.',
+    alt: { helm: 'Press {use} to stand up from the tiller.', deck: 'Press {jump} to jump over the side.', water: 'Press {dive} to dive.' } },
+  { id: 'weigh', helm: 'boat', flag: 'weighed', who: 'Demelza', say: 'Anchor up before you fill the sail.', nudgeS: 25,
     prompt: 'Press {anchor} to raise the anchor.', nudge: 'The anchor has to come up before she will sail.' },
   // (the dock: under sail in the new game's wind, onshore at the jetty, she still runs at 4 to 7 knots with the sail let right
   // out and bumps; the oars take the sail off her and row at about 2 knots, and she stops soon after the rowing does)
-  { id: 'dock', flag: 'moored', who: 'Demelza', say: 'Sail close, then take the sail off her and row in. She stops soon after you stop rowing.', nudgeS: 90,
+  { id: 'dock', helm: 'boat', flag: 'moored', who: 'Demelza', say: 'Sail close, then take the sail off her and row in. She stops soon after you stop rowing.', nudgeS: 90,
     prompt: 'Row in with the oars ({oars}), then press {moor} to moor.', nudge: 'Slow down off the jetty, put the oars out and row in beside it.',
-    alt: { rowing: 'Row slowly alongside the jetty, then press {moor} to moor.' } },
+    alt: { rowing: 'Row slowly alongside the jetty, then press {moor} to moor.', anchored: 'Press {anchor} to raise the anchor.' } },
   { id: 'sell', flag: 'sold', who: 'Demelza', say: 'Step away from the tiller, then go ashore. The fish stall by the dock pays for anything fresh.', nudgeS: 30, gift: 'rods',
     prompt: 'Step ashore with {use}, then press {use} at the fish stall.', nudge: 'Walk forward from the tiller first. Beside it you take the helm again.',
     alt: { helm: 'Press {use} to stand up from the tiller.', deck: 'Walk away from the tiller, then press {use} to step ashore.', walk: 'Press {use} at the fish stall by the dock.' } },
@@ -86,11 +89,23 @@ export const STEPS = [
     prompt: 'Press {journal} to see the work on offer here.', nudge: 'I have work nearby. Look in the journal before you leave.' },
   { id: 'mark', flag: 'marked', who: 'Demelza', say: 'Mark Gullhaven before you take the boat out.', nudgeS: 40,
     prompt: 'Press {map}, then click Gullhaven to mark it.', nudge: 'Gullhaven is the big island to the north-west.' },
-  { id: 'gull', flag: 'mooredGull', who: 'Morwenna', say: 'Ease the sail early on the way in. She will carry on a little.',
-    prompt: 'Sail to Gullhaven and moor at the quay with {moor}.', nudge: 'Ease your sail before you reach the quay.' },
+  { id: 'gull', helm: 'boat', flag: 'mooredGull', who: 'Morwenna', say: 'Ease the sail early on the way in. She will carry on a little.',
+    prompt: 'Sail to Gullhaven and moor at the quay with {moor}.', nudge: 'Ease your sail before you reach the quay.', alt: { anchored: 'Press {anchor} to raise the anchor.' } },
   { id: 'yard', flag: 'yard', who: 'Piran', gift: 'store', say: '', nudgeS: 60,   // the line names the second gift (giftLine)
     prompt: 'Press {use} at the shipwright\'s slip to see your gifts.', nudge: 'The slip is beside the quay, where the boats are hauled out.' },
 ];
+/** What a step that is done at the helm (helm: 'boat', or 'sail' when it needs the sail up) says while the player is somewhere else, or
+ *  while the boat is held: its own prompt names a key that does nothing there. A step's own alt goes first. */
+export const HELM_ALT = {
+  water: 'Swim back to the boat and press {use} to climb aboard.',
+  walk: 'Go back to the boat and press {use} to climb aboard.',
+  deck: 'Go to the tiller and press {use} to take the helm.',
+  rowing: { sail: 'Press {oars} to put the oars away.' },
+  anchored: { sail: 'Press {anchor} to raise the anchor.' },
+  moored: 'Hold {use} at the tiller to cast off.',
+};
+/** Below deck, for every step but the two that are done in the journal and on the map. */
+export const BELOW = 'Go to the door and press {use} to go up on deck.';
 export const STEP_IDS = STEPS.map((s) => s.id);
 const STEP_BY = Object.fromEntries(STEPS.map((s) => [s.id, s]));
 export const FINISH_LINE = { who: 'Demelza', say: 'That is your first hour done. The journal has the rest.' };
@@ -100,7 +115,7 @@ export const FINISH_LINE = { who: 'Demelza', say: 'That is your first hour done.
 export const KEY_ROWS = {
   steer: /^Steer$/, trim: /^Trim the sails$/, anchor: /^Drop or raise the anchor$/, rod: /^Take the rod in hand$/,
   cast: /^Hold to cast/, oars: /^Oars out or in/, strike: /^Float bait: click when the float goes under/, moor: /throw the lines and moor/,
-  use: /^Use what is nearby/, map: /^Map:/, dive: /^Dive, and keep going down$/, journal: /^Journal:/,
+  use: /^Use what is nearby/, map: /^Map:/, dive: /^Dive, and keep going down$/, journal: /^Journal:/, jump: /^Jump$/,
 };
 const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 /** The keys of one action as the Controls card lists them: ['A', 'D'], or null when the table has no such row. */
@@ -117,7 +132,8 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 /** A step's prompt with its keys filled in: html (keys in <kbd>) or plain text. where: the player's place (whereOf), for a step that
  *  says something else there. */
 export function promptOf(step, { html = false, controls = CONTROLS, where = '' } = {}) {
-  return (step.alt && step.alt[where] || step.prompt).split(/(\{[a-z]+\})/).map((part) => {
+  const alt = step.alt || {}, away = step.helm && HELM_ALT[where], held = where === 'moored' || where === 'anchored';
+  return (where === 'below' && step.id && step.id !== 'work' && step.id !== 'mark' ? BELOW : alt[where] || (away && typeof away === 'object' ? away[step.helm] : away) || (held && alt.helm) || step.prompt).split(/(\{[a-z]+\})/).map((part) => {
     const m = /^\{([a-z]+)\}$/.exec(part);
     if (!m) return html ? esc(part) : part;
     const keys = keyOf(m[1], controls) || ['?'];
@@ -125,11 +141,12 @@ export function promptOf(step, { html = false, controls = CONTROLS, where = '' }
   }).join('');
 }
 
-/** Where the player is, for the steps whose instruction depends on it: 'rowing', 'helm', 'deck', 'walk' or '' (in the water). */
-export function whereOf(player, rowing) {
+/** Where the player is, for the steps whose instruction depends on it: 'moored', 'anchored', 'rowing' or 'helm' at the tiller, 'deck', 'below',
+ *  'walk' (ashore) or 'water'. */
+export function whereOf(player, rowing, boat = null, docking = null) {
   const m = player && player.mode;
-  if (m === 'helm') return rowing && rowing.out ? 'rowing' : 'helm';
-  return m === 'crew' ? 'deck' : m === 'walk' ? 'walk' : '';
+  if (m === 'helm') return docking && docking.moored ? 'moored' : boat && (boat.anchorState ? boat.anchorState !== 'up' : boat.anchored) ? 'anchored' : rowing && rowing.out ? 'rowing' : 'helm';
+  return m === 'crew' ? player.indoors ? 'below' : 'deck' : m === 'walk' ? 'walk' : m === 'swim' || m === 'dive' ? 'water' : '';
 }
 
 // ---------- the gifts ----------
@@ -366,17 +383,17 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
   state.on('catch', () => { const f = fh(); if (!f.done) f.seen.caught = 1; });
 
   // The line and the card sit clear of what else lives at the bottom of the screen: the key strip at the bottom left
-  // (index.html #hint, up to 100vw - 360px wide) and the morning tip card (tips.js), wherever they would cover them.
+  // (index.html #hint, up to 100vw - 360px wide), the morning tip card (tips.js), or the breath bar, wherever they would cover them.
   let liftPx = -1;
   function place() {
     if (!hintEl || !doc.querySelectorAll) return;
     const vh = (typeof innerHeight === 'number' && innerHeight) || 0, mid = ((typeof innerWidth === 'number' && innerWidth) || 0) / 2;
     const half = Math.max(hintEl.offsetWidth, offerEl.offsetWidth, 280) / 2;
     let lift = 0;
-    for (const el of [doc.getElementById('hint'), doc.querySelector('.tw-tip-card.show')]) {
+    for (const el of [doc.getElementById('hint'), doc.querySelector('.tw-tip-card.show'), doc.getElementById('breath')]) {
       if (!el || !vh || !el.getClientRects().length || (typeof getComputedStyle === 'function' && getComputedStyle(el).opacity < 0.05)) continue;
       const r = el.getBoundingClientRect();
-      if (r.height > 0 && r.right > mid - half && r.left < mid + half) lift = Math.max(lift, Math.round(vh - r.top + TUNING.keysGapPx));
+      if (r.height > 0 && r.right > mid - half && r.left < mid + half) lift = Math.max(lift, Math.round(vh - r.top + TUNING.keysGapPx + (el.id === 'breath' ? TUNING.stillPx : 0)));
     }
     if (lift === liftPx) return;
     liftPx = lift;
@@ -399,7 +416,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
   /** The shared flag (hour-flag.js): up while the guide is running (chosen, not done, not off), so random events wait. */
   function raiseFlag() {
     const f = state.g && fh(), on = !!(f && f.choice === 'guided' && !f.done && !f.off);
-    setGuided(on, on ? f.at : '');
+    setGuided(on || !!(f && f.choice === null && !f.done && !f.off && playT < TUNING.offerHoldS), on ? f.at : '');   // (nothing calls a new player away while the first card is still being read)
   }
   function update(dt) {
     if (onTitle() || !state.g) { setGuided(false); show(''); showOffer(false); return; }
@@ -430,7 +447,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     if (stepT >= (s.nudgeS || TUNING.nudgeS) && !f.nudged[s.id] && (s.id !== 'anchor' || inShallows(T))) { f.nudged[s.id] = 1; say(s.who, promptOf({ prompt: s.nudge })); }
     if (lineT > 0 && (lineT -= dt) <= 0) line = '';
     if (T.fishing && T.fishing.state === 'fight') { show(''); return; }   // (the fight has its own words, and they change with the fish)
-    show(`${line}<small>${STEP_IDS.indexOf(s.id) + 1} of ${STEPS.length}</small> ${promptOf(s, { html: true, where: whereOf(player, T.rowing) })}`);
+    show(`${line}<small>${STEP_IDS.indexOf(s.id) + 1} of ${STEPS.length}</small> ${promptOf(s, { html: true, where: whereOf(player, T.rowing, boat, docking) })}`);
   }
 
   return {

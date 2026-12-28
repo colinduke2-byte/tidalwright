@@ -1,7 +1,7 @@
 // node --import ./tests/zone/on-index.mjs tests/firsthour/rules.mjs
 // The first hour's step logic (firsthour.js), node only: keys from the live Controls table, actions done early,
 // skip and finish ending in the same state, the gifts given once, and saves with and without state.g.firstHour.
-import { giftLine, STEPS, STEP_IDS, KEY_ROWS, keyOf, promptOf, firstHourOf, freshFirstHour, advance, record, sampleFlags, grantGifts, skipFirstHour, giftsFor } from '../../firsthour.js';
+import { whereOf, giftLine, STEPS, STEP_IDS, KEY_ROWS, keyOf, promptOf, firstHourOf, freshFirstHour, advance, record, sampleFlags, grantGifts, skipFirstHour, giftsFor } from '../../firsthour.js';
 import { CONTROLS } from '../../menu.js';
 import { emptyYard, cleanYard, UPGRADES, partFits } from '../../shipyard.js';
 import { createGameState } from '../../state.js';
@@ -99,6 +99,14 @@ const ending = (g) => ({ money: g.money, yard: plain(g.yard), done: g.firstHour.
     const dive = newGame(), y = dive.firstHour; y.choice = 'guided'; y.at = 'dive'; record(y, ['weighed']); advance(dive); ok('raising the anchor instead passes the dive by', y.at === 'dock', y.at);
     ok('the words for stored rod holders do not say fitted', /storage/.test(giftLine(0, 'rods', true)) && !/fitted/.test(giftLine(0, 'all', true)));
     const S0 = STEPS.find((s) => s.id === 'sell'); ok('the way ashore is told by where you are', new Set(['helm', 'deck', 'walk', ''].map((where) => promptOf(S0, { where }))).size === 4);
+    const PLACES = ['moored', 'anchored', 'rowing', 'helm', 'deck', 'below', 'walk', 'water', ''];
+    for (const s of STEPS) for (const where of PLACES) { const t2 = promptOf(s, { where }); ok(`step ${s.id}, ${where || 'nowhere'}: every key filled in, at most 14 words`, !/[{?]/.test(t2) && t2.split(/\s+/).length <= 14, t2); }
+    for (const s of STEPS.filter((x) => x.helm)) for (const where of ['water', 'walk', 'deck', 'below']) ok(`step ${s.id}, ${where}: it does not ask for a key that only works at the helm`, promptOf(s, { where }) !== promptOf(s), promptOf(s, { where }));
+    ok('the anchor holds her: the sailing steps say to raise it, the weigh step says it anyway', ['steer', 'trim', 'tack', 'dock', 'gull', 'weigh'].every((id) => /raise the anchor/.test(promptOf(STEPS.find((x) => x.id === id), { where: 'anchored' }))));
+    ok('made fast: the way to Gullhaven starts by casting off, and the sale by standing up', /cast off/.test(promptOf(STEPS.find((x) => x.id === 'gull'), { where: 'moored' })) && /stand up/.test(promptOf(S0, { where: 'moored' })));
+    const P = (mode, indoors = false) => ({ mode, indoors });
+    ok('where the player is', whereOf(P('helm'), null, { anchorState: 'up' }, { moored: false }) === 'helm' && whereOf(P('helm'), { out: true }, { anchorState: 'up' }) === 'rowing' && whereOf(P('helm'), null, { anchorState: 'set' }) === 'anchored' && whereOf(P('helm'), null, { anchorState: 'up' }, { moored: true }) === 'moored'
+      && whereOf(P('crew')) === 'deck' && whereOf(P('crew', true)) === 'below' && whereOf(P('swim')) === 'water' && whereOf(P('dive')) === 'water' && whereOf(P('walk')) === 'walk');
     for (const s of STEPS) for (const where of Object.keys(s.alt || {})) { const t2 = promptOf(s, { where }); ok(`step ${s.id}, ${where}: every key filled in`, !/[{?]/.test(t2), t2); }
   }
   ok('with the deck slots full, the rod holders go to storage instead', !d.yard.fleet[0].up.rods && d.yard.store.some((p) => p.k === 'rods'));

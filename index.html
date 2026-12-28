@@ -362,7 +362,7 @@ try { const p = JSON.parse(localStorage.getItem('tidewright.coop') || '{}')?.pal
 player = createPlayer(scene, ocean, world, boat, life, log, camera, renderer.domElement, state, { palette: myPalette }); catchShow.attach({ scene, camera, player, boat, world });
 // The camera must be created BEFORE the menu: its Esc handler (the Esc that frees the mouse does nothing else) has to run first.
 const cam = createCamera({ camera, renderer, player, boat, ocean, world, state, getFishing: () => (fly && fly.on ? fly : fishing),   // fly.js: the fly rod has the same public face as the rod
-  uiOpen: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });
+  uiOpen: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) || !!window.__tw?.firstHour?.offering });   // (the first card is answered with the mouse: a captured mouse could never reach it)
 const dive = createDive({ scene, camera, renderer, player, ocean, world, state, cam,
   uiOpen: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // underwater look, dive light (L), sound
 const settings = createSettings({ renderer, scene, sun, camera });

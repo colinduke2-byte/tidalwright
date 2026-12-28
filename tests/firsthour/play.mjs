@@ -209,8 +209,25 @@ try {
   }, 900);
   await mouse(false);
   if (fastBite) { rec[rec.length - 1].notes.push('the wait for a bite was shortened to 2.6 s (fastBite)'); await ev(() => { window.__tw.fishing.debug.fastBite = false; }); }
-  // 8 weigh
-  await playStep('weigh', async (L) => { if (L.tool === 'rod') await press('Digit2'); if (L.anc === 'set' || L.anc === 'dropping') await press('KeyX'); return []; });
+  // 8 dive (added to the guide after this run was written): stand up from the tiller, jump over the side, dive. The guide's own
+  // words for each place are followed: a prompt that asks for a key that does nothing where the player is fails here.
+  const words = async (re, what) => { await tick(0.1); const h2 = (await look()).hint; ok(`the guide says what works ${what}`, re.test(h2), h2); };
+  if ((await look()).tool === 'rod') await press('Digit1');
+  await playStep('dive', async (L) => {
+    if (L.mode === 'helm') { await words(/stand up/, 'at the tiller'); await press('KeyE'); await tick(1); return []; }
+    if (L.mode === 'crew') { await words(/over the side/, 'on deck'); await press('Space'); await tick(2.5); return []; }
+    if (L.mode === 'swim') await words(/KeyC|C to dive/, 'in the water');
+    return ['KeyC'];
+  }, 60);
+  // 9 weigh: back aboard first (the anchor is worked from the helm)
+  const toBoat = () => ev(() => { const T = window.__tw, c = T.cam, b = T.boat.position, p = T.player.position, y = Math.atan2(b.x - p.x, b.z - p.z); c.turn(Math.atan2(Math.sin(c.yaw - y), Math.cos(c.yaw - y)), 0); });
+  await playStep('weigh', async (L) => {
+    if (L.mode === 'dive') { if (!cur.w) { cur.w = 1; await words(/climb aboard/, 'under water'); } return ['Space']; }
+    if (L.mode === 'swim') { if (/board/i.test(L.prompt)) { await press('KeyE'); await tick(2); return []; } await toBoat(); return ['KeyW']; }
+    if (L.mode === 'crew') { if (/take the helm/i.test(L.prompt)) { await press('KeyE'); await tick(1); return []; } await words(/tiller/, 'back on deck'); await toBoat(); return ['KeyS']; }
+    if (L.anc === 'set' || L.anc === 'dropping') await press('KeyX');
+    return [];
+  }, 120);
 
   // 9 dock, as the guide now says (firsthour.js): sail close, take the sail off her and row in. Under sail in the new game's
   // wind (onshore at the home jetty's west face) a let-out sail still drives her at 4 to 7 knots and she bumped (until
@@ -298,7 +315,7 @@ try {
   const stall = await ev(() => { const it = window.__tw.state.interactables.find((i) => i.id === 'market'); return it && { x: it.x, z: it.z }; });
   const D = await ev(() => window.__tw.world.dock);
   const path = [{ x: D.x + 0.45, z: D.zroot - 6 }, { x: D.x + 0.45, z: D.zroot + 1.5 }, stall];
-  let opened = false, seated = false, saw = null, wp = 0, mark = null, side = 0, sideT = 0;
+  let below = false, opened = false, seated = false, saw = null, wp = 0, mark = null, side = 0, sideT = 0;
   const face = (y) => ev((y) => { const c = window.__tw.cam; c.turn(Math.atan2(Math.sin(c.yaw - y), Math.cos(c.yaw - y)), 0); }, y);
   await playStep('sell', async (L) => {
     const P = await ev(() => { const T = window.__tw; return { x: T.player.position.x, z: T.player.position.z, mode: T.player.mode, prompt: T.player.prompt || '', open: !!T.market.isOpen, yaw: T.cam.yaw }; });
@@ -312,6 +329,11 @@ try {
     // As a player reading the prompt would: E only when it offers what we want. Beside the tiller E takes the helm, and E at
     // the helm of a moored boat casts her off (docking.js), so aboard we walk toward the stall until it reads "step ashore".
     if (P.mode === 'helm') { if (!seated) { seated = true; note(`at the helm after mooring, prompt "${P.prompt}"`); } return 'stop'; }
+    if (await ev(() => window.__tw.player.indoors)) {   // E caught the companionway: the guide says how to get out again
+      if (!below) { below = true; note('went below by mistake'); await words(/go up on deck/, 'below deck'); }
+      if (/go up on deck/.test(P.prompt)) { await press('KeyE'); await tick(2); return []; }
+      return ['KeyS'];
+    }
     if (/step ashore|market|stall|sell/i.test(P.prompt)) { await keys([]); await press('KeyE'); await tick(1.5); return []; }
     if (P.mode !== 'walk') { await face(Math.atan2(stall.x - P.x, stall.z - P.z)); return ['KeyW']; }   // aboard: toward the shore
     while (wp < path.length - 1 && Math.hypot(path[wp].x - P.x, path[wp].z - P.z) < 0.9) wp++;
