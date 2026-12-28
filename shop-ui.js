@@ -3,7 +3,7 @@
 //   - a price you cannot pay: the price is dim, "You need N more" sits under it, and the Buy button is disabled with that as its title;
 //   - a purchase of BIG_BUY coins or more takes two presses: the first turns the button into "Confirm: 1,800 coins";
 //   - a sell row: name, how many and where, a short line, the value, "Sell one" (the least fresh first) and "Sell all N";
-//   - a panel keeps its scroll position when it redraws after a click;
+//   - a panel keeps its scroll position (keepScroll) and the button under the keys (redrawPanel) when it redraws after a click;
 //   - keys: [ and ] (or Page Up and Page Down) for the previous and next tab, the arrow keys walk the buttons, and the first action is
 //     focused on opening.
 // Everything here builds HTML strings or works on a panel element it is handed, so the string parts run in node tests.
@@ -68,7 +68,7 @@ export function sellRow(g, { prefix = 'twm' } = {}) {
   const k = g.key ?? g.name;
   return `<div class="${prefix}-row${g.best ? ' best' : ''}">${g.pic || ''}<div class="${prefix}-name"><b>${esc(g.name)}</b> <small>x${g.n}${g.where ? ' ' + esc(g.where) : ''}</small>`
     + `${g.badge ? `<em>${esc(g.badge)}</em>` : ''}${g.tag ? `<i class="sh-tag">${esc(g.tag)}</i>` : ''}<span>${g.sub || ''}</span></div>`
-    + `<div class="${prefix}-val">${fmtCoins(g.value)}<small> coins</small></div>`
+    + (g.value == null ? '' : `<div class="${prefix}-val">${fmtCoins(g.value)}<small> coins</small></div>`)   // (null: the buttons say the price themselves)
     + `<button${dataAttrs({ act: g.oneAct || 'sell-one', ...(g.data || {}) })} data-key="o-${esc(k)}" title="${esc(T.sellOneTitle)}">${esc(g.oneLabel || 'Sell one')}</button>`
     + `<button${dataAttrs({ act: g.allAct || 'sell-group', ...(g.data || {}) })} data-key="g-${esc(k)}"${g.n < 2 ? ' hidden' : ''}>${esc(g.allLabel || `Sell all ${g.n}`)}</button></div>`;
 }
@@ -105,7 +105,52 @@ export function walkButtons(panel, dir) {
 }
 /** Focus the first usable button matching `selector` (default: any) in `panel`, without scrolling the page. */
 export function focusFirst(panel, selector = 'button') {
-  const b = [...panel.querySelectorAll(selector)].find(usable); if (b) b.focus({ preventScroll: true }); return !!b;
+  const b = Array.from(panel.querySelectorAll ? panel.querySelectorAll(selector) || [] : []).find(usable); if (b) b.focus({ preventScroll: true }); return !!b;
+}
+
+const nameOf = (b) => { const d = b && b.dataset; if (!d) return ''; return (d.key ? d.key.replace(/-\d+$/, '') : Object.keys(d).filter((k) => k !== 'n' && k !== 'price').map((k) => k + ':' + d[k]).join(' ')) + (d.n && d.n !== '1' ? ' many' : ''); };
+/** Redraw a panel and leave the player where he was: the same scroll position (same = false: a new tab, from the top) and the same
+ *  button under the keys. When that button is gone, `first` (a selector, the Confirm a press brought up), else the tab, else Close. */
+export function redrawPanel(panel, body, draw, { same = true, first = '.twm-confirm .go' } = {}) {
+  const doc = panel.ownerDocument, at = doc && doc.activeElement, had = at && at !== panel && panel.contains(at) ? nameOf(at) : null;
+  keepScroll(panel, body, draw, same); if (had == null) return;
+  const b = had && [...panel.querySelectorAll('button')].find((q) => usable(q) && nameOf(q) === had);
+  if (b) b.focus({ preventScroll: true }); else focusFirst(panel, first) || focusFirst(panel, '[role="tab"].on') || focusFirst(panel, '[data-act="close"]');
+}
+/** The way through a long list: one button per group, [[id, label], ...]. Pressing one scrolls to the heading marked data-at="id" and
+ *  puts the keys on the first button under it (ensureShopCss listens for the press, so the panel needs nothing more). */
+export const jumpBar = (groups) => `<div class="sh-jump">${groups.map(([id, label]) => `<button data-jump="${esc(id)}" data-key="jump-${esc(id)}">${esc(label)}</button>`).join('')}</div>`;
+function jump(b) {
+  const box = b.closest('.twm-body,.twt-body'), at = box && box.querySelector(`[data-at="${b.dataset.jump}"]`); if (!at) return;
+  const bar = b.parentElement; box.scrollTop += at.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 4;
+  const next = [...box.querySelectorAll('button:not([data-jump])')].find((q) => usable(q) && at.compareDocumentPosition(q) & 4); if (next) next.focus({ preventScroll: true });
+}
+/** The keys every open shop panel shares: [ and ] (Page Up, Page Down) press the previous or next tab, the arrows walk the buttons. True when used. */
+export function panelKeys(e, panel) {
+  if (e.target && e.target.tagName === 'INPUT') return false;
+  const step = tabStep(e);
+  if (step) {
+    const ts = [...panel.querySelectorAll('[role="tab"]')], i = ts.findIndex((t) => t.classList.contains('on')); if (ts.length < 2) return false;
+    ts[(i + step + ts.length) % ts.length].click(); focusFirst(panel, '[role="tab"].on');
+  } else if (/^Arrow(Up|Down|Left|Right)$/.test(e.code)) walkButtons(panel, e.code === 'ArrowUp' || e.code === 'ArrowLeft' ? -1 : 1);
+  else return false;
+  e.preventDefault(); return true;
+}
+
+/** The coins in a panel's head: they count up or down to the new sum when it changes, so a sale or a purchase is seen.
+ *  set(n): where the count starts (on opening); show(el, n): write n into el, counting from the last sum shown. */
+export function createPurse(word = 'coins') {
+  let at = null, run = 0; const text = (n) => `${fmtCoins(n)} ${word}`, W = globalThis;
+  return {
+    set(n) { at = n; run++; },
+    show(el, n) {
+      if (!el) return; const from = at == null ? n : at, me = ++run, up = n > from;
+      if (from === n || !W.requestAnimationFrame || (W.document && W.document.hidden) || (W.matchMedia && W.matchMedia('(prefers-reduced-motion: reduce)').matches)) { at = n; el.textContent = text(n); return; }
+      const t0 = W.performance.now(), ms = 600; el.textContent = text(from); el.classList.add(up ? 'sh-more' : 'sh-less');
+      const step = () => { if (me !== run) return; const k = Math.min(1, (W.performance.now() - t0) / ms), e = 1 - (1 - k) ** 3; at = k < 1 ? Math.round(from + (n - from) * e) : n; el.textContent = text(at); if (k < 1) W.requestAnimationFrame(step); };
+      W.requestAnimationFrame(step);
+    },
+  };
 }
 
 /** For a tab whose HTML another module writes (the market's tabs from fishing.js, spear.js and others): every row whose price
@@ -145,9 +190,15 @@ button.sh-off,button.sh-off:hover{opacity:.5;cursor:default}
 .sh-pic svg,.sh-pic img{display:block;width:84%;height:84%;object-fit:contain}
 .sh-pic.fish{width:4.4em;color:#6f93a8}.sh-pic.fish svg,.sh-pic.fish img{width:94%;height:92%}
 .sh-boat{display:block;width:100%;aspect-ratio:12/5;object-fit:cover;border-radius:.45em;margin:0 0 .6em;background:#8cc3d8}
+@keyframes sh-more{0%,60%{transform:scale(1.12);text-shadow:0 0 .7em rgba(255,210,122,.8)}100%{transform:none;text-shadow:none}}
+.sh-more{animation:sh-more .8s ease-out;transform-origin:right center}
+@media (prefers-reduced-motion:reduce){.sh-more{animation:none}}
+.sh-jump{position:sticky;top:-.9em;z-index:1;display:flex;flex-wrap:wrap;gap:.4em;margin:0 -1.05em .5em;padding:.6em 1.05em;background:#0b2636}
+.twm-panel .sh-jump button,.twt-panel .sh-jump button{padding:.2em .75em;border-radius:1em;font-size:.92em}
 button.sh-confirm{box-shadow:0 0 0 2px rgba(255,210,122,.55)}
 `;
 export function ensureShopCss(doc = globalThis.document) {
   if (!doc || doc.getElementById('sh-css')) return;
   const s = doc.createElement('style'); s.id = 'sh-css'; s.textContent = SHOP_CSS; doc.head.appendChild(s);
+  if (doc.addEventListener) doc.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('[data-jump]'); if (b) jump(b); });
 }

@@ -183,7 +183,8 @@ const Y = await h.ev(async ([door, slip]) => {
   const p = tw.player.position, n = tw.state.nearestInteractable(p.x, p.z); if (!n) return { id: null };
   n.use();
   const r = { id: n.id, fi, open: tw.yard.isOpen, title: document.querySelector('.twy-head b')?.textContent, listed: /Fjord boat/i.test(document.querySelector('.twy-body')?.textContent || '') };
-  const b = document.querySelector(`.twy-body [data-act="tier"][data-i="${fi}"]`); r.button = !!b; if (b) { b.click(); document.querySelector(`.twy-body [data-act="tier"][data-i="${fi}"]`)?.click(); }   // (a boat asks twice: Phase 14 shops)
+  document.querySelector(`.twy-body [data-act="pick"][data-i="${fi}"]`)?.click(); const b = document.querySelector(`.twy-body [data-act="tier"][data-i="${fi}"]`); r.button = !!b; if (b) { b.click(); document.querySelector(`.twy-body [data-act="tier"][data-i="${fi}"]`)?.click(); }   // (a boat asks twice: Phase 14 shops)
+  for (let k = 0; k < 40 && b && tw.yard.spec().tier !== r.fi; k++) { await new Promise((q) => setTimeout(q, 250)); tw.advance(0.05); }   // (she is built over the next frames, then she is yours)
   r.tier = tw.yard.spec().tier; r.note = document.querySelector('.twy-note, .twm-note')?.textContent || '';
   tw.yard.close(); tw.advance(0.2); return r;
 }, [T.shed.door, T.shed.slip || T.shed.door]);

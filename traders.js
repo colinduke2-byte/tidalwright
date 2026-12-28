@@ -33,7 +33,7 @@ import { ONE } from './places.js';
 import { GOOD as ECON_GOOD } from './economy.js';
 import { COOK, isFood } from './cooking.js';   // Phase 14 (SH-01 step 3): the fish a ship buys at sea, and at what share of the Key's price
 import { fishPic, goodPic } from './shop-pics.js';
-import { sellRow, ensureShopCss, buyButton } from './shop-ui.js';   // Phase 14 (SH-20): the shared shop rows
+import { sellRow, ensureShopCss, buyButton, createPurse, redrawPanel, panelKeys, focusFirst, fmtCoins } from './shop-ui.js';   // Phase 14 (SH-20): the shared shop rows
 import { SEA_TEXT } from './trade-words.js';   // Phase 14: the words of fresh fish sold at sea
 import { isAction, held } from './controls-settings.js';   // the player's chosen keys
 import { createRide, leanOf } from './boatride.js';   // how she rides the sea
@@ -722,7 +722,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset); else if (e.target === root) close(); });
     window.addEventListener('keydown', (e) => {
       if (open < 0) return; if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
-      if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); }
+      if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); } else panelKeys(e, panel);
       e.stopImmediatePropagation();
     }, true);
   }
@@ -733,7 +733,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
       const tellHost = () => { if (open !== i || mode() !== 'guest') { clearInterval(hailTimer); hailTimer = 0; return; } const C = coopHub && coopHub.inst; try { if (C) C.send('trh', { s: i }); else if (net.request) net.request('trh', { s: i }); } catch (e) { /* the host may be gone */ } };
       tellHost(); clearInterval(hailTimer); hailTimer = setInterval(tellHost, 5000);
     }
-    if (root) { document.body.appendChild(root); render(); }
+    if (root) { document.body.appendChild(root); purse.set(state.g.money); render(); focusFirst(panel, '[data-act="fish-all"]') || focusFirst(panel, '[data-act="close"]'); }
     return true;
   }
   function close() {
@@ -771,7 +771,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     else {
       fishHtml += '<div class="twm-rows">' + [...kinds.values()].map((k) => { const n = k.items.length, one = seaTake(k.items.slice(0, 1), kgLeft(D)).length ? seaPrice(keyPrice(k.items[0])) : 0;
         const kg = k.items.reduce((a, f) => a + (f.weight || 0), 0), kgW = kg >= 10 ? Math.round(kg) : Math.round(kg * 10) / 10;
-        const row = sellRow({ pic: fishPic(k.items[0].speciesId), key: k.items[0].speciesId, name: k.name, n, value: seaTot(k.items), data: { sp: k.items[0].speciesId }, oneAct: 'fish', allAct: 'fish-kind',
+        const row = sellRow({ pic: fishPic(k.items[0].speciesId), key: k.items[0].speciesId, name: k.name, n, data: { sp: k.items[0].speciesId }, oneAct: 'fish', allAct: 'fish-kind',
           oneLabel: one ? `Sell one for ${one}` : 'No room', allLabel: `Sell all ${n} for ${seaTot(k.items)}`, sub: `Freshness ${Math.round(freshOf(k.items[0]) * 100)}% for the oldest, ${kgW} kg.` });
         return one ? row : row.replace('<button', '<button disabled'); }).join('') + '</div>';
       fishHtml += fishAll ? `<div class="twm-confirm"><span>Sell her what fits of ${fish.length} fish for <b>${seaTot(fish)} coins</b>?</span><button class="go" data-act="fish-ok">Confirm</button><button data-act="fish-no">Cancel</button></div>`
@@ -781,15 +781,17 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
       const mine = T.job && T.job.ship === D.id && T.job.i === k, last = T.done[jobKey(D, k)], resting = Number.isFinite(last) && state.g.day - last < JOB.again;
       return `<p class="q">${esc(j.text)} It pays ${jobPay(D, j)} coins.</p>${mine ? `<p class="q">You have this job. ${T.job.stage === 'collect' ? `Collect ${esc(j.cargo)} at ${esc(islandName(j.from))}.` : `Take ${esc(j.cargo)} to ${esc(islandName(j.to))}.`}</p><button data-act="drop">Give the job up</button>`
         : `<button class="${T.job || resting ? '' : 'go'}" data-act="job" data-k="${k}"${T.job || resting ? ' disabled' : ''}>Take the job</button>`}`; }).join('');
-    return `<div class="twt-head"><b>${esc(cap(shipTitle(D)))}</b><span>${esc(D.captain)}, of ${esc(islandName(D.home))}</span><span class="twt-money" style="flex:none">${state.g.money} coins</span><button class="twt-x" data-act="close">Close</button></div>
+    return `<div class="twt-head"><b>${esc(cap(shipTitle(D)))}</b><span>${esc(D.captain)}, of ${esc(islandName(D.home))}</span><span class="twt-money" style="flex:none">${fmtCoins(state.g.money)} coins</span><button class="twt-x" data-act="close">Close</button></div>
 <div class="twt-body"><section><blockquote>${esc(D.greet)}</blockquote><p class="q">${esc(night && D.night ? D.night : D.alongside)}</p></section>
-<section><h3>Trade</h3><p class="q">She carries ${esc(listWords(D.carries.map((g) => GOODS[g].name)))}, and buys ${esc(listWords(D.buys.map((g) => GOODS[g].name)))}.</p>
+${fish.length ? `<section><h3>${esc(SEA_TEXT.head)}</h3>${fishHtml}</section>
+` : ''}<section><h3>Trade</h3><p class="q">She carries ${esc(listWords(D.carries.map((g) => GOODS[g].name)))}, and buys ${esc(listWords(D.buys.map((g) => GOODS[g].name)))}.</p>
 ${rows ? `<div class="twm-rows">${rows}</div>` : '<p class="q">Nothing she carries fits your boat today.</p>'}<blockquote>${esc(D.tip)}</blockquote></section>
-<section><h3>${esc(SEA_TEXT.head)}</h3>${fishHtml}</section>
-<section><h3>Work</h3>${jobs}</section></div>
+${fish.length ? '' : `<section><h3>${esc(SEA_TEXT.head)}</h3>${fishHtml}</section>
+`}<section><h3>Work</h3>${jobs}</section></div>
 <div class="twt-note${noteBad ? ' bad' : ''}">${note ? esc(note) : 'Press E or Escape to cast off.'}</div>`;
   }
-  function render() { if (open >= 0 && panel) panel.innerHTML = panelHtml(open); }
+  const purse = createPurse();
+  function render() { if (open >= 0 && panel) { redrawPanel(panel, '.twt-body', () => { panel.innerHTML = panelHtml(open); }); purse.show(panel.querySelector('.twt-money'), state.g.money); } }
 
   // the tavern hears the traders' news (town.js addRumours)
   { const T = get('town'); if (T && T.addRumours) T.addRumours({ source: 'traders', list: () => RUMOURS.map((text, k) => ({ id: 'r' + k, name: 'Traders\' news', text: `"${text}"` })) }); }

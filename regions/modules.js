@@ -408,6 +408,7 @@ export const MODULES = {
   'whatsnew-ui.js': ['global'],
   'whatsnew.js': ['global'],
   'yacht.js': ['global'],
+  'yardview.js': ['global', 'your boat in view beside the shipyard panel'],
   'spinnaker.js': ['global', 'the racing yacht\'s spinnaker: when it flies, the cloth, the pole and its lines'],
 
 // global: data folders and the region files themselves

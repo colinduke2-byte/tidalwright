@@ -74,7 +74,7 @@ async function firstHour(C) {
   const m0 = await G.ev(() => window.__tw.state.g.money);
   await G.press('KeyE');
   ok('sell: E opens the market', await G.ev(() => !!window.__tw.market.isOpen));
-  const sold = (await G.click('[data-act="sell-all"]') && (await G.tick(0.1), await G.click('[data-act="confirm-all"]'))) || await G.click('[data-act="sell-one"]');
+  const sold = await G.click('[data-act="sell-all"]') || await G.click('[data-act="sell-one"]');
   await G.tick(0.3);
   const m1 = await G.ev(() => ({ money: window.__tw.state.g.money, sold: window.__tw.state.g.stats.sold | 0 }));
   ok('sell: the first fish is sold for coins', sold && m1.money > m0 && m1.sold > 0 && await leaves('sell', 20), `${m0} to ${m1.money} coins`);
@@ -546,7 +546,7 @@ async function ashore(C) {
   if (await useE(C, 'market', /market/i, { name: 'the market stall, the second day' })) {
     const m0 = await money(G);
     await marketTab(G, 'sell');
-    const sold = (await G.click('[data-act="sell-all"]') && (await G.tick(0.1), await G.click('[data-act="confirm-all"]')));
+    const sold = await G.click('[data-act="sell-all"]');
     await G.tick(0.2);
     const m1 = await money(G);
     ok('Sell everything and its Confirm sell the rest, smoked and dried fish too', sold && m1 > m0, `${m1 - m0} coins; left ${JSON.stringify(await G.ev(() => [...window.__tw.state.g.bag, ...window.__tw.state.g.hold].map((f) => f.speciesId)))}`);
@@ -1221,6 +1221,7 @@ async function packIce(C) {
   const y0 = await G.ev(() => { const g = window.__tw.state.g; return { tier: g.yard.tier, owned: g.yard.owned.slice(), money: g.money, hold: g.hold.length, pet: !!window.__tw.pet.has, crew: window.__tw.roster.aboard().length }; });
   if (await useE(C, 'ravenhithe-shed', /shed/i, { name: 'the boat shed' })) {
     ok('the boat shed opens the shipyard', await G.ev(() => !!window.__tw.yard.isOpen));
+    await clickOr(C, `[data-act="pick"][data-i="${fj.i}"]`, 'boat shed');   // the boat is picked in the list first
     await clickOr(C, `[data-act="tier"][data-i="${fj.i}"]`, 'boat shed');
     // A buy of 500 coins or more takes two presses (SH-04): the first only asks and says so; the second buys.
     const ym = await G.ev(() => { const g = window.__tw.state.g; return { tier: g.yard.tier, money: g.money, note: ((document.querySelector('.twy-note') || {}).textContent || '').slice(0, 140) }; });
@@ -1282,6 +1283,7 @@ async function packIce(C) {
     if (bid) await moor(C, bid, 'Ravenhithe\'s quay, in the fjord boat');
     await ashoreAt(C, 'Ravenhithe\'s quay, from the fjord boat');
     if (await useE(C, 'ravenhithe-shed', /shed/i, { name: 'the boat shed, again' })) {
+      await clickOr(C, `[data-act="pick"][data-i="${y0.tier}"]`, 'boat shed');
       const back = await clickOr(C, `[data-act="tier"][data-i="${y0.tier}"]`, 'boat shed');
       const y2 = await G.ev(() => { const g = window.__tw.state.g; return { tier: g.yard.tier, owned: g.yard.owned.slice(), hold: g.hold.length, vane: (window.__tw.yard.record.up || {}).vane | 0, pet: !!window.__tw.pet.has, crew: window.__tw.roster.aboard().length, note: ((document.querySelector('.twy-note') || {}).textContent || '').slice(0, 140) }; });
       ok('at the shed "Sail this boat" puts you back in the sloop, with her parts, her hold, the cat and the hand', back && y2.tier === y0.tier && y2.owned.includes(fj.i) && y2.vane >= 2 && y2.hold === y0.hold && y2.pet === y0.pet && y2.crew === y0.crew, `${JSON.stringify(y2)} (before: ${JSON.stringify(y0)})`);
@@ -1360,7 +1362,7 @@ async function voyageHome(C) {
   // the stockfish from the north is sold at the Key's market
   if (await useE(C, 'market', /market/i, { name: 'the market stall, home from the north' })) {
     const m0 = await money(G);
-    const sold = (await G.click('[data-act="sell-all"]')) && (await G.tick(0.1), await G.click('[data-act="confirm-all"]'));
+    const sold = await G.click('[data-act="sell-all"]');
     await G.tick(0.2);
     // Sell all keeps finds back (SH-05), and the bundle of stockfish is a find: it is sold on its own row, as a player would
     const kept = await G.ev(() => window.__tw.state.g.bag.filter((f) => f.speciesId === 'loot-stockfish').length);
