@@ -774,7 +774,7 @@ export function createMissions({ state, world = null, boat = null, player = null
     if (sig === hudSig) return; hudSig = sig;
     hud.classList.toggle('off', hidden);
     if (hidden) return;
-    hud.innerHTML = (V ? `<h4>Your voyage</h4><div><b>${esc(V.title)}</b><span>${esc(V.text)}</span></div>` : '') + (rows.length ? `<h4>Jobs</h4>` : '') + rows.map(([j, P]) => `<div class="${P.ready ? 'ready' : ''}"><b>${esc(j.title)}</b><span>${esc(P.text)} · ${esc(dueText(j))}</span></div>`).join('')
+    hud.innerHTML = (V ? `<h4>Your voyage</h4><div><b>${esc(V.title)}</b><span>${esc(V.text)}</span></div>` : '') + (rows.length ? `<h4>Jobs</h4>` : '') + rows.map(([j, P]) => `<div class="${P.ready ? 'ready' : ''}"><b>${esc(j.title)}</b><span>${P.text ? esc(P.text) + ' · ' : ''}${esc(dueText(j))}</span></div>`).join('')
       + (m.act.length > 4 ? `<small>and ${m.act.length - 4} more (J, Jobs)</small>` : '');
   }
   const toastEl = document.createElement('div'); toastEl.className = 'twb-toast'; toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl);
@@ -791,7 +791,7 @@ export function createMissions({ state, world = null, boat = null, player = null
       html: () => {
         const m = M(), T = REP_TIERS[repTier()];
         return `<h3>Jobs and reputation</h3><p>${esc(T.name)} in Gullhaven: reputation ${m.rep}. ${m.done} jobs done for ${m.earned} coins.</p>`
-          + (m.act.length ? `<h4>Taken</h4><ul>${m.act.map((j) => { const P = progress(j); return `<li><b>${esc(j.title)}</b> for ${esc(j.client)}. ${esc(P.text)}, ${esc(dueText(j))}.${j.hint ? ' ' + esc(j.hint) : ''}</li>`; }).join('')}</ul>` : '<p>No jobs taken. The boards are at the Gullhaven harbour office and on the home dock.</p>')
+          + (m.act.length ? `<h4>Taken</h4><ul>${m.act.map((j) => { const P = progress(j); return `<li><b>${esc(j.title)}</b> for ${esc(j.client)}. ${P.text ? esc(P.text) + ', ' : ''}${esc(dueText(j))}.${j.hint ? ' ' + esc(j.hint) : ''}</li>`; }).join('')}</ul>` : '<p>No jobs taken. The boards are at the Gullhaven harbour office and on the home dock.</p>')
           + chains.map((C) => { const st = chainSteps(C); return st.length ? `<h4>${esc(C.title)}</h4><ul>${st.map((x) => `<li>${x.state === 'done' ? '<s>' : ''}<b>${esc(x.title)}</b>${x.state === 'done' ? '</s>' : ''}${x.state === 'active' ? ': ' + esc(x.text) : x.state === 'open' ? ' (not started)' : ''}</li>`).join('')}</ul>` : ''; }).join('')
           + (m.hist.length ? `<h4>Done</h4><ul>${m.hist.map(([d, t, p]) => `<li>Day ${d}: ${esc(t)} (${p} coins)</li>`).join('')}</ul>` : '');
       } });
